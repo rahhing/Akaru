@@ -15,9 +15,7 @@ use akaru_types::{ArtworkSet, EpisodeRef, ProfileId, Timestamp, TitleKey, TitleK
 use futures_util::future::join_all;
 use serde::{Deserialize, Serialize};
 
-use crate::{App, LibraryQuery, ProfilePreferenceError};
-
-const CALENDAR_PREFS: TableSpec<&str, CalendarPreferences> = TableSpec::new("calendar_preferences");
+use crate::{App, LibraryQuery, ProfilePreferenceError, context::ProfilePreference};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WeekStart {
@@ -46,6 +44,10 @@ impl Default for CalendarPreferences {
 }
 
 impl Record for CalendarPreferences {}
+
+impl ProfilePreference for CalendarPreferences {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("calendar_preferences");
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedCalendarEntry {
@@ -126,7 +128,7 @@ impl App {
     }
 
     pub fn calendar_preferences(&self) -> Result<CalendarPreferences, ProfilePreferenceError> {
-        self.read_profile_preference(&CALENDAR_PREFS)
+        self.preference()
     }
 
     pub async fn set_calendar_preferences(
@@ -134,8 +136,7 @@ impl App {
         profile: ProfileId,
         preferences: CalendarPreferences,
     ) -> Result<(), ProfilePreferenceError> {
-        self.write_profile_preference(profile, CALENDAR_PREFS, preferences)
-            .await
+        self.set_preference(profile, preferences).await
     }
 
     pub fn calendar_cached(&self, ranges: &[TimeRange]) -> Result<CalendarSnapshot, CalendarError> {

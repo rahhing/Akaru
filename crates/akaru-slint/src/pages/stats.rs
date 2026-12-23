@@ -7,13 +7,18 @@ use akaru_app::{
     ActivityStats, ConnectedHistory, HistoryChart, HistoryChartKind, HistoryMetric, HistoryPoint,
     HistoryProvider, Timestamp, stats_duration,
 };
-use akaru_focus::{Flow, Focus, Row};
-use slint::{Color, ComponentHandle, Image, ModelRc, SharedString};
+use akaru_focus::Focus;
+use jiff::{Timestamp as JiffTimestamp, ZonedDateTime, civil::Date, tz::TimeZone};
+use slint::{ComponentHandle, Image, ModelRc, SharedString};
 
 use crate::{
-    AppWindow, Ids, StatsData, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSource,
+    AppWindow, Ids, Notice, NoticeAct, NoticeKind, StatsData, StatsMetric, StatsPlot,
+    StatsPlotKind, StatsPoint, StatsSource,
     focus::{self, Exit, PageFocus},
-    pages::{Context, Controller},
+    pages::{
+        Context, Controller, notice,
+        schedule::{format_entry_time, short_month},
+    },
 };
 
 pub struct StatsController {
@@ -38,10 +43,9 @@ impl StatsController {
         data.set_connected_ready(false);
         data.set_history_expanded(false);
         data.set_metrics(ModelRc::default());
-        data.set_days(ModelRc::default());
         data.set_sections(ModelRc::default());
 
-        let focus = PageFocus::with_chrome(
+        let focus = PageFocus::roaming(
             ui,
             focus::section(ui.global::<Ids>().get_stats()),
             Exit::ToRail,
@@ -98,12 +102,12 @@ impl StatsController {
         sections.push(local_dashboard(state.local.as_ref()));
         ui.global::<StatsData>()
             .set_sections(ModelRc::from(sections.as_slice()));
-        self.focus.borrow_mut().set_rows([Row::new(
-            focus::row(0),
-            Flow::Horizontal,
-            focus::indexed(if recent.len() > 4 { 2 } else { 1 }),
-        )]);
-        self.focus.borrow().sync(&ui);
+    }
+
+    fn notify(&self, notice: Notice) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<StatsData>().set_notice(notice);
+        }
     }
 
     fn refresh(self: &Rc<Self>) {
@@ -117,8 +121,8 @@ impl StatsController {
         let data = ui.global::<StatsData>();
 
         data.set_busy(true);
-        data.set_notice(SharedString::new());
-        data.set_history_status("Loading connected history…".into());
+        data.set_notice(Notice::default());
+        data.set_history_notice(Notice::default());
 
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
@@ -143,8 +147,8 @@ impl StatsController {
                         this.state.borrow_mut().local = Some(stats);
                         this.rebuild();
                     }
-                    Ok(Err(error)) => data.set_notice(error.to_string().into()),
-                    Err(_) => data.set_notice("Could not read local activity.".into()),
+                    Ok(Err(error)) => this.notify(notice::failure("Your stats", &error)),
+                    Err(error) => this.notify(notice::failure("Your stats", &error)),
                 }
             },
         );
@@ -169,21 +173,36 @@ impl StatsController {
                 data.set_connected_ready(true);
                 match result {
                     Ok(sources) => {
-                        let message = if this.ctx.app.is_offline_mode() {
-                            "Offline · showing activity recorded on this device."
+                        let notice = if this.ctx.app.is_offline_mode() {
+                            Notice {
+                                title:
+                                    "Offline mode is on. Only activity from this device is shown."
+                                        .into(),
+                                ..notice::offline()
+                            }
                         } else if sources.is_empty() {
-                            "Connect a media server or tracker in Settings to see its stats."
+                            notice::note(
+                                NoticeKind::Setup,
+                                "Connect a media server or tracker to see its stats here too",
+                                "",
+                                "Open media servers",
+                                NoticeAct::Servers,
+                            )
                         } else {
-                            ""
+                            Notice::default()
                         };
 
                         this.state.borrow_mut().sources = sources;
-                        data.set_history_status(message.into());
+                        data.set_history_notice(notice);
                         this.rebuild();
                     }
-                    Err(error) => data.set_history_status(
-                        format!("Connected history unavailable: {error}").into(),
-                    ),
+                    Err(error) => {
+                        data.set_history_notice(notice::partly(
+                            "Stats from your servers and trackers couldn’t be loaded",
+                            "Connected stats",
+                            &error,
+                        ));
+                    }
                 }
             },
         );
@@ -205,33 +224,16 @@ impl Controller for StatsController {
         &self.focus
     }
 
-    fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
-        if focus.section != self.focus.borrow().content() {
-            return false;
-        }
-
-        let data = ui.global::<StatsData>();
-
-        match focus::item_index(focus) {
-            0 => data.invoke_refresh(),
-            1 => data.set_history_expanded(!data.get_history_expanded()),
-            _ => return false,
-        }
-        true
+    fn activate(&self, _ui: &AppWindow, _focus: Focus) -> bool {
+        false
     }
 }
 
-const SLICE_COLORS: [u32; 7] = [
-    0xffb5a2ff, 0xff69589c, 0xffede8ff, 0xff8274b5, 0xff4b416e, 0xffd0c4fb, 0xff9689cc,
-];
+const FULL_SHADE: f32 = 0.88;
+const SLICE_SHADES: [f32; 8] = [FULL_SHADE, 0.42, 0.64, 0.26, 0.76, 0.34, 0.53, 0.18];
 
-pub(super) fn accent(provider: HistoryProvider) -> u32 {
-    SLICE_COLORS[match provider {
-        HistoryProvider::Plex => 1,
-        HistoryProvider::Jellyfin => 2,
-        HistoryProvider::Emby => 3,
-        _ => 0,
-    }]
+pub(super) fn slice_shade(index: usize) -> f32 {
+    SLICE_SHADES[index % SLICE_SHADES.len()]
 }
 
 fn numeric_value(value: &str) -> (f32, SharedString) {
@@ -275,7 +277,7 @@ fn recent_watches(local: Option<&ActivityStats>, sources: &[ConnectedHistory]) -
     let own = local.map_or(&[][..], |stats| stats.recent.as_slice());
     let mut rows: Vec<_> = own
         .iter()
-        .map(|view| (view, "akaru".to_owned(), view.plays))
+        .map(|view| (view, "Akaru".to_owned(), view.plays))
         .collect();
 
     for source in sources {
@@ -290,7 +292,7 @@ fn recent_watches(local: Option<&ActivityStats>, sources: &[ConnectedHistory]) -
                 })
                 .min_by_key(|(view, _, _)| view.at.abs_diff(event.at))
             {
-                *origin = format!("akaru · {}", source.name);
+                *origin = format!("Akaru · {}", source.name);
                 *count = (*count).max(event.plays);
             } else {
                 rows.push((event, source.name.clone(), event.plays));
@@ -298,6 +300,10 @@ fn recent_watches(local: Option<&ActivityStats>, sources: &[ConnectedHistory]) -
         }
     }
     rows.sort_by_key(|(event, _, _)| std::cmp::Reverse(event.at));
+
+    let zone = TimeZone::system();
+    let today = ZonedDateTime::now().date();
+
     rows.into_iter()
         .filter_map(|(event, source, count)| {
             let detail = if count > 1 {
@@ -305,10 +311,44 @@ fn recent_watches(local: Option<&ActivityStats>, sources: &[ConnectedHistory]) -
             } else {
                 source
             };
-            Some(metric(event.title.as_str(), event.date_label()?, detail))
+            Some(metric(
+                event.title.as_str(),
+                played_at(event.at, &zone, today)?,
+                detail,
+            ))
         })
         .take(48)
         .collect()
+}
+
+fn played_at(at: i64, zone: &TimeZone, today: Date) -> Option<String> {
+    let zoned = JiffTimestamp::from_second(at)
+        .ok()?
+        .to_zoned_datetime(zone.clone());
+    let date = zoned.date();
+
+    Some(if date.year() == today.year() {
+        format_entry_time(&zoned, today)
+    } else {
+        format!(
+            "{} {}, {}",
+            short_month(date.month()),
+            date.day(),
+            date.year()
+        )
+    })
+}
+
+#[test]
+fn watch_history_uses_the_local_day_and_names_older_years() {
+    let berlin_winter = TimeZone::fixed(jiff::tz::offset(1));
+    let today = jiff::civil::date(2027, 1, 2);
+
+    let label = |at| played_at(at, &berlin_winter, today).unwrap();
+
+    assert_eq!(label(1_798_844_400), "Today 00:00");
+    assert_eq!(label(1_798_844_399), "Yesterday 23:59");
+    assert_eq!(label(1_798_757_999), "Dec 31, 2026");
 }
 
 #[test]
@@ -351,8 +391,8 @@ fn timeline_keeps_rewatches_and_does_not_infer_playback_from_titles() {
 
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0].detail.as_str(), "Plex");
-    assert_eq!(rows[1].detail.as_str(), "akaru · Plex");
-    assert_eq!(rows[2].detail.as_str(), "akaru");
+    assert_eq!(rows[1].detail.as_str(), "Akaru · Plex");
+    assert_eq!(rows[2].detail.as_str(), "Akaru");
 }
 
 fn amount(count: u64) -> String {
@@ -397,18 +437,14 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
     let mut plots = Vec::new();
 
     let values = [
+        metric("Watched in Akaru", duration(watched), "Time spent watching"),
         metric(
-            "Watched in akaru",
-            duration(watched),
-            "Measured video playback",
-        ),
-        metric(
-            "Listened in akaru",
+            "Listened in Akaru",
             duration(listened),
-            "Measured audio playback",
+            "Time spent listening",
         ),
         metric(
-            "Connected sources",
+            "Servers and trackers",
             amount(
                 sources
                     .iter()
@@ -421,16 +457,16 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
                     })
                     .len() as u64,
             ),
-            "Reported separately",
+            "Servers and trackers",
         ),
         metric(
-            "akaru completions",
+            "Finished in Akaru",
             amount(local.map_or(0, |s| {
                 u64::from(s.episodes_finished)
                     + u64::from(s.films_finished)
                     + u64::from(s.other_videos_finished)
             })),
-            "Videos finished",
+            "Movies and episodes",
         ),
     ];
     let mut origins: Vec<(HistoryProvider, u64)> = Vec::new();
@@ -465,22 +501,21 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
                     HistoryProvider::Plex => "Plex",
                     HistoryProvider::Jellyfin => "Jellyfin",
                     HistoryProvider::Emby => "Emby",
-                    _ => "Local, shared & other",
+                    _ => "This device and shared",
                 };
-                (
-                    HistoryPoint {
-                        label: label.into(),
-                        count: elapsed,
-                        detail: stats_duration(elapsed),
-                    },
-                    accent(provider),
-                )
+                HistoryPoint {
+                    label: label.into(),
+                    count: elapsed,
+                    detail: stats_duration(elapsed),
+                }
             })
+            .enumerate()
+            .map(|(index, point)| (point, slice_shade(index)))
             .collect::<Vec<_>>();
 
         plots.push(plot(
-            "akaru watch time by origin",
-            "Share of video time measured in akaru, not provider history.",
+            "Where you watched from",
+            "Your watch time in Akaru, split by server.",
             HistoryChartKind::Ring,
             &points,
             true,
@@ -498,12 +533,12 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
                         source.provider,
                         HistoryProvider::Plex | HistoryProvider::Jellyfin | HistoryProvider::Emby
                     ) {
-                        "Episode plays; may include repeats".into()
+                        "Plays, repeats included".into()
                     } else {
-                        "Episode count as reported by tracker".into()
+                        "From your list".into()
                     },
                 },
-                SLICE_COLORS[0],
+                FULL_SHADE,
             ))
         })
         .collect::<Vec<_>>();
@@ -511,7 +546,7 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
     if !counts.is_empty() {
         plots.push(plot(
             "Episodes by source",
-            "Each row stands alone. The same play can appear in more than one source.",
+            "The same episode can count in more than one place.",
             HistoryChartKind::Ranking,
             &counts,
             false,
@@ -527,7 +562,6 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
         name: "Overview".into(),
         overview: true,
         scope: "".into(),
-        color: Color::from_argb_encoded(accent(HistoryProvider::Akaru)),
         metrics: ModelRc::from(values.as_slice()),
         charts: ModelRc::from(plots.as_slice()),
         ..Default::default()
@@ -541,37 +575,36 @@ pub(crate) fn local_dashboard(stats: Option<&ActivityStats>) -> StatsSource {
 
     let metrics = [
         metric(
-            "Watched in akaru",
+            "Watched in Akaru",
             duration(stats.usage.watched_ms),
-            "Measured video time",
+            "Time spent watching",
         ),
         metric(
-            "Listened in akaru",
+            "Listened in Akaru",
             duration(stats.usage.listened_ms),
-            "Measured audio time",
+            "Time spent listening",
         ),
         number(
             "Show episodes",
             stats.episodes_finished,
-            "Completed episodes",
+            "Finished episodes",
         ),
-        number("Movies", stats.films_finished, "Completed plays"),
+        number("Movies", stats.films_finished, "Finished movies"),
         number(
             "Other video",
             stats.other_videos_finished,
-            "Local and shared videos",
+            "Videos on this device and shared",
         ),
         number(
             "In progress",
             stats.videos_in_progress,
-            "Video resume points",
+            "Started, not finished",
         ),
-        number("Music", stats.music_finished, "Completed tracks"),
-        number("Live TV", stats.live_sessions, "Channel viewing sessions"),
-        number("Manga", stats.manga_chapters_finished, "Completed chapters"),
-        number("Books", stats.books_finished, "Books finished"),
+        number("Music", stats.music_finished, "Finished tracks"),
+        number("Live TV", stats.live_sessions, "Times you tuned in"),
+        number("Manga", stats.manga_chapters_finished, "Finished chapters"),
+        number("Books", stats.books_finished, "Finished books"),
     ];
-    let tone = accent(HistoryProvider::Akaru);
     let mut charts = week(stats).into_iter().collect::<Vec<_>>();
     let mix = [
         ("Episodes", stats.episodes_finished),
@@ -584,19 +617,15 @@ pub(crate) fn local_dashboard(stats: Option<&ActivityStats>) -> StatsSource {
     .map(|(index, (label, count))| {
         (
             HistoryPoint::new(label, u64::from(count)),
-            if index == 0 {
-                tone
-            } else {
-                SLICE_COLORS[index]
-            },
+            slice_shade(index),
         )
     })
     .collect::<Vec<_>>();
 
     if !mix.is_empty() {
         charts.push(plot(
-            "Video completion mix",
-            "Share of video completions recorded by this profile.",
+            "What you finished",
+            "Episodes and movies finished in this profile.",
             HistoryChartKind::Ring,
             &mix,
             false,
@@ -604,8 +633,7 @@ pub(crate) fn local_dashboard(stats: Option<&ActivityStats>) -> StatsSource {
     }
     StatsSource {
         name: "akaru".into(),
-        color: Color::from_argb_encoded(tone),
-        scope: "This profile only. Measured time excludes pauses and seeks and begins with the tracking update.".into(),
+        scope: "Only this profile. Pauses and skipped parts aren’t counted.".into(),
         metrics: ModelRc::from(metrics.as_slice()),
         charts: ModelRc::from(charts.as_slice()),
         ..Default::default()
@@ -626,15 +654,12 @@ fn week(stats: &ActivityStats) -> Option<StatsPlot> {
         .enumerate()
         .map(|(index, count)| {
             let day = weekdays[(today - 6 + index as i64 + 3).rem_euclid(7) as usize];
-            (
-                HistoryPoint::new(day, u64::from(count)),
-                accent(HistoryProvider::Akaru),
-            )
+            (HistoryPoint::new(day, u64::from(count)), FULL_SHADE)
         })
         .collect::<Vec<_>>();
     Some(plot(
         "Last 7 days",
-        "Activity recorded in akaru by UTC day.",
+        "What you finished each day. Days change at midnight UTC.",
         HistoryChartKind::Line,
         &points,
         false,
@@ -642,7 +667,6 @@ fn week(stats: &ActivityStats) -> Option<StatsPlot> {
 }
 
 pub(crate) fn connected_dashboard(source: &ConnectedHistory) -> StatsSource {
-    let tone = SLICE_COLORS[0];
     let metrics = source.values.iter().map(supplied).collect::<Vec<_>>();
     let insights = source.insights.iter().map(supplied).collect::<Vec<_>>();
     let charts = source
@@ -657,10 +681,10 @@ pub(crate) fn connected_dashboard(source: &ConnectedHistory) -> StatsSource {
                 .map(|(i, point)| {
                     (
                         point,
-                        if chart.kind == HistoryChartKind::Ring && i > 0 {
-                            SLICE_COLORS[i % SLICE_COLORS.len()]
+                        if chart.kind == HistoryChartKind::Ring {
+                            slice_shade(i)
                         } else {
-                            tone
+                            FULL_SHADE
                         },
                     )
                 })
@@ -673,7 +697,6 @@ pub(crate) fn connected_dashboard(source: &ConnectedHistory) -> StatsSource {
         connected: true,
         overview: false,
         scope: source.scope.as_str().into(),
-        color: Color::from_argb_encoded(tone),
         metrics: ModelRc::from(metrics.as_slice()),
         insights: ModelRc::from(insights.as_slice()),
         contribution: source.contribution.as_str().into(),
@@ -685,7 +708,7 @@ pub(super) fn plot(
     title: &str,
     subtitle: &str,
     kind: HistoryChartKind,
-    source: &[(HistoryPoint, u32)],
+    source: &[(HistoryPoint, f32)],
     time: bool,
 ) -> StatsPlot {
     let max = source
@@ -709,7 +732,7 @@ pub(super) fn plot(
     };
     let points = source
         .iter()
-        .map(|(p, tone)| StatsPoint {
+        .map(|(p, shade)| StatsPoint {
             label: p.label.as_str().into(),
             value: if time {
                 stats_duration(p.count)
@@ -725,7 +748,7 @@ pub(super) fn plot(
                 String::new()
             }
             .into(),
-            color: Color::from_argb_encoded(*tone),
+            shade: *shade,
         })
         .collect::<Vec<_>>();
     let axes = (0..5)
@@ -767,7 +790,7 @@ fn svg(data: &str) -> Image {
     Image::load_from_svg_data(data.as_bytes()).unwrap_or_default()
 }
 
-fn ring_svg(points: &[(HistoryPoint, u32)], total: u64) -> String {
+fn ring_svg(points: &[(HistoryPoint, f32)], total: u64) -> String {
     use std::fmt::Write;
 
     let mut output = r#"<svg xmlns="http://www.w3.org/2000/svg" width="188" height="188" viewBox="0 0 188 188">"#.to_owned();
@@ -777,10 +800,10 @@ fn ring_svg(points: &[(HistoryPoint, u32)], total: u64) -> String {
     let has_multiple = points.iter().filter(|(point, _)| point.count > 0).count() > 1;
     let _ = write!(
         output,
-        r##"<circle cx="94" cy="94" r="{radius}" fill="none" stroke="#262832" stroke-width="24"/>"##
+        r##"<circle cx="94" cy="94" r="{radius}" fill="none" stroke="#fff" stroke-opacity="0.08" stroke-width="24"/>"##
     );
 
-    for (point, tone) in points {
+    for (point, shade) in points {
         if point.count == 0 || total == 0 {
             continue;
         }
@@ -796,8 +819,7 @@ fn ring_svg(points: &[(HistoryPoint, u32)], total: u64) -> String {
         let shift = -offset - gap / 2.0;
         let _ = write!(
             output,
-            r##"<circle cx="94" cy="94" r="{radius}" fill="none" stroke="#{:06x}" stroke-width="24" transform="rotate(-90 94 94)" stroke-dasharray="{draw:.3} {:.3}" stroke-dashoffset="{shift:.3}"/>"##,
-            tone & 0x00ff_ffff,
+            r##"<circle cx="94" cy="94" r="{radius}" fill="none" stroke="#fff" stroke-opacity="{shade}" stroke-width="24" transform="rotate(-90 94 94)" stroke-dasharray="{draw:.3} {:.3}" stroke-dashoffset="{shift:.3}"/>"##,
             circumference - draw
         );
 
@@ -807,13 +829,9 @@ fn ring_svg(points: &[(HistoryPoint, u32)], total: u64) -> String {
     output
 }
 
-fn line_svg(points: &[(HistoryPoint, u32)], max: u64) -> String {
+fn line_svg(points: &[(HistoryPoint, f32)], max: u64) -> String {
     use std::fmt::Write;
 
-    let tone = points
-        .first()
-        .map_or(accent(HistoryProvider::Akaru), |p| p.1)
-        & 0x00ff_ffff;
     let count = points.len();
     let mut line = String::new();
     let mut poly = Vec::new();
@@ -831,22 +849,22 @@ fn line_svg(points: &[(HistoryPoint, u32)], max: u64) -> String {
     }
 
     let mut output = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="800" height="176" viewBox="0 0 800 176" preserveAspectRatio="none"><defs><linearGradient id="wash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#{tone:06x}" stop-opacity="0.22"/><stop offset="1" stop-color="#{tone:06x}" stop-opacity="0"/></linearGradient></defs>"##
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="800" height="176" viewBox="0 0 800 176" preserveAspectRatio="none">"##
     );
 
     if let (Some((first, _)), Some((last, _))) = (poly.first(), poly.last()) {
         let _ = write!(
             output,
-            r#"<path d="{line} L{last},174 L{first},174 Z" fill="url(#wash)"/>"#
+            r##"<path d="{line} L{last},174 L{first},174 Z" fill="#fff" fill-opacity="0.08"/>"##
         );
         let _ = write!(
             output,
-            r##"<path d="{line}" fill="none" stroke="#{tone:06x}" stroke-width="2.5"/>"##
+            r##"<path d="{line}" fill="none" stroke="#fff" stroke-opacity="{FULL_SHADE}" stroke-width="2.5"/>"##
         );
         for (x, y) in poly {
             let _ = write!(
                 output,
-                r##"<circle cx="{x:.2}" cy="{y:.2}" r="3" fill="#{tone:06x}"/>"##
+                r##"<circle cx="{x:.2}" cy="{y:.2}" r="3" fill="#fff"/>"##
             );
         }
     }
@@ -880,11 +898,8 @@ mod tests {
     #[test]
     fn chart_scales_and_rings_keep_honest_denominators() {
         let points = [
-            (HistoryPoint::new("Plex", 2), accent(HistoryProvider::Plex)),
-            (
-                HistoryPoint::new("Jellyfin", 6),
-                accent(HistoryProvider::Jellyfin),
-            ),
+            (HistoryPoint::new("Plex", 2), slice_shade(0)),
+            (HistoryPoint::new("Jellyfin", 6), slice_shade(1)),
         ];
         let plot = plot("Mix", "", HistoryChartKind::Ring, &points, false);
 
@@ -893,8 +908,8 @@ mod tests {
         assert_eq!(plot.points.row_data(0).unwrap().share, "25.0%");
         assert_eq!(plot.points.row_data(1).unwrap().share, "75.0%");
         assert_ne!(
-            plot.points.row_data(0).unwrap().color,
-            plot.points.row_data(1).unwrap().color
+            plot.points.row_data(0).unwrap().shade,
+            plot.points.row_data(1).unwrap().shade
         );
         assert!(plot.graphic.size().width > 0);
         assert!(svg(&line_svg(&points, 8)).size().width > 0);

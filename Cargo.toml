@@ -32,6 +32,7 @@ members = [
     "crates/akaru-servers",
     "crates/akaru-slint",
     "crates/akaru-store",
+    "crates/akaru-testkit",
     "crates/akaru-theme",
     "crates/akaru-torrent",
     "crates/akaru-torrent/dualstack-sockets",
@@ -78,6 +79,7 @@ akaru-secrets.path = "crates/akaru-secrets"
 akaru-seerr.path = "crates/akaru-seerr"
 akaru-servers.path = "crates/akaru-servers"
 akaru-store.path = "crates/akaru-store"
+akaru-testkit.path = "crates/akaru-testkit"
 akaru-trackers.path = "crates/akaru-trackers"
 akaru-types.path = "crates/akaru-types"
 akaru-ui.path = "crates/akaru-ui"
@@ -109,3 +111,7 @@ librqbit-sha1-wrapper.path = "crates/akaru-torrent/sha1-wrapper"
 [profile.release]
 codegen-units = 1
 lto = "thin"
+
+[profile.release.package.akaru-ui]
+opt-level = "s"
+codegen-units = 16

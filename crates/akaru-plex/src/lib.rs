@@ -35,6 +35,7 @@ use url::Url;
 const IDENTITY: IdentityProtocol = IdentityProtocol {
     path: "/identity",
     decode: decode_identity,
+    prefer_https_failover: false,
 };
 
 pub struct PlexClient {
@@ -118,6 +119,19 @@ impl Source for PlexClient {
     }
     fn stream_headers(&self, url: &Url) -> ServerResult<Vec<(String, String)>> {
         self.connection.stream_headers(url)
+    }
+    fn playback_headers(
+        &self,
+        url: &Url,
+        play_session: Option<&str>,
+    ) -> ServerResult<Vec<(String, String)>> {
+        let mut headers = self.connection.stream_headers(url)?;
+
+        if let Some(id) = play_session {
+            headers.push(("X-Plex-Session-Identifier".to_owned(), id.to_owned()));
+        }
+
+        Ok(headers)
     }
     async fn fetch_artwork(
         &self,

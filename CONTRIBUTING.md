@@ -13,6 +13,24 @@ to build a distributable package.
 - Put local regression inputs in the nearest existing fixture directory. Use
   synthetic data and temporary files, never a personal profile or media server.
 
+## Add to the app
+
+Most things are one entry in one list. The guides say which list, and a test or the build fails
+while something is missing.
+
+| To add | Read |
+|---|---|
+| A style: Home, navigation and the look of every page | [6.6.1.1](docs/akaru-next/6-interface-and-experience.md#6611-styles) |
+| A navigation look | [6.5.1.1](docs/akaru-next/6-interface-and-experience.md#6511-how-to-add-a-navigation-look) |
+| A page, a link in the bar or a sheet | [6.13.1.1](docs/akaru-next/6-interface-and-experience.md#61311-how-to-add-a-page-a-link-or-a-sheet) |
+| A setting | [6.6.15.2](docs/akaru-next/6-interface-and-experience.md#66152-how-to-add-a-setting) |
+| A search filter | [6.6.8](docs/akaru-next/6-interface-and-experience.md#how-to-add-a-search-filter) |
+| A layout for the video player | [6.7.2](docs/akaru-next/6-interface-and-experience.md#672-controls) |
+| Words on a button or in a message | [6.4.8](docs/akaru-next/6-interface-and-experience.md#648-wording) |
+
+Build pages from the shared parts in `akaru-ui/ui/components`. They already follow the style, the
+colours, the text size and reduced motion.
+
 Keep a formatting or file move separate from a behavior change when possible.
 Explain what a change fixes and how you checked it. If you change a build,
 configuration, migration, or permission contract, update the corresponding docs.
@@ -20,7 +38,7 @@ configuration, migration, or permission contract, update the corresponding docs.
 ## Run checks
 
 ```sh
-cargo fmt --all -- --check
+rust-formatter --check .
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```

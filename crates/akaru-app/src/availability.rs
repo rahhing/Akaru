@@ -60,12 +60,10 @@ impl AvailabilityAlert {
 impl TrackingProfile {
     pub fn pending_availability(&self) -> Result<Vec<(u64, TitleKey, String)>, TrackingError> {
         self.check_open()?;
-        let read = self.store().read()?;
-        let Some(table) = read.open_if_exists(&PENDING)? else {
-            return Ok(Vec::new());
-        };
-        Ok(table
-            .get(self.profile_id().as_str())?
+
+        Ok(self
+            .store()
+            .load(&PENDING, self.profile_id().as_str())?
             .unwrap_or_default()
             .messages)
     }
@@ -117,11 +115,12 @@ impl TrackingProfile {
 
     pub fn availability_alerts(&self) -> Result<Vec<AvailabilityAlert>, TrackingError> {
         self.check_open()?;
-        let read = self.store().read()?;
-        let Some(table) = read.open_if_exists(&ALERTS)? else {
-            return Ok(Vec::new());
-        };
-        Ok(table.get(self.profile_id().as_str())?.unwrap_or_default().0)
+
+        Ok(self
+            .store()
+            .load(&ALERTS, self.profile_id().as_str())?
+            .unwrap_or_default()
+            .0)
     }
 
     /// Compare and remove the exact rule so an in-flight check cannot consume

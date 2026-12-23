@@ -1,0 +1,764 @@
+import { FocusRing, Icon } from "../../components/basics.slint";
+import { Button } from "../../components/buttons.slint";
+import { RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
+import { Motion, Reveal } from "../../components/motion.slint";
+import { PageLayout } from "../../components/page-layout.slint";
+import { FillPicture } from "../../components/picture.slint";
+import { PosterCard, PosterMetrics } from "../../components/poster.slint";
+import { Episode, Poster } from "../../data.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { HomeData } from "../../pages.slint";
+import { ShellLayout } from "../../settings-data.slint";
+import { BrowseMemory, FocusState, Ids, TitleMenu } from "../../state.slint";
+import { DayPlan, DayStop, WeekDay } from "../../home/day.slint";
+import { EpisodeFace, EpisodePicture, WatchedBar } from "../../home/episode-face.slint";
+import { FirstSteps, HomeFrame, HomeScroll, HomeShelf, RevealedRow, HomeTools } from "../../home/parts.slint";
+
+global TodayMetrics {
+    out property <length> heading: 64px;
+    out property <length> heading-gap: 16px;
+    out property <length> line-top: 45px;
+    out property <length> cards-top: 64px;
+    out property <length> retry-height: 44px;
+    out property <length> gap: 18px;
+    out property <length> least-gap: 10px;
+    out property <length> week-gap: 12px;
+    out property <length> week-height: 104px;
+
+    public pure function card-width(column: length) -> length {
+        return round(PosterMetrics.scaled-width(clamp(column * 0.0726, 88px, 158px)) / 1px) * 1px;
+    }
+
+    public pure function line-height(card: length) -> length {
+        return round((self.cards-top + PosterMetrics.body-height(card) + PosterMetrics.dense-caption(true)) / 1px) * 1px;
+    }
+
+    public pure function week-width(column: length) -> length {
+        return max(122px, floor((column - 6 * self.week-gap) / 7 / 1px) * 1px);
+    }
+}
+
+component NowMark inherits Rectangle {
+    in property <length> at;
+    in property <length> limit;
+
+    Rectangle {
+        x: clamp(root.at - 1px, 0px, root.limit - 3px);
+        y: TodayMetrics.line-top - 10px;
+        width: 3px;
+        height: 23px;
+        border-radius: 1.5px;
+        background: Theme.ink;
+    }
+
+    Text {
+        x: round(clamp(root.at - self.width / 2, 0px, max(0px, root.limit - self.width)) / 1px) * 1px;
+        y: 0px;
+        width: ceil(self.preferred-width / 1px) * 1px;
+        height: 16px;
+        text: "Now";
+        color: Theme.ink;
+        font-size: 12px;
+        font-weight: Tokens.weight-bold;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component DayStopCard inherits Rectangle {
+    in property <DayStop> stop;
+    in property <Poster> poster;
+    in property <bool> focused;
+    in property <RailState> rail;
+    in property <length> rail-left;
+    in property <length> rail-width;
+    callback input(PointerEvent, length, length);
+
+    property <bool> resting: root.stop.past && !root.focused && !card.hovered;
+
+    Text {
+        x: 0px;
+        y: 18px;
+        width: root.width;
+        height: 18px;
+        text: root.stop.time;
+        color: Theme.ink.with-alpha(root.stop.past ? 0.5 : 1);
+        font-size: 13px;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Rectangle {
+        x: -3px;
+        y: TodayMetrics.line-top - 6px;
+        width: 15px;
+        height: 15px;
+        border-radius: 7.5px;
+        background: Theme.paper;
+
+        Rectangle {
+            width: 9px;
+            height: 9px;
+            border-radius: 4.5px;
+            background: root.stop.past ? Theme.ink.mix(Theme.paper, 0.5) : Theme.ink;
+        }
+    }
+
+    card := PosterCard {
+        x: 0px;
+        y: TodayMetrics.cards-top;
+        width: root.width;
+        dense: true;
+        poster: root.poster;
+        focused: root.focused;
+        rail: root.rail;
+        rail-left: root.rail-left;
+        rail-width: root.rail-width;
+        input(event, x, y) => { root.input(event, x, y); }
+        open(id) => { HomeData.open-title(id); }
+    }
+
+    Rectangle {
+        x: 0px;
+        y: TodayMetrics.cards-top;
+        width: root.width;
+        height: PosterMetrics.body-height(root.width);
+        border-radius: 10px;
+        background: Theme.paper.with-alpha(root.resting ? 0.56 : 0);
+
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+}
+
+component DayLine inherits Rectangle {
+    in property <length> card-width;
+    callback pan-page(length);
+
+    property <length> step: max(root.card-width, DayPlan.step);
+    property <int> focused-index: FocusState.index-in(Ids.home, DayPlan.day-row);
+    property <bool> overflowing: DayPlan.line-width > root.width + 1px;
+
+    function settle() {
+        if root.overflowing && DayPlan.now >= 0 && BrowseMemory.recall(Ids.home, DayPlan.day-row) == 0px {
+            strip.scroll-to(-round((DayPlan.now - root.width * 0.3) / root.step) * root.step);
+        }
+    }
+
+    init => { root.settle(); }
+    changed overflowing => { root.settle(); }
+
+    strip := RailViewport {
+        arrows: true;
+        arrow-center: TodayMetrics.cards-top + PosterMetrics.body-height(root.card-width) / 2;
+        width: root.width;
+        height: root.height;
+        content-width: max(root.width, DayPlan.line-width);
+        section-id: Ids.home;
+        row-id: DayPlan.day-row;
+        pitch: root.step;
+        card-width: root.card-width;
+        focused-index: root.focused-index;
+        pan-page(delta) => { root.pan-page(delta); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+
+        track := Rectangle {
+            visible: !DayPlan.failed;
+            x: 0px;
+            y: TodayMetrics.line-top;
+            width: max(root.width, DayPlan.line-width);
+            height: 3px;
+            border-radius: 1.5px;
+            background: Theme.ink.with-alpha(0.14);
+        }
+
+        if DayPlan.now >= 0 && !DayPlan.failed: Rectangle {
+            x: 0px;
+            y: TodayMetrics.line-top;
+            width: DayPlan.now;
+            height: 3px;
+            border-radius: 1.5px;
+            background: Theme.ink.with-alpha(0.55);
+        }
+
+        if DayPlan.now >= 0 && !DayPlan.failed: NowMark {
+            width: track.width;
+            height: TodayMetrics.cards-top;
+            y: 0px;
+            at: DayPlan.now;
+            limit: track.width;
+        }
+
+        if DayPlan.loading && DayPlan.posters.length == 0: Rectangle {
+            for slot in floor((root.width + TodayMetrics.gap) / (root.card-width + TodayMetrics.gap)): Rectangle {
+                x: slot * (root.card-width + TodayMetrics.gap);
+                y: TodayMetrics.cards-top;
+                width: root.card-width;
+                height: PosterMetrics.body-height(root.card-width);
+                border-radius: 10px;
+                background: Theme.ink.with-alpha(0.05);
+            }
+        }
+
+        if DayPlan.failed: Button {
+            x: 0px;
+            y: 4px;
+            text: "Try again";
+            rounded: true;
+            focused: root.focused-index == 0;
+            clicked => { HomeData.retry-airing(); }
+        }
+
+        for poster[index] in DayPlan.posters: DayStopCard {
+            x: DayPlan.stops[index].x;
+            y: 0px;
+            width: root.card-width;
+            height: root.height;
+            stop: DayPlan.stops[index];
+            poster: poster;
+            focused: index == root.focused-index;
+            rail: strip.interaction;
+            rail-left: strip.absolute-position.x;
+            rail-width: strip.width;
+            input(event, x, y) => { strip.input(event, x, y); }
+        }
+    }
+}
+
+component ResumeCard inherits EpisodeFace {
+    property <bool> started: root.episode.progress > 0;
+    property <length> inset: root.width < 400px ? 18px : 24px;
+
+    clip: true;
+
+    EpisodePicture {
+        width: root.width;
+        height: root.height;
+        source: root.episode.thumbnail;
+        hidden: root.hide-art;
+        hovered: root.hovered;
+        pressed: root.pressed;
+    }
+
+    Rectangle {
+        background: @linear-gradient(0deg, #000000e6 0%, #000000a6 66%, #00000000 100%);
+    }
+
+    Text {
+        x: root.inset;
+        y: root.height - root.inset - 104px;
+        width: root.width - 2 * root.inset;
+        height: 30px;
+        text: root.heading;
+        color: #ffffff;
+        font-size: root.width < 400px ? 20px : 24px;
+        font-weight: Tokens.weight-bold;
+        letter-spacing: -0.4px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+
+    Text {
+        x: root.inset;
+        y: root.height - root.inset - 72px;
+        width: root.width - 2 * root.inset;
+        height: 18px;
+        text: root.caption;
+        color: #ffffffb8;
+        font-size: 14px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+
+    HorizontalLayout {
+        x: root.inset;
+        y: root.height - root.inset - 40px;
+        width: root.width - 2 * root.inset;
+        height: 40px;
+        spacing: 14px;
+
+        Rectangle {
+            width: action.preferred-width;
+            border-radius: 20px;
+            background: root.hovered ? #ffffffe6 : #ffffff;
+
+            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+            action := HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 18px;
+                spacing: 8px;
+
+                Icon {
+                    source: @image-url("../../assets/icons/play.svg");
+                    size: 16px;
+                    tint: #000000;
+                    y: (parent.height - self.height) / 2;
+                }
+
+                Text {
+                    text: root.started ? "Resume" : "Play";
+                    color: #000000;
+                    font-size: 14px;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+
+            if root.started: WatchedBar {
+                y: 18px;
+                progress: root.episode.progress;
+            }
+        }
+
+        if root.episode.left != "": Text {
+            text: root.episode.left;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+        border-radius: root.corner;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.08);
+    }
+
+    FocusRing {
+        width: root.width;
+        height: root.height;
+        radius: root.corner;
+        spread: 0px;
+        shown: root.focused;
+    }
+}
+
+component PagerArrow inherits Rectangle {
+    in property <bool> next;
+    in property <bool> enabled;
+    in property <string> label;
+    callback turn();
+
+    width: 32px;
+    height: 32px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.turn(); } }
+
+    Icon {
+        source: root.next ? @image-url("../../assets/icons/chevron-right.svg") : @image-url("../../assets/icons/chevron-left.svg");
+        size: 16px;
+        tint: #ffffff.with-alpha(!root.enabled ? 0.3 : touch.has-hover ? 1 : 0.76);
+
+        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if root.enabled { root.turn(); } }
+    }
+}
+
+component ResumeStage inherits Rectangle {
+    in property <[Episode]> episodes;
+    callback pan-page(length);
+
+    property <length> pitch: root.width + 12px;
+    property <int> focused-index: FocusState.index-in(Ids.home, Ids.home-continue-row);
+    property <int> current: clamp(round(-strip.content-x / root.pitch), 0, max(0, root.episodes.length - 1));
+
+    strip := RailViewport {
+        arrows: false;
+        width: root.width;
+        height: root.height;
+        content-width: max(0px, root.episodes.length * root.pitch - 12px);
+        section-id: Ids.home;
+        row-id: Ids.home-continue-row;
+        pitch: root.pitch;
+        card-width: root.width;
+        focused-index: root.focused-index;
+        pan-page(delta) => { root.pan-page(delta); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+
+        for episode[index] in root.episodes: Rectangle {
+            property <bool> near: abs(index - root.current) <= 1;
+
+            x: index * root.pitch;
+            width: root.width;
+            height: root.height;
+
+            if self.near: ResumeCard {
+                width: root.width;
+                height: root.height;
+                corner: 20px;
+                episode: episode;
+                focused: index == root.focused-index;
+                rail: strip.interaction;
+                input(event, x, y) => { strip.input(event, x, y); }
+                open(id) => { HomeData.open-episode(id); }
+            }
+        }
+    }
+
+    if root.episodes.length > 1: Rectangle {
+        x: root.width - self.width - 16px;
+        y: 16px;
+        width: pager.preferred-width;
+        height: 32px;
+        border-radius: 16px;
+        background: #00000073;
+
+        pager := HorizontalLayout {
+            padding-left: 4px;
+            padding-right: 4px;
+
+            PagerArrow {
+                enabled: root.current > 0;
+                label: "Previous title";
+                turn => { strip.reveal(root.current - 1); }
+            }
+
+            Text {
+                text: "\{root.current + 1} of \{root.episodes.length}";
+                color: #ffffff;
+                font-size: 12px;
+                font-weight: Tokens.weight-semibold;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            PagerArrow {
+                next: true;
+                enabled: root.current < root.episodes.length - 1;
+                label: "Next title";
+                turn => { strip.reveal(root.current + 1); }
+            }
+        }
+    }
+}
+
+component WeekCell inherits Rectangle {
+    in property <WeekDay> day;
+    in property <bool> focused;
+    in property <RailState> rail;
+    callback input(PointerEvent, length, length);
+
+    property <length> inset: root.width < 170px ? 12px : 16px;
+    property <length> room: max(0px, root.width - 2 * root.inset);
+    property <int> fit: max(1, floor((root.room + 6px) / 42px));
+    property <bool> crowded: root.day.count > min(root.fit, root.day.covers.length);
+    property <int> pictures: root.crowded ? max(1, min(root.day.covers.length, floor((root.room - 16px) / 42px))) : root.day.covers.length;
+
+    border-radius: 16px;
+    background: Theme.ink.with-alpha(touch.hovered || root.focused ? 0.1 : 0.045);
+    accessible-role: button;
+    accessible-label: root.day.spoken;
+    accessible-action-default => { DayPlan.open-schedule(); }
+
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    name := Text {
+        x: root.inset;
+        y: 13px;
+        width: root.room - date.width - 6px;
+        height: 18px;
+        text: root.day.name;
+        color: Theme.ink.with-alpha(root.day.count > 0 ? 0.86 : 0.44);
+        font-size: 13px;
+        font-weight: Tokens.weight-semibold;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+
+    date := Text {
+        x: root.width - root.inset - self.width;
+        y: 13px;
+        width: ceil(self.preferred-width / 1px) * 1px;
+        height: 18px;
+        text: root.day.date;
+        color: Theme.ink.with-alpha(0.44);
+        font-size: 13px;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+    }
+
+    if root.day.count == 0: Text {
+        x: root.inset;
+        y: 38px;
+        width: root.room;
+        height: 52px;
+        text: "Nothing airs";
+        color: Theme.ink.with-alpha(0.38);
+        font-size: 13px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+
+    for cover[index] in root.day.covers: Rectangle {
+        property <bool> concealed: TitleMenu.hidden(0, cover.id, cover.title, TitleMenu.revision);
+
+        x: root.inset + index * 42px;
+        y: 38px;
+        width: 36px;
+        height: 52px;
+        visible: index < root.pictures;
+        border-radius: 6px;
+        clip: true;
+        background: Theme.subtle-highlight;
+
+        if index < root.pictures && !self.concealed: FillPicture {
+            width: 36px;
+            height: 52px;
+            source: cover.cover;
+        }
+    }
+
+    if root.crowded: Text {
+        x: root.inset + root.pictures * 42px + 2px;
+        y: 38px;
+        width: root.width - self.x - 4px;
+        height: 52px;
+        text: "+\{root.day.count - root.pictures}";
+        color: Theme.ink.with-alpha(0.56);
+        font-size: 12px;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+    }
+
+    FocusRing {
+        width: root.width;
+        height: root.height;
+        radius: 16px;
+        spread: 0px;
+        shown: root.focused;
+    }
+
+    touch := RailTouch {
+        rail: root.rail;
+        activate => { DayPlan.open-schedule(); }
+        input(event, x, y) => { root.input(event, x, y); }
+    }
+}
+
+component WeekStrip inherits Rectangle {
+    callback pan-page(length);
+
+    property <length> cell-width: TodayMetrics.week-width(root.width);
+    property <length> gap: max(TodayMetrics.week-gap, (root.width - 7 * root.cell-width) / 6);
+    property <length> pitch: root.cell-width + root.gap;
+    property <int> focused-index: FocusState.index-in(Ids.home, DayPlan.week-row);
+
+    height: TodayMetrics.week-height;
+
+    strip := RailViewport {
+        arrows: true;
+        width: root.width;
+        height: root.height;
+        content-width: DayPlan.week.length * root.pitch - root.gap;
+        section-id: Ids.home;
+        row-id: DayPlan.week-row;
+        pitch: root.pitch;
+        card-width: root.cell-width;
+        focused-index: root.focused-index;
+        pan-page(delta) => { root.pan-page(delta); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+
+        for day[index] in DayPlan.week: WeekCell {
+            x: round(index * root.pitch / 1px) * 1px;
+            width: root.cell-width;
+            height: root.height;
+            day: day;
+            focused: index == root.focused-index;
+            rail: strip.interaction;
+            input(event, x, y) => { strip.input(event, x, y); }
+        }
+    }
+}
+
+export component StyleHome inherits HomeFrame {
+    property <bool> has-day: DayPlan.shown;
+    property <bool> has-resume: root.has-day && DayPlan.resume-shown && !HomeData.no-sources && HomeData.continue-watching.length > 0;
+    property <bool> has-week: root.has-day && DayPlan.week.length > 0;
+    property <bool> narrow: root.column-width < 760px;
+    property <bool> beside: root.has-resume && !root.narrow;
+    property <bool> planned: DayPlan.posters.length > 0 || DayPlan.loading;
+    property <length> card-width: TodayMetrics.card-width(root.column-width);
+    property <length> between: clamp(round(root.column-width * 0.026 / 1px) * 1px, 24px, 48px);
+    property <length> stage-width: root.narrow ? root.column-width : round(clamp(root.column-width * 0.318, 290px, 760px) / 1px) * 1px;
+    property <length> day-width: root.beside ? root.column-width - root.stage-width - root.between : root.column-width;
+    property <length> line-height: DayPlan.failed ? TodayMetrics.retry-height : root.planned ? TodayMetrics.line-height(root.card-width) : TodayMetrics.cards-top;
+    property <length> day-height: TodayMetrics.heading + (root.has-day ? TodayMetrics.heading-gap + root.line-height : 0px);
+    property <length> stage-height: root.beside ? max(root.day-height, round(root.stage-width * 9 / 16 / 1px) * 1px)
+        : round(min(root.stage-width * 9 / 16, 360px) / 1px) * 1px;
+    property <length> top: ShellLayout.page-top + 16px;
+    property <length> stage-top: root.beside ? root.top : root.top + root.day-height + 28px;
+    property <length> week-top: root.has-resume ? max(root.top + root.day-height, root.stage-top + root.stage-height) + 32px : root.top + root.day-height + 32px;
+    property <length> shelves-top: root.has-week ? root.week-top + TodayMetrics.week-height + 36px
+        : root.has-resume ? max(root.top + root.day-height, root.stage-top + root.stage-height) + 36px : root.top + root.day-height + 32px;
+    property <bool> line-live: root.has-day && page.content-y + root.top + root.day-height > 0px;
+    property <int> first-shelf: !root.replaced(HomeData.rails[0].row) ? 0 : !root.replaced(HomeData.rails[1].row) ? 1 : 2;
+
+    pure function replaced(row: int) -> bool {
+        return root.has-day && (row == DayPlan.day-row || (root.has-resume && row == Ids.home-continue-row));
+    }
+
+    function measure() {
+        DayPlan.measure(root.day-width, root.card-width, TodayMetrics.gap, TodayMetrics.least-gap);
+        DayPlan.arrange(root.narrow);
+    }
+
+    tools-top: tools.y + page.content-y;
+
+    init => {
+        root.measure();
+        DayPlan.watch(root.line-live);
+    }
+    changed day-width => { root.measure(); }
+    changed card-width => { root.measure(); }
+    changed narrow => { root.measure(); }
+    changed line-live => { DayPlan.watch(root.line-live); }
+    changed top-focused => { if root.top-focused { page.glide-to(0px); } }
+    changed content-row => {
+        if root.content-row == DayPlan.day-row { page.glide-to(0px); }
+        else if root.content-row == Ids.home-continue-row && root.has-resume {
+            if root.beside { page.glide-to(0px); } else { page.reveal(root.stage-top, root.stage-height); }
+        }
+        else if root.content-row == DayPlan.week-row { page.reveal(root.week-top, TodayMetrics.week-height); }
+        else if root.content-row == HomeData.actions-row { page.reveal(root.shelves-top, tools.height); }
+    }
+
+    page := HomeScroll {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-height: root.shelves-top + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
+
+        Reveal {
+            x: root.column-x;
+            y: root.top;
+            width: root.day-width;
+            height: root.day-height;
+
+            Text {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: 40px;
+                text: DayPlan.heading;
+                color: Theme.ink;
+                font-size: 34px;
+                font-weight: Tokens.weight-bold;
+                letter-spacing: -1px;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+
+            Text {
+                x: 0px;
+                y: 44px;
+                width: parent.width;
+                height: 20px;
+                text: DayPlan.detail;
+                color: Theme.ink.with-alpha(0.62);
+                font-size: 15px;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+
+            if root.has-day: DayLine {
+                x: 0px;
+                y: TodayMetrics.heading + TodayMetrics.heading-gap;
+                width: root.day-width;
+                height: root.line-height;
+                card-width: root.card-width;
+                pan-page(delta) => { page.pan(delta); }
+            }
+        }
+
+        if root.has-resume: Reveal {
+            order: 1;
+            x: root.column-x + (root.beside ? root.day-width + root.between : 0px);
+            y: root.stage-top;
+            width: root.stage-width;
+            height: root.stage-height;
+
+            ResumeStage {
+                width: root.stage-width;
+                height: root.stage-height;
+                episodes: HomeData.continue-watching;
+                pan-page(delta) => { page.pan(delta); }
+            }
+        }
+
+        if root.has-week: Reveal {
+            order: 2;
+            x: root.column-x;
+            y: root.week-top;
+            width: root.column-width;
+            height: TodayMetrics.week-height;
+
+            WeekStrip {
+                width: root.column-width;
+                pan-page(delta) => { page.pan(delta); }
+            }
+        }
+
+        column := VerticalLayout {
+            x: root.column-x;
+            y: root.shelves-top;
+            width: root.column-width;
+            alignment: start;
+
+            if HomeData.no-sources: FirstSteps {
+                add-source(kind) => { HomeData.add-source(kind); }
+            }
+
+            for rail[index] in HomeData.rails: row := RevealedRow {
+                property <bool> elsewhere: root.replaced(rail.row);
+                property <length> gap: index == root.first-shelf && !HomeData.no-sources ? 0px : PageLayout.shelf-gap(root.width);
+
+                current: root.content-row == rail.row && !self.elsewhere;
+                height: self.elsewhere ? 0px : content.preferred-height;
+                reveal(top, height) => { page.reveal(column.y + top + self.gap, height - self.gap); }
+
+                Reveal {
+                    order: index + 3;
+
+                    content := VerticalLayout {
+                        if !root.replaced(rail.row): VerticalLayout {
+                            padding-top: row.gap;
+
+                            HomeShelf {
+                                rail: rail;
+                                viewport-width: root.column-width;
+                                heading-inset: index == root.first-shelf && !HomeData.no-sources ? 48px : 0px;
+                                pan-page(delta) => { page.pan(delta); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if HomeData.status != "": Text {
+                text: HomeData.status;
+                color: Theme.muted;
+                font-size: Tokens.text-sm;
+                horizontal-alignment: center;
+            }
+        }
+
+        tools := HomeTools {
+            x: root.column-x + root.column-width - self.width;
+            y: root.shelves-top - 4px;
+        }
+    }
+}

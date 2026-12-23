@@ -1,13 +1,19 @@
 import { PageLayout } from "components/page-layout.slint";
-import { PageHeading, PageScroll } from "pages-frame.slint";
+import { PageBody, PageHeading, PageScroll } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
-import { Hues, Overlay, Tokens } from "generated/tokens.slint";
+import { Hues, Tokens } from "generated/tokens.slint";
 import { Checkbox, Icon } from "components/basics.slint";
-import { Button, ButtonIntent, IconButton, SoftBadge } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
+import { ShelfHeading } from "components/carousel.slint";
 import { Motion } from "components/motion.slint";
+import { Modal, Presence } from "components/overlay.slint";
 import { Segmented } from "components/tabs.slint";
+import { Controls } from "components/controls.slint";
+import { EmptyState } from "components/empty-state.slint";
+import { Row, Surfaces } from "components/surface.slint";
+import { Look, SectionForm } from "styles.slint";
 import { Ids } from "state.slint";
 
 export struct DownloadQueueRow {
@@ -23,7 +29,7 @@ export struct DownloadQueueRow {
     failed: bool,
     waiting: bool,
     leaving: bool,
-    tone: color,
+    warning: bool,
 }
 
 export struct SavedDownloadCard {
@@ -100,23 +106,25 @@ component OfflineSwitch inherits Rectangle {
     callback toggled();
 
     height: Tokens.button-lg;
-    width: layout.preferred-width;
-    border-radius: self.height / 2;
-    background: root.active ? Hues.amber-800.with-alpha(0.35) : Theme.paper;
-    border-width: 1px;
-    border-color: root.active ? Hues.amber-400.with-alpha(0.6) : Theme.border;
-    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    width: line.preferred-width;
+    border-radius: Controls.corner(self.height, true);
+    border-width: Controls.plain ? 0px : 1px;
+    border-color: Theme.border;
+    background: Controls.plain ? transparent : Theme.paper;
 
-    animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
 
-    layout := HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 12px;
+    line := HorizontalLayout {
+        padding-left: root.height / 2;
+        padding-right: 6px;
         spacing: 10px;
 
         Text {
-            text: root.active ? "Offline mode: On" : "Offline mode";
-            color: root.active ? Hues.amber-300 : Theme.foreground;
+            text: root.active ? "Offline mode is on" : "Offline mode";
+            color: root.active ? Theme.ink : Theme.foreground;
             font-size: Tokens.text-sm;
             font-weight: Tokens.weight-medium;
             vertical-alignment: center;
@@ -125,120 +133,31 @@ component OfflineSwitch inherits Rectangle {
         VerticalLayout {
             alignment: center;
 
-            Rectangle {
-                width: 34px;
-                height: 20px;
-                border-radius: 10px;
-                background: root.active ? Hues.amber-500 : Theme.gray-700;
-
-                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-                Rectangle {
-                    x: root.active ? parent.width - self.width - 3px : 3px;
-                    y: (parent.height - self.height) / 2;
-                    width: 14px;
-                    height: 14px;
-                    border-radius: 7px;
-                    background: Theme.ink;
-
-                    animate x { duration: Motion.quick; easing: Tokens.ease-calm; }
-                }
+            ToggleSwitch {
+                label: "Offline mode";
+                checked: root.active;
+                toggled => { root.toggled(); }
             }
-        }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        accessible-role: checkbox;
-        accessible-label: "Offline mode";
-        accessible-checked: root.active;
-        accessible-action-default => { root.toggled(); }
-        clicked => { root.toggled(); }
-    }
-}
-
-component DownloadSheet inherits Rectangle {
-    in property <string> title;
-    in property <string> subtitle;
-    in property <length> sheet-width: 560px;
-    in property <float> presence: 1;
-    in property <bool> active: true;
-    callback close();
-
-    background: Overlay.dark.with-alpha(0.74 * root.presence);
-
-    TouchArea {
-        enabled: root.active;
-        clicked => { root.close(); }
-    }
-
-    panel := Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: max(24px, (parent.height - self.height) / 2) + (1 - root.presence) * Motion.rise;
-        width: min(root.sheet-width, parent.width - 48px);
-        height: min(body.preferred-height, parent.height - 48px);
-        border-radius: 24px;
-        background: Theme.paper.with-alpha(0.86);
-        backdrop-blur: root.presence * 28px;
-        border-width: 1px;
-        border-color: Theme.ink.with-alpha(0.12);
-        drop-shadow-blur: 48px;
-        drop-shadow-offset-y: 20px;
-        drop-shadow-color: #000000a6;
-        opacity: root.presence;
-        transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
-        clip: true;
-
-        TouchArea {
-            enabled: root.active;
-        }
-
-        body := VerticalLayout {
-            padding: 24px;
-            spacing: 16px;
-
-            HorizontalLayout {
-                spacing: 12px;
-
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 4px;
-
-                    if root.subtitle != "": Text {
-                        text: root.subtitle;
-                        color: Theme.muted-highlight;
-                        font-size: 13px;
-                    }
-
-                    Text {
-                        text: root.title;
-                        color: Theme.ink;
-                        font-size: 22px;
-                        font-weight: Tokens.weight-semibold;
-                        overflow: elide;
-                    }
-                }
-
-                IconButton {
-                    size: Tokens.button-md;
-                    icon: @image-url("assets/icons/close.svg");
-                    tip: "Close";
-                    enabled: root.active;
-                    clicked => { root.close(); }
-                }
-            }
-
-            @children
         }
     }
 }
 
-component RuleEditorSheet inherits DownloadSheet {
+component Status inherits Text {
+    in property <bool> warning;
+
+    color: root.warning ? Hues.red-400 : Theme.muted-highlight;
+    font-size: 13px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component RuleEditorSheet inherits Modal {
     in-out property <SyncRuleDraft> draft <=> DownloadsData.rule-draft;
 
-    subtitle: "Edit sync rule";
     title: root.draft.title;
-    sheet-width: 540px;
+    panel-width: 540px;
+    trapped: true;
+    dismiss-outside: true;
     close => { DownloadsData.close-rule-editor(); }
 
     HorizontalLayout {
@@ -246,7 +165,7 @@ component RuleEditorSheet inherits DownloadSheet {
 
         TextField {
             horizontal-stretch: 1;
-            label: "Keep episodes (0 = all)";
+            label: "Episodes to keep (0 keeps all)";
             text <=> root.draft.episode-count;
         }
 
@@ -255,14 +174,15 @@ component RuleEditorSheet inherits DownloadSheet {
             spacing: 8px;
 
             Text {
-                text: "Mode";
+                text: "Which episodes";
                 color: Theme.foreground;
                 font-size: Tokens.text-sm;
                 font-weight: Tokens.weight-semibold;
             }
 
             SelectField {
-                model: ["Unwatched", "All episodes"];
+                accessible-label: "Mode";
+                model: ["Unwatched only", "All episodes"];
                 current-index: root.draft.filter-index;
                 selected(index) => { root.draft.filter-index = index; }
             }
@@ -275,7 +195,7 @@ component RuleEditorSheet inherits DownloadSheet {
     }
 
     Checkbox {
-        text: "Rule enabled";
+        text: "Use this rule";
         checked <=> root.draft.enabled;
     }
 
@@ -302,10 +222,11 @@ component RuleEditorSheet inherits DownloadSheet {
     }
 }
 
-component SettingsSheet inherits DownloadSheet {
+component SettingsSheet inherits Modal {
     title: "Download settings";
-    subtitle: "Storage and transfer limits";
-    sheet-width: 560px;
+    panel-width: 560px;
+    trapped: true;
+    dismiss-outside: true;
     close => { DownloadsData.toggle-settings(); }
 
     TextField {
@@ -318,13 +239,15 @@ component SettingsSheet inherits DownloadSheet {
 
         TextField {
             horizontal-stretch: 1;
-            label: "Max parallel";
+            preferred-width: 0px;
+            label: "Downloads at once";
             text <=> DownloadsData.global-concurrency;
         }
 
         TextField {
             horizontal-stretch: 1;
-            label: "Per host (Plex: 1)";
+            preferred-width: 0px;
+            label: "At once per server (Plex allows 1)";
             text <=> DownloadsData.host-concurrency;
         }
     }
@@ -359,75 +282,19 @@ component SettingsSheet inherits DownloadSheet {
     }
 }
 
-component EmptyCard inherits Rectangle {
-    in property <string> heading;
-    in property <string> body;
-    in property <string> action-label;
-    callback action();
-
-    height: 212px;
-    border-radius: 12px;
-    background: Theme.paper;
-    border-width: 1px;
-    border-color: Theme.border;
-
-    VerticalLayout {
-        alignment: center;
-        spacing: 10px;
-        padding: 24px;
-
-        HorizontalLayout {
-            alignment: center;
-
-            Icon {
-                source: @image-url("assets/icons/downloads.svg");
-                size: 36px;
-                tint: Theme.muted;
-            }
-        }
-
-        Text {
-            text: root.heading;
-            color: Theme.ink;
-            font-size: 18px;
-            font-weight: Tokens.weight-semibold;
-            horizontal-alignment: center;
-        }
-
-        Text {
-            text: root.body;
-            color: Theme.muted;
-            font-size: Tokens.text-sm;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
-
-        if root.action-label != "": HorizontalLayout {
-            alignment: center;
-            padding-top: 6px;
-
-            Button {
-                text: root.action-label;
-                size: Tokens.button-md;
-                intent: ButtonIntent.primary-subtle;
-                clicked => { root.action(); }
-            }
-        }
-    }
+component Nothing inherits EmptyState {
+    icon: @image-url("assets/icons/downloads.svg");
 }
 
-component StatusLine inherits Rectangle {
+component StatusLine inherits Row {
     in property <string> label;
 
-    background: Theme.paper;
-    border-radius: 12px;
-    border-width: 1px;
-    border-color: Theme.border;
-    height: 48px;
+    height: max(Look.row-height - 12px, 38px);
+    separate: true;
 
     Text {
-        x: 16px;
-        width: parent.width - 32px;
+        x: root.inset;
+        width: parent.width - 2 * root.inset;
         text: root.label;
         color: Theme.ink;
         font-size: Tokens.text-sm;
@@ -437,18 +304,10 @@ component StatusLine inherits Rectangle {
 }
 
 export component DownloadsPage inherits Rectangle {
-    property <float> settings-presence: DownloadsData.settings-open ? 1 : 0;
-    property <float> rule-presence: DownloadsData.editing-rule ? 1 : 0;
-
-    animate settings-presence {
-        duration: DownloadsData.settings-open ? Motion.base : Motion.exit;
-        easing: Tokens.ease-calm;
-    }
-
-    animate rule-presence {
-        duration: DownloadsData.editing-rule ? Motion.base : Motion.exit;
-        easing: Tokens.ease-calm;
-    }
+    settings-sheet := Presence { open: DownloadsData.settings-open; }
+    rule-sheet := Presence { open: DownloadsData.editing-rule; }
+    property <length> row-gap: Surfaces.boxed ? 10px : 0px;
+    property <length> free-height: PageLayout.free(root.height, ShellLayout.page-top + PageLayout.heading-top + 153px + 48px + ShellLayout.bottom-overlay);
 
     background: Theme.background;
 
@@ -461,14 +320,10 @@ export component DownloadsPage inherits Rectangle {
         content-width: self.width;
         content-height: col.preferred-height;
 
-        col := VerticalLayout {
+        col := PageBody {
+            page-width: root.width;
             width: parent.width;
             height: self.preferred-height;
-            alignment: start;
-            padding-left: PageLayout.gutter(root.width);
-            padding-right: PageLayout.gutter(root.width);
-            padding-top: 20px;
-            padding-bottom: 48px + ShellLayout.bottom-overlay;
             spacing: 0px;
 
             PageHeading {
@@ -487,7 +342,7 @@ export component DownloadsPage inherits Rectangle {
                     }
 
                     Button {
-                        text: DownloadsData.syncing ? "Syncing…" : "Sync now";
+                        text: DownloadsData.syncing ? "Checking…" : "Check rules now";
                         icon: @image-url("assets/icons/refresh.svg");
                         has-icon: true;
                         size: Tokens.button-lg;
@@ -514,7 +369,7 @@ export component DownloadsPage inherits Rectangle {
                 alignment: start;
 
                 Segmented {
-                    items: ["Queue", "Saved", "Rules", "Trip mode", "Connections"];
+                    items: ["Queue", "Saved", "Rules", "Trip", "Connections"];
                     current <=> DownloadsData.tab;
                     section-id: Ids.downloads;
                     row-id: 0;
@@ -541,15 +396,12 @@ export component DownloadsPage inherits Rectangle {
             if DownloadsData.tab == 3: VerticalLayout {
                 spacing: 14px;
 
-                Text {
+                ShelfHeading {
                     text: "Take your next episodes with you";
-                    color: Theme.ink;
-                    font-size: 22px;
-                    font-weight: Tokens.weight-semibold;
                 }
 
                 Text {
-                    text: DownloadsData.offline-mode ? "Turn off offline mode to check episode sizes." : "Choose a limit for this trip. We’ll check Continue Watching and Next Up on connected servers. Only videos with known sizes qualify. No files are removed.";
+                    text: DownloadsData.offline-mode ? "Turn off offline mode to plan a trip." : "Choose how much to take. Akaru picks from Continue watching and Next up on your servers. Nothing you saved is removed.";
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                     wrap: word-wrap;
@@ -562,6 +414,7 @@ export component DownloadsPage inherits Rectangle {
                     SelectField {
                         width: 208px;
                         enabled: !DownloadsData.trip-busy;
+                        accessible-label: "Episodes for the trip";
                         model: ["Up to 2 episodes", "Up to 3 episodes", "Up to 5 episodes"];
                         current-index: DownloadsData.trip-count;
                         selected(index) => {
@@ -573,6 +426,7 @@ export component DownloadsPage inherits Rectangle {
                     SelectField {
                         width: 146px;
                         enabled: !DownloadsData.trip-busy;
+                        accessible-label: "Space for the trip";
                         model: ["2 GB limit", "5 GB limit", "10 GB limit", "20 GB limit"];
                         current-index: DownloadsData.trip-cap;
                         selected(index) => {
@@ -582,7 +436,7 @@ export component DownloadsPage inherits Rectangle {
                     }
 
                     Button {
-                        text: DownloadsData.trip-busy ? "Working…" : "Preview trip";
+                        text: DownloadsData.trip-busy ? "Looking…" : "Show episodes";
                         size: Tokens.button-lg;
                         enabled: !DownloadsData.trip-busy && !DownloadsData.offline-mode;
                         intent: ButtonIntent.primary-subtle;
@@ -590,7 +444,14 @@ export component DownloadsPage inherits Rectangle {
                     }
                 }
 
-                for episode in DownloadsData.trip-items: StatusLine { label: episode; }
+                if DownloadsData.trip-items.length > 0: VerticalLayout {
+                    spacing: root.row-gap;
+
+                    for episode[index] in DownloadsData.trip-items: StatusLine {
+                        label: episode;
+                        last: index == DownloadsData.trip-items.length - 1;
+                    }
+                }
 
                 Text {
                     text: DownloadsData.trip-summary;
@@ -615,20 +476,19 @@ export component DownloadsPage inherits Rectangle {
             if DownloadsData.tab == 4: VerticalLayout {
                 spacing: 14px;
 
-                HorizontalLayout {
-                    spacing: 12px;
+                Rectangle {
+                    height: max(connections.height, Tokens.button-md);
 
-                    Text {
+                    connections := ShelfHeading {
+                        y: (parent.height - self.height) / 2;
+                        width: parent.width;
                         text: "Connections";
-                        color: Theme.ink;
-                        font-size: 22px;
-                        font-weight: Tokens.weight-semibold;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
                     }
 
                     Button {
-                        text: DownloadsData.checking-connections ? "Checking…" : DownloadsData.offline-mode ? "Refresh saved items" : "Check servers";
+                        x: parent.width - self.width;
+                        y: (parent.height - self.height) / (Look.section == SectionForm.ruled ? 1 : 2);
+                        text: DownloadsData.checking-connections ? "Checking…" : DownloadsData.offline-mode ? "Check saved files" : "Check servers";
                         size: Tokens.button-md;
                         intent: ButtonIntent.primary-subtle;
                         enabled: !DownloadsData.checking-connections;
@@ -637,42 +497,51 @@ export component DownloadsPage inherits Rectangle {
                 }
 
                 Text {
-                    text: DownloadsData.offline-mode ? "Offline mode is on. Server checks are paused. Saved items and local files still work." : "Check servers to refresh their availability. Saved items and local files work without a connection.";
+                    text: DownloadsData.offline-mode ? "Offline mode is on, so servers aren’t checked. Saved files still play." : "See which servers answer right now. Saved files play without a connection.";
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                     wrap: word-wrap;
                 }
 
-                for line in DownloadsData.connection-lines: StatusLine { label: line; }
+                if DownloadsData.connection-lines.length > 0: VerticalLayout {
+                    spacing: root.row-gap;
+
+                    for line[index] in DownloadsData.connection-lines: StatusLine {
+                        label: line;
+                        last: index == DownloadsData.connection-lines.length - 1;
+                    }
+                }
             }
 
             if DownloadsData.tab == 0: VerticalLayout {
-                spacing: 10px;
+                spacing: root.row-gap;
 
-                if DownloadsData.queue.length == 0: EmptyCard {
-                    heading: "Your queue is clear";
-                    body: "Download movies, episodes, seasons or chapters from any title page to watch or read offline.";
-                    action-label: "Browse libraries";
-                    action => { DownloadsData.browse-libraries(); }
+                if DownloadsData.queue.length == 0: Nothing {
+                    height: root.free-height;
+                    title: "Nothing is downloading";
+                    help: "Download a title from its page to watch or read it offline.";
+                    action: "Browse libraries";
+                    pressed => { DownloadsData.browse-libraries(); }
                 }
 
-                for row in DownloadsData.queue: Rectangle {
-                    height: 80px;
-                    border-radius: 12px;
-                    background: row.leaving ? Hues.green-900.with-alpha(0.14) : row.running ? Hues.green-900.with-alpha(0.2) : row.failed ? Hues.red-900.with-alpha(0.18) : Theme.paper;
-                    border-width: 1px;
-                    border-color: row.failed ? Hues.red-400.with-alpha(0.32) : row.running ? Hues.green-400.with-alpha(0.25) : Theme.border;
+                for row in DownloadsData.queue: Row {
+                    property <bool> tight: Look.row-height < 50px;
+
+                    height: max(Look.row-height + 20px, 62px);
+                    separate: true;
+                    last: true;
+                    border-color: row.failed ? Hues.red-400.with-alpha(0.32) : Surfaces.edge;
                     opacity: row.leaving ? 0 : 1;
 
                     animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
                     animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
                     VerticalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        padding-top: 12px;
-                        padding-bottom: 11px;
-                        spacing: 10px;
+                        padding-left: Surfaces.inset;
+                        padding-right: Surfaces.inset;
+                        padding-top: parent.tight ? 7px : 12px;
+                        padding-bottom: parent.tight ? 7px : 11px;
+                        spacing: parent.tight ? 5px : 10px;
 
                         HorizontalLayout {
                             spacing: 16px;
@@ -701,10 +570,10 @@ export component DownloadsPage inherits Rectangle {
                             VerticalLayout {
                                 alignment: center;
 
-                                SoftBadge {
+                                Status {
                                     text: row.status;
-                                    tone: row.tone;
-                                    edge: row.tone;
+                                    warning: row.warning;
+                                    max-width: 260px;
                                 }
                             }
 
@@ -774,7 +643,7 @@ export component DownloadsPage inherits Rectangle {
                                 width: parent.width * clamp(row.progress, 0, 1);
                                 height: parent.height;
                                 border-radius: 2px;
-                                background: row.failed ? Hues.red-400 : row.waiting ? Hues.amber-400 : row.leaving ? Hues.green-400 : Theme.ink;
+                                background: row.failed ? Hues.red-400 : row.running || row.leaving ? Theme.ink : Theme.ink.with-alpha(0.4);
 
                                 animate width { duration: Motion.base; easing: Tokens.ease-calm; }
                                 animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -785,18 +654,16 @@ export component DownloadsPage inherits Rectangle {
             }
 
             if DownloadsData.tab == 1: VerticalLayout {
-                spacing: 14px;
+                spacing: root.row-gap;
 
-                Rectangle {
-                    height: 68px;
-                    border-radius: 12px;
-                    background: Theme.paper;
-                    border-width: 1px;
-                    border-color: Theme.border;
+                Row {
+                    height: max(Look.row-height + 8px, 52px);
+                    separate: true;
+                    last: DownloadsData.saved.length == 0;
 
                     HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
+                        padding-left: Surfaces.inset;
+                        padding-right: Surfaces.inset;
                         spacing: 16px;
 
                         VerticalLayout {
@@ -805,7 +672,7 @@ export component DownloadsPage inherits Rectangle {
                             spacing: 3px;
 
                             Text {
-                                text: DownloadsData.storage-detail != "" ? DownloadsData.storage-detail : "Offline storage";
+                                text: DownloadsData.storage-detail != "" ? DownloadsData.storage-detail : "Saved offline";
                                 color: Theme.ink;
                                 font-size: 15px;
                                 font-weight: Tokens.weight-semibold;
@@ -824,7 +691,7 @@ export component DownloadsPage inherits Rectangle {
                             alignment: center;
 
                             Button {
-                                text: "Folder settings";
+                                text: "Change folder";
                                 size: Tokens.button-md;
                                 intent: ButtonIntent.gray-outline;
                                 clicked => { DownloadsData.toggle-settings(); }
@@ -833,32 +700,31 @@ export component DownloadsPage inherits Rectangle {
                     }
                 }
 
-                if DownloadsData.saved.length == 0: EmptyCard {
-                    heading: "Nothing saved offline yet";
-                    body: "Completed downloads appear here for offline playback and reading across all your devices.";
-                    action-label: "Set up trip mode";
-                    action => { DownloadsData.tab-selected(3); }
+                if DownloadsData.saved.length == 0: Nothing {
+                    height: root.free-height;
+                    title: "Nothing saved offline yet";
+                    help: "Finished downloads appear here. You can watch or read them without a connection.";
+                    action: "Plan a trip";
+                    pressed => { DownloadsData.tab-selected(3); }
                 }
 
-                for card in DownloadsData.saved: Rectangle {
+                for card[index] in DownloadsData.saved: Row {
                     height: 92px;
-                    border-radius: 12px;
-                    background: Theme.paper;
-                    border-width: 1px;
-                    border-color: Theme.border;
+                    separate: true;
+                    last: index == DownloadsData.saved.length - 1;
 
                     HorizontalLayout {
                         padding: 12px;
-                        padding-left: 14px;
-                        padding-right: 16px;
+                        padding-left: Surfaces.inset;
+                        padding-right: Surfaces.inset;
                         spacing: 16px;
 
                         Rectangle {
                             width: 48px;
                             height: 68px;
-                            border-radius: 8px;
+                            border-radius: min(Look.card-corner, 8px);
                             clip: true;
-                            background: Theme.gray-900;
+                            background: Theme.subtle-highlight;
 
                             if card.cover.width > 0: Image {
                                 width: parent.width;
@@ -927,7 +793,7 @@ export component DownloadsPage inherits Rectangle {
                                 IconButton {
                                     size: Tokens.button-md;
                                     icon: @image-url("assets/icons/trash.svg");
-                                    tip: "Remove offline copy";
+                                    tip: "Delete saved copy";
                                     clicked => { DownloadsData.remove-saved(card.key); }
                                 }
                             }
@@ -937,25 +803,24 @@ export component DownloadsPage inherits Rectangle {
             }
 
             if DownloadsData.tab == 2: VerticalLayout {
-                spacing: 10px;
+                spacing: root.row-gap;
 
-                if DownloadsData.rules.length == 0: EmptyCard {
-                    heading: "No sync rules";
-                    body: "Create a rule on any show to keep upcoming unwatched episodes saved automatically.";
-                    action-label: "Browse libraries";
-                    action => { DownloadsData.browse-libraries(); }
+                if DownloadsData.rules.length == 0: Nothing {
+                    height: root.free-height;
+                    title: "No download rules yet";
+                    help: "Turn on automatic downloads on the page of a show.";
+                    action: "Browse libraries";
+                    pressed => { DownloadsData.browse-libraries(); }
                 }
 
-                for rule in DownloadsData.rules: Rectangle {
-                    height: 74px;
-                    border-radius: 12px;
-                    background: Theme.paper;
-                    border-width: 1px;
-                    border-color: Theme.border;
+                for rule[index] in DownloadsData.rules: Row {
+                    height: max(Look.row-height + 14px, 52px);
+                    separate: true;
+                    last: index == DownloadsData.rules.length - 1;
 
                     HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
+                        padding-left: Surfaces.inset;
+                        padding-right: Surfaces.inset;
                         spacing: 16px;
 
                         VerticalLayout {
@@ -982,11 +847,7 @@ export component DownloadsPage inherits Rectangle {
                         VerticalLayout {
                             alignment: center;
 
-                            SoftBadge {
-                                text: rule.enabled ? "Active" : "Paused";
-                                tone: rule.enabled ? Hues.green-300 : Theme.gray-400;
-                                edge: rule.enabled ? Hues.green-500 : Theme.gray-500;
-                            }
+                            Status { text: rule.enabled ? "Active" : "Paused"; }
                         }
 
                         VerticalLayout {
@@ -1017,13 +878,13 @@ export component DownloadsPage inherits Rectangle {
         }
     }
 
-    if root.settings-presence > 0: SettingsSheet {
-        presence: root.settings-presence;
-        active: DownloadsData.settings-open;
+    if settings-sheet.mounted: SettingsSheet {
+        presence: settings-sheet.amount;
+        active: settings-sheet.open;
     }
 
-    if root.rule-presence > 0: RuleEditorSheet {
-        presence: root.rule-presence;
-        active: DownloadsData.editing-rule;
+    if rule-sheet.mounted: RuleEditorSheet {
+        presence: rule-sheet.amount;
+        active: rule-sheet.open;
     }
 }

@@ -34,13 +34,13 @@ type Event = Box<dyn FnOnce() + Send>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CaptureError {
-    #[error("the software renderer could not be set up")]
+    #[error("the software renderer couldn’t be set up")]
     Platform(#[from] PlatformError),
     #[error("the Slint platform was already initialised")]
     PlatformTaken(#[from] slint::platform::SetPlatformError),
-    #[error("the screenshot could not be written")]
+    #[error("the screenshot couldn’t be written")]
     Save(#[from] image::ImageError),
-    #[error("the interface could not start")]
+    #[error("the interface couldn’t start")]
     Launch(#[source] Box<LaunchError>),
 }
 
@@ -82,7 +82,7 @@ impl Platform for CapturePlatform {
     }
 }
 
-struct Pump {
+pub(crate) struct Pump {
     clock: Rc<Cell<Duration>>,
     events: Receiver<Event>,
     window: Rc<MinimalSoftwareWindow>,
@@ -108,10 +108,20 @@ impl Pump {
         ran
     }
 
+    #[cfg(test)]
+    pub(crate) fn pass(&self, duration: Duration) {
+        let end = self.clock.get() + duration;
+
+        while self.clock.get() < end {
+            self.step();
+        }
+    }
+
     fn run_for(&self, duration: Duration) {
         let end = Instant::now() + duration;
+        let shown_until = self.clock.get() + duration;
 
-        while Instant::now() < end {
+        while Instant::now() < end || self.clock.get() < shown_until {
             self.step();
             std::thread::sleep(FRAME);
         }
@@ -284,9 +294,13 @@ mod skeleton_test;
 #[path = "mpris_test.rs"]
 mod mpris_test;
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "player_test.rs"]
+mod player_test;
+
 #[cfg(test)]
 #[path = "review_shots.rs"]
-mod review_shots;
+pub(crate) mod review_shots;
 
 #[cfg(all(test, target_os = "linux"))]
 #[path = "presence/exit_test.rs"]

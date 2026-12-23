@@ -1,0 +1,227 @@
+import { FillPicture } from "../components/picture.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { DownloadPhase, EpisodeRow } from "../data.slint";
+import { FocusState, Ids, Tip, TitleMenu } from "../state.slint";
+import { TitleData } from "../pages.slint";
+import { SettingsData } from "../settings-data.slint";
+import { StreamingData } from "../streaming.slint";
+import { FocusRing, Icon } from "../components/basics.slint";
+import { Button, ButtonIntent, IconButton } from "../components/buttons.slint";
+import { DownloadButton } from "../components/download-button.slint";
+import { ConcealedCard } from "../components/poster.slint";
+import { RailState, RailTouch } from "../components/carousel.slint";
+import { Controls } from "../components/controls.slint";
+import { Motion } from "../components/motion.slint";
+import { ShownTitle } from "model.slint";
+
+export component EpisodeBase inherits Rectangle {
+    in property <EpisodeRow> item;
+    in property <int> index;
+    in property <bool> leaving;
+    in property <RailState> rail;
+    in property <length> controls-x;
+    in property <length> controls-y;
+    in property <bool> controls-across;
+    in property <bool> controls-plated;
+    property <bool> transferring: root.item.transfer.phase != DownloadPhase.idle;
+    in property <length> reveal-right;
+    in property <length> reveal-y;
+    in property <length> ring-height: root.height;
+    callback input(PointerEvent, length, length);
+
+    out property <bool> focused: !root.leaving && root.index == FocusState.index-in(Ids.title, Ids.title-episodes-row);
+    out property <bool> current: !root.leaving && (ShownTitle.current-key >= 0 ? root.item.key == ShownTitle.current-key
+        : root.item.progress > 0 && !root.item.watched);
+    out property <bool> playable: root.item.playable || StreamingData.available;
+    out property <bool> protected-episode: !root.item.watched && SettingsData.protecting;
+    out property <bool> masked: root.protected-episode && (root.leaving || TitleData.revealed-episode != root.item.key);
+    out property <bool> hide-art: root.masked && SettingsData.hide-spoiler-thumbnails;
+    out property <bool> hide-name: root.masked && SettingsData.hide-spoiler-titles;
+    out property <bool> hide-summary: root.masked && SettingsData.hide-spoiler-descriptions;
+    out property <string> identity: root.item.label != "" ? root.item.label : root.item.number > 0 ? "Episode " + root.item.number : "Episode";
+    out property <string> name: root.hide-name ? "Title hidden" : root.item.title != "" ? root.item.title : root.identity;
+    out property <string> timing: ShownTitle.timing(root.item);
+    out property <bool> hot: hit.has-hover || root.focused || controls.has-hover;
+    out property <bool> pressed: hit.pressed && root.playable;
+    property <string> menu-name: root.hide-name ? root.identity : root.name;
+    property <bool> concealed: TitleMenu.hidden(6, root.item.key, root.menu-name, TitleMenu.revision);
+
+    transform-scale: root.pressed ? Motion.press-scale : 1;
+    animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    @children
+
+    if root.concealed: ConcealedCard { }
+    accessible-role: button;
+    accessible-label: (root.item.progress > 0 && !root.item.watched ? "Resume " : "Play ") + root.identity
+        + (root.hide-name || root.identity == root.name ? "" : ", " + root.name)
+        + (root.masked ? ", spoilers hidden" : "") + (root.item.watched ? ", watched" : "");
+    accessible-enabled: root.playable && !root.leaving;
+    accessible-action-default => { if root.playable && !root.leaving { TitleData.play-episode(root.item.key); } }
+
+    hit := RailTouch {
+        rail: root.rail;
+        enabled: !root.leaving;
+        mouse-cursor: root.rail.dragging ? grabbing : root.playable ? pointer : default;
+        changed has-hover => {
+            if self.has-hover && StreamingData.available { StreamingData.hover-episode(root.item.key); }
+        }
+        activate => { if root.playable { TitleData.play-episode(root.item.key); } }
+        input(event, x, y) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                TitleMenu.quick(6, root.item.key, root.menu-name, x, y);
+            }
+            root.input(event, x, y);
+        }
+    }
+    if root.protected-episode: Button {
+        x: root.reveal-right - self.width;
+        y: root.reveal-y;
+        size: 36px;
+        padding-x: 9px;
+        text: root.masked ? "Reveal" : "Hide";
+        enabled: !root.leaving;
+        clicked => { TitleData.revealed-episode = root.masked ? root.item.key : -1; }
+    }
+
+    if root.controls-plated: Rectangle {
+        x: root.controls-x;
+        y: root.controls-y;
+        width: 112px;
+        height: 36px;
+        border-radius: Controls.corner(self.height, true);
+        background: #000a;
+        opacity: root.hot ? 1 : 0;
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    controls := TouchArea {
+        x: root.controls-x;
+        y: root.controls-y;
+        width: root.controls-across ? 112px : 36px;
+        height: root.controls-across ? 36px : root.height;
+        info-button := IconButton {
+            x: 0;
+            y: root.controls-across ? 0px : 8px;
+            size: 36px;
+            intent: ButtonIntent.gray-basic;
+            icon: @image-url("../assets/icons/notice-info.svg");
+            tip: "Episode information";
+            visible: root.item.summary != "" || root.item.file != "";
+            enabled: !root.leaving;
+            opacity: root.hot ? 1 : 0;
+            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+            clicked => {
+                Tip.open = false;
+                ShownTitle.show-episode(root.item);
+            }
+        }
+        if root.item.playable || root.item.transfer.phase != DownloadPhase.idle: DownloadButton {
+            x: root.controls-across ? 76px + (36px - self.width) / 2 : (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            status: root.item.transfer;
+            tip: "Download episode";
+            enabled: !root.leaving;
+            opacity: root.controls-plated && !root.hot && !root.transferring ? 0 : 1;
+            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+            clicked => { TitleData.download-episode(root.item.key); }
+        }
+        options := IconButton {
+            x: root.controls-across ? 38px : 0px;
+            y: root.controls-across ? 0px : 80px;
+            size: 36px;
+            intent: ButtonIntent.gray-basic;
+            icon: @image-url("../assets/icons/ellipsis.svg");
+            tip: "Play from…";
+            visible: root.item.sources.length > 0 || StreamingData.available;
+            enabled: !root.leaving;
+            opacity: root.hot ? 1 : 0;
+            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+            clicked => {
+                Tip.open = false;
+                ShownTitle.play-episode-from(root.item.key);
+            }
+        }
+    }
+    FocusRing {
+        y: 0px;
+        height: root.ring-height;
+        shown: root.focused;
+        spread: 0px;
+        radius: root.border-radius;
+    }
+}
+
+export component EpisodeStill inherits Rectangle {
+    in property <EpisodeRow> item;
+    in property <bool> hidden;
+    in property <bool> hot;
+    in property <bool> playable;
+    in property <bool> marked: true;
+
+    clip: true;
+    background: Theme.subtle;
+    if root.hidden || root.item.thumbnail.width == 0: VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+        Icon {
+            source: root.hidden ? @image-url("../assets/icons/lock.svg") : @image-url("../assets/icons/film.svg");
+            size: 20px;
+            tint: Theme.muted;
+            cross-axis-self-alignment: center;
+        }
+        Text {
+            text: root.hidden ? "Picture hidden" : "No picture";
+            horizontal-alignment: center;
+            color: Theme.muted-highlight;
+            font-size: 12px;
+        }
+    }
+    if !root.hidden: FillPicture {
+        source: root.item.thumbnail;
+        width: parent.width;
+        height: parent.height;
+        opacity: self.source.width > 0 ? 1 : 0;
+        transform-scale: root.hot && Motion.on ? 1.02 : 1;
+        animate opacity, transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+    if root.marked && root.item.watched: Rectangle {
+        background: #3e3e3e.with-alpha(root.hot ? 0.04 : 0.22);
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+        Rectangle {
+            x: parent.width - 28px;
+            y: 8px;
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: #fff;
+            Icon { source: @image-url("../assets/icons/check.svg"); size: 12px; tint: #111; }
+        }
+    }
+    if root.marked && !root.item.watched && root.item.progress > 0: Rectangle {
+        x: 10px;
+        y: parent.height - 14px;
+        width: parent.width - 20px;
+        height: 4px;
+        border-radius: 2px;
+        background: #ffffff47;
+        Rectangle {
+            x: 0;
+            width: parent.width * clamp(root.item.progress, 0, 1);
+            height: parent.height;
+            border-radius: parent.border-radius;
+            background: white;
+        }
+    }
+    if root.playable: Rectangle {
+        width: 42px;
+        height: 42px;
+        border-radius: 21px;
+        background: #000a;
+        opacity: root.hot ? 1 : 0;
+        transform-scale: root.hot ? 1 : Motion.panel-scale;
+        animate opacity, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+        Icon { source: @image-url("../assets/icons/play.svg"); size: 20px; tint: white; }
+    }
+}

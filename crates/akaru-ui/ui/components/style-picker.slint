@@ -1,0 +1,202 @@
+import { FocusRing } from "basics.slint";
+import { Button } from "buttons.slint";
+import { Motion } from "motion.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Look, StyleOption, StylePreviewBlock, Styles } from "../styles.slint";
+
+export component StylePreview inherits Rectangle {
+    in property <[StylePreviewBlock]> blocks;
+
+    clip: true;
+    border-radius: Look.card-corner;
+    background: #0b0c0f;
+
+    for block in root.blocks: Rectangle {
+        x: round(block.x / 100 * root.width / 1px) * 1px;
+        y: round(block.y / 100 * root.height / 1px) * 1px;
+        width: round(block.width / 100 * root.width / 1px) * 1px;
+        height: max(2px, round(block.height / 100 * root.height / 1px) * 1px);
+        border-radius: min(5px, self.height / 2);
+        background: #ffffff.with-alpha(block.light);
+    }
+}
+
+export component StyleTile inherits Rectangle {
+    in property <StyleOption> option;
+    in property <bool> current;
+    in property <bool> focused;
+    in property <bool> enabled: true;
+    callback chosen();
+
+    accessible-role: radio-button;
+    accessible-label: root.option.name + ", " + root.option.line;
+    accessible-checked: root.current;
+    accessible-action-default => { root.chosen(); }
+
+    picture := StylePreview {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height - 46px;
+        blocks: root.option.preview;
+        opacity: root.current || touch.has-hover || root.focused ? 1 : 0.62;
+        transform-scale: touch.pressed ? Motion.press-scale : 1;
+        animate opacity, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    Rectangle {
+        width: picture.width;
+        height: picture.height;
+        x: 0px;
+        y: 0px;
+        border-radius: Look.card-corner;
+        border-width: root.current ? 2px : 1px;
+        border-color: Theme.ink.with-alpha(root.current ? 0.86 : touch.has-hover ? 0.3 : 0.12);
+        animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    FocusRing {
+        x: 0px;
+        y: 0px;
+        width: picture.width;
+        height: picture.height;
+        radius: Look.card-corner;
+        shown: root.focused;
+    }
+
+    Text {
+        x: 2px;
+        y: picture.height + 7px;
+        width: parent.width - 4px;
+        height: 18px;
+        text: root.option.name;
+        color: Theme.ink.with-alpha(root.current ? 1 : 0.78);
+        font-size: 14px;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Text {
+        x: 2px;
+        y: picture.height + 26px;
+        width: parent.width - 4px;
+        height: 16px;
+        text: root.option.line;
+        color: Theme.ink.with-alpha(0.56);
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.chosen(); }
+    }
+}
+
+export global StyleGridSize {
+    out property <length> gap: 14px;
+
+    public pure function tile-width(width: length, columns: int) -> length {
+        return floor((width - (columns - 1) * self.gap) / columns / 1px) * 1px;
+    }
+
+    public pure function tile-height(width: length, columns: int) -> length {
+        return round(self.tile-width(width, columns) / 1px * 0.5) * 1px + 46px;
+    }
+
+    public pure function height(width: length, columns: int) -> length {
+        return ceil(Styles.options.length / columns) * (self.tile-height(width, columns) + self.gap) - self.gap;
+    }
+}
+
+export component StyleGrid inherits Rectangle {
+    in property <int> columns: Styles.columns;
+    in property <int> focused: -1;
+    in property <bool> enabled: true;
+    out property <length> gap: StyleGridSize.gap;
+    property <length> tile-width: StyleGridSize.tile-width(root.width, root.columns);
+    out property <length> tile-height: StyleGridSize.tile-height(root.width, root.columns);
+
+    preferred-height: StyleGridSize.height(root.width, root.columns);
+    accessible-role: groupbox;
+    accessible-label: "Style";
+
+    for option[index] in Styles.options: StyleTile {
+        x: mod(index, root.columns) * (root.tile-width + root.gap);
+        y: floor(index / root.columns) * (root.tile-height + root.gap);
+        width: root.tile-width;
+        height: root.tile-height;
+        option: option;
+        current: option.key == Styles.key;
+        focused: root.focused == index;
+        enabled: root.enabled;
+        chosen => { Styles.choose(option.key); }
+    }
+}
+
+export component StyleSheet inherits Rectangle {
+    in property <float> presence;
+    in property <bool> open;
+    callback close();
+
+    background: #000000.with-alpha(root.presence * 0.3);
+
+    TouchArea {
+        enabled: root.open;
+        clicked => { root.close(); }
+        scroll-event => { return EventResult.accept; }
+    }
+
+    Rectangle {
+        x: round((parent.width - self.width) / 2px) * 1px;
+        y: round((parent.height - self.height) / 2px) * 1px + (1 - root.presence) * Motion.rise;
+        width: min(780px, root.width - 48px, max(320px, (root.height - 340px) * 2 + 76px));
+        height: body.preferred-height;
+        border-radius: Look.panel-corner;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.12);
+        background: Theme.paper.with-alpha(0.62);
+        backdrop-blur: root.presence * 28px;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: #000000a6;
+        opacity: root.presence;
+        transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
+
+        TouchArea { }
+
+        body := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                Text {
+                    text: "Style";
+                    color: Theme.ink;
+                    font-size: 22px;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Button {
+                    rounded: true;
+                    text: "Done";
+                    clicked => { root.close(); }
+                }
+            }
+
+            StyleGrid {
+                height: self.preferred-height;
+                focused: Styles.focused;
+                enabled: root.open;
+            }
+        }
+
+        if !root.open: TouchArea { }
+    }
+}

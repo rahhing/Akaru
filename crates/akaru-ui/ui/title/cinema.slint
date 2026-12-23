@@ -1,0 +1,258 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { EpisodeRow } from "../data.slint";
+import { FocusState, Ids } from "../state.slint";
+import { TitleData } from "../pages.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { Controls } from "../components/controls.slint";
+import { Look } from "../styles.slint";
+import { RailViewport } from "../components/carousel.slint";
+import { EpisodeBase, EpisodeStill } from "episodes.slint";
+import { TitleForm } from "form.slint";
+import { TitleActions, TitleFacts, TitleProgress, TitleStory, TitleWords } from "header.slint";
+import { ShownTitle } from "model.slint";
+import { SeasonLine, SourceButton, TabStyle, TitleTabs } from "parts.slint";
+
+component CinemaHeader inherits Rectangle {
+    in property <bool> compact;
+    in property <length> title-size;
+    out property <length> text-end: max(story.width, words.extent);
+    out property <length> resting: self.height - story.reveal;
+
+    height: actions.y + actions.height;
+
+    words := TitleWords {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        size: root.title-size;
+    }
+    facts := TitleFacts {
+        x: 0px;
+        y: words.height + (root.compact ? 6px : 12px);
+        width: parent.width;
+        size: 15px;
+    }
+    story := TitleStory {
+        x: 0px;
+        y: facts.y + facts.height + (root.compact ? 8px : 14px);
+        width: min(700px, parent.width);
+        lines: 2;
+        size: root.compact ? 15px : 16px;
+    }
+    actions := TitleActions {
+        x: 0px;
+        y: story.y + story.height + (root.compact ? 14px : 24px);
+        width: parent.width;
+        size: root.compact ? 44px : 50px;
+        brief: true;
+    }
+    TitleProgress {
+        x: actions.preferred-width + 22px;
+        y: actions.y + (actions.height - self.height) / 2;
+        width: max(0px, min(320px, parent.width - self.x));
+        inline: true;
+    }
+}
+
+component EpisodeCard inherits EpisodeBase {
+    border-radius: Look.card-corner;
+    ring-height: still.height;
+    controls-x: 8px;
+    controls-y: 8px;
+    controls-plated: true;
+    controls-across: true;
+    reveal-right: self.width;
+    reveal-y: still.height + 2px;
+
+    still := EpisodeStill {
+        x: 0px;
+        y: 0px;
+        height: round(self.width * 0.5625 / 1px) * 1px;
+        border-radius: root.border-radius;
+        item: root.item;
+        hidden: root.hide-art;
+        hot: root.hot;
+        playable: root.playable;
+    }
+    Rectangle {
+        y: 0px;
+        height: still.height;
+        border-radius: still.border-radius;
+        border-width: root.current ? 1.5px : 0px;
+        border-color: Theme.ink.with-alpha(0.72);
+    }
+    Text {
+        x: 0px;
+        y: still.height + 10px;
+        width: parent.width - (root.protected-episode ? 66px : 0px);
+        height: 20px;
+        text: (root.item.number > 0 && root.name != root.identity ? root.item.number + ". " : "") + root.name;
+        color: Theme.ink;
+        font-size: 15px;
+        font-weight: Tokens.weight-semibold;
+        overflow: elide;
+    }
+    Text {
+        x: 0px;
+        y: still.height + 33px;
+        width: parent.width;
+        height: 38px;
+        text: root.timing + (root.timing != "" && !root.hide-summary && root.item.summary != "" ? " · " : "")
+            + (root.hide-summary ? "" : root.item.summary != "" ? root.item.summary : root.hide-name ? "" : root.item.file);
+        color: Theme.ink.with-alpha(0.59);
+        font-size: 13px;
+        line-height-factor: 1.15;
+        vertical-alignment: top;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+}
+
+component EpisodeRail inherits Rectangle {
+    in property <[EpisodeRow]> rows;
+    in property <bool> leaving;
+    in property <length> card-width;
+    in property <length> still-height;
+    callback pan(length);
+    out property <bool> hovered: rail.hovered;
+    property <length> pitch: root.card-width + 20px;
+    property <int> first: max(0, floor(-rail.content-x / root.pitch) - 1);
+    property <int> slots: min(root.rows.length, ceil(root.width / root.pitch) + 3);
+    property <int> current: ShownTitle.current-index;
+    property <int> season: TitleData.season;
+    property <int> title: TitleData.header.id;
+
+    function settle() {
+        if root.width > 0px && FocusState.index-in(Ids.title, Ids.title-episodes-row) < 0 {
+            rail.scroll-to(-max(0, root.current) * root.pitch);
+        }
+    }
+    init => { root.settle(); }
+    changed current => { root.settle(); }
+    changed season => { root.settle(); }
+    changed title => { root.settle(); }
+    changed width => { root.settle(); }
+
+    rail := RailViewport {
+        content-width: root.rows.length * root.pitch - 20px;
+        arrows: !root.leaving;
+        arrow-center: root.still-height / 2;
+        pitch: root.pitch;
+        card-width: root.card-width;
+        focused-index: root.leaving ? -1 : FocusState.index-in(Ids.title, Ids.title-episodes-row);
+        pan-page(distance) => { root.pan(distance); }
+
+        for slot in root.slots: holder := Rectangle {
+            property <int> index: root.first + mod(mod(slot - root.first, root.slots) + root.slots, root.slots);
+            x: self.index * root.pitch;
+            y: 0px;
+            width: root.card-width;
+            height: root.height;
+            if holder.index < root.rows.length: EpisodeCard {
+                width: parent.width;
+                height: parent.height;
+                item: root.rows[holder.index];
+                index: holder.index;
+                leaving: root.leaving;
+                rail: rail.interaction;
+                input(event, x, y) => { rail.input(event, x, y); }
+            }
+        }
+    }
+}
+
+export component CinemaForm inherits TitleForm {
+    property <bool> over-rail;
+    property <length> card-width: round(clamp(root.column-width * 0.195, 232px, 460px) / 1px) * 1px;
+    property <length> still-height: round(root.card-width * 0.5625 / 1px) * 1px;
+    property <length> stage: round(root.height * (TitleData.series ? 0.6 : 0.74) / 1px) * 1px;
+    property <length> lead: root.compact ? 26px : 64px;
+    property <length> episodes-top: root.seasons-top + (ShownTitle.selectable ? root.seasons-height + (root.compact ? 14px : 18px) : 0px);
+
+    order: [Ids.title-actions-row, Ids.title-seasons-row, Ids.title-episodes-row, Ids.title-tabs-row,
+        Ids.title-trailers-row, Ids.title-up-next-row];
+    across: true;
+    apart: true;
+    draggable: !root.over-rail;
+
+    picture-height: max(root.height, root.episodes-top + root.still-height);
+    shade-end: ceil((root.gutter + header.text-end) / 1px) * 1px;
+    seasons-top: max(root.stage, header.y + header.height + root.lead);
+    seasons-height: ShownTitle.selectable ? 44px : 0px;
+    floor-top: root.seasons-top - 60px;
+    tabs-top: root.episodes-top + (TitleData.has-episodes ? root.still-height + 71px + 28px : 0px);
+    tabs-height: 44px;
+    body-top: root.tabs-top + root.tabs-height + 14px;
+    episode-span: root.still-height + 71px;
+    episode-top(index) => { root.episodes-top }
+
+    header := CinemaHeader {
+        x: root.gutter;
+        y: max(ShellLayout.page-top + (root.compact ? 8px : 24px), root.stage - self.resting - root.lead);
+        width: min(root.column-width, max(760px, root.width * 0.48));
+        title-size: clamp(root.width * 0.0375, 38px, 96px);
+        compact: root.compact;
+    }
+
+    seasons := Rectangle {
+        x: root.gutter - line.overhang;
+        y: root.seasons-top;
+        width: min(line.preferred-width, root.column-width + line.overhang - (source.visible ? source.width + 20px : 0px));
+        height: 44px;
+        visible: ShownTitle.selectable;
+        border-radius: Controls.corner(self.height, true);
+        clip: true;
+        background: Theme.background.with-alpha(TabStyle.open ? 0 : 0.42);
+        border-width: TabStyle.open ? 0px : 1px;
+        border-color: Theme.ink.with-alpha(0.08);
+        line := SeasonLine {
+            width: parent.width;
+            selected(index) => {
+                TitleData.season = index;
+                TitleData.select-season(index);
+            }
+        }
+    }
+
+    source := SourceButton {
+        x: root.gutter + root.column-width - self.width;
+        y: ShownTitle.selectable ? root.seasons-top + (44px - self.height) / 2 : root.tabs-y + (root.tabs-height - self.height) / 2;
+        plated: true;
+    }
+
+    if TitleData.has-episodes && root.fading && root.incoming < 1: EpisodeRail {
+        x: root.gutter;
+        y: root.episodes-top;
+        width: root.column-width;
+        height: root.episode-span;
+        card-width: root.card-width;
+        still-height: root.still-height;
+        rows: TitleData.previous-episodes;
+        leaving: true;
+        opacity: 1 - root.incoming;
+    }
+    if TitleData.has-episodes: rail := EpisodeRail {
+        x: root.gutter;
+        y: root.episodes-top;
+        width: root.column-width;
+        height: root.episode-span;
+        card-width: root.card-width;
+        still-height: root.still-height;
+        rows: TitleData.episodes;
+        opacity: root.incoming;
+        pan(distance) => { root.pan(distance); }
+        changed hovered => { root.over-rail = self.hovered; }
+    }
+
+    TitleTabs {
+        x: root.gutter;
+        y: root.tabs-y;
+        width: root.column-width;
+        height: root.tabs-height;
+        size: 22px;
+        gap: 28px;
+        rest: 0.42;
+        bare: true;
+    }
+}

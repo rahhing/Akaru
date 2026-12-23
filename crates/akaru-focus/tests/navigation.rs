@@ -147,6 +147,20 @@ fn each_row_restores_its_own_item_instead_of_the_current_column() {
 }
 
 #[test]
+fn a_row_can_be_told_where_to_enter_without_moving_there() {
+    let mut navigator = shell();
+
+    assert!(navigator.remember(Target::item(CONTENT, RowId(2), ItemKey(27))));
+    assert!(!navigator.remember(Target::item(CONTENT, RowId(9), ItemKey(27))));
+    assert!(!navigator.remember(Target::section(CONTENT)));
+    assert_eq!(navigator.focus(), Some(focus(1, 10)));
+
+    navigator.navigate(Direction::Down);
+
+    assert_eq!(navigator.focus(), Some(focus(2, 27)));
+}
+
+#[test]
 fn an_unvisited_row_is_entered_at_the_visually_nearest_item() {
     let mut navigator = Navigator::new();
 
@@ -374,4 +388,122 @@ fn reported_rects_drive_the_geometric_fallback() {
         navigator.navigate(Direction::Down),
         Outcome::Moved(focus(2, 25))
     );
+}
+
+fn lanes(id: u64, count: u64) -> Row {
+    Row::new(
+        RowId(id),
+        Flow::Lanes {
+            lanes: NonZeroUsize::new(2).unwrap(),
+        },
+        keys(0..count),
+    )
+}
+
+fn walk(navigator: &mut Navigator, steps: &[(Direction, u64, u64)]) {
+    for (step, (direction, row, item)) in steps.iter().enumerate() {
+        assert_eq!(
+            navigator.navigate(*direction),
+            Outcome::Moved(focus(*row, *item)),
+            "step {step}, {direction:?}"
+        );
+    }
+}
+
+#[test]
+fn a_shelf_in_two_lines_moves_as_it_looks() {
+    use Direction::{Down, Left, Right, Up};
+
+    let mut navigator = Navigator::new();
+
+    navigator.set_section(content([rail_row(1, 0..9), lanes(2, 5), rail_row(3, 0..9)]));
+    navigator.focus_on(Target::item(CONTENT, RowId(1), ItemKey(1)));
+
+    walk(
+        &mut navigator,
+        &[
+            (Down, 2, 2),
+            (Down, 2, 3),
+            (Right, 2, 4),
+            (Left, 2, 2),
+            (Left, 2, 0),
+            (Down, 2, 1),
+            (Down, 3, 0),
+            (Up, 2, 1),
+            (Up, 2, 0),
+            (Up, 1, 1),
+        ],
+    );
+}
+
+#[test]
+fn a_shelf_in_two_lines_is_entered_from_below_on_its_lower_line() {
+    let mut navigator = Navigator::new();
+
+    navigator.set_section(content([lanes(2, 6), rail_row(3, 0..9)]));
+    navigator.focus_on(Target::item(CONTENT, RowId(3), ItemKey(1)));
+
+    walk(&mut navigator, &[(Direction::Up, 2, 3)]);
+}
+
+#[test]
+fn rows_beside_each_other_share_one_place_from_above_and_below() {
+    use Direction::{Down, Left, Right, Up};
+
+    let mut navigator = Navigator::new();
+
+    navigator.set_section(content([
+        rail_row(1, 0..2),
+        rail_row(2, 0..3),
+        rail_row(3, 0..4).beside_previous(),
+        rail_row(4, 0..7),
+    ]));
+    navigator.focus_on(Target::item(CONTENT, RowId(4), ItemKey(0)));
+
+    walk(
+        &mut navigator,
+        &[
+            (Up, 2, 0),
+            (Right, 2, 1),
+            (Right, 2, 2),
+            (Right, 3, 0),
+            (Down, 4, 0),
+            (Up, 3, 0),
+            (Left, 2, 2),
+            (Up, 1, 1),
+            (Down, 2, 2),
+        ],
+    );
+}
+
+#[test]
+fn an_empty_row_leaves_its_neighbour_reachable() {
+    let mut navigator = Navigator::new();
+
+    navigator.set_section(content([
+        rail_row(1, 0..2),
+        rail_row(2, 0..0),
+        rail_row(3, 0..4).beside_previous(),
+        rail_row(4, 0..7),
+    ]));
+    navigator.focus_on(Target::item(CONTENT, RowId(1), ItemKey(0)));
+
+    walk(
+        &mut navigator,
+        &[(Direction::Down, 3, 0), (Direction::Down, 4, 0)],
+    );
+}
+
+#[test]
+fn leaving_crosses_the_boundary_past_the_rows_in_between() {
+    let mut navigator = shell();
+
+    navigator.focus_on(Target::row(CONTENT, RowId(1)));
+
+    assert_eq!(navigator.leave(Direction::Down), Outcome::Unhandled);
+    assert_eq!(navigator.focus().map(|focus| focus.row), Some(RowId(1)));
+    assert!(matches!(
+        navigator.leave(Direction::Left),
+        Outcome::Moved(Focus { section: RAIL, .. })
+    ));
 }

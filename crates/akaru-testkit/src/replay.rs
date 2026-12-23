@@ -216,6 +216,7 @@ fn replay(stream: &mut (impl Read + Write), step: &Value) {
     } else {
         "application/json"
     };
+
     write!(stream, "HTTP/1.1 {status} Fixture\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n", response.len()).unwrap();
 
     if let Some(extra) = step["response_headers"].as_object() {

@@ -189,9 +189,9 @@ fn title(value: &Value) -> Option<DiscoverTitle> {
     )));
     let detail = [
         if kind == "movie" {
-            "Film".to_owned()
+            "Movie".to_owned()
         } else {
-            "Series".to_owned()
+            "Show".to_owned()
         },
         scalar(&value["year"]).unwrap_or_default(),
     ]
@@ -264,8 +264,9 @@ pub(crate) fn artwork_url(path: &str) -> Option<(Url, bool)> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use serde_json::json;
+
+    use super::*;
 
     #[test]
     fn plex_discover_accepts_feed_cards_without_reusing_untrusted_navigation_links() {

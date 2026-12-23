@@ -16,7 +16,8 @@ impl Context {
             && preferences.discord
         {
             self.toast(&format!(
-                "Discord sharing paused. Could not load private titles: {error}"
+                "Discord sharing is paused. {}",
+                crate::text::explain(error)
             ));
         }
         self.presence.set_private(private.ok());
@@ -90,7 +91,8 @@ impl Context {
                     ctx.presence.enable(false);
                     data.set_enabled(false);
                     ctx.toast(&format!(
-                        "Discord sharing paused. Could not save private titles: {error}"
+                        "Discord sharing is paused. {}",
+                        crate::text::explain(&error)
                     ));
                 }
             },

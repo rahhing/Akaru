@@ -579,7 +579,9 @@ impl SpanBuilder {
             (count, _, _) if count > 1 => {
                 let numbered = self.seasons.iter().filter(|&&s| s > 0).collect::<Vec<_>>();
                 match (numbered.first(), numbered.last()) {
-                    (Some(a), Some(b)) if a != b => format!("Seasons {a}–{b} · {total} episodes"),
+                    (Some(a), Some(b)) if a != b => {
+                        format!("Seasons {a} to {b} · {total} episodes")
+                    }
                     (Some(a), _) => format!("Season {a} and specials · {total} episodes"),
                     _ => format!("{total} episodes"),
                 }

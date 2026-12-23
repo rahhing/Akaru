@@ -95,25 +95,25 @@ impl GraphIssue {
 
 #[derive(Debug, thiserror::Error)]
 pub enum RequestError {
-    #[error("AniList HTTP request failed")]
+    #[error("couldn’t reach AniList. Check your connection and try again")]
     Fetch(#[from] FetchError),
-    #[error("could not encode an AniList operation")]
+    #[error("couldn’t send this to AniList. Try again")]
     Encode(#[source] serde_json::Error),
-    #[error("could not decode the AniList response")]
+    #[error("couldn’t read AniList’s answer. Try again")]
     Decode(#[source] serde_json::Error),
-    #[error("could not build a schema-checked AniList operation")]
+    #[error("couldn’t send this to AniList. Try again")]
     Build(#[from] cynic::OperationBuildError),
-    #[error("AniList rejected the request with HTTP status {status}")]
+    #[error("AniList had a problem. Try again later")]
     Http { status: u16 },
-    #[error("AniList rejected the GraphQL operation")]
+    #[error("AniList didn’t accept the request. Try again later")]
     GraphQl { issues: Vec<GraphIssue> },
-    #[error("AniList requires sign-in")]
+    #[error("connect AniList again to continue")]
     Unauthorized,
-    #[error("AniList is receiving too many requests. Try again shortly.")]
+    #[error("AniList is busy. Try again in a minute")]
     RateLimited { until: Instant },
-    #[error("AniList is temporarily unavailable. Try again shortly.")]
+    #[error("AniList isn’t available right now. Try again soon")]
     Unavailable { probe_at: Instant },
-    #[error("AniList did not return data for {operation}")]
+    #[error("AniList’s answer was incomplete. Try again")]
     MissingData { operation: &'static str },
     #[error("the AniList access token cannot be encoded as an authorization header")]
     InvalidCredentials,

@@ -120,7 +120,7 @@ pub enum OrganizeError {
     NotRegularFile(PathBuf),
     #[error("path is not a directory: {0:?}")]
     NotDirectory(PathBuf),
-    #[error("could not inspect {path:?}")]
+    #[error("couldn’t read a file in this folder")]
     Inspect {
         path: PathBuf,
         #[source]

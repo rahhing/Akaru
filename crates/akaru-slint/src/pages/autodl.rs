@@ -3,19 +3,22 @@ use std::{
     collections::HashMap,
     future::Future,
     rc::Rc,
-    time::Duration,
 };
 
 use akaru_app::{
-    AniListId, AutoDownloaderTab, SettingsTab, Timestamp, TitleKey,
+    AniListId, AutoDownloaderTab, DomainEvent, SettingsTab, Timestamp, TitleKey,
     autodl::{
-        AutoDownloadError, AutoDownloadEventKind, AutoDownloadSnapshot, Condition, ConditionMode,
-        Decision, EpisodeSelection, Filters, ProfileCondition, QueueItem, QueueState, Rule,
-        ScoringProfile, Settings, Target, TitleComparison,
+        AutoDownloadError, AutoDownloadEvent, AutoDownloadEventKind, AutoDownloadSnapshot,
+        Condition, ConditionMode, Decision, EpisodeSelection, Filters, ProfileCondition, QueueItem,
+        QueueState, Rule, ScoringProfile, Settings, Target, TitleComparison,
     },
 };
-use akaru_focus::{Flow, Focus, Row};
-use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use akaru_focus::Focus;
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use tokio::sync::{
+    broadcast::{self, error::RecvError},
+    watch,
+};
 
 use crate::{
     AppWindow, AutoDownloaderData, AutoField, AutoListRow, AutoRuleRow, Ids,
@@ -39,19 +42,21 @@ const EPISODES: [&str; 6] = [
     "Batches only",
     "Movie",
 ];
-const COMPARISON: [&str; 2] = ["Likely match", "Contains"];
+const COMPARISON: [&str; 2] = ["Likely match", "Contains the title"];
 const YES_NO: [&str; 2] = ["On", "Off"];
 pub(super) const TARGETS: [&str; 4] = ["Built-in", "qBittorrent", "Transmission", "Debrid"];
-const ROOT_DEFAULT: &str = "First library folder";
+const ROOT_DEFAULT: &str = "First folder in the library";
 const PROFILE_DEFAULT: &str = "No scoring profile";
-const MODES: [&str; 3] = ["Score", "Required", "Block"];
+const MODES: [&str; 3] = ["Adds points", "Required", "Blocked"];
+const MINIMUM_SIZE: &str = "Minimum size (MB)";
+const MAXIMUM_SIZE: &str = "Maximum size (MB)";
 const CONDITIONS: [&str; 8] = [
     "Release group",
     "Resolution",
-    "Term",
+    "Word in the name",
     "Seeders",
-    "Minimum bytes",
-    "Maximum bytes",
+    MINIMUM_SIZE,
+    MAXIMUM_SIZE,
     "Provider",
     "Batch",
 ];
@@ -74,9 +79,7 @@ impl AutoDownloaderController {
         title: Option<(TitleKey, String, Option<String>)>,
     ) -> Rc<Self> {
         let section = focus::section(ui.global::<Ids>().get_auto_downloader());
-        let mut focus = PageFocus::with_chrome(ui, section, Exit::ToRail);
-
-        focus.set_rows([Row::new(focus::row(0), Flow::Horizontal, focus::indexed(4))]);
+        let focus = PageFocus::roaming(ui, section, Exit::ToRail);
 
         let controller = Rc::new(Self {
             ctx: ctx.clone(),
@@ -221,7 +224,7 @@ impl AutoDownloaderController {
                         .iter()
                         .map(|(id, name)| format!("{name} ({id})"))
                         .collect::<Vec<_>>()
-                        .join("  ·  ")
+                        .join(" · ")
                         .into(),
                 );
 
@@ -237,7 +240,7 @@ impl AutoDownloaderController {
                 *self.snapshot.borrow_mut() = Some(snapshot);
             }
             Err(error) => {
-                data.set_notice(error.to_string().into());
+                data.set_notice(crate::text::explain(&error).into());
             }
         }
     }
@@ -297,7 +300,7 @@ impl AutoDownloaderController {
             "add-condition" | "remove-condition" => {
                 let mut conditions = match self.profile_conditions() {
                     Ok(conditions) => conditions,
-                    Err(error) => return data.set_notice(error.to_string().into()),
+                    Err(error) => return data.set_notice(crate::text::explain(&error).into()),
                 };
 
                 if action == "add-condition" {
@@ -335,7 +338,7 @@ impl AutoDownloaderController {
                 };
                 let rule = match self.read_rule(snapshot) {
                     Ok(rule) => rule,
-                    Err(error) => return data.set_notice(error.to_string().into()),
+                    Err(error) => return data.set_notice(crate::text::explain(&error).into()),
                 };
 
                 if action == "simulate" {
@@ -361,7 +364,7 @@ impl AutoDownloaderController {
                         },
                         true,
                     ),
-                    Err(error) => data.set_notice(error.to_string().into()),
+                    Err(error) => data.set_notice(crate::text::explain(&error).into()),
                 }
             }
             "check-now" => self.work(
@@ -466,7 +469,7 @@ impl AutoDownloaderController {
 
                     controller.refresh(&ui, data.get_tab() == 3);
                 }
-                Err(error) => data.set_notice(error.to_string().into()),
+                Err(error) => data.set_notice(crate::text::explain(&error).into()),
             }
         });
     }
@@ -495,7 +498,7 @@ impl AutoDownloaderController {
 
                 match result {
                     Ok(results) => show_simulation(&data, &results),
-                    Err(error) => data.set_notice(error.to_string().into()),
+                    Err(error) => data.set_notice(crate::text::explain(&error).into()),
                 }
             },
         );
@@ -573,9 +576,9 @@ impl AutoDownloaderController {
     }
 
     fn read_rule(&self, snapshot: &AutoDownloadSnapshot) -> Result<Rule, DraftError> {
-        let id: u32 = number(&self.value("anilist"), "AniList ID")?
+        let id: u32 = number(&self.value("anilist"), "AniList number")?
             .filter(|id| *id != 0)
-            .ok_or(DraftError::Field("AniList ID"))?;
+            .ok_or(DraftError::Field("AniList number"))?;
         let title = TitleKey::AniList(AniListId::new(id));
         let episode = self.value("episodes");
         let value = self.value("episode-number");
@@ -622,7 +625,7 @@ impl AutoDownloaderController {
             name: self.value("name").trim().to_owned(),
             cover,
             aliases: list(&self.value("aliases")),
-            comparison: if self.value("comparison") == "Contains" {
+            comparison: if self.value("comparison") == "Contains the title" {
                 TitleComparison::Contains
             } else {
                 TitleComparison::Likely
@@ -640,9 +643,9 @@ impl AutoDownloaderController {
                     .collect::<Result<_, _>>()?,
                 terms: list(&self.value("terms")),
                 excluded_terms: list(&self.value("excluded")),
-                min_seeders: number(&self.value("seeders"), "Minimum seeders")?,
-                min_bytes: number(&self.value("min-size"), "Minimum size")?,
-                max_bytes: number(&self.value("max-size"), "Maximum size")?,
+                min_seeders: number(&self.value("seeders"), "Fewest seeders")?,
+                min_bytes: megabytes(&self.value("min-size"), MINIMUM_SIZE)?,
+                max_bytes: megabytes(&self.value("max-size"), MAXIMUM_SIZE)?,
             },
             providers: list(&self.value("providers")),
             profile: profiles
@@ -657,7 +660,7 @@ impl AutoDownloaderController {
         Ok(ScoringProfile {
             id: self.editor.get(),
             name: self.value("profile-name"),
-            minimum_score: number(&self.value("minimum-score"), "Minimum score")?
+            minimum_score: number(&self.value("minimum-score"), "Lowest score")?
                 .unwrap_or_default(),
             delay_minutes: number(&self.value("delay"), "Delay in minutes")?.unwrap_or_default(),
             conditions: self.profile_conditions()?,
@@ -671,7 +674,7 @@ impl AutoDownloaderController {
                 let value = self.value(&format!("condition-value-{index}"));
                 let mode = match self.value(&format!("condition-mode-{index}")).as_str() {
                     "Required" => ConditionMode::Required,
-                    "Block" => ConditionMode::Blocking,
+                    "Blocked" => ConditionMode::Blocking,
                     _ => ConditionMode::Score,
                 };
 
@@ -682,15 +685,13 @@ impl AutoDownloaderController {
                     "Seeders" => Condition::Seeders(
                         number(&value, "Seeders")?.ok_or(DraftError::Field("Seeders"))?,
                     ),
-                    "Minimum bytes" => Condition::MinBytes(
-                        number(&value, "Minimum bytes")?
-                            .ok_or(DraftError::Field("Minimum bytes"))?,
+                    MINIMUM_SIZE => Condition::MinBytes(
+                        megabytes(&value, MINIMUM_SIZE)?.ok_or(DraftError::Field(MINIMUM_SIZE))?,
                     ),
-                    "Maximum bytes" => Condition::MaxBytes(
-                        number(&value, "Maximum bytes")?
-                            .ok_or(DraftError::Field("Maximum bytes"))?,
+                    MAXIMUM_SIZE => Condition::MaxBytes(
+                        megabytes(&value, MAXIMUM_SIZE)?.ok_or(DraftError::Field(MAXIMUM_SIZE))?,
                     ),
-                    "Term" if !value.is_empty() => Condition::Term(value),
+                    "Word in the name" if !value.is_empty() => Condition::Term(value),
                     "Release group" if !value.is_empty() => Condition::Group(value),
                     "Provider" if !value.is_empty() => Condition::Provider(value),
                     "Batch" => Condition::Batch,
@@ -721,15 +722,7 @@ impl Controller for AutoDownloaderController {
         &self.focus
     }
 
-    fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
-        if focus.row == focus::row(0)
-            && let Ok(tab) = i32::try_from(focus.item.0)
-        {
-            ui.global::<AutoDownloaderData>().invoke_select_tab(tab);
-
-            return true;
-        }
-
+    fn activate(&self, _ui: &AppWindow, _focus: Focus) -> bool {
         false
     }
 
@@ -760,7 +753,53 @@ impl Controller for AutoDownloaderController {
     }
 }
 
-pub fn bind_auto_downloads(ctx: &Rc<Context>, ui: &AppWindow) -> Timer {
+enum DownloaderNews {
+    Event(AutoDownloadEvent),
+    Refresh,
+    Closed,
+}
+
+struct DownloaderFeed {
+    events: broadcast::Receiver<AutoDownloadEvent>,
+    domain: broadcast::Receiver<DomainEvent>,
+    extensions: watch::Receiver<u64>,
+}
+
+impl DownloaderFeed {
+    fn new(app: &akaru_app::App) -> Self {
+        Self {
+            events: app.subscribe_auto_downloads(),
+            domain: app.subscribe_events(),
+            extensions: app.subscribe_extension_changes(),
+        }
+    }
+
+    async fn next(&mut self) -> DownloaderNews {
+        loop {
+            tokio::select! {
+                event = self.events.recv() => return match event {
+                    Ok(event) => DownloaderNews::Event(event),
+                    Err(RecvError::Lagged(_)) => DownloaderNews::Refresh,
+                    Err(RecvError::Closed) => DownloaderNews::Closed,
+                },
+                event = self.domain.recv() => match event {
+                    Ok(
+                        DomainEvent::ProfileSwitched { .. } | DomainEvent::ProfileDeleted { .. },
+                    )
+                    | Err(RecvError::Lagged(_)) => return DownloaderNews::Refresh,
+                    Ok(_) => {}
+                    Err(RecvError::Closed) => return DownloaderNews::Closed,
+                },
+                changed = self.extensions.changed() => return match changed {
+                    Ok(()) => DownloaderNews::Refresh,
+                    Err(_) => DownloaderNews::Closed,
+                },
+            }
+        }
+    }
+}
+
+pub fn bind_auto_downloads(ctx: &Rc<Context>, ui: &AppWindow) {
     let refresh = |ctx: &Context, ui: &AppWindow| {
         let data = ui.global::<AutoDownloaderData>();
         let snapshot = ctx.app.auto_download_snapshot().ok();
@@ -775,17 +814,22 @@ pub fn bind_auto_downloads(ctx: &Rc<Context>, ui: &AppWindow) -> Timer {
         }));
     };
     let weak = Rc::downgrade(ctx);
-    let mut events = ctx.app.subscribe_auto_downloads();
+    let mut feed = DownloaderFeed::new(&ctx.app);
 
     let _listener = slint::spawn_local(async move {
         loop {
-            let event = match events.recv().await {
-                Ok(event) => event,
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-            };
+            let news = feed.next().await;
             let Some(ctx) = weak.upgrade() else { break };
             let Some(ui) = ctx.ui.upgrade() else { break };
+
+            let event = match news {
+                DownloaderNews::Event(event) => event,
+                DownloaderNews::Refresh => {
+                    refresh(&ctx, &ui);
+                    continue;
+                }
+                DownloaderNews::Closed => break,
+            };
 
             if ctx
                 .app
@@ -798,14 +842,16 @@ pub fn bind_auto_downloads(ctx: &Rc<Context>, ui: &AppWindow) -> Timer {
             refresh(&ctx, &ui);
 
             let (message, tone) = match event.kind {
-                AutoDownloadEventKind::Queued => {
-                    (format!("Queued · {}", event.name), crate::NoticeTone::Info)
-                }
-                AutoDownloadEventKind::Started => {
-                    (format!("Started · {}", event.name), crate::NoticeTone::Info)
-                }
+                AutoDownloadEventKind::Queued => (
+                    format!("Waiting to download · {}", event.name),
+                    crate::NoticeTone::Info,
+                ),
+                AutoDownloadEventKind::Started => (
+                    format!("Downloading · {}", event.name),
+                    crate::NoticeTone::Info,
+                ),
                 AutoDownloadEventKind::Finished => (
-                    format!("Finished · {}", event.name),
+                    format!("Downloaded · {}", event.name),
                     crate::NoticeTone::Success,
                 ),
                 AutoDownloadEventKind::Failed(error) => (
@@ -818,24 +864,13 @@ pub fn bind_auto_downloads(ctx: &Rc<Context>, ui: &AppWindow) -> Timer {
             ctx.notices.push(&message, event.title, tone);
         }
     });
-    let timer = Timer::default();
-    let weak = Rc::downgrade(ctx);
 
     refresh(ctx, ui);
-    timer.start(TimerMode::Repeated, Duration::from_secs(3), move || {
-        if let Some(ctx) = weak.upgrade()
-            && let Some(ui) = ctx.ui.upgrade()
-        {
-            refresh(&ctx, &ui);
-        }
-    });
-
-    timer
 }
 
 #[derive(Debug, thiserror::Error)]
 enum DraftError {
-    #[error("Check the value for {0}")]
+    #[error("check what you typed for “{0}”")]
     Field(&'static str),
 }
 
@@ -850,6 +885,37 @@ fn number<T: std::str::FromStr>(value: &str, field: &'static str) -> Result<Opti
         .parse()
         .map(Some)
         .map_err(|_| DraftError::Field(field))
+}
+
+const MEGABYTE: u64 = 1_000_000;
+
+fn megabytes(value: &str, field: &'static str) -> Result<Option<u64>, DraftError> {
+    let value = value.trim();
+
+    if value.is_empty() {
+        return Ok(None);
+    }
+
+    let (whole, part) = value.split_once(['.', ',']).unwrap_or((value, "0"));
+    let whole = number::<u64>(whole, field)?.ok_or(DraftError::Field(field))?;
+
+    if part.len() > 6 || !part.bytes().all(|digit| digit.is_ascii_digit()) {
+        return Err(DraftError::Field(field));
+    }
+
+    let part = number::<u64>(&format!("{part:0<6}"), field)?.unwrap_or_default();
+
+    whole
+        .checked_mul(MEGABYTE)
+        .and_then(|bytes| bytes.checked_add(part))
+        .map(Some)
+        .ok_or(DraftError::Field(field))
+}
+
+fn megabyte_text(bytes: u64) -> String {
+    let text = format!("{}.{:06}", bytes / MEGABYTE, bytes % MEGABYTE);
+
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
 fn list(value: &str) -> Vec<String> {
@@ -898,7 +964,7 @@ pub(crate) fn rule_row(rule: &Rule, cover: Image) -> AutoRuleRow {
     AutoRuleRow {
         id: rule.id.to_string().into(),
         title: rule.name.clone().into(),
-        detail: detail.join("  ·  ").into(),
+        detail: detail.join(" · ").into(),
         cover,
         enabled: rule.enabled,
     }
@@ -909,10 +975,13 @@ pub(crate) fn profile_row(profile: &ScoringProfile) -> AutoListRow {
         id: profile.id.to_string().into(),
         title: profile.name.clone().into(),
         detail: format!(
-            "{} conditions   ·   Minimum score {}   ·   {} min delay",
-            profile.conditions.len(),
+            "{} · Minimum score {} · Waits {}",
+            match profile.conditions.len() {
+                1 => "1 condition".to_owned(),
+                count => format!("{count} conditions"),
+            },
             profile.minimum_score,
-            profile.delay_minutes
+            crate::text::length(profile.delay_minutes.into())
         )
         .into(),
         ..Default::default()
@@ -923,17 +992,21 @@ pub(crate) fn queue_row(item: &QueueItem) -> AutoListRow {
     let now = Timestamp::now();
     let (state, tone, retry, detail) = match item.state {
         QueueState::Queued if item.ready_at > now => (
-            "Scoring delay",
+            "Waiting for a better release",
             0,
             false,
             format!(
-                "{} · {} min remaining",
+                "{} · {} left",
                 item.release,
-                (item.ready_at.unix_millis() - now.unix_millis()).saturating_add(59_999) / 60_000
+                crate::text::length(
+                    (item.ready_at.unix_millis() - now.unix_millis())
+                        .unsigned_abs()
+                        .div_ceil(60_000)
+                )
             ),
         ),
         QueueState::Queued => ("Queued", 0, false, item.release.clone()),
-        QueueState::Preparing => ("Preparing", 1, false, item.release.clone()),
+        QueueState::Preparing => ("Getting ready", 1, false, item.release.clone()),
         QueueState::Running(_) => ("Downloading", 1, false, item.release.clone()),
         QueueState::Finished => ("Finished", 2, false, item.release.clone()),
         QueueState::Failed { reason, .. } => {
@@ -953,20 +1026,21 @@ pub(crate) fn queue_row(item: &QueueItem) -> AutoListRow {
 
 pub(crate) fn show_simulation(data: &AutoDownloaderData, results: &[Decision]) {
     data.set_simulation_summary(match results.len() {
-        0 => "No releases matched".into(),
-        1 => "1 matching release".into(),
-        count => format!("{count} matching releases").into(),
+        0 => "No release matches".into(),
+        1 => "1 release matches".into(),
+        count => format!("{count} releases match").into(),
     });
     data.set_simulation(model(results.iter().take(6).map(|decision| {
         AutoListRow {
             title: decision.release.name.clone().into(),
             detail: format!(
-                "{}   ·   {} seeders",
+                "{} · {}",
                 decision.release.provider,
-                decision
-                    .release
-                    .seeders
-                    .map_or_else(|| "Unknown".into(), |count| count.to_string())
+                match decision.release.seeders {
+                    None => "Seeders unknown".to_owned(),
+                    Some(1) => "1 seeder".to_owned(),
+                    Some(count) => format!("{count} seeders"),
+                }
             )
             .into(),
             state: format!("Score {}", decision.score).into(),
@@ -1042,7 +1116,7 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
         .iter()
         .position(|profile| Some(profile.id) == rule.profile)
         .map_or(PROFILE_DEFAULT, |index| &profile_choices[index]);
-    let sizes = |value: Option<u64>| value.map_or_else(String::new, |value| value.to_string());
+    let sizes = |value: Option<u64>| value.map(megabyte_text).unwrap_or_default();
     let resolutions = rule
         .filters
         .resolutions
@@ -1053,13 +1127,13 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
 
     [
         vec![
-            text("anilist", "AniList ID", id, "e.g. 12345"),
+            text("anilist", "AniList number", id, "For example 12345"),
             text("name", "Title", rule.name.as_str(), ""),
             text(
                 "aliases",
-                "Alternate titles",
+                "Other titles",
                 rule.aliases.join(", "),
-                "Comma separated",
+                "Separate with commas",
             ),
             choice("comparison", "Compare titles", compare, COMPARISON),
         ],
@@ -1073,9 +1147,9 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
             ),
             text(
                 "offset",
-                "Add to release episode numbers",
+                "Episode number offset",
                 rule.offset.to_string(),
-                "e.g. −12",
+                "For example -12",
             ),
         ],
         vec![
@@ -1085,34 +1159,37 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
                 rule.filters.groups.join(", "),
                 "Any group",
             ),
-            text("resolutions", "Resolutions", resolutions, "e.g. 1080, 720"),
+            text("resolutions", "Resolutions", resolutions, "For example 1080, 720"),
             text(
                 "terms",
-                "Required terms",
+                "Words that must be in the name",
                 rule.filters.terms.join(", "),
-                "Comma separated",
+                "Separate with commas",
             ),
             text(
                 "excluded",
-                "Excluded terms",
+                "Words that must not be in the name",
                 rule.filters.excluded_terms.join(", "),
-                "Comma separated",
+                "Separate with commas",
             ),
             text(
                 "seeders",
-                "Minimum seeders",
-                sizes(rule.filters.min_seeders.map(u64::from)),
+                "Fewest seeders",
+                rule.filters
+                    .min_seeders
+                    .map(|seeders| seeders.to_string())
+                    .unwrap_or_default(),
                 "Any",
             ),
             text(
                 "min-size",
-                "Minimum size in bytes",
+                MINIMUM_SIZE,
                 sizes(rule.filters.min_bytes),
                 "Any",
             ),
             text(
                 "max-size",
-                "Maximum size in bytes",
+                MAXIMUM_SIZE,
                 sizes(rule.filters.max_bytes),
                 "Any",
             ),
@@ -1120,7 +1197,7 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
         vec![
             text(
                 "providers",
-                "Provider IDs",
+                "Only these sources",
                 rule.providers.join(", "),
                 "All sources",
             ),
@@ -1130,7 +1207,7 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
                 profile,
                 std::iter::once(PROFILE_DEFAULT).chain(profile_choices.iter().map(String::as_str)),
             ),
-            choice("rule-enabled", "Rule enabled", enabled, YES_NO),
+            choice("rule-enabled", "Use this rule", enabled, YES_NO),
         ],
     ]
 }
@@ -1140,7 +1217,7 @@ pub(crate) fn scoring_fields(profile: &ScoringProfile) -> Vec<AutoField> {
         text("profile-name", "Name", profile.name.as_str(), ""),
         text(
             "minimum-score",
-            "Minimum score",
+            "Lowest score",
             profile.minimum_score.to_string(),
             "0",
         ),
@@ -1168,8 +1245,8 @@ pub(crate) fn condition_fields(conditions: &[ProfileCondition]) -> Vec<AutoField
                 Condition::Resolution(value) => (CONDITIONS[1], value.to_string()),
                 Condition::Term(value) => (CONDITIONS[2], value.clone()),
                 Condition::Seeders(value) => (CONDITIONS[3], value.to_string()),
-                Condition::MinBytes(value) => (CONDITIONS[4], value.to_string()),
-                Condition::MaxBytes(value) => (CONDITIONS[5], value.to_string()),
+                Condition::MinBytes(value) => (CONDITIONS[4], megabyte_text(*value)),
+                Condition::MaxBytes(value) => (CONDITIONS[5], megabyte_text(*value)),
                 Condition::Provider(value) => (CONDITIONS[6], value.clone()),
                 Condition::Batch => (CONDITIONS[7], String::new()),
             };
@@ -1191,7 +1268,7 @@ pub(crate) fn condition_fields(conditions: &[ProfileCondition]) -> Vec<AutoField
                     &format!("condition-value-{index}"),
                     "Value",
                     value,
-                    "Leave blank for Batch",
+                    "Leave empty for a batch",
                 ),
                 text(
                     &format!("condition-points-{index}"),
@@ -1239,13 +1316,13 @@ pub(crate) fn settings_fields(snapshot: &AutoDownloadSnapshot) -> Vec<AutoField>
     vec![
         choice(
             "polling",
-            "Automatic polling",
+            "Look for new episodes automatically",
             if settings.enabled { "On" } else { "Off" },
             YES_NO,
         ),
         choice(
             "target",
-            "Download target",
+            "Download with",
             target_label(settings.target),
             TARGETS,
         ),
@@ -1262,9 +1339,9 @@ pub(crate) fn settings_fields(snapshot: &AutoDownloadSnapshot) -> Vec<AutoField>
         ),
         text(
             "client-directory",
-            "External client's path to this folder",
+            "This folder, as your torrent app sees it",
             settings.client_directory.as_str(),
-            "Same path as Akaru",
+            "Same path as in Akaru",
         ),
     ]
 }
@@ -1274,7 +1351,32 @@ pub(crate) fn feed_fields() -> Vec<AutoField> {
         text("feed-name", "Name", "", ""),
         AutoField {
             secret: true,
-            ..text("feed-url", "Feed URL", "", "https://…")
+            ..text("feed-url", "Feed address", "", "https://…")
         },
     ]
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    #[test]
+    fn sizes_survive_the_trip_through_megabytes_to_the_byte() {
+        for (bytes, text) in [
+            (0, "0"),
+            (700_000_000, "700"),
+            (1_500_000, "1.5"),
+            (734_003_201, "734.003201"),
+        ] {
+            assert_eq!(megabyte_text(bytes), text);
+            assert_eq!(megabytes(text, MINIMUM_SIZE).unwrap(), Some(bytes));
+        }
+
+        assert_eq!(megabytes(" 1,5 ", MINIMUM_SIZE).unwrap(), Some(1_500_000));
+        assert_eq!(megabytes("", MINIMUM_SIZE).unwrap(), None);
+
+        for wrong in ["-1", "1.2345678", "1.x", "large", "99999999999999999999"] {
+            assert!(megabytes(wrong, MINIMUM_SIZE).is_err(), "{wrong}");
+        }
+    }
 }

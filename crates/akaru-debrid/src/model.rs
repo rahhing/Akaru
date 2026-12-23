@@ -5,7 +5,7 @@ use akaru_types::Timestamp;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use url::Url;
 
-use crate::{DebridError, ResponseIssue};
+use crate::{DebridError, DebridProvider, ResponseIssue, rules::Rules};
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct TorrentId {
@@ -16,20 +16,8 @@ pub struct TorrentId {
 impl TorrentId {
     pub fn new(provider: ProviderKind, value: impl Into<String>) -> Result<Self, DebridError> {
         let value = value.into();
-        let valid = match provider {
-            ProviderKind::TorBox | ProviderKind::AllDebrid => {
-                value.parse::<u64>().is_ok() && value.bytes().all(|byte| byte.is_ascii_digit())
-            }
-            ProviderKind::RealDebrid => {
-                !value.is_empty()
-                    && value
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-            }
-            ProviderKind::Premiumize => !value.trim().is_empty(),
-        };
 
-        if !valid {
+        if !(Rules::of(provider).valid_id)(&value) {
             return Err(DebridError::InvalidTorrentId { provider });
         }
 
@@ -87,8 +75,14 @@ pub enum TorrentSource<'a> {
 }
 
 impl TorrentSource<'_> {
-    pub(crate) fn validate(self, provider: ProviderKind, mode: AddMode) -> Result<(), DebridError> {
-        if mode == AddMode::CachedOnly && provider != ProviderKind::TorBox {
+    pub(crate) fn validate(
+        self,
+        service: &dyn DebridProvider,
+        mode: AddMode,
+    ) -> Result<(), DebridError> {
+        let provider = service.kind();
+
+        if mode == AddMode::CachedOnly && !service.adds_only_cached() {
             return Err(DebridError::CachedOnlyUnsupported { provider });
         }
 

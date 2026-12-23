@@ -29,6 +29,7 @@ pub struct Navigator {
     cursor: Option<Cursor>,
     row_memory: HashMap<(SectionId, RowId), ItemKey>,
     section_memory: HashMap<SectionId, RowId>,
+    band_memory: HashMap<(SectionId, RowId), RowId>,
     preference: Option<Target>,
     user_moved: bool,
 }
@@ -100,6 +101,16 @@ impl Navigator {
         self.row_memory.get(&(section, row)).copied()
     }
 
+    pub fn remember(&mut self, target: Target) -> bool {
+        let (Some(row), Some(found)) = (target.row, self.resolve(target)) else {
+            return false;
+        };
+        let item = self.sections[found.section_index].rows[found.row_index].items[found.item_index];
+
+        self.row_memory.insert((target.section, row), item.key);
+        true
+    }
+
     pub fn set_section(&mut self, section: Section) -> bool {
         let previous = self.focus();
         let id = section.id;
@@ -108,6 +119,8 @@ impl Navigator {
             .retain(|&(owner, row), _| owner != id || section.row(row).is_some());
         self.section_memory
             .retain(|&owner, row| owner != id || section.row(*row).is_some());
+        self.band_memory
+            .retain(|&(owner, _), row| owner != id || section.row(*row).is_some());
 
         match self.section_index(id) {
             Some(index) => self.sections[index] = section,
@@ -130,6 +143,7 @@ impl Navigator {
 
         self.sections.remove(index);
         self.row_memory.retain(|&(owner, _), _| owner != id);
+        self.band_memory.retain(|&(owner, _), _| owner != id);
         self.section_memory.remove(&id);
 
         let focused_here = self.focus().is_some_and(|focus| focus.section == id);
@@ -206,7 +220,7 @@ impl Navigator {
         let row = &section.rows[cursor.row_index];
         let origin = Origin {
             rect: row.items[cursor.item_index].rect,
-            column: cursor.item_index % row.columns(),
+            column: row.column_of(cursor.item_index),
         };
 
         if let Some(next) = row.step(cursor.item_index, direction) {
@@ -214,14 +228,53 @@ impl Navigator {
         }
 
         if direction.axis() == Axis::Vertical
-            && let Some(row_index) = next_filled_row(section, cursor.row_index, direction)
+            && let Some(row_index) = self.next_filled_row(section, cursor.row_index, direction)
         {
             let item_index = self.entry_item(section, row_index, direction, Some(origin));
 
             return self.user_move(section_index, row_index, item_index);
         }
 
-        match section.boundary(direction) {
+        if direction.axis() == Axis::Horizontal
+            && let Some(row_index) = filled_neighbour(section, cursor.row_index, direction)
+        {
+            let entered = &section.rows[row_index];
+            let facing = if direction.is_forward() {
+                0
+            } else {
+                entered.items.len() - 1
+            };
+
+            let item_index = self
+                .remembered(section.id, entered.id)
+                .and_then(|key| entered.position(key))
+                .unwrap_or(facing);
+
+            return self.user_move(section_index, row_index, item_index);
+        }
+
+        self.cross(section.boundary(direction), direction, origin)
+    }
+
+    pub fn leave(&mut self, direction: Direction) -> Outcome {
+        let Some(cursor) = self.cursor else {
+            return Outcome::Unhandled;
+        };
+        let Some(section) = self.section(cursor.focus.section) else {
+            return Outcome::Unhandled;
+        };
+
+        let row = &section.rows[cursor.row_index];
+        let origin = Origin {
+            rect: row.items[cursor.item_index].rect,
+            column: row.column_of(cursor.item_index),
+        };
+
+        self.cross(section.boundary(direction), direction, origin)
+    }
+
+    fn cross(&mut self, boundary: Boundary, direction: Direction, origin: Origin) -> Outcome {
+        match boundary {
             Boundary::Propagate => Outcome::Unhandled,
             Boundary::Hold => Outcome::Held,
             Boundary::Section(target) => self.enter_section(target, direction, Some(origin)),
@@ -276,6 +329,31 @@ impl Navigator {
         self.user_move(section_index, row_index, item_index)
     }
 
+    fn next_filled_row(
+        &self,
+        section: &Section,
+        from: usize,
+        direction: Direction,
+    ) -> Option<usize> {
+        let filled = |index: &usize| !section.rows[*index].items.is_empty();
+        let band = section.band(from);
+
+        let nearest = if direction.is_forward() {
+            (band.end..section.rows.len()).find(filled)
+        } else {
+            (0..band.start).rev().find(filled)
+        }?;
+        let mut entered = section.band(nearest);
+
+        let visited = self
+            .band_memory
+            .get(&(section.id, section.rows[entered.start].id))
+            .and_then(|row| section.row_position(*row))
+            .filter(|row| entered.contains(row) && filled(row));
+
+        visited.or_else(|| entered.find(filled))
+    }
+
     fn entry_item(
         &self,
         section: &Section,
@@ -314,7 +392,11 @@ impl Navigator {
         nearest.unwrap_or_else(|| {
             let column = origin.map_or(0, |origin| origin.column);
 
-            line.start + column.min(line.len().saturating_sub(1))
+            {
+                let last = line.len().saturating_sub(1);
+
+                line.clone().nth(column.min(last)).unwrap_or_default()
+            }
         })
     }
 
@@ -339,6 +421,13 @@ impl Navigator {
         self.row_memory
             .insert((focus.section, focus.row), focus.item);
         self.section_memory.insert(focus.section, focus.row);
+        self.band_memory.insert(
+            (
+                focus.section,
+                section.rows[section.band(row_index).start].id,
+            ),
+            focus.row,
+        );
         self.cursor = Some(Cursor {
             focus,
             row_index,
@@ -449,12 +538,13 @@ impl Navigator {
     }
 }
 
-fn next_filled_row(section: &Section, from: usize, direction: Direction) -> Option<usize> {
+fn filled_neighbour(section: &Section, from: usize, direction: Direction) -> Option<usize> {
+    let band = section.band(from);
     let filled = |index: &usize| !section.rows[*index].items.is_empty();
 
     if direction.is_forward() {
-        (from + 1..section.rows.len()).find(filled)
+        (from + 1..band.end).find(filled)
     } else {
-        (0..from).rev().find(filled)
+        (band.start..from).rev().find(filled)
     }
 }

@@ -12,27 +12,41 @@ use akaru_app::{
     MyListsTab, TitleKey, TrackingError, TrackingProfile, ViewUpdate,
 };
 use akaru_focus::{Flow, Focus, Row, Target};
-use slint::{
-    Color, ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
-};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::{
-    AppWindow, ListEdit, ListFilter, ListRow, ListSection, MyListsData,
+    AppWindow, ListEdit, ListFilter, ListRow, ListSection, MyListsData, Notice, NoticeAct,
+    NoticeKind,
     artwork::Kind,
     diff_model::{Binding, DiffModel, RowChange, bind},
     focus::{self, Exit, PageFocus},
     navigation::Page,
-    pages::{Context, Controller, Saved},
+    pages::{Context, Controller, Saved, notice},
 };
 
-const STATUS: [(AniListStatus, &str, u32); 6] = [
-    (AniListStatus::Current, "Current", 0xffaba0ff),
-    (AniListStatus::Repeating, "Repeating", 0xffdb9bea),
-    (AniListStatus::Planning, "Planning", 0xff97a5bc),
-    (AniListStatus::Paused, "Paused", 0xffddaa6d),
-    (AniListStatus::Completed, "Completed", 0xff75bca0),
-    (AniListStatus::Dropped, "Dropped", 0xffd3858a),
+const STATUS: [AniListStatus; 6] = [
+    AniListStatus::Current,
+    AniListStatus::Repeating,
+    AniListStatus::Planning,
+    AniListStatus::Paused,
+    AniListStatus::Completed,
+    AniListStatus::Dropped,
 ];
+
+fn status_label(status: AniListStatus, kind: AniListKind) -> &'static str {
+    let reading = kind == AniListKind::Manga;
+
+    match status {
+        AniListStatus::Current if reading => "Reading",
+        AniListStatus::Current => "Watching",
+        AniListStatus::Repeating if reading => "Rereading",
+        AniListStatus::Repeating => "Rewatching",
+        AniListStatus::Planning => "Planning",
+        AniListStatus::Paused => "Paused",
+        AniListStatus::Completed => "Completed",
+        AniListStatus::Dropped => "Dropped",
+    }
+}
 
 const FACET_LABELS: [&str; 6] = [
     "All genres",
@@ -120,13 +134,13 @@ pub struct MyListsController {
 
 #[derive(Debug, thiserror::Error)]
 enum EditError {
-    #[error("select a list status")]
+    #[error("choose a status first")]
     Status,
-    #[error("{0} must be a whole number between 0 and 2147483647")]
+    #[error("{0} must be a whole number, 0 or higher")]
     Counter(&'static str),
-    #[error("score must be a whole number between 0 and 100")]
+    #[error("the score must be a whole number from 0 to 100")]
     Score,
-    #[error("{0} must be a valid date in YYYY-MM-DD format")]
+    #[error("the {0} must be a date such as 2026-12-31")]
     Date(&'static str),
 }
 
@@ -166,6 +180,7 @@ impl MyListsController {
         data.set_sort(0);
         data.set_search(SharedString::new());
         data.set_notice(SharedString::new());
+        data.set_page_notice(Notice::default());
         data.set_include_adult(false);
         data.set_catalogue_state(SharedString::new());
         data.set_editing(false);
@@ -326,22 +341,6 @@ impl MyListsController {
 
         let weak = Rc::downgrade(self);
 
-        data.on_browse(move || {
-            if let Some(controller) = weak.upgrade()
-                && let Some(ui) = controller.ctx.ui.upgrade()
-            {
-                controller
-                    .ctx
-                    .open(if ui.global::<MyListsData>().get_tab() == 1 {
-                        Page::Manga
-                    } else {
-                        Page::Discover
-                    });
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
         data.on_open_accounts(move || {
             if let Some(controller) = weak.upgrade() {
                 controller.ctx.open(Page::Accounts);
@@ -391,7 +390,7 @@ impl MyListsController {
                     .anilist_delete(controller.scope.get(), key)
                 {
                     Ok(_) => controller.close_editor(),
-                    Err(error) => controller.notice(&error.to_string()),
+                    Err(error) => controller.notice(&crate::text::explain(&error)),
                 }
             }
         });
@@ -400,8 +399,14 @@ impl MyListsController {
     fn reload(self: &Rc<Self>) {
         self.close_editor();
 
-        if let Err(error) = self.load() {
-            self.notice(&error.to_string());
+        if let Err(error) = self.load()
+            && let Some(ui) = self.ctx.ui.upgrade()
+        {
+            let data = ui.global::<MyListsData>();
+
+            data.set_sections(ModelRc::default());
+            data.set_page_notice(notice::failure("Your list", &error));
+            self.sync_focus(&ui);
         }
     }
 
@@ -424,7 +429,7 @@ impl MyListsController {
         *self.binding.borrow_mut() = Some(bind(&self.entries, &view, std::convert::identity)?);
         data.set_source(
             match scope {
-                AniListScope::Local => "Local lists",
+                AniListScope::Local => "On this device",
                 AniListScope::Account => "AniList",
             }
             .into(),
@@ -443,7 +448,9 @@ impl MyListsController {
         let data = ui.global::<MyListsData>();
 
         if self.ctx.offline.get() {
-            data.set_catalogue_state("Catalogue filters need an internet connection.".into());
+            data.set_catalogue_state(
+                "You’re offline. Genre and tag filters need the internet.".into(),
+            );
             return;
         }
 
@@ -481,7 +488,7 @@ impl MyListsController {
         let profile = self.profile.clone();
         let generation = self.catalogue_generation.get();
 
-        data.set_catalogue_state("Loading catalogue filters…".into());
+        data.set_catalogue_state("Loading filters…".into());
 
         catalogue.task = Some(self.ctx.spawn(
             async move { profile.anilist_card_media(&ids, kind).await },
@@ -513,7 +520,7 @@ impl MyListsController {
                         controller.request_catalogue();
                     }
                     Err(_) => {
-                        data.set_catalogue_state("Some catalogue filters are unavailable.".into());
+                        data.set_catalogue_state("Some filters couldn’t be loaded.".into());
                     }
                 }
             },
@@ -529,6 +536,11 @@ impl MyListsController {
             return;
         };
         let data = ui.global::<MyListsData>();
+        let kind = if data.get_tab() == 1 {
+            AniListKind::Manga
+        } else {
+            AniListKind::Anime
+        };
         let search = data.get_search().trim().to_lowercase();
         let entries = self.entries.rows();
         let catalogue = self.catalogue.borrow();
@@ -546,7 +558,7 @@ impl MyListsController {
         groups.extend(
             STATUS
                 .iter()
-                .map(|(_, label, _)| SharedString::from(*label)),
+                .map(|status| SharedString::from(status_label(*status, kind))),
         );
         groups.extend(
             custom
@@ -641,7 +653,7 @@ impl MyListsController {
             .then(|| grid_positions(&data.get_sections(), columns));
         let mut lines = 0;
 
-        let mut append = |label: &str, tone, mut entries: Vec<(usize, &AniListEntry)>| {
+        let mut append = |label: &str, mut entries: Vec<(usize, &AniListEntry)>| {
             if entries.is_empty() {
                 return;
             }
@@ -654,7 +666,7 @@ impl MyListsController {
                 .into_iter()
                 .map(|(index, entry)| {
                     let meta = metadata(entry);
-                    let mut row = list_card(index, entry, meta, tone);
+                    let mut row = list_card(index, entry, meta);
 
                     row.previous_slot = previous_group
                         .and_then(|group| group.slots.get(&row.media_id).copied())
@@ -686,11 +698,10 @@ impl MyListsController {
             });
         };
 
-        for (index, (status, label, tone)) in STATUS.iter().enumerate() {
+        for (index, status) in STATUS.iter().enumerate() {
             if group == 0 || group == index + 1 {
                 append(
-                    label,
-                    *tone,
+                    status_label(*status, kind),
                     candidates
                         .iter()
                         .copied()
@@ -705,7 +716,6 @@ impl MyListsController {
             if group == 0 || group == 1 + STATUS.len() + index {
                 append(
                     label,
-                    0xffaba0ff,
                     candidates
                         .iter()
                         .copied()
@@ -728,18 +738,29 @@ impl MyListsController {
         data.set_sections(ModelRc::from(sections.as_slice()));
         self.sync_focus(&ui);
         if !data.get_editing() {
-            data.set_notice(
-                if empty {
-                    if entries.is_empty() {
-                        "You haven’t added any titles yet."
-                    } else {
-                        "No titles match these filters."
-                    }
-                } else {
-                    ""
-                }
-                .into(),
-            );
+            data.set_page_notice(match (empty, entries.is_empty()) {
+                (false, _) => Notice::default(),
+                (true, false) => notice::note(
+                    NoticeKind::NoMatch,
+                    "No titles match these filters",
+                    "Clear the filters to see the whole list.",
+                    "Clear filters",
+                    NoticeAct::Filters,
+                ),
+                (true, true) if data.get_tab() == 1 => notice::empty(
+                    "Your manga list is empty",
+                    "Add manga you are reading or want to read.",
+                    "Browse manga",
+                    NoticeAct::Manga,
+                ),
+                (true, true) => notice::empty(
+                    "Your anime list is empty",
+                    "Add anime you are watching or want to watch.",
+                    "Discover anime",
+                    NoticeAct::Discover,
+                ),
+            });
+            self.sync_focus(&ui);
         }
     }
 
@@ -769,7 +790,7 @@ impl MyListsController {
             }));
 
         self.focus.borrow_mut().set_rows(rows);
-        self.focus.borrow().sync(ui);
+        notice::offer(&self.focus, ui, &data.get_page_notice());
     }
 
     fn open_entry(&self, index: i32) {
@@ -806,7 +827,7 @@ impl MyListsController {
             title: title(entry).into(),
             status: STATUS
                 .iter()
-                .position(|(status, _, _)| *status == entry.status)
+                .position(|status| *status == entry.status)
                 .unwrap_or_default() as i32,
             progress: entry.progress.to_string().into(),
             score: entry.score_raw.to_string().into(),
@@ -824,14 +845,14 @@ impl MyListsController {
         let patch = match patch(draft) {
             Ok(patch) => patch,
             Err(error) => {
-                self.notice(&error.to_string());
+                self.notice(&crate::text::explain(&error));
                 return;
             }
         };
 
         match self.profile.anilist_edit(self.scope.get(), key, patch) {
             Ok(_) => self.close_editor(),
-            Err(error) => self.notice(&error.to_string()),
+            Err(error) => self.notice(&crate::text::explain(&error)),
         }
     }
 
@@ -1087,12 +1108,7 @@ fn prefer_list_cover<'a>(
         .unwrap_or_default()
 }
 
-fn list_card(
-    index: usize,
-    entry: &AniListEntry,
-    meta: Option<&AniListCardMedia>,
-    tone: u32,
-) -> ListRow {
+fn list_card(index: usize, entry: &AniListEntry, meta: Option<&AniListCardMedia>) -> ListRow {
     let total = entry
         .media
         .as_ref()
@@ -1156,7 +1172,6 @@ fn list_card(
         progress: total.map_or(0.0, |total| {
             (entry.progress.min(total) as f32) / total as f32
         }),
-        tone: Color::from_argb_encoded(tone),
     }
 }
 
@@ -1225,7 +1240,7 @@ fn patch(draft: ListEdit) -> Result<AniListEntryPatch, EditError> {
     let status = usize::try_from(draft.status)
         .ok()
         .and_then(|index| STATUS.get(index))
-        .map(|(status, _, _)| *status)
+        .copied()
         .ok_or(EditError::Status)?;
     let score = draft
         .score
@@ -1241,7 +1256,7 @@ fn patch(draft: ListEdit) -> Result<AniListEntryPatch, EditError> {
         progress: Some(counter(&draft.progress, "progress")?),
         repeat: Some(counter(&draft.repeat, "rewatches")?),
         started_at: Some(parse_date(&draft.started, "start date")?),
-        completed_at: Some(parse_date(&draft.completed, "completion date")?),
+        completed_at: Some(parse_date(&draft.completed, "finish date")?),
         ..AniListEntryPatch::default()
     })
 }
@@ -1267,18 +1282,18 @@ mod tests {
         };
         let model = ModelRc::from(
             [
-                section("Current", &[5, 6, 8]),
+                section("In progress", &[5, 6, 8]),
                 section("Favorites", &[8, 6]),
             ]
             .as_slice(),
         );
         let positions = grid_positions(&model, 2);
 
-        assert_eq!(positions["Current"].slots[&8], 2);
+        assert_eq!(positions["In progress"].slots[&8], 2);
         assert_eq!(positions["Favorites"].slots[&8], 0);
         assert_eq!(positions["Favorites"].lines, 2);
         assert_eq!(positions["Favorites"].group, 1);
-        assert!(!positions["Current"].slots.contains_key(&7));
+        assert!(!positions["In progress"].slots.contains_key(&7));
     }
 
     #[test]

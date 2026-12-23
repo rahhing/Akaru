@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use akaru_downloads::{SourceAuth, extension_from_url};
 use akaru_net::{AddressPolicy, ClientProfile, FetchRequest, RedirectMode, ScopedClient};
 use akaru_secrets::{SecretId, SecretValue};
-use akaru_servers::{BrowseQuery, MediaKind, MediaRequest, PageRequest, SortBy, segment};
+use akaru_servers::{BrowseQuery, MediaKind, PageRequest, SortBy};
 use akaru_store::{Record, TableSpec};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
@@ -16,9 +16,7 @@ use super::{
     books::book_id,
     epub::{node_text, parse_xml},
 };
-use crate::{App, MediaError, ProfileId, ServerBackend, ServerId, ServerItemId};
-
-const OPDS_CATALOGS: TableSpec<&str, OpdsCatalogs> = TableSpec::new("opds_catalogs");
+use crate::{App, MediaError, ProfileId, ServerId, ServerItemId, context::ProfilePreference};
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct OpdsCatalog {
@@ -32,6 +30,10 @@ pub struct OpdsCatalog {
 struct OpdsCatalogs(Vec<OpdsCatalog>);
 
 impl Record for OpdsCatalogs {}
+
+impl ProfilePreference for OpdsCatalogs {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("opds_catalogs");
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpdsLink {
@@ -57,7 +59,7 @@ pub struct OpdsFeed {
 
 impl App {
     pub fn opds_catalogs(&self) -> Result<Vec<OpdsCatalog>, ReadingError> {
-        let catalogs: OpdsCatalogs = self.read_profile_preference(&OPDS_CATALOGS)?;
+        let catalogs: OpdsCatalogs = self.preference()?;
 
         Ok(catalogs.0)
     }
@@ -144,15 +146,11 @@ impl App {
         profile: &ProfileId,
         catalogs: Vec<OpdsCatalog>,
     ) -> Result<(), ReadingError> {
-        let store = self.scope.store();
-        let write = store.write()?;
-
-        write
-            .open(&OPDS_CATALOGS)?
-            .insert(profile.as_str(), &OpdsCatalogs(catalogs))?;
-        write.commit()?;
-
-        Ok(())
+        Ok(self.scope.store().save(
+            &OpdsCatalogs::TABLE,
+            profile.as_str(),
+            &OpdsCatalogs(catalogs),
+        )?)
     }
 
     pub async fn opds_feed(
@@ -237,10 +235,7 @@ impl App {
                 continue;
             };
 
-            if !matches!(
-                session.source.profile().backend,
-                ServerBackend::Jellyfin | ServerBackend::Emby
-            ) {
+            if session.source.books().is_none() {
                 continue;
             }
 
@@ -304,12 +299,11 @@ impl App {
     ) -> Result<ReadingFile, ReadingError> {
         let (_, profile) = self.media_profile()?;
         let session = profile.session(server)?;
-        let endpoint = session
-            .endpoint()
+        let books = session
+            .source
+            .books()
             .ok_or(ReadingError::BookDownloadUnavailable)?;
-        let path = format!("/Items/{}/Download", segment(item.as_str()));
-
-        let url = MediaRequest::get(path).url(&endpoint)?;
+        let url = books.book_url(item)?;
 
         Ok(ReadingFile {
             url,
@@ -571,7 +565,13 @@ fn opds_href(base: &Url, href: &str) -> Option<Url> {
 mod tests {
     use url::Url;
 
-    use super::parse_opds;
+    use super::{OpdsCatalogs, parse_opds};
+    use crate::context::ProfilePreference;
+
+    #[test]
+    fn the_catalog_table_keeps_its_stored_name() {
+        assert_eq!(OpdsCatalogs::TABLE.name(), "opds_catalogs");
+    }
 
     #[test]
     fn resolves_opds_atom_navigation_acquisitions_and_next() {

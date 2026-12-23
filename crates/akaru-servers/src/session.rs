@@ -9,7 +9,7 @@ use tokio::{
 };
 use url::Url;
 
-use crate::{Health, ServerError, ServerResult, Source};
+use crate::{Health, ServerError, ServerFeature, ServerResult, Source};
 
 struct SessionState {
     health: Health,
@@ -42,6 +42,10 @@ impl ServerSession {
 
     pub fn endpoint(&self) -> Option<Url> {
         self.source.endpoint()
+    }
+
+    pub fn supports(&self, feature: ServerFeature) -> bool {
+        self.source.profile().supports(feature)
     }
 
     pub fn health(&self) -> Health {

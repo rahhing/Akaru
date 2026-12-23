@@ -5,13 +5,13 @@ use akaru_app::{
     TrackingProfile,
 };
 use akaru_focus::Focus;
-use slint::{ComponentHandle, ModelRc, SharedString};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::task::AbortHandle;
 use zeroize::Zeroizing;
 
 use crate::{
     AccountsData, AppWindow, TrackerCard, TrackerMark,
-    anilist_login::{self, LoginError},
+    anilist_login::{self, LoginError, tracking_advice},
     browser::{self, Opened},
     focus::{self, Exit, PageFocus},
     navigation::Page,
@@ -49,7 +49,7 @@ impl AccountsController {
         let controller = Rc::new(Self {
             profile,
             ctx: ctx.clone(),
-            focus: RefCell::new(PageFocus::with_chrome(ui, focus::section(16), Exit::ToRail)),
+            focus: RefCell::new(PageFocus::roaming(ui, focus::section(16), Exit::ToRail)),
             login: RefCell::new(None),
         });
         let data = ui.global::<AccountsData>();
@@ -67,7 +67,7 @@ impl AccountsController {
             if let Some(controller) = weak.upgrade()
                 && let Err(error) = controller.save_settings()
             {
-                controller.notice(&error.to_string());
+                controller.fail(tracking_advice(&error));
             }
         });
 
@@ -138,10 +138,8 @@ impl AccountsController {
                     });
 
                 match result {
-                    Ok(count) => {
-                        controller.notice(&format!("{count} local entries queued for upload"))
-                    }
-                    Err(error) => controller.notice(&error.to_string()),
+                    Ok(count) => controller.notice(&uploading(count)),
+                    Err(error) => controller.fail(tracking_advice(&error)),
                 }
             }
         });
@@ -170,14 +168,14 @@ impl AccountsController {
     fn refresh(&self, ui: &AppWindow) {
         let data = ui.global::<AccountsData>();
         let (status, signed_in) = match self.profile.anilist_state() {
-            Ok(AniListAuthState::Local) => ("Local lists active".into(), false),
+            Ok(AniListAuthState::Local) => ("Not connected".into(), false),
             Ok(AniListAuthState::SignedIn { account, .. }) => {
                 (format!("Connected as {}", account.name), true)
             }
             Ok(AniListAuthState::NeedsSignIn { account, .. }) => {
                 (format!("Sign in again as {}", account.name), false)
             }
-            Err(error) => (error.to_string(), false),
+            Err(error) => (tracking_advice(&error).into(), false),
         };
         let trackers = [
             ("MyAnimeList", TrackerMark::Myanimelist, TrackerService::Mal),
@@ -185,25 +183,23 @@ impl AccountsController {
             ("Simkl", TrackerMark::Simkl, TrackerService::Simkl),
             ("MDBList", TrackerMark::Mdblist, TrackerService::Mdblist),
         ]
-        .map(|(title, mark, service)| {
-            let (state, connected) = match self.profile.tracker_connection(service) {
-                Ok(TrackerConnection::Connected) => ("Connected".to_owned(), true),
-                Ok(TrackerConnection::Disconnected) => ("Disconnected".to_owned(), false),
-                Ok(TrackerConnection::Unconfigured) => ("Not set up".to_owned(), false),
-                Err(error) => (error.to_string(), false),
-            };
-
-            TrackerCard {
-                mark,
-                title: title.into(),
-                state: state.into(),
-                connected,
-            }
-        });
+        .into_iter()
+        .filter(|(_, _, service)| {
+            matches!(
+                self.profile.tracker_connection(*service),
+                Ok(TrackerConnection::Connected)
+            )
+        })
+        .map(|(title, mark, _)| TrackerCard {
+            mark,
+            title: title.into(),
+            state: "Connected".into(),
+        })
+        .collect::<Vec<_>>();
 
         data.set_account_state(status.into());
         data.set_signed_in(signed_in);
-        data.set_trackers(ModelRc::from(trackers.as_slice()));
+        data.set_trackers(ModelRc::new(VecModel::from(trackers)));
     }
 
     fn save_settings(&self) -> Result<(), TrackingError> {
@@ -240,7 +236,7 @@ impl AccountsController {
 
     fn log_in(self: &Rc<Self>) {
         if self.ctx.offline.get() {
-            self.notice("Sign-in is unavailable in offline mode.");
+            self.fail("You are offline. Go online to sign in.");
             return;
         }
 
@@ -283,25 +279,25 @@ impl AccountsController {
             Err(LoginError::Stopped) => {}
             Err(error @ (LoginError::Listen { .. } | LoginError::Browser(_))) => {
                 self.show(Flow::Token);
-                self.notice(&format!("{error}. Paste a token from AniList instead."));
+                self.fail(&format!("{} Paste a token instead.", error.advice()));
             }
             Err(error) => {
                 self.show(Flow::Idle);
-                self.notice(&error.to_string());
+                self.fail(error.advice());
             }
         }
     }
 
     fn get_token(self: &Rc<Self>) {
         if self.ctx.offline.get() {
-            self.notice("Sign-in is unavailable in offline mode.");
+            self.fail("You are offline. Go online to sign in.");
             return;
         }
 
         let url = match self.profile.anilist_pin_url() {
             Ok(url) => url,
             Err(error) => {
-                self.notice(&error.to_string());
+                self.fail(tracking_advice(&error));
                 return;
             }
         };
@@ -317,8 +313,9 @@ impl AccountsController {
                                 controller.notice(&notice);
                             }
                         }
-                        Ok(Err(error)) => controller.notice(&error.to_string()),
-                        Err(error) => controller.notice(&error.to_string()),
+                        Ok(Err(_)) | Err(_) => {
+                            controller.fail("Your browser didn’t open. Try again.")
+                        }
                     }
                 }
             },
@@ -341,9 +338,20 @@ impl AccountsController {
         self.run(async move { profile.anilist_sign_in_with_pin(&credential).await });
     }
 
-    fn notice(&self, notice: &str) {
+    fn notice(&self, text: &str) {
+        self.say(text, false);
+    }
+
+    fn fail(&self, text: &str) {
+        self.say(text, true);
+    }
+
+    fn say(&self, text: &str, failed: bool) {
         if let Some(ui) = self.ctx.ui.upgrade() {
-            ui.global::<AccountsData>().set_notice(notice.into());
+            let data = ui.global::<AccountsData>();
+
+            data.set_failed(failed);
+            data.set_notice(text.into());
         }
     }
 
@@ -374,10 +382,18 @@ impl AccountsController {
                         data.set_flow(Flow::Idle.code());
                         controller.refresh(&ui);
                     }
-                    Err(error) => controller.notice(&error.to_string()),
+                    Err(error) => controller.fail(tracking_advice(&error)),
                 }
             }
         }));
+    }
+}
+
+fn uploading(count: usize) -> String {
+    match count {
+        0 => "Your local lists are already on AniList.".to_owned(),
+        1 => "Uploading 1 title to AniList.".to_owned(),
+        count => format!("Uploading {count} titles to AniList."),
     }
 }
 

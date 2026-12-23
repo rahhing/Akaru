@@ -161,7 +161,7 @@ fn check_scene(width: u32, height: u32) {
 
     assert!(next.next && !first.next);
     assert_eq!(next.status, "8 of 12 watched");
-    assert_eq!(next.detail, "TV  ·  12 episodes  ·  Fall 2015");
+    assert_eq!(next.detail, "TV · 12 episodes · Fall 2015");
     assert_eq!(first.status, "Watched");
     assert_eq!(extra.status, "Completed");
     assert_eq!(rows.row_data(4).unwrap().status, "Not in your library");
@@ -256,7 +256,7 @@ fn check_scene(width: u32, height: u32) {
     data.set_nodes(ModelRc::default());
     data.set_labels(ModelRc::default());
     data.set_focused(-1);
-    data.set_status("No related seasons, films or specials were found.".into());
+    data.set_status("No related seasons, movies or specials found.".into());
     data.set_open(true);
     frame("unavailable");
     press(Key::Return.into());
@@ -449,10 +449,9 @@ fn check_spoilers(width: u32, height: u32) {
         }
         pump.step();
     };
-    let columns = if width == 1024 { 2.0 } else { 3.0 };
-    let (_, right) = first_episode_card(&ui, width, columns);
+    let reveal = find::inside(&ui, find::starting_with(&ui, "Play Episode 1,"), "Reveal").center();
 
-    click(right as usize - 84, y + 20);
+    click(reveal.x as usize, reveal.y as usize);
 
     assert_eq!(data.get_revealed_episode(), 1);
     assert_eq!(played.get(), -1);

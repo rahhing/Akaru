@@ -730,6 +730,20 @@ reporting. External ID lookup checks aliases and candidate IDs while retaining d
 editions. Advanced filter schemas, provider-specific extra hubs and automatic library
 notification subscriptions remain separate work.
 
+**Test kit (`crates/akaru-testkit`).** A crate used only as a dev-dependency. `Replay` plays recorded
+exchanges in order and fails on any extra request. `Server` answers through a closure and logs
+requests. `routes::serve` serves fixed pages by path. The kit never depends on a provider crate: a
+provider's own tests pass it a connection. A new provider runs the shared contract:
+
+- `check_source` for a media server: libraries load, an absent item is `None`, a refused item is an
+  error, and stream credentials stay on the server's own address.
+- `check_debrid` for a debrid service: no request without a key, typed errors for a rejected key, a
+  rate limit and a malformed reply, no retry, and no request to a redirect target.
+- `check_tracker` for a tracker: one renewal and one retry after a 401, a typed rate limit, no request
+  after disconnect, and no request to a redirect target.
+
+A contract holds only what every current provider does.
+
 ### 2.8.2 Artwork
 
 `App::artwork` takes the server ID, a path from the card or episode, and a slot size in physical
@@ -756,6 +770,17 @@ UI thread. UniFFI returns a file path and dimensions for the native image loader
 - `FileSet`: ordered multi-file chapters or books (fed via `App::enqueue_file_set`) tracked and reported by completed file count (`completed_units / total_units`).
 
 **Scheduling and storage.** Enforces per-server concurrency (`Plex` = 1 at a time), per-host and global limits, exponential backoff on transient failures, `Retry-After` backoff on HTTP 429, no auto-retry on permanent errors, preflight and write-time disk-full checks (`QueueHaltReason::DiskFull`), and restart recovery re-queuing interrupted `running`/`waiting` transfers without discarding `.part` progress. Files live under `$XDG_DATA_HOME/akaru/downloads` (or a user-configured `custom_root`) while the store saves only relative paths, sanitized names with Windows reserved-name guards, length bounds, Satra 2's 8-character MD5 item tag, and companion artwork, subtitle sidecars (`.vtt`/`.srt`/`.ass`), and `chapters.json`.
+
+**Engine layout.** `engine/mod.rs` holds `DownloadEngine`, its tables and the queue methods. `engine/scheduler.rs` picks jobs and changes waiting states, `engine/worker.rs` runs one job per payload kind, and `engine/http_transfer.rs` makes resumable requests with credentials, range checks and checksums. `engine/files.rs` finds and deletes local copies, `engine/progress.rs` measures speed and publishes progress, `engine/offline_log.rs` and `engine/sync_rules.rs` hold those records, and `engine/satra2.rs` imports Satra 2 records.
+
+**Rules a change to the engine must keep.**
+- Scheduling decisions use a snapshot. A transition is dropped when the job was paused, removed or replaced in the meantime.
+- Pause, offline mode and removal write their own state. A cancelled worker writes nothing, so it cannot undo a later resume.
+- A failed job stays `failed` until a worker can take it. Writing `queued` or a concurrency wait first would lose the attempt count.
+- Only the scheduler clears a disk-full halt, and it wakes every job waiting for space together. When the needed size is unknown, it waits until more space is free than when the halt began.
+- A `.part` prefix survives until a valid, non-empty replacement chunk that fits on disk has arrived. A bad range reply gets one plain request.
+- Only 200 and 206 replies carry media. A short body stays resumable and is never published as a complete file.
+- Measuring a server part uses the same credential and address checks as the queue and follows no redirects.
 
 **Ownership, deduplication, and offline bridge (`akaru-app`).** Multiple profiles share downloads through `DownloadOwner` links keyed by `global_key` (unlinking deletes files on disk only when no owners remain). Canonical matching over `TitleKey` + `EpisodeRef` deduplicates across sources and ranks copies to pick the best available source. Local completed copies are surfaced first everywhere (`"This device"`, `Home`, `Title`, binge queues, and `PlaybackSession::from_local_copy`). Satra 2 v25 bridge tables (`items`, owner links, sync rules, offline play history, and offline progress ops) are preserved directly ([Bridge format](satra2-bridge-format.md)).
 
@@ -1107,6 +1132,14 @@ UI ─────────────────────────�
   `PlayerSession::open(media, config)` is the one-call form. A session that renders through
   `vo=libmpv` must create its render context from `session.render_source()` **before** the first
   `loadfile`, so presenters start the session, attach, and load when ready.
+- **Louder than the source.** Up to 100 % the volume is mpv's own and no filter is in the chain.
+  Above that mpv stays at 100 and one labelled filter, `@akaru-loudness`, adds up to 9 dB in even
+  steps, followed by a limiter at 0.97 of full scale so peaks do not clip. The gain moves by at most
+  2 % for every 64 samples, so a change does not click. mpv builds its filters again after a seek, a
+  new file, an audio track change and an output reload, so the filter is refreshed with the newest
+  gain before each of these. Going back to 100 removes the filter, which skips about 5 ms of sound.
+  Sound that is passed through to a receiver, and an mpv without the filter, cannot be amplified:
+  `PlayerSnapshot::volume_limit()` then says 100 instead of 150.
 - `send(PlayerCommand) -> Completion<()>` is both awaitable and blockingly waitable. Commands
   compile against a working snapshot, and every property write is folded into that snapshot as
   soon as it is submitted, so relative commands sent back to back (volume up twice) compose
@@ -1198,6 +1231,16 @@ The OpenGL underlay:
   peak (default 1,000 nits, clamped to 100–10,000), waits for mpv to confirm, and only then sets
   the image description, so a frame is never tagged with the wrong transfer. Dolby Vision profile
   5 and passthrough requests tone-map to SDR on this path.
+- **A smaller picture beside the episode list.** mpv always renders the whole window. When the
+  interface gives the video a smaller place (`DesktopPresenter::set_video_frame`), one extra pass in
+  `frost.rs` copies the rendered frame, draws a blurred and dimmed copy over the window and the
+  picture, scaled and with rounded corners, on top of it. The picture is cut to the shape of its
+  place, so black bars of a window with another shape are left out. The frost behind the controls
+  is drawn after that and therefore blurs what is really there. With the picture over the whole
+  window the pass does not run. The Wayland subsurface and the OpenGL underlay (X11, Windows,
+  macOS) share it. The software path has no pass: the interface moves its still picture itself.
+  An OpenGL context older than 3.3 (or ES 3.0) reports `moves_video() == false`, and the list lies
+  over the picture.
 - Any setup failure (no Wayland handle, missing `wl_subcompositor` or `wp_viewporter`, EGL or
   render-context errors) is a typed `SubsurfaceError` and sends `Auto` to the underlay.
 

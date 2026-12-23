@@ -1,3 +1,5 @@
+use std::{cell::RefCell, rc::Rc};
+
 use slint::{
     ComponentHandle,
     winit_030::{
@@ -10,10 +12,48 @@ use slint::{
     },
 };
 
-use crate::{AppWindow, ShellLayout, VideoData};
+use crate::{AppWindow, FocusState, Motion, ShellLayout, VideoData};
 
 const MACOS_TITLEBAR_INSET: f32 = 28.0;
 const MACOS_TITLEBAR_LEADING: f32 = 78.0;
+const UNSEEN_AFTER: u8 = 2;
+
+#[derive(Default)]
+struct Sight {
+    occluded: bool,
+    collapsed: bool,
+    undrawn_moves: u8,
+}
+
+impl Sight {
+    fn moved(&mut self) {
+        self.undrawn_moves = self.undrawn_moves.saturating_add(1);
+    }
+
+    fn follow(&mut self, event: &WindowEvent) {
+        match event {
+            WindowEvent::Occluded(occluded) => {
+                self.occluded = *occluded;
+                self.undrawn_moves = 0;
+            }
+            WindowEvent::Resized(size) => self.collapsed = size.width == 0 || size.height == 0,
+            WindowEvent::RedrawRequested => self.undrawn_moves = 0,
+            _ => {}
+        }
+    }
+
+    fn seen(&self) -> bool {
+        !self.occluded && !self.collapsed && self.undrawn_moves < UNSEEN_AFTER
+    }
+}
+
+fn show_sight(ui: &AppWindow, sight: &Sight) {
+    let motion = ui.global::<Motion>();
+
+    if motion.get_seen() != sight.seen() {
+        motion.set_seen(sight.seen());
+    }
+}
 
 pub fn backend(selector: slint::BackendSelector) -> slint::BackendSelector {
     #[cfg(target_os = "macos")]
@@ -50,12 +90,32 @@ pub fn connect(ui: &AppWindow) {
     }
     set_titlebar_insets(ui, false);
 
+    let sight = Rc::new(RefCell::new(Sight::default()));
+    let weak = ui.as_weak();
+    let moves = sight.clone();
+
+    ui.global::<Motion>().on_moved_unattended(move || {
+        let mut sight = moves.borrow_mut();
+
+        sight.moved();
+
+        if let Some(ui) = weak.upgrade() {
+            show_sight(&ui, &sight);
+        }
+    });
+
     let weak = ui.as_weak();
     let mut resize = None;
 
     ui.window().on_winit_window_event(move |window, event| {
         window
             .with_winit_window(|native| {
+                sight.borrow_mut().follow(event);
+
+                if let Some(ui) = weak.upgrade() {
+                    show_sight(&ui, &sight.borrow());
+                }
+
                 match event {
                     WindowEvent::Resized(_) => {
                         if let Some(ui) = weak.upgrade() {
@@ -93,6 +153,13 @@ pub fn connect(ui: &AppWindow) {
                             && native.drag_resize_window(direction).is_ok()
                         {
                             return EventResult::PreventDefault;
+                        }
+                    }
+                    WindowEvent::KeyboardInput { event, .. }
+                        if event.state == ElementState::Pressed =>
+                    {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.global::<FocusState>().invoke_recover();
                         }
                     }
                     _ => {}
@@ -165,10 +232,55 @@ fn edge(
 mod tests {
     use slint::winit_030::winit::{
         dpi::{PhysicalPosition, PhysicalSize},
+        event::WindowEvent,
         window::ResizeDirection,
     };
 
-    use super::edge;
+    use super::{Sight, edge};
+
+    #[test]
+    fn a_window_nobody_draws_counts_as_unseen_until_it_is_drawn_again() {
+        let mut sight = Sight::default();
+
+        sight.moved();
+
+        assert!(sight.seen());
+
+        sight.moved();
+
+        assert!(!sight.seen());
+
+        sight.follow(&WindowEvent::RedrawRequested);
+
+        assert!(sight.seen());
+    }
+
+    #[test]
+    fn a_covered_window_is_unseen_even_when_it_still_draws() {
+        let mut sight = Sight::default();
+
+        sight.follow(&WindowEvent::Occluded(true));
+        sight.follow(&WindowEvent::RedrawRequested);
+
+        assert!(!sight.seen());
+
+        sight.follow(&WindowEvent::Occluded(false));
+
+        assert!(sight.seen());
+    }
+
+    #[test]
+    fn a_window_minimised_to_nothing_is_unseen() {
+        let mut sight = Sight::default();
+
+        sight.follow(&WindowEvent::Resized(PhysicalSize::new(0, 0)));
+
+        assert!(!sight.seen());
+
+        sight.follow(&WindowEvent::Resized(PhysicalSize::new(1440, 900)));
+
+        assert!(sight.seen());
+    }
 
     #[test]
     fn corner_hit_areas_use_the_physical_scaled_margin() {

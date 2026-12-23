@@ -3,9 +3,10 @@ use std::sync::Arc;
 use akaru_secrets::MemorySecretStore;
 use serde_json::{Value, json};
 
-use super::{GuideRange, LiveTvError};
+use super::{ChannelFavourites, GuideRange, LiveTvError, LiveTvSettings};
 use crate::{
-    App, LiveLink, MediaBrowserKind, StartConfig, media::MediaOptions, media_tests::replay::Replay,
+    App, LiveLink, MediaBrowserKind, StartConfig, context::ProfilePreference, media::MediaOptions,
+    media_tests::replay::Replay,
 };
 
 const EIGHT: i64 = 1_800_000_000;
@@ -125,4 +126,10 @@ async fn the_guide_orders_channels_by_number_and_remembers_favourites() {
 
     app.shutdown().await;
     replay.finish();
+}
+
+#[test]
+fn live_tv_tables_keep_their_stored_names() {
+    assert_eq!(LiveTvSettings::TABLE.name(), "live_tv_settings");
+    assert_eq!(ChannelFavourites::TABLE.name(), "live_tv_favourites");
 }

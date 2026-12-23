@@ -1,0 +1,380 @@
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { VideoData } from "../pages.slint";
+import { Icon } from "../components/basics.slint";
+import { Motion } from "../components/motion.slint";
+import { HintGlass } from "hints.slint";
+import { Glass, GlyphButton } from "parts.slint";
+import { PlayerStage } from "stage.slint";
+
+export global VolumeTone {
+    in-out property <bool> open;
+    out property <float> limit: max(100, VideoData.volume-limit);
+    out property <float> volume: clamp(VideoData.volume, 0, self.limit);
+    out property <float> heard: VideoData.muted ? 0 : self.volume;
+    out property <float> excess: clamp((self.heard - 100) / 50, 0, 1);
+    out property <color> edge: Overlay.loudest.mix(Overlay.loud, self.excess);
+    out property <color> ink: VideoData.muted ? Overlay.muted : Overlay.light;
+    out property <color> accent: self.excess > 0 ? self.edge : self.ink;
+    out property <string> number: round(self.heard);
+
+    public function choose(share: float) {
+        let wanted = clamp(share, 0, 1) * self.limit;
+        VideoData.set-volume(self.limit > 100 && abs(wanted - 100) < 5 ? 100 : wanted);
+    }
+
+    public function step(change: float) {
+        VideoData.nudge-volume(change);
+    }
+}
+
+component VolumeSign inherits Rectangle {
+    in property <length> size: 22px;
+
+    pure function wave(from: float, to: float) -> float {
+        return VideoData.muted ? 0 : 0.2 + 0.8 * clamp((VolumeTone.heard - from) / (to - from), 0, 1);
+    }
+
+    width: root.size;
+    height: root.size;
+
+    Icon {
+        source: @image-url("../assets/icons/speaker.svg");
+        size: root.size;
+        tint: VolumeTone.ink;
+        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    Icon {
+        source: @image-url("../assets/icons/speaker-low.svg");
+        size: root.size;
+        tint: VolumeTone.ink;
+        opacity: root.wave(0, 20);
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    Icon {
+        source: @image-url("../assets/icons/speaker-middle.svg");
+        size: root.size;
+        tint: VolumeTone.ink;
+        opacity: root.wave(25, 65);
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    Icon {
+        source: @image-url("../assets/icons/speaker-high.svg");
+        size: root.size;
+        tint: VolumeTone.accent;
+        opacity: root.wave(70, 100);
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    Icon {
+        source: @image-url("../assets/icons/speaker-off.svg");
+        size: root.size;
+        tint: VolumeTone.ink;
+        opacity: VideoData.muted ? 1 : 0;
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+}
+
+component VolumeNumber inherits Rectangle {
+    in property <length> size: 20px;
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 2px;
+
+        Text {
+            text: VolumeTone.number;
+            color: VolumeTone.ink;
+            font-size: root.size;
+            font-weight: Tokens.weight-bold;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: "%";
+            color: VolumeTone.excess > 0 ? VolumeTone.edge : VolumeTone.ink.with-alpha(0.62);
+            font-size: max(12px, root.size * 0.6);
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component VolumeGroove inherits Rectangle {
+    in property <bool> upright;
+    in property <bool> enabled: true;
+    out property <bool> pressed: touch.pressed;
+    property <length> depth: root.upright ? root.width : root.height;
+    property <length> run: (root.upright ? root.height : root.width) - root.depth;
+    property <float> level: VolumeTone.volume / VolumeTone.limit;
+    property <length> reach: root.depth / 2 + root.level * root.run;
+    property <length> full: root.depth / 2 + 100 / VolumeTone.limit * root.run;
+    property <bool> loud: !VideoData.muted && VolumeTone.volume > 100;
+
+    animate level { duration: touch.pressed ? 0ms : Motion.quick; easing: Tokens.ease-calm; }
+
+    accessible-role: slider;
+    accessible-label: "Volume";
+    accessible-value: VolumeTone.heard;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: VolumeTone.limit;
+    accessible-value-step: 5;
+    accessible-action-increment => { VolumeTone.step(5); }
+    accessible-action-decrement => { VolumeTone.step(-5); }
+
+    function apply() {
+        VolumeTone.choose(root.upright
+            ? (root.height - touch.mouse-y + touch.y - root.depth / 2) / max(1px, root.run)
+            : (touch.mouse-x + touch.x - root.depth / 2) / max(1px, root.run));
+    }
+
+    groove := Rectangle {
+        border-radius: root.depth / 2;
+        clip: true;
+        background: Overlay.dark.with-alpha(0.42);
+
+        filled := Rectangle {
+            property <length> long: min(root.reach, root.depth / 2 + root.run) + root.depth / 2;
+            x: 0px;
+            y: root.upright ? parent.height - self.height : 0px;
+            width: root.upright ? parent.width : self.long;
+            height: root.upright ? self.long : parent.height;
+            border-radius: root.depth / 2;
+            clip: true;
+            background: VideoData.muted ? Overlay.muted.with-alpha(0.9) : root.loud ? VolumeTone.edge : Overlay.light.with-alpha(0.92);
+
+            if root.loud: Rectangle {
+                x: 0px;
+                y: root.upright ? parent.height - self.height : 0px;
+                width: root.upright ? parent.width : root.full;
+                height: root.upright ? root.full : parent.height;
+                background: Overlay.light.mix(Overlay.dark, 0.92);
+            }
+        }
+
+        Rectangle {
+            border-radius: root.depth / 2;
+            inner-shadow-blur: 3px;
+            inner-shadow-offset-y: 2px;
+            inner-shadow-color: Overlay.dark.with-alpha(0.35);
+        }
+    }
+
+    if VolumeTone.limit > 100: Rectangle {
+        x: root.upright ? -10px : round((root.full - 1px) / 1px) * 1px;
+        y: root.upright ? round((root.height - root.full - 1px) / 1px) * 1px : -9px;
+        width: root.upright ? 5px : 2px;
+        height: root.upright ? 2px : 5px;
+        border-radius: 1px;
+        background: Overlay.light.with-alpha(0.72);
+    }
+
+    if VolumeTone.limit > 100: Rectangle {
+        x: root.upright ? root.width + 5px : round((root.full - 1px) / 1px) * 1px;
+        y: root.upright ? round((root.height - root.full - 1px) / 1px) * 1px : root.height + 4px;
+        width: root.upright ? 5px : 2px;
+        height: root.upright ? 2px : 5px;
+        border-radius: 1px;
+        background: Overlay.light.with-alpha(0.72);
+    }
+
+    Rectangle {
+        property <length> size: root.depth - 6px;
+        x: root.upright ? 3px : root.reach - self.size / 2;
+        y: root.upright ? root.height - root.reach - self.size / 2 : 3px;
+        width: self.size;
+        height: self.size;
+        border-radius: self.size / 2;
+        background: VideoData.muted ? Overlay.muted.mix(Overlay.light, 0.5) : Overlay.light;
+        drop-shadow-blur: 4px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: Overlay.dark.with-alpha(0.45);
+    }
+
+    touch := TouchArea {
+        width: parent.width + (root.upright ? 24px : 0px);
+        height: parent.height + (root.upright ? 0px : 24px);
+        x: root.upright ? -12px : 0px;
+        y: root.upright ? 0px : -12px;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.apply(); }
+        moved => { if self.pressed { root.apply(); } }
+    }
+}
+
+component VolumeButton inherits GlyphButton {
+    label: VideoData.muted ? "Unmute" : "Mute";
+    focused: PlayerStage.control == 4;
+    clicked => { VideoData.toggle-mute(); }
+
+    VolumeSign { size: root.glyph; }
+}
+
+component VolumeReveal inherits Rectangle {
+    in property <bool> wanted;
+    out property <bool> open;
+    out property <float> presence: root.open ? 1 : 0;
+
+    init => { if root.wanted { root.open = true; } }
+    changed wanted => { if root.wanted { root.open = true; } }
+    changed open => { VolumeTone.open = root.open; }
+
+    Timer {
+        interval: 420ms;
+        running: root.open && !root.wanted;
+        triggered => { root.open = false; }
+    }
+
+    animate presence { duration: root.open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+}
+
+export component VolumeStrip inherits VolumeReveal {
+    in property <length> size: 46px;
+    in property <length> glyph: 22px;
+    in property <int> slot;
+    in property <bool> glazed;
+    out property <length> unfolded: 214px * root.presence;
+
+    wanted: zone.has-hover || groove.pressed || PlayerStage.control == 4;
+    width: root.size + root.unfolded;
+    height: root.size;
+
+    if root.glazed: Glass {
+        visible: root.presence > 0;
+        slot: root.slot;
+        presence: root.presence;
+        opacity: root.presence;
+    }
+
+    zone := TouchArea {
+        VolumeButton {
+            x: 0px;
+            size: root.size;
+            glyph: root.glyph;
+        }
+
+        Rectangle {
+            x: root.size;
+            width: parent.width - root.size;
+            visible: root.presence > 0;
+            opacity: root.presence;
+            clip: root.presence < 1;
+
+            groove := VolumeGroove {
+                x: 4px;
+                y: (parent.height - self.height) / 2;
+                width: 140px;
+                height: 20px;
+                enabled: root.open;
+            }
+
+            VolumeNumber {
+                x: 148px;
+                width: 62px;
+                size: 17px;
+            }
+        }
+    }
+}
+
+export component VolumeColumn inherits VolumeReveal {
+    in property <int> slot;
+    property <length> tall: 262px;
+    property <length> gap: 21px;
+
+    wanted: zone.has-hover || groove.pressed || PlayerStage.control == 4;
+    width: 46px;
+    height: 46px;
+
+    zone := TouchArea {
+        x: root.presence > 0 ? -13px : 0px;
+        y: root.presence > 0 ? -root.tall - root.gap : 0px;
+        width: root.presence > 0 ? 72px : root.width;
+        height: root.height - self.y;
+
+        VolumeButton {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height;
+        }
+
+        Glass {
+            visible: root.presence > 0;
+            slot: root.slot;
+            presence: root.presence;
+            opacity: root.presence;
+            y: (1 - root.presence) * Motion.rise;
+            height: root.tall;
+            border-radius: 36px;
+
+            VolumeNumber {
+                y: 16px;
+                height: 26px;
+            }
+
+            groove := VolumeGroove {
+                y: 52px;
+                width: 26px;
+                height: parent.height - 72px;
+                upright: true;
+                enabled: root.open;
+            }
+        }
+    }
+}
+
+export component VolumeHint inherits HintGlass {
+    in property <bool> allowed;
+    property <float> level: VolumeTone.volume;
+    property <bool> muted: VideoData.muted;
+    property <bool> armed;
+    property <bool> lit;
+    property <float> glow: root.lit && root.allowed ? 1 : 0;
+
+    function show() {
+        if root.armed {
+            root.lit = true;
+            fade.restart();
+        }
+    }
+
+    changed level => { root.show(); }
+    changed muted => { root.show(); }
+
+    Timer {
+        interval: 1s;
+        running: !root.armed;
+        triggered => { root.armed = true; }
+    }
+
+    fade := Timer {
+        interval: 1100ms;
+        running: root.lit;
+        triggered => { root.lit = false; }
+    }
+
+    animate glow { duration: root.lit ? Motion.quick : Motion.exit; easing: Tokens.ease-calm; }
+    presence: root.glow;
+    visible: root.glow > 0;
+    width: 340px;
+    height: 60px;
+
+    VolumeSign {
+        x: 20px;
+        size: 24px;
+    }
+
+    VolumeGroove {
+        x: 58px;
+        width: 194px;
+        height: 20px;
+        enabled: false;
+    }
+
+    VolumeNumber {
+        x: 258px;
+        width: 72px;
+    }
+}

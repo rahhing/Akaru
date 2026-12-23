@@ -1,0 +1,14 @@
+import { HomeData } from "../pages.slint";
+
+export global ShelfLanes {
+    in-out property <int> row: -1;
+    in-out property <int> count: 1;
+
+    public function arrange(row: int, count: int) {
+        if self.row != row || self.count != count {
+            self.row = row;
+            self.count = count;
+            HomeData.arranged();
+        }
+    }
+}

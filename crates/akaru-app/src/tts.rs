@@ -24,7 +24,10 @@ pub use playback::{SpeechPlayback, SpeechStream, SpeechWav};
 pub use pronunciation::TtsPronunciations;
 use serde::{Deserialize, Serialize};
 
-use crate::{App, DataDirectoryError, ProfileId, ProfilePreferenceError, data_directory};
+use crate::{
+    App, DataDirectoryError, ProfileId, ProfilePreferenceError, context::ProfilePreference,
+    data_directory,
+};
 
 #[derive(Default)]
 pub(crate) struct ReadAloud {
@@ -37,8 +40,6 @@ fn store() -> Result<ModelStore, DataDirectoryError> {
         data_directory()?.join("tts").join("models"),
     ))
 }
-
-const TTS_SETTINGS: TableSpec<&str, TtsSettings> = TableSpec::new("tts_settings");
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub enum TtsDevice {
@@ -106,6 +107,10 @@ impl Default for TtsSettings {
 
 impl Record for TtsSettings {}
 
+impl ProfilePreference for TtsSettings {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("tts_settings");
+}
+
 #[derive(Clone, Debug)]
 pub struct TtsModelView {
     pub spec: &'static ModelSpec,
@@ -125,25 +130,25 @@ pub enum TtsServiceError {
     Preference(#[from] ProfilePreferenceError),
     #[error(transparent)]
     Speech(#[from] TtsError),
-    #[error("read-aloud models are not available in this build yet")]
+    #[error("Read aloud doesn’t work in this version of Akaru")]
     Unavailable,
-    #[error("select a read-aloud model first")]
+    #[error("choose a voice model first")]
     NoModel,
     #[error(transparent)]
     Directory(#[from] DataDirectoryError),
-    #[error("a read-aloud worker failed")]
+    #[error("Read aloud stopped. Try again")]
     Worker(#[from] tokio::task::JoinError),
-    #[error("could not create the speech thread pool")]
+    #[error("couldn’t start the voice. Try again")]
     ThreadPool(#[from] rayon::ThreadPoolBuildError),
-    #[error("{0:?} is in use")]
+    #[error("this model is in use. Stop Read aloud first")]
     Busy(ModelId),
-    #[error("model download cancelled")]
+    #[error("the download was cancelled")]
     Cancelled,
-    #[error("model download failed")]
+    #[error("the download failed. Check your connection and try again")]
     Network(#[from] FetchError),
-    #[error("model server stopped responding")]
+    #[error("the download took too long. Try again")]
     Timeout,
-    #[error("model server returned HTTP {0}")]
+    #[error("the download failed. Try again later")]
     Http(u16),
     #[error("model download redirected outside Hugging Face or exceeded the redirect limit")]
     Redirect,
@@ -159,9 +164,9 @@ pub enum TtsServiceError {
     Storage(#[from] StorageError),
     #[error("the model needs {needed} more bytes, only {available} are free")]
     InsufficientSpace { needed: u64, available: u64 },
-    #[error("the disk is full")]
+    #[error("there is no free space left. Free some up and try again")]
     DiskFull(#[source] io::Error),
-    #[error("could not access read-aloud files")]
+    #[error("couldn’t open the voice files. Download the model again")]
     File(#[source] io::Error),
     #[error("invalid speech sample rate {0}")]
     SampleRate(u32),
@@ -193,7 +198,7 @@ impl Drop for CancelOnDrop {
 
 impl App {
     pub fn tts_settings(&self) -> Result<TtsSettings, TtsServiceError> {
-        Ok(self.read_profile_preference(&TTS_SETTINGS)?)
+        Ok(self.preference()?)
     }
 
     pub async fn set_tts_settings(
@@ -201,9 +206,7 @@ impl App {
         profile: ProfileId,
         settings: TtsSettings,
     ) -> Result<(), TtsServiceError> {
-        Ok(self
-            .write_profile_preference(profile, TTS_SETTINGS, settings)
-            .await?)
+        Ok(self.set_preference(profile, settings).await?)
     }
 
     pub async fn tts_hardware(&self) -> HardwareProfile {

@@ -1,7 +1,13 @@
 import { ArtworkAccent } from "artwork-accent.slint";
+import { PageHead, PageLayout } from "page-layout.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { PagePlace } from "../state.slint";
 import { Theme } from "../generated/theme.slint";
 import { Motion } from "motion.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
+import { HeadingForm, Look, SectionForm } from "../styles.slint";
+import { Controls } from "controls.slint";
+import { SectionRule } from "surface.slint";
 
 global Hue {
     out property <color> indigo-300: #a5b4fc;
@@ -30,27 +36,87 @@ export component FocusRing inherits Rectangle {
     animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
 }
 
-export component SectionHeader inherits HorizontalLayout {
+export component PageTitle inherits HorizontalLayout {
     in property <string> text;
     in property <string> count;
+    property <bool> reached: root.absolute-position.y + root.height > ShellLayout.page-top;
 
     spacing: 12px;
     alignment: start;
+    init => { PageHead.place(root.reached); }
+    changed reached => { PageHead.place(root.reached); }
 
-    Text {
+    if PageLayout.titled || root.text != PagePlace.name: Text {
+        accessible-id: "page-heading";
         text: root.text;
         color: Theme.ink;
-        font-size: Tokens.text-3xl;
-        font-weight: Tokens.weight-bold;
-        letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
+        font-size: PageLayout.heading-size;
+        font-weight: Look.page-weight;
+        letter-spacing: (Look.page-tracking != 0 ? Look.page-tracking : Tokens.tracking-tight) * PageLayout.heading-size;
         vertical-alignment: center;
     }
 
-    if root.count != "": Text {
-        text: root.count;
-        color: Theme.muted;
-        font-size: Tokens.text-base;
-        vertical-alignment: center;
+    if root.count != "": VerticalLayout {
+        padding-bottom: Look.heading == HeadingForm.giant ? round(PageLayout.heading-size * 0.18 / 1px) * 1px : 0px;
+
+        Text {
+            text: root.count;
+            color: Theme.muted;
+            font-size: Tokens.text-base;
+            vertical-alignment: Look.heading == HeadingForm.giant ? TextVerticalAlignment.bottom : TextVerticalAlignment.center;
+        }
+    }
+}
+
+export component SectionHeader inherits VerticalLayout {
+    in property <string> text;
+    in property <string> count;
+    in property <string> detail;
+    in property <image> icon;
+    in property <bool> has-icon;
+
+    spacing: 4px;
+
+    if Look.section == SectionForm.ruled: Rectangle {
+        height: 13px;
+        SectionRule { }
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+
+        if root.has-icon: Icon {
+            source: root.icon;
+            size: round(Look.section-size * 0.9 / 1px) * 1px;
+            tint: Theme.ink;
+            cross-axis-self-alignment: center;
+        }
+
+        Text {
+            text: root.text;
+            color: Theme.ink;
+            font-size: Look.section-size;
+            font-weight: Look.section-weight;
+            letter-spacing: -0.018 * Look.section-size;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.count != "": Text {
+            text: root.count;
+            color: Theme.muted;
+            font-size: Tokens.text-sm;
+            vertical-alignment: center;
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+    }
+
+    if root.detail != "": Text {
+        text: root.detail;
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
     }
 }
 
@@ -98,7 +164,7 @@ export component PillButton inherits Rectangle {
 
     height: self.size;
     width: label.preferred-width + 2 * (self.size == Tokens.button-sm ? 10px : 12px);
-    border-radius: self.height / 2;
+    border-radius: Controls.corner(self.height, true);
     background: root.outline ? (touch.has-hover ? Theme.subtle : transparent) : (touch.has-hover ? #ffffff1f : #ffffff14);
     border-width: root.outline ? 1px : 0px;
     border-color: Theme.ink.with-alpha(touch.has-hover ? 0.25 : 0.12);
@@ -123,7 +189,7 @@ export component PillButton inherits Rectangle {
         width: parent.width + 2 * self.spread;
         height: parent.height + 2 * self.spread;
         shown: root.focused;
-        radius: root.height / 2;
+        radius: root.border-radius;
         spread: 2px;
     }
 
@@ -138,6 +204,7 @@ export component PillButton inherits Rectangle {
 export component Checkbox inherits Rectangle {
     in property <string> text;
     in-out property <bool> checked;
+    in property <bool> controlled;
     in property <bool> enabled: true;
     callback toggled();
 
@@ -186,7 +253,7 @@ export component Checkbox inherits Rectangle {
 
     function toggle() {
         if root.enabled && root.interactive {
-            root.checked = !root.checked;
+            if !root.controlled { root.checked = !root.checked; }
             root.toggled();
         }
     }
@@ -219,6 +286,16 @@ export component Waiting inherits Rectangle {
     in property <string> status;
     in property <bool> active;
     in property <bool> failed;
+    property <int> beat;
+
+    pulse := Timer {
+        interval: 160ms;
+        running: root.active && Motion.unattended;
+        triggered => {
+            Motion.moved-unattended();
+            root.beat = mod(root.beat + 1, 12);
+        }
+    }
 
     height: 56px;
     border-radius: Tokens.radius-lg;
@@ -239,7 +316,7 @@ export component Waiting inherits Rectangle {
                 height: 10px;
                 border-radius: 5px;
                 background: root.failed ? Hues.red-400 : root.active ? Theme.brand-400 : Theme.muted;
-                opacity: root.active && Motion.on ? 0.45 + 0.55 * abs(sin(animation-tick() / 1.4s * 180deg)) : 1;
+                opacity: pulse.running ? 0.75 + 0.25 * cos(root.beat * 30deg) : 1;
             }
         }
 

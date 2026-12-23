@@ -198,7 +198,10 @@ impl App {
                         .await
                         {
                             _ if profile.ensure_current(&session).is_err() => {
-                                ConnectedHistory::new(name, "Connection changed. Refresh to retry.")
+                                ConnectedHistory::new(
+                                    name,
+                                    "The connection changed. Refresh to try again.",
+                                )
                             }
                             Ok(Ok(mut data)) => {
                                 let recent = std::mem::take(&mut data.recent);
@@ -222,17 +225,17 @@ impl App {
                             }
                             Ok(Err(_)) => ConnectedHistory::new(
                                 name,
-                                "Could not read history. Check the server connection.",
+                                "Couldn’t load the history. Check that the server is running.",
                             ),
                             Err(_) => ConnectedHistory::new(
                                 name,
-                                "History request timed out. Refresh to retry.",
+                                "The server took too long to answer. Refresh to try again.",
                             ),
                         }
                     } else {
                         ConnectedHistory::new(
                             name,
-                            "History unavailable. Check the server connection.",
+                            "Couldn’t load the history. Check that the server is running.",
                         )
                     };
 
@@ -262,13 +265,13 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
         name,
         match (details, data.partial) {
             (true, false) => {
-                "Your Plex view counts for items still in the library. Timelines use each item's latest recorded view, not every session."
+                "From Plex, for titles still in your library. Charts over time use the last time you watched each one."
             }
             (true, true) => {
-                "Partial Plex scan. Timelines use each item's latest recorded view, not every session."
+                "From Plex, not complete yet. Charts over time use the last time you watched each one."
             }
-            (false, true) => "Partial results from played items still in this library.",
-            _ => "Played items still in this library. Counts can include manual watched marks.",
+            (false, true) => "Not complete yet. Only titles still in this library count.",
+            _ => "Titles still in this library. Titles you marked as watched can count too.",
         },
     );
     let total = data
@@ -277,8 +280,8 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
         .saturating_add(data.tracks)
         .saturating_add(data.other);
 
-    row.count("Recorded plays", total);
-    row.count("Distinct media items", data.unique_items);
+    row.count("Plays", total);
+    row.count("Different titles", data.unique_items);
     row.count("Repeat plays", total.saturating_sub(data.unique_items));
     row.count("Episode plays", data.episodes);
     if data.movies > 0 {
@@ -289,10 +292,7 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
     }
     row.episodes = Some(data.episodes);
     if data.video_plays_with_runtime > 0 {
-        row.add(
-            "Video runtime estimate",
-            stats_duration(data.video_runtime_ms),
-        );
+        row.add("Watch time, about", stats_duration(data.video_runtime_ms));
     }
 
     let from =
@@ -301,12 +301,12 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
 
     if recent_days > 0 {
         row.insight(
-            "Active days · last 90",
-            format!("{recent_days} days with a latest view"),
+            "Active days in the last 90",
+            crate::units::count_text(recent_days, "day", "days"),
         );
     }
     if let Some((title, plays)) = data.plays_by_series.iter().max_by_key(|(_, plays)| **plays) {
-        row.insight("Most played series", format!("{title} · {plays} plays"));
+        row.insight("Most played shows", format!("{title} · {plays} plays"));
     }
 
     let timeline = plex_months(&data.last_viewed_days);
@@ -314,7 +314,7 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
     if timeline.iter().any(|point| point.count > 0) {
         row.chart(
             "Latest watches by month",
-            "One latest view per item · rolling 12 months · UTC",
+            "Last 12 months, each title counted once",
             HistoryChartKind::Bars,
             timeline,
         );
@@ -333,8 +333,8 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
 
     if mix.len() > 1 {
         row.chart(
-            "Play mix",
-            "Share of recorded plays by media type",
+            "What you play",
+            "Plays by kind",
             HistoryChartKind::Ring,
             mix,
         );
@@ -342,20 +342,20 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
 
     let rankings = [
         (
-            "Most played series",
-            "Episode plays grouped by series, including repeats",
+            "Most played shows",
+            "Episodes played, repeats included",
             data.plays_by_series,
             10,
         ),
         (
-            "Viewing by library",
-            "Recorded plays by library, including repeats",
+            "Plays by library",
+            "Repeats included",
             data.plays_by_library,
             10,
         ),
         (
-            "Most played films",
-            "Recorded plays by film, including repeats",
+            "Most played movies",
+            "Repeats included",
             data.plays_by_movie,
             10,
         ),
@@ -427,7 +427,7 @@ fn server_contribution(usage: &PlaybackUsage, id: &ServerId) -> String {
         .copied()
         .unwrap_or_default();
     match (watched, listened) {
-        (0, 0) => "No Akaru playback time measured for this server yet.".into(),
+        (0, 0) => "Nothing watched from this server in Akaru yet.".into(),
         (0, _) => format!(
             "Listened in Akaru from this server: {}",
             stats_duration(listened)
@@ -469,7 +469,7 @@ impl TrackingProfile {
 
                     if linked_ms > 0 {
                         row.contribution = format!(
-                            "AniList-linked video watched in Akaru: {}. This does not confirm sync to AniList.",
+                            "Watched in Akaru with an AniList match: {}.",
                             stats_duration(linked_ms)
                         );
                     }
@@ -479,12 +479,14 @@ impl TrackingProfile {
                     views.push(anilist_panel(manga, true));
                 }
                 if views.is_empty() {
-                    return failure("AniList returned no list statistics.".into());
+                    return failure("AniList has no stats for this account yet.".into());
                 }
                 views
             }
-            Ok(Err(_)) => failure("Could not read AniList stats. Check your account.".into()),
-            Err(_) => failure("AniList request timed out. Refresh to retry.".into()),
+            Ok(Err(_)) => failure(
+                "Couldn’t load your AniList stats. Try again, or connect AniList again.".into(),
+            ),
+            Err(_) => failure("AniList took too long to answer. Refresh to try again.".into()),
         }
     }
 
@@ -501,10 +503,10 @@ impl TrackingProfile {
                 .ok()
                 .filter(|client| client.is_connected())?;
             let scope = match service {
-                TrackerService::Trakt => "Lifetime plays and watch time reported by Trakt.",
-                TrackerService::Simkl => "Watched films and episode progress reported by SIMKL.",
-                TrackerService::Mal => "Anime list progress, not an individual play log.",
-                TrackerService::Mdblist => "Account watch stats reported by MDBList.",
+                TrackerService::Trakt => "All plays and watch time from Trakt.",
+                TrackerService::Simkl => "Movies and episodes from SIMKL.",
+                TrackerService::Mal => "Progress from your anime list.",
+                TrackerService::Mdblist => "Watch stats from MDBList.",
             };
             let mut row = ConnectedHistory::new(service.name(), scope);
 
@@ -555,29 +557,29 @@ impl TrackingProfile {
 
                     if mix.len() > 1 {
                         row.chart(
-                            "Media mix",
-                            "Share of reported movie and episode records",
+                            "What you watch",
+                            "Movies and episodes",
                             HistoryChartKind::Ring,
                             mix.clone(),
                         );
                     }
                     row.chart(
-                        "Recorded activity",
-                        "Counts as supplied by the tracker",
+                        "Activity",
+                        "Counted by the tracker",
                         HistoryChartKind::Ranking,
                         mix,
                     );
                     if let Some(minutes) = data.minutes {
-                        row.add(
-                            "Tracker-reported time",
-                            stats_duration(minutes.saturating_mul(60_000)),
-                        );
+                        row.add("Watch time", stats_duration(minutes.saturating_mul(60_000)));
                     }
                 }
                 Ok(Err(_)) => {
-                    row.scope = "Could not read tracker stats. Check your account.".into()
+                    row.scope =
+                        "Couldn’t load these stats. Try again, or connect the tracker again.".into()
                 }
-                Err(_) => row.scope = "Tracker request timed out. Refresh to retry.".into(),
+                Err(_) => {
+                    row.scope = "The tracker took too long to answer. Refresh to try again.".into()
+                }
             }
             Some(row)
         })
@@ -605,7 +607,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
         } else {
             "AniList · Anime"
         },
-        "Lifetime account statistics from AniList, including list progress from other players.",
+        "From your AniList account, including what you watched elsewhere.",
     );
 
     row.provider = HistoryProvider::AniList;
@@ -650,7 +652,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
         );
     }
     if stats.mean_score.is_finite() && stats.mean_score > 0.0 {
-        row.add("Mean score", format!("{:.1}", stats.mean_score / 10.0));
+        row.add("Average score", format!("{:.1}", stats.mean_score / 10.0));
     }
 
     let started_in = |year| {
@@ -714,7 +716,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
         .max_by_key(|item| item.count)
     {
         row.insight(
-            "Peak start year",
+            "Busiest year",
             format!(
                 "{} · {} titles",
                 peak.start_year.unwrap_or_default(),
@@ -737,8 +739,8 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
 
     scores.sort_by_key(|(score, _)| *score);
     row.chart(
-        "Score distribution",
-        "Titles with a score, on a 10-point scale",
+        "Your scores",
+        "Titles by score, out of 10",
         HistoryChartKind::Bars,
         scores.into_iter().map(|(_, p)| p).collect(),
     );
@@ -749,7 +751,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
             if manga { "Reading" } else { "Watching" },
         ),
         (ListStatus::Completed, "Completed"),
-        (ListStatus::Planning, "Planning"),
+        (ListStatus::Planning, "Planned"),
         (ListStatus::Paused, "Paused"),
         (ListStatus::Dropped, "Dropped"),
         (ListStatus::Repeating, "Repeating"),
@@ -768,8 +770,8 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
         .collect();
 
     row.chart(
-        "List status",
-        "Includes planned titles; shares add up within this list",
+        "Your lists",
+        "All titles on your list, planned ones too",
         HistoryChartKind::Ring,
         status_points,
     );
@@ -781,7 +783,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
             format!("{} watched", stats_duration(positive(minutes) * 60_000))
         };
         if mean.is_finite() && mean > 0.0 {
-            format!("{activity} · Avg {:.1}", mean / 10.0)
+            format!("{activity} · Average {:.1}", mean / 10.0)
         } else {
             activity
         }
@@ -814,7 +816,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
 
     row.chart(
         "Formats",
-        "Title count by format",
+        "Titles by format",
         HistoryChartKind::Ranking,
         ranked(formats, 12),
     );
@@ -835,7 +837,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
 
     row.chart(
         "Top genres",
-        "Ranked by title count; a title can have several genres",
+        "Titles by genre. A title can have several",
         HistoryChartKind::Ranking,
         ranked(genres, 12),
     );
@@ -849,7 +851,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
 
     row.chart(
         "Started by year",
-        "Recorded start dates from your list",
+        "Titles by the year you started them",
         HistoryChartKind::Line,
         years,
     );
@@ -863,7 +865,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
 
     row.chart(
         "Release years",
-        "Titles grouped by original release year",
+        "Titles by the year they came out",
         HistoryChartKind::Bars,
         years,
     );
@@ -885,7 +887,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
 
         row.chart(
             "Top studios",
-            "Ranked by title count",
+            "Titles by studio",
             HistoryChartKind::Ranking,
             ranked(studios, 12),
         );

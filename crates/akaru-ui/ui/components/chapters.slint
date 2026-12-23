@@ -1,10 +1,29 @@
 import { DownloadButton } from "download-button.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { Motion, SoftLight } from "motion.slint";
+import { Motion } from "motion.slint";
+import { EpisodeForm, Look } from "../styles.slint";
 import { Icon } from "basics.slint";
-import { ButtonIntent, IconButton } from "buttons.slint";
+import { ButtonIntent, Controls, IconButton, PressArea } from "buttons.slint";
+import { ProgressLine } from "progress.slint";
+import { RowRule, Surfaces } from "surface.slint";
+import { TabLight } from "tabs.slint";
 import { MangaChapterRow } from "../reading.slint";
+
+export global ChapterForm {
+    out property <bool> numbered: Look.episodes == EpisodeForm.numbered;
+    out property <bool> carded: Look.episodes == EpisodeForm.cards && Surfaces.boxed;
+    out property <length> gap: self.carded ? 8px : 0px;
+    out property <length> figure-size: clamp(Look.section-size * 0.82, 20px, 32px);
+}
+
+component ChapterFigure inherits Text {
+    color: Theme.ink.with-alpha(0.5);
+    font-size: ChapterForm.figure-size;
+    font-weight: Look.section-weight;
+    vertical-alignment: center;
+    overflow: elide;
+}
 
 export component ReadingProgress inherits Rectangle {
     in property <int> read;
@@ -17,18 +36,9 @@ export component ReadingProgress inherits Rectangle {
         spacing: 7px;
         padding-top: 8px;
 
-        Rectangle {
+        ProgressLine {
             height: 4px;
-            border-radius: 2px;
-            background: Theme.ink.with-alpha(0.16);
-            clip: true;
-            Rectangle {
-                x: (clamp(root.read / max(1, root.total), 0, 1) - 1) * parent.width;
-                width: parent.width;
-                border-radius: 2px;
-                background: Theme.ink;
-                animate x { duration: Motion.base; easing: Tokens.ease-calm; }
-            }
+            value: root.read / max(1, root.total);
         }
 
         Text {
@@ -62,7 +72,7 @@ export component TickBox inherits Rectangle {
             height: 20px;
             cross-axis-self-alignment: center;
             border-width: 1px;
-            border-radius: 6px;
+            border-radius: min(6px, Controls.corner(self.height, false));
             border-color: root.checked ? Theme.ink : hit.has-hover ? Theme.gray-500 : Theme.gray-600;
             background: root.checked ? Theme.ink : Theme.gray-900;
             transform-scale: hit.pressed ? Motion.press-scale : 1;
@@ -85,8 +95,8 @@ export component TickBox inherits Rectangle {
         }
     }
 
-    hit := TouchArea {
-        mouse-cursor: pointer;
+    hit := PressArea {
+        radius: Controls.corner(20px, false);
         clicked => { root.toggled(); }
     }
 }
@@ -95,6 +105,8 @@ export component ChapterLine inherits Rectangle {
     in property <MangaChapterRow> chapter;
     in property <bool> focused;
     in property <string> reading-state;
+    in property <bool> show-selection;
+    in property <bool> show-state;
     in property <bool> show-scanlator;
     in property <bool> show-language;
     in property <bool> show-number;
@@ -107,9 +119,9 @@ export component ChapterLine inherits Rectangle {
 
     callback reveal(length);
     property <bool> started: !root.chapter.read && (root.chapter.page > 0 || root.reading-state == "In progress");
-    height: 56px;
-    border-radius: 12px;
-    background: Theme.ink.with-alpha(line-hit.has-hover || root.focused ? 0.09 : root.started ? 0.055 : 0);
+    height: max(40px, Look.row-height - 4px);
+    border-radius: Look.row-corner;
+    background: Theme.ink.with-alpha(line-hit.has-hover || root.focused ? 0.09 : root.started ? 0.055 : ChapterForm.carded ? 0.035 : 0);
     animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
     accessible-role: button;
     accessible-label: root.chapter.name + (root.chapter.read ? ", read" : root.started ? ", in progress" : "");
@@ -121,14 +133,10 @@ export component ChapterLine inherits Rectangle {
         clicked => { root.read(); }
     }
 
-    Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Theme.ink.with-alpha(0.05);
-    }
+    if !ChapterForm.carded: RowRule { inset: 0px; }
 
     if root.focused: Rectangle {
-        border-radius: Tokens.radius;
+        border-radius: Look.row-corner;
         border-width: 2px;
         border-color: Theme.ring;
     }
@@ -138,7 +146,7 @@ export component ChapterLine inherits Rectangle {
         padding-right: 8px;
         spacing: 16px;
 
-        if root.reading-state == "": Rectangle {
+        if root.show-selection: Rectangle {
             width: 36px;
 
             if root.chapter.selectable: TickBox {
@@ -149,17 +157,23 @@ export component ChapterLine inherits Rectangle {
             }
         }
 
+        if root.show-number && ChapterForm.numbered: ChapterFigure {
+            width: root.number-width;
+            text: root.chapter.number;
+        }
+
         HorizontalLayout {
             spacing: 10px;
             horizontal-stretch: 1;
 
-            if root.chapter.read || root.reading-state != "": Rectangle {
+            if root.chapter.read: Rectangle {
                 width: 20px;
                 height: 20px;
                 border-radius: 10px;
-                background: root.chapter.read ? Theme.ink : transparent;
+                background: Theme.ink;
                 cross-axis-self-alignment: center;
-                if root.chapter.read: Icon { source: @image-url("../assets/icons/check.svg"); size: 14px; tint: Theme.background; }
+
+                Icon { source: @image-url("../assets/icons/check.svg"); size: 14px; tint: Theme.background; }
             }
 
             Text {
@@ -180,7 +194,7 @@ export component ChapterLine inherits Rectangle {
             }
         }
 
-        if root.reading-state != "": Text {
+        if root.show-state: Text {
             width: 120px;
             text: root.reading-state;
             color: root.started ? Theme.ink : Theme.muted-highlight;
@@ -191,7 +205,7 @@ export component ChapterLine inherits Rectangle {
         if root.show-scanlator: Text {
             width: root.scanlator-width;
             text: root.chapter.scanlator;
-            color: Theme.muted;
+            color: Theme.muted-highlight;
             font-size: Tokens.text-sm;
             vertical-alignment: center;
             overflow: elide;
@@ -200,13 +214,13 @@ export component ChapterLine inherits Rectangle {
         if root.show-language: Text {
             width: root.language-width;
             text: root.chapter.language;
-            color: Theme.muted;
+            color: Theme.muted-highlight;
             font-size: Tokens.text-sm;
             vertical-alignment: center;
             overflow: elide;
         }
 
-        if root.show-number: Text {
+        if root.show-number && !ChapterForm.numbered: Text {
             width: root.number-width;
             text: root.chapter.number;
             color: Theme.foreground;
@@ -246,20 +260,19 @@ component PagerButton inherits Rectangle {
     callback clicked();
 
     in property <string> description: "Page " + root.text;
-    width: max(36px, label.preferred-width + 16px);
+    width: 44px;
     height: 36px;
     accessible-role: button;
     accessible-label: root.description;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    border-radius: Tokens.radius-md;
-    background: hit.has-hover && root.enabled && !root.current ? Theme.gray-900 : transparent;
+    border-radius: Controls.corner(self.height, true);
+    background: hit.has-hover && root.enabled && !root.current ? Theme.ink.with-alpha(0.06) : transparent;
     transform-scale: hit.pressed ? Motion.press-scale : 1;
     animate transform-scale, background { duration: Motion.quick; easing: Tokens.ease-calm; }
-    if root.current: SoftLight { target-width: parent.width; target-height: parent.height; }
     opacity: root.enabled ? 1 : 0.4;
 
-    label := Text {
+    Text {
         text: root.text;
         color: root.current ? Theme.ink : Theme.muted-highlight;
         font-size: Tokens.text-sm;
@@ -272,9 +285,9 @@ component PagerButton inherits Rectangle {
         tint: Theme.muted-highlight;
     }
 
-    hit := TouchArea {
+    hit := PressArea {
         enabled: root.enabled;
-        mouse-cursor: pointer;
+        radius: root.border-radius;
         clicked => { root.clicked(); }
     }
 }
@@ -285,6 +298,8 @@ export component ChapterPager inherits HorizontalLayout {
     in property <int> total;
     callback change(int);
     property <int> first-page: clamp(root.page - 2, 0, max(0, root.pages - 5));
+    property <int> shown-pages: min(5, root.pages);
+    property <length> pitch: 48px;
 
     spacing: 4px;
     alignment: center;
@@ -296,10 +311,22 @@ export component ChapterPager inherits HorizontalLayout {
         clicked => { root.change(root.page - 1); }
     }
 
-    for offset in min(5, root.pages): PagerButton {
-        text: root.first-page + offset + 1;
-        current: root.first-page + offset == root.page;
-        clicked => { root.change(root.first-page + offset); }
+    Rectangle {
+        width: root.shown-pages * root.pitch - 4px;
+
+        TabLight {
+            selection: root.page;
+            target-x: (root.page - root.first-page) * root.pitch;
+            target-width: 44px;
+            target-height: 36px;
+        }
+
+        for offset in root.shown-pages: PagerButton {
+            x: offset * root.pitch;
+            text: root.first-page + offset + 1;
+            current: root.first-page + offset == root.page;
+            clicked => { root.change(root.first-page + offset); }
+        }
     }
 
     PagerButton {
@@ -311,7 +338,7 @@ export component ChapterPager inherits HorizontalLayout {
 
     Text {
         text: root.total == 1 ? "1 chapter" : root.total + " chapters";
-        color: Theme.muted;
+        color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
         vertical-alignment: center;
     }

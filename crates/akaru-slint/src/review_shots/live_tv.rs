@@ -122,7 +122,7 @@ pub(super) fn review_live_tv(shots: &Shots) {
     shots.ui.set_page(PageKind::LiveTv);
     shots.ui.set_rail_current(crate::navigation::RAIL_LIVE_TV);
     data.set_tab(0);
-    data.set_status("".into());
+    data.set_notice(crate::Notice::default());
     data.set_dialog(0);
     live_tv::setup_guide(&data, &guide);
     live_tv::paint_channels(&data, &guide, GUIDE_NOW, &logos);
@@ -131,7 +131,13 @@ pub(super) fn review_live_tv(shots: &Shots) {
     live_tv::paint_window(
         &data,
         &guide,
-        live_tv::viewport(offset, 0.0, shots.size.width as f32 - 320.0, 640.0),
+        live_tv::viewport(
+            data.get_guide_row(),
+            offset,
+            0.0,
+            shots.size.width as f32 - 320.0,
+            640.0,
+        ),
         GUIDE_NOW,
         &logos,
     );
@@ -271,7 +277,7 @@ pub(super) fn review_live_tv(shots: &Shots) {
     data.set_dialog_series("Record series".into());
     data.set_editing_series(true);
     data.set_dialog_watch(true);
-    data.set_confirm_action("Schedule".into());
+    data.set_confirm_action("Record".into());
     data.set_options(live_tv::option_rows(&[new_only, padding, quality]));
     data.set_dialog(1);
     shots.take("84-live-tv-record.png");
@@ -282,7 +288,11 @@ pub(super) fn review_live_tv(shots: &Shots) {
     data.set_banner_title("".into());
     data.set_banner_detail("".into());
     data.set_banner_channel(-1);
-    data.set_status("No channels found on connected media servers.".into());
+    data.set_notice(crate::Notice {
+        kind: crate::NoticeKind::Setup,
+        title: "No channels yet".into(),
+        ..Default::default()
+    });
     shots.take("85-live-tv-empty.png");
 
     let video = shots.ui.global::<VideoData>();

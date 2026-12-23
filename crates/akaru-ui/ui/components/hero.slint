@@ -1,7 +1,9 @@
 import { PageLayout } from "page-layout.slint";
 import { Theme } from "../generated/theme.slint";
+import { HeadingForm, Look } from "../styles.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Slide } from "../data.slint";
+import { Controls } from "controls.slint";
 import { Motion } from "motion.slint";
 import { CardPicture, ShelfArrow } from "carousel.slint";
 import { FocusState, HoverCard, Ids } from "../state.slint";
@@ -39,19 +41,26 @@ export component SpotlightCopy inherits Rectangle {
     in property <brush> ink-color: Theme.foreground;
     in property <length> font-size: Tokens.text-sm;
     in property <int> font-weight: Tokens.weight-regular;
+    in property <length> letter-spacing;
+    in property <float> line-height-factor: 1;
     in property <length> max-text-height: 85px;
-    height: min(root.max-text-height, copy.preferred-height);
+    in property <length> descent;
+    out property <length> text-height: min(root.max-text-height, copy.preferred-height);
+
+    height: root.text-height + root.descent;
     horizontal-stretch: 1;
     clip: true;
     copy := Text {
         x: 0px;
         y: 0px;
         width: parent.width;
-        height: parent.height;
+        height: root.text-height;
         text: root.text;
         color: root.ink-color;
         font-size: root.font-size;
         font-weight: root.font-weight;
+        letter-spacing: root.letter-spacing;
+        line-height-factor: root.line-height-factor;
         wrap: word-wrap;
         overflow: elide;
         vertical-alignment: top;
@@ -109,7 +118,7 @@ export component SpotlightMotion inherits Rectangle {
     ]
 }
 
-global SlideFacts {
+export global SlideFacts {
     public pure function line(item: Slide) -> string {
         let first = item.genres.length > 0 ? item.genres[0] : "";
         let second = item.genres.length > 1 ? ", " + item.genres[1] : "";
@@ -119,17 +128,23 @@ global SlideFacts {
     }
 }
 
-component FeatureAction inherits Rectangle {
+export component FeatureAction inherits Rectangle {
+    in property <bool> on-page;
+    in property <length> size: 44px;
     in property <bool> primary;
     in property <bool> focused;
+    in property <bool> leads;
     in property <string> label;
     callback clicked();
-    height: 44px;
-    width: round(title.preferred-width / 1px) * 1px + (root.primary ? 66px : 40px);
-    border-radius: 22px;
-    border-width: root.primary ? 0px : 1px;
-    border-color: #ffffff24;
-    background: root.primary ? (touch.has-hover ? #e9e9e9 : #ffffff) : #ffffff.with-alpha(touch.has-hover ? 0.21 : 0.12);
+    property <color> ink: root.on-page ? Theme.ink : #ffffff;
+    property <bool> bare: Controls.plain && !root.primary;
+    property <length> lead: root.primary ? 46px : root.bare && root.leads ? 0px : 20px;
+    height: root.size;
+    width: round(title.preferred-width / 1px) * 1px + root.lead + 20px;
+    border-radius: Controls.corner(root.size, true);
+    border-width: root.primary || root.bare ? 0px : 1px;
+    border-color: root.ink.with-alpha(0.14);
+    background: root.bare ? transparent : root.primary ? (touch.has-hover ? root.ink.mix(#808080, 0.82) : root.ink) : root.ink.with-alpha(touch.has-hover ? 0.21 : 0.12);
     transform-scale: touch.pressed ? Motion.press-scale : 1;
     animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     accessible-role: button;
@@ -140,28 +155,88 @@ component FeatureAction inherits Rectangle {
         x: 20px;
         size: 18px;
         source: @image-url("../assets/icons/play.svg");
-        tint: #000000;
+        tint: root.on-page ? Theme.background : #000000;
     }
     title := Text {
-        x: root.primary ? 46px : 20px;
+        x: root.lead;
         text: root.label;
         font-size: 15px;
         font-weight: Tokens.weight-semibold;
-        color: root.primary ? black : white;
+        color: !root.primary ? root.ink : root.on-page ? Theme.background : #000000;
         vertical-alignment: center;
+    }
+    if root.bare: Rectangle {
+        x: title.x;
+        y: title.y + title.height / 2 + 13px;
+        width: title.width;
+        height: 2px;
+        background: root.ink.with-alpha(0.7);
+        opacity: touch.has-hover ? 1 : 0;
+
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
     FocusRing {
         x: -3px;
         y: -3px;
         width: root.width + 6px;
         height: root.height + 6px;
-        radius: 22px;
+        radius: root.border-radius;
         shown: root.focused;
     }
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+}
+
+export component FeatureSurface inherits TouchArea {
+    in property <int> count;
+    in property <length> threshold: 45px;
+    in property <bool> active: true;
+    out property <bool> multiple: root.count > 1;
+    property <bool> paused: !root.active || !Motion.unattended || !root.multiple || root.has-hover || FocusState.visible
+        || HoverCard.open || HomeData.actions-open || HomeData.panel != 0;
+    callback turn(int);
+    callback tapped(length);
+
+    mouse-cursor: self.pressed && root.multiple ? grabbing : pointer;
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.multiple {
+            let delta = self.mouse-x - self.pressed-x;
+            if abs(delta) >= root.threshold && abs(delta) > abs(self.mouse-y - self.pressed-y) {
+                root.turn(delta < 0px ? 1 : -1);
+            }
+        }
+    }
+    clicked => {
+        if max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) <= 5px { root.tapped(self.mouse-x); }
+    }
+    scroll-event(event) => {
+        let horizontal = abs(event.delta-x) > abs(event.delta-y);
+        if !root.multiple || (!horizontal && !event.modifiers.shift) { return EventResult.reject; }
+        if !wheel.running {
+            root.turn((horizontal ? event.delta-x : event.delta-y) < 0px ? 1 : -1);
+            wheel.running = true;
+        }
+        return EventResult.accept;
+    }
+
+    Timer {
+        interval: 9000ms;
+        running: !root.paused;
+        triggered => {
+            Motion.moved-unattended();
+            BackdropSpotlightData.advance();
+        }
+    }
+
+    wheel := Timer {
+        interval: 270ms;
+        running: false;
+        triggered => { self.running = false; }
+    }
+
+    @children
 }
 
 export component BackdropSpotlight inherits Rectangle {
@@ -198,6 +273,11 @@ export component BackdropSpotlight inherits Rectangle {
     property <length> cover-space: root.has-cover ? root.cover-width + Tokens.hero-gap : 0px;
     property <length> copy-width: min(root.editorial ? clamp(root.width * 0.44, 260px, 530px) : Tokens.hero-synopsis-max, max(120px, root.width - 2 * root.content-x - root.cover-width - Tokens.hero-gap));
 
+    property <bool> giant: root.editorial && Look.heading == HeadingForm.giant;
+    property <length> title-size: root.giant ? clamp(round(root.width * 0.04 / 1px) * 1px, 32px, 72px)
+        : root.editorial && root.width >= 920px ? 34px : Tokens.text-3xl;
+    property <length> title-width: root.giant ? max(root.copy-width, min(root.width - 2 * root.content-x - root.cover-space, root.title-size * 16)) : root.copy-width;
+
     height: Tokens.hero-container-height;
     visible: root.slide.title != "";
     public function go(target: int) {
@@ -214,9 +294,10 @@ export component BackdropSpotlight inherits Rectangle {
 
     Timer {
         interval: root.is-carousel ? Tokens.hero-interval : 9000ms;
-        running: Motion.on && root.visible && root.active && root.dash-count > 1 && !root.hovered
+        running: Motion.unattended && root.visible && root.active && root.dash-count > 1 && !root.hovered
             && !root.preview-focused && !FocusState.visible && !HoverCard.open;
         triggered => {
+            Motion.moved-unattended();
             if root.is-carousel { root.go(mod(root.index + 1, root.dash-count)); }
             else { BackdropSpotlightData.advance(); }
         }
@@ -250,7 +331,7 @@ export component BackdropSpotlight inherits Rectangle {
         panel := SpotlightMotion {
             x: 0px;
             y: !root.editorial && root.dash-count > 1 ? 36px : 0px;
-            width: root.cover-space + root.copy-width;
+            width: root.cover-space + root.title-width;
             height: body.preferred-height;
             identity: root.slide.title + "|" + root.slide.id;
             swapping: root.swapping;
@@ -302,7 +383,7 @@ export component BackdropSpotlight inherits Rectangle {
                 VerticalLayout {
                     spacing: 8px;
                     alignment: center;
-                    width: root.copy-width;
+                    width: root.title-width;
 
                     if root.eyebrow != "": Text {
                         text: root.eyebrow;
@@ -315,9 +396,10 @@ export component BackdropSpotlight inherits Rectangle {
                     SpotlightCopy {
                         text: root.slide.title;
                         ink-color: Theme.ink;
-                        font-size: root.editorial && root.width >= 920px ? 34px : Tokens.text-3xl;
-                        font-weight: root.editorial ? Tokens.weight-semibold : Tokens.weight-regular;
-                        max-text-height: root.editorial ? 82px : 74px;
+                        font-size: root.title-size;
+                        font-weight: root.giant ? Look.page-weight : root.editorial ? Tokens.weight-semibold : Tokens.weight-regular;
+                        letter-spacing: root.giant ? Look.page-tracking * root.title-size : 0px;
+                        max-text-height: root.giant ? root.title-size * 1.3 : root.editorial ? 82px : 74px;
                     }
 
                     if root.editorial && (root.facts != "" || root.slide.score > 0): Rectangle {
@@ -393,6 +475,7 @@ export component BackdropSpotlight inherits Rectangle {
                     }
 
                     if root.slide.synopsis != "": SpotlightCopy {
+                        width: root.copy-width;
                         text: root.slide.synopsis;
                         ink-color: root.editorial ? Theme.ink.with-alpha(0.85) : Theme.foreground;
                         font-size: root.editorial ? 15px : Tokens.text-sm;
@@ -404,6 +487,7 @@ export component BackdropSpotlight inherits Rectangle {
                         padding-top: root.editorial ? 12px : 0px;
                         if root.editorial: FeatureAction {
                             label: root.preview-label;
+                            leads: true;
                             focused: root.preview-focused;
                             clicked => { root.preview(root.slide.id); }
                         }
@@ -541,8 +625,6 @@ export component HomeHero inherits Rectangle {
         ? clamp(surface.mouse-x - surface.pressed-x, -root.pitch, root.pitch) : 0px;
     property <length> displacement: root.travel * root.pitch + root.drag;
     property <bool> hovered: surface.has-hover;
-    property <bool> paused: !root.active || !Motion.on || !root.multiple || root.hovered || FocusState.visible
-        || HoverCard.open || HomeData.actions-open || HomeData.panel != 0;
     animate position { duration: Motion.enter; easing: Tokens.ease-calm; }
     animate drag { duration: surface.pressed ? 0ms : Motion.enter; easing: Tokens.ease-calm; }
     clip: true;
@@ -577,42 +659,14 @@ export component HomeHero inherits Rectangle {
         }
     }
 
-    Timer {
-        interval: 9000ms;
-        running: !root.paused;
-        triggered => { BackdropSpotlightData.advance(); }
-    }
-
-    wheel := Timer {
-        interval: 270ms;
-        running: false;
-        triggered => { self.running = false; }
-    }
-
-    surface := TouchArea {
-        mouse-cursor: self.pressed && root.multiple ? grabbing : pointer;
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
-                let delta = self.mouse-x - self.pressed-x;
-                if abs(delta) >= 45px && abs(delta) > abs(self.mouse-y - self.pressed-y) {
-                    root.turn(delta < 0px ? 1 : -1);
-                }
-            }
-        }
-        clicked => {
-            if max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) > 5px { return; }
-            if self.mouse-x < root.inset { root.turn(-1); }
-            else if self.mouse-x > root.width - root.inset { root.turn(1); }
+    surface := FeatureSurface {
+        count: root.count;
+        active: root.active;
+        turn(direction) => { root.turn(direction); }
+        tapped(x) => {
+            if x < root.inset { root.turn(-1); }
+            else if x > root.width - root.inset { root.turn(1); }
             else { root.open(root.item.id); }
-        }
-        scroll-event(event) => {
-            let horizontal = abs(event.delta-x) > abs(event.delta-y);
-            if !root.multiple || (!horizontal && !event.modifiers.shift) { return EventResult.reject; }
-            if !wheel.running {
-                root.turn((horizontal ? event.delta-x : event.delta-y) < 0px ? 1 : -1);
-                wheel.running = true;
-            }
-            return EventResult.accept;
         }
 
         for lane in [-1, 0, 1]: FeatureCard {

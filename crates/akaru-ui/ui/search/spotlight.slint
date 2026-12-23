@@ -1,0 +1,583 @@
+import { PageScroll } from "../pages-frame.slint";
+import { FocusRing, Icon } from "../components/basics.slint";
+import { IconButton, ButtonIntent } from "../components/buttons.slint";
+import { CardLift, CardPicture } from "../components/carousel.slint";
+import { Controls } from "../components/controls.slint";
+import { AkaruLogo } from "../components/logo.slint";
+import { Motion } from "../components/motion.slint";
+import { TabLight } from "../components/tabs.slint";
+import { LiftForm, Look } from "../styles.slint";
+import { NavState } from "../navigation/model.slint";
+import { Theme } from "../generated/theme.slint";
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { KeyHint, PillChip, QueryField, SearchLook, SmallHeading } from "parts.slint";
+
+export struct SpotlightCover {
+    id: int,
+    title: string,
+    detail: string,
+    cover-url: string,
+    cover: image,
+}
+
+export struct SpotlightRow {
+    index: int,
+    title: string,
+    detail: string,
+    kind: string,
+    key: string,
+}
+
+export struct SpotlightGroup {
+    heading: string,
+    wide: bool,
+    rows: [SpotlightRow],
+}
+
+export global SpotlightData {
+    in-out property <bool> open;
+    in-out property <string> query;
+    in-out property <string> placeholder;
+    in-out property <[string]> scopes;
+    in-out property <int> scope;
+    in-out property <[SpotlightCover]> covers;
+    in-out property <[SpotlightGroup]> groups;
+    in-out property <int> cover: 0;
+    in-out property <int> row: -1;
+    in-out property <bool> waiting;
+    in-out property <string> status;
+    in-out property <string> notice;
+    in-out property <length> scroll;
+    in-out property <int> refocus;
+    in-out property <int> cover-room: 6;
+    in-out property <int> columns: 2;
+    callback edited();
+    callback submitted();
+    callback steered(string, bool, bool) -> bool;
+    callback scope-picked(int);
+    callback cover-picked(int);
+    callback row-picked(int);
+    callback dismiss();
+}
+
+export component SpotlightPresence inherits Rectangle {
+    in property <bool> open;
+    out property <float> amount: root.ready && root.open ? 1 : 0;
+    out property <bool> mounted: root.amount > 0 || root.open;
+    property <bool> ready;
+
+    width: 0px;
+    height: 0px;
+    init => { if root.amount == 0 { root.ready = true; } }
+    animate amount {
+        duration: Motion.spotlight;
+        easing: root.open ? cubic-bezier(0.32, 1.12, 0.48, 1) : Tokens.ease-calm;
+    }
+}
+
+component CoverTile inherits Rectangle {
+    in property <SpotlightCover> cover;
+    in property <bool> chosen;
+    in property <length> picture-height;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.cover.detail == "" ? root.cover.title : root.cover.title + ", " + root.cover.detail;
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        y: lift.rise;
+        width: parent.width;
+        height: root.picture-height;
+        border-radius: Look.card-corner;
+        clip: true;
+        background: Theme.ink.with-alpha(0.06);
+        transform-scale: touch.pressed ? Motion.press-scale : root.chosen && Look.lift == LiftForm.zoom ? 1.035 : 1;
+        animate transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
+
+        CardPicture {
+            width: parent.width;
+            height: parent.height;
+            source: root.cover.cover;
+        }
+
+        if root.cover.cover.width == 0: Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: root.cover.title;
+            color: Theme.ink.with-alpha(0.6);
+            font-size: 13px;
+            font-weight: Tokens.weight-semibold;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+    }
+
+    lift := CardLift {
+        y: self.rise;
+        height: root.picture-height;
+        hovered: root.chosen;
+    }
+
+    Text {
+        y: root.picture-height + 12px;
+        width: parent.width;
+        height: 20px;
+        text: root.cover.title;
+        color: Theme.ink.with-alpha(root.chosen || touch.has-hover ? 1 : SearchLook.words ? 0.55 : 0.82);
+        font-size: 15px;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Text {
+        y: root.picture-height + 33px;
+        width: parent.width;
+        height: 18px;
+        text: root.cover.detail;
+        color: Theme.ink.with-alpha(0.56);
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component RowTile inherits Rectangle {
+    in property <SpotlightRow> entry;
+    in property <bool> chosen;
+    property <bool> still: root.entry.kind == "log";
+    callback clicked();
+
+    border-radius: Look.row-corner;
+    background: Theme.ink.with-alpha(touch.pressed ? 0.1 : touch.has-hover ? 0.055 : 0);
+    accessible-role: button;
+    accessible-enabled: !root.still;
+    accessible-label: root.entry.detail == "" ? root.entry.title : root.entry.title + ", " + root.entry.detail;
+    accessible-action-default => { if !root.still { root.clicked(); } }
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Icon {
+        x: 16px;
+        size: 18px;
+        tint: Theme.ink.with-alpha(root.chosen || touch.has-hover ? 0.95 : 0.66);
+        source: root.entry.kind == "play" ? @image-url("../assets/icons/play.svg")
+            : root.entry.kind == "read" ? @image-url("../assets/icons/book-open.svg")
+            : root.entry.kind == "details" ? @image-url("../assets/icons/notice-info.svg")
+            : root.entry.kind == "advanced" ? @image-url("../assets/icons/type.svg")
+            : root.entry.kind == "extension" ? @image-url("../assets/icons/extensions.svg")
+            : root.entry.kind == "settings" ? @image-url("../assets/icons/settings.svg")
+            : root.entry.kind == "command" ? @image-url("../assets/icons/zap.svg")
+            : root.entry.kind == "log" ? @image-url("../assets/icons/scroll-text.svg")
+            : root.entry.kind == "search" ? @image-url("../assets/icons/search.svg")
+            : root.entry.kind == "home" ? @image-url("../assets/icons/home.svg")
+            : root.entry.kind == "discover" ? @image-url("../assets/icons/discover.svg")
+            : root.entry.kind == "lists" ? @image-url("../assets/icons/lists.svg")
+            : root.entry.kind == "schedule" ? @image-url("../assets/icons/schedule.svg")
+            : root.entry.kind == "stats" ? @image-url("../assets/icons/stats.svg")
+            : root.entry.kind == "music" ? @image-url("../assets/icons/music.svg")
+            : root.entry.kind == "live-tv" ? @image-url("../assets/icons/live-tv.svg")
+            : root.entry.kind == "rss" ? @image-url("../assets/icons/rss.svg")
+            : root.entry.kind == "downloads" ? @image-url("../assets/icons/downloads.svg")
+            : @image-url("../assets/icons/libraries.svg");
+    }
+
+    VerticalLayout {
+        x: 50px;
+        width: max(0px, parent.width - 50px - (root.entry.key == "" ? 16px : key.width + 24px));
+        height: parent.height;
+        alignment: center;
+        spacing: 2px;
+
+        Text {
+            text: root.entry.title;
+            color: Theme.ink.with-alpha(root.chosen || touch.has-hover ? 1 : SearchLook.words ? 0.55 : 0.86);
+            font-size: 15px;
+            font-weight: Tokens.weight-semibold;
+            overflow: elide;
+        }
+
+        if root.entry.detail != "": Text {
+            text: root.entry.detail;
+            color: Theme.ink.with-alpha(0.56);
+            font-size: 13px;
+            overflow: elide;
+        }
+    }
+
+    key := KeyHint {
+        x: parent.width - self.width - 12px;
+        visible: root.entry.key != "";
+        text: root.entry.key;
+    }
+
+    touch := TouchArea {
+        enabled: !root.still;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SpotlightOverlay inherits Rectangle {
+    in property <float> presence;
+    in property <bool> from-bar;
+
+    property <float> seen: clamp(root.presence, 0, 1);
+    property <float> late: clamp((root.presence - 0.3) / 0.6, 0, 1);
+    property <bool> settled;
+    property <int> focus-request: SpotlightData.refocus;
+    property <length> aside: max(ShellLayout.window-buttons ? 142px : 16px, ShellLayout.titlebar-leading + 16px);
+    property <bool> tight: root.width - 2 * root.aside < 560px;
+    property <bool> low: root.height < 460px;
+    property <length> field-height: root.low ? 48px : 60px;
+    property <length> field-width: root.tight ? max(0px, root.width - 24px) : min(1060px, root.width - 2 * root.aside);
+    property <length> field-x: (root.width - root.field-width) / 2;
+    property <length> field-y: root.tight ? (ShellLayout.window-buttons ? 44px : 10px)
+        : max(8px, ShellLayout.bar-middle - root.field-height / 2);
+    property <length> start-width: root.from-bar ? NavState.bar-end - NavState.bar-start : root.field-width * 0.94;
+    property <length> start-height: root.from-bar ? NavState.bar-bottom - NavState.bar-top : root.field-height;
+    property <length> start-x: root.from-bar ? NavState.bar-start : (root.width - self.start-width) / 2;
+    property <length> start-y: root.from-bar ? NavState.bar-top : root.field-y - Motion.rise;
+
+    pure function mix(from: length, to: length) -> length {
+        return from + (to - from) * root.presence;
+    }
+
+    init => {
+        field.activate();
+        settle.running = true;
+    }
+    changed focus-request => { field.activate(); }
+
+    settle := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            root.settled = true;
+            self.running = false;
+        }
+    }
+
+    Rectangle { background: Overlay.dark.with-alpha(0.55 * root.seen); }
+
+    TouchArea {
+        enabled: SpotlightData.open;
+        clicked => { SpotlightData.dismiss(); }
+        scroll-event => { accept }
+    }
+
+    bar := Rectangle {
+        x: root.mix(root.start-x, root.field-x);
+        y: root.mix(root.start-y, root.field-y);
+        width: root.mix(root.start-width, root.field-width);
+        height: root.mix(root.start-height, root.field-height);
+        border-radius: Controls.corner(self.height, true);
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.14);
+        background: Theme.paper.with-alpha(0.95);
+        backdrop-blur: 28px * root.seen;
+        drop-shadow-blur: 26px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000080;
+        opacity: root.from-bar ? min(1, root.seen * 4) : root.seen;
+        clip: true;
+
+        TouchArea {
+            mouse-cursor: text;
+            clicked => { field.activate(); }
+        }
+
+        inner := Rectangle {
+            property <length> chips-width: root.field-width < 700px ? (root.field-width < 440px ? 0px : one.width + 12px) : all.preferred-width + 14px;
+            opacity: root.from-bar ? root.late : 1;
+
+            if !root.low: AkaruLogo {
+                x: 8px;
+                width: 44px;
+                border-radius: Controls.corner(self.height, true);
+            }
+
+            Icon {
+                x: root.low ? 18px : 70px;
+                size: 20px;
+                source: @image-url("../assets/icons/search.svg");
+                tint: Theme.ink.with-alpha(0.9);
+            }
+
+            field := QueryField {
+                x: root.low ? 50px : 104px;
+                width: max(0px, parent.width - self.x - 58px - inner.chips-width);
+                height: parent.height;
+                size: root.low ? 16px : 20px;
+                weight: Tokens.weight-medium;
+                placeholder: self.width < 280px ? "Search" : SpotlightData.placeholder;
+                query <=> SpotlightData.query;
+                edited => { SpotlightData.edited(); }
+                submitted => { SpotlightData.submitted(); }
+                steered(key, control, shift) => { return SpotlightData.steered(key, control, shift); }
+            }
+
+            all := HorizontalLayout {
+                visible: root.field-width >= 700px;
+                x: parent.width - self.width - 58px;
+                width: self.preferred-width;
+                height: 38px;
+                spacing: 8px;
+
+                for name[index] in SpotlightData.scopes: PillChip {
+                    text: name;
+                    current: index == SpotlightData.scope;
+                    interactive: SpotlightData.open;
+                    clicked => { SpotlightData.scope-picked(index); }
+                }
+            }
+
+            one := PillChip {
+                visible: root.field-width < 700px && root.field-width >= 440px;
+                x: parent.width - self.width - 58px;
+                text: SpotlightData.scope >= 0 && SpotlightData.scope < SpotlightData.scopes.length ? SpotlightData.scopes[SpotlightData.scope] : "";
+                current: true;
+                interactive: SpotlightData.open && self.visible;
+                clicked => { SpotlightData.scope-picked(mod(SpotlightData.scope + 1, max(1, SpotlightData.scopes.length))); }
+            }
+
+            IconButton {
+                x: parent.width - self.width - 11px;
+                size: 38px;
+                icon-size: 18px;
+                intent: ButtonIntent.gray-basic;
+                icon: @image-url("../assets/icons/close.svg");
+                tip: "Close";
+                interactive: SpotlightData.open;
+                clicked => { SpotlightData.dismiss(); }
+            }
+        }
+    }
+
+    panel := Rectangle {
+        property <length> pad: root.field-width < 560px ? 14px : 22px;
+        property <length> inside: root.field-width - 2 * self.pad;
+        property <length> gap: 18px;
+        property <length> top: root.field-y + root.field-height + 12px;
+        property <length> room: max(0px, root.height - self.top - ShellLayout.bottom - 18px);
+        property <bool> covered: SpotlightData.covers.length > 0 || SpotlightData.waiting;
+        property <length> tile-limit: clamp((self.room - 250px) * 0.69, 84px, 154px);
+        property <int> fitting: clamp(floor((self.inside + self.gap) / (self.tile-limit + self.gap)), 1, 6);
+        property <length> tile: min(self.tile-limit, (self.inside - (self.fitting - 1) * self.gap) / self.fitting);
+        property <length> step: self.fitting > 1 ? (self.inside - self.tile) / (self.fitting - 1) : 0px;
+        property <length> picture: round(self.tile * 1.45 / 1px) * 1px;
+        property <length> covers-height: self.covered ? self.picture + 52px + 17px : 0px;
+        property <length> message-height: SpotlightData.status == "" ? 0px : 52px;
+        property <length> notice-height: SpotlightData.notice == "" ? 0px : 30px;
+        property <length> head: self.covers-height + self.message-height + self.notice-height;
+        property <int> columns: root.field-width >= 640px ? 2 : 1;
+        property <bool> stacked: self.room < 330px;
+        property <length> wanted: 2 * self.pad + self.head + list.preferred-height;
+
+        x: root.field-x;
+        y: self.top - (1 - root.seen) * 18px;
+        width: root.field-width;
+        property <length> settled-height: min(self.room, self.wanted);
+        height: self.settled-height;
+        border-radius: root.low ? Look.panel-corner : SearchLook.spotlight-corner;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.12);
+        background: Theme.paper.with-alpha(0.95);
+        backdrop-blur: root.late * 28px;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 18px;
+        drop-shadow-color: #000000a6;
+        opacity: root.late;
+        clip: true;
+        accessible-role: groupbox;
+        accessible-label: "Spotlight";
+
+        animate height { duration: root.settled ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+
+        changed wanted => { SpotlightData.scroll = max(SpotlightData.scroll, self.settled-height - self.wanted); }
+        changed fitting => { SpotlightData.cover-room = self.fitting; }
+        changed columns => { SpotlightData.columns = self.columns; }
+        init => {
+            SpotlightData.cover-room = self.fitting;
+            SpotlightData.columns = self.columns;
+        }
+
+        TouchArea { }
+
+        PageScroll {
+            property <int> chosen-row: SpotlightData.row;
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            content-width: self.width;
+            content-height: panel.wanted;
+            content-y <=> SpotlightData.scroll;
+
+            body := Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: panel.wanted;
+
+                if panel.covered: covers := Rectangle {
+                    x: panel.pad;
+                    y: panel.pad;
+                    width: panel.inside;
+                    height: panel.covers-height;
+
+                    TabLight {
+                        selection: SpotlightData.cover;
+                        shown: SpotlightData.row < 0 && SpotlightData.covers.length > 0;
+                        target-x: SpotlightData.cover * panel.step - 6px;
+                        target-y: -6px;
+                        target-width: panel.tile + 12px;
+                        target-height: panel.picture + 60px;
+                    }
+
+                    if SpotlightData.covers.length == 0: Rectangle {
+                        for place in panel.fitting: Rectangle {
+                            x: place * panel.step;
+                            y: 0px;
+                            width: panel.tile;
+                            height: panel.picture;
+                            border-radius: Look.card-corner;
+                            background: Theme.ink.with-alpha(0.05);
+                        }
+                    }
+
+                    for cover[index] in SpotlightData.covers: CoverTile {
+                        visible: index < panel.fitting;
+                        x: index * panel.step;
+                        y: 0px;
+                        width: panel.tile;
+                        height: panel.picture + 52px;
+                        picture-height: panel.picture;
+                        cover: cover;
+                        chosen: index == SpotlightData.cover && SpotlightData.row < 0;
+                        clicked => { SpotlightData.cover-picked(index); }
+                    }
+
+                    Rectangle {
+                        y: panel.picture + 60px;
+                        height: 1px;
+                        background: Theme.ink.with-alpha(0.1);
+                    }
+                }
+
+                if SpotlightData.status != "": Text {
+                    x: panel.pad + 16px;
+                    y: panel.pad + panel.covers-height;
+                    width: panel.inside - 32px;
+                    height: panel.message-height;
+                    text: SpotlightData.status;
+                    color: Theme.ink.with-alpha(0.72);
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+
+                if SpotlightData.notice != "": Text {
+                    x: panel.pad + 16px;
+                    y: panel.pad + panel.covers-height + panel.message-height;
+                    width: panel.inside - 32px;
+                    height: panel.notice-height;
+                    text: SpotlightData.notice;
+                    color: Theme.ink.with-alpha(0.56);
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                light := TabLight {
+                    inset: 16px;
+                    x: panel.pad;
+                    y: panel.pad + panel.head;
+                    width: panel.inside;
+                    height: list.preferred-height;
+                    selection: SpotlightData.row;
+                    shown: SpotlightData.row >= 0;
+                }
+
+                list := VerticalLayout {
+                    x: panel.pad;
+                    y: panel.pad + panel.head;
+                    width: panel.inside;
+                    height: self.preferred-height;
+
+                    for group in SpotlightData.groups: section := Rectangle {
+                        property <int> across: group.wide ? 1 : panel.columns;
+                        property <length> row-height: 54px;
+                        property <length> title-height: group.heading == "" ? 0px : 38px;
+                        height: self.title-height + ceil(group.rows.length / self.across) * self.row-height;
+
+                        if group.heading != "": SmallHeading {
+                            x: 16px;
+                            y: 13px;
+                            width: parent.width - 32px;
+                            text: group.heading;
+                        }
+
+                        for row[place] in group.rows: tile := RowTile {
+                            property <length> spot-x: mod(place, section.across) * (section.width + 12px) / section.across;
+                            property <length> spot-y: section.title-height + floor(place / section.across) * section.row-height;
+                            property <length> spot: section.y + self.spot-y;
+
+                            function light-up() {
+                                if self.chosen {
+                                    light.target-x = self.spot-x;
+                                    light.target-y = self.spot + 3px;
+                                    light.target-width = self.width;
+                                    light.target-height = self.height;
+                                }
+                            }
+
+                            x: self.spot-x;
+                            y: self.spot-y + 3px;
+                            width: (section.width - (section.across - 1) * 12px) / section.across;
+                            height: section.row-height - 6px;
+                            entry: row;
+                            chosen: row.index == SpotlightData.row;
+                            changed chosen => { self.light-up(); }
+                            changed spot => { self.light-up(); }
+                            changed spot-x => { self.light-up(); }
+                            init => { self.light-up(); }
+                            clicked => { SpotlightData.row-picked(row.index); }
+                        }
+                    }
+                }
+
+                property <length> lit: light.target-y;
+                changed lit => { root.follow(); }
+            }
+        }
+    }
+
+    function follow() {
+        if SpotlightData.row < 0 {
+            SpotlightData.scroll = 0px;
+            return;
+        }
+
+        let top = panel.pad + panel.head + light.target-y;
+        let bottom = top + light.target-height + panel.pad;
+
+        if top + SpotlightData.scroll < 8px {
+            SpotlightData.scroll = min(0px, 8px - top);
+        } else if bottom + SpotlightData.scroll > panel.settled-height {
+            SpotlightData.scroll = max(panel.settled-height - panel.wanted, panel.settled-height - bottom);
+        }
+    }
+
+    property <int> line: SpotlightData.row;
+    changed line => { if root.line < 0 { SpotlightData.scroll = 0px; } }
+}

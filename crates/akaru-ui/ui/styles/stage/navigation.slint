@@ -1,0 +1,226 @@
+import { FocusRing, Icon } from "../../components/basics.slint";
+import { AkaruLogo } from "../../components/logo.slint";
+import { Motion } from "../../components/motion.slint";
+import { CountBadge } from "../../components/nav-bar.slint";
+import { NoticeData } from "../../components/notifications.slint";
+import { NavItem } from "../../data.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { NavigationFrame } from "../../navigation/frame.slint";
+import { Navigation, NavState } from "../../navigation/model.slint";
+import { NavigationTarget, TipSide, WindowHandle } from "../../navigation/parts.slint";
+import { Avatar, ProfilesData } from "../../profiles.slint";
+import { NavigationLabels, ShellLayout } from "../../settings-data.slint";
+import { FocusState, Ids } from "../../state.slint";
+
+global ColumnMetrics {
+    out property <length> closed: 76px;
+    out property <length> open: 264px;
+    out property <length> inset: 14px;
+    out property <length> sign: self.closed - 2 * self.inset;
+    out property <length> word: self.open - 2 * self.inset;
+}
+
+component ColumnEntry inherits NavigationTarget {
+    in property <float> presence;
+    in property <bool> pictured;
+
+    x: ColumnMetrics.inset;
+    width: ColumnMetrics.sign + (ColumnMetrics.word - ColumnMetrics.sign) * root.presence;
+    border-radius: 14px;
+    border-width: 0px;
+    background: Theme.ink.with-alpha(root.pressed ? 0.14 : root.current ? 0.1 : root.hovered ? 0.06 : 0);
+    named: root.presence > 0 || ShellLayout.expand-navigation;
+    tip-side: TipSide.right;
+
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    if !root.pictured: Icon {
+        x: (ColumnMetrics.sign - self.width) / 2;
+        source: root.item.icon;
+        size: 22px;
+        tint: root.ink;
+
+        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    if root.presence > 0: Text {
+        x: ColumnMetrics.sign + 8px;
+        width: ColumnMetrics.word - self.x - (root.item.badge == "" ? 12px : 48px);
+        height: root.height;
+        text: root.item.label;
+        color: root.ink;
+        opacity: clamp(root.presence * 2 - 1, 0, 1);
+        font-size: 16px;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    if root.item.badge != "": CountBadge {
+        property <bool> beside: root.presence >= 0.5;
+
+        x: self.beside ? root.width - self.width - 12px : min(29px, ColumnMetrics.sign - self.width);
+        y: self.beside ? round((root.height - self.height) / 2px) * 1px : 0px;
+        opacity: abs(root.presence * 2 - 1);
+        text: root.item.badge;
+        quiet: root.item.quiet;
+    }
+
+    @children
+
+    FocusRing {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        radius: root.border-radius;
+        shown: root.focused;
+    }
+}
+
+export component StyleNavigation inherits NavigationFrame {
+    property <bool> pinned: ShellLayout.navigation-labels == NavigationLabels.always && root.width >= 1200px;
+    property <bool> focused: FocusState.row-in(Ids.rail) >= 0;
+    property <bool> inside: column.has-hover;
+    property <bool> lingering;
+    property <bool> spent;
+    property <bool> covered: NavState.more-open || ProfilesData.menu-open || NoticeData.open;
+    property <bool> opened: root.pinned || (ShellLayout.expand-navigation && !root.covered && (root.focused || root.lingering));
+    property <float> presence: root.opened ? 1 : 0;
+    property <length> shown-width: ColumnMetrics.closed + (ColumnMetrics.open - ColumnMetrics.closed) * root.presence;
+    property <length> head: ShellLayout.titlebar-inset + 20px;
+    property <length> foot: 16px;
+    property <int> links: Navigation.places.length + Navigation.tools.length + 2;
+    property <length> pitch: clamp(floor((root.height - root.head - root.foot - 70px) / root.links / 1px) * 1px, 32px, 50px);
+    property <length> search-y: root.head + 54px;
+    property <length> tools-y: root.height - root.foot - Navigation.tools.length * root.pitch;
+    property <length> places-height: (Navigation.places.length + 1) * root.pitch;
+    property <length> places-top: root.search-y + root.pitch + 8px;
+    property <length> places-y: clamp(round((root.height - root.places-height) / 2px) * 1px, root.places-top, max(root.places-top, root.tools-y - root.places-height - 8px));
+
+    room: {
+        left: root.pinned ? ColumnMetrics.open : ColumnMetrics.closed,
+        right: 0px,
+        top: ShellLayout.strip-height,
+        bottom: 0px,
+        buttons-middle: 0px,
+    };
+    bar-x: 0px;
+    bar-y: root.places-y;
+    bar-width: ColumnMetrics.closed;
+    bar-height: root.places-height;
+
+    animate presence { duration: root.opened ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+
+    function retire() {
+        root.lingering = false;
+        root.spent = root.inside;
+    }
+
+    function pick(key: int) {
+        root.retire();
+        root.open(key);
+    }
+
+    changed inside => {
+        if !root.inside {
+            root.spent = false;
+            if root.focused { FocusState.visible = false; }
+        }
+    }
+    changed covered => { if root.covered { root.retire(); } }
+
+    Timer {
+        interval: Motion.quick;
+        running: root.inside && !root.lingering && !root.spent && !column.pressed;
+        triggered => { root.lingering = true; }
+    }
+
+    Timer {
+        interval: Motion.exit;
+        running: !root.inside && root.lingering;
+        triggered => { root.lingering = false; }
+    }
+
+    Rectangle {
+        x: 0px;
+        width: ColumnMetrics.closed * 1.8;
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.62) 0%, Theme.background.with-alpha(0) 100%);
+    }
+
+    if root.presence > 0: Rectangle {
+        x: root.shown-width - self.width;
+        width: ColumnMetrics.open;
+        opacity: root.presence;
+        background: Theme.paper.with-alpha(max(0.9, 1 - ShellLayout.navigation-blend));
+        backdrop-blur: root.presence * ShellLayout.navigation-blur-radius;
+
+        Rectangle {
+            x: parent.width - 1px;
+            width: 1px;
+            background: Theme.ink.with-alpha(0.08);
+        }
+    }
+
+    column := WindowHandle {
+        x: 0px;
+        y: 0px;
+        width: root.shown-width;
+        height: root.height;
+        drag => { root.drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+
+        AkaruLogo {
+            x: (ColumnMetrics.closed - self.width) / 2;
+            y: root.head + 5px;
+            width: 36px;
+        }
+
+        for item[index] in Navigation.places: ColumnEntry {
+            y: root.places-y + index * root.pitch;
+            height: root.pitch - 4px;
+            item: item;
+            current: item.key == Navigation.current;
+            presence: root.presence;
+            chosen(key) => { root.pick(key); }
+        }
+
+        ColumnEntry {
+            y: root.places-y + Navigation.places.length * root.pitch;
+            height: root.pitch - 4px;
+            item: Navigation.more;
+            current: Navigation.in-others;
+            presence: root.presence;
+            changed y => { NavState.side-anchor = self.absolute-position.y + self.height / 2; }
+        }
+
+        for index in Navigation.tools.length: ColumnEntry {
+            y: self.item.key == Navigation.search.key ? root.search-y : root.tools-y + (index - 1) * root.pitch;
+            height: root.pitch - 4px;
+            item: Navigation.tools[index];
+            current: self.item.key == Navigation.current;
+            presence: root.presence;
+            chosen(key) => { root.pick(key); }
+        }
+
+        ColumnEntry {
+            y: root.height - root.foot - root.pitch;
+            height: root.pitch - 4px;
+            item: { key: Ids.avatar, label: ProfilesData.current.name == "" ? "Profile" : ProfilesData.current.name };
+            pictured: true;
+            presence: root.presence;
+            chosen => {
+                root.retire();
+                ProfilesData.menu-open = !ProfilesData.menu-open;
+            }
+
+            Avatar {
+                x: (ColumnMetrics.sign - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                profile: ProfilesData.current;
+                size: 30px;
+            }
+        }
+    }
+}

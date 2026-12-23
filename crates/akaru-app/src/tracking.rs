@@ -122,19 +122,19 @@ pub enum TrackerConnection {
 
 #[derive(Debug, thiserror::Error)]
 pub enum TrackingError {
-    #[error("select a profile to access lists and tracking")]
+    #[error("choose a profile first")]
     ProfileRequired,
-    #[error("this tracking profile has closed")]
+    #[error("the profile changed. Try again")]
     Closed(#[from] ScopeClosed),
-    #[error("could not initialize tracker HTTP")]
+    #[error("couldn’t connect to your trackers. Restart Akaru")]
     Network(#[from] akaru_net::FetchError),
-    #[error("could not store tracking settings or lists")]
+    #[error("couldn’t save your lists. Try again")]
     Store(#[from] StoreError),
     #[error(transparent)]
     AniList(#[from] akaru_anilist::Error),
     #[error(transparent)]
     AniListAuth(#[from] AuthError),
-    #[error("watch threshold {0}% must be between 1 and 100")]
+    #[error("choose a percentage from 1 to 100")]
     InvalidThreshold(u8),
     #[error(transparent)]
     Tracker(#[from] TrackerError),

@@ -1,21 +1,29 @@
 import { DiscordData, IncognitoButton } from "components/incognito.slint";
+import { RailPage } from "components/carousel.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { FocusState, HoverCard, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
-import { TitleMetrics } from "title.slint";
+import { ReadingForms, TitleMetrics } from "title.slint";
 import { MangaChapterRow, MangaShelf, ReadingShelf, ReadingSpotlight } from "reading.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { SpotlightCopy, SpotlightMotion } from "components/hero.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, Controls, IconButton } from "components/buttons.slint";
+import { ProgressLine } from "components/progress.slint";
+import { Row, Surfaces } from "components/surface.slint";
+import { Look } from "styles.slint";
 import { ReaderSheet } from "components/reader-chrome.slint";
-import { FocusRing, Icon, SectionHeader } from "components/basics.slint";
-import { ChapterLine, ChapterPager, ReadingProgress, TickBox } from "components/chapters.slint";
+import { FocusRing, Icon } from "components/basics.slint";
+import { ChapterForm, ChapterLine, ChapterPager, ReadingProgress, TickBox } from "components/chapters.slint";
 import { TextField } from "components/field.slint";
-import { Motion, SoftLight } from "components/motion.slint";
+import { Motion } from "components/motion.slint";
 import { Segmented } from "components/tabs.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { WaitingRows, WaitingShelf } from "components/waiting.slint";
+import { PosterMetrics } from "components/poster.slint";
+import { PageHeading } from "pages-frame.slint";
 
 export struct NovelSection {
     index: int,
@@ -34,7 +42,7 @@ export global NovelsData {
     in-out property <string> query;
     in-out property <[MangaShelf]> shelves;
     in-out property <length> scroll;
-    in-out property <string> message;
+    in-out property <Notice> notice;
     in-out property <string> title;
     in-out property <string> byline;
     in-out property <string> genres;
@@ -78,25 +86,21 @@ export global NovelsData {
     callback extensions();
 }
 
-component BrowseHeader inherits HorizontalLayout {
-    spacing: 12px;
+component NovelTabs inherits HorizontalLayout {
+    alignment: start;
 
-    Text {
-        text: "Novels";
-        font-size: Tokens.text-3xl;
-        font-weight: Tokens.weight-bold;
-        color: Theme.ink;
-        vertical-alignment: center;
-    }
     Segmented {
-        items: ["Light Novels", "Web Novels"];
+        items: ["Light novels", "Web novels"];
         current <=> NovelsData.tab;
         section-id: Ids.novels;
         row-id: 1;
-        cross-axis-self-alignment: center;
         selected(index) => { NovelsData.browse(index, ""); }
     }
-    Rectangle { horizontal-stretch: 1; }
+}
+
+component BrowseHeader inherits PageHeading {
+    title: "Novels";
+
     TextField {
         width: clamp(root.width * 0.26, 176px, 330px);
         placeholder: "Search novels";
@@ -129,7 +133,7 @@ component BrowseHeader inherits HorizontalLayout {
 component SectionCover inherits Rectangle {
     in property <image> cover;
     width: self.height * Tokens.poster-aspect;
-    border-radius: 4px;
+    border-radius: min(4px, Look.card-corner);
     background: Theme.gray-900;
     clip: true;
     if root.cover.width == 0: Icon {
@@ -151,10 +155,10 @@ component SectionPicker inherits Rectangle {
     property <bool> focused: FocusState.is(Ids.novels, 1, 2);
     height: 44px;
     width: min(root.available, label.preferred-width + 76px);
-    border-radius: self.height / 2;
-    border-width: 1px;
+    border-radius: Controls.corner(self.height, true);
+    border-width: Controls.plain ? 0px : 1px;
     border-color: Theme.ink.with-alpha(0.13);
-    background: Theme.ink.with-alpha(hit.has-hover || root.focused ? 0.18 : 0.10);
+    background: Theme.ink.with-alpha(hit.has-hover || root.focused ? 0.18 : Controls.plain ? 0 : 0.10);
     accessible-role: button;
     transform-scale: hit.pressed ? Motion.press-scale : 1;
     animate transform-scale, background { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -194,20 +198,21 @@ component SectionPicker inherits Rectangle {
 }
 
 component NovelHeader inherits SpotlightMotion {
+    callback top();
     in property <length> available;
-    property <length> cover-width: clamp(root.available * 0.12, 144px, 216px);
-    property <length> heading-size: max(32px, TitleMetrics.title-size(root.available));
+    property <length> cover-width: ReadingForms.pictured ? clamp(root.available * 0.12, 144px, 216px) : 0px;
+    property <length> heading-size: ReadingForms.title-size(root.available, max(32px, TitleMetrics.title-size(root.available)), NovelsData.title);
     height: header.preferred-height;
     identity: NovelsData.title;
     property <bool> focused: FocusState.row-in(Ids.novels) == 1;
-    changed focused => { if self.focused { NovelsData.scroll = 0px; } }
+    changed focused => { if self.focused { root.top(); } }
 
     header := HorizontalLayout {
         spacing: root.available >= 1280px ? 32px : 24px;
-        Rectangle {
+        if ReadingForms.pictured: Rectangle {
             width: root.cover-width;
             height: root.cover-width * 1.455;
-            border-radius: 12px;
+            border-radius: Look.card-corner;
             background: Theme.gray-900;
             clip: true;
             if NovelsData.cover.width == 0: Icon {
@@ -234,14 +239,14 @@ component NovelHeader inherits SpotlightMotion {
                 text: NovelsData.title;
                 color: Theme.ink;
                 font-size: root.heading-size;
-                letter-spacing: Tokens.tracking-tight * root.heading-size;
-                font-weight: Tokens.weight-bold;
+                letter-spacing: ReadingForms.tracking * root.heading-size;
+                font-weight: ReadingForms.weight;
                 wrap: word-wrap;
                 max-height: 2.4 * root.heading-size;
                 overflow: elide;
             }
             if NovelsData.byline != "" || NovelsData.genres != "": Text {
-                text: NovelsData.byline + (NovelsData.byline != "" && NovelsData.genres != "" ? "   ·   " : "") + NovelsData.genres;
+                text: NovelsData.byline + (NovelsData.byline != "" && NovelsData.genres != "" ? " · " : "") + NovelsData.genres;
                 color: Theme.ink.with-alpha(0.75);
                 font-size: 14px;
                 font-weight: Tokens.weight-medium;
@@ -285,23 +290,23 @@ component NovelHeader inherits SpotlightMotion {
     }
 }
 
-component SectionCard inherits Rectangle {
+component SectionCard inherits Row {
     in property <NovelSection> section;
-    in property <bool> current;
-    in property <bool> focused;
     height: 80px;
-    border-radius: Tokens.radius-lg;
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.08);
-    background: Theme.ink.with-alpha(hit.has-hover || root.focused ? 0.09 : 0.025);
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-    if root.current: SoftLight { target-width: parent.width; target-height: parent.height; }
+    separate: true;
+    in property <bool> active;
+    background: transparent;
+    hovered: hit.has-hover || root.active;
+    pressed: hit.pressed;
     accessible-role: button;
     accessible-label: root.section.title + ", " + root.section.read + " of " + root.section.total + " read";
     accessible-action-default => { NovelsData.choose(root.section.index); }
 
     HorizontalLayout {
-        padding: 10px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        padding-left: min(10px, root.inset);
+        padding-right: min(10px, root.inset);
         spacing: 12px;
         SectionCover { height: 60px; cover: root.section.cover; }
         VerticalLayout {
@@ -318,7 +323,7 @@ component SectionCard inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 Text {
-                    text: root.section.total + (root.section.total == 1 ? " chapter" : " chapters") + "  ·  " + root.section.read + " read";
+                    text: root.section.total + (root.section.total == 1 ? " chapter" : " chapters") + " · " + root.section.read + " read";
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                     horizontal-stretch: 1;
@@ -331,27 +336,15 @@ component SectionCard inherits Rectangle {
                     font-weight: Tokens.weight-medium;
                 }
             }
-            Rectangle {
-                height: 3px;
-                border-radius: 2px;
-                background: Theme.ink.with-alpha(0.10);
-                Rectangle {
-                    x: 0px;
-                    height: parent.height;
-                    width: parent.width * root.section.read / max(1, root.section.total);
-                    border-radius: 2px;
-                    background: Theme.ink;
-                }
-            }
+            ProgressLine { value: root.section.read / max(1, root.section.total); }
         }
-        if root.current: Icon {
+        if root.selected: Icon {
             source: @image-url("assets/icons/check.svg");
             size: 18px;
             tint: Theme.ink;
             cross-axis-self-alignment: center;
         }
     }
-    FocusRing { shown: root.focused; radius: root.border-radius; spread: 0px; }
     hit := TouchArea {
         mouse-cursor: pointer;
         clicked => { NovelsData.choose(root.section.index); }
@@ -363,6 +356,7 @@ component CategorySheet inherits ReaderSheet {
     property <bool> ready;
     init => { root.ready = true; }
     panel-width: 464px;
+    trapped: false;
     close => { NovelsData.dismiss-picker(); }
 
     TextField {
@@ -376,7 +370,7 @@ component CategorySheet inherits ReaderSheet {
     }
 
     list := ScrollView {
-        height: root.height - 168px;
+        height: root.height - 170px;
         content-width: self.width;
         property <int> active: NovelsData.highlight;
         function reveal() {
@@ -392,8 +386,8 @@ component CategorySheet inherits ReaderSheet {
             spacing: 8px;
             for index[i] in NovelsData.matches: SectionCard {
                 section: NovelsData.categories[index];
-                current: index == NovelsData.category;
-                focused: i == list.active;
+                selected: index == NovelsData.category;
+                active: i == list.active;
             }
             if NovelsData.matches.length == 0: Text {
                 text: "No matching categories";
@@ -416,12 +410,13 @@ export component NovelPicker inherits Rectangle {
 }
 
 component PillStrip inherits Flickable {
+    callback top();
     in property <[string]> items;
     in property <int> row-id;
     in-out property <int> current;
     callback selected(int);
     property <bool> focused: FocusState.row-in(Ids.novels) == root.row-id;
-    changed focused => { if self.focused { NovelsData.scroll = 0px; } }
+    changed focused => { if self.focused { root.top(); } }
     height: Tokens.chip-height + 2px;
     content-width: max(self.width, picker.width);
     content-height: self.height;
@@ -429,7 +424,6 @@ component PillStrip inherits Flickable {
 
     picker := Segmented {
         items: root.items;
-        outlined: false;
         section-id: Ids.novels;
         row-id: root.row-id;
         current <=> root.current;
@@ -466,7 +460,7 @@ component NovelTable inherits Rectangle {
                 edited(value) => { NovelsData.search(value, NovelsData.unread); }
             }
             TickBox {
-                text: "Show unread";
+                text: "Unread only";
                 checked: NovelsData.unread;
                 cross-axis-self-alignment: center;
                 toggled => { NovelsData.search(NovelsData.filter, !NovelsData.unread); }
@@ -480,20 +474,24 @@ component NovelTable inherits Rectangle {
             }
         }
         VerticalLayout {
+            spacing: ChapterForm.gap;
+
             HorizontalLayout {
                 height: 36px;
                 padding-left: 8px;
                 padding-right: 8px;
                 spacing: 16px;
+                if ChapterForm.numbered: ChapterHeading { text: "Number"; width: 90px; }
                 ChapterHeading { text: "Name"; horizontal-stretch: 1; }
                 ChapterHeading { text: "Status"; width: 120px; }
-                ChapterHeading { text: "Number"; width: 90px; }
+                if !ChapterForm.numbered: ChapterHeading { text: "Number"; width: 90px; }
                 Rectangle { width: 104px; }
             }
-            Rectangle { height: 1px; background: Theme.ink.with-alpha(0.08); }
+            Rectangle { height: 1px; background: Surfaces.rule; }
             for chapter[index] in NovelsData.chapters: ChapterLine {
                 chapter: chapter;
                 reading-state: NovelsData.states[index];
+                show-state: true;
                 show-number: true;
                 number-width: 90px;
                 focused: FocusState.is(Ids.novels, 4, index);
@@ -502,7 +500,7 @@ component NovelTable inherits Rectangle {
                 download => { NovelsData.download(chapter.index); }
             }
             if NovelsData.chapters.length == 0: Text {
-                text: NovelsData.unread || NovelsData.filter != "" ? "No chapters match these filters." : "No chapters available.";
+                text: NovelsData.unread || NovelsData.filter != "" ? "No chapters match these filters." : "No chapters yet.";
                 color: Theme.muted-highlight;
                 height: 72px;
                 horizontal-alignment: center;
@@ -520,7 +518,7 @@ component NovelTable inherits Rectangle {
 
 export component NovelsPage inherits Rectangle {
     property <bool> at-top: !NovelsData.entry && FocusState.row-in(Ids.novels) >= 1 && FocusState.row-in(Ids.novels) <= 2;
-    changed at-top => { if self.at-top { NovelsData.scroll = 0px; } }
+    changed at-top => { if self.at-top { page.glide-to(0px); } }
     background: Theme.background;
 
     if NovelsData.entry: MediaBackdrop {
@@ -531,67 +529,92 @@ export component NovelsPage inherits Rectangle {
         source: NovelsData.banner;
         scroll: -NovelsData.scroll;
         fixed-menu: true;
+        under-list: !NovelsData.editions;
     }
 
-    page := ScrollView {
+    page := RailPage {
         x: 0px;
-        y: ShellLayout.page-top;
+        y: 0px;
         width: root.width;
-        height: root.height - self.y;
+        height: root.height;
         content-width: self.width;
+        content-height: column.y + column.preferred-height;
         content-y <=> NovelsData.scroll;
         changed content-y => { if HoverCard.owner == 6 { HoverCard.open = false; } }
 
-        body := VerticalLayout {
+        column := VerticalLayout {
+            x: 0px;
+            y: ShellLayout.page-top;
             width: page.width;
+            height: self.preferred-height;
             alignment: start;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
-            padding-top: NovelsData.entry ? 32px : 16px;
+            padding-top: NovelsData.entry ? ReadingForms.lead(root.height, 32px) : PageLayout.heading-top;
             padding-bottom: Tokens.section-gap-wide + ShellLayout.bottom-overlay;
-            spacing: 24px;
+            spacing: 24px * Look.spacing;
 
-            if !NovelsData.entry: BrowseHeader {}
-            if NovelsData.entry: NovelHeader { available: page.width - PageLayout.gutter(root.width) * 2; }
+            if !NovelsData.entry: VerticalLayout {
+                spacing: PageLayout.heading-gap;
+                BrowseHeader {}
+                NovelTabs {}
+            }
+            if NovelsData.entry: NovelHeader {
+                available: page.width - PageLayout.gutter(root.width) * 2;
+                top => { page.glide-to(0px); }
+            }
             if NovelsData.groups.length > 1 || NovelsData.category-labels.length > 1 || NovelsData.parts.length > 1: VerticalLayout {
                 spacing: 10px;
                 if NovelsData.groups.length > 1: PillStrip {
                     items: NovelsData.groups;
                     row-id: 2;
+                    top => { page.glide-to(0px); }
                     current <=> NovelsData.group;
                     selected(index) => { NovelsData.choose-group(index); }
                 }
                 if NovelsData.category-labels.length > 1: PillStrip {
                     items: NovelsData.category-labels;
                     row-id: 5;
+                    top => { page.glide-to(0px); }
                     current <=> NovelsData.category;
                     selected(index) => { NovelsData.choose(NovelsData.categories[index].index); }
                 }
                 if NovelsData.parts.length > 1: PillStrip {
                     items: NovelsData.parts;
                     row-id: 3;
+                    top => { page.glide-to(0px); }
                     current <=> NovelsData.part;
                     selected(index) => { NovelsData.choose-part(index); }
                 }
             }
-            if NovelsData.message != "": Text {
-                text: NovelsData.message;
-                color: Theme.muted-highlight;
-                font-size: Tokens.text-base;
-                wrap: word-wrap;
+            if NovelsData.shelves.length > 0 && Notices.visible(NovelsData.notice): NoticeLine {
+                notice: NovelsData.notice;
+                section-id: Ids.novels;
             }
 
-            if NovelsData.entry && !NovelsData.editions && NovelsData.message == "": NovelTable {
-                reveal(top) => {
-                    let offset = top - page.absolute-position.y;
-                    if offset < 0px || offset + 56px > page.height - ShellLayout.bottom-overlay {
-                        page.content-y = clamp(page.content-y + page.height / 2 - offset, min(0px, page.height - page.content-height), 0px);
-                    }
-                }
+            if NovelsData.shelves.length == 0 && Notices.visible(NovelsData.notice): PageNotice {
+                height: NovelsData.entry ? 280px : PageLayout.free(page.height, ShellLayout.page-top + PageLayout.heading-top + 82px + PageLayout.heading-gap + 24px + Tokens.section-gap-wide + ShellLayout.bottom-overlay);
+                icon: @image-url("assets/icons/novels.svg");
+                notice: NovelsData.notice;
+                section-id: Ids.novels;
+            }
+
+            if NovelsData.shelves.length == 0 && NovelsData.entry && !NovelsData.editions && NovelsData.notice.kind == NoticeKind.loading: WaitingRows {
+                count: 6;
+                row-height: 48px;
+            }
+
+            for slot in NovelsData.shelves.length == 0 && (!NovelsData.entry || NovelsData.editions) && NovelsData.notice.kind == NoticeKind.loading ? 2 : 0: WaitingShelf {
+                heading: true;
+                card-width: PosterMetrics.scaled-width(clamp(self.width / 7, 152px, 190px));
+            }
+
+            if NovelsData.entry && !NovelsData.editions && NovelsData.notice.kind == NoticeKind.none: NovelTable {
+                reveal(top) => { page.reveal(top - page.absolute-position.y - page.content-y, 56px); }
             }
 
             if NovelsData.shelves.length > 0: VerticalLayout {
-                spacing: 36px;
+                spacing: 36px * Look.spacing;
                 if !NovelsData.entry && NovelsData.featured >= 0: ReadingSpotlight {
                     item: {
                         name: NovelsData.title, detail: NovelsData.byline,
@@ -609,10 +632,8 @@ export component NovelsPage inherits Rectangle {
                     row-id: index + 3;
                     order: min(index + 1, 2);
                     viewport: page.height;
-                    reveal => {
-                        page.content-y = clamp(16px - self.y - parent.y, min(0px, page.height - page.content-height), 0px);
-                    }
-                    pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
+                    reveal => { page.glide-to(16px - self.y - parent.y); }
+                    pan-page(delta) => { page.pan(delta); }
                     need-art(id) => { NovelsData.artwork(id); }
                     open(id) => { NovelsData.select(id); }
                 }

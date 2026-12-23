@@ -7,6 +7,7 @@ mod artwork_store;
 mod backdrop_analysis;
 mod backdrop_geometry;
 mod bench;
+mod bind;
 mod browser;
 mod cards;
 mod catalog;
@@ -15,6 +16,7 @@ mod diff_model;
 mod focus;
 mod frames;
 mod keys;
+mod latest;
 mod loader;
 mod media_controls;
 #[cfg(target_os = "linux")]
@@ -22,30 +24,34 @@ mod mpris;
 #[cfg(not(target_os = "linux"))]
 mod native_media;
 mod navigation;
+mod navigation_look;
 mod notifications;
 mod pages;
 mod picker;
+mod picture_queue;
 mod playback;
 mod playback_failure;
 mod power;
 mod presence;
 mod profiles;
 mod rewatch;
+mod roam;
 mod router;
 mod screenshot;
 mod shell;
 mod shortcuts;
 mod smart_backdrop;
 mod stream;
+mod styles;
 mod text;
+mod wall_clock;
 mod window_chrome;
 
 use std::{path::PathBuf, process::ExitCode, rc::Rc, sync::Arc, time::Duration};
 
 use akaru_app::{
-    AniListId, App, Candidate, CustomItemId, DesktopSecretStore, ExtensionId, LibraryId,
-    LocalLibraryError, MatchInboxTab, MemorySecretStore, ProfileError, StartConfig, StartupError,
-    StartupOptions, TitleKey,
+    AniListId, App, Candidate, CustomItemId, DesktopSecretStore, ExtensionId, LocalLibraryError,
+    MemorySecretStore, ProfileError, StartConfig, StartupError, StartupOptions, TitleKey,
 };
 use akaru_net::FetchError;
 use akaru_player::{StoryboardStore, storyboard};
@@ -58,14 +64,13 @@ use crate::{
     cards::Cards,
     frames::Frames,
     loader::Source,
-    navigation::{Page, PlayRequest},
+    navigation::{Page, PlayRequest, RouteName},
     pages::Context,
     router::{Router, Video},
     shell::Shell,
 };
 
 const SYNTHETIC_SOURCE: &str = "akaru-synthetic";
-const DEFAULT_TITLE: &str = "1";
 const PROFILE_NAME: &str = "Default";
 
 #[derive(Debug, thiserror::Error)]
@@ -110,30 +115,6 @@ pub enum LaunchError {
     Profile(#[from] ProfileError),
     #[error("the artwork client could not be created")]
     Artwork(#[from] FetchError),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum RouteName {
-    Home,
-    Libraries,
-    Library(String),
-    Discover,
-    Search(String),
-    Title(String),
-    MatchInbox(MatchInboxTab),
-    Player,
-    SignIn,
-    Accounts,
-    MyLists(akaru_app::MyListsTab),
-    Stats,
-    Schedule,
-    Downloads(akaru_app::DownloadsTab),
-    AutoDownloader(akaru_app::AutoDownloaderTab),
-    Extensions(akaru_app::ExtensionsTab),
-    Settings(akaru_app::SettingsTab),
-    Manga,
-    MangaTitle(akaru_app::AniListId),
-    Books,
 }
 
 pub struct Options {
@@ -184,105 +165,6 @@ fn run() -> Result<(), LaunchError> {
     match options.screenshot.clone() {
         Some(path) => Ok(screenshot::capture(&path, &options)?),
         None => open_window(&options),
-    }
-}
-
-impl RouteName {
-    fn parse(text: &str) -> Result<Self, LaunchError> {
-        let (name, argument) = match text.split_once(':') {
-            Some((name, argument)) => (name, Some(argument.to_owned())),
-            None => (text, None),
-        };
-
-        match (name, argument) {
-            ("home", None) => Ok(Self::Home),
-            ("libraries", None) => Ok(Self::Libraries),
-            ("library", argument) => {
-                Ok(Self::Library(argument.unwrap_or_else(|| "all".to_owned())))
-            }
-            ("discover", None) => Ok(Self::Discover),
-            ("search", argument) => Ok(Self::Search(argument.unwrap_or_default())),
-            ("title", argument) => Ok(Self::Title(
-                argument.unwrap_or_else(|| DEFAULT_TITLE.to_owned()),
-            )),
-            ("match-inbox", None) => Ok(Self::MatchInbox(MatchInboxTab::ToReview)),
-            ("match-inbox", Some(tab)) => match tab.as_str() {
-                "scans" => Ok(Self::MatchInbox(MatchInboxTab::ScanSummaries)),
-                "ignored" => Ok(Self::MatchInbox(MatchInboxTab::Ignored)),
-                "hidden" => Ok(Self::MatchInbox(MatchInboxTab::Hidden)),
-                _ => Err(LaunchError::UnknownRoute(text.to_owned())),
-            },
-            ("player", None) => Ok(Self::Player),
-            ("sign-in", None) => Ok(Self::SignIn),
-            ("accounts", None) => Ok(Self::Accounts),
-            ("settings", None) => Ok(Self::Settings(akaru_app::SettingsTab::App)),
-            ("settings", Some(tab)) => crate::pages::settings::parse_tab(&tab)
-                .map(Self::Settings)
-                .ok_or_else(|| LaunchError::UnknownRoute(text.to_owned())),
-            ("schedule", None) => Ok(Self::Schedule),
-            ("manga", None) => Ok(Self::Manga),
-            ("books", None) => Ok(Self::Books),
-            ("manga-title", Some(id)) => id
-                .parse::<u32>()
-                .ok()
-                .filter(|id| *id > 0)
-                .map(|id| Self::MangaTitle(akaru_app::AniListId::new(id)))
-                .ok_or_else(|| LaunchError::UnknownRoute(text.to_owned())),
-            ("stats", None) => Ok(Self::Stats),
-            ("my-lists", None) => Ok(Self::MyLists(Default::default())),
-            ("my-lists", Some(tab)) => match tab.as_str() {
-                "manga" => Ok(Self::MyLists(akaru_app::MyListsTab::Manga)),
-                "stats" => Ok(Self::Stats),
-                _ => Err(LaunchError::UnknownRoute(text.to_owned())),
-            },
-            ("downloads", None) => Ok(Self::Downloads(Default::default())),
-            ("auto-downloader", None) => Ok(Self::AutoDownloader(Default::default())),
-            ("auto-downloader", Some(tab)) => akaru_app::AutoDownloaderTab::parse(&tab)
-                .map(Self::AutoDownloader)
-                .ok_or_else(|| LaunchError::UnknownRoute(text.to_owned())),
-            ("downloads", Some(tab)) => match tab.as_str() {
-                "queue" => Ok(Self::Downloads(akaru_app::DownloadsTab::Queue)),
-                "saved" => Ok(Self::Downloads(akaru_app::DownloadsTab::Saved)),
-                "rules" => Ok(Self::Downloads(akaru_app::DownloadsTab::Rules)),
-                _ => Err(LaunchError::UnknownRoute(text.to_owned())),
-            },
-            ("extensions", None) => Ok(Self::Extensions(Default::default())),
-            ("extensions", Some(tab)) => match tab.as_str() {
-                "installed" => Ok(Self::Extensions(Default::default())),
-                "marketplace" => Ok(Self::Extensions(akaru_app::ExtensionsTab::Marketplace)),
-                _ => Err(LaunchError::UnknownRoute(text.to_owned())),
-            },
-            _ => Err(LaunchError::UnknownRoute(text.to_owned())),
-        }
-    }
-
-    pub fn page(&self, options: &Options) -> Result<Page, LaunchError> {
-        Ok(match self {
-            Self::Home => Page::Home,
-            Self::Libraries => Page::Libraries,
-            Self::Library(id) if options.offline() => Page::library(id),
-            Self::Library(id) => Page::FirstLibrary(LibraryId::new(id)),
-            Self::Discover => Page::Discover,
-            Self::Search(query) => pages::search::query_page(query, akaru_app::SearchScope::All),
-            Self::Title(item) if options.offline() => Page::title(synthetic_key(item)),
-            Self::Title(item) => Page::ServerTitle(item.clone()),
-            Self::MatchInbox(tab) => Page::MatchInbox(*tab),
-            Self::SignIn => Page::SignIn,
-            Self::Accounts => Page::Accounts,
-            Self::Schedule => Page::Schedule,
-            Self::MyLists(tab) => Page::MyLists(*tab),
-            Self::Stats => Page::Stats,
-            Self::Downloads(tab) => Page::Downloads(*tab),
-            Self::AutoDownloader(tab) => Page::AutoDownloader(*tab),
-            Self::Extensions(tab) => Page::Extensions(*tab),
-            Self::Settings(tab) => Page::Settings(*tab),
-            Self::Manga => Page::Manga,
-            Self::MangaTitle(id) => Page::MangaTitle(*id),
-            Self::Books => Page::Books,
-            Self::Player => Page::Player(PlayRequest::Local(
-                options.clip.clone().ok_or(LaunchError::MissingClip)?,
-            )),
-        })
     }
 }
 
@@ -546,6 +428,7 @@ fn run_window(
 
     connect_window_controls(&ui);
     window_chrome::connect(&ui);
+    wall_clock::connect(&ui);
     session
         .shell
         .load_discover(session.runtime.handle(), options.source, false);
@@ -656,7 +539,7 @@ impl Options {
             width: 1440,
             height: 900,
             keys: Vec::new(),
-            route: RouteName::Home,
+            route: RouteName::Page(Page::Home),
             play: None,
             clip: None,
             quit_after: None,
@@ -744,20 +627,29 @@ mod tests {
 
     #[test]
     fn routes_parse_with_optional_arguments() {
-        assert_eq!(RouteName::parse("home").ok(), Some(RouteName::Home));
+        assert_eq!(
+            RouteName::parse("home").ok(),
+            Some(RouteName::Page(Page::Home))
+        );
         assert_eq!(
             RouteName::parse("library:movies").ok(),
             Some(RouteName::Library("movies".to_owned()))
         );
         assert_eq!(
             RouteName::parse("title").ok(),
-            Some(RouteName::Title(DEFAULT_TITLE.to_owned()))
+            Some(RouteName::Title("1".to_owned()))
         );
         assert_eq!(
             RouteName::parse("search:Orbit").ok(),
-            Some(RouteName::Search("Orbit".to_owned()))
+            Some(RouteName::Page(pages::search::query_page(
+                "Orbit",
+                akaru_app::SearchScope::All
+            )))
         );
-        assert_eq!(RouteName::parse("schedule").ok(), Some(RouteName::Schedule));
+        assert_eq!(
+            RouteName::parse("schedule").ok(),
+            Some(RouteName::Page(Page::Schedule))
+        );
     }
 
     #[test]

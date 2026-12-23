@@ -1,0 +1,16 @@
+import { PlayerStyle, VideoData } from "../pages.slint";
+import { BigTypeControls } from "big-type.slint";
+import { FloatingControls } from "floating.slint";
+import { IslandsControls } from "islands.slint";
+
+export component StyledControls inherits Rectangle {
+    in property <float> presence;
+    in property <float> bare;
+    in property <float> titled;
+    in property <length> centre;
+    in property <bool> embedded;
+
+    if VideoData.style == PlayerStyle.islands: IslandsControls { width: root.width; height: root.height; presence: root.presence; bare: root.bare; titled: root.titled; centre: root.centre; embedded: root.embedded; }
+    if VideoData.style == PlayerStyle.floating: FloatingControls { width: root.width; height: root.height; presence: root.presence; bare: root.bare; titled: root.titled; centre: root.centre; embedded: root.embedded; }
+    if VideoData.style == PlayerStyle.big-type: BigTypeControls { width: root.width; height: root.height; presence: root.presence; bare: root.bare; titled: root.titled; centre: root.centre; embedded: root.embedded; }
+}

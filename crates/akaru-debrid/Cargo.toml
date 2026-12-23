@@ -21,6 +21,7 @@ tokio = { version = "1.54.1", default-features = false, features = ["time"] }
 url = { version = "2.5.9", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+akaru-testkit.workspace = true
 tokio = {
     version = "1.54.1",
     default-features = false,

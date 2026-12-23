@@ -27,7 +27,7 @@ const SHOWS: [(&str, i32, i32, &str, f32); 6] = [
     ("Our Planet", 1, 7, "Fresh Water", 0.0),
 ];
 
-fn picture(name: &str, fallback: impl FnOnce() -> Image) -> Image {
+pub(super) fn picture(name: &str, fallback: impl FnOnce() -> Image) -> Image {
     let Some(folder) = std::env::var_os("AKARU_REVIEW_ART") else {
         return fallback();
     };
@@ -42,7 +42,7 @@ fn picture(name: &str, fallback: impl FnOnce() -> Image) -> Image {
     ))
 }
 
-fn slides() -> Vec<Slide> {
+pub(super) fn slides() -> Vec<Slide> {
     ["Glass Harbor", "Night Train", "The Last Gate"]
         .iter()
         .enumerate()
@@ -60,7 +60,7 @@ fn slides() -> Vec<Slide> {
         .collect()
 }
 
-fn posters(count: usize) -> Vec<Poster> {
+pub(super) fn posters(count: usize) -> Vec<Poster> {
     (0..count)
         .map(|index| Poster {
             id: index as i32 + 1,
@@ -74,7 +74,7 @@ fn posters(count: usize) -> Vec<Poster> {
         .collect()
 }
 
-fn episodes() -> Vec<Episode> {
+pub(super) fn episodes() -> Vec<Episode> {
     SHOWS
         .iter()
         .enumerate()
@@ -89,12 +89,12 @@ fn episodes() -> Vec<Episode> {
         .collect()
 }
 
-fn feature(ui: &AppWindow, slides: &[Slide], index: usize) {
+pub(super) fn feature(ui: &AppWindow, slides: &[Slide], index: usize) {
     let home = ui.global::<HomeData>();
     let spotlight = ui.global::<BackdropSpotlightData>();
     let near = |step: usize| slides[(index + step) % slides.len()].banner.clone();
 
-    home.set_play_label(["Resume S1 E4", "Play", "Resume E9"][index % 3].into());
+    home.set_play_label(["Resume S1 E4", "Play", "Resume episode 9"][index % 3].into());
     home.set_banner(slides[index].banner.clone());
     spotlight.set_count(slides.len() as i32);
     spotlight.set_index(index as i32);
@@ -105,7 +105,7 @@ fn feature(ui: &AppWindow, slides: &[Slide], index: usize) {
     spotlight.set_item(slides[index].clone());
 }
 
-fn show_features(ui: &AppWindow, slides: Vec<Slide>) {
+pub(super) fn show_features(ui: &AppWindow, slides: Vec<Slide>) {
     let slides = Rc::new(slides);
     let spotlight = ui.global::<BackdropSpotlightData>();
     let weak: Weak<AppWindow> = ui.as_weak();
@@ -127,22 +127,24 @@ fn show_features(ui: &AppWindow, slides: Vec<Slide>) {
     feature(ui, &slides, 0);
 }
 
-fn fill_home(ui: &AppWindow) {
+pub(super) fn fill_home(ui: &AppWindow) {
     let ids = ui.global::<Ids>();
     let home = ui.global::<HomeData>();
 
     home.set_managed_layout(true);
+    home.set_lead_continue(true);
+    home.set_continue_watching(ModelRc::new(VecModel::from(episodes())));
     home.set_rails(ModelRc::new(VecModel::from(vec![
         rail(
             1,
             ids.get_home_continue_row(),
-            "Continue Watching",
+            "Continue watching",
             episodes(),
         ),
         HomeRail {
             kind: 3,
             row: 5,
-            title: "Recently Added".into(),
+            title: "Recently added".into(),
             posters: ModelRc::new(VecModel::from(posters(14))),
             ..Default::default()
         },
@@ -178,7 +180,7 @@ fn fill_libraries(ui: &AppWindow) {
     library.set_posters(ModelRc::new(VecModel::from(posters(60))));
 }
 
-fn fill_discover(ui: &AppWindow) {
+pub(super) fn fill_discover(ui: &AppWindow) {
     ui.set_slides(ModelRc::new(VecModel::from(slides())));
     ui.set_genres(strings(&[
         "All",
@@ -193,7 +195,7 @@ fn fill_discover(ui: &AppWindow) {
     ui.set_aired(ModelRc::new(VecModel::from(episodes())));
 }
 
-fn settled(shots: &Shots, name: &str) {
+pub(super) fn settled(shots: &Shots, name: &str) {
     for _ in 0..6 {
         shots.advance(Duration::from_millis(350));
     }
@@ -366,7 +368,7 @@ fn review_home_without_artwork() {
     shots.take("home-first-steps.png");
 }
 
-fn click(shots: &Shots, x: f32, y: f32) {
+pub(super) fn click(shots: &Shots, x: f32, y: f32) {
     let position = LogicalPosition::new(x, y);
     let button = PointerEventButton::Left;
 

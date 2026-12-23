@@ -330,7 +330,7 @@ impl Player {
             return Err(fdo::Error::InvalidArgs("Volume must be finite".to_owned()));
         }
 
-        dispatch(&self.commands, Command::Volume(volume.clamp(0.0, 1.0)))
+        dispatch(&self.commands, Command::Volume(volume.max(0.0)))
     }
 
     #[zbus(property(emits_changed_signal = "false"))]

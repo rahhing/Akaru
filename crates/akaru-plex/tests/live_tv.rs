@@ -1,14 +1,10 @@
-#[path = "../../../fixtures/servers/replay.rs"]
-mod replay;
-
 use akaru_plex::PlexClient;
 use akaru_servers::{
     ClientIdentity, Endpoint, GuideRange, RecordingMode, RecordingOptionValue, ServerError,
     ServerHttp, Source, Token, TvProgramme,
 };
+use akaru_testkit::Replay;
 use akaru_types::{ServerId, ServerItemId};
-
-use crate::replay::Replay;
 
 async fn client(replay: &Replay) -> PlexClient {
     PlexClient::connect(

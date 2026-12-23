@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use akaru_app::{MusicDetail, MusicItem, MusicKind, MusicTab, TitleKey};
+use akaru_app::{MediaError, MusicDetail, MusicItem, MusicKind, MusicTab, TitleKey};
 use akaru_focus::{
     Direction, Flow, Focus, Intent, Navigator, Row, RowId, Section, SectionId, Target,
 };
@@ -19,11 +19,12 @@ use tokio::task::AbortHandle;
 pub use self::playback::MusicPlayback;
 use self::transport::Action;
 use crate::{
-    AppWindow, Ids, MusicAction, MusicCardData, MusicControl, MusicData, MusicMode,
+    AppWindow, Ids, MusicAction, MusicCardData, MusicControl, MusicData, MusicMode, Notice,
+    NoticeAct, NoticeKind,
     artwork::Kind,
     focus::{self, Exit, PageFocus},
     navigation::Page,
-    pages::{Context, Controller, Saved, player::format_time},
+    pages::{Context, Controller, Saved, notice, player::format_time},
 };
 
 const HEADER: i32 = 0;
@@ -33,7 +34,6 @@ const ADDED: i32 = 3;
 const CARDS: i32 = 4;
 const TRACKS: i32 = 5;
 const MINI: i32 = 6;
-const RETRY: i32 = 7;
 
 fn transport(data: &MusicData<'_>, index: usize) {
     match index {
@@ -185,7 +185,7 @@ impl MusicController {
         data.set_cards(ModelRc::default());
         data.set_tracks(ModelRc::default());
         data.set_scroll(0.0);
-        data.set_status("Loading music…".into());
+        data.set_notice(notice::loading());
 
         {
             let mut focus = ctrl.focus.borrow_mut();
@@ -201,14 +201,6 @@ impl MusicController {
             if let Some(ctrl) = weak.upgrade() {
                 ctrl.sync_playing();
                 ctrl.update_focus();
-            }
-        });
-
-        let weak = Rc::downgrade(&ctrl);
-
-        data.on_retry(move || {
-            if let Some(ctrl) = weak.upgrade() {
-                ctrl.ctx.reload();
             }
         });
 
@@ -299,7 +291,7 @@ impl MusicController {
         self.playback.tab.set(tab);
         self.shelf(CARDS, Vec::new());
         self.shelf(TRACKS, Vec::new());
-        self.status("Loading music…");
+        self.notify(notice::loading());
         self.update_focus();
 
         if let Some(ui) = self.ctx.ui.upgrade() {
@@ -336,12 +328,16 @@ impl MusicController {
                             CARDS
                         };
 
-                        ctrl.status(if items.is_empty() { empty(tab) } else { "" });
+                        ctrl.notify(if items.is_empty() {
+                            empty(tab)
+                        } else {
+                            Notice::default()
+                        });
                         ctrl.shelf(group, items);
                         ctrl.update_focus();
                     }
                     Err(error) => {
-                        ctrl.status(&error.to_string());
+                        ctrl.notify(ctrl.trouble(&error));
                         ctrl.update_focus();
                     }
                 }
@@ -367,10 +363,15 @@ impl MusicController {
                         albums,
                         tracks,
                     }) => {
-                        ctrl.status(if albums.is_empty() && tracks.is_empty() {
-                            "This collection is empty."
+                        ctrl.notify(if albums.is_empty() && tracks.is_empty() {
+                            notice::empty(
+                                "There is no music in here yet",
+                                "Add songs on your media server to see them here.",
+                                "",
+                                NoticeAct::None,
+                            )
                         } else {
-                            ""
+                            Notice::default()
                         });
                         ctrl.header.replace(Some(item.clone()));
                         ctrl.shelf(HEADER, vec![item]);
@@ -379,7 +380,7 @@ impl MusicController {
                         ctrl.update_focus();
                     }
                     Err(error) => {
-                        ctrl.status(&error.to_string());
+                        ctrl.notify(ctrl.trouble(&error));
                         ctrl.update_focus();
                     }
                 }
@@ -404,9 +405,17 @@ impl MusicController {
         }
     }
 
-    fn status(&self, message: &str) {
+    fn notify(&self, notice: Notice) {
         if let Some(ui) = self.ctx.ui.upgrade() {
-            ui.global::<MusicData>().set_status(message.into());
+            ui.global::<MusicData>().set_notice(notice);
+        }
+    }
+
+    fn trouble(&self, error: &MediaError) -> Notice {
+        if self.ctx.offline.get() {
+            notice::offline()
+        } else {
+            notice::failure("Music", error)
         }
     }
 
@@ -548,13 +557,6 @@ impl MusicController {
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<MusicData>();
 
-            if data.get_retry_visible() {
-                rows.push(Row::new(
-                    focus::row(RETRY),
-                    Flow::Horizontal,
-                    focus::indexed(1),
-                ));
-            }
             if data.get_visible() {
                 rows.push(Row::new(
                     focus::row(MINI),
@@ -568,6 +570,7 @@ impl MusicController {
 
         focus.set_rows(rows);
         if let Some(ui) = self.ctx.ui.upgrade() {
+            focus.set_notice(ui.global::<MusicData>().get_notice());
             focus.sync(&ui);
         }
     }
@@ -680,7 +683,6 @@ impl Controller for MusicController {
                     transport(&data, index - 1);
                 }
             }
-            RETRY => self.ctx.reload(),
             _ => self.open_entry(group, index),
         }
         true
@@ -747,13 +749,21 @@ fn tabs() -> [MusicTab; 4] {
     ]
 }
 
-fn empty(tab: MusicTab) -> &'static str {
-    match tab {
-        MusicTab::Artists => "No artists found in your music libraries.",
-        MusicTab::Albums => "No albums found in your music libraries.",
-        MusicTab::Playlists => "No music playlists found on your connected servers.",
-        MusicTab::Songs => "No songs found in your music libraries.",
-    }
+fn empty(tab: MusicTab) -> Notice {
+    let title = match tab {
+        MusicTab::Artists => "No artists yet",
+        MusicTab::Albums => "No albums yet",
+        MusicTab::Playlists => "No playlists yet",
+        MusicTab::Songs => "No songs yet",
+    };
+
+    notice::note(
+        NoticeKind::Setup,
+        title,
+        "Connect a media server with a music library to listen here.",
+        "Open media servers",
+        NoticeAct::Servers,
+    )
 }
 
 fn card(item: &MusicItem, index: Option<usize>, image: Image) -> MusicCardData {

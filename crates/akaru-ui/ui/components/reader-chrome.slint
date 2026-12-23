@@ -1,75 +1,24 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { Motion, SoftLight } from "motion.slint";
+import { Motion } from "motion.slint";
+import { Drawer, Popout } from "overlay.slint";
 import { Icon } from "basics.slint";
-import { ButtonIntent, IconButton, ToggleSwitch } from "buttons.slint";
+import { ButtonIntent, Controls, IconButton, PressArea, ToggleSwitch } from "buttons.slint";
+import { Surface, Surfaces } from "surface.slint";
+import { TabLight } from "tabs.slint";
+import { Look, SurfaceForm } from "../styles.slint";
 
-export component ReaderSurface inherits Rectangle {
-    in property <float> presence: 1;
-    in property <bool> sheet;
+export component ReaderSurface inherits Popout {
     in property <bool> active: true;
-    border-radius: root.sheet ? 24px : 20px;
-    background: Theme.paper.with-alpha(0.62);
-    backdrop-blur: root.presence * 28px;
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.12);
-    drop-shadow-blur: 40px;
-    drop-shadow-offset-y: 16px;
-    drop-shadow-color: #00000080;
-    opacity: root.presence;
-    transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
 
     TouchArea { enabled: root.active; }
     @children
     if !root.active: TouchArea { }
 }
 
-export component ReaderSheet inherits Rectangle {
-    in property <string> title;
-    in property <length> panel-width: 560px;
-    in property <float> presence: 1;
-    in property <bool> active: true;
-    callback close();
-
-    background: #000000.with-alpha(0.5 * root.presence);
-    TouchArea { enabled: root.active; clicked => { root.close(); } }
-
-    panel := ReaderSurface {
-        x: root.width - self.width - 12px;
-        y: 12px + (1 - root.presence) * Motion.rise;
-        width: min(root.panel-width, root.width - 24px);
-        height: root.height - 24px;
-        presence: root.presence;
-        active: root.active;
-        sheet: true;
-
-        VerticalLayout {
-            padding: 20px;
-            spacing: 14px;
-            alignment: start;
-
-            HorizontalLayout {
-                height: 36px;
-                Text {
-                    text: root.title;
-                    font-size: 22px;
-                    font-weight: Tokens.weight-semibold;
-                    color: Theme.ink;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    overflow: elide;
-                }
-                IconButton {
-                    size: 36px;
-                    icon: @image-url("../assets/icons/close.svg");
-                    tip: "Close";
-                    clicked => { if root.active { root.close(); } }
-                }
-            }
-
-            @children
-        }
-    }
+export component ReaderSheet inherits Drawer {
+    panel-width: 560px;
+    @children
 }
 
 export component OptionRow inherits Rectangle {
@@ -78,7 +27,7 @@ export component OptionRow inherits Rectangle {
     in property <length> item-height: 40px;
     height: root.item-height;
 
-    SoftLight {
+    TabLight {
         selection: root.current;
         target-width: root.width / root.count;
         target-height: root.item-height;
@@ -158,7 +107,7 @@ export component OptionTile inherits Rectangle {
     horizontal-stretch: 1;
     min-width: 0px;
     preferred-width: 0px;
-    border-radius: 20px;
+    border-radius: Controls.corner(self.height, true);
     background: hit.has-hover && root.enabled && !root.selected ? Theme.ink.with-alpha(0.06) : transparent;
     transform-scale: hit.pressed ? Motion.press-scale : 1;
     animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -198,21 +147,56 @@ export component OptionTile inherits Rectangle {
         }
     }
 
-    hit := TouchArea {
+    hit := PressArea {
         enabled: root.enabled;
-        mouse-cursor: pointer;
+        radius: root.border-radius;
         clicked => { root.clicked(); }
     }
 }
 
-export component SettingsCard inherits Rectangle {
-    border-radius: 22px;
-    border-width: 1px;
-    border-color: Theme.border;
-    background: Theme.paper.with-alpha(0.56);
+export component BarButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> quiet;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    property <bool> lit: hit.has-hover && root.enabled;
+    width: content.preferred-width;
+    height: 36px;
+    cross-axis-self-alignment: center;
+    border-radius: min(Tokens.radius-md, Controls.corner(self.height, false));
+    background: root.lit ? Theme.gray-900 : root.quiet || Controls.plain ? transparent : Theme.gray-950;
+    opacity: root.lit || !root.quiet ? 1 : 0.65;
+    transform-scale: hit.pressed ? Motion.press-scale : 1;
+    animate background, opacity, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    content := HorizontalLayout {
+        padding-left: root.quiet ? 8px : 12px;
+        padding-right: root.quiet ? 8px : 12px;
+        spacing: root.quiet ? 5px : 6px;
+        @children
+    }
+
+    hit := PressArea {
+        radius: root.border-radius;
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SettingsCard inherits Surface {
+    panel: true;
+    background: Look.surface == SurfaceForm.glass ? Theme.paper.with-alpha(0.56) : Surfaces.fill;
 
     VerticalLayout {
-        padding: 16px;
+        padding-top: 16px;
+        padding-bottom: 16px;
+        padding-left: Surfaces.inset;
+        padding-right: Surfaces.inset;
         spacing: 16px;
         @children
     }
@@ -254,7 +238,7 @@ export component KeyHint inherits HorizontalLayout {
     Rectangle {
         width: max(28px, label.preferred-width + 16px);
         height: 28px;
-        border-radius: Tokens.radius-md;
+        border-radius: min(Tokens.radius-md, Controls.corner(self.height, false));
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.13);
 
@@ -283,10 +267,10 @@ export component Stepper inherits Rectangle {
 
     width: 180px;
     height: 40px;
-    border-radius: Tokens.radius;
-    border-width: 1px;
+    border-radius: Controls.corner(self.height, false);
+    border-width: Controls.plain ? 0px : 1px;
     border-color: Theme.ink.with-alpha(0.1);
-    background: Theme.ink.with-alpha(0.025);
+    background: Controls.plain ? transparent : Theme.ink.with-alpha(0.025);
     accessible-role: spinbox;
     accessible-label: root.label;
     accessible-value: root.value;

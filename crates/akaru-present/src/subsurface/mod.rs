@@ -27,7 +27,7 @@ use wayland_client::{
 };
 
 use crate::{
-    FrostRegion, PresentationPath, PresenterStatistics, UnderlayError,
+    FrostRegion, PresentationPath, PresenterStatistics, UnderlayError, VideoFrame,
     presenter::{FrameHook, ReadyHook, VideoRect, redraw_callback},
     subsurface::{egl::EglError, protocol::Surface},
 };
@@ -75,6 +75,20 @@ pub struct WaylandFeedback {
     pub presented: u64,
     pub discarded: u64,
     pub first_frame: Option<Instant>,
+    newest: u64,
+}
+
+impl WaylandFeedback {
+    fn shown(&mut self, frame: u64) {
+        if frame <= self.newest {
+            return;
+        }
+
+        self.presented += 1;
+        self.discarded += frame - self.newest - 1;
+        self.newest = frame;
+        self.first_frame.get_or_insert_with(Instant::now);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +141,7 @@ impl Geometry {
 struct Control {
     geometry: Option<Geometry>,
     frost_regions: Option<Arc<[FrostRegion]>>,
+    video_frame: Option<VideoFrame>,
     settings: DisplayMatchSettings,
     closed: bool,
 }
@@ -137,6 +152,7 @@ struct Status {
     feedback: Option<WaylandFeedback>,
     first_frame: Option<Instant>,
     hdr_output: bool,
+    fixed_picture: bool,
     preferred_peak: Option<u32>,
     failure: Option<SubsurfaceError>,
 }
@@ -248,6 +264,7 @@ impl WaylandSubsurfacePresenter {
             control: Mutex::new(Control {
                 geometry: None,
                 frost_regions: None,
+                video_frame: None,
                 settings: DisplayMatchSettings::default(),
                 closed: false,
             }),
@@ -331,6 +348,7 @@ impl WaylandSubsurfacePresenter {
         self.state.visible.set(visible);
         if !visible {
             self.set_frost_regions(None);
+            self.set_video_frame(None);
         }
         (self.redraw)();
     }
@@ -348,6 +366,20 @@ impl WaylandSubsurfacePresenter {
 
             let _ = self.state.running.wake.try_send(());
         }
+    }
+
+    pub(crate) fn set_video_frame(&self, frame: Option<VideoFrame>) {
+        let mut control = self.state.running.shared.control.lock();
+
+        if control.video_frame != frame {
+            control.video_frame = frame;
+
+            let _ = self.state.running.wake.try_send(());
+        }
+    }
+
+    pub(crate) fn moves_video(&self) -> bool {
+        !self.state.running.shared.status.lock().fixed_picture
     }
 
     pub fn set_display_settings(&self, settings: DisplayMatchSettings) {
@@ -402,5 +434,32 @@ impl WaylandSubsurfacePresenter {
             .failure
             .as_ref()
             .map(ToString::to_string)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WaylandFeedback;
+
+    #[test]
+    fn a_frame_sent_again_with_new_blur_counts_once() {
+        let mut feedback = WaylandFeedback::default();
+
+        for frame in [1, 1, 2, 2, 2, 3] {
+            feedback.shown(frame);
+        }
+
+        assert_eq!((feedback.presented, feedback.discarded), (3, 0));
+    }
+
+    #[test]
+    fn a_frame_that_never_reached_the_screen_counts_as_discarded() {
+        let mut feedback = WaylandFeedback::default();
+
+        for frame in [1, 4, 5] {
+            feedback.shown(frame);
+        }
+
+        assert_eq!((feedback.presented, feedback.discarded), (3, 2));
     }
 }

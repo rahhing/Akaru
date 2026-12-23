@@ -5,13 +5,13 @@ const VERSION: u16 = 1;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsTransferError {
-    #[error("could not encode the profile settings")]
+    #[error("The settings could not be prepared for saving")]
     Encode(#[source] serde_json::Error),
-    #[error("could not read the profile settings")]
+    #[error("This settings file is damaged")]
     Decode(#[source] serde_json::Error),
-    #[error("this file is not a Akaru profile settings backup")]
+    #[error("This file is not an Akaru settings backup")]
     Format,
-    #[error("profile settings backup version {0} is unsupported")]
+    #[error("This settings file was made by a different version of Akaru (format {0})")]
     Version(u16),
 }
 

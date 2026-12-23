@@ -1,0 +1,67 @@
+import { Poster } from "../data.slint";
+import { HomeData } from "../pages.slint";
+
+export struct DayStop {
+    time: string,
+    x: length,
+    past: bool,
+}
+
+export struct WeekDay {
+    name: string,
+    date: string,
+    spoken: string,
+    count: int,
+    covers: [Poster],
+}
+
+export global DayPlan {
+    out property <int> day-row: 41;
+    out property <int> week-row: 42;
+    in-out property <bool> shown: true;
+    in-out property <bool> resume-shown: true;
+    in-out property <string> heading;
+    in-out property <string> detail;
+    in-out property <bool> loading;
+    in-out property <bool> retry;
+    in-out property <[Poster]> posters;
+    in-out property <[DayStop]> stops;
+    out property <bool> failed: self.retry && self.posters.length == 0;
+    in-out property <[WeekDay]> week;
+    in-out property <length> line-width;
+    in-out property <length> now: -1px;
+    in-out property <length> room;
+    in-out property <length> card;
+    in-out property <length> gap;
+    in-out property <length> least-gap;
+    in-out property <length> step;
+    in-out property <bool> stacked;
+    in-out property <bool> live;
+    callback measured();
+    callback watched();
+    callback open-schedule();
+
+    public function measure(room: length, card: length, gap: length, least-gap: length) {
+        if self.room != room || self.card != card || self.gap != gap || self.least-gap != least-gap {
+            self.room = room;
+            self.card = card;
+            self.gap = gap;
+            self.least-gap = least-gap;
+            self.measured();
+        }
+    }
+
+    public function watch(live: bool) {
+        if self.live != live {
+            self.live = live;
+            self.watched();
+        }
+    }
+
+    public function arrange(stacked: bool) {
+        if self.stacked != stacked {
+            self.stacked = stacked;
+            HomeData.arranged();
+        }
+    }
+}

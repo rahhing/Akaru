@@ -107,9 +107,9 @@ fragment media on Media {
 pub enum CatalogError {
     #[error(transparent)]
     Request(#[from] AniListRequestError),
-    #[error("the AniList response could not be read")]
+    #[error("couldn’t read AniList’s answer. Try again")]
     Decode(#[from] serde_json::Error),
-    #[error("AniList rejected the query: {}", messages.join("; "))]
+    #[error("AniList didn’t accept the request. Try again later")]
     Rejected { messages: Vec<String> },
 }
 
@@ -129,7 +129,7 @@ pub struct Shelf {
     pub titles: Vec<Title>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShelfKind {
     CurrentSeason,
     PastSeason,
@@ -144,14 +144,14 @@ pub enum ShelfKind {
 impl ShelfKind {
     pub const fn label(self) -> &'static str {
         match self {
-            Self::CurrentSeason => "Top of the Season",
-            Self::PastSeason => "Best of Last Season",
-            Self::Upcoming => "Coming Soon",
-            Self::Movies => "Trending Movies",
-            Self::Manga => "Trending Manga",
-            Self::Manhwa => "Trending Manhwa",
-            Self::Manhua => "Trending Manhua",
-            Self::MissedSequels => "You Might Have Missed",
+            Self::CurrentSeason => "Best this season",
+            Self::PastSeason => "Best last season",
+            Self::Upcoming => "Coming soon",
+            Self::Movies => "Trending movies",
+            Self::Manga => "Trending manga",
+            Self::Manhwa => "Trending manhwa",
+            Self::Manhua => "Trending manhua",
+            Self::MissedSequels => "You may have missed",
         }
     }
 
@@ -673,7 +673,7 @@ pub fn synthetic() -> Catalog {
                     title.id += 1000 + index as i32 * 100;
                     title.title = format!(
                         "{} · {}",
-                        kind.label().trim_start_matches("Trending "),
+                        crate::text::format_name(kind.label().trim_start_matches("Trending ")),
                         title.title
                     );
                     title.releasing = false;
@@ -716,8 +716,18 @@ impl Catalog {
         self
     }
 
-    /// The four schedule pages can run out before the end of the window.
-    /// AniList also supplies a precise next episode for individual shows.
+    pub(crate) fn releases_since(&self, start: i64) -> Vec<Aired> {
+        let mut events = self
+            .aired
+            .iter()
+            .filter(|row| row.aired_at >= start)
+            .cloned()
+            .collect::<Vec<_>>();
+
+        events.extend(self.upcoming(start));
+        events
+    }
+
     pub(crate) fn upcoming(&self, now: i64) -> Vec<Aired> {
         let mut events = self
             .scheduled

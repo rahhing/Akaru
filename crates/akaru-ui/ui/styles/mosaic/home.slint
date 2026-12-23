@@ -1,0 +1,1243 @@
+import { FocusRing, Icon } from "../../components/basics.slint";
+import { Button, ButtonIntent } from "../../components/buttons.slint";
+import { CardPicture, RailTouch, RailViewport, ShelfArrow } from "../../components/carousel.slint";
+import { ScrollGlide } from "../../components/glide.slint";
+import { Motion, Reveal } from "../../components/motion.slint";
+import { FillPicture } from "../../components/picture.slint";
+import { PosterMetrics, PosterRail } from "../../components/poster.slint";
+import { Episode, HomeRail, Poster } from "../../data.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { MusicData } from "../../music.slint";
+import { BackdropSpotlightData, HomeData } from "../../pages.slint";
+import { SettingsData, ShellLayout } from "../../settings-data.slint";
+import { FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
+import { MosaicBoard, MosaicData, MosaicForm, MosaicPlace } from "data.slint";
+import { FirstSteps, HomeFrame, HomeScroll, HomeTools, ShelfRetry } from "../../home/parts.slint";
+
+global MosaicLook {
+    out property <length> radius: 22px;
+    out property <length> padding: 24px;
+    out property <length> card-gap: 20px;
+
+    public pure function count(episode: Episode) -> string {
+        return episode.episode <= 0 ? ""
+            : episode.season > 0 ? "S\{episode.season} E\{episode.episode}" : "Episode \{episode.episode}";
+    }
+}
+
+component TileEdge inherits Rectangle {
+    in property <bool> focused;
+
+    Rectangle {
+        border-radius: MosaicLook.radius;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.08);
+    }
+
+    FocusRing {
+        radius: MosaicLook.radius;
+        spread: 0px;
+        shown: root.focused;
+    }
+}
+
+component TileLabel inherits Text {
+    color: #ffffffcc;
+    font-size: 13px;
+    font-weight: Tokens.weight-semibold;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+component TileHeading inherits Rectangle {
+    in property <string> text;
+    in property <bool> expandable;
+    callback open();
+
+    height: 26px;
+
+    label := Text {
+        x: 0px;
+        width: min(self.preferred-width, max(0px, root.width - (root.expandable ? 24px : 0px)));
+        text: root.text;
+        color: Theme.ink;
+        font-size: 18px;
+        font-weight: Tokens.weight-semibold;
+        letter-spacing: -0.2px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+
+    if root.expandable: Rectangle {
+        x: 0px;
+        width: label.width + 24px;
+        accessible-role: button;
+        accessible-label: "Open " + root.text;
+        accessible-action-default => { root.open(); }
+
+        Icon {
+            x: label.width + (touch.has-hover ? 8px : 6px);
+            size: 16px;
+            source: @image-url("../../assets/icons/chevron-right.svg");
+            tint: Theme.ink.with-alpha(touch.has-hover ? 0.95 : 0.48);
+
+            animate x, tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.open(); }
+        }
+    }
+}
+
+component FadingPicture inherits Rectangle {
+    in property <image> source;
+    in property <float> focus-y: 0.28;
+    in property <bool> hovered;
+    property <image> even;
+    property <image> odd;
+    property <bool> showing-odd;
+    property <float> mix: root.showing-odd ? 1 : 0;
+
+    clip: true;
+    transform-scale: root.hovered && Motion.on ? 1.015 : 1;
+
+    animate mix { duration: Motion.base; easing: Tokens.ease-calm; }
+    animate transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
+
+    init => { root.even = root.source; }
+    changed source => {
+        if root.showing-odd { root.even = root.source; } else { root.odd = root.source; }
+        root.showing-odd = !root.showing-odd;
+    }
+
+    if root.mix < 1: FillPicture {
+        source: root.even;
+        focus-y: root.focus-y;
+    }
+
+    if root.mix > 0: FillPicture {
+        source: root.odd;
+        focus-y: root.focus-y;
+        opacity: root.mix;
+    }
+}
+
+component ProgressLine inherits Rectangle {
+    in property <float> progress;
+    in property <color> ink: #ffffff;
+
+    height: 4px;
+    border-radius: 2px;
+    background: root.ink.with-alpha(0.28);
+
+    Rectangle {
+        x: 0px;
+        width: parent.width * clamp(root.progress, 0, 1);
+        border-radius: 2px;
+        background: root.ink;
+    }
+}
+
+component PageDots inherits HorizontalLayout {
+    in property <int> count;
+    in property <int> index;
+    callback choose(int);
+
+    height: 28px;
+
+    for mark[index] in root.count: Rectangle {
+        width: index == root.index ? 26px : 14px;
+        accessible-role: button;
+        accessible-label: "Show " + (index + 1) + " of " + root.count;
+        accessible-action-default => { root.choose(index); }
+
+        Rectangle {
+            width: parent.width - 6px;
+            height: 4px;
+            border-radius: 2px;
+            background: #ffffff.with-alpha(index == root.index ? 1 : hit.has-hover ? 0.72 : 0.36);
+
+            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+
+        hit := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.choose(index); }
+        }
+    }
+}
+
+component EpisodeTile inherits Rectangle {
+    in property <HomeRail> rail;
+    callback pan-page(length);
+
+    property <int> focused-index: FocusState.index-in(Ids.home, root.rail.row);
+    property <int> chosen;
+    property <int> count: root.rail.episodes.length;
+    property <int> index: clamp(root.chosen, 0, max(0, root.count - 1));
+    property <Episode> episode: root.rail.episodes[root.index];
+    property <bool> masked: root.episode.unseen && root.count > 0;
+    property <bool> hide-art: root.masked && SettingsData.hide-spoiler-thumbnails;
+    property <bool> hide-name: root.masked && SettingsData.hide-spoiler-titles;
+    property <string> series: root.hide-name && root.episode.anonymous-series ? "Unwatched episode" : root.episode.series;
+    property <string> number: MosaicLook.count(root.episode);
+    property <string> name: root.hide-name || root.episode.title == root.series ? "" : root.episode.title;
+    property <string> detail: root.number + (root.number != "" && root.name != "" ? " · " : "") + root.name;
+    property <bool> concealed: TitleMenu.hidden(0, root.episode.id, root.episode.series, TitleMenu.revision);
+    property <bool> large: root.width >= 480px && root.height >= 300px;
+    property <bool> with-strip: root.large && root.count > 1 && (root.strip-beside || root.height >= 336px);
+    property <bool> strip-beside: root.width >= 860px;
+    property <length> inset: root.large ? clamp(round(root.width * 0.032 / 1px) * 1px, 24px, 36px) : 20px;
+    property <length> strip-space: root.with-strip && !root.strip-beside ? 78px + 20px : 0px;
+    property <bool> several: root.count > 1 && !root.with-strip;
+
+    border-radius: MosaicLook.radius;
+    clip: true;
+    background: #16171a;
+    accessible-role: button;
+    accessible-label: root.series + (root.detail != "" ? ", " + root.detail : "");
+    accessible-description: root.rail.title;
+    accessible-action-default => { HomeData.open-episode(root.episode.id); }
+
+    changed focused-index => { if root.focused-index >= 0 { root.chosen = root.focused-index; } }
+
+    function turn(by: int) {
+        if root.count > 1 { root.chosen = mod(root.index + by, root.count); }
+    }
+
+    FadingPicture {
+        source: root.hide-art || root.concealed ? @image-url("") : root.episode.thumbnail;
+        hovered: surface.has-hover;
+    }
+
+    if root.large: Rectangle {
+        background: @linear-gradient(90deg, #000000a8 0%, #00000052 46%, transparent 74%);
+    }
+
+    Rectangle {
+        background: @linear-gradient(0deg, #000000dd 0%, #00000059 38%, transparent 66%);
+    }
+
+    Rectangle {
+        y: 0px;
+        height: 72px;
+        background: @linear-gradient(180deg, #00000066 0%, transparent 100%);
+    }
+
+    surface := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) < 6px {
+                HomeData.open-episode(root.episode.id);
+            }
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                TitleMenu.quick(0, root.episode.id, root.hide-name ? root.series + " " + root.number : root.episode.series,
+                    self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+            if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                let moved = self.mouse-x - self.pressed-x;
+
+                if abs(moved) >= 45px && abs(moved) > abs(self.mouse-y - self.pressed-y) {
+                    root.turn(moved < 0px ? 1 : -1);
+                }
+            }
+        }
+        scroll-event(event) => {
+            let horizontal = abs(event.delta-x) > abs(event.delta-y);
+
+            if root.count < 2 || (!horizontal && !event.modifiers.shift) { return EventResult.reject; }
+            if !wheel.running {
+                root.turn((horizontal ? event.delta-x : event.delta-y) < 0px ? 1 : -1);
+                wheel.running = true;
+            }
+            return EventResult.accept;
+        }
+    }
+
+    wheel := Timer {
+        interval: 270ms;
+        running: false;
+        triggered => { self.running = false; }
+    }
+
+    TileLabel {
+        x: root.inset;
+        y: root.inset - 6px;
+        width: root.width - 2 * root.inset - 48px;
+        height: 20px;
+        text: root.rail.title;
+    }
+
+    words := VerticalLayout {
+        x: root.inset;
+        y: root.height - self.height - root.inset - root.strip-space;
+        width: max(0px, (root.with-strip && root.strip-beside ? root.width * 0.5 : root.width) - 2 * root.inset
+            - (root.several && !root.large ? 84px : 0px));
+        height: self.preferred-height;
+        alignment: end;
+        spacing: root.large ? 6px : 2px;
+
+        Text {
+            text: root.concealed ? "Hidden" : root.series;
+            color: #ffffff;
+            font-size: root.large ? clamp(root.width * 0.044, 30px, 46px) : 18px;
+            font-weight: root.large ? 800 : Tokens.weight-semibold;
+            letter-spacing: root.large ? -1.2px : -0.2px;
+            wrap: root.large ? word-wrap : no-wrap;
+            overflow: elide;
+            max-height: root.large ? self.font-size * 2.5 : 24px;
+        }
+
+        if root.detail != "" && !root.concealed: Text {
+            text: root.detail;
+            color: #ffffffc8;
+            font-size: root.large ? 15px : 13px;
+            overflow: elide;
+        }
+
+        if root.large: HorizontalLayout {
+            alignment: start;
+            padding-top: 14px;
+            spacing: 20px;
+
+            Button {
+                text: root.episode.progress > 0 ? "Resume" : "Play";
+                size: 44px;
+                rounded: true;
+                has-icon: true;
+                icon: @image-url("../../assets/icons/play.svg");
+                intent: ButtonIntent.white;
+                clicked => { HomeData.open-episode(root.episode.id); }
+            }
+
+            if root.episode.progress > 0: VerticalLayout {
+                width: 150px;
+                alignment: center;
+                spacing: 8px;
+
+                ProgressLine { progress: root.episode.progress; }
+
+                Text {
+                    text: root.episode.left;
+                    color: #ffffffb8;
+                    font-size: 13px;
+                }
+            }
+        }
+
+        if !root.large && root.episode.progress > 0: VerticalLayout {
+            padding-top: 10px;
+
+            ProgressLine { progress: root.episode.progress; }
+        }
+    }
+
+    if root.with-strip: strip := RailViewport {
+        property <length> thumb-width: 138px;
+        property <length> full: root.count * (self.thumb-width + 12px) - 12px;
+        property <length> room: (root.strip-beside ? root.width * 0.5 : root.width) - 2 * root.inset;
+
+        x: root.strip-beside ? root.width - root.inset - self.width : root.inset;
+        y: root.height - root.inset - self.height;
+        width: min(self.full, floor((self.room + 12px) / (self.thumb-width + 12px)) * (self.thumb-width + 12px) - 12px);
+        height: 78px;
+        content-width: self.full;
+        pitch: self.thumb-width + 12px;
+        card-width: self.thumb-width;
+        section-id: Ids.home;
+        row-id: root.rail.row;
+        focused-index: root.focused-index;
+        pan-page(delta) => { root.pan-page(delta); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+
+        for episode[index] in root.rail.episodes: thumb := Rectangle {
+            property <bool> current: index == root.index;
+            property <bool> hidden-art: episode.unseen && SettingsData.hide-spoiler-thumbnails;
+
+            x: index * strip.pitch;
+            width: strip.thumb-width;
+            border-radius: 10px;
+            clip: true;
+            background: #26272b;
+            accessible-role: button;
+            accessible-label: episode.series + (MosaicLook.count(episode) != "" ? ", " + MosaicLook.count(episode) : "");
+            accessible-action-default => { HomeData.open-episode(episode.id); }
+
+            CardPicture {
+                width: parent.width;
+                height: parent.height;
+                source: thumb.hidden-art ? @image-url("") : episode.thumbnail;
+            }
+
+            if thumb.hidden-art: Icon {
+                source: @image-url("../../assets/icons/lock.svg");
+                size: 18px;
+                tint: #ffffffc0;
+            }
+
+            Rectangle {
+                background: #000000.with-alpha(thumb.current || touch.hovered ? 0 : 0.42);
+
+                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+            }
+
+            if episode.progress > 0: ProgressLine {
+                x: 8px;
+                y: parent.height - 11px;
+                width: parent.width - 16px;
+                height: 3px;
+                progress: episode.progress;
+            }
+
+            Rectangle {
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: #ffffff.with-alpha(thumb.current ? 0.55 : 0.12);
+
+                animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+            }
+
+            FocusRing {
+                radius: 10px;
+                spread: 0px;
+                shown: index == root.focused-index;
+            }
+
+            touch := RailTouch {
+                rail: strip.interaction;
+                changed hovered => {
+                    if self.hovered {
+                        FocusState.visible = false;
+                        root.chosen = index;
+                    }
+                }
+                activate => { HomeData.open-episode(episode.id); }
+                input(event, x, y) => {
+                    strip.input(event, x, y);
+                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                        TitleMenu.quick(0, episode.id, episode.series, x, y);
+                    }
+                }
+            }
+        }
+    }
+
+    if root.several && root.width >= 220px: HorizontalLayout {
+        property <bool> shown: surface.has-hover || previous.hovered || next.hovered;
+
+        x: root.width - self.width - 12px;
+        y: root.height - self.height - 10px;
+        width: self.preferred-width;
+        height: 44px;
+
+        previous := ShelfArrow {
+            shown: parent.shown;
+            turn => { root.turn(-1); }
+        }
+
+        next := ShelfArrow {
+            next: true;
+            shown: parent.shown;
+            turn => { root.turn(1); }
+        }
+    }
+
+    TileEdge { focused: root.focused-index >= 0 && !root.with-strip; }
+}
+
+component FeatureTile inherits Rectangle {
+    in property <bool> visible-now;
+    property <int> focused-index: FocusState.index-in(Ids.home, HomeData.feature-row);
+    property <bool> large: root.width >= 860px && root.height >= 300px;
+    property <length> inset: root.large ? 36px : 24px;
+    property <string> facts: BackdropSpotlightData.item.episodes
+        + (BackdropSpotlightData.item.episodes != "" && BackdropSpotlightData.item.genres.length > 0 ? " · " : "")
+        + (BackdropSpotlightData.item.genres.length > 0 ? BackdropSpotlightData.item.genres[0] : "")
+        + (BackdropSpotlightData.item.genres.length > 1 ? ", " + BackdropSpotlightData.item.genres[1] : "");
+    property <bool> paused: !root.visible-now || !Motion.on || BackdropSpotlightData.count < 2 || surface.has-hover
+        || FocusState.visible || HoverCard.open || HomeData.actions-open || HomeData.panel != 0;
+
+    border-radius: MosaicLook.radius;
+    clip: true;
+    background: #16171a;
+    accessible-role: button;
+    accessible-label: BackdropSpotlightData.item.title;
+    accessible-description: "Featured";
+    accessible-action-default => { HomeData.open-title(BackdropSpotlightData.item.id); }
+
+    Timer {
+        interval: 9000ms;
+        running: !root.paused;
+        triggered => { BackdropSpotlightData.advance(); }
+    }
+
+    FadingPicture {
+        source: HomeData.banner.width > 0 ? HomeData.banner : BackdropSpotlightData.item.cover;
+        focus-y: 0.3;
+        hovered: surface.has-hover;
+    }
+
+    Rectangle {
+        background: @linear-gradient(90deg, #000000b8 0%, #00000059 52%, transparent 82%);
+    }
+
+    Rectangle {
+        background: @linear-gradient(0deg, #000000c4 0%, transparent 62%);
+    }
+
+    Rectangle {
+        y: 0px;
+        height: 72px;
+        background: @linear-gradient(180deg, #00000066 0%, transparent 100%);
+    }
+
+    surface := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { HomeData.open-title(BackdropSpotlightData.item.id); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                TitleMenu.quick(0, BackdropSpotlightData.item.id, BackdropSpotlightData.item.title,
+                    self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+
+    TileLabel {
+        x: root.inset;
+        y: root.inset - 6px;
+        width: root.width - 2 * root.inset - 48px;
+        height: 20px;
+        text: "Featured";
+    }
+
+    VerticalLayout {
+        x: root.inset;
+        y: root.height - self.height - root.inset;
+        width: min(root.width - 2 * root.inset, max(400px, root.width * 0.55));
+        height: self.preferred-height;
+        alignment: end;
+        spacing: 6px;
+
+        Text {
+            text: BackdropSpotlightData.item.title;
+            color: #ffffff;
+            font-size: root.large ? clamp(root.width * 0.044, 34px, 46px) : 26px;
+            font-weight: root.large ? 800 : Tokens.weight-bold;
+            letter-spacing: root.large ? -1.2px : -0.6px;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: self.font-size * 2.5;
+        }
+
+        if root.facts != "": Text {
+            text: root.facts;
+            color: #ffffffb8;
+            font-size: 14px;
+            overflow: elide;
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            padding-top: 12px;
+            spacing: 10px;
+
+            Button {
+                text: HomeData.play-label;
+                size: root.large ? 44px : 38px;
+                rounded: true;
+                has-icon: true;
+                icon: @image-url("../../assets/icons/play.svg");
+                intent: ButtonIntent.white;
+                focused: root.focused-index == 0;
+                clicked => { HomeData.play(); }
+            }
+
+            Button {
+                text: "Details";
+                size: root.large ? 44px : 38px;
+                rounded: true;
+                label-color: #ffffff;
+                focused: root.focused-index == 1;
+                clicked => { HomeData.open-title(BackdropSpotlightData.item.id); }
+            }
+        }
+    }
+
+    if BackdropSpotlightData.count > 1 && root.width >= 420px: PageDots {
+        x: root.width - self.width - root.inset + 3px;
+        y: root.height - self.height - root.inset + 4px;
+        width: self.preferred-width;
+        count: min(12, BackdropSpotlightData.count);
+        index: BackdropSpotlightData.index;
+        choose(index) => { BackdropSpotlightData.choose(index); }
+    }
+
+    TileEdge { }
+}
+
+component PlainTile inherits Rectangle {
+    border-radius: MosaicLook.radius;
+    background: Theme.ink.with-alpha(0.05);
+}
+
+component CoversTile inherits PlainTile {
+    in property <HomeRail> rail;
+    in property <int> cards;
+    callback pan-page(length);
+
+    property <length> inner: root.width - 2 * MosaicLook.padding;
+    property <length> card-width: (root.inner + MosaicLook.card-gap) / max(1, root.cards) - MosaicLook.card-gap;
+
+    TileHeading {
+        x: MosaicLook.padding;
+        y: MosaicLook.padding - 2px;
+        width: root.inner - 48px;
+        text: root.rail.title;
+        expandable: root.rail.kind == 3;
+        open => { HomeData.open-library(root.rail.row); }
+    }
+
+    if root.rail.posters.length > 0: PosterRail {
+        x: MosaicLook.padding;
+        y: MosaicLook.padding + 40px;
+        width: root.inner;
+        gap: MosaicLook.card-gap;
+        card-width: root.card-width;
+        posters: root.rail.posters;
+        section-id: Ids.home;
+        row-id: root.rail.row;
+        pan-page(delta) => { root.pan-page(delta); }
+        open(id) => { HomeData.open-title(id); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+    }
+
+    if root.rail.posters.length == 0: Rectangle {
+        x: MosaicLook.padding;
+        y: MosaicLook.padding + 40px;
+        width: root.inner;
+        height: PosterMetrics.body-height(root.card-width);
+
+        for slot in root.cards: Rectangle {
+            x: slot * (root.card-width + MosaicLook.card-gap);
+            width: root.card-width;
+            border-radius: Tokens.radius-lg;
+            background: Theme.ink.with-alpha(0.05);
+        }
+    }
+
+    TileEdge { }
+}
+
+component AgendaRow inherits Rectangle {
+    in property <Poster> poster;
+    in property <bool> focused;
+
+    property <length> cover-height: min(58px, root.height - 8px);
+    property <bool> concealed: TitleMenu.hidden(0, root.poster.id, root.poster.title, TitleMenu.revision);
+
+    accessible-role: button;
+    accessible-label: root.poster.title;
+    accessible-description: root.poster.status-label + ", " + root.poster.format-line;
+    accessible-action-default => { HomeData.open-title(root.poster.id); }
+
+    Rectangle {
+        x: -10px;
+        width: parent.width + 20px;
+        border-radius: 14px;
+        background: Theme.ink.with-alpha(touch.pressed ? 0.1 : touch.has-hover ? 0.06 : 0);
+
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { HomeData.open-title(root.poster.id); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                let x = self.absolute-position.x + self.mouse-x;
+                let y = self.absolute-position.y + self.mouse-y;
+
+                HoverCard.open = false;
+                if TitleMenu.quick-enabled {
+                    TitleMenu.quick(0, root.poster.id, root.poster.title, x, y);
+                } else {
+                    TitleMenu.request(root.poster.id, root.poster.title, x, y);
+                }
+            }
+        }
+    }
+
+    cover := Rectangle {
+        x: 0px;
+        width: round(root.cover-height * 0.7 / 1px) * 1px;
+        height: root.cover-height;
+        border-radius: 8px;
+        clip: true;
+        background: Theme.subtle-highlight;
+
+        CardPicture {
+            width: parent.width;
+            height: parent.height;
+            source: root.concealed ? @image-url("") : root.poster.cover;
+        }
+
+        preview := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                HoverCard.open = false;
+                HomeData.open-title(root.poster.id);
+            }
+            changed has-hover => {
+                if self.has-hover && !root.concealed {
+                    FocusState.visible = false;
+                    HoverCard.show(root.poster, cover.absolute-position.x + cover.width / 2 - 80px,
+                        cover.absolute-position.y + cover.height / 2 - 132px, 160px, 264px);
+                    HoverCard.pointer-entered(0, root.poster.id);
+                } else if !self.has-hover {
+                    HoverCard.pointer-left(0, root.poster.id);
+                }
+            }
+        }
+    }
+
+    VerticalLayout {
+        x: cover.width + 14px;
+        width: max(0px, parent.width - self.x);
+        height: self.preferred-height;
+        spacing: 3px;
+
+        HorizontalLayout {
+            spacing: 12px;
+
+            Text {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                text: root.concealed ? "Hidden" : root.poster.title;
+                color: Theme.ink.with-alpha(0.94);
+                font-size: 15px;
+                font-weight: Tokens.weight-semibold;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.poster.status-label;
+                color: Theme.ink.with-alpha(0.56);
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: root.poster.format-line;
+            color: Theme.ink.with-alpha(0.56);
+            font-size: 13px;
+            overflow: elide;
+        }
+    }
+
+    FocusRing {
+        x: -10px;
+        width: parent.width + 20px;
+        height: parent.height;
+        radius: 14px;
+        spread: 0px;
+        shown: root.focused;
+    }
+}
+
+component AgendaTile inherits PlainTile {
+    in property <HomeRail> rail;
+    in property <int> rows;
+
+    property <int> focused-index: FocusState.index-in(Ids.home, root.rail.row);
+    property <int> count: root.rail.posters.length;
+    property <length> list-height: root.height - MosaicLook.padding - 40px - 16px;
+    property <length> row-height: root.list-height / max(1, root.rows);
+
+    changed focused-index => {
+        if root.focused-index >= 0 {
+            let top = root.focused-index * root.row-height;
+            let shown = clamp(-list.content-y, top + root.row-height - root.list-height, top);
+
+            glide.to(-shown);
+        }
+    }
+
+    TileHeading {
+        x: MosaicLook.padding;
+        y: MosaicLook.padding - 2px;
+        width: root.width - 2 * MosaicLook.padding - 48px;
+        text: root.rail.title;
+    }
+
+    glide := ScrollGlide {
+        position: list.content-y;
+        moved(target) => { list.content-y = target; }
+    }
+
+    list := Flickable {
+        x: 0px;
+        y: MosaicLook.padding + 40px;
+        width: root.width;
+        height: root.list-height;
+        content-width: self.width;
+        content-height: max(root.count, 1) * root.row-height;
+        interactive: root.count > root.rows;
+
+        changed content-y => { HoverCard.open = false; }
+
+        for poster[index] in root.rail.posters: AgendaRow {
+            x: MosaicLook.padding;
+            y: index * root.row-height;
+            width: root.width - 2 * MosaicLook.padding;
+            height: root.row-height;
+            poster: poster;
+            focused: index == root.focused-index;
+        }
+
+        if root.count == 0: Rectangle {
+            for slot in root.rows: Rectangle {
+                x: MosaicLook.padding;
+                y: slot * root.row-height + 4px;
+                width: root.width - 2 * MosaicLook.padding;
+                height: root.row-height - 12px;
+                border-radius: 12px;
+                background: Theme.ink.with-alpha(0.05);
+            }
+        }
+    }
+
+    TileEdge { }
+}
+
+component NoteTile inherits PlainTile {
+    in property <HomeRail> rail;
+
+    TileHeading {
+        x: MosaicLook.padding;
+        y: MosaicLook.padding - 2px;
+        width: root.width - 2 * MosaicLook.padding - 48px;
+        text: root.rail.title;
+        expandable: root.rail.kind == 3;
+        open => { HomeData.open-library(root.rail.row); }
+    }
+
+    VerticalLayout {
+        x: MosaicLook.padding;
+        y: MosaicLook.padding + 36px;
+        width: root.width - 2 * MosaicLook.padding;
+        height: root.height - self.y - 16px;
+        spacing: 12px;
+        alignment: start;
+
+        Text {
+            text: root.rail.empty;
+            color: Theme.ink.with-alpha(0.56);
+            font-size: 14px;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+
+        if root.rail.failed: HorizontalLayout {
+            alignment: start;
+
+            ShelfRetry { rail: root.rail; }
+        }
+    }
+
+    TileEdge { }
+}
+
+component WeekTile inherits PlainTile {
+    property <bool> focused: FocusState.row-in(Ids.home) == MosaicData.week-row;
+
+    background: Theme.ink.with-alpha(touch.has-hover ? 0.08 : 0.05);
+    accessible-role: button;
+    accessible-label: "Last 7 days, " + MosaicData.week-total + " finished";
+    accessible-description: "Open stats";
+    accessible-action-default => { MosaicData.open-week(); }
+
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    TileLabel {
+        x: 20px;
+        y: 16px;
+        width: root.width - 40px;
+        height: 20px;
+        text: "Last 7 days";
+        color: Theme.ink.with-alpha(0.56);
+    }
+
+    number := Text {
+        x: 20px;
+        y: 40px;
+        width: root.width - 40px;
+        height: 44px;
+        text: MosaicData.week-total;
+        color: Theme.ink;
+        font-size: 40px;
+        font-weight: Tokens.weight-bold;
+        letter-spacing: -1.4px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Text {
+        x: 20px;
+        y: 84px;
+        width: root.width - 40px;
+        text: "finished";
+        color: Theme.ink.with-alpha(0.56);
+        font-size: 13px;
+        overflow: elide;
+    }
+
+    bars := Rectangle {
+        property <bool> beside: root.height < 180px && root.width >= 176px;
+        property <length> pitch: (self.width + 6px) / 7;
+
+        x: self.beside ? max(100px, root.width - self.width - 20px) : 20px;
+        y: self.beside ? 48px : 114px;
+        width: min(root.width - (self.beside ? 120px : 40px), self.beside ? 160px : 320px);
+        height: max(0px, root.height - self.y - 20px);
+        visible: self.height >= 16px;
+
+        for day[index] in MosaicData.week-days: Rectangle {
+            x: index * bars.pitch;
+            y: parent.height - self.height;
+            width: bars.pitch - 6px;
+            height: max(4px, min(parent.height, 72px) * day);
+            border-radius: 3px;
+            background: Theme.ink.with-alpha(index == MosaicData.week-days.length - 1 ? 1 : 0.24);
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { MosaicData.open-week(); }
+    }
+
+    TileEdge { focused: root.focused; }
+}
+
+component MusicTile inherits PlainTile {
+    property <bool> focused: FocusState.row-in(Ids.home) == MosaicData.music-row;
+
+    clip: true;
+    accessible-role: button;
+    accessible-label: MusicData.current.title + ", " + MusicData.current.subtitle;
+    accessible-description: "Open the music player";
+    accessible-action-default => { MusicData.expanded = true; }
+
+    FadingPicture {
+        source: MusicData.current.image;
+        focus-y: 0.5;
+        hovered: touch.has-hover;
+    }
+
+    Rectangle {
+        background: @linear-gradient(0deg, #000000d0 0%, #00000059 60%, #00000080 100%);
+    }
+
+    TileLabel {
+        x: 18px;
+        y: 16px;
+        width: root.width - 36px;
+        height: 20px;
+        text: MusicData.paused ? "Paused" : "Playing";
+    }
+
+    VerticalLayout {
+        x: 18px;
+        y: root.height - self.height - 16px;
+        width: root.width - 36px;
+        height: self.preferred-height;
+        spacing: 3px;
+
+        Text {
+            text: MusicData.current.title;
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: Tokens.weight-semibold;
+            overflow: elide;
+        }
+
+        Text {
+            text: MusicData.current.subtitle;
+            color: #ffffffb0;
+            font-size: 13px;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { MusicData.expanded = true; }
+    }
+
+    TileEdge { focused: root.focused; }
+}
+
+component ReadingTile inherits PlainTile {
+    property <bool> focused: FocusState.row-in(Ids.home) == MosaicData.reading-row;
+    property <length> cover-width: round(min((root.height - 48px) * 0.69, root.width * 0.44) / 1px) * 1px;
+    property <length> cover-height: min(root.height - 48px, round(root.cover-width * 1.45 / 1px) * 1px);
+
+    accessible-role: button;
+    accessible-label: MosaicData.reading.title + ", " + MosaicData.reading.detail;
+    accessible-description: "Open this manga";
+    accessible-action-default => { MosaicData.open-reading(); }
+
+    Rectangle {
+        x: 24px;
+        y: 24px;
+        width: root.cover-width;
+        height: root.cover-height;
+        border-radius: 12px;
+        clip: true;
+        background: Theme.subtle-highlight;
+
+        CardPicture {
+            width: parent.width;
+            height: parent.height;
+            hovered: touch.has-hover;
+            source: MosaicData.reading.cover;
+        }
+    }
+
+    TileLabel {
+        x: root.cover-width + 48px;
+        y: 24px;
+        width: root.width - self.x - 24px;
+        height: 20px;
+        text: "Reading";
+        color: Theme.ink.with-alpha(0.78);
+    }
+
+    VerticalLayout {
+        x: root.cover-width + 48px;
+        y: root.height - self.height - 24px;
+        width: root.width - self.x - 24px;
+        height: self.preferred-height;
+        spacing: 8px;
+
+        Text {
+            text: MosaicData.reading.title;
+            color: Theme.ink;
+            font-size: 22px;
+            font-weight: Tokens.weight-bold;
+            letter-spacing: -0.4px;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: 84px;
+        }
+
+        Text {
+            text: MosaicData.reading.detail;
+            color: Theme.ink.with-alpha(0.64);
+            font-size: 14px;
+            overflow: elide;
+        }
+
+        if MosaicData.reading.progress > 0: VerticalLayout {
+            padding-top: 6px;
+
+            ProgressLine {
+                progress: MosaicData.reading.progress;
+                ink: Theme.ink;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { MosaicData.open-reading(); }
+    }
+
+    TileEdge { focused: root.focused; }
+}
+
+component Slot inherits Rectangle {
+    in property <MosaicPlace> place;
+    in property <length> origin-x;
+    in property <length> origin-y;
+    in property <length> scroll;
+    in property <length> viewport;
+    in property <bool> current;
+    out property <bool> near: self.place.form != MosaicForm.absent
+        && self.y + self.scroll < self.viewport + 360px && self.y + self.height + self.scroll > -360px;
+    callback reveal(length, length);
+
+    x: root.origin-x + root.place.x;
+    y: root.origin-y + root.place.y;
+    width: root.place.width;
+    height: root.place.height;
+
+    changed current => { if root.current { root.reveal(root.y, root.height); } }
+}
+
+export component StyleHome inherits HomeFrame {
+    property <MosaicBoard> board: MosaicData.arrange(root.column-width, root.height, ShellLayout.media-card-scale);
+    property <length> top: ShellLayout.page-top + 8px + (root.steps-shown ? root.steps-height + 16px : 0px);
+    property <bool> steps-shown: HomeData.no-sources;
+    property <length> steps-height;
+    property <bool> feature-leads: root.board.feature.form != MosaicForm.absent && root.board.feature.x == 0px && root.board.feature.y == 0px;
+    property <length> lead-width: root.feature-leads ? root.board.feature.width
+        : root.board.shelves.length > 0 ? root.board.shelves[0].width : root.column-width;
+    property <int> extras: (root.board.week.form == MosaicForm.absent ? 0 : 1) + (root.board.music.form == MosaicForm.absent ? 0 : 2)
+        + (root.board.reading.form == MosaicForm.absent ? 0 : 4) + (root.board.feature.form == MosaicForm.absent ? 0 : 8);
+
+    tools-right: root.column-x + root.lead-width - 18px;
+    tools-top: tools.y + page.content-y;
+
+    init => { MosaicData.opened(); }
+    changed extras => { HomeData.feature-changed(); }
+    changed top-focused => { if root.top-focused { page.glide-to(0px); } }
+    changed content-row => { if root.content-row == HomeData.actions-row { page.glide-to(0px); } }
+
+    page := HomeScroll {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-height: root.top + root.board.height + (HomeData.status != "" ? 44px : 0px) + 36px + ShellLayout.bottom-overlay;
+
+        if root.steps-shown: FirstSteps {
+            x: root.column-x;
+            y: ShellLayout.page-top + 8px;
+            width: root.column-width;
+            add-source(kind) => { HomeData.add-source(kind); }
+            init => { root.steps-height = self.height; }
+            changed height => { root.steps-height = self.height; }
+        }
+
+        for rail[index] in HomeData.rails: slot := Slot {
+            place: root.board.shelves[index];
+            origin-x: root.column-x;
+            origin-y: root.top;
+            scroll: page.content-y;
+            viewport: page.height;
+            current: root.content-row == rail.row;
+            reveal(top, height) => { page.reveal(top, height); }
+
+            Reveal {
+                order: index;
+
+                if slot.near && slot.place.form == MosaicForm.episode: EpisodeTile {
+                    rail: rail;
+                    pan-page(delta) => { page.pan(delta); }
+                }
+
+                if slot.near && slot.place.form == MosaicForm.covers: CoversTile {
+                    rail: rail;
+                    cards: slot.place.cards;
+                    pan-page(delta) => { page.pan(delta); }
+                }
+
+                if slot.near && slot.place.form == MosaicForm.agenda: AgendaTile {
+                    rail: rail;
+                    rows: slot.place.cards;
+                }
+
+                if slot.near && slot.place.form == MosaicForm.note: NoteTile { rail: rail; }
+            }
+        }
+
+        if root.board.feature.form != MosaicForm.absent: feature := Slot {
+            place: root.board.feature;
+            origin-x: root.column-x;
+            origin-y: root.top;
+            scroll: page.content-y;
+            viewport: page.height;
+            current: root.content-row == HomeData.feature-row;
+            reveal(top, height) => { page.reveal(top, height); }
+
+            Reveal {
+                order: 2;
+
+                if feature.near: FeatureTile {
+                    visible-now: feature.y + feature.scroll < feature.viewport && feature.y + feature.height + feature.scroll > 0px;
+                }
+            }
+        }
+
+        if root.board.week.form != MosaicForm.absent: week := Slot {
+            place: root.board.week;
+            origin-x: root.column-x;
+            origin-y: root.top;
+            scroll: page.content-y;
+            viewport: page.height;
+            current: root.content-row == MosaicData.week-row;
+            reveal(top, height) => { page.reveal(top, height); }
+
+            Reveal {
+                order: 3;
+
+                if week.near: WeekTile { }
+            }
+        }
+
+        if root.board.music.form != MosaicForm.absent: music := Slot {
+            place: root.board.music;
+            origin-x: root.column-x;
+            origin-y: root.top;
+            scroll: page.content-y;
+            viewport: page.height;
+            current: root.content-row == MosaicData.music-row;
+            reveal(top, height) => { page.reveal(top, height); }
+
+            Reveal {
+                order: 4;
+
+                if music.near: MusicTile { }
+            }
+        }
+
+        if root.board.reading.form != MosaicForm.absent: reading := Slot {
+            place: root.board.reading;
+            origin-x: root.column-x;
+            origin-y: root.top;
+            scroll: page.content-y;
+            viewport: page.height;
+            current: root.content-row == MosaicData.reading-row;
+            reveal(top, height) => { page.reveal(top, height); }
+
+            Reveal {
+                order: 5;
+
+                if reading.near: ReadingTile { }
+            }
+        }
+
+        if HomeData.status != "": Text {
+            x: root.column-x;
+            y: root.top + root.board.height + 20px;
+            width: root.column-width;
+            text: HomeData.status;
+            color: Theme.muted;
+            font-size: Tokens.text-sm;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+
+        tools := Rectangle {
+            x: root.tools-right - 36px;
+            y: root.top + 18px;
+            width: 36px;
+            height: 36px;
+            border-radius: 18px;
+            background: #00000052;
+            visible: !HomeData.no-sources;
+
+            HomeTools {
+                x: 0px;
+                y: 0px;
+            }
+        }
+    }
+}

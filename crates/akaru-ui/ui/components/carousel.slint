@@ -1,10 +1,12 @@
 import { FillPicture } from "picture.slint";
-import { BrowseMemory, HoverCard, PageBackdrop } from "../state.slint";
+import { BrowseMemory, HoverCard, PageBackdrop, PagePlace } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { ShellLayout } from "../settings-data.slint";
+import { LiftForm, Look, SectionForm } from "../styles.slint";
+import { SectionRule } from "surface.slint";
 
 enum Axis { undecided, horizontal, vertical }
 
@@ -16,7 +18,26 @@ global RailPointer {
 
 export component RailPage inherits Flickable {
     mouse-drag-pan-enabled: RailPointer.hovered == 0;
-    init => { RailPointer.hovered = 0; }
+    init => {
+        RailPointer.hovered = 0;
+        root.furthest-before = root.furthest;
+        PagePlace.moved(self.content-y);
+    }
+    changed content-y => { PagePlace.moved(self.content-y); }
+
+    property <length> furthest: root.height > 0px ? min(0px, root.height - root.content-height) : 0px;
+    property <length> furthest-before;
+    changed furthest => {
+        let was-reachable = root.gliding || root.content-y > root.furthest-before - 1px;
+
+        root.furthest-before = root.furthest;
+        if was-reachable && root.content-y < root.furthest {
+            root.glide-to(root.furthest);
+        }
+    }
+
+    property <int> returns: PagePlace.returns;
+    changed returns => { root.glide-to(0px); }
 
     property <length> destination;
     property <length> travel: root.destination;
@@ -34,7 +55,7 @@ export component RailPage inherits Flickable {
     }
 
     public function glide-to(target: length) {
-        let end = clamp(target, min(0px, root.height - root.content-height), 0px);
+        let end = clamp(target, root.furthest, 0px);
         if !Motion.on {
             root.content-y = end;
             return;
@@ -58,7 +79,7 @@ export component RailPage inherits Flickable {
 
     public function pan(delta: length) {
         root.gliding = false;
-        self.content-y = clamp(self.content-y + delta, min(0px, self.height - self.content-height), 0px);
+        self.content-y = clamp(self.content-y + delta, root.furthest, 0px);
     }
 }
 
@@ -93,25 +114,32 @@ export component RailTouch inherits TouchArea {
 export component ShelfHeading inherits Rectangle {
     in property <string> text;
     in property <bool> expandable;
+    in property <length> trailing: root.expandable ? 26px : 0px;
     callback open();
-    height: 28px;
-    preferred-width: title.preferred-width + (root.expandable ? 26px : 0px);
+    property <bool> ruled: Look.section == SectionForm.ruled;
+    height: max(24px, round(Look.section-size * 1.28 / 1px) * 1px) + (root.ruled ? 16px : 0px);
+    preferred-width: title.preferred-width + root.trailing;
     min-width: 0px;
+
+    if root.ruled: SectionRule { }
 
     title := Text {
         x: 0px;
-        width: min(self.preferred-width, max(0px, root.width - (root.expandable ? 26px : 0px)));
+        y: root.ruled ? 16px : 0px;
+        height: parent.height - self.y;
+        width: min(self.preferred-width, max(0px, root.width - root.trailing));
         text: root.text;
         color: Theme.ink;
-        font-size: 22px;
-        font-weight: Tokens.weight-semibold;
-        letter-spacing: -0.4px;
+        font-size: Look.section-size;
+        font-weight: Look.section-weight;
+        letter-spacing: -0.018 * Look.section-size;
         overflow: elide;
         vertical-alignment: center;
     }
 
     if root.expandable: Rectangle {
         x: 0px;
+        y: title.y + (title.height - self.height) / 2;
         width: title.width + 26px;
         height: 36px;
         accessible-role: button;
@@ -134,10 +162,25 @@ export component ShelfHeading inherits Rectangle {
 export component CardPicture inherits FillPicture {
     in property <bool> hovered;
     in property <bool> pressed;
-    opacity: root.source.width > 0 ? 1 : 0;
-    transform-scale: root.pressed ? Motion.press-scale : root.hovered && Motion.on ? 1.02 : 1;
+    property <bool> loaded: root.source.width > 0;
+    property <bool> shown;
+    opacity: root.shown ? 1 : 0;
+    transform-scale: root.pressed ? Motion.press-scale : root.hovered && Motion.on && Look.lift == LiftForm.zoom ? 1.02 : 1;
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
-    animate opacity { duration: root.source.width > 0 ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+    animate opacity { duration: root.shown ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+    init => { root.shown = root.loaded; }
+    changed loaded => { root.shown = root.loaded; }
+}
+
+export component CardLift inherits Rectangle {
+    in property <bool> hovered;
+    out property <length> rise: root.hovered && Motion.on && Look.lift == LiftForm.rise ? -4px : 0px;
+
+    border-radius: Look.card-corner;
+    border-width: Look.lift == LiftForm.ring ? 2px : 0px;
+    border-color: Theme.ink.with-alpha(0.7);
+    opacity: root.hovered ? 1 : 0;
+    animate opacity, rise { duration: Motion.quick; easing: Tokens.ease-calm; }
 }
 
 export component PlayHint inherits Rectangle {
@@ -233,6 +276,10 @@ export component RailViewport inherits Rectangle {
 
     public function scroll-to(target: length) {
         root.move-to(target, 0ms);
+    }
+
+    public function glide-to(target: length) {
+        root.move-to(target, Motion.base);
     }
 
     function turn(direction: int) {

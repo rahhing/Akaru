@@ -17,6 +17,7 @@ use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
 use crate::{
     AccentOption, AppWindow, AppearancePreview, NavigationEdge, NavigationLook,
     NavigationStyleOption, SettingsData, ShellLayout, Theme, ThemeGroup, ThemeOption,
+    navigation_look, styles,
 };
 
 pub const NAVIGATION_STYLES: [(NavigationStyle, &str, &str); 2] = [
@@ -27,7 +28,7 @@ pub const NAVIGATION_STYLES: [(NavigationStyle, &str, &str); 2] = [
     ),
     (
         NavigationStyle::Floating,
-        "Floating Dock",
+        "Floating",
         "A borderless sidebar, or a slim dock along the top or bottom.",
     ),
 ];
@@ -84,12 +85,13 @@ pub fn position(edge: NavigationEdge) -> NavigationPosition {
     }
 }
 
-fn edge(position: NavigationPosition) -> NavigationEdge {
+fn edge(position: NavigationPosition) -> Option<NavigationEdge> {
     match position {
-        NavigationPosition::Left => NavigationEdge::Left,
-        NavigationPosition::Right => NavigationEdge::Right,
-        NavigationPosition::Top => NavigationEdge::Top,
-        NavigationPosition::Bottom => NavigationEdge::Bottom,
+        NavigationPosition::Style => None,
+        NavigationPosition::Left => Some(NavigationEdge::Left),
+        NavigationPosition::Right => Some(NavigationEdge::Right),
+        NavigationPosition::Top => Some(NavigationEdge::Top),
+        NavigationPosition::Bottom => Some(NavigationEdge::Bottom),
     }
 }
 
@@ -297,7 +299,18 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
     apply_palette(ui, &palette);
     ui.global::<crate::ArtworkAccent>()
         .set_fixed(settings.appearance.accent.is_some());
-    layout.set_edge(edge(settings.appearance.navigation_position));
+
+    let style = styles::of(&settings.appearance.style);
+    let position = settings.appearance.navigation_position;
+
+    let navigation = style
+        .navigation
+        .as_ref()
+        .filter(|_| position == NavigationPosition::Style);
+
+    layout.set_match_style(position == NavigationPosition::Style);
+    layout.set_look(navigation.map_or("", |_| style.key).into());
+    layout.set_edge(edge(position).unwrap_or(navigation.unwrap_or(&navigation_look::BAR).edge));
     layout.set_navigation_look(navigation_look(settings.appearance.navigation_style));
     layout.set_navigation_transparency(f32::from(settings.appearance.navigation_transparency));
     layout.set_navigation_labels(match interface.navigation.labels {
@@ -315,8 +328,10 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
             })
             .collect::<Vec<_>>(),
     )));
+
     layout.set_continue_card_scale(card_scale(settings.appearance.continue_watching_card_size));
     layout.set_media_card_scale(card_scale(settings.appearance.media_card_size));
+    styles::apply(ui, style);
 
     let reduced = interface.accessibility.motion == MotionPreference::Reduce;
 

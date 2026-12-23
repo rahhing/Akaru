@@ -1,10 +1,10 @@
 //! Keep raw player errors (which may contain private paths or signed URLs)
 //! out of the interface. Only offer a version of the exact item that failed.
-use crate::{
-    PlaybackFailure,
-    navigation::{PlayRequest, StreamTarget},
-    pages::Context,
-    playback::{PlayError, Prepared},
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
 };
 use akaru_app::{
     Availability, CatalogError, CopyRetry, MediaError, PlayLinkError, PlaybackSession, ServerError,
@@ -12,11 +12,12 @@ use akaru_app::{
     streaming::{StreamSelection, StreamingSource},
 };
 use slint::ComponentHandle;
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-    sync::Arc,
-    time::Duration,
+
+use crate::{
+    PlaybackFailure,
+    navigation::{PlayRequest, StreamTarget},
+    pages::Context,
+    playback::{PlayError, Prepared},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,32 +45,32 @@ impl Cause {
                 "Reconnect the drive or rescan your library if the file moved.",
             ),
             Self::Permission => (
-                "File access denied",
-                "Check that akaru has permission to read this file.",
+                "Akaru can’t read this file",
+                "Check that Akaru is allowed to read it, then try again.",
             ),
             Self::Network => (
-                "Server not reachable",
-                "Check your network and make sure the media server is running.",
+                "Can’t reach the server",
+                "Check your network and that the media server is running.",
             ),
             Self::Version => (
-                "This version can’t play",
-                "The server didn’t provide a playable stream for this version.",
+                "This version won’t play",
+                "The server didn’t send anything Akaru can play. Try another version.",
             ),
             Self::SignIn => (
-                "Server access denied",
-                "Check your sign-in and library access in Accounts.",
+                "The server refused access",
+                "Check in Accounts that you are signed in and may use this library.",
             ),
             Self::Changed => (
                 "The connection changed",
-                "Reopen the title to refresh the available copies.",
+                "Open the title again to see what you can play.",
             ),
             Self::Stream => (
-                "This stream couldn’t play",
-                "Choose a fresh source for the same episode, or try again later.",
+                "This stream won’t play",
+                "Choose another source for this episode, or try again later.",
             ),
             Self::Unknown => (
                 "Playback stopped",
-                "The player couldn’t confirm the cause. Check that the source is available and try again.",
+                "Akaru couldn’t find out why. Check that the source is available, then try again.",
             ),
         }
     }
@@ -190,7 +191,7 @@ fn show(
                 .map(|h| format!(" ({h}p)"))
                 .unwrap_or_default();
             let text = if let Some(provider) = retry.other_provider() {
-                format!("This movie is also on {provider}{quality}. Use that server’s progress.")
+                format!("This movie is also on {provider}{quality}. It continues from that server’s progress.")
             } else {
                 format!("Another version{quality} is available on the same server.")
             };

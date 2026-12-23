@@ -67,14 +67,16 @@ Detail pages take parameters instead of nesting, as Seanime's routes do.
 
 ### 6.2.1 Navigation bar
 
-There is one bar. It floats at the top of the window by default and can sit at the left, right or
-bottom instead. Every position uses the same links, the same material and the same selection.
+The links, tools, counts and menus are one model that every way of drawing the navigation shares.
+"Match the style" is the default: the chosen style brings its own look, and the Floating style uses
+the bar described here. Choosing top, left, right or bottom shows this bar in that place with any
+style. Every position uses the same links, the same material and the same selection.
 
 | Place | Items, in order |
 |---|---|
 | Bar | Akaru mark, Home, Libraries, Discover, Schedule, Manga, Novels, Music, My lists, More |
 | Tools | Search, Downloads, Notifications, Settings, profile picture |
-| More | Stats, Live TV when it is on, Extensions, Match inbox, Auto downloader when it is available, akaru Link when it is on, Refresh this page |
+| More | Stats, Live TV when it is on, Extensions, Match inbox, Auto downloader when it is available, Akaru Link when it is on, Refresh this page |
 
 A side bar with at least 800 px of height lists the items of More directly and has no More button.
 Shorter side bars keep it, so every link stays at least 36 px high.
@@ -88,7 +90,7 @@ Shorter side bars keep it, so every link stays at least 36 px high.
 | More | the two above; connected Link devices when both are zero | red, amber for Link |
 | Downloads | queued and running downloads of the active profile | amber |
 | Notifications | unread notices | amber |
-| akaru Link | connected devices | amber |
+| Akaru Link | connected devices | amber |
 
 A count above 99 reads "99+".
 
@@ -106,11 +108,17 @@ A count above 99 reads "99+".
 
 ### 6.2.2 Page changes
 
-A page leaves in 90 ms and the next one fades in and rises 10 px over 420 ms. The old page stays
+A page leaves in 90 ms and the next one fades in and rises 10 px over 220 ms, so the change is over
+within 350 ms. Rows that appear with the page keep to the same time. The old page stays
 drawn until it has left, so no empty page appears between them. Opening another title, library,
 album, manga or novel from a page of the same kind swaps the content at once and plays only the
 entrance. There is no transition to or from the player, between settings panels, or with reduced
 motion. Loading and navigation never wait for it.
+
+The artwork behind the old page stays lit beneath the change and gives way to the artwork of the new
+page, so the window never goes black between two pages with artwork. A page whose own artwork has not
+arrived starts with the previous artwork and cross-fades to its own. When none has arrived after
+520 ms, the previous artwork fades out.
 
 ### 6.2.3 Inside pages
 
@@ -122,14 +130,14 @@ Sub-navigation uses Seanime's in-page tabs and overlays, never extra rail items.
 |---|---|
 | Discover | Anime, Schedule, Manga; plus Movies & TV when the profile has a Seerr account |
 | Title page | Library, Torrent streaming, Debrid streaming, Online streaming, plugin tabs; a season row when the title has server seasons |
-| Novels | Light Novels, Web Novels |
+| Novels | Light novels, Web novels |
 | My lists | Anime, Manga, Stats; plus Movies & TV when Trakt or Simkl is linked |
 | A server library | Library, Collections, Playlists, Folders |
 | Live TV | Guide, Channels, Recordings, Rules |
 | Downloads | Queue, Saved, Rules |
-| Match Inbox | To review, Scan summaries, Ignored, Hidden |
-| Extensions | Installed, Marketplace |
-| Auto Downloader | Rules, Profiles, Queue, Settings |
+| Match inbox | To review, Scans, Ignored, Hidden |
+| Extensions | Installed, Browse |
+| Auto downloader | Rules, Scoring, Queue, Settings |
 | Settings | a left-hand tab list ([6.6.15](#6615-settings)) |
 
 **Overlays, not routes**, as in Seanime:
@@ -164,8 +172,8 @@ Sub-navigation uses Seanime's in-page tabs and overlays, never extra rail items.
 | `Person { key }` | — | Person |
 | `Torrents` | `/torrent-list`, `/torrent-client` | Torrent list |
 | `Debrid` | `/debrid` | Debrid |
-| `MatchInbox { tab }` | `/scan-summaries` | Match Inbox |
-| `AutoDownloader { tab }` | `/auto-downloader` | Auto Downloader |
+| `MatchInbox { tab }` | `/scan-summaries` | Match inbox |
+| `AutoDownloader { tab }` | `/auto-downloader` | Auto downloader |
 | `Downloads { tab }` | `/sync` | Downloads |
 | `Extensions { tab }` | `/extensions?tab=` | Extensions |
 | `PluginPage { plugin, page }` | `/webview?id=` | A plugin page, drawn natively |
@@ -296,7 +304,7 @@ top-left hamburger is out of thumb reach and hides where you are (decision D15).
 - poster grids have two columns;
 - below 768 px, rails show one episode card at a time and have no dots;
 - there are no hover popups;
-- the Discover hero is hidden, and Home's Continue Watching hero becomes the plain Continue
+- the Discover hero is hidden, and Home's Continue watching hero becomes the plain Continue
   Watching rail;
 - the title page banner is 320 px tall under a 70 % dim, with a centred 150 px cover and a
   centred title;
@@ -370,7 +378,7 @@ Default theme:
 | `subtle` / `subtle-highlight` | `ink` at 6 % / 8 % | Hover and current-item fills |
 | `brand` | brand-300 `#c7c2ff` | Brand-coloured text |
 | `ring` | brand-200 | Focus ring on brand controls |
-| `media-accent` | `#ffffff` | Player seek bar and thumb |
+| `media-accent` | `#ffffff` | Player seek line and thumb |
 | `red`, `orange`, `green`, `blue`, … | the hue's 300 shade | Status text |
 
 Hierarchy comes from white at 6, 10 and 40 % over near-black, not from grey surfaces. The accent
@@ -534,11 +542,12 @@ ghost buttons at their ends clear the semicircular caps with horizontal padding 
 `#9772fe`, `#fc5ab0`, `#e4c795`, `#8ca8e8`), blurred 100 px at 10 % opacity. Akaru draws it from
 a pre-blurred image.
 
-**Blur.** Player menus, diagnostics, seek previews, the up-next panel and playback toasts
-use a dark translucent fill over the playing video. Both desktop video presenters blur only
-the visible popup regions, with a quarter-resolution Gaussian filter. The rounded mask follows
-each panel as its bounds change. The translucent fill also works with the software renderer
-and when the GPU effect is unavailable.
+**Blur.** Everything that floats over a film in the player uses one dark translucent fill with a
+thin edge: control pills, menus, the seek preview, the episode list, up next and short messages.
+Over live video both desktop presenters blur only those shapes, with a quarter-resolution
+Gaussian filter that follows each shape and its strength as it moves. Over a still picture or
+software video the window blurs them itself. The fill also reads well without any blur. When the
+film shrinks beside the episode list, a blurred and darkened copy of it fills the space behind.
 
 Desktop menus, dropdown lists, sheets, drawers, toasts and tooltips share one surface, `Popout`:
 `paper` at 62 % over a 28 px live backdrop blur, a 1 px `ink` border at 12 %, and a soft black
@@ -565,7 +574,7 @@ Each slot uses the icon Seanime uses there.
 |---|---|
 | Rail | 20 px |
 | Page actions | 24 px |
-| Player | 30 px |
+| Player | 22 px |
 
 ### 6.4.7 Motion
 
@@ -584,14 +593,15 @@ Each slot uses the icon Seanime uses there.
 | `drawer` | 500 ms | drawers, the reader and the player sliding in | `components/ui/drawer/drawer.tsx` |
 | `banner` | 500 ms fade, after a 600 ms wait | home banner image changes | `features/anime-library/_components/library-header.tsx` |
 | `hero` | see the breakdown below | Discover hero | `discover-page-header.tsx` |
-| `title-reveal` | words fade in with a 200 ms stagger, 2 s each | hero and Continue Watching titles | `components/shared/text-generate-effect.tsx` |
+| `title-reveal` | words fade in with a 200 ms stagger, 2 s each | hero and Continue watching titles | `components/shared/text-generate-effect.tsx` |
 | `icon-tilt` | scale 1.05, rotate −2° | rail icons on hover | `components/ui/vertical-menu/vertical-menu.tsx` |
 
-On the desktop, every pop-out except quick search follows `Presence`: it fades, rises 10 px and grows from 0.96 over
+On the desktop, every pop-out except Spotlight follows `Presence`: it fades, rises 10 px and grows from 0.96 over
 420 ms, and leaves in 150 ms. It keeps its last content while leaving, ignores clicks, and turns
 back from where it is when it opens again. Toasts slide in from the side, and the remaining ones
 glide into the free space. Tooltips wait 260 ms. Reduced motion shows and hides all of them at
 once. An open sheet keeps keyboard focus inside itself and gives it back to the page on closing.
+The page behind an open sheet, menu or drop-down does not follow the wheel.
 
 The `hero` token's parts:
 - the container fades in over 1.2 s;
@@ -609,6 +619,21 @@ The `hero` token's parts:
 - springs and slides become 150 ms fades;
 - heroes and banners stop rotating and zooming;
 - trailers do not autoplay.
+
+### 6.4.8 Wording
+
+Every text reads as if one person wrote it.
+
+- Plain everyday words in sentence case, as short as they can be. Labels carry no final stop and
+  nothing carries an exclamation mark.
+- One name for one thing: movie, show, season, episode, library, server, source, provider, profile
+  (a person), scoring (the Auto downloader's points), torrent app, My lists, Match inbox, Akaru Link.
+- A button says what it does. An error says what happened and what to do next. Codes and internal
+  names go to the log: `text::explain` turns an error into a sentence and logs its technical form.
+- Episodes are "S2 E3", or "Episode 3" without a season. Lengths are "24m" and "1h 48m", dates
+  "Dec 2, 2026", times "18:00". `text::length`, `text::count` and `text::size` write lengths, counted
+  words and sizes; sizes are decimal (KB, MB, GB).
+- Parts of a line are separated by " · ", an unfinished action ends in "…", and apostrophes are curly.
 
 ## 6.5 Components
 
@@ -633,6 +658,7 @@ shared component library: the `akaru-slint` design-system module and `AkaruUI`.
   to the new link over 560 ms and comes back up.
 - **Badges:** 18 px high with 11 px bold text, at the icon's top right corner; at the end of the row
   in a side bar with names.
+- **Pressing the current link** glides the page back to its top. The page is not loaded again.
 
 **More menu**
 - 290 px wide, 20 px radius, 42 px rows, 62 % `paper` with a 28 px blur. It opens beside its button.
@@ -646,7 +672,97 @@ shared component library: the `akaru-slint` design-system module and `AkaruUI`.
   while a menu or the notification panel is open.
 - Gray-900 with a border, 12 px radius, 12 × 6 px padding, 14 px text.
 
-**Plugin tray**
+#### 6.5.1.1 How to add a navigation look
+
+A look draws the model and sends its commands. It holds no links, counts or page names of its own.
+
+| File | Holds |
+|---|---|
+| `akaru-ui/ui/navigation/model.slint` | `Navigation`: `places`, `tools`, `others`, `more`, `current`, `current-link`, `profile`. `NavState`: what is open and where the menus attach |
+| `akaru-ui/ui/navigation/frame.slint` | `NavigationFrame`, which every look inherits |
+| `akaru-ui/ui/navigation/parts.slint` | Links, tools, profile, dock tile, full-window menu, drag area |
+| `akaru-ui/ui/navigation/host.slint` | Mounts the bar or the look of the style, and the More menu |
+| `akaru-ui/ui/home/top-fall.slint` | `TopFall`, the dark fall-off behind a look without a box. It becomes dense while the page is scrolled |
+| `akaru-slint/src/navigation_look.rs` | `Look`: the edge and the order in which keys walk the links. `TOP_LINE` fits a line at the top |
+
+The look of a style is the file `navigation.slint` in the folder of its [style](#6611-styles), which
+exports `StyleNavigation`, and the field `navigation: Some(TOP_LINE)`, or its own
+`Look { edge, stops, menu }`, in its Rust file. The build mounts the file; a style without one keeps
+the bar. A test compares the two lists.
+
+A look with words at the top left and tools at the right is complete with this:
+
+```slint
+import { TopFall } from "../../home/top-fall.slint";
+import { NavigationFrame } from "../../navigation/frame.slint";
+import { NavigationProfile, NavigationTools, NavigationWords, WindowHandle } from "../../navigation/parts.slint";
+import { ShellLayout } from "../../settings-data.slint";
+
+export component StyleNavigation inherits NavigationFrame {
+    room: { top: 72px, buttons-middle: 36px };
+    bar-height: 72px;
+    fit: words.fit;
+
+    TopFall { height: 110px; }
+
+    WindowHandle {
+        x: 0px;
+        y: 0px;
+        width: root.width - (ShellLayout.window-buttons ? 132px : 0px);
+        height: 72px;
+        drag => { root.drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+
+    words := NavigationWords {
+        x: ShellLayout.titlebar-leading + 24px;
+        y: 17px;
+        room: tools.x - self.x - 24px;
+        chosen(key) => { root.open(key); }
+    }
+
+    tools := HorizontalLayout {
+        x: root.width - self.width - (ShellLayout.window-buttons ? 134px : 24px);
+        y: 17px;
+        width: self.preferred-width;
+        height: 38px;
+
+        NavigationTools { chosen(key) => { root.open(key); } }
+        NavigationProfile { }
+    }
+}
+```
+
+- **Room.** `room` says how much space the look takes at each edge. `ShellLayout` hands it to the
+  pages, so no page knows which look is drawn. `buttons-middle` is the line of the window buttons,
+  which the window draws itself.
+- The window buttons stand on a small plate with the surface of the bar whenever a picture lies behind
+  the top right corner (`PageArt.pictured`) or the page has scrolled under them. On a plain page they
+  have no plate. A component that paints its own picture up there, as `HomePicture` does, says so in
+  `PageArt.home-pictured`. A page that scrolls under the buttons reports it with `PagePlace.moved`.
+- A look whose tools stand directly on the page puts `TopFall` behind them. It reaches deeper by itself
+  while a picture is there.
+- **Menus.** `bar-x`, `bar-y`, `bar-width` and `bar-height` say where the bar is; the profile menu,
+  toasts and the More menu attach to it.
+- **Narrow windows.** `fit` is how many places are drawn. The others move into More, for the pointer
+  and for keys. `NavigationWords` counts them itself from `room`.
+- **An own menu.** `own-menu: true` replaces the More menu. Draw a `NavigationSheet` while
+  `menu-presence` is above 0 and mark the entry whose key is `NavState.more-focus`. Pressing
+  the `more` link opens it; Escape, Back and a click beside it close it.
+- **Keys.** `Look.edge` is the side of the window the look sits at, which decides the direction to
+  the page. `Look.stops` lists the links in the order they stand on the screen: `in_line` is places,
+  More, tools, profile. `Look.menu` lists the entries of the open menu.
+- **Scrolled pages.** `PagePlace.at-top` is false once the page is scrolled by more than 24 px.
+  `RailPage` reports it; a page that scrolls under the navigation without it calls `PagePlace.moved`.
+  Cinema hides its words then, until the pointer or the keys reach the navigation.
+- **Shorter pages.** When a filter or a smaller window makes a `RailPage` end above the place
+  that is shown, the page glides back to its new end. A place that could not be reached yet, such as
+  a restored one on a page that is still filling, stays as it is.
+- **Every link stays reachable.** A look shows all places, tools, the profile and More, or puts them
+  in its own menu.
+
+#### 6.5.1.2 Plugin tray
+
 - In the rail, a 40 px wide vertical pill; in the top bar, a horizontal row.
 - Its launcher opens a 300 px list where plugins are pinned and unpinned.
 - Each pinned plugin's 32 px round icon opens a popover: gray-950, 12 px radius, 480 px wide by
@@ -748,6 +864,8 @@ Below 1024 px the title page banner also has a 70 % dim over the whole image.
 **Rotation**
 - Every 12 s, with a 900 ms dimmed swap.
 - Paused while hovered; restarted when a dash is clicked.
+- Paused while the hero is scrolled away and while the window is hidden, covered or minimised. This
+  holds for every banner, carousel and shelf that moves by itself.
 
 **Dashes**
 - Up to 12, under the top menu; hidden below 1024 px.
@@ -771,7 +889,7 @@ Below 1024 px the title page banner also has a 70 % dim over the whole image.
 
 **Small windows.** Below 1024 px the hero is hidden.
 
-**Continue Watching hero.** When it is Home's first item:
+**Continue watching hero.** When it is Home's first item:
 - The same metadata block, plus an overlay episode card on the right: 300, 400 or 500 px wide from
   1024, 1280 and 1536 px.
 - It rotates every 8 s, with dots.
@@ -934,7 +1052,7 @@ Built on Seanime's carousel (`components/ui/carousel/carousel.tsx`).
   | from 2000 px | a quarter | a fifth |
 
 **Autoplay**
-- Advances every 5 s, or 8 s for Continue Watching.
+- Advances every 5 s, or 8 s for Continue watching.
 - Pauses on hover, including hovering the dots.
 - "Disable carousel auto-scroll" turns it off.
 
@@ -970,7 +1088,10 @@ From left to right:
 3. a spacer;
 4. actions: a gray menu button, or extra-small links such as "Show all".
 
-**As built.** A page has one 30 px / 700 heading. Shelves have a 22 px / 600 heading with 14 px to
+**As built.** A page has one 30 px / 700 heading, `PageHeading`, which stands at the same place on
+every page: `PageLayout.heading-top` under the bar and `PageLayout.heading-height` high. Discover has
+its tabs on that line instead. A page with a picture at the top has its heading under the picture.
+The switch between the parts of a page is always the outlined `Segmented` capsule. Shelves have a 22 px / 600 heading with 14 px to
 their cards. A small chevron follows the heading when it opens a list.
 
 ### 6.5.11 Buttons and badges
@@ -986,7 +1107,7 @@ their cards. A small chevron follows the heading when it opens a list.
 | xl | 48 px, 24 px, 16 px | 48 px |
 
 **Buttons**
-- **Base:** 8 px radius (fully rounded when `rounded`), 500 weight, `press` motion.
+- **Base:** fully rounded unless `rounded` is off, 500 weight, `press` motion.
 - **States:** a 1 px focus ring in white at 40 %; disabled buttons at 50 %.
 - **Intents:** primary, warning, success, alert, gray and white. Each comes plain, outline,
   subtle (a 10 % tint, 20 % on hover), link and basic.
@@ -1047,6 +1168,11 @@ their cards. A small chevron follows the heading when it opens a list.
 - Toasts animate over 200 ms.
 - The core pushes toasts as events.
 
+**As built in Slint.** Toasts and the notification panel use one calm card: a sign in the colour of
+the kind, white text and no coloured fill. `Notifications::push` writes every message the same way:
+it starts with a capital letter (except the names akaru and mpv) and a single sentence has no
+full stop. Three toasts show at once, the rest stay in the panel.
+
 **Announcements** take one of three forms:
 - a banner along the bottom;
 - a dialog;
@@ -1072,6 +1198,22 @@ their cards. A small chevron follows the heading when it opens a list.
 - Home: a 48 px title bar, then 352 px poster blocks in grid columns;
 - the title page: the 480 px banner, the cover and title bars.
 
+**As built (Slint).** Every page says what is wrong with one `Notice` (`components/empty-state.slint`):
+a kind (`loading`, `empty`, `no-match`, `failed`, `offline`, `setup`), a sentence, one line of help
+and one action.
+
+- A page with nothing else to show draws it as `PageNotice`: a 64 px round icon, a 20 px sentence, the
+  help and one button, centred in the free room. Headings and shelves of a source without content are
+  not drawn.
+- When only a part failed, the rest of the page stays and the part becomes a 52 px `NoticeLine` with
+  the same sentence and button.
+- The button and the notice row for the keyboard and controller both call `Notices.act`. **Try again**
+  loads the source again; a controller that can reload less than its whole page does so in `retry`.
+- The words never name a protocol, a code or an error. `pages/notice.rs` writes the cause to the log,
+  which **Recent logs** in Spotlight shows.
+- While loading, the shapes in `components/waiting.slint` take the room of the real cards and do not
+  move.
+
 **App start and route loading**
 - Seanime's pulsing 100 px logo, over an animated gradient with a word-by-word reveal, becomes the
   Akaru mark with "S a t r a".
@@ -1079,20 +1221,35 @@ their cards. A small chevron follows the heading when it opens a list.
 
 ### 6.5.15 Spotlight
 
-Spotlight is a keyboard-first overlay in the desktop shell. Open it with Ctrl+J, or ⌘J on macOS.
-Q opens it outside text fields and the player. S starts it with `/search ` outside those contexts.
-These shortcuts can be rebound in Settings → Keyboard shortcuts.
+Spotlight is the quick launcher. Open it with Ctrl+J (⌘J on macOS), with Q or S outside text fields
+and the player, or with the search button in the navigation. The keys can be changed in Settings →
+Keyboard shortcuts. S on the Search page goes to that page's own field instead.
 
-- An empty input shows navigation and Settings shortcuts. On Home, it also shows up to three
-  Continue Watching items when available.
-- Plain text searches across the same sources as the Search page. Choose **Open in Search** to
-  carry the query and source filter to that page.
-- Type `/` to list commands. `/search` searches all sources. `/anime`, `/manga` and `/library`
-  search AniList anime, AniList manga and local files respectively.
-- `/logs` opens recent diagnostics, `/reload` refreshes the current page and `/spoilers` toggles
-  the active profile's spoiler protection. `/magnet <link>` offers to send the link to the
-  configured qBittorrent or Transmission client. A magnet pasted into Spotlight offers the same action.
-- Up and Down select a row, Enter opens it, and Escape dismisses the overlay.
+- **Form.** The floating bar widens into the search field, its links fade out, and a second panel
+  drops out below it. Closing runs the same movement back, and either can be interrupted halfway
+  (`Tokens.motion-spotlight`, 260 ms). With the navigation at the left, right or bottom, hidden, or
+  drawn by a style of its own, the field fades in at the top centre.
+- **Covers.** Titles stand as a row of covers, as many as fit, at most six. The selected cover is
+  slightly larger and carries the soft light. With no text the row holds Continue watching.
+- **Rows.** Below the covers stands a two-column list: the action of the selected title, Details,
+  Search everywhere, Advanced search, then places. With no text it lists every place, the recent
+  searches and the settings sections. Commands and logs use rows only.
+- **Results.** The library answers at once. Other sources are asked 250 ms after the last key. The
+  covers of the last answer stay until a new one is there, and late answers are added behind what is
+  shown, unless a source finds the exact title and nothing was selected yet. While an answer is
+  still missing, Enter searches for the text instead of opening an old cover, and the key shown in
+  the list moves with it.
+- **Reach.** The chips All, My library, Anime, Manga and Music limit the search. Tab moves through
+  them. Narrow windows show the chosen one only.
+- **Commands.** `/` lists them: `/search`, `/anime`, `/manga` and `/library` search with that reach,
+  `/advanced` opens the advanced search, `/logs` shows recent logs, `/reload` reloads the page,
+  `/spoilers` turns spoiler protection on or off, and `/magnet <link>` sends a link to the torrent
+  client. A pasted magnet link offers the same.
+- **Keys.** Arrows move as things stand on screen, Enter does the shown action, Shift+Enter opens
+  Details, Ctrl+Enter (⌘Enter) opens the Search page. Escape clears the text first and closes next.
+
+`pages/spotlight.rs` holds the behaviour, `pages/spotlight/command.rs` the commands,
+`ui/search/spotlight.slint` the drawing.
 
 ### 6.5.16 Settings rows
 
@@ -1124,7 +1281,7 @@ Built from the parts above, for domains Seanime does not have:
 | Track row | episode row | 54 px tall: number, title, artists in `muted`, duration. The playing track has the soft light. |
 | Guide cell | Schedule day cell | Ink at 4.5 %, 10 px radius; the title at 15 px / 600 and the time at 13 px in `muted`. The programme on air is ink at 9.5 %. |
 | Channel tile | poster card | A 16:9 logo plate on `paper`, a number badge at the bottom left, and a "Now" line below. |
-| Download row | torrent list row | Title, part, a 4 px progress bar, speed and time left. A state tint, such as green-900 at 20 % while downloading. |
+| Download row | torrent list row | Title, part, status in words, a 4 px progress bar, speed and time left, in a flat box. Red only when it failed. |
 
 ## 6.6 Pages
 
@@ -1149,14 +1306,14 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
 | Seanime's | <ul><li>Continue Watching</li><li>Continue Watching hero</li><li>Anime Library, as a grid or a rail, by status</li><li>My Lists</li><li>Local Anime Library</li><li>Upcoming Library Episodes</li><li>Aired Recently</li><li>Missed Sequels</li><li>Schedule calendar</li><li>Library stats</li><li>Discover hero</li><li>Anime and manga rails with filters</li><li>Continue Reading</li><li>Manga Library</li><li>Centred title</li></ul> |
 | Akaru's | <ul><li>**Server hub:** any server hub, such as Next up, Recently added in a library, recommendations or collections.</li><li>**On now:** Live TV channels as channel tiles.</li><li>**Recently played:** music, as square cards.</li><li>**Downloaded:** titles available offline.</li></ul> |
 
-**Continue Watching** merges every source into one card per title:
+**Continue watching** merges every source into one card per title:
 - local files;
 - server progress;
 - Link devices;
 - tracker progress for streamed titles.
 
 **Default layout**
-1. Continue Watching.
+1. Continue watching.
 2. Anime Library, as a grid of watching, paused, planning, completed and dropped titles, when
    AniList or a local library is linked.
 3. Next up and Recently added for each server library, when servers are connected.
@@ -1165,16 +1322,16 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
 
 | First item | Header |
 |---|---|
-| Continue Watching | the dynamic banner |
+| Continue watching | the dynamic banner |
 | Discover hero | the Discover hero |
-| Continue Watching hero | the Continue Watching hero |
+| Continue watching hero | the Continue watching hero |
 
 **Toolbar.** Right-aligned, with 16 px padding and 4 px gaps:
 - view switch;
 - Library Explorer;
 - playlists;
 - Refresh or Scan;
-- "Review matches (N)", which is Seanime's bouncing "Resolve unmatched" and opens Match Inbox;
+- "Review matches (N)", which is Seanime's bouncing "Resolve unmatched" and opens Match inbox;
 - Home settings;
 - more.
 
@@ -1194,7 +1351,7 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
 **Empty Home**
 - "Your home screen is empty".
 - The next step: connect a server, link AniList, or add a library folder.
-- "Trending Right Now" below.
+- "Trending now" below.
 
 **As built: layout.** Home has no page heading.
 - **Slides.** A card with a 26 px radius fills the content width, and the neighbouring slides show at
@@ -1205,16 +1362,16 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
   focused, while the page is hidden, and with reduced motion. Hovering a shelf card does not change
   the slide. Without any artwork the shelves start at the top.
 - **Tools.** One round button at the right end of the first shelf heading opens a small menu: Pick for
-  tonight, Smart shelves, Playlists, Queue and Customize Home.
+  tonight, Smart shelves, Playlists, Queue and Change Home.
 - **Shelves.** They are 34 to 36 px apart and are updated in place, so a refresh never rebuilds the cards
   that stay. A loading shelf keeps the room of its cards.
 - **Entrance.** The slides and then the shelves appear in order, once per visit.
 - **No sources.** One card offers connecting a media server, adding a folder or connecting AniList.
 
-**As built: content.** Today starts with Continue Watching, Next Up, Recently Added, and Airing Next.
-Customize stores the order and visibility of those rows per profile. Continue Watching uses
+**As built: content.** Today starts with Continue watching, Next up, Recently added, and Airing next.
+Customize stores the order and visibility of those rows per profile. Continue watching uses
 the connected servers' resume items, newest activity first. Next Up uses the servers' next
-episodes and excludes titles already in Continue Watching. Airing Next shows the nearest
+episodes and excludes titles already in Continue watching. Airing next shows the nearest
 upcoming episode per series, in local time. It prefers tracked Schedule releases and uses
 Discover's public AniList schedule when there are no eligible matches, except in Dub Only
 mode. Selecting a poster opens the title. Offline Home can show saved upcoming releases;
@@ -1222,6 +1379,178 @@ a failed refresh offers a retry rather than claiming that nothing is scheduled.
 Playlists browses the connected servers' playlists.
 Playing a playlist starts its first item and replaces the remaining queue, with optional
 shuffle. Queue also exposes Play next and Add to queue.
+
+#### 6.6.1.1 Styles
+
+A style is a complete look: how Home is composed, how the navigation is drawn, which form the title
+page has and how large headings are. Colours stay with the theme. Floating is the default, and what
+the "As built: layout" notes above describe. People pick a style in Settings, Look and feel, or with
+"Change style" in the Home menu.
+
+Every style shows the same data. The person's order of sections, hidden sections, the Home menu with
+its panels, first steps, loading, empty and offline states come from the shared parts, and no style
+asks a server for more than Floating does. The chosen style is stored as its key. A key that no
+longer exists shows Floating, and the setting is kept until the person picks again.
+
+| File | Holds |
+|---|---|
+| `akaru-ui/ui/styles/<key>/home.slint` | `StyleHome`, the Home screen of the style |
+| `akaru-ui/ui/styles/<key>/navigation.slint` | `StyleNavigation`, if the style draws its own [navigation](#6511-how-to-add-a-navigation-look). Without it the usual bar is shown |
+| `akaru-slint/src/styles/<name>.rs` | `STYLE`, the description of the style |
+| `akaru-slint/src/styles.rs` | The `styles![...]` list, in the order of the picker |
+| `akaru-ui/ui/home/parts.slint`, `feature.slint` | What the styles share: frame, scrolling page, shelves, Home menu, full picture, title block |
+
+`akaru-ui/build.rs` finds the folders and writes the components that show them. No other file names a
+style.
+
+**How a style is checked**
+
+`every_style_draws_every_page_regular` and `_compact` walk every style over every page at 1440 × 900
+and 1024 × 640. A page must draw something, keep its labelled parts inside the window, come to rest,
+and stay still when motion is reduced. A new style is included as soon as it is in the list.
+
+`every_style_sheets_regular` and `_compact` are ignored tests that write pictures into the folder
+`AKARU_SHEETS`: `<key>-<width>.png` with all pages side by side, and `<key>-<width>/` with each page
+in full size. `AKARU_REVIEW_STYLE=poster,cinema` limits all four to those styles.
+
+**How to add a style**
+
+1. Create `akaru-ui/ui/styles/plain/home.slint`:
+
+   ```slint
+   import { HomeFrame, HomeScroll, HomeShelves, HomeTools } from "../../home/parts.slint";
+   import { ShellLayout } from "../../settings-data.slint";
+
+   export component StyleHome inherits HomeFrame {
+       tools-top: tools.y + page.content-y;
+
+       page := HomeScroll {
+           width: root.width;
+           height: root.height;
+           content-height: column.y + column.preferred-height + 40px + ShellLayout.bottom-overlay;
+
+           column := HomeShelves {
+               x: root.column-x;
+               y: ShellLayout.page-top + 16px;
+               width: root.column-width;
+               page-width: root.width;
+               reveal(top, height) => { page.reveal(column.y + top, height); }
+               pan-page(delta) => { page.pan(delta); }
+           }
+
+           tools := HomeTools {
+               x: root.column-x + root.column-width - self.width;
+               y: column.y - 4px;
+           }
+       }
+   }
+   ```
+
+2. Create `akaru-slint/src/styles/plain.rs`:
+
+   ```rust
+   use super::{Block, Stops, Style};
+
+   pub(super) const STYLE: Style = Style {
+       key: "plain",
+       name: "Plain",
+       line: "Only your shelves",
+       preview: &[
+           Block(6.0, 14.0, 88.0, 32.0, 0.3),
+           Block(6.0, 56.0, 88.0, 32.0, 0.3),
+       ],
+       order: |stops| {
+           Stops {
+               feature: None,
+               ..stops
+           }
+           .stacked()
+       },
+       ..Style::PLAIN
+   };
+   ```
+
+3. Add `plain` to the `styles![...]` list in `akaru-slint/src/styles.rs`.
+
+The folder is named like the key. A key with a hyphen (`big-type`) has a file with an underscore
+(`big_type.rs`). The tests walk every style in the list, so a new one is covered without writing tests.
+
+**How to remove a style**: delete its folder, its Rust file and its name in the list.
+
+**What a description can say.** Everything after the name, the line and the preview is optional.
+
+| Field | Meaning |
+|---|---|
+| `preview` | Blocks of the small drawing in the picker: x, y, width and height in percent, then brightness |
+| `order` | The rows in the order the arrow keys walk them. `Stops` has the feature, the Home menu, the shelves and `lead`, the number of titles the style shows as its lead (`HomeData.lead-count`) |
+| `step` | Where one key press goes when the rows do not lie below each other: `Usual`, `Stay` or `To` a row and item |
+| `follows` | The artwork follows the focused title or the one given to `HomeData.follow(id)`, after a pause of 140 ms. The last picture stays until the next one is there |
+| `navigation` | The side and key order of the navigation the style draws |
+| `look` | How the whole app looks in this style. What it leaves out is the look of Floating (`..Look::FLOATING`) |
+
+**What a look decides.** `Look` in `akaru-ui/ui/styles.slint` holds the values of the chosen style. The
+shared parts in `components/` read it, so a page follows a style by using the shared parts and never
+asks which style is shown.
+
+| Field | Meaning |
+|---|---|
+| `card-corner`, `panel-corner`, `row-corner`, `control-corner` | Corners; a control corner of 999 px is a pill |
+| `surface` | Groups, rows and text cards: `glass` with a thin edge, `tile` in one flat tone, `line` with rules between rows, `bare` |
+| `control` | Buttons and fields: `pill`, `block`, or `plain` without a box. The main action stays filled |
+| `tabs` | The chosen tab: `haze`, `line` under it, `word` by brightness, `tile` behind it |
+| `heading`, `page-size`, `page-weight`, `page-tracking` | The head of a page. With `masthead` the navigation prints the title |
+| `section`, `section-size`, `section-weight` | Headings of shelves and groups |
+| `spacing`, `page-margin`, `card-size` | Factors on the distance between sections, the page margin and the person's own card size |
+| `grid-gap`, `row-height` | Distance between cards and the least height of a row |
+| `caption`, `lift` | Text of covers, and what a card does under the pointer |
+| `episodes` | Lists of episodes and chapters: `columns`, `cards`, `numbered` or `table` |
+| `backdrop`, `backdrop-strength` | Artwork behind pages. The person's own switch wins |
+| `title-form`, `player-form` | The header of a title page and the player controls |
+
+**What a page is built from.**
+
+| Part | Use |
+|---|---|
+| `PageBody` | The page margins, the space under the bar and the distance between sections |
+| `PageHeading` | The head of the page and its buttons |
+| `ShelfHeading`, `CountHeading` | The heading of a shelf or group, with a count when it has one |
+| `NotedHeading` | The same heading with a short note beside it, such as "Today" |
+| `Surface`, `Row` | A card or group, and one line of a list |
+| `Tag`, `Thumb` | A short state in words, and a small cover or icon with a stand-in picture |
+| `PagePanel`, `Modal`, `SheetTitle` | A panel beside its button, a dialog, and the title of either |
+| `EmptyState`, `WaitingRows` | Nothing to show, and still loading |
+| `ProgressLine` | A thin line for how far something has come |
+| `ChapterLine`, `ChapterForm` | One chapter of a manga or novel, as a table row, a card or a numbered line |
+| `BarButton`, `SettingsCard` | A button in the bar of a reader, and a group in its settings |
+
+Content in a `Surface` or `Row` is indented by `Surfaces.inset`, which is zero in a style without
+boxes, so that text there starts level with its heading.
+
+The bar, menus and settings of the manga and book readers follow the style. The paper, the text and the
+page do not: they keep the settings of the reader. The TV guide takes its row height from
+`LiveTvData.guide-row`, which follows `row-height`; Rust reads it from there to place the programmes.
+
+#### 6.6.1.2 Mosaic
+
+Home is one wall of tiles of different sizes, and the navigation is a dock of the same tiles.
+
+- **Layout.** `board::arrange` in `akaru-slint/src/styles/mosaic/board.rs` computes every tile from
+  the width, the window height and what each tile holds. It puts tiles into bands. In every band the
+  widths fill the row and all columns end on the same line, so no number of sections and no window
+  size leaves a hole. Slint only draws the places it gets back through `MosaicData.arrange`.
+- **Order.** Shelves keep the order chosen in the Home settings. The first shelf with episodes is the
+  large tile. Without one, the featured title is.
+- **Own tiles.** Three small tiles fill gaps beside the shelves: finished in the last 7 days, the
+  music that plays and the manga in progress. Each appears only while it has something to show.
+- **Keys.** An arrow key goes to the nearest tile in its direction and enters it at the item closest
+  to the one left behind.
+- **Loading.** A tile holds pictures only while it is within 360 px of the visible part of the page.
+- **Dock.** `StyleNavigation` stands at the bottom centre: places, More, tools, profile. The tile of
+  the open page is a little larger and carries its name; for a page inside More, the More tile takes
+  that page's icon and name. Tiles are 52 px, 44 px in windows lower than 760 px, and shrink to 32 px
+  before anything leaves the dock. They are solid, so the transparency of the navigation does not
+  change them.
+- **Room.** The dock reports its height, its margin and 12 px as `room.bottom`. Pages end above it.
 
 ### 6.6.2 Libraries and library pages
 
@@ -1254,17 +1583,21 @@ The sorts and filters come from the server's `Browse` capability.
 
 **As built**
 
-Libraries shows its tiles as shared 16:9 cards with the name and "24 titles · Living room" below the
-picture. The number of columns follows the episode card width, and "Fix-it inbox" is at the right end
-of the heading.
+Libraries shows its tiles as shared 16:9 cards (`WideCard`) with the name and "24 titles · Living room"
+below the picture. The style's `card-size` sets how many stand side by side, and `EpisodeMetrics.columns`
+gives the arrow keys the same number. Rows of cards stand at least 20 px apart. "Match inbox" is at the
+right end of the heading. Both pages start at the top of the page in a style that shows no artwork.
+
+The two lines under a library and under an episode take their sizes and their height from
+`EpisodeMetrics`: 15 and 13 px in 48 px, or 14 and 12 px in 46 px where `Look.caption` is `tight`.
 
 Server libraries and device shelves show the shared banner above the page. The backdrop rotates
-through artwork from the grid's current window and Continue Watching. Hovering or focusing a card
+through artwork from the grid's current window and Continue watching. Hovering or focusing a card
 cross-fades to its artwork, and rotation resumes when the card is left. The banner zooms and dims as
 the page scrolls.
 
 Below the heading, the sort choices are at the left and the search field is at the right of the same
-line. On a narrow page the field moves below. Continue Watching follows when the selected library or
+line. On a narrow page the field moves below. Continue watching follows when the selected library or
 device shelf has in-progress media. It uses Home's episode cards and resumes from the saved position.
 Server libraries scope the rail to their own items. Device shelves use the catalog's title kinds, so
 an episode from an anime series appears under Anime and All titles. The poster grid fills the width
@@ -1285,14 +1618,16 @@ page.
 
 | Tab | Content |
 |---|---|
-| Anime | <ul><li>Trending Right Now: genre chips over a poster rail.</li><li>Aired Recently: episode cards.</li><li>Top of the Season</li><li>Best of Last Season</li><li>You Might Have Missed</li><li>Coming Soon</li><li>Trending Movies</li></ul> |
+| Anime | <ul><li>Trending now: genre chips over a poster rail.</li><li>Recently aired: episode cards.</li><li>Best this season</li><li>Best last season</li><li>You may have missed</li><li>Coming soon</li><li>Trending movies</li></ul> |
 | Schedule | <ul><li>14 days, each with a date heading ("Today" in `muted` for the current day).</li><li>Under each day, 1 to 4 columns of cards on `background` with 8 px padding.</li><li>Each card has an 80 px square image, the title, and "Ep N airing at 7:30 PM".</li></ul> |
-| Manga (3.1) | Trending Manga, Trending Manhwa, Trending Manhua |
-| Movies & TV (Akaru) | <ul><li>Shown when the profile has a Seerr account.</li><li>Rails: Trending, Popular films, Popular shows, Upcoming films, Upcoming shows.</li><li>Cards carry "Available", "Requested", "Pending approval" or "N/M seasons" badges.</li><li>Arrow keys move through the rails; Enter opens the request sheet.</li></ul> |
+| Manga (3.1) | Trending manga, Trending manhwa, Trending manhua |
+| Movies & TV (Akaru) | <ul><li>Shown when the profile has a Seerr account.</li><li>Rails: Trending, Popular movies, Popular shows, Upcoming movies, Upcoming shows.</li><li>Cards carry "Available", "Requested", "Waiting for approval" or "N/M seasons" badges.</li><li>Arrow keys move through the rails; Enter opens the request sheet.</li></ul> |
 
 **As built.** The banner, the tabs with the source menu at the right, and then the shelves share one
 left edge. Genre chips sit between the first heading and its cards. Schedule has a 30 px page heading
-and 22 px day headings.
+and 22 px day headings. When a tab is chosen, the tabs glide from where they were to where the new
+tab puts them, and the new content fades in as they arrive. The schedule preview, Plex details and
+the request sheet share `TitleSummary`: the poster, one line of detail and the description.
 
 ### 6.6.4 Title page
 
@@ -1316,6 +1651,42 @@ One page for any title (anime, show or movie), whatever its sources (`app/(main)
   over 440 px, so the text also reads on a white picture.
 - **Actions:** the white play button names what it does (Resume S1 E4, Play, Watch again), then
   Download, save to My Lists, incognito and More. More holds the remaining title actions.
+
+**Forms**
+
+The page has three forms. A style names the one it wants in `Look.title-form`; `refined` is the
+default and is what the sections above and below describe.
+
+| Form | Header | Seasons | Episodes | Tabs |
+|---|---|---|---|---|
+| `refined` | The cover beside the text | Pills with posters | A grid in one or two columns | A row above the content |
+| `cinema` | The artwork fills the window, no cover | One line with small posters | A row of large cards | Below the episodes, without an Episodes tab |
+| `type` | The title in huge words, no cover | One line of words | A numbered list with large names; the row in progress or under the pointer shows its still | Large words above the seasons |
+
+- **One file each:** `crates/akaru-ui/ui/title/<form>.slint`, mounted in `title/forms.slint`. A form
+  inherits `TitleForm`, which owns scrolling, the backdrop, focus and the Related, Characters,
+  Trailers and Details panels. The form places the header, seasons, tabs and episodes.
+- **Shared model:** `ShownTitle` holds the derived texts and commands. `TitleForms` holds the chosen
+  form and what it tells the controller: the order of its focus rows, its episode columns, whether
+  the episodes run sideways and whether they stand apart from the tabs.
+- **Tabs, seasons and corners** follow `Look` in every form. The haze and the tile keep a plate
+  around each season; the line and the word drop the plate, and the word also drops the rule under
+  the tabs. The marker is `TabLight`, the same one the other pages use.
+- **Episode tiles:** in `refined`, a style with the `tile` surface puts every episode in its own
+  tile, spaced by `Look.grid-gap`.
+- **Episode table:** in `refined`, `Look.episodes` set to `table` draws one line per episode
+  (`title/table.slint`): number, name, air date, length, watched or progress, and download. It has no
+  still, always one column, and rows of `Look.row-height`, at least 38 px. The other values of
+  `Look.episodes` change nothing here, because the form already decides between columns, cards and
+  numbered rows.
+- **Page edge:** where a resting episode has no visible box, its picture or number starts on the page
+  edge and the download icon ends on it; the box of the chosen or pointed-at episode reaches 12 px
+  (14 px in `type`) past both edges. A visible box stands on the page edge itself.
+- **Titles that are too long** shrink to at most half size, wrap to two lines and then end in an
+  ellipsis.
+- **Related titles** are searched for when their panel comes into view.
+- **Manga and novel pages** keep their own layout and take the cover, title size and top space from
+  `ReadingForms`.
 
 **Links and details rows**
 - External links: AniList, TMDB, IMDb, and the server's web page.
@@ -1408,14 +1779,15 @@ it through debrid.
 The Schedule shows the release calendar followed by upcoming episodes. Profiles without an
 AniList account see releases from matched library titles and can connect AniList from the page.
 
-- **Grid:** a month of 7 × 6 day cells with 8 px gaps, in a bordered box with a 12 px radius.
+- **Grid:** a month of 7 × 6 day cells with 8 px gaps.
 - **Header:** month arrows, Today, refresh, and settings for the release filter, week start,
   watched marks and still images.
-- **Day cells:** from 1024 px, cells are 160 px tall with a 6 px radius. Episode or title
-  artwork rotates every 5 s at 20% opacity (30% on hover and 80% for today). Today has its
-  date in a white circle. Cells show up to four “Title — Ep. N” lines with SUB or DUB tags,
-  then “+ N more”. A blue flag marks finales and a check marks watched episodes.
-- **Below 1024 px:** a list of days with releases, plus today, uses 40 × 56 px posters.
+- **Day cells:** each is a `Surface`, with a rule under it in a style without boxes; the picture
+  of the release fills the cell. The
+  date, the releases and “+ N more” share one left edge, 12 px in. Today has a thin ink edge. A
+  flag marks finales and a check marks watched episodes, both in ink.
+- **Below 920 px of page width:** a list of the days with releases, plus today, 12 px apart, with
+  40 × 56 px posters and up to four releases a day.
 - **Day details:** clicking a day opens a modal listing its releases, local air times, and
   premiere, finale, watched and delay marks. Selecting a release opens its title when Akaru
   can resolve it.
@@ -1433,44 +1805,89 @@ linked.
 - A grid of icon-labelled filters, 2 or 7 columns wide: Genre, Tags, Sorting, Format, Status,
   Season and Year. Sorting has 16 options and defaults to highest score.
 
-**Sections.** Current, Repeating, Planning, Paused, Completed, Dropped, then custom lists, each
-with a count in `muted`.
+**Sections.** Watching, Rewatching, Planning, Paused, Completed, Dropped, then custom lists, each
+with a count. Manga says Reading and Rereading. The status of a title has no colour of its own.
 
 **List editor**
 - A popover from 1024 px, a modal below.
 - Edits status, score, progress, dates and rewatches.
 - Saves to AniList or to whichever tracker owns the list.
 
-**As built in Slint.** My Lists has Anime, Manga and Stats tabs. Anime and Manga group entries
-by status and custom list, with title search and sorting by score, title or progress. Stats
-shows counts by anime status. The source switch opens the profile's local list or cached
-AniList list when an account scope is available. The editor saves status, score, progress,
-dates and repeat count to the selected scope and supports removing entries. Account changes
-appear immediately and sync through the queue.
+**As built in Slint.** One toolbar holds the Anime and Manga tabs, the list, title search, sorting,
+Filters and reset. The other filters open in a blurred pop-out, and a badge counts the active ones.
+Entries are grouped by status and custom list in a windowed poster grid. When entries are added or
+removed, the visible cards glide to their new places. A cover shows how far a title is as a 4 px line
+along its lower edge. The source switch opens the profile's local
+list or cached AniList list when an account scope is available. The editor is a blurred pop-out that
+saves status, score, progress, dates and repeat count to the selected scope and supports removing
+entries. Account changes appear immediately and sync through the queue.
+
+**Stats** is its own page: an overview, the watch history, then one section for each source. Numbers
+count up and charts grow once, when the data first arrives, and never again on refresh. Charts use
+one accent and its shades.
 
 ### 6.6.8 Search
 
-Search opens from the navigation bar with the title field focused. One query searches the
-local library, connected Plex, Jellyfin and Emby servers, AniList anime and manga, and the names
-of installed extensions. The source picker can narrow the query to one of these categories or
-an individual media server. AniList search uses the active profile's adult content setting.
+Search is one page with three shapes and one search behind them (`SearchMode`):
 
-Results are grouped by source. Within a group, exact and prefix matches come first, followed by
-matches on individual words and the provider's remaining results. Each group shows up to 48
-results. A failure is shown alongside any results returned by the other sources. Offline mode uses
-local titles and installed extensions.
+- **Idle**, with nothing typed and nothing filtered: a question, the field, the reach chips, saved
+  searches, recent searches and genre tiles. The tiles show pictures the app already has, from the
+  library and from Discover. They never cause a download. A genre without a picture is a flat tile.
+- **Stage**, for a title typed under Everything: the best match as a wide card with its real action,
+  up to four more titles from the person's own library beside it, then one row for each kind.
+- **Grid**, for one kind or any filter: the usual cards, more of them on scroll.
 
-When the profile has a Seerr account, films and shows from the Seerr server form a **Request with
-Seerr** group, which the source picker can also select on its own; Enter on one opens the request
-sheet rather than a page. Spotlight shows the same group.
+The field glides from the middle to its place under the bar (`Tokens.motion-field`, 300 ms).
 
-Typing waits 500 ms before starting a new search. Up and Down move through results, Enter opens
-the selected title or extension, and Escape returns through navigation history. The search query
-and filter are restored on Back. AniList manga results open a catalog page with metadata.
+Search and Spotlight follow the [style](#6611-styles) through the shared parts and through
+`SearchLook` in `ui/search/parts.slint`, which derives the size of the question and of the best match
+from `Look`. The advanced search keeps its big type in every style.
+
+**Best match.** `StageHit::order` decides: the exact title, then the person's own library, then how
+well the title fits, then popularity. `search/stage_tests.rs` holds the examples.
+
+**Nothing jumps.** Each source is a `SearchSlot` with its own answer. `Stage::compose` shows groups
+in a fixed order and holds a group back until every source above it has answered. Titles that are
+shown keep their place. In the grid, later answers and later pages are added at the end. A new query
+drops the answers of the old one. The old results stay, dimmed, until the first new answer.
+
+**Asking.** Changes are collected for 250 ms. AniList gets one request at a time. Answers are reused
+for five minutes. An offline app asks only its library and the installed extensions. Sources that
+fail are named in one small line.
+
+**Recent and saved searches** are stored for each profile (`SearchMemory`, table
+`search_memory_v1`): ten recent, twenty saved. A search is remembered when it is submitted or a
+result is opened, not while it is typed, and not while the profile hides its activity. Neither is
+written to a log.
+
+**Advanced search** is the same page with `SearchData.advanced`. It fills the window: big type for
+the query, a sentence that says what is searched, all filters in a column (a sheet under 1100 px)
+and the grid. Every word that can change jumps to its filter, and its cross removes the condition.
+Open it with the Advanced button, Ctrl+E (⌘E), Spotlight or `/advanced`. Escape goes back and keeps
+everything.
+
+#### How to add a search filter
+
+A filter is one entry in `FILTERS` (`crates/akaru-app/src/search/filters.rs`). Page, sheet, chips,
+sentence, keys and requests all read that table.
+
+1. Add the value to `SearchConditions` in `search/conditions.rs`. Its default means "any". Saved
+   searches store this struct, so raise `SearchMemory::VERSION` and migrate.
+2. Add an id to `FilterId` and an entry to `FILTERS`: heading, the kinds it fits (`areas`), when it
+   is shown, and its control, either options or a span with two ends.
+3. Fill in how it is answered. `ask` puts it into the AniList request (`Remote::Asks`) or states
+   that it is only checked on the found titles (`Remote::Checks`). `accepts` checks a title the app
+   already has. Without `accepts`, sources other than AniList are left out while the filter is on,
+   and the page says so.
+4. Fill in `say`, the words for the sentence, and `drop`, which removes one of them. Put the id into
+   `SAID` where it reads best.
+
+`every_condition_can_be_said_and_taken_away_again` fails when a filter has no words or cannot be
+removed.
 
 ### 6.6.9 Live TV
 
-Seanime has no counterpart. The page is built from the Schedule and Auto Downloader parts.
+Seanime has no counterpart. The page is built from the Schedule and Auto downloader parts.
 
 **Layout**
 - The dynamic banner, fed by what is on now.
@@ -1492,7 +1909,7 @@ Seanime has no counterpart. The page is built from the Schedule and Auto Downloa
 |---|---|
 | Channels | A grid of channel tiles, favourites first. |
 | Recordings | Episode-card grids by show, with a badge for each recording's state. |
-| Rules | Recording rules, using Auto Downloader's rule rows and rule editor (fieldsets with uppercase legends). |
+| Rules | Recording rules, using Auto downloader's rule rows and rule editor (fieldsets with uppercase legends). |
 
 **Playback.** Playing a channel opens the player with the live seek bar ([6.7](#67-player-chrome)).
 
@@ -1547,16 +1964,17 @@ light in track lists and in the queue.
 Dedicated downloads and offline management page (`Route::Downloads`, `ui/downloads.slint`, `src/pages/downloads.rs`) backed by `akaru-downloads` ([part 2, section 2.9](2-core-subsystems.md#29-downloads-and-offline)).
 
 **Header**
-- Summary line (`N queued · M saved · X used`).
-- The offline mode switch (`OfflineSwitch`), toggling `App::set_offline_mode`.
+- Summary line (`N in the queue · M saved · X used`). It leaves out what there is none of, and an
+  empty page has no summary line.
+- The offline mode switch, the shared `ToggleSwitch` with its name beside it, toggling `App::set_offline_mode`.
 - `"Sync now"`, triggering push-before-pull progress replay and sync rule evaluation with toast feedback.
-- Expandable settings drawer for custom download folder, global concurrency, and per-host concurrency.
+- A settings sheet, the shared `Modal`, for custom download folder, global concurrency, and per-host concurrency.
 
-**Tabs.** A segmented control: Queue | Saved | Rules.
+**Tabs.** A segmented control: Queue | Saved | Rules | Trip mode | Connections.
 
 | Tab | Content |
 |---|---|
-| Queue | Download rows showing title, source/quality, live status badges (`Downloading`, `Waiting for <Server>`, `Queued`, `Paused`, `Failed`, `DiskFull`), progress bar, byte or file counters, speed, and pause/resume/cancel buttons, plus a calm empty card when idle. |
+| Queue | Download rows showing title, source/quality, its status in words (`Downloading`, `Waiting for <Server>`, `Queued`, `Paused`, `Failed`, `DiskFull`), progress bar, byte or file counters, speed, and pause/resume/cancel buttons, plus a calm empty card when idle. |
 | Saved | Grouped offline title cards with cover art, item count, disk usage, open-title navigation, and profile unlink/remove actions, plus an empty card when no offline items exist. |
 | Rules | One row per sync rule showing title, `"Keep N unwatched"` or `"All episodes"` semantics (including specials badge), active/paused status pill, and edit modal (`episode_count`, filter mode, `include_specials`, `enabled`, save/delete). |
 
@@ -1579,7 +1997,7 @@ The title page also offers Download and Download season. Play from… prioritize
 and plays the local file directly, recording progress offline. Readers and extensions send
 chapters and books to the same Queue and Saved tabs.
 
-### 6.6.12 Match Inbox
+### 6.6.12 Match inbox
 
 Seanime's unmatched-files drawer and its scan summaries, combined into one page ([6.9](#69-akarus-own-concepts-inside-the-seanime-frame)).
 
@@ -1592,7 +2010,7 @@ Seanime's unmatched-files drawer and its scan summaries, combined into one page 
   - 112 px covers; the selected card has a `brand` border;
   - the reason for each guess, such as "title 0.94, year 2024, 12 of 12 episodes";
 - "Match selection";
-- an AniList or TMDB ID field;
+- an AniList or TMDB number field;
 - "Ignore selection".
 
 Keys:
@@ -1616,12 +2034,15 @@ Keys:
   - unmatched files in orange-300;
   - a 320 px info panel.
 
-**As built.** Match Inbox groups files by folder in To review, Ignored, and Hidden and shows
+**As built.** Match inbox groups files by folder in To review, Ignored, and Hidden and shows
 the facade's scan history in Scan summaries. The review page supports choosing a scored
-suggestion, fixing a match by AniList or TMDB ID, ignoring or hiding a selection, and locking
+suggestion, fixing a match by AniList or TMDB number, ignoring or hiding a selection, and locking
 a corrected match. Ignored files can be reopened and hidden files can be restored. Library
 folders exposes root management and scanning for the active profile. Scan-progress and
 watcher updates refresh the page.
+
+The folder manager and the preview of a change are `Modal`s in `InboxSheets`, mounted by the
+window, so they cover the navigation too. Check times follow the local clock.
 
 ### 6.6.13 Torrents, debrid and auto-downloader
 
@@ -1637,17 +2058,18 @@ The transfer status and auto-downloader designs follow Seanime:
 | Torrent list | rows tinted by state, 4 px progress bars | every 1.5 s |
 | Built-in client | a 192 px filter column, a toolbar, and a wide table with an inspector | — |
 | Debrid | the same rows | every 30 s, or 5 s while active |
-| Auto Downloader | Tabs for Rules, Profiles, Queue and Settings. Rule rows carry a round cover and an RSS status icon. The rule editor uses fieldsets and includes Run simulation. | — |
+| Auto Downloader | Tabs for Rules, Profiles, Queue and Settings. Rule rows carry a round cover and an RSS icon when it has no cover. The rule editor uses titled groups and can test a rule. | — |
 
 **Rules** opens an editor for a new or existing AniList rule. The title, episode, release filter
-and source fieldsets include provider and scoring profile selection. The RSS icon is green for
-enabled rules. **Run simulation** shows matching releases and scores from the current inputs.
+and source groups include provider and scoring profile selection. Two groups stand side by side
+with equal columns, and sizes are written in MB. A rule that is switched off says
+Paused. **Test this rule** shows matching releases and scores from the current inputs.
 
 **Profiles** edits score, required and blocking conditions, the minimum score and the delay.
 **Queue** shows staged, active, finished and failed transfers. A failed transfer can be retried,
 and each row opens its title. **Check now** polls enabled rules on demand.
 
-**Settings → Auto Downloader** controls automatic polling and target selection. The page's
+**Settings → Auto downloader** controls automatic polling and target selection. The page's
 **Settings** tab also manages RSS feeds, the library folder, and the optional path mapping for
 external clients. External client and debrid credentials use Streaming settings.
 
@@ -1655,19 +2077,20 @@ external clients. External client and debrid credentials use Streaming settings.
 
 **Extensions**
 - The rail opens **Installed** and shows the active profile's available-update count. The
-  segmented control switches between **Installed** and **Marketplace**. Both tabs have search and
+  segmented control switches between **Installed** and **Browse**. Both tabs have search and
   kind filters.
 - **Installed** groups extensions that need permission review, invalid extensions and disabled
   extensions, followed by enabled extensions grouped by kind.
-- Cards use a responsive three- or four-column grid with 48 px icons, trust and state badges,
-  and green or orange borders for updates and errors. **Info** opens the detail drawer.
+- Cards use a grid of two to four columns with 48 px icons, trust and state badges.
+  Badges are neutral; only a state that stops the extension is red. A card
+  opens its details in the shared dialog.
   Installed cards also offer **Preferences**. **Docs** and **Code** appear when the entry supplies
   the corresponding links.
-- The drawer shows details, permissions, per-profile preferences and supported provider
+- The dialog shows details, permissions, per-profile preferences and supported provider
   features. It offers install, update, enable, disable and uninstall as applicable. Install,
-  update and enable ask for consent. **Update all** reviews available updates in sequence.
+  update and enable ask for consent, with sensitive permissions in red. **Update all** reviews available updates in sequence.
 - **Add repository** accepts a marketplace index or manifest URL, takes a public key for signed
-  indexes, and lists removable repositories. **Marketplace** includes the bundled catalog and
+  indexes, and lists removable repositories. **Browse** includes the bundled catalog and
   the profile's added sources. [Marketplace formats and trust](3-extensions-and-marketplace.md#37-marketplace-client)
 
 **Plugins** appear in:
@@ -1685,15 +2108,27 @@ Seanime's webview slots are not available, because Akaru has no web view.
 - A sidebar on the left, 292 px wide and 220 px in narrow windows, with a search field and nine
   places in three groups: **Akaru** (Look and feel, Home), **Media** (Library and servers,
   Playback, Reading, Streaming and downloads) and **You** (Accounts and sharing, Shortcuts and
-  backup, About). The soft selection light glides to the current place.
-- Content up to 1148 px wide in rounded cards. A row has a name, one short sentence when it helps
+  backup, About). The current place is marked the way the style marks tabs:
+  soft light, line, flat tile or brightness only.
+- Content up to 1148 px wide. The groups, their headings, rows, corners and distances follow the
+  chosen style through the shared parts: cards in Floating, Poster, Mosaic and Today, open groups
+  without a box in the others. A row has a name, one short sentence when it helps
   and its control on the right: a segmented picker for up to four choices, a switch, a slider with
-  its value, or a dropdown for long lists. Controls are 36 px high and drop below the name when
-  they do not fit. The scrollbar sits in the page margin, outside the cards.
+  its value, or a dropdown for long lists. Controls are 36 px high, 32 px in dense
+  styles, and drop below the name when they do not fit. The scrollbar sits in the page margin, outside the cards.
 - Rarely used rows fold out under **More options** in their card. Closing keeps the rows until the
   fold ends. Reduced motion opens and closes at once.
-- Search matches names, sentences, choices and keywords, names the section of each result, and
-  opens the row, unfolding its options and lighting it up briefly.
+- Search matches the start of words in names, sentences, choices, card titles and a list of
+  everyday words (`pages/settings/search.rs`), and a plural also finds the singular. Names of
+  whole places count only when typed in full or when nothing else matches. Each result names its
+  section and opens the row, unfolding its options and lighting it up briefly. A setting that
+  waits for a switch can be found while the switch is off; it then opens on that switch.
+- A list of more than four choices is one stop for the keyboard and controller, and Enter opens
+  it. Sliders with more than forty steps move five steps per press. The hex field, **Apply** and
+  the colour picker are separate stops. Moving up or down onto a segmented picker or the drawings
+  of the styles starts at the saved choice.
+- A message from Settings stays at the top of the page, and shows as a small panel at the bottom
+  for six seconds when the page is scrolled down.
 - Older settings links open the right place and scroll to their row.
 - Account, torrent client and license windows cover the whole window.
 - Every change applies live and is saved straight away: to the profile for appearance, interface,
@@ -1702,8 +2137,8 @@ Seanime's webview slots are not available, because Akaru has no web view.
 **Sections shipped**
 - **Home**: the featured backdrop, one list that reorders and hides the Home sections (drag a
   handle, use the arrow buttons, or hold Ctrl with Up or Down), and pinned libraries.
-- **Accounts and sharing**: profiles and trackers, akaru Link, and showing what's playing on
-  Discord (off by default, stored per profile in
+- **Accounts and sharing**: profiles and trackers, Akaru Link (its options show once it is on), and
+  showing what's playing on Discord (off by default, stored per profile in
   its own `presence_preferences` record). Sharing applies to every running Discord client.
   While Discord is on, *Show cover art* uses a public cover for playback and reading when
   available. Turning it off leaves the Akaru icon in place. The setting defaults to on for new
@@ -1717,13 +2152,17 @@ Seanime's webview slots are not available, because Akaru has no web view.
 - **Look and feel** ([6.6.15.1](#66151-look-and-feel)).
 - **Profiles & accounts** and **Media servers**: the accounts and sign-in pages, embedded.
 - **Library**: the folders Akaru scans (add and remove) and a link to the match inbox.
-- **Player**: automatic intro, recap and credit skipping, autoplay of the next episode, and forced
+- **Player**: the look of the controls, the pause screen, automatic intro, recap and credit skipping, autoplay of the next episode, and forced
   OpenGL output.
 - **Downloads**: the download folder, simultaneous and per-server downloads, and the free space to
-  keep.
+  keep, in GB and MB.
+- **Streaming**: providers by name, with the id added only when two share a name. With none installed
+  the row offers to install one.
+- **Auto Downloader**: where new episodes go, with a hint when that app or account is not set up.
 - **Keyboard shortcuts**: every global and player shortcut, rebound by selecting it and pressing
   the new chord; Escape cancels. A chord already in use anywhere is refused with the name of its
-  owner, because global shortcuts are resolved before player ones. Overrides are stored per
+  owner, because global shortcuts are resolved before player ones. A key whose action is not built
+  yet says so. Overrides are stored per
   profile and read by the key router and the player.
 - **Export and import**: a versioned JSON document (`akaru-profile-settings`, format 1) of the
   profile's settings, theme and shortcuts. Imports are validated before they are saved.
@@ -1745,18 +2184,27 @@ approved or waits for approval, and the Discover rails and My requests refresh.
 **As built in Slint.** Profiles & accounts shows the AniList account state and opens browser
 sign-in with a loopback callback or a pasted-token form. It offers sign-out, upload of local
 anime and manga lists, and the automatic rewatch setting. The page links to My Lists and
-Media servers and displays connection status for MyAnimeList, Trakt, Simkl and MDBList.
+Media servers. MyAnimeList, Trakt, Simkl and MDBList appear only while one of them is connected,
+since the interface has no sign-in for them. `LoginError::advice` and `tracking_advice` turn each
+failure into a plain sentence. The token form is a `Modal`, `TokenSheet`.
 
 #### 6.6.15.1 Look and feel
 
-- **Navigation bar position**: left (the default), right, top or bottom. Left and right are the
-  icon rail; top and bottom are a horizontal bar with the same items, badges, profile avatar and
-  settings. The `ShellLayout` global exposes the inset of each edge, and pages, the top menu,
+- **Style** comes first and is the largest part of the page: every style of
+  [6.6.1.1](#6611-styles) as a drawing with its name and one line. It changes the whole app and
+  leaves the shelves and settings as they are. The arrow keys walk the drawings as a grid, and only
+  Left from the first column goes to the list of places.
+- Card sizes, titles under covers, the picture behind pages and the position of the bar stay the
+  person's own choice on top of the style.
+- **Navigation bar position**: Match the style (the default), top, left, right or bottom. Left and
+  right are the icon rail; top and bottom are a horizontal bar with the same items, badges, profile
+  avatar and settings. Match the style uses the navigation of the chosen style. The `ShellLayout` global exposes the inset of each edge, and pages, the top menu,
   toasts, the profile menu and the docked music player lay out inside those insets. The player
   hides the bar.
-- **Names**: Icons only, Automatic (names when there is room, or when pointing at a side bar) or
-  Always. **Transparency**: 0% is solid.
-- **Theme**: Akaru Dark (the default), the presets of [6.11.4](#6114-presets) including the light
+- **Names in the bar**: Icons only, Automatic (names when there is room, or when pointing at a side
+  bar) or Always, which keeps a side bar open. **Bar transparency**: 0% is solid. **Bar style**
+  changes a bar on the left or right.
+- **Theme** means colours: Akaru Dark (the default), the presets of [6.11.4](#6114-presets) including the light
   Paper, installed palette extensions, and Custom when a background colour is entered.
 - **Accent colour**: seven swatches, a six-digit hex value, or the theme's own accent.
 - **Previews**: each position and theme is a miniature of the app in its own colours, drawn with
@@ -1780,7 +2228,7 @@ Media servers and displays connection status for MyAnimeList, Trakt, Simkl and M
 14. Manga
 15. Downloads and offline (Akaru)
 16. Live TV (Akaru)
-17. Akaru Link and Watch Together
+17. Akaru Link and Watch together
 18. Remote control (Akaru): Companion Remote v2
 19. Discord
 20. Logs and cache
@@ -1793,6 +2241,36 @@ Media servers and displays connection status for MyAnimeList, Trakt, Simkl and M
 | Transcoding / Direct Play | No counterpart: servers transcode, and local files play directly. |
 | Denshi | Its options fold into App. |
 
+#### 6.6.15.2 How to add a setting
+
+A setting is one entry in a table. The page, the search, the keyboard walk and saving come from it.
+
+1. Add the field with its default to the part of `ProfileSettings` it belongs to in `akaru-app`.
+   A field added after a release needs a new version of the record and a step that reads the old one.
+2. Add the entry to the table of its place in `akaru-slint/src/pages/settings/`: `look.rs`,
+   `playback.rs`, `reading.rs`, `streaming.rs`, `downloads.rs`, `sharing.rs` or `autodl.rs`.
+
+   ```rust
+   Video::switch(
+       "player.pause-screen",
+       "Pause screen",
+       |settings| settings.player.pause_screen,
+       |settings, on| settings.player.pause_screen = on,
+   )
+   .detail("Show the story and the next episode when you pause.")
+   .words("pause story next episode information"),
+   ```
+
+   `switch` is on or off, `choice` picks from names and `amount` is a slider. `section` starts a
+   new card, `belongs_to` puts a row under another switch and `words` are what people may type in
+   the search.
+3. Add the id to the list in `inventory.rs`. Its test fails while an id is missing, used twice or
+   gone without being named as removed.
+
+To remove a setting, delete the entry and name its id as removed in `inventory.rs`. A setting only
+earns its place when it changes something people can see or hear, and when the app cannot decide it
+well by itself.
+
 ### 6.6.16 Akaru Link, profiles and first run
 
 **Akaru Link** opens a 768 px modal inside the navigation insets. Its Devices tab shows
@@ -1804,7 +2282,7 @@ a QR code for phones to scan. **Join an invite** accepts an invite address and c
 Both devices then confirm the other device's name and key fingerprint.
 
 **Shared libraries** lists the files in the local share or a selected peer's share. The
-local share also offers **Host together**. **Watch parties** shows incoming invitations
+local share also offers **Watch together**. **Watch parties** shows incoming invitations
 and lets the host invite paired devices. The watch party chat floats at the bottom left,
 16 px inside the navigation insets, up to 400 × 500 px. On the player it sits above
 the seek bar. Its Party button opens the invitation controls from playback.
@@ -1816,13 +2294,23 @@ folder it shares, and whether approved devices can use Companion Remote.
 - **When it shows.** At startup when more than one profile exists or none is active, and after a
   profile is deleted.
 - **Layout.**
-  - A radial brand glow over the background.
-  - The logo, then "Who's watching?" as an h1.
-  - 132 px round avatars, with a picture or a gradient initial. A locked profile carries a lock
-    badge.
-  - An "Add profile" tile.
-- **PIN entry.** Choosing a locked profile rings it in brand-400, dims the others and shows
-  "Enter the PIN for …" with an inline field under the row.
+  - The plain background of the theme, with the window buttons at the top right.
+  - The logo, then "Who's watching?".
+  - Round avatars of 132 px, or 104 px when the row would not fit, with a picture or an initial on
+    one flat, slightly muted colour. A locked profile carries a lock badge. Rows wrap, the last row
+    is centred and long lists scroll.
+  - An "Add profile" tile, and "Back to akaru" when the picker was opened from inside the app.
+- **Keys.** Arrows walk the grid, Enter picks, Escape goes back.
+- **PIN entry.** Choosing a locked profile opens `PinSheet`, which takes the keyboard and opens the
+  profile at the fourth digit.
+
+**The style on these pages.** The first start, sign-in, the picker, Link, the match inbox and the
+metadata sheets hold no corner, box or heading size of their own. `Pane` and `PressPane` are the
+box and the pressable box: an edge in glass styles, a plain tile, a line, or nothing, as `Look`
+says, and `Pane.inset` is the room beside the content, which is 0 without a box. `StepCard` drops
+its panel in styles without boxes, `StepTitle` follows the page heading within 24 to 44 px, and
+`MenuRow`, `TextArea` and `CodeBox` do the same for menus, long text and pairing codes. Avatars
+stay round in every style.
 
 **Profile menu.** The rail's bottom avatar opens a frosted menu anchored to it. It holds:
 - the current profile;
@@ -1831,21 +2319,23 @@ folder it shares, and whether approved devices can use Companion Remote.
 - Add profile;
 - Switch profile, which opens the picker.
 
-**Profile editor.** A frosted modal with:
+**Profile editor.** A modal with:
 - **Picture.** "Choose picture" opens the desktop portal's file chooser; Akaru crops the image
   to a centered square. Remove is also offered.
-- **Name.**
+- **Name.** Done saves it.
 - **PIN lock.** Set, change or remove a four-digit PIN.
 - **Delete profile.** An inline confirmation with a red button, which explains what is removed.
 
-**First run** (`Page::Onboarding`). A centered card over a brand glow, with step dots. New
-profiles go through it, and the welcome step is skipped when other profiles already exist.
+**First run** (`Page::Onboarding`). The shared `StepCard`, which sign-in uses too: a centred card
+on the plain background that moves between steps, grows with its content and scrolls inside when the
+window is low. New profiles go through it, and the welcome step is skipped when other profiles already exist.
 1. **Welcome**, with what Akaru brings together.
 2. **Make it yours**: the name and picture.
-3. **Connect AniList**: the loopback sign-in, with a waiting row while the browser is open.
-4. **Add your media**: connect a media server (through the sign-in page, then back to this
+3. **Pick a style**: the style picker of Settings and Home, with Floating chosen beforehand.
+4. **Connect AniList**: the loopback sign-in, with a waiting row while the browser is open.
+5. **Add your media**: connect a media server (through the sign-in page, then back to this
    step) or add a folder on this device (Browse… or a typed path).
-5. **You're all set**, which marks the profile as set up and opens Home.
+6. **You're all set**, which marks the profile as set up and opens Home.
 
 Every step after the welcome can be skipped. **No media server is required.** Without any server
 or folder, Home shows an "Add something to watch" card with the same three choices instead of
@@ -1898,76 +2388,81 @@ underneath ([part 2, section 2.12](2-core-subsystems.md#212-mpv-integration)).
 
 ### 6.7.2 Controls
 
-**Control bar**
-- A 48 px row of 44 px buttons, in a 112 px zone over a black 70 % gradient. The top gradient is
-  144 px tall at 60 %.
-- Appears when the pointer moves 15 px.
-- Hides, together with the cursor, after 1 s without movement. The bars fade and move 6 px in
-  420 ms and out in 150 ms. Once hidden they are not drawn, so a playing film causes no interface
-  redraw.
-- Controls, left to right:
-  1. play;
-  2. previous and next episode;
-  3. volume, which opens a 96 px slider on hover;
-  4. time;
-  5. a spacer;
-  6. stream info;
-  7. Watch Together chat;
-  8. settings;
-  9. versions;
-  10. subtitles;
-  11. audio;
-  12. Play on: Link devices, and AirPlay on Apple platforms;
-  13. picture in picture;
-  14. full screen.
-- Icons are 26 px.
+The controls are drawn from one set of parts (`ui/player/parts.slint`, `buttons.slint`,
+`volume.slint`) and placed by a small layout file for each look. A new look is one layout file and
+one line in `ui/player/styles.slint`.
 
-**Seek bar**
-- One segment per chapter, 3 px apart, 4 px tall (6 px while the bar is hovered, and 10 px for
-  the chapter under the pointer).
-- Layers:
+**Looks**, chosen in Settings, Player. "Match the style" is the default and takes the look that
+belongs to the chosen style. A change applies to the next film that opens.
 
-  | Layer | Colour |
-  |---|---|
-  | played | media accent |
-  | hover target | white at 32 % |
-  | buffered | white at 18 % |
-  | track | white at 22 % |
+| Look | Layout |
+|---|---|
+| Islands | A title pill at the top. Three glass pills at the bottom: moving around, the seek line with the time, and tools. |
+| Floating | One centred glass panel, about five eighths of the window and at most 1400 px wide. The seek line is above the buttons and play is the large button in the middle. |
+| Big type | No glass. The episode title is set large above a full-width seek line, and bare buttons sit under it, on a soft dark fall-off. |
 
-- The bar takes pointer input over 36 px. Pressing and dragging scrubs (the knob and the played
-  layer follow the pointer); the seek happens on release.
-- Hovering or scrubbing shows a preview above the pointer, kept 8 px inside the window edges: the
-  nearest storyboard frame ([2.12.6](2-core-subsystems.md#2126-thumbnailer)) in its own shape,
-  256 px wide for 16:9 and at most 180 px tall, then the chapter title (when there are chapters)
-  and the time. Until a frame exists, or for media without video, only the time shows. It appears
-  at the pointer and then follows it over 180 ms.
+Every look has the same buttons: back, play, 10 s back and forward, previous and next, volume,
+subtitles and audio, episodes, settings, picture in picture and full screen. Previous shows only
+when there is something to go back to. Below 900 px the jumps and picture in picture leave the row,
+and picture in picture moves into the settings menu. Live TV without a buffer has no seek line and
+no jumps.
+
+- Buttons are at least 40 px and usually 46 px, with 22 px icons.
+- Controls appear when the pointer moves 15 px and hide, together with the cursor, after a moment
+  without movement. They stay while the pointer is on them, while a menu or the episode list is
+  open, and while the keyboard or controller is moving through them.
+- They rise 6 px as they fade in and leave faster than they came. Once hidden they are not drawn,
+  so a playing film causes no interface redraw, and controls at rest cause none either.
+- With reduced motion every state changes at once.
+
+**Seek line**
+- One segment for each chapter, 4 px apart and 5 px tall. It thickens by 3 px under the pointer,
+  and the chapter being pointed at by another 3 px. A thin white line marks an intro, recap or
+  credits under its segment.
+- Played is white, the rest is white at 24 %, buffered and pointed parts are a little lighter.
+- It takes pointer input over 40 px. Pressing and dragging scrubs, and the seek happens on release.
+- Hovering or scrubbing shows a preview above the pointer, kept inside the window: the nearest
+  storyboard frame ([2.12.6](2-core-subsystems.md#2126-thumbnailer)) in its own shape, then the
+  chapter title and the time. Until a frame exists only the time shows.
 - When the file has no chapters, server markers (intro, credits, recap) become chapters.
 
-**Overlays**
-- **Top left:** the series title (white at 50 %) above the episode (white, bold).
-- **Skip buttons:** Seanime's, 112 px above the bottom, labelled from the markers: "Skip intro",
-  "Skip recap", "Skip credits".
-- **Centre:** a play and pause flash.
-- **Feedback toasts:** black at 60 %, 8 px radius.
-
-**Up next** (Akaru)
-- Appears at the credits marker, or 30 s before the end.
-- The next episode shows as the overlay episode card at the bottom right: 300 px wide, 400 px from
-  1280 px.
-- A 10 s countdown, with "Play now" and "Cancel".
-- The next episode has already been resolved at 80 % ([6.9](#69-akarus-own-concepts-inside-the-seanime-frame)).
+**Volume**
+- The button opens a slider when the pointer or focus reaches it: an upright capsule above the
+  button in Islands, a strip beside the button in the other looks. It closes shortly after the
+  pointer leaves.
+- It runs to 150 %, with a small mark at 100. Dragging holds lightly at 100. When the sound is
+  passed through to a receiver it ends at 100.
+- The fill is flat white. The part above 100 is a flat warning red (`loud` to `loudest` in the
+  overlay tokens) with a clean edge at the mark. Muted turns it grey.
+- Keys and the mouse wheel show the same slider with its number at the top of the picture.
 
 **Menus**
-- Black at 62 % over the blurred picture, 20 px radius, 12 px padding, 320 px wide.
-- They fade, rise 10 px and grow from 96 % in 420 ms, and close in 150 ms. The blurred region
-  handed to the presenter follows the panel and is only sent again while the panel moves.
-- Rows are 40 px, with a 12 px radius and white at 12 % on hover.
-- Settings add:
-  - speed;
-  - subtitle style and delay;
-  - audio delay;
-  - video adjustments;
-  - "Play from…", listing the title's sources.
+- Audio and subtitles share one panel with two columns, and subtitle size, subtitle delay and audio
+  delay below. Choosing a track keeps it open. Settings, picture, shaders and chapters use a list
+  of the same glass, 320 px wide.
+- Menus fade, rise 10 px and grow from 96 %, and close faster. A click beside a menu closes it.
+
+**Pause screen**
+- After about 1.5 s of pause the film darkens and the title, story, time left, the time it ends
+  and the next episode appear. Any input brings the normal controls back. It can be turned off in
+  Settings, Player. Spoiler protection covers the story, titles and pictures here as well.
+
+**Episodes**
+- The episode list slides in from the right with the season's episodes, their progress and a season
+  menu. From 1100 px the film shrinks to a rounded frame beside it. In smaller windows, and where
+  the film cannot be moved, the list lies over the picture.
+
+**Up next and skipping**
+- "Skip intro", "Skip recap" and "Skip credits" slide in at the bottom right above the controls.
+- The next episode shows as a card in the same place: picture, title, a 10 s countdown, "Play now"
+  or "Choose source", and "Cancel". The next episode has already been resolved at 80 %
+  ([6.9](#69-akarus-own-concepts-inside-the-seanime-frame)).
+
+**Hints**
+- Play and pause flash in the middle, a jump shows its seconds on the side it went to, and short
+  messages appear at the top.
+
+**Picture in picture** keeps close, restore, play, skip and a seek line, and can be dragged.
 
 **As built.** The player shows a skip button during an intro, recap, or credits cue. Server
 markers take precedence when an AniSkip cue of the same kind overlaps. Automatic skipping is
@@ -1977,13 +2472,32 @@ resolved item at the credits marker when that marker falls after the prefetch po
 final 30 seconds from 80% onward. Auto-play is off by default. When enabled, the offer starts a
 cancellable ten-second countdown that pauses with playback or buffering.
 
+**As built: what stays and what rests.** The controls hide one second after the last movement, key
+or button. The timer starts again instead of hiding while the film is paused, the pointer is on a
+control, a menu or the episode list is open, or keyboard focus shows. The pause screen comes after
+1.5 s of an untouched pause, and only over a film or an episode: not over live TV, trailers, music
+or picture in picture, and not while a menu, the list or the pointer covers the controls. Play, any
+key and any pointer movement on a control end it at once.
+
+**As built: the episode list.** It uses the seasons the title page has already loaded. When the
+player was opened from somewhere else, it asks once for the title, at the first need. Choosing an
+episode follows the rules of "next": a streamed episode is searched the same way, and a library
+episode opens from the same server or folder as the one playing when that place has it. Spoiler
+protection hides titles and pictures of episodes that are neither watched nor playing. L opens and
+closes the list.
+
+**As built: loudness.** The volume runs to 150 %. A held key or a turning wheel stops at 100, and
+only a new press or a short pause goes on from there. The volume and the mute state last
+until the app closes, as before. How the sound is made louder is in
+[2.12](2-core-subsystems.md#212-mpv-integration).
+
 ### 6.7.3 Special playback
 
-- **Watch Together:** the chat panel of [6.6.16](#6616-akaru-link-profiles-and-first-run), plus a
+- **Watch together:** the chat panel of [6.6.16](#6616-akaru-link-profiles-and-first-run), plus a
   participants strip at the top right while a party runs.
 - **Live TV:**
   - the seek bar spans the current programme, with a marker at the live edge;
-  - a red-400 "Live" badge jumps back to live.
+  - a "Live" label jumps back to live.
 
   **As built (Slint).** The time reads "Live", or "Live · 04:12 behind" when the stream has a
   seekable buffer. The seek bar shows only then, spanning the buffer the server's playlist
@@ -2027,12 +2541,29 @@ else is Seanime's.
 | Keys | Action |
 |---|---|
 | ⌘J on macOS, Ctrl+J elsewhere; Q | Spotlight |
-| S | Spotlight, starting with "/search " |
+| S | Spotlight; on the Search page, its search field |
+| ⌘E on macOS, Ctrl+E elsewhere | Advanced search |
 | Paste a magnet link outside a text field | Magnet flow |
 | U, Space | With an external player past 70 %: sync progress, play next |
 | Alt+← / Alt+→; on macOS also ⌘[ / ⌘] and ⌘← / ⌘→; mouse back and forward | History back, forward |
 | ← / → in a focused rail | Previous, next position |
 | Ctrl or ⌘ with = / − / 0 | Interface zoom ([6.11](#611-interface-settings)) |
+
+**Reaching every control on the desktop**
+- Arrows move through a page's own rows (cards, shelves, settings). The bar is part of that graph.
+- Tab and Shift+Tab walk every button, field, tab and switch in reading order, also those that have
+  no place in the graph. Arrows then move to the nearest control in that direction. Going past the
+  edge, or Escape, hands the keyboard back to the rows.
+- Tool pages (Downloads, Auto downloader, Match inbox, Statistics, Accounts) have no rows. There the
+  arrows always move between controls and scroll the page where nothing is left to reach.
+- An open sheet takes the focus, keeps Tab and the arrows inside, closes with Escape and returns the
+  focus to the control that opened it. No key reaches the page behind it. A sheet built around one
+  list, such as the source browser, gives the arrows to the list until Tab moves to a control.
+- When the focused control disappears, the nearest one takes over.
+- In a reader, Tab shows the bottom bar and walks its buttons.
+- New controls use the shared parts (`Button`, `IconButton`, `PressArea`, `SheetFocus`), which bring
+  their own keys and ring. `review_shots/access.rs` opens every page, menu and sheet and fails when
+  something clickable has no name, no role or no way to focus it.
 
 **Player**, Seanime's defaults (`features/video-core/video-core.atoms.ts`):
 
@@ -2043,11 +2574,12 @@ else is Seanime's.
 | A / D | Seek 30 s (D skips an opening or ending while inside one) |
 | Q / E | Previous, next chapter |
 | ↑ / ↓ | Volume ±5 % |
-| Shift+↑ / Shift+↓ | Volume boost |
+| Shift+↑ / Shift+↓ | Volume, the same steps |
 | M | Mute |
 | J / K | Cycle subtitle, audio track |
 | G | Toggle shaders |
 | B / N | Previous, next episode |
+| L | Episode list |
 | F | Full screen |
 | P | Picture in picture |
 | [ / ] | Speed ±0.1 |
@@ -2078,12 +2610,12 @@ else is Seanime's.
 Manga home shows Continue reading, local manga, AniList lists grouped by status and trending
 manga. Manga title pages follow Seanime's entry page: the banner header with cover, AniList
 progress and list status, release month, score, genres, rankings and synopsis, a ⋮ menu (Open on
-AniList, Manual match, Refresh source), and a Characters column beside the chapters on windows
+AniList, Fix match, Refresh source), and a Characters column beside the chapters on windows
 1280 px and wider (below them on narrower windows). Above the chapters sit the Source picker,
-Refresh source and Manual match, which opens a dialog to search the source and pick the right
-title; Scanlator and Language filters appear when a source offers more than one. The chapter card
-has Show unread (on when unread chapters exist, oldest first) and Show downloaded, a chapter search,
-a table of ten chapters a page with Name, Scanlator, Language and Number columns, a download
+Refresh source and Fix match, which opens a dialog to search the source and pick the right
+title; Group and Language filters appear when a source offers more than one. The chapter card
+has Unread only (on when unread chapters exist, oldest first) and Show downloaded, a chapter search,
+a table of ten chapters a page with Name, Group, Language and Number columns, a download
 button with live progress per provider chapter, and checkboxes for Download selected
 chapters. Continue reading (Start reading with no progress) sits beside the Chapters heading.
 
@@ -2093,25 +2625,29 @@ pages. Pages fill the window above Seanime's bottom bar: close, title, previous 
 around the chapter number, a page badge (3-4 / 30 on a spread) that opens a page picker, the
 current layout as icons (select it for the mode, fit, zoom, stretch and direction), and the
 settings button. Settings opens Seanime's drawer: Reading Mode, Offset (double page), Page Fit,
-Zoom, Page Stretch, Reset defaults, Page Gap, Page Gap Shadow, Reading Direction, Progress Bar
-and the keyboard shortcuts. The progress bar is a row of page segments above the bottom bar on
-windows 1024 px and wider. The reader saves the current page and settings to the active profile
-and advances chapter progress on the last page or when you press U. Escape closes the open
-preview, picker or settings sheet first, then returns to the page that opened the reader.
+Zoom, Page Stretch, Restore defaults, Page Gap, Page Gap Shadow, Reading Direction, Progress Bar
+and the keyboard shortcuts. The progress bar is a row of page segments above the bottom bar, or at
+the window edge when B hides it, on windows 1024 px and wider. The reader saves the current page
+and settings to the active profile and advances chapter progress on the last page or when you
+press U. Escape closes the open preview, picker or settings sheet first, then returns to the page
+that opened the reader.
 
 Both readers share their motion. The bottom bar fades and slides out with B and returns when
 the pointer reaches the bottom edge. Settings and pickers open as blurred sheets, and choices
 use the soft light. In paged mode a drag moves the page with the pointer; a drag of 40 px, a
 click on either half or a wheel step turns it, and the new page slides in. Key scrolling glides.
 Dragging the scrubber previews a page and only the release moves to it. The stored position
-changes once, at the turn: every slide, glide and zoom only shifts what is drawn. Reduced
+changes once, at the turn: every slide, glide and zoom only shifts what is drawn. A page turn in
+the book reader keeps the tallest line of text on both pages, so no line is ever cut in half. When
+the bottom bar comes or goes, a manga page eases to its new size, and a new chapter slides in from
+the side it was opened from. A page or chapter that cannot load says so and offers Try again. Reduced
 motion makes all of them instant, and nothing redraws while a page is still.
 
 
-**Novels** sits beside Manga in the top menu and rail. **Light Novels** groups AniList novels
+**Novels** sits beside Manga in the top menu and rail. **Light novels** groups AniList novels
 by reading status and includes trending novels, local EPUBs and installed light novel providers.
 Opening an AniList card shows title details and searches local and provider editions.
-**Web Novels** shows featured titles from web novel providers. Both tabs offer search, including
+**Web novels** shows featured titles from web novel providers. Both tabs offer search, including
 for providers without featured titles. The Extensions button opens the installed providers page.
 
 A provider title shows the cover, backdrop, author, publication status, genres and synopsis.
@@ -2134,7 +2670,7 @@ Readers can search by title or number, show unread chapters, page through ten ro
 download a chapter or open it in the book reader. Each chapter has its own saved position.
 
 **Book reader.** Open **Books** from Manga to browse library folders, Jellyfin and Emby Books
-libraries and OPDS catalogs. Find EPUBs and CBZ comics in the library,
+libraries and Book catalogs. Find EPUBs and CBZ comics in the library,
 or add an OPDS catalog by URL with optional Basic credentials. The app opens CBZ comics in
 the manga reader. Downloaded books and chapters appear in Downloads → Saved.
 
@@ -2149,7 +2685,7 @@ defaults, read aloud and the keyboard shortcuts. In paged mode a click on the le
 of the page turns it. The position is saved at a block within the current spine item. In a
 provider chapter the arrows and `[` `]` open the previous or next chapter in place, and the
 last page continues into the next chapter. Left/Right and Page Up/Page Down turn pages, Space
-advances, the brackets change sections in an EPUB, and Escape closes the reader. **Link AniList** on a
+advances, the brackets change sections in an EPUB, and Escape closes the reader. **Match on AniList** on a
 book in Books associates a volume or chapter number with an AniList light novel.
 Finishing it queues progress that only advances the associated number.
 
@@ -2291,7 +2827,7 @@ The UX concepts from the original blueprint keep their substance and take Seanim
    markers, Jellyfin media segments and AniSkip, shown with Seanime's skip buttons.
 5. **Spotlight.** Search across title sources or jump to a library, settings section or application
    action from one overlay ([6.5.15](#6515-spotlight)).
-6. **Match Inbox.** Seanime's unmatched-files and scan-summary pages are the model; Akaru adds
+6. **Match inbox.** Seanime's unmatched-files and scan-summary pages are the model; Akaru adds
    the reason for each guess and one-key accept or fix.
 7. **Hover previews.** Continue-watching cards show preview frames on hover on every desktop.
 8. **Calm by default.** Banner trailers, autoplay and ambient artwork follow Seanime's settings
@@ -2487,6 +3023,31 @@ without a page show a toast that names the destination.
   and the router delegates keys to it while it is active. AniList cards do not open title pages
   yet: the catalog facade does not serve AniList titles.
 
+#### 6.13.1.1 How to add a page, a link or a sheet
+
+| File in `akaru-slint/src` | Holds |
+|---|---|
+| `navigation/page.rs` | `Page`, and `Page::facts`: its `PageKind`, the link it lights up and whether it shows one item. `Page::from_route` for deep links |
+| `navigation/place.rs` | `Place`: every navigation link with its fixed number, and `Place::opens` |
+| `navigation/launch.rs` | `ROUTES`, the table behind `--route` |
+| `router/open.rs` | What a page loads first (`requires_load`, `load`) and the controller that shows it (`controller`) |
+| `router/keys.rs` | `LAYERS`, the open sheets and menus in the order in which they take a key |
+| `router/connect.rs` | The callbacks of the window and the commands of `Context` |
+
+**A page.** Add its `PageKind` and mount it in `app.slint`. Add the variant to `Page`, its line in
+`Page::facts` and its arm in `controller`. The build fails while one of the two Rust lines or its
+idle test is missing. A page that needs data before it appears also gets a line in `requires_load`
+and in `load`. A line in `ROUTES`, a case in `from_route` and an entry in Spotlight are optional.
+
+**A link.** Add the name with a free number to `places!` and say in `Place::opens` what it does. Use
+the same number in the `Navigation` model. A test finds numbers that only the interface knows. A
+number is never used twice.
+
+**A sheet.** Write a function that returns `None` when the sheet is closed, `Some(true)` when it used
+the key and `Some(false)` when a text field should have it. Its position in `LAYERS` decides who
+gets Escape first. Add the sheet at the same position to `review_shots/overlay_order.rs`, which
+opens all of them and closes them one by one.
+
 ### 6.13.2 Focus
 
 Every page builds its graph through `focus::PageFocus`: the rail and top-menu sections are shared
@@ -2543,7 +3104,7 @@ The title page follows [6.6.4](#664-title-page):
 
 Actions run through `App::perform` and update the page in place. Season selection binds the
 corresponding episode view, and each episode retains its server item key. Play resolves that
-item or the movie through the media facade. Continue Watching uses the same path and resumes
+item or the movie through the media facade. Continue watching uses the same path and resumes
 from the server bookmark. Offline titles open the clip supplied with `--clip` or `--play`.
 
 
@@ -2555,10 +3116,16 @@ from the server bookmark. Offline titles open the clip supplied with `--clip` or
   player page is current. Outside the player the underlay is hidden
   (`GlUnderlayPresenter::set_visible(false)`), so a stale frame never shows behind other pages.
 - **Window.** The window background switches to the `Overlay.dark` token on the player page.
+- **Parts.** `pages/player.rs` owns the session and the page. Each rule that needs no window has
+  its own small file below it, with its tests: `controls.rs` (which buttons a look has, in walking
+  order), `rest.rs` (when a pause rests), `loud_stop.rs` (the stop at 100 %), `clock.rs` (times and
+  the time it ends), `languages.rs` and `sound_and_text.rs` (track names and tuning) and `shelf.rs`
+  (the episode list). `player_test.rs` drives a real, silent mpv through the pointer, the keyboard
+  and every look.
 - **Chrome.** The chrome follows [6.7.2](#672-controls):
   - back, the series and episode title;
   - play and pause, previous and next, volume, and the time;
-  - subtitle and audio menus listing the session's tracks, with codec and channels;
+  - one menu for audio and subtitles listing the session's tracks, with codec and channels;
   - fullscreen;
   - a seek bar split at the marker segments (intro, credits), with a buffered range and
     local-file thumbnail previews from the akaru-player thumbnailer while scrubbing.
@@ -2587,7 +3154,10 @@ from the server bookmark. Offline titles open the clip supplied with `--clip` or
   - a Plex PIN shown with its link, polled every 2 s; the first owned server is selected, or the
     first shared one when the account owns none;
   - Jellyfin or Emby by address, username and password;
-  - Jellyfin Quick Connect, showing the code while it is polled.
+  - Jellyfin Quick Connect, showing the code while it is polled. When the code runs out the page
+    says so and offers a new one.
+- **Layout.** One `StepCard`, on its own or embedded in Settings, with the kinds of server as
+  `ChoiceRow`s.
 - **Validation.** An address must start with `http://` or `https://` and is rejected before any
   request otherwise.
 - **Accounts store.** Slint opens one `App` at

@@ -1,0 +1,45 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Thumb } from "thumb.slint";
+
+export component TitleSummary inherits HorizontalLayout {
+    in property <image> cover;
+    in property <string> detail;
+    in property <string> text;
+    in property <bool> compact;
+
+    spacing: 20px;
+
+    VerticalLayout {
+        alignment: start;
+
+        Thumb {
+            width: root.compact ? 80px : 120px;
+            height: root.compact ? 120px : 180px;
+            source: root.cover;
+        }
+    }
+
+    VerticalLayout {
+        alignment: start;
+        spacing: 10px;
+
+        if root.detail != "": Text {
+            text: root.detail;
+            color: Theme.muted-highlight;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+
+        @children
+
+        if root.text != "": Text {
+            text: root.text;
+            color: Theme.foreground;
+            font-size: Tokens.text-sm;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: root.compact ? 60px : 130px;
+        }
+    }
+}

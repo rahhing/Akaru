@@ -229,10 +229,10 @@ impl Cards {
     }
 
     fn wide_cover(&self, card: &Card) -> String {
-        let backdrop = self.banner(card);
+        let backdrop = self.art(card, card.artwork.backdrop.as_deref(), Kind::Still);
 
         if backdrop.is_empty() {
-            self.art(card, card.artwork.poster.as_deref(), Kind::Banner)
+            self.art(card, card.artwork.poster.as_deref(), Kind::Still)
         } else {
             backdrop
         }
@@ -249,12 +249,12 @@ impl Cards {
                 Availability::ServerItem { server, .. } => Some(server),
                 _ => None,
             });
-            self.artwork.server_key(path, Kind::Banner, server)
+            self.artwork.server_key(path, Kind::Still, server)
         } else {
             self.artwork.key(
                 &episode.title_key,
                 episode.thumbnail.as_deref(),
-                Kind::Banner,
+                Kind::Still,
             )
         };
         let id = self.id(&episode.title_key);
@@ -290,12 +290,12 @@ impl Cards {
                 Availability::ServerItem { server, .. } => Some(server),
                 _ => None,
             });
-            self.artwork.server_key(path, Kind::Banner, server)
+            self.artwork.server_key(path, Kind::Still, server)
         } else {
             self.artwork.key(
                 &episode.title_key,
                 episode.thumbnail.as_deref(),
-                Kind::Banner,
+                Kind::Still,
             )
         };
         let number = episode_number(&episode.reference);
@@ -332,6 +332,7 @@ impl Cards {
             thumbnail: self.image(&thumbnail_url, Kind::Banner, Fetch::Now),
             thumbnail_url: thumbnail_url.into(),
             length: episode.duration.map(length_text).unwrap_or_default().into(),
+            date: Default::default(),
             progress: 0.0,
             watched,
             playable: !episode.availability.is_empty(),
@@ -511,9 +512,12 @@ fn wide_caption(card: &Card) -> WideCaption {
 pub fn play_label(card: &Card) -> String {
     match (&card.progress, card.kind) {
         (Some(_), TitleKind::Movie) => "Resume".to_owned(),
-        (Some(progress), _) => format!("Resume {}", episode_label(&progress.episode)),
+        (Some(progress), _) => match progress.episode {
+            EpisodeRef::Main { number } => format!("Resume episode {number}"),
+            _ => "Resume".to_owned(),
+        },
         (None, TitleKind::Movie) => "Play".to_owned(),
-        (None, _) => "Play Episode 1".to_owned(),
+        (None, _) => "Play episode 1".to_owned(),
     }
 }
 
@@ -582,14 +586,11 @@ pub fn fraction(position: MediaDuration, duration: MediaDuration) -> f32 {
 fn minutes_left(position: MediaDuration, duration: MediaDuration) -> String {
     let left = Duration::from_millis(duration.as_millis().saturating_sub(position.as_millis()));
 
-    format!("{}m left", left.as_secs().div_ceil(60))
+    format!("{} left", crate::text::length(left.as_secs().div_ceil(60)))
 }
 
 fn length_text(duration: MediaDuration) -> String {
-    format!(
-        "{}m",
-        Duration::from_millis(duration.as_millis()).as_secs() / 60
-    )
+    crate::text::length(Duration::from_millis(duration.as_millis()).as_secs() / 60)
 }
 
 #[cfg(test)]

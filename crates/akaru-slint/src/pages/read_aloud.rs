@@ -344,7 +344,7 @@ fn save(ctx: &Rc<Context>, ui: &AppWindow) {
 
 fn write<F>(ctx: &Context, work: impl FnOnce(Arc<App>, ProfileId) -> F + Send + 'static)
 where
-    F: Future<Output = Result<(), TtsServiceError>> + Send,
+    F: Future<Output = Result<(), TtsServiceError>> + Send + 'static,
 {
     let state = &ctx.read_aloud;
     let Some(profile) = state.owner.borrow().clone() else {
@@ -365,7 +365,7 @@ where
         if !success {
             let _notice = weak.upgrade_in_event_loop(|ui| {
                 ui.global::<TtsData>()
-                    .set_message("Could not save reading preferences.".into());
+                    .set_message("Couldn’t save the listening settings. Try again.".into());
             });
         }
     }));
@@ -379,7 +379,7 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
     let profile = ctx.app.active_profile().map(|p| p.id);
 
     if profile.is_none() {
-        ctx.toast("Choose a profile to use Read aloud.");
+        ctx.toast("Choose a profile first, then start Read aloud.");
         return;
     }
     if *state.owner.borrow() != profile
@@ -390,11 +390,11 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
             .is_none_or(|last| last.borrow().is_some())
     {
         let Ok(settings) = ctx.app.tts_settings() else {
-            ctx.toast("Could not load reading preferences.");
+            ctx.toast("Couldn’t load the listening settings. Try again.");
             return;
         };
         let Ok(pronunciations) = ctx.app.tts_pronunciations() else {
-            ctx.toast("Could not load reading preferences.");
+            ctx.toast("Couldn’t load the listening settings. Try again.");
             return;
         };
 
@@ -674,7 +674,7 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                     state.failed.set(None);
                 }
                 if result.is_err() {
-                    data.set_message("Could not delete the model. Check file permissions.".into());
+                    data.set_message("Couldn’t delete the model. Try again.".into());
                 } else if state.settings.borrow().model == Some(id) {
                     state.settings.borrow_mut().model = None;
                     state.settings.borrow_mut().voice.clear();
@@ -759,16 +759,16 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 if data.get_selected() == index {
                     let message = match result {
                         Err(TtsServiceError::Unavailable) => {
-                            "This model is unavailable in this build."
+                            "This model doesn’t work in this version of Akaru."
                         }
                         Err(
                             TtsServiceError::InsufficientSpace { .. }
                             | TtsServiceError::DiskFull(_),
-                        ) => "Not enough disk space. Free some space, then retry.",
+                        ) => "There isn’t enough free space. Free some up, then try again.",
                         Err(TtsServiceError::Speech(TtsError::Checksum { .. })) => {
-                            "The files did not pass verification. Retry the download."
+                            "The download was damaged. Try again."
                         }
-                        _ => "Download failed. Check your connection and retry.",
+                        _ => "Download failed. Check your connection and try again.",
                     };
 
                     data.set_message(message.into());
@@ -906,7 +906,7 @@ pub(crate) fn start(
     let cursor = state.cursor.get().unwrap_or(Cursor { position, byte: 0 });
     let Some(cursor) = playback::adjacent(book.clone(), cursor, step) else {
         ctx.toast(if step < 0 {
-            "Already at the first sentence."
+            "This is the first sentence."
         } else {
             "There is no more text to read."
         });
@@ -1006,19 +1006,21 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
             }
             error => {
                 let message = match error {
-                    Ok(Err(playback::Error::Save)) => "Could not save reading preferences.",
+                    Ok(Err(playback::Error::Save)) => {
+                        "Couldn’t save the listening settings. Try again."
+                    }
                     Ok(Err(playback::Error::Service(
                         TtsServiceError::Unavailable
                         | TtsServiceError::Speech(TtsError::Unavailable(_)),
-                    ))) => "Read aloud is unavailable in this build.",
+                    ))) => "Read aloud doesn’t work in this version of Akaru.",
                     Ok(Err(
                         playback::Error::Playback
                         | playback::Error::Service(TtsServiceError::Player(_)),
-                    )) => "Audio playback stopped. Check your sound output and retry.",
+                    )) => "The sound stopped. Check your sound output and try again.",
                     Ok(Err(playback::Error::Service(TtsServiceError::Speech(
                         TtsError::NotInstalled(_),
-                    )))) => "Download this model before reading aloud.",
-                    _ => "Could not read this text. Try another voice or a smaller model.",
+                    )))) => "Download this model first.",
+                    _ => "Couldn’t read this text. Try another voice or a smaller model.",
                 };
 
                 data.set_message(message.into());

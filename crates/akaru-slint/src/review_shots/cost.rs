@@ -2,10 +2,16 @@ use std::{path::PathBuf, time::Duration};
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use super::{super::super::FRAME, SIZE, pages, settle, window};
+use super::{super::super::FRAME, SIZE, pages, settle, step, window};
 use crate::{
-    DownloadsData, HomeData, LibraryData, Motion, NavState, PageKind, ProfilesData, ShellLayout,
-    screenshot::review_shots::Shots,
+    DownloadsData, HomeData, LibraryData, MangaData, Motion, NavState, PageKind, ProfilesData,
+    ShellLayout, Styles,
+    pages::manga::publish_rows,
+    screenshot::review_shots::{
+        Shots,
+        reading_shots::{reading_art, show_manga},
+    },
+    styles::STYLES,
 };
 
 const SCREEN: u64 = SIZE.width as u64 * SIZE.height as u64;
@@ -24,6 +30,8 @@ const PAGE_CHANGE_WITH_ARTWORK: Budget = Budget {
     lasts: Duration::from_millis(1400),
     redraws: 90,
 };
+const KEPT_LIGHT: f64 = 0.6;
+const PAGE_TURN: Duration = Duration::from_millis(350);
 const MENU_OPENS: Budget = Budget {
     lasts: Duration::from_millis(520),
     redraws: 32,
@@ -35,6 +43,10 @@ const MENU_CLOSES: Budget = Budget {
 const SELECTION_GLIDES: Budget = Budget {
     lasts: Duration::from_millis(800),
     redraws: 50,
+};
+const SHELF_CHANGES: Budget = Budget {
+    lasts: Duration::from_millis(1400),
+    redraws: 90,
 };
 const SAME_ROWS: Budget = Budget {
     lasts: Duration::from_millis(50),
@@ -96,6 +108,145 @@ fn a_page_change_ends_soon() {
 }
 
 #[test]
+fn home_opens_soon_in_every_style() {
+    stage(|shots| {
+        let styles = shots.ui.global::<Styles>();
+
+        for style in STYLES {
+            styles.set_key(style.key.into());
+            shots.ui.set_rail_current(4);
+            shots.ui.set_page(PageKind::Schedule);
+            settle(&shots.pump, FRAME).expect("the Schedule settles");
+
+            let name = format!("Home in {}", style.name);
+
+            measure(shots, &name, PAGE_CHANGE_WITH_ARTWORK, |shots| {
+                shots.ui.set_rail_current(0);
+                shots.ui.set_page(PageKind::Home);
+            });
+        }
+    });
+}
+
+fn artwork_brightness(shots: &Shots) -> f64 {
+    let pixels = shots.pump.pixels.borrow();
+    let width = SIZE.width as usize;
+
+    let (total, count) = pixels
+        .chunks_exact(width)
+        .skip(80)
+        .take(320)
+        .flat_map(|row| row[width * 3 / 5..width - 40].iter().step_by(7))
+        .fold((0u64, 0u64), |(total, count), pixel| {
+            let sum = u64::from(pixel.r) + u64::from(pixel.g) + u64::from(pixel.b);
+
+            (total + sum, count + 1)
+        });
+
+    total as f64 / (3 * count) as f64
+}
+
+struct PageTurn {
+    lasted: Duration,
+    before: f64,
+    dimmest: f64,
+    after: f64,
+}
+
+fn turn_page(
+    shots: &Shots,
+    turn: impl FnOnce(&Shots),
+    late: impl Fn(&Shots, Duration),
+) -> PageTurn {
+    let before = artwork_brightness(shots);
+    let mut dimmest = before;
+    let mut elapsed = Duration::ZERO;
+    let mut lasted = Duration::ZERO;
+
+    turn(shots);
+
+    while elapsed < Duration::from_millis(1500) {
+        step(&shots.pump, FRAME);
+        elapsed += FRAME;
+        late(shots, elapsed);
+
+        if shots.ui.get_page_presence() < 1.0 {
+            lasted = elapsed;
+        }
+
+        dimmest = dimmest.min(artwork_brightness(shots));
+    }
+
+    PageTurn {
+        lasted,
+        before,
+        dimmest,
+        after: artwork_brightness(shots),
+    }
+}
+
+#[test]
+fn a_page_change_is_short_and_never_drops_the_artwork() {
+    stage(|shots| {
+        let library = shots.ui.global::<LibraryData>();
+        let artwork = library.get_banner();
+        let nothing = |_: &Shots, _: Duration| {};
+
+        pages::show_library(shots);
+        settle(&shots.pump, FRAME).expect("the Library settles");
+
+        let banner = library.get_banner();
+        let arrive_late = |shots: &Shots, elapsed: Duration| {
+            if elapsed > Duration::from_millis(300) {
+                shots.ui.global::<LibraryData>().set_banner(banner.clone());
+            }
+        };
+
+        let turns = [
+            (
+                "Library to Title",
+                turn_page(shots, pages::show_title, nothing),
+            ),
+            (
+                "Title to Discover",
+                turn_page(shots, pages::show_discover, nothing),
+            ),
+            (
+                "Discover to a Library whose picture comes late",
+                turn_page(
+                    shots,
+                    |shots| {
+                        pages::show_featured(shots);
+                        pages::show_library(shots);
+                        shots.ui.global::<LibraryData>().set_banner(artwork.clone());
+                    },
+                    arrive_late,
+                ),
+            ),
+        ];
+
+        for (name, turn) in turns {
+            println!(
+                "{name}: {} ms, artwork {:.0} to {:.0}, dimmest {:.0}",
+                turn.lasted.as_millis(),
+                turn.before,
+                turn.after,
+                turn.dimmest
+            );
+
+            assert!(turn.lasted <= PAGE_TURN, "{name} took {:?}", turn.lasted);
+            assert!(
+                turn.dimmest >= KEPT_LIGHT * turn.before.min(turn.after),
+                "{name} fell to {:.1} between {:.1} and {:.1}",
+                turn.dimmest,
+                turn.before,
+                turn.after
+            );
+        }
+    });
+}
+
+#[test]
 fn a_menu_opens_and_closes_soon() {
     stage(|shots| {
         let bar = shots.ui.global::<NavState>();
@@ -112,6 +263,25 @@ fn a_menu_opens_and_closes_soon() {
         });
         measure(shots, "profile menu closes", MENU_CLOSES, |_| {
             profiles.set_menu_open(false);
+        });
+    });
+}
+
+#[test]
+fn a_shelf_change_on_stage_ends_soon() {
+    stage(|shots| {
+        let home = shots.ui.global::<HomeData>();
+
+        shots.ui.global::<Styles>().set_key("stage".into());
+        settle(&shots.pump, FRAME).expect("Stage settles");
+
+        for scroll in [-340.0, 0.0] {
+            measure(shots, "shelf change", SHELF_CHANGES, |_| {
+                home.set_scroll(scroll);
+            });
+        }
+        measure(shots, "same rows on Stage", SAME_ROWS, |_| {
+            home.set_rails(copied(&home.get_rails()));
         });
     });
 }
@@ -151,6 +321,12 @@ fn reduced_motion_costs_almost_nothing() {
     });
 }
 
+fn written_again<T: Clone + 'static>(rows: &ModelRc<T>) {
+    for index in 0..rows.row_count() {
+        rows.set_row_data(index, rows.row_data(index).unwrap());
+    }
+}
+
 fn copied<T: Clone + 'static>(rows: &ModelRc<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(rows.iter().collect::<Vec<_>>()))
 }
@@ -163,7 +339,7 @@ fn a_refresh_with_the_same_rows_moves_nothing() {
         let library = shots.ui.global::<LibraryData>();
 
         measure(shots, "same Home rows", SAME_ROWS, |_| {
-            home.set_rails(copied(&home.get_rails()));
+            written_again(&home.get_rails());
             home.set_continue_watching(copied(&home.get_continue_watching()));
         });
 
@@ -177,7 +353,19 @@ fn a_refresh_with_the_same_rows_moves_nothing() {
         pages::show_library(shots);
         settle(&shots.pump, FRAME).expect("the Library settles");
         measure(shots, "same Library rows", SAME_ROWS, |_| {
-            library.set_posters(copied(&library.get_posters()));
+            written_again(&library.get_posters());
+        });
+
+        let manga = shots.ui.global::<MangaData>();
+        let mut titles = show_manga(shots);
+
+        settle(&shots.pump, FRAME).expect("Manga settles");
+        measure(shots, "same manga rows", SAME_ROWS, |_| {
+            publish_rows(&manga, &titles);
+        });
+        titles[1].0.cover = reading_art(200);
+        measure(shots, "one manga cover arrives", SAME_ROWS, |_| {
+            publish_rows(&manga, &titles);
         });
     });
 }

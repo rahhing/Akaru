@@ -1,18 +1,23 @@
+import { Row, RowRule, Surfaces, Tag } from "components/surface.slint";
+import { Thumb } from "components/thumb.slint";
 import { Motion } from "components/motion.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
-import { Hues, Overlay, Tokens } from "generated/tokens.slint";
+import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
 import { ArtworkAccent } from "components/artwork-accent.slint";
 import { Icon } from "components/basics.slint";
-import { FocusState, HoverCard, Ids } from "state.slint";
+import { HoverCard, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Poster, Slide } from "data.slint";
 import { ProviderPosterShelf } from "components/poster.slint";
-import { Notice, NoticeKind, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
+import { TitleSummary } from "components/title-summary.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
 import { WaitingShelf } from "components/waiting.slint";
+import { GroupHead, PlaceHeading, SettingsLayout, SettingsSurface } from "settings-parts.slint";
+import { Look } from "styles.slint";
 
 export struct SeerrRail {
     title: string,
@@ -98,56 +103,33 @@ export global SeerrData {
     callback close-sheet();
 }
 
-component Heading inherits Text {
-    color: Theme.ink;
-    font-size: 20px;
-    font-weight: Tokens.weight-semibold;
-}
-
 component Note inherits Text {
     color: Theme.muted-highlight;
     font-size: Tokens.text-sm;
     wrap: word-wrap;
 }
 
-component Panel inherits Rectangle {
-    border-radius: 10px;
-    background: Theme.paper;
-    border-width: 1px;
-    border-color: Theme.border;
-}
+component Group inherits SettingsSurface {
+    in property <string> title;
+    in property <string> detail;
+    in property <image> icon;
+    in property <length> inset;
 
-component Pill inherits Rectangle {
-    in property <string> text;
-    in property <bool> good;
+    label: root.title;
 
-    height: 22px;
-    width: label.preferred-width + 16px;
-    border-radius: self.height / 2;
-    background: root.good ? Hues.green-600.with-alpha(0.9) : Hues.amber-700.with-alpha(0.9);
+    VerticalLayout {
+        padding-left: root.inset;
+        padding-right: root.inset;
+        padding-bottom: Surfaces.boxed ? SettingsLayout.space(16px) : 0px;
+        spacing: SettingsLayout.space(12px);
 
-    label := Text {
-        text: root.text;
-        color: Overlay.light;
-        font-size: 12px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        font-weight: Tokens.weight-semibold;
-    }
-}
+        GroupHead {
+            title: root.title;
+            detail: root.detail;
+            icon: root.icon;
+        }
 
-component Cover inherits Rectangle {
-    in property <image> source;
-
-    border-radius: 6px;
-    clip: true;
-    background: Theme.gray-900;
-
-    Image {
-        width: parent.width;
-        height: parent.height;
-        source: root.source;
-        image-fit: cover;
+        @children
     }
 }
 
@@ -172,11 +154,9 @@ export component SeerrRails inherits VerticalLayout {
         section-id: Ids.content;
     }
 
-    if root.shown && !root.bare && Notices.visible(SeerrData.rails-notice): RowNotice {
-        text: SeerrData.rails-notice.title;
-        action: SeerrData.rails-notice.action;
-        focused: FocusState.is(Ids.content, Notices.row, 0);
-        pressed => { Notices.act(SeerrData.rails-notice.act); }
+    if root.shown && !root.bare && Notices.visible(SeerrData.rails-notice): NoticeLine {
+        notice: SeerrData.rails-notice;
+        section-id: Ids.content;
     }
 
     for rail[rail-index] in root.shown ? SeerrData.rails : []: ProviderPosterShelf {
@@ -201,26 +181,18 @@ export component SeerrSettingsPanel inherits ScrollView {
     in property <string> description;
 
     in property <length> lane;
+    property <length> inset: SettingsLayout.inset(root.width - root.lane);
     content-width: self.width - root.lane;
 
     VerticalLayout {
         padding-top: root.height < 670px ? 8px : 20px;
         padding-bottom: 32px + ShellLayout.bottom-overlay;
-        spacing: 10px;
+        spacing: SettingsLayout.group-gap;
         alignment: start;
 
-        Text {
-            height: 38px;
-            text: root.heading;
-            color: Theme.ink;
-            font-size: 30px;
-            font-weight: Tokens.weight-bold;
-            letter-spacing: -0.6px;
-            vertical-alignment: center;
-        }
-
-        Note {
-            text: root.description;
+        PlaceHeading {
+            title: root.heading;
+            subtitle: root.description;
         }
 
         if SeerrData.message != "": Note {
@@ -228,16 +200,14 @@ export component SeerrSettingsPanel inherits ScrollView {
             color: Theme.brand-text;
         }
 
-        if !SeerrData.connected: Heading {
-            height: 36px;
-            vertical-alignment: bottom;
-            text: "Connect";
-        }
+        if !SeerrData.connected: Group {
+            inset: root.inset;
+            title: "Connect";
+            detail: "Enter the address of your Overseerr or Jellyseerr server.";
+            icon: @image-url("assets/icons/server.svg");
 
-        if !SeerrData.connected: Panel {
             VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
+                spacing: SettingsLayout.space(12px);
 
                 HorizontalLayout {
                     spacing: 8px;
@@ -257,6 +227,7 @@ export component SeerrSettingsPanel inherits ScrollView {
                         alignment: end;
 
                         Button {
+                            keyboard: true;
                             text: "Check";
                             size: Tokens.button-lg;
                             intent: ButtonIntent.gray-outline;
@@ -280,6 +251,7 @@ export component SeerrSettingsPanel inherits ScrollView {
 
                     SelectField {
                         width: 240px;
+                        accessible-label: "Sign in with";
                         model: SeerrData.methods;
                         current-index: SeerrData.method;
                         selected(index) => {
@@ -289,7 +261,7 @@ export component SeerrSettingsPanel inherits ScrollView {
                     }
 
                     if SeerrData.identity-label == "": Note {
-                        text: "Uses the Plex account you signed in with under Media servers.";
+                        text: "Uses the Plex account from Media servers.";
                     }
 
                     identity := TextField {
@@ -315,6 +287,7 @@ export component SeerrSettingsPanel inherits ScrollView {
                         alignment: start;
 
                         Button {
+                            keyboard: true;
                             text: SeerrData.working ? "Connecting…" : "Connect";
                             size: Tokens.button-lg;
                             intent: ButtonIntent.white;
@@ -328,15 +301,12 @@ export component SeerrSettingsPanel inherits ScrollView {
             }
         }
 
-        if SeerrData.connected: Heading {
-            height: 36px;
-            vertical-alignment: bottom;
-            text: "Account";
-        }
+        if SeerrData.connected: Group {
+            inset: root.inset;
+            title: "Account";
+            icon: @image-url("assets/icons/users.svg");
 
-        if SeerrData.connected: Panel {
             HorizontalLayout {
-                padding: 16px;
                 spacing: 12px;
 
                 VerticalLayout {
@@ -363,8 +333,10 @@ export component SeerrSettingsPanel inherits ScrollView {
                     alignment: center;
 
                     Button {
+                        keyboard: true;
                         text: "Disconnect";
-                        intent: ButtonIntent.gray-outline;
+                        size: SettingsLayout.control;
+                        rounded: true;
                         enabled: !SeerrData.working;
                         clicked => {
                             SeerrData.disconnect();
@@ -374,97 +346,103 @@ export component SeerrSettingsPanel inherits ScrollView {
             }
         }
 
-        if SeerrData.connected: HorizontalLayout {
-            height: 44px;
-            spacing: 8px;
-
-            Heading {
-                vertical-alignment: bottom;
-                horizontal-stretch: 1;
-                text: "My requests";
-            }
+        if SeerrData.connected: SettingsSurface {
+            label: "My requests";
 
             VerticalLayout {
-                alignment: end;
+                padding-left: root.inset;
+                padding-right: root.inset;
+                padding-bottom: Surfaces.boxed ? SettingsLayout.space(8px) : 0px;
 
-                Button {
-                    text: SeerrData.requests-loading ? "Loading…" : "Refresh";
-                    intent: ButtonIntent.gray-outline;
-                    enabled: !SeerrData.requests-loading;
-                    clicked => {
-                        SeerrData.refresh-requests();
-                    }
-                }
-            }
-        }
-
-        if SeerrData.connected && SeerrData.requests.length == 0 && !SeerrData.requests-loading: RowNotice {
-            text: SeerrData.requests-failed ? "Your requests could not be loaded" : "Nothing requested yet. Find films and shows in Discover under Movies & TV.";
-            action: SeerrData.requests-failed ? "Try again" : "";
-            warning: SeerrData.requests-failed;
-            pressed => { SeerrData.refresh-requests(); }
-        }
-
-        for request[index] in SeerrData.connected ? SeerrData.requests : []: Panel {
-            height: 92px;
-
-            HorizontalLayout {
-                padding: 10px;
-                spacing: 12px;
-
-                Cover {
-                    width: 48px;
-                    source: request.poster;
-                }
-
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 4px;
-                    horizontal-stretch: 1;
-
-                    Text {
-                        text: request.title;
-                        color: Theme.ink;
-                        font-size: 14px;
-                        font-weight: Tokens.weight-medium;
-                        overflow: elide;
-                    }
-
-                    Note {
-                        text: request.detail;
-                    }
-                }
-
-                VerticalLayout {
-                    alignment: center;
-
-                    Pill {
-                        text: request.status;
-                        good: !request.cancellable;
-                    }
-                }
-
-                if request.cancellable: VerticalLayout {
-                    alignment: center;
+                GroupHead {
+                    title: "My requests";
+                    icon: @image-url("assets/icons/film.svg");
 
                     Button {
-                        text: "Cancel request";
-                        intent: ButtonIntent.gray-outline;
-                        enabled: !SeerrData.working;
-                        clicked => {
-                            SeerrData.cancel(index);
+                        keyboard: true;
+                        text: SeerrData.requests-loading ? "Loading…" : "Refresh";
+                        size: SettingsLayout.control;
+                        rounded: true;
+                        enabled: !SeerrData.requests-loading;
+                        clicked => { SeerrData.refresh-requests(); }
+                    }
+                }
+
+                if !SeerrData.requests-loading && (SeerrData.requests-failed || SeerrData.requests.length == 0): RowNotice {
+                    text: SeerrData.requests-failed ? "Your requests couldn’t be loaded" : "Nothing requested yet. Find movies and shows in Discover under Movies & TV.";
+                    action: SeerrData.requests-failed ? "Try again" : "";
+                    warning: SeerrData.requests-failed;
+                    pressed => { SeerrData.refresh-requests(); }
+                }
+
+                for request[index] in SeerrData.requests: Rectangle {
+                    height: max(84px, SettingsLayout.row);
+
+                    if index < SeerrData.requests.length - 1: RowRule {
+                        x: 1px - root.inset;
+                        width: parent.width + 2 * root.inset - 2px;
+                        inset: 0px;
+                    }
+
+                    HorizontalLayout {
+                        padding-top: 10px;
+                        padding-bottom: 10px;
+                        spacing: 12px;
+
+                        Thumb {
+                            width: 44px;
+                            source: request.poster;
                         }
-                    }
-                }
 
-                VerticalLayout {
-                    alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 4px;
+                            horizontal-stretch: 1;
 
-                    Button {
-                        text: "Open";
-                        intent: ButtonIntent.gray-subtle;
-                        clicked => {
-                            SeerrData.open-request(index);
+                            Text {
+                                text: request.title;
+                                color: Theme.ink;
+                                font-size: 15px;
+                                font-weight: Tokens.weight-semibold;
+                                overflow: elide;
+                            }
+
+                            Note {
+                                text: request.detail;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Tag {
+                                text: request.status;
+                            }
+                        }
+
+                        if request.cancellable: VerticalLayout {
+                            alignment: center;
+
+                            Button {
+                                keyboard: true;
+                                text: "Cancel request";
+                                size: SettingsLayout.control;
+                                rounded: true;
+                                enabled: !SeerrData.working;
+                                clicked => { SeerrData.cancel(index); }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Button {
+                                keyboard: true;
+                                text: "Open";
+                                size: SettingsLayout.control;
+                                rounded: true;
+                                clicked => { SeerrData.open-request(index); }
+                            }
                         }
                     }
                 }
@@ -473,14 +451,15 @@ export component SeerrSettingsPanel inherits ScrollView {
     }
 }
 
-component SeasonRow inherits Rectangle {
+component SeasonRow inherits Row {
     in property <SeerrSeason> season;
     callback toggle();
 
     height: 40px;
-    border-radius: 8px;
-    background: (touch.has-hover || keys.has-focus) && root.season.selectable ? Theme.subtle-highlight : transparent;
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    last: true;
+    hovered: touch.has-hover && root.season.selectable;
+    pressed: touch.pressed;
+    focused: keys.has-focus;
     accessible-role: checkbox;
     accessible-label: root.season.label;
     accessible-checked: root.season.selected;
@@ -556,7 +535,6 @@ component Choice inherits VerticalLayout {
     callback chosen(string);
 
     spacing: 6px;
-    horizontal-stretch: 1;
 
     Text {
         text: root.label;
@@ -577,49 +555,26 @@ component Choice inherits VerticalLayout {
 export component SeerrSheet inherits Modal {
     title: SeerrData.sheet-title;
     panel-width: 640px;
+    dismiss-outside: true;
     close => {
         SeerrData.close-sheet();
     }
 
-    HorizontalLayout {
-        spacing: 16px;
+    TitleSummary {
+        cover: SeerrData.sheet-poster;
+        detail: SeerrData.sheet-subtitle;
+        text: SeerrData.sheet-overview;
+        compact: root.height < 760px;
 
-        Cover {
-            width: root.height < 760px ? 80px : 120px;
-            height: root.height < 760px ? 120px : 180px;
-            source: SeerrData.sheet-poster;
-        }
-
-        VerticalLayout {
-            spacing: 8px;
+        if SeerrData.sheet-status != "": HorizontalLayout {
             alignment: start;
 
-            Note {
-                text: SeerrData.sheet-subtitle;
-            }
-
-            if SeerrData.sheet-status != "": HorizontalLayout {
-                alignment: start;
-
-                Pill {
-                    text: SeerrData.sheet-status;
-                    good: !SeerrData.sheet-requestable;
-                }
-            }
-
-            Text {
-                text: SeerrData.sheet-overview;
-                color: Theme.foreground;
-                font-size: Tokens.text-sm;
-                wrap: word-wrap;
-                overflow: elide;
-                max-height: root.height < 760px ? 60px : 110px;
-            }
+            Tag { text: SeerrData.sheet-status; }
         }
     }
 
     if SeerrData.sheet-loading: Note {
-        text: "Loading what the server has…";
+        text: "Checking what is on your server…";
     }
 
     if SeerrData.sheet-pick-seasons: HorizontalLayout {
@@ -685,6 +640,7 @@ export component SeerrSheet inherits Modal {
         spacing: 10px;
 
         Choice {
+            width: (parent.width - 20px) / 3;
             label: "Server";
             options: SeerrData.sheet-servers;
             value: SeerrData.sheet-server;
@@ -694,6 +650,7 @@ export component SeerrSheet inherits Modal {
         }
 
         Choice {
+            width: (parent.width - 20px) / 3;
             label: "Quality";
             options: SeerrData.sheet-profiles;
             value: SeerrData.sheet-profile;
@@ -703,6 +660,7 @@ export component SeerrSheet inherits Modal {
         }
 
         Choice {
+            width: (parent.width - 20px) / 3;
             label: "Folder";
             options: SeerrData.sheet-folders;
             value: SeerrData.sheet-folder;

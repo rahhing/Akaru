@@ -17,17 +17,20 @@ use akaru_app::{
 };
 use akaru_focus::{Flow, Focus, Row, RowId, Target};
 pub use episodes::episode_columns;
-use episodes::{episode_key, is_watched, place_label, set_copies, watched_episode};
+pub(crate) use episodes::watched_episode;
+use episodes::{episode_key, is_watched, place_label, set_copies};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use super::{
     Context, Controller, Saved,
     downloads::live::{LiveDownloads, Transfer},
     logical_width,
+    player::Shelf,
 };
 use crate::{
     ActionItem, AppWindow, DownloadPhase, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, Ids,
-    Motion, SeasonPill, StreamingData, TitleData, TitleHeader, TitlePersonRow,
+    Motion, SeasonPill, ShownTitle, StreamingData, TitleData, TitleForms, TitleHeader,
+    TitlePersonRow,
     artwork::Kind,
     cards::{episode_label, fraction},
     diff_model::{Binding, DiffModel, RowChange, bind},
@@ -69,6 +72,15 @@ fn toolbar_keys(
     .flatten()
 }
 
+fn order_rows(rows: &mut [Row], order: &[i32]) {
+    rows.sort_by_key(|row| {
+        order
+            .iter()
+            .position(|listed| focus::row(*listed) == row.id)
+            .unwrap_or(order.len())
+    });
+}
+
 fn primary_label(
     movie: bool,
     season: Option<u32>,
@@ -84,7 +96,7 @@ fn primary_label(
     }
     match (movie, season, episode) {
         (false, Some(season), EpisodeRef::Main { number }) => format!("Resume S{season} E{number}"),
-        (false, None, EpisodeRef::Main { number }) => format!("Resume E{number}"),
+        (false, None, EpisodeRef::Main { number }) => format!("Resume episode {number}"),
         _ => "Resume".into(),
     }
 }
@@ -125,15 +137,11 @@ fn action_label(action: &MediaAction) -> &'static str {
     }
 }
 
-fn append_date(row: &mut EpisodeRow, dates: &HashMap<u32, String>) -> bool {
+fn set_date(row: &mut EpisodeRow, dates: &HashMap<u32, String>) -> bool {
     if let Some(date) = dates.get(&(row.number as u32))
         && row.label.starts_with("Episode ")
     {
-        row.length = if row.length.is_empty() {
-            date.as_str().into()
-        } else {
-            format!("{} · {date}", row.length).into()
-        };
+        row.date = date.as_str().into();
         return true;
     }
     false
@@ -196,9 +204,12 @@ impl TitleController {
         let ids = ui.global::<Ids>();
         let card = view.card.clone();
 
-        let mut header = ctx.cards.header(&card, &view.overview);
+        ctx.shelf.replace(
+            (card.kind != TitleKind::Manga)
+                .then(|| Rc::new(Shelf::new(&view, &view.episodes, &seasons))),
+        );
 
-        header.format_line = header.format_line.replace(" - ", " · ").into();
+        let mut header = ctx.cards.header(&card, &view.overview);
 
         if ui.global::<crate::DiscordData>().get_enabled() {
             let media = match (&key, card.kind) {
@@ -407,6 +418,17 @@ impl TitleController {
         data.on_select_tab(move |tab| {
             if let Some(page) = weak.upgrade() {
                 page.select_tab(tab);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        ui.global::<ShownTitle>().on_section_seen(move || {
+            if let Some(page) = weak.upgrade()
+                && let Some(ui) = page.ctx.ui.upgrade()
+                && page.related_task.borrow().is_none()
+            {
+                page.find_related(&ui);
             }
         });
 
@@ -654,7 +676,7 @@ impl TitleController {
                     return;
                 };
 
-                page.episodes.patch(|row| append_date(row, &dates));
+                page.episodes.patch(|row| set_date(row, &dates));
                 *page.dates.borrow_mut() = dates;
             },
         );
@@ -943,7 +965,7 @@ impl TitleController {
                         let name = if name.is_empty() { "Trailer" } else { &name };
                         match clip.duration.map(|time| time.as_secs()) {
                             Some(seconds) if seconds > 0 => {
-                                format!("{name}  ·  {}:{:02}", seconds / 60, seconds % 60).into()
+                                format!("{name} · {}:{:02}", seconds / 60, seconds % 60).into()
                             }
                             _ => SharedString::from(name),
                         }
@@ -993,7 +1015,9 @@ impl TitleController {
                                 controller.ctx.toast(&notice);
                             }
                         }
-                        _ => controller.ctx.toast("Couldn't open the trailer"),
+                        _ => controller
+                            .ctx
+                            .toast("Couldn’t open the trailer. Try again."),
                     }
                 }
             },
@@ -1077,7 +1101,7 @@ impl TitleController {
                     reason: item
                         .availability
                         .err()
-                        .map(|reason| capitalized(&reason.to_string()))
+                        .map(|reason| crate::text::sentence(&reason.to_string()))
                         .unwrap_or_default()
                         .into(),
                 })
@@ -1089,7 +1113,7 @@ impl TitleController {
                 0,
                 ActionItem {
                     key: AUTO_DOWNLOADER_KEY,
-                    label: "Auto-downloader rule".into(),
+                    label: "Auto downloader rule".into(),
                     enabled: true,
                     reason: "".into(),
                 },
@@ -1144,7 +1168,7 @@ impl TitleController {
         };
 
         if let Err(reason) = item.availability {
-            self.ctx.toast(&capitalized(&reason.to_string()));
+            self.ctx.toast(&crate::text::explain(&reason));
             return;
         }
 
@@ -1168,13 +1192,13 @@ impl TitleController {
                         controller.watched(watched)
                     }
                     Ok(ActionOutcome::DownloadQueued { .. }) => {
-                        controller.ctx.toast("Download queued");
+                        controller.ctx.toast("Added to Downloads");
                     }
                     Ok(ActionOutcome::Navigate { route }) => match Page::from_route(route) {
                         Ok(page) => controller.ctx.open(page),
-                        Err(reason) => controller.ctx.toast(&capitalized(&reason.to_string())),
+                        Err(reason) => controller.ctx.toast(&crate::text::explain(&reason)),
                     },
-                    Err(error) => controller.ctx.toast(&capitalized(&error.to_string())),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             });
     }
@@ -1283,7 +1307,7 @@ impl TitleController {
             {
                 row.progress = fraction(progress.position, progress.duration);
             }
-            append_date(&mut row, &dates.borrow());
+            set_date(&mut row, &dates.borrow());
 
             set_copies(&mut row, &app, &episode);
             row.transfer = downloads.episode(&card.key, &episode);
@@ -1385,11 +1409,11 @@ impl TitleController {
 
                 match result {
                     Ok(_) => {
-                        controller.ctx.toast("Download queued");
+                        controller.ctx.toast("Added to Downloads");
                     }
                     Err(error) => {
                         controller.set_episode_pending(chosen, DownloadPhase::Rejected);
-                        controller.ctx.toast(&capitalized(&error.to_string()));
+                        controller.ctx.toast(&crate::text::explain(&error));
                     }
                 }
             },
@@ -1422,7 +1446,7 @@ impl TitleController {
                             if outcomes.len() == 1 { "" } else { "s" }
                         ));
                     }
-                    Err(error) => controller.ctx.toast(&capitalized(&error.to_string())),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         );
@@ -1487,7 +1511,8 @@ impl TitleController {
 
     fn play(&self, chosen: Option<i32>) {
         let Some(episode) = self.selected_episode(chosen) else {
-            self.ctx.toast("No source is available for this title");
+            self.ctx
+                .toast("There is nothing to play for this title yet.");
             return;
         };
 
@@ -1535,7 +1560,7 @@ impl TitleController {
         let Some(episode) = self.selected_episode(chosen).filter(|episode| {
             !episode.availability.is_empty() || matches!(episode.title_key, TitleKey::AniList(_))
         }) else {
-            self.ctx.toast("No episode is available for this title.");
+            self.ctx.toast("This title has no episodes to play yet.");
             return;
         };
 
@@ -1839,12 +1864,14 @@ impl TitleController {
 
         let Some(episode) = self.selected_episode(None) else {
             data.set_current_key(-1);
+            ui.global::<ShownTitle>().set_current_index(0);
             data.set_source_name(SharedString::new());
             data.set_header(header);
             return;
         };
         let key = episode_key(&self.ctx.cards, &episode);
-        let row = rows.iter().find(|row| row.key == key);
+        let place = rows.iter().position(|row| row.key == key);
+        let row = place.map(|place| &rows[place]);
         let resume = card
             .progress
             .as_ref()
@@ -1860,6 +1887,8 @@ impl TitleController {
         header.play_label =
             primary_label(movie, number, &episode.reference, resume, watched).into();
         data.set_current_key(key);
+        ui.global::<ShownTitle>()
+            .set_current_index(place.unwrap_or_default() as i32);
         data.set_header(header);
 
         let preferred = if let TitleKey::AniList(id) = self.key
@@ -1889,9 +1918,21 @@ impl TitleController {
         let shell = ui.global::<crate::ShellLayout>();
 
         let width = logical_width(&ui) - shell.get_left() - shell.get_right();
-        let columns = NonZeroUsize::new(episode_columns(width)).unwrap_or(NonZeroUsize::MIN);
+        let forms = ui.global::<TitleForms>();
+        let view = ui.global::<ShownTitle>();
         let data = ui.global::<TitleData>();
         let header = data.get_header();
+
+        let columns = usize::try_from(forms.get_columns())
+            .ok()
+            .and_then(NonZeroUsize::new)
+            .or(NonZeroUsize::new(episode_columns(width)))
+            .unwrap_or(NonZeroUsize::MIN);
+        let episode_flow = if forms.get_across() {
+            Flow::Horizontal
+        } else {
+            Flow::Grid { columns }
+        };
 
         let seasons = if data.get_series() {
             selectable_seasons(header.seasons.row_count())
@@ -1913,12 +1954,13 @@ impl TitleController {
             ui.global::<crate::DiscordData>().get_enabled(),
             data.get_can_expand(),
         ));
-        let tab = data.get_active_tab();
+        let tab = view.get_section();
+        let apart = forms.get_apart();
         let tabs = focus::keyed(
             data.get_enabled_tabs()
                 .iter()
                 .enumerate()
-                .filter(|(_, enabled)| *enabled)
+                .filter(|(index, enabled)| *enabled && !(apart && *index as i32 == EPISODES))
                 .map(|(index, _)| index as i32)
                 .chain((sources && seasons == 0).then_some(SOURCE_BUTTON))
                 .collect::<Vec<_>>(),
@@ -1934,7 +1976,7 @@ impl TitleController {
         let cast_columns = ((width - 2. * (width * 0.032).clamp(18., 68.).round() + 16.) / 248.)
             .clamp(1., 5.) as usize;
 
-        let rows = [
+        let mut rows = [
             Row::new(self.actions_row, Flow::Horizontal, actions),
             Row::new(
                 self.seasons_row,
@@ -1964,14 +2006,17 @@ impl TitleController {
             ),
             Row::new(
                 self.episodes_row,
-                Flow::Grid { columns },
-                focus::indexed(if tab == EPISODES {
+                episode_flow,
+                focus::indexed(if view.get_episodes_listed() {
                     self.episodes.len()
                 } else {
                     0
                 }),
             ),
         ];
+
+        order_rows(&mut rows, &forms.get_order().iter().collect::<Vec<_>>());
+
         let mut focus = self.focus.borrow_mut();
 
         if focus.set_rows(rows) {
@@ -2025,7 +2070,7 @@ impl Controller for TitleController {
                 self.open_trailer();
             }
         } else if focus.row == self.up_next_row {
-            if data.get_active_tab() == RELATED {
+            if ui.global::<ShownTitle>().get_section() == RELATED {
                 let first = usize::from(ui.global::<crate::WatchOrderData>().get_enabled());
 
                 if index < first {
@@ -2154,7 +2199,7 @@ impl Controller for TitleController {
             ) {
                 data.set_episode_info_open(false);
             }
-            return Some(true);
+            return Some(key != akaru_focus::Key::Tab);
         }
         if pressed.text.eq_ignore_ascii_case("d")
             && !pressed.repeat
@@ -2373,15 +2418,6 @@ impl Controller for TitleController {
     }
 }
 
-pub fn capitalized(text: &str) -> String {
-    let mut characters = text.chars();
-
-    match characters.next() {
-        Some(first) => first.to_uppercase().chain(characters).collect(),
-        None => String::new(),
-    }
-}
-
 struct SeasonWatch {
     number: Option<u32>,
     resumes: bool,
@@ -2425,6 +2461,7 @@ fn next_season(seasons: &[SeasonWatch]) -> Option<usize> {
         .iter()
         .rposition(|(_, watched)| *watched)
         .map_or(0, |last| last + 1);
+
     let next = episodes[after_last_watched..]
         .first()
         .or_else(|| episodes.iter().find(|(_, watched)| !watched))
@@ -2435,7 +2472,7 @@ fn next_season(seasons: &[SeasonWatch]) -> Option<usize> {
         .or(next)
 }
 
-fn season_index<'a>(
+pub(crate) fn season_index<'a>(
     seasons: impl Iterator<Item = (&'a TitleKey, Option<u32>)>,
     saved: Option<&TitleKey>,
 ) -> usize {
@@ -2701,6 +2738,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rows_follow_the_order_of_the_form() {
+        let row = |id| Row::new(focus::row(id), Flow::Horizontal, focus::indexed(1));
+        let ids = |rows: &[Row]| rows.iter().map(|row| row.id).collect::<Vec<_>>();
+        let mut rows = [row(1), row(3), row(2), row(5)];
+
+        order_rows(&mut rows, &[]);
+
+        assert_eq!(ids(&rows), [1, 3, 2, 5].map(focus::row));
+
+        order_rows(&mut rows, &[1, 3, 5, 2]);
+
+        assert_eq!(ids(&rows), [1, 3, 5, 2].map(focus::row));
+    }
+
+    #[test]
     fn title_toolbar_follows_the_visible_header_actions() {
         let keys = toolbar_keys(true, true, true, true);
 
@@ -2737,21 +2789,24 @@ mod tests {
     }
 
     #[test]
-    fn cached_air_dates_only_extend_matching_numbered_episodes() {
+    fn cached_air_dates_only_reach_matching_numbered_episodes() {
         let dates = HashMap::from([(1, "Dec 2, 2026".to_owned())]);
         let mut row = EpisodeRow {
             number: 1,
             label: "Episode 1".into(),
-            length: "24 min".into(),
+            length: "24m".into(),
             ..Default::default()
         };
 
-        assert!(append_date(&mut row, &dates));
-        assert_eq!(row.length, "24 min · Dec 2, 2026");
+        assert!(set_date(&mut row, &dates));
+        assert_eq!(
+            (row.length.as_str(), row.date.as_str()),
+            ("24m", "Dec 2, 2026")
+        );
 
         row.label = "Special".into();
 
-        assert!(!append_date(&mut row, &dates));
+        assert!(!set_date(&mut row, &dates));
     }
 
     #[test]
@@ -2870,15 +2925,6 @@ mod tests {
         );
         assert_eq!(action_key(&MediaAction::Delete { key: key.clone() }), None);
         assert_eq!(action_key(&MediaAction::OpenTitle { key }), None);
-    }
-
-    #[test]
-    fn reasons_read_as_sentences() {
-        assert_eq!(
-            capitalized("the title has no source"),
-            "The title has no source"
-        );
-        assert_eq!(capitalized(""), "");
     }
 
     #[test]

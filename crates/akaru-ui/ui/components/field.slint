@@ -4,7 +4,19 @@ import { Popout, Presence } from "overlay.slint";
 import { Motion, SoftLight } from "motion.slint";
 import { FieldFocus } from "../state.slint";
 import { Icon } from "basics.slint";
+import { Controls, IconButton, ButtonIntent } from "buttons.slint";
+import { Look } from "../styles.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
+
+component FieldLine inherits Rectangle {
+    in property <bool> lit;
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: root.lit ? 2px : 1px;
+        background: root.lit ? Theme.brand-text.with-alpha(0.8) : Theme.ink.with-alpha(0.26);
+    }
+}
 
 export component TextField inherits VerticalLayout {
     in property <string> label;
@@ -15,6 +27,13 @@ export component TextField inherits VerticalLayout {
     in property <image> icon;
     in property <bool> has-icon;
     in property <bool> quiet;
+    in property <bool> clearable;
+    in property <string> name: root.label == "" ? root.placeholder : root.label;
+    in property <string> clear-name: "Clear";
+    in property <bool> rounded;
+    in property <bool> marked;
+    property <bool> lit: input.has-focus || root.focused || root.marked;
+    in property <length> size: Tokens.button-lg;
     in-out property <string> text;
     callback claimed();
     callback accepted();
@@ -38,24 +57,26 @@ export component TextField inherits VerticalLayout {
     }
 
     box := Rectangle {
-        height: Tokens.button-lg;
-        border-radius: 12px;
-        background: Theme.ink.with-alpha(input.has-focus ? 0.06 : root.quiet ? 0.025 : 0.035);
-        border-width: 1px;
-        border-color: input.has-focus || root.focused ? Theme.brand-text.with-alpha(0.65) : Theme.ink.with-alpha(root.quiet ? 0.08 : 0.12);
+        height: root.size;
+        border-radius: Controls.corner(self.height, root.rounded);
+        background: Controls.plain ? transparent : Theme.ink.with-alpha(input.has-focus ? 0.06 : root.quiet ? 0.025 : 0.035);
+        border-width: Controls.plain ? 0px : 1px;
+        border-color: root.lit ? Theme.brand-text.with-alpha(0.65) : Theme.ink.with-alpha(root.quiet ? 0.08 : 0.12);
 
         animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
+        if Controls.plain: FieldLine { lit: root.lit; }
+
         HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 12px;
+            padding-left: Controls.plain ? 0px : 12px;
+            padding-right: root.clearable ? 4px : Controls.plain ? 0px : 12px;
             spacing: 8px;
 
             if root.has-icon: Icon {
                 source: root.icon;
                 size: 16px;
                 tint: Theme.muted;
-                y: (parent.height - self.height) / 2;
+                cross-axis-self-alignment: center;
             }
 
             Rectangle {
@@ -73,7 +94,7 @@ export component TextField inherits VerticalLayout {
 
                 input := TextInput {
                     enabled: root.interactive;
-                    accessible-label: root.label == "" ? root.placeholder : root.label;
+                    accessible-label: root.name;
                     width: parent.width;
                     height: parent.height;
                     text <=> root.text;
@@ -96,6 +117,21 @@ export component TextField inherits VerticalLayout {
                             root.claimed();
                         }
                     }
+                }
+            }
+
+            if root.clearable && root.text != "": IconButton {
+                size: min(root.size - 8px, 32px);
+                icon-size: 14px;
+                icon: @image-url("../assets/icons/close.svg");
+                tip: root.clear-name;
+                intent: ButtonIntent.gray-basic;
+                interactive: root.interactive;
+                cross-axis-self-alignment: center;
+                clicked => {
+                    root.text = "";
+                    root.edited("");
+                    input.focus();
                 }
             }
         }
@@ -161,10 +197,10 @@ export component SelectField inherits Rectangle {
     min-width: 90px;
     horizontal-stretch: 1;
     vertical-stretch: 0;
-    border-radius: 12px;
-    border-width: 1px;
+    border-radius: Controls.corner(self.height, false);
+    border-width: Controls.plain ? 0px : 1px;
     border-color: keys.has-focus || expanded ? Theme.ring.with-alpha(0.65) : Theme.ink.with-alpha(hot ? 0.18 : 0.08);
-    background: Theme.ink.with-alpha(hit.pressed ? 0.10 : hot ? 0.065 : 0.025);
+    background: Controls.plain ? transparent : Theme.ink.with-alpha(hit.pressed ? 0.10 : hot ? 0.065 : 0.025);
     opacity: root.enabled ? 1 : 0.55;
     animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
@@ -191,9 +227,11 @@ export component SelectField inherits Rectangle {
         }
     }
 
+    if Controls.plain: FieldLine { lit: keys.has-focus || root.expanded; }
+
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: Controls.plain ? 0px : 12px;
+        padding-right: Controls.plain ? 0px : 12px;
         spacing: 10px;
         if root.has-icon: Icon {
             source: root.icon;
@@ -222,7 +260,7 @@ export component SelectField inherits Rectangle {
     keys := FocusScope {
         enabled: root.enabled && root.interactive;
         key-pressed(event) => {
-            if event.text == Key.Return || event.text == Key.Space || event.text == Key.DownArrow {
+            if event.text == Key.Return || event.text == Key.Space {
                 root.open();
                 return EventResult.accept;
             }
@@ -238,7 +276,10 @@ export component SelectField inherits Rectangle {
 
 export component SelectPopup inherits Rectangle {
     state := Presence { open: SelectMenu.open; }
-    if SelectMenu.open: TouchArea { clicked => { SelectMenu.choose(-1); } }
+    if SelectMenu.open: TouchArea {
+        clicked => { SelectMenu.choose(-1); }
+        scroll-event => { accept }
+    }
 
     if state.mounted: Popout {
         presence: state.amount;
@@ -250,6 +291,17 @@ export component SelectPopup inherits Rectangle {
 
         TouchArea { enabled: SelectMenu.open; }
         Flickable {
+            property <bool> open: SelectMenu.open;
+            property <int> highlight: SelectMenu.highlight;
+
+            function follow() {
+                self.content-y = -clamp(self.highlight * 40px - (self.height - 40px), 0px, max(0px, self.content-height - self.height));
+            }
+
+            init => { self.follow(); }
+            changed highlight => { self.follow(); }
+            changed open => { if self.open { self.follow(); } }
+
             x: 8px;
             y: 8px;
             width: parent.width - 16px;
@@ -257,7 +309,6 @@ export component SelectPopup inherits Rectangle {
             interactive: SelectMenu.open;
             content-width: self.width;
             content-height: SelectMenu.options.length * 40px;
-            content-y: -clamp(SelectMenu.highlight * 40px - (self.height - 40px), 0px, max(0px, self.content-height - self.height));
 
             SoftLight {
                 selection: SelectMenu.highlight;
@@ -269,7 +320,7 @@ export component SelectPopup inherits Rectangle {
             for option[index] in SelectMenu.options: Rectangle {
                 y: index * 40px;
                 height: 40px;
-                border-radius: 12px;
+                border-radius: Look.row-corner;
                 background: option-hit.has-hover ? Theme.subtle-highlight : transparent;
                 animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
                 HorizontalLayout {
@@ -294,6 +345,8 @@ export component SelectPopup inherits Rectangle {
                 accessible-role: button;
                 accessible-label: option;
                 accessible-enabled: SelectMenu.open;
+                accessible-item-selectable: true;
+                accessible-item-selected: option == SelectMenu.current;
                 accessible-action-default => { SelectMenu.choose(index); }
                 option-hit := TouchArea {
                     enabled: SelectMenu.open;
@@ -312,14 +365,16 @@ export component ValueSlider inherits Rectangle {
     in property <float> step: 1;
     in property <bool> enabled: true;
     in property <bool> interactive: true;
+    in property <bool> keyboard: true;
     callback changed(float);
     callback released(float);
+    callback cancelled();
 
     property <float> draft;
     property <bool> dragging;
     property <float> shown-value: clamp(root.dragging ? root.draft : root.value, root.minimum, root.maximum);
     property <float> fraction: root.maximum > root.minimum ? (root.shown-value - root.minimum) / (root.maximum - root.minimum) : 0;
-    property <length> travel: max(0px, root.width - 22px);
+    property <length> travel: max(0px, root.width - 20px);
 
     height: 36px;
     min-width: 96px;
@@ -330,7 +385,7 @@ export component ValueSlider inherits Rectangle {
     }
 
     function follow(position: length) {
-        let next = root.snapped(root.minimum + clamp((position - 11px) / max(1px, root.travel), 0, 1) * (root.maximum - root.minimum));
+        let next = root.snapped(root.minimum + clamp((position - 10px) / max(1px, root.travel), 0, 1) * (root.maximum - root.minimum));
         if next != root.draft {
             root.draft = next;
             root.changed(next);
@@ -355,39 +410,42 @@ export component ValueSlider inherits Rectangle {
     accessible-action-decrement => { root.commit(root.value - root.step); }
 
     track := Rectangle {
+        x: 10px;
         y: 16px;
+        width: root.travel;
         height: 4px;
         border-radius: 2px;
         background: Theme.ink.with-alpha(0.16);
 
         Rectangle {
             x: 0px;
-            width: knob.x + knob.width / 2;
+            width: knob.x;
             border-radius: 2px;
-            background: ArtworkAccent.progress;
+            background: Theme.ink.with-alpha(0.8);
         }
     }
 
     knob := Rectangle {
-        x: 2px + root.fraction * root.travel;
-        y: 9px;
-        width: 18px;
-        height: 18px;
-        border-radius: 9px;
-        background: #ffffff;
-        border-width: 3px;
-        border-color: ArtworkAccent.progress;
-        transform-scale: root.dragging ? 1.12 : 1;
-        animate x { duration: root.dragging ? 0ms : Motion.quick; easing: Tokens.ease-calm; }
+        x: round(root.fraction * root.travel / 1px) * 1px;
+        y: 8px;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: Theme.ink;
+        drop-shadow-blur: 6px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #0006;
+        transform-scale: root.dragging ? Motion.press-scale : 1;
+        animate x { duration: root.dragging ? 0ms : Motion.base; easing: Tokens.ease-calm; }
         animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
     Rectangle {
         x: knob.x - 4px;
-        y: 5px;
-        width: 26px;
-        height: 26px;
-        border-radius: 13px;
+        y: 4px;
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
         border-width: 1px;
         border-color: ArtworkAccent.focus.with-alpha(0.72);
         opacity: keys.has-focus ? 1 : 0;
@@ -395,7 +453,7 @@ export component ValueSlider inherits Rectangle {
     }
 
     keys := FocusScope {
-        enabled: root.enabled && root.interactive;
+        enabled: root.enabled && root.interactive && root.keyboard;
         key-pressed(event) => {
             if event.text == Key.LeftArrow { root.commit(root.value - root.step); return accept; }
             if event.text == Key.RightArrow { root.commit(root.value + root.step); return accept; }
@@ -411,13 +469,16 @@ export component ValueSlider inherits Rectangle {
         pointer-event(event) => {
             if event.button != PointerEventButton.left { return; }
             if event.kind == PointerEventKind.down {
-                keys.focus();
+                if root.keyboard { keys.focus(); }
                 root.draft = root.value;
                 root.dragging = true;
                 root.follow(self.mouse-x);
-            } else if root.dragging && (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+            } else if root.dragging && event.kind == PointerEventKind.up {
                 root.dragging = false;
                 root.released(root.draft);
+            } else if root.dragging && event.kind == PointerEventKind.cancel {
+                root.dragging = false;
+                root.cancelled();
             }
         }
         moved => { if root.dragging { root.follow(self.mouse-x); } }

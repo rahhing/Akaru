@@ -5,6 +5,7 @@ import { Overlay, Tokens } from "generated/tokens.slint";
 import { Button, IconButton } from "components/buttons.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { Segmented } from "components/tabs.slint";
+import { EmptyState, NoticeKind } from "components/empty-state.slint";
 import { HoverCard, Tip } from "state.slint";
 
 export struct WatchOrderNode {
@@ -478,29 +479,12 @@ export component WatchOrderPanel inherits Rectangle {
                     && self.y + self.height >= -20px && self.y <= canvas.height);
             }
 
-            if !root.has-items: VerticalLayout {
-                alignment: center;
-                spacing: 12px;
-                Icon {
-                    cross-axis-self-alignment: center;
-                    source: @image-url("assets/icons/lists.svg");
-                    size: 32px;
-                    tint: Theme.muted-highlight;
-                }
-                Text {
-                    text: WatchOrderData.loading ? "Putting the story in order…" : "No watch order available";
-                    horizontal-alignment: center;
-                    font-size: Tokens.text-lg;
-                    font-weight: Tokens.weight-semibold;
-                    color: Theme.ink;
-                }
-                Text {
-                    text: WatchOrderData.loading ? "Checking AniList for seasons, films and specials" : WatchOrderData.status;
-                    horizontal-alignment: center;
-                    font-size: Tokens.text-sm;
-                    color: Theme.foreground;
-                    wrap: word-wrap;
-                }
+            if !root.has-items: EmptyState {
+                width: parent.width;
+                height: parent.height;
+                kind: WatchOrderData.loading ? NoticeKind.loading : NoticeKind.empty;
+                title: WatchOrderData.loading ? "Putting the story in order…" : "No watch order";
+                help: WatchOrderData.loading ? "Checking AniList for seasons, movies and specials" : WatchOrderData.status;
             }
         }
 
@@ -521,7 +505,7 @@ export component WatchOrderPanel inherits Rectangle {
             y: parent.height - 50px;
             height: 50px;
             width: parent.width * 0.55 - root.pad;
-            text: root.has-items ? "Click to open   ·   Drag to move   ·   Arrows to step   ·   P to play   ·   Esc to close" : "Esc to close";
+            text: root.has-items ? "Click to open · Drag to move · Arrows to step · P to play · Esc to close" : "Esc to close";
             color: Theme.muted-highlight;
             font-size: Tokens.text-xs;
             horizontal-alignment: right;

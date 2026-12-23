@@ -235,7 +235,7 @@ pub(super) async fn search(
                     .collect(),
                 studio: entity.items("P272").first().and_then(label),
                 content_rating: None,
-                format: Some(if series { "Series" } else { "Film" }.to_owned()),
+                format: Some(if series { "Show" } else { "Movie" }.to_owned()),
                 page: Some(format!("https://www.wikidata.org/wiki/{id}")),
             })
         })

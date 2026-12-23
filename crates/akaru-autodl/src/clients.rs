@@ -24,21 +24,23 @@ pub enum ClientStatus {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
-    #[error("the torrent client needs an HTTP or HTTPS endpoint without embedded credentials")]
+    #[error(
+        "enter the torrent app’s address, starting with http:// or https://, without a username or password in it"
+    )]
     Endpoint,
-    #[error("the torrent client request failed")]
+    #[error("couldn’t reach the torrent app. Check that it is running")]
     Network(#[source] FetchError),
-    #[error("the torrent client rejected the credentials")]
+    #[error("the torrent app didn’t accept the username or password")]
     Authentication,
-    #[error("the torrent client returned HTTP {0}")]
+    #[error("the torrent app answered with an error. Try again")]
     Http(u16),
-    #[error("the torrent client rejected the request")]
+    #[error("the torrent app didn’t accept the torrent")]
     Rejected,
-    #[error("Transmission did not return a session id")]
+    #[error("Transmission didn’t answer as expected. Check its address")]
     Session,
-    #[error("the torrent client response could not be decoded")]
+    #[error("couldn’t read the torrent app’s answer. Check its address")]
     Decode(#[from] serde_json::Error),
-    #[error("the torrent already exists outside the Auto Downloader destination")]
+    #[error("this torrent is already saved in another folder")]
     Directory,
 }
 

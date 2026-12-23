@@ -21,6 +21,7 @@ use akaru_net::{ClientProfile, FetchError};
 use akaru_secrets::{SecretError, SecretId, SecretStore, SecretValue};
 use akaru_store::{Record, Store, StoreError, TableSpec};
 use serde::{Deserialize, Serialize};
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::{
@@ -37,89 +38,89 @@ const BUNDLED: &str = "bundled";
 pub enum ExtensionError {
     #[error(transparent)]
     Package(#[from] PackageError),
-    #[error("select a profile to manage extensions")]
+    #[error("choose a profile first")]
     NoProfile,
-    #[error("the extension profile has changed")]
+    #[error("the profile changed. Try again")]
     ProfileClosed,
-    #[error("the extension database is unavailable")]
+    #[error("couldn’t load your extensions. Restart Akaru")]
     Store(#[from] StoreError),
-    #[error("the extension profile could not be decoded")]
+    #[error("couldn’t read your extensions. Restart Akaru")]
     DecodeProfile(#[source] serde_json::Error),
-    #[error("the extension profile could not be encoded")]
+    #[error("couldn’t save your extensions. Try again")]
     EncodeProfile(#[source] serde_json::Error),
-    #[error("the installed provider metadata is invalid")]
+    #[error("this provider is damaged. Remove it and install it again")]
     ProviderMetadata(#[source] serde_json::Error),
-    #[error("enter an HTTP or HTTPS repository URL without embedded credentials or a fragment")]
+    #[error("enter an address that starts with https://, without a password in it")]
     RepositoryUrl,
-    #[error("the saved query for this repository is missing")]
+    #[error("this repository’s address is incomplete. Remove it and add it again")]
     RepositoryQueryMissing,
-    #[error("the saved query for this repository is invalid")]
+    #[error("this repository’s address can’t be read. Remove it and add it again")]
     RepositoryQueryEncoding(#[source] std::str::Utf8Error),
-    #[error("a source URL is invalid")]
+    #[error("this source has an address Akaru can’t use")]
     SourceUrl,
-    #[error("the marketplace client could not be created")]
+    #[error("couldn’t open the marketplace. Restart Akaru")]
     Client(#[source] FetchError),
-    #[error("the marketplace request failed")]
+    #[error("couldn’t reach the marketplace. Check your connection and try again")]
     Fetch(#[source] FetchError),
-    #[error("the marketplace server returned HTTP {0}")]
+    #[error("the marketplace had a problem. Try again later")]
     Http(u16),
-    #[error("the bundled marketplace could not be read")]
+    #[error("couldn’t read the built-in marketplace")]
     Bundled(#[from] akaru_market::IndexError),
-    #[error("the repository does not contain a valid marketplace document")]
+    #[error("this address doesn’t lead to a list of extensions")]
     Document(#[from] akaru_market::DocumentError),
-    #[error(
-        "a marketplace pointer must link to a public HTTPS URL with no credentials, query, or fragment"
-    )]
+    #[error("this repository leads to an address Akaru can’t use")]
     PointerUrl,
-    #[error("a marketplace pointer must link directly to a Seanime marketplace list")]
+    #[error("this repository doesn’t lead to a list of extensions")]
     PointerTarget,
-    #[error("this signed repository needs its minisign public key")]
+    #[error("this repository is signed. Enter its public key")]
     MissingKey,
-    #[error("the repository is signed with an unsupported or invalid signature")]
+    #[error("this repository’s signature doesn’t match its key")]
     Signature(#[from] akaru_market::SignatureError),
-    #[error("the repository signature is not UTF-8")]
+    #[error("this repository’s signature can’t be read")]
     SignatureEncoding(#[source] std::str::Utf8Error),
-    #[error("this repository URL is already configured")]
+    #[error("you have already added this repository")]
     RepositoryExists,
-    #[error("the repository is no longer configured")]
+    #[error("this repository was removed")]
     RepositoryMissing,
-    #[error("the repository did not provide an installable payload")]
+    #[error("the repository has no files for this extension")]
     MissingPayload,
-    #[error("the extension payload is no longer available on this device")]
+    #[error("this extension’s files are gone. Remove it and install it again")]
     InstalledPayloadMissing,
-    #[error("the extension payload is not UTF-8")]
+    #[error("this extension can’t be read")]
     PayloadEncoding(#[source] std::string::FromUtf8Error),
     #[error(transparent)]
     Integrity(#[from] akaru_market::PayloadIntegrityError),
-    #[error("the extension manifest is missing details or does not match the marketplace entry")]
+    #[error("this extension doesn’t match its description in the marketplace")]
     ManifestIdentity,
-    #[error("extension API {0} is unavailable in this build")]
+    #[error("this extension needs a newer version of Akaru")]
     ManifestApi(u32),
-    #[error("the extension version is not supported")]
+    #[error("this extension’s version can’t be used")]
     Version(#[from] akaru_market::VersionError),
-    #[error("this extension is already installed. Use Update to change its version")]
+    #[error("this extension is already installed. Choose Update to change its version")]
     AlreadyInstalled,
     #[error("this extension is not installed")]
     NotInstalled,
-    #[error("this extension is already enabled")]
+    #[error("this extension is already on")]
     AlreadyEnabled,
-    #[error("there is no newer version from the installed extension’s repository")]
+    #[error("this extension is up to date")]
     NoUpdate,
-    #[error("this marketplace entry is no longer available")]
+    #[error("this extension is no longer in the marketplace")]
     EntryMissing,
-    #[error("this build cannot run the extension from this marketplace entry")]
+    #[error("this extension doesn’t work in Akaru")]
     Unsupported,
-    #[error("the extension or its repository changed. Review permissions again")]
+    #[error("this extension changed. Look at what it may do again")]
     ConsentExpired,
-    #[error("the provider could not start")]
+    #[error("the provider couldn’t start. Try again or update it")]
     ProviderLoad(#[from] LoadError),
-    #[error("the provider did not return valid settings")]
+    #[error("this provider’s settings can’t be read")]
     ProviderSettings(#[from] ProviderError),
-    #[error("the provider has no setting with that key")]
+    #[error("the provider no longer has this setting")]
     UnknownSetting,
-    #[error("that value does not match the setting’s type")]
+    #[error("that value doesn’t fit this setting")]
     InvalidSetting,
-    #[error("the setting could not be accessed in the secret store")]
+    #[error(
+        "couldn’t save or read this setting. Unlock your system’s password store and try again"
+    )]
     Secret(#[from] SecretError),
 }
 
@@ -280,6 +281,7 @@ pub(crate) struct ExtensionStore {
     database: Arc<Store>,
     secrets: Arc<dyn SecretStore>,
     catalogs: Arc<Catalogs>,
+    changes: watch::Sender<u64>,
 }
 
 impl ExtensionStore {
@@ -288,6 +290,7 @@ impl ExtensionStore {
             database,
             secrets,
             catalogs: Arc::new(Catalogs::new(ClientProfile::default())),
+            changes: watch::Sender::new(0),
         }
     }
 }
@@ -303,6 +306,10 @@ impl App {
             profile,
             store: self.extensions.clone(),
         })
+    }
+
+    pub fn subscribe_extension_changes(&self) -> watch::Receiver<u64> {
+        self.extensions.changes.subscribe()
     }
 }
 
@@ -368,14 +375,7 @@ impl ExtensionsProfile {
     fn read(&self) -> Result<ProfileExtensions, ExtensionError> {
         self.ensure_active()?;
 
-        let read = self.store.database.read()?;
-        let record = read
-            .open_if_exists(&PROFILES)?
-            .map(|table| table.get(self.id().as_str()))
-            .transpose()?
-            .flatten();
-
-        decode_profile(record)
+        decode_profile(self.store.database.load(&PROFILES, self.id().as_str())?)
     }
 
     fn write<T>(
@@ -399,6 +399,7 @@ impl ExtensionsProfile {
         drop(table);
         self.ensure_active()?;
         write.commit()?;
+        self.store.changes.send_modify(|change| *change += 1);
 
         Ok(result)
     }
@@ -1093,12 +1094,9 @@ impl ExtensionsProfile {
 
     fn read_payload(&self, id: &str) -> Result<ExtensionPayload, ExtensionError> {
         let key = self.payload_key(id);
-        let read = self.store.database.read()?;
-
-        read.open_if_exists(&PAYLOADS)?
-            .map(|table| table.get(key.as_str()))
-            .transpose()?
-            .flatten()
+        self.store
+            .database
+            .load(&PAYLOADS, key.as_str())?
             .ok_or(ExtensionError::InstalledPayloadMissing)
     }
 

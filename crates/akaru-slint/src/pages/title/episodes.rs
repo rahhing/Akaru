@@ -26,7 +26,7 @@ pub(super) fn is_watched(card: &Card, episode: &EpisodeRef) -> bool {
     }
 }
 
-pub(super) fn watched_episode(app: &App, card: &Card, episode: &EpisodeCard) -> bool {
+pub(crate) fn watched_episode(app: &App, card: &Card, episode: &EpisodeCard) -> bool {
     server_episode_key(episode)
         .as_ref()
         .and_then(|key| app.server_item_watched(key))
@@ -55,8 +55,8 @@ pub(super) fn episode_key(cards: &crate::cards::Cards, episode: &EpisodeCard) ->
 pub(super) fn place_label(location: CopyLocation) -> &'static str {
     match location {
         CopyLocation::Local => "This device",
-        CopyLocation::Lan => "Local network",
-        CopyLocation::Remote => "Remote",
+        CopyLocation::Lan => "Your network",
+        CopyLocation::Remote => "Over the internet",
     }
 }
 

@@ -65,13 +65,13 @@ unsafe extern "C-unwind" {
 
 #[derive(Debug, thiserror::Error)]
 pub(in crate::pages::player) enum NativeError {
-    #[error("picture in picture is not supported on this Mac")]
+    #[error("picture in picture isn’t supported on this Mac")]
     Unsupported,
     #[error("the app window has no view to host picture in picture")]
     NoView,
-    #[error("the video presenter cannot render frames for picture in picture")]
+    #[error("the video presenter can’t render frames for picture in picture")]
     NoCapture,
-    #[error("picture in picture could not prepare its video layer")]
+    #[error("picture in picture couldn’t prepare its video layer")]
     Layer,
 }
 

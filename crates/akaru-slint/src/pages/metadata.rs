@@ -9,7 +9,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use super::Context;
 use crate::{
     AppWindow, FieldFocus, MatchRow, MetadataData, PageKind, TitleData, TitleMenu, TitleMenuItem,
-    WatchOrderData, artwork::Kind, navigation::Page, pages::title::capitalized,
+    WatchOrderData, artwork::Kind, navigation::Page,
 };
 
 #[path = "quick_actions.rs"]
@@ -255,7 +255,7 @@ impl MetadataUi {
                 items.push(item(
                     ALERT,
                     if data.get_alert_on() {
-                        "Manage availability alert"
+                        "Change availability alert"
                     } else {
                         "Alert me when available"
                     },
@@ -267,7 +267,7 @@ impl MetadataUi {
             items.push(item(
                 OPEN,
                 if parent == Some(true) {
-                    "Open series"
+                    "Open show"
                 } else {
                     "Open"
                 },
@@ -276,13 +276,13 @@ impl MetadataUi {
             ));
         }
         items.extend([
-            item(EDIT, "Edit metadata…", 1, !items.is_empty()),
+            item(EDIT, "Edit details…", 1, !items.is_empty()),
             item(
                 MATCH,
                 if menu.server.is_some() {
                     "Fix match…"
                 } else {
-                    "Choose metadata provider…"
+                    "Choose where details come from…"
                 },
                 2,
                 false,
@@ -290,10 +290,10 @@ impl MetadataUi {
         ]);
 
         if menu.server.is_some() {
-            items.push(item(REFRESH, "Refresh metadata", 3, false));
+            items.push(item(REFRESH, "Refresh details", 3, false));
         }
         if overridden {
-            items.push(item(RESET, "Restore original metadata", 4, false));
+            items.push(item(RESET, "Restore original details", 4, false));
         }
         if !on_title && let Some(watch) = watch {
             items.push(item(
@@ -310,7 +310,7 @@ impl MetadataUi {
 
         let detail = match (&menu.server, overridden) {
             (Some(server), _) => format!("Plex · {server}"),
-            (None, true) => "Custom metadata on this device".to_owned(),
+            (None, true) => "Edited on this device".to_owned(),
             (None, false) => String::new(),
         };
         let data = ui.global::<MetadataData>();
@@ -386,11 +386,11 @@ impl MetadataUi {
         data.set_backdrop_key(SharedString::new());
         data.set_poster_preview(Image::default());
         data.set_backdrop_preview(Image::default());
-        data.set_editor_heading("Edit metadata".into());
+        data.set_editor_heading("Edit details".into());
         data.set_editor_note(self.state.borrow().title.as_str().into());
         data.set_editor_resettable(false);
         data.set_busy(true);
-        data.set_status("Loading the current details…".into());
+        data.set_status("Loading details…".into());
         data.set_editor_open(true);
 
         let app = self.ctx.app.clone();
@@ -433,7 +433,7 @@ impl MetadataUi {
                         this.state.borrow_mut().editor = Some(editor);
                     }
                     Ok(_) => {}
-                    Err(error) => data.set_status(capitalized(&error.to_string()).into()),
+                    Err(error) => data.set_status(crate::text::explain(&error).into()),
                 }
             },
         );
@@ -487,7 +487,7 @@ impl MetadataUi {
         if !allowed(&fields.poster, &editor.fields.poster)
             || !allowed(&fields.backdrop, &editor.fields.backdrop)
         {
-            data.set_status("Choose an image or enter a valid web image URL.".into());
+            data.set_status("Choose an image or paste a full image address.".into());
             return;
         }
 
@@ -506,9 +506,9 @@ impl MetadataUi {
                 this.finish(
                     result.map(|()| {
                         if server {
-                            "Metadata saved to Plex"
+                            "Details saved to Plex"
                         } else {
-                            "Metadata saved"
+                            "Details saved"
                         }
                         .to_owned()
                     }),
@@ -538,7 +538,7 @@ impl MetadataUi {
                 let Some(this) = weak.upgrade() else { return };
 
                 this.finish(
-                    result.map(|()| "Original metadata restored".to_owned()),
+                    result.map(|()| "Original details restored".to_owned()),
                     if from_editor {
                         Dialog::Editor
                     } else {
@@ -558,7 +558,7 @@ impl MetadataUi {
             async move { app.refresh_metadata(key).await },
             move |result| match result {
                 Ok(()) => ctx.toast(&format!("{server} is refreshing this title")),
-                Err(error) => ctx.toast(&capitalized(&error.to_string())),
+                Err(error) => ctx.toast(&crate::text::explain(&error)),
             },
         );
     }
@@ -580,7 +580,7 @@ impl MetadataUi {
                 } else {
                     "Marked as unwatched"
                 }),
-                Err(error) => ctx.toast(&capitalized(&error.to_string())),
+                Err(error) => ctx.toast(&crate::text::explain(&error)),
             },
         );
     }
@@ -627,15 +627,15 @@ impl MetadataUi {
             .collect::<Vec<_>>();
         let heading = match picker {
             Picker::Match if state.server.is_some() => "Fix match",
-            Picker::Match => "Choose metadata provider",
+            Picker::Match => "Choose where details come from",
             Picker::Details => "Find title details",
             Picker::Artwork(MetadataImageKind::Poster) => "Choose a poster",
             Picker::Artwork(MetadataImageKind::Backdrop) => "Choose a backdrop",
         };
         let note = match picker {
             Picker::Match => match_note(&state.title, state.server.as_deref()),
-            Picker::Details => "Pick a match from a free source. It fills in this draft without changing your artwork.".into(),
-            Picker::Artwork(_) => "Pick an image from Plex when available, or search a free catalogue. Nothing is changed until you save.".into(),
+            Picker::Details => "Choose the right title to fill in the details. Your artwork stays the same.".into(),
+            Picker::Artwork(_) => "Pick an image from Plex when available, or search another source. Nothing changes until you save.".into(),
         };
 
         state.active_providers = providers;
@@ -704,7 +704,7 @@ impl MetadataUi {
         let url = data.get_image_url().trim().to_owned();
 
         if !web_image_url(&url) {
-            data.set_match_status("Enter a complete HTTP or HTTPS image URL.".into());
+            data.set_match_status("Paste a full image address that starts with https://.".into());
             return;
         }
         if let Picker::Artwork(kind) = self.state.borrow().picker {
@@ -827,7 +827,9 @@ impl MetadataUi {
                         this.state.borrow_mut().results = found;
                     }
                     Ok(Found::Artwork(images)) => {
-                        let Picker::Artwork(kind) = picker else { return };
+                        let Picker::Artwork(kind) = picker else {
+                            return;
+                        };
                         let current = match kind {
                             MetadataImageKind::Poster => data.get_poster(),
                             MetadataImageKind::Backdrop => data.get_backdrop(),
@@ -846,12 +848,12 @@ impl MetadataUi {
                         }).collect::<Vec<_>>();
 
                         data.set_match_status(if rows.is_empty() {
-                            "No matching images from this source. Try another catalogue or search term."
+                            "No matching images from this source. Try another source or another title."
                         } else { "" }.into());
                         this.rows.set_vec(rows);
                         this.state.borrow_mut().images = images;
                     }
-                    Err(error) => data.set_match_status(capitalized(&error.to_string()).into()),
+                    Err(error) => data.set_match_status(crate::text::explain(&error).into()),
                 }
             },
         );
@@ -932,7 +934,7 @@ impl MetadataUi {
         let provider = candidate.provider;
 
         data.set_busy(true);
-        data.set_match_status(format!("Applying {name}…").into());
+        data.set_match_status(format!("Using {name}…").into());
 
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
@@ -975,7 +977,7 @@ impl MetadataUi {
                 self.ctx.reload();
             }
             Err(error) => {
-                let message = capitalized(&error.to_string());
+                let message = crate::text::explain(&error);
 
                 match dialog {
                     Dialog::Editor => data.set_status(message.into()),
@@ -1075,10 +1077,11 @@ fn fill(data: &MetadataData<'_>, fields: &MetadataFields) {
 fn editor_note(editor: &MetadataEditor) -> String {
     match &editor.target {
         MetadataTarget::Server { name } => format!(
-            "Changes are saved to the Plex server {name}. Edited fields are locked so Plex keeps them when it refreshes."
+            "Changes are saved to {name}. Plex keeps the fields you edit when it refreshes."
         ),
         MetadataTarget::Local => {
-            "Changes are kept on this device for the current profile and replace what the catalog shows.".to_owned()
+            "Changes are kept on this device for this profile and change only what Akaru shows."
+                .to_owned()
         }
     }
 }
@@ -1092,10 +1095,10 @@ fn match_note(title: &str, server: Option<&str>) -> String {
 
     match server {
         Some(server) => format!(
-            "Pick the right entry for {title}. Plex results rematch it on {server}; other sources replace the details shown in Akaru."
+            "Pick the right entry for {title}. A Plex result changes it on {server}. Other sources change only what Akaru shows."
         ),
         None => format!(
-            "Pick a free metadata source for {title}. The chosen details replace what Akaru shows for it."
+            "Pick where the details of {title} come from. This changes only what Akaru shows."
         ),
     }
 }

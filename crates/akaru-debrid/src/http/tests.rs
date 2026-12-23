@@ -5,16 +5,31 @@ use akaru_secrets::{MemorySecretStore, SecretId};
 use serde_json::{Value, json};
 use url::Url;
 
-use super::{Code, Http, retry_after, service_error};
+use super::{Http, retry_after};
 use crate::{
     DebridError::{self, *},
     ProviderKind::{self, *},
     ResponseIssue,
+    rules::{Code, Refusal},
 };
 
 const WAIT: Option<Duration> = Some(Duration::from_secs(9));
 
 type Expected = fn(ProviderKind) -> DebridError;
+
+fn service_error(
+    provider: ProviderKind,
+    status: u16,
+    code: Option<Code<'_>>,
+    retry_after: Option<Duration>,
+) -> DebridError {
+    Refusal {
+        status,
+        code,
+        retry_after,
+    }
+    .error(provider)
+}
 
 fn authentication(provider: ProviderKind) -> DebridError {
     Authentication { provider }

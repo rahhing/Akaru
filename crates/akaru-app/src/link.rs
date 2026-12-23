@@ -17,12 +17,11 @@ use tokio::{runtime::Handle, sync::watch};
 
 use crate::{
     App, LibraryRootId, LocalLibraryError, ProfileError, ProfileId, ProfilePreferenceError,
-    SecretId, SecretStore, local_library::LocalProfile,
+    SecretId, SecretStore, context::ProfilePreference, local_library::LocalProfile,
 };
 
 pub const LINK_SCHEME: &str = "akaru-link-media";
 
-const LINK_PREFERENCES: TableSpec<&str, LinkPreferences> = TableSpec::new("link_preferences");
 const LINK_DEVICES: TableSpec<&str, DeviceRecord> = TableSpec::new("link_devices");
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -33,6 +32,10 @@ pub struct LinkPreferences {
 }
 
 impl Record for LinkPreferences {}
+
+impl ProfilePreference for LinkPreferences {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("link_preferences");
+}
 
 #[derive(Default, Deserialize, Serialize)]
 struct DeviceRecord(Vec<PairedDevice>);
@@ -49,13 +52,13 @@ pub enum LinkAppError {
     Library(#[from] LocalLibraryError),
     #[error(transparent)]
     Transport(#[from] LinkError),
-    #[error("enable Akaru Link in Settings")]
+    #[error("turn on Akaru Link in Settings first")]
     Disabled,
-    #[error("Akaru Link is unavailable offline")]
+    #[error("you’re offline. Akaru Link needs a connection")]
     Offline,
-    #[error("the shared file was removed or changed")]
+    #[error("the shared file was moved or changed")]
     FileUnavailable,
-    #[error("the shared file exceeds the player size limit")]
+    #[error("this file is too large to share")]
     FileTooLarge,
 }
 
@@ -98,39 +101,29 @@ struct LinkProfile {
 
 impl LinkProfile {
     fn preferences(&self) -> Result<LinkPreferences, StoreError> {
-        let read = self.store.read()?;
-
-        Ok(read
-            .open_if_exists(&LINK_PREFERENCES)?
-            .map(|table| table.get(self.id.as_str()))
-            .transpose()?
-            .flatten()
+        Ok(self
+            .store
+            .load(&LinkPreferences::TABLE, self.id.as_str())?
             .unwrap_or_default())
     }
 }
 
 impl akaru_link::DeviceStore for LinkProfile {
     fn load(&self) -> Result<Vec<PairedDevice>, Box<dyn Error + Send + Sync>> {
-        let read = self.store.read()?;
-        let devices = read
-            .open_if_exists(&LINK_DEVICES)?
-            .map(|table| table.get(self.id.as_str()))
-            .transpose()?
-            .flatten()
+        let devices = self
+            .store
+            .load(&LINK_DEVICES, self.id.as_str())?
             .unwrap_or_default();
 
         Ok(devices.0)
     }
 
     fn save(&self, devices: &[PairedDevice]) -> Result<(), Box<dyn Error + Send + Sync>> {
-        let write = self.store.write()?;
-
-        write
-            .open(&LINK_DEVICES)?
-            .insert(self.id.as_str(), &DeviceRecord(devices.to_vec()))?;
-        write.commit()?;
-
-        Ok(())
+        Ok(self.store.save(
+            &LINK_DEVICES,
+            self.id.as_str(),
+            &DeviceRecord(devices.to_vec()),
+        )?)
     }
 }
 
@@ -156,7 +149,7 @@ impl akaru_link::SharedLibrary for LinkProfile {
 
 impl App {
     pub fn link_preferences(&self) -> Result<LinkPreferences, ProfilePreferenceError> {
-        self.read_profile_preference(&LINK_PREFERENCES)
+        self.preference()
     }
 
     pub async fn set_link_preferences(
@@ -171,8 +164,7 @@ impl App {
             return Err(LocalLibraryError::UnknownRoot(root.clone()).into());
         }
 
-        self.write_profile_preference(profile.clone(), LINK_PREFERENCES, preferences)
-            .await?;
+        self.set_preference(profile.clone(), preferences).await?;
 
         let _switch = self.profile_switch.lock().await;
 

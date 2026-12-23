@@ -9,9 +9,13 @@ use akaru_app::{AniListRateLimit, TitleKey, anilist_rate_limit_status};
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use tokio::time::Instant;
 
-use crate::{AppWindow, NoticeData, NoticeRow, NoticeTone, navigation::Page, pages::Context};
+use crate::{
+    AppWindow, NoticeData, NoticeRow, NoticeTone, diff_model::sync_rows, navigation::Page,
+    pages::Context,
+};
 
-pub const RAIL_NOTICES: i32 = 36;
+#[cfg(test)]
+pub const RAIL_NOTICES: i32 = crate::navigation::Place::Notices.key();
 const HISTORY_LIMIT: usize = 30;
 const VISIBLE_TOASTS: usize = 3;
 const TOAST_SLOTS: usize = VISIBLE_TOASTS * 2;
@@ -86,10 +90,9 @@ impl History {
         self.push(Entry {
             pending: None,
             row: NoticeRow {
-                heading: "AniList rate limit reached".into(),
-                detail:
-                    "AniList asked akaru to pause requests. You can still browse saved content."
-                        .into(),
+                heading: "AniList needs a short pause".into(),
+                detail: "AniList asked Akaru to slow down. What is already loaded still works."
+                    .into(),
                 tone: NoticeTone::Warning,
                 unread: !read,
                 ..Default::default()
@@ -101,11 +104,30 @@ impl History {
     }
 }
 
+fn tidy(heading: &str) -> String {
+    let heading = heading.trim();
+    let shown = match heading.strip_suffix('.') {
+        Some(sentence) if !sentence.ends_with('.') && !sentence.contains(". ") => sentence,
+        _ => heading,
+    };
+    let keeps_its_case = ["akaru", "mpv"]
+        .iter()
+        .any(|name| shown.split_whitespace().next() == Some(name));
+
+    if keeps_its_case {
+        shown.to_owned()
+    } else {
+        crate::text::sentence_start(shown)
+    }
+}
+
 pub struct Notifications {
     context: RefCell<std::rc::Weak<Context>>,
     ui: slint::Weak<AppWindow>,
     history: RefCell<History>,
     slots: RefCell<ToastSlots>,
+    toast_rows: Rc<VecModel<NoticeRow>>,
+    history_rows: Rc<VecModel<NoticeRow>>,
     rate: Cell<Option<AniListRateLimit>>,
     last_rate: Cell<Option<Instant>>,
     timer: Timer,
@@ -119,6 +141,8 @@ impl Notifications {
             ui: ui.as_weak(),
             history: RefCell::default(),
             slots: RefCell::default(),
+            toast_rows: Rc::default(),
+            history_rows: Rc::default(),
             rate: Cell::new(None),
             last_rate: Cell::new(None),
             timer: Timer::default(),
@@ -333,6 +357,7 @@ impl Notifications {
             return;
         }
 
+        let heading = &tidy(heading);
         let notices = self;
         let open = notices
             .ui
@@ -372,7 +397,7 @@ impl Notifications {
     }
 
     fn suppressed(&self, heading: &str) -> bool {
-        heading == "AniList is receiving too many requests. Try again shortly."
+        heading == "AniList is busy. Try again in a minute."
             && (self
                 .rate
                 .get()
@@ -418,10 +443,21 @@ impl Notifications {
             .map(|e| e.row.clone())
             .collect::<Vec<_>>();
 
+        let toast_rows = ModelRc::from(self.toast_rows.clone());
+        let history_rows = ModelRc::from(self.history_rows.clone());
+
         self.slots.borrow_mut().place(&mut toasts);
+        sync_rows(&self.toast_rows, &toasts);
+        sync_rows(&self.history_rows, &rows);
+
         data.set_unread(unread as i32);
-        data.set_toasts(ModelRc::new(VecModel::from(toasts)));
-        data.set_history(ModelRc::new(VecModel::from(rows)));
+        if data.get_toasts() != toast_rows {
+            data.set_toasts(toast_rows);
+        }
+        if data.get_history() != history_rows {
+            data.set_history(history_rows);
+        }
+
         drop(history);
         self.tick();
 
@@ -458,9 +494,9 @@ impl Notifications {
             let duration = rate.until - now;
             let seconds = duration.as_secs() + u64::from(duration.subsec_nanos() != 0);
             let countdown = if seconds < 60 {
-                format!("Cooldown ends in {seconds}s")
+                format!("Trying again in {seconds}s")
             } else {
-                format!("Cooldown ends in {}m {:02}s", seconds / 60, seconds % 60)
+                format!("Trying again in {}m {:02}s", seconds / 60, seconds % 60)
             };
 
             data.set_cooldown(countdown.into());
@@ -531,7 +567,25 @@ impl Notifications {
 
 #[cfg(test)]
 mod tests {
-    use super::{NoticeRow, ToastSlots};
+    use super::{NoticeRow, ToastSlots, tidy};
+
+    #[test]
+    fn notices_read_the_same_way_whatever_the_message_looked_like() {
+        assert_eq!(
+            tidy("couldn’t reach the server"),
+            "Couldn’t reach the server"
+        );
+        assert_eq!(
+            tidy("Couldn’t pause the music."),
+            "Couldn’t pause the music"
+        );
+        assert_eq!(tidy("Loading…"), "Loading…");
+        assert_eq!(
+            tidy("Couldn’t save this shelf. Try again."),
+            "Couldn’t save this shelf. Try again."
+        );
+        assert_eq!(tidy("Akaru is up to date."), "Akaru is up to date");
+    }
 
     #[test]
     fn surviving_toasts_keep_their_slot_when_a_neighbor_leaves_or_arrives() {

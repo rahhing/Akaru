@@ -54,11 +54,11 @@ fn fixture(ui: &AppWindow) {
                 &hardware,
             );
             let voices: Vec<_> = [
-                ("Willow", "English  ·  American  ·  Female"),
-                ("Cedar", "English  ·  British  ·  Male"),
-                ("Birch", "English  ·  Australian  ·  Female"),
-                ("Juniper", "French  ·  France  ·  Female"),
-                ("Cypress", "Spanish  ·  Spain  ·  Male"),
+                ("Willow", "English · American · Female"),
+                ("Cedar", "English · British · Male"),
+                ("Birch", "English · Australian · Female"),
+                ("Juniper", "French · France · Female"),
+                ("Cypress", "Spanish · Spain · Male"),
             ]
             .into_iter()
             .map(|(name, detail)| TtsVoiceRow {
@@ -68,7 +68,7 @@ fn fixture(ui: &AppWindow) {
             .collect();
             let size = ["336 MB", "1.5 GB", "4.2 GB"][index];
 
-            row.details = format!("{size}  ·  {}", spec.license).into();
+            row.details = format!("{size} · {}", spec.license).into();
             row.status = "Not downloaded".into();
             row.issue = if index == 2 {
                 "Not enough memory. Try a smaller model."
@@ -173,7 +173,7 @@ fn review_read_aloud() {
     data.set_reader(true);
     row.installed = true;
     row.downloading = false;
-    row.status = "Installed  ·  1.5 GB".into();
+    row.status = "Installed · 1.5 GB".into();
     rows.set_row_data(1, row);
     data.set_active(1);
     data.set_voice(0);
@@ -476,7 +476,7 @@ pub(super) fn reading_motion(shots: &Shots) {
     let mut row = rows.row_data(1).unwrap();
 
     row.installed = true;
-    row.status = "Installed  ·  1.5 GB".into();
+    row.status = "Installed · 1.5 GB".into();
     rows.set_row_data(1, row);
     data.set_active(1);
     data.set_voice(0);

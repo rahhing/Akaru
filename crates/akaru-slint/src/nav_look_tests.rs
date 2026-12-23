@@ -127,7 +127,7 @@ fn navigation_styles_have_distinct_chrome_and_still_navigate_on_every_edge() {
 
     data.set_panel(SettingsPanel::Appearance);
     data.set_heading("Appearance".into());
-    data.set_description("Personalize akaru.".into());
+    data.set_description("Personalize Akaru.".into());
     pump.run_for(Duration::from_millis(100));
     if let Some(output) = &output {
         save(
@@ -244,6 +244,33 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
     assert!(!ui.global::<ProfilesData>().get_menu_open());
     assert!(on_bar(ids.get_avatar()));
 
+    let profiles = ui.global::<ProfilesData>();
+    let type_key = |key: slint::platform::Key| {
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+        pump.step();
+    };
+
+    state.set_visible(false);
+    profiles.set_menu_open(true);
+    pump.step();
+    type_key(slint::platform::Key::Escape);
+
+    assert!(!profiles.get_menu_open());
+    assert!(on_bar(ids.get_avatar()));
+
+    profiles.set_menu_open(true);
+    pump.step();
+    type_key(slint::platform::Key::Return);
+
+    assert!(!profiles.get_menu_open());
+    assert!(profiles.get_editor_open());
+
+    profiles.set_editor_open(false);
+    pump.run_for(Duration::from_millis(400));
+
     assert_eq!(layout.get_navigation_look(), NavigationLook::Classic);
     assert_eq!(data.get_navigation_styles().row_count(), 2);
 
@@ -257,7 +284,7 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
     assert_eq!(row().value, "Classic");
     assert_eq!(row().options.row_count(), 2);
 
-    data.invoke_change("appearance.navigation-style".into(), "Floating Dock".into());
+    data.invoke_change("appearance.navigation-style".into(), "Floating".into());
 
     assert_eq!(layout.get_navigation_look(), NavigationLook::Floating);
 
@@ -268,8 +295,12 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
         NavigationStyle::Floating
     );
 
+    assert!(layout.get_match_style());
+
     data.invoke_select_edge(NavigationEdge::Bottom);
     pump.run_for(Duration::from_millis(400));
+
+    assert!(!layout.get_match_style());
 
     assert_eq!(layout.get_navigation_look(), NavigationLook::Floating);
     assert_eq!(layout.get_edge(), NavigationEdge::Bottom);
@@ -315,6 +346,23 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
 
     assert_eq!(layout.get_navigation_look(), NavigationLook::Classic);
     assert_eq!(layout.get_navigation_transparency(), 65.0);
+
+    state.set_visible(false);
+    session.router.open(Page::Libraries);
+    pump.run_for(Duration::from_millis(200));
+
+    assert!(press("down"));
+    assert_eq!(state.get_section(), ids.get_libraries());
+    assert!(press("up"));
+    assert_eq!(state.get_row(), ids.get_libraries_inbox_row());
+    assert!(press("enter"));
+    assert!(matches!(session.router.current(), Page::MatchInbox(_)));
+
+    session
+        .router
+        .open(Page::Settings(akaru_app::SettingsTab::Appearance));
+    pump.run_for(Duration::from_millis(200));
+
     if let Some(output) = std::env::var_os("AKARU_NAV_QA").map(PathBuf::from) {
         save(
             &output.join("navigation-appearance.png"),
@@ -326,14 +374,64 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
 }
 
 #[test]
+fn a_badge_never_crosses_the_label_while_the_side_bar_widens() {
+    let size = PhysicalSize::new(1024, 640);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+
+    ui.set_page(PageKind::Settings);
+    ui.global::<ShellLayout>().set_edge(NavigationEdge::Left);
+    ui.global::<crate::ExtensionsData>().set_update_count(3);
+
+    let move_to = |x: f32, y: f32| {
+        ui.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x, y),
+        });
+    };
+    let red_columns = || {
+        pump.pixels
+            .borrow()
+            .iter()
+            .enumerate()
+            .filter(|(_, px)| px.r > 60 && px.r / 2 > px.g.max(px.b))
+            .map(|(index, _)| index % size.width as usize)
+            .filter(|x| *x < 212)
+            .collect::<BTreeSet<_>>()
+    };
+
+    move_to(600.0, 330.0);
+    for _ in 0..40 {
+        pump.step();
+    }
+
+    let narrow = red_columns();
+
+    move_to(36.0, 200.0);
+
+    let mut crossed = BTreeSet::new();
+
+    for _ in 0..60 {
+        pump.step();
+        crossed.extend(red_columns().into_iter().filter(|x| (68..160).contains(x)));
+    }
+
+    let wide = red_columns();
+
+    assert!(narrow.iter().any(|x| *x < 68), "{narrow:?}");
+    assert!(wide.iter().any(|x| *x >= 160), "{wide:?}");
+    assert!(crossed.is_empty(), "{crossed:?}");
+}
+
+#[test]
 fn navigation_transparency_reveals_art_without_reframing_the_page() {
     let size = PhysicalSize::new(1024, 640);
     let (pump, ui, _context) = review_window(size.width, size.height);
+
     ui.set_page(PageKind::Library);
     ui.set_rail_current(0);
     ui.window().dispatch_event(WindowEvent::PointerMoved {
         position: LogicalPosition::new(500.0, 360.0),
     });
+
     let library = ui.global::<LibraryData>();
     let layout = ui.global::<ShellLayout>();
 
@@ -679,14 +777,20 @@ fn scrolling_episode_content_really_paints_behind_the_bottom_navigation() {
     home.set_rails(ModelRc::new(VecModel::from(shelves)));
     pump.run_for(Duration::from_millis(70));
 
-    let px = |x: usize, y: usize| pump.pixels.borrow()[y * size.width as usize + x];
+    let card = find::labelled(&ui, "Episode 1");
+    let columns = card.origin.x as usize..card.max_x() as usize;
+    let is_red = |x: usize, y: usize| {
+        let px = pump.pixels.borrow()[y * size.width as usize + x];
+
+        px.r > 135 && px.r > px.g.saturating_add(100)
+    };
+
     let remaining_red = |bottom: usize| {
-        (586..bottom)
-            .filter(|&y| {
-                let px = px(300, y);
-                px.r > 135 && px.r > px.g.saturating_add(100)
-            })
-            .count()
+        columns
+            .clone()
+            .map(|x| (586..bottom).filter(|&y| is_red(x, y)).count())
+            .max()
+            .unwrap_or_default()
     };
     let output = std::env::var_os("AKARU_NAV_QA").map(PathBuf::from);
     for (look, name) in [
@@ -731,9 +835,9 @@ fn scrolling_episode_content_really_paints_behind_the_bottom_navigation() {
         assert_eq!(layout.get_navigation_blur_radius(), 0.0);
         assert_eq!(layout.get_navigation_blend(), 0.0);
         assert_eq!(home.get_scroll(), scroll);
-        let solid = px(300, 610);
+
         assert!(
-            solid.r < 80,
+            !columns.clone().any(|x| is_red(x, 610)),
             "{name}: a solid navigation surface obscures the thumbnails"
         );
 
@@ -920,6 +1024,54 @@ fn window_buttons_share_the_middle_line_of_the_regular_top_bar() {
 #[test]
 fn window_buttons_share_the_middle_line_of_the_wide_top_bar() {
     check_window_button_line(1920, 1080);
+}
+
+#[test]
+fn window_buttons_stand_on_a_plate_only_over_a_picture() {
+    const INSIDE_THE_PLATE: usize = 118;
+    const BESIDE_THE_PLATE: usize = 130;
+    const CLEARLY_DARKER: u8 = 30;
+
+    let size = PhysicalSize::new(1024, 640);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+
+    let layout = ui.global::<ShellLayout>();
+    let mut bright = SharedPixelBuffer::<Rgba8Pixel>::new(1200, 520);
+
+    bright.make_mut_slice().fill(Rgba8Pixel {
+        r: 250,
+        g: 250,
+        b: 250,
+        a: 255,
+    });
+    layout.set_reduced_motion(true);
+    ui.global::<LibraryData>()
+        .set_banner(Image::from_rgba8(bright));
+
+    for edge in [NavigationEdge::Top, NavigationEdge::Left] {
+        layout.set_edge(edge);
+
+        let corner = |page| {
+            ui.set_page(page);
+            settle(&pump);
+
+            let line = layout.get_buttons_middle() as usize * size.width as usize;
+            let pixels = pump.pixels.borrow();
+
+            let light = |from_edge: usize| pixels[line + size.width as usize - from_edge].r;
+
+            (light(INSIDE_THE_PLATE), light(BESIDE_THE_PLATE))
+        };
+
+        let (plate, picture) = corner(PageKind::Library);
+        let (empty, page) = corner(PageKind::Downloads);
+
+        assert!(
+            plate + CLEARLY_DARKER < picture,
+            "{edge:?}: the plate is {plate}, the picture {picture}"
+        );
+        assert_eq!(empty, page, "{edge:?}: a plate stands on a plain page");
+    }
 }
 
 fn moving_window() -> (Pump, AppWindow, SlintContext) {
@@ -1112,4 +1264,33 @@ fn discover_scroll_coalesces_focus_work_and_uses_the_final_offset() {
     assert!(press("right"));
     assert_eq!(focus.get_item(), 203);
     assert_eq!(shell.focus_graph_builds.get(), before + 1);
+}
+
+#[test]
+fn a_page_glides_back_to_its_top_when_its_own_entry_is_pressed() {
+    let size = PhysicalSize::new(1024, 640);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+
+    let tile = |key| crate::LibraryTile {
+        key,
+        name: "Shelf".into(),
+        ..Default::default()
+    };
+    let libraries = ui.global::<crate::LibrariesData>();
+    let place = ui.global::<crate::PagePlace>();
+
+    libraries.set_tiles(ModelRc::new((0..24).map(tile).collect::<VecModel<_>>()));
+    ui.set_page(PageKind::Libraries);
+    pump.run_for(Duration::from_millis(600));
+
+    libraries.set_scroll(-500.0);
+    pump.run_for(Duration::from_millis(32));
+
+    assert!(!place.get_at_top());
+
+    place.invoke_return_to_top();
+    pump.run_for(Duration::from_millis(600));
+
+    assert_eq!(libraries.get_scroll(), 0.0);
+    assert!(place.get_at_top());
 }

@@ -252,3 +252,42 @@ async fn waiting_for_a_torrent_rides_out_a_rate_limit() {
 
     replay.finish().await;
 }
+
+#[tokio::test]
+async fn a_torbox_create_limit_holds_back_only_new_transfers() {
+    let replay = Replay::start(
+        ProviderKind::TorBox,
+        vec![
+            Step {
+                headers: vec![("Retry-After", "30")],
+                ..Step::json(
+                    "POST",
+                    "/torrents/createtorrent",
+                    429,
+                    torbox_error("RATE_LIMIT_EXCEEDED"),
+                )
+            }
+            .with_fields(&[("magnet", MAGNET)]),
+            Step::json(
+                "GET",
+                "/user/me",
+                200,
+                tor(json!({ "plan": 1, "premium_expires_at": null })),
+            ),
+        ],
+    )
+    .await;
+    let provider = replay.provider.as_ref();
+    let add = || provider.add(TorrentSource::Magnet(MAGNET), AddMode::AllowUncached);
+    let short = Duration::from_secs(2);
+
+    let limited = add().await.unwrap_err();
+    let account = tokio::time::timeout(short, provider.account_status()).await;
+    let second = tokio::time::timeout(short, add()).await;
+
+    assert!(matches!(limited, DebridError::RateLimited { .. }));
+    assert!(account.unwrap().unwrap().premium);
+    assert!(second.is_err());
+
+    replay.finish().await;
+}

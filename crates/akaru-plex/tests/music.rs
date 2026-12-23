@@ -1,13 +1,9 @@
-#[path = "../../../fixtures/servers/replay.rs"]
-mod replay;
-
 use akaru_plex::PlexClient;
 use akaru_servers::{
     BrowseQuery, ClientIdentity, Endpoint, MediaKind, PageRequest, ServerHttp, Source, Token,
 };
+use akaru_testkit::Replay;
 use akaru_types::{ServerId, ServerItemId};
-
-use crate::replay::Replay;
 
 #[tokio::test]
 async fn browses_music_and_loads_a_seeded_mix_and_plex_lyrics() {

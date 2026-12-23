@@ -24,19 +24,19 @@ const ENTRY_LIMIT: usize = 16384;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PackageError {
-    #[error("Could not read the extension folder")]
+    #[error("couldn’t read the extension folder")]
     Read(#[from] io::Error),
-    #[error("The extension manifest is invalid")]
+    #[error("the extension’s description can’t be read")]
     Manifest(#[from] serde_json::Error),
-    #[error("Choose a local package directory")]
+    #[error("choose a folder with an extension")]
     Directory,
-    #[error("Package paths must be relative and cannot contain links or special files")]
+    #[error("this extension has files Akaru doesn’t allow")]
     UnsafePath,
-    #[error("The extension package exceeds the size or entry limit")]
+    #[error("this extension is too large")]
     Limit,
-    #[error("The requested extension asset does not exist")]
+    #[error("a file of this extension is missing")]
     Missing,
-    #[error("Could not inspect the extension folder")]
+    #[error("couldn’t read the extension folder. Try again")]
     Worker(#[from] tokio::task::JoinError),
 }
 
@@ -383,15 +383,27 @@ mod tests {
         assert_eq!(chapters[12].number, Some(13));
         assert!(book.blocks().any(|block| block.text.contains("islands")));
 
+        let mut changes = app.subscribe_extension_changes();
+
+        assert!(!changes.has_changed().unwrap());
+
         profile.disable(&id).unwrap();
 
+        assert!(changes.has_changed().unwrap());
         assert!(profile.asset_image(&id, "asset:0.png").is_err());
+
+        changes.mark_unchanged();
 
         profile
             .approve(profile.prepare_enable(&id).unwrap())
             .unwrap();
+
+        assert!(changes.has_changed().unwrap());
+
+        changes.mark_unchanged();
         profile.uninstall(&id).unwrap();
 
+        assert!(changes.has_changed().unwrap());
         assert!(profile.asset_image(&id, "asset:0.png").is_err());
         assert!(
             profile

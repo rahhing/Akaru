@@ -61,8 +61,6 @@ struct Preferences: View {
                         Text("Classic").tag(AkaruKit.NavigationStyle.classic)
                         Text("Floating").tag(AkaruKit.NavigationStyle.floating)
                     }
-                    Toggle("Opaque sidebar", isOn: value.interface.navigation.disableSidebarTransparency)
-                    Toggle("Blur navigation", isOn: value.appearance.navigationBlur)
                     Stepper("Sidebar transparency \(value.wrappedValue.appearance.navigationTransparency)%", value: value.appearance.navigationTransparency, in: 0...100, step: 5)
                     Picker("Motion", selection: value.interface.accessibility.motion) {
                         Text("System").tag(MotionPreference.system)

@@ -32,48 +32,48 @@ pub fn tmdb_image(path: &str, size: ImageSize) -> Option<String> {
 
 #[derive(Debug, thiserror::Error)]
 pub enum SeerrError {
-    #[error("{input:?} is not a server address")]
+    #[error("{input} isn’t a server address")]
     InvalidAddress { input: String },
-    #[error("{scheme} addresses are not supported")]
+    #[error("the address must start with http:// or https://")]
     UnsupportedScheme { scheme: String },
-    #[error("{host} is on the internet, so Akaru only connects to it over HTTPS")]
+    #[error("{host} is on the internet, so its address must start with https://")]
     CleartextToPublicHost { host: String },
-    #[error("could not reach {url}")]
+    #[error("couldn’t reach the server. Check the address and try again")]
     Unreachable {
         url: String,
         #[source]
         source: FetchError,
     },
-    #[error("the server did not answer {path} in time")]
+    #[error("the server took too long to answer. Try again")]
     TimedOut { path: String },
-    #[error("this address does not answer like Overseerr or Jellyseerr")]
+    #[error("there is no Overseerr or Jellyseerr at this address")]
     NotSeerr { status: Option<u16> },
-    #[error("this Seerr server has not finished its setup")]
+    #[error("this Seerr server isn’t set up yet")]
     NotInitialized,
-    #[error("a sign-in page in front of the server answered with HTTP {status}")]
+    #[error("the server is behind another sign-in page, which Akaru can’t use")]
     AuthProxy { status: u16 },
-    #[error("the server rejected these credentials")]
+    #[error("wrong username or password. Try again")]
     CredentialsRejected,
-    #[error("the server signed in without starting a session")]
+    #[error("the server didn’t finish the sign-in. Try again")]
     NoSessionCookie,
-    #[error("the Seerr session has ended")]
+    #[error("your Seerr sign-in has expired. Connect it again")]
     SessionExpired,
-    #[error("this Seerr account may not do that")]
+    #[error("your Seerr account isn’t allowed to do that")]
     PermissionDenied,
     #[error("{message}")]
     Refused { message: String },
-    #[error("the server answered HTTP {status}")]
+    #[error("the server had a problem. Try again later")]
     Status {
         status: u16,
         message: Option<String>,
     },
-    #[error("the server sent an unreadable answer for {path}")]
+    #[error("couldn’t read the server’s answer. Try again")]
     Json {
         path: String,
         #[source]
         source: serde_json::Error,
     },
-    #[error("Seerr has no {kind:?} with TMDB id {tmdb_id}")]
+    #[error("Seerr doesn’t know this title")]
     MissingTitle { kind: MediaKind, tmdb_id: u32 },
 }
 

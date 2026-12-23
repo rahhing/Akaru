@@ -1,6 +1,3 @@
-#[path = "../../../fixtures/extensions/http_server.rs"]
-mod common;
-
 use std::{collections::BTreeMap, sync::Arc};
 
 use akaru_ext_seanime::{
@@ -12,9 +9,8 @@ use akaru_ext_seanime::{
     },
 };
 use akaru_net::AddressPolicy;
+use akaru_testkit::routes::{Reply, serve};
 use serde_json::json;
-
-use crate::common::{Reply, serve};
 
 const STREAM_PROVIDER: &str = r#"
 type Result = { id: string; title: string; url: string; subOrDub: "sub" | "dub" };

@@ -210,14 +210,14 @@ async fn wikidata_keeps_films_and_series_and_resolves_labels() {
     assert_eq!(found[0].year, Some(2009));
     assert_eq!(found[0].genres, ["science fiction film"]);
     assert_eq!(found[0].studio.as_deref(), Some("Lightstorm Entertainment"));
-    assert_eq!(found[0].format.as_deref(), Some("Film"));
+    assert_eq!(found[0].format.as_deref(), Some("Movie"));
     assert_eq!(
         found[0].poster.as_deref(),
         Some("https://commons.example/FilePath/Avatar-Teaser-Poster.jpg?width=500")
     );
     assert_eq!(found[1].title, "Avatar: The Last Airbender");
     assert_eq!(found[1].year, Some(2005));
-    assert_eq!(found[1].format.as_deref(), Some("Series"));
+    assert_eq!(found[1].format.as_deref(), Some("Show"));
     assert_eq!(server.targets().len(), 3);
 }
 

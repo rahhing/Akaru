@@ -1,0 +1,106 @@
+import { Icon } from "../components/basics.slint";
+import { CardPicture, RailState, RailTouch } from "../components/carousel.slint";
+import { ConcealedCard } from "../components/poster.slint";
+import { Episode } from "../data.slint";
+import { Theme } from "../generated/theme.slint";
+import { SettingsData } from "../settings-data.slint";
+import { PageBackdrop, TitleMenu } from "../state.slint";
+
+export component EpisodeFace inherits Rectangle {
+    in property <Episode> episode;
+    in property <bool> focused;
+    in property <RailState> rail;
+    in property <length> corner: 12px;
+    callback open(int);
+    callback input(PointerEvent, length, length);
+
+    property <bool> masked: root.episode.unseen;
+    property <bool> hide-name: root.masked && SettingsData.hide-spoiler-titles;
+    property <string> menu-title: root.hide-name ? root.heading + " " + root.number : root.episode.series;
+    property <string> name: root.hide-name || root.episode.title == root.heading ? "" : root.episode.title;
+    out property <bool> hide-art: root.masked && SettingsData.hide-spoiler-thumbnails;
+    out property <bool> hovered: touch.hovered;
+    out property <bool> pressed: touch.pressed && !root.rail.dragging;
+    out property <bool> concealed: TitleMenu.hidden(0, root.episode.id, root.menu-title, TitleMenu.revision);
+    out property <string> heading: root.hide-name && root.episode.anonymous-series ? "Unwatched episode" : root.episode.series;
+    out property <string> number: root.episode.episode <= 0 ? ""
+        : root.episode.season > 0 ? "S\{root.episode.season} E\{root.episode.episode}" : "Episode \{root.episode.episode}";
+    out property <string> caption: root.number + (root.number != "" && root.name != "" ? " · " : "") + root.name;
+
+    border-radius: root.corner;
+    accessible-role: button;
+    accessible-label: root.heading + (root.number != "" ? ", " + root.number : "")
+        + (root.hide-name || root.hide-art ? ", spoilers hidden" : "");
+    accessible-description: root.episode.left;
+    accessible-action-default => { root.open(root.episode.id); }
+
+    Rectangle {
+        visible: !root.concealed;
+        @children
+    }
+
+    if root.concealed: ConcealedCard { }
+
+    touch := RailTouch {
+        rail: root.rail;
+        activate => { root.open(root.episode.id); }
+        input(event, x, y) => {
+            root.input(event, x, y);
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                TitleMenu.quick(0, root.episode.id, root.menu-title, x, y);
+            }
+        }
+    }
+
+    changed hovered => {
+        if root.hovered && !root.concealed && !(root.masked && SettingsData.protecting) {
+            PageBackdrop.hover(root.episode.backdrop-url);
+        } else {
+            PageBackdrop.leave();
+        }
+    }
+}
+
+export component EpisodePicture inherits Rectangle {
+    in property <image> source;
+    in property <bool> hidden;
+    in property <bool> hovered;
+    in property <bool> pressed;
+
+    clip: true;
+    background: Theme.subtle-highlight;
+
+    CardPicture {
+        width: parent.width;
+        height: parent.height;
+        hovered: root.hovered;
+        pressed: root.pressed;
+        source: root.hidden ? @image-url("") : root.source;
+    }
+
+    if root.hidden: Rectangle {
+        background: Theme.gray-800;
+
+        Icon {
+            source: @image-url("../assets/icons/lock.svg");
+            size: 23px;
+            tint: Theme.foreground;
+        }
+    }
+}
+
+export component WatchedBar inherits Rectangle {
+    in property <float> progress;
+    in property <color> track: #ffffff47;
+
+    height: 4px;
+    border-radius: 2px;
+    background: root.track;
+
+    Rectangle {
+        x: 0px;
+        width: parent.width * clamp(root.progress, 0, 1);
+        border-radius: 2px;
+        background: #ffffff;
+    }
+}

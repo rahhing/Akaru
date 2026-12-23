@@ -6,7 +6,7 @@ use slint::ComponentHandle;
 
 use super::{Context, Page};
 use crate::{
-    AppWindow, Notice, NoticeAct, NoticeKind, Notices,
+    AppWindow, MyListsData, Notice, NoticeAct, NoticeKind, Notices,
     focus::{self, PageFocus},
 };
 
@@ -27,13 +27,19 @@ pub(crate) fn bind(ctx: &Rc<Context>, ui: &AppWindow) {
             NoticeAct::Extensions => ctx.open(Page::Extensions(Default::default())),
             NoticeAct::Libraries => ctx.open(Page::Libraries),
             NoticeAct::Discover => ctx.open(Page::Discover),
+            NoticeAct::Manga => ctx.open(Page::Manga),
             NoticeAct::Settings => ctx.open(Page::Settings(SettingsTab::App)),
+            NoticeAct::Filters => {
+                if let Some(ui) = ctx.ui.upgrade() {
+                    ui.global::<MyListsData>().invoke_reset();
+                }
+            }
         }
     });
 }
 
 pub(crate) fn report(subject: &str, error: &(dyn Error + 'static)) {
-    tracing::warn!(error, "{subject} could not be loaded");
+    tracing::warn!(error, "{subject} couldn’t be loaded");
 }
 
 pub(crate) fn loading() -> Notice {
@@ -66,7 +72,7 @@ pub(crate) fn empty(title: &str, help: &str, action: &str, act: NoticeAct) -> No
 pub(crate) fn failed(subject: &str) -> Notice {
     note(
         NoticeKind::Failed,
-        &format!("{subject} could not be loaded"),
+        &format!("{subject} couldn’t be loaded"),
         "Check your internet connection, then try again.",
         "Try again",
         NoticeAct::Retry,
@@ -78,11 +84,18 @@ pub(crate) fn failure(subject: &str, error: &(dyn Error + 'static)) -> Notice {
     failed(subject)
 }
 
-pub(crate) fn offline(subject: &str) -> Notice {
+pub(crate) fn partly(title: &str, subject: &str, error: &(dyn Error + 'static)) -> Notice {
+    Notice {
+        title: title.into(),
+        ..failure(subject, error)
+    }
+}
+
+pub(crate) fn offline() -> Notice {
     note(
         NoticeKind::Offline,
         "Offline mode is on",
-        &format!("{subject} needs the internet. You can turn off offline mode in Downloads."),
+        "Turn it off in Downloads to load this page.",
         "Open Downloads",
         NoticeAct::Downloads,
     )

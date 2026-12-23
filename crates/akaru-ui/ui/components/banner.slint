@@ -1,4 +1,5 @@
 import { Motion } from "motion.slint";
+import { BackdropForm, Look } from "../styles.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -26,6 +27,36 @@ export global BackdropLayout {
 
     public pure function showcase-inset(surface: length) -> length {
         return clamp(surface * 0.09, 24px, 52px);
+    }
+}
+
+export global PageArt {
+    in-out property <image> shown;
+    in-out property <length> extent;
+    in-out property <bool> glowing;
+    in-out property <bool> dimmed;
+    in-out property <image> carried;
+    in-out property <length> carried-extent;
+    in-out property <bool> carried-glowing;
+    in-out property <bool> carried-dimmed;
+    in-out property <bool> home-pictured;
+    out property <bool> pictured: self.home-pictured
+        || (Look.artwork > 0 && !self.glowing && self.suitable(self.shown));
+
+    public pure function suitable(art: image) -> bool {
+        return art.height > 0 && art.width > art.height;
+    }
+
+    public function carry() {
+        self.carried = self.shown;
+        self.carried-extent = self.extent;
+        self.carried-glowing = self.glowing;
+        self.carried-dimmed = self.dimmed;
+    }
+
+    public function clear() {
+        self.shown = @image-url("");
+        self.home-pictured = false;
     }
 }
 
@@ -208,13 +239,15 @@ export component MediaBackdrop inherits Rectangle {
     in property <bool> fixed-menu: false;
     in property <bool> pointer-preview;
     in property <bool> extends-under-navigation: true;
+    in property <bool> carried;
+    in property <bool> under-list;
     out property <length> content-start: BackdropLayout.lower-content(root.height);
 
     property <image> front;
     property <image> back;
     property <bool> front-active: true;
     property <float> menu-strength: root.fixed-menu ? 1 : clamp(1 - root.scroll / ShellLayout.page-top, 0, 1);
-    property <float> image-strength: root.scroll > 100px ? root.pointer-preview ? 0.55 : 0.05 : 1;
+    property <float> image-strength: Look.artwork * (root.scroll > 100px ? root.pointer-preview ? 0.55 : 0.05 : 1);
     property <float> front-weight: root.front-active && root.suitable(root.front) ? 1 : 0;
     property <float> back-weight: !root.front-active && root.suitable(root.back) ? 1 : 0;
     animate image-strength, front-weight, back-weight {
@@ -222,6 +255,7 @@ export component MediaBackdrop inherits Rectangle {
         easing: Tokens.ease-calm;
     }
     property <float> zoom: Motion.on ? min(1.02, 1.01 + root.scroll / 1px * 0.0002) : 1;
+    property <float> text-shade: Look.backdrop == BackdropForm.full ? 1.2 : 1;
     property <length> text-shade-width: min(root.width, max(620px, root.width * 0.70));
     property <length> opaque-tail: 10px;
     property <bool> reveal-navigation: root.extends-under-navigation
@@ -230,11 +264,37 @@ export component MediaBackdrop inherits Rectangle {
     property <length> bleed-right: root.reveal-navigation ? ShellLayout.right : 0px;
     property <length> bleed-top: root.reveal-navigation ? ShellLayout.top : 0px;
     property <length> paint-width: root.width + root.bleed-left + root.bleed-right;
+    out property <length> paint-height: Look.backdrop == BackdropForm.full
+        ? max(root.height, root.viewport-height) : root.height;
     property <length> side-left: root.extends-under-navigation ? ShellLayout.left : 0px;
     property <length> side-right: root.extends-under-navigation ? ShellLayout.right : 0px;
 
+    property <bool> leads-page: root.extends-under-navigation && !root.carried;
+    property <bool> borrowed;
+    property <bool> dimmed: root.scroll > 100px;
+    property <image> page-art: !root.visible ? @image-url("") : root.front-active ? root.front : root.back;
+
     pure function suitable(art: image) -> bool {
-        return art.height > 0 && art.width > art.height;
+        return PageArt.suitable(art);
+    }
+
+    function publish() {
+        if root.leads-page {
+            PageArt.shown = root.page-art;
+            PageArt.extent = root.height;
+            PageArt.dimmed = root.dimmed;
+            PageArt.glowing = false;
+        }
+    }
+
+    changed page-art => { root.publish(); }
+    changed dimmed => { root.publish(); }
+    changed height => { root.publish(); }
+
+    Timer {
+        interval: Tokens.motion-enter;
+        running: root.borrowed;
+        triggered => { root.select-source(); }
     }
 
     height: clamp(root.width * 9 / 16, Tokens.banner-home, max(Tokens.banner-home,
@@ -246,6 +306,7 @@ export component MediaBackdrop inherits Rectangle {
     property <bool> pending-ready: root.pending && root.can-replace;
     function select-source() {
         root.pending = false;
+        root.borrowed = false;
         if root.front == root.source {
             root.front-active = true;
         } else if root.back == root.source {
@@ -265,10 +326,15 @@ export component MediaBackdrop inherits Rectangle {
     }
 
     property <color> active-accent: root.front-active ? front-art.accent : back-art.accent;
-    changed active-accent => { ArtworkAccent.sampled = root.active-accent; }
+    changed active-accent => {
+        if !root.borrowed && !root.carried { ArtworkAccent.sampled = root.active-accent; }
+    }
     init => {
-        root.front = root.source;
-        ArtworkAccent.sampled = root.active-accent;
+        root.borrowed = root.leads-page && Motion.page-changing && !root.suitable(root.source)
+            && root.suitable(PageArt.carried);
+        root.front = root.borrowed ? PageArt.carried : root.source;
+        if !root.borrowed && !root.carried { ArtworkAccent.sampled = root.active-accent; }
+        root.publish();
     }
     changed source => { root.select-source(); }
     changed pending-ready => { if root.pending-ready { root.select-source(); } }
@@ -277,7 +343,7 @@ export component MediaBackdrop inherits Rectangle {
         x: -root.bleed-left;
         y: -root.bleed-top;
         width: root.paint-width;
-        height: root.height + root.bleed-top - root.opaque-tail / 2;
+        height: root.paint-height + root.bleed-top - root.opaque-tail / 2;
         clip: true;
 
         back-art := BackdropArt {
@@ -286,7 +352,7 @@ export component MediaBackdrop inherits Rectangle {
             menu-strength: root.menu-strength;
             x: root.bleed-left - root.side-left;
             surface-width: root.width + root.side-left + root.side-right;
-            surface-height: root.height;
+            surface-height: root.paint-height;
             bleed-left: 0px;
             bleed-right: 0px;
             bleed-top: root.bleed-top;
@@ -300,7 +366,7 @@ export component MediaBackdrop inherits Rectangle {
             menu-strength: root.menu-strength;
             x: root.bleed-left - root.side-left;
             surface-width: root.width + root.side-left + root.side-right;
-            surface-height: root.height;
+            surface-height: root.paint-height;
             bleed-left: 0px;
             bleed-right: 0px;
             bleed-top: root.bleed-top;
@@ -313,7 +379,7 @@ export component MediaBackdrop inherits Rectangle {
         x: -root.bleed-left;
         y: -root.bleed-top;
         width: root.paint-width;
-        height: root.height + root.bleed-top;
+        height: root.paint-height + root.bleed-top;
         background: Theme.background.with-alpha(1 - 0.88 * root.image-strength);
     }
 
@@ -329,27 +395,35 @@ export component MediaBackdrop inherits Rectangle {
         x: -root.bleed-left;
         y: 0px;
         width: root.paint-width;
-        height: min(root.height * 0.34, 150px);
+        height: min(root.paint-height * 0.34, 150px);
         background: @linear-gradient(180deg, Theme.background.with-alpha(0.43) 0%, transparent 100%);
     }
 
     Rectangle {
         x: -root.side-left;
         width: root.text-shade-width + root.side-left;
-        background: @linear-gradient(90deg, Theme.background.with-alpha(0.68) 0%, Theme.background.with-alpha(0.61) 38%, Theme.background.with-alpha(0.48) 56%, transparent 100%);
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.68 * root.text-shade) 0%, Theme.background.with-alpha(0.64 * root.text-shade) 42%, Theme.background.with-alpha(0.56 * root.text-shade) 64%, transparent 100%);
     }
 
     Rectangle {
         x: -root.bleed-left;
-        y: root.height - self.height;
+        y: root.paint-height - self.height;
         width: root.paint-width;
-        height: root.height * 0.49;
+        height: root.paint-height * 0.49;
         background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.97) 12%, Theme.background.with-alpha(0.56) 52%, transparent 100%);
     }
 
+    if root.under-list: Rectangle {
+        x: -root.bleed-left;
+        y: root.viewport-height * 0.24;
+        width: root.paint-width;
+        height: max(0px, root.paint-height - self.y);
+        background: @linear-gradient(180deg, transparent 0%, Theme.background.with-alpha(0.7) 36%, Theme.background.with-alpha(0.88) 64%, Theme.background 100%);
+    }
+
     Rectangle {
         x: -root.bleed-left;
-        y: root.height - root.opaque-tail;
+        y: root.paint-height - root.opaque-tail;
         width: root.paint-width;
         height: root.opaque-tail + 2px;
         background: Theme.background;
@@ -358,7 +432,8 @@ export component MediaBackdrop inherits Rectangle {
 
 export component ArtworkGlow inherits Rectangle {
     in property <image> source;
-    in property <float> strength: 0.36;
+    in property <float> strength: 0.36 * Look.artwork;
+    in property <bool> carried;
     property <BackdropFeatures> features: BackdropFraming.features(root.source);
     property <image> glow: root.features.top-strip;
     property <image> even;
@@ -368,14 +443,41 @@ export component ArtworkGlow inherits Rectangle {
 
     animate mix { duration: Motion.enter; easing: Tokens.ease-calm; }
 
+    property <bool> borrowed;
+
+    function publish() {
+        if !root.carried {
+            PageArt.shown = root.borrowed ? PageArt.carried : root.source;
+            PageArt.extent = root.height;
+            PageArt.dimmed = false;
+            PageArt.glowing = true;
+        }
+    }
+
     init => {
-        root.even = root.glow;
+        root.borrowed = !root.carried && Motion.page-changing && root.glow.width <= 0
+            && BackdropFraming.features(PageArt.carried).top-strip.width > 0;
+        root.even = root.borrowed ? BackdropFraming.features(PageArt.carried).top-strip : root.glow;
+        if !root.carried { ArtworkAccent.sampled = root.features.accent; }
+        root.publish();
+    }
+    changed source => { root.publish(); }
+    changed height => { root.publish(); }
+    changed glow => {
+        root.show-glow();
         ArtworkAccent.sampled = root.features.accent;
     }
-    changed glow => {
+
+    function show-glow() {
+        root.borrowed = false;
         if root.showing-odd { root.even = root.glow; } else { root.odd = root.glow; }
         root.showing-odd = !root.showing-odd;
-        ArtworkAccent.sampled = root.features.accent;
+    }
+
+    Timer {
+        interval: Tokens.motion-enter;
+        running: root.borrowed;
+        triggered => { root.show-glow(); }
     }
 
     if root.mix < 1: Image {

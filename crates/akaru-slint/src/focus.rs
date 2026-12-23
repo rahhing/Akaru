@@ -1,11 +1,15 @@
+use std::time::Duration;
+
 use akaru_focus::{
     Boundary, Direction, Flow, Focus, Intent, Item, ItemKey, Navigator, Outcome, Row, RowId,
     Section, SectionId, Target,
 };
-use slint::{ComponentHandle, Model};
+use slint::{ComponentHandle, Timer};
 
 use crate::{
-    AppWindow, FocusState, Ids, NavigationEdge, Notice, Notices, ShellLayout, keys::Pressed,
+    AppWindow, FocusState, Ids, NavigationEdge, Notice, Notices, ShellLayout,
+    keys::Pressed,
+    navigation_look::{self, Links},
     pages::notice,
 };
 
@@ -37,6 +41,7 @@ pub struct PageFocus {
     chrome: Option<Chrome>,
     exit: Exit,
     notice: Notice,
+    roams: bool,
 }
 
 pub fn section(id: i32) -> SectionId {
@@ -101,15 +106,7 @@ impl Chrome {
     }
 
     pub fn bar(self, ui: &AppWindow, content: SectionId) -> Section {
-        let top = ui.get_rail_top();
-        let bottom = ui.get_rail_bottom();
-
-        let keys = top
-            .iter()
-            .chain(bottom.iter())
-            .filter(|item| !item.hidden)
-            .map(|item| item.key)
-            .chain([ui.global::<Ids>().get_avatar()]);
+        let keys = (navigation_look::in_use(ui).stops)(&Links::read(ui));
         let flow = match self.edge {
             NavigationEdge::Top | NavigationEdge::Bottom => Flow::Horizontal,
             NavigationEdge::Left | NavigationEdge::Right => Flow::Vertical,
@@ -145,7 +142,30 @@ impl PageFocus {
             chrome: Some(chrome),
             exit,
             notice: Notice::default(),
+            roams: false,
         }
+    }
+
+    pub fn roaming(ui: &AppWindow, content: SectionId, exit: Exit) -> Self {
+        let mut focus = Self::with_chrome(ui, content, exit);
+
+        focus.set_rows([Row::new(row(0), Flow::Horizontal, indexed(1))]);
+        focus.roams = true;
+        focus
+    }
+
+    pub fn roams(&self) -> bool {
+        self.roams
+    }
+
+    pub fn is_in_content(&self) -> bool {
+        self.focus()
+            .is_none_or(|focus| focus.section == self.content)
+    }
+
+    pub fn leaves_toward_bar(&self, direction: Direction) -> bool {
+        self.chrome
+            .is_some_and(|chrome| chrome.toward_bar() == direction)
     }
 
     pub fn bare(content: SectionId) -> Self {
@@ -155,6 +175,7 @@ impl PageFocus {
             chrome: None,
             exit: Exit::ToHistory,
             notice: Notice::default(),
+            roams: false,
         }
     }
 
@@ -218,8 +239,34 @@ impl PageFocus {
         self.navigator.prefer(target)
     }
 
+    pub fn remember_item(&mut self, row: RowId, index: usize) -> bool {
+        self.navigator
+            .remember(Target::item(self.content, row, key(index)))
+    }
+
     pub fn focus_on(&mut self, target: Target) -> Option<Focus> {
         self.navigator.focus_on(target)
+    }
+
+    pub fn enter(&mut self, ui: &AppWindow, row: RowId, index: usize) {
+        let item = self
+            .navigator
+            .remembered(self.content, row)
+            .unwrap_or_else(|| key(index));
+
+        self.navigator
+            .focus_on(Target::item(self.content, row, item));
+        self.sync(ui);
+    }
+
+    pub fn leave(&mut self, ui: &AppWindow, direction: Direction) {
+        let outcome = self.navigator.leave(direction);
+
+        self.settle(ui, outcome);
+    }
+
+    pub fn remember(&mut self, target: Target) -> bool {
+        self.navigator.remember(target)
     }
 
     pub fn handle(&mut self, ui: &AppWindow, pressed: &Pressed) -> Step {
@@ -248,7 +295,14 @@ impl PageFocus {
                     .focus()
                     .is_some_and(|focus| focus.row == row(notice::ROW)) =>
             {
-                ui.global::<Notices>().invoke_act(self.notice.act);
+                let ui = ui.as_weak();
+                let act = self.notice.act;
+
+                Timer::single_shot(Duration::ZERO, move || {
+                    if let Some(ui) = ui.upgrade() {
+                        ui.global::<Notices>().invoke_act(act);
+                    }
+                });
                 Step::Handled
             }
             Some(Intent::Activate) => self

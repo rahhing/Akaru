@@ -1,16 +1,21 @@
-import { RailState, RailTouch, RailViewport } from "components/carousel.slint";
+import { CardLift, CardPicture, RailPage, RailState, RailTouch, RailViewport, ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { Motion, Reveal, SoftLight } from "components/motion.slint";
-import { ScrollGlide } from "components/glide.slint";
+import { Motion, Reveal } from "components/motion.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { FocusState, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusRing, Icon } from "components/basics.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
-import { Segmented } from "components/tabs.slint";
+import { Button, ButtonIntent, Controls, IconButton } from "components/buttons.slint";
+import { Segmented, TabLight } from "components/tabs.slint";
+import { Row, Surfaces } from "components/surface.slint";
+import { CaptionForm, Look } from "styles.slint";
+import { PageHeading, SheetTitle } from "pages-frame.slint";
+import { Drawer } from "components/overlay.slint";
 import { MediaBackdrop } from "components/banner.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { WaitingGrid } from "components/waiting.slint";
 
 export enum MusicMode { library, album, artist, playlist }
 export enum MusicAction { play, shuffle, mix, play-next, add, back }
@@ -29,7 +34,7 @@ export global MusicData {
     in-out property <MusicMode> mode;
     in-out property <MusicCardData> header;
     in-out property <int> tab;
-    in-out property <string> status;
+    in-out property <Notice> notice;
     in-out property <[MusicCardData]> played;
     in-out property <[MusicCardData]> added;
     in-out property <[MusicCardData]> cards;
@@ -44,9 +49,7 @@ export global MusicData {
     in-out property <int> playing-track: -1;
     in-out property <int> player-focus: -1;
     in-out property <int> queue-focus: -1;
-    out property <bool> retry-visible: self.status != "" && self.status != "Loading music…";
     callback playback-changed();
-    callback retry();
 
     in-out property <bool> visible;
     in-out property <bool> expanded;
@@ -76,35 +79,49 @@ export global MusicData {
     callback set-volume(float);
 }
 
+global MusicLook {
+    out property <length> track: max(36px, round(Look.row-height * 0.9 / 1px) * 1px);
+    out property <length> gap: round(Look.grid-gap * 0.8 / 1px) * 1px;
+    out property <length> caption: Look.caption == CaptionForm.hover ? 0px : Look.caption == CaptionForm.tight ? 25px : 47px;
+    out property <length> row-gap: Look.caption == CaptionForm.hover ? self.gap : 15px;
+
+    public pure function columns(width: length) -> int {
+        return PageLayout.columns(width, 146px * Look.card-size, self.gap, round(12 / Look.card-size));
+    }
+
+    public pure function card(width: length) -> length {
+        return (width + self.gap) / self.columns(width) - self.gap;
+    }
+}
+
 component AlbumArt inherits Rectangle {
     in property <MusicCardData> entry;
-    in property <length> radius: 12px;
+    in property <length> radius: Look.card-corner;
     in property <image> placeholder: @image-url("assets/icons/music.svg");
+    in property <bool> hovered;
+    in property <bool> pressed;
 
     clip: true;
     border-radius: root.radius;
     background: Theme.gray-800;
-
-    Image {
-        opacity: root.entry.has-image ? 1 : 0;
-        animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
-        x: 0;
-        y: 0;
-        width: parent.width;
-        height: parent.height;
-        source: root.entry.image;
-        image-fit: cover;
-    }
 
     if !root.entry.has-image: Icon {
         source: root.placeholder;
         size: min(44px, parent.width * 0.38);
         tint: Theme.muted;
     }
+
+    CardPicture {
+        width: parent.width;
+        height: parent.height;
+        hovered: root.hovered;
+        pressed: root.pressed;
+        source: root.entry.image;
+    }
 }
 
 component CurrentCover inherits Rectangle {
-    in property <length> radius: 12px;
+    in property <length> radius: Look.card-corner;
     property <MusicCardData> next: MusicData.current;
     property <MusicCardData> first;
     property <MusicCardData> second;
@@ -143,19 +160,6 @@ component CurrentCover inherits Rectangle {
     AlbumArt { visible: root.mix > 0; entry: root.second; radius: 0px; opacity: root.mix; }
 }
 
-component PageTitle inherits Text {
-    color: Theme.ink;
-    font-size: 30px;
-    font-weight: Tokens.weight-bold;
-    overflow: elide;
-}
-
-component SectionTitle inherits Text {
-    color: Theme.ink;
-    font-size: 22px;
-    font-weight: Tokens.weight-semibold;
-}
-
 component SquareCard inherits Rectangle {
     in property <MusicCardData> entry;
     in property <bool> focused;
@@ -164,7 +168,8 @@ component SquareCard inherits Rectangle {
     callback input(PointerEvent, length, length);
     callback clicked();
 
-    height: self.width + 47px;
+    property <bool> lit: touch.hovered || root.focused;
+    height: self.width + MusicLook.caption;
     accessible-role: button;
     accessible-label: root.entry.title + " " + root.entry.subtitle;
     accessible-action-default => { root.clicked(); }
@@ -172,26 +177,58 @@ component SquareCard inherits Rectangle {
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     AlbumArt {
-        x: 0;
-        y: 0;
+        x: 0px;
+        y: lift.rise;
         width: parent.width;
         height: parent.width;
         entry: root.entry;
         placeholder: root.placeholder;
+        hovered: touch.hovered;
+        pressed: touch.pressed;
+
+        if Look.caption == CaptionForm.hover: Rectangle {
+            y: parent.height - self.height;
+            height: 54px;
+            background: Overlay.dark.with-alpha(0.86);
+            opacity: root.lit ? 1 : 0;
+            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+            VerticalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                alignment: center;
+                spacing: 2px;
+
+                Text {
+                    text: root.entry.title;
+                    color: Overlay.light;
+                    font-size: Tokens.text-sm;
+                    font-weight: Tokens.weight-semibold;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: root.entry.subtitle;
+                    color: Overlay.light.with-alpha(0.7);
+                    font-size: Tokens.text-xs;
+                    overflow: elide;
+                }
+            }
+        }
     }
 
-    Text {
+    if Look.caption != CaptionForm.hover: Text {
         y: parent.width + 7px;
         height: 20px;
         width: parent.width;
         text: root.entry.title;
         color: Theme.ink;
-        font-size: 15px;
+        font-size: Look.caption == CaptionForm.tight ? 13px : 15px;
         font-weight: Tokens.weight-semibold;
         overflow: elide;
     }
 
-    Text {
+    if Look.caption == CaptionForm.below: Text {
         y: parent.width + 28px;
         height: 17px;
         width: parent.width;
@@ -201,17 +238,14 @@ component SquareCard inherits Rectangle {
         overflow: elide;
     }
 
-    Rectangle {
-        width: parent.width;
+    lift := CardLift {
+        y: self.rise;
         height: parent.width;
-        y: 0px;
-        border-radius: 12px;
-        background: Theme.ink.with-alpha(touch.hovered ? 0.06 : 0);
-        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+        hovered: touch.hovered;
     }
 
     FocusRing {
-        radius: 12px;
+        radius: Look.card-corner;
         x: -3px;
         y: -3px;
         width: root.width + 6px;
@@ -233,17 +267,17 @@ component RecentShelf inherits Rectangle {
     out property <int> selected: FocusState.index-in(Ids.music, root.group);
     callback reveal();
     changed selected => { if self.selected >= 0 { root.reveal(); } }
-    property <length> card-width: (self.width + 16px) / PageLayout.columns(self.width, 146px, 16px, 12) - 16px;
-    property <length> pitch: root.card-width + 16px;
+    property <length> card-width: MusicLook.card(self.width);
+    property <length> pitch: root.card-width + MusicLook.gap;
 
-    min-height: root.card-width + 47px;
+    min-height: root.card-width + MusicLook.caption;
 
     Reveal {
         order: root.group - 2;
         shelf := RailViewport {
             width: root.width;
             height: root.height;
-            content-width: max(self.width, root.entries.length * root.pitch - 16px);
+            content-width: max(self.width, root.entries.length * root.pitch - MusicLook.gap);
             focused-index: root.selected;
             card-width: root.card-width;
             pitch: root.pitch;
@@ -271,14 +305,14 @@ component MusicGrid inherits Rectangle {
     in property <length> viewport-height;
     callback reveal(length, length);
 
-    property <int> columns: PageLayout.columns(self.width, 146px, 16px, 12);
-    property <length> card-width: (self.width - (root.columns - 1) * 16px) / root.columns;
-    property <length> pitch: root.card-width + 62px;
+    property <int> columns: MusicLook.columns(self.width);
+    property <length> card-width: MusicLook.card(self.width);
+    property <length> pitch: root.card-width + MusicLook.caption + MusicLook.row-gap;
     property <int> first: max(0, floor(root.viewport-top / root.pitch) - 1) * root.columns;
     property <int> slots: (ceil(root.viewport-height / root.pitch) + 2) * root.columns;
     property <int> selected: FocusState.index-in(Ids.music, 4);
 
-    min-height: max(0px, ceil(root.entries.length / root.columns) * root.pitch - 16px);
+    min-height: max(0px, ceil(root.entries.length / root.columns) * root.pitch - MusicLook.row-gap);
 
     init => { MusicData.columns(self.columns); }
     changed columns => { MusicData.columns(self.columns); }
@@ -291,7 +325,7 @@ component MusicGrid inherits Rectangle {
     for slot[index] in root.slots: SquareCard {
         property <int> item: root.first + mod(mod(index - root.first, root.slots) + root.slots, root.slots);
 
-        x: mod(self.item, root.columns) * (root.card-width + 16px);
+        x: mod(self.item, root.columns) * (root.card-width + MusicLook.gap);
         y: floor(self.item / root.columns) * root.pitch;
         width: root.card-width;
         entry: root.entries[self.item];
@@ -305,9 +339,8 @@ component MusicGrid inherits Rectangle {
     }
 }
 
-component TrackLine inherits Rectangle {
+component TrackLine inherits Row {
     in property <MusicCardData> entry;
-    in property <bool> focused;
     in property <bool> active;
     in property <bool> controls: true;
     in property <int> action;
@@ -318,12 +351,12 @@ component TrackLine inherits Rectangle {
     callback play-next();
     callback add();
 
-    height: 54px;
-    border-radius: Tokens.radius;
-    background: Theme.ink.with-alpha(touch.has-hover || root.focused ? 0.065 : 0);
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-    border-width: root.focused && root.action == 0 ? 1px : 0px;
-    border-color: Theme.ink.with-alpha(0.55);
+    in property <bool> chosen;
+    height: MusicLook.track;
+    last: Surfaces.boxed;
+    hovered: touch.has-hover || root.chosen;
+    pressed: touch.pressed;
+    focused: root.chosen && root.action == 0;
 
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -331,8 +364,8 @@ component TrackLine inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 10px;
+        padding-left: min(12px, root.inset);
+        padding-right: min(10px, root.inset);
         spacing: 12px;
 
         Text {
@@ -355,7 +388,7 @@ component TrackLine inherits Rectangle {
                 overflow: elide;
             }
 
-            if root.entry.subtitle != "": Text {
+            if root.entry.subtitle != "" && root.height >= 44px: Text {
                 text: root.entry.subtitle;
                 color: Theme.muted-highlight;
                 font-size: 13px;
@@ -373,8 +406,8 @@ component TrackLine inherits Rectangle {
         }
 
         if root.controls: IconButton {
-            size: 36px;
-            focused: root.focused && root.action == 1;
+            size: min(36px, root.height - 4px);
+            focused: root.chosen && root.action == 1;
             y: (parent.height - self.height) / 2;
             icon: @image-url("assets/icons/skip-forward.svg");
             tip: "Play next";
@@ -383,8 +416,8 @@ component TrackLine inherits Rectangle {
         }
 
         if root.controls: IconButton {
-            size: 36px;
-            focused: root.focused && root.action == 2;
+            size: min(36px, root.height - 4px);
+            focused: root.chosen && root.action == 2;
             y: (parent.height - self.height) / 2;
             icon: @image-url("assets/icons/plus.svg");
             tip: "Add to queue";
@@ -400,37 +433,37 @@ component TrackList inherits Rectangle {
     in property <length> viewport-height;
     callback reveal(length, length);
 
-    property <int> first: max(0, floor(root.viewport-top / 54px) - 1);
-    property <int> slots: ceil(root.viewport-height / 54px) + 2;
+    property <int> first: max(0, floor(root.viewport-top / MusicLook.track) - 1);
+    property <int> slots: ceil(root.viewport-height / MusicLook.track) + 2;
     in property <bool> queue;
     property <int> key: FocusState.index-in(Ids.music, 5);
     property <int> selected: root.queue ? MusicData.queue-focus : floor(root.key / 3);
     property <int> playing: root.queue ? MusicData.queue-index : MusicData.playing-track;
 
-    min-height: root.entries.length * 54px;
+    min-height: root.entries.length * MusicLook.track;
 
     changed selected => {
         if self.selected >= 0 {
-            root.reveal(self.selected * 54px, 54px);
+            root.reveal(self.selected * MusicLook.track, MusicLook.track);
         }
     }
 
-    SoftLight {
+    TabLight {
         shown: MusicData.visible && root.playing >= 0 && root.playing < root.entries.length;
         selection: root.playing;
-        target-y: max(0, root.playing) * 54px;
+        target-y: max(0, root.playing) * MusicLook.track;
         target-width: parent.width;
-        target-height: 54px;
+        target-height: MusicLook.track;
     }
 
     for slot[index] in root.slots: TrackLine {
         property <int> item: root.first + mod(mod(index - root.first, root.slots) + root.slots, root.slots);
 
-        y: self.item * 54px;
+        y: self.item * MusicLook.track;
         width: parent.width;
         entry: root.entries[self.item];
         visible: self.item < root.entries.length;
-        focused: root.selected == self.item;
+        chosen: root.selected == self.item;
         controls: !root.queue;
         active: self.item == root.playing && MusicData.visible;
         action: root.queue ? 0 : mod(root.key, 3);
@@ -448,51 +481,53 @@ export component MusicPage inherits Rectangle {
     property <bool> artist: MusicData.mode == MusicMode.artist;
     property <bool> show-recent: root.library && MusicData.tab == 0;
     property <length> page-padding: PageLayout.gutter(root.width);
+    property <bool> bare: MusicData.cards.length == 0 && MusicData.tracks.length == 0
+        && !(root.show-recent && (MusicData.played.length > 0 || MusicData.added.length > 0));
+    property <bool> waiting: MusicData.notice.kind == NoticeKind.loading;
+    property <length> bottom-inset: (MusicData.visible ? 132px : 40px) + ShellLayout.bottom-overlay;
     property <length> header-art: clamp(root.width * 0.145, 132px, 210px);
 
     background: Theme.background;
     property <int> focused-row: FocusState.row-in(Ids.music);
-    changed focused-row => { if root.focused-row == 1 { glide.to(0px); } }
+    changed focused-row => { if root.focused-row == 1 { page.glide-to(0px); } }
 
-    glide := ScrollGlide {
-        position: page.content-y;
-        moved(offset) => { page.content-y = offset; }
-    }
-
-    function reveal(y: length, height: length) {
-        if y + page.content-y < 0px {
-            glide.to(-y);
-        } else if y + height + page.content-y > page.height - ShellLayout.bottom-overlay {
-            glide.to(min(0px, page.height - ShellLayout.bottom-overlay - y - height));
-        }
-    }
-
-    page := ScrollView {
+    page := RailPage {
         x: 0px;
-        y: ShellLayout.page-top;
-        width: parent.width - self.x;
-        height: parent.height - self.y;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
         content-width: self.width;
+        content-height: column.y + column.preferred-height;
         content-y <=> MusicData.scroll;
 
-        VerticalLayout {
-            width: parent.width;
+        column := VerticalLayout {
+            x: 0px;
+            y: ShellLayout.page-top;
+            width: page.width;
+            height: self.preferred-height;
             alignment: start;
             padding-left: root.page-padding;
             padding-right: root.page-padding;
-            padding-top: 16px;
+            padding-top: PageLayout.heading-top;
             padding-bottom: (MusicData.visible ? 132px : 40px) + ShellLayout.bottom-overlay;
-            spacing: 14px;
+            spacing: 14px * Look.spacing;
 
-            if root.library: PageTitle { text: "Music"; }
+            if root.library: VerticalLayout {
+                spacing: PageLayout.heading-gap;
 
-            if root.library: Segmented {
-                outlined: false;
-                items: ["Artists", "Albums", "Playlists", "Songs"];
-                section-id: Ids.music;
-                row-id: 1;
-                current: MusicData.tab;
-                selected(index) => { MusicData.tab-selected(index); }
+                if PageLayout.titled: PageHeading { title: "Music"; }
+
+                HorizontalLayout {
+                    alignment: start;
+
+                    Segmented {
+                        items: ["Artists", "Albums", "Playlists", "Songs"];
+                        section-id: Ids.music;
+                        row-id: 1;
+                        current: MusicData.tab;
+                        selected(index) => { MusicData.tab-selected(index); }
+                    }
+                }
             }
 
             if !root.library: Button {
@@ -506,14 +541,13 @@ export component MusicPage inherits Rectangle {
                 clicked => { MusicData.action(MusicAction.back, -1); }
             }
 
-            if !root.library: HorizontalLayout {
+            if !root.library && (MusicData.header.title != "" || root.waiting): HorizontalLayout {
                 min-height: root.header-art;
                 spacing: 24px;
 
                 AlbumArt {
                     width: root.header-art;
                     height: root.header-art;
-                    radius: 12px;
                     entry: MusicData.header;
                 }
 
@@ -522,7 +556,14 @@ export component MusicPage inherits Rectangle {
                     spacing: 12px;
                     alignment: end;
 
-                    PageTitle { text: MusicData.header.title; }
+                    Text {
+                        text: MusicData.header.title;
+                        color: Theme.ink;
+                        font-size: clamp(Look.page-size, 28px, 56px);
+                        font-weight: Look.page-weight;
+                        letter-spacing: Look.page-tracking * self.font-size;
+                        overflow: elide;
+                    }
 
                     if MusicData.header.subtitle != "": Text {
                         text: MusicData.header.subtitle;
@@ -587,28 +628,28 @@ export component MusicPage inherits Rectangle {
                 }
             }
 
-            Rectangle { height: 7px; }
+            Rectangle { height: 7px * Look.spacing; }
 
-            if root.show-recent && MusicData.played.length > 0: SectionTitle { text: "Recently played"; }
+            if root.show-recent && MusicData.played.length > 0: ShelfHeading { text: "Recently played"; }
             if root.show-recent && MusicData.played.length > 0: RecentShelf {
-                pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
+                pan-page(delta) => { page.pan(delta); }
                 entries: MusicData.played;
                 group: 2;
-                reveal => { root.reveal(self.y - 42px, self.height + 42px); }
+                reveal => { page.reveal(column.y + self.y - 42px, self.height + 42px); }
             }
 
-            if root.show-recent && MusicData.played.length > 0: Rectangle { height: 7px; }
-            if root.show-recent && MusicData.added.length > 0: SectionTitle { text: "Recently added"; }
+            if root.show-recent && MusicData.played.length > 0: Rectangle { height: 7px * Look.spacing; }
+            if root.show-recent && MusicData.added.length > 0: ShelfHeading { text: "Recently added"; }
             if root.show-recent && MusicData.added.length > 0: RecentShelf {
-                pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
+                pan-page(delta) => { page.pan(delta); }
                 entries: MusicData.added;
                 group: 3;
-                reveal => { root.reveal(self.y - 42px, self.height + 42px); }
+                reveal => { page.reveal(column.y + self.y - 42px, self.height + 42px); }
             }
 
-            if root.show-recent && MusicData.added.length > 0: Rectangle { height: 7px; }
-            if root.artist && MusicData.cards.length > 0: SectionTitle { text: "Discography"; }
-            if root.library && MusicData.cards.length > 0: SectionTitle {
+            if root.show-recent && MusicData.added.length > 0: Rectangle { height: 7px * Look.spacing; }
+            if root.artist && MusicData.cards.length > 0: ShelfHeading { text: "Discography"; }
+            if root.library && MusicData.cards.length > 0: ShelfHeading {
                 text: MusicData.tab == 0 ? "Artists" : MusicData.tab == 1 ? "Albums" : "Playlists";
             }
 
@@ -616,32 +657,38 @@ export component MusicPage inherits Rectangle {
                 entries: MusicData.cards;
                 placeholder: root.library && MusicData.tab == 0 ? @image-url("assets/icons/users.svg") :
                     root.library && MusicData.tab == 2 ? @image-url("assets/icons/lists.svg") : @image-url("assets/icons/music.svg");
-                viewport-top: -page.content-y - self.y;
+                viewport-top: -page.content-y - column.y - self.y;
                 viewport-height: page.height;
-                reveal(top, height) => { root.reveal(cards.y + top, height); }
+                reveal(top, height) => { page.reveal(column.y + cards.y + top, height); }
             }
 
-            if MusicData.cards.length > 0 && MusicData.tracks.length > 0: Rectangle { height: 7px; }
-            if MusicData.tracks.length > 0: SectionTitle { text: root.artist ? "Top tracks" : MusicData.mode == MusicMode.album ? "Tracks" : "Songs"; }
+            if MusicData.cards.length > 0 && MusicData.tracks.length > 0: Rectangle { height: 7px * Look.spacing; }
+            if MusicData.tracks.length > 0: ShelfHeading { text: root.artist ? "Top tracks" : MusicData.mode == MusicMode.album ? "Tracks" : "Songs"; }
             if MusicData.tracks.length > 0: tracks := TrackList {
                 entries: MusicData.tracks;
-                viewport-top: -page.content-y - self.y;
+                viewport-top: -page.content-y - column.y - self.y;
                 viewport-height: page.height;
-                reveal(top, height) => { root.reveal(tracks.y + top, height); }
+                reveal(top, height) => { page.reveal(column.y + tracks.y + top, height); }
             }
 
-            if MusicData.status != "": Text {
-                text: MusicData.status;
-                color: Theme.muted-highlight;
-                font-size: 15px;
-                wrap: word-wrap;
+            if root.waiting && MusicData.cards.length == 0 && MusicData.tracks.length == 0: WaitingGrid {
+                columns: PageLayout.columns(self.width, 146px, 16px, 12);
+                rows: 2;
+                aspect: 1;
+                caption: 47px;
+                row-gap: 15px;
             }
-            if MusicData.retry-visible: Button {
-                text: "Try again";
-                size: 40px;
-                rounded: true;
-                focused: FocusState.is(Ids.music, 7, 0);
-                clicked => { MusicData.retry(); }
+
+            if root.bare && Notices.visible(MusicData.notice): PageNotice {
+                height: PageLayout.free(page.height, ShellLayout.page-top + PageLayout.heading-top + PageLayout.heading-height + PageLayout.heading-gap + 57px + root.bottom-inset);
+                icon: @image-url("assets/icons/music.svg");
+                notice: MusicData.notice;
+                section-id: Ids.music;
+            }
+
+            if !root.bare && Notices.visible(MusicData.notice): NoticeLine {
+                notice: MusicData.notice;
+                section-id: Ids.music;
             }
         }
     }
@@ -732,6 +779,7 @@ component TransportButtons inherits HorizontalLayout {
 }
 
 component MiniPlayer inherits Rectangle {
+    in property <bool> playing: true;
     callback shift(length);
     callback drag-start();
     property <length> press-x;
@@ -739,10 +787,11 @@ component MiniPlayer inherits Rectangle {
 
     width: 400px;
     height: 88px;
-    background: Theme.paper-lighter;
-    border-color: Theme.border;
+    background: Theme.paper.with-alpha(0.62);
+    backdrop-blur: 28px;
+    border-color: Theme.ink.with-alpha(0.12);
     border-width: 1px;
-    border-radius: 22px;
+    border-radius: Look.panel-corner * 1.1;
     drop-shadow-color: #00000088;
     drop-shadow-blur: 24px;
     drop-shadow-offset-y: 8px;
@@ -787,7 +836,7 @@ component MiniPlayer inherits Rectangle {
 
     FocusRing {
         shown: FocusState.is(Ids.music, 6, 0);
-        radius: 22px;
+        radius: root.border-radius;
         spread: 0px;
     }
 
@@ -833,11 +882,15 @@ component MiniPlayer inherits Rectangle {
         width: (parent.width - 40px) * MusicData.progress;
         background: Theme.ink;
     }
+
+    if !root.playing: TouchArea { }
 }
 
 component NowPlaying inherits Rectangle {
+    property <length> lyric-size: clamp(Look.section-size, 18px, 30px) * (root.width < 1200px ? 0.91 : 1.14);
+    property <length> lyric-line: max(66px, round(root.lyric-size * 2.6 / 1px) * 1px);
     property <length> side: clamp(root.height - 440px, 144px, 360px);
-    property <length> drawer-width: min(448px, root.width - 32px);
+    property <length> gutter: PageLayout.gutter(root.width);
     property <float> queue-presence: MusicData.queue-open ? 1 : 0;
     property <float> art-presence: MusicData.has-backdrop ? 1 : 0;
     animate art-presence { duration: Motion.base; easing: Tokens.ease-calm; }
@@ -858,15 +911,15 @@ component NowPlaying inherits Rectangle {
     }
 
     HorizontalLayout {
-        x: 32px;
+        x: root.gutter;
         y: 21px;
-        width: parent.width - 64px;
+        width: parent.width - 2 * root.gutter;
         height: 40px;
         spacing: 10px;
 
         IconButton {
             icon: @image-url("assets/icons/arrow-left.svg");
-            tip: "Minimize now playing";
+            tip: "Close now playing";
             focused: MusicData.player-focus == 0;
             size: 40px;
             clicked => {
@@ -875,13 +928,9 @@ component NowPlaying inherits Rectangle {
             }
         }
 
-        Text {
+        SheetTitle {
             horizontal-stretch: 1;
             text: "Now playing";
-            color: Theme.ink;
-            font-size: 22px;
-            font-weight: Tokens.weight-semibold;
-            vertical-alignment: center;
         }
 
         Button {
@@ -896,9 +945,9 @@ component NowPlaying inherits Rectangle {
     }
 
     HorizontalLayout {
-        x: 52px;
+        x: root.gutter;
         y: 80px;
-        width: root.width - 104px;
+        width: root.width - 2 * root.gutter;
         height: root.height - 104px;
         spacing: 56px;
 
@@ -916,8 +965,9 @@ component NowPlaying inherits Rectangle {
             Text {
                 text: MusicData.current.title;
                 color: Theme.ink;
-                font-size: 30px;
-                font-weight: Tokens.weight-bold;
+                font-size: clamp(Look.page-size, 24px, 48px);
+                font-weight: Look.page-weight;
+                letter-spacing: Look.page-tracking * self.font-size;
                 horizontal-alignment: center;
                 overflow: elide;
             }
@@ -1013,8 +1063,7 @@ component NowPlaying inherits Rectangle {
             alignment: start;
             spacing: 20px;
 
-            SectionTitle {
-                height: 30px;
+            ShelfHeading {
                 text: "Lyrics";
             }
 
@@ -1034,7 +1083,7 @@ component NowPlaying inherits Rectangle {
 
                 function follow() {
                     if self.selected >= 0 {
-                        self.content-y = -clamp(self.selected * 66px - self.height * 0.25, 0px, max(0px, self.content-height - self.height));
+                        self.content-y = -clamp(self.selected * root.lyric-line - self.height * 0.25, 0px, max(0px, self.content-height - self.height));
                     }
                 }
 
@@ -1047,11 +1096,11 @@ component NowPlaying inherits Rectangle {
                     alignment: start;
 
                     for line[index] in MusicData.lyrics: Text {
-                        height: 66px;
+                        height: root.lyric-line;
                         text: line;
                         color: index == MusicData.lyric ? Theme.ink : Theme.muted-highlight;
                         font-weight: Tokens.weight-semibold;
-                        font-size: root.width < 1200px ? 20px : 25px;
+                        font-size: root.lyric-size;
                         overflow: elide;
                         wrap: word-wrap;
                         vertical-alignment: center;
@@ -1063,79 +1112,40 @@ component NowPlaying inherits Rectangle {
         }
     }
 
-    if root.queue-presence > 0: Rectangle {
-        background: Overlay.dark.with-alpha(0.42 * root.queue-presence);
-        TouchArea {
-            enabled: MusicData.queue-open;
-            clicked => { MusicData.queue-open = false; }
-        }
+    if root.queue-presence > 0: Drawer {
+        title: "Queue";
+        active: MusicData.queue-open;
+        presence: root.queue-presence;
+        close => { MusicData.queue-open = false; }
 
-        Rectangle {
-            x: root.width - root.drawer-width - 16px;
-            y: 16px + Motion.rise * (1 - root.queue-presence);
-            width: root.drawer-width;
-            height: root.height - 32px;
-            opacity: root.queue-presence;
-            transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.queue-presence;
-            background: Theme.paper.with-alpha(0.62);
-            backdrop-blur: root.queue-presence * 28px;
-            border-color: Theme.ink.with-alpha(0.12);
-            border-width: 1px;
-            border-radius: 24px;
-            drop-shadow-blur: 36px;
-            drop-shadow-offset-y: 12px;
-            drop-shadow-color: #00000066;
+        queue := ScrollView {
+            height: root.height - 116px;
+            content-width: self.width;
+            content-height: MusicData.queue.length * MusicLook.track;
+            property <int> selected: MusicData.queue-focus >= 0 ? MusicData.queue-focus : MusicData.queue-index;
 
-            TouchArea { enabled: MusicData.queue-open; }
-
-            SectionTitle {
-                x: 24px;
-                y: 16px;
-                height: 40px;
-                vertical-alignment: center;
-                text: "Queue";
+            function follow() {
+                if self.selected >= 0 {
+                    self.content-y = -clamp(self.selected * MusicLook.track - self.height * 0.25, 0px, max(0px, self.content-height - self.height));
+                }
             }
 
-            IconButton {
-                x: parent.width - self.width - 16px;
-                y: 16px;
-                size: 40px;
-                icon: @image-url("assets/icons/close.svg");
-                tip: "Close queue";
-                enabled: MusicData.queue-open;
-                clicked => { MusicData.queue-open = false; }
-            }
+            init => { self.follow(); }
+            changed selected => { self.follow(); }
+            animate content-y { duration: Motion.base; easing: Tokens.ease-calm; }
 
-            queue := ScrollView {
-                x: 12px;
-                y: 70px;
-                width: parent.width - 24px;
-                height: parent.height - 86px;
-                content-width: self.width;
-                content-height: MusicData.queue.length * 54px;
-                property <int> selected: MusicData.queue-focus >= 0 ? MusicData.queue-focus : MusicData.queue-index;
-
-                function follow() {
-                    if self.selected >= 0 {
-                        self.content-y = -clamp(self.selected * 54px - self.height * 0.25, 0px, max(0px, self.content-height - self.height));
-                    }
-                }
-
-                init => { self.follow(); }
-                changed selected => { self.follow(); }
-                animate content-y { duration: Motion.base; easing: Tokens.ease-calm; }
-
-                TrackList {
-                    queue: true;
-                    width: max(0px, queue.width - 14px);
-                    height: queue.content-height;
-                    entries: MusicData.queue;
-                    viewport-top: -queue.content-y;
-                    viewport-height: queue.height;
-                }
+            TrackList {
+                queue: true;
+                width: max(0px, queue.width - 14px);
+                height: queue.content-height;
+                entries: MusicData.queue;
+                viewport-top: -queue.content-y;
+                viewport-height: queue.height;
             }
         }
     }
+
+    if !MusicData.expanded: TouchArea { }
 }
 
 export component MusicOverlay inherits Rectangle {
@@ -1147,10 +1157,13 @@ export component MusicOverlay inherits Rectangle {
     property <float> full: root.playing && MusicData.expanded ? 1 : 0;
     property <bool> queue-shown: MusicData.queue-open;
     changed queue-shown => { MusicData.queue-focus = -1; }
+    property <bool> opened: MusicData.expanded;
+    changed opened => { MusicData.player-focus = -1; }
     animate dock { duration: root.playing ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     animate full { duration: MusicData.expanded ? Motion.enter : Motion.exit; easing: Tokens.ease-calm; }
 
     if root.dock > 0 && root.full < 1: MiniPlayer {
+        playing: root.playing;
         opacity: root.dock * (1 - root.full);
         transform-scale: 1 + (1 - Motion.panel-scale) * root.full;
         x: clamp(parent.width - ShellLayout.right - self.width - 24px + root.dock-offset, ShellLayout.left + 16px, parent.width - ShellLayout.right - self.width - 16px);

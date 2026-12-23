@@ -1,11 +1,14 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, CapsuleToolbar, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, CapsuleToolbar, Controls, IconButton, PressArea } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
-import { Motion, SoftLight } from "components/motion.slint";
+import { SheetFocus, StatusPopout } from "components/overlay.slint";
+import { Motion } from "components/motion.slint";
+import { TabLight } from "components/tabs.slint";
+import { Look } from "styles.slint";
 import { ReaderScrubber } from "components/reader-scrubber.slint";
-import { FieldLabel, KeyHint, OptionRow, OptionTile, PageGesture, ReaderSheet, ReaderSurface, ScrollGlide, SettingsCard, Stepper } from "components/reader-chrome.slint";
+import { BarButton, FieldLabel, KeyHint, OptionRow, OptionTile, PageGesture, ReaderSheet, ReaderSurface, ScrollGlide, SettingsCard, Stepper } from "components/reader-chrome.slint";
 import { TtsData } from "read-aloud.slint";
 import { BookParagraphData, BookReaderData } from "books.slint";
 
@@ -19,6 +22,7 @@ global BookAccent {
 }
 
 global BookLook {
+    out property <float> heading-scale: 1.65;
     out property <[string]> themes: ["Dark", "Sepia", "Light"];
     out property <[color]> papers: [#15161a, #f0e1c2, #faf9f6];
     out property <[color]> inks: [#eee9df, #332319, #222120];
@@ -68,7 +72,7 @@ component BookParagraph inherits VerticalLayout {
     changed speaking => {
         if speaking && !root.queued { root.follow(0px, root.type-size * BookReaderData.line-height); }
     }
-    out property <length> type-size: BookReaderData.font-size * (value.kind == 1 ? 1.65 : 1);
+    out property <length> type-size: BookReaderData.font-size * (value.kind == 1 ? BookLook.heading-scale : 1);
     property <bool> quote: value.kind == 2;
     property <bool> list: value.kind == 3;
     spacing: BookReaderData.font-size * max(0.35, (BookReaderData.line-height - 1) * 0.6);
@@ -77,7 +81,13 @@ component BookParagraph inherits VerticalLayout {
     if value.kind != 4: HorizontalLayout {
         spacing: 16px;
         if root.quote: Rectangle { width: 3px; border-radius: 1px; background: BookReaderData.rule; }
-        if root.list: Text { text: "•"; color: BookReaderData.muted; font-size: BookReaderData.font-size; }
+        if root.list: Text {
+            text: "•";
+            color: BookReaderData.muted;
+            font-family: "serif";
+            font-size: BookReaderData.font-size;
+            line-height-factor: BookReaderData.line-height;
+        }
         if value.emphasis && value.kind != 1: StyledText {
             text: value.styled;
             selection-background-color: root.paper;
@@ -159,7 +169,7 @@ component ThemeTile inherits Rectangle {
     horizontal-stretch: 1;
     min-width: 0px;
     preferred-width: 0px;
-    border-radius: 20px;
+    border-radius: min(20px, Controls.corner(self.height, true));
     background: hit.has-hover && !root.selected ? Theme.ink.with-alpha(0.06) : transparent;
     transform-scale: hit.pressed ? Motion.press-scale : 1;
     animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -177,7 +187,7 @@ component ThemeTile inherits Rectangle {
             width: 40px;
             height: 40px;
             cross-axis-self-alignment: center;
-            border-radius: Tokens.radius-md;
+            border-radius: min(Tokens.radius-md, Controls.corner(self.height, false));
             border-width: 1px;
             border-color: Theme.ink.with-alpha(0.16);
             background: BookLook.papers[root.theme];
@@ -199,8 +209,8 @@ component ThemeTile inherits Rectangle {
         }
     }
 
-    hit := TouchArea {
-        mouse-cursor: pointer;
+    hit := PressArea {
+        radius: root.border-radius;
         clicked => { root.clicked(); }
     }
 }
@@ -236,7 +246,7 @@ component BookSettings inherits ReaderSheet {
     panel-width: 560px;
 
     ScrollView {
-        height: root.height - 114px;
+        height: root.height - 116px;
         content-width: self.width;
 
         VerticalLayout {
@@ -254,7 +264,7 @@ component BookSettings inherits ReaderSheet {
                         current: BookReaderData.scroll ? 1 : 0;
 
                         OptionTile {
-                            text: "Paginated";
+                            text: "Pages";
                             icon: BookLook.mode-icon(false);
                             selected: !BookReaderData.scroll;
                             clicked => { BookReaderData.action("mode:paged"); }
@@ -328,7 +338,7 @@ component BookSettings inherits ReaderSheet {
                     alignment: start;
 
                     Button {
-                        text: "Reset defaults";
+                        text: "Restore defaults";
                         size: Tokens.button-md;
                         rounded: true;
                         intent: ButtonIntent.gray-outline;
@@ -341,7 +351,7 @@ component BookSettings inherits ReaderSheet {
                 FieldLabel { text: "Read aloud"; }
 
                 Text {
-                    text: "Open the listening controls and click a sentence to choose where to read from. Use the page edges or arrow keys to turn pages.";
+                    text: "Turn on Read aloud, then click a sentence to start there. Turn pages with the page edges or the arrow keys.";
                     color: Theme.muted;
                     font-size: Tokens.text-sm;
                     wrap: word-wrap;
@@ -387,48 +397,53 @@ component ContentsPicker inherits ReaderSurface {
     height: min(360px, BookReaderData.contents.length * root.line + 20px);
     active: BookReaderData.contents-open;
 
-    list := ScrollView {
-        x: 10px;
-        y: 10px;
-        width: parent.width - 20px;
-        height: parent.height - 20px;
-        content-height: BookReaderData.contents.length * root.line;
-        init => {
-            self.content-y = clamp(-(BookReaderData.toc-index - 3) * root.line, min(0px, self.height - self.content-height), 0px);
-        }
+    SheetFocus {
+        active: root.active;
+        dismiss => { BookReaderData.contents-open = false; }
 
-        SoftLight {
-            target-y: BookReaderData.toc-index * root.line;
-            target-height: root.line;
-            target-width: list.width;
-            selection: BookReaderData.toc-index;
-        }
-
-        for entry[index] in BookReaderData.contents: Rectangle {
-            y: index * root.line;
-            width: list.width;
-            height: root.line;
-            border-radius: 12px;
-            background: pick.has-hover ? Theme.ink.with-alpha(0.08) : transparent;
-            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-            accessible-role: button;
-            accessible-label: entry;
-            accessible-action-default => { if root.active { root.chosen(index); } }
-
-            Text {
-                x: 12px;
-                width: parent.width - 24px;
-                text: entry;
-                color: index == BookReaderData.toc-index ? Theme.ink : Theme.ink.with-alpha(0.66);
-                font-size: Tokens.text-sm;
-                vertical-alignment: center;
-                overflow: elide;
+        list := ScrollView {
+            x: 10px;
+            y: 10px;
+            width: parent.width - 20px;
+            height: parent.height - 20px;
+            content-height: BookReaderData.contents.length * root.line;
+            init => {
+                self.content-y = clamp(-(BookReaderData.toc-index - 3) * root.line, min(0px, self.height - self.content-height), 0px);
             }
 
-            pick := TouchArea {
-                enabled: root.active;
-                mouse-cursor: pointer;
-                clicked => { root.chosen(index); }
+            TabLight {
+                target-y: BookReaderData.toc-index * root.line;
+                target-height: root.line;
+                target-width: list.width;
+                selection: BookReaderData.toc-index;
+            }
+
+            for entry[index] in BookReaderData.contents: Rectangle {
+                y: index * root.line;
+                width: list.width;
+                height: root.line;
+                border-radius: Look.row-corner;
+                background: pick.has-hover ? Theme.ink.with-alpha(0.08) : transparent;
+                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+                accessible-role: button;
+                accessible-label: entry;
+                accessible-action-default => { if root.active { root.chosen(index); } }
+
+                Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    text: entry;
+                    color: index == BookReaderData.toc-index ? Theme.ink : Theme.ink.with-alpha(0.66);
+                    font-size: Tokens.text-sm;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                pick := PressArea {
+                    radius: parent.border-radius;
+                    enabled: root.active;
+                    clicked => { root.chosen(index); }
+                }
             }
         }
     }
@@ -564,23 +579,34 @@ export component BookReaderPage inherits Rectangle {
     property <bool> speaking-here: TtsData.section == BookReaderData.section && TtsData.paragraph >= 0;
     changed speaking-here => { if !self.speaking-here { root.line-height = 0px; } }
     property <length> listening-room: TtsData.controls ? 84px : 0px;
+    property <bool> at-beginning: BookReaderData.at-start && reader.content-y >= -1px;
     property <bool> at-bottom: reader.content-y <= min(0px, reader.height - reader.content-height) + 1px;
     property <bool> wide: root.width >= 1024px;
 
     glide := ScrollGlide { }
 
+    tallest-line := Text {
+        visible: false;
+        text: "A";
+        font-family: "serif";
+        font-size: BookReaderData.font-size * BookLook.heading-scale;
+        font-weight: Tokens.weight-semibold;
+        line-height-factor: BookReaderData.line-height;
+    }
+    property <length> page-step: max(reader.height / 2, reader.height - max(46px, tallest-line.preferred-height));
+
     changed column-width => {
         BookReaderData.jump-serial += 1;
     }
     changed page-turn => {
-        if !BookReaderData.scroll { gesture.slide(BookReaderData.direction); }
+        if !BookReaderData.scroll && !(root.at-beginning && BookReaderData.direction < 0) { gesture.slide(BookReaderData.direction); }
         if BookReaderData.direction > 0 && root.at-bottom {
             BookReaderData.action("next-section");
         } else if BookReaderData.direction < 0 && reader.content-y >= -1px {
             BookReaderData.action("previous-section");
         } else {
             let from = reader.content-y;
-            reader.content-y = clamp(reader.content-y - (reader.height - 46px) * BookReaderData.direction, min(0px, reader.height - reader.content-height), 0px);
+            reader.content-y = clamp(reader.content-y - root.page-step * BookReaderData.direction, min(0px, reader.height - reader.content-height), 0px);
             if BookReaderData.scroll { glide.moved(from, reader.content-y); }
         }
     }
@@ -658,21 +684,11 @@ export component BookReaderPage inherits Rectangle {
         }
     }
 
-    if BookReaderData.status != "": Rectangle {
+    StatusPopout {
+        x: (parent.width - self.width) / 2;
         y: 16px;
-        x: (root.width - self.width) / 2;
-        width: min(root.width - 32px, 550px);
-        height: 34px;
-        border-radius: Tokens.radius;
-        background: Theme.gray-800;
-
-        Text {
-            text: BookReaderData.status;
-            color: Theme.ink;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            overflow: elide;
-        }
+        width: min(parent.width - 32px, 550px);
+        text: BookReaderData.status;
     }
 
     if root.listening-presence > 0: Listening {
@@ -782,40 +798,24 @@ export component BookReaderPage inherits Rectangle {
 
             if BookReaderData.contents.length <= 1 || root.width < 768px: Rectangle { horizontal-stretch: 1; }
 
-            badge := Rectangle {
-                width: badge-text.preferred-width + 24px;
-                height: 36px;
-                cross-axis-self-alignment: center;
-                border-radius: Tokens.radius-md;
-                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-                background: badge-hit.has-hover && BookReaderData.contents.length > 1 ? Theme.gray-900 : Theme.gray-950;
-                accessible-role: button;
-                accessible-label: "Contents";
-                accessible-action-default => { if BookReaderData.contents.length > 1 { BookReaderData.contents-open = true; } }
+            BarButton {
+                label: "Contents";
+                enabled: BookReaderData.contents.length > 1;
+                clicked => { BookReaderData.contents-open = true; }
 
-                badge-text := HorizontalLayout {
-                    alignment: center;
-                    spacing: 6px;
-
-                    if BookReaderData.contents.length > 1: Icon {
-                        source: @image-url("assets/icons/lists.svg");
-                        size: 15px;
-                        tint: Theme.muted-highlight;
-                        cross-axis-self-alignment: center;
-                    }
-
-                    Text {
-                        text: BookReaderData.percent + "%";
-                        color: Theme.ink;
-                        font-size: Tokens.text-sm;
-                        font-weight: Tokens.weight-semibold;
-                        vertical-alignment: center;
-                    }
+                if BookReaderData.contents.length > 1: Icon {
+                    source: @image-url("assets/icons/lists.svg");
+                    size: 15px;
+                    tint: Theme.muted-highlight;
+                    cross-axis-self-alignment: center;
                 }
 
-                badge-hit := TouchArea {
-                    mouse-cursor: BookReaderData.contents.length > 1 ? pointer : default;
-                    clicked => { if BookReaderData.contents.length > 1 { BookReaderData.contents-open = true; } }
+                Text {
+                    text: BookReaderData.percent + "%";
+                    color: Theme.ink;
+                    font-size: Tokens.text-sm;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
                 }
             }
 
@@ -828,39 +828,21 @@ export component BookReaderPage inherits Rectangle {
                 clicked => { BookReaderData.options = false; TtsData.command("open", 0); }
             }
 
-            if root.wide: Rectangle {
-                width: look.preferred-width + 16px;
-                height: 36px;
-                cross-axis-self-alignment: center;
-                border-radius: Tokens.radius-md;
-                background: look-hit.has-hover ? Theme.gray-900 : transparent;
-                opacity: look-hit.has-hover ? 1 : 0.65;
-                animate background, opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
-                accessible-role: button;
-                accessible-label: "Reading layout";
-                accessible-action-default => { BookReaderData.options = true; }
+            if root.wide: BarButton {
+                label: "Reading layout";
+                quiet: true;
+                clicked => { BookReaderData.options = true; }
 
-                look := HorizontalLayout {
-                    x: 8px;
-                    spacing: 6px;
-                    alignment: center;
-
-                    Icon { source: BookLook.mode-icon(BookReaderData.scroll); size: 18px; tint: Theme.ink; cross-axis-self-alignment: center; }
-                    Icon { source: @image-url("assets/icons/type.svg"); size: 17px; tint: Theme.ink; cross-axis-self-alignment: center; }
-                    Rectangle {
-                        width: 14px;
-                        height: 14px;
-                        cross-axis-self-alignment: center;
-                        border-radius: 7px;
-                        border-width: 1px;
-                        border-color: Theme.ink.with-alpha(0.5);
-                        background: BookLook.papers[BookReaderData.theme];
-                    }
-                }
-
-                look-hit := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { BookReaderData.options = true; }
+                Icon { source: BookLook.mode-icon(BookReaderData.scroll); size: 18px; tint: Theme.ink; cross-axis-self-alignment: center; }
+                Icon { source: @image-url("assets/icons/type.svg"); size: 17px; tint: Theme.ink; cross-axis-self-alignment: center; }
+                Rectangle {
+                    width: 14px;
+                    height: 14px;
+                    cross-axis-self-alignment: center;
+                    border-radius: self.height / 2;
+                    border-width: 1px;
+                    border-color: Theme.ink.with-alpha(0.5);
+                    background: BookLook.papers[BookReaderData.theme];
                 }
             }
 

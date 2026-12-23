@@ -86,6 +86,22 @@ fn available_source(source: &Value) -> bool {
             .any(|stream| stream["Type"] == "Video")
 }
 
+#[test]
+fn only_a_readable_start_position_moves_a_transcoded_stream() {
+    let start = |query: &str| {
+        transcode_start(
+            &Url::parse(&format!("https://media.example.com/master.m3u8?{query}")).unwrap(),
+        )
+    };
+
+    assert_eq!(
+        start("startTIMEticks=300000000"),
+        Some(Duration::from_secs(30))
+    );
+    assert_eq!(start("StartTimeTicks=soon"), None);
+    assert_eq!(start("MediaSourceId=hd"), None);
+}
+
 #[cfg(test)]
 #[test]
 fn availability_rejects_denied_virtual_and_unplayable_media() {
@@ -103,6 +119,15 @@ fn availability_rejects_denied_virtual_and_unplayable_media() {
         candidate[field] = val;
         assert!(!available_source(&candidate));
     }
+}
+
+fn transcode_start(stream: &Url) -> Option<Duration> {
+    let (_, ticks) = stream
+        .query_pairs()
+        .find(|(name, _)| name.eq_ignore_ascii_case("StartTimeTicks"))?;
+    let ticks = ticks.parse::<u64>().ok()?;
+
+    Some(Duration::from_nanos(ticks.saturating_mul(100)))
 }
 
 fn audio_languages(source: &Value) -> Vec<String> {
@@ -224,6 +249,7 @@ impl PlaybackInit for MediaBrowserClient {
             play_session: scalar(&body["PlaySessionId"]),
             method: PlayMethod::DirectPlay,
             live_stream: None,
+            stream_offset: None,
             markers: Vec::new(),
         };
 
@@ -288,6 +314,10 @@ impl PlaybackInit for MediaBrowserClient {
                 playback.selected = Some(id.clone());
                 playback.method = method;
                 playback.live_stream = live;
+                playback.stream_offset = parts
+                    .first()
+                    .filter(|_| method == PlayMethod::Transcode)
+                    .and_then(|part| transcode_start(&part.stream));
                 if request.kind != MediaKind::Track {
                     playback.markers = self.markers(request, source).await;
                 }

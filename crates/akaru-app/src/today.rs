@@ -6,12 +6,8 @@ pub use smart_shelves::{ShelfPick, SmartShelf};
 
 use crate::{
     App, LibraryId, ProfileError, ProfileId, ProfilePreferenceError, ServerId,
-    settings::BingeSettings,
+    context::ProfilePreference, settings::BingeSettings,
 };
-
-const TODAY: TableSpec<&str, TodayLayout> = TableSpec::new("today_layout");
-const HOME_PAGE: TableSpec<&str, HomePageLayout> = TableSpec::new("home_page_layout");
-const PLAYBACK: TableSpec<&str, PlaybackPreferences> = TableSpec::new("playback_preferences");
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PlaybackPreferences {
@@ -23,6 +19,10 @@ pub struct PlaybackPreferences {
 }
 
 impl Record for PlaybackPreferences {}
+
+impl ProfilePreference for PlaybackPreferences {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("playback_preferences");
+}
 
 impl PlaybackPreferences {
     pub(crate) fn binge(self) -> BingeSettings {
@@ -53,10 +53,10 @@ pub enum TodayRow {
 impl TodayRow {
     pub const fn label(self) -> &'static str {
         match self {
-            Self::ContinueWatching => "Continue Watching",
-            Self::NextUp => "Next Up",
-            Self::RecentlyAdded => "Recently Added",
-            Self::AiringNext => "Airing Next",
+            Self::ContinueWatching => "Continue watching",
+            Self::NextUp => "Next up",
+            Self::RecentlyAdded => "Recently added",
+            Self::AiringNext => "Airing next",
         }
     }
 }
@@ -87,6 +87,10 @@ impl Default for TodayLayout {
 }
 
 impl Record for TodayLayout {}
+
+impl ProfilePreference for TodayLayout {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("today_layout");
+}
 
 impl TodayLayout {
     pub fn items(&self) -> &[TodayItem] {
@@ -135,9 +139,9 @@ impl HomeSection {
         match self {
             Self::Today(row) => row.label(),
             Self::Trending => "Trending",
-            Self::NewThisSeason => "New This Season",
+            Self::NewThisSeason => "New this season",
             Self::Movies => "Movies",
-            Self::AiredRecently => "Aired Recently",
+            Self::AiredRecently => "Recently aired",
             Self::Library { name, .. } => name,
         }
     }
@@ -156,6 +160,10 @@ pub struct HomePageLayout {
 }
 
 impl Record for HomePageLayout {}
+
+impl ProfilePreference for HomePageLayout {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("home_page_layout");
+}
 
 impl Default for HomePageLayout {
     fn default() -> Self {
@@ -240,7 +248,7 @@ impl HomePageLayout {
 
 impl App {
     pub fn today_layout(&self) -> Result<TodayLayout, ProfilePreferenceError> {
-        self.read_profile_preference(&TODAY)
+        self.preference()
     }
 
     pub async fn set_today_layout(
@@ -248,14 +256,14 @@ impl App {
         profile: ProfileId,
         layout: TodayLayout,
     ) -> Result<(), ProfilePreferenceError> {
-        self.write_profile_preference(profile, TODAY, layout).await
+        self.set_preference(profile, layout).await
     }
 
     pub fn home_page_layout(&self) -> Result<HomePageLayout, ProfilePreferenceError> {
         let profile = self.active_profile().ok_or(ProfileError::NoActiveProfile)?;
         let read = self.scope.store().read()?;
         let saved = read
-            .open_if_exists(&HOME_PAGE)?
+            .open_if_exists(&HomePageLayout::TABLE)?
             .map(|table| table.get(profile.id.as_str()))
             .transpose()?
             .flatten();
@@ -263,7 +271,7 @@ impl App {
         Ok(match saved {
             Some(layout) => layout,
             None => HomePageLayout::from_today(
-                read.open_if_exists(&TODAY)?
+                read.open_if_exists(&TodayLayout::TABLE)?
                     .map(|table| table.get(profile.id.as_str()))
                     .transpose()?
                     .flatten()
@@ -277,12 +285,11 @@ impl App {
         profile: ProfileId,
         layout: HomePageLayout,
     ) -> Result<(), ProfilePreferenceError> {
-        self.write_profile_preference(profile, HOME_PAGE, layout)
-            .await
+        self.set_preference(profile, layout).await
     }
 
     pub fn playback_preferences(&self) -> Result<PlaybackPreferences, ProfilePreferenceError> {
-        let mut preferences: PlaybackPreferences = self.read_profile_preference(&PLAYBACK)?;
+        let mut preferences: PlaybackPreferences = self.preference()?;
 
         let player = self.settings()?.player;
 

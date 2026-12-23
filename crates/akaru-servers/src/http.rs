@@ -477,6 +477,7 @@ pub struct ServerConnection {
     candidates: Vec<Endpoint>,
     identity_path: &'static str,
     decode_identity: fn(&Value) -> ServerResult<ServerIdentity>,
+    prefer_https_failover: bool,
     backend: Option<ServerBackend>,
     headers: Vec<(String, String)>,
     cache: Mutex<Cache>,
@@ -502,6 +503,7 @@ impl ServerConnection {
             candidates,
             identity_path: protocol.path,
             decode_identity: protocol.decode,
+            prefer_https_failover: protocol.prefer_https_failover,
             backend: identity.backend,
             headers,
             cache: Mutex::new(Cache::default()),
@@ -789,7 +791,7 @@ impl ServerConnection {
             .filter(|candidate| candidate.url() != active.url())
             .collect();
 
-        if self.backend != Some(ServerBackend::Plex) {
+        if self.prefer_https_failover {
             candidates.sort_by_key(|candidate| candidate.url().scheme() != "https");
         }
 
@@ -860,6 +862,7 @@ impl ServerConnection {
 pub struct IdentityProtocol {
     pub path: &'static str,
     pub decode: fn(&Value) -> ServerResult<ServerIdentity>,
+    pub prefer_https_failover: bool,
 }
 
 #[cfg(test)]

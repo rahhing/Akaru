@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use akaru_app::{App, LibraryRootId};
+use akaru_app::{App, LibraryRootId, link::LinkPreferences, streaming::StreamingSettings};
 
 use super::*;
 
@@ -102,6 +102,9 @@ const NEW_CONTROLS: &[&str] = &[
     "appearance.accent",
     "appearance.custom-accent",
     "appearance.background",
+    "appearance.style",
+    "player.style",
+    "player.pause-screen",
     "navigation.labels",
     "navigation.position",
     "open.accounts",
@@ -143,13 +146,13 @@ fn inventory() -> Vec<SettingRow> {
     for mut group in [
         appearance_rows(&state.settings),
         home_rows(&state),
-        library_rows(&roots),
+        library_rows(&roots, false),
         live_tv_rows(true),
-        player_rows(&binge(&state), false, false),
+        player_rows(&Default::default(), &state.settings),
         reading_rows(state.manga, state.books),
         streaming_rows(&app, &streaming, [true; 3], Some([true; 4])),
         download_rows(&downloads),
-        auto_download_rows(&Default::default()),
+        auto_download_rows(&Default::default(), &streaming),
         app_rows(presence),
         link_rows(&link, &roots),
         shortcut_rows(&bindings, &state.settings),
@@ -229,6 +232,7 @@ fn search_can_find_a_sentence_keyword_or_choice_inside_closed_options() {
         ("download voices", "read-aloud"),
         ("manga zoom", "manga.zoom"),
         ("larger edge", "manga.fit"),
+        ("fit width", "manga.fit"),
         ("sepia", "books.theme"),
         ("books width", "books.width"),
     ] {

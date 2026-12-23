@@ -21,7 +21,7 @@ use akaru_types::{ExtensionId, ServerId, ServerItemId, Timestamp};
 use axum::{
     Router,
     extract::Path as AxumPath,
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, StatusCode, Uri, header},
     routing::{get, post},
 };
 use parking_lot::Mutex;
@@ -527,6 +527,121 @@ async fn authenticated_opds_download_uses_a_secret_reference_and_reopens_offline
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn server_books_are_listed_and_downloaded_with_the_servers_own_headers() {
+    let dir = tempdir().unwrap();
+    let archive = fixture_epub();
+    let server = Router::new()
+        .route(
+            "/System/Info/Public",
+            get(|| async {
+                json_ok(json!({
+                    "Id": "jf-1",
+                    "ServerName": "Home Jellyfin",
+                    "Version": "10.10.0",
+                    "ProductName": "Jellyfin Server"
+                }))
+            }),
+        )
+        .route(
+            "/Users/AuthenticateByName",
+            post(|| async {
+                json_ok(json!({
+                    "AccessToken": "jf-token",
+                    "User": { "Id": "user-1", "Name": "tester" }
+                }))
+            }),
+        )
+        .route(
+            "/Users/user-1/Views",
+            get(|| async {
+                json_ok(json!({ "Items": [
+                    { "Id": "films", "Name": "Films", "CollectionType": "movies" },
+                    { "Id": "shelf", "Name": "Bookshelf", "CollectionType": "books" }
+                ]}))
+            }),
+        )
+        .route(
+            "/Items",
+            get(|uri: Uri| async move {
+                let query = uri.query().unwrap_or_default();
+
+                assert!(query.contains("ParentId=shelf"), "{query}");
+                assert!(query.contains("IncludeItemTypes=Book"), "{query}");
+
+                json_ok(json!({
+                    "TotalRecordCount": 1,
+                    "Items": [{ "Id": "book 1", "Name": "Star Charts", "Type": "Book" }]
+                }))
+            }),
+        )
+        .route(
+            "/Items/{id}/Download",
+            get(
+                move |AxumPath(id): AxumPath<String>, headers: HeaderMap| async move {
+                    assert_eq!(id, "book 1");
+                    assert_eq!(headers.get("x-emby-token").unwrap(), "jf-token");
+
+                    archive
+                },
+            ),
+        );
+    let addr = spawn_router(Router::new().nest("/media", server)).await;
+
+    let app = App::start_with_downloads(
+        StartConfig {
+            database_path: dir.path().join("books.redb"),
+            synthetic_catalog: false,
+        },
+        Arc::new(MemorySecretStore::default()),
+        Some(dir.path().join("downloads")),
+        AddressPolicy::AllowPrivate,
+    )
+    .await
+    .unwrap();
+
+    app.sign_in_with_password(
+        MediaBrowserKind::Jellyfin,
+        vec![format!("http://{addr}/media")],
+        "tester".into(),
+        "secret".into(),
+        true,
+    )
+    .await
+    .unwrap();
+
+    let books = app.server_books().await.unwrap();
+
+    assert_eq!(books.len(), 1);
+    assert_eq!(books[0].title, "Star Charts");
+    assert_eq!(books[0].detail, "Bookshelf");
+
+    let streamed = app.open_book(&books[0]).await.unwrap();
+    let request = app.book_download_request(books[0].clone()).await.unwrap();
+
+    assert_eq!(streamed.title, "Star Charts");
+
+    let outcome = app.request_reading_download(request).await.unwrap();
+    let EnqueueOutcome::Enqueued(job) = outcome else {
+        panic!("expected a new book download")
+    };
+    let akaru_downloads::Payload::FileSet(set) = &job.payload else {
+        panic!("expected a file set")
+    };
+
+    assert_eq!(
+        set.files[0].source.url,
+        format!("http://{addr}/media/Items/book%201/Download")
+    );
+
+    wait_completed(&app, &books[0].key).await;
+    app.set_offline_mode(true).unwrap();
+
+    let saved = app.saved_book(&books[0].key).unwrap();
+
+    assert_eq!(app.open_book(&saved).await.unwrap(), streamed);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn trip_preview_measures_without_get_and_confirmation_obeys_cap() {
     let dir = tempdir().unwrap();
     let transfers = Arc::new(AtomicUsize::new(0));
@@ -539,6 +654,7 @@ async fn trip_preview_measures_without_get_and_confirmation_obeys_cap() {
              "RunTimeTicks": 12_000_000_000u64, "UserData":{"PlaybackPositionTicks": 100_000_000u64}}
         ]}))
     };
+
     let router = Router::new()
         .route("/System/Info/Public", get(|| async { json_ok(json!({
             "Id":"trip-server","ServerName":"Trip fixture","Version":"10.10.0","ProductName":"Jellyfin Server"
@@ -576,6 +692,7 @@ async fn trip_preview_measures_without_get_and_confirmation_obeys_cap() {
     )
     .await
     .unwrap();
+
     app.sign_in_with_password(
         MediaBrowserKind::Jellyfin,
         vec![format!("http://{addr}")],
@@ -585,35 +702,48 @@ async fn trip_preview_measures_without_get_and_confirmation_obeys_cap() {
     )
     .await
     .unwrap();
+
     assert!(
         app.connection_report(true)
             .await
             .iter()
-            .any(|line| line.contains("Reachable"))
+            .any(|line| line.contains("Online"))
     );
     // Both episodes surface as recommendations for the same season.
     // Even though the second fits by itself, it cannot bypass the first.
     assert!(app.plan_trip(0, 12).await.is_err());
     assert!(app.plan_trip(6, 12).await.is_err());
     assert!(app.plan_trip(2, 0).await.is_err());
+
     let exact = app.plan_trip(2, 12).await.unwrap();
+
     assert_eq!(exact.bytes(), 12);
     assert_eq!(exact.episodes().count(), 2);
+
     let single = app.plan_trip(1, 12).await.unwrap();
+
     assert_eq!(single.bytes(), 8);
     assert_eq!(single.episodes().count(), 1);
+
     let small = app.plan_trip(2, 4).await.unwrap();
+
     assert_eq!(small.episodes().count(), 0);
+
     let plan = app.plan_trip(2, 11).await.unwrap();
+
     assert_eq!(plan.bytes(), 8);
     assert_eq!(plan.episodes().count(), 1);
     assert_eq!(transfers.load(Ordering::SeqCst), 0);
     assert!(app.downloads().unwrap().is_empty());
     assert_eq!(app.start_trip(plan).unwrap(), 1);
+
     wait_completed(&app, "trip-server:e1").await;
+
     assert_eq!(transfers.load(Ordering::SeqCst), 1);
     assert_eq!(app.downloads().unwrap().len(), 1);
+
     app.set_offline_mode(true).unwrap();
+
     assert!(app.plan_trip(2, 16).await.is_err());
     assert!(app.start_trip(exact).is_err());
     assert_eq!(app.downloads().unwrap().len(), 1);
@@ -621,7 +751,8 @@ async fn trip_preview_measures_without_get_and_confirmation_obeys_cap() {
         app.connection_report(true)
             .await
             .iter()
-            .any(|line| line.contains("1 saved item"))
+            .any(|line| line.contains("1 saved file"))
     );
+
     app.shutdown().await;
 }

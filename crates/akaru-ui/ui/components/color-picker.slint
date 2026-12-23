@@ -1,7 +1,7 @@
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { Button, ButtonIntent } from "buttons.slint";
+import { Button, ButtonIntent, ButtonRing } from "buttons.slint";
 
 component Knob inherits Rectangle {
     in property <color> fill;
@@ -27,6 +27,7 @@ export component ColorPicker inherits Rectangle {
     callback changed-color(string);
     callback picked(string);
 
+    property <float> nudge: 0.05;
     property <float> hue;
     property <float> saturation;
     property <float> value;
@@ -91,6 +92,29 @@ export component ColorPicker inherits Rectangle {
                     pressed: plane-touch.pressed;
                 }
 
+                ButtonRing {
+                    x: -3px;
+                    y: -3px;
+                    width: parent.width + 6px;
+                    height: parent.height + 6px;
+                    shown: plane-keys.has-focus;
+                    radius: Tokens.radius;
+                }
+
+                plane-keys := FocusScope {
+                    accessible-role: slider;
+                    accessible-label: "Shade";
+                    accessible-value: round(root.saturation * 100) + "% colour, " + round(root.value * 100) + "% light";
+                    key-pressed(event) => {
+                        if event.text == Key.LeftArrow { root.saturation = max(0, root.saturation - root.nudge); }
+                        else if event.text == Key.RightArrow { root.saturation = min(1, root.saturation + root.nudge); }
+                        else if event.text == Key.UpArrow { root.value = min(1, root.value + root.nudge); }
+                        else if event.text == Key.DownArrow { root.value = max(0, root.value - root.nudge); }
+                        else { return reject; }
+                        return accept;
+                    }
+                }
+
                 plane-touch := TouchArea {
                     mouse-cursor: crosshair;
                     pointer-event(event) => {
@@ -119,6 +143,29 @@ export component ColorPicker inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     fill: hsv(root.hue, 1, 1);
                     pressed: hue-touch.pressed;
+                }
+
+                ButtonRing {
+                    x: -3px;
+                    y: -3px;
+                    width: parent.width + 6px;
+                    height: parent.height + 6px;
+                    shown: hue-keys.has-focus;
+                    radius: parent.border-radius;
+                }
+
+                hue-keys := FocusScope {
+                    accessible-role: slider;
+                    accessible-label: "Colour";
+                    accessible-value: round(root.hue);
+                    accessible-value-minimum: 0;
+                    accessible-value-maximum: 359;
+                    key-pressed(event) => {
+                        if event.text == Key.LeftArrow { root.hue = max(0, root.hue - root.nudge * 120); }
+                        else if event.text == Key.RightArrow { root.hue = min(359, root.hue + root.nudge * 120); }
+                        else { return reject; }
+                        return accept;
+                    }
                 }
 
                 hue-touch := TouchArea {

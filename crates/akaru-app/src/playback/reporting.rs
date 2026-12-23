@@ -1,0 +1,335 @@
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use akaru_downloads::{NewOfflineOp, OfflineOpAction, OfflineOpScope};
+use akaru_servers::{PlaybackState, PlaybackUpdate, ServerFeature, ServerSession};
+
+use super::{
+    model::{PlaybackEvent, PlaybackProgress},
+    session::{LocalPlaybackTarget, PlaybackSession},
+};
+use crate::{
+    MediaError, ServerError, ServerId, Timestamp, TitleKey,
+    context::{capability, media_time},
+    media::MediaProfile,
+};
+
+const REPORT_INTERVAL: Duration = Duration::from_secs(10);
+
+#[derive(Default)]
+pub(super) struct Reporting {
+    last: Option<(PlaybackState, Instant)>,
+    end: Option<PlaybackEvent>,
+    delivered_below: bool,
+    crossed: bool,
+    watched: bool,
+    settled: bool,
+    pending_progress: Option<u64>,
+}
+
+impl PlaybackSession {
+    pub async fn report(
+        &self,
+        event: PlaybackEvent,
+        progress: PlaybackProgress,
+    ) -> Result<(), MediaError> {
+        let mut reporting = self.reporting.clone().lock_owned().await;
+
+        if self
+            .profile
+            .upgrade()
+            .is_some_and(|profile| profile.profile.cancellation().is_cancelled())
+        {
+            return Err(crate::ScopeClosed.into());
+        }
+
+        let target = self.local_target.clone();
+        let connection = self.connection();
+        let offline = target
+            .as_ref()
+            .is_some_and(|target| target.downloads.is_offline_mode() || connection.is_err());
+
+        if target.is_none()
+            && let Err(error) = connection
+        {
+            return Err(error);
+        }
+
+        let mut update = self.update.clone();
+
+        update.duration = progress.duration.map(Duration::from).or(update.duration);
+        update.position = update.duration.map_or(progress.position.into(), |total| {
+            Duration::from(progress.position).min(total)
+        });
+        update.audio_stream = progress.audio_stream.or(update.audio_stream);
+        update.subtitle_stream = progress.subtitle_stream.or(update.subtitle_stream);
+
+        let reached = self
+            .plex_threshold
+            .zip(update.duration)
+            .and_then(|(percent, duration)| {
+                let total = duration.as_millis();
+                (total > 0)
+                    .then(|| update.position.as_millis() * 100 >= total * u128::from(percent))
+            });
+        let plex = self.plex_threshold.is_some();
+        let key = self.key.clone();
+
+        if let Some(end) = reporting.end {
+            let upgrade =
+                plex && end == PlaybackEvent::Stopped && event == PlaybackEvent::Completed;
+
+            if end != event && !upgrade {
+                return Err(MediaError::PlaybackStopped);
+            }
+            if reporting.settled || (!upgrade && !reporting.watched) {
+                return Ok(());
+            }
+        }
+        reporting.watched |= reached == Some(true) || event == PlaybackEvent::Completed;
+
+        if let Some(tracking) = &self.tracking {
+            let _outcome = tracking.report(
+                event,
+                PlaybackProgress {
+                    position: media_time(update.position),
+                    duration: update.duration.map(media_time),
+                    ..progress
+                },
+            );
+        }
+
+        update.state = reporting.state(event);
+        if offline && let Some(target) = &target {
+            return reporting.report_offline(
+                target,
+                self.profile.upgrade().as_deref(),
+                key,
+                event,
+                &update,
+                plex,
+            );
+        }
+
+        let (profile, session) = connection?;
+        let owner = profile.clone();
+
+        profile
+            .run(async move {
+                let result = reporting
+                    .report_online(&owner, &session, &key, event, &update, reached)
+                    .await;
+
+                if let Some(target) = target {
+                    if result.is_err() {
+                        return reporting.report_offline(
+                            &target,
+                            Some(&owner),
+                            key,
+                            event,
+                            &update,
+                            plex,
+                        );
+                    }
+                    if let Some(revision) = reporting.pending_progress.take() {
+                        let _ = target.downloads.remove_offline_ops(&[revision]);
+                    }
+                }
+
+                result
+            })
+            .await
+    }
+}
+
+impl Reporting {
+    fn state(&self, event: PlaybackEvent) -> PlaybackState {
+        match event {
+            PlaybackEvent::Started => PlaybackState::Started,
+            PlaybackEvent::Playing => PlaybackState::Playing,
+            PlaybackEvent::Paused => PlaybackState::Paused,
+            PlaybackEvent::Seeked
+                if self
+                    .last
+                    .is_some_and(|(state, _)| state == PlaybackState::Paused) =>
+            {
+                PlaybackState::Paused
+            }
+            PlaybackEvent::Seeked => PlaybackState::Playing,
+            PlaybackEvent::Stopped | PlaybackEvent::Completed => PlaybackState::Stopped,
+        }
+    }
+
+    async fn report_online(
+        &mut self,
+        owner: &MediaProfile,
+        session: &Arc<ServerSession>,
+        key: &TitleKey,
+        event: PlaybackEvent,
+        update: &PlaybackUpdate,
+        reached: Option<bool>,
+    ) -> Result<(), MediaError> {
+        owner.ensure_current(session)?;
+
+        if self.end.is_none() {
+            let send = match (event, self.last) {
+                (PlaybackEvent::Started, Some(_)) => false,
+                (PlaybackEvent::Playing | PlaybackEvent::Paused, Some((previous, last))) => {
+                    update.state != previous
+                        || last.elapsed() >= REPORT_INTERVAL
+                        || self.pending_progress.is_some()
+                        || reached == Some(true) && !self.crossed && self.delivered_below
+                }
+                _ => true,
+            };
+
+            if !send {
+                return Ok(());
+            }
+
+            let report = session
+                .source
+                .playback_report()
+                .ok_or_else(|| capability(session, "playback reporting"))?;
+            let sent = Instant::now();
+
+            if let Err(error) = report.report(update).await {
+                if matches!(error, ServerError::PlaybackTerminated { .. }) {
+                    self.delivered_below = false;
+                }
+                return Err(error.into());
+            }
+
+            match reached {
+                Some(true) => self.crossed |= self.delivered_below,
+                Some(false)
+                    if update.position_millis() > 0 && update.state != PlaybackState::Stopped =>
+                {
+                    self.delivered_below = true
+                }
+                _ => {}
+            }
+            if !matches!(event, PlaybackEvent::Started | PlaybackEvent::Completed)
+                && !update.position.is_zero()
+                && update.duration.is_none_or(|total| update.position < total)
+            {
+                owner.profile.record_server_rewatch_progress(key);
+            }
+            self.last = Some((update.state, sent));
+            if update.state == PlaybackState::Stopped {
+                self.end = Some(event);
+            }
+        }
+
+        if self.end.is_some() && self.watched && !self.settled {
+            if self.crossed || session.supports(ServerFeature::WatchMarkOnStop) {
+                owner.ensure_current(session)?;
+                owner.record_watch(key.clone(), true);
+            } else {
+                owner
+                    .set_server_watch(session, key.clone(), &update.item, true)
+                    .await?;
+            }
+            self.settled = true;
+        }
+
+        Ok(())
+    }
+
+    fn report_offline(
+        &mut self,
+        target: &LocalPlaybackTarget,
+        profile: Option<&MediaProfile>,
+        key: TitleKey,
+        event: PlaybackEvent,
+        update: &PlaybackUpdate,
+        plex: bool,
+    ) -> Result<(), MediaError> {
+        if event == PlaybackEvent::Started {
+            return Ok(());
+        }
+
+        let terminal = update.state == PlaybackState::Stopped;
+        let completed = self.watched && terminal;
+        let position_ms = update.position_millis();
+        let duration_ms = update.duration.map(akaru_servers::duration_millis);
+
+        let action = if completed && plex && !self.crossed {
+            OfflineOpAction::Completed {
+                position_ms,
+                duration_ms,
+            }
+        } else if completed && !plex {
+            OfflineOpAction::Watched
+        } else {
+            OfflineOpAction::Progress {
+                position_ms,
+                duration_ms,
+            }
+        };
+        let op = target.downloads.replace_offline_progress(
+            NewOfflineOp {
+                profile_id: target.profile_id.clone(),
+                item: key.clone(),
+                server_id: target.server_id.clone(),
+                server_item_id: target.server_item_id.clone(),
+                scope: OfflineOpScope::Item,
+                action,
+                occurred_at: Timestamp::now(),
+            },
+            self.pending_progress,
+        )?;
+
+        if plex {
+            self.pending_progress = Some(op.revision);
+        }
+        if terminal {
+            self.end = Some(event);
+        }
+        if completed {
+            self.settled = true;
+            if let Some(profile) = profile {
+                profile.record_watch(key, true);
+            }
+        }
+
+        Ok(())
+    }
+}
+
+impl MediaProfile {
+    pub(crate) async fn plex_watch_threshold(
+        &self,
+        server: &ServerId,
+        session: Option<&ServerSession>,
+    ) -> u8 {
+        let key = format!("{}:{}", self.profile.profile().id, server);
+        let Some(cache) = self.watch_thresholds.upgrade() else {
+            return 90;
+        };
+
+        let cached = |age| {
+            cache
+                .get(&key, age)
+                .and_then(|bytes| bytes.first().copied())
+        };
+
+        if let Some(percent) = cached(Duration::from_secs(900)) {
+            return percent;
+        }
+        if let Some(report) = session.and_then(|session| session.source.playback_report())
+            && let Ok(Some(percent)) = tokio::time::timeout(
+                Duration::from_millis(1500),
+                report.watched_threshold_percent(),
+            )
+            .await
+        {
+            cache.put(&key, vec![percent]);
+            return percent;
+        }
+
+        cached(Duration::MAX).unwrap_or(90)
+    }
+}

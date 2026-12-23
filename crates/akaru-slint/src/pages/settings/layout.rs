@@ -1,30 +1,7 @@
-use akaru_app::{
-    HomeSection, ProfileSettings,
-    settings::{CardSize, MotionPreference},
-};
+use akaru_app::HomeSection;
 
-use super::{HomeLibraryChoice, State, button, choice, row, toggle};
-use crate::{SettingControl, SettingRow, appearance};
-
-const LABEL_CHOICES: [(&str, &str); 3] = [
-    ("Icons only", "Icons only"),
-    ("On hover", "Automatic"),
-    ("Always", "Always"),
-];
-
-fn label_name(stored: &str) -> &str {
-    LABEL_CHOICES
-        .iter()
-        .find(|(choice, _)| *choice == stored)
-        .map_or(stored, |(_, name)| name)
-}
-
-pub(super) fn stored_label(name: &str) -> &str {
-    LABEL_CHOICES
-        .iter()
-        .find(|(_, label)| *label == name)
-        .map_or(name, |(choice, _)| choice)
-}
+use super::{HomeLibraryChoice, State, button, row, table::Described, toggle};
+use crate::{SettingControl, SettingRow};
 
 pub(super) fn home_choices(state: &State) -> Vec<HomeLibraryChoice> {
     let mut choices = state.home_libraries.clone();
@@ -45,13 +22,24 @@ pub(super) fn home_choices(state: &State) -> Vec<HomeLibraryChoice> {
 }
 
 pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
-    let mut rows = vec![toggle(
-        "home.backdrop",
-        "Layout",
-        "Featured backdrop",
-        "Show a large picture and a featured title.",
-        state.home.backdrop,
-    )];
+    let mut rows = vec![
+        toggle(
+            "home.backdrop",
+            "Layout",
+            "Featured backdrop",
+            "Show a large picture and a featured title.",
+            state.home.backdrop,
+        )
+        .words("banner hero featured background artwork wallpaper"),
+        button(
+            "open.appearance",
+            "",
+            "Card sizes and colours",
+            "Change how cards look on Home and in your library.",
+            "Look and feel",
+        )
+        .words("poster size theme"),
+    ];
 
     rows.extend(
         state
@@ -68,6 +56,7 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
                 } else {
                     "Hidden".into()
                 },
+                words: "home layout order reorder visibility show hide shelves rows".into(),
                 ..row(
                     &format!("home.section:{index}"),
                     if index == 0 { "Home sections" } else { "" },
@@ -77,12 +66,15 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
             }),
     );
 
-    rows.push(row(
-        "home.libraries",
-        "Pin libraries",
-        "Libraries on Home",
-        "Change the order in Home sections above.",
-    ));
+    rows.push(
+        row(
+            "home.libraries",
+            "Pin libraries",
+            "Libraries on Home",
+            "Turn a library on to add it, then move it under Home sections.",
+        )
+        .words("pin library shelf poster"),
+    );
 
     let choices = home_choices(state);
 
@@ -91,7 +83,7 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
             "home.no-libraries",
             "",
             "No libraries available",
-            "Connect a media server or add a local media folder.",
+            "Connect a media server or add a folder first.",
         ));
     }
     if state.home_loading {
@@ -110,183 +102,27 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
         "home.refresh",
         "",
         "Find libraries again",
-        "",
+        "Check your servers for new libraries.",
         "Refresh",
     ));
-    rows.push(button(
-        "home.reset",
-        "Reset",
-        "Restore default Home",
-        "Remove pinned rows and restore the original order.",
-        "Reset layout",
-    ));
-    rows.push(button(
-        "open.appearance",
-        "",
-        "Card sizes and colours",
-        "Change how cards look on Home and in your library.",
-        "Look and feel",
-    ));
-    rows
-}
-
-pub(crate) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
-    let labels = appearance::NAVIGATION_STYLES;
-    let active = labels
-        .iter()
-        .find(|(style, _, _)| *style == settings.appearance.navigation_style)
-        .map_or("Classic", |(_, label, _)| *label);
-
-    let mut rows = vec![
-        SettingRow {
-            kind: SettingControl::Themes,
-            ..row(
-                "appearance.theme",
-                "Theme",
-                "Theme",
-                "Choose a theme for this profile.",
-            )
-        },
-        SettingRow {
-            kind: SettingControl::Accents,
-            ..row(
-                "appearance.accent",
-                "",
-                "Accent",
-                "Use the artwork colours or choose your own.",
-            )
-        },
-        SettingRow {
-            kind: SettingControl::Themes,
-            ..row(
-                "appearance.themes",
-                "",
-                "More themes",
-                "All installed themes and palettes.",
-            )
-        },
-        SettingRow {
-            kind: SettingControl::CustomColour,
-            ..row(
-                "appearance.custom-accent",
-                "",
-                "Custom accent",
-                "Choose a colour or enter its hex code.",
-            )
-        },
-        SettingRow {
-            kind: SettingControl::CustomColour,
-            ..row(
-                "appearance.background",
-                "",
-                "Custom background",
-                "Choose a colour to create a theme.",
-            )
-        },
-        SettingRow {
-            kind: SettingControl::Position,
-            ..row(
-                "navigation.position",
-                "Navigation",
-                "Bar position",
-                "Place the bar on any edge.",
-            )
-        },
-        choice(
-            "navigation.labels",
-            "",
-            "Names",
-            "Automatic shows names when there is room, or when you point at a side bar.",
-            label_name(settings.interface.navigation.label_choice()).to_owned(),
-            LABEL_CHOICES.map(|(_, name)| name.to_owned()).to_vec(),
-        ),
-        choice(
-            "appearance.navigation-transparency",
-            "",
-            "Transparency",
-            "0% is solid.",
-            settings.appearance.navigation_transparency.to_string(),
-            (0..=100).map(|amount| amount.to_string()).collect(),
-        ),
-        choice(
-            "appearance.navigation-style",
-            "",
-            "Bar style",
-            "",
-            active.to_owned(),
-            labels
-                .into_iter()
-                .map(|(_, label, _)| label.to_owned())
-                .collect(),
-        ),
-    ];
-
-    rows.extend(card_size_rows(settings));
-    rows.push(toggle(
-        "appearance.hide-spoilers",
-        "",
-        "Hide spoilers",
-        "Cover unwatched episode details until you reveal them.",
-        settings.interface.content.hide_spoilers,
-    ));
-    rows.push(choice(
-        "motion.reduce",
-        "",
-        "Animations",
-        "",
-        if settings.interface.accessibility.motion == MotionPreference::Reduce {
-            "Reduced"
-        } else {
-            "Full"
-        }
-        .to_owned(),
-        vec!["Full".to_owned(), "Reduced".to_owned()],
-    ));
-    rows
-}
-
-fn card_size_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
-    let choice_for = |id, label, detail, size| {
-        let value = match size {
-            CardSize::Compact => "Compact",
-            CardSize::Default => "Default",
-            CardSize::Large => "Large",
-        };
-        choice(
-            id,
-            if id == "appearance.continue-card-size" {
-                "Cards and motion"
-            } else {
-                ""
-            },
-            label,
-            detail,
-            value.to_owned(),
-            ["Compact", "Default", "Large"]
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+    rows.push(
+        button(
+            "home.reset",
+            "Reset",
+            "Restore default Home",
+            "Removes pinned libraries and restores the original order.",
+            "Reset layout",
         )
-    };
-    vec![
-        choice_for(
-            "appearance.continue-card-size",
-            "Continue Watching cards",
-            "Wide cards on Home and in your library.",
-            settings.appearance.continue_watching_card_size,
-        ),
-        choice_for(
-            "appearance.media-card-size",
-            "Media cards",
-            "Posters on shelves and in grids.",
-            settings.appearance.media_card_size,
-        ),
-    ]
+        .words("reset default original"),
+    );
+    rows
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use akaru_app::ProfileSettings;
+
+    use super::{super::appearance_rows, *};
 
     #[test]
     fn spoiler_protection_follows_the_profile_and_defaults_off() {

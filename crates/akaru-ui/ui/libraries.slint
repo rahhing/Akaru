@@ -1,4 +1,4 @@
-import { CardPicture, RailPage } from "components/carousel.slint";
+import { RailPage } from "components/carousel.slint";
 import { Reveal } from "components/motion.slint";
 import { Button } from "components/buttons.slint";
 import { PageLayout } from "components/page-layout.slint";
@@ -10,105 +10,36 @@ import { Tokens } from "generated/tokens.slint";
 import { HomeRail, LibraryTile, Poster } from "data.slint";
 import { StatsSection, StatsSource } from "stats.slint";
 import { FocusState, HoverCard, Ids, PageBackdrop, Tip } from "state.slint";
-import { FocusRing, Icon, SectionHeader } from "components/basics.slint";
+import { PageTitle } from "components/basics.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { EpisodeMetrics, EpisodeRailSection } from "components/episode.slint";
 import { TextField } from "components/field.slint";
 import { GridMetrics, VirtualGrid } from "components/grid.slint";
 import { GenreChips } from "components/tabs.slint";
-
-component Tile inherits Rectangle {
-    in property <LibraryTile> tile;
-    in property <bool> focused;
-    callback open(int);
-
-    height: EpisodeMetrics.card-height(self.width);
-    accessible-role: button;
-    accessible-label: root.tile.name;
-    accessible-description: root.tile.detail;
-    accessible-action-default => { root.open(root.tile.key); }
-
-    art := Rectangle {
-        y: 0px;
-        height: parent.width * 9 / 16;
-        border-radius: Tokens.radius-lg;
-        clip: true;
-        background: Theme.subtle-highlight;
-
-        if root.tile.artwork.width == 0: Icon {
-            source: @image-url("assets/icons/libraries.svg");
-            size: 32px;
-            tint: Theme.ink.with-alpha(0.3);
-        }
-
-        CardPicture {
-            source: root.tile.artwork;
-            hovered: touch.has-hover;
-            pressed: touch.pressed;
-        }
-    }
-
-    FocusRing {
-        y: 0px;
-        height: art.height;
-        radius: Tokens.radius-lg;
-        spread: 0px;
-        shown: root.focused;
-    }
-
-    VerticalLayout {
-        y: art.height;
-        height: EpisodeMetrics.caption-height;
-        padding-top: 9px;
-        spacing: 2px;
-
-        Text {
-            height: 20px;
-            text: root.tile.name;
-            color: Theme.ink.with-alpha(0.94);
-            font-size: 15px;
-            font-weight: Tokens.weight-semibold;
-            overflow: elide;
-            vertical-alignment: center;
-        }
-
-        Text {
-            height: 17px;
-            text: root.tile.detail + (root.tile.detail != "" && root.tile.source != "" ? " · " : "") + root.tile.source;
-            color: Theme.ink.with-alpha(0.56);
-            font-size: 13px;
-            overflow: elide;
-            vertical-alignment: center;
-        }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.open(root.tile.key); }
-        changed has-hover => {
-            if self.has-hover { PageBackdrop.hover(root.tile.artwork-url); }
-            else { PageBackdrop.leave(); }
-        }
-    }
-}
+import { Look } from "styles.slint";
+import { WideCard } from "components/wide-card.slint";
+import { NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { WaitingGrid } from "components/waiting.slint";
+import { LibrariesData, LibraryData } from "pages.slint";
 
 export component LibrariesPage inherits Rectangle {
     in property <string> heading;
     in property <image> banner;
     in property <[LibraryTile]> tiles;
     in property <StatsSource> inventory-dashboard;
-    in property <string> storage-status;
     in-out property <length> scroll;
     callback open-library(int);
     callback focus-backdrop(string);
 
-    property <bool> has-spotlight: BackdropSpotlightData.item.title != "";
-    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + 24px;
+    property <bool> pictured: Look.artwork > 0;
+    property <bool> has-spotlight: root.pictured && BackdropSpotlightData.item.title != "";
+    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.pictured && root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + PageLayout.heading-top;
     property <length> column-x: PageLayout.gutter(root.width);
     property <length> column-width: max(0px, root.width - 2 * root.column-x);
-    out property <int> columns: EpisodeMetrics.per-view(root.column-width);
-    property <length> tile-width: EpisodeMetrics.width-for-rail(root.column-width);
-    property <length> tile-pitch: EpisodeMetrics.card-height(root.tile-width) + EpisodeMetrics.gap;
+    out property <int> columns: EpisodeMetrics.columns(root.column-width);
+    property <length> tile-width: (root.column-width - (root.columns - 1) * EpisodeMetrics.gap) / root.columns;
+    property <length> row-gap: max(EpisodeMetrics.gap, 20px);
+    property <length> tile-pitch: EpisodeMetrics.card-height(root.tile-width) + root.row-gap;
     property <int> focused-index: FocusState.index-in(Ids.libraries, Ids.libraries-tiles-row);
     property <string> focused-art: root.focused-index >= 0 && root.focused-index < root.tiles.length ? root.tiles[root.focused-index].artwork-url : "";
     changed focused-art => { root.focus-backdrop(self.focused-art); }
@@ -137,7 +68,9 @@ export component LibrariesPage inherits Rectangle {
             y: 0px;
             width: parent.width;
             height: PageLayout.feature-end(root.height);
+            active: root.scroll > -0.7 * self.height;
             top-inset: ShellLayout.page-top + 14px;
+            visible: root.has-spotlight;
             item: BackdropSpotlightData.item;
             marks: BackdropSpotlightData.count;
             active-mark: BackdropSpotlightData.index;
@@ -163,42 +96,57 @@ export component LibrariesPage inherits Rectangle {
                     spacing: 18px;
 
                     HorizontalLayout {
+                        height: PageLayout.heading-height;
                         spacing: 12px;
 
-                        SectionHeader {
+                        PageTitle {
                             text: root.heading;
                             horizontal-stretch: 1;
-                            count: root.tiles.length == 1 ? "1 library" : "\{root.tiles.length} libraries";
+                            count: root.tiles.length == 0 ? "" : root.tiles.length == 1 ? "1 library" : "\{root.tiles.length} libraries";
                         }
 
-                        Button {
-                            text: "Fix-it inbox";
-                            rounded: true;
-                            clicked => { root.open-library(-1); }
+                        VerticalLayout {
+                            padding-top: PageLayout.tools-drop;
+
+                            Button {
+                                text: "Match inbox";
+                                rounded: true;
+                                focused: FocusState.is(Ids.libraries, Ids.libraries-inbox-row, 0);
+                                changed focused => { if self.focused { page.reveal(column.y, self.height); } }
+                                clicked => { root.open-library(-1); }
+                            }
                         }
                     }
 
                     if root.tiles.length > 0: Rectangle {
-                        height: ceil(root.tiles.length / root.columns) * root.tile-pitch - EpisodeMetrics.gap;
+                        height: ceil(root.tiles.length / root.columns) * root.tile-pitch - root.row-gap;
 
-                        for tile[index] in root.tiles: Tile {
+                        for tile[index] in root.tiles: WideCard {
                             x: mod(index, root.columns) * (root.tile-width + EpisodeMetrics.gap);
                             y: floor(index / root.columns) * root.tile-pitch;
                             width: root.tile-width;
-                            tile: tile;
+                            picture: tile.artwork;
+                            stand-in: @image-url("assets/icons/libraries.svg");
+                            name: tile.name;
+                            detail: tile.detail + (tile.detail != "" && tile.source != "" ? " · " : "") + tile.source;
+                            description: tile.detail;
                             focused: index == root.focused-index;
                             changed focused => { if self.focused { page.reveal(column.y + 54px + self.y, self.height); } }
-                            open(key) => { root.open-library(key); }
+                            open => { root.open-library(tile.key); }
+                            hovering(hovered) => {
+                                if hovered { PageBackdrop.hover(tile.artwork-url); }
+                                else { PageBackdrop.leave(); }
+                            }
                         }
                     }
                 }
             }
 
-            if root.storage-status != "": Text {
-                text: root.storage-status;
-                color: Theme.muted-highlight;
-                font-size: Tokens.text-sm;
-                wrap: word-wrap;
+            if root.tiles.length == 0 && Notices.visible(LibrariesData.notice): PageNotice {
+                height: PageLayout.free(root.height, root.feature-end + PageLayout.heading-height + 72px + ShellLayout.bottom-overlay);
+                icon: @image-url("assets/icons/libraries.svg");
+                notice: LibrariesData.notice;
+                section-id: Ids.libraries;
             }
             if root.inventory-dashboard.name != "": StatsSection {
                 width: root.column-width;
@@ -215,7 +163,6 @@ export component LibraryPage inherits Rectangle {
     in property <image> banner;
     in property <[Poster]> posters;
     in property <HomeRail> continue-watching;
-    in property <string> status;
     in property <bool> searchable;
     in property <[string]> sorts;
     in-out property <int> sort;
@@ -230,12 +177,13 @@ export component LibraryPage inherits Rectangle {
     callback search-edited(string);
     callback field-claimed(int);
 
-    property <bool> has-spotlight: BackdropSpotlightData.item.title != "";
-    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + 24px;
+    property <bool> pictured: Look.artwork > 0;
+    property <bool> has-spotlight: root.pictured && BackdropSpotlightData.item.title != "";
+    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.pictured && root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + PageLayout.heading-top;
     property <length> column-x: PageLayout.gutter(root.width);
     property <length> column-width: max(0px, root.width - 2 * root.column-x);
     property <int> content-row: FocusState.row-in(Ids.library);
-    property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+    property <bool> top-focused: FocusState.in-top-bar;
     property <int> focused-episode: FocusState.index-in(Ids.library, Ids.library-continue-row);
     property <int> focused-poster: FocusState.index-in(Ids.library, Ids.library-grid-row);
     property <string> focused-backdrop: root.focused-episode >= 0 && root.focused-episode < root.continue-watching.episodes.length
@@ -293,22 +241,24 @@ export component LibraryPage inherits Rectangle {
             y: 0px;
             width: parent.width;
             height: PageLayout.feature-end(root.height);
+            active: root.scroll > -0.7 * self.height;
             top-inset: ShellLayout.page-top + 14px;
+            visible: root.has-spotlight;
             item: BackdropSpotlightData.item;
             marks: BackdropSpotlightData.count;
             active-mark: BackdropSpotlightData.index;
-            preview-label: "View title";
+            preview-label: "Details";
             open(id) => { root.open-title(id); }
             preview(id) => { root.open-title(id); }
             choose(index) => { BackdropSpotlightData.choose(index); }
             hovering(hovered) => { BackdropSpotlightData.hovering(hovered); }
         }
 
-        heading := SectionHeader {
+        heading := PageTitle {
             x: root.column-x;
             y: root.feature-end;
             width: root.column-width;
-            height: self.preferred-height;
+            height: PageLayout.heading-height;
             text: root.name;
             count: root.count;
         }
@@ -320,9 +270,9 @@ export component LibraryPage inherits Rectangle {
             height: root.roomy || !root.searchable ? sorts.height : sorts.height + 46px;
 
             sorts := GenreChips {
-                x: -8px;
+                x: -self.overhang;
                 y: 0px;
-                width: parent.width + 8px - (root.roomy && root.searchable ? 300px : 0px);
+                width: parent.width + self.overhang - (root.roomy && root.searchable ? 300px : 0px);
                 genres: root.sorts;
                 current <=> root.sort;
                 section-id: Ids.library;
@@ -347,16 +297,38 @@ export component LibraryPage inherits Rectangle {
             }
         }
 
-        status := Text {
+        status := Rectangle {
+            property <bool> bare: root.posters.length == 0 && root.continue-watching.episodes.length == 0;
+            property <bool> noted: Notices.visible(LibraryData.notice);
+            property <length> free: PageLayout.free(root.height, self.y + ShellLayout.bottom-overlay + 24px);
             x: root.column-x;
             y: controls.y + controls.height;
             width: root.column-width;
-            height: root.status != "" ? 32px : 0px;
-            text: root.status;
-            color: Theme.muted-highlight;
-            font-size: Tokens.text-sm;
-            overflow: elide;
-            vertical-alignment: center;
+            height: self.bare && (self.noted || LibraryData.notice.kind == NoticeKind.loading) ? self.free : self.noted ? 64px : 0px;
+            clip: true;
+
+            if status.bare && status.noted: PageNotice {
+                width: parent.width;
+                height: parent.height;
+                icon: @image-url("assets/icons/libraries.svg");
+                notice: LibraryData.notice;
+                section-id: Ids.library;
+            }
+
+            if !status.bare && status.noted: NoticeLine {
+                y: 6px;
+                width: parent.width;
+                notice: LibraryData.notice;
+                section-id: Ids.library;
+            }
+
+            if status.bare && LibraryData.notice.kind == NoticeKind.loading: WaitingGrid {
+                y: 6px;
+                width: parent.width;
+                columns: root.columns;
+                rows: 3;
+                gap: GridMetrics.gap;
+            }
         }
 
         resume := EpisodeRailSection {

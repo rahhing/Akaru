@@ -1,0 +1,31 @@
+import { ScrollView } from "std-widgets.slint";
+
+export component SheetScroll inherits Rectangle {
+    in property <bool> active: true;
+    in property <length> limit;
+    in property <length> spacing: 8px;
+
+    property <length> bar-room: 18px;
+    property <length> ring-room: 10px;
+
+    height: min(root.limit, content.preferred-height - 2 * root.ring-room);
+
+    ScrollView {
+        x: -root.ring-room;
+        y: -root.ring-room;
+        width: root.width + root.ring-room + root.bar-room;
+        height: root.height + 2 * root.ring-room;
+        enabled: root.active;
+        content-width: content.width;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: root.width + 2 * root.ring-room;
+            height: self.preferred-height;
+            padding: root.ring-room;
+            spacing: root.spacing;
+
+            @children
+        }
+    }
+}

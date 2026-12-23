@@ -35,11 +35,11 @@ const COMPLETION_PERCENT: u8 = 90;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlayError {
-    #[error("launch with --clip to play a file from the offline catalog")]
+    #[error("this file can’t be played here")]
     MissingClip,
-    #[error("the local playback file is unavailable")]
+    #[error("the file is no longer there. Check that its drive is connected")]
     LocalFile(#[source] std::io::Error),
-    #[error("the server provided no media parts")]
+    #[error("the server has no file for this title")]
     NoParts,
     #[error(transparent)]
     Link(#[from] PlayLinkError),
@@ -155,17 +155,20 @@ impl StreamItem {
     }
 
     pub fn next_episode(&self) -> Option<Self> {
-        let episode = self.next_card()?;
+        self.next_card().map(|episode| self.for_episode(episode))
+    }
+
+    pub fn for_episode(&self, episode: &EpisodeCard) -> Self {
         let mut target = self.target.clone();
 
         target.episode = episode.reference.clone();
-        Some(Self {
+        Self {
             episode: episode.clone(),
             series: self.series.clone(),
             target,
             mode: self.mode.clone(),
             episodes: self.episodes.clone(),
-        })
+        }
     }
 
     pub async fn prepare(self, app: &App) -> Result<Prepared, PlayError> {
@@ -446,7 +449,7 @@ pub async fn prepare(
                 app,
                 path,
                 None,
-                Some("Watch Together".to_owned()),
+                Some("Watch together".to_owned()),
                 Some(file.name),
             )
             .await

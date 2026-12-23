@@ -6,6 +6,7 @@ pub mod error;
 pub mod events;
 pub mod external;
 pub mod keymap;
+pub mod loudness;
 pub mod markers;
 pub mod media;
 pub mod mpv;

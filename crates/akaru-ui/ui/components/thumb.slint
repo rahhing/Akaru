@@ -1,0 +1,23 @@
+import { Theme } from "../generated/theme.slint";
+import { Look } from "../styles.slint";
+import { Icon } from "basics.slint";
+import { CardPicture } from "carousel.slint";
+
+export component Thumb inherits Rectangle {
+    in property <image> source;
+    in property <image> icon: @image-url("../assets/icons/film.svg");
+    in property <bool> round;
+    in property <bool> tile;
+
+    border-radius: root.round ? self.width / 2 : root.tile ? min(Look.card-corner, self.width / 4) : min(Look.card-corner, clamp(self.width / 8, 6px, 12px));
+    background: Theme.subtle;
+    clip: true;
+
+    if root.source.width == 0: Icon {
+        source: root.icon;
+        tint: Theme.muted;
+        size: clamp(root.width * 0.4, 18px, 24px);
+    }
+
+    CardPicture { source: root.source; }
+}

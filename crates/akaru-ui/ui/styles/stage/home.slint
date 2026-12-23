@@ -1,0 +1,1052 @@
+import { AudienceScore, Icon } from "../../components/basics.slint";
+import { ArtworkAccent } from "../../components/artwork-accent.slint";
+import { BackdropFeatures, BackdropFraming } from "../../components/banner.slint";
+import { CardPicture, RailState, RailTouch, RailViewport, ShelfArrow, ShelfHeading } from "../../components/carousel.slint";
+import { FeatureAction, SpotlightCopy } from "../../components/hero.slint";
+import { Motion } from "../../components/motion.slint";
+import { FillPicture } from "../../components/picture.slint";
+import { AiringBadge, ConcealedCard, StatusPill } from "../../components/poster.slint";
+import { Episode, HomeRail, Poster } from "../../data.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { BackdropSpotlightData, HomeData } from "../../pages.slint";
+import { SettingsData, ShellLayout } from "../../settings-data.slint";
+import { BrowseMemory, FocusState, HoverCard, Ids, PagePlace, TitleMenu } from "../../state.slint";
+import { FirstSteps, HomeFrame, HomeShelf, HomeTools, ShelfRetry } from "../../home/parts.slint";
+
+export global StageMetrics {
+    out property <length> gap: 20px;
+    out property <length> heading-space: 44px;
+    out property <length> shelf-space: 96px;
+    out property <length> scroll-per-shelf: 340px;
+    out property <length> corner: 18px;
+    out property <int> memory: 700000;
+
+    public pure function whole(length: length) -> length {
+        return round(length / 1px) * 1px;
+    }
+
+    public pure function card-height(page: length, room: length, scale: float) -> length {
+        return self.whole(clamp(min(page * 0.4 * scale, room), 180px, 900px));
+    }
+
+    public pure function closed-width(height: length) -> length {
+        return self.whole(height / 1.45);
+    }
+
+    public pure function caption-size(height: length) -> length {
+        return self.text(height, 0.032, 15px, 24px);
+    }
+
+    public pure function caption-height(height: length) -> length {
+        return self.whole(self.caption-size(height) * 3.2);
+    }
+
+    public pure function text(height: length, share: float, least: length, most: length) -> length {
+        return self.whole(clamp(height * share, least, most));
+    }
+}
+
+component StageArtwork inherits Rectangle {
+    in property <image> source;
+    in property <bool> expected;
+    property <image> even;
+    property <image> odd;
+    property <bool> odd-shown;
+    property <float> blend: root.odd-shown ? 1 : 0;
+    property <bool> resting: root.blend == (root.odd-shown ? 1 : 0);
+    property <bool> stale: root.source != (root.odd-shown ? root.odd : root.even);
+    property <bool> missing: root.expected && root.source.width == 0;
+    property <bool> turning: root.stale && root.resting && !root.missing;
+
+    background: Theme.background;
+    clip: true;
+
+    animate blend { duration: Motion.enter; easing: Tokens.ease-calm; }
+
+    function turn() {
+        if root.odd-shown { root.even = root.source; } else { root.odd = root.source; }
+        root.odd-shown = !root.odd-shown;
+        ArtworkAccent.sampled = BackdropFraming.features(root.source).accent;
+    }
+
+    init => {
+        root.even = root.source;
+        ArtworkAccent.sampled = BackdropFraming.features(root.source).accent;
+    }
+    changed turning => { if root.turning { root.turn(); } }
+
+    Timer {
+        interval: 700ms;
+        running: root.missing && root.stale;
+        triggered => { root.turn(); }
+    }
+
+    if root.blend < 1: Rectangle {
+        background: Theme.background;
+
+        FillPicture { source: root.even; }
+    }
+
+    if root.blend > 0: Rectangle {
+        background: Theme.background;
+        opacity: root.blend;
+
+        FillPicture { source: root.odd; }
+    }
+
+    Rectangle {
+        background: @linear-gradient(0deg, Theme.background.with-alpha(0.95) 0%, Theme.background.with-alpha(0.78) 24%, Theme.background.with-alpha(0.48) 58%, Theme.background.with-alpha(0.42) 80%, Theme.background.with-alpha(0.55) 100%);
+    }
+
+    Rectangle {
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.58) 0%, transparent 60%);
+    }
+}
+
+component StageTile inherits Rectangle {
+    in property <length> picture-height;
+    in property <length> closed-width;
+    in property <length> open-width;
+    in property <float> openness;
+    in property <bool> spreads;
+    in property <image> picture;
+    in property <bool> pictureless;
+    in property <string> title;
+    in property <string> line;
+    in property <float> progress;
+    in property <int> owner;
+    in property <int> title-id;
+    in property <string> menu-title;
+    in property <RailState> rail;
+    out property <bool> concealed: TitleMenu.hidden(root.owner, root.title-id, root.menu-title, TitleMenu.revision);
+    out property <bool> pointed: touch.has-hover;
+    out property <float> copy-strength: clamp((root.openness - 0.45) / 0.55, 0, 1);
+    callback input(PointerEvent, length, length);
+    callback activate();
+
+    property <length> caption-size: StageMetrics.caption-size(root.picture-height);
+    property <float> closed-strength: clamp(1 - root.openness * 2.5, 0, 1);
+
+    width: root.closed-width + (root.open-width - root.closed-width) * root.openness;
+    height: root.picture-height + StageMetrics.caption-height(root.picture-height);
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-description: root.line;
+    accessible-action-default => { root.activate(); }
+
+    if root.openness > 0: Rectangle {
+        y: 0px;
+        height: root.picture-height;
+        border-radius: StageMetrics.corner;
+        background: Theme.paper.with-alpha(root.spreads ? 1 : 0.62);
+        backdrop-blur: root.spreads ? 0px : root.openness * 28px;
+        drop-shadow-blur: 24px * root.openness;
+        drop-shadow-offset-y: 8px * root.openness;
+        drop-shadow-color: #00000066;
+    }
+
+    Rectangle {
+        y: 0px;
+        height: root.picture-height;
+        border-radius: StageMetrics.corner;
+        clip: true;
+
+        Rectangle {
+            x: 0px;
+            width: root.spreads ? parent.width : root.closed-width;
+            background: root.picture.width > 0 ? transparent : Theme.paper.mix(Theme.ink, 0.92);
+            opacity: root.pictureless && !root.spreads ? root.closed-strength : 1;
+
+            if root.pictureless: Icon {
+                source: @image-url("../../assets/icons/film.svg");
+                size: min(42px, parent.width / 4);
+                tint: Theme.muted;
+                opacity: root.closed-strength;
+            }
+
+            CardPicture {
+                width: parent.width;
+                height: parent.height;
+                pressed: touch.pressed && !root.rail.dragging;
+                source: root.picture;
+            }
+        }
+
+        if root.progress > 0 && root.closed-strength > 0: Rectangle {
+            x: 10px;
+            y: parent.height - self.height - 10px;
+            width: root.closed-width - 20px;
+            height: 4px;
+            border-radius: 2px;
+            background: #ffffff.with-alpha(0.28 * root.closed-strength);
+
+            Rectangle {
+                x: 0px;
+                width: parent.width * clamp(root.progress, 0, 1);
+                border-radius: 2px;
+                background: #ffffff.with-alpha(root.closed-strength);
+            }
+        }
+    }
+
+    Rectangle {
+        y: 0px;
+        height: root.picture-height;
+        border-radius: StageMetrics.corner;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.06 + 0.08 * root.openness);
+    }
+
+    if root.closed-strength > 0: VerticalLayout {
+        x: 0px;
+        y: root.picture-height;
+        width: root.closed-width;
+        height: StageMetrics.caption-height(root.picture-height);
+        padding-top: 9px;
+        spacing: 2px;
+
+        Text {
+            height: root.caption-size * 1.3;
+            text: root.title;
+            color: Theme.ink.with-alpha(0.94 * root.closed-strength);
+            font-size: root.caption-size;
+            font-weight: Tokens.weight-semibold;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+
+        Text {
+            height: root.caption-size * 1.15;
+            text: root.line;
+            color: Theme.ink.with-alpha(0.8 * root.closed-strength);
+            font-size: root.caption-size - 2px;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := RailTouch {
+        rail: root.rail;
+        activate => { root.activate(); }
+        input(event, x, y) => {
+            root.input(event, x, y);
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                if TitleMenu.quick-enabled || root.spreads {
+                    TitleMenu.quick(root.owner, root.title-id, root.menu-title, x, y);
+                } else {
+                    TitleMenu.request(root.title-id, root.menu-title, x, y);
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.picture-height;
+        border-radius: StageMetrics.corner;
+        clip: root.openness < 1;
+
+        @children
+    }
+
+    if root.concealed: ConcealedCard {
+        y: 0px;
+        height: root.picture-height;
+        border-radius: StageMetrics.corner;
+    }
+}
+
+component PosterTile inherits StageTile {
+    in property <Poster> poster;
+    in property <bool> focused;
+    in property <bool> telling;
+    property <bool> matched: root.telling && BackdropSpotlightData.item.id == root.poster.id;
+    property <string> story;
+    property <float> story-strength: root.story != "" ? 1 : 0;
+    property <bool> plays: root.telling && HomeData.plays(root.poster);
+    property <length> copy-start: root.pictureless ? 0px : root.closed-width;
+    property <bool> compact: root.picture-height < 290px;
+    property <length> inset: StageMetrics.text(root.picture-height, 0.074, 18px, 44px);
+    property <length> title-size: StageMetrics.text(root.picture-height, 0.084, 22px, 60px);
+    property <length> line-size: StageMetrics.text(root.picture-height, 0.036, 14px, 24px);
+    property <string> genres: root.matched && BackdropSpotlightData.item.genres.length > 0
+        ? BackdropSpotlightData.item.genres[0] + (BackdropSpotlightData.item.genres.length > 1 ? ", " + BackdropSpotlightData.item.genres[1] : "") : "";
+    property <string> kept-genres;
+    property <string> facts: root.line + (root.line != "" && root.kept-genres != "" ? " · " : "") + root.kept-genres;
+
+    picture: root.poster.cover;
+    pictureless: root.poster.cover-url == "" && root.poster.cover.width == 0;
+    title: root.poster.title;
+    line: root.poster.format-line != "" ? root.poster.format-line : root.poster.season;
+    progress: root.poster.progress;
+    title-id: root.poster.id;
+    menu-title: root.poster.title;
+
+    animate story-strength { duration: Motion.base; easing: Tokens.ease-calm; }
+
+    function learn() {
+        if root.matched {
+            root.story = BackdropSpotlightData.item.synopsis;
+            root.kept-genres = root.genres;
+        }
+    }
+
+    init => { root.learn(); }
+    changed matched => { root.learn(); }
+    changed genres => { root.learn(); }
+
+    if root.poster.status-label != "": StatusPill {
+        x: 10px;
+        y: 10px;
+        text: root.poster.status-label;
+    }
+
+    if root.poster.releasing: AiringBadge {
+        x: (root.pictureless ? root.width : root.closed-width) - self.width - 10px;
+        y: 10px;
+    }
+
+    if root.telling && root.copy-strength > 0: Rectangle {
+        property <length> gap: root.compact ? 8px : 14px;
+        property <length> room: self.height - 2 * root.inset - upper.height - actions.height - 2 * self.gap - 6px;
+        property <length> told: (story.visible ? story.height + self.gap : 0px) * root.story-strength;
+
+        x: root.copy-start + root.inset;
+        y: 0px;
+        width: root.open-width - root.copy-start - 2 * root.inset;
+        height: root.picture-height;
+        opacity: root.copy-strength;
+
+        upper := VerticalLayout {
+            x: 0px;
+            y: max(root.inset, (parent.height - self.height - parent.told - parent.gap - 6px - actions.height) / 2);
+            width: parent.width;
+            height: self.preferred-height;
+            spacing: root.compact ? 6px : 12px;
+
+            SpotlightCopy {
+                text: root.poster.title;
+                ink-color: Theme.ink;
+                font-size: root.title-size;
+                font-weight: 800;
+                max-text-height: root.title-size * 2.5;
+            }
+
+            if root.facts != "": Text {
+                text: root.facts;
+                color: Theme.ink.with-alpha(0.82);
+                font-size: root.line-size;
+                overflow: elide;
+            }
+        }
+
+        story := SpotlightCopy {
+            x: 0px;
+            y: upper.y + upper.height + parent.gap;
+            width: parent.width;
+            visible: root.story != "" && parent.room >= root.line-size * 1.3;
+            text: root.story;
+            ink-color: Theme.ink.with-alpha(0.88 * root.story-strength);
+            font-size: root.line-size;
+            max-text-height: max(0px, min(floor(parent.room / (root.line-size * 1.22)), 6) * root.line-size * 1.22);
+        }
+
+        actions := HorizontalLayout {
+            x: 0px;
+            y: upper.y + upper.height + parent.told + parent.gap + 6px;
+            width: min(parent.width, self.preferred-width);
+            height: 44px;
+            spacing: 10px;
+            alignment: start;
+
+            if root.plays: FeatureAction {
+                primary: true;
+                label: HomeData.play-label;
+                focused: root.focused;
+                clicked => { HomeData.play(); }
+            }
+
+            FeatureAction {
+                label: "Details";
+                focused: root.focused && !root.plays;
+                clicked => { root.activate(); }
+            }
+
+            if root.poster.score > 0 && parent.width > 330px: VerticalLayout {
+                alignment: center;
+
+                AudienceScore {
+                    score: root.poster.score;
+                    text: root.poster.score-text;
+                }
+            }
+        }
+    }
+}
+
+component EpisodeTile inherits StageTile {
+    in property <Episode> episode;
+    in property <bool> focused;
+    in property <bool> telling;
+    property <bool> hide-art: root.episode.unseen && SettingsData.hide-spoiler-thumbnails;
+    property <bool> hide-name: root.episode.unseen && SettingsData.hide-spoiler-titles;
+    property <string> number: root.episode.episode <= 0 ? ""
+        : root.episode.season > 0 ? "S\{root.episode.season} E\{root.episode.episode}" : "Episode \{root.episode.episode}";
+    property <string> name: root.hide-name || root.episode.title == root.episode.series ? "" : root.episode.title;
+    property <string> action: (root.episode.progress > 0 ? "Resume" : "Play") + (root.number != "" ? " " + root.number : "");
+    property <length> inset: StageMetrics.text(root.picture-height, 0.07, 18px, 44px);
+    property <length> title-size: StageMetrics.text(root.picture-height, 0.084, 24px, 60px);
+    property <length> line-size: StageMetrics.text(root.picture-height, 0.036, 14px, 24px);
+
+    owner: 0;
+    spreads: true;
+    picture: root.hide-art ? @image-url("") : root.episode.thumbnail;
+    pictureless: !root.hide-art && root.episode.thumbnail-url == "" && root.episode.thumbnail.width == 0;
+    title: root.hide-name && root.episode.anonymous-series ? "Unwatched episode" : root.episode.series;
+    line: root.number + (root.number != "" && root.name != "" ? " · " : "") + root.name;
+    progress: root.episode.progress;
+    title-id: root.episode.id;
+    menu-title: root.hide-name ? root.title + " " + root.number : root.episode.series;
+
+    if root.hide-art: Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: @image-url("../../assets/icons/lock.svg");
+        size: 28px;
+        tint: Theme.muted;
+    }
+
+    if root.episode.badge != "": StatusPill {
+        x: 10px;
+        y: 10px;
+        text: root.episode.badge;
+    }
+
+    if root.telling && root.copy-strength > 0: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.open-width;
+        height: root.picture-height;
+        opacity: root.copy-strength;
+        border-radius: StageMetrics.corner;
+        background: @linear-gradient(0deg, #000000e0 0%, #00000085 36%, transparent 74%);
+
+        VerticalLayout {
+            x: root.inset;
+            y: parent.height - self.height - root.inset;
+            width: parent.width - 2 * root.inset;
+            height: self.preferred-height;
+            spacing: 6px;
+
+            SpotlightCopy {
+                text: root.title;
+                ink-color: #ffffff;
+                font-size: root.title-size;
+                font-weight: 800;
+                max-text-height: root.title-size * 2.5;
+            }
+
+            Text {
+                text: root.line + (root.line != "" && root.episode.length != "" ? " · " : "") + root.episode.length;
+                color: #ffffffcc;
+                font-size: root.line-size;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                padding-top: 12px;
+                spacing: 16px;
+
+                FeatureAction {
+                    primary: true;
+                    label: root.action;
+                    focused: root.focused;
+                    horizontal-stretch: 0;
+                    clicked => { root.activate(); }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+
+                    if root.episode.progress > 0: Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #ffffff47;
+
+                        Rectangle {
+                            x: 0px;
+                            width: parent.width * clamp(root.episode.progress, 0, 1);
+                            border-radius: 2px;
+                            background: #ffffff;
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.episode.left;
+                    color: #ffffff;
+                    font-size: root.line-size;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+            }
+        }
+    }
+}
+
+component StageShelf inherits Rectangle {
+    in property <HomeRail> rail;
+    in property <bool> current;
+    in property <float> opening;
+    in property <length> gutter;
+    in property <length> picture-height;
+    callback pan(length);
+
+    property <bool> episodes: root.rail.kind == 1;
+    property <int> count: root.episodes ? root.rail.episodes.length : root.rail.posters.length;
+    property <int> picked;
+    property <int> chosen: clamp(root.picked, 0, max(0, root.count - 1));
+    property <int> leaving: -1;
+    property <int> pointed: -1;
+    property <float> head: root.chosen;
+    property <length> closed-width: StageMetrics.closed-width(root.picture-height);
+    property <length> open-width: StageMetrics.whole(min(root.width - 2 * root.gutter, root.episodes ? root.picture-height * 16 / 9
+        : root.closed-width + clamp(root.picture-height * 1.09, 300px, 900px)));
+    property <length> widening: root.open-width - root.closed-width;
+    property <length> pitch: root.closed-width + StageMetrics.gap;
+    property <int> beside: max(1, floor((root.width - 2 * root.gutter - root.open-width) / root.pitch));
+    property <int> focused-index: FocusState.index-in(Ids.home, root.rail.row);
+    property <Episode> episode: root.episodes && root.count > 0 ? root.rail.episodes[root.chosen] : { };
+    property <Poster> poster: !root.episodes && root.count > 0 ? root.rail.posters[root.chosen] : { };
+    property <bool> guarded: root.episodes && root.episode.unseen && SettingsData.protecting;
+    property <string> artwork-url: root.guarded ? "" : root.episodes ? root.episode.backdrop-url : root.poster.banner-url;
+    property <string> shown-title: !root.current || root.count == 0 ? "" : (root.episodes ? root.episode.id : root.poster.id) + "|" + root.artwork-url;
+    out property <image> cover: root.guarded ? @image-url("") : root.episodes ? root.episode.thumbnail : root.poster.cover;
+    out property <bool> has-artwork: root.artwork-url != "";
+
+    animate head { duration: Motion.base; easing: Tokens.ease-calm; }
+
+    function publish() {
+        if root.shown-title != "" { HomeData.follow(root.episodes ? root.episode.id : root.poster.id); }
+    }
+
+    function report(by-pointer: bool) {
+        if root.count > 0 { HomeData.resting-on(root.rail.row, root.chosen, by-pointer); }
+    }
+
+    function choose(index: int) {
+        if index == root.chosen { return; }
+        root.leaving = root.chosen;
+        root.picked = index;
+        BrowseMemory.remember(Ids.home, StageMetrics.memory + root.rail.row, index * 1px);
+    }
+
+    function bring(index: int) {
+        root.pointed = -1;
+        root.choose(clamp(index, 0, root.count - 1));
+        strip.glide-to(-root.chosen * root.pitch);
+    }
+
+    function page(direction: int) {
+        FocusState.visible = false;
+        root.bring(root.chosen + direction * root.beside);
+        root.report(true);
+    }
+
+    init => {
+        root.picked = round(BrowseMemory.recall(Ids.home, StageMetrics.memory + root.rail.row) / 1px);
+        if root.focused-index >= 0 { root.bring(root.focused-index); }
+        root.report(false);
+        root.publish();
+    }
+    changed current => { if root.current && !FocusState.visible { root.report(true); } }
+    changed count => { root.report(false); }
+    changed shown-title => { root.publish(); }
+    changed focused-index => { if root.focused-index >= 0 { root.bring(root.focused-index); } }
+
+    Timer {
+        interval: 110ms;
+        running: root.current && root.pointed >= 0 && root.pointed != root.chosen && !strip.interaction.moving;
+        triggered => {
+            root.choose(root.pointed);
+            strip.reveal(root.chosen);
+            FocusState.visible = false;
+            root.report(true);
+        }
+    }
+
+    strip := RailViewport {
+        y: 0px;
+        width: root.width;
+        height: root.picture-height + StageMetrics.caption-height(root.picture-height);
+        content-width: 2 * root.gutter + root.widening + root.count * root.pitch - StageMetrics.gap;
+        section-id: Ids.home;
+        row-id: root.rail.row;
+        pitch: root.pitch;
+        card-width: root.open-width + 2 * root.gutter;
+        pan-page(delta) => { root.pan(delta); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+
+        for index in root.count: Rectangle {
+            property <float> openness: root.opening * clamp(1 - abs(index - root.head), 0, 1);
+            property <length> on-screen: self.x + strip.content-x;
+            property <bool> near: self.on-screen > -root.open-width - 40px && self.on-screen < root.width + 40px;
+            property <bool> reachable: self.on-screen + root.closed-width / 2 > 0px && self.on-screen + root.closed-width / 2 < root.width;
+
+            function point(inside: bool) {
+                if inside && self.reachable { root.pointed = index; }
+                else if root.pointed == index { root.pointed = -1; }
+            }
+
+            function press() {
+                if self.reachable { if root.episodes { HomeData.open-episode(root.rail.episodes[index].id); } else { HomeData.open-title(root.rail.posters[index].id); } }
+                else { root.bring(index); }
+            }
+
+            x: root.gutter + index * root.pitch + root.widening * root.opening * clamp(index - root.head, 0, 1);
+            y: 0px;
+            width: root.closed-width;
+            height: strip.height;
+
+            if self.near && root.episodes: EpisodeTile {
+                x: 0px;
+                y: 0px;
+                episode: root.rail.episodes[index];
+                picture-height: root.picture-height;
+                closed-width: root.closed-width;
+                open-width: root.open-width;
+                openness: parent.openness;
+                focused: root.current && index == root.focused-index;
+                telling: index == root.chosen || index == root.leaving;
+                rail: strip.interaction;
+                input(event, x, y) => { strip.input(event, x, y); }
+                activate => { parent.press(); }
+                changed pointed => { parent.point(self.pointed); }
+            }
+
+            if self.near && !root.episodes: PosterTile {
+                x: 0px;
+                y: 0px;
+                poster: root.rail.posters[index];
+                picture-height: root.picture-height;
+                closed-width: root.closed-width;
+                open-width: root.open-width;
+                openness: parent.openness;
+                focused: root.current && index == root.focused-index;
+                telling: index == root.chosen || index == root.leaving;
+                rail: strip.interaction;
+                input(event, x, y) => { strip.input(event, x, y); }
+                activate => { parent.press(); }
+                changed pointed => { parent.point(self.pointed); }
+            }
+        }
+    }
+
+    if root.current && root.chosen > 0: ShelfArrow {
+        x: StageMetrics.whole((root.gutter - self.width) / 2);
+        y: StageMetrics.whole((root.picture-height - self.height) / 2);
+        shown: strip.hovered;
+        turn => { root.page(-1); }
+    }
+
+    if root.current && root.chosen < root.count - 1: ShelfArrow {
+        x: root.width - root.gutter + StageMetrics.whole((root.gutter - self.width) / 2);
+        y: StageMetrics.whole((root.picture-height - self.height) / 2);
+        next: true;
+        shown: strip.hovered;
+        turn => { root.page(1); }
+    }
+}
+
+component WaitingStage inherits Rectangle {
+    in property <float> opening;
+    in property <length> gutter;
+    in property <length> picture-height;
+    property <length> closed-width: StageMetrics.closed-width(root.picture-height);
+    property <length> widening: min(root.width - 2 * root.gutter - root.closed-width, clamp(root.picture-height * 1.09, 300px, 900px));
+
+    clip: true;
+
+    for slot in ceil(root.width / (root.closed-width + StageMetrics.gap)): Rectangle {
+        x: root.gutter + slot * (root.closed-width + StageMetrics.gap) + (slot > 0 ? root.widening * root.opening : 0px);
+        y: 0px;
+        width: root.closed-width + (slot == 0 ? root.widening * root.opening : 0px);
+        height: root.picture-height;
+        border-radius: StageMetrics.corner;
+        background: Theme.ink.with-alpha(0.1);
+    }
+}
+
+component EmptyStage inherits Rectangle {
+    in property <HomeRail> rail;
+
+    border-radius: StageMetrics.corner;
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.1);
+    background: Theme.paper.with-alpha(0.62);
+    backdrop-blur: 28px;
+
+    VerticalLayout {
+        x: 28px;
+        width: parent.width - 56px;
+        height: self.preferred-height;
+        spacing: 16px;
+
+        Text {
+            text: root.rail.empty;
+            color: Theme.ink.with-alpha(0.82);
+            font-size: 16px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        if root.rail.failed: HorizontalLayout {
+            alignment: center;
+
+            ShelfRetry { rail: root.rail; }
+        }
+    }
+}
+
+component StepButton inherits Rectangle {
+    in property <bool> down;
+    in property <bool> enabled;
+    callback clicked();
+
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+    background: Theme.ink.with-alpha(touch.has-hover && root.enabled ? 0.17 : 0.08);
+    transform-scale: touch.pressed && root.enabled ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: root.down ? "Next shelf" : "Previous shelf";
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+
+    animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Icon {
+        source: root.down ? @image-url("../../assets/icons/chevron-down.svg") : @image-url("../../assets/icons/chevron-up.svg");
+        size: 18px;
+        tint: Theme.ink.with-alpha(root.enabled ? 1 : 0.3);
+        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if root.enabled { root.clicked(); } }
+    }
+}
+
+component StageAct inherits Rectangle {
+    in property <HomeRail> rail;
+    in property <float> away;
+    in property <bool> current;
+    in property <bool> next;
+    in property <length> gutter;
+    in property <length> picture-height;
+    callback pan(length);
+    callback adopt(image, bool);
+    callback bring();
+
+    property <float> opening: clamp(1 - abs(root.away), 0, 1);
+    property <bool> staged: (root.rail.kind == 1 && root.rail.episodes.length > 0)
+        || ((root.rail.kind == 0 || root.rail.kind == 3) && root.rail.posters.length > 0);
+    property <bool> bare: root.rail.posters.length == 0 && root.rail.episodes.length == 0;
+    property <bool> waiting: root.bare && root.rail.loading;
+    property <bool> empty: root.bare && !root.rail.loading;
+    property <bool> ordinary: !root.staged && !root.bare;
+
+    if !root.ordinary: ShelfHeading {
+        x: root.gutter;
+        y: -StageMetrics.heading-space;
+        width: max(0px, root.width - 2 * root.gutter - 210px);
+        text: root.rail.title;
+        expandable: root.rail.kind == 3;
+        open => { HomeData.open-library(root.rail.row); }
+    }
+
+    if root.staged: StageShelf {
+        rail: root.rail;
+        current: root.current;
+        opening: root.opening;
+        gutter: root.gutter;
+        picture-height: root.picture-height;
+        pan(delta) => { root.pan(delta); }
+        property <image> seen: self.current ? self.cover : @image-url("");
+        property <bool> known: self.has-artwork;
+        init => { if self.current { root.adopt(self.cover, self.has-artwork); } }
+        changed current => { if self.current { root.adopt(self.cover, self.has-artwork); } }
+        changed seen => { if self.current { root.adopt(self.cover, self.has-artwork); } }
+        changed known => { if self.current { root.adopt(self.cover, self.has-artwork); } }
+    }
+
+    if root.waiting: WaitingStage {
+        opening: root.opening;
+        gutter: root.gutter;
+        picture-height: root.picture-height;
+    }
+
+    if root.empty: EmptyStage {
+        x: root.gutter;
+        y: 0px;
+        width: StageMetrics.whole(min(root.width - 2 * root.gutter, root.picture-height * 16 / 9));
+        height: root.picture-height;
+        rail: root.rail;
+    }
+
+    if root.ordinary: HomeShelf {
+        x: root.gutter;
+        y: -StageMetrics.heading-space;
+        width: root.width - 2 * root.gutter;
+        height: self.preferred-height;
+        rail: root.rail;
+        viewport-width: self.width;
+        heading-inset: 210px;
+        pan-page(delta) => { root.pan(delta); }
+    }
+
+    if root.next: TouchArea {
+        y: -StageMetrics.heading-space;
+        height: root.height + StageMetrics.heading-space;
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: "Show " + root.rail.title;
+        accessible-action-default => { root.bring(); }
+        clicked => { root.bring(); }
+    }
+}
+
+export component StyleHome inherits HomeFrame {
+    property <bool> has-aired: !HomeData.managed-layout && HomeData.aired.length > 0;
+    property <int> lead: HomeData.no-sources ? 1 : 0;
+    property <int> acts: root.lead + HomeData.rails.length + (root.has-aired ? 1 : 0);
+    property <int> act: clamp(round(-HomeData.scroll / StageMetrics.scroll-per-shelf), 0, max(0, root.acts - 1));
+    property <float> travel: root.act;
+    property <float> pull;
+    property <bool> pulling;
+    property <float> position: root.travel - root.pull;
+    property <length> heading-top: root.row-top - StageMetrics.heading-space;
+    property <length> foot: root.height - ShellLayout.bottom-overlay;
+    property <length> peek: clamp(root.foot * 0.16, 56px, 260px);
+    property <length> resting-top: root.acts > 1 ? root.foot - root.peek - root.pitch
+        : (ShellLayout.page-top + root.foot - root.picture-height) / 2;
+    property <length> row-top: StageMetrics.whole(max(ShellLayout.page-top + StageMetrics.heading-space + 8px, root.resting-top));
+    property <length> picture-height: StageMetrics.card-height(root.height,
+        root.foot - ShellLayout.page-top - 2 * StageMetrics.heading-space - StageMetrics.shelf-space - 20px, ShellLayout.media-card-scale);
+    property <length> pitch: root.picture-height + StageMetrics.caption-height(root.picture-height) + StageMetrics.shelf-space;
+    property <image> cover;
+    property <bool> has-artwork: true;
+    property <BackdropFeatures> cover-features: BackdropFraming.features(root.cover);
+    property <length> wheeled;
+    property <int> returns: PagePlace.returns;
+
+    changed returns => { root.go(0); }
+
+    tools-top: root.heading-top - 4px;
+
+    animate travel { duration: Motion.enter; easing: Tokens.ease-calm; }
+    animate pull { duration: root.pulling ? 0ms : Motion.base; easing: Tokens.ease-calm; }
+
+    function go(target: int) {
+        HomeData.actions-open = false;
+        HoverCard.open = false;
+        HomeData.scroll = -clamp(target, 0, max(0, root.acts - 1)) * StageMetrics.scroll-per-shelf;
+    }
+
+    function go-by-pointer(target: int) {
+        FocusState.visible = false;
+        root.go(target);
+    }
+
+    function drag(delta: length) {
+        if pull-rest.running && !root.pulling { root.await-stillness(); return; }
+        root.pulling = true;
+        root.pull = clamp(root.pull + delta / root.pitch, -0.3, 0.3);
+        root.await-stillness();
+        if abs(root.pull) > 0.16 {
+            let step = root.pull > 0 ? -1 : 1;
+            root.pulling = false;
+            root.pull = 0;
+            root.go-by-pointer(root.act + step);
+        }
+    }
+
+    function await-stillness() {
+        if pull-rest.running { pull-rest.restart(); }
+        else { pull-rest.start(); }
+    }
+
+    function pause-wheel() {
+        if wheel-rest.running { wheel-rest.restart(); }
+        else { wheel-rest.start(); }
+    }
+
+    function adopt(cover: image, has-artwork: bool) {
+        root.cover = cover;
+        root.has-artwork = has-artwork;
+    }
+
+    pull-rest := Timer {
+        interval: 180ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.pulling = false;
+            root.pull = 0;
+        }
+    }
+
+    wheel-rest := Timer {
+        interval: 260ms;
+        running: false;
+        triggered => { self.running = false; root.wheeled = 0px; }
+    }
+
+    if HomeData.backdrop-enabled: StageArtwork {
+        x: -ShellLayout.left;
+        y: 0px;
+        width: root.width + ShellLayout.left + ShellLayout.right;
+        height: root.height;
+        source: root.has-artwork ? HomeData.banner : root.cover-features.top-strip;
+        expected: root.has-artwork;
+    }
+
+    TouchArea {
+        scroll-event(event) => {
+            if abs(event.delta-x) > abs(event.delta-y) || event.modifiers.shift { return EventResult.reject; }
+            if wheel-rest.running && root.wheeled == 0px {
+                if abs(event.delta-y) < 40px { root.pause-wheel(); }
+                return EventResult.accept;
+            }
+            root.wheeled += event.delta-y;
+            root.pause-wheel();
+            if abs(root.wheeled) >= 40px {
+                root.go-by-pointer(root.act + (root.wheeled < 0px ? 1 : -1));
+                root.wheeled = 0px;
+            }
+            return EventResult.accept;
+        }
+
+        if HomeData.no-sources && root.position < 1: FirstSteps {
+            x: root.column-x;
+            y: root.row-top - root.position * root.pitch;
+            width: root.column-width;
+            opacity: clamp(1 - root.position * 2.4, 0, 1);
+            add-source(kind) => { HomeData.add-source(kind); }
+        }
+
+        for rail[index] in HomeData.rails: Rectangle {
+            property <int> place: index + root.lead;
+            property <float> away: self.place - root.position;
+            property <bool> focused: root.content-row == rail.row;
+
+            x: 0px;
+            y: root.row-top + self.away * root.pitch;
+            width: root.width;
+            height: root.picture-height + StageMetrics.caption-height(root.picture-height);
+            visible: self.away > -0.5 && self.y - StageMetrics.heading-space < root.height;
+            opacity: self.away < 0 ? clamp(1 + self.away * 2.4, 0, 1) : 1 - 0.45 * clamp(self.away, 0, 1);
+
+            changed focused => { if self.focused { root.go(self.place); } }
+
+            if self.away > -1.2 && self.away < 1.9: StageAct {
+                width: parent.width;
+                height: parent.height;
+                rail: rail;
+                away: parent.away;
+                current: parent.place == root.act;
+                next: parent.place > root.act;
+                gutter: root.column-x;
+                picture-height: root.picture-height;
+                pan(delta) => { root.drag(delta); }
+                adopt(cover, has-artwork) => { root.adopt(cover, has-artwork); }
+                bring => { root.go-by-pointer(parent.place); }
+            }
+        }
+
+        if root.has-aired: Rectangle {
+            property <int> place: root.acts - 1;
+            property <float> away: self.place - root.position;
+            property <bool> focused: root.content-row == Ids.home-aired-row;
+
+            x: 0px;
+            y: root.row-top + self.away * root.pitch;
+            width: root.width;
+            height: root.picture-height + StageMetrics.caption-height(root.picture-height);
+            visible: self.away > -0.5 && self.y - StageMetrics.heading-space < root.height;
+            opacity: self.away < 0 ? clamp(1 + self.away * 2.4, 0, 1) : 1 - 0.45 * clamp(self.away, 0, 1);
+
+            changed focused => { if self.focused { root.go(self.place); } }
+
+            if self.away > -1.2 && self.away < 1.9: StageAct {
+                width: parent.width;
+                height: parent.height;
+                rail: { kind: 1, row: Ids.home-aired-row, title: "Recently aired", episodes: HomeData.aired };
+                away: parent.away;
+                current: parent.place == root.act;
+                next: parent.place > root.act;
+                gutter: root.column-x;
+                picture-height: root.picture-height;
+                pan(delta) => { root.drag(delta); }
+                adopt(cover, has-artwork) => { root.adopt(cover, has-artwork); }
+                bring => { root.go-by-pointer(parent.place); }
+            }
+        }
+
+        if HomeData.status != "": Text {
+            x: root.column-x;
+            y: root.acts > root.lead ? root.heading-top - 28px : root.row-top;
+            width: root.column-width;
+            text: HomeData.status;
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-sm;
+            overflow: elide;
+        }
+    }
+
+    if root.acts > 1: Rectangle {
+        x: controls.x - 14px;
+        y: controls.y - 4px;
+        width: controls.width + 18px;
+        height: controls.height + 8px;
+        border-radius: self.height / 2;
+        background: Theme.background.with-alpha(0.5);
+    }
+
+    controls := HorizontalLayout {
+        x: root.column-x + root.column-width - self.width - (root.acts > 1 ? 4px : 0px);
+        y: root.heading-top - 4px;
+        width: self.preferred-width;
+        height: 36px;
+        spacing: 8px;
+
+        if root.acts > 1: Text {
+            text: (root.act + 1) + " of " + root.acts;
+            color: Theme.ink.with-alpha(0.86);
+            font-size: 13px;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+        }
+
+        if root.acts > 1: Rectangle { width: 2px; }
+
+        if root.acts > 1: StepButton {
+            enabled: root.act > 0;
+            clicked => { root.go-by-pointer(root.act - 1); }
+        }
+
+        if root.acts > 1: StepButton {
+            down: true;
+            enabled: root.act < root.acts - 1;
+            clicked => { root.go-by-pointer(root.act + 1); }
+        }
+
+        if !HomeData.no-sources: HomeTools { }
+    }
+}

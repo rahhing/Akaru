@@ -3,6 +3,8 @@ import { Tokens } from "generated/tokens.slint";
 import { Icon } from "components/basics.slint";
 import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
+import { Motion } from "components/motion.slint";
+import { Unfold } from "components/overlay.slint";
 import { Segmented } from "components/tabs.slint";
 import { StreamingData } from "streaming.slint";
 import { FieldFocus } from "state.slint";
@@ -34,48 +36,53 @@ component OptionSwitch inherits HorizontalLayout {
 
 component OnlineOptions inherits VerticalLayout {
     spacing: 10px;
-    HorizontalLayout {
-        spacing: 6px;
-        Segmented {
-            items: ["Sub", "English"];
-            section-id: -1;
-            row-id: -1;
-            outlined: false;
-            current: StreamingData.dub ? 1 : 0;
-            cross-axis-self-alignment: center;
-            selected(index) => { StreamingData.language(index == 1); }
-        }
-        Rectangle { horizontal-stretch: 1; }
-        if StreamingData.provider-index > 0: Button {
-            text: StreamingData.mapping-open ? "Close" : "Mapping";
-            intent: ButtonIntent.gray-outline;
-            size: Tokens.button-md;
-            clicked => { StreamingData.mapping-open = !StreamingData.mapping-open; }
-        }
-    }
+    property <bool> mapping-open: StreamingData.mapping-open && StreamingData.provider-index > 0;
+    property <float> mapping-presence: root.mapping-open ? 1 : 0;
+    animate mapping-presence { duration: root.mapping-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
 
-    if StreamingData.mapping-open && StreamingData.provider-index > 0: VerticalLayout {
-        init => { self.ensure-visible(ScrollBehavior.instant); }
-        spacing: 8px;
-        TextField {
-            label: "Provider series ID";
-            placeholder: "Use the provider’s match";
-            text <=> StreamingData.mapped-series;
-        }
-        TextField {
-            label: "Episode offset";
-            placeholder: "0";
-            text <=> StreamingData.episode-offset;
-            accepted => { StreamingData.save-mapping(); }
-        }
+    VerticalLayout {
         HorizontalLayout {
-            alignment: start;
-            Button {
-                text: "Save mapping";
+            spacing: 6px;
+            Segmented {
+                items: ["Sub", "English"];
+                section-id: -1;
+                row-id: -1;
+                current: StreamingData.dub ? 1 : 0;
+                cross-axis-self-alignment: center;
+                selected(index) => { StreamingData.language(index == 1); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if StreamingData.provider-index > 0: Button {
+                text: StreamingData.mapping-open ? "Close" : "Fix match";
+                intent: ButtonIntent.gray-outline;
                 size: Tokens.button-md;
-                intent: ButtonIntent.white;
-                enabled: !StreamingData.busy;
-                clicked => { StreamingData.save-mapping(); }
+                clicked => { StreamingData.mapping-open = !StreamingData.mapping-open; }
+            }
+        }
+
+        if root.mapping-presence > 0: Unfold {
+            presence: root.mapping-presence;
+            active: root.mapping-open;
+            TextField {
+                label: "Show ID at this provider";
+                placeholder: "Found automatically";
+                text <=> StreamingData.mapped-series;
+            }
+            TextField {
+                label: "Episode offset";
+                placeholder: "0";
+                text <=> StreamingData.episode-offset;
+                accepted => { StreamingData.save-mapping(); }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: "Save match";
+                    size: Tokens.button-md;
+                    intent: ButtonIntent.white;
+                    enabled: !StreamingData.busy;
+                    clicked => { StreamingData.save-mapping(); }
+                }
             }
         }
     }
@@ -84,115 +91,140 @@ component OnlineOptions inherits VerticalLayout {
 component ReleaseOptions inherits VerticalLayout {
     in property <bool> compact;
     property <bool> filters-open;
+    property <bool> providers-open: StreamingData.search-across && StreamingData.providers.length > 1;
+    property <float> providers-presence: root.providers-open ? 1 : 0;
+    animate providers-presence { duration: root.providers-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    property <bool> basics-open: !root.compact || root.filters-open;
+    property <float> basics-presence: root.basics-open ? 1 : 0;
+    animate basics-presence { duration: root.basics-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    property <bool> more-open: root.filters-open;
+    property <float> more-presence: root.more-open ? 1 : 0;
+    animate more-presence { duration: root.more-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+
     property <int> active: (StreamingData.release-group != "" ? 1 : 0)
         + (StreamingData.best-releases ? 1 : 0) + (StreamingData.title-wide ? 1 : 0)
         + (!StreamingData.smart-search ? 1 : 0) + (StreamingData.resolution != "" ? 1 : 0)
         + (StreamingData.batch-filter != 0 ? 1 : 0);
     spacing: 8px;
 
-    if StreamingData.providers.length > 1: OptionSwitch {
-        label: "Search across providers";
-        checked: StreamingData.search-across;
-        toggled => { StreamingData.search-across = !StreamingData.search-across; StreamingData.refine(); }
-    }
-
-    if StreamingData.search-across && StreamingData.providers.length > 1: VerticalLayout {
-        padding-left: 12px;
-        spacing: 6px;
-        for provider[index] in StreamingData.providers: VerticalLayout {
-            if index != StreamingData.provider-index: OptionSwitch {
-                label: provider;
-                checked: index < StreamingData.additional-providers.length && StreamingData.additional-providers[index];
-                toggled => { StreamingData.additional-provider(index); }
-            }
-        }
-    }
-
-    TextField {
-        placeholder: "Refine the title or release";
-        icon: @image-url("assets/icons/search.svg");
-        has-icon: true;
-        text <=> StreamingData.query;
-        edited => { StreamingData.refine(); }
-        accepted => { StreamingData.search(); FieldFocus.editing = false; }
-    }
-
-    if !root.compact || root.filters-open: HorizontalLayout {
-        spacing: 8px;
-        SelectField {
-            model: ["All releases", "Episodes", "Batches"];
-            size: Tokens.button-md;
-            current-index: StreamingData.batch-filter;
-            selected(i) => { StreamingData.batch-filter = i; StreamingData.refine(); }
-        }
-        SelectField {
-            model: ["Quality", "480p", "720p", "1080p", "1440p", "2160p"];
-            size: Tokens.button-md;
-            current-index: StreamingData.resolution == "480p" ? 1 : StreamingData.resolution == "720p" ? 2
-                : StreamingData.resolution == "1080p" ? 3 : StreamingData.resolution == "1440p" ? 4
-                : StreamingData.resolution == "2160p" ? 5 : 0;
-            selected(i) => { StreamingData.resolution = i == 0 ? "" : self.model[i]; StreamingData.refine(); }
-        }
-    }
-
-    if !root.compact || root.filters-open: OptionSwitch {
-        label: "Smart search";
-        checked: !StreamingData.title-wide && StreamingData.smart-search;
-        enabled: !StreamingData.title-wide;
-        toggled => { StreamingData.smart-search = !StreamingData.smart-search; StreamingData.refine(); }
-    }
-
-    HorizontalLayout {
-        spacing: 8px;
-        Button {
-            text: root.filters-open ? "Fewer filters" : (root.compact ? "Filters" : "More filters")
-                + (root.active == 0 ? "" : " (" + root.active + ")");
-            icon: @image-url("assets/icons/chevron-down.svg");
-            has-icon: true;
-            icon-after: true;
-            size: Tokens.button-md;
-            intent: root.filters-open ? ButtonIntent.white-subtle : ButtonIntent.gray-subtle;
-            clicked => { root.filters-open = !root.filters-open; }
-        }
-        Rectangle { horizontal-stretch: 1; }
-        if root.active > 0 || StreamingData.query != "" || StreamingData.release-sort != 0: Button {
-            text: "Reset";
-            size: Tokens.button-md;
-            intent: ButtonIntent.gray-outline;
-            clicked => {
-                StreamingData.query = "";
-                StreamingData.resolution = "";
-                StreamingData.release-group = "";
-                StreamingData.batch-filter = 0;
-                StreamingData.release-sort = 0;
-                StreamingData.title-wide = false;
-                StreamingData.best-releases = false;
-                StreamingData.smart-search = true;
-                StreamingData.sort-descending = true;
-                StreamingData.refine();
-            }
-        }
-    }
-
-    if root.filters-open: VerticalLayout {
-        init => { self.ensure-visible(ScrollBehavior.instant); }
-        spacing: 8px;
-        if StreamingData.episode-number > 0: OptionSwitch {
-            label: "This episode only";
-            checked: !StreamingData.title-wide;
-            toggled => { StreamingData.title-wide = !StreamingData.title-wide; StreamingData.refine(); }
-        }
+    if StreamingData.providers.length > 1: VerticalLayout {
         OptionSwitch {
-            label: "Best releases only";
-            checked: StreamingData.best-releases;
-            toggled => { StreamingData.best-releases = !StreamingData.best-releases; StreamingData.refine(); }
+            label: "Search all providers";
+            checked: StreamingData.search-across;
+            toggled => { StreamingData.search-across = !StreamingData.search-across; StreamingData.refine(); }
         }
 
+        if root.providers-presence > 0: Unfold {
+            presence: root.providers-presence;
+            active: root.providers-open;
+            inset: 12px;
+            spacing: 6px;
+            for provider[index] in StreamingData.providers: VerticalLayout {
+                if index != StreamingData.provider-index: OptionSwitch {
+                    label: provider;
+                    checked: index < StreamingData.additional-providers.length && StreamingData.additional-providers[index];
+                    toggled => { StreamingData.additional-provider(index); }
+                }
+            }
+        }
+    }
+
+    VerticalLayout {
         TextField {
-            placeholder: "Any release group";
-            text <=> StreamingData.release-group;
+            placeholder: "Title or release name";
+            icon: @image-url("assets/icons/search.svg");
+            has-icon: true;
+            text <=> StreamingData.query;
             edited => { StreamingData.refine(); }
             accepted => { StreamingData.search(); FieldFocus.editing = false; }
+        }
+
+        if root.basics-presence > 0: Unfold {
+            presence: root.basics-presence;
+            active: root.basics-open;
+
+            HorizontalLayout {
+                spacing: 8px;
+                SelectField {
+                    accessible-label: "Release type";
+                    model: ["All releases", "Episodes", "Batches"];
+                    size: Tokens.button-md;
+                    current-index: StreamingData.batch-filter;
+                    selected(i) => { StreamingData.batch-filter = i; StreamingData.refine(); }
+                }
+                SelectField {
+                    accessible-label: "Quality";
+                    model: ["Quality", "480p", "720p", "1080p", "1440p", "2160p"];
+                    size: Tokens.button-md;
+                    current-index: StreamingData.resolution == "480p" ? 1 : StreamingData.resolution == "720p" ? 2
+                        : StreamingData.resolution == "1080p" ? 3 : StreamingData.resolution == "1440p" ? 4
+                        : StreamingData.resolution == "2160p" ? 5 : 0;
+                    selected(i) => { StreamingData.resolution = i == 0 ? "" : self.model[i]; StreamingData.refine(); }
+                }
+            }
+
+            OptionSwitch {
+                label: "Smart search";
+                checked: !StreamingData.title-wide && StreamingData.smart-search;
+                enabled: !StreamingData.title-wide;
+                toggled => { StreamingData.smart-search = !StreamingData.smart-search; StreamingData.refine(); }
+            }
+        }
+    }
+
+    VerticalLayout {
+        HorizontalLayout {
+            spacing: 8px;
+            Button {
+                text: root.filters-open ? "Fewer filters" : (root.compact ? "Filters" : "More filters")
+                    + (root.active == 0 ? "" : " (" + root.active + ")");
+                icon: @image-url("assets/icons/chevron-down.svg");
+                has-icon: true;
+                icon-after: true;
+                size: Tokens.button-md;
+                intent: root.filters-open ? ButtonIntent.white-subtle : ButtonIntent.gray-subtle;
+                clicked => { root.filters-open = !root.filters-open; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if root.active > 0 || StreamingData.query != "" || StreamingData.release-sort != 0: Button {
+                text: "Reset";
+                size: Tokens.button-md;
+                intent: ButtonIntent.gray-outline;
+                clicked => {
+                    StreamingData.query = "";
+                    StreamingData.resolution = "";
+                    StreamingData.release-group = "";
+                    StreamingData.batch-filter = 0;
+                    StreamingData.release-sort = 0;
+                    StreamingData.title-wide = false;
+                    StreamingData.best-releases = false;
+                    StreamingData.smart-search = true;
+                    StreamingData.sort-descending = true;
+                    StreamingData.refine();
+                }
+            }
+        }
+
+        if root.more-presence > 0: Unfold {
+            presence: root.more-presence;
+            active: root.more-open;
+            if StreamingData.episode-number > 0: OptionSwitch {
+                label: "This episode only";
+                checked: !StreamingData.title-wide;
+                toggled => { StreamingData.title-wide = !StreamingData.title-wide; StreamingData.refine(); }
+            }
+            OptionSwitch {
+                label: "Best releases only";
+                checked: StreamingData.best-releases;
+                toggled => { StreamingData.best-releases = !StreamingData.best-releases; StreamingData.refine(); }
+            }
+
+            TextField {
+                placeholder: "Any release group";
+                text <=> StreamingData.release-group;
+                edited => { StreamingData.refine(); }
+                accepted => { StreamingData.search(); FieldFocus.editing = false; }
+            }
         }
     }
 }
@@ -223,6 +255,7 @@ export component SourceOptions inherits VerticalLayout {
     if StreamingData.providers.length > 1: SelectField {
         has-icon: true;
         icon: @image-url("assets/icons/extensions.svg");
+        accessible-label: "Source";
         model: StreamingData.providers;
         current-index: StreamingData.provider-index;
         size: Tokens.button-md;
@@ -232,7 +265,7 @@ export component SourceOptions inherits VerticalLayout {
     if StreamingData.tab == 1: OnlineOptions { }
     if StreamingData.tab > 1: ReleaseOptions { compact: root.compact; }
     if StreamingData.tab > 1 || StreamingData.preferred: OptionSwitch {
-        label: "Prefer this source";
+        label: "Use this source first";
         checked: StreamingData.preferred;
         enabled: !StreamingData.busy;
         toggled => { StreamingData.prefer-source(); }

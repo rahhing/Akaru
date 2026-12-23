@@ -7,11 +7,11 @@ use crate::Release;
 
 #[derive(Debug, thiserror::Error)]
 pub enum FeedError {
-    #[error("the feed request failed")]
+    #[error("couldn’t load the RSS feed. Check its address and your connection")]
     Network(#[source] FetchError),
-    #[error("the feed returned HTTP {0}")]
+    #[error("the RSS feed answered with an error. Check its address")]
     Http(u16),
-    #[error("the syndication feed could not be decoded")]
+    #[error("that address isn’t an RSS feed")]
     Parse(#[from] feed_rs::parser::ParseFeedError),
 }
 

@@ -1,0 +1,512 @@
+import { FocusRing } from "../../components/basics.slint";
+import { FeatureAction } from "../../components/hero.slint";
+import { Motion, Reveal } from "../../components/motion.slint";
+import { PageLayout } from "../../components/page-layout.slint";
+import { Episode, Slide } from "../../data.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { HomePicture } from "../../home/feature.slint";
+import { FirstSteps, HomeFrame, HomeScroll, HomeShelf, HomeTools, RevealedRow } from "../../home/parts.slint";
+import { BackdropSpotlightData, HomeData } from "../../pages.slint";
+import { SettingsData, ShellLayout } from "../../settings-data.slint";
+import { FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
+import { Look } from "../../styles.slint";
+
+global WordMetrics {
+    out property <length> detail-height: 80px;
+    out property <length> column-gap: 48px;
+    out property <length> heading-height: max(24px, Look.section-size * 1.28);
+
+    public pure function word-size(width: length, height: length) -> length {
+        return round(clamp(min(width * 0.052, height * 0.082), 28px, 160px) / 1px) * 1px;
+    }
+
+    public pure function reach(column: length) -> length {
+        return max(column * 0.86, min(column, 620px));
+    }
+
+    public pure function line-height(word: length) -> length {
+        return round(word * 1.16 / 1px) * 1px;
+    }
+
+    public pure function more-size(word: length) -> length {
+        return clamp(round(word * 0.42 / 1px) * 1px, 26px, 60px);
+    }
+
+    public pure function more-height(word: length) -> length {
+        return self.more-size(word) + 24px;
+    }
+
+    public pure function peek(height: length) -> length {
+        return clamp(height * 0.17, 40px, 220px);
+    }
+
+    public pure function titles(room: length, word: length, count: int) -> int {
+        return min(count, clamp(floor((room - self.detail-height - self.more-height(word)) / self.line-height(word)), 1, 6));
+    }
+
+    public pure function list-height(word: length, shown: int, paged: bool) -> length {
+        return shown * self.line-height(word) + self.detail-height + (paged ? self.more-height(word) : 0px);
+    }
+}
+
+component WordText inherits Text {
+    in property <length> word;
+
+    x: -0.045 * root.word;
+    font-size: root.word;
+    font-weight: 800;
+    letter-spacing: -0.045 * root.word;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+component FactText inherits Text {
+    color: Theme.ink.with-alpha(0.77);
+    font-size: 16px;
+    font-weight: Tokens.weight-medium;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+component TitleWord inherits Rectangle {
+    in property <Episode> episode;
+    in property <length> word;
+    in property <length> shift;
+    in property <bool> selected;
+    in property <bool> focused;
+    callback point();
+    callback leave();
+
+    property <length> line: WordMetrics.line-height(root.word);
+    property <bool> concealed: TitleMenu.hidden(0, root.episode.id, root.episode.series, TitleMenu.revision);
+    property <bool> hide-name: root.episode.unseen && SettingsData.hide-spoiler-titles;
+    property <string> name: root.concealed ? "Hidden"
+        : root.hide-name && root.episode.anonymous-series ? "Unwatched episode" : root.episode.series;
+    property <string> number: root.episode.episode <= 0 ? ""
+        : root.episode.season > 0 ? "S\{root.episode.season} E\{root.episode.episode}" : "Episode \{root.episode.episode}";
+    property <string> episode-title: root.hide-name || root.concealed || root.episode.title == root.name ? "" : root.episode.title;
+    property <bool> roomy: root.width >= 620px;
+    property <float> unfolded: root.selected ? 1 : 0;
+
+    animate unfolded { duration: root.selected ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { HomeData.open-episode(root.episode.id); }
+        changed has-hover => { if self.has-hover { root.point(); } else { root.leave(); } }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                HoverCard.open = false;
+                TitleMenu.quick(0, root.episode.id, root.name, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+
+    WordText {
+        y: root.shift;
+        width: WordMetrics.reach(parent.width) - self.x;
+        height: root.line;
+        word: root.word;
+        text: root.name;
+        color: Theme.ink.with-alpha(root.selected ? 1 : touch.has-hover ? 0.68 : 0.44);
+        accessible-role: button;
+        accessible-label: root.name;
+        accessible-description: root.number;
+        accessible-action-default => { HomeData.open-episode(root.episode.id); }
+
+        animate color { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+
+    if root.unfolded > 0: HorizontalLayout {
+        x: 0px;
+        y: root.shift + root.line + 8px - (1 - root.unfolded) * Motion.rise;
+        width: root.width;
+        height: 44px;
+        alignment: start;
+        opacity: root.unfolded;
+
+        FeatureAction {
+            on-page: true;
+            primary: true;
+            label: root.episode.progress > 0 ? "Resume" : "Play";
+            focused: root.focused;
+            clicked => { HomeData.open-episode(root.episode.id); }
+        }
+
+        Rectangle { width: 10px; }
+
+        FeatureAction {
+            on-page: true;
+            label: "Details";
+            clicked => { HomeData.open-title(root.episode.id); }
+        }
+
+        if root.number != "" && root.width >= 420px: HorizontalLayout {
+            padding-left: 24px;
+
+            FactText {
+                text: root.number;
+                color: Theme.ink;
+                font-weight: Tokens.weight-semibold;
+            }
+        }
+
+        if root.episode-title != "" && root.roomy: HorizontalLayout {
+            padding-left: root.number != "" ? 10px : 24px;
+
+            FactText {
+                max-width: max(80px, root.width - 620px);
+                text: root.episode-title;
+            }
+        }
+
+        if root.episode.progress > 0 && root.roomy: Rectangle {
+            width: 174px;
+
+            Rectangle {
+                x: 24px;
+                width: 150px;
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.ink.with-alpha(0.28);
+
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * clamp(root.episode.progress, 0, 1);
+                    border-radius: 2px;
+                    background: Theme.ink;
+                }
+            }
+        }
+
+        if root.episode.left != "" && root.roomy: HorizontalLayout {
+            padding-left: root.episode.progress > 0 ? 14px : 24px;
+
+            FactText { text: root.episode.left; }
+        }
+    }
+}
+
+component MoreWords inherits Rectangle {
+    in property <length> word;
+    in property <int> remaining;
+    in property <bool> focused;
+    callback turn();
+
+    property <string> label: root.remaining > 0 ? "\{root.remaining} more" : "Back to the first";
+
+    width: round(words.preferred-width / 1px) * 1px + 24px;
+    height: WordMetrics.more-height(root.word);
+    accessible-role: button;
+    accessible-label: root.remaining == 1 ? "Show 1 more title to continue"
+        : root.remaining > 1 ? "Show \{root.remaining} more titles to continue" : root.label;
+    accessible-action-default => { root.turn(); }
+
+    words := WordText {
+        width: self.preferred-width;
+        word: WordMetrics.more-size(root.word);
+        text: root.label;
+        color: Theme.ink.with-alpha(root.focused || touch.has-hover ? 1 : 0.44);
+
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    FocusRing {
+        x: -10px;
+        y: 8px;
+        width: parent.width - 4px;
+        height: parent.height - 16px;
+        radius: 14px;
+        shown: root.focused;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.turn(); }
+    }
+}
+
+component TitleWords inherits Rectangle {
+    in property <[Episode]> episodes;
+    in property <length> word;
+    in property <int> shown;
+    in property <int> focused: -1;
+    property <length> line: WordMetrics.line-height(root.word);
+    property <int> first <=> HomeData.lead-first;
+    property <int> selected;
+    property <int> pointed: -1;
+    property <int> on-page: clamp(root.episodes.length - root.first, 0, root.shown);
+    property <bool> paged: root.episodes.length > root.shown;
+    property <int> visit: HomeData.lead-visit;
+    property <int> chosen: root.episodes[root.first + root.selected].id;
+    property <string> picture: root.episodes[root.first + root.selected].backdrop-url;
+
+    height: WordMetrics.list-height(root.word, root.shown, root.paged);
+
+    function select(index: int) {
+        if index >= 0 && index < root.on-page { root.selected = index; }
+    }
+
+    function fit() {
+        if root.first >= root.episodes.length { root.first = 0; }
+        root.selected = clamp(root.selected, 0, max(0, root.on-page - 1));
+        HomeData.lead-count = root.on-page;
+        HomeData.feature-changed();
+    }
+
+    function follow() {
+        HomeData.follow(root.chosen);
+    }
+
+    function restart() {
+        root.selected = max(0, root.focused);
+        root.fit();
+        root.follow();
+    }
+
+    init => { root.restart(); }
+    changed first => { root.restart(); }
+    changed visit => { root.restart(); }
+    changed chosen => { root.follow(); }
+    changed picture => { root.follow(); }
+    changed focused => {
+        root.select(root.focused);
+        if root.focused >= 0 { root.follow(); }
+    }
+    changed on-page => { root.fit(); }
+    changed paged => { root.fit(); }
+
+    dwell := Timer {
+        interval: 90ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.select(root.pointed);
+        }
+    }
+
+    for episode[index] in root.episodes: Rectangle {
+        property <int> slot: index - root.first;
+        property <bool> listed: self.slot >= 0 && self.slot < root.shown;
+        property <length> place: self.slot * root.line + (self.slot > root.selected ? WordMetrics.detail-height : 0px);
+        property <length> glide: self.place;
+
+        animate glide { duration: self.listed ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+
+        x: 0px;
+        y: self.place;
+        width: root.width;
+        height: root.line + (self.slot == root.selected ? WordMetrics.detail-height : 0px);
+        visible: self.listed;
+
+        if self.listed: Reveal {
+            order: slot;
+
+            TitleWord {
+                shift: glide - place;
+                episode: episode;
+                word: root.word;
+                selected: slot == root.selected;
+                focused: slot == root.focused;
+                point => {
+                    root.pointed = slot;
+                    dwell.running = false;
+                    dwell.running = slot != root.selected;
+                }
+                leave => { if root.pointed == slot { dwell.running = false; } }
+            }
+        }
+    }
+
+    if root.paged: MoreWords {
+        x: 0px;
+        y: root.on-page * root.line + WordMetrics.detail-height;
+        word: root.word;
+        remaining: root.episodes.length - root.first - root.on-page;
+        focused: root.focused == root.on-page;
+        turn => { HomeData.turn-lead(); }
+    }
+}
+
+component FeaturedWords inherits Rectangle {
+    in property <Slide> item;
+    in property <length> word;
+    property <string> genres: (root.item.genres.length > 0 ? root.item.genres[0] : "")
+        + (root.item.genres.length > 1 ? ", " + root.item.genres[1] : "")
+        + (root.item.genres.length > 2 ? ", " + root.item.genres[2] : "");
+
+    height: WordMetrics.line-height(root.word) + WordMetrics.detail-height;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { HomeData.open-title(root.item.id); }
+    }
+
+    WordText {
+        y: 0px;
+        width: parent.width - self.x;
+        height: WordMetrics.line-height(root.word);
+        word: root.word;
+        text: root.item.title;
+        color: Theme.ink;
+    }
+
+    HorizontalLayout {
+        x: 0px;
+        y: WordMetrics.line-height(root.word) + 8px;
+        width: root.width;
+        height: 44px;
+        alignment: start;
+
+        FeatureAction {
+            on-page: true;
+            primary: true;
+            label: HomeData.play-label;
+            focused: FocusState.is(Ids.home, HomeData.feature-row, 0);
+            clicked => { HomeData.play(); }
+        }
+
+        Rectangle { width: 10px; }
+
+        FeatureAction {
+            on-page: true;
+            label: "Details";
+            focused: FocusState.is(Ids.home, HomeData.feature-row, 1);
+            clicked => { HomeData.open-title(root.item.id); }
+        }
+
+        if root.width >= 620px: HorizontalLayout {
+            padding-left: 24px;
+
+            FactText {
+                max-width: max(80px, root.width - 420px);
+                text: root.item.episodes + (root.item.episodes != "" && root.genres != "" ? " · " : "") + root.genres;
+            }
+        }
+    }
+}
+
+export component StyleHome inherits HomeFrame {
+    property <bool> listing: HomeData.lead-continue && HomeData.continue-watching.length > 0;
+    property <bool> leading: root.listing || root.featured;
+    property <length> word: WordMetrics.word-size(root.width, root.height);
+    property <length> shelf-gap: PageLayout.shelf-gap(root.width);
+    property <length> lead-top: ShellLayout.page-top + round(clamp(root.height * 0.03, 8px, 44px) / 1px) * 1px;
+    property <length> room: root.height - root.lead-top - WordMetrics.column-gap - WordMetrics.peek(root.height) - ShellLayout.bottom-overlay;
+    property <int> shown: WordMetrics.titles(root.room, root.word, HomeData.continue-watching.length);
+    property <length> list-height: root.listing
+        ? WordMetrics.list-height(root.word, root.shown, HomeData.continue-watching.length > root.shown)
+        : WordMetrics.line-height(root.word) + WordMetrics.detail-height;
+    property <length> lead-height: max(root.list-height, min(root.room, round(root.height * 0.5 / 1px) * 1px));
+    property <int> lead-focus: FocusState.index-in(Ids.home, Ids.home-continue-row);
+    property <float> depth: root.leading ? clamp(-page.content-y / root.lead-height, 0, 1) : 1;
+
+    tools-top: tools.y + page.content-y;
+
+    changed top-focused => { if root.top-focused { page.glide-to(0px); } }
+    changed content-row => {
+        if root.content-row == HomeData.feature-row || (root.listing && root.content-row == Ids.home-continue-row) { page.glide-to(0px); }
+        else if root.content-row == HomeData.actions-row { page.reveal(column.y, tools.height); }
+    }
+
+    if HomeData.backdrop-enabled && root.leading: Rectangle {
+        x: -ShellLayout.left;
+        y: 0px;
+        width: root.width + ShellLayout.left + ShellLayout.right;
+        height: root.height;
+
+        HomePicture { source: HomeData.banner; }
+
+        Rectangle {
+            background: @linear-gradient(90deg, Theme.background.with-alpha(0.92) 0%, Theme.background.with-alpha(0.82) 40%, Theme.background.with-alpha(0.72) 84%, Theme.background.with-alpha(0.5) 100%);
+        }
+
+        Rectangle {
+            background: @linear-gradient(0deg, Theme.background 9%, Theme.background.with-alpha(0.84) 24%, Theme.background.with-alpha(0) 50%);
+        }
+
+        Rectangle {
+            background: @linear-gradient(180deg, Theme.background.with-alpha(0.65) 0%, Theme.background.with-alpha(0) 18%);
+        }
+
+        Rectangle {
+            visible: root.depth > 0;
+            background: Theme.background.with-alpha(root.depth * 0.86);
+        }
+    }
+
+    page := HomeScroll {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
+
+        if root.listing: TitleWords {
+            x: root.column-x;
+            y: root.lead-top + root.lead-height - root.list-height;
+            width: root.column-width;
+            episodes: HomeData.continue-watching;
+            word: root.word;
+            shown: root.shown;
+            focused: root.lead-focus;
+        }
+
+        if !root.listing && root.featured: FeaturedWords {
+            x: root.column-x;
+            y: root.lead-top + root.lead-height - root.list-height;
+            width: root.column-width;
+            item: BackdropSpotlightData.item;
+            word: root.word;
+        }
+
+        column := VerticalLayout {
+            x: root.column-x;
+            y: root.leading ? root.lead-top + root.lead-height + WordMetrics.column-gap : root.lead-top;
+            width: root.column-width;
+            alignment: start;
+
+            if HomeData.no-sources: FirstSteps {
+                add-source(kind) => { HomeData.add-source(kind); }
+            }
+
+            for rail[index] in HomeData.rails: RevealedRow {
+                property <bool> in-lead: root.listing && rail.row == Ids.home-continue-row;
+
+                current: !self.in-lead && root.content-row == rail.row;
+                height: self.in-lead ? 0px : shelf.preferred-height + root.shelf-gap;
+                visible: !self.in-lead;
+                reveal(top, height) => { page.reveal(column.y + top, height - root.shelf-gap); }
+
+                Reveal {
+                    order: index + 1;
+
+                    shelf := VerticalLayout {
+                        y: 0px;
+                        height: self.preferred-height;
+
+                        if !in-lead: HomeShelf {
+                            rail: rail;
+                            viewport-width: root.column-width;
+                            heading-inset: 48px;
+                            pan-page(delta) => { page.pan(delta); }
+                        }
+                    }
+                }
+            }
+
+            if HomeData.status != "": Text {
+                text: HomeData.status;
+                color: Theme.muted;
+                font-size: Tokens.text-sm;
+                horizontal-alignment: center;
+            }
+        }
+
+        tools := HomeTools {
+            x: root.column-x + root.column-width - self.width;
+            y: column.y + round((WordMetrics.heading-height - self.height) / 2px) * 1px;
+        }
+    }
+}

@@ -1,0 +1,909 @@
+use std::{
+    cell::Cell,
+    collections::BTreeMap,
+    ops::ControlFlow,
+    process::Command,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use akaru_app::{
+    App, LibraryId, LiveTvTab, MediaBrowserKind, MemorySecretStore, StartConfig,
+    live_tv::{Guide, GuideRange},
+};
+use axum::{
+    Router,
+    extract::{Request, State},
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use i_slint_core::{
+    accessibility::AccessibleStringProperty,
+    item_tree::ItemRc,
+    lengths::{LogicalPoint, LogicalRect},
+    window::WindowInner,
+};
+use serde_json::{Value, json};
+use slint::{
+    ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, SharedString,
+    platform::{PointerEventButton, WindowEvent},
+};
+use tokio::net::TcpListener;
+use zeroize::Zeroizing;
+
+use super::{
+    Shots,
+    live_tv_shots::{live_channels, live_programmes},
+    motion::motion_shots,
+    review_window, still, strings,
+};
+use crate::{
+    AppWindow, BookShelfRow, BooksData, DiscoverControls, DiscoverShelfRow, HomeData, HomeRail,
+    LibrariesData, LibraryData, LibraryTile, LiveTvData, MangaData, MangaShelf, MusicCardData,
+    MusicData, MyListsData, Notice, NoticeAct, NoticeKind, Notices, NovelsData, Options, PageKind,
+    PlexDiscoverData, PlexDiscoverRail, Poster, ScheduleData, SeerrData, SeerrRail, ShellLayout,
+    StatsData, Styles, bind_session,
+    navigation::Page,
+    pages::{live_tv, notice},
+    prepare_profile,
+    router::Video,
+    screenshot::{Pump, setup},
+    ui_runtime,
+};
+
+const GUIDE_START: i64 = 1_800_000_000;
+const CHILD: &str = "AKARU_STATES_CHILD";
+const SIZES: [(u32, u32); 2] = [(1024, 640), (1440, 900)];
+const TECHNICAL: [&str; 8] = [
+    "http", "request", "status", "error", "500", "api", "json", "timeout",
+];
+const WAIT: Duration = Duration::from_secs(30);
+
+struct Stage {
+    name: &'static str,
+    page: PageKind,
+    subject: &'static str,
+    show: fn(&AppWindow, Notice),
+    fill: fn(&AppWindow),
+}
+
+fn posters(count: i32) -> ModelRc<Poster> {
+    let rows = (0..count)
+        .map(|index| Poster {
+            id: index,
+            title: format!("Paper Planets {}", index + 1).into(),
+            cover: still((index * 31) as u8),
+            ..Default::default()
+        })
+        .collect::<Vec<_>>();
+
+    ModelRc::from(rows.as_slice())
+}
+
+fn channels(ui: &AppWindow) {
+    let channels = live_channels();
+    let programmes = live_programmes(GUIDE_START, &channels);
+    let range = GuideRange {
+        start: GUIDE_START,
+        end: GUIDE_START + 86_400,
+    };
+
+    let guide = Guide::new(range, channels, programmes, Vec::new());
+    let data = ui.global::<LiveTvData>();
+
+    live_tv::setup_guide(&data, &guide);
+    live_tv::paint_channels(&data, &guide, GUIDE_START, &BTreeMap::new());
+}
+
+fn discover(ui: &AppWindow, tab: i32) {
+    ui.set_tabs(strings(&[
+        "Anime",
+        "Schedule",
+        "Manga",
+        "Movies & TV",
+        "Plex",
+    ]));
+    ui.set_tab(tab);
+    ui.global::<SeerrData>().set_discover_tab(3);
+    ui.global::<PlexDiscoverData>().set_tab_index(4);
+}
+
+fn stages() -> Vec<Stage> {
+    vec![
+        Stage {
+            name: "discover",
+            page: PageKind::Discover,
+            subject: "Discover",
+            show: |ui, notice| {
+                discover(ui, 0);
+                ui.global::<DiscoverControls>().set_notice(notice);
+            },
+            fill: |ui| {
+                ui.global::<DiscoverControls>()
+                    .set_anime_shelves(ModelRc::from(
+                        [DiscoverShelfRow {
+                            heading: "Popular this season".into(),
+                            cards: posters(8),
+                            ..Default::default()
+                        }]
+                        .as_slice(),
+                    ));
+            },
+        },
+        Stage {
+            name: "movies",
+            page: PageKind::Discover,
+            subject: "Movies and shows",
+            show: |ui, notice| {
+                discover(ui, 3);
+                ui.global::<SeerrData>().set_connected(true);
+                ui.global::<SeerrData>().set_rails_notice(notice);
+            },
+            fill: |ui| {
+                ui.global::<SeerrData>().set_rails(ModelRc::from(
+                    [SeerrRail {
+                        title: "Popular movies".into(),
+                        cards: posters(8),
+                    }]
+                    .as_slice(),
+                ));
+            },
+        },
+        Stage {
+            name: "plex",
+            page: PageKind::Discover,
+            subject: "Plex",
+            show: |ui, notice| {
+                discover(ui, 4);
+                ui.global::<PlexDiscoverData>().set_notice(notice);
+            },
+            fill: |ui| {
+                ui.global::<PlexDiscoverData>().set_rails(ModelRc::from(
+                    [PlexDiscoverRail {
+                        name: "Trending".into(),
+                        entries: posters(8),
+                    }]
+                    .as_slice(),
+                ));
+            },
+        },
+        Stage {
+            name: "libraries",
+            page: PageKind::Libraries,
+            subject: "Your libraries",
+            show: |ui, notice| {
+                ui.global::<LibrariesData>().set_heading("Libraries".into());
+                ui.global::<LibrariesData>().set_notice(notice);
+            },
+            fill: |ui| {
+                ui.global::<LibrariesData>().set_tiles(ModelRc::from(
+                    [LibraryTile {
+                        name: "Films".into(),
+                        ..Default::default()
+                    }]
+                    .as_slice(),
+                ));
+            },
+        },
+        Stage {
+            name: "library",
+            page: PageKind::Library,
+            subject: "This library",
+            show: |ui, notice| {
+                ui.global::<LibraryData>().set_name("Films".into());
+                ui.global::<LibraryData>()
+                    .set_sorts(strings(&["Recently added", "Title"]));
+                ui.global::<LibraryData>().set_notice(notice);
+            },
+            fill: |ui| ui.global::<LibraryData>().set_posters(posters(14)),
+        },
+        Stage {
+            name: "music",
+            page: PageKind::Music,
+            subject: "Your music",
+            show: |ui, notice| ui.global::<MusicData>().set_notice(notice),
+            fill: |ui| {
+                ui.global::<MusicData>().set_cards(ModelRc::from(
+                    [MusicCardData {
+                        title: "Harbour Lights".into(),
+                        ..Default::default()
+                    }]
+                    .as_slice(),
+                ));
+            },
+        },
+        Stage {
+            name: "live-tv",
+            page: PageKind::LiveTv,
+            subject: "Live TV",
+            show: |ui, notice| ui.global::<LiveTvData>().set_notice(notice),
+            fill: channels,
+        },
+        Stage {
+            name: "manga",
+            page: PageKind::Manga,
+            subject: "Manga",
+            show: |ui, notice| {
+                ui.global::<MangaData>().set_title("Manga".into());
+                ui.global::<MangaData>().set_notice(notice);
+            },
+            fill: |ui| {
+                ui.global::<MangaData>().set_shelves(ModelRc::from(
+                    [MangaShelf {
+                        title: "Continue reading".into(),
+                        entries: posters(8),
+                    }]
+                    .as_slice(),
+                ));
+            },
+        },
+        Stage {
+            name: "novels",
+            page: PageKind::Novels,
+            subject: "Novels",
+            show: |ui, notice| ui.global::<NovelsData>().set_notice(notice),
+            fill: |ui| {
+                ui.global::<NovelsData>().set_shelves(ModelRc::from(
+                    [MangaShelf {
+                        title: "Popular novels".into(),
+                        entries: posters(8),
+                    }]
+                    .as_slice(),
+                ));
+            },
+        },
+        Stage {
+            name: "books",
+            page: PageKind::Books,
+            subject: "This catalog",
+            show: |ui, notice| {
+                ui.global::<BooksData>().set_heading("Books".into());
+                ui.global::<BooksData>().set_notice(notice);
+            },
+            fill: |ui| {
+                ui.global::<BooksData>().set_rows(ModelRc::from(
+                    [BookShelfRow {
+                        title: "The Quiet Current".into(),
+                        detail: "Catalog".into(),
+                        ..Default::default()
+                    }]
+                    .as_slice(),
+                ));
+            },
+        },
+        Stage {
+            name: "lists",
+            page: PageKind::MyLists,
+            subject: "Your list",
+            show: |ui, notice| ui.global::<MyListsData>().set_page_notice(notice),
+            fill: super::seed_lists,
+        },
+        Stage {
+            name: "schedule",
+            page: PageKind::Schedule,
+            subject: "The schedule",
+            show: |ui, notice| {
+                ui.global::<ScheduleData>()
+                    .set_loading(notice.kind == NoticeKind::Loading);
+                ui.global::<ScheduleData>().set_notice(notice);
+            },
+            fill: |ui| ui.global::<ScheduleData>().set_tracked_count(3),
+        },
+        Stage {
+            name: "stats",
+            page: PageKind::Stats,
+            subject: "Your stats",
+            show: |ui, notice| ui.global::<StatsData>().set_notice(notice),
+            fill: |ui| {
+                ui.global::<StatsData>()
+                    .set_sections(ModelRc::from(super::stats_sections().as_slice()));
+            },
+        },
+    ]
+}
+
+fn root(ui: &AppWindow) -> ItemRc {
+    ItemRc::new_root(WindowInner::from_pub(ui.window()).component())
+}
+
+fn text(item: &ItemRc, property: AccessibleStringProperty) -> SharedString {
+    item.accessible_string_property(property)
+        .unwrap_or_default()
+}
+
+fn place(item: &ItemRc) -> LogicalRect {
+    let geometry = item.geometry();
+
+    LogicalRect::new(item.map_to_window(LogicalPoint::default()), geometry.size)
+}
+
+fn labelled(ui: &AppWindow, property: AccessibleStringProperty, wanted: &str) -> Vec<LogicalRect> {
+    let mut found = Vec::new();
+
+    root(ui).visit_descendants(|item| {
+        if item.is_accessible() && item.is_visible() && text(item, property) == wanted {
+            found.push(place(item));
+        }
+        ControlFlow::<()>::Continue(())
+    });
+    found
+}
+
+fn labels(ui: &AppWindow) -> Vec<SharedString> {
+    let mut found = Vec::new();
+
+    root(ui).visit_descendants(|item| {
+        if item.is_accessible() && item.is_visible() {
+            found.push(text(item, AccessibleStringProperty::Label));
+            found.push(text(item, AccessibleStringProperty::Description));
+        }
+        ControlFlow::<()>::Continue(())
+    });
+    found.retain(|label| !label.is_empty());
+    found
+}
+
+fn press(ui: &AppWindow, label: &str) {
+    let buttons = labelled(ui, AccessibleStringProperty::Label, label);
+
+    assert_eq!(buttons.len(), 1, "one {label} button in {:?}", labels(ui));
+
+    let centre = buttons[0].center();
+    let position = LogicalPosition::new(centre.x, centre.y);
+
+    for event in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        },
+        WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Left,
+        },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+}
+
+fn rest(pump: &Pump) {
+    for _ in 0..50 {
+        pump.clock.set(pump.clock.get() + Duration::from_millis(20));
+        pump.step();
+    }
+}
+
+fn plain(notice: &Notice) {
+    let words = format!("{} {}", notice.title, notice.help).to_lowercase();
+
+    for word in TECHNICAL {
+        assert!(!words.contains(word), "{words:?} shows {word:?}");
+    }
+}
+
+#[test]
+fn a_failed_source_shows_the_shared_state_and_its_button_on_every_page() {
+    let (pump, ui, _context) = review_window(1024, 640);
+    let asked = Rc::new(Cell::new(0));
+
+    ui.global::<Notices>().on_act({
+        let asked = asked.clone();
+
+        move |act| {
+            assert_eq!(act, NoticeAct::Retry);
+
+            asked.set(asked.get() + 1);
+        }
+    });
+
+    for (index, stage) in stages().iter().enumerate() {
+        let failed = notice::failed(stage.subject);
+
+        plain(&failed);
+        (stage.show)(&ui, failed.clone());
+        ui.set_page(stage.page);
+        rest(&pump);
+
+        let shown = labelled(&ui, AccessibleStringProperty::Label, &failed.title);
+
+        assert_eq!(shown.len(), 1, "{} shows the state once", stage.name);
+        assert!(
+            (shown[0].center().x - 512.0).abs() <= 1.0,
+            "{} is centred, not {:?}",
+            stage.name,
+            shown[0]
+        );
+        assert!(
+            (540.0..=640.0).contains(&shown[0].max_y()),
+            "{} fills the free room without scrolling, not {:?}",
+            stage.name,
+            shown[0]
+        );
+
+        press(&ui, "Try again");
+        rest(&pump);
+
+        assert_eq!(asked.get(), index + 1, "{} asks again", stage.name);
+
+        (stage.show)(&ui, Notice::default());
+    }
+}
+
+#[test]
+fn a_failed_home_shelf_offers_another_try_in_every_way_of_drawing_it() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let asked = Rc::new(Cell::new(0));
+    let home = ui.global::<HomeData>();
+
+    ui.global::<Notices>().on_act({
+        let asked = asked.clone();
+
+        move |act| {
+            assert_eq!(act, NoticeAct::Retry);
+
+            asked.set(asked.get() + 1);
+        }
+    });
+    home.set_managed_layout(true);
+    home.set_rails(ModelRc::from([HomeRail {
+        kind: 3,
+        row: 5,
+        title: "Shows".into(),
+        empty: "Couldn’t load this library".into(),
+        failed: true,
+        ..Default::default()
+    }]));
+    ui.set_page(PageKind::Home);
+
+    for (index, style) in ["floating", "compact", "stage"].into_iter().enumerate() {
+        ui.global::<Styles>().set_key(style.into());
+        rest(&pump);
+        press(&ui, "Try again");
+        rest(&pump);
+
+        assert_eq!(asked.get(), index + 1, "{style} asks again");
+    }
+}
+
+#[test]
+fn a_page_with_content_keeps_it_beside_a_failed_source() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let asked = Rc::new(Cell::new(0));
+
+    ui.global::<Notices>().on_act({
+        let asked = asked.clone();
+
+        move |_| asked.set(asked.get() + 1)
+    });
+
+    for (index, stage) in stages().iter().enumerate() {
+        let failed = notice::failed(stage.subject);
+
+        (stage.show)(&ui, failed.clone());
+        (stage.fill)(&ui);
+        ui.set_page(stage.page);
+        rest(&pump);
+
+        let shown = labelled(&ui, AccessibleStringProperty::Label, &failed.title);
+
+        assert_eq!(shown.len(), 1, "{} shows the state once", stage.name);
+        assert!(
+            shown[0].size.height <= 64.0,
+            "{} uses the one line version, not {:?}",
+            stage.name,
+            shown[0]
+        );
+
+        press(&ui, "Try again");
+        rest(&pump);
+
+        assert_eq!(asked.get(), index + 1, "{} asks again", stage.name);
+
+        (stage.show)(&ui, Notice::default());
+    }
+}
+
+#[test]
+fn page_headings_share_one_place_in_a_small_window() {
+    headings_agree(SIZES[0]);
+}
+
+#[test]
+fn page_headings_share_one_place_in_a_large_window() {
+    headings_agree(SIZES[1]);
+}
+
+fn headings_agree((width, height): (u32, u32)) {
+    let (pump, ui, _context) = review_window(width, height);
+    let mut places = BTreeMap::new();
+
+    for stage in stages() {
+        (stage.show)(&ui, notice::failed(stage.subject));
+    }
+    discover(&ui, 0);
+    ui.set_page(PageKind::Discover);
+    rest(&pump);
+
+    let tabs = labelled(&ui, AccessibleStringProperty::Label, "Anime");
+
+    assert!(!tabs.is_empty(), "{:?}", labels(&ui));
+
+    for (name, page) in [
+        ("libraries", PageKind::Libraries),
+        ("library", PageKind::Library),
+        ("music", PageKind::Music),
+        ("live tv", PageKind::LiveTv),
+        ("manga", PageKind::Manga),
+        ("novels", PageKind::Novels),
+        ("books", PageKind::Books),
+        ("lists", PageKind::MyLists),
+        ("schedule", PageKind::Schedule),
+        ("stats", PageKind::Stats),
+        ("search", PageKind::Search),
+        ("downloads", PageKind::Downloads),
+        ("auto downloader", PageKind::AutoDownloader),
+        ("extensions", PageKind::Extensions),
+        ("accounts", PageKind::Accounts),
+        ("match inbox", PageKind::MatchInbox),
+    ] {
+        ui.set_page(page);
+        rest(&pump);
+
+        let found = labelled(&ui, AccessibleStringProperty::Id, "page-heading");
+
+        assert_eq!(found.len(), 1, "{name} has one heading");
+
+        let heading = found[0];
+
+        places.insert(
+            name,
+            (
+                heading.origin.x.round() as i32,
+                heading.origin.y.round() as i32,
+                heading.size.height.round() as i32,
+            ),
+        );
+    }
+
+    let first = places["music"];
+
+    assert!(
+        places.values().all(|place| *place == first),
+        "headings at {width}x{height}: {places:?}"
+    );
+    assert_eq!(
+        tabs[0].center().y.round() as i32,
+        first.1 + first.2 / 2,
+        "the Discover tabs stand on the heading line"
+    );
+}
+
+fn states(stage: &Stage) -> [(&'static str, Notice); 5] {
+    [
+        ("loading", notice::loading()),
+        ("failed", notice::failed(stage.subject)),
+        ("offline", notice::offline()),
+        (
+            "empty",
+            notice::empty(
+                "Nothing here yet",
+                "Titles appear here after you add them.",
+                "Browse the library",
+                NoticeAct::Libraries,
+            ),
+        ),
+        (
+            "setup",
+            notice::note(
+                NoticeKind::Setup,
+                "Connect a media server first",
+                "Your movies, shows and music appear here once a server is connected.",
+                "Open media servers",
+                NoticeAct::Servers,
+            ),
+        ),
+    ]
+}
+
+fn shots() -> Shots {
+    let index = std::env::var("AKARU_REVIEW_INDEX")
+        .ok()
+        .and_then(|index| index.parse::<usize>().ok())
+        .unwrap_or(0);
+    let (width, height) = SIZES[index];
+
+    let shots = motion_shots(&format!("states-{width}"), PhysicalSize::new(width, height)).unwrap();
+
+    if std::env::var_os("AKARU_REVIEW_STILL").is_some() {
+        shots.ui.global::<ShellLayout>().set_reduced_motion(true);
+    }
+    shots
+}
+
+#[test]
+#[ignore = "renders every page in every state into AKARU_REVIEW_SHOTS"]
+fn review_page_states() {
+    let shots = shots();
+
+    for stage in stages() {
+        shots.ui.set_page(stage.page);
+        for (state, notice) in states(&stage) {
+            (stage.show)(&shots.ui, notice);
+            rest(&shots.pump);
+            shots.take(&format!("{}-{state}.png", stage.name));
+        }
+
+        (stage.fill)(&shots.ui);
+        (stage.show)(&shots.ui, notice::failed(stage.subject));
+        rest(&shots.pump);
+        shots.take(&format!("{}-partly.png", stage.name));
+    }
+}
+
+#[test]
+#[ignore = "renders the tool pages without content into AKARU_REVIEW_SHOTS"]
+fn review_empty_tools() {
+    let shots = shots();
+
+    for (name, page) in [
+        ("downloads", PageKind::Downloads),
+        ("auto-downloader", PageKind::AutoDownloader),
+        ("extensions", PageKind::Extensions),
+        ("match-inbox", PageKind::MatchInbox),
+        ("accounts", PageKind::Accounts),
+    ] {
+        shots.ui.set_page(page);
+        rest(&shots.pump);
+        shots.take(&format!("{name}-empty.png"));
+    }
+}
+
+#[derive(Clone, Default)]
+struct Server {
+    healthy: Arc<AtomicBool>,
+    asked: Arc<AtomicUsize>,
+}
+
+fn answer(value: &Value) -> Response {
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        value.to_string(),
+    )
+        .into_response()
+}
+
+async fn respond(State(server): State<Server>, request: Request) -> Response {
+    let path = request.uri().path();
+
+    match path {
+        "/System/Info/Public" => {
+            return answer(&json!({
+                "ServerName": "Screening Room", "Version": "10.10.7", "Id": "server",
+                "ProductName": "Jellyfin Server", "StartupWizardCompleted": true,
+            }));
+        }
+        "/Users/AuthenticateByName" => {
+            return answer(&json!({
+                "User": {"Id": "viewer", "Name": "test-user"},
+                "AccessToken": "test-token", "ServerId": "server",
+            }));
+        }
+        "/Users/Me" | "/Users/viewer" => return answer(&json!({"Id": "viewer"})),
+        "/catalog" if server.healthy.load(Ordering::SeqCst) => {
+            return (
+                [(header::CONTENT_TYPE, "application/atom+xml")],
+                "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Shelf</title><entry><title>Fiction</title><id>fiction</id><link rel=\"subsection\" type=\"application/atom+xml;profile=opds-catalog\" href=\"/fiction\"/></entry></feed>",
+            )
+                .into_response();
+        }
+        _ => {}
+    }
+
+    server.asked.fetch_add(1, Ordering::SeqCst);
+
+    if !server.healthy.load(Ordering::SeqCst) {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+
+    match path {
+        "/LiveTv/Channels" => answer(&json!({
+            "TotalRecordCount": 1,
+            "Items": [{"Id": "news", "Name": "News", "ChannelNumber": "1"}],
+        })),
+        "/Users/viewer/Views" => answer(&json!({
+            "Items": [
+                {"Id": "movies", "Name": "Films", "CollectionType": "movies"},
+                {"Id": "songs", "Name": "Songs", "CollectionType": "music"},
+            ],
+        })),
+        "/Users/viewer/Items/Latest" => answer(&json!([])),
+        "/Items" | "/Users/viewer/Items" => answer(&json!({
+            "TotalRecordCount": 1,
+            "Items": [{"Id": "movie", "Name": "Northbound", "Type": "Movie"}],
+        })),
+        _ => answer(&json!({"TotalRecordCount": 0, "Items": []})),
+    }
+}
+
+fn until(pump: &Pump, what: &str, ready: impl Fn() -> bool) {
+    let started = Instant::now();
+
+    while !ready() {
+        assert!(started.elapsed() < WAIT, "still waiting for {what}");
+
+        pump.clock.set(pump.clock.get() + Duration::from_millis(16));
+        pump.step();
+        thread::sleep(Duration::from_millis(4));
+    }
+    rest(pump);
+}
+
+fn runs_alone(test: &str) -> bool {
+    let alone = std::env::var_os(CHILD).is_some();
+
+    if !alone {
+        let folder = tempfile::tempdir().unwrap();
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                &format!("screenshot::review_shots::states::{test}"),
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("HOME", folder.path())
+            .env("XDG_RUNTIME_DIR", folder.path())
+            .env("XDG_CONFIG_HOME", folder.path())
+            .env("XDG_DATA_HOME", folder.path())
+            .env("XDG_CACHE_HOME", folder.path())
+            .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    alone
+}
+
+#[test]
+fn trying_again_reaches_the_failed_server_and_brings_the_page_back() {
+    if !runs_alone("trying_again_reaches_the_failed_server_and_brings_the_page_back") {
+        return;
+    }
+
+    let runtime = ui_runtime().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let server = Server::default();
+
+    let (app, library) = runtime.block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let routes = Router::new().fallback(respond).with_state(server.clone());
+
+        tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+
+        let app = App::start(
+            StartConfig {
+                database_path: directory.path().join("states.redb"),
+                synthetic_catalog: false,
+            },
+            Arc::new(MemorySecretStore::default()),
+        )
+        .await
+        .unwrap();
+
+        prepare_profile(&app).await.unwrap();
+        app.finish_profile_setup().await.unwrap();
+
+        let account = app
+            .sign_in_with_password(
+                MediaBrowserKind::Jellyfin,
+                vec![address.clone()],
+                "test-user".into(),
+                "test-password".into(),
+                true,
+            )
+            .await
+            .unwrap();
+        let profile = app.active_profile().unwrap().id;
+
+        app.set_live_tv_enabled(profile, true).await.unwrap();
+        app.add_opds_catalog(
+            "Shelf".into(),
+            format!("{address}/catalog"),
+            String::new(),
+            Zeroizing::default(),
+        )
+        .await
+        .unwrap();
+
+        (
+            Arc::new(app),
+            Page::Library {
+                server: account.id,
+                library: LibraryId::new("movies"),
+            },
+        )
+    });
+
+    let options = Options::parse(std::iter::empty()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+
+    let session = bind_session(&ui, &options, Video::Headless, runtime, app, None).unwrap();
+
+    session.router.start(Page::Books);
+
+    let books = ui.global::<BooksData>();
+
+    until(&pump, "the saved catalog", || {
+        books.get_rows().iter().any(|row| row.title == "Shelf")
+    });
+
+    let row = books
+        .get_rows()
+        .iter()
+        .find(|row| row.title == "Shelf")
+        .unwrap()
+        .index;
+
+    let open_catalog = || books.invoke_action("open".into(), row);
+    let check =
+        |name: &str, open: &dyn Fn(), notice: &dyn Fn() -> Notice, full: &dyn Fn() -> bool| {
+            server.healthy.store(false, Ordering::SeqCst);
+            open();
+            until(&pump, &format!("the failed {name}"), || {
+                notice().kind == NoticeKind::Failed && !session.router.loading()
+            });
+            plain(&notice());
+
+            let asked = server.asked.load(Ordering::SeqCst);
+
+            press(&ui, "Try again");
+            until(&pump, &format!("{name} to ask its server again"), || {
+                server.asked.load(Ordering::SeqCst) > asked && notice().kind == NoticeKind::Failed
+            });
+
+            server.healthy.store(true, Ordering::SeqCst);
+            press(&ui, "Try again");
+            until(&pump, &format!("the content of {name}"), || {
+                notice().kind != NoticeKind::Failed && full()
+            });
+        };
+
+    check(
+        "book catalog",
+        &open_catalog,
+        &|| books.get_notice(),
+        &|| books.get_rows().iter().any(|row| row.title == "Fiction"),
+    );
+
+    let live = ui.global::<LiveTvData>();
+
+    check(
+        "live TV",
+        &|| session.router.open(Page::LiveTv(LiveTvTab::Guide)),
+        &|| live.get_notice(),
+        &|| live.get_lineup().row_count() == 1,
+    );
+
+    let shown = ui.global::<LibraryData>();
+
+    check(
+        "library",
+        &|| session.router.open(library.clone()),
+        &|| shown.get_notice(),
+        &|| shown.get_posters().row_count() == 1,
+    );
+
+    session.router.leave();
+}

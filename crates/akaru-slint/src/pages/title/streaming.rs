@@ -558,7 +558,7 @@ impl TitleController {
                         {
                             self.streaming.confirm_transfer.set(Some(index));
                             data.set_focused_result(index);
-                            data.set_message("Press Enter again to add this release to your debrid account and play.".into());
+                            data.set_message("Press Enter again to add this release to your debrid account and play it.".into());
                         } else {
                             data.invoke_choose(index, false);
                         }
@@ -788,8 +788,7 @@ impl TitleController {
         if !preferred.is_empty() && selected.is_none() {
             self.streaming.provider_unavailable.set(true);
             data.set_message(
-                "Your saved provider is unavailable. Select another or retry with the one shown."
-                    .into(),
+                "Your saved provider isn’t available. Choose another, or try the one shown.".into(),
             );
             data.set_preferred(false);
             return;
@@ -964,7 +963,7 @@ impl TitleController {
             dub: Some(data.get_dub()),
         };
 
-        self.start_stream_task(&data, "Finding servers and qualities…");
+        self.start_stream_task(&data, "Finding streams…");
         self.streaming.online.borrow_mut().clear();
 
         self.run_source_task(
@@ -981,14 +980,14 @@ impl TitleController {
                                 stream.quality.as_str().into()
                             },
                             action: "Play".into(),
-                            secondary: "Play & prefer".into(),
+                            secondary: "Play and use first".into(),
                             download: "".into(),
                             ..Default::default()
                         })
                         .collect();
 
                     let message = if streams.is_empty() {
-                        "No matches for this provider and language."
+                        "Nothing found. Try another provider or language."
                     } else {
                         ""
                     };
@@ -1161,7 +1160,7 @@ impl TitleController {
                 .cloned()
         };
         let Some(release) = release else {
-            data.set_message("No clear match for this episode. Choose a release manually.".into());
+            data.set_message("No clear match for this episode. Choose a release yourself.".into());
             return;
         };
         self.open_stream_player(if debrid {
@@ -1276,7 +1275,7 @@ impl TitleController {
 
         ui.invoke_reclaim_keys();
         data.set_file_picker(true);
-        self.start_stream_task(&data, "Reading torrent file list…");
+        self.start_stream_task(&data, "Loading the file list…");
 
         self.run_source_task(
             async move { app.torrent_files(&release).await },
@@ -1292,7 +1291,7 @@ impl TitleController {
                         .iter()
                         .map(|file| StreamRow {
                             title: file.path.to_string_lossy().as_ref().into(),
-                            detail: format!("{:.1} MiB", file.bytes as f64 / 1_048_576.0).into(),
+                            detail: crate::text::size(file.bytes).into(),
                             action: "Play".into(),
                             secondary: "".into(),
                             download: "Download torrent".into(),
@@ -1372,9 +1371,9 @@ impl TitleController {
                     data.set_preferred(save);
                     *page.streaming.saved_providers.borrow_mut() = selected;
                     page.ctx.toast(if save {
-                        "Preferred source saved for this title."
+                        "This title will use this source first."
                     } else {
-                        "Source preference cleared."
+                        "This title no longer has a first source."
                     });
                 }
                 Err(error) => page.show_stream_error(error),
@@ -1421,7 +1420,7 @@ impl TitleController {
 
         mark_preparation(&rows, index, DownloadPhase::Queued);
         data.set_busy(true);
-        data.set_message("Preparing torrent download…".into());
+        data.set_message("Preparing the download…".into());
 
         let selected = release.clone();
         self.run_source_task(
@@ -1439,9 +1438,7 @@ impl TitleController {
                 data.set_busy(false);
 
                 match result {
-                    Ok(()) => {
-                        data.set_message("Torrent sent to the configured download client.".into())
-                    }
+                    Ok(()) => data.set_message("Sent to your torrent app.".into()),
                     Err(StreamingError::FileRequired) => page.pick_torrent_file(selected, false),
                     Err(error) => page.show_stream_error(error),
                 }
@@ -1475,7 +1472,7 @@ impl TitleController {
 
         mark_preparation(&rows, index, DownloadPhase::Queued);
         data.set_busy(true);
-        data.set_message("Waiting for debrid to make this release available…".into());
+        data.set_message("Waiting for your debrid service to get this release ready…".into());
 
         self.run_source_task(
             async move {
@@ -1686,45 +1683,45 @@ pub(super) fn stream_message(error: &StreamingError) -> &'static str {
             "This provider is no longer available. Choose another in Extensions."
         }
         ProviderTimeout | TorrentMetadataTimeout(_) => {
-            "The request timed out. Try again or choose another release."
+            "This took too long. Try again or choose another release."
         }
-        TitleMissing => "No matching title. Try another provider or adjust the title mapping.",
+        TitleMissing => "No matching title. Try another provider or Fix match.",
         EpisodeMissing | SourcesMissing => {
             "No streams for this episode. Try another language or provider."
         }
-        EpisodeMismatch => "This release is for a different episode. Select that episode first.",
-        TorrentsMissing => "No releases matched. Try fewer filters.",
+        EpisodeMismatch => "This release is for a different episode. Choose that episode first.",
+        TorrentsMissing => "No releases found. Try fewer filters.",
         FileRequired => "Choose the file for this episode.",
         FilesMissing => "No video files were found in this release.",
-        Magnet => "This release has an unsupported link. Choose another.",
+        Magnet => "Akaru can’t open this release. Choose another.",
         MagnetRequiresExternalClient | TorrentClientMissing | TorrentClientUrl => {
-            "Configure a torrent client in Streaming settings."
+            "Set up a torrent app in Streaming settings."
         }
-        TorrentClientAuthentication => "Check the torrent client login in Streaming settings.",
+        TorrentClientAuthentication => "Check the torrent app sign-in in Streaming settings.",
         TorrentClientHttp(_)
         | TorrentClientSubmission
         | TorrentClientResponse(_)
         | TransmissionSession => {
-            "The torrent client did not accept the request. Check Streaming settings."
+            "The torrent app didn’t accept the request. Check Streaming settings."
         }
         NoDebridAccount | Secret(_) | EmptyDebridKey | LinkExpired => {
             "Reconnect your debrid account in Streaming settings."
         }
         DebridSubscription => "This account needs an active debrid subscription.",
         Debrid(_) => {
-            "The debrid service couldn’t prepare this release. Choose another or try again."
+            "Your debrid service couldn’t get this release ready. Choose another or try again."
         }
-        Torrent(_) => "Unable to open this release. Choose another or try again.",
+        Torrent(_) => "Couldn’t open this release. Choose another or try again.",
         Download(_) | CacheDirectory(_) => {
-            "Unable to prepare the download. Check storage and download settings."
+            "Couldn’t start the download. Check your free space and download settings."
         }
-        ProfileChanged | Profile(_) => "Reopen playback sources in your active profile.",
-        Preferences(_) | Catalog(_) => "Unable to save this source for the current profile.",
-        NoAnimeMapping => "Online playback needs a matched title and episode.",
-        Offline => "Streaming is unavailable offline. Choose a local copy in Library.",
-        Network(_) => "Check your network connection and try again.",
+        ProfileChanged | Profile(_) => "The profile changed. Open the sources again.",
+        Preferences(_) | Catalog(_) => "Couldn’t save this source. Try again.",
+        NoAnimeMapping => "This title needs a match before it can stream. Choose Fix match.",
+        Offline => "You’re offline. Choose a copy on this device in Library.",
+        Network(_) => "Check your internet connection and try again.",
         Extensions(_) | Provider(_) => {
-            "The provider could not complete this request. Try another or check Extensions."
+            "The provider had a problem. Try another, or check it in Extensions."
         }
     }
 }
@@ -1763,10 +1760,10 @@ fn source(tab: i32) -> Option<StreamingSource> {
 
 fn release_label(release: &TorrentRelease) -> String {
     if release.batch {
-        "Batch release".to_owned()
+        "Several episodes".to_owned()
     } else {
         release.episode.map_or_else(
-            || "Single release".into(),
+            || "One episode".into(),
             |number| format!("Episode {number}"),
         )
     }
@@ -1819,7 +1816,7 @@ fn release_sort(index: i32) -> TorrentSort {
 fn seeder_label(seeders: i64) -> String {
     match seeders {
         ..0 => String::new(),
-        0 => "No reported seeds".into(),
+        0 => "No seeders".into(),
         1 => "1 seeder".into(),
         _ => format!("{seeders} seeders"),
     }
@@ -1845,14 +1842,18 @@ fn release_facts(release: &TorrentRelease) -> ReleaseFacts {
 fn release_row(name: &str, debrid: bool, connected: bool, can_check: bool) -> StreamRow {
     let (action, secondary, download) = if debrid {
         if can_check {
-            ("Check & play", "Add & play", "Download via debrid")
+            ("Check and play", "Add and play", "Download with debrid")
         } else {
-            ("Add & play", "", "Download via debrid")
+            ("Add and play", "", "Download with debrid")
         }
     } else {
         (
             "Play",
-            if connected { "Download via debrid" } else { "" },
+            if connected {
+                "Download with debrid"
+            } else {
+                ""
+            },
             "Download torrent",
         )
     };
@@ -1906,13 +1907,18 @@ mod selector_tests {
         assert!(local.secondary.is_empty());
         assert_eq!(local.download, "Download torrent");
         let p2p = release_row("b", false, true, true);
-        assert_eq!(p2p.secondary, "Download via debrid");
+
+        assert_eq!(p2p.secondary, "Download with debrid");
+
         let checked = release_row("c", true, true, true);
-        assert_eq!(checked.action, "Check & play");
-        assert_eq!(checked.secondary, "Add & play");
-        assert_eq!(checked.download, "Download via debrid");
+
+        assert_eq!(checked.action, "Check and play");
+        assert_eq!(checked.secondary, "Add and play");
+        assert_eq!(checked.download, "Download with debrid");
+
         let direct = release_row("d", true, true, false);
-        assert_eq!(direct.action, "Add & play");
+
+        assert_eq!(direct.action, "Add and play");
         assert!(direct.secondary.is_empty());
     }
 
@@ -1932,7 +1938,7 @@ mod selector_tests {
         assert_eq!(release_sort(3), TorrentSort::Size);
         assert_eq!(release_sort(4), TorrentSort::Date);
         assert_eq!(seeder_label(-1), "");
-        assert_eq!(seeder_label(0), "No reported seeds");
+        assert_eq!(seeder_label(0), "No seeders");
         assert_eq!(seeder_label(1), "1 seeder");
         assert_eq!(seeder_label(50), "50 seeders");
         assert_eq!(main_number(&EpisodeRef::Movie), 0);

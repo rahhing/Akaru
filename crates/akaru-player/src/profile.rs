@@ -91,7 +91,6 @@ pub const COMMON_OPTIONS: &[(&str, &str)] = &[
     ("keep-open", "yes"),
     ("audio-fallback-to-null", "yes"),
     ("screenshot-format", "png"),
-    ("volume-max", "200"),
 ];
 
 impl StartupProfile {

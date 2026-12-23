@@ -1,0 +1,11 @@
+import { CinemaForm } from "cinema.slint";
+import { TitleForms } from "model.slint";
+import { RefinedForm } from "refined.slint";
+import { TypeForm } from "type.slint";
+import { TitleForm as FormName } from "../styles.slint";
+
+export component MountedTitleForm inherits Rectangle {
+    if TitleForms.chosen == FormName.cinema: CinemaForm { }
+    if TitleForms.chosen == FormName.type: TypeForm { }
+    if TitleForms.chosen == FormName.refined: RefinedForm { }
+}

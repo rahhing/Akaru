@@ -42,7 +42,7 @@ pub(crate) fn bind(ctx: &Rc<Context>, ui: &AppWindow) {
         if let Some(ctx) = weak.upgrade()
             && let Err(error) = ctx.app.resume_download(key.as_str())
         {
-            ctx.toast(&error.to_string());
+            ctx.toast(&crate::text::explain(&error));
         }
     });
 }

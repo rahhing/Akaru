@@ -1,15 +1,16 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { EpisodeMetrics } from "episode.slint";
 import { PosterMetrics } from "poster.slint";
+import { Look } from "../styles.slint";
 
-component Quiet inherits Rectangle {
-    border-radius: Tokens.radius-lg;
+export component Quiet inherits Rectangle {
+    border-radius: Look.card-corner;
     background: Theme.ink.with-alpha(0.05);
 }
 
-component WaitingCard inherits Rectangle {
+export component WaitingCard inherits Rectangle {
     in property <length> art-height;
+    property <length> room: root.height - root.art-height;
 
     Quiet {
         x: 0px;
@@ -18,7 +19,7 @@ component WaitingCard inherits Rectangle {
         height: root.art-height;
     }
 
-    Quiet {
+    if root.room >= 24px: Quiet {
         x: 0px;
         y: root.art-height + 12px;
         width: parent.width * 0.72;
@@ -26,7 +27,7 @@ component WaitingCard inherits Rectangle {
         border-radius: 6px;
     }
 
-    Quiet {
+    if root.room >= 40px: Quiet {
         x: 0px;
         y: root.art-height + 32px;
         width: parent.width * 0.44;
@@ -51,36 +52,12 @@ export component WaitingShelf inherits Rectangle {
         border-radius: 10px;
     }
 
-    for slot in ceil(root.width / (root.card-width + 20px)): WaitingCard {
-        x: slot * (root.card-width + 20px);
+    for slot in ceil(root.width / (root.card-width + Look.grid-gap)): WaitingCard {
+        x: slot * (root.card-width + Look.grid-gap);
         y: root.top;
         width: root.card-width;
         height: PosterMetrics.card-height(root.card-width);
         art-height: PosterMetrics.body-height(root.card-width);
-    }
-}
-
-export component WaitingEpisodes inherits Rectangle {
-    in property <bool> heading;
-    property <length> top: root.heading ? 42px : 0px;
-    property <length> card-width: EpisodeMetrics.width-for-rail(root.width);
-
-    height: root.top + EpisodeMetrics.card-height(root.card-width);
-
-    if root.heading: Quiet {
-        x: 0px;
-        y: 4px;
-        width: 180px;
-        height: 20px;
-        border-radius: 10px;
-    }
-
-    for slot in EpisodeMetrics.per-view(root.width): WaitingCard {
-        x: slot * (root.card-width + EpisodeMetrics.gap);
-        y: root.top;
-        width: root.card-width;
-        height: EpisodeMetrics.card-height(root.card-width);
-        art-height: root.card-width * 9 / 16;
     }
 }
 
@@ -90,7 +67,7 @@ export component WaitingGrid inherits Rectangle {
     in property <length> gap: 16px;
     in property <length> row-gap: root.gap;
     in property <float> aspect: 1.45;
-    in property <length> caption: 48px;
+    in property <length> caption: PosterMetrics.caption-height;
     property <length> card-width: max(0px, (root.width - (root.columns - 1) * root.gap) / root.columns);
     property <length> card-height: root.card-width * root.aspect + root.caption;
 
@@ -107,7 +84,7 @@ export component WaitingGrid inherits Rectangle {
 
 export component WaitingRows inherits Rectangle {
     in property <int> count: 5;
-    in property <length> row-height: 68px;
+    in property <length> row-height: Look.row-height + 8px;
     in property <length> gap: 8px;
 
     height: root.count * (root.row-height + root.gap) - root.gap;
@@ -117,6 +94,6 @@ export component WaitingRows inherits Rectangle {
         y: slot * (root.row-height + root.gap);
         width: root.width;
         height: root.row-height;
-        border-radius: 12px;
+        border-radius: Look.row-corner;
     }
 }

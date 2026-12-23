@@ -1,10 +1,12 @@
 mod airing;
+pub(crate) mod day;
 mod smart;
 
 use std::{
     any::Any,
     cell::{Cell, RefCell},
     collections::HashMap,
+    num::NonZeroUsize,
     rc::{Rc, Weak},
 };
 
@@ -18,13 +20,14 @@ use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use super::{Context, Controller, Saved, backdrop::Backdrop};
 use crate::{
-    AppWindow, Episode, HomeData, HomeRail, Ids, MenuRow, Poster,
+    AppWindow, Episode, HomeData, HomeRail, Ids, MenuRow, Poster, ShelfLanes, Styles,
     cards::{Fetch, install_episode_art, install_poster_art},
     diff_model::{DiffModel, bind},
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
     picker::{self, PickerError},
+    styles::{self, Move, Shelf, ShelfState, Stops},
 };
 
 struct Rail {
@@ -33,6 +36,7 @@ struct Rail {
     library: Option<HomeLibrary>,
     empty: RefCell<String>,
     loading: Cell<bool>,
+    failed: Cell<bool>,
     title: String,
     model: Rc<DiffModel<Poster>>,
     wide: Rc<DiffModel<Episode>>,
@@ -46,6 +50,22 @@ impl Rail {
     fn settle(&self, empty: &str) {
         self.empty.replace(empty.to_owned());
         self.loading.set(false);
+        self.failed.set(false);
+    }
+
+    fn fail(&self, message: &str) {
+        self.settle(message);
+        self.failed.set(true);
+    }
+
+    fn state(&self) -> ShelfState {
+        if self.failed.get() {
+            ShelfState::Retry
+        } else if self.loading.get() {
+            ShelfState::Loading
+        } else {
+            ShelfState::Ready
+        }
     }
 
     fn len(&self) -> usize {
@@ -65,20 +85,22 @@ impl Rail {
     }
 }
 
+const TOOL_PANELS: [i32; 6] = [5, 4, 2, 3, 6, 1];
 const ADD_SERVER: i32 = 0;
 const ADD_FOLDER: i32 = 1;
 const CONNECT_ANILIST: i32 = 2;
 
 #[derive(Debug, thiserror::Error)]
 enum FolderError {
-    #[error("the folder picker is unavailable: {0}")]
+    #[error("couldn’t open the folder chooser. {0}")]
     Picker(#[from] PickerError),
-    #[error("that folder could not be added: {0}")]
+    #[error("couldn’t add that folder. {0}")]
     Library(#[from] LocalLibraryError),
 }
 
 pub struct HomeController {
     airing: airing::State,
+    day: day::State,
     smart: smart::State,
     ctx: Rc<Context>,
     focus: RefCell<PageFocus>,
@@ -93,7 +115,9 @@ pub struct HomeController {
     shelves: Rc<DiffModel<HomeRail>>,
     aired: Rc<DiffModel<Episode>>,
     backdrop: Rc<Backdrop>,
+    followed: Cell<Option<i32>>,
     pending_scroll: Cell<Option<f32>>,
+    restored: Cell<bool>,
     libraries_task: RefCell<Option<tokio::task::AbortHandle>>,
     bindings: RefCell<Vec<Box<dyn Any>>>,
     no_sources: bool,
@@ -153,6 +177,7 @@ impl HomeController {
 
         let controller = Rc::new_cyclic(|me: &Weak<Self>| Self {
             airing: airing::State::new(ctx, discover),
+            day: day::State::new(),
             smart: smart::State::default(),
             ctx: ctx.clone(),
             focus: RefCell::new(PageFocus::with_chrome(
@@ -175,6 +200,7 @@ impl HomeController {
                     library: None,
                     empty: RefCell::new(String::new()),
                     loading: Cell::new(false),
+                    failed: Cell::new(false),
                     title: title.clone(),
                     model: observed(me),
                     wide: observed(me),
@@ -199,6 +225,7 @@ impl HomeController {
                             title: name.clone(),
                             empty: RefCell::new("Loading this library…".to_owned()),
                             loading: Cell::new(true),
+                            failed: Cell::new(false),
                             model: observed(me),
                             wide: observed(me),
                         }),
@@ -226,7 +253,9 @@ impl HomeController {
                     }
                 },
             ),
+            followed: Cell::new(None),
             pending_scroll: Cell::new(None),
+            restored: Cell::new(false),
             libraries_task: RefCell::new(None),
             bindings: RefCell::new(Vec::new()),
             no_sources,
@@ -244,6 +273,7 @@ impl HomeController {
         data.set_aired(ModelRc::from(controller.aired.clone()));
         data.set_status(SharedString::new());
         data.set_scroll(0.0);
+        data.set_lead_first(0);
 
         let mut bindings: Vec<Box<dyn Any>> = Vec::new();
         let cards = ctx.cards.clone();
@@ -295,18 +325,22 @@ impl HomeController {
         *controller.bindings.borrow_mut() = bindings;
         controller.connect(ui);
         controller.connect_smart(ui);
+        controller.connect_day(ui);
+
+        let weak = Rc::downgrade(&controller);
+
+        data.on_arranged(move || {
+            if let Some(home) = weak.upgrade() {
+                home.arranged();
+            }
+        });
         controller.connect_airing(ui);
         controller.load_libraries();
         controller.display_layout(&data);
         controller.backdrop.refresh();
 
-        let content = controller.focus.borrow().content();
-
-        controller
-            .focus
-            .borrow_mut()
-            .prefer(Target::row(content, controller.continue_row));
         controller.rebuild();
+        data.set_lead_visit(data.get_lead_visit().wrapping_add(1));
         controller
     }
 
@@ -341,9 +375,41 @@ impl HomeController {
 
         let weak = Rc::downgrade(self);
 
+        data.on_turn_lead(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.turn_lead();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_follow(move |id| {
+            if let Some(controller) = weak.upgrade() {
+                controller.follow(id);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_focus_moved(move |row, _| {
+            if let Some(controller) = weak.upgrade() {
+                controller.follow_focus(row);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
         data.on_open_title(move |id| {
             if let Some(controller) = weak.upgrade() {
                 controller.open_title(id);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_resting_on(move |row, index, by_pointer| {
+            if let Some(controller) = weak.upgrade() {
+                controller.rest_on(row, index, by_pointer);
             }
         });
 
@@ -387,6 +453,9 @@ impl HomeController {
             }
         });
 
+        for style in styles::STYLES {
+            (style.connect)(&self.ctx, ui);
+        }
         data.on_scrolled(|_, _| {});
     }
 
@@ -413,29 +482,120 @@ impl HomeController {
         wide.chain(posters).collect()
     }
 
+    fn episodes(&self) -> impl Iterator<Item = &Rc<DiffModel<Episode>>> {
+        std::iter::once(&self.resume).chain(self.rails.iter().map(|rail| &rail.wide))
+    }
+
+    fn follow_focus(&self, row: i32) {
+        let focus = self
+            .focus
+            .borrow()
+            .focus()
+            .filter(|focus| focus.row == focus::row(row));
+
+        if let Some(id) = focus.and_then(|focus| self.id_at(focus)) {
+            self.follow(id);
+        }
+    }
+
+    fn follow(&self, id: i32) {
+        if !self.backdrop.following() {
+            return;
+        }
+
+        let protect = super::backdrop::protecting(&self.ctx);
+        let episode = self
+            .episodes()
+            .chain(std::iter::once(&self.aired))
+            .find_map(|model| {
+                model
+                    .rows()
+                    .iter()
+                    .find(|episode| episode.id == id)
+                    .map(|episode| {
+                        (!protect || !episode.unseen).then(|| episode.backdrop_url.clone())
+                    })
+            });
+        let url = match episode {
+            Some(url) => url,
+            None => self
+                .rails
+                .iter()
+                .chain(self.smart.rails.borrow().iter())
+                .chain(std::iter::once(&self.airing.rail))
+                .find_map(|rail| {
+                    rail.model
+                        .rows()
+                        .iter()
+                        .find(|poster| poster.id == id)
+                        .map(|poster| poster.banner_url.clone())
+                }),
+        };
+
+        if let Some(url) = url {
+            self.followed.set(Some(id));
+            self.backdrop.follow(&url);
+        }
+    }
+
     fn spotlight_subject(&self, url: &str) -> crate::Slide {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return crate::Slide::default();
         };
         let data = ui.global::<HomeData>();
         let protected = super::backdrop::protecting(&self.ctx);
-        let episode = std::iter::once(&self.resume)
-            .chain(self.rails.iter().map(|rail| &rail.wide))
-            .find_map(|model| {
-                model
-                    .rows()
-                    .iter()
-                    .find(|episode| episode.backdrop_url == url && !(protected && episode.unseen))
-                    .cloned()
-            });
-        let poster = self.rails.iter().find_map(|rail| {
-            rail.model
-                .rows()
-                .iter()
-                .find(|poster| poster.banner_url == url)
-                .cloned()
-        });
+        let followed = self.followed.get();
 
+        let episode_where = |chosen: &dyn Fn(i32) -> bool| {
+            self.episodes()
+                .chain(self.backdrop.following().then_some(&self.aired))
+                .find_map(|model| {
+                    model
+                        .rows()
+                        .iter()
+                        .find(|episode| {
+                            episode.backdrop_url == url
+                                && chosen(episode.id)
+                                && !(protected && episode.unseen)
+                        })
+                        .cloned()
+                })
+        };
+        let poster_where = |chosen: &dyn Fn(i32) -> bool| {
+            let smart = self.smart.rails.borrow();
+            let followable = self
+                .backdrop
+                .following()
+                .then(|| smart.iter().chain(std::iter::once(&self.airing.rail)));
+
+            self.rails
+                .iter()
+                .chain(followable.into_iter().flatten())
+                .find_map(|rail| {
+                    rail.model
+                        .rows()
+                        .iter()
+                        .find(|poster| poster.banner_url == url && chosen(poster.id))
+                        .cloned()
+                })
+        };
+
+        let is_followed = |id| followed == Some(id);
+        let mut episode = episode_where(&is_followed);
+        let mut poster = poster_where(&is_followed);
+
+        if episode.is_none() && poster.is_none() {
+            episode = episode_where(&|_| true);
+            poster = poster_where(&|_| true);
+        }
+
+        data.set_play_note(
+            episode
+                .as_ref()
+                .map(episode_note)
+                .unwrap_or_default()
+                .into(),
+        );
         if let Some(episode) = episode.as_ref() {
             data.set_play_id(episode.id);
             data.set_play_label(episode_action(episode).into());
@@ -443,7 +603,7 @@ impl HomeController {
             data.set_play_id(poster.id);
             data.set_play_label(
                 if poster.progress > 0. && poster.action.starts_with("Resume") {
-                    poster.action.replace("Episode ", "E").into()
+                    poster.action.clone()
                 } else {
                     "Play".into()
                 },
@@ -493,7 +653,7 @@ impl HomeController {
                 match result {
                     Ok(true) => controller.ctx.reset(Page::Home),
                     Ok(false) => {}
-                    Err(error) => controller.ctx.toast(&format!("{error}.")),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         ));
@@ -522,6 +682,13 @@ impl HomeController {
         let layout = self.layout.borrow();
 
         data.set_backdrop_enabled(layout.backdrop);
+        data.set_lead_continue(
+            !self.no_sources
+                && layout.items().iter().any(|item| {
+                    item.visible
+                        && matches!(item.section, HomeSection::Today(TodayRow::ContinueWatching))
+                }),
+        );
 
         let mut rows =
             layout
@@ -553,7 +720,7 @@ impl HomeController {
                             kind: 1,
                             row: i32::try_from(self.continue_row.0).unwrap_or_default(),
                             title,
-                            empty: "Start watching a title to pick up here.".into(),
+                            empty: "Start watching something and it shows up here.".into(),
                             episodes: ModelRc::from(self.resume.clone()),
                             ..Default::default()
                         }),
@@ -566,14 +733,14 @@ impl HomeController {
                             ..Default::default()
                         }),
                         HomeSection::Today(TodayRow::NextUp) => {
-                            let empty = "No next episodes from your servers.";
+                            let empty = "No next episodes on your servers.";
                             Some(self.rail_for(section).map_or_else(
                                 || missing(empty),
                                 |rail| self.poster_rail(rail, empty),
                             ))
                         }
                         HomeSection::Today(TodayRow::RecentlyAdded) => {
-                            let empty = "No recently added titles from your servers.";
+                            let empty = "Nothing new on your servers.";
                             Some(self.rail_for(section).map_or_else(
                                 || missing(empty),
                                 |rail| self.poster_rail(rail, empty),
@@ -635,12 +802,12 @@ impl HomeController {
 
                         self.bind_library(rail, library);
                     } else {
-                        rail.settle("This library is no longer available.");
+                        rail.settle("This library no longer exists.");
                     }
                 }
                 HomeLibrary::Server { server, library } => {
                     if self.ctx.offline.get() {
-                        rail.settle("Connect to your server to show this library.");
+                        rail.settle("Offline mode is on. This library needs your server.");
                     } else {
                         remote.push((index, server.clone(), library.clone()));
                     }
@@ -681,7 +848,10 @@ impl HomeController {
                     let rail = &controller.rails[index];
                     match collection {
                         Ok(collection) => controller.bind_library(rail, collection),
-                        Err(_) => rail.settle("This library is unavailable right now."),
+                        Err(error) => {
+                            crate::pages::notice::report(&rail.title, &error);
+                            rail.fail("Couldn’t load this library");
+                        }
                     }
                 }
                 if let Some(ui) = controller.ctx.ui.upgrade() {
@@ -700,7 +870,7 @@ impl HomeController {
         }) {
             self.bindings.borrow_mut().push(Box::new(binding));
         }
-        rail.settle("No titles in this library yet.");
+        rail.settle("This library is empty.");
     }
 
     fn poster_rail(&self, rail: &Rail, empty: &str) -> HomeRail {
@@ -710,6 +880,7 @@ impl HomeController {
             title: rail.title.as_str().into(),
             empty: empty.into(),
             loading: rail.loading.get(),
+            failed: rail.failed.get(),
             ..Default::default()
         };
 
@@ -746,6 +917,7 @@ impl HomeController {
         }
 
         data.set_panel(panel);
+        ui.global::<Styles>().set_focused(-1);
         if panel == 2 {
             self.load_playlists();
         } else if panel == 3 {
@@ -802,15 +974,17 @@ impl HomeController {
                                 title: list.name,
                             })
                             .collect(),
-                        "No video playlists are available from your servers.",
+                        "There are no video playlists on your servers.",
                         "",
                     ),
                     Err(akaru_app::MediaError::Synthetic) => controller.set_panel_rows(
                         Vec::new(),
-                        "Connect a server to browse its video playlists.",
+                        "Connect a media server to see its playlists.",
                         "",
                     ),
-                    Err(error) => controller.set_panel_rows(Vec::new(), &error.to_string(), ""),
+                    Err(error) => {
+                        controller.set_panel_rows(Vec::new(), &crate::text::explain(&error), "")
+                    }
                 }
             },
         );
@@ -839,11 +1013,11 @@ impl HomeController {
                         controller.playlist.replace(Some(key));
                         controller.set_panel_rows(
                             items,
-                            "This playlist has no playable movies or episodes.",
+                            "This playlist has nothing to play.",
                             &title,
                         );
                     }
-                    Err(error) => controller.ctx.toast(&error.to_string()),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         );
@@ -874,7 +1048,7 @@ impl HomeController {
                     Ok(item) => controller
                         .ctx
                         .open(Page::resume(item.key, Some(item.title))),
-                    Err(error) => controller.ctx.toast(&error.to_string()),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         );
@@ -919,11 +1093,11 @@ impl HomeController {
 
         match result {
             Ok(()) => self.ctx.toast(if action == 1 {
-                "Will play next"
+                "Plays next"
             } else {
                 "Added to queue"
             }),
-            Err(error) => self.ctx.toast(&error.to_string()),
+            Err(error) => self.ctx.toast(&crate::text::explain(&error)),
         }
     }
 
@@ -940,7 +1114,7 @@ impl HomeController {
 
                 match result {
                     Ok(()) => self.show_queue(),
-                    Err(error) => self.ctx.toast(&error.to_string()),
+                    Err(error) => self.ctx.toast(&crate::text::explain(&error)),
                 }
             }
             _ => {}
@@ -949,8 +1123,8 @@ impl HomeController {
 
     fn show_queue(&self) {
         match self.ctx.app.queued_items() {
-            Ok(items) => self.set_panel_rows(items, "The play queue is empty.", ""),
-            Err(error) => self.set_panel_rows(Vec::new(), &error.to_string(), ""),
+            Ok(items) => self.set_panel_rows(items, "The queue is empty.", ""),
+            Err(error) => self.set_panel_rows(Vec::new(), &crate::text::explain(&error), ""),
         }
     }
 
@@ -972,6 +1146,24 @@ impl HomeController {
         self.panel_keys.replace(items);
     }
 
+    fn rest_on(&self, row: i32, index: i32, by_pointer: bool) {
+        let (Some(ui), Ok(mut focus), Ok(index)) = (
+            self.ctx.ui.upgrade(),
+            self.focus.try_borrow_mut(),
+            usize::try_from(index),
+        ) else {
+            return;
+        };
+
+        let target = Target::item(focus.content(), focus::row(row), focus::key(index));
+
+        focus.remember(target);
+
+        if by_pointer && focus.focus_on(target).is_some() {
+            focus.sync(&ui);
+        }
+    }
+
     fn open_library(&self, row: i32) {
         let row = focus::row(row);
         let source = self
@@ -989,10 +1181,28 @@ impl HomeController {
         }
     }
 
+    fn open_focused(&self, ui: &AppWindow) -> bool {
+        let focused = self.focus.borrow().focus();
+
+        let title = focused.and_then(|focus| {
+            if focus.row == focus::row(ui.global::<HomeData>().get_feature_row()) {
+                Some(ui.global::<crate::BackdropSpotlightData>().get_item().id)
+            } else {
+                self.id_at(focus)
+            }
+        });
+
+        if let Some(id) = title {
+            self.open_title(id);
+        }
+
+        title.is_some()
+    }
+
     fn open_title(&self, id: i32) {
         match self.ctx.cards.key(id) {
             Some(key) => self.ctx.open(Page::title(key)),
-            None => self.ctx.toast("This title is not in the catalog"),
+            None => self.ctx.toast("Couldn’t find this title"),
         }
     }
 
@@ -1011,11 +1221,8 @@ impl HomeController {
         }
     }
 
-    fn rebuild(&self) {
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
-        };
-        let mut rows = Vec::new();
+    fn stops(&self, ui: &AppWindow) -> Stops {
+        let mut shelves = Vec::new();
 
         for item in self
             .layout
@@ -1035,77 +1242,193 @@ impl HomeController {
                 continue;
             }
 
-            match item.section {
-                HomeSection::Today(TodayRow::ContinueWatching) => rows.push(Row::new(
+            let row = match item.section {
+                HomeSection::Today(TodayRow::ContinueWatching) => Some(Row::new(
                     self.continue_row,
                     Flow::Horizontal,
                     focus::indexed(self.resume.len()),
                 )),
-                HomeSection::AiredRecently => rows.push(Row::new(
+                HomeSection::AiredRecently => Some(Row::new(
                     self.aired_row,
                     Flow::Horizontal,
                     focus::indexed(self.aired.len()),
                 )),
+                HomeSection::Today(TodayRow::AiringNext) if self.airing.retry.get() => Some(
+                    Row::new(self.airing.rail.row, Flow::Horizontal, focus::indexed(1)),
+                ),
+                _ => self.rail_for(&item.section).map(focus_row),
+            };
+
+            let state = match item.section {
                 HomeSection::Today(TodayRow::AiringNext) if self.airing.retry.get() => {
-                    rows.push(Row::new(
-                        self.airing.rail.row,
-                        Flow::Horizontal,
-                        focus::indexed(1),
-                    ));
+                    ShelfState::Retry
                 }
-                _ => rows.extend(self.rail_for(&item.section).map(focus_row)),
-            }
+                _ => self
+                    .rail_for(&item.section)
+                    .map_or(ShelfState::Ready, Rail::state),
+            };
+
+            shelves.extend(row.map(|row| Shelf {
+                section: Some(item.section.clone()),
+                row,
+                state,
+            }));
         }
 
         let insert = usize::from(
-            self.layout
-                .borrow()
-                .items()
-                .iter()
-                .find(|item| item.visible)
-                .is_some_and(|item| {
-                    !self.no_sources
-                        && matches!(item.section, HomeSection::Today(TodayRow::ContinueWatching))
-                }),
+            shelves
+                .first()
+                .is_some_and(|shelf| shelf.row.id == self.continue_row),
         );
 
-        rows.splice(
+        shelves.splice(
             insert..insert,
-            self.smart.rails.borrow().iter().map(focus_row),
+            self.smart.rails.borrow().iter().map(|rail| Shelf {
+                section: None,
+                row: focus_row(rail),
+                state: rail.state(),
+            }),
         );
 
         let data = ui.global::<HomeData>();
-
-        if !self.no_sources {
-            rows.insert(
-                0,
-                Row::new(
-                    focus::row(data.get_actions_row()),
-                    Flow::Horizontal,
-                    focus::indexed(1),
-                ),
-            );
-        }
-        if data.get_backdrop_enabled()
+        let featured = data.get_backdrop_enabled()
             && !ui
                 .global::<crate::BackdropSpotlightData>()
                 .get_item()
                 .title
-                .is_empty()
-        {
-            rows.insert(
-                0,
-                Row::new(
-                    focus::row(data.get_feature_row()),
-                    Flow::Horizontal,
-                    focus::indexed(2),
-                ),
-            );
+                .is_empty();
+        let chrome = |id, count| Row::new(focus::row(id), Flow::Horizontal, focus::indexed(count));
+
+        Stops {
+            feature: featured.then(|| chrome(data.get_feature_row(), 2)),
+            tools: (!self.no_sources).then(|| chrome(data.get_actions_row(), 1)),
+            shelves,
+            lead: usize::try_from(data.get_lead_count()).unwrap_or_default(),
+            lead_first: usize::try_from(data.get_lead_first()).unwrap_or_default(),
+            lanes: shelf_lanes(ui),
+            day: self.day_rows(ui),
         }
+    }
+
+    fn turn_lead(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<HomeData>();
+        let next = data.get_lead_first() + data.get_lead_count();
+        let first = if usize::try_from(next).is_ok_and(|next| next < self.resume.len()) {
+            next
+        } else {
+            0
+        };
+
+        data.set_lead_first(first);
+        self.rebuild();
 
         let mut focus = self.focus.borrow_mut();
 
-        if focus.set_rows(rows) {
+        if focus
+            .focus()
+            .is_some_and(|current| current.row == self.continue_row)
+        {
+            let target = Target::item(focus.content(), self.continue_row, focus::key_of(first));
+
+            focus.focus_on(target);
+            focus.sync(&ui);
+        }
+    }
+
+    fn step(&self, ui: &AppWindow, direction: Direction) -> Option<bool> {
+        let style = styles::shown(ui);
+        let mut focus = self.focus.borrow_mut();
+
+        let current = focus
+            .focus()
+            .filter(|current| current.section == focus.content())?;
+
+        match (style.step)(focus.rows(), current, direction) {
+            Move::Usual => None,
+            Move::Stay => Some(true),
+            Move::Enter(row, index) => {
+                focus.enter(ui, row, index);
+                Some(true)
+            }
+            Move::Leave => {
+                focus.leave(ui, direction);
+                Some(true)
+            }
+            Move::To(row, index) => {
+                let target = Target::item(focus.content(), row, focus::key(index));
+
+                focus.focus_on(target);
+                focus.sync(ui);
+                Some(true)
+            }
+        }
+    }
+
+    fn style_key(&self, ui: &AppWindow, intent: Intent) {
+        let styles = ui.global::<Styles>();
+        let count = styles::STYLES.len() as i32;
+        let columns = styles.get_columns();
+        let focused = styles.get_focused();
+        let shown = styles::STYLES
+            .iter()
+            .position(|style| style.key == styles::shown(ui).key)
+            .unwrap_or_default() as i32;
+
+        match intent {
+            Intent::Move(_) if focused < 0 => styles.set_focused(shown),
+            Intent::Move(direction) => {
+                styles.set_focused(next_tile(focused, direction, columns, count));
+            }
+            Intent::Activate if focused >= 0 => {
+                styles.invoke_choose(styles::STYLES[focused as usize].key.into());
+            }
+            _ => {}
+        }
+    }
+
+    fn shows_continue_watching(&self) -> bool {
+        self.layout.borrow().items().iter().any(|item| {
+            item.visible && item.section == HomeSection::Today(TodayRow::ContinueWatching)
+        })
+    }
+
+    fn arranged(self: &Rc<Self>) {
+        self.follow_the_style();
+        self.rebuild();
+    }
+
+    fn rebuild(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let style = styles::shown(&ui);
+
+        let tools = focus::row(ui.global::<HomeData>().get_actions_row());
+        let rows = (style.order)(self.stops(&ui));
+        let filled = |row: &&Row| row.id != tools && !row.items.is_empty();
+
+        let opening = rows
+            .iter()
+            .filter(filled)
+            .find(|row| row.id == self.continue_row)
+            .or_else(|| rows.iter().find(filled))
+            .map(|row| row.id);
+
+        self.backdrop.set_following(style.follows);
+
+        let mut focus = self.focus.borrow_mut();
+
+        let content = focus.content();
+        let mut moved = focus.set_rows(rows);
+
+        if let Some(row) = opening.filter(|_| !self.restored.get()) {
+            moved |= focus.prefer(Target::row(content, row));
+        }
+
+        if moved {
             focus.sync(&ui);
         }
 
@@ -1119,13 +1442,19 @@ impl HomeController {
     }
 
     fn id_at(&self, focus: Focus) -> Option<i32> {
-        let index = focus::item_index(focus);
+        self.id_in(focus.row, focus::item_index(focus))
+    }
 
-        if focus.row == self.continue_row {
+    fn id_in(&self, row: RowId, index: usize) -> Option<i32> {
+        if row == self.airing.rail.row && self.shows_day() {
+            return self.day.id_at(index);
+        }
+
+        if row == self.continue_row {
             return self.resume.rows().get(index).map(|episode| episode.id);
         }
 
-        if focus.row == self.aired_row {
+        if row == self.aired_row {
             return self.aired.rows().get(index).map(|episode| episode.id);
         }
 
@@ -1133,7 +1462,7 @@ impl HomeController {
             .iter()
             .chain(self.smart.rails.borrow().iter())
             .chain(std::iter::once(&self.airing.rail))
-            .find(|rail| rail.row == focus.row)
+            .find(|rail| rail.row == row)
             .and_then(|rail| rail.id_at(index))
     }
 
@@ -1184,20 +1513,49 @@ fn shelf_changes(shown: &[HomeRail], next: Vec<HomeRail>) -> Vec<VectorDiff<Home
     changes
 }
 
+fn episode_note(episode: &Episode) -> String {
+    if episode.progress <= 0. {
+        return String::new();
+    }
+
+    let place = match (episode.season, episode.episode) {
+        (_, ..=0) => "",
+        (..=0, number) => &format!("E{number}"),
+        (season, number) => &format!("S{season} E{number}"),
+    };
+
+    ["Continue", place, episode.left.as_str()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 fn episode_action(episode: &Episode) -> String {
     if episode.progress <= 0. {
         "Play".into()
     } else if episode.episode <= 0 {
         "Resume".into()
     } else if episode.season <= 0 {
-        format!("Resume E{}", episode.episode)
+        format!("Resume episode {}", episode.episode)
     } else {
         format!("Resume S{} E{}", episode.season, episode.episode)
     }
 }
 
+fn shelf_lanes(ui: &AppWindow) -> Option<(RowId, NonZeroUsize)> {
+    let data = ui.global::<ShelfLanes>();
+    let lanes = usize::try_from(data.get_count())
+        .ok()
+        .and_then(NonZeroUsize::new)?;
+
+    (lanes.get() > 1).then(|| (focus::row(data.get_row()), lanes))
+}
+
 fn focus_row(rail: &Rail) -> Row {
-    Row::new(rail.row, Flow::Horizontal, focus::indexed(rail.len()))
+    let len = if rail.failed.get() { 1 } else { rail.len() };
+
+    Row::new(rail.row, Flow::Horizontal, focus::indexed(len))
 }
 
 fn menu_rows<'a>(rows: impl Iterator<Item = (&'a str, &'a str)>) -> ModelRc<MenuRow> {
@@ -1252,11 +1610,11 @@ impl Controller for HomeController {
             let index = home.get_action_index();
 
             match intent {
-                Intent::Move(Direction::Up) => home.set_action_index((index + 4) % 5),
-                Intent::Move(Direction::Down) => home.set_action_index((index + 1) % 5),
+                Intent::Move(Direction::Up) => home.set_action_index((index + 5) % 6),
+                Intent::Move(Direction::Down) => home.set_action_index((index + 1) % 6),
                 Intent::Activate => {
                     home.set_actions_open(false);
-                    home.invoke_open_panel([5, 4, 2, 3, 1][index as usize]);
+                    home.invoke_open_panel(TOOL_PANELS[index as usize]);
                 }
                 Intent::Back | Intent::Dismiss | Intent::Menu => home.set_actions_open(false),
                 _ => {}
@@ -1267,13 +1625,28 @@ impl Controller for HomeController {
             home.invoke_open_panel(home.get_panel());
             return Some(true);
         }
+        if home.get_panel() == ui.global::<Styles>().get_panel() {
+            self.style_key(ui, intent);
+            return Some(true);
+        }
+        if home.get_panel() != 0 {
+            return Some(false);
+        }
 
         let state = ui.global::<crate::FocusState>();
 
-        if !state.get_visible()
-            || state.get_section() != ui.global::<Ids>().get_home()
-            || state.get_row() != home.get_feature_row()
+        if !state.get_visible() || state.get_section() != ui.global::<Ids>().get_home() {
+            return None;
+        }
+        if intent == Intent::Menu {
+            return self.open_focused(ui).then_some(true);
+        }
+        if let Intent::Move(direction) = intent
+            && let Some(handled) = self.step(ui, direction)
         {
+            return Some(handled);
+        }
+        if state.get_row() != home.get_feature_row() {
             return None;
         }
 
@@ -1312,6 +1685,25 @@ impl Controller for HomeController {
             ui.global::<HomeData>().invoke_retry_airing();
             return true;
         }
+        if self.opens_the_schedule(ui, focus) {
+            self.ctx.open(Page::Schedule);
+            return true;
+        }
+        if (styles::shown(ui).activate)(ui, focus) {
+            return true;
+        }
+        if focus.row == self.continue_row && focus::item_index(focus) == self.resume.len() {
+            self.turn_lead();
+            return true;
+        }
+        if self
+            .rails
+            .iter()
+            .any(|rail| rail.row == focus.row && rail.failed.get())
+        {
+            self.ctx.reload();
+            return true;
+        }
         match self.id_at(focus) {
             Some(id) => {
                 if self.plays(focus) {
@@ -1327,6 +1719,7 @@ impl Controller for HomeController {
 
     fn leave(&self) {
         self.airing.stop();
+        self.day.stop();
         if let Some(task) = self.libraries_task.borrow_mut().take() {
             task.abort();
         }
@@ -1336,6 +1729,7 @@ impl Controller for HomeController {
         install_episode_art(&self.resume, url, image);
         install_episode_art(&self.aired, url, image);
         install_poster_art(&self.airing.rail.model, url, image);
+        self.day.artwork(url, image);
 
         for rail in self.rails.iter().chain(self.smart.rails.borrow().iter()) {
             install_poster_art(&rail.model, url, image);
@@ -1343,6 +1737,9 @@ impl Controller for HomeController {
         }
 
         self.backdrop.artwork(url, image);
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            (styles::shown(&ui).artwork)(&ui, url, image);
+        }
     }
 
     fn scroll(&self) -> f32 {
@@ -1354,6 +1751,7 @@ impl Controller for HomeController {
 
     fn restore(&self, saved: Saved) {
         if let Some(focus) = saved.focus {
+            self.restored.set(true);
             self.focus
                 .borrow_mut()
                 .prefer(Target::item(focus.section, focus.row, focus.item));
@@ -1366,6 +1764,22 @@ impl Controller for HomeController {
 
 pub(crate) fn show_banner(data: &HomeData<'_>, image: Image) {
     data.set_banner(image);
+}
+
+fn next_tile(focused: i32, direction: Direction, columns: i32, count: i32) -> i32 {
+    let next = focused
+        + match direction {
+            Direction::Left => -1,
+            Direction::Right => 1,
+            Direction::Up => -columns,
+            Direction::Down => columns,
+        };
+
+    if (0..count).contains(&next) {
+        next
+    } else {
+        focused
+    }
 }
 
 #[cfg(test)]
@@ -1399,14 +1813,14 @@ mod tests {
     fn shelves_change_in_place() {
         let shelves = || {
             vec![
-                shelf(1, "Continue Watching", ""),
+                shelf(1, "Continue watching", ""),
                 shelf(2, "Movies", ""),
-                shelf(3, "Airing Next", ""),
+                shelf(3, "Airing next", ""),
             ]
         };
         let without_movies = vec![
-            shelf(1, "Continue Watching", ""),
-            shelf(3, "Airing Next", ""),
+            shelf(1, "Continue watching", ""),
+            shelf(3, "Airing next", ""),
         ];
         let mut refreshed = shelves();
 
@@ -1423,5 +1837,22 @@ mod tests {
         check(shelves(), renamed, 2);
         check(Vec::new(), shelves(), 3);
         check(shelves(), Vec::new(), 3);
+    }
+
+    #[test]
+    fn the_arrows_reach_every_style_and_stop_at_the_edges() {
+        let (columns, count) = (3, 8);
+
+        let walk = |from, direction| next_tile(from, direction, columns, count);
+
+        assert_eq!(walk(0, Direction::Right), 1);
+        assert_eq!(walk(2, Direction::Right), 3);
+        assert_eq!(walk(4, Direction::Down), 7);
+        assert_eq!(walk(4, Direction::Up), 1);
+
+        assert_eq!(walk(0, Direction::Left), 0);
+        assert_eq!(walk(1, Direction::Up), 1);
+        assert_eq!(walk(5, Direction::Down), 5);
+        assert_eq!(walk(7, Direction::Right), 7);
     }
 }

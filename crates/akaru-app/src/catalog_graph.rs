@@ -72,13 +72,13 @@ pub enum CatalogError {
     Media(#[from] MediaError),
     #[error(transparent)]
     Local(#[from] LocalLibraryError),
-    #[error("title {0:?} was not found in the catalog")]
+    #[error("this title is no longer available")]
     UnknownTitle(TitleKey),
-    #[error("no playable copy of this episode is available")]
+    #[error("there is nothing to play for this episode")]
     NoCopy,
-    #[error("the selected copy does not belong to this episode")]
+    #[error("that copy belongs to another episode. Choose a source again")]
     UnknownCopy(Availability),
-    #[error("could not open local media file {path:?}")]
+    #[error("couldn’t open the file. Check that its drive is connected")]
     OpenFile {
         path: PathBuf,
         #[source]

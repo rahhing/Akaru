@@ -1,0 +1,108 @@
+import { NavItem } from "../data.slint";
+import { NavigationEdge, ShellLayout } from "../settings-data.slint";
+import { Ids } from "../state.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Motion } from "../components/motion.slint";
+import { NavBar, NavMoreMenu } from "../components/nav-bar.slint";
+import { Rail } from "../components/rail.slint";
+import { Navigation, NavState } from "model.slint";
+import { StyleNavigations } from "mounted-styles.slint";
+
+component BarNavigation {
+    in property <bool> compact;
+    in property <[NavItem]> lead;
+    in property <[NavItem]> trail;
+    callback open(int);
+    callback drag();
+    callback toggle-maximize();
+
+    init => {
+        Navigation.fit = 99;
+        Navigation.own-menu = false;
+        Navigation.aside-from = -1;
+        Navigation.tools-in-menu = false;
+    }
+
+    property <bool> horizontal: ShellLayout.edge == NavigationEdge.top || ShellLayout.edge == NavigationEdge.bottom;
+
+    if root.horizontal: NavBar {
+        y: ShellLayout.floating-top ? ShellLayout.bar-middle - self.height / 2 : root.height - self.height - 6px;
+        window-width: root.width;
+        trailing-clearance: ShellLayout.window-buttons && ShellLayout.floating-top ? 134px : 12px;
+        places: Navigation.places;
+        tools: Navigation.tools;
+        current: Navigation.current;
+        more-current: Navigation.in-others;
+        more-item: Navigation.more;
+        navigate(key) => { root.open(key); }
+        drag => { root.drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+
+    if !root.horizontal: Rail {
+        x: ShellLayout.edge == NavigationEdge.right ? root.width - self.width : 0px;
+        y: 0px;
+        width: self.target-width;
+
+        animate width {
+            duration: self.expanded ? Motion.base : Motion.exit;
+            easing: Tokens.ease-calm;
+        }
+        height: root.height;
+        edge: ShellLayout.edge;
+        top-items: root.lead;
+        bottom-items: root.trail;
+        current: root.compact && Navigation.in-others ? Ids.more : Navigation.current;
+        navigate(key) => {
+            if key == Ids.more { NavState.more-open = !NavState.more-open; }
+            else { root.open(key); }
+        }
+        drag => { root.drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+}
+
+export component NavigationHost {
+    in property <bool> shown;
+    in property <bool> compact;
+    in property <[NavItem]> lead;
+    in property <[NavItem]> trail;
+    callback open(int);
+    callback drag();
+    callback toggle-maximize();
+
+    property <float> more-presence: NavState.more-open && root.shown ? 1 : 0;
+
+    animate more-presence { duration: NavState.more-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+
+    if root.shown && !ShellLayout.styled: BarNavigation {
+        width: root.width;
+        height: root.height;
+        compact: root.compact;
+        lead: root.lead;
+        trail: root.trail;
+        open(key) => { root.open(key); }
+        drag => { root.drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+
+    if root.shown && ShellLayout.styled: StyleNavigations {
+        width: root.width;
+        height: root.height;
+        key: ShellLayout.look;
+        menu-presence: root.more-presence;
+        open(key) => { root.open(key); }
+        drag => { root.drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+
+    if root.more-presence > 0 && !Navigation.own-menu: NavMoreMenu {
+        width: root.width;
+        height: root.height;
+        places: Navigation.places;
+        items: Navigation.others;
+        current: Navigation.current;
+        presence: root.more-presence;
+        navigate(key) => { root.open(key); }
+    }
+}

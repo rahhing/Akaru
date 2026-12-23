@@ -11,7 +11,7 @@ use super::{ImageSource, NovelsController, categories::Categories, model};
 use crate::{
     MangaChapterRow, NovelSection, NovelsData,
     artwork::Kind,
-    pages::{books::reading_page, manga::chapter_action},
+    pages::{books::reading_page, manga::chapter_action, notice},
     presence::{ReadingContext, ReadingKind},
     text,
 };
@@ -372,13 +372,14 @@ impl NovelsController {
         match profile.novel_presence(&provider, &item.id) {
             Ok(media) => self.ctx.bind_privacy(&ui, media),
             Err(error) => {
-                data.set_message(error.to_string().into());
+                data.set_notice(notice::failure("This novel", &error));
+                self.sync_focus(&ui);
                 return;
             }
         }
         self.sync_focus(&ui);
         data.set_title(item.title.as_str().into());
-        data.set_message("Loading chapters…".into());
+        data.set_notice(notice::loading());
         self.set_images(
             ImageSource::new(&provider, &item.cover),
             ImageSource::new(&provider, &item.banner),
@@ -394,7 +395,10 @@ impl NovelsController {
                 let data = ui.global::<NovelsData>();
 
                 match result {
-                    Err(error) => data.set_message(error.to_string().into()),
+                    Err(error) => {
+                        data.set_notice(notice::failure("This novel", &error));
+                        this.sync_focus(&ui);
+                    }
                     Ok(entry) => {
                         let novel = &entry.novel;
                         let byline = [&novel.author, &novel.status]
@@ -402,12 +406,12 @@ impl NovelsController {
                             .filter(|s| !s.is_empty())
                             .map(String::as_str)
                             .collect::<Vec<_>>()
-                            .join("   ·   ");
+                            .join(" · ");
 
-                        data.set_message("".into());
+                        data.set_notice(crate::Notice::default());
                         data.set_title(novel.title.as_str().into());
                         data.set_byline(byline.into());
-                        data.set_genres(novel.genres.join("   ·   ").into());
+                        data.set_genres(novel.genres.join(" · ").into());
                         data.set_groups(model(
                             entry
                                 .categories
@@ -434,7 +438,7 @@ impl NovelsController {
                 self.profile
                     .remember_novel_category(&entry.provider, &entry.novel.id, &category.id)
             {
-                self.ctx.toast(&error.to_string());
+                self.ctx.toast(&crate::text::explain(&error));
             }
 
             entry.view = ChapterView {
@@ -708,7 +712,7 @@ impl NovelsController {
 
         if download {
             if let Err(error) = self.profile.remember_book_work(&item.key, &entry.media) {
-                self.ctx.toast(&error.to_string());
+                self.ctx.toast(&crate::text::explain(&error));
                 return;
             }
             super::super::books::download(&self.ctx, &self.downloads, item);
@@ -746,7 +750,7 @@ impl NovelsController {
         data.set_title(title.title.into());
         data.set_byline(title.details.release.unwrap_or_default().into());
         data.set_description(text::strip_markup(&title.description).into());
-        data.set_genres(title.details.genres.join("   ·   ").into());
+        data.set_genres(title.details.genres.join(" · ").into());
         self.set_images(
             ImageSource::new("", &title.cover),
             ImageSource::new("", &title.banner),

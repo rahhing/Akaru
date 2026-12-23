@@ -10,12 +10,16 @@ use std::{
 };
 
 use akaru_app::{DeepLink, Route};
+use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use slint::{ComponentHandle, Timer, TimerMode, winit_030::WinitWindowAccessor};
+use tokio::sync::mpsc;
 
 use crate::{AppWindow, Session};
 
 const MAX_REQUEST: u64 = 8192;
 const OPEN_WINDOW: &[u8] = b"";
+const UNWATCHED_LOOK: Duration = Duration::from_millis(200);
+const WATCHED_LOOK: Duration = Duration::from_secs(10);
 
 #[derive(Debug, thiserror::Error)]
 pub enum InstanceError {
@@ -117,14 +121,32 @@ impl Instance {
             })
         };
 
-        timer.start(TimerMode::Repeated, Duration::from_millis(200), move || {
+        let (arrive, mut arrivals) = mpsc::channel(1);
+        let watcher = watch_requests(&incoming, arrive.clone()).ok();
+        let _ = arrive.try_send(());
+        let look = Rc::new(move || {
             for request in drain(&incoming) {
                 deliver(request);
             }
         });
+        let look_now = look.clone();
+
+        let watching = slint::spawn_local(async move {
+            while arrivals.recv().await.is_some() {
+                look_now();
+            }
+        });
+        let interval = if watcher.is_some() && watching.is_ok() {
+            WATCHED_LOOK
+        } else {
+            UNWATCHED_LOOK
+        };
+
+        timer.start(TimerMode::Repeated, interval, move || look());
 
         DesktopRequests {
             _timer: timer,
+            _watcher: watcher,
             #[cfg(target_os = "macos")]
             _events: events,
         }
@@ -133,8 +155,27 @@ impl Instance {
 
 pub struct DesktopRequests {
     _timer: Timer,
+    _watcher: Option<RecommendedWatcher>,
     #[cfg(target_os = "macos")]
     _events: Option<macos::UrlEvents>,
+}
+
+fn watch_requests(
+    directory: &Path,
+    arrive: mpsc::Sender<()>,
+) -> notify::Result<RecommendedWatcher> {
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
+        let settled = event
+            .is_ok_and(|event| matches!(event.kind, EventKind::Access(_) | EventKind::Remove(_)));
+
+        if !settled {
+            let _ = arrive.try_send(());
+        }
+    })?;
+
+    watcher.watch(directory, RecursiveMode::NonRecursive)?;
+
+    Ok(watcher)
 }
 
 fn enqueue(directory: &Path, payload: &[u8]) -> Result<(), InstanceError> {
@@ -214,9 +255,11 @@ fn read_request(path: &Path) -> Option<Option<Route>> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use akaru_app::{DeepLink, Route};
 
-    use super::{Instance, MAX_REQUEST, drain, enqueue};
+    use super::{Instance, MAX_REQUEST, OPEN_WINDOW, drain, enqueue, watch_requests};
 
     #[test]
     fn only_the_first_process_owns_the_lock_and_the_link_is_delivered_once() {
@@ -232,6 +275,46 @@ mod tests {
         drop(primary);
 
         assert!(Instance::acquire(path, None).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_new_request_wakes_the_window_and_reading_it_does_not_wake_it_forever() {
+        let directory = tempfile::tempdir().unwrap();
+        let (arrive, mut arrivals) = tokio::sync::mpsc::channel(1);
+
+        let _watcher = watch_requests(directory.path(), arrive).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+
+        runtime.block_on(async {
+            enqueue(directory.path(), OPEN_WINDOW).unwrap();
+
+            let mut requests = Vec::new();
+
+            while requests.is_empty() {
+                tokio::time::timeout(Duration::from_secs(20), arrivals.recv())
+                    .await
+                    .unwrap()
+                    .unwrap();
+                requests = drain(directory.path());
+            }
+
+            assert_eq!(requests, vec![None]);
+
+            let mut wakes = 0;
+
+            while tokio::time::timeout(Duration::from_millis(400), arrivals.recv())
+                .await
+                .is_ok()
+            {
+                wakes += 1;
+
+                assert!(drain(directory.path()).is_empty());
+                assert!(wakes < 5);
+            }
+        });
     }
 
     #[test]

@@ -1,16 +1,21 @@
 import { PageLayout } from "components/page-layout.slint";
 import { FillPicture } from "components/picture.slint";
 import { SpotlightMotion, SpotlightCopy } from "components/hero.slint";
-import { ScrollView } from "std-widgets.slint";
+import { RailPage, ShelfHeading } from "components/carousel.slint";
+import { PageHeading } from "pages-frame.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton, PressArea } from "components/buttons.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusState, HoverCard, Ids } from "state.slint";
 import { DownloadStatus, Poster, TitlePersonRow } from "data.slint";
 import { PosterMetrics, PosterRail } from "components/poster.slint";
 import { Icon } from "components/basics.slint";
+import { Row, Surfaces } from "components/surface.slint";
+import { Look } from "styles.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { WaitingShelf } from "components/waiting.slint";
 
 export struct MangaRow {
     index: int,
@@ -29,6 +34,7 @@ export struct MangaImage {
     strip-offset: float,
     strip-height: float,
     loaded: bool,
+    failed: bool,
 }
 
 export struct MangaChapterRow {
@@ -108,6 +114,7 @@ export global MangaData {
     in-out property <int> scanlator-index;
     in-out property <string> query;
     in-out property <string> status;
+    in-out property <Notice> notice;
     in-out property <bool> descending;
     in-out property <bool> can-read;
     callback select(int);
@@ -142,6 +149,8 @@ export global MangaReaderData {
     in-out property <string> title;
     in-out property <string> chapter;
     in-out property <string> chapter-number;
+    in-out property <int> chapter-index;
+    in-out property <string> problem;
     in-out property <string> page-label;
     in-out property <string> provider;
     in-out property <string> status;
@@ -176,67 +185,60 @@ export global MangaReaderData {
     callback command(string);
 }
 
-export component ReadingRow inherits Rectangle {
+export component ReadingRow inherits Row {
     in property <MangaRow> entry;
-    in property <bool> chapter;
-    callback selected();
-    callback download();
-    min-height: entry.heading ? 44px : chapter ? 52px : 72px;
-    background: entry.heading ? transparent : key.has-hover ? Theme.gray-800 : Theme.gray-900;
-    border-radius: 12px;
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    callback chosen();
+
+    height: max(52px, Look.row-height - 8px);
+    separate: true;
+    hovered: key.has-hover;
+    pressed: key.pressed;
     accessible-role: button;
-    accessible-label: entry.label;
-    accessible-action-default => { if !entry.heading { root.selected(); } }
-    key := TouchArea { enabled: !entry.heading; clicked => { root.selected(); } }
+    accessible-label: root.entry.label;
+    accessible-action-default => { root.chosen(); }
+    key := PressArea {
+        radius: root.border-radius;
+        clicked => { root.chosen(); }
+    }
 
     HorizontalLayout {
-        padding-left: entry.heading ? 0px : 12px;
-        padding-right: 12px;
-        spacing: 12px;
-        if !root.chapter && !entry.heading: Rectangle {
-            width: 40px;
-            height: 54px;
-            background: Theme.gray-800;
-            border-radius: 4px;
-            clip: true;
-            Image { source: entry.cover; width: parent.width; height: parent.height; image-fit: cover; }
-        }
+        padding-left: root.inset;
+        padding-right: root.inset;
+
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 4px;
             Text {
-                text: entry.label;
+                text: root.entry.label;
                 color: Theme.ink;
-                font-size: entry.heading ? Tokens.text-xl : Tokens.text-base;
+                font-size: Tokens.text-base;
                 font-weight: Tokens.weight-semibold;
                 overflow: elide;
             }
-            if entry.detail != "": Text {
-                text: entry.detail;
+            if root.entry.detail != "": Text {
+                text: root.entry.detail;
                 color: Theme.muted-highlight;
                 font-size: Tokens.text-sm;
                 overflow: elide;
             }
         }
-        if entry.completed: Text { text: "Read"; color: Theme.muted-highlight; vertical-alignment: center; }
-        if entry.downloadable: Button { text: "Download"; clicked => { root.download(); } }
     }
 }
 
 export component ReadingSpotlight inherits Rectangle {
     in property <MangaSpotlight> item;
-    in property <string> action: "View details";
+    in property <string> action: "Details";
     in property <length> viewport;
     in property <bool> focused;
     out property <bool> hovered: hit.has-hover || primary.hovered;
     callback open();
     height: clamp(root.viewport * 0.39, 236px, 480px);
-    border-radius: 26px;
-    background: Theme.ink.with-alpha(0.055);
+    border-radius: Look.panel-corner * 1.3;
+    property <bool> framed: Surfaces.boxed || root.item.banner.width > 0;
+    background: root.framed ? Theme.ink.with-alpha(0.055) : transparent;
     clip: true;
-    property <length> inset: clamp(root.width * 0.034, 24px, 52px);
+    property <length> inset: root.framed ? clamp(root.width * 0.034, 24px, 52px) : 0px;
 
     FillPicture {
         width: root.width;
@@ -246,7 +248,7 @@ export component ReadingSpotlight inherits Rectangle {
         animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
     }
 
-    Rectangle {
+    if root.item.banner.width > 0: Rectangle {
         background: @linear-gradient(90deg, Theme.background.with-alpha(0.93) 0%, Theme.background.with-alpha(0.68) 34%, Theme.background.with-alpha(0.08) 87%);
     }
 
@@ -254,7 +256,7 @@ export component ReadingSpotlight inherits Rectangle {
         height: root.height - 44px;
         width: self.height * 0.69;
         x: root.width - self.width - root.width * 0.11;
-        border-radius: 12px;
+        border-radius: Look.card-corner;
         background: Theme.ink.with-alpha(0.08);
         clip: true;
         Icon { source: @image-url("assets/icons/book-open.svg"); size: 44px; tint: Theme.muted-highlight; }
@@ -271,7 +273,7 @@ export component ReadingSpotlight inherits Rectangle {
         VerticalLayout {
             alignment: end;
             spacing: 10px;
-            padding-bottom: min(root.inset, 42px);
+            padding-bottom: root.framed ? min(root.inset, 42px) : 24px;
             Text {
                 text: root.item.name;
                 color: Theme.ink;
@@ -311,7 +313,7 @@ export component ReadingSpotlight inherits Rectangle {
             }
         }
     }
-    Rectangle {
+    if root.framed: Rectangle {
         border-radius: root.border-radius;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.09);
@@ -332,22 +334,16 @@ export component ReadingShelf inherits Reveal {
     property <int> section: root.novel ? Ids.novels : Ids.manga;
     property <bool> focused: FocusState.row-in(root.section) == root.row-id;
     changed focused => { if self.focused { root.reveal(); } }
-    height: 28px + 14px + posters.height - Tokens.poster-top;
+    height: posters.y + posters.height;
 
-    Text {
+    heading := ShelfHeading {
         y: 0px;
-        height: 28px;
         width: root.width;
         text: root.shelf.title;
-        color: Theme.ink;
-        font-size: 22px;
-        font-weight: Tokens.weight-semibold;
-        vertical-alignment: center;
-        overflow: elide;
     }
 
     posters := PosterRail {
-        y: 42px - Tokens.poster-top;
+        y: heading.height + 14px;
         width: root.width;
         card-width: PosterMetrics.scaled-width(clamp(root.width / 7, 152px, 190px));
         posters: root.shelf.entries;
@@ -356,8 +352,9 @@ export component ReadingShelf inherits Reveal {
         owner: root.novel ? 6 : 2;
         auto-advance: false;
         show-date-icon: false;
+        empty-icon: @image-url("assets/icons/book-open.svg");
         lazy-art: root.novel;
-        viewport-top: ShellLayout.page-top;
+        viewport-top: 0px;
         viewport-height: root.viewport;
         need-art(i) => { root.need-art(root.shelf.entries[i].id); }
         pointer-preview(id) => { root.preview(id); }
@@ -371,43 +368,42 @@ export component MangaPage inherits Rectangle {
     property <bool> featured: MangaData.spotlight.name != "";
     property <bool> hovering;
     property <bool> at-top: FocusState.row-in(Ids.manga) == 0;
-    changed at-top => { if self.at-top { MangaData.scroll = 0px; } }
+    changed at-top => { if self.at-top { page.glide-to(0px); } }
 
     Timer {
         interval: 8000ms;
-        running: Motion.on && MangaData.can-cycle && !root.hovering && !HoverCard.open
+        running: Motion.unattended && MangaData.can-cycle && !root.hovering && !HoverCard.open
             && MangaData.scroll >= 0px && FocusState.row-in(Ids.manga) < 0;
-        triggered => { MangaData.cycle(); }
+        triggered => {
+            Motion.moved-unattended();
+            MangaData.cycle();
+        }
     }
 
-    page := ScrollView {
+    page := RailPage {
         x: 0px;
-        y: ShellLayout.page-top;
+        y: 0px;
         content-width: self.width;
+        content-height: column.y + column.preferred-height;
         content-y <=> MangaData.scroll;
         changed content-y => { if HoverCard.owner == 2 { HoverCard.open = false; } MangaData.preview(-1); }
         width: parent.width;
-        height: parent.height - self.y;
+        height: parent.height;
 
-        VerticalLayout {
-            width: parent.width;
+        column := VerticalLayout {
+            x: 0px;
+            y: ShellLayout.page-top;
+            width: page.width;
+            height: self.preferred-height;
             alignment: start;
-            padding-top: 16px;
+            padding-top: PageLayout.heading-top;
             padding-bottom: 36px + ShellLayout.bottom-overlay;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
-            spacing: 24px;
+            spacing: 24px * Look.spacing;
 
-            HorizontalLayout {
-                spacing: 8px;
-                Text {
-                    text: MangaData.title;
-                    color: Theme.ink;
-                    font-size: 30px;
-                    font-weight: Tokens.weight-bold;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                }
+            PageHeading {
+                title: MangaData.title;
                 Button {
                     text: "Books";
                     has-icon: true;
@@ -419,14 +415,25 @@ export component MangaPage inherits Rectangle {
                 }
             }
 
-            if MangaData.status != "" && MangaData.shelves.length == 0: Text {
-                text: MangaData.status;
-                color: Theme.muted-highlight;
-                wrap: word-wrap;
+            if MangaData.shelves.length == 0 && Notices.visible(MangaData.notice): PageNotice {
+                height: PageLayout.free(page.height, ShellLayout.page-top + PageLayout.heading-top + PageLayout.heading-height + 60px + ShellLayout.bottom-overlay);
+                icon: @image-url("assets/icons/book-open.svg");
+                notice: MangaData.notice;
+                section-id: Ids.manga;
+            }
+
+            if MangaData.shelves.length > 0 && Notices.visible(MangaData.notice): NoticeLine {
+                notice: MangaData.notice;
+                section-id: Ids.manga;
+            }
+
+            for slot in MangaData.shelves.length == 0 && MangaData.notice.kind == NoticeKind.loading ? 2 : 0: WaitingShelf {
+                heading: true;
+                card-width: PosterMetrics.scaled-width(clamp(self.width / 7, 152px, 190px));
             }
 
             VerticalLayout {
-                spacing: 36px;
+                spacing: 36px * Look.spacing;
                 if root.featured: ReadingSpotlight {
                     item: MangaData.spotlight;
                     viewport: root.height;
@@ -439,10 +446,8 @@ export component MangaPage inherits Rectangle {
                     row-id: index + 1;
                     order: min(index + 1, 2);
                     viewport: page.height;
-                    reveal => {
-                        page.content-y = clamp(16px - self.y - parent.y, min(0px, page.height - page.content-height), 0px);
-                    }
-                    pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
+                    reveal => { page.glide-to(16px - self.y - parent.y); }
+                    pan-page(delta) => { page.pan(delta); }
                     preview(id) => { MangaData.preview(id); }
                     open(id) => { MangaData.select(id); }
                 }

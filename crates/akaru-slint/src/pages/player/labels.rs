@@ -70,7 +70,7 @@ pub(super) fn track_labels(
     };
     let series = episode.series.as_deref().unwrap_or(&playback.series);
     let number = match (episode.season, episode.number) {
-        (Some(season), Some(number)) => Some(format!("S{season:02}E{number:02}")),
+        (Some(season), Some(number)) => Some(format!("S{season} E{number}")),
         (None, Some(number)) => Some(format!("Episode {number}")),
         _ => None,
     };

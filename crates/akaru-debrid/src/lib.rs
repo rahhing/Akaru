@@ -5,6 +5,7 @@ mod model;
 mod premiumize;
 mod rate;
 mod realdebrid;
+mod rules;
 mod selector;
 mod torbox;
 mod torbox_link;
@@ -19,10 +20,6 @@ use akaru_secrets::{SecretId, SecretStore};
 use async_trait::async_trait;
 use url::Url;
 
-use crate::{
-    alldebrid::AllDebrid, http::Http, premiumize::Premiumize, realdebrid::RealDebrid,
-    torbox::TorBox,
-};
 pub use crate::{
     error::{DebridError, ResponseIssue},
     model::{
@@ -32,10 +29,20 @@ pub use crate::{
     selector::{EpisodeFileSelector, FileSelector},
     torbox_link::{LinkPoll, TORBOX_API, TorBoxLink, poll_torbox_link, start_torbox_link},
 };
+use crate::{http::Http, rules::Rules};
 
 #[async_trait]
 pub trait DebridProvider: Send + Sync {
     fn kind(&self) -> ProviderKind;
+
+    fn adds_only_cached(&self) -> bool {
+        false
+    }
+
+    fn selects_every_video(&self) -> bool {
+        false
+    }
+
     async fn account_status(&self) -> Result<AccountStatus, DebridError>;
     async fn check_cache(&self, hashes: &[InfoHash]) -> Result<Vec<CacheStatus>, DebridError>;
     async fn add(&self, source: TorrentSource<'_>, mode: AddMode)
@@ -52,19 +59,12 @@ pub fn connect(
     secrets: Arc<dyn SecretStore>,
     secret_id: SecretId,
 ) -> Box<dyn DebridProvider> {
-    let base = match provider {
-        ProviderKind::TorBox => "https://api.torbox.app/v1/api",
-        ProviderKind::RealDebrid => "https://api.real-debrid.com/rest/1.0",
-        ProviderKind::AllDebrid => "https://api.alldebrid.com",
-        ProviderKind::Premiumize => "https://www.premiumize.me/api",
-    };
-
     connect_at(
         provider,
         client,
         secrets,
         secret_id,
-        Url::parse(base).expect("provider base URL"),
+        Url::parse(Rules::of(provider).base).expect("provider base URL"),
     )
 }
 
@@ -77,12 +77,7 @@ pub fn connect_at(
 ) -> Box<dyn DebridProvider> {
     let http = Http::new(provider, client, secrets, secret_id, base);
 
-    match provider {
-        ProviderKind::TorBox => Box::new(TorBox(http)),
-        ProviderKind::RealDebrid => Box::new(RealDebrid(http)),
-        ProviderKind::AllDebrid => Box::new(AllDebrid(http)),
-        ProviderKind::Premiumize => Box::new(Premiumize(http)),
-    }
+    (Rules::of(provider).open)(http)
 }
 
 pub async fn wait_for_torrent(

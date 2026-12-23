@@ -1,6 +1,3 @@
-#[path = "../../../fixtures/extensions/http_server.rs"]
-mod common;
-
 use std::{collections::BTreeMap, num::NonZeroUsize, sync::Arc, time::Duration};
 
 use akaru_ext_runtime::{
@@ -8,9 +5,8 @@ use akaru_ext_runtime::{
     NetworkOutcome, Script, SharedStore,
 };
 use akaru_net::{AddressPolicy, ClientProfile, ScopedClient};
+use akaru_testkit::routes::{Reply, serve};
 use serde_json::{Value, json};
-
-use crate::common::{Reply, serve};
 
 fn services(store: SharedStore, preferences: &[(&str, &str)]) -> HostServices {
     let profile = ClientProfile {
