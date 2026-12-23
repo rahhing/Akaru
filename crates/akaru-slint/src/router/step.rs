@@ -7,7 +7,7 @@ use super::{
     Router,
     position::{Checkpoint, RouteHistory},
 };
-use crate::{Ids, NavState};
+use crate::{Ids, NavState, navigation::Page};
 
 type Direction = fn(&mut RouteHistory, Rc<Checkpoint>) -> Option<Rc<Checkpoint>>;
 
@@ -42,6 +42,22 @@ impl Router {
 
     pub(super) fn forward(&self) -> bool {
         self.step(RouteHistory::forward)
+    }
+
+    pub(super) fn stays_on(&self, page: &Page) -> bool {
+        if self.current() != *page || !(self.on_discover.get() || self.active.borrow().is_some()) {
+            return false;
+        }
+
+        let reloads = self
+            .pending_step()
+            .is_some_and(|step| step.history.current() == page);
+
+        if self.loading() && !reloads {
+            self.cancel_navigation();
+        }
+
+        true
     }
 
     fn pending_step(&self) -> Option<Step> {
@@ -81,7 +97,7 @@ impl Router {
 mod tests {
     use crate::{
         Options,
-        navigation::Page,
+        navigation::{Page, Place},
         router::{Router, Video},
         screenshot::review_shots::review_window,
     };
@@ -121,5 +137,31 @@ mod tests {
         assert!(router.forward());
         assert!(!router.loading());
         assert_eq!(router.current(), downloads);
+    }
+    #[test]
+    fn the_link_of_the_shown_page_stops_another_page_that_still_loads() {
+        let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+        let (_pump, ui, _context) = review_window(1280, 900);
+
+        let session = crate::start_session(&ui, &options, Video::Headless).unwrap();
+        let router = &session.router;
+
+        for (page, link) in [
+            (Page::Discover, Place::Discover),
+            (Page::Libraries, Place::Libraries),
+        ] {
+            router.context().offline.set(true);
+            router.reset(page.clone());
+            router.context().offline.set(false);
+            router.rail(Place::Home.key());
+
+            assert!(router.loading());
+
+            router.rail(link.key());
+
+            assert!(!router.loading());
+            assert_eq!(router.current(), page);
+            assert!(!router.back());
+        }
     }
 }

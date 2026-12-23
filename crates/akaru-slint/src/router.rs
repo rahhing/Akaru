@@ -456,9 +456,7 @@ impl Router {
         }
 
         match Place::from_key(key).map(Place::opens) {
-            Some(Opens::Page(page))
-                if self.shows(&page) || (self.on_discover.get() && self.current() == page) =>
-            {
+            Some(Opens::Page(page)) if self.stays_on(&page) => {
                 if let Some(ui) = self.ctx.ui.upgrade() {
                     ui.global::<PagePlace>().invoke_return_to_top();
                 }
