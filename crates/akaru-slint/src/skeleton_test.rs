@@ -892,27 +892,20 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
 
     assert_eq!(session.router.current(), live_settings);
 
+    let shows = |id: &str| settings.get_rows().iter().any(|row| row.id == id);
+
+    session
+        .router
+        .open(Page::Settings(akaru_app::SettingsTab::MediaSources));
+
+    assert!(shows("streaming.account:0") && shows("streaming.extensions"));
+
     session
         .router
         .open(Page::Settings(akaru_app::SettingsTab::OnlineStreaming));
 
-    let shows = |id: &str| settings.get_rows().iter().any(|row| row.id == id);
+    assert!(shows("streaming.dub") && !shows("streaming.account:0"));
 
-    for (group, child) in [
-        ("streaming.show-online", "streaming.online-provider"),
-        ("streaming.show-torrents", "streaming.torrent-provider"),
-        ("streaming.show-debrid", "streaming.account:0"),
-    ] {
-        assert!(shows(group) && !shows(child));
-
-        settings.invoke_change(group.into(), "true".into());
-
-        assert!(shows(child));
-
-        settings.invoke_change(group.into(), "false".into());
-
-        assert!(!shows(child));
-    }
     replay.finish();
 }
 
