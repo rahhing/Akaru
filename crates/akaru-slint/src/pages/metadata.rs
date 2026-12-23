@@ -487,7 +487,7 @@ impl MetadataUi {
         if !allowed(&fields.poster, &editor.fields.poster)
             || !allowed(&fields.backdrop, &editor.fields.backdrop)
         {
-            data.set_status("Choose an image or enter a valid web image URL.".into());
+            data.set_status("Choose an image or paste a full image address.".into());
             return;
         }
 
@@ -635,7 +635,7 @@ impl MetadataUi {
         let note = match picker {
             Picker::Match => match_note(&state.title, state.server.as_deref()),
             Picker::Details => "Pick a match from a free source. It fills in this draft without changing your artwork.".into(),
-            Picker::Artwork(_) => "Pick an image from Plex when available, or search a free catalogue. Nothing is changed until you save.".into(),
+            Picker::Artwork(_) => "Pick an image from Plex when available, or search another source. Nothing changes until you save.".into(),
         };
 
         state.active_providers = providers;
@@ -704,7 +704,7 @@ impl MetadataUi {
         let url = data.get_image_url().trim().to_owned();
 
         if !web_image_url(&url) {
-            data.set_match_status("Enter a complete HTTP or HTTPS image URL.".into());
+            data.set_match_status("Paste a full image address that starts with https://.".into());
             return;
         }
         if let Picker::Artwork(kind) = self.state.borrow().picker {
@@ -846,7 +846,7 @@ impl MetadataUi {
                         }).collect::<Vec<_>>();
 
                         data.set_match_status(if rows.is_empty() {
-                            "No matching images from this source. Try another catalogue or search term."
+                            "No matching images from this source. Try another source or another title."
                         } else { "" }.into());
                         this.rows.set_vec(rows);
                         this.state.borrow_mut().images = images;
@@ -1078,7 +1078,8 @@ fn editor_note(editor: &MetadataEditor) -> String {
             "Changes are saved to the Plex server {name}. Edited fields are locked so Plex keeps them when it refreshes."
         ),
         MetadataTarget::Local => {
-            "Changes are kept on this device for the current profile and replace what the catalog shows.".to_owned()
+            "Changes are kept on this device for this profile and change only what akaru shows."
+                .to_owned()
         }
     }
 }
@@ -1092,10 +1093,10 @@ fn match_note(title: &str, server: Option<&str>) -> String {
 
     match server {
         Some(server) => format!(
-            "Pick the right entry for {title}. Plex results rematch it on {server}; other sources replace the details shown in Akaru."
+            "Pick the right entry for {title}. A Plex result changes it on {server}. Other sources change only what akaru shows."
         ),
         None => format!(
-            "Pick a free metadata source for {title}. The chosen details replace what Akaru shows for it."
+            "Pick where the details of {title} come from. This changes only what akaru shows."
         ),
     }
 }
