@@ -6,25 +6,25 @@ use std::{
 };
 
 use akaru_app::{
-    AniListId, HintSource, InboxGroup, LibraryEvent, LibraryRootId, LocalFileId, MatchDecision,
-    MatchInboxSnapshot, MatchInboxTab, ReviewReason, ScanMode, ScanProgress, Subscription,
-    TitleKey, TmdbKey, TmdbKind, UnmatchedReason, ViewUpdate,
+    AniListId, HintSource, InboxGroup, LibraryEvent, LibraryRootId, LocalFileId, LocalLibraryError,
+    MatchDecision, MatchInboxSnapshot, MatchInboxTab, ReviewReason, ScanMode, ScanProgress,
+    Subscription, Timestamp, TitleKey, TmdbKey, TmdbKind, UnmatchedReason, ViewUpdate,
 };
 use akaru_focus::{Flow, Focus, Row, RowId};
+use jiff::{Timestamp as JiffTimestamp, tz::TimeZone};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{Context, Controller};
 use crate::{
-    AppWindow, FieldFocus, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow,
-    InboxSuggestion, MatchInboxData,
+    AppWindow, FieldFocus, Ids, InboxChange, InboxFileRow, InboxGroupRow, InboxPreview,
+    InboxRootRow, InboxScanRow, InboxSuggestion, MatchInboxData,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
-    pages::title::capitalized,
+    picker,
 };
 
-use crate::InboxPreview;
-
+const UNAVAILABLE: &str = "This folder cannot be reached";
 const TABS: RowId = RowId(1);
 
 pub struct MatchInboxController {
@@ -106,7 +106,9 @@ impl MatchInboxController {
                 owner.preview(vec![(id, MatchDecision::Hide)]);
             }
         });
+
         let weak = Rc::downgrade(self);
+
         data.on_select_tab(move |index| {
             if let Some(owner) = weak.upgrade() {
                 owner.select_tab(index);
@@ -169,6 +171,14 @@ impl MatchInboxController {
         data.on_add_root(move |path| {
             if let Some(owner) = weak.upgrade() {
                 owner.add_root(path);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_browse_root(move || {
+            if let Some(owner) = weak.upgrade() {
+                owner.browse_root();
             }
         });
 
@@ -258,15 +268,15 @@ impl MatchInboxController {
                             .map(|root| {
                                 let status = progress.iter().find_map(|entry| match entry {
                                     ScanProgress::Scanning { root: id, .. } if id == &root.id => {
-                                        Some("Scanning…".to_owned())
+                                        Some("Looking for files…")
                                     }
-                                    ScanProgress::Failed {
-                                        root: id, error, ..
-                                    } if id == &root.id => Some(capitalized(&error.to_string())),
+                                    ScanProgress::Failed { root: id, .. } if id == &root.id => {
+                                        Some("The last scan did not finish")
+                                    }
                                     ScanProgress::Finished(summary)
                                         if summary.root == root.id && summary.offline =>
                                     {
-                                        Some("Folder unavailable".to_owned())
+                                        Some(UNAVAILABLE)
                                     }
                                     _ => None,
                                 });
@@ -283,13 +293,15 @@ impl MatchInboxController {
                         if !owner.pending.borrow().is_empty() {
                             owner.pending.borrow_mut().clear();
                             ui.global::<InboxPreview>().set_changes(ModelRc::default());
-                            owner.status("Library changed. Review your selection again.");
+                            owner.status(
+                                "Your library changed, so the choice was cleared. Choose again.",
+                            );
                         }
                         *owner.snapshot.borrow_mut() = snapshot;
 
                         owner.render();
                     }
-                    Err(error) => owner.status(&capitalized(&error.to_string())),
+                    Err(error) => owner.fail(problem(&error)),
                 }
 
                 if owner.dirty.replace(false) {
@@ -300,8 +312,19 @@ impl MatchInboxController {
     }
 
     fn status(&self, message: &str) {
+        self.say(message, false);
+    }
+
+    fn fail(&self, message: &str) {
+        self.say(message, true);
+    }
+
+    fn say(&self, message: &str, failed: bool) {
         if let Some(ui) = self.ctx.ui.upgrade() {
-            ui.global::<MatchInboxData>().set_status(message.into());
+            let data = ui.global::<MatchInboxData>();
+
+            data.set_status_failed(failed);
+            data.set_status(message.into());
         }
     }
 
@@ -371,46 +394,77 @@ impl MatchInboxController {
             .set(self.group.get().min(groups.len().saturating_sub(1)));
 
         let selected = self.selected.borrow();
-        let rows: Vec<_> = groups.iter().enumerate().map(|(index, group)| {
-            let files: Vec<_> = group.items.iter().map(|item| {
-                let name = item.file.path.as_path().file_name().unwrap_or_default().to_string_lossy();
-                let suggestions: Vec<_> = item.candidates.iter().map(|candidate| {
-                    let score = &candidate.breakdown;
+        let rows: Vec<_> = groups
+            .iter()
+            .enumerate()
+            .map(|(index, group)| {
+                let files: Vec<_> = group
+                    .items
+                    .iter()
+                    .map(|item| {
+                        let name = item
+                            .file
+                            .path
+                            .as_path()
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy();
+                        let suggestions: Vec<_> = item
+                            .candidates
+                            .iter()
+                            .enumerate()
+                            .map(|(rank, candidate)| {
+                                let score = &candidate.breakdown;
+                                let agreeing = [
+                                    ("name", score.title),
+                                    ("season", score.season),
+                                    ("year", score.year),
+                                    ("format", score.format),
+                                    ("part", score.part),
+                                    ("rest of the folder", score.folder_consensus),
+                                ]
+                                .into_iter()
+                                .filter(|(_, points)| *points > 0)
+                                .map(|(part, _)| part)
+                                .collect::<Vec<_>>();
 
-                    InboxSuggestion {
-                        name: score.matched_alias.as_str().into(),
-                        id: title_id(&candidate.title).into(),
-                        reason: format!(
-                            "Score {} · title {:+} · season {:+} · year {:+} · format {:+} · part {:+} · folder {:+}",
-                            candidate.score, score.title, score.season, score.year, score.format, score.part, score.folder_consensus
-                        ).into(),
-                    }
-                }).collect();
+                                InboxSuggestion {
+                                    name: score.matched_alias.as_str().into(),
+                                    id: title_id(&candidate.title).into(),
+                                    reason: guess_reason(rank, &agreeing).into(),
+                                }
+                            })
+                            .collect();
 
-                InboxFileRow {
-                    name: name.as_ref().into(),
-                    detail: file_reason(&item.file.assignment).into(),
-                    selected: selected.contains(&item.file.id),
-                    suggestions: model(suggestions),
+                        InboxFileRow {
+                            name: name.as_ref().into(),
+                            detail: file_reason(&item.file.assignment).into(),
+                            selected: selected.contains(&item.file.id),
+                            suggestions: model(suggestions),
+                        }
+                    })
+                    .collect();
+
+                InboxGroupRow {
+                    folder: group
+                        .folder
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .as_ref()
+                        .into(),
+                    path: group.folder.to_string_lossy().as_ref().into(),
+                    active: index == self.group.get(),
+                    files: model(files),
                 }
-            }).collect();
-
-            InboxGroupRow {
-                folder: group.folder.file_name().unwrap_or_default().to_string_lossy().as_ref().into(),
-                path: group.folder.to_string_lossy().as_ref().into(),
-                active: index == self.group.get(),
-                files: model(files),
-            }
-        }).collect();
+            })
+            .collect();
         let mut scan_rows: Vec<_> = snapshot
             .scans
             .iter()
             .map(|scan| {
-                let time = scan_time(scan.finished);
-                let info = format!(
-                    "{} files discovered · {} checked · {} unchanged · {} updated · {} ms",
-                    scan.discovered, scan.evaluated, scan.unchanged, scan.updated, scan.elapsed_ms
-                );
+                let time = scan_time(scan.finished, Timestamp::now(), &TimeZone::system());
+                let info = scan_info(scan.discovered, scan.updated);
                 let root = self
                     .roots
                     .borrow()
@@ -418,7 +472,7 @@ impl MatchInboxController {
                     .position(|id| id == &scan.root)
                     .and_then(|index| slint::Model::row_data(&data.get_roots(), index))
                     .map_or_else(
-                        || SharedString::from("Removed library root"),
+                        || SharedString::from("A folder you removed"),
                         |row| row.path,
                     );
 
@@ -427,9 +481,14 @@ impl MatchInboxController {
                     info: info.into(),
                     root,
                     warning: if scan.offline {
-                        "Folder unavailable".into()
+                        UNAVAILABLE.into()
                     } else if scan.newly_missing > 0 {
-                        format!("{} files became unavailable", scan.newly_missing).into()
+                        match scan.newly_missing {
+                            1 => "1 file is gone since the last scan".into(),
+                            missing => {
+                                format!("{missing} files are gone since the last scan").into()
+                            }
+                        }
                     } else {
                         "".into()
                     },
@@ -469,11 +528,11 @@ impl MatchInboxController {
             scan_rows.clear();
         }
         data.set_tabs(model(vec![
-            format!("To review ({count})").into(),
+            counted("To review", count),
             "Scans".into(),
             "Ignored".into(),
             "Hidden".into(),
-            format!("Issues ({})", snapshot.issues.len()).into(),
+            counted("Issues", snapshot.issues.len()),
         ]));
         data.set_groups(model(rows));
         data.set_scan_rows(model(scan_rows));
@@ -507,21 +566,26 @@ impl MatchInboxController {
             return;
         };
         let data = ui.global::<MatchInboxData>();
+
         if matches!(action, 90 | 91) {
             let decisions = self.pending.take();
+
             ui.global::<InboxPreview>().set_changes(ModelRc::default());
             if action == 91 && !decisions.is_empty() {
                 self.apply(decisions);
             }
             return;
         }
+
         let target = if action == 1 {
             let value = data.get_target();
 
             match title_key(value.trim()) {
                 Some(title) => Some(title),
                 None => {
-                    self.status("Enter an AniList ID, tmdb:ID, or tmdb-movie:ID.");
+                    self.fail(
+                        "Enter an AniList number, or tmdb: and a number for a show, or tmdb-movie: and a number for a movie.",
+                    );
                     return;
                 }
             }
@@ -572,28 +636,25 @@ impl MatchInboxController {
 
     fn preview(&self, decisions: Vec<(LocalFileId, MatchDecision)>) {
         if decisions.is_empty() {
-            self.status("No selected files have a suggestion for this action.");
+            self.fail("None of these files has a guess to use. Give them an ID instead.");
             return;
         }
+
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
         let groups = self.groups.borrow();
         let snapshot = self.snapshot.borrow();
+
         let changes = decisions
             .iter()
             .map(|(id, decision)| {
-                let source = groups
+                let file = groups
                     .iter()
-                    .find_map(|group| {
-                        let item = group.items.iter().find(|i| &i.file.id == id)?;
-                        let name = item.file.path.as_path().file_name()?;
-                        Some(format!(
-                            "{} · {}",
-                            group.folder.join(name).display(),
-                            file_reason(&item.file.assignment)
-                        ))
-                    })
+                    .flat_map(|group| &group.items)
+                    .find(|item| &item.file.id == id)
+                    .and_then(|item| item.file.path.as_path().file_name())
+                    .map(|name| name.to_string_lossy().into_owned())
                     .or_else(|| {
                         snapshot
                             .issues
@@ -602,26 +663,20 @@ impl MatchInboxController {
                             .map(|issue| issue.detail.lines().last().unwrap_or_default().to_owned())
                     })
                     .unwrap_or_else(|| id.to_string());
-                let effect = match decision {
-                    MatchDecision::Accept(title) | MatchDecision::Fix { title, .. } => {
-                        format!("Match to {}", title_id(title))
-                    }
-                    MatchDecision::Ignore => "Ignore in future scans".to_owned(),
-                    MatchDecision::Hide => "Hide from this profile (undo in Hidden)".to_owned(),
-                    MatchDecision::Unhide => "Show on this profile".to_owned(),
-                    MatchDecision::Reopen => "Return to matching".to_owned(),
-                    MatchDecision::Lock => "Keep this match during scans".to_owned(),
-                };
-                SharedString::from(format!("{source}\n→ {effect}"))
+
+                InboxChange {
+                    file: file.into(),
+                    effect: effect(decision).into(),
+                }
             })
             .collect();
+
         self.pending.replace(decisions);
         ui.global::<InboxPreview>().set_changes(model(changes));
     }
 
     fn apply(self: &Rc<Self>, decisions: Vec<(LocalFileId, MatchDecision)>) {
         if decisions.is_empty() {
-            self.status("No selected files have a suggestion for this action.");
             return;
         }
 
@@ -657,19 +712,18 @@ impl MatchInboxController {
                         selected.remove(file);
                     }
                 }
-                if let Some(error) = failures.first() {
-                    owner.status(&format!(
-                        "Updated {} files. {} failed. {}",
-                        updated.len(),
+                match failures.first() {
+                    Some(error) => owner.fail(&format!(
+                        "{} {} could not be changed. {}",
                         failures.len(),
-                        capitalized(&error.to_string())
-                    ));
-                } else {
-                    owner.status(&format!(
-                        "Updated {} {}",
+                        files(failures.len()),
+                        problem(error)
+                    )),
+                    None => owner.status(&format!(
+                        "Changed {} {}",
                         updated.len(),
-                        if updated.len() == 1 { "file" } else { "files" }
-                    ));
+                        files(updated.len())
+                    )),
                 }
 
                 owner.refresh();
@@ -677,12 +731,26 @@ impl MatchInboxController {
         );
     }
 
+    fn browse_root(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+
+        drop(self.ctx.spawn(picker::folder(), move |result| {
+            let Some(owner) = weak.upgrade() else { return };
+
+            match result {
+                Ok(Some(path)) => owner.add_root(path.display().to_string().into()),
+                Ok(None) => {}
+                Err(_) => owner.fail("The folder window did not open. Type where the folder is."),
+            }
+        }));
+    }
+
     fn add_root(self: &Rc<Self>, path: SharedString) {
         let app = self.ctx.app.clone();
         let path = PathBuf::from(path.trim());
         let weak = Rc::downgrade(self);
 
-        self.status("Scanning folder…");
+        self.status("Looking for files…");
         self.ctx.spawn(
             async move { app.add_library_root(path).await },
             move |result| {
@@ -694,9 +762,13 @@ impl MatchInboxController {
                             ui.global::<MatchInboxData>().set_directory("".into());
                         }
 
-                        owner.status(&format!("Scanned {} files", summary.discovered));
+                        owner.status(&format!(
+                            "Found {} {}",
+                            summary.discovered,
+                            files(summary.discovered)
+                        ));
                     }
-                    Err(error) => owner.status(&capitalized(&error.to_string())),
+                    Err(error) => owner.fail(problem(&error)),
                 }
 
                 owner.refresh();
@@ -714,7 +786,7 @@ impl MatchInboxController {
         self.status(if remove {
             "Removing folder…"
         } else {
-            "Scanning folder…"
+            "Looking for files…"
         });
         self.ctx.spawn(
             async move {
@@ -733,14 +805,80 @@ impl MatchInboxController {
                     Ok(()) => owner.status(if remove {
                         "Folder removed"
                     } else {
-                        "Scan complete"
+                        "The folder is up to date"
                     }),
-                    Err(error) => owner.status(&capitalized(&error.to_string())),
+                    Err(error) => owner.fail(problem(&error)),
                 }
 
                 owner.refresh();
             },
         );
+    }
+}
+
+fn problem(error: &LocalLibraryError) -> &'static str {
+    match error {
+        LocalLibraryError::ProfileRequired | LocalLibraryError::Closed(_) => {
+            "Choose a profile first."
+        }
+        LocalLibraryError::UnknownRoot(_) => "That folder is no longer in your library.",
+        LocalLibraryError::UnknownFile(_) | LocalLibraryError::UnavailableFile(_) => {
+            "The file is no longer there."
+        }
+        LocalLibraryError::Library(_) | LocalLibraryError::Scan { .. } => {
+            "akaru could not read that folder. Check that it exists and that akaru may open it."
+        }
+        _ => "Your library could not be updated. Try again.",
+    }
+}
+
+fn files(count: usize) -> &'static str {
+    if count == 1 { "file" } else { "files" }
+}
+
+fn counted(label: &str, count: usize) -> SharedString {
+    if count == 0 {
+        label.into()
+    } else {
+        format!("{label} ({count})").into()
+    }
+}
+
+fn scan_info(discovered: usize, updated: usize) -> String {
+    let found = files(discovered);
+
+    match updated {
+        0 => format!("{discovered} {found} found, nothing new"),
+        updated => format!("{discovered} {found} found, {updated} new or changed"),
+    }
+}
+
+fn guess_reason(rank: usize, agreeing: &[&str]) -> String {
+    let certainty = if rank == 0 {
+        "Best guess"
+    } else {
+        "Another guess"
+    };
+
+    match agreeing {
+        [] => certainty.to_owned(),
+        [only] => format!("{certainty}, the {only} fits"),
+        [first @ .., last] => format!("{certainty}, the {} and {last} fit", first.join(", ")),
+    }
+}
+
+fn effect(decision: &MatchDecision) -> String {
+    match decision {
+        MatchDecision::Accept(title) | MatchDecision::Fix { title, .. } => {
+            format!("Will be matched to {}", title_id(title))
+        }
+        MatchDecision::Ignore => "Will be left out of later scans".to_owned(),
+        MatchDecision::Hide => {
+            "Will be hidden from this profile, you find it under Hidden".to_owned()
+        }
+        MatchDecision::Unhide => "Will be shown on this profile again".to_owned(),
+        MatchDecision::Reopen => "Will be matched again".to_owned(),
+        MatchDecision::Lock => "Will keep this match in later scans".to_owned(),
     }
 }
 
@@ -805,23 +943,27 @@ impl Controller for MatchInboxController {
     }
 }
 
-fn scan_time(timestamp: akaru_app::Timestamp) -> String {
-    let minutes = timestamp.unix_millis().div_euclid(60_000);
-    let elapsed_days = akaru_app::Timestamp::now()
-        .unix_millis()
-        .div_euclid(86_400_000)
-        - timestamp.unix_millis().div_euclid(86_400_000);
-    let day = match elapsed_days {
-        0 => "Today".to_owned(),
+fn scan_time(timestamp: Timestamp, now: Timestamp, timezone: &TimeZone) -> String {
+    let local = |time: Timestamp| {
+        JiffTimestamp::from_millisecond(time.unix_millis())
+            .ok()
+            .map(|time| time.to_zoned(timezone.clone()))
+    };
+    let (Some(finished), Some(now)) = (local(timestamp), local(now)) else {
+        return String::new();
+    };
+
+    let days = finished
+        .date()
+        .until(now.date())
+        .map_or(0, |span| span.get_days());
+    let day = match days {
+        ..=0 => "Today".to_owned(),
         1 => "Yesterday".to_owned(),
         days => format!("{days} days ago"),
     };
 
-    format!(
-        "{day} at {:02}:{:02} UTC",
-        minutes.div_euclid(60).rem_euclid(24),
-        minutes.rem_euclid(60)
-    )
+    format!("{day} at {}", finished.strftime("%H:%M"))
 }
 
 fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
@@ -839,50 +981,40 @@ fn tab_index(tab: MatchInboxTab) -> i32 {
 
 fn file_reason(assignment: &akaru_app::Assignment) -> String {
     match assignment {
-        akaru_app::Assignment::Unmatched { reason } => {
-            format!("Unmatched · {}", unmatched_reason(*reason))
-        }
-        akaru_app::Assignment::NeedsReview { reason, .. } => {
-            format!("Needs review · {}", review_reason(reason))
-        }
-        akaru_app::Assignment::Matched { title, .. } => format!("Matched · {}", title_id(title)),
+        akaru_app::Assignment::Unmatched { reason } => unmatched_reason(*reason).to_owned(),
+        akaru_app::Assignment::NeedsReview { reason, .. } => review_reason(reason).to_owned(),
+        akaru_app::Assignment::Matched { title, .. } => format!("Matched to {}", title_id(title)),
     }
 }
 
 fn unmatched_reason(reason: UnmatchedReason) -> &'static str {
     match reason {
-        UnmatchedReason::NoTitle => "no title in the file name",
-        UnmatchedReason::NoCandidates => "no title matches",
-        UnmatchedReason::BelowThreshold => "best guess too uncertain",
-        UnmatchedReason::Ignored => "ignored",
+        UnmatchedReason::NoTitle => "The file name has no title in it",
+        UnmatchedReason::NoCandidates => "No title fits this name",
+        UnmatchedReason::BelowThreshold => "The best guess is too unsure",
+        UnmatchedReason::Ignored => "You ignored this file",
     }
 }
 
-fn review_reason(reason: &ReviewReason) -> String {
+fn review_reason(reason: &ReviewReason) -> &'static str {
     match reason {
-        ReviewReason::LowConfidence => "low confidence".to_owned(),
-        ReviewReason::ConflictingEvidence => "conflicting evidence".to_owned(),
-        ReviewReason::FolderConflict => "other files in this folder match another title".to_owned(),
-        ReviewReason::MissingEpisode => "episode number missing".to_owned(),
-        ReviewReason::InvalidEpisodeNumber => "episode number not valid".to_owned(),
-        ReviewReason::EpisodeOutsideLayout => "episode outside the title's episodes".to_owned(),
-        ReviewReason::CrossTitleSpan => "episodes span two titles".to_owned(),
-        ReviewReason::AmbiguousNumbering => "ambiguous episode numbering".to_owned(),
-        ReviewReason::InvalidHint(source) => format!("invalid {} hint", hint_source(*source)),
-        ReviewReason::AmbiguousHint(source) => format!("ambiguous {} hint", hint_source(*source)),
-        ReviewReason::UnresolvedHint(source) => {
-            format!("{} hint names an unknown title", hint_source(*source))
-        }
-        ReviewReason::RuleEpisode(_) => "a match rule could not place the episode".to_owned(),
-    }
-}
-
-fn hint_source(source: HintSource) -> &'static str {
-    match source {
-        HintSource::Download => "download",
-        HintSource::FolderPin => "folder pin",
-        HintSource::Nfo => ".nfo",
-        HintSource::PlexMatch => ".plexmatch",
+        ReviewReason::LowConfidence => "akaru is not sure about this one",
+        ReviewReason::ConflictingEvidence => "The name and the folder point to different titles",
+        ReviewReason::FolderConflict => "Other files in this folder belong to another title",
+        ReviewReason::MissingEpisode => "The file name has no episode number",
+        ReviewReason::InvalidEpisodeNumber => "The episode number does not make sense",
+        ReviewReason::EpisodeOutsideLayout => "The title does not have this episode",
+        ReviewReason::CrossTitleSpan => "The episodes belong to two titles",
+        ReviewReason::AmbiguousNumbering => "The episode number can mean more than one episode",
+        ReviewReason::InvalidHint(source) => match source {
+            HintSource::Download => "The download names a title that does not make sense",
+            HintSource::FolderPin => "The title set for this folder does not make sense",
+            HintSource::Nfo => "The .nfo file next to it does not make sense",
+            HintSource::PlexMatch => "The .plexmatch file next to it does not make sense",
+        },
+        ReviewReason::AmbiguousHint(_) => "What is known about this file fits several titles",
+        ReviewReason::UnresolvedHint(_) => "What is known about this file fits no title",
+        ReviewReason::RuleEpisode(_) => "Your match rule could not find the episode",
     }
 }
 
@@ -917,4 +1049,37 @@ fn title_key(text: &str) -> Option<TitleKey> {
         .ok()
         .filter(|id| *id != 0)
         .map(|id| TitleKey::AniList(AniListId::new(id)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guesses_and_counts_read_as_plain_sentences() {
+        assert_eq!(guess_reason(0, &[]), "Best guess");
+        assert_eq!(guess_reason(0, &["name"]), "Best guess, the name fits");
+        assert_eq!(
+            guess_reason(1, &["name", "season", "year"]),
+            "Another guess, the name, season and year fit"
+        );
+
+        assert_eq!(scan_info(1, 0), "1 file found, nothing new");
+        assert_eq!(scan_info(24, 3), "24 files found, 3 new or changed");
+
+        assert_eq!(counted("Issues", 0), "Issues");
+        assert_eq!(counted("To review", 2), "To review (2)");
+    }
+    #[test]
+    fn check_times_follow_the_local_clock() {
+        let now = Timestamp::from_unix_millis(1_766_455_200_000);
+        let earlier = Timestamp::from_unix_millis(1_766_446_200_000);
+        let stockholm = TimeZone::get("Europe/Stockholm").unwrap();
+
+        assert_eq!(
+            scan_time(earlier, now, &TimeZone::UTC),
+            "Yesterday at 23:30"
+        );
+        assert_eq!(scan_time(earlier, now, &stockholm), "Today at 00:30");
+    }
 }

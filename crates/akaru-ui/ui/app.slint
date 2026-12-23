@@ -41,8 +41,8 @@ import { BrowseMemory } from "state.slint";
 import { SmartHome } from "home.slint";
 import { StyleOption, StylePreviewBlock, StyleVoice, Styles } from "styles.slint";
 import { MountedStyles } from "mounted-styles.slint";
-import { InboxPreview } from "match-inbox.slint";
-export { BrowseMemory, MountedStyles, SmartHome, InboxPreview, StyleOption, StylePreviewBlock, StyleVoice, Styles }
+import { InboxChange, InboxPreview } from "match-inbox.slint";
+export { BrowseMemory, MountedStyles, SmartHome, InboxChange, InboxPreview, StyleOption, StylePreviewBlock, StyleVoice, Styles }
 import { WatchOrderData, WatchOrderNode, WatchOrderLabel, WatchOrderPanel } from "watch-order.slint";
 export { WatchOrderData, WatchOrderNode, WatchOrderLabel }
 import { HoverViewport } from "components/poster.slint";
@@ -64,7 +64,7 @@ import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData
 import { PlayerPage } from "player.slint";
 import { VideoMenuKind } from "player/kinds.slint";
 import { SignInPage, SignInStep } from "sign-in.slint";
-import { MatchInboxPage } from "match-inbox.slint";
+import { InboxSheets, MatchInboxPage } from "match-inbox.slint";
 import { TitlePage } from "title.slint";
 import { ProfileCard, ProfileEditor, ProfileMenu, ProfilePickerPage, ProfilesData } from "profiles.slint";
 import { DownloadQueueRow, DownloadsData, DownloadsPage, SavedDownloadCard, SyncRuleDraft, SyncRuleRow } from "downloads.slint";
@@ -469,6 +469,7 @@ export component AppWindow inherits Window {
             selected: MatchInboxData.selected;
             search-focus: MatchInboxData.search-focus;
             status: MatchInboxData.status;
+            status-failed: MatchInboxData.status-failed;
             tab <=> MatchInboxData.tab;
             scroll <=> MatchInboxData.scroll;
             search <=> MatchInboxData.search;
@@ -839,6 +840,11 @@ export component AppWindow inherits Window {
             below: ShellLayout.edge == NavigationEdge.top;
             anchor-top: NavState.bar-bottom + 12px;
             dismiss => { root.key(Key.Escape, false, false, false, false, false); }
+        }
+
+        if root.page == PageKind.match-inbox: InboxSheets {
+            width: root.width;
+            height: root.height;
         }
 
         if root.page == PageKind.settings: SettingsSheets {

@@ -6,7 +6,7 @@ use super::{Shots, motion::motion_shots, profile, still, trackers};
 use crate::{
     AccountsData, AutoDownloaderData, AutoField, AutoListRow, AutoRuleRow, DownloadQueueRow,
     DownloadsData, ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData,
-    ExtensionsData, InboxFileRow, InboxGroupRow, InboxPreview, InboxRootRow, InboxSuggestion,
+    ExtensionsData, InboxChange, InboxFileRow, InboxGroupRow, InboxPreview, InboxRootRow, InboxSuggestion,
     MatchInboxData, NavigationEdge, OnboardingData, PageKind, ProfilesData, SavedDownloadCard,
     ShellLayout, SignInData, SignInStep, SyncRuleRow,
 };
@@ -433,7 +433,10 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
         .ui
         .global::<InboxPreview>()
         .set_changes(ModelRc::new(VecModel::from(vec![
-            "Frieren - 01 (1080p).mkv\n→ Match to AniList 154587".into(),
+            InboxChange {
+                file: "Frieren - 01 (1080p).mkv".into(),
+                effect: "Will be matched to AniList 154587".into(),
+            },
         ])));
     settle(&shots);
     shots.take("09-match-inbox-preview.png");

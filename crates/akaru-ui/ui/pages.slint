@@ -319,11 +319,12 @@ export global MatchInboxData {
     in-out property <length> scroll;
     in-out property <bool> search-focus;
     in-out property <bool> manage-roots;
-    in-out property <int> confirm-remove;
+    in-out property <int> confirm-remove: -1;
     in-out property <string> search;
     in-out property <string> target;
     in-out property <string> directory;
     in-out property <string> status;
+    in-out property <bool> status-failed;
     callback select-tab(int);
     callback filter();
     callback toggle-file(int, int);
@@ -332,6 +333,7 @@ export global MatchInboxData {
     callback browse();
     callback refresh();
     callback add-root(string);
+    callback browse-root();
     callback remove-root(int);
     callback scan-root(int);
 }
