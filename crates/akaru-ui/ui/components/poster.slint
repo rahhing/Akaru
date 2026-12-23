@@ -27,6 +27,10 @@ export global PosterMetrics {
     public pure function card-height(width: length) -> length {
         return self.body-height(width) + self.caption-height;
     }
+
+    public pure function dense-caption(detailed: bool) -> length {
+        return detailed ? 43px : 26px;
+    }
 }
 
 component AiringBadge inherits Rectangle {
@@ -75,7 +79,7 @@ export component PosterCard inherits Rectangle {
     in property <bool> popups: true;
     in property <bool> captioned: true;
     in property <bool> badged: true;
-    in property <length> radius: Tokens.radius-lg;
+    in property <length> radius: root.dense ? 10px : Tokens.radius-lg;
     in property <length> preview-width: self.width;
     in property <length> preview-height: self.height;
     in property <bool> show-date-icon: true;
@@ -92,10 +96,13 @@ export component PosterCard inherits Rectangle {
     in property <length> rail-width;
     in property <bool> preview-editable;
     in property <bool> preview-date-icon;
+    in property <bool> dense;
+    in property <bool> detailed: true;
     callback pointer-preview(int);
+    property <length> caption: root.dense ? PosterMetrics.dense-caption(root.detailed) : PosterMetrics.caption-height;
 
     width: PosterMetrics.scaled-width(190px);
-    height: PosterMetrics.body-height(self.width) + (root.captioned ? PosterMetrics.caption-height : 0px);
+    height: PosterMetrics.body-height(self.width) + (root.captioned ? root.caption : 0px);
 
     property <length> poster-height: PosterMetrics.body-height(root.width);
     out property <bool> concealed: TitleMenu.hidden(root.owner, root.poster.id, root.poster.title, TitleMenu.revision);
@@ -177,25 +184,25 @@ export component PosterCard inherits Rectangle {
 
         if root.captioned: VerticalLayout {
             y: root.poster-height;
-            height: PosterMetrics.caption-height;
-            padding-top: 9px;
+            height: root.caption;
+            padding-top: root.dense ? 7px : 9px;
             spacing: 2px;
 
             Text {
-                height: 20px;
+                height: root.dense ? 18px : 20px;
                 text: root.poster.title;
                 color: Theme.ink.with-alpha(0.94);
-                font-size: 15px;
+                font-size: root.dense ? 13px : 15px;
                 font-weight: Tokens.weight-semibold;
                 overflow: elide;
                 vertical-alignment: center;
             }
 
-            Text {
-                height: 17px;
+            if root.detailed: Text {
+                height: root.dense ? 16px : 17px;
                 text: root.show-date-icon && root.poster.format-line != "" ? root.poster.format-line : root.poster.season;
                 color: Theme.ink.with-alpha(0.56);
-                font-size: 13px;
+                font-size: root.dense ? 12px : 13px;
                 vertical-alignment: center;
                 overflow: elide;
             }
@@ -266,6 +273,11 @@ export component PosterRail inherits Rectangle {
     in property <int> skipped;
     in property <bool> focus-by-id;
     in property <bool> lazy-art;
+    in property <bool> dense;
+    in property <bool> detailed: true;
+    in property <length> gap: 20px;
+    in property <length> lane-gap: root.gap;
+    in property <int> lanes: 1;
     in property <length> viewport-top;
     in property <length> viewport-height;
     callback need-art(int);
@@ -274,16 +286,19 @@ export component PosterRail inherits Rectangle {
     callback scrolled(int, length);
     callback pan-page(length);
 
-    property <length> pitch: root.card-width + 20px;
+    property <length> pitch: root.card-width + root.gap;
+    property <length> card-height: PosterMetrics.body-height(root.card-width)
+        + (root.dense ? PosterMetrics.dense-caption(root.detailed) : PosterMetrics.caption-height);
     property <int> shown-count: max(0, root.posters.length - root.skipped);
+    property <int> columns: ceil(root.shown-count / root.lanes);
     property <int> focused-index: FocusState.index-in(root.section-id, root.row-id) - root.skipped;
-    property <length> strip-width: max(0px, root.shown-count * root.pitch - 20px);
-    property <int> visible-count: max(1, floor((root.width + 20px) / root.pitch));
-    property <int> positions: max(1, root.shown-count - root.visible-count + 1);
+    property <length> strip-width: max(0px, root.columns * root.pitch - root.gap);
+    property <int> visible-count: max(1, floor((root.width + root.gap) / root.pitch));
+    property <int> positions: max(1, root.columns - root.visible-count + 1);
     property <int> position: clamp(round(-strip.content-x / root.pitch), 0, root.positions - 1);
     property <bool> hovered: strip.hovered || strip.interaction.moving || HoverCard.open;
 
-    height: PosterMetrics.card-height(root.card-width);
+    height: root.lanes * (root.card-height + root.lane-gap) - root.lane-gap;
 
     changed reset-scroll-key => { strip.scroll-to(0px); }
 
@@ -301,13 +316,13 @@ export component PosterRail inherits Rectangle {
         arrow-center: PosterMetrics.body-height(root.card-width) / 2;
         y: 0px;
         width: root.width;
-        height: PosterMetrics.card-height(root.card-width);
+        height: root.height;
         content-width: root.strip-width;
         section-id: root.section-id;
         row-id: root.row-id;
         pitch: root.pitch;
         card-width: root.card-width;
-        focused-index: root.focus-by-id ? -1 : root.focused-index;
+        focused-index: root.focus-by-id || root.focused-index < 0 ? -1 : floor(root.focused-index / root.lanes);
         pan-page(delta) => { root.pan-page(delta); }
         scrolled(row, offset) => {
             HoverCard.open = false;
@@ -315,9 +330,12 @@ export component PosterRail inherits Rectangle {
         }
 
         for poster[index] in root.posters: PosterCard {
-            x: (index - root.skipped) * root.pitch;
+            x: round(floor((index - root.skipped) / root.lanes) * root.pitch / 1px) * 1px;
+            y: mod(max(0, index - root.skipped), root.lanes) * (root.card-height + root.lane-gap);
             visible: index >= root.skipped;
             width: root.card-width;
+            dense: root.dense;
+            detailed: root.detailed;
             property <length> y-in-view: self.absolute-position.y - root.viewport-top;
             property <length> x-in-rail: self.x + strip.content-x;
             property <bool> near-view: root.lazy-art
