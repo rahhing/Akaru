@@ -8,8 +8,8 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use super::Context;
 use crate::{
-    AppWindow, FieldFocus, MatchRow, MetadataData, PageKind, TitleData, TitleMenu, TitleMenuItem,
-    WatchOrderData, artwork::Kind, navigation::Page,
+    AppWindow, FieldFocus, MatchRow, MenuIcon, MetadataData, PageKind, TitleData, TitleMenu,
+    TitleMenuItem, WatchOrderData, artwork::Kind, navigation::Page,
 };
 
 #[path = "quick_actions.rs"]
@@ -241,15 +241,20 @@ impl MetadataUi {
                 items.push(item(
                     TITLE_ACTION + action.key,
                     action.label.as_str(),
-                    if action.key == 2 { 5 } else { 0 },
+                    super::title::action_icon(action.key),
                     false,
                 ));
             }
             if data.get_has_episodes() && data.get_header().playable {
-                items.push(item(SEASON_DOWNLOAD, "Download season", 0, false));
+                items.push(item(
+                    SEASON_DOWNLOAD,
+                    "Download season",
+                    MenuIcon::Download,
+                    false,
+                ));
             }
             if ui.global::<WatchOrderData>().get_enabled() {
-                items.push(item(WATCH_ORDER, "Watch order", 0, false));
+                items.push(item(WATCH_ORDER, "Watch order", MenuIcon::Order, false));
             }
             if data.get_can_alert() {
                 items.push(item(
@@ -259,7 +264,7 @@ impl MetadataUi {
                     } else {
                         "Alert me when available"
                     },
-                    0,
+                    MenuIcon::Alert,
                     false,
                 ));
             }
@@ -271,12 +276,12 @@ impl MetadataUi {
                 } else {
                     "Open"
                 },
-                0,
+                MenuIcon::Open,
                 false,
             ));
         }
         items.extend([
-            item(EDIT, "Edit details…", 1, !items.is_empty()),
+            item(EDIT, "Edit details…", MenuIcon::Edit, !items.is_empty()),
             item(
                 MATCH,
                 if menu.server.is_some() {
@@ -284,16 +289,21 @@ impl MetadataUi {
                 } else {
                     "Choose where details come from…"
                 },
-                2,
+                MenuIcon::Search,
                 false,
             ),
         ]);
 
         if menu.server.is_some() {
-            items.push(item(REFRESH, "Refresh details", 3, false));
+            items.push(item(REFRESH, "Refresh details", MenuIcon::Refresh, false));
         }
         if overridden {
-            items.push(item(RESET, "Restore original details", 4, false));
+            items.push(item(
+                RESET,
+                "Restore original details",
+                MenuIcon::Restore,
+                false,
+            ));
         }
         if !on_title && let Some(watch) = watch {
             items.push(item(
@@ -303,7 +313,7 @@ impl MetadataUi {
                 } else {
                     "Mark as unwatched"
                 },
-                5,
+                MenuIcon::Done,
                 true,
             ));
         }
@@ -1040,7 +1050,7 @@ enum Dialog {
     None,
 }
 
-fn item(key: i32, label: &str, icon: i32, divider: bool) -> TitleMenuItem {
+fn item(key: i32, label: &str, icon: MenuIcon, divider: bool) -> TitleMenuItem {
     TitleMenuItem {
         key,
         label: label.into(),

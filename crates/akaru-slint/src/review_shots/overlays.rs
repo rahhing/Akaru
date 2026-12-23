@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     AppWindow, BooksData, FocusState, HomeData, HoverCard, LinkChatRow, LinkData, LinkDeviceRow,
-    MetadataData, Motion, NavigationEdge, NoticeData, NoticeRow, NoticeTone, PageKind,
+    MenuIcon, MetadataData, Motion, NavigationEdge, NoticeData, NoticeRow, NoticeTone, PageKind,
     PlaybackFailure, PlexDiscoverCard, PlexDiscoverData, Poster, ProfilesData, RewatchData,
     SeerrData, SelectMenu, SettingsData, ShellLayout, Tip, TitleData, TitleHeader, TitleMenu,
     TitleMenuItem, VideoData, roam::Roam,
@@ -225,7 +225,12 @@ fn render(width: u32, height: u32) {
         .into_iter()
         .enumerate()
         .map(|(index, label)| TitleMenuItem {
-            icon: [1, 2, 3, 5][index],
+            icon: [
+                MenuIcon::Edit,
+                MenuIcon::Search,
+                MenuIcon::Refresh,
+                MenuIcon::Done,
+            ][index],
             label: label.into(),
             divider: index == 3,
             key: index as i32,

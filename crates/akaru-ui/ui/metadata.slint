@@ -14,10 +14,12 @@ import { Pane } from "components/pane.slint";
 import { SheetScroll } from "components/sheet-scroll.slint";
 import { TitleMenu } from "state.slint";
 
+export enum MenuIcon { open, play, sources, download, alert, order, edit, search, refresh, restore, done, save, hide, show, list, more, earlier, request, together }
+
 export struct TitleMenuItem {
     key: int,
     label: string,
-    icon: int,
+    icon: MenuIcon,
     divider: bool,
 }
 
@@ -101,12 +103,25 @@ export component TitleMenuPopup inherits Rectangle {
 
     arrival := Presence { open: root.active; }
 
-    pure function sign(icon: int) -> image {
-        if icon == 1 { return @image-url("assets/icons/pencil.svg"); }
-        if icon == 2 { return @image-url("assets/icons/search.svg"); }
-        if icon == 3 { return @image-url("assets/icons/refresh.svg"); }
-        if icon == 4 { return @image-url("assets/icons/trash.svg"); }
-        if icon == 5 { return @image-url("assets/icons/circle-check.svg"); }
+    pure function sign(icon: MenuIcon) -> image {
+        if icon == MenuIcon.play { return @image-url("assets/icons/play.svg"); }
+        if icon == MenuIcon.sources { return @image-url("assets/icons/signal-tower.svg"); }
+        if icon == MenuIcon.download { return @image-url("assets/icons/downloads.svg"); }
+        if icon == MenuIcon.alert { return @image-url("assets/icons/bell.svg"); }
+        if icon == MenuIcon.order { return @image-url("assets/icons/episodes.svg"); }
+        if icon == MenuIcon.edit { return @image-url("assets/icons/pencil.svg"); }
+        if icon == MenuIcon.search { return @image-url("assets/icons/search.svg"); }
+        if icon == MenuIcon.refresh { return @image-url("assets/icons/refresh.svg"); }
+        if icon == MenuIcon.restore { return @image-url("assets/icons/jump-back.svg"); }
+        if icon == MenuIcon.done { return @image-url("assets/icons/circle-check.svg"); }
+        if icon == MenuIcon.save { return @image-url("assets/icons/bookmark.svg"); }
+        if icon == MenuIcon.hide { return @image-url("assets/icons/eye-off.svg"); }
+        if icon == MenuIcon.show { return @image-url("assets/icons/eye.svg"); }
+        if icon == MenuIcon.list { return @image-url("assets/icons/lists.svg"); }
+        if icon == MenuIcon.more { return @image-url("assets/icons/ellipsis.svg"); }
+        if icon == MenuIcon.request { return @image-url("assets/icons/plus.svg"); }
+        if icon == MenuIcon.together { return @image-url("assets/icons/users.svg"); }
+        if icon == MenuIcon.earlier { return @image-url("assets/icons/chevron-left.svg"); }
         return @image-url("assets/icons/chevron-right.svg");
     }
 

@@ -120,9 +120,9 @@ import { LinkChatTrigger, LinkChat, LinkChatRow, LinkData, LinkDeviceRow, LinkFi
 
 export { LinkChatRow, LinkData, LinkDeviceRow, LinkFileRow, LinkPanel }
 
-import { MatchRow, MatchSheet, MetadataData, MetadataEditorSheet, TitleMenuItem, TitleMenuPopup } from "metadata.slint";
+import { MatchRow, MatchSheet, MenuIcon, MetadataData, MetadataEditorSheet, TitleMenuItem, TitleMenuPopup } from "metadata.slint";
 
-export { MatchRow, MetadataData, TitleMenu, TitleMenuItem }
+export { MatchRow, MenuIcon, MetadataData, TitleMenu, TitleMenuItem }
 
 export component AppWindow inherits Window {
     in-out property <bool> live-tv-enabled <=> Navigation.live-tv;
@@ -1031,8 +1031,8 @@ export component AppWindow inherits Window {
             title: MyListsData.menu-title;
             detail: "";
             items: [
-                { key: 0, label: "Preview", icon: 2, divider: false },
-                { key: 1, label: "Edit list entry", icon: 1, divider: false },
+                { key: 0, label: "Preview", icon: MenuIcon.show, divider: false },
+                { key: 1, label: "Edit list entry", icon: MenuIcon.edit, divider: false },
             ];
             dismiss => { root.dismiss-list-menu(); }
             picked(key) => {

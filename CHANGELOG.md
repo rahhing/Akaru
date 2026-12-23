@@ -25,6 +25,7 @@
 - Redesigned the Schedule page around an agenda and a month, with All anime,
   Following and Popular, and removed the second schedule inside Discover. A
   right-click on a release opens the same menu as a poster.
+- Gave every action in the right-click menus its own icon.
 - Drew one thin scroll bar for the whole app, which stands still with reduced
   motion.
 - Gave every page one shared state for loading, empty, offline and failed, with

@@ -6,7 +6,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::{MetadataUi, Page, item};
 use crate::{
-    AppWindow, MetadataData, TitleMenu, TitleMenuItem,
+    AppWindow, MenuIcon, MetadataData, TitleMenu, TitleMenuItem,
     pages::{Command, search::view},
 };
 
@@ -42,8 +42,6 @@ pub(super) struct Actions {
 }
 
 impl Actions {
-    // Bind popup rows to what the user saw. An outstanding save may complete
-    // and reorder the backing list while the menu remains open.
     fn saved_menu(&mut self, choice: i32) -> Vec<TitleMenuItem> {
         let last = self.cards.saved.len().saturating_sub(1) / PAGE_SIZE * PAGE_SIZE;
 
@@ -58,7 +56,7 @@ impl Actions {
         let mut rows = Vec::new();
 
         if self.offset > 0 {
-            rows.push(item(PREVIOUS, "Previous", 0, false));
+            rows.push(item(PREVIOUS, "Previous", MenuIcon::Earlier, false));
         }
         for (index, (key, name)) in self
             .cards
@@ -69,12 +67,20 @@ impl Actions {
             .enumerate()
         {
             self.displayed.push(key.clone());
-            rows.push(item(SAVED + index as i32, name, 0, false));
+            rows.push(item(SAVED + index as i32, name, MenuIcon::Save, false));
         }
         if self.offset + PAGE_SIZE < self.cards.saved.len() {
-            rows.push(item(NEXT, "Next", 0, false));
+            rows.push(item(NEXT, "Next", MenuIcon::Open, false));
         }
         rows
+    }
+}
+
+fn visibility(hidden: bool) -> MenuIcon {
+    if hidden {
+        MenuIcon::Show
+    } else {
+        MenuIcon::Hide
     }
 }
 
@@ -278,7 +284,11 @@ impl MetadataUi {
         let mut rows = vec![item(
             DETAILS,
             if owner == 6 { "Play episode" } else { "Open" },
-            0,
+            if owner == 6 {
+                MenuIcon::Play
+            } else {
+                MenuIcon::Open
+            },
             false,
         )];
         let state = self.quick.borrow();
@@ -291,13 +301,18 @@ impl MetadataUi {
             });
 
             if playable {
-                rows.push(item(PLAY, &view::start_label(&self.ctx, key), 0, false));
+                rows.push(item(
+                    PLAY,
+                    &view::start_label(&self.ctx, key),
+                    MenuIcon::Play,
+                    false,
+                ));
             }
             if playable || matches!(key, TitleKey::AniList(_)) {
-                rows.push(item(SOURCES, "Play from…", 0, false));
+                rows.push(item(SOURCES, "Play from…", MenuIcon::Sources, false));
             }
         } else if owner == 6 {
-            rows.push(item(SOURCES, "Play from…", 0, false));
+            rows.push(item(SOURCES, "Play from…", MenuIcon::Sources, false));
         }
         if let Some(key) = destination.as_ref().and_then(stable) {
             if state.writable {
@@ -310,17 +325,20 @@ impl MetadataUi {
                     } else {
                         "Save to My lists"
                     },
-                    5,
+                    MenuIcon::Save,
                     true,
                 ));
+
+                let hidden = state.cards.hidden.contains(&key);
+
                 rows.push(item(
                     HIDE,
-                    if state.cards.hidden.contains(&key) {
+                    if hidden {
                         "Show this title"
                     } else {
                         "Hide this title"
                     },
-                    4,
+                    visibility(hidden),
                     false,
                 ));
             }
@@ -334,7 +352,7 @@ impl MetadataUi {
                 } else {
                     "Hide for this session"
                 },
-                4,
+                visibility(hidden),
                 false,
             ));
         }
@@ -342,7 +360,7 @@ impl MetadataUi {
             rows.push(item(
                 LIST,
                 &format!("Saved in Akaru ({})", state.cards.saved.len()),
-                0,
+                MenuIcon::List,
                 false,
             ));
         }
@@ -354,7 +372,7 @@ impl MetadataUi {
                 } else {
                     "Details and watch status…"
                 },
-                1,
+                MenuIcon::More,
                 true,
             ));
         }

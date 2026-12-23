@@ -29,7 +29,7 @@ use super::{
 };
 use crate::{
     ActionItem, AppWindow, DownloadPhase, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, Ids,
-    Motion, SeasonPill, ShownTitle, StreamingData, TitleData, TitleForms, TitleHeader,
+    MenuIcon, Motion, SeasonPill, ShownTitle, StreamingData, TitleData, TitleForms, TitleHeader,
     TitlePersonRow,
     artwork::Kind,
     cards::{episode_label, fraction},
@@ -40,8 +40,11 @@ use crate::{
 };
 
 const PLAY_KEY: i32 = 0;
+const WATCHED_KEY: i32 = 2;
 const LIST_KEY: i32 = 3;
 const DOWNLOAD_KEY: i32 = 4;
+const REQUEST_KEY: i32 = 6;
+const TOGETHER_KEY: i32 = 7;
 const AUTO_DOWNLOADER_KEY: i32 = 31;
 const WATCH_ORDER_KEY: i32 = 33;
 const PRIVACY_KEY: i32 = 35;
@@ -110,15 +113,25 @@ fn display_source(name: &str) -> String {
 
 pub fn action_key(action: &MediaAction) -> Option<i32> {
     match action {
-        MediaAction::MarkWatched { .. } | MediaAction::MarkUnwatched { .. } => Some(2),
-        MediaAction::AddToList { .. } => Some(3),
-        MediaAction::Download { .. } => Some(4),
-        MediaAction::Request { .. } => Some(6),
-        MediaAction::ShareToWatchTogether { .. } => Some(7),
+        MediaAction::MarkWatched { .. } | MediaAction::MarkUnwatched { .. } => Some(WATCHED_KEY),
+        MediaAction::AddToList { .. } => Some(LIST_KEY),
+        MediaAction::Download { .. } => Some(DOWNLOAD_KEY),
+        MediaAction::Request { .. } => Some(REQUEST_KEY),
+        MediaAction::ShareToWatchTogether { .. } => Some(TOGETHER_KEY),
         MediaAction::OpenTitle { .. }
         | MediaAction::Play { .. }
         | MediaAction::Match { .. }
         | MediaAction::Delete { .. } => None,
+    }
+}
+
+pub(super) fn action_icon(key: i32) -> MenuIcon {
+    match key {
+        WATCHED_KEY => MenuIcon::Done,
+        REQUEST_KEY => MenuIcon::Request,
+        TOGETHER_KEY => MenuIcon::Together,
+        AUTO_DOWNLOADER_KEY => MenuIcon::Download,
+        _ => MenuIcon::Open,
     }
 }
 
