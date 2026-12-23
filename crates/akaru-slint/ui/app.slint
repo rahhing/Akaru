@@ -337,7 +337,7 @@ export component AppWindow inherits Window {
     }
 
     keys := FocusScope {
-        property <bool> trapped: profile-menu.open || editor.open || license.open || request.open
+        property <bool> trapped: profile-menu.open || editor.open || (root.page == PageKind.settings && SettingsData.license != "") || request.open
             || plex.open || link.open || chat.open || title-menu.open || list-menu.open
             || metadata.open || matching.open || order.open || notifications.open;
 
