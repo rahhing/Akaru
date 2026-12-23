@@ -89,7 +89,7 @@ component EpisodeTile inherits EpisodeBase {
         y: 12px;
         width: 178px;
         height: 100px;
-        border-radius: min(TitleMetrics.tiled ? 8px : 10px, Look.card-corner);
+        corner: min(TitleMetrics.tiled ? 8px : 10px, Look.card-corner);
         item: root.item;
         hidden: root.hide-art;
         hot: root.hot;
