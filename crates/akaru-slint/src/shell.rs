@@ -501,7 +501,7 @@ impl Shell {
         let mut notice = notice::failure("Discover", error);
 
         if !self.discover_empty() {
-            notice.title = "New titles could not be loaded. These were saved earlier.".into();
+            notice.title = "New titles couldn’t be loaded. These were saved earlier.".into();
         }
         self.set_notice(notice);
     }
@@ -509,7 +509,7 @@ impl Shell {
     pub fn discover_outdated(&self) {
         let mut notice = notice::failed("Discover");
 
-        notice.title = "New titles could not be loaded. These were saved earlier.".into();
+        notice.title = "New titles couldn’t be loaded. These were saved earlier.".into();
         self.set_notice(notice);
     }
 
@@ -688,8 +688,8 @@ impl Shell {
             ui.global::<DiscoverControls>()
                 .set_notice(if self.discover_empty() {
                     notice::empty(
-                        "Nothing to discover right now",
-                        "AniList did not send any titles. Try again in a moment.",
+                        "Nothing to show right now",
+                        "AniList didn’t send any titles. Try again in a moment.",
                         "Try again",
                         crate::NoticeAct::Retry,
                     )
@@ -1666,7 +1666,7 @@ impl Shell {
                 .into(),
             length: title
                 .duration
-                .map(|minutes| format!("{minutes}m"))
+                .map(|minutes| text::length(minutes.into()))
                 .unwrap_or_default()
                 .into(),
             badge: text::ago(now - aired.aired_at).into(),

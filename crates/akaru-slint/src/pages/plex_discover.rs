@@ -138,7 +138,7 @@ impl PlexDiscoverUi {
 
             if let Some(link) = this.links.borrow().get(index) {
                 if let Err(error) = browser::open(link) {
-                    this.ctx.toast(&error.to_string());
+                    this.ctx.toast(&crate::text::explain(&error));
                 } else {
                     data.set_details_open(false);
                 }
@@ -246,7 +246,7 @@ impl PlexDiscoverUi {
                         &data,
                         notice::note(
                             NoticeKind::Setup,
-                            "Plex is not connected",
+                            "Plex isn’t connected",
                             "Sign in to Plex to see what is popular there.",
                             "Open media servers",
                             NoticeAct::Servers,
@@ -258,7 +258,7 @@ impl PlexDiscoverUi {
                             notice::note(
                                 NoticeKind::Setup,
                                 "Plex needs you to sign in again",
-                                "Your Plex account did not accept the saved sign-in.",
+                                "Your Plex account didn’t accept the saved sign-in.",
                                 "Open media servers",
                                 NoticeAct::Servers,
                             ),
@@ -396,7 +396,7 @@ impl PlexDiscoverUi {
             if rails.is_empty() {
                 notice::empty(
                     "Plex has nothing to show right now",
-                    "New films and shows appear here when Plex lists them.",
+                    "New movies and shows appear here when Plex lists them.",
                     "Try again",
                     NoticeAct::Retry,
                 )

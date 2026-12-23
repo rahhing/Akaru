@@ -33,7 +33,7 @@ pub(crate) fn bind(ctx: &Rc<Context>, ui: &AppWindow) {
 }
 
 pub(crate) fn report(subject: &str, error: &(dyn Error + 'static)) {
-    tracing::warn!(error, "{subject} could not be loaded");
+    tracing::warn!(error, "{subject} couldn’t be loaded");
 }
 
 pub(crate) fn loading() -> Notice {
@@ -66,7 +66,7 @@ pub(crate) fn empty(title: &str, help: &str, action: &str, act: NoticeAct) -> No
 pub(crate) fn failed(subject: &str) -> Notice {
     note(
         NoticeKind::Failed,
-        &format!("{subject} could not be loaded"),
+        &format!("{subject} couldn’t be loaded"),
         "Check your internet connection, then try again.",
         "Try again",
         NoticeAct::Retry,
@@ -82,7 +82,7 @@ pub(crate) fn offline(subject: &str) -> Notice {
     note(
         NoticeKind::Offline,
         "Offline mode is on",
-        &format!("{subject} needs the internet. You can turn off offline mode in Downloads."),
+        &format!("{subject} needs the internet. Turn off offline mode in Downloads."),
         "Open Downloads",
         NoticeAct::Downloads,
     )

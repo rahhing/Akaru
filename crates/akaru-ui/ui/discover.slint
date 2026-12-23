@@ -499,7 +499,7 @@ export component DiscoverPage inherits Rectangle {
                     }
 
                     ShelfHeading {
-                        text: "Trending Right Now";
+                        text: "Trending now";
                     }
 
                     FilterRow {
@@ -532,7 +532,7 @@ export component DiscoverPage inherits Rectangle {
                     }
 
                     ShelfHeading {
-                        text: "Aired Recently";
+                        text: "Recently aired";
                     }
 
                     EpisodeRail {
@@ -577,7 +577,7 @@ export component DiscoverPage inherits Rectangle {
                         selected(index) => { DiscoverControls.manga-genre-selected(index); }
                     }
                     if shelf.cards.length == 0: RowNotice {
-                        text: "Nothing here matches this genre";
+                        text: "Nothing in this genre right now";
                         action: "";
                         warning: false;
                     }
@@ -607,9 +607,9 @@ export component DiscoverPage inherits Rectangle {
 
             if !root.bare || root.waiting: VerticalLayout {
                 spacing: 4px;
-                ShelfHeading { text: "Airing Schedule"; }
+                ShelfHeading { text: "Airing schedule"; }
                 Text {
-                    text: "Upcoming anime premieres · Times shown in your time zone";
+                    text: "New anime episodes, in your time zone";
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                     wrap: word-wrap;
@@ -687,7 +687,7 @@ export component DiscoverPage inherits Rectangle {
             icon: @image-url("assets/icons/chevron-down.svg");
             has-icon: true;
             icon-after: true;
-            accessible-description: "Choose a Discover source";
+            accessible-description: "Choose where titles come from";
             size: Tokens.chip-height;
             property <bool> source-focused: root.source-menu || FocusState.is(Ids.content, Ids.tabs-row, 3);
             glass: true;
