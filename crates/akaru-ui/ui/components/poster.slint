@@ -60,7 +60,7 @@ component StatusPill inherits Rectangle {
 
 export component ConcealedCard inherits Rectangle {
     background: Theme.subtle-highlight;
-    border-radius: 8px;
+    border-radius: Tokens.radius-lg;
     Text {
         text: "Hidden";
         color: Theme.muted;
@@ -82,8 +82,8 @@ export component PosterCard inherits Rectangle {
     in property <int> owner;
     in property <bool> list-badges;
     in property <color> progress-color: Theme.brand-text;
-    in property <image> empty-icon;
-    in property <bool> show-empty-icon;
+    in property <image> empty-icon: @image-url("../assets/icons/film.svg");
+    in property <bool> show-empty-icon: root.poster.cover-url == "";
     callback open(int);
     callback menu(int, string, length, length);
     in property <RailState> rail;
@@ -443,13 +443,19 @@ export component HoverPopup inherits Rectangle {
                 clip: true;
                 background: Theme.subtle-highlight;
 
+                if !root.waiting && !root.banner-ready && root.poster.cover.width == 0: Icon {
+                    source: @image-url("../assets/icons/film.svg");
+                    size: 42px;
+                    tint: Theme.muted;
+                }
+
                 CardPicture {
                     source: root.waiting ? @image-url("") : root.banner-ready ? root.poster.banner : root.poster.cover;
                     width: parent.width;
                     height: parent.height;
                 }
 
-                Rectangle {
+                if root.poster.progress-text != "": Rectangle {
                     y: parent.height * 0.4;
                     height: parent.height * 0.6;
                     background: @linear-gradient(0deg, #000000b3 0%, #00000000 100%);

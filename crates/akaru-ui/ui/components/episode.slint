@@ -78,6 +78,13 @@ export component EpisodeCard inherits Rectangle {
         border-radius: Tokens.radius-lg;
         clip: true;
         background: Theme.subtle-highlight;
+
+        if !root.hide-art && root.episode.thumbnail-url == "" && root.episode.thumbnail.width == 0: Icon {
+            source: @image-url("../assets/icons/film.svg");
+            size: min(42px, parent.width / 6);
+            tint: Theme.muted;
+        }
+
         CardPicture {
             width: parent.width;
             height: parent.height;
@@ -87,7 +94,7 @@ export component EpisodeCard inherits Rectangle {
         }
 
         if root.hide-art: Rectangle {
-            background: @linear-gradient(145deg, Theme.gray-700, Theme.gray-900);
+            background: Theme.gray-900;
             Icon {
                 source: @image-url("../assets/icons/lock.svg");
                 size: 23px;
