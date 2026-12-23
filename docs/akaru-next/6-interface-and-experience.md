@@ -1120,8 +1120,8 @@ Built from the parts above, for domains Seanime does not have:
 | Source row | torrent result card | One row per source in the "Play from" drawer. The selected row has a brand-200 border. Contents:<ul><li>the source kind's icon in a 96 px box;</li><li>quality badges: resolution, HDR, codec, audio;</li><li>size;</li><li>server or provider;</li><li>availability.</li></ul> |
 | Library tile | episode card | 2:1, with the library's artwork, its name and item count, and the server's name in `muted`. |
 | Square card | poster card | 1:1, for albums, artists and playlists, with the title and artist below. |
-| Track row | episode row | 48 px tall: number, title, artists in `muted`, duration. The playing track is in `brand` with an animated level icon. |
-| Guide cell | Schedule day cell | `paper`, 6 px radius; the title at 14 px / 600 and the time at 12 px in `muted`. The programme on air uses `subtle-highlight` with a 4 px elapsed bar. |
+| Track row | episode row | 54 px tall: number, title, artists in `muted`, duration. The playing track has the soft light. |
+| Guide cell | Schedule day cell | Ink at 4.5 %, 10 px radius; the title at 15 px / 600 and the time at 13 px in `muted`. The programme on air is ink at 9.5 %. |
 | Channel tile | poster card | A 16:9 logo plate on `paper`, a number badge at the bottom left, and a "Now" line below. |
 | Download row | torrent list row | Title, part, a 4 px progress bar, speed and time left. A state tint, such as green-900 at 20 % while downloading. |
 
@@ -1495,18 +1495,27 @@ Seanime has no counterpart. The page is built from the Schedule and Auto Downloa
 
 **Playback.** Playing a channel opens the player with the live seek bar ([6.7](#67-player-chrome)).
 
-**As built (Slint).** The banner shows what is on now on the first favourite, or the first
-channel, with Watch live. The Guide tab shows What's On, up to twelve now-playing cards
-(favourites first, with elapsed bars, hidden when the page is shorter than 660 px), a Now chip and
-seven day chips, then the grid: a 200 px channel column (number or logo, name, favourite star),
-a 36 px time header, 54 px rows, 240 px per half hour and a `brand` now line. The grid repaints
-on scroll and every 30 seconds. Choosing a programme opens a sheet with its times and summary,
-Watch live while it airs, and Record programme and Record series with the server's options as
-switches, number fields and pickers. Channels is a list rather than a tile grid: now and next
-per channel, favourites first. Recordings groups Upcoming, Recorded and Failed by show, with Play
-for finished recordings and Cancel, Delete or Remove. Rules lists each rule as Series or
-Programme, with Edit for the server's options and Delete behind a confirmation. Spotlight's Go to
-group lists Live TV. Review screenshots are 80–87.
+**As built (Slint).** The heading row names what is on now on the first favourite, or the first
+channel, with Watch live and Refresh. Guide, Channels, Recordings and Rules are tabs with the soft
+light. The Guide tab shows On now, up to twelve cards (favourites first, with elapsed bars, hidden
+when the page has less than 680 px below the bar), a Now button and seven days, then the grid: a
+channel column up to 210 px wide (number or logo, name, favourite star), a 40 px time header, 60 px
+rows, 240 px per half hour and a now line. The grid repaints on scroll and every 30 seconds while
+the guide is showing; Channels repaints only when a programme ends; Recordings and Rules have no
+timer. Choosing a programme opens a sheet with its times and summary, Watch live while it airs, and
+Record programme and Record series with the server's options as switches, number fields and pickers.
+Channels is a list rather than a tile grid: now and next per channel, favourites first. Recordings
+groups Upcoming, Recorded and Failed by show, with Play for finished recordings and Cancel, Delete
+or Remove. Rules lists each rule as Series or Programme, with Edit for the server's options and
+Delete behind a confirmation. Spotlight's Go to group lists Live TV. Review screenshots are 80 to 87.
+
+**Keyboard and controller.** Focus in the grid belongs to a programme, not to a cell on screen
+(`pages/live_tv/focus_map.rs`). Its key is the start time, so it survives scrolling and repaints,
+and the graph holds only the rows and programmes around it. Left and Right walk one channel, with
+the star and the channel name at the left end. Up and Down stay at the same time of day. The grid
+glides to keep the focused programme in view. An open sheet has its own graph, and closing it
+returns to the programme. In a sheet, Left and Right change a picker and Enter starts typing in a
+number field.
 
 ### 6.6.10 Music
 
@@ -1521,13 +1530,16 @@ playlist. Shuffle starts the selected collection in a randomized order. Play nex
 tracks after the current song, and Add to queue puts them at the end.
 
 **Mini-player.** A 400 × 88 px card stays docked across navigation. Its 64 px cover sits next
-to the title, artist and transport buttons, with a 2 px progress line along the bottom. Drag the
-card along the bottom edge or click the cover or title to expand it.
+to the title, artist and transport buttons, with a 3 px progress line along the bottom. Drag the
+card along the bottom edge, click the cover or title, or press Ctrl+M to expand it. Progress moves
+once a second, together with the elapsed time.
 
 **Now Playing.** The full-height sheet uses the blurred album cover as its backdrop and shows
 the cover up to 360 px square, seek and volume sliders, and shuffle and repeat controls.
 Timed lyrics scroll with the track and highlight the current line in white. The 448 px queue
-drawer shows playback order and lets the user jump to another song.
+sheet shows playback order and lets the user jump to another song. The sheet grows out of the
+mini-player, and the cover cross-fades when the track changes. The current track has the soft
+light in track lists and in the queue.
 
 ### 6.6.11 Downloads
 
@@ -1872,9 +1884,12 @@ underneath ([part 2, section 2.12](2-core-subsystems.md#212-mpv-integration)).
 ### 6.7.2 Controls
 
 **Control bar**
-- A 48 px row of controls, in a 112 px zone over a black 40 % gradient.
+- A 48 px row of 44 px buttons, in a 112 px zone over a black 70 % gradient. The top gradient is
+  144 px tall at 60 %.
 - Appears when the pointer moves 15 px.
-- Hides, together with the cursor, after 1 s without movement.
+- Hides, together with the cursor, after 1 s without movement. The bars fade and move 6 px in
+  420 ms and out in 150 ms. Once hidden they are not drawn, so a playing film causes no interface
+  redraw.
 - Controls, left to right:
   1. play;
   2. previous and next episode;
@@ -1890,7 +1905,7 @@ underneath ([part 2, section 2.12](2-core-subsystems.md#212-mpv-integration)).
   12. Play on: Link devices, and AirPlay on Apple platforms;
   13. picture in picture;
   14. full screen.
-- Icons are 30 px; when an icon changes, the new one slides up 10 px in 150 ms.
+- Icons are 26 px.
 
 **Seek bar**
 - One segment per chapter, 3 px apart, 4 px tall (6 px while the bar is hovered, and 10 px for
@@ -1904,12 +1919,13 @@ underneath ([part 2, section 2.12](2-core-subsystems.md#212-mpv-integration)).
   | buffered | white at 18 % |
   | track | white at 22 % |
 
-- The bar takes pointer input over 28 px. Pressing and dragging scrubs (the knob and the played
+- The bar takes pointer input over 36 px. Pressing and dragging scrubs (the knob and the played
   layer follow the pointer); the seek happens on release.
 - Hovering or scrubbing shows a preview above the pointer, kept 8 px inside the window edges: the
   nearest storyboard frame ([2.12.6](2-core-subsystems.md#2126-thumbnailer)) in its own shape,
   256 px wide for 16:9 and at most 180 px tall, then the chapter title (when there are chapters)
-  and the time. Until a frame exists, or for media without video, only the time shows.
+  and the time. Until a frame exists, or for media without video, only the time shows. It appears
+  at the pointer and then follows it over 180 ms.
 - When the file has no chapters, server markers (intro, credits, recap) become chapters.
 
 **Overlays**
@@ -1927,8 +1943,10 @@ underneath ([part 2, section 2.12](2-core-subsystems.md#212-mpv-integration)).
 - The next episode has already been resolved at 80 % ([6.9](#69-akarus-own-concepts-inside-the-seanime-frame)).
 
 **Menus**
-- Black at 85 %, 12 px radius, 12 px padding, 320 px wide.
-- Rows are 40 px, with an 8 px radius and white at 10 % on hover.
+- Black at 62 % over the blurred picture, 20 px radius, 12 px padding, 320 px wide.
+- They fade, rise 10 px and grow from 96 % in 420 ms, and close in 150 ms. The blurred region
+  handed to the presenter follows the panel and is only sent again while the panel moves.
+- Rows are 40 px, with a 12 px radius and white at 12 % on hover.
 - Settings add:
   - speed;
   - subtitle style and delay;
