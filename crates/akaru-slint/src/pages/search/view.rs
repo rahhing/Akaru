@@ -1,15 +1,14 @@
 use akaru_app::{
-    AniListSeason, App, Card, FILTERS, FilterView, SearchConditions, SearchFacets, SearchFailure,
+    AniListSeason, Card, FILTERS, FilterView, SearchConditions, SearchFacets, SearchFailure,
     SearchHit, SearchSkip, SearchSource, StageHit, TitleKey, TitleKind, Wish,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AppWindow, HomeData, Poster, SearchBest, SearchChip, SearchFilterGroup, SearchSide,
-    SentenceWord,
+    Episode, HomeData, Poster, SearchBest, SearchChip, SearchFilterGroup, SearchSide, SentenceWord,
     cards::{Cards, Fetch, kind_name, play_label},
     navigation::Page,
-    pages::{home::episode_action, seerr},
+    pages::{Context, home::episode_action, seerr},
 };
 
 const TAG_CHOICES: usize = 18;
@@ -124,20 +123,40 @@ pub fn sentence(conditions: &SearchConditions, facets: &SearchFacets) -> Vec<Sen
         .collect()
 }
 
-pub fn start_label(ui: &AppWindow, cards: &Cards, card: &Card) -> String {
-    if card.progress.is_some() {
-        return play_label(card);
-    }
+fn home_entry(ctx: &Context, key: &TitleKey) -> Option<(TitleKey, Episode)> {
+    let ui = ctx.ui.upgrade()?;
+    let episodes = ui.global::<HomeData>().get_continue_watching();
 
-    ui.global::<HomeData>()
-        .get_continue_watching()
-        .iter()
-        .find(|episode| cards.key(episode.id).as_ref() == Some(&card.key))
-        .map_or_else(|| "Play".to_owned(), |episode| episode_action(&episode))
+    episodes.iter().find_map(|episode| {
+        let entry = ctx.cards.key(episode.id)?;
+        let show = ctx.app.server_show(&entry).unwrap_or_else(|| entry.clone());
+
+        (entry == *key || show == *key || ctx.app.canonical_title(&show) == *key)
+            .then_some((entry, episode))
+    })
 }
 
-pub fn start_page(app: &App, key: TitleKey, series: String) -> Page {
-    match app.server_copy(&key) {
+pub fn start_label(ctx: &Context, key: &TitleKey) -> String {
+    home_entry(ctx, key).map_or_else(
+        || "Play".to_owned(),
+        |(_, episode)| episode_action(&episode),
+    )
+}
+
+pub fn card_label(ctx: &Context, card: &Card) -> String {
+    if card.progress.is_some() {
+        play_label(card)
+    } else {
+        start_label(ctx, &card.key)
+    }
+}
+
+pub fn start_page(ctx: &Context, key: TitleKey, series: String) -> Page {
+    let copy = home_entry(ctx, &key)
+        .map(|(entry, _)| entry)
+        .or_else(|| ctx.app.server_copy(&key));
+
+    match copy {
         Some(copy) => Page::resume(copy, Some(series)),
         None => Page::title(key),
     }
@@ -202,8 +221,8 @@ pub fn poster(cards: &Cards, hit: &StageHit, id: i32) -> Poster {
     }
 }
 
-pub fn best(ui: &AppWindow, cards: &Cards, hit: &StageHit, id: i32) -> SearchBest {
-    let poster = poster(cards, hit, id);
+pub fn best(ctx: &Context, hit: &StageHit, id: i32) -> SearchBest {
+    let poster = poster(&ctx.cards, hit, id);
     let Some(card) = hit.card() else {
         return SearchBest::default();
     };
@@ -254,7 +273,7 @@ pub fn best(ui: &AppWindow, cards: &Cards, hit: &StageHit, id: i32) -> SearchBes
         action: match (hit.credit.is_some(), reading, hit.owned) {
             (true, ..) | (_, false, false) => String::new(),
             (_, true, _) => "Read".to_owned(),
-            _ => start_label(ui, cards, card),
+            _ => card_label(ctx, card),
         }
         .into(),
         reading,

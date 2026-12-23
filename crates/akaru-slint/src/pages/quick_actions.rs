@@ -5,7 +5,10 @@ use akaru_app::{CardPreferences, MediaAction, SavedCardKey, TitleKey};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::{MetadataUi, Page, item};
-use crate::{AppWindow, MetadataData, TitleMenu, TitleMenuItem, pages::Command};
+use crate::{
+    AppWindow, MetadataData, TitleMenu, TitleMenuItem,
+    pages::{Command, search::view},
+};
 
 const DETAILS: i32 = 100;
 const PLAY: i32 = 101;
@@ -283,7 +286,7 @@ impl MetadataUi {
             });
 
             if playable {
-                rows.push(item(PLAY, "Play", 0, false));
+                rows.push(item(PLAY, &view::start_label(&self.ctx, key), 0, false));
             }
             if playable || matches!(key, TitleKey::AniList(_)) {
                 rows.push(item(SOURCES, "Play from…", 0, false));
@@ -395,7 +398,6 @@ impl MetadataUi {
         } = card;
 
         match choice {
-            // Search and My Lists can reorder asynchronously while the popup is open.
             DETAILS if destination.is_some() => {
                 if let Some(page) = destination {
                     self.ctx.open(page);
@@ -412,7 +414,7 @@ impl MetadataUi {
             },
             PLAY => {
                 if let Some(Page::Title(key)) = destination {
-                    self.ctx.open(Page::resume(key, Some(title)));
+                    self.ctx.open(view::start_page(&self.ctx, key, title));
                 }
             }
             SOURCES if owner == 6 => ui.global::<crate::TitleData>().invoke_play_from(id),

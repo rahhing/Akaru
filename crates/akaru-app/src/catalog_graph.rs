@@ -113,6 +113,19 @@ impl App {
             .unwrap_or_else(|| key.clone())
     }
 
+    pub fn server_show(&self, episode: &TitleKey) -> Option<TitleKey> {
+        let TitleKey::Server { server, .. } = episode else {
+            return None;
+        };
+        let (_, profile) = self.media_profile().ok()?;
+        let show = profile.items.read().get(episode)?.series.clone()?;
+
+        Some(TitleKey::Server {
+            server: server.clone(),
+            item: show,
+        })
+    }
+
     pub fn server_copy(&self, key: &TitleKey) -> Option<TitleKey> {
         if matches!(key, TitleKey::Server { .. }) {
             return Some(key.clone());

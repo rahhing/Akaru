@@ -1052,9 +1052,7 @@ impl Spotlight {
                 let playable = hit.owned && hit.credit.is_none() && card.kind != TitleKind::Manga;
 
                 let (label, kind, open, details) = if playable {
-                    let ui = self.ctx.ui.upgrade()?;
-                    let resumes =
-                        view::start_label(&ui, &self.ctx.cards, card).starts_with("Resume");
+                    let resumes = view::card_label(&self.ctx, card).starts_with("Resume");
 
                     (
                         format!("{} {title}", if resumes { "Resume" } else { "Play" }),
@@ -1163,7 +1161,7 @@ impl Spotlight {
             }
             Act::Play(key, title) => {
                 self.leave_with(&asked);
-                self.ctx.open(view::start_page(&self.ctx.app, key, title));
+                self.ctx.open(view::start_page(&self.ctx, key, title));
             }
             Act::Request(kind, id) => {
                 self.leave_with(&asked);

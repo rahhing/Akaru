@@ -113,6 +113,8 @@ async fn tmdb_links_local_and_server_episode_copies_and_pin_controls_playback() 
     assert_eq!(app.canonical_title(&raw), title);
     assert_eq!(app.server_copy(&title), Some(raw.clone()));
     assert_eq!(app.server_copy(&raw), Some(raw.clone()));
+    assert_eq!(app.server_show(&key(&lan, "episode-1")), Some(raw.clone()));
+    assert_eq!(app.server_show(&raw), None);
     assert_eq!(
         app.server_copy(&TitleKey::Tmdb(TmdbKey {
             kind: TmdbKind::Tv,
