@@ -151,7 +151,7 @@ export component TitleMenuPopup inherits Rectangle {
         presence: root.presence;
         x: clamp(root.anchor-x + 2px, 8px, root.width - self.width - 8px);
         y: (root.anchor-y + self.height + 8px > root.height ? max(8px, root.anchor-y - self.height) : root.anchor-y + 2px) + self.rise;
-        width: 290px;
+        width: min(320px, root.width - 16px);
         height: min(root.height - 16px, list.preferred-height);
 
         TouchArea { enabled: root.active; }
