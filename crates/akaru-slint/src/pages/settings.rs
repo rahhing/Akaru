@@ -225,6 +225,10 @@ impl SettingsHub {
     }
 
     pub fn global(&self, pressed: &Pressed) -> Option<GlobalAction> {
+        if let Some(action) = pressed.mouse_history() {
+            return Some(action);
+        }
+
         let chord = pressed.chord()?;
         let state = self.state.borrow();
 

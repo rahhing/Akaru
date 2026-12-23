@@ -5,6 +5,7 @@ use slint::{
     ComponentHandle, LogicalPosition, ModelRc, Rgb8Pixel, VecModel,
     platform::{Key, WindowEvent},
     private_unstable_api::re_exports::LogicalRect,
+    winit_030::winit::event::{ElementState, MouseButton},
 };
 
 use super::{
@@ -13,7 +14,7 @@ use super::{
     review_window,
 };
 use crate::{
-    AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData,
+    AppWindow, BackdropSpotlightData, FieldFocus, FocusState, HomeData, HomeRail, Ids, LibraryData,
     MangaReaderData, Motion, NavState, Navigation, NavigationEdge, NavigationLabels, NoticeData,
     PageKind, Poster, SelectMenu, SettingsData, SettingsPanel, ShellLayout, Slide, TitleMenu,
     appearance,
@@ -21,6 +22,7 @@ use crate::{
     navigation::{Page, Place},
     pages::settings::{appearance_rows, present},
     styles::{self, STYLES},
+    window_chrome::history_button,
 };
 
 const WIDTH: u32 = 1280;
@@ -594,6 +596,12 @@ fn a_title_reached_by_going_back_lights_the_link_it_was_opened_from_in_every_sty
         );
         pump.run_for(Duration::from_millis(80));
     };
+    let click = |button| {
+        for state in [ElementState::Pressed, ElementState::Released] {
+            assert!(history_button(&ui, button, state));
+        }
+        pump.run_for(Duration::from_millis(80));
+    };
     let lit = || ui.get_rail_current();
 
     for style in STYLES {
@@ -624,6 +632,16 @@ fn a_title_reached_by_going_back_lights_the_link_it_was_opened_from_in_every_sty
 
             assert_eq!(session.router.current(), settings, "{}", style.name);
             assert_eq!(lit(), Place::Settings.key(), "{}: forward", style.name);
+
+            click(MouseButton::Back);
+
+            assert_eq!(session.router.current(), title, "{}", style.name);
+
+            ui.global::<FieldFocus>().set_editing(true);
+            click(MouseButton::Forward);
+            ui.global::<FieldFocus>().set_editing(false);
+
+            assert_eq!(session.router.current(), settings, "{}", style.name);
         }
     }
 }
