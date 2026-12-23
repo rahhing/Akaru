@@ -1074,6 +1074,44 @@ fn window_buttons_stand_on_a_plate_only_over_a_picture() {
     }
 }
 
+#[test]
+fn window_buttons_stand_on_a_plate_over_the_home_of_a_style_with_a_full_picture() {
+    let size = PhysicalSize::new(1440, 900);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+
+    let layout = ui.global::<ShellLayout>();
+    let home = ui.global::<HomeData>();
+    let mut bright = SharedPixelBuffer::<Rgba8Pixel>::new(1600, 900);
+
+    bright.make_mut_slice().fill(Rgba8Pixel {
+        r: 250,
+        g: 250,
+        b: 250,
+        a: 255,
+    });
+
+    let mut settings = akaru_app::settings::ProfileSettings::default();
+
+    settings.appearance.style = "stage".into();
+    settings.interface.accessibility.motion = akaru_app::settings::MotionPreference::Reduce;
+    crate::appearance::apply(&ui, &settings, &[]);
+    home.set_backdrop_enabled(true);
+    home.set_banner(Image::from_rgba8(bright));
+    ui.set_page(PageKind::Home);
+    settle(&pump);
+
+    let line = layout.get_buttons_middle() as usize * size.width as usize;
+    let pixels = pump.pixels.borrow();
+
+    let light = |from_edge: usize| pixels[line + size.width as usize - from_edge].r;
+    let (plate, picture) = (light(118), light(130));
+
+    assert!(
+        plate + 30 < picture,
+        "the plate is {plate}, the picture {picture}"
+    );
+}
+
 fn moving_window() -> (Pump, AppWindow, SlintContext) {
     let (pump, ui, context) = review_window(1024, 640);
 
