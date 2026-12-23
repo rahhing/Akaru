@@ -30,6 +30,7 @@ pub(super) struct Release {
     pub date: Date,
     pub clock: String,
     pub art: ArtworkSet,
+    pub wide_art: Option<String>,
     pub followed: bool,
     pub popularity: u32,
     pub watched: bool,
@@ -212,6 +213,7 @@ pub(super) async fn load(
             date: local.date(),
             clock: format!("{:02}:{:02}", local.hour(), local.minute()),
             art: entry.artwork.clone(),
+            wide_art: None,
             followed: follows || prefs.part == SchedulePart::Following,
             popularity: entry
                 .anilist_id
@@ -323,9 +325,10 @@ fn popular_release(
         clock,
         art: ArtworkSet {
             poster: row.poster,
-            backdrop: row.still.or(row.backdrop),
+            backdrop: row.still,
             logo: None,
         },
+        wide_art: row.backdrop,
         followed: false,
         popularity: u32::from(u16::MAX - row.rank),
         watched: local.is_some_and(|(_, watched)| *watched),

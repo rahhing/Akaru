@@ -25,6 +25,7 @@ thread_local! {
 }
 
 type Sink = Rc<dyn Fn(&str, &Image)>;
+type AbsentSink = Rc<dyn Fn(&str)>;
 
 struct Entry {
     image: Image,
@@ -109,6 +110,7 @@ pub struct ArtworkStore {
     clock: Cell<u64>,
     bytes: Cell<usize>,
     sink: RefCell<Option<Sink>>,
+    absent_sink: RefCell<Option<AbsentSink>>,
 }
 
 impl ArtworkStore {
@@ -134,6 +136,7 @@ impl ArtworkStore {
             clock: Cell::new(0),
             bytes: Cell::new(0),
             sink: RefCell::new(None),
+            absent_sink: RefCell::new(None),
         });
 
         STORE.with(|slot| *slot.borrow_mut() = Rc::downgrade(&store));
@@ -197,6 +200,14 @@ impl ArtworkStore {
 
     pub fn set_sink(&self, sink: impl Fn(&str, &Image) + 'static) {
         *self.sink.borrow_mut() = Some(Rc::new(sink));
+    }
+
+    pub fn set_absent_sink(&self, sink: impl Fn(&str) + 'static) {
+        *self.absent_sink.borrow_mut() = Some(Rc::new(sink));
+    }
+
+    pub fn is_absent(&self, key: &str) -> bool {
+        self.failed.borrow_mut().blocked(key, Instant::now())
     }
 
     pub fn pending(&self) -> usize {
@@ -378,7 +389,12 @@ impl ArtworkStore {
         self.pending.borrow_mut().remove(&url);
 
         let Some(pixels) = pixels else {
-            self.failed.borrow_mut().record(url, Instant::now());
+            let sink = self.absent_sink.borrow().clone();
+
+            self.failed.borrow_mut().record(url.clone(), Instant::now());
+            if let Some(sink) = sink {
+                sink(&url);
+            }
             return;
         };
         let bytes = pixels.as_bytes().len();
@@ -542,6 +558,29 @@ mod backdrop_size_tests {
         second.arrived(key, Some(SharedPixelBuffer::new(3, 5)));
 
         assert_eq!(second.bytes.get(), 3 * 5 * 4);
+    }
+
+    #[test]
+    fn a_picture_that_does_not_exist_is_reported_once_it_failed() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let app = Arc::new(App::synthetic().unwrap());
+
+        let store = ArtworkStore::install(runtime.handle().clone(), app).unwrap();
+        let url = "https://example.test/episode.jpg";
+        let reported = Rc::new(RefCell::new(Vec::new()));
+        let seen = reported.clone();
+
+        store.set_absent_sink(move |url| seen.borrow_mut().push(url.to_owned()));
+
+        assert!(!store.is_absent(url));
+
+        store.arrived(url.to_owned(), None);
+
+        assert!(store.is_absent(url));
+        assert_eq!(*reported.borrow(), [url]);
     }
 
     #[test]

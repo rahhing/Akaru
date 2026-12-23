@@ -721,26 +721,34 @@ impl ScheduleController {
         self.sync_focus_rows();
     }
 
+    fn picture(&self, release: &Release, kind: Kind) -> String {
+        let store = &self.ctx.cards.artwork;
+
+        [
+            &release.art.backdrop,
+            &release.wide_art,
+            &release.art.poster,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|url| match &release.key {
+            Some(key) if !url.starts_with("https://") && !url.starts_with("http://") => {
+                store.key(key, Some(url), kind)
+            }
+            _ => url.clone(),
+        })
+        .find(|url| !store.is_absent(url))
+        .unwrap_or_default()
+    }
+
     fn row(&self, release: &Release, id: usize, day: usize, feature: bool) -> CalendarCellEntry {
         let prefs = self.preferences.get();
-        let url = if feature || prefs.show_still_images {
-            release
-                .art
-                .backdrop
-                .as_ref()
-                .or(release.art.poster.as_ref())
-        } else {
-            None
-        };
         let kind = if feature { Kind::Banner } else { Kind::Still };
-        let key = match (url, release.key.as_ref()) {
-            (Some(url), Some(key))
-                if !url.starts_with("https://") && !url.starts_with("http://") =>
-            {
-                self.ctx.cards.artwork.key(key, Some(url), kind)
-            }
-            (Some(url), _) => url.clone(),
-            _ => String::new(),
+
+        let key = if feature || prefs.show_still_images {
+            self.picture(release, kind)
+        } else {
+            String::new()
         };
 
         let artwork = if feature && !self.offline() {
@@ -981,6 +989,54 @@ impl Controller for ScheduleController {
         }
     }
 
+    fn artwork_absent(&self, url: &str) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let store = &self.ctx.cards.artwork;
+        let data = ui.global::<ScheduleData>();
+        let feed = self.feed.borrow();
+        let mut next = data.get_next();
+
+        if next.artwork_url == url
+            && let Some(release) = feed.releases.get(next.id as usize)
+        {
+            let other = self.picture(release, Kind::Banner);
+
+            next.artwork = store.image(&other, Kind::Banner);
+            next.artwork_url = other.into();
+            data.set_next(next);
+        }
+
+        let positions = self.pictures.borrow_mut().remove(url);
+
+        for (past, index) in positions.into_iter().flatten() {
+            let rows = if past {
+                data.get_aired()
+            } else {
+                data.get_agenda()
+            };
+            let Some(mut row) = rows.row_data(index) else {
+                continue;
+            };
+            let Some(release) = feed.releases.get(row.id as usize) else {
+                continue;
+            };
+            let other = self.picture(release, Kind::Still);
+
+            row.artwork = store.cached(&other);
+            if row.artwork.size().width == 0 && !other.is_empty() {
+                self.pictures
+                    .borrow_mut()
+                    .entry(other.clone())
+                    .or_default()
+                    .push((past, index));
+            }
+            row.artwork_url = other.into();
+            rows.set_row_data(index, row);
+        }
+    }
+
     fn scroll(&self) -> f32 {
         self.ctx
             .ui
@@ -1216,6 +1272,7 @@ mod presentation_tests {
             date: Date::constant(2026, 12, 23),
             clock: String::new(),
             art: ArtworkSet::default(),
+            wide_art: None,
             followed,
             popularity,
             watched: false,

@@ -154,6 +154,14 @@ impl Router {
             }
         });
 
+        let weak = Rc::downgrade(self);
+
+        self.ctx.cards.artwork.set_absent_sink(move |url| {
+            if let Some(router) = weak.upgrade() {
+                router.artwork_absent(url);
+            }
+        });
+
         let artwork = &self.ctx.cards.artwork;
         let hover = ui.global::<HoverCard>();
 
@@ -280,6 +288,14 @@ impl Router {
 
         if let Some(controller) = controller {
             controller.artwork(url, image);
+        }
+    }
+
+    fn artwork_absent(&self, url: &str) {
+        let controller = self.active.borrow().clone();
+
+        if let Some(controller) = controller {
+            controller.artwork_absent(url);
         }
     }
 }

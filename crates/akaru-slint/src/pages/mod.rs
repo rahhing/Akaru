@@ -98,6 +98,8 @@ pub trait Controller {
 
     fn artwork(&self, _url: &str, _image: &Image) {}
 
+    fn artwork_absent(&self, _url: &str) {}
+
     fn scroll(&self) -> f32 {
         0.0
     }
