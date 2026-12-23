@@ -27,7 +27,7 @@ const SHOWS: [(&str, i32, i32, &str, f32); 6] = [
     ("Our Planet", 1, 7, "Fresh Water", 0.0),
 ];
 
-fn picture(name: &str, fallback: impl FnOnce() -> Image) -> Image {
+pub(super) fn picture(name: &str, fallback: impl FnOnce() -> Image) -> Image {
     let Some(folder) = std::env::var_os("AKARU_REVIEW_ART") else {
         return fallback();
     };
@@ -60,7 +60,7 @@ pub(super) fn slides() -> Vec<Slide> {
         .collect()
 }
 
-fn posters(count: usize) -> Vec<Poster> {
+pub(super) fn posters(count: usize) -> Vec<Poster> {
     (0..count)
         .map(|index| Poster {
             id: index as i32 + 1,
@@ -74,7 +74,7 @@ fn posters(count: usize) -> Vec<Poster> {
         .collect()
 }
 
-fn episodes() -> Vec<Episode> {
+pub(super) fn episodes() -> Vec<Episode> {
     SHOWS
         .iter()
         .enumerate()

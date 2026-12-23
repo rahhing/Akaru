@@ -323,6 +323,11 @@ fn menus_and_sheets_are_idle() {
 }
 
 #[test]
+fn mosaic_home_is_idle() {
+    stays_idle(&[], super::home_mosaic::at_rest);
+}
+
+#[test]
 fn link_is_idle() {
     stays_idle(&[], super::review_link);
 }

@@ -61,6 +61,8 @@ mod find;
 mod idle;
 #[path = "review_shots/live_tv.rs"]
 mod live_tv_shots;
+#[path = "review_shots/home_mosaic.rs"]
+mod home_mosaic;
 #[path = "review_shots/media.rs"]
 mod media;
 #[path = "review_shots/motion.rs"]
