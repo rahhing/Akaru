@@ -6152,7 +6152,7 @@ fn page_backdrops_share_a_text_scrim_and_fade_into_the_screen() {
             .to_vec();
         let mut baseline = baseline.borrow_mut();
         if let Some(home) = baseline.as_ref() {
-            if name == "title" {
+            if name.ends_with("title") {
                 assert_eq!(
                     signature[..2],
                     home[..2],

@@ -362,27 +362,32 @@ fn red_picture() -> Image {
 fn the_number_on_saved_never_touches_the_word_in_any_style() {
     let shots = window(true);
 
-    shots.ui.global::<TitleMenu>().set_saved_count(1);
     shots.ui.set_page(PageKind::MyLists);
 
     for style in STYLES {
         styles::apply(&shots.ui, style);
-        rest(&shots);
+
+        let drawn = |count: i32| {
+            shots.ui.global::<TitleMenu>().set_saved_count(count);
+            rest(&shots);
+            shots.pump.pixels.borrow().clone()
+        };
+        let (plain, counted) = (drawn(0), drawn(1));
 
         let button = labelled(&shots.ui, "Saved");
         let columns = (button.max_x() as usize - 14)..(button.max_x() as usize + 4);
         let rows = (button.origin.y as usize - 10)..(button.max_y() as usize);
-        let holds = |y: usize, found: fn(Rgb8Pixel) -> bool| {
-            columns
-                .clone()
-                .any(|x| found(pixel(&shots, x as f32, y as f32)))
+        let holds = |y: usize, found: &dyn Fn(usize) -> bool| {
+            columns.clone().any(|x| found(y * shots.pump.width + x))
         };
-        let amber = |shade: Rgb8Pixel| shade.r > 200 && shade.g > 150 && shade.b < 120;
-        let white = |shade: Rgb8Pixel| shade.r > 170 && shade.b > 170;
+        let white = |at: usize| plain[at].r > 170 && plain[at].b > 170;
 
-        let badge_end = rows.clone().rev().find(|&y| holds(y, amber));
-        let badge_end = badge_end.expect("the number is drawn");
-        let word_start = rows.clone().find(|&y| holds(y, white));
+        let badge_end = rows
+            .clone()
+            .rev()
+            .find(|&y| holds(y, &|at| plain[at] != counted[at]))
+            .expect("the number is drawn");
+        let word_start = rows.clone().find(|&y| holds(y, &white));
 
         assert!(
             word_start.is_none_or(|start| start >= badge_end + 3),
