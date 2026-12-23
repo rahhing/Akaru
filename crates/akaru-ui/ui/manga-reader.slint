@@ -3,6 +3,7 @@ import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
+import { StatusPopout } from "components/overlay.slint";
 import { ReaderScrubber } from "components/reader-scrubber.slint";
 import { FieldLabel, KeyHint, OptionRow, OptionTile, PageGesture, ReaderSheet, ReaderSurface, ScrollGlide, SettingsCard, Stepper, SwitchRow } from "components/reader-chrome.slint";
 import { Motion, SoftLight } from "components/motion.slint";
@@ -554,21 +555,11 @@ export component MangaReaderPage inherits Rectangle {
         }
     }
 
-    if MangaReaderData.status != "": Rectangle {
+    StatusPopout {
+        x: (parent.width - self.width) / 2;
         y: root.top + 16px;
-        x: (root.width - self.width) / 2;
-        width: min(root.width - 32px, 550px);
-        height: 34px;
-        border-radius: Tokens.radius;
-        background: Theme.gray-800;
-
-        Text {
-            text: MangaReaderData.status;
-            color: Theme.ink;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            overflow: elide;
-        }
+        width: min(parent.width - 32px, 550px);
+        text: MangaReaderData.status;
     }
 
     if root.bar-presence > 0 && MangaReaderData.progress-bar && MangaReaderData.page-count > 0 && root.width >= 1024px: ProgressSegments {

@@ -37,6 +37,60 @@ export component Popout inherits Rectangle {
     @children
 }
 
+export component StatusPopout inherits Rectangle {
+    in property <string> text;
+    property <string> held;
+
+    height: 34px;
+    init => { root.held = root.text; }
+    changed text => { if root.text != "" { root.held = root.text; } }
+
+    state := Presence { open: root.text != ""; }
+    if state.mounted: Popout {
+        presence: state.amount;
+        y: -self.rise;
+        border-radius: 12px;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.held;
+
+        Text {
+            text: root.text != "" ? root.text : root.held;
+            color: Theme.ink;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component Unfold inherits Rectangle {
+    in property <float> presence;
+    in property <bool> active: true;
+    in property <length> spacing: 8px;
+    in property <length> inset;
+
+    vertical-stretch: 0;
+    height: root.presence * content.preferred-height;
+    opacity: root.presence;
+    clip: root.presence < 1;
+    changed presence => {
+        if root.active && root.presence == 1 {
+            root.ensure-visible(Motion.on ? ScrollBehavior.smooth : ScrollBehavior.instant);
+        }
+    }
+
+    content := VerticalLayout {
+        width: parent.width;
+        height: self.preferred-height;
+        y: 0px;
+        padding-top: root.spacing;
+        padding-left: root.inset;
+        spacing: root.spacing;
+
+        @children
+    }
+}
+
 export component SheetFocus inherits FocusScope {
     in property <bool> active: true;
     callback dismiss();
