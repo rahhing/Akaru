@@ -383,15 +383,27 @@ mod tests {
         assert_eq!(chapters[12].number, Some(13));
         assert!(book.blocks().any(|block| block.text.contains("islands")));
 
+        let mut changes = app.subscribe_extension_changes();
+
+        assert!(!changes.has_changed().unwrap());
+
         profile.disable(&id).unwrap();
 
+        assert!(changes.has_changed().unwrap());
         assert!(profile.asset_image(&id, "asset:0.png").is_err());
+
+        changes.mark_unchanged();
 
         profile
             .approve(profile.prepare_enable(&id).unwrap())
             .unwrap();
+
+        assert!(changes.has_changed().unwrap());
+
+        changes.mark_unchanged();
         profile.uninstall(&id).unwrap();
 
+        assert!(changes.has_changed().unwrap());
         assert!(profile.asset_image(&id, "asset:0.png").is_err());
         assert!(
             profile

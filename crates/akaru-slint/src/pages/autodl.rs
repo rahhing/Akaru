@@ -3,19 +3,22 @@ use std::{
     collections::HashMap,
     future::Future,
     rc::Rc,
-    time::Duration,
 };
 
 use akaru_app::{
-    AniListId, AutoDownloaderTab, SettingsTab, Timestamp, TitleKey,
+    AniListId, AutoDownloaderTab, DomainEvent, SettingsTab, Timestamp, TitleKey,
     autodl::{
-        AutoDownloadError, AutoDownloadEventKind, AutoDownloadSnapshot, Condition, ConditionMode,
-        Decision, EpisodeSelection, Filters, ProfileCondition, QueueItem, QueueState, Rule,
-        ScoringProfile, Settings, Target, TitleComparison,
+        AutoDownloadError, AutoDownloadEvent, AutoDownloadEventKind, AutoDownloadSnapshot,
+        Condition, ConditionMode, Decision, EpisodeSelection, Filters, ProfileCondition, QueueItem,
+        QueueState, Rule, ScoringProfile, Settings, Target, TitleComparison,
     },
 };
 use akaru_focus::{Flow, Focus, Row};
-use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use tokio::sync::{
+    broadcast::{self, error::RecvError},
+    watch,
+};
 
 use crate::{
     AppWindow, AutoDownloaderData, AutoField, AutoListRow, AutoRuleRow, Ids,
@@ -760,7 +763,53 @@ impl Controller for AutoDownloaderController {
     }
 }
 
-pub fn bind_auto_downloads(ctx: &Rc<Context>, ui: &AppWindow) -> Timer {
+enum DownloaderNews {
+    Event(AutoDownloadEvent),
+    Refresh,
+    Closed,
+}
+
+struct DownloaderFeed {
+    events: broadcast::Receiver<AutoDownloadEvent>,
+    domain: broadcast::Receiver<DomainEvent>,
+    extensions: watch::Receiver<u64>,
+}
+
+impl DownloaderFeed {
+    fn new(app: &akaru_app::App) -> Self {
+        Self {
+            events: app.subscribe_auto_downloads(),
+            domain: app.subscribe_events(),
+            extensions: app.subscribe_extension_changes(),
+        }
+    }
+
+    async fn next(&mut self) -> DownloaderNews {
+        loop {
+            tokio::select! {
+                event = self.events.recv() => return match event {
+                    Ok(event) => DownloaderNews::Event(event),
+                    Err(RecvError::Lagged(_)) => DownloaderNews::Refresh,
+                    Err(RecvError::Closed) => DownloaderNews::Closed,
+                },
+                event = self.domain.recv() => match event {
+                    Ok(
+                        DomainEvent::ProfileSwitched { .. } | DomainEvent::ProfileDeleted { .. },
+                    )
+                    | Err(RecvError::Lagged(_)) => return DownloaderNews::Refresh,
+                    Ok(_) => {}
+                    Err(RecvError::Closed) => return DownloaderNews::Closed,
+                },
+                changed = self.extensions.changed() => return match changed {
+                    Ok(()) => DownloaderNews::Refresh,
+                    Err(_) => DownloaderNews::Closed,
+                },
+            }
+        }
+    }
+}
+
+pub fn bind_auto_downloads(ctx: &Rc<Context>, ui: &AppWindow) {
     let refresh = |ctx: &Context, ui: &AppWindow| {
         let data = ui.global::<AutoDownloaderData>();
         let snapshot = ctx.app.auto_download_snapshot().ok();
@@ -775,17 +824,22 @@ pub fn bind_auto_downloads(ctx: &Rc<Context>, ui: &AppWindow) -> Timer {
         }));
     };
     let weak = Rc::downgrade(ctx);
-    let mut events = ctx.app.subscribe_auto_downloads();
+    let mut feed = DownloaderFeed::new(&ctx.app);
 
     let _listener = slint::spawn_local(async move {
         loop {
-            let event = match events.recv().await {
-                Ok(event) => event,
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-            };
+            let news = feed.next().await;
             let Some(ctx) = weak.upgrade() else { break };
             let Some(ui) = ctx.ui.upgrade() else { break };
+
+            let event = match news {
+                DownloaderNews::Event(event) => event,
+                DownloaderNews::Refresh => {
+                    refresh(&ctx, &ui);
+                    continue;
+                }
+                DownloaderNews::Closed => break,
+            };
 
             if ctx
                 .app
@@ -818,19 +872,8 @@ pub fn bind_auto_downloads(ctx: &Rc<Context>, ui: &AppWindow) -> Timer {
             ctx.notices.push(&message, event.title, tone);
         }
     });
-    let timer = Timer::default();
-    let weak = Rc::downgrade(ctx);
 
     refresh(ctx, ui);
-    timer.start(TimerMode::Repeated, Duration::from_secs(3), move || {
-        if let Some(ctx) = weak.upgrade()
-            && let Some(ui) = ctx.ui.upgrade()
-        {
-            refresh(&ctx, &ui);
-        }
-    });
-
-    timer
 }
 
 #[derive(Debug, thiserror::Error)]

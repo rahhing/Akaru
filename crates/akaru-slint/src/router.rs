@@ -161,7 +161,6 @@ pub struct Router {
     seerr: Rc<SeerrUi>,
     plex_discover: Rc<PlexDiscoverUi>,
     metadata: Rc<MetadataUi>,
-    _autodl_badge: slint::Timer,
     link: Rc<LinkUi>,
 }
 
@@ -283,9 +282,10 @@ impl Router {
             seerr,
             plex_discover: PlexDiscoverUi::new(&ctx, ui, Rc::downgrade(&discover)),
             metadata: MetadataUi::new(&ctx, ui),
-            _autodl_badge: bind_auto_downloads(&ctx, ui),
             link: LinkUi::new(&ctx, ui, me.clone()),
         });
+
+        bind_auto_downloads(&ctx, ui);
 
         let weak = Rc::downgrade(&router);
 

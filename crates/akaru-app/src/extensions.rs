@@ -21,6 +21,7 @@ use akaru_net::{ClientProfile, FetchError};
 use akaru_secrets::{SecretError, SecretId, SecretStore, SecretValue};
 use akaru_store::{Record, Store, StoreError, TableSpec};
 use serde::{Deserialize, Serialize};
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::{
@@ -280,6 +281,7 @@ pub(crate) struct ExtensionStore {
     database: Arc<Store>,
     secrets: Arc<dyn SecretStore>,
     catalogs: Arc<Catalogs>,
+    changes: watch::Sender<u64>,
 }
 
 impl ExtensionStore {
@@ -288,6 +290,7 @@ impl ExtensionStore {
             database,
             secrets,
             catalogs: Arc::new(Catalogs::new(ClientProfile::default())),
+            changes: watch::Sender::new(0),
         }
     }
 }
@@ -303,6 +306,10 @@ impl App {
             profile,
             store: self.extensions.clone(),
         })
+    }
+
+    pub fn subscribe_extension_changes(&self) -> watch::Receiver<u64> {
+        self.extensions.changes.subscribe()
     }
 }
 
@@ -392,6 +399,7 @@ impl ExtensionsProfile {
         drop(table);
         self.ensure_active()?;
         write.commit()?;
+        self.store.changes.send_modify(|change| *change += 1);
 
         Ok(result)
     }

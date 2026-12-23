@@ -627,6 +627,7 @@ impl LocalProfile {
                 if !record.hidden.contains(&file.id) {
                     inventory.observe(&file, &root.directory);
                 }
+
                 let target = if record.hidden.contains(&file.id) {
                     &mut hidden
                 } else if file.state == FileState::Ignored {
@@ -810,15 +811,23 @@ impl App {
         &self,
         directory: PathBuf,
     ) -> Result<(LibraryRoot, ScanSummary), LocalLibraryError> {
-        self.local_profile()?
+        let added = self
+            .local_profile()?
             .run(move |profile| profile.add(directory))
-            .await
+            .await?;
+
+        self.auto_download_inputs_changed();
+
+        Ok(added)
     }
 
     pub async fn remove_library_root(&self, root: LibraryRootId) -> Result<(), LocalLibraryError> {
         self.local_profile()?
             .run(move |profile| profile.remove(root))
-            .await
+            .await?;
+        self.auto_download_inputs_changed();
+
+        Ok(())
     }
 
     pub async fn scan_library_root(

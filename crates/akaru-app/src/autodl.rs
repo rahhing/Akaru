@@ -711,6 +711,12 @@ impl App {
         Ok(())
     }
 
+    pub(crate) fn auto_download_inputs_changed(&self) {
+        if let Some(profile) = self.active_profile() {
+            self.autodl_event(&profile.id, None, AutoDownloadEventKind::Changed);
+        }
+    }
+
     fn autodl_event(
         &self,
         owner: &ProfileId,
