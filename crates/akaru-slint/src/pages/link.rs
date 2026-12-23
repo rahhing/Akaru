@@ -15,7 +15,8 @@ use akaru_app::{
     },
 };
 use slint::{
-    ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel,
+    ComponentHandle, Image, Model, ModelRc, Rgb8Pixel, SharedPixelBuffer, Timer, TimerMode,
+    VecModel,
 };
 use tokio::{
     sync::broadcast::error::RecvError,
@@ -24,6 +25,7 @@ use tokio::{
 
 use crate::{
     AppWindow, FieldFocus, LinkChatRow, LinkData, LinkDeviceRow, LinkFileRow, LinkPanel,
+    diff_model::sync_rows,
     navigation::{Page, PlayRequest},
     pages::Context,
     router::Router,
@@ -51,6 +53,7 @@ struct State {
     pairing: Option<Pairing>,
     joining: Option<JoinHandle<Result<PairedDevice, LinkError>>>,
     devices: Vec<PairedDevice>,
+    listed: Vec<EndpointId>,
     presence: HashMap<EndpointId, Presence>,
     library_peer: Option<EndpointId>,
     files: Vec<SharedFile>,
@@ -412,8 +415,11 @@ impl LinkUi {
     }
 
     fn render_devices(&self, ui: &AppWindow, link: &Link) {
-        let state = self.state.borrow();
+        let mut state = self.state.borrow_mut();
         let data = ui.global::<LinkData>();
+        let listed: Vec<_> = state.devices.iter().map(PairedDevice::id).collect();
+
+        let same_devices = state.listed == listed;
         let rows: Vec<_> = state
             .devices
             .iter()
@@ -422,8 +428,11 @@ impl LinkUi {
             .collect();
         let online = rows.iter().filter(|row| row.online).count() as i32;
 
+        state.listed = listed;
+        drop(state);
+
         data.set_connected(online);
-        data.set_devices(model(rows));
+        show_devices(&data, rows, same_devices);
 
         if link.party().is_none() && data.get_hosting() {
             data.set_hosting(false);
@@ -1108,6 +1117,15 @@ fn key_tail(id: EndpointId) -> String {
         .into_iter()
         .rev()
         .collect()
+}
+
+pub(crate) fn show_devices(data: &LinkData<'_>, rows: Vec<LinkDeviceRow>, same_devices: bool) {
+    let shown = data.get_devices();
+
+    match shown.as_any().downcast_ref::<VecModel<LinkDeviceRow>>() {
+        Some(shown) if same_devices => sync_rows(shown, &rows),
+        _ => data.set_devices(model(rows)),
+    }
 }
 
 fn device_row(index: usize, device: &PairedDevice, presence: Option<&Presence>) -> LinkDeviceRow {

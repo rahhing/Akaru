@@ -5,14 +5,15 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::{
     Pump,
-    find::{all_labelled, click, labelled, middle},
+    find::{all_labelled, click, click_labelled, labelled, middle},
     music_card, music_cards, profile, review_window,
 };
 use crate::{
-    AppWindow, BookParagraphData, BookReaderData, BooksData, ListRow, ListSection, MangaReaderData,
-    Motion, MusicData, MyListsData, OnboardingData, PageKind, ProfilesData, SeerrData,
-    SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep, StreamingData, TitleData,
-    pages::book_reader::set_book_appearance,
+    AppWindow, BookParagraphData, BookReaderData, BooksData, LinkData, LinkDeviceRow, ListRow,
+    ListSection, MangaReaderData, Motion, MusicData, MyListsData, OnboardingData, PageKind,
+    ProfilesData, SeerrData, SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep,
+    StreamingData, TitleData,
+    pages::{book_reader::set_book_appearance, link::show_devices},
 };
 
 const FRAME: Duration = Duration::from_millis(16);
@@ -321,4 +322,44 @@ fn a_long_list_name_leaves_room_for_its_count() {
         title.max_x() <= count.min_x(),
         "{title:?} runs under {count:?}"
     );
+}
+
+#[test]
+fn a_device_check_keeps_the_question_about_unpairing() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<LinkData>();
+    let revoked = Rc::new(Cell::new(0));
+    let phone = |detail: &str| {
+        vec![LinkDeviceRow {
+            name: "Phone".into(),
+            detail: detail.into(),
+            ..Default::default()
+        }]
+    };
+
+    data.on_action({
+        let revoked = revoked.clone();
+
+        move |name, _| {
+            if name == "revoke" {
+                revoked.set(revoked.get() + 1);
+            }
+        }
+    });
+    show_devices(&data, phone("Offline"), false);
+    data.set_open(true);
+    frames(&pump, 10);
+
+    click_labelled(&pump, &ui, "Unpair device");
+    show_devices(&data, phone("Connected"), false);
+    frames(&pump, 10);
+
+    assert!(all_labelled(&ui, "Unpair it").is_empty());
+
+    click_labelled(&pump, &ui, "Unpair device");
+    show_devices(&data, phone("Offline"), true);
+    frames(&pump, 10);
+    click_labelled(&pump, &ui, "Unpair it");
+
+    assert_eq!(revoked.get(), 1);
 }
