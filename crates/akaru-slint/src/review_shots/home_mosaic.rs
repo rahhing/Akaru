@@ -65,7 +65,7 @@ fn show_rails(ui: &AppWindow, rails: Vec<HomeRail>) {
         .set_rails(ModelRc::new(VecModel::from(rails)));
 }
 
-fn show_everything(ui: &AppWindow) {
+pub(super) fn show_everything(ui: &AppWindow) {
     let data = ui.global::<MosaicData>();
     let music = ui.global::<MusicData>();
     let mut later = episodes();

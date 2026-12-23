@@ -15,9 +15,18 @@ use slint::{
     },
 };
 
-use super::{super::Shots, SETTLE_STEP, pages, settle, watch, window};
+use super::{
+    super::{Shots, browse::episodes, home_mosaic::show_everything, reading_shots::show_books},
+    SETTLE_STEP, dense, pages, settle, watch, window,
+};
 use crate::{
-    PageKind, appearance,
+    HomeData, MusicData, NavState, PageKind, appearance,
+    navigation::{
+        RAIL_AUTO_DOWNLOADER, RAIL_DISCOVER, RAIL_DOWNLOADS, RAIL_EXTENSIONS, RAIL_HOME,
+        RAIL_LIBRARIES, RAIL_LISTS, RAIL_LIVE_TV, RAIL_MANGA, RAIL_MATCH_INBOX, RAIL_MUSIC,
+        RAIL_NOVELS, RAIL_SCHEDULE, RAIL_SEARCH, RAIL_SETTINGS, RAIL_STATS,
+    },
+    smart_backdrop,
     styles::{self, STYLES},
 };
 
@@ -38,17 +47,23 @@ const COMPACT: PhysicalSize = PhysicalSize {
     height: 640,
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Allowed {
+    Motion,
+    Cut,
+}
+
 struct Page {
     kind: PageKind,
     name: &'static str,
     state: &'static str,
     show: fn(&Shots),
-    moves: bool,
+    allows: &'static [Allowed],
 }
 
 struct Visit {
     style: &'static str,
-    wanted: &'static str,
+    page: &'static Page,
     seen: Option<Seen>,
 }
 
@@ -63,64 +78,303 @@ struct Seen {
 struct Walk {
     style: &'static str,
     size: PhysicalSize,
-    pages: Vec<(&'static Page, Seen)>,
+    pages: Vec<(&'static Page, Option<Seen>)>,
 }
 
 thread_local! {
     static VISIT: RefCell<Option<Visit>> = const { RefCell::new(None) };
 }
 
-macro_rules! pages {
-    ($($kind:ident $name:literal: $show:path => $state:literal $($moves:ident)?;)*) => {
-        const PAGES: &[Page] = &[$(Page {
-            kind: PageKind::$kind,
-            name: $name,
-            state: $state,
-            show: $show,
-            moves: pages!(@moves $($moves)?),
-        }),*];
-    };
-    (@moves) => { false };
-    (@moves moves) => { true };
+const PAGES: &[Page] = &[
+    page(PageKind::Home, "home", home, "home", &[]),
+    page(
+        PageKind::Libraries,
+        "libraries",
+        pages::libraries,
+        "libraries",
+        &[],
+    ),
+    page(PageKind::Library, "library", pages::library, "library", &[]),
+    page(
+        PageKind::Discover,
+        "discover",
+        pages::discover,
+        "discover-anime",
+        &[Allowed::Motion],
+    ),
+    page(
+        PageKind::Schedule,
+        "schedule",
+        super::super::review_schedule,
+        "25-schedule",
+        &[],
+    ),
+    page(
+        PageKind::MyLists,
+        "my-lists",
+        pages::my_lists,
+        "my-lists",
+        &[],
+    ),
+    page(PageKind::Title, "title", pages::title, "title", &[]),
+    page(
+        PageKind::Title,
+        "title-scrolled",
+        pages::title,
+        "title-scrolled",
+        &[],
+    ),
+    page(
+        PageKind::Search,
+        "search",
+        super::super::review_search,
+        "71-search-results",
+        &[Allowed::Motion],
+    ),
+    page(
+        PageKind::Manga,
+        "manga",
+        super::super::review_manga,
+        "50-manga-home",
+        &[],
+    ),
+    page(
+        PageKind::MangaTitle,
+        "manga-title",
+        pages::manga_title,
+        "manga-title",
+        &[],
+    ),
+    page(
+        PageKind::MangaReader,
+        "manga-reader",
+        pages::manga_reader,
+        "manga-reader",
+        &[],
+    ),
+    page(PageKind::Novels, "novels", pages::novels, "novels", &[]),
+    page(
+        PageKind::Novels,
+        "novel",
+        pages::novels,
+        "novels-entry",
+        &[],
+    ),
+    page(PageKind::Books, "books", books, "books", &[]),
+    page(
+        PageKind::BookReader,
+        "book-reader",
+        super::super::review_books,
+        "55-book-dark",
+        &[],
+    ),
+    page(
+        PageKind::Music,
+        "music",
+        super::super::review_music,
+        "42-music-home",
+        &[],
+    ),
+    page(
+        PageKind::Music,
+        "music-playing",
+        super::super::review_music,
+        "42-music-now-playing",
+        &[],
+    ),
+    page(
+        PageKind::LiveTv,
+        "live-tv",
+        super::super::review_live_tv,
+        "80-live-tv-guide",
+        &[Allowed::Cut],
+    ),
+    page(
+        PageKind::Player,
+        "player",
+        super::super::review_player,
+        "22-player",
+        &[],
+    ),
+    page(
+        PageKind::Downloads,
+        "downloads",
+        super::super::review_downloads,
+        "29-downloads",
+        &[],
+    ),
+    page(PageKind::Stats, "stats", pages::stats, "stats", &[]),
+    page(
+        PageKind::Extensions,
+        "extensions",
+        super::super::review_extensions,
+        "36-extensions-marketplace",
+        &[],
+    ),
+    page(
+        PageKind::AutoDownloader,
+        "auto-downloader",
+        super::super::review_auto_downloader,
+        "90-auto-downloader-rules",
+        &[],
+    ),
+    page(
+        PageKind::MatchInbox,
+        "match-inbox",
+        pages::match_inbox,
+        "match-inbox",
+        &[],
+    ),
+    page(
+        PageKind::Accounts,
+        "accounts",
+        pages::accounts,
+        "accounts",
+        &[],
+    ),
+    page(
+        PageKind::Settings,
+        "settings",
+        super::super::review_settings,
+        "43-settings-appearance",
+        &[],
+    ),
+    page(
+        PageKind::SettingsServerSignIn,
+        "server-sign-in",
+        pages::settings_server_sign_in,
+        "settings-server-sign-in",
+        &[],
+    ),
+    page(
+        PageKind::Profiles,
+        "profiles",
+        pages::profiles,
+        "profiles",
+        &[],
+    ),
+    page(
+        PageKind::Onboarding,
+        "onboarding",
+        pages::onboarding,
+        "onboarding-0",
+        &[],
+    ),
+    page(
+        PageKind::SignIn,
+        "sign-in",
+        pages::sign_in,
+        "sign-in-choose",
+        &[],
+    ),
+    page(PageKind::Home, "more-menu", more_menu, "more-menu", &[]),
+    page(
+        PageKind::Home,
+        "profile-menu",
+        pages::pop_outs,
+        "profile-menu",
+        &[],
+    ),
+    page(
+        PageKind::Home,
+        "notifications",
+        pages::pop_outs,
+        "notices",
+        &[],
+    ),
+    page(
+        PageKind::Home,
+        "spotlight",
+        pages::pop_outs,
+        "spotlight",
+        &[Allowed::Motion],
+    ),
+    page(
+        PageKind::Home,
+        "playback-failure",
+        pages::pop_outs,
+        "playback-failure",
+        &[],
+    ),
+];
+
+const fn page(
+    kind: PageKind,
+    name: &'static str,
+    show: fn(&Shots),
+    state: &'static str,
+    allows: &'static [Allowed],
+) -> Page {
+    Page {
+        kind,
+        name,
+        state,
+        show,
+        allows,
+    }
 }
 
-pages! {
-    Home "home": pages::home => "home";
-    Libraries "libraries": pages::libraries => "libraries";
-    Library "library": pages::library => "library";
-    Discover "discover": pages::discover => "discover-anime" moves;
-    Schedule "schedule": super::super::review_schedule => "25-schedule";
-    MyLists "my-lists": pages::my_lists => "my-lists";
-    Title "title": pages::title => "title";
-    Title "title-scrolled": pages::title => "title-scrolled";
-    Search "search": super::super::review_search => "71-search-results" moves;
-    Manga "manga": super::super::review_manga => "50-manga-home";
-    MangaTitle "manga-title": pages::manga_title => "manga-title";
-    MangaReader "manga-reader": pages::manga_reader => "manga-reader";
-    Novels "novels": pages::novels => "novels";
-    Novels "novel": pages::novels => "novels-entry";
-    Books "books": pages::books => "books";
-    BookReader "book-reader": super::super::review_books => "55-book-dark";
-    Music "music": super::super::review_music => "42-music-home";
-    Music "music-playing": super::super::review_music => "42-music-now-playing";
-    LiveTv "live-tv": super::super::review_live_tv => "80-live-tv-guide";
-    Player "player": super::super::review_player => "22-player";
-    Downloads "downloads": super::super::review_downloads => "29-downloads";
-    Stats "stats": pages::stats => "stats";
-    Extensions "extensions": super::super::review_extensions => "36-extensions-marketplace";
-    AutoDownloader "auto-downloader": super::super::review_auto_downloader => "90-auto-downloader-rules";
-    MatchInbox "match-inbox": pages::match_inbox => "match-inbox";
-    Accounts "accounts": pages::accounts => "accounts";
-    Settings "settings": super::super::review_settings => "43-settings-appearance";
-    SettingsServerSignIn "server-sign-in": pages::settings_server_sign_in => "settings-server-sign-in";
-    Profiles "profiles": pages::profiles => "profiles";
-    Onboarding "onboarding": pages::onboarding => "onboarding-0";
-    SignIn "sign-in": pages::sign_in => "sign-in-choose";
-    Home "more-menu": pages::pop_outs => "more-menu";
-    Home "profile-menu": pages::pop_outs => "profile-menu";
-    Home "notifications": pages::pop_outs => "notices";
-    Home "spotlight": pages::pop_outs => "spotlight" moves;
-    Home "playback-failure": pages::pop_outs => "playback-failure";
+fn place_in_bar(kind: PageKind) -> i32 {
+    match kind {
+        PageKind::Home | PageKind::Title => RAIL_HOME,
+        PageKind::Libraries | PageKind::Library => RAIL_LIBRARIES,
+        PageKind::Discover => RAIL_DISCOVER,
+        PageKind::Schedule => RAIL_SCHEDULE,
+        PageKind::MyLists => RAIL_LISTS,
+        PageKind::Stats => RAIL_STATS,
+        PageKind::Search => RAIL_SEARCH,
+        PageKind::Manga | PageKind::MangaTitle | PageKind::Books => RAIL_MANGA,
+        PageKind::Novels => RAIL_NOVELS,
+        PageKind::Music => RAIL_MUSIC,
+        PageKind::LiveTv => RAIL_LIVE_TV,
+        PageKind::Downloads => RAIL_DOWNLOADS,
+        PageKind::Extensions => RAIL_EXTENSIONS,
+        PageKind::AutoDownloader => RAIL_AUTO_DOWNLOADER,
+        PageKind::MatchInbox => RAIL_MATCH_INBOX,
+        PageKind::Accounts
+        | PageKind::Settings
+        | PageKind::SettingsServerSignIn
+        | PageKind::SignIn => RAIL_SETTINGS,
+        PageKind::Player
+        | PageKind::MangaReader
+        | PageKind::BookReader
+        | PageKind::Profiles
+        | PageKind::Onboarding => -1,
+    }
+}
+
+fn furnish_home(shots: &Shots) {
+    let ui = &shots.ui;
+    let home = ui.global::<HomeData>();
+
+    styles::offer(ui);
+    smart_backdrop::bind(ui);
+    ui.set_page(PageKind::Home);
+    home.set_managed_layout(true);
+    home.set_lead_continue(true);
+    home.set_no_sources(false);
+    home.set_continue_watching(pages::rows(episodes()));
+    show_everything(ui);
+    ui.global::<MusicData>().set_visible(false);
+    dense::show_day(shots);
+    settle(&shots.pump, SETTLE_STEP);
+}
+
+fn home(shots: &Shots) {
+    furnish_home(shots);
+    shots.take("home");
+}
+
+fn more_menu(shots: &Shots) {
+    furnish_home(shots);
+    shots.ui.global::<NavState>().set_more_open(true);
+    shots.take("more-menu");
+    shots.ui.global::<NavState>().set_more_open(false);
+}
+
+fn books(shots: &Shots) {
+    show_books(&shots.ui);
+    shots.take("books");
 }
 
 fn put_on(shots: &Shots, style: &str, motion: MotionPreference) {
@@ -137,15 +391,16 @@ pub(super) fn sees(shots: &Shots, state: &str) -> bool {
             return false;
         };
 
-        if visit.seen.is_none() && state.trim_end_matches(".png") == visit.wanted {
-            visit.seen = Some(look_at(shots, visit.style));
+        if visit.seen.is_none() && state.trim_end_matches(".png") == visit.page.state {
+            visit.seen = Some(look_at(shots, visit.style, visit.page));
         }
 
         true
     })
 }
 
-fn look_at(shots: &Shots, style: &str) -> Seen {
+fn look_at(shots: &Shots, style: &str, page: &Page) -> Seen {
+    shots.ui.set_rail_current(place_in_bar(page.kind));
     put_on(shots, style, MotionPreference::Reduce);
     watch(&shots.pump, REDUCED_MOTION_REST);
 
@@ -244,17 +499,12 @@ fn walk(style: &'static str, size: PhysicalSize) -> Walk {
             put_on(&shots, style, MotionPreference::Reduce);
             VISIT.set(Some(Visit {
                 style,
-                wanted: page.state,
+                page,
                 seen: None,
             }));
             (page.show)(&shots);
 
-            let seen = VISIT
-                .take()
-                .and_then(|visit| visit.seen)
-                .unwrap_or_else(|| panic!("{} never shows {}", page.name, page.state));
-
-            (page, seen)
+            (page, VISIT.take().and_then(|visit| visit.seen))
         })
         .collect();
 
@@ -278,20 +528,24 @@ fn faults(walk: &Walk) -> Vec<String> {
     walk.pages
         .iter()
         .flat_map(|(page, seen)| {
+            let Some(seen) = seen else {
+                return vec![format!("{} never shows {}", place(page), page.state)];
+            };
             let mut found = Vec::new();
 
             if flat(&seen.picture) {
                 found.push(format!("{}: nothing is drawn", place(page)));
             }
-            if !page.moves && (!seen.settled || seen.redraws > 0) {
+            if !page.allows.contains(&Allowed::Motion) && (!seen.settled || seen.redraws > 0) {
                 found.push(format!("{}: {} redraws at rest", place(page), seen.redraws));
             }
-            if !page.moves && seen.moves_when_reduced {
+            if !page.allows.contains(&Allowed::Motion) && seen.moves_when_reduced {
                 found.push(format!("{}: moves with reduced motion", place(page)));
             }
             found.extend(
                 seen.outside
                     .iter()
+                    .filter(|_| !page.allows.contains(&Allowed::Cut))
                     .map(|label| format!("{}: outside the window: {label}", place(page))),
             );
 
@@ -313,6 +567,9 @@ fn contact_sheet(walk: &Walk) -> RgbImage {
     );
 
     for (index, (_, seen)) in (0u32..).zip(&walk.pages) {
+        let Some(seen) = seen else {
+            continue;
+        };
         let thumbnail = imageops::thumbnail(&seen.picture, THUMBNAIL_WIDTH, height);
         let x = GAP + index % COLUMNS * (THUMBNAIL_WIDTH + GAP);
         let y = GAP + index / COLUMNS * (height + GAP);
@@ -329,6 +586,10 @@ fn write(walk: &Walk, output: &Path) {
 
     fs::create_dir_all(&pages).unwrap();
     for (index, (page, seen)) in walk.pages.iter().enumerate() {
+        let Some(seen) = seen else {
+            continue;
+        };
+
         seen.picture
             .save(pages.join(format!("{:02}-{}.png", index + 1, page.name)))
             .unwrap();

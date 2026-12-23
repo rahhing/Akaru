@@ -209,7 +209,6 @@ fn set_week(shots: &Shots) {
 }
 
 fn show(shots: &Shots, style: &str) {
-    let today = shots.ui.global::<DayPlan>();
     let home = shots.ui.global::<HomeData>();
 
     shots.ui.set_page(PageKind::Home);
@@ -218,6 +217,11 @@ fn show(shots: &Shots, style: &str) {
     home.set_managed_layout(true);
     crate::pages::home::show_banner(&home, art("s", 0, || still(90)));
     set_shelves(shots, 12, 20);
+    show_day(shots);
+}
+
+pub(super) fn show_day(shots: &Shots) {
+    let today = shots.ui.global::<DayPlan>();
 
     today.set_heading("6 episodes today".into());
     today.set_detail("Next in 48 minutes, The Lantern Diaries".into());

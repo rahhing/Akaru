@@ -601,12 +601,51 @@ fn manga_progress_bar_seeks_and_escape_closes_settings_first() {
     assert!(!dismiss_overlay(&manga));
 }
 
+const BOOKS: [&str; 10] = [
+    "The Midnight Atlas",
+    "The Star Cartographer",
+    "The Brass Observatory",
+    "A Letter at Dawn",
+    "The Crossing",
+    "Windward",
+    "Last Light",
+    "Cloudline Dispatch",
+    "Letters from Meridian",
+    "The Harbor",
+];
+
+pub(super) fn show_books(ui: &crate::AppWindow) {
+    use crate::{BookShelfRow, BooksData, navigation::Page};
+
+    let books = ui.global::<BooksData>();
+
+    ui.set_rail_current(Page::Manga.rail_key());
+    ui.set_page(PageKind::Books);
+    books.set_heading("Books".into());
+    books.set_featured(1);
+    books.set_rows(ModelRc::new(VecModel::from(
+        std::iter::once(BookShelfRow {
+            title: "Local library".into(),
+            heading: true,
+            ..Default::default()
+        })
+        .chain(BOOKS.iter().enumerate().map(|(index, title)| BookShelfRow {
+            index: index as i32 + 1,
+            title: (*title).into(),
+            detail: "EPUB  ·  Lighthouse Editions".into(),
+            book: true,
+            linkable: true,
+            ..Default::default()
+        }))
+        .collect::<Vec<_>>(),
+    )));
+}
+
 fn reading_gallery(width: u32, height: u32) {
     use slint::{Model, PhysicalSize};
 
     use crate::{
-        BookShelfRow, BooksData, MangaData, MangaShelf, NovelSection, NovelsData, Poster,
-        navigation::Page,
+        BooksData, MangaData, MangaShelf, NovelSection, NovelsData, Poster, navigation::Page,
     };
 
     let reduced = std::env::var_os("AKARU_REVIEW_REDUCED").is_some();
@@ -624,19 +663,7 @@ fn reading_gallery(width: u32, height: u32) {
 
     let books = ui.global::<BooksData>();
     let novel = ui.global::<NovelsData>();
-    let titles = [
-        "The Midnight Atlas",
-        "The Star Cartographer",
-        "The Brass Observatory",
-        "A Letter at Dawn",
-        "The Crossing",
-        "Windward",
-        "Last Light",
-        "Cloudline Dispatch",
-        "Letters from Meridian",
-        "The Harbor",
-    ];
-    let cards = titles
+    let cards = BOOKS
         .iter()
         .enumerate()
         .map(|(index, title)| Poster {
@@ -649,38 +676,14 @@ fn reading_gallery(width: u32, height: u32) {
         })
         .collect::<Vec<_>>();
 
-    ui.set_rail_current(Page::Manga.rail_key());
-    ui.set_page(PageKind::Books);
-    books.set_heading("Books".into());
-    books.set_featured(1);
-    books.set_rows(ModelRc::new(VecModel::from(
-        std::iter::once(BookShelfRow {
-            title: "Local library".into(),
-            heading: true,
-            ..Default::default()
-        })
-        .chain(
-            titles
-                .iter()
-                .enumerate()
-                .map(|(index, title)| BookShelfRow {
-                    index: index as i32 + 1,
-                    title: (*title).into(),
-                    detail: "EPUB  ·  Lighthouse Editions".into(),
-                    book: true,
-                    linkable: true,
-                    ..Default::default()
-                }),
-        )
-        .collect::<Vec<_>>(),
-    )));
+    show_books(ui);
     take(shots, "books.png");
     books.set_add_catalog(true);
     take(shots, "catalog.png");
 
     ui.set_page(PageKind::Novels);
     ui.set_rail_current(Page::Novels.rail_key());
-    novel.set_title(titles[0].into());
+    novel.set_title(BOOKS[0].into());
     novel.set_byline("Lighthouse Editions  ·  Adventure  ·  Fantasy".into());
     novel.set_description(
         "A young cartographer follows an unfinished map to the edge of the sea.".into(),
@@ -743,7 +746,7 @@ fn reading_gallery(width: u32, height: u32) {
             .collect::<Vec<_>>(),
     )));
     novel.set_chapters(ModelRc::new(VecModel::from(
-        titles
+        BOOKS
             .iter()
             .enumerate()
             .map(|(index, title)| crate::MangaChapterRow {
