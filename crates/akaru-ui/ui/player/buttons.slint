@@ -1,0 +1,114 @@
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { VideoData } from "../pages.slint";
+import { VideoMenuKind } from "kinds.slint";
+import { PlayerStage } from "stage.slint";
+import { GlyphButton, PlayGlyph } from "parts.slint";
+
+export component BackButton inherits GlyphButton {
+    label: "Back";
+    icon: @image-url("../assets/icons/arrow-left.svg");
+    focused: PlayerStage.control == 0;
+    clicked => { VideoData.back(); }
+}
+
+export component PlayButton inherits GlyphButton {
+    in property <bool> solid;
+    label: VideoData.paused ? "Play" : "Pause";
+    glyph: 26px;
+    focused: PlayerStage.control == 1;
+    clicked => { VideoData.toggle-pause(); }
+
+    if root.solid: Rectangle {
+        border-radius: self.height / 2;
+        background: Overlay.light;
+        border-width: root.focused ? 3px : 0px;
+        border-color: Overlay.dark.with-alpha(0.5);
+    }
+
+    PlayGlyph {
+        size: root.glyph;
+        tint: root.solid ? Overlay.dark : root.ink;
+    }
+}
+
+export component JumpButton inherits GlyphButton {
+    in property <bool> forward;
+    label: root.forward ? "Forward 10 seconds" : "Back 10 seconds";
+    icon: root.forward ? @image-url("../assets/icons/jump-forward.svg") : @image-url("../assets/icons/jump-back.svg");
+    glyph: 26px;
+    focused: PlayerStage.control == (root.forward ? 14 : 13);
+    clicked => { VideoData.jump(root.forward ? 10 : -10); }
+
+    Text {
+        y: (parent.height - self.height) / 2 + 1px;
+        text: "10";
+        color: root.ink;
+        font-size: 9px;
+        font-weight: Tokens.weight-bold;
+    }
+}
+
+export component PreviousButton inherits GlyphButton {
+    label: VideoData.live ? "Previous channel" : "Previous episode";
+    icon: @image-url("../assets/icons/skip-back.svg");
+    focused: PlayerStage.control == 2;
+    enabled: VideoData.live || VideoData.can-go-back;
+    clicked => { VideoData.play-previous(); }
+}
+
+export component NextButton inherits GlyphButton {
+    label: VideoData.live ? "Next channel" : "Next episode";
+    icon: @image-url("../assets/icons/skip-forward.svg");
+    focused: PlayerStage.control == 3;
+    enabled: VideoData.can-advance;
+    clicked => { VideoData.play-next(); }
+}
+
+export component EpisodesButton inherits GlyphButton {
+    label: VideoData.episodes-open ? "Close the episode list" : "Episodes";
+    icon: @image-url("../assets/icons/lists.svg");
+    focused: PlayerStage.control == 15;
+    lit: VideoData.episodes-open;
+    clicked => { VideoData.toggle-episodes(); }
+}
+
+export component SubtitlesButton inherits GlyphButton {
+    in property <bool> paired: true;
+    property <bool> open: VideoData.menu == VideoMenuKind.subtitles || (root.paired && VideoData.menu == VideoMenuKind.audio);
+    label: root.paired ? "Audio and subtitles" : "Subtitles";
+    icon: @image-url("../assets/icons/captions.svg");
+    focused: PlayerStage.control == 5 || (root.paired && PlayerStage.control == 6);
+    lit: root.open;
+    clicked => { VideoData.open-menu(root.open ? VideoMenuKind.none : VideoMenuKind.subtitles); }
+}
+
+export component AudioButton inherits GlyphButton {
+    label: "Audio";
+    icon: @image-url("../assets/icons/audio-lines.svg");
+    focused: PlayerStage.control == 6;
+    lit: VideoData.menu == VideoMenuKind.audio;
+    clicked => { VideoData.open-menu(root.lit ? VideoMenuKind.none : VideoMenuKind.audio); }
+}
+
+export component SettingsButton inherits GlyphButton {
+    property <bool> open: VideoData.menu != VideoMenuKind.none && VideoData.menu != VideoMenuKind.subtitles && VideoData.menu != VideoMenuKind.audio;
+    label: "Settings";
+    icon: @image-url("../assets/icons/settings.svg");
+    focused: PlayerStage.control == 8;
+    lit: root.open;
+    clicked => { VideoData.open-menu(root.open ? VideoMenuKind.none : VideoMenuKind.settings); }
+}
+
+export component PictureButton inherits GlyphButton {
+    label: VideoData.pip-active ? "Restore video" : "Picture in picture";
+    icon: VideoData.pip-active ? @image-url("../assets/icons/picture-in-picture-exit.svg") : @image-url("../assets/icons/picture-in-picture.svg");
+    focused: PlayerStage.control == 12;
+    clicked => { VideoData.toggle-pip(); }
+}
+
+export component FullscreenButton inherits GlyphButton {
+    label: VideoData.fullscreen ? "Exit full screen" : "Full screen";
+    icon: VideoData.fullscreen ? @image-url("../assets/icons/minimize.svg") : @image-url("../assets/icons/maximize.svg");
+    focused: PlayerStage.control == 7;
+    clicked => { VideoData.toggle-fullscreen(); }
+}

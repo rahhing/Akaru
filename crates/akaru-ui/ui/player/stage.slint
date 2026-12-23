@@ -1,0 +1,39 @@
+import { FocusState, Ids } from "../state.slint";
+import { PlayerStyle, VideoData } from "../pages.slint";
+import { VideoFrostRect } from "kinds.slint";
+
+export struct GlassPiece {
+    style: PlayerStyle,
+    rect: VideoFrostRect,
+}
+
+export global PlayerStage {
+    in-out property <length> side: 28px;
+    in-out property <length> floor: 104px;
+    in-out property <length> ceiling: 84px;
+    in-out property <length> seek-x;
+    in-out property <length> seek-y;
+    in-out property <length> seek-width;
+    in-out property <float> seek-fraction: -1;
+    in-out property <bool> held;
+    in-out property <GlassPiece> first;
+    in-out property <GlassPiece> second;
+    in-out property <GlassPiece> third;
+    in-out property <GlassPiece> fourth;
+    in-out property <GlassPiece> fifth;
+
+    out property <int> control: FocusState.row-in(Ids.player) == Ids.player-controls-row ? FocusState.item : -1;
+
+    public function put(slot: int, rect: VideoFrostRect) {
+        let piece = { style: VideoData.style, rect: rect };
+        if slot == 1 { self.first = piece; }
+        else if slot == 2 { self.second = piece; }
+        else if slot == 3 { self.third = piece; }
+        else if slot == 4 { self.fourth = piece; }
+        else if slot == 5 { self.fifth = piece; }
+    }
+
+    public pure function shown(piece: GlassPiece) -> VideoFrostRect {
+        return piece.style == VideoData.style ? piece.rect : {};
+    }
+}

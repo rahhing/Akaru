@@ -1,0 +1,324 @@
+import { Theme } from "../generated/theme.slint";
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { SeekSegment } from "../data.slint";
+import { VideoData } from "../pages.slint";
+import { Icon } from "../components/basics.slint";
+import { Motion } from "../components/motion.slint";
+import { VideoFrostRect } from "kinds.slint";
+import { PlayerStage } from "stage.slint";
+
+export component Glass inherits Rectangle {
+    in property <int> slot;
+    in property <float> presence: 1;
+    out property <bool> held: area.has-hover;
+    property <Point> origin: root.absolute-position;
+    out property <VideoFrostRect> frost: root.presence > 0
+        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence }
+        : {};
+
+    border-radius: self.height / 2;
+    border-width: 1px;
+    border-color: Overlay.light.with-alpha(0.13);
+    background: #0e0e11.with-alpha(0.66);
+    drop-shadow-blur: 40px;
+    drop-shadow-offset-y: 14px;
+    drop-shadow-color: Overlay.dark.with-alpha(0.5);
+
+    init => { PlayerStage.put(root.slot, root.frost); }
+    changed frost => { PlayerStage.put(root.slot, root.frost); }
+
+    area := TouchArea {
+        @children
+    }
+}
+
+export component GlyphButton inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <length> size: 46px;
+    in property <length> glyph: 22px;
+    in property <bool> focused;
+    in property <bool> lit;
+    in property <bool> enabled: true;
+    out property <bool> pressed: touch.pressed;
+    out property <bool> hovered: touch.has-hover;
+    out property <color> ink: root.hovered || root.focused || root.lit ? Overlay.light : Overlay.light.with-alpha(0.92);
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    width: root.size;
+    height: root.size;
+    opacity: root.enabled ? 1 : 0.38;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    animate transform-scale, opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: self.height / 2;
+        background: @radial-gradient(circle, Overlay.light.with-alpha(0.26) 0%, Overlay.light.with-alpha(0.14) 45%, transparent 100%);
+        visible: self.opacity > 0;
+        opacity: root.lit ? 1 : 0;
+        animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: self.height / 2;
+        background: Overlay.light.with-alpha(root.focused ? 0.16 : touch.has-hover && root.enabled ? 0.10 : 0);
+        border-width: root.focused ? 1px : 0px;
+        border-color: Overlay.light.with-alpha(0.45);
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    if root.icon.width > 0: Icon {
+        source: root.icon;
+        size: root.glyph;
+        tint: root.ink;
+    }
+
+    @children
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component PlayGlyph inherits Rectangle {
+    in property <length> size: 26px;
+    in property <color> tint: Overlay.light;
+    property <float> playing: VideoData.paused ? 0 : 1;
+
+    width: root.size;
+    height: root.size;
+    animate playing { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Icon {
+        source: @image-url("../assets/icons/pause.svg");
+        size: root.size;
+        tint: root.tint;
+        visible: root.playing > 0;
+        opacity: root.playing;
+        transform-scale: 0.6 + 0.4 * root.playing;
+    }
+
+    Icon {
+        source: @image-url("../assets/icons/play.svg");
+        size: root.size;
+        tint: root.tint;
+        visible: root.playing < 1;
+        opacity: 1 - root.playing;
+        transform-scale: 1 - 0.4 * root.playing;
+    }
+}
+
+export component PillButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary;
+    in property <bool> focused;
+    in property <bool> fluid: false;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    min-width: root.fluid ? 0px : ceil((caption.preferred-width + 36px) / 1px) * 1px;
+    height: 40px;
+    border-radius: self.height / 2;
+    border-width: root.focused ? 2px : 0px;
+    border-color: root.primary ? Overlay.dark.with-alpha(0.55) : Overlay.light;
+    background: root.primary ? Overlay.light.with-alpha(touch.has-hover ? 1 : 0.92) : Overlay.light.with-alpha(touch.has-hover ? 0.2 : 0.1);
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    caption := Text {
+        width: parent.width - 16px;
+        text: root.label;
+        overflow: elide;
+        color: root.primary ? Overlay.dark : Overlay.light;
+        font-size: Tokens.text-sm;
+        font-weight: Tokens.weight-semibold;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SeekTrack inherits Rectangle {
+    in property <float> start;
+    in property <float> end;
+    in property <float> progress;
+    in property <float> buffered;
+    in property <float> hover;
+
+    function fill(value: float) -> length {
+        return self.width * max(0, min(1, (value - root.start) / max(0.0001, root.end - root.start)));
+    }
+
+    border-radius: self.height / 2;
+    clip: true;
+    background: Overlay.light.with-alpha(0.24);
+
+    Rectangle {
+        x: 0;
+        width: root.fill(root.buffered);
+        background: Overlay.light.with-alpha(0.22);
+    }
+
+    if root.hover >= 0: Rectangle {
+        x: 0;
+        width: root.fill(root.hover);
+        background: Overlay.light.with-alpha(0.32);
+    }
+
+    Rectangle {
+        x: 0;
+        width: root.fill(root.progress);
+        background: Theme.media-accent;
+    }
+}
+
+export component SeekLine inherits Rectangle {
+    in property <bool> previews: true;
+    in property <length> rest: 5px;
+    property <bool> scrubbing: touch.pressed;
+    property <bool> hovering: touch.has-hover || touch.pressed;
+    property <float> pointed: clamp(touch.mouse-x / max(1px, root.width), 0, 1);
+    property <float> hover-fraction: self.hovering ? root.pointed : -1;
+    property <float> shown: root.scrubbing ? root.pointed : VideoData.progress;
+    property <length> track: root.hovering ? root.rest + 3px : root.rest;
+    property <Point> origin: root.absolute-position;
+
+    function place() {
+        if root.previews {
+            PlayerStage.seek-x = root.origin.x;
+            PlayerStage.seek-y = root.origin.y;
+            PlayerStage.seek-width = root.width;
+        }
+    }
+
+    height: 40px;
+    accessible-role: slider;
+    accessible-label: "Seek";
+    accessible-value: root.shown * 100;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-action-increment => { VideoData.seek-to(min(1, root.shown + 0.01)); }
+    accessible-action-decrement => { VideoData.seek-to(max(0, root.shown - 0.01)); }
+
+    init => { root.place(); }
+    changed origin => { root.place(); }
+    changed width => { root.place(); }
+    changed hover-fraction => {
+        if root.previews {
+            PlayerStage.seek-fraction = root.hover-fraction;
+            if root.hovering { VideoData.hover-at(root.pointed); }
+            else { VideoData.hover-ended(); }
+        }
+    }
+
+    animate track { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    if VideoData.segments.length == 0: SeekTrack {
+        y: (root.height - self.height) / 2;
+        height: root.track;
+        start: 0;
+        end: 1;
+        progress: root.shown;
+        buffered: VideoData.buffered;
+        hover: root.hover-fraction;
+    }
+
+    for segment[index] in VideoData.segments: SeekTrack {
+        property <length> gap: index == 0 ? 0px : 4px;
+        property <bool> under: VideoData.segments.length > 1 && root.hover-fraction >= segment.start && root.hover-fraction < segment.end;
+        property <length> swell: self.under ? 3px : 0px;
+
+        x: segment.start * root.width + self.gap;
+        y: (root.height - self.height) / 2;
+        width: max(0px, (segment.end - segment.start) * root.width - self.gap);
+        height: root.track + self.swell;
+        start: segment.start;
+        end: segment.end;
+        progress: root.shown;
+        buffered: VideoData.buffered;
+        hover: root.hover-fraction;
+
+        animate swell { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    for segment[index] in VideoData.segments: Rectangle {
+        visible: segment.cue;
+        x: segment.start * root.width + (index == 0 ? 0px : 4px);
+        y: root.height / 2 + 8px;
+        width: max(0px, (segment.end - segment.start) * root.width - (index == 0 ? 0px : 4px));
+        height: 2px;
+        border-radius: 1px;
+        background: Overlay.light.with-alpha(0.5);
+    }
+
+    knob := Rectangle {
+        property <length> size: root.scrubbing ? 22px : 18px;
+        x: root.shown * root.width - self.width / 2;
+        y: (root.height - self.height) / 2;
+        width: self.size;
+        height: self.size;
+        border-radius: self.size / 2;
+        background: Theme.media-accent;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: Overlay.dark.with-alpha(0.5);
+
+        animate size { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
+                VideoData.seek-to(root.pointed);
+            }
+        }
+    }
+}
+
+export component TimeText inherits Text {
+    color: Overlay.light.with-alpha(0.88);
+    font-size: 14px;
+    font-weight: Tokens.weight-semibold;
+    vertical-alignment: center;
+    width: ceil(self.preferred-width / 6px) * 6px;
+}
+
+export component LiveMark inherits HorizontalLayout {
+    spacing: 10px;
+
+    VerticalLayout {
+        alignment: center;
+
+        Rectangle {
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: Overlay.light;
+        }
+    }
+
+    Text {
+        text: VideoData.time-text;
+        overflow: elide;
+        color: Overlay.light;
+        font-size: 14px;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+    }
+}
