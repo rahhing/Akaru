@@ -59,6 +59,15 @@ unprivileged user namespaces and `ip` available:
 scripts/test-headless-linux.sh --isolate-network --offline -p akaru-slint -- --test-threads=1
 ```
 
+The tests that check whether every control can be reached with the keyboard
+need the names of the Slint elements. Set `SLINT_EMIT_DEBUG_INFO=1` for the
+build, otherwise they skip themselves:
+
+```sh
+SLINT_EMIT_DEBUG_INFO=1 scripts/test-headless-linux.sh -p akaru-slint \
+  access:: -- --test-threads=1
+```
+
 Omit `--isolate-network` if namespaces are unavailable and only run suites
 whose network requirements you have reviewed. The opt-in screenshot review
 can run without live providers:

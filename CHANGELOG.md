@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- Added nine styles for the whole app: Floating (the default), Poster, Cinema,
+  Stage, Mosaic, Magazine, Big type, Compact and Today. Each has its own Home
+  and its own navigation. A style is one folder of Slint files and one Rust
+  file, and a stored style that no longer exists falls back to Floating.
+- Added "Match the style" for the place of the navigation. Top, left, right and
+  bottom can still be chosen.
+- Moved pages, menus, sheets, cards and the player to shared motion. Reduced
+  motion removes all of it.
+- Redesigned the title page, Search, Spotlight and Settings, and added an
+  advanced search with filters. Settings went from about 20 panels to nine
+  sections with live previews and a search.
+- Gave the video player three looks, a new pause screen, episode list, track
+  menu and seek preview, and volume up to 150 %. The part above 100 % is red.
+- Gave every page one shared state for loading, empty, offline and failed, with
+  its own button to try again.
+- Made Read Aloud start sooner and speak on the graphics card, catch lines that
+  were spoken wrongly and speak them again, and let readers correct how a name
+  is pronounced.
+- Reworded labels, messages and errors in plain sentences.
+- Raised the settings record of a profile to version 12. Older versions of
+  Akaru cannot read it, so keep a copy of the profile folder before updating.
+- Removed the text top menu, the blur switch of the navigation, the unused
+  Collections, Playlists and Folders tabs of Libraries, and volume above 150 %.
 - Added a native Arch package for Pacman. Kept a separate AppImage build path
   with a compatibility check for its declared Linux baseline.
 - Bounded the desktop artwork cache and image decoding. The app can still
