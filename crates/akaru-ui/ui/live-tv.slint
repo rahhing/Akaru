@@ -686,6 +686,7 @@ export component LiveTvPage inherits Rectangle {
 
             if LiveTvData.tab == 0 && LiveTvData.banner-channel >= 0: Text {
                 max-width: root.width * 0.38;
+                height: 40px;
                 text: LiveTvData.banner-title + " · " + LiveTvData.banner-detail;
                 color: Theme.muted-highlight;
                 font-size: 14px;
