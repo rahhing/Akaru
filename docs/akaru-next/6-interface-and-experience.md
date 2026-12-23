@@ -1554,8 +1554,8 @@ One page for any title (anime, show or movie), whatever its sources (`app/(main)
 
 **Forms**
 
-The page has three forms. A style names the one it wants; `refined` is the default and is what the
-sections above and below describe. An unknown name also shows `refined`.
+The page has three forms. A style names the one it wants in `Look.title-form`; `refined` is the
+default and is what the sections above and below describe.
 
 | Form | Header | Seasons | Episodes | Tabs |
 |---|---|---|---|---|

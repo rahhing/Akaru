@@ -2,9 +2,10 @@ import { EpisodeRow } from "../data.slint";
 import { TitleData } from "../pages.slint";
 import { SettingsData } from "../settings-data.slint";
 import { StreamingData } from "../streaming.slint";
+import { Look, TitleForm as FormName } from "../styles.slint";
 
 export global TitleForms {
-    in-out property <string> chosen: "refined";
+    out property <FormName> chosen: Look.title-form;
     in-out property <[int]> order;
     in-out property <int> columns;
     in-out property <bool> across;
@@ -60,8 +61,8 @@ export global ShownTitle {
 }
 
 export global ReadingForms {
-    out property <bool> pictured: TitleForms.chosen != "cinema" && TitleForms.chosen != "type";
-    out property <bool> filling: TitleForms.chosen == "cinema";
+    out property <bool> pictured: TitleForms.chosen == FormName.refined;
+    out property <bool> filling: TitleForms.chosen == FormName.cinema;
     out property <int> weight: self.pictured ? 700 : 800;
     out property <float> tracking: self.pictured ? -0.025 : -0.045;
 

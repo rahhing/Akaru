@@ -253,10 +253,10 @@ pub(super) fn title(shots: &Shots) {
     show_title(shots);
     for form in FORMS {
         choose_form(&shots.ui, form);
-        shots.take(&format!("title-{form}"));
+        shots.take(&format!("title-{form:?}"));
 
         title.set_scroll(-700.0);
-        shots.take(&format!("title-{form}-scrolled"));
+        shots.take(&format!("title-{form:?}-scrolled"));
         title.set_scroll(0.0);
     }
     choose_form(&shots.ui, FORMS[0]);

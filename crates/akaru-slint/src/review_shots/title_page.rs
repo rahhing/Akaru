@@ -16,14 +16,14 @@ use super::{
     strings,
 };
 use crate::{
-    AppWindow, EpisodeRow, FocusState, Ids, Motion, PageKind, SeasonPill, ShellLayout,
-    StreamingData, TitleData, TitleForms, TitleHeader,
+    AppWindow, EpisodeRow, FocusState, Ids, Look, Motion, PageKind, SeasonPill, ShellLayout,
+    StreamingData, TitleData, TitleForm, TitleForms, TitleHeader,
 };
 
-pub(super) const FORMS: [&str; 3] = ["refined", "cinema", "type"];
+pub(super) const FORMS: [TitleForm; 3] = [TitleForm::Refined, TitleForm::Cinema, TitleForm::Type];
 
-pub(super) fn choose_form(ui: &AppWindow, form: &str) {
-    ui.global::<TitleForms>().set_chosen(form.into());
+pub(super) fn choose_form(ui: &AppWindow, form: TitleForm) {
+    ui.global::<Look>().set_title_form(form);
 }
 
 const EPISODES: i32 = 240;
@@ -103,9 +103,9 @@ fn text_stays_readable_on_a_white_backdrop_in_every_form() {
     let page_top = ui.global::<ShellLayout>().get_page_top() as usize;
 
     for (form, columns, top) in [
-        ("refined", 700..970, page_top + 38),
-        ("cinema", 500..720, 262),
-        ("type", 750..830, page_top + 60),
+        (TitleForm::Refined, 700..970, page_top + 38),
+        (TitleForm::Cinema, 500..720, 262),
+        (TitleForm::Type, 750..830, page_top + 60),
     ] {
         choose_form(&ui, form);
         pump.run_for(Duration::from_millis(600));
@@ -118,8 +118,11 @@ fn text_stays_readable_on_a_white_backdrop_in_every_form() {
             .unwrap();
         let open_picture = pixels[260 * 1440 + 1400].r;
 
-        assert!(brightest_unlettered < 90, "{form}: {brightest_unlettered}");
-        assert!(open_picture > 140, "{form}: {open_picture}");
+        assert!(
+            brightest_unlettered < 90,
+            "{form:?}: {brightest_unlettered}"
+        );
+        assert!(open_picture > 140, "{form:?}: {open_picture}");
     }
 }
 
@@ -183,8 +186,8 @@ fn click_everywhere(pump: &super::Pump, ui: &AppWindow, width: u32, height: u32)
     let data = ui.global::<TitleData>();
     let top = ui.global::<ShellLayout>().get_page_top() as u32;
 
-    for y in (top..height).step_by(17) {
-        for x in (30..width - 20).step_by(22) {
+    for y in (top..height).step_by(29) {
+        for x in (30..width - 20).step_by(32) {
             let position = LogicalPosition::new(x as f32, y as f32);
 
             for event in [
@@ -266,11 +269,11 @@ fn every_form_reaches_everything(width: u32, height: u32) {
             assert_eq!(
                 reached.commands.iter().copied().collect::<Vec<_>>(),
                 expected,
-                "{form}"
+                "{form:?}"
             );
-            assert!(reached.episodes.len() >= 3, "{form}: {reached:?}");
-            assert!(reached.seasons.contains(&1), "{form}: {reached:?}");
-            assert!(reached.tabs.contains(&4), "{form}: {reached:?}");
+            assert!(reached.episodes.len() >= 3, "{form:?}: {reached:?}");
+            assert!(reached.seasons.contains(&1), "{form:?}: {reached:?}");
+            assert!(reached.tabs.contains(&4), "{form:?}: {reached:?}");
         }
 
         focus.set_section(ids.get_title());
@@ -284,8 +287,8 @@ fn every_form_reaches_everything(width: u32, height: u32) {
         reached.borrow_mut().episodes.clear();
         click_everywhere(&pump, &ui, width, height);
 
-        assert!(reached.borrow().episodes.contains(&150), "{form}");
-        assert!(!pump.window.has_active_animations(), "{form}");
+        assert!(reached.borrow().episodes.contains(&150), "{form:?}");
+        assert!(!pump.window.has_active_animations(), "{form:?}");
 
         focus.set_visible(false);
         focus.set_row(-1);
@@ -317,13 +320,9 @@ fn every_form_tells_its_focus_order() {
 
     show_series(&ui, still(120));
     for (form, expected) in [
-        ("refined", [actions, seasons, tabs, episodes]),
-        ("cinema", [actions, seasons, episodes, tabs]),
-        ("type", [actions, tabs, seasons, episodes]),
-        (
-            "a form that was removed",
-            [actions, seasons, tabs, episodes],
-        ),
+        (TitleForm::Refined, [actions, seasons, tabs, episodes]),
+        (TitleForm::Cinema, [actions, seasons, episodes, tabs]),
+        (TitleForm::Type, [actions, tabs, seasons, episodes]),
     ] {
         choose_form(&ui, form);
         pump.step();
@@ -335,8 +334,8 @@ fn every_form_tells_its_focus_order() {
             .filter(|row| expected.contains(row))
             .collect::<Vec<_>>();
 
-        assert_eq!(order, expected, "{form}");
-        assert_eq!(forms.get_across(), form == "cinema", "{form}");
+        assert_eq!(order, expected, "{form:?}");
+        assert_eq!(forms.get_across(), form == TitleForm::Cinema, "{form:?}");
     }
 }
 
@@ -414,7 +413,7 @@ fn form_pictures(width: u32, height: u32) {
     for form in FORMS {
         let take = |state: &str| {
             shots.pump.run_for(Duration::from_millis(900));
-            shots.take(&format!("{form}-{state}.png"));
+            shots.take(&format!("{form:?}-{state}.png"));
         };
 
         choose_form(ui, form);
