@@ -2181,9 +2181,14 @@ or restore the theme colour.
 
 **Advanced** starts collapsed. It groups the device preference, processor thread limit,
 sentence and paragraph pauses, and the number of sentences to prepare during playback.
-Speed changes the pace while preserving pitch. Qwen starts playing as the first audio becomes
-available and estimates word positions as it finishes each sentence. Choosing another sentence
-discards the previous audio queue.
+Speed changes the pace while preserving pitch. Reading starts with the first piece of the first
+sentence. Choosing another sentence discards the previous audio queue. The voice button reads
+**Loading voice…** while the model loads, which starts as soon as the controls open. The sheet names
+the voice and whether it runs on the graphics card or the processor.
+
+**Pronunciation** sits beside **Advanced** and also starts collapsed. The reader writes a word or name
+as it is printed and how to say it, for this novel or for every novel. Each profile has its own
+list, and an entry can be removed from the same place.
 
 **Rebinding**
 - Every binding can be changed in Settings → App → Keyboard shortcuts.

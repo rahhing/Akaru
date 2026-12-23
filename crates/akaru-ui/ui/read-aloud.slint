@@ -1,10 +1,11 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { Motion, SoftLight } from "components/motion.slint";
 import { ReaderSurface } from "components/reader-chrome.slint";
 import { Icon } from "components/basics.slint";
+import { TextField } from "components/field.slint";
 import { ColorPicker } from "components/color-picker.slint";
 import { ChartCard, StatsPlot } from "stats.slint";
 
@@ -32,7 +33,19 @@ export struct TtsModelRow {
     retry: bool,
 }
 
+export struct TtsCorrection {
+    written: string,
+    spoken: string,
+    novel: bool,
+}
+
 export global TtsData {
+    in-out property <bool> loading;
+    in-out property <string> runtime;
+    in-out property <bool> pronouncing;
+    in-out property <bool> has-novel;
+    in-out property <[TtsCorrection]> corrections;
+    callback correct(written: string, spoken: string, novel: bool);
     in-out property <TtsPanel> panel;
     in-out property <bool> reader;
     in-out property <[TtsModelRow]> models;
@@ -292,6 +305,50 @@ component Voices inherits VerticalLayout {
     if TtsData.model.voices.length == 0: Detail { text: "No voices are available in this build. Choose another model."; }
 }
 
+component Pronunciation inherits VerticalLayout {
+    property <bool> only-here: TtsData.has-novel;
+    spacing: 8px;
+    alignment: start;
+    function add() {
+        if written.text != "" && spoken.text != "" {
+            TtsData.correct(written.text, spoken.text, root.only-here && TtsData.has-novel);
+            written.text = "";
+            spoken.text = "";
+        }
+    }
+    Detail { text: "Write a name as it is printed, then spell it the way it should sound."; height: 20px; }
+    HorizontalLayout {
+        spacing: 8px;
+        written := TextField { horizontal-stretch: 1; placeholder: "Word or name"; accepted => { root.add(); } }
+        spoken := TextField { horizontal-stretch: 1; placeholder: "Say it as"; accepted => { root.add(); } }
+        Button {
+            rounded: true;
+            text: "Add";
+            cross-axis-self-alignment: center;
+            enabled: written.text != "" && spoken.text != "";
+            clicked => { root.add(); }
+        }
+    }
+    if TtsData.has-novel: HorizontalLayout {
+        height: 36px;
+        Detail { text: "Only in this novel"; color: Theme.foreground; horizontal-stretch: 1; }
+        ToggleSwitch { label: "Only in this novel"; checked: root.only-here; toggled => { root.only-here = !root.only-here; } }
+    }
+    for entry in TtsData.corrections: HorizontalLayout {
+        height: 36px;
+        spacing: 8px;
+        Title { text: entry.written; font-size: Tokens.text-sm; width: 200px; }
+        Detail { text: entry.spoken; color: Theme.foreground; horizontal-stretch: 1; }
+        Detail { text: entry.novel ? "This novel" : "Every novel"; }
+        IconButton {
+            size: 36px;
+            tip: "Remove " + entry.written;
+            icon: @image-url("assets/icons/close.svg");
+            clicked => { TtsData.correct(entry.written, "", entry.novel); }
+        }
+    }
+}
+
 component Manage inherits VerticalLayout {
     in property <bool> compact;
     spacing: 10px;
@@ -372,6 +429,7 @@ component Manage inherits VerticalLayout {
     }
     HorizontalLayout {
         alignment: start;
+        spacing: 8px;
         Button {
             text: "Advanced";
             size: Tokens.button-md;
@@ -379,7 +437,16 @@ component Manage inherits VerticalLayout {
             icon: TtsData.advanced ? @image-url("assets/icons/chevron-down.svg") : @image-url("assets/icons/chevron-right.svg");
             clicked => { TtsData.advanced = !TtsData.advanced; }
         }
+        Button {
+            rounded: true;
+            text: "Pronunciation";
+            size: Tokens.button-md;
+            has-icon: true;
+            icon: TtsData.pronouncing ? @image-url("assets/icons/chevron-down.svg") : @image-url("assets/icons/chevron-right.svg");
+            clicked => { TtsData.pronouncing = !TtsData.pronouncing; }
+        }
     }
+    if TtsData.pronouncing: Pronunciation { }
     if TtsData.advanced: VerticalLayout {
         spacing: 6px;
         for label[index] in ["Device", "Processor threads", "Sentence pause", "Paragraph pause", "Look-ahead sentences"]: Adjust {
@@ -458,7 +525,7 @@ component ListeningSheet inherits Rectangle {
                     horizontal-stretch: 1;
                     Detail {
                         text: TtsData.message != "" ? TtsData.message : root.models ? (TtsData.model.issue != "" ? TtsData.model.issue : TtsData.model.status)
-                            : TtsData.active < 0 ? "Choose a model to get started." : TtsData.models[TtsData.active].name + "  ·  " + TtsData.voice-name;
+                            : TtsData.active < 0 ? "Choose a model to get started." : TtsData.models[TtsData.active].name + "  ·  " + TtsData.voice-name + (TtsData.runtime == "" ? "" : "  ·  " + TtsData.runtime);
                         color: TtsData.message != "" ? Theme.status-error : Theme.muted-highlight;
                         wrap: word-wrap;
                     }

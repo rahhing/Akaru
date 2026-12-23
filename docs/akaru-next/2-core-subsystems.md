@@ -943,46 +943,95 @@ appears installed only when the marker matches and all final files have their de
 A changed revision or an interrupted installation triggers verification of any completed files
 on retry. Deleting a model removes the entire directory, including partial files.
 
-The app loads one synthesizer on demand and replaces it when the model or thread count changes.
-Loading and synthesis run off the interface thread in a dedicated Rayon pool. An explicit thread
-limit takes precedence. Automatic mode uses up to six workers for Qwen to reduce contention on
-the small matrix products in each frame. On x86-64 processors with AVX-512 VNNI, the talker packs
-its projection weights into 8-bit blocks in memory and scales activations per block. Other CPUs
-use the dense weights. Installed checkpoint files stay unchanged.
+The app loads one synthesizer on demand and replaces it when the model, thread count or device
+changes. Loading and synthesis run off the interface thread in a dedicated thread pool. An explicit
+thread limit takes precedence. Automatic mode gives Qwen half of the logical processors, at most
+eight, because its products are limited by memory. `prepare_tts` loads the engine without speaking.
+The reader calls it when the listening controls open, when the voice or device changes, and when a
+novel opens after listening earlier in the same run. The voice button reads **Loading voice…** until
+the engine is ready.
 
-The reader synthesizes one sentence at a time and prepares up to the configured number of
-additional sentences while the current one plays. Each listening run feeds one audio-only mpv
-session through a blocking mono 16-bit PCM stream. Its sample clock covers the entire run,
-including the selected sentence or paragraph pauses. Word highlights use the sentence start
-on this clock plus the engine’s relative timings. Pause preserves the queue. Stopping or
-selecting a new line drops the queue, wakes the reader and signals the inference worker.
-WAV export is separate from playback.
+The reader synthesizes one sentence at a time. It prepares at least the configured number of
+sentences ahead and continues until 240 characters are waiting, so a run of short lines cannot
+outpace synthesis. Each listening run feeds one audio-only mpv session through a blocking mono
+16-bit PCM stream, opened while the first sentence is still being synthesized. Its sample clock
+covers the entire run, including the selected sentence or paragraph pauses. Word highlights use the
+sentence start on this clock plus the engine’s relative timings. Pause preserves the queue. Stopping
+or selecting a new line drops the queue, wakes the reader and signals the inference worker. WAV
+export is separate from playback.
 
-Both engines run on candle in pure Rust, on the processor by default; `cuda` and `metal` are
-optional build features. Kokoro-82M ports StyleTTS2 with an iSTFT decoder at 24 kHz. English text
-goes through Misaki's gold and silver dictionaries, number and abbreviation expansion and
-inflection rules, and unknown words are spelled out; context-dependent pronunciation of
-heteronyms is not modelled. Its predicted phoneme durations map back to words, so word timings
-are exact. Every English voice of the pinned revision is offered.
+#### Preparing the text
+
+Both engines speak a `Script` (`akaru-tts/src/script.rs`), never the raw sentence. The script keeps
+a map from every spoken byte to the source, so highlights follow the printed words even when “Dr.”
+is spoken as “Doctor”. The rules run in one place and each has a test:
+
+- The reader’s own corrections apply first, on whole words, ignoring case. The longest match wins.
+- Numbers, years, decimals, money, percentages, times, units, ordinals, ranges and fractions become
+  words. Roman numerals do so after words such as “Chapter” and after a ruler’s name.
+- Titles and abbreviations are expanded, initials are spoken letter by letter, and shouted capitals
+  become ordinary words while known acronyms stay.
+- Stuttering keeps one repeat, stretched letters are shortened, and stage noises such as “Ngh” or
+  “Haaah” become a short plain interjection or a pause, so the model has nothing to act out.
+- Ellipses, dashes, brackets, emphasis marks and quotation marks become commas, full stops or
+  nothing. A scene break or a line of symbols is a pause of 450 ms.
+
+`Language::of` reads the language from the letters of the sentence. Qwen receives that language, not
+the native language of the voice, so an English line in a Japanese voice is still read as English.
+
+`TtsPronunciations` holds the reader’s corrections, for every novel and per novel, in its own
+profile table. The Read aloud sheet edits them.
+
+#### The engines
+
+Both engines are pure Rust. Kokoro-82M ports StyleTTS2 with an iSTFT decoder at 24 kHz on candle
+and runs on the processor. English text goes through Misaki's gold and silver dictionaries and
+inflection rules. An unknown word is pronounced by rule: as Japanese syllables when it can be split
+into them, otherwise by English spelling. Only acronyms are spelled out. Context-dependent
+pronunciation of heteronyms is not modelled. Its predicted phoneme durations map back to words, so
+word timings are exact. Every English voice of the pinned revision is offered.
 
 Qwen3-TTS 0.6B and 1.7B use Qwen's CustomVoice checkpoints, which carry nine preset speakers and
 need no reference recording, with the matching 12 Hz speech tokenizer. Text goes through NFC,
 Qwen2 token splitting and byte-level BPE. The talker samples the first code of each frame and its
-code predictor the other fifteen; the decoder rebuilds 24 kHz audio, 1,920 samples a frame.
-The reader preserves punctuation and quotation marks in the sentence prompt. Long inputs split
-at up to 160 characters, preferring sentence and word boundaries. The 0.6B CustomVoice reference
-implementation disables style instructions. Both sizes use the text itself for expression.
-Text tokens seed the two samplers. Semantic and acoustic temperatures are capped at 0.5 and 0.75
-respectively to reduce variation between readings. This cannot guarantee a particular emotion.
+code predictor the other fifteen; the decoder rebuilds 24 kHz audio, 1,920 samples a frame. Long
+inputs split at up to 160 characters, preferring sentence and word boundaries. Rows of the text
+embedding are read from the file when needed, which keeps 622 MB out of memory.
 
-Qwen checks cancellation between frames and decodes each group of 20 frames with up to 25 prior
-frames of context. Playback can begin before the sentence is complete. A short holdback keeps
-unfinished audio out of the stream while edge silence is trimmed. Internal pauses remain intact.
-Speed uses waveform-similarity overlap-add at 24 kHz to preserve pitch. The model supplies no
-alignment. Word timings share the passage by character count, initially using an estimated duration
-and then the final stretched length. They can drift through pauses. Loading briefly holds two copies
-of the checkpoint. The catalog budgets for that peak. If synthesis takes longer than playback,
-the stream waits for more audio.
+It has three back ends with the same sampler, prompts and checks:
+
+- **Graphics card** (`qwen/gpu.rs`): the whole frame runs in wgpu compute shaders on Vulkan or Metal,
+  the same wgpu that Slint uses. Up to eight frames are recorded at once, so the processor only
+  uploads the prompt and reads the codes. The codec runs there too. Weights stay in the 16-bit
+  format of the file and are widened in the shader. Automatic mode picks a discrete card with enough
+  storage buffer space; integrated graphics stay on the processor.
+- **Processor with AVX-512 VNNI** (`qwen/swift.rs`, `stack.rs`, `crew.rs`, `packed.rs`): weights are
+  packed into 8-bit blocks of 128 with their own scale. One team of threads stays together for a
+  batch of frames and meets at a spinning barrier between steps, instead of forking and joining
+  a pool for each product.
+- **Other processors**: candle with the dense weights.
+
+A card that is lost, runs out of memory or does not answer within five seconds ends the attempt. The
+app then loads the processor back end and repeats the same sentence, so reading continues.
+
+Sampling adds hashed Gumbel noise to the scores that pass top-k, top-p and the repetition penalty.
+The noise depends only on the text, the frame and the codebook, so a sentence sounds the same each
+time and the shader and the processor draw alike.
+
+#### Keeping the delivery sane
+
+`akaru-tts/src/delivery.rs` checks each sentence before it is played. From the syllables and the
+punctuation it derives the shortest, usual and longest credible length. It rejects a piece that is
+empty, too short or too long, or that holds one voiced sound for longer than the limit. The sentence
+is then generated again with calmer settings, at most twice, and the least faulty attempt is kept.
+Edge silence is trimmed, pauses inside a sentence are shortened to 340 ms, and a faint sound after a
+gap at the very end is removed.
+
+Only the first sentence of a run is played before it is complete, in pieces that grow from half a
+second to two seconds. Later sentences are checked as a whole first. The model supplies no alignment.
+Word timings spread the words over the audible parts by their length, so they do not drift in pauses.
+Speed uses waveform-similarity overlap-add at 24 kHz to preserve pitch. If synthesis takes longer
+than playback, the stream waits for more audio.
 
 ## 2.12 MPV integration
 
