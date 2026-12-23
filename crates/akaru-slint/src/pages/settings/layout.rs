@@ -6,6 +6,26 @@ use akaru_app::{
 use super::{HomeLibraryChoice, State, button, choice, row, toggle};
 use crate::{SettingControl, SettingRow, appearance};
 
+const LABEL_CHOICES: [(&str, &str); 3] = [
+    ("Icons only", "Icons only"),
+    ("On hover", "Automatic"),
+    ("Always", "Always"),
+];
+
+fn label_name(stored: &str) -> &str {
+    LABEL_CHOICES
+        .iter()
+        .find(|(choice, _)| *choice == stored)
+        .map_or(stored, |(_, name)| name)
+}
+
+pub(super) fn stored_label(name: &str) -> &str {
+    LABEL_CHOICES
+        .iter()
+        .find(|(_, label)| *label == name)
+        .map_or(name, |(choice, _)| choice)
+}
+
 pub(super) fn home_choices(state: &State) -> Vec<HomeLibraryChoice> {
     let mut choices = state.home_libraries.clone();
 
@@ -175,12 +195,10 @@ pub(crate) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
         choice(
             "navigation.labels",
             "",
-            "Labels",
-            "",
-            settings.interface.navigation.label_choice().to_owned(),
-            ["Icons only", "On hover", "Always"]
-                .map(str::to_owned)
-                .to_vec(),
+            "Names",
+            "Automatic shows names when there is room, or when you point at a side bar.",
+            label_name(settings.interface.navigation.label_choice()).to_owned(),
+            LABEL_CHOICES.map(|(_, name)| name.to_owned()).to_vec(),
         ),
         choice(
             "appearance.navigation-transparency",

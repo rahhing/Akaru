@@ -8,6 +8,7 @@ import { Modal } from "components/overlay.slint";
 import { ArtworkAccent } from "components/artwork-accent.slint";
 import { Icon } from "components/basics.slint";
 import { HoverCard, Ids } from "state.slint";
+import { ShellLayout } from "settings-data.slint";
 import { Poster, Slide } from "data.slint";
 import { ProviderPosterShelf } from "components/poster.slint";
 
@@ -183,18 +184,23 @@ export component SeerrSettingsPanel inherits ScrollView {
     in property <string> heading;
     in property <string> description;
 
-    content-width: self.width;
+    in property <length> lane;
+    content-width: self.width - root.lane;
 
     VerticalLayout {
-        padding: 25px;
+        padding-top: root.height < 670px ? 8px : 20px;
+        padding-bottom: 32px + ShellLayout.bottom-overlay;
         spacing: 10px;
         alignment: start;
 
         Text {
+            height: 38px;
             text: root.heading;
             color: Theme.ink;
-            font-size: 33px;
+            font-size: 30px;
             font-weight: Tokens.weight-bold;
+            letter-spacing: -0.6px;
+            vertical-alignment: center;
         }
 
         Note {

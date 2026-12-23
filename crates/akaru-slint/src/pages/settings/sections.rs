@@ -190,9 +190,21 @@ fn introduction(title: &str) -> &'static str {
     }
 }
 
+pub(super) fn shown(rows: &[SettingRow], row: &SettingRow) -> bool {
+    row.disclosure.is_empty()
+        || rows
+            .iter()
+            .any(|parent| parent.id == row.disclosure && parent.checked)
+}
+
 pub(crate) fn present(ui: &AppWindow, panel: SettingsPanel, rows: Vec<SettingRow>) {
     let data = ui.global::<SettingsData>();
-    let selected = section(panel);
+    let place = |panel| {
+        SECTION_ORDER
+            .iter()
+            .position(|&place| place == section(panel))
+            .unwrap() as i32
+    };
     let mut cards: Vec<SettingCard> = Vec::new();
 
     for (index, row) in rows.iter().enumerate() {
@@ -211,18 +223,27 @@ pub(crate) fn present(ui: &AppWindow, panel: SettingsPanel, rows: Vec<SettingRow
                     introduction(title).into()
                 },
                 start: index as i32,
-                count: 0,
+                place: place(if row.kind == SettingControl::Result {
+                    row.panel
+                } else {
+                    panel
+                }),
+                open: true,
+                ..Default::default()
             });
         }
-        cards.last_mut().unwrap().count += 1;
+
+        let card = cards.last_mut().unwrap();
+
+        if row.kind == SettingControl::Result || row.disclosure.is_empty() {
+            card.count += 1;
+        } else {
+            card.extra += 1;
+            card.open = shown(&rows, row);
+        }
     }
 
-    data.set_section_index(
-        SECTION_ORDER
-            .iter()
-            .position(|&section| section == selected)
-            .unwrap() as i32,
-    );
+    data.set_section_index(place(panel));
     data.set_rows(ModelRc::new(VecModel::from(rows)));
     data.set_cards(ModelRc::new(VecModel::from(cards)));
 }
@@ -235,7 +256,7 @@ fn keywords(id: &str) -> &'static str {
         "appearance.accent" => "accent color colour artwork swatch highlight",
         "appearance.background" => "background custom hex color colour",
         "navigation.position" => "position sidebar side rail dock top left right bottom",
-        "navigation.labels" => "expand keep expanded sidebar names icons hover",
+        "navigation.labels" => "labels expand keep expanded sidebar names icons on hover room",
         "appearance.navigation-transparency" => "background glass solid transparent opacity blur",
         "appearance.hide-spoilers" => "spoiler protection reveal thumbnail title description",
         "motion.reduce" => "animation accessibility reduce motion transitions fades",

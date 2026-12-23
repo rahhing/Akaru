@@ -3,15 +3,15 @@ use std::{rc::Rc, sync::Arc, time::Duration};
 use akaru_app::App;
 use akaru_player::StoryboardStore;
 use slint::{
-    ComponentHandle, LogicalPosition, Model, PhysicalSize,
+    ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, SharedString, VecModel,
     platform::{PointerEventButton, WindowEvent},
 };
 use tokio::runtime::Runtime;
 
-use super::{motion::motion_shots, review_window};
+use super::{Pump, motion::motion_shots, review_window};
 use crate::{
-    AppWindow, FocusState, Motion, NavigationEdge, NavigationLabels, PageKind, SettingsData,
-    SettingsPanel, ShellLayout,
+    AppWindow, FocusState, Motion, NavigationEdge, NavigationLabels, PageKind, SettingControl,
+    SettingRow, SettingsData, SettingsPanel, ShellLayout,
     artwork_store::ArtworkStore,
     cards::Cards,
     frames::Frames,
@@ -19,9 +19,12 @@ use crate::{
     navigation::{Page, RAIL_SETTINGS},
     pages::{
         Command, Context, Controller,
-        settings::{SettingsController, SettingsHub, panel},
+        settings::{SettingsController, SettingsHub, panel, present},
     },
 };
+
+const HOME_FIRST_ROW: f32 = 400.;
+const FOLD_FRAMES: usize = 45;
 
 fn fixture(
     ui: &AppWindow,
@@ -78,31 +81,40 @@ fn capture(width: u32, height: u32) {
 
     let (hub, _app) = fixture(ui, &runtime, directory.path());
     let data = ui.global::<SettingsData>();
+    let settle = || {
+        for _ in 0..3 {
+            shots.advance(Duration::from_millis(600));
+        }
+    };
+    let take = |name: &str| {
+        settle();
+        shots.take(name);
+    };
     let layout = ui.global::<ShellLayout>();
 
     shots.advance(Duration::from_secs(2));
-    shots.take("look-and-feel.png");
+    take("look-and-feel.png");
     for (edge, label) in [
         (NavigationEdge::Left, "left"),
         (NavigationEdge::Right, "right"),
         (NavigationEdge::Bottom, "bottom"),
     ] {
         layout.set_edge(edge);
-        shots.take(&format!("bar-{label}.png"));
+        take(&format!("bar-{label}.png"));
     }
     layout.set_edge(NavigationEdge::Left);
     layout.set_navigation_labels(NavigationLabels::Always);
-    shots.take("bar-expanded.png");
+    take("bar-expanded.png");
     layout.set_edge(NavigationEdge::Top);
     layout.set_navigation_labels(NavigationLabels::OnHover);
-    data.set_appearance_scroll(-1100.);
-    shots.take("cards-and-motion.png");
+    data.set_appearance_scroll(-560.);
+    take("cards-and-motion.png");
     data.set_appearance_scroll(0.);
     data.invoke_change("more:theme".into(), "true".into());
-    shots.take("themes.png");
+    take("themes.png");
     data.invoke_change("more:theme".into(), "false".into());
     if width == 1440 {
-        shots.advance(Duration::from_secs(1));
+        settle();
         data.invoke_change("navigation.labels".into(), "Always".into());
         shots.strip("labels", 12);
     }
@@ -111,12 +123,12 @@ fn capture(width: u32, height: u32) {
     if width == 1440 {
         shots.strip("section", 12);
     }
-    shots.take("home.png");
+    take("home.png");
     data.invoke_move_home(0, 3);
     if width == 1440 {
         shots.strip("reorder", 10);
     }
-    shots.take("reordered.png");
+    take("reordered.png");
 
     for (panel, name) in [
         (SettingsPanel::Library, "library"),
@@ -133,20 +145,125 @@ fn capture(width: u32, height: u32) {
         (SettingsPanel::About, "about"),
     ] {
         hub.show(ui, panel);
-        shots.take(&format!("{name}.png"));
+        take(&format!("{name}.png"));
     }
 
     data.invoke_search_changed("zoom".into());
-    shots.take("search.png");
+    take("search.png");
     data.invoke_action("manga.zoom".into());
-    shots.take("search-target.png");
-    data.invoke_change("more:manga".into(), "false".into());
-    shots.advance(Duration::from_secs(1));
-    data.invoke_change("more:manga".into(), "true".into());
+    take("search-target.png");
     if width == 1440 {
-        shots.strip("more", 10);
+        data.set_appearance_scroll(0.);
+        data.invoke_change("more:manga".into(), "false".into());
+        shots.strip("less", 14);
+        data.invoke_change("more:manga".into(), "true".into());
+        shots.strip("more", 14);
     }
-    shots.take("reading-more.png");
+    data.set_appearance_scroll(0.);
+    take("reading-more.png");
+    data.invoke_change("more:books".into(), "true".into());
+    settle();
+    data.set_appearance_scroll(-600.);
+    take("books-more.png");
+
+    hub.show(ui, SettingsPanel::Torrents);
+    take("torrents-open.png");
+    data.invoke_change("streaming.show-debrid".into(), "true".into());
+    take("debrid-open.png");
+    data.invoke_action("streaming.account:0".into());
+    if width == 1440 {
+        shots.strip("sheet", 10);
+    }
+    take("account-link.png");
+    data.set_streaming_link_code("231307".into());
+    data.set_streaming_link_address("tor.box/link".into());
+    data.set_streaming_link_status("Waiting for you to approve it…".into());
+    take("account-code.png");
+    data.set_streaming_use_key(true);
+    take("account-key.png");
+    data.set_streaming_login(false);
+    data.set_torrent_client_label("qBittorrent".into());
+    data.set_torrent_client_url("http://127.0.0.1:8080".into());
+    data.set_torrent_client_edit(true);
+    take("client-sheet.png");
+    data.set_torrent_client_edit(false);
+
+    hub.show(ui, SettingsPanel::About);
+    data.invoke_action("license:Inter".into());
+    take("license-sheet.png");
+    data.set_license("".into());
+
+    hub.show(ui, SettingsPanel::Appearance);
+    data.invoke_change("more:theme".into(), "true".into());
+    settle();
+    data.set_accent_picker_open(true);
+    data.set_background_picker_open(true);
+    settle();
+    data.set_appearance_scroll(-500.);
+    take("colour-pickers.png");
+    data.set_accent_picker_open(false);
+    data.set_background_picker_open(false);
+
+    hub.show(ui, SettingsPanel::Requests);
+    take("requests.png");
+    hub.show(ui, SettingsPanel::Accounts);
+    take("accounts-page.png");
+
+    hub.show(ui, SettingsPanel::About);
+    data.set_heading("Streaming and downloads".into());
+    present(ui, SettingsPanel::Streaming, vec![dropdown_row()]);
+    settle();
+
+    let row = if height < 754 { 246. } else { 258. };
+    let position = LogicalPosition::new(content_right(width) - 60., row);
+
+    click(&shots.pump, ui, position);
+    take("dropdown.png");
+}
+
+fn content_right(width: u32) -> f32 {
+    let width = width as f32;
+
+    width - ((width - 1488.) / 2.).max(48.)
+}
+
+fn dropdown_row() -> SettingRow {
+    let providers = [
+        "Any provider",
+        "Nyaa · nyaa",
+        "AnimeTosho · animetosho",
+        "SubsPlease · subsplease",
+        "Tokyo Toshokan · tokyotosho",
+        "A provider with a remarkably long name · long-provider-name",
+    ]
+    .map(SharedString::from);
+
+    SettingRow {
+        id: "streaming.torrent-provider".into(),
+        section: "Torrent streaming".into(),
+        label: "Preferred torrent provider".into(),
+        kind: SettingControl::Choice,
+        options: ModelRc::new(VecModel::from(providers.to_vec())),
+        ..Default::default()
+    }
+}
+
+fn pointer(ui: &AppWindow, pump: &Pump, event: WindowEvent) {
+    ui.window().dispatch_event(event);
+    pump.step();
+}
+
+fn click(pump: &Pump, ui: &AppWindow, position: LogicalPosition) {
+    let button = PointerEventButton::Left;
+
+    for event in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+    ] {
+        pointer(ui, pump, event);
+    }
+    pump.run_for(Duration::from_millis(60));
 }
 
 #[test]
@@ -191,6 +308,7 @@ fn settings_search_reveals_nested_rows_without_executing_them() {
 
     assert!(row.detail.contains("Reading"));
     assert_eq!(row.disclosure, "more:manga");
+    assert!(data.get_cards().iter().any(|card| card.place == 4));
 
     data.invoke_action(row.id);
     pump.run_for(Duration::from_millis(140));
@@ -315,20 +433,7 @@ fn settings_sidebar_pointer_changes_the_content_and_keeps_the_sidebar_in_place()
 
     let (_hub, _app) = fixture(&ui, &runtime, directory.path());
     let data = ui.global::<SettingsData>();
-    let click = |x, y| {
-        let position = LogicalPosition::new(x, y);
-        let button = PointerEventButton::Left;
-
-        for event in [
-            WindowEvent::PointerMoved { position },
-            WindowEvent::PointerPressed { position, button },
-            WindowEvent::PointerReleased { position, button },
-        ] {
-            ui.window().dispatch_event(event);
-            pump.step();
-        }
-        pump.run_for(Duration::from_millis(60));
-    };
+    let click = |x, y| click(&pump, &ui, LogicalPosition::new(x, y));
 
     pump.step();
     click(133., 314.);
@@ -342,4 +447,109 @@ fn settings_sidebar_pointer_changes_the_content_and_keeps_the_sidebar_in_place()
     click(133., 268.);
 
     assert_eq!(data.get_heading(), "Look and feel");
+}
+
+#[test]
+fn closing_more_options_keeps_the_rows_until_the_fold_ends() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let (hub, _app) = fixture(&ui, &runtime, directory.path());
+    let data = ui.global::<SettingsData>();
+    let motion = ui.global::<Motion>();
+    let has_zoom = || data.get_rows().iter().any(|row| row.id == "manga.zoom");
+    let open = || {
+        let rows = data.get_rows();
+        rows.iter().any(|row| row.id == "more:manga" && row.checked)
+    };
+
+    let settle = || {
+        for _ in 0..FOLD_FRAMES {
+            pump.step();
+        }
+    };
+
+    hub.show(&ui, SettingsPanel::Reading);
+    pump.step();
+    data.invoke_change("more:manga".into(), "true".into());
+
+    assert!(has_zoom());
+    assert_eq!(data.get_folding(), 0);
+
+    data.invoke_change("more:manga".into(), "false".into());
+
+    assert!(!has_zoom());
+
+    motion.set_live(true);
+    data.invoke_change("more:manga".into(), "true".into());
+
+    assert!(has_zoom() && open());
+    assert!(data.get_folding() > 0);
+
+    settle();
+
+    assert_eq!(data.get_folding(), 0);
+
+    data.invoke_change("more:manga".into(), "false".into());
+    pump.step();
+
+    assert!(has_zoom() && !open());
+
+    settle();
+
+    assert!(!has_zoom());
+    assert_eq!(data.get_folding(), 0);
+}
+
+#[test]
+fn dragging_a_home_handle_moves_the_section_where_it_is_dropped() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let (hub, app) = fixture(&ui, &runtime, directory.path());
+    let data = ui.global::<SettingsData>();
+
+    hub.show(&ui, SettingsPanel::Home);
+    pump.step();
+
+    let name = data.get_rows().row_data(1).unwrap().label;
+    let button = PointerEventButton::Left;
+    let at = |y| LogicalPosition::new(content_right(1440) - 980., y);
+    let start = at(HOME_FIRST_ROW);
+    let end = at(HOME_FIRST_ROW + 120.);
+
+    pointer(&ui, &pump, WindowEvent::PointerMoved { position: start });
+    pointer(
+        &ui,
+        &pump,
+        WindowEvent::PointerPressed {
+            position: start,
+            button,
+        },
+    );
+    for step in 1..=6 {
+        let position = at(HOME_FIRST_ROW + step as f32 * 20.);
+
+        pointer(&ui, &pump, WindowEvent::PointerMoved { position });
+    }
+
+    assert_eq!(data.get_rows().row_data(1).unwrap().label, name);
+
+    pointer(
+        &ui,
+        &pump,
+        WindowEvent::PointerReleased {
+            position: end,
+            button,
+        },
+    );
+    pump.run_for(Duration::from_millis(500));
+
+    assert_eq!(data.get_rows().row_data(3).unwrap().label, name);
+    assert_eq!(
+        app.home_page_layout().unwrap().items()[2].section.label(),
+        name.as_str()
+    );
 }

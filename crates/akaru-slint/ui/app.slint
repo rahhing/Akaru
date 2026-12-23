@@ -71,7 +71,7 @@ import { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode, MusicOv
 export { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode }
 
 import { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, NavigationLook, NavigationStyleOption, SettingCard, SettingControl, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption } from "settings-data.slint";
-import { SettingsContent, SettingsLayout, SettingsLicense, SettingsSidebar } from "settings.slint";
+import { SettingsContent, SettingsLayout, SettingsSheets, SettingsSidebar } from "settings.slint";
 
 export { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, NavigationLook, NavigationStyleOption, SettingCard, SettingControl, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
 export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, SetupDestination, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, StatsData, StatsDay, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSelector, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
@@ -979,11 +979,7 @@ export component AppWindow inherits Window {
             anchor-top: NavState.bar-bottom + 12px;
         }
 
-        license := Presence { open: SettingsData.license != ""; }
-        if license.mounted: SettingsLicense {
-            active: license.open;
-            presence: license.amount;
-            trapped: true;
+        if root.page == PageKind.settings: SettingsSheets {
             width: root.width;
             height: root.height;
         }

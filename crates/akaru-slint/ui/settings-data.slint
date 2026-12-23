@@ -74,6 +74,9 @@ export struct SettingCard {
     detail: string,
     start: int,
     count: int,
+    extra: int,
+    place: int,
+    open: bool,
 }
 
 export struct SettingRow {
@@ -111,6 +114,8 @@ export global SettingsData {
     in-out property <int> revision;
     in-out property <string> highlight;
     in-out property <int> focus-search;
+    in-out property <int> folding;
+    callback settled();
     callback move-home(int, int);
     in-out property <string> message;
     in-out property <string> recording;

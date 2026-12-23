@@ -19,7 +19,8 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use tokio::task::JoinHandle;
 
 use crate::{
-    AppWindow, SettingControl, SettingRow, SettingsData, SettingsPanel, appearance, browser,
+    AppWindow, Motion, SettingControl, SettingRow, SettingsData, SettingsPanel, appearance,
+    browser,
     keys::Pressed,
     navigation::Page,
     pages::Context,
@@ -35,7 +36,7 @@ mod sections;
 
 pub use controller::SettingsController;
 pub(crate) use layout::appearance_rows;
-use layout::{home_choices, home_rows};
+use layout::{home_choices, home_rows, stored_label};
 use sections::{SECTION_ORDER, anchor, results, section};
 pub(crate) use sections::{heading, present};
 pub use sections::{panel, parse_tab, tab};
@@ -110,6 +111,7 @@ struct State {
     manga: MangaReaderSettings,
     books: BookSettings,
     expanded: Vec<String>,
+    leaving: Option<String>,
     catalog: Vec<(SettingsPanel, Vec<SettingRow>)>,
     target: Option<(SettingsPanel, String)>,
     home_libraries: Vec<HomeLibraryChoice>,
@@ -220,6 +222,7 @@ impl SettingsHub {
         let data = ui.global::<SettingsData>();
 
         self.clear_search(ui);
+        self.stop_folding(ui);
 
         let target = {
             let mut state = self.state.borrow_mut();
@@ -362,6 +365,17 @@ impl SettingsHub {
 
         let weak = Rc::downgrade(self);
 
+        data.on_settled(move || {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+                && hub.state.borrow_mut().leaving.take().is_some()
+            {
+                hub.render(&ui);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
         data.on_start_streaming_link(move || {
             if let Some(hub) = weak.upgrade()
                 && let Some(ui) = hub.ctx.ui.upgrade()
@@ -388,7 +402,11 @@ impl SettingsHub {
             if let Some(hub) = weak.upgrade()
                 && let Some(ui) = hub.ctx.ui.upgrade()
             {
-                hub.cancel_link(&ui);
+                if ui.global::<SettingsData>().get_streaming_login() {
+                    hub.cancel_link(&ui);
+                } else {
+                    hub.stop_link();
+                }
             }
         });
 
@@ -868,6 +886,7 @@ impl SettingsHub {
             return;
         }
 
+        self.stop_folding(ui);
         data.set_search(text.into());
         data.set_highlight("".into());
         if self.state.borrow().search.is_empty() {
@@ -943,6 +962,9 @@ impl SettingsHub {
         }
 
         let app = &self.ctx.app;
+        let leaving = state.leaving.as_deref();
+        let held = |id: &str| leaving == Some(id);
+
         let mut rows = match section(panel) {
             SettingsPanel::Appearance => appearance_rows(&state.settings),
             SettingsPanel::Home => home_rows(state),
@@ -954,7 +976,9 @@ impl SettingsHub {
             SettingsPanel::Library => {
                 let mut rows = library_rows(&state.roots);
 
-                rows.extend(live_tv_rows(app.live_tv_enabled()));
+                rows.extend(live_tv_rows(
+                    app.live_tv_enabled() || held("live-tv.enabled"),
+                ));
                 rows
             }
             SettingsPanel::Reading => reading_rows(state.manga, state.books),
@@ -962,11 +986,9 @@ impl SettingsHub {
                 let mut rows = streaming_rows(
                     app,
                     &state.settings.streaming,
-                    if all {
-                        [true; 3]
-                    } else {
-                        state.streaming_sections
-                    },
+                    std::array::from_fn(|index| {
+                        all || state.streaming_sections[index] || held(STREAMING_GROUPS[index].0)
+                    }),
                     state.debrid_keys,
                 );
 
@@ -979,12 +1001,15 @@ impl SettingsHub {
                 rows
             }
             SettingsPanel::Sharing => {
-                let mut rows = app_rows(state.presence);
+                let mut presence = state.presence;
+                let mut link = app.link_preferences().unwrap_or_default();
 
-                rows.extend(link_rows(
-                    &app.link_preferences().unwrap_or_default(),
-                    &state.roots,
-                ));
+                presence.discord |= held("discord");
+                link.enabled |= held("link.enabled");
+
+                let mut rows = app_rows(presence);
+
+                rows.extend(link_rows(&link, &state.roots));
                 rows
             }
             SettingsPanel::Shortcuts => {
@@ -997,12 +1022,40 @@ impl SettingsHub {
             _ => unreachable!(),
         };
 
-        arrange(&mut rows, &state.expanded, all);
+        let expanded: Vec<&str> = state
+            .expanded
+            .iter()
+            .map(String::as_str)
+            .chain(leaving)
+            .collect();
+
+        arrange(&mut rows, &expanded, all);
+        for row in &mut rows {
+            if held(&row.id) {
+                row.checked = false;
+            }
+        }
         rows
     }
 
+    fn fold(&self, ui: &AppWindow, id: &str, open: bool) {
+        if !ui.global::<Motion>().get_on() {
+            return;
+        }
+
+        let data = ui.global::<SettingsData>();
+
+        self.state.borrow_mut().leaving = (!open).then(|| id.to_owned());
+        data.set_folding(data.get_folding().wrapping_add(1).max(1));
+    }
+
+    fn stop_folding(&self, ui: &AppWindow) {
+        self.state.borrow_mut().leaving = None;
+        ui.global::<SettingsData>().set_folding(0);
+    }
+
     fn jump(self: &Rc<Self>, ui: &AppWindow, row: SettingRow) {
-        if !row.disclosure.is_empty() {
+        if is_group(&row.disclosure) {
             self.expand(&row.disclosure, true);
         }
         self.select(ui, row.panel, &row.id);
@@ -1025,8 +1078,9 @@ impl SettingsHub {
             self.change_home(ui, id, value);
             return;
         }
-        if id.starts_with("more:") || STREAMING_GROUPS.iter().any(|(key, _)| *key == id) {
+        if is_group(id) {
             self.expand(id, value == "true");
+            self.fold(ui, id, value == "true");
             if id == "streaming.show-debrid" && value == "true" {
                 self.refresh_debrid_accounts();
             }
@@ -1117,7 +1171,7 @@ impl SettingsHub {
             }
             "link.enabled" | "link.library" | "link.remote" => self.change_link(ui, id, value),
             "navigation.labels" => {
-                let value = value.to_owned();
+                let value = stored_label(value).to_owned();
 
                 self.update(ui, move |settings| {
                     settings.interface.navigation.set_label_choice(&value);
@@ -1151,7 +1205,10 @@ impl SettingsHub {
             "read-aloud" => ui
                 .global::<crate::TtsData>()
                 .invoke_command("manage".into(), 0),
-            "discord" => self.set_presence(ui, |preferences| preferences.discord = on),
+            "discord" => {
+                self.fold(ui, id, on);
+                self.set_presence(ui, |preferences| preferences.discord = on);
+            }
             "discord.cover-art" => self.set_presence(ui, |preferences| preferences.cover_art = on),
             "discord.reading" => self.set_presence(ui, |preferences| preferences.reading = on),
             id if id.starts_with("manga.") => self.change_manga(ui, id, value),
@@ -1404,7 +1461,6 @@ impl SettingsHub {
 
                     hub.state.borrow_mut().streaming_account = None;
                     data.set_streaming_login(false);
-                    hub.clear_link_fields(&ui);
                 } else {
                     ui.global::<SettingsData>()
                         .set_streaming_link_code("".into());
@@ -1447,11 +1503,14 @@ impl SettingsHub {
         );
     }
 
-    fn cancel_link(&self, ui: &AppWindow) {
+    fn stop_link(&self) {
         if let Some((task, _)) = self.state.borrow_mut().link.take() {
             task.abort();
         }
+    }
 
+    fn cancel_link(&self, ui: &AppWindow) {
+        self.stop_link();
         self.clear_link_fields(ui);
     }
 
@@ -1567,6 +1626,7 @@ impl SettingsHub {
                     .unwrap_or_default();
 
                 hub.working(&ui, false, &message);
+                hub.fold(&ui, "live-tv.enabled", hub.ctx.app.live_tv_enabled());
                 hub.render(&ui);
             },
         );
@@ -1601,6 +1661,7 @@ impl SettingsHub {
 
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
+        let toggled = id == "link.enabled";
 
         self.working(ui, true, "");
         self.ctx.spawn(
@@ -1618,7 +1679,15 @@ impl SettingsHub {
                     .unwrap_or_default();
 
                 hub.working(&ui, false, &message);
+                if toggled {
+                    let enabled = hub
+                        .ctx
+                        .app
+                        .link_preferences()
+                        .is_ok_and(|preferences| preferences.enabled);
 
+                    hub.fold(&ui, "link.enabled", enabled);
+                }
                 hub.render(&ui);
             },
         );
@@ -2258,7 +2327,20 @@ const STREAMING_GROUPS: [(&str, &str); 3] = [
     ("streaming.show-debrid", "Debrid"),
 ];
 
-fn arrange(rows: &mut Vec<SettingRow>, expanded: &[String], all: bool) {
+fn is_group(id: &str) -> bool {
+    id.starts_with("more:") || STREAMING_GROUPS.iter().any(|(key, _)| *key == id)
+}
+
+fn parent(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "discord.cover-art" | "discord.reading" => "discord",
+        "live-tv.servers" | "live-tv.guide" => "live-tv.enabled",
+        "link.open" => "link.enabled",
+        _ => return None,
+    })
+}
+
+fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
     let mut group = SharedString::new();
     let mut visible = true;
     let mut arranged = Vec::with_capacity(rows.len());
@@ -2279,7 +2361,7 @@ fn arrange(rows: &mut Vec<SettingRow>, expanded: &[String], all: bool) {
         };
 
         if let Some(id) = extra {
-            let open = expanded.iter().any(|key| key == id);
+            let open = expanded.contains(&id);
 
             arranged.push(disclosure(id, &row.section, open));
             row.section = SharedString::new();
@@ -2291,7 +2373,7 @@ fn arrange(rows: &mut Vec<SettingRow>, expanded: &[String], all: bool) {
             visible = row.checked;
             arranged.push(row);
         } else if all || visible {
-            row.disclosure = group.clone();
+            row.disclosure = parent(&row.id).map_or_else(|| group.clone(), Into::into);
             arranged.push(row);
         }
     }
@@ -2502,15 +2584,13 @@ pub(crate) fn streaming_rows(
         );
     }
 
-    if visible[0] || visible[1] {
-        rows.push(button(
-            "streaming.extensions",
-            "Providers",
-            "Provider extensions",
-            "Install torrent or online streaming providers.",
-            "Open Extensions",
-        ));
-    }
+    rows.push(button(
+        "streaming.extensions",
+        "Providers",
+        "Provider extensions",
+        "Install torrent or online streaming providers.",
+        "Open Extensions",
+    ));
     rows
 }
 
@@ -3063,7 +3143,11 @@ mod tests {
     fn label_choices_reflect_the_saved_navigation_setting() {
         let mut settings = ProfileSettings::default();
 
-        for choice in ["Icons only", "On hover", "Always"] {
+        for (choice, name) in [
+            ("Icons only", "Icons only"),
+            ("On hover", "Automatic"),
+            ("Always", "Always"),
+        ] {
             settings.interface.navigation.set_label_choice(choice);
 
             let row = super::appearance_rows(&settings)
@@ -3071,7 +3155,8 @@ mod tests {
                 .find(|row| row.id == "navigation.labels")
                 .unwrap();
 
-            assert_eq!(row.value, choice);
+            assert_eq!(row.value, name);
+            assert_eq!(super::stored_label(name), choice);
         }
     }
 }

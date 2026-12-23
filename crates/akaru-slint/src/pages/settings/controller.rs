@@ -3,7 +3,7 @@ use std::{cell::RefCell, rc::Rc};
 use akaru_focus::{Direction, Flow, Focus, Intent, Row, Target};
 use slint::{ComponentHandle, Model};
 
-use super::{SECTION_ORDER, SettingsHub};
+use super::{SECTION_ORDER, SettingsHub, sections::shown};
 use crate::{
     AppWindow, FieldFocus, FocusState, Ids, NavigationEdge, SettingControl, SettingRow,
     SettingsData, SettingsPanel,
@@ -92,14 +92,16 @@ impl SettingsController {
             Flow::Vertical,
             focus::indexed(SECTION_ORDER.len()),
         );
-        let rows = data.get_rows();
+        let rows: Vec<SettingRow> = data.get_rows().iter().collect();
 
         let controls = rows.iter().enumerate().map(|(index, row)| {
-            Row::new(
-                row_id(index),
-                Flow::Horizontal,
-                focus::indexed(focus_count(&data, &row)),
-            )
+            let count = if row.kind == SettingControl::Result || shown(&rows, row) {
+                focus_count(&data, row)
+            } else {
+                0
+            };
+
+            Row::new(row_id(index), Flow::Horizontal, focus::indexed(count))
         });
         let mut focus = self.focus.borrow_mut();
         if focus.set_rows(std::iter::once(links).chain(controls)) {
