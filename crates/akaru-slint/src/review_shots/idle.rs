@@ -16,6 +16,8 @@ use crate::{
 
 #[path = "cost.rs"]
 mod cost;
+#[path = "every_style.rs"]
+mod every_style;
 #[path = "idle_pages.rs"]
 mod pages;
 #[path = "idle_session.rs"]
@@ -169,6 +171,10 @@ fn watch(pump: &Pump, length: Duration) -> Work {
 }
 
 pub(super) fn records(shots: &Shots, state: &str) -> bool {
+    if every_style::sees(shots, state) {
+        return true;
+    }
+
     let recording = READINGS.with_borrow(Option::is_some);
 
     if recording {
