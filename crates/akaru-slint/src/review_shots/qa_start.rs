@@ -11,8 +11,8 @@ use slint::{
 
 use super::{super::Pump, find, profile, review_window};
 use crate::{
-    AccountsData, AppWindow, FocusState, Ids, Motion, OnboardingData, PageKind, ProfileCard,
-    ProfilesData, ShellLayout, SignInData, SignInStep, Styles,
+    AccountsData, AppWindow, FocusState, Ids, Motion, NoticeData, NoticeRow, OnboardingData,
+    PageKind, ProfileCard, ProfilesData, ShellLayout, SignInData, SignInStep, Styles,
 };
 
 const WINDOW_BUTTONS: [&str; 3] = ["Minimize", "Maximize", "Close"];
@@ -327,4 +327,42 @@ fn a_focused_picker_tile_shows_its_ring() {
     settle(&pump);
 
     assert!(resting != picture(&pump));
+}
+
+#[test]
+fn a_long_list_of_notifications_stays_inside_its_panel() {
+    let (pump, ui, _context) = review_window(SMALLEST.0, SMALLEST.1);
+    let data = ui.global::<NoticeData>();
+
+    ui.set_page(PageKind::Libraries);
+    data.set_active_id(0);
+    data.set_cooldown("Available again in 48s".into());
+    data.set_open(true);
+
+    let below = |heading: &str| {
+        let notice = NoticeRow {
+            heading: heading.into(),
+            link: true,
+            ..Default::default()
+        };
+
+        data.set_history(ModelRc::from(vec![notice; 20].as_slice()));
+        settle(&pump);
+
+        let panel = find::all_labelled(&ui, "Notifications")
+            .into_iter()
+            .max_by(|one, other| one.height().total_cmp(&other.height()))
+            .unwrap();
+        let first = (panel.max_y().ceil() as u32 + 1) * SMALLEST.0;
+
+        assert!(panel.height() > 300.);
+        assert!(panel.max_y() < SMALLEST.1 as f32 - 40.);
+
+        picture(&pump).split_off(first as usize)
+    };
+
+    let short = below("Hi");
+    let long = below("A completely different message");
+
+    assert!(short == long, "a notice is drawn under the panel");
 }

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use slint::{Color, ComponentHandle, ModelRc, PhysicalSize, VecModel};
+use slint::{ComponentHandle, ModelRc, PhysicalSize, VecModel};
 
 use super::{Shots, motion::motion_shots, profile, still, trackers};
 use crate::{
