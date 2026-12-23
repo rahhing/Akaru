@@ -539,8 +539,9 @@ the visible popup regions, with a quarter-resolution Gaussian filter. The rounde
 each panel as its bounds change. The translucent fill also works with the software renderer
 and when the GPU effect is unavailable.
 
-App modals and drawers frost a downscaled snapshot of the UI taken when they open. Artwork
-backdrops use pre-blurred images. On Apple platforms, system materials may stand in where
+Desktop menus, dropdown lists, sheets, drawers, toasts and tooltips share one surface, `Popout`:
+`paper` at 62 % over a 28 px live backdrop blur, a 1 px `ink` border at 12 %, and a soft black
+shadow. Menus have a 20 px radius and sheets 24 px. Artwork backdrops use pre-blurred images. On Apple platforms, system materials may stand in where
 Seanime blurs, and they follow Reduce Transparency.
 
 **Scrollbars**
@@ -584,6 +585,12 @@ Each slot uses the icon Seanime uses there.
 | `hero` | see the breakdown below | Discover hero | `discover-page-header.tsx` |
 | `title-reveal` | words fade in with a 200 ms stagger, 2 s each | hero and Continue Watching titles | `components/shared/text-generate-effect.tsx` |
 | `icon-tilt` | scale 1.05, rotate −2° | rail icons on hover | `components/ui/vertical-menu/vertical-menu.tsx` |
+
+On the desktop, every pop-out except quick search follows `Presence`: it fades, rises 10 px and grows from 0.96 over
+420 ms, and leaves in 150 ms. It keeps its last content while leaving, ignores clicks, and turns
+back from where it is when it opens again. Toasts slide in from the side, and the remaining ones
+glide into the free space. Tooltips wait 260 ms. Reduced motion shows and hides all of them at
+once. An open sheet keeps keyboard focus inside itself and gives it back to the page on closing.
 
 The `hero` token's parts:
 - the container fades in over 1.2 s;
