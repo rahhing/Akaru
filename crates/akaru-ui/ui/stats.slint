@@ -268,13 +268,19 @@ component AxesPlot inherits Rectangle {
                 overflow: elide;
             }
 
-            if hover.has-hover: Rectangle {
-                y: 4px;
+            property <float> hint-presence: hover.has-hover ? 1 : 0;
+            animate hint-presence { duration: hover.has-hover ? Motion.quick : Motion.exit; easing: Tokens.ease-calm; }
+            if self.hint-presence > 0: Rectangle {
+                opacity: parent.hint-presence;
+                backdrop-blur: parent.hint-presence * 28px;
+                y: 4px + (1 - parent.hint-presence) * Motion.lift;
                 x: clamp(parent.anchor - self.width / 2, -parent.x, root.width - root.axis-width - parent.x - self.width);
                 width: hint.preferred-width + 16px;
                 height: 26px;
                 border-radius: 5px;
-                background: Theme.popup;
+                background: Theme.paper.with-alpha(0.62);
+                border-width: 1px;
+                border-color: Theme.ink.with-alpha(0.12);
                 hint := Text {
                     text: point.value;
                     color: Theme.ink;
