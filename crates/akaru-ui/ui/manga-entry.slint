@@ -1,5 +1,6 @@
 import { DiscordData, IncognitoButton } from "components/incognito.slint";
-import { RailPage } from "components/carousel.slint";
+import { RailPage, ShelfHeading } from "components/carousel.slint";
+import { Modal } from "components/overlay.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
@@ -257,12 +258,9 @@ component ChaptersColumn inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
 
-        Text {
+        ShelfHeading {
             text: "Chapters";
-            color: Theme.ink;
-            font-size: 22px;
-            font-weight: Tokens.weight-semibold;
-            vertical-alignment: center;
+            cross-axis-self-alignment: center;
             horizontal-stretch: 1;
         }
 
@@ -325,7 +323,7 @@ component CharactersColumn inherits VerticalLayout {
     spacing: 12px;
     alignment: start;
 
-    Text { text: "Characters"; font-size: 22px; font-weight: Tokens.weight-semibold; color: Theme.ink; }
+    ShelfHeading { text: "Characters"; }
 
     for row in ceil(MangaData.characters.length / root.columns): HorizontalLayout {
         spacing: 16px;
@@ -388,24 +386,7 @@ component SourceMenu inherits ReaderSurface {
 }
 
 component MatchDialog inherits VerticalLayout {
-    padding: 22px;
     spacing: 16px;
-    HorizontalLayout {
-        Text {
-            text: "Manual match";
-            color: Theme.ink;
-            font-size: 22px;
-            font-weight: Tokens.weight-semibold;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-        }
-        IconButton {
-            size: 36px;
-            icon: @image-url("assets/icons/close.svg");
-            tip: "Close";
-            clicked => { MangaData.close-match(); }
-        }
-    }
 
     Text {
         text: "Search the selected source and pick the title that matches this manga.";
@@ -661,17 +642,14 @@ export component MangaEntryPage inherits Rectangle {
 
     property <float> match-presence: MangaData.match-open ? 1 : 0;
     animate match-presence { duration: MangaData.match-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
-    if root.match-presence > 0: Rectangle {
-        background: #000000.with-alpha(0.52 * root.match-presence);
-        TouchArea { enabled: MangaData.match-open; clicked => { MangaData.close-match(); } }
-        ReaderSurface {
-            width: min(620px, root.width - 32px);
-            height: dialog.preferred-height;
-            y: (root.height - self.height) / 2 + (1 - self.presence) * Motion.rise;
-            sheet: true;
-            active: MangaData.match-open;
-            presence: root.match-presence;
-            dialog := MatchDialog { }
-        }
+    if root.match-presence > 0: Modal {
+        title: "Manual match";
+        panel-width: 620px;
+        presence: root.match-presence;
+        active: MangaData.match-open;
+        dismiss-outside: true;
+        close => { MangaData.close-match(); }
+
+        MatchDialog { }
     }
 }

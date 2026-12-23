@@ -7,7 +7,8 @@ import { ReadingSpotlight } from "reading.slint";
 import { Motion } from "components/motion.slint";
 import { ShellLayout } from "settings-data.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { RailPage } from "components/carousel.slint";
+import { RailPage, ShelfHeading } from "components/carousel.slint";
+import { PageHeading } from "pages-frame.slint";
 import { LineEdit } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -118,15 +119,14 @@ export component BooksPage inherits Rectangle {
             y: ShellLayout.page-top;
             width: page.width;
             height: self.preferred-height;
-            padding-top: 16px;
+            padding-top: PageLayout.heading-top;
             padding-bottom: 36px + ShellLayout.bottom-overlay;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
             spacing: 10px;
 
-            HorizontalLayout {
-                spacing: 8px;
-                Text { text: BooksData.heading; color: Theme.ink; font-size: Tokens.text-3xl; font-weight: Tokens.weight-bold; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            PageHeading {
+                title: BooksData.heading;
                 if BooksData.source-page: Button { rounded: true; size: 40px; text: "Sources"; clicked => { BooksData.action("home", 0); } }
                 if !BooksData.source-page: Button { rounded: true; size: 40px; text: "Manga"; clicked => { BooksData.action("manga", 0); } }
                 if !BooksData.source-page: Button { rounded: true; size: 40px; intent: ButtonIntent.white; text: BooksData.add-catalog ? "Close" : "Add OPDS catalog"; clicked => { BooksData.action("catalog-form", 0); } }
@@ -265,10 +265,11 @@ export component BooksPage inherits Rectangle {
                         alignment: center;
                         horizontal-stretch: 1;
                         spacing: 4px;
-                        Text {
+                        if entry.heading: ShelfHeading { text: entry.title; }
+                        if !entry.heading: Text {
                             text: entry.title;
                             color: Theme.ink;
-                            font-size: entry.heading ? 22px : 15px;
+                            font-size: 15px;
                             font-weight: Tokens.weight-semibold;
                             overflow: elide;
                         }

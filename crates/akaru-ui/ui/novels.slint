@@ -17,6 +17,7 @@ import { ChapterLine, ChapterPager, ReadingProgress, TickBox } from "components/
 import { TextField } from "components/field.slint";
 import { Motion, SoftLight } from "components/motion.slint";
 import { Segmented } from "components/tabs.slint";
+import { PageHeading } from "pages-frame.slint";
 
 export struct NovelSection {
     index: int,
@@ -79,25 +80,21 @@ export global NovelsData {
     callback extensions();
 }
 
-component BrowseHeader inherits HorizontalLayout {
-    spacing: 12px;
+component NovelTabs inherits HorizontalLayout {
+    alignment: start;
 
-    Text {
-        text: "Novels";
-        font-size: Tokens.text-3xl;
-        font-weight: Tokens.weight-bold;
-        color: Theme.ink;
-        vertical-alignment: center;
-    }
     Segmented {
-        items: ["Light Novels", "Web Novels"];
+        items: ["Light novels", "Web novels"];
         current <=> NovelsData.tab;
         section-id: Ids.novels;
         row-id: 1;
-        cross-axis-self-alignment: center;
         selected(index) => { NovelsData.browse(index, ""); }
     }
-    Rectangle { horizontal-stretch: 1; }
+}
+
+component BrowseHeader inherits PageHeading {
+    title: "Novels";
+
     TextField {
         width: clamp(root.width * 0.26, 176px, 330px);
         placeholder: "Search novels";
@@ -378,7 +375,7 @@ component CategorySheet inherits ReaderSheet {
     }
 
     list := ScrollView {
-        height: root.height - 168px;
+        height: root.height - 170px;
         content-width: self.width;
         property <int> active: NovelsData.highlight;
         function reveal() {
@@ -554,11 +551,15 @@ export component NovelsPage inherits Rectangle {
             alignment: start;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
-            padding-top: NovelsData.entry ? 32px : 16px;
+            padding-top: NovelsData.entry ? 32px : PageLayout.heading-top;
             padding-bottom: Tokens.section-gap-wide + ShellLayout.bottom-overlay;
             spacing: 24px;
 
-            if !NovelsData.entry: BrowseHeader {}
+            if !NovelsData.entry: VerticalLayout {
+                spacing: 20px;
+                BrowseHeader {}
+                NovelTabs {}
+            }
             if NovelsData.entry: NovelHeader {
                 available: page.width - PageLayout.gutter(root.width) * 2;
                 top => { page.glide-to(0px); }

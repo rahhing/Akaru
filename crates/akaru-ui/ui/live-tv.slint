@@ -1,4 +1,6 @@
-import { RailState, RailTouch, RailViewport } from "components/carousel.slint";
+import { RailState, RailTouch, RailViewport, ShelfHeading } from "components/carousel.slint";
+import { Popout } from "components/overlay.slint";
+import { PageHeading } from "pages-frame.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
@@ -661,13 +663,6 @@ component RecordingList inherits ListView {
     }
 }
 
-component TvHeading inherits Text {
-    font-size: 22px;
-    font-weight: Tokens.weight-semibold;
-    color: Theme.ink;
-    vertical-alignment: center;
-}
-
 export component LiveTvPage inherits Rectangle {
     background: Theme.background;
     property <length> gutter: PageLayout.gutter(root.width);
@@ -682,21 +677,12 @@ export component LiveTvPage inherits Rectangle {
         y: 0px;
         padding-left: root.gutter;
         padding-right: root.gutter;
-        padding-top: ShellLayout.page-top + 16px;
+        padding-top: ShellLayout.page-top + PageLayout.heading-top;
         padding-bottom: 20px;
         spacing: 14px;
 
-        HorizontalLayout {
-            height: 40px;
-            spacing: 12px;
-            Text {
-                text: "Live TV";
-                color: Theme.ink;
-                font-size: 30px;
-                font-weight: Tokens.weight-bold;
-                vertical-alignment: center;
-            }
-            Rectangle { horizontal-stretch: 1; }
+        PageHeading {
+            title: "Live TV";
 
             if LiveTvData.tab == 0 && LiveTvData.banner-channel >= 0: Text {
                 max-width: root.width * 0.38;
@@ -760,7 +746,7 @@ export component LiveTvPage inherits Rectangle {
             padding-top: 20px;
             padding-bottom: 20px;
             vertical-stretch: 0;
-            TvHeading { text: "On now"; }
+            ShelfHeading { text: "On now"; }
 
             Reveal {
                 height: 96px;
@@ -828,21 +814,11 @@ export component LiveTvPage inherits Rectangle {
     }
 }
 
-component RecordingSheet inherits Rectangle {
-    in property <float> presence;
+component RecordingSheet inherits Popout {
+    sheet: true;
     in property <int> kind;
     in property <length> parent-height;
     property <bool> active: LiveTvData.dialog > 0 && !LiveTvData.dialog-busy;
-    background: Theme.paper.with-alpha(0.62);
-    backdrop-blur: root.presence * 28px;
-    opacity: root.presence;
-    transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
-    border-radius: 24px;
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.12);
-    drop-shadow-color: #00000066;
-    drop-shadow-blur: 40px;
-    drop-shadow-offset-y: 16px;
     in property <length> parent-width;
     width: min(548px, root.parent-width - 32px);
     height: min(root.parent-height - 32px, body.preferred-height + 48px);
@@ -860,10 +836,10 @@ component RecordingSheet inherits Rectangle {
             spacing: 12px;
             height: 40px;
 
-            TvHeading {
+            ShelfHeading {
                 horizontal-stretch: 1;
+                cross-axis-self-alignment: center;
                 text: LiveTvData.dialog-title;
-                overflow: elide;
             }
 
             IconButton {

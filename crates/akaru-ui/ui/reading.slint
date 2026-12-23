@@ -1,7 +1,8 @@
 import { PageLayout } from "components/page-layout.slint";
 import { FillPicture } from "components/picture.slint";
 import { SpotlightMotion, SpotlightCopy } from "components/hero.slint";
-import { RailPage } from "components/carousel.slint";
+import { RailPage, ShelfHeading } from "components/carousel.slint";
+import { PageHeading } from "pages-frame.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
@@ -249,7 +250,7 @@ export component ReadingSpotlight inherits Rectangle {
         animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
     }
 
-    Rectangle {
+    if root.item.banner.width > 0: Rectangle {
         background: @linear-gradient(90deg, Theme.background.with-alpha(0.93) 0%, Theme.background.with-alpha(0.68) 34%, Theme.background.with-alpha(0.08) 87%);
     }
 
@@ -335,22 +336,16 @@ export component ReadingShelf inherits Reveal {
     property <int> section: root.novel ? Ids.novels : Ids.manga;
     property <bool> focused: FocusState.row-in(root.section) == root.row-id;
     changed focused => { if self.focused { root.reveal(); } }
-    height: 28px + 14px + posters.height;
+    height: posters.y + posters.height;
 
-    Text {
+    heading := ShelfHeading {
         y: 0px;
-        height: 28px;
         width: root.width;
         text: root.shelf.title;
-        color: Theme.ink;
-        font-size: 22px;
-        font-weight: Tokens.weight-semibold;
-        vertical-alignment: center;
-        overflow: elide;
     }
 
     posters := PosterRail {
-        y: 42px;
+        y: heading.height + 14px;
         width: root.width;
         card-width: PosterMetrics.scaled-width(clamp(root.width / 7, 152px, 190px));
         posters: root.shelf.entries;
@@ -402,22 +397,14 @@ export component MangaPage inherits Rectangle {
             width: page.width;
             height: self.preferred-height;
             alignment: start;
-            padding-top: 16px;
+            padding-top: PageLayout.heading-top;
             padding-bottom: 36px + ShellLayout.bottom-overlay;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
             spacing: 24px;
 
-            HorizontalLayout {
-                spacing: 8px;
-                Text {
-                    text: MangaData.title;
-                    color: Theme.ink;
-                    font-size: 30px;
-                    font-weight: Tokens.weight-bold;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                }
+            PageHeading {
+                title: MangaData.title;
                 Button {
                     text: "Books";
                     has-icon: true;
