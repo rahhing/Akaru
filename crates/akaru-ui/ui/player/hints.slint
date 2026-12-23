@@ -92,44 +92,50 @@ export component JumpRipple inherits Rectangle {
     }
 }
 
-export component Toast inherits HintGlass {
-    visible: VideoData.toast != "";
-    width: min(words.preferred-width + 36px, max(0px, root.room));
-    height: 40px;
+component Message inherits HintGlass {
+    in property <string> text;
+    in property <bool> open: root.text != "";
     in property <length> room;
+    in property <length> side: 18px;
+    in property <length> letters: Tokens.text-sm;
+    in property <float> ink: 1;
+    property <string> kept;
+    property <float> fade: root.open ? 1 : 0;
+
+    init => { root.kept = root.text; }
+    changed text => { if root.text != "" { root.kept = root.text; } }
+
+    animate fade { duration: root.open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    presence: root.fade;
+    visible: root.fade > 0;
+    width: min(words.preferred-width + 2 * root.side, max(0px, root.room));
 
     words := Text {
-        x: 18px;
-        width: parent.width - 36px;
+        x: root.side;
+        width: parent.width - 2 * root.side;
         height: parent.height;
-        text: VideoData.toast;
+        text: root.text != "" ? root.text : root.kept;
         overflow: elide;
-        color: Overlay.light;
-        font-size: Tokens.text-sm;
+        color: Overlay.light.with-alpha(root.ink);
+        font-size: root.letters;
         font-weight: Tokens.weight-medium;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
 }
 
-export component StatusHint inherits HintGlass {
-    visible: VideoData.status != "" && !VideoData.pip-active;
-    width: min(words.preferred-width + 40px, max(0px, root.room));
-    height: 44px;
-    in property <length> room;
+export component Toast inherits Message {
+    text: VideoData.toast;
+    height: 40px;
+}
 
-    words := Text {
-        x: 20px;
-        width: parent.width - 40px;
-        height: parent.height;
-        text: VideoData.status;
-        overflow: elide;
-        color: Overlay.light.with-alpha(0.88);
-        font-size: 15px;
-        font-weight: Tokens.weight-medium;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
+export component StatusHint inherits Message {
+    text: VideoData.status;
+    open: VideoData.status != "" && !VideoData.pip-active;
+    height: 44px;
+    side: 20px;
+    letters: 15px;
+    ink: 0.88;
 }
 
 export component SeekPreview inherits Rectangle {
