@@ -1,5 +1,5 @@
 import { PageLayout } from "components/page-layout.slint";
-import { PageHeading, PageScroll } from "pages-frame.slint";
+import { Arrival, PageHeading, PageScroll } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
@@ -362,7 +362,11 @@ component AutoEmpty inherits RowSurface {
 }
 
 export component AutoDownloaderPage inherits Rectangle {
+    property <int> editor: AutoDownloaderData.editor;
     background: Theme.background;
+    changed editor => { entrance.restart(); }
+
+    entrance := Arrival { }
 
     PageScroll {
         y: ShellLayout.page-top;
@@ -376,6 +380,7 @@ export component AutoDownloaderPage inherits Rectangle {
         col := VerticalLayout {
             width: parent.width;
             height: self.preferred-height;
+            opacity: entrance.progress;
             alignment: start;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
