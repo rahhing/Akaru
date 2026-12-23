@@ -4,6 +4,7 @@ import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
+import { ShelfHeading } from "components/carousel.slint";
 import { TextField } from "components/field.slint";
 import { Checkbox, Waiting } from "components/basics.slint";
 import { Modal } from "components/overlay.slint";
@@ -36,6 +37,30 @@ export global AccountsData {
     callback open-servers();
     callback open-lists();
     callback push-local();
+}
+
+component Group inherits Rectangle {
+    background: Theme.paper;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Theme.border;
+}
+
+component Brand inherits Rectangle {
+    in property <image> mark;
+    in property <length> size: 36px;
+
+    width: root.size;
+    height: root.size;
+    border-radius: 10px;
+    background: Theme.subtle;
+
+    Image {
+        width: root.size * 0.55;
+        height: self.width;
+        source: root.mark;
+        image-fit: contain;
+    }
 }
 
 export component AccountsPage inherits Rectangle {
@@ -83,12 +108,7 @@ export component AccountsPage inherits Rectangle {
 
             Rectangle { height: 24px; vertical-stretch: 0; }
 
-            Rectangle {
-                background: Theme.paper;
-                border-radius: 12px;
-                border-color: Theme.border;
-                border-width: 1px;
-
+            Group {
                 VerticalLayout {
                     padding: 20px;
                     spacing: 16px;
@@ -97,22 +117,9 @@ export component AccountsPage inherits Rectangle {
                     HorizontalLayout {
                         spacing: 14px;
 
-                        Rectangle {
-                            width: 48px;
-                            height: 48px;
-                            border-radius: 12px;
-                            background: Theme.subtle;
-                            border-width: 1px;
-                            border-color: Theme.border;
-
-                            Image {
-                                x: 10px;
-                                y: 10px;
-                                width: 28px;
-                                height: 28px;
-                                source: @image-url("assets/brands/anilist.svg");
-                                image-fit: contain;
-                            }
+                        Brand {
+                            size: 48px;
+                            mark: @image-url("assets/brands/anilist.svg");
                         }
 
                         VerticalLayout {
@@ -270,22 +277,13 @@ export component AccountsPage inherits Rectangle {
                 height: self.preferred-height;
                 spacing: 14px;
 
-                Text {
-                    text: "Trackers";
-                    color: Theme.ink;
-                    font-size: 22px;
-                    font-weight: Tokens.weight-semibold;
-                }
+                ShelfHeading { text: "Trackers"; }
 
                 VerticalLayout {
                     spacing: 10px;
 
-                    for tracker in AccountsData.trackers: Rectangle {
+                    for tracker in AccountsData.trackers: Group {
                         height: 60px;
-                        background: Theme.paper;
-                        border-radius: 12px;
-                        border-width: 1px;
-                        border-color: Theme.border;
 
                         HorizontalLayout {
                             padding-left: 14px;
@@ -295,21 +293,7 @@ export component AccountsPage inherits Rectangle {
                             VerticalLayout {
                                 alignment: center;
 
-                                Rectangle {
-                                    width: 36px;
-                                    height: 36px;
-                                    border-radius: 10px;
-                                    background: Theme.subtle;
-
-                                    Image {
-                                        x: 9px;
-                                        y: 9px;
-                                        width: 18px;
-                                        height: 18px;
-                                        source: tracker.mark == TrackerMark.myanimelist ? @image-url("assets/brands/myanimelist.svg") : tracker.mark == TrackerMark.trakt ? @image-url("assets/brands/trakt.svg") : tracker.mark == TrackerMark.simkl ? @image-url("assets/brands/simkl.svg") : @image-url("assets/brands/mdblist.svg");
-                                        image-fit: contain;
-                                    }
-                                }
+                                Brand { mark: tracker.mark == TrackerMark.myanimelist ? @image-url("assets/brands/myanimelist.svg") : tracker.mark == TrackerMark.trakt ? @image-url("assets/brands/trakt.svg") : tracker.mark == TrackerMark.simkl ? @image-url("assets/brands/simkl.svg") : @image-url("assets/brands/mdblist.svg"); }
                             }
 
                             Text {
