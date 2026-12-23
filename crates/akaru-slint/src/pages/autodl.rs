@@ -53,8 +53,8 @@ const CONDITIONS: [&str; 8] = [
     "Resolution",
     "Term",
     "Seeders",
-    "Minimum bytes",
-    "Maximum bytes",
+    "Minimum size (MB)",
+    "Maximum size (MB)",
     "Provider",
     "Batch",
 ];
@@ -644,8 +644,8 @@ impl AutoDownloaderController {
                 terms: list(&self.value("terms")),
                 excluded_terms: list(&self.value("excluded")),
                 min_seeders: number(&self.value("seeders"), "Minimum seeders")?,
-                min_bytes: number(&self.value("min-size"), "Minimum size")?,
-                max_bytes: number(&self.value("max-size"), "Maximum size")?,
+                min_bytes: megabytes(&self.value("min-size"), "Minimum size")?,
+                max_bytes: megabytes(&self.value("max-size"), "Maximum size")?,
             },
             providers: list(&self.value("providers")),
             profile: profiles
@@ -685,13 +685,13 @@ impl AutoDownloaderController {
                     "Seeders" => Condition::Seeders(
                         number(&value, "Seeders")?.ok_or(DraftError::Field("Seeders"))?,
                     ),
-                    "Minimum bytes" => Condition::MinBytes(
-                        number(&value, "Minimum bytes")?
-                            .ok_or(DraftError::Field("Minimum bytes"))?,
+                    "Minimum size (MB)" => Condition::MinBytes(
+                        megabytes(&value, "Minimum size")?
+                            .ok_or(DraftError::Field("Minimum size"))?,
                     ),
-                    "Maximum bytes" => Condition::MaxBytes(
-                        number(&value, "Maximum bytes")?
-                            .ok_or(DraftError::Field("Maximum bytes"))?,
+                    "Maximum size (MB)" => Condition::MaxBytes(
+                        megabytes(&value, "Maximum size")?
+                            .ok_or(DraftError::Field("Maximum size"))?,
                     ),
                     "Term" if !value.is_empty() => Condition::Term(value),
                     "Release group" if !value.is_empty() => Condition::Group(value),
@@ -895,6 +895,37 @@ fn number<T: std::str::FromStr>(value: &str, field: &'static str) -> Result<Opti
         .map_err(|_| DraftError::Field(field))
 }
 
+const MEGABYTE: u64 = 1_000_000;
+
+fn megabytes(value: &str, field: &'static str) -> Result<Option<u64>, DraftError> {
+    let value = value.trim();
+
+    if value.is_empty() {
+        return Ok(None);
+    }
+
+    let (whole, part) = value.split_once(['.', ',']).unwrap_or((value, "0"));
+    let whole = number::<u64>(whole, field)?.ok_or(DraftError::Field(field))?;
+
+    if part.len() > 6 || !part.bytes().all(|digit| digit.is_ascii_digit()) {
+        return Err(DraftError::Field(field));
+    }
+
+    let part = number::<u64>(&format!("{part:0<6}"), field)?.unwrap_or_default();
+
+    whole
+        .checked_mul(MEGABYTE)
+        .and_then(|bytes| bytes.checked_add(part))
+        .map(Some)
+        .ok_or(DraftError::Field(field))
+}
+
+fn megabyte_text(bytes: u64) -> String {
+    let text = format!("{}.{:06}", bytes / MEGABYTE, bytes % MEGABYTE);
+
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
 fn list(value: &str) -> Vec<String> {
     value
         .split(',')
@@ -952,8 +983,11 @@ pub(crate) fn profile_row(profile: &ScoringProfile) -> AutoListRow {
         id: profile.id.to_string().into(),
         title: profile.name.clone().into(),
         detail: format!(
-            "{} conditions   ·   Minimum score {}   ·   {} min delay",
-            profile.conditions.len(),
+            "{}   ·   Minimum score {}   ·   {} min delay",
+            match profile.conditions.len() {
+                1 => "1 condition".to_owned(),
+                count => format!("{count} conditions"),
+            },
             profile.minimum_score,
             profile.delay_minutes
         )
@@ -966,11 +1000,11 @@ pub(crate) fn queue_row(item: &QueueItem) -> AutoListRow {
     let now = Timestamp::now();
     let (state, tone, retry, detail) = match item.state {
         QueueState::Queued if item.ready_at > now => (
-            "Scoring delay",
+            "Waiting for a better release",
             0,
             false,
             format!(
-                "{} · {} min remaining",
+                "{} · {} min left",
                 item.release,
                 (item.ready_at.unix_millis() - now.unix_millis()).saturating_add(59_999) / 60_000
             ),
@@ -1004,12 +1038,13 @@ pub(crate) fn show_simulation(data: &AutoDownloaderData, results: &[Decision]) {
         AutoListRow {
             title: decision.release.name.clone().into(),
             detail: format!(
-                "{}   ·   {} seeders",
+                "{}   ·   {}",
                 decision.release.provider,
-                decision
-                    .release
-                    .seeders
-                    .map_or_else(|| "Unknown".into(), |count| count.to_string())
+                match decision.release.seeders {
+                    None => "Seeders unknown".to_owned(),
+                    Some(1) => "1 seeder".to_owned(),
+                    Some(count) => format!("{count} seeders"),
+                }
             )
             .into(),
             state: format!("Score {}", decision.score).into(),
@@ -1085,7 +1120,7 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
         .iter()
         .position(|profile| Some(profile.id) == rule.profile)
         .map_or(PROFILE_DEFAULT, |index| &profile_choices[index]);
-    let sizes = |value: Option<u64>| value.map_or_else(String::new, |value| value.to_string());
+    let sizes = |value: Option<u64>| value.map(megabyte_text).unwrap_or_default();
     let resolutions = rule
         .filters
         .resolutions
@@ -1116,9 +1151,9 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
             ),
             text(
                 "offset",
-                "Add to release episode numbers",
+                "Episode number offset",
                 rule.offset.to_string(),
-                "e.g. −12",
+                "e.g. -12",
             ),
         ],
         vec![
@@ -1144,18 +1179,21 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
             text(
                 "seeders",
                 "Minimum seeders",
-                sizes(rule.filters.min_seeders.map(u64::from)),
+                rule.filters
+                    .min_seeders
+                    .map(|seeders| seeders.to_string())
+                    .unwrap_or_default(),
                 "Any",
             ),
             text(
                 "min-size",
-                "Minimum size in bytes",
+                "Minimum size (MB)",
                 sizes(rule.filters.min_bytes),
                 "Any",
             ),
             text(
                 "max-size",
-                "Maximum size in bytes",
+                "Maximum size (MB)",
                 sizes(rule.filters.max_bytes),
                 "Any",
             ),
@@ -1163,7 +1201,7 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
         vec![
             text(
                 "providers",
-                "Provider IDs",
+                "Only these sources",
                 rule.providers.join(", "),
                 "All sources",
             ),
@@ -1173,7 +1211,7 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
                 profile,
                 std::iter::once(PROFILE_DEFAULT).chain(profile_choices.iter().map(String::as_str)),
             ),
-            choice("rule-enabled", "Rule enabled", enabled, YES_NO),
+            choice("rule-enabled", "Use this rule", enabled, YES_NO),
         ],
     ]
 }
@@ -1211,8 +1249,8 @@ pub(crate) fn condition_fields(conditions: &[ProfileCondition]) -> Vec<AutoField
                 Condition::Resolution(value) => (CONDITIONS[1], value.to_string()),
                 Condition::Term(value) => (CONDITIONS[2], value.clone()),
                 Condition::Seeders(value) => (CONDITIONS[3], value.to_string()),
-                Condition::MinBytes(value) => (CONDITIONS[4], value.to_string()),
-                Condition::MaxBytes(value) => (CONDITIONS[5], value.to_string()),
+                Condition::MinBytes(value) => (CONDITIONS[4], megabyte_text(*value)),
+                Condition::MaxBytes(value) => (CONDITIONS[5], megabyte_text(*value)),
                 Condition::Provider(value) => (CONDITIONS[6], value.clone()),
                 Condition::Batch => (CONDITIONS[7], String::new()),
             };
@@ -1282,13 +1320,13 @@ pub(crate) fn settings_fields(snapshot: &AutoDownloadSnapshot) -> Vec<AutoField>
     vec![
         choice(
             "polling",
-            "Automatic polling",
+            "Look for new episodes automatically",
             if settings.enabled { "On" } else { "Off" },
             YES_NO,
         ),
         choice(
             "target",
-            "Download target",
+            "Download with",
             target_label(settings.target),
             TARGETS,
         ),
@@ -1305,7 +1343,7 @@ pub(crate) fn settings_fields(snapshot: &AutoDownloadSnapshot) -> Vec<AutoField>
         ),
         text(
             "client-directory",
-            "External client's path to this folder",
+            "This folder, as your torrent app sees it",
             settings.client_directory.as_str(),
             "Same path as Akaru",
         ),
@@ -1317,7 +1355,32 @@ pub(crate) fn feed_fields() -> Vec<AutoField> {
         text("feed-name", "Name", "", ""),
         AutoField {
             secret: true,
-            ..text("feed-url", "Feed URL", "", "https://…")
+            ..text("feed-url", "Feed address", "", "https://…")
         },
     ]
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    #[test]
+    fn sizes_survive_the_trip_through_megabytes_to_the_byte() {
+        for (bytes, text) in [
+            (0, "0"),
+            (700_000_000, "700"),
+            (1_500_000, "1.5"),
+            (734_003_201, "734.003201"),
+        ] {
+            assert_eq!(megabyte_text(bytes), text);
+            assert_eq!(megabytes(text, "Minimum size").unwrap(), Some(bytes));
+        }
+
+        assert_eq!(megabytes(" 1,5 ", "Minimum size").unwrap(), Some(1_500_000));
+        assert_eq!(megabytes("", "Minimum size").unwrap(), None);
+
+        for wrong in ["-1", "1.2345678", "1.x", "large", "99999999999999999999"] {
+            assert!(megabytes(wrong, "Minimum size").is_err(), "{wrong}");
+        }
+    }
 }

@@ -2,9 +2,10 @@ import { PageLayout } from "components/page-layout.slint";
 import { Arrival, PageHeading, PageScroll } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
-import { Hues, Tokens } from "generated/tokens.slint";
+import { Tokens } from "generated/tokens.slint";
 import { FocusState, Ids } from "state.slint";
 import { Icon } from "components/basics.slint";
+import { FillPicture } from "components/picture.slint";
 import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
@@ -107,20 +108,16 @@ component AutoRuleCard inherits RowSurface {
             border-width: 1px;
             border-color: Theme.border;
 
-            if root.entry.cover.width > 0: Image {
+            if root.entry.cover.width > 0: FillPicture {
                 width: parent.width;
                 height: parent.height;
-                image-fit: cover;
                 source: root.entry.cover;
             }
 
-            if root.entry.cover.width == 0: Text {
-                text: "RSS";
-                color: Theme.foreground;
-                font-size: Tokens.text-xs;
-                font-weight: Tokens.weight-semibold;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            if root.entry.cover.width == 0: Icon {
+                source: @image-url("assets/icons/rss.svg");
+                tint: Theme.muted-highlight;
+                size: 18px;
             }
         }
 
@@ -130,17 +127,7 @@ component AutoRuleCard inherits RowSurface {
             spacing: 4px;
 
             RowText { text: root.entry.title; }
-            SmallText { text: root.entry.detail; }
-        }
-
-        VerticalLayout {
-            alignment: center;
-
-            Icon {
-                source: @image-url("assets/icons/rss.svg");
-                tint: root.entry.enabled ? Hues.green-400 : Theme.muted;
-                size: 18px;
-            }
+            SmallText { text: root.entry.enabled ? root.entry.detail : "Paused  ·  " + root.entry.detail; }
         }
 
         VerticalLayout {
@@ -278,10 +265,9 @@ component FormSet inherits RowSurface {
 
         Text {
             text: root.legend;
-            color: Theme.muted-highlight;
-            font-size: Tokens.text-xs;
+            color: Theme.ink;
+            font-size: 15px;
             font-weight: Tokens.weight-semibold;
-            letter-spacing: 0.8px;
         }
 
         if !root.paired: VerticalLayout {
@@ -298,14 +284,16 @@ component FormSet inherits RowSurface {
             for pair in (root.fields.length + 1) / 2: HorizontalLayout {
                 spacing: 12px;
 
-                FormField { horizontal-stretch: 1; field: root.fields[pair * 2]; }
+                alignment: start;
 
-                if pair * 2 + 1 < root.fields.length: FormField {
-                    horizontal-stretch: 1;
-                    field: root.fields[pair * 2 + 1];
+                for side in min(2, root.fields.length - pair * 2): FormField {
+                    width: (root.width - 48px) / 2;
+                    field: root.fields[pair * 2 + side];
                 }
             }
         }
+
+        @children
     }
 }
 
@@ -392,8 +380,8 @@ export component AutoDownloaderPage inherits Rectangle {
             if AutoDownloaderData.editor == 0: PageHeading {
                 vertical-stretch: 0;
                 height: self.preferred-height;
-                title: "Auto Downloader";
-                subtitle: "Download new releases automatically with rules and scoring profiles";
+                title: "Auto downloader";
+                subtitle: "Downloads new episodes for you, following your rules";
 
                 HorizontalLayout {
                     height: 40px;
@@ -431,7 +419,7 @@ export component AutoDownloaderPage inherits Rectangle {
                 vertical-stretch: 0;
                 height: self.preferred-height;
                 title: AutoDownloaderData.editor-title;
-                subtitle: AutoDownloaderData.editor == 1 ? "Rule editor" : "Scoring profile editor";
+                subtitle: AutoDownloaderData.editor == 1 ? "What to download and where to look for it" : "How to choose between releases";
 
                 HorizontalLayout {
                     height: 40px;
@@ -453,7 +441,7 @@ export component AutoDownloaderPage inherits Rectangle {
                     }
 
                     if AutoDownloaderData.editor == 1: Button {
-                        text: AutoDownloaderData.busy ? "Running…" : "Run simulation";
+                        text: AutoDownloaderData.busy ? "Testing…" : "Test this rule";
                         size: Tokens.button-lg;
                         intent: ButtonIntent.primary-subtle;
                         enabled: !AutoDownloaderData.busy;
@@ -557,67 +545,70 @@ export component AutoDownloaderPage inherits Rectangle {
                 for row in AutoDownloaderData.queue: AutoListCard {
                     entry: row;
                     action: "open-title";
-                    button: "Title";
+                    button: "Open title";
                 }
             }
 
             if AutoDownloaderData.tab == 3 && AutoDownloaderData.editor == 0: VerticalLayout {
-                spacing: 16px;
+                spacing: 34px;
 
                 HorizontalLayout {
                     spacing: 16px;
 
                     FormSet {
-                        horizontal-stretch: 1;
-                        legend: "POLLING AND DESTINATION";
+                        width: (parent.width - 16px) / 2;
+                        legend: "New releases";
                         fields: AutoDownloaderData.settings;
+
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 10px;
+
+                            Button {
+                                text: "Save settings";
+                                size: Tokens.button-lg;
+                                intent: ButtonIntent.white;
+                                enabled: !AutoDownloaderData.busy;
+                                clicked => { AutoDownloaderData.action("save-settings", ""); }
+                            }
+
+                            Button {
+                                text: "Library folders";
+                                size: Tokens.button-lg;
+                                intent: ButtonIntent.gray-outline;
+                                clicked => { AutoDownloaderData.action("library-settings", ""); }
+                            }
+                        }
                     }
 
                     FormSet {
-                        horizontal-stretch: 1;
-                        legend: "ADD RSS FEED";
+                        width: (parent.width - 16px) / 2;
+                        legend: "Add an RSS feed";
                         fields: AutoDownloaderData.feed-form;
-                    }
-                }
 
-                HorizontalLayout {
-                    spacing: 10px;
-                    alignment: start;
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 10px;
 
-                    Button {
-                        text: "Save settings";
-                        size: Tokens.button-md;
-                        intent: ButtonIntent.white;
-                        enabled: !AutoDownloaderData.busy;
-                        clicked => { AutoDownloaderData.action("save-settings", ""); }
-                    }
+                            Button {
+                                text: "Add feed";
+                                size: Tokens.button-lg;
+                                enabled: !AutoDownloaderData.busy;
+                                clicked => { AutoDownloaderData.action("add-feed", ""); }
+                            }
 
-                    Button {
-                        text: "Add feed";
-                        size: Tokens.button-md;
-                        intent: ButtonIntent.primary-subtle;
-                        enabled: !AutoDownloaderData.busy;
-                        clicked => { AutoDownloaderData.action("add-feed", ""); }
-                    }
-
-                    Button {
-                        text: "Streaming settings";
-                        size: Tokens.button-md;
-                        intent: ButtonIntent.gray-outline;
-                        clicked => { AutoDownloaderData.action("streaming-settings", ""); }
-                    }
-
-                    Button {
-                        text: "Library folders";
-                        size: Tokens.button-md;
-                        intent: ButtonIntent.gray-outline;
-                        clicked => { AutoDownloaderData.action("library-settings", ""); }
+                            Button {
+                                text: "Streaming settings";
+                                size: Tokens.button-lg;
+                                intent: ButtonIntent.gray-outline;
+                                clicked => { AutoDownloaderData.action("streaming-settings", ""); }
+                            }
+                        }
                     }
                 }
 
                 if AutoDownloaderData.feeds.length > 0: VerticalLayout {
-                    spacing: 10px;
-                    padding-top: 10px;
+                    spacing: 14px;
 
                     Text {
                         text: "RSS feeds";
@@ -651,16 +642,16 @@ export component AutoDownloaderPage inherits Rectangle {
                         spacing: 16px;
 
                         FormSet {
-                            horizontal-stretch: 1;
+                            width: (parent.width - 16px) / 2;
                             paired: true;
-                            legend: "TITLE";
+                            legend: "Title";
                             fields: AutoDownloaderData.identity;
                         }
 
                         FormSet {
-                            horizontal-stretch: 1;
+                            width: (parent.width - 16px) / 2;
                             paired: true;
-                            legend: "EPISODES";
+                            legend: "Episodes";
                             fields: AutoDownloaderData.episodes;
                         }
                     }
@@ -669,16 +660,16 @@ export component AutoDownloaderPage inherits Rectangle {
                         spacing: 16px;
 
                         FormSet {
-                            horizontal-stretch: 1;
+                            width: (parent.width - 16px) / 2;
                             paired: true;
-                            legend: "RELEASE FILTERS";
+                            legend: "Release filters";
                             fields: AutoDownloaderData.filters;
                         }
 
                         FormSet {
-                            horizontal-stretch: 1;
+                            width: (parent.width - 16px) / 2;
                             paired: true;
-                            legend: "INPUTS AND SCORING";
+                            legend: "Sources and scoring";
                             fields: AutoDownloaderData.sources;
                         }
                     }
@@ -693,8 +684,8 @@ export component AutoDownloaderPage inherits Rectangle {
                 if AutoDownloaderData.editor == 2: VerticalLayout {
                     spacing: 14px;
 
-                    FormSet { paired: true; legend: "SCORING PROFILE"; fields: AutoDownloaderData.scoring; }
-                    FormSet { paired: true; legend: "CONDITIONS"; fields: AutoDownloaderData.conditions; }
+                    FormSet { paired: true; legend: "Scoring profile"; fields: AutoDownloaderData.scoring; }
+                    FormSet { paired: true; legend: "Conditions"; fields: AutoDownloaderData.conditions; }
 
                     HorizontalLayout {
                         spacing: 10px;

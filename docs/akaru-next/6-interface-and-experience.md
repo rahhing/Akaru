@@ -1818,11 +1818,12 @@ The transfer status and auto-downloader designs follow Seanime:
 | Torrent list | rows tinted by state, 4 px progress bars | every 1.5 s |
 | Built-in client | a 192 px filter column, a toolbar, and a wide table with an inspector | — |
 | Debrid | the same rows | every 30 s, or 5 s while active |
-| Auto Downloader | Tabs for Rules, Profiles, Queue and Settings. Rule rows carry a round cover and an RSS status icon. The rule editor uses fieldsets and includes Run simulation. | — |
+| Auto Downloader | Tabs for Rules, Profiles, Queue and Settings. Rule rows carry a round cover and an RSS icon when it has no cover. The rule editor uses titled groups and can test a rule. | — |
 
 **Rules** opens an editor for a new or existing AniList rule. The title, episode, release filter
-and source fieldsets include provider and scoring profile selection. The RSS icon is green for
-enabled rules. **Run simulation** shows matching releases and scores from the current inputs.
+and source groups include provider and scoring profile selection. Two groups stand side by side
+with equal columns, and sizes are written in MB. A rule that is switched off says
+Paused. **Test this rule** shows matching releases and scores from the current inputs.
 
 **Profiles** edits score, required and blocking conditions, the minimum score and the delay.
 **Queue** shows staged, active, finished and failed transfers. A failed transfer can be retried,
