@@ -1,3 +1,8 @@
+#[cfg(test)]
+mod launch_test;
+#[cfg(test)]
+mod pages_test;
+
 use std::{path::PathBuf, sync::Arc};
 
 use akaru_app::{

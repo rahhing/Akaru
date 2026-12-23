@@ -63,6 +63,8 @@ mod live_tv_shots;
 mod media;
 #[path = "review_shots/motion.rs"]
 mod motion;
+#[path = "review_shots/overlay_order.rs"]
+mod overlay_order;
 #[path = "review_shots/pages_b.rs"]
 mod pages_b;
 #[path = "review_shots/pages_a.rs"]
