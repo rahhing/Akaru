@@ -46,12 +46,16 @@ export component PageHeading inherits HorizontalLayout {
         }
     }
 
-    HorizontalLayout {
+    VerticalLayout {
         horizontal-stretch: 0;
         padding-top: PageLayout.tools-drop;
-        spacing: root.spacing;
+        alignment: start;
 
-        @children
+        HorizontalLayout {
+            spacing: root.spacing;
+
+            @children
+        }
     }
 }
 
