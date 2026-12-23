@@ -1,10 +1,11 @@
 use std::path::PathBuf;
 
+use akaru_app::settings::{MotionPreference, ProfileSettings};
 use slint::{ComponentHandle, ModelRc, PhysicalSize, SharedString};
 
 use super::{Shots, browse::picture, review_window, still};
 use crate::{
-    AppWindow, CalendarCellEntry, CalendarDayCell, PageKind, ScheduleData,
+    AppWindow, CalendarCellEntry, CalendarDayCell, PageKind, ScheduleData, appearance,
     navigation::RAIL_SCHEDULE, styles,
 };
 
@@ -78,13 +79,21 @@ pub(super) fn fill(ui: &AppWindow, part: i32) {
             },
             entry_count: count,
         });
-        if day < 23 || day > 32 {
+        if !(23..=32).contains(&day) {
             continue;
         }
         for i in 0..count.min(8) {
             let id = agenda.len();
             let title = if sparse {
                 "Firefly Wedding"
+            } else if popular {
+                [
+                    "Glass Harbor",
+                    "The Last Gate",
+                    "The Crossing",
+                    "A Northern Sky",
+                    "Night Train",
+                ][id % 5]
             } else {
                 titles[id % titles.len()]
             };
@@ -242,13 +251,17 @@ fn review_agenda_styles() {
     let only = std::env::var("AKARU_REVIEW_STYLE").unwrap_or_default();
 
     styles::offer(&shots.ui);
-    for style in styles::STYLES
-        .iter()
-        .filter(|style| only.is_empty() || only == style.key)
-    {
-        styles::apply(&shots.ui, style);
-        for (part, name) in ["all", "following", "popular"].into_iter().enumerate() {
-            fill(&shots.ui, part as i32);
+    for (part, name) in ["all", "following", "popular"].into_iter().enumerate() {
+        fill(&shots.ui, part as i32);
+        for style in styles::STYLES
+            .iter()
+            .filter(|style| only.is_empty() || only == style.key)
+        {
+            let mut settings = ProfileSettings::default();
+
+            settings.appearance.style = style.key.into();
+            settings.interface.accessibility.motion = MotionPreference::Reduce;
+            appearance::apply(&shots.ui, &settings, &[]);
             shots.take(&format!("{}-{name}.png", style.key));
         }
     }

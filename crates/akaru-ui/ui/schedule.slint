@@ -162,8 +162,8 @@ component SettingsPopover inherits PagePanel {
 export component SchedulePage inherits Rectangle {
     background: Theme.background;
     property <bool> compact: root.width < 920px;
-    property <bool> stacked: root.width < 820px;
-    property <bool> narrow: root.width < 570px;
+    property <bool> stacked: root.width < 920px || (Look.heading == HeadingForm.giant && root.width < 1120px);
+    property <bool> narrow: root.span < 540px;
     property <length> margin: PageLayout.gutter(root.width);
     property <length> span: root.width - 2 * root.margin;
     property <length> left: root.compact ? root.span : round(clamp(root.span * 0.317 * Look.card-size, 269px, root.span * 0.35) / 1px) * 1px;

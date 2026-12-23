@@ -168,7 +168,7 @@ export component DateLabel inherits VerticalLayout {
         color: Theme.ink;
         font-weight: 800;
         letter-spacing: -0.04 * self.font-size;
-        font-size: root.small ? 31px : clamp(Look.page-size * 1.53, 36px, 66px);
+        font-size: root.small ? 31px : Look.heading == HeadingForm.masthead ? 62px : clamp(Look.page-size * 1.53, 36px, 66px);
     }
     Text {
         text: root.day.weekday;
