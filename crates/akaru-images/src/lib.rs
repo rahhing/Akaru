@@ -15,6 +15,8 @@ use tokio::sync::Semaphore;
 
 const MAX_EDGE: u32 = 4096;
 const MAX_INPUT_BYTES: usize = 32 * 1024 * 1024;
+const PARALLEL_WORK: usize = 4;
+const REQUEST_SLOTS: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImageFit {
@@ -114,7 +116,7 @@ struct Cache {
     memory: Mutex<Memory>,
     disk: Mutex<()>,
     work: Arc<Semaphore>,
-    requests: [tokio::sync::Mutex<()>; 32],
+    requests: [tokio::sync::Mutex<()>; REQUEST_SLOTS],
 }
 
 #[derive(Default)]
@@ -165,7 +167,7 @@ impl ImageCache {
             config,
             memory: Mutex::new(Memory::default()),
             disk: Mutex::new(()),
-            work: Arc::new(Semaphore::new(4)),
+            work: Arc::new(Semaphore::new(PARALLEL_WORK)),
             requests: std::array::from_fn(|_| tokio::sync::Mutex::new(())),
         }))
     }
@@ -202,24 +204,11 @@ impl ImageCache {
             return Ok(hit);
         }
 
-        let work = Arc::new(
-            self.0
-                .work
-                .clone()
-                .acquire_owned()
-                .await
-                .expect("artwork semaphore is open"),
-        );
-        let work_for_read = work.clone();
         let cache = self.clone();
-
-        let hit = tokio::task::spawn_blocking(move || {
-            let _permit = work_for_read;
-
-            cache.read_disk(key)
-        })
-        .await
-        .map_err(|error| LoadError::Image(error.into()))?;
+        let hit = self
+            .work(move || cache.read_disk(key))
+            .await
+            .map_err(LoadError::Image)?;
 
         let result = if let Some(hit) = hit {
             hit
@@ -234,14 +223,10 @@ impl ImageCache {
 
             let cache = self.clone();
 
-            tokio::task::spawn_blocking(move || {
-                let _permit = work;
-
-                cache.process(key, &response.body, size)
-            })
-            .await
-            .map_err(|error| LoadError::Image(error.into()))?
-            .map_err(LoadError::Image)?
+            self.work(move || cache.process(key, &response.body, size))
+                .await
+                .map_err(LoadError::Image)?
+                .map_err(LoadError::Image)?
         };
 
         self.0
@@ -250,6 +235,28 @@ impl ImageCache {
             .insert(key, result.clone(), self.0.config.memory_bytes);
 
         Ok(result)
+    }
+
+    async fn work<T: Send + 'static>(
+        &self,
+        task: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, ImageError> {
+        let permit = self
+            .0
+            .work
+            .clone()
+            .acquire_owned()
+            .await
+            .expect("artwork semaphore is open");
+
+        let output = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+
+            task()
+        })
+        .await?;
+
+        Ok(output)
     }
 
     fn path(&self, key: blake3::Hash, extension: &str) -> PathBuf {
@@ -280,8 +287,11 @@ impl ImageCache {
     }
 
     fn read_disk(&self, key: blake3::Hash) -> Option<CachedImage> {
-        let _disk = self.0.disk.lock();
-        let (file, path) = self.open_cached(key)?;
+        let (file, path) = {
+            let _disk = self.0.disk.lock();
+
+            self.open_cached(key)?
+        };
 
         let image = match decode(ImageReader::with_format(
             io::BufReader::new(&file),
@@ -291,6 +301,7 @@ impl ImageCache {
             Err(_) => {
                 drop(file);
 
+                let _disk = self.0.disk.lock();
                 let _ = fs::remove_file(&path);
                 let _ = fs::remove_file(self.path(key, "ref"));
 
@@ -505,12 +516,12 @@ fn trim_disk(directory: &Path, budget: u64, preserve: &Path) -> Result<(), io::E
 
 #[cfg(test)]
 mod tests {
-    use std::{io::Cursor, path::Path};
+    use std::{io::Cursor, path::Path, time::Duration};
 
     use akaru_net::FetchResponse;
     use image::{ImageFormat, Rgba, RgbaImage};
 
-    use crate::{CacheConfig, ImageCache, ImageFit, ImageSize, LoadError};
+    use crate::{CacheConfig, ImageCache, ImageFit, ImageSize, LoadError, PARALLEL_WORK};
 
     fn sample() -> FetchResponse {
         let pixels = RgbaImage::from_fn(160, 90, |x, _| {
@@ -595,6 +606,58 @@ mod tests {
                 .await,
             Err(LoadError::Fetch(()))
         ));
+    }
+
+    #[tokio::test]
+    async fn slow_servers_do_not_hold_back_pictures_on_disk() {
+        let directory = tempfile::tempdir().unwrap();
+        let config = config(directory.path(), 1024 * 1024, 0);
+        let cache = ImageCache::new(config);
+        let size = ImageSize {
+            width: 16,
+            height: 9,
+            fit: ImageFit::Contain,
+            blurred: false,
+        };
+
+        cache
+            .load(&["test"], "/saved", size, || async {
+                Ok::<_, ()>(sample())
+            })
+            .await
+            .unwrap();
+
+        let stalled = (0..PARALLEL_WORK)
+            .map(|item| {
+                let cache = cache.clone();
+
+                tokio::spawn(async move {
+                    cache
+                        .load(&["test"], &format!("/stalled-{item}"), size, || {
+                            std::future::pending::<Result<FetchResponse, ()>>()
+                        })
+                        .await
+                        .is_ok()
+                })
+            })
+            .collect::<Vec<_>>();
+
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        let saved = tokio::time::timeout(
+            Duration::from_secs(5),
+            cache.load(&["test"], "/saved", size, || async {
+                Err::<FetchResponse, _>(())
+            }),
+        )
+        .await;
+
+        assert!(saved.is_ok_and(|result| result.is_ok()));
+        assert!(stalled.iter().all(|task| !task.is_finished()));
+
+        for task in stalled {
+            task.abort();
+        }
     }
 
     #[tokio::test]
