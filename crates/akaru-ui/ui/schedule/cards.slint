@@ -72,6 +72,7 @@ export component NextCard inherits Rectangle {
 
     accessible-role: button;
     accessible-label: root.entry.title + ", " + root.entry.detail + ", " + root.countdown;
+    accessible-description: root.entry.tag + (root.entry.marks == "" ? "" : " " + root.entry.marks);
     accessible-action-default => { root.open(); }
     border-radius: Look.panel-corner;
     background: #171717;
@@ -262,9 +263,11 @@ export component AiredCard inherits Rectangle {
     in property <CalendarCellEntry> entry;
     in property <bool> focused;
     in property <bool> selected;
+    property <string> broadcast: root.entry.time-label + (root.entry.tag == "" ? "" : " · " + root.entry.tag);
     callback open();
     accessible-role: button;
     accessible-label: root.entry.title + ", " + root.entry.detail;
+    accessible-description: root.broadcast;
     accessible-action-default => { root.open(); }
 
     if ScheduleData.show-still-images: Rectangle {
@@ -289,7 +292,7 @@ export component AiredCard inherits Rectangle {
             overflow: elide;
         }
         Text {
-            text: root.entry.detail;
+            text: (root.focused || hit.has-hover) && root.broadcast != "" ? root.broadcast + " · " + root.entry.detail : root.entry.detail;
             font-size: 13px;
             color: root.entry.watched ? Theme.muted : Theme.muted-highlight;
             overflow: elide;
