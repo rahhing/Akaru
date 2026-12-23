@@ -1502,7 +1502,7 @@ asks which style is shown.
 | `section`, `section-size`, `section-weight` | Headings of shelves and groups |
 | `spacing`, `page-margin`, `card-size` | Factors on the distance between sections, the page margin and the person's own card size |
 | `grid-gap`, `row-height` | Distance between cards and the least height of a row |
-| `caption`, `lift` | Text of covers, and what a card does under the pointer |
+| `caption`, `lift` | Text of covers, and what a card does under the pointer. With `hover` a cover without a picture keeps its name in view, and music always has its names below |
 | `episodes` | Lists of episodes and chapters: `columns`, `cards`, `numbered` or `table` |
 | `backdrop`, `backdrop-strength` | Artwork behind pages. The person's own switch wins |
 | `title-form`, `player-form` | The header of a title page and the player controls |
@@ -1667,6 +1667,8 @@ default and is what the sections above and below describe.
 - **One file each:** `crates/akaru-ui/ui/title/<form>.slint`, mounted in `title/forms.slint`. A form
   inherits `TitleForm`, which owns scrolling, the backdrop, focus and the Related, Characters,
   Trailers and Details panels. The form places the header, seasons, tabs and episodes.
+- **Libraries and Discover** follow the `cinema` form in a style with a `full` backdrop: the heading
+  drops its cover and sets the title large (`BackdropSpotlight`). The other forms keep the cover.
 - **Shared model:** `ShownTitle` holds the derived texts and commands. `TitleForms` holds the chosen
   form and what it tells the controller: the order of its focus rows, its episode columns, whether
   the episodes run sideways and whether they stand apart from the tabs.
