@@ -146,9 +146,11 @@ impl App {
         if self.is_offline_mode() {
             return Ok(Vec::new());
         }
+
         let profile = self.tracking()?;
         let usage = profile.playback_usage().unwrap_or_default();
         let cancelled = profile.scope.cancellation();
+
         let (servers, anilist, trackers) = tokio::select! {
             biased;
             () = cancelled.cancelled() => return Err(crate::ScopeClosed.into()),
@@ -161,11 +163,14 @@ impl App {
                 profile.other_tracker_history(),
             )} => results,
         };
+
         if self.is_offline_mode() {
             return Ok(Vec::new());
         }
         profile.check_open()?;
+
         let mut sources = servers;
+
         sources.extend(anilist);
         sources.extend(trackers);
         Ok(sources)
@@ -182,15 +187,7 @@ impl App {
                 let profile = &profile;
                 let session = profile.session(&summary.id).ok();
                 async move {
-                    let name = format!(
-                        "{} · {}",
-                        summary.name,
-                        match summary.backend {
-                            crate::ServerBackend::Plex => "Plex",
-                            crate::ServerBackend::Jellyfin => "Jellyfin",
-                            crate::ServerBackend::Emby => "Emby",
-                        }
-                    );
+                    let name = format!("{} · {}", summary.name, summary.backend.name());
                     let mut row = if let Some(session) = session
                         && let Some(history) = session.source.playback_history()
                     {
@@ -206,6 +203,7 @@ impl App {
                             Ok(Ok(mut data)) => {
                                 let recent = std::mem::take(&mut data.recent);
                                 let mut row = server_row(name, data);
+
                                 row.recent = recent
                                     .into_iter()
                                     .rev()
@@ -237,6 +235,7 @@ impl App {
                             "History unavailable. Check the server connection.",
                         )
                     };
+
                     row.provider = match summary.backend {
                         crate::ServerBackend::Plex => HistoryProvider::Plex,
                         crate::ServerBackend::Jellyfin => HistoryProvider::Jellyfin,
@@ -277,6 +276,7 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
         .saturating_add(data.episodes)
         .saturating_add(data.tracks)
         .saturating_add(data.other);
+
     row.count("Recorded plays", total);
     row.count("Distinct media items", data.unique_items);
     row.count("Repeat plays", total.saturating_sub(data.unique_items));
@@ -294,9 +294,11 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
             stats_duration(data.video_runtime_ms),
         );
     }
+
     let from =
         (crate::Timestamp::now().unix_millis().max(0) as u64 / 86_400_000).saturating_sub(89);
     let recent_days = data.last_viewed_days.range(from..).count();
+
     if recent_days > 0 {
         row.insight(
             "Active days · last 90",
@@ -308,6 +310,7 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
     }
 
     let timeline = plex_months(&data.last_viewed_days);
+
     if timeline.iter().any(|point| point.count > 0) {
         row.chart(
             "Latest watches by month",
@@ -327,6 +330,7 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
     .filter(|(_, count)| *count > 0)
     .map(|(label, count)| HistoryPoint::new(label, count))
     .collect::<Vec<_>>();
+
     if mix.len() > 1 {
         row.chart(
             "Play mix",
@@ -335,6 +339,7 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
             mix,
         );
     }
+
     let rankings = [
         (
             "Most played series",
@@ -355,11 +360,13 @@ fn server_row(name: String, data: PlayedHistory) -> ConnectedHistory {
             10,
         ),
     ];
+
     for (title, subtitle, items, limit) in rankings {
         let points = items
             .into_iter()
             .map(|(name, count)| HistoryPoint::new(name, count))
             .collect();
+
         row.chart(
             title,
             subtitle,
@@ -375,9 +382,11 @@ fn plex_months(days: &std::collections::BTreeMap<u64, u64>) -> Vec<HistoryPoint>
         let date = time::OffsetDateTime::from_unix_timestamp(timestamp).ok()?;
         Some(date.year() * 12 + i32::from(u8::from(date.month())) - 1)
     }
+
     let now = month(crate::Timestamp::now().unix_millis() / 1000).unwrap_or_default();
     let start = now - 11;
     let mut values = [0u64; 12];
+
     for (&day, &count) in days {
         let Some(key) = i64::try_from(day)
             .ok()
@@ -388,9 +397,11 @@ fn plex_months(days: &std::collections::BTreeMap<u64, u64>) -> Vec<HistoryPoint>
         };
         if (start..=now).contains(&key) {
             let at = (key - start) as usize;
+
             values[at] = values[at].saturating_add(count);
         }
     }
+
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
@@ -438,19 +449,24 @@ impl TrackingProfile {
         let Ok(client) = self.anilist() else {
             return Vec::new();
         };
+
         if matches!(client.auth_state(), AuthState::Local) {
             return Vec::new();
         }
+
         let failure = |scope: String| {
             let mut row = ConnectedHistory::new("AniList", scope);
+
             row.provider = HistoryProvider::AniList;
             vec![row]
         };
         match tokio::time::timeout(Duration::from_secs(20), client.viewer_statistics()).await {
             Ok(Ok(data)) => {
                 let mut views = Vec::new();
+
                 if let Some(anime) = data.anime {
                     let mut row = anilist_panel(anime, false);
+
                     if linked_ms > 0 {
                         row.contribution = format!(
                             "AniList-linked video watched in Akaru: {}. This does not confirm sync to AniList.",
@@ -484,32 +500,27 @@ impl TrackingProfile {
                 .tracker_client(service)
                 .ok()
                 .filter(|client| client.is_connected())?;
-            let (name, scope) = match service {
-                TrackerService::Trakt => {
-                    ("Trakt", "Lifetime plays and watch time reported by Trakt.")
-                }
-                TrackerService::Simkl => (
-                    "SIMKL",
-                    "Watched films and episode progress reported by SIMKL.",
-                ),
-                TrackerService::Mal => (
-                    "MyAnimeList",
-                    "Anime list progress, not an individual play log.",
-                ),
-                TrackerService::Mdblist => ("MDBList", "Account watch stats reported by MDBList."),
+            let scope = match service {
+                TrackerService::Trakt => "Lifetime plays and watch time reported by Trakt.",
+                TrackerService::Simkl => "Watched films and episode progress reported by SIMKL.",
+                TrackerService::Mal => "Anime list progress, not an individual play log.",
+                TrackerService::Mdblist => "Account watch stats reported by MDBList.",
             };
-            let mut row = ConnectedHistory::new(name, scope);
+            let mut row = ConnectedHistory::new(service.name(), scope);
+
             row.provider = match service {
                 TrackerService::Trakt => HistoryProvider::Trakt,
                 TrackerService::Simkl => HistoryProvider::Simkl,
                 TrackerService::Mal => HistoryProvider::Mal,
                 TrackerService::Mdblist => HistoryProvider::Mdblist,
             };
+
             let result = tokio::time::timeout(Duration::from_secs(20), async move {
                 if service == TrackerService::Mal {
                     let list = MalTracker::new(client)?.pull_list().await?;
                     let titles = list.iter().filter(|entry| entry.progress > 0).count() as u64;
                     let episodes = list.iter().map(|entry| u64::from(entry.progress)).sum();
+
                     return Ok(akaru_trackers::AccountHistoryTotals {
                         titles: Some(titles),
                         episodes: Some(episodes),
@@ -519,6 +530,7 @@ impl TrackingProfile {
                 client.account_history_totals().await
             })
             .await;
+
             match result {
                 Ok(Ok(data)) => {
                     if let Some(titles) = data.titles {
@@ -531,6 +543,7 @@ impl TrackingProfile {
                         row.count("Episodes watched", episodes);
                         row.episodes = Some(episodes);
                     }
+
                     let mix = [("Movies", data.movies), ("Episodes", data.episodes)]
                         .into_iter()
                         .filter_map(|(name, count)| {
@@ -539,6 +552,7 @@ impl TrackingProfile {
                                 .map(|count| HistoryPoint::new(name, count))
                         })
                         .collect::<Vec<_>>();
+
                     if mix.len() > 1 {
                         row.chart(
                             "Media mix",
@@ -593,7 +607,9 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
         },
         "Lifetime account statistics from AniList, including list progress from other players.",
     );
+
     row.provider = HistoryProvider::AniList;
+
     let year =
         time::OffsetDateTime::from_unix_timestamp(crate::Timestamp::now().unix_millis() / 1000)
             .map_or(1970, |time| time.year());
@@ -611,6 +627,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
     } else {
         titles_started
     };
+
     row.count(
         if manga {
             "Manga started"
@@ -624,6 +641,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
         row.count("Volumes read", positive(stats.volumes_read));
     } else {
         let episodes = positive(stats.episodes_watched);
+
         row.count("Episodes watched", episodes);
         row.episodes = Some(episodes);
         row.add(
@@ -634,6 +652,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
     if stats.mean_score.is_finite() && stats.mean_score > 0.0 {
         row.add("Mean score", format!("{:.1}", stats.mean_score / 10.0));
     }
+
     let started_in = |year| {
         stats
             .start_years
@@ -642,6 +661,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
             .map(|entry| positive(entry.count))
             .sum()
     };
+
     if !stats.start_years.is_empty() {
         row.count("Started this year", started_in(year));
         row.count("Started last year", started_in(year - 1));
@@ -669,6 +689,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
             .filter(|item| item.status == Some(ListStatus::Completed))
             .map(|item| positive(item.count))
             .sum();
+
         row.insight(
             "Completion",
             format!(
@@ -713,6 +734,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
             ))
         })
         .collect::<Vec<_>>();
+
     scores.sort_by_key(|(score, _)| *score);
     row.chart(
         "Score distribution",
@@ -744,6 +766,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
             (count > 0).then_some(HistoryPoint::new(label, count))
         })
         .collect();
+
     row.chart(
         "List status",
         "Includes planned titles; shares add up within this list",
@@ -788,12 +811,14 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
             )
         })
         .collect::<Vec<_>>();
+
     row.chart(
         "Formats",
         "Title count by format",
         HistoryChartKind::Ranking,
         ranked(formats, 12),
     );
+
     let genres = stats
         .genres
         .iter()
@@ -807,30 +832,35 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
             )
         })
         .collect();
+
     row.chart(
         "Top genres",
         "Ranked by title count; a title can have several genres",
         HistoryChartKind::Ranking,
         ranked(genres, 12),
     );
+
     let years = sorted_years(
         stats
             .start_years
             .into_iter()
             .filter_map(|point| Some((point.start_year?, positive(point.count)))),
     );
+
     row.chart(
         "Started by year",
         "Recorded start dates from your list",
         HistoryChartKind::Line,
         years,
     );
+
     let years = sorted_years(
         stats
             .release_years
             .into_iter()
             .filter_map(|point| Some((point.release_year?, positive(point.count)))),
     );
+
     row.chart(
         "Release years",
         "Titles grouped by original release year",
@@ -852,6 +882,7 @@ fn anilist_panel(stats: UserStatistics, manga: bool) -> ConnectedHistory {
                 )
             })
             .collect();
+
         row.chart(
             "Top studios",
             "Ranked by title count",
@@ -876,6 +907,7 @@ fn ranked(mut points: Vec<HistoryPoint>, limit: usize) -> Vec<HistoryPoint> {
 
 fn sorted_years(points: impl IntoIterator<Item = (i32, u64)>) -> Vec<HistoryPoint> {
     let mut values = std::collections::BTreeMap::<i32, u64>::new();
+
     for (year, count) in points {
         if (1800..=2200).contains(&year) && count > 0 {
             *values.entry(year).or_default() += count;

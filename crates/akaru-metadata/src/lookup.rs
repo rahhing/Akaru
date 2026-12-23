@@ -61,15 +61,6 @@ impl LookupProvider {
             Self::Wikidata => Duration::from_millis(200),
         }
     }
-
-    const fn slot(self) -> usize {
-        match self {
-            Self::TvMaze => 0,
-            Self::Kitsu => 1,
-            Self::Jikan => 2,
-            Self::Wikidata => 3,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -112,7 +103,7 @@ impl Default for LookupEndpoints {
 pub struct TitleLookup {
     client: ScopedClient,
     endpoints: LookupEndpoints,
-    pacing: [Mutex<Option<Instant>>; 4],
+    pacing: [Mutex<Option<Instant>>; LookupProvider::ALL.len()],
 }
 
 impl TitleLookup {
@@ -186,7 +177,7 @@ impl TitleLookup {
     }
 
     async fn pace(&self, provider: LookupProvider) {
-        let mut next = self.pacing[provider.slot()].lock().await;
+        let mut next = self.pacing[provider as usize].lock().await;
 
         if let Some(at) = *next {
             sleep_until(at).await;

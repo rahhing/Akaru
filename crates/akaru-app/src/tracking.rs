@@ -35,12 +35,7 @@ mod tests;
 
 const TRACKING_SETTINGS: TableSpec<&str, TrackingSettings> = TableSpec::new("tracking_settings");
 const MAL_LIST: TableSpec<(&str, u32), SavedMalEntry> = TableSpec::new("mal_list");
-pub(crate) const SERVICES: [TrackerService; 4] = [
-    TrackerService::Mal,
-    TrackerService::Trakt,
-    TrackerService::Simkl,
-    TrackerService::Mdblist,
-];
+pub(crate) const SERVICES: [TrackerService; TrackerService::ALL.len()] = TrackerService::ALL;
 const ANILIST_CLIENT_ID: &str = "59711";
 const ANILIST_PIN_CLIENT_ID: &str = "59713";
 const IDLE_INTERVAL: Duration = Duration::from_secs(600);
@@ -202,7 +197,7 @@ impl TrackingHub {
             .spawn(TrackingProfile::maintain_anilist(tracking.clone()));
 
         if !self.synthetic {
-            for service in SERVICES {
+            for service in TrackerService::ALL {
                 let _tracker = tracking
                     .scope
                     .spawn(tracking.clone().maintain_tracker(service));
@@ -253,8 +248,8 @@ pub struct TrackingProfile {
     pub(crate) anilist: Mutex<Option<Arc<AniList>>>,
     pub(crate) anilist_lists: Mutex<AniListViews>,
     pub(crate) anilist_wake: Notify,
-    tracker_wake: [Notify; 4],
-    tracker_clients: Mutex<[Option<Client>; 4]>,
+    tracker_wake: [Notify; TrackerService::ALL.len()],
+    tracker_clients: Mutex<[Option<Client>; TrackerService::ALL.len()]>,
     tracker_http: Mutex<Option<ScopedClient>>,
     queue: TrackerQueue,
     mal_view: Mutex<Option<View<MalListEntry>>>,
@@ -429,7 +424,7 @@ impl TrackingProfile {
         let settings = self.settings()?.tracker(service).clone();
         let mut clients = self.tracker_clients.lock();
 
-        let slot = &mut clients[slot(service)];
+        let slot = &mut clients[service as usize];
 
         if let Some(client) = slot
             .as_ref()
@@ -472,7 +467,7 @@ impl TrackingProfile {
     pub fn tracker_connected(&self, service: TrackerService) -> Result<(), TrackingError> {
         self.check_open()?;
 
-        self.tracker_wake[slot(service)].notify_one();
+        self.tracker_wake[service as usize].notify_one();
 
         Ok(())
     }
@@ -515,7 +510,7 @@ impl TrackingProfile {
         let view = View::new(self.scope.child(), entries);
 
         *cached = Some(view.clone());
-        self.tracker_wake[slot(TrackerService::Mal)].notify_one();
+        self.tracker_wake[TrackerService::Mal as usize].notify_one();
 
         Ok(view)
     }
@@ -619,7 +614,7 @@ impl TrackingProfile {
             )?;
         }
 
-        self.tracker_wake[slot(service)].notify_one();
+        self.tracker_wake[service as usize].notify_one();
 
         Ok(())
     }
@@ -630,7 +625,7 @@ impl TrackingProfile {
 
             tokio::select! {
                 () = sleep_until(Instant::now() + delay) => {},
-                () = self.tracker_wake[slot(service)].notified() => {},
+                () = self.tracker_wake[service as usize].notified() => {},
             }
         }
     }
@@ -696,13 +691,4 @@ fn same_registration(a: &TrackerSettings, b: &TrackerSettings) -> bool {
     a.client_id == b.client_id
         && a.simkl_v1_client_id == b.simkl_v1_client_id
         && a.trakt_relay_url == b.trakt_relay_url
-}
-
-fn slot(service: TrackerService) -> usize {
-    match service {
-        TrackerService::Mal => 0,
-        TrackerService::Trakt => 1,
-        TrackerService::Simkl => 2,
-        TrackerService::Mdblist => 3,
-    }
 }

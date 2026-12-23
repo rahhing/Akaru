@@ -41,12 +41,16 @@ pub struct UnknownDiscriminant {
 }
 
 impl ServerBackend {
-    pub const fn as_str(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
-            Self::Plex => "plex",
-            Self::Jellyfin => "jellyfin",
-            Self::Emby => "emby",
+            Self::Plex => "Plex",
+            Self::Jellyfin => "Jellyfin",
+            Self::Emby => "Emby",
         }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        self.tag()
     }
 }
 
@@ -60,15 +64,14 @@ impl FromStr for ServerBackend {
     type Err = UnknownDiscriminant;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "plex" => Ok(Self::Plex),
-            "jellyfin" => Ok(Self::Jellyfin),
-            "emby" => Ok(Self::Emby),
-            other => Err(UnknownDiscriminant {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|backend| backend.tag() == value)
+            .ok_or_else(|| UnknownDiscriminant {
                 kind: "server backend",
-                value: other.to_owned(),
-            }),
-        }
+                value: value.to_owned(),
+            })
     }
 }
 
@@ -84,6 +87,8 @@ mod tests {
 
     #[test]
     fn every_backend_tag_parses_back_and_is_the_stored_text() {
+        assert_eq!(BACKEND_TAGS.map(|(backend, _)| backend), ServerBackend::ALL);
+
         for (backend, tag) in BACKEND_TAGS {
             let stored = postcard::to_allocvec(&backend).unwrap();
 

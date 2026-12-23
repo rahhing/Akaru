@@ -53,11 +53,7 @@ impl SourceKind {
                 ..
             } => {
                 if server_name.is_empty() {
-                    match backend {
-                        ServerBackend::Plex => "Plex".to_owned(),
-                        ServerBackend::Jellyfin => "Jellyfin".to_owned(),
-                        ServerBackend::Emby => "Emby".to_owned(),
-                    }
+                    backend.name().to_owned()
                 } else {
                     server_name.clone()
                 }

@@ -1,29 +1,11 @@
 use std::{fmt, time::SystemTime};
 
+pub use akaru_types::DebridProvider as ProviderKind;
 use akaru_types::Timestamp;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use url::Url;
 
 use crate::{DebridError, ResponseIssue};
-
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-pub enum ProviderKind {
-    TorBox,
-    RealDebrid,
-    AllDebrid,
-    Premiumize,
-}
-
-impl fmt::Display for ProviderKind {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::TorBox => "TorBox",
-            Self::RealDebrid => "Real-Debrid",
-            Self::AllDebrid => "AllDebrid",
-            Self::Premiumize => "Premiumize",
-        })
-    }
-}
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct TorrentId {

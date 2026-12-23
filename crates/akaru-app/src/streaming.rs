@@ -637,21 +637,11 @@ fn web_url(value: &str) -> Option<Url> {
 }
 
 pub(crate) fn debrid_kind(provider: akaru_types::DebridProvider) -> ProviderKind {
-    match provider {
-        akaru_types::DebridProvider::TorBox => ProviderKind::TorBox,
-        akaru_types::DebridProvider::RealDebrid => ProviderKind::RealDebrid,
-        akaru_types::DebridProvider::AllDebrid => ProviderKind::AllDebrid,
-        akaru_types::DebridProvider::Premiumize => ProviderKind::Premiumize,
-    }
+    provider
 }
 
 fn debrid_slug(provider: akaru_types::DebridProvider) -> &'static str {
-    match provider {
-        akaru_types::DebridProvider::TorBox => "torbox",
-        akaru_types::DebridProvider::RealDebrid => "real-debrid",
-        akaru_types::DebridProvider::AllDebrid => "all-debrid",
-        akaru_types::DebridProvider::Premiumize => "premiumize",
-    }
+    provider.tag()
 }
 
 pub(crate) fn debrid_secret(
@@ -661,7 +651,7 @@ pub(crate) fn debrid_secret(
     Ok(SecretId::new(format!(
         "streaming/{}/{}",
         profile.as_str(),
-        debrid_slug(provider)
+        provider.tag()
     ))?)
 }
 

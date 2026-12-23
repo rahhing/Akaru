@@ -1,3 +1,5 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -140,6 +142,23 @@ stable_enum! {
     }
 }
 
+impl DebridProvider {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::TorBox => "TorBox",
+            Self::RealDebrid => "Real-Debrid",
+            Self::AllDebrid => "AllDebrid",
+            Self::Premiumize => "Premiumize",
+        }
+    }
+}
+
+impl fmt::Display for DebridProvider {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.name())
+    }
+}
+
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub enum Availability {
     LocalFile(LocalFileId),
@@ -186,6 +205,11 @@ mod tests {
 
     #[test]
     fn every_debrid_provider_is_stored_by_its_tag() {
+        assert_eq!(
+            DEBRID_TAGS.map(|(provider, _)| provider),
+            DebridProvider::ALL
+        );
+
         for (provider, tag) in DEBRID_TAGS {
             let stored = postcard::to_allocvec(&provider).unwrap();
 

@@ -82,11 +82,7 @@ impl Eq for CopyRetry {}
 
 impl CopyRetry {
     pub fn other_provider(&self) -> Option<&'static str> {
-        Some(match self.0.movie.as_ref()?.backend {
-            ServerBackend::Plex => "Plex",
-            ServerBackend::Jellyfin => "Jellyfin",
-            ServerBackend::Emby => "Emby",
-        })
+        self.0.movie.as_ref().map(|movie| movie.backend.name())
     }
 
     pub fn height(&self) -> Option<u32> {

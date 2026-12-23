@@ -20,18 +20,6 @@ akaru_types::stable_enum! {
     }
 }
 
-impl ListStatus {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Watching => "watching",
-            Self::Completed => "completed",
-            Self::OnHold => "on_hold",
-            Self::Dropped => "dropped",
-            Self::PlanToWatch => "plan_to_watch",
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ListEntry {
     pub id: MalId,
@@ -377,10 +365,7 @@ fn watched_patch(
 impl ListPatch {
     fn form_fields(self) -> Vec<(String, String)> {
         [
-            (
-                "status",
-                self.status.map(|status| status.as_str().to_owned()),
-            ),
+            ("status", self.status.map(|status| status.tag().to_owned())),
             (
                 "num_watched_episodes",
                 self.progress.map(|value| value.to_string()),

@@ -11,9 +11,17 @@ macro_rules! stable_enum {
             $( $(#[$variant_meta])* $variant ),+
         }
 
+        impl $name {
+            pub const ALL: &'static [Self] = &[ $( Self::$variant ),+ ];
+
+            pub const fn tag(self) -> &'static str {
+                match self { $( Self::$variant => $tag ),+ }
+            }
+        }
+
         impl serde::Serialize for $name {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                serializer.serialize_str(match self { $( Self::$variant => $tag ),+ })
+                serializer.serialize_str(self.tag())
             }
         }
 

@@ -30,6 +30,17 @@ pub enum TrackerService {
 }
 
 impl TrackerService {
+    pub const ALL: [Self; 4] = [Self::Mal, Self::Trakt, Self::Simkl, Self::Mdblist];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Mal => "MyAnimeList",
+            Self::Trakt => "Trakt",
+            Self::Simkl => "SIMKL",
+            Self::Mdblist => "MDBList",
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Mal => "mal",

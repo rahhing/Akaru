@@ -31,7 +31,7 @@ use tokio::{
     time::{sleep, sleep_until, timeout},
 };
 
-use super::{Client, slot};
+use super::Client;
 use crate::{
     AniListId, AniListKind, AniListPlaybackOutcome, AniListScope, AniListStatus, App,
     CatalogPlayback, EpisodeCard, EpisodeRef, HistoryProvider, MediaBrowserKind, MediaDuration,
@@ -613,7 +613,7 @@ fn install_trakt(profile: &TrackingProfile, base: &url::Url) -> TrackerClient {
         .install_tokens(OAuthTokens::new("fixture-token".into(), None, None).unwrap())
         .unwrap();
     profile.set_settings(&settings).unwrap();
-    profile.tracker_clients.lock()[slot(TrackerService::Trakt)] = Some(Client {
+    profile.tracker_clients.lock()[TrackerService::Trakt as usize] = Some(Client {
         settings: settings.trakt,
         client: client.clone(),
     });
@@ -1058,7 +1058,7 @@ async fn connected_trackers_are_listed_by_name_in_the_shown_order() {
         client
             .install_tokens(OAuthTokens::new("fixture-token".into(), None, None).unwrap())
             .unwrap();
-        profile.tracker_clients.lock()[slot(service)] = Some(Client { settings, client });
+        profile.tracker_clients.lock()[service as usize] = Some(Client { settings, client });
     }
 
     let rows = app
