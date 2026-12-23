@@ -978,7 +978,7 @@ export component StyleHome inherits HomeFrame {
             if self.away > -1.2 && self.away < 1.9: StageAct {
                 width: parent.width;
                 height: parent.height;
-                rail: { kind: 1, row: Ids.home-aired-row, title: "Aired Recently", episodes: HomeData.aired };
+                rail: { kind: 1, row: Ids.home-aired-row, title: "Recently aired", episodes: HomeData.aired };
                 away: parent.away;
                 current: parent.place == root.act;
                 next: parent.place > root.act;
