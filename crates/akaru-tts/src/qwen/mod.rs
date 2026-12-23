@@ -195,7 +195,7 @@ impl Synthesizer for Qwen {
 
 const SILENT_LINE: Duration = Duration::from_millis(450);
 const HOLDBACK: f32 = 0.12;
-const LONG_LINE: f32 = 3.5;
+const LONG_LINE: f32 = 2.7;
 const FRAMES_PER_SECOND: f32 = 12.5;
 
 const CALM: [Manner; 3] = [
