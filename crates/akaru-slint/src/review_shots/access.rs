@@ -37,6 +37,7 @@ const RING_REACH: f32 = 14.0;
 const WALKED_STEPS: usize = 24;
 const SMALLEST_TARGET: f32 = 4.0;
 const SHARED_AREA: f32 = 0.6;
+const NEEDS_NAMES: &str = "the excuses name elements, which only the live build or one made with SLINT_EMIT_DEBUG_INFO=1 knows";
 
 thread_local! {
     static AUDIT: RefCell<Option<Vec<Finding>>> = const { RefCell::new(None) };
@@ -228,6 +229,10 @@ fn names(item: &ItemRc) -> String {
         .map(|name| name.to_string())
         .collect::<Vec<_>>()
         .join(" < ")
+}
+
+fn elements_have_names(ui: &AppWindow) -> bool {
+    every_item(ui).iter().any(|item| !names(item).is_empty())
 }
 
 fn is_control(role: AccessibleRole) -> bool {
@@ -561,6 +566,11 @@ fn everything_is_reachable(allowed: &[Exception], fixture: impl FnOnce(&Shots)) 
         output: PathBuf::new(),
         size: SIZE,
     };
+
+    if !elements_have_names(&shots.ui) {
+        println!("skipped: {NEEDS_NAMES}");
+        return;
+    }
 
     AUDIT.set(Some(Vec::new()));
     fixture(&shots);
