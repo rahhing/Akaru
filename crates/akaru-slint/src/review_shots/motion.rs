@@ -1,6 +1,6 @@
 use std::{path::PathBuf, time::Duration};
 
-use slint::{ComponentHandle, PhysicalSize};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize, platform::WindowEvent};
 
 use super::{Shots, lockers, review_window};
 use crate::{
@@ -21,6 +21,22 @@ impl Shots {
             )
             .unwrap();
         }
+    }
+}
+
+impl Shots {
+    fn wheel(&self, distance: f32) {
+        let position =
+            LogicalPosition::new(self.size.width as f32 / 2.0, self.size.height as f32 / 2.0);
+
+        self.ui
+            .window()
+            .dispatch_event(WindowEvent::PointerScrolled {
+                position,
+                delta_x: 0.0,
+                delta_y: distance,
+            });
+        self.pump.run_for(Duration::from_millis(500));
     }
 }
 
@@ -91,10 +107,20 @@ fn navigation_positions(folder: &str, width: u32, height: u32) {
             shots.take(&format!("{name}-{label}.png"));
         }
 
-        nav.set_more_open(true);
-        shots.take(&format!("{name}-more.png"));
-        nav.set_more_open(false);
-        shots.pump.run_for(Duration::from_millis(400));
+        let side = matches!(edge, NavigationEdge::Left | NavigationEdge::Right);
+
+        if !side || height < 720 {
+            nav.set_more_open(true);
+            shots.take(&format!("{name}-more.png"));
+            nav.set_more_open(false);
+            shots.pump.run_for(Duration::from_millis(400));
+        }
+
+        shots.wheel(-260.0);
+        shots.take(&format!("{name}-scrolled.png"));
+        shots.wheel(-20_000.0);
+        shots.take(&format!("{name}-end.png"));
+        shots.wheel(20_000.0);
     }
 
     layout.set_edge(NavigationEdge::Top);
