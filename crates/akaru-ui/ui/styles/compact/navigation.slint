@@ -1,6 +1,6 @@
 import { Icon } from "../../components/basics.slint";
 import { AkaruLogo } from "../../components/logo.slint";
-import { Motion, SoftLight } from "../../components/motion.slint";
+import { Motion } from "../../components/motion.slint";
 import { NavItem } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
@@ -25,8 +25,8 @@ component SideLink inherits NavigationTarget {
     named: !root.narrow;
     tip-side: TipSide.right;
     height: SideMetrics.row;
-    border-radius: 9px;
-    background: Theme.ink.with-alpha(root.focused ? 0.1 : root.hovered ? 0.055 : 0);
+    border-radius: 6px;
+    background: Theme.ink.with-alpha(root.current || root.focused ? 0.1 : root.hovered ? 0.055 : 0);
 
     animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
@@ -75,13 +75,6 @@ component SideRow inherits Rectangle {
     in property <bool> current: root.item.key == Navigation.current;
     out property <bool> focused: link.focused;
     callback chosen(int);
-    callback lit(length);
-
-    function report() { if root.current && !root.item.hidden { root.lit(root.y); } }
-
-    init => { root.report(); }
-    changed y => { root.report(); }
-    changed current => { root.report(); }
 
     height: root.item.hidden ? 0px : SideMetrics.step;
 
@@ -116,8 +109,6 @@ export component StyleNavigation inherits NavigationFrame {
     property <length> column: root.narrow ? SideMetrics.narrow : SideMetrics.wide;
     property <length> inner: root.column - 2 * SideMetrics.padding;
     property <length> top: ShellLayout.titlebar-inset + 10px;
-    property <bool> lit-below;
-    property <length> lit-at: -1px;
 
     function follow(y: length) {
         if places.content-y + y < 0px { places.content-y = min(0px, -y); }
@@ -163,7 +154,7 @@ export component StyleNavigation inherits NavigationFrame {
             y: root.top + 4px;
             width: 28px;
             height: 28px;
-            border-radius: 8px;
+            border-radius: 6px;
             background: Theme.ink.with-alpha(fold.has-hover ? 0.055 : 0);
             accessible-role: button;
             accessible-label: "Show signs only";
@@ -179,17 +170,6 @@ export component StyleNavigation inherits NavigationFrame {
                 mouse-cursor: pointer;
                 clicked => { SettingsData.change("navigation.labels", "Icons only"); }
             }
-        }
-
-        SoftLight {
-            width: parent.width;
-            height: parent.height;
-            selection: Navigation.current;
-            shown: Navigation.current != Navigation.search.key && root.lit-at >= 0px && (root.lit-below || (self.target-y >= places.y - 1px && self.target-y + SideMetrics.row <= places.y + places.height + 1px));
-            target-x: SideMetrics.padding;
-            target-y: 1px + root.lit-at + (root.lit-below ? foot.y : places.y + places.content-y);
-            target-width: root.inner;
-            target-height: SideMetrics.row;
         }
 
         head := VerticalLayout {
@@ -223,7 +203,6 @@ export component StyleNavigation inherits NavigationFrame {
                     item: item;
                     narrow: root.narrow;
                     chosen(key) => { root.open(key); }
-                    lit(y) => { root.lit-below = false; root.lit-at = y; }
                     changed focused => { if self.focused { root.follow(self.y); } }
                 }
 
@@ -231,7 +210,6 @@ export component StyleNavigation inherits NavigationFrame {
                     item: Navigation.others[index];
                     narrow: root.narrow;
                     chosen(key) => { root.open(key); }
-                    lit(y) => { root.lit-below = false; root.lit-at = y; }
                     changed focused => { if self.focused { root.follow(self.y); } }
                 }
 
@@ -239,7 +217,6 @@ export component StyleNavigation inherits NavigationFrame {
                     item: Navigation.more;
                     narrow: root.narrow;
                     current: Navigation.in-others;
-                    lit(y) => { root.lit-below = false; root.lit-at = y; }
                     changed focused => { if self.focused { root.follow(self.y); } }
                 }
 
@@ -247,7 +224,6 @@ export component StyleNavigation inherits NavigationFrame {
                     item: root.tools[index];
                     narrow: root.narrow;
                     chosen(key) => { root.open(key); }
-                    lit(y) => { root.lit-below = false; root.lit-at = y; }
                     changed focused => { if self.focused { root.follow(self.y); } }
                 }
             }
@@ -262,7 +238,6 @@ export component StyleNavigation inherits NavigationFrame {
                 item: root.tools[index];
                 narrow: root.narrow;
                 chosen(key) => { root.open(key); }
-                lit(y) => { root.lit-below = true; root.lit-at = y; }
             }
 
             if !root.cramped && root.narrow && !root.short: Rectangle {
@@ -274,7 +249,7 @@ export component StyleNavigation inherits NavigationFrame {
                 Rectangle {
                     y: 1px;
                     height: SideMetrics.row;
-                    border-radius: 9px;
+                    border-radius: 6px;
                     background: Theme.ink.with-alpha(unfold.has-hover ? 0.055 : 0);
 
                     Icon {
