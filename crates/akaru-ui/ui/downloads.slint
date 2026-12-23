@@ -238,12 +238,14 @@ component SettingsSheet inherits Modal {
 
         TextField {
             horizontal-stretch: 1;
+            preferred-width: 0px;
             label: "Max parallel";
             text <=> DownloadsData.global-concurrency;
         }
 
         TextField {
             horizontal-stretch: 1;
+            preferred-width: 0px;
             label: "Per host (Plex: 1)";
             text <=> DownloadsData.host-concurrency;
         }
@@ -487,7 +489,11 @@ export component DownloadsPage inherits Rectangle {
                     }
                 }
 
-                for episode in DownloadsData.trip-items: StatusLine { label: episode; }
+                if DownloadsData.trip-items.length > 0: VerticalLayout {
+                    spacing: 10px;
+
+                    for episode in DownloadsData.trip-items: StatusLine { label: episode; }
+                }
 
                 Text {
                     text: DownloadsData.trip-summary;
@@ -537,7 +543,11 @@ export component DownloadsPage inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                for line in DownloadsData.connection-lines: StatusLine { label: line; }
+                if DownloadsData.connection-lines.length > 0: VerticalLayout {
+                    spacing: 10px;
+
+                    for line in DownloadsData.connection-lines: StatusLine { label: line; }
+                }
             }
 
             if DownloadsData.tab == 0: VerticalLayout {
@@ -676,7 +686,7 @@ export component DownloadsPage inherits Rectangle {
             }
 
             if DownloadsData.tab == 1: VerticalLayout {
-                spacing: 14px;
+                spacing: 10px;
 
                 Group {
                     height: 68px;
@@ -741,7 +751,7 @@ export component DownloadsPage inherits Rectangle {
                             height: 68px;
                             border-radius: 8px;
                             clip: true;
-                            background: Theme.gray-900;
+                            background: Theme.subtle-highlight;
 
                             if card.cover.width > 0: Image {
                                 width: parent.width;
