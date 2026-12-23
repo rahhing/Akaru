@@ -345,7 +345,7 @@ export component HomeShelves inherits VerticalLayout {
     }
 
     for rail[index] in HomeData.rails: RevealedRow {
-        current: root.focused-row == rail.row;
+        current: root.focused-row != HomeData.feature-row && root.focused-row == rail.row;
         height: content.preferred-height;
         reveal(top, height) => { root.reveal(top, height); }
 

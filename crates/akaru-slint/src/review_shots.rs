@@ -85,6 +85,8 @@ mod season_pills;
 mod settings_record;
 #[path = "review_shots/settings.rs"]
 mod settings_shots;
+#[path = "review_shots/shell_state.rs"]
+mod shell_state;
 #[path = "smart_backdrop_review.rs"]
 mod smart_backdrop_review;
 #[path = "review_shots/source_browser.rs"]
