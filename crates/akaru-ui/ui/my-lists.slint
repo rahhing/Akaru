@@ -146,13 +146,13 @@ component FilterMenu inherits PagePanel {
             height: 36px;
             Text {
                 horizontal-stretch: 1;
-                text: "Include adult titles";
+                text: "Show adult titles";
                 color: Theme.foreground;
                 font-size: 14px;
                 vertical-alignment: center;
             }
             ToggleSwitch {
-                label: "Include adult titles";
+                label: "Show adult titles";
                 cross-axis-self-alignment: center;
                 checked: MyListsData.include-adult;
                 toggled => { MyListsData.adult-toggled(!self.checked); }
@@ -201,8 +201,8 @@ component ListEditor inherits PagePanel {
             Text { text: "Status"; color: Theme.foreground; font-size: Tokens.text-sm; }
             SelectField {
                 accessible-label: "Status";
-                model: root.manga ? ["Reading", "Rereading", "Planning", "Paused", "Completed", "Dropped"]
-                    : ["Watching", "Rewatching", "Planning", "Paused", "Completed", "Dropped"];
+                model: root.manga ? ["Reading", "Rereading", "Planned", "Paused", "Completed", "Dropped"]
+                    : ["Watching", "Rewatching", "Planned", "Paused", "Completed", "Dropped"];
                 current-index: root.draft.status;
                 selected(index) => { root.draft.status = index; }
             }
@@ -217,8 +217,8 @@ component ListEditor inherits PagePanel {
 
         HorizontalLayout {
             spacing: 12px;
-            TextField { width: (root.width - 52px) / 2; label: "Start date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.started; }
-            TextField { width: (root.width - 52px) / 2; label: "Finish date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.completed; }
+            TextField { width: (root.width - 52px) / 2; label: "Start date"; placeholder: "2026-12-31"; text <=> root.draft.started; }
+            TextField { width: (root.width - 52px) / 2; label: "Finish date"; placeholder: "2026-12-31"; text <=> root.draft.completed; }
         }
 
         if root.notice != "": Text {
@@ -423,7 +423,7 @@ export component MyListsPage inherits Rectangle {
 
                     Button {
                         text: MyListsData.source;
-                        accessible-label: MyListsData.account-linked ? "Switch list source, current source " + self.text : "Connect AniList";
+                        accessible-label: MyListsData.account-linked ? "Switch lists, now showing " + self.text : "Connect AniList";
                         intent: ButtonIntent.gray-outline;
                         has-icon: true;
                         icon: @image-url("assets/icons/server.svg");

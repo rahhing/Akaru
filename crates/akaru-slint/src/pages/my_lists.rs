@@ -133,13 +133,13 @@ pub struct MyListsController {
 
 #[derive(Debug, thiserror::Error)]
 enum EditError {
-    #[error("select a list status")]
+    #[error("choose a status first")]
     Status,
-    #[error("{0} must be a whole number between 0 and 2147483647")]
+    #[error("{0} must be a whole number, 0 or higher")]
     Counter(&'static str),
-    #[error("score must be a whole number between 0 and 100")]
+    #[error("the score must be a whole number from 0 to 100")]
     Score,
-    #[error("{0} must be a valid date in YYYY-MM-DD format")]
+    #[error("the {0} must be a date such as 2026-12-31")]
     Date(&'static str),
 }
 
@@ -404,7 +404,7 @@ impl MyListsController {
                     .anilist_delete(controller.scope.get(), key)
                 {
                     Ok(_) => controller.close_editor(),
-                    Err(error) => controller.notice(&error.to_string()),
+                    Err(error) => controller.notice(&crate::text::explain(&error)),
                 }
             }
         });
@@ -414,7 +414,7 @@ impl MyListsController {
         self.close_editor();
 
         if let Err(error) = self.load() {
-            self.notice(&error.to_string());
+            self.notice(&crate::text::explain(&error));
         }
     }
 
@@ -437,7 +437,7 @@ impl MyListsController {
         *self.binding.borrow_mut() = Some(bind(&self.entries, &view, std::convert::identity)?);
         data.set_source(
             match scope {
-                AniListScope::Local => "Local lists",
+                AniListScope::Local => "On this device",
                 AniListScope::Account => "AniList",
             }
             .into(),
@@ -456,7 +456,9 @@ impl MyListsController {
         let data = ui.global::<MyListsData>();
 
         if self.ctx.offline.get() {
-            data.set_catalogue_state("Catalogue filters need an internet connection.".into());
+            data.set_catalogue_state(
+                "You’re offline. Genre and tag filters need the internet.".into(),
+            );
             return;
         }
 
@@ -494,7 +496,7 @@ impl MyListsController {
         let profile = self.profile.clone();
         let generation = self.catalogue_generation.get();
 
-        data.set_catalogue_state("Loading catalogue filters…".into());
+        data.set_catalogue_state("Loading filters…".into());
 
         catalogue.task = Some(self.ctx.spawn(
             async move { profile.anilist_card_media(&ids, kind).await },
@@ -526,7 +528,7 @@ impl MyListsController {
                         controller.request_catalogue();
                     }
                     Err(_) => {
-                        data.set_catalogue_state("Some catalogue filters are unavailable.".into());
+                        data.set_catalogue_state("Some filters couldn’t be loaded.".into());
                     }
                 }
             },
@@ -840,14 +842,14 @@ impl MyListsController {
         let patch = match patch(draft) {
             Ok(patch) => patch,
             Err(error) => {
-                self.notice(&error.to_string());
+                self.notice(&crate::text::explain(&error));
                 return;
             }
         };
 
         match self.profile.anilist_edit(self.scope.get(), key, patch) {
             Ok(_) => self.close_editor(),
-            Err(error) => self.notice(&error.to_string()),
+            Err(error) => self.notice(&crate::text::explain(&error)),
         }
     }
 
@@ -1251,7 +1253,7 @@ fn patch(draft: ListEdit) -> Result<AniListEntryPatch, EditError> {
         progress: Some(counter(&draft.progress, "progress")?),
         repeat: Some(counter(&draft.repeat, "rewatches")?),
         started_at: Some(parse_date(&draft.started, "start date")?),
-        completed_at: Some(parse_date(&draft.completed, "completion date")?),
+        completed_at: Some(parse_date(&draft.completed, "finish date")?),
         ..AniListEntryPatch::default()
     })
 }
@@ -1277,18 +1279,18 @@ mod tests {
         };
         let model = ModelRc::from(
             [
-                section("Current", &[5, 6, 8]),
+                section("In progress", &[5, 6, 8]),
                 section("Favorites", &[8, 6]),
             ]
             .as_slice(),
         );
         let positions = grid_positions(&model, 2);
 
-        assert_eq!(positions["Current"].slots[&8], 2);
+        assert_eq!(positions["In progress"].slots[&8], 2);
         assert_eq!(positions["Favorites"].slots[&8], 0);
         assert_eq!(positions["Favorites"].lines, 2);
         assert_eq!(positions["Favorites"].group, 1);
-        assert!(!positions["Current"].slots.contains_key(&7));
+        assert!(!positions["In progress"].slots.contains_key(&7));
     }
 
     #[test]
