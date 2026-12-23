@@ -8,7 +8,7 @@ use slint::{
 };
 
 use super::{
-    Pump,
+    Options, Pump,
     find::{all_labelled, click, labelled, middle},
     review_window,
 };
@@ -16,6 +16,8 @@ use crate::{
     AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData, Motion,
     NavState, NavigationEdge, NavigationLabels, NoticeData, PageKind, Poster, SettingsPanel,
     ShellLayout, Slide, appearance,
+    keys::named,
+    navigation::Page,
     pages::settings::{appearance_rows, present},
 };
 
@@ -33,6 +35,18 @@ fn rest(pump: &Pump) {
         pump.clock.set(pump.clock.get() + Duration::from_secs(1));
         pump.step();
     }
+}
+
+fn fill(library: &LibraryData<'_>) {
+    library.set_posters(ModelRc::new(VecModel::from(
+        (0..90)
+            .map(|id| Poster {
+                id,
+                title: "Glass Harbor".into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
 }
 
 fn point_at(ui: &AppWindow, section: i32, row: i32) {
@@ -94,15 +108,7 @@ fn moving_up_into_the_top_bar_brings_back_the_top_of_the_page() {
     let library = ui.global::<LibraryData>();
 
     ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
-    library.set_posters(ModelRc::new(VecModel::from(
-        (0..90)
-            .map(|id| Poster {
-                id,
-                title: "Glass Harbor".into(),
-                ..Default::default()
-            })
-            .collect::<Vec<_>>(),
-    )));
+    fill(&library);
     ui.set_page(PageKind::Library);
     rest(&pump);
     library.set_scroll(-200.0);
@@ -287,4 +293,52 @@ fn a_theme_from_another_row_leaves_the_first_row_unlit() {
     rest(&pump);
 
     assert!(picture(&pump, area(&ui)) == elsewhere);
+}
+
+#[test]
+fn an_open_home_panel_keeps_keys_away_from_the_page_behind_it() {
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+
+    let session = crate::start_session(&ui, &options, crate::router::Video::Headless).unwrap();
+
+    session.router.start(Page::Home);
+    pump.run_for(Duration::from_millis(200));
+
+    let home = ui.global::<HomeData>();
+    let focus = ui.global::<FocusState>();
+    let press = |name| {
+        ui.invoke_key(
+            named(name).unwrap().into(),
+            false,
+            false,
+            false,
+            false,
+            false,
+        )
+    };
+    let place = || (focus.get_section(), focus.get_row(), focus.get_item());
+
+    ui.invoke_navigate(ui.global::<Ids>().get_more());
+    press("escape");
+    home.invoke_open_panel(3);
+
+    let before = place();
+
+    assert_eq!(home.get_panel(), 3);
+    assert_ne!(before.0, -1);
+
+    for name in ["right", "left", "down", "right", "up", "enter"] {
+        press(name);
+
+        assert_eq!(place(), before, "{name}");
+    }
+
+    assert_eq!(session.router.current(), Page::Home);
+    assert!(!home.get_actions_open());
+    assert_eq!(home.get_panel(), 3);
+
+    press("escape");
+
+    assert_eq!(home.get_panel(), 0);
 }

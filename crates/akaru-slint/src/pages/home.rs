@@ -1556,6 +1556,9 @@ impl Controller for HomeController {
             self.style_key(ui, intent);
             return Some(true);
         }
+        if home.get_panel() != 0 {
+            return Some(false);
+        }
 
         let state = ui.global::<crate::FocusState>();
 
