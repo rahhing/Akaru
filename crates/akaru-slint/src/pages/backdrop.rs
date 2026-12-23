@@ -603,13 +603,13 @@ mod tests {
 
         assert_ne!(banner(), 13);
 
-        pump.run_for(HOVER_SETTLE * 2);
+        pump.pass(HOVER_SETTLE * 2);
 
         assert_eq!(banner(), 13);
         assert_eq!(title(), SECOND);
 
         backdrop.follow("");
-        pump.run_for(HOVER_SETTLE * 2);
+        pump.pass(HOVER_SETTLE * 2);
         backdrop.refresh();
 
         assert_ne!(title(), TURNING);

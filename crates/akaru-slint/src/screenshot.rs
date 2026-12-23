@@ -108,7 +108,16 @@ impl Pump {
         ran
     }
 
-    pub(crate) fn run_for(&self, duration: Duration) {
+    #[cfg(test)]
+    pub(crate) fn pass(&self, duration: Duration) {
+        let end = self.clock.get() + duration;
+
+        while self.clock.get() < end {
+            self.step();
+        }
+    }
+
+    fn run_for(&self, duration: Duration) {
         let end = Instant::now() + duration;
 
         while Instant::now() < end {

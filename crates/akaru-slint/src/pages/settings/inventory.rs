@@ -103,6 +103,8 @@ const NEW_CONTROLS: &[&str] = &[
     "appearance.custom-accent",
     "appearance.background",
     "appearance.style",
+    "player.style",
+    "player.pause-screen",
     "navigation.labels",
     "navigation.position",
     "open.accounts",

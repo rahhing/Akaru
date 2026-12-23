@@ -29,6 +29,7 @@ use crate::{
 };
 
 const FOLD_FRAMES: usize = 45;
+const HANDLE_BEFORE_TEXT: f32 = 22.;
 
 pub(super) fn fixture(
     ui: &AppWindow,
@@ -521,8 +522,10 @@ fn dragging_a_home_handle_moves_the_section_where_it_is_dropped() {
 
     let name = data.get_rows().row_data(2).unwrap().label;
     let button = PointerEventButton::Left;
-    let at = |y| LogicalPosition::new(content_right(1440) - 980., y);
-    let row = middle(labelled(&ui, &format!("Show {name}"))).y;
+    let text = labelled(&ui, &name);
+    let handle = text.min_x() - HANDLE_BEFORE_TEXT;
+    let row = middle(text).y;
+    let at = |y| LogicalPosition::new(handle, y);
 
     let start = at(row);
     let end = at(row + 120.);
