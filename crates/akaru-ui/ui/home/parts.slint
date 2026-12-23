@@ -230,8 +230,9 @@ component ToolsMenu inherits Rectangle {
 export component HomeFrame inherits Rectangle {
     in property <length> tools-right: root.column-x + root.column-width;
     in property <length> tools-top;
+    in property <length> gutter: PageLayout.gutter(root.width);
     out property <bool> featured: HomeData.backdrop-enabled && BackdropSpotlightData.item.title != "";
-    out property <length> column-x: PageLayout.gutter(root.width);
+    out property <length> column-x: root.gutter;
     out property <length> column-width: max(0px, root.width - 2 * root.column-x);
     out property <int> content-row: FocusState.row-in(Ids.home);
     out property <bool> top-focused: FocusState.in-top-bar;
@@ -239,6 +240,7 @@ export component HomeFrame inherits Rectangle {
     property <int> place: root.content-row < 0 ? -1 : root.content-row * 1000 + root.content-index;
     property <float> tools-presence: HomeData.actions-open ? 1 : 0;
 
+    init => { HomeData.arranged(); }
     changed featured => { HomeData.feature-changed(); }
     changed place => { if root.place >= 0 { HomeData.focus-moved(root.content-row, root.content-index); } }
 

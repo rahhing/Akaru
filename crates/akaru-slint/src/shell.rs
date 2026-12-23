@@ -531,6 +531,10 @@ impl Shell {
         )
     }
 
+    pub(crate) fn public_releases_since(&self, start: i64) -> Vec<Aired> {
+        self.catalog.borrow().releases_since(start)
+    }
+
     pub fn install_catalog(self: &Rc<Self>, mut catalog: Catalog) {
         self.reconcile_sequel_owner();
         if let Some(sequels) = self

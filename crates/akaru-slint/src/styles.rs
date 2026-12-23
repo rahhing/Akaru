@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{num::NonZeroUsize, rc::Rc};
 
 use akaru_app::HomeSection;
 use akaru_focus::{Direction, Focus, Row, RowId};
@@ -30,6 +30,7 @@ pub(crate) struct Style {
     pub title_form: &'static str,
     pub voice: Voice,
     pub navigation: Option<Look>,
+    pub shows_day: bool,
     pub order: fn(Stops) -> Vec<Row>,
     pub step: fn(&[Row], Focus, Direction) -> Move,
     pub prepare: fn(&AppWindow),
@@ -48,6 +49,7 @@ impl Style {
         title_form: "refined",
         voice: Voice::PLAIN,
         navigation: None,
+        shows_day: false,
         order: Stops::stacked,
         step: |_, _, _| Move::Usual,
         prepare: |_| {},
@@ -86,6 +88,14 @@ pub(crate) struct Stops {
     pub shelves: Vec<Shelf>,
     pub lead: usize,
     pub lead_first: usize,
+    pub lanes: Option<(RowId, NonZeroUsize)>,
+    pub day: Option<DayRows>,
+}
+
+pub(crate) struct DayRows {
+    pub stops: Row,
+    pub week: Row,
+    pub stacked: bool,
 }
 
 #[allow(dead_code)]

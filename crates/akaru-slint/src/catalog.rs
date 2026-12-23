@@ -716,8 +716,18 @@ impl Catalog {
         self
     }
 
-    /// The four schedule pages can run out before the end of the window.
-    /// AniList also supplies a precise next episode for individual shows.
+    pub(crate) fn releases_since(&self, start: i64) -> Vec<Aired> {
+        let mut events = self
+            .aired
+            .iter()
+            .filter(|row| row.aired_at >= start)
+            .cloned()
+            .collect::<Vec<_>>();
+
+        events.extend(self.upcoming(start));
+        events
+    }
+
     pub(crate) fn upcoming(&self, now: i64) -> Vec<Aired> {
         let mut events = self
             .scheduled

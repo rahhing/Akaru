@@ -1,10 +1,12 @@
 mod airing;
+mod day;
 mod smart;
 
 use std::{
     any::Any,
     cell::{Cell, RefCell},
     collections::HashMap,
+    num::NonZeroUsize,
     rc::{Rc, Weak},
 };
 
@@ -18,7 +20,7 @@ use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use super::{Context, Controller, Saved, backdrop::Backdrop};
 use crate::{
-    AppWindow, Episode, HomeData, HomeRail, Ids, MenuRow, Poster, Styles,
+    AppWindow, Episode, HomeData, HomeRail, Ids, MenuRow, Poster, ShelfLanes, Styles,
     cards::{Fetch, install_episode_art, install_poster_art},
     diff_model::{DiffModel, bind},
     focus::{self, Exit, PageFocus},
@@ -81,6 +83,7 @@ enum FolderError {
 
 pub struct HomeController {
     airing: airing::State,
+    day: day::State,
     smart: smart::State,
     ctx: Rc<Context>,
     focus: RefCell<PageFocus>,
@@ -156,6 +159,7 @@ impl HomeController {
 
         let controller = Rc::new_cyclic(|me: &Weak<Self>| Self {
             airing: airing::State::new(ctx, discover),
+            day: day::State::new(),
             smart: smart::State::default(),
             ctx: ctx.clone(),
             focus: RefCell::new(PageFocus::with_chrome(
@@ -300,6 +304,15 @@ impl HomeController {
         *controller.bindings.borrow_mut() = bindings;
         controller.connect(ui);
         controller.connect_smart(ui);
+        controller.connect_day(ui);
+
+        let weak = Rc::downgrade(&controller);
+
+        data.on_arranged(move || {
+            if let Some(home) = weak.upgrade() {
+                home.arranged();
+            }
+        });
         controller.connect_airing(ui);
         controller.load_libraries();
         controller.display_layout(&data);
@@ -1216,6 +1229,8 @@ impl HomeController {
             shelves,
             lead: usize::try_from(data.get_lead_count()).unwrap_or_default(),
             lead_first: usize::try_from(data.get_lead_first()).unwrap_or_default(),
+            lanes: shelf_lanes(ui),
+            day: self.day_rows(ui),
         }
     }
 
@@ -1308,6 +1323,17 @@ impl HomeController {
         }
     }
 
+    fn shows_continue_watching(&self) -> bool {
+        self.layout.borrow().items().iter().any(|item| {
+            item.visible && item.section == HomeSection::Today(TodayRow::ContinueWatching)
+        })
+    }
+
+    fn arranged(self: &Rc<Self>) {
+        self.follow_the_style();
+        self.rebuild();
+    }
+
     fn rebuild(&self) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
@@ -1338,6 +1364,10 @@ impl HomeController {
     }
 
     fn id_in(&self, row: RowId, index: usize) -> Option<i32> {
+        if row == self.airing.rail.row && self.shows_day() {
+            return self.day.id_at(index);
+        }
+
         if row == self.continue_row {
             return self.resume.rows().get(index).map(|episode| episode.id);
         }
@@ -1429,6 +1459,15 @@ fn episode_action(episode: &Episode) -> String {
     } else {
         format!("Resume S{} E{}", episode.season, episode.episode)
     }
+}
+
+fn shelf_lanes(ui: &AppWindow) -> Option<(RowId, NonZeroUsize)> {
+    let data = ui.global::<ShelfLanes>();
+    let lanes = usize::try_from(data.get_count())
+        .ok()
+        .and_then(NonZeroUsize::new)?;
+
+    (lanes.get() > 1).then(|| (focus::row(data.get_row()), lanes))
 }
 
 fn focus_row(rail: &Rail) -> Row {
@@ -1556,6 +1595,10 @@ impl Controller for HomeController {
             ui.global::<HomeData>().invoke_retry_airing();
             return true;
         }
+        if self.opens_the_schedule(ui, focus) {
+            self.ctx.open(Page::Schedule);
+            return true;
+        }
         if (styles::shown(ui).activate)(ui, focus) {
             return true;
         }
@@ -1578,6 +1621,7 @@ impl Controller for HomeController {
 
     fn leave(&self) {
         self.airing.stop();
+        self.day.stop();
         if let Some(task) = self.libraries_task.borrow_mut().take() {
             task.abort();
         }
@@ -1587,6 +1631,7 @@ impl Controller for HomeController {
         install_episode_art(&self.resume, url, image);
         install_episode_art(&self.aired, url, image);
         install_poster_art(&self.airing.rail.model, url, image);
+        self.day.artwork(url, image);
 
         for rail in self.rails.iter().chain(self.smart.rails.borrow().iter()) {
             install_poster_art(&rail.model, url, image);
