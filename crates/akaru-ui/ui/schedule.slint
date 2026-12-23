@@ -103,20 +103,17 @@ component FinaleFlag inherits Rectangle {
     }
 }
 
-component DayEntryLine inherits Rectangle {
+component DayEntryLine inherits Row {
     in property <CalendarCellEntry> entry;
     in property <bool> show-watched;
-    out property <bool> hovered: release-touch.has-hover;
 
     height: 37px;
-    border-radius: 6px;
-    background: release-touch.has-hover ? Theme.ink.with-alpha(0.12) : transparent;
+    last: true;
+    hovered: release-touch.has-hover;
     accessible-role: button;
     accessible-enabled: root.entry.resolvable;
     accessible-label: root.entry.title + ", " + root.entry.episode-label + ", " + root.entry.time-label;
     accessible-action-default => { if root.entry.resolvable { ScheduleData.open-entry(root.entry.id); } }
-
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     Text {
         x: 4px;
@@ -498,12 +495,13 @@ component SettingsPopover inherits PagePanel {
                 target-height: 38px;
             }
 
-            for label[index] in ["Show both", "Prefer sub", "Prefer dub", "Sub only", "Dub only"]: Rectangle {
+            for label[index] in ["Show both", "Prefer sub", "Prefer dub", "Sub only", "Dub only"]: Row {
                 height: 38px;
                 y: index * self.height;
-                border-radius: 12px;
-                background: row-touch.has-hover ? Theme.subtle : transparent;
-                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+                last: true;
+                hovered: row-touch.has-hover;
+                pressed: row-touch.pressed;
+                focused: FocusState.visible && ScheduleData.overlay-focus == index;
                 accessible-role: radio-button;
                 accessible-label: label;
                 accessible-checked: ScheduleData.release-filter == index;
@@ -525,11 +523,6 @@ component SettingsPopover inherits PagePanel {
                     size: 16px;
                     source: @image-url("assets/icons/check.svg");
                     tint: Theme.ink;
-                }
-
-                FocusRing {
-                    radius: 12px;
-                    shown: FocusState.visible && ScheduleData.overlay-focus == index;
                 }
 
                 row-touch := TouchArea {

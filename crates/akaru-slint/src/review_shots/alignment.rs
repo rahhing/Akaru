@@ -9,8 +9,10 @@ use super::{
     review_window,
 };
 use crate::{
-    AutoDownloaderData, AutoField, CalendarCellEntry, CalendarDayCell, ExtensionsData, Motion,
-    PageKind, ScheduleData, ShellLayout, StatsData, StatsMetric,
+    AutoDownloaderData, AutoField, AutoListRow, CalendarCellEntry, CalendarDayCell, ExtensionsData,
+    ListRow, ListSection, Motion, MyListsData, PageKind, ScheduleData, ShellLayout, StatsData,
+    StatsMetric, StatsSource, SurfaceForm,
+    styles::{self, STYLES},
 };
 
 const SIZE: PhysicalSize = PhysicalSize {
@@ -216,4 +218,108 @@ fn days_in_a_narrow_schedule_never_overlap() {
 
     assert!(first.height() > 80.0, "{first:?}");
     assert_eq!(third.origin.y - first.max_y(), 12.0);
+}
+
+#[test]
+fn a_list_title_stays_above_its_posters_in_every_style() {
+    let shots = window(true);
+    let entries = ModelRc::from(
+        [ListRow {
+            name: "Glass Harbor".into(),
+            previous_slot: -1,
+            ..Default::default()
+        }]
+        .as_slice(),
+    );
+
+    shots.ui.global::<MyListsData>().set_sections(ModelRc::from(
+        [ListSection {
+            name: "Watching right now".into(),
+            entries,
+            ..Default::default()
+        }]
+        .as_slice(),
+    ));
+    shots.ui.set_page(PageKind::MyLists);
+
+    for style in STYLES {
+        styles::apply(&shots.ui, style);
+        rest(&shots);
+
+        let title = labelled(&shots.ui, "Watching right now");
+        let poster = labelled(&shots.ui, "Glass Harbor");
+
+        assert!(
+            title.max_y() <= poster.origin.y,
+            "{}: {title:?} {poster:?}",
+            style.name,
+        );
+    }
+}
+
+#[test]
+fn numbers_without_a_box_start_level_with_their_heading() {
+    let shots = window(true);
+    let metrics = ModelRc::from(
+        [StatsMetric {
+            name: "Films finished".into(),
+            count: "12".into(),
+            ..Default::default()
+        }]
+        .as_slice(),
+    );
+
+    shots.ui.global::<StatsData>().set_sections(ModelRc::from(
+        [StatsSource {
+            name: "Everything so far".into(),
+            overview: true,
+            metrics,
+            ..Default::default()
+        }]
+        .as_slice(),
+    ));
+    shots.ui.set_page(PageKind::Stats);
+
+    for style in STYLES {
+        styles::apply(&shots.ui, style);
+        rest(&shots);
+
+        let heading = labelled(&shots.ui, "Everything so far").origin.x;
+        let number = labelled(&shots.ui, "12").origin.x;
+        let boxed = matches!(style.look.surface, SurfaceForm::Glass | SurfaceForm::Tile);
+        let inset = if boxed { 16.0 } else { 0.0 };
+
+        assert_eq!(number - heading, inset, "{}", style.name);
+    }
+}
+
+#[test]
+fn rows_of_the_rule_queue_never_overlap_in_any_style() {
+    let shots = window(true);
+    let data = shots.ui.global::<AutoDownloaderData>();
+    let row = |title: &str| AutoListRow {
+        id: title.into(),
+        title: title.into(),
+        detail: "Waiting for seeders".into(),
+        state: "Waiting".into(),
+        ..Default::default()
+    };
+
+    data.set_available(true);
+    data.set_tab(2);
+    data.set_queue(ModelRc::from(
+        [row("First release"), row("Second release")].as_slice(),
+    ));
+    shots.ui.set_page(PageKind::AutoDownloader);
+
+    for style in STYLES {
+        styles::apply(&shots.ui, style);
+        rest(&shots);
+
+        let first = labelled(&shots.ui, "First release");
+        let second = labelled(&shots.ui, "Second release");
+
+        assert_eq!(first.origin.x, second.origin.x, "{}", style.name);
+        assert!(second.origin.y - first.origin.y >= 70.0, "{}", style.name);
+    }
 }

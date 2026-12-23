@@ -419,14 +419,15 @@ export component SeerrSettingsPanel inherits ScrollView {
     }
 }
 
-component SeasonRow inherits Rectangle {
+component SeasonRow inherits Row {
     in property <SeerrSeason> season;
     callback toggle();
 
     height: 40px;
-    border-radius: 8px;
-    background: (touch.has-hover || keys.has-focus) && root.season.selectable ? Theme.subtle-highlight : transparent;
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    last: true;
+    hovered: touch.has-hover && root.season.selectable;
+    pressed: touch.pressed;
+    focused: keys.has-focus;
     accessible-role: checkbox;
     accessible-label: root.season.label;
     accessible-checked: root.season.selected;

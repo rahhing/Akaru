@@ -1,4 +1,4 @@
-import { Surface } from "components/surface.slint";
+import { Row, Surface, Surfaces } from "components/surface.slint";
 import { Thumb } from "components/thumb.slint";
 import { CardPicture, RailPage, ShelfHeading } from "components/carousel.slint";
 import { Arrival } from "pages-frame.slint";
@@ -62,34 +62,32 @@ export global DiscoverControls {
     callback need-schedule-art(int);
 }
 
-component SourceChoice inherits Rectangle {
+component SourceChoice inherits Row {
     in property <string> label;
-    in property <bool> selected;
-    in property <bool> focused;
+    in property <bool> current;
     callback picked();
 
     height: 42px;
-    border-radius: 13px;
-    background: Theme.ink.with-alpha(touch.pressed ? 0.14 : touch.has-hover || root.focused ? 0.09 : 0);
+    last: true;
+    hovered: touch.has-hover;
+    pressed: touch.pressed;
     accessible-role: button;
     accessible-label: root.label;
-    accessible-description: root.selected ? "Current source" : "";
+    accessible-description: root.current ? "Current source" : "";
     accessible-action-default => { root.picked(); }
-
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     Text {
         x: 13px;
         width: parent.width - 48px;
         text: root.label;
-        color: Theme.ink.with-alpha(root.selected ? 1 : 0.76);
+        color: Theme.ink.with-alpha(root.current ? 1 : 0.76);
         font-size: 14px;
         font-weight: Tokens.weight-semibold;
         vertical-alignment: center;
         overflow: elide;
     }
 
-    if root.selected: Icon {
+    if root.current: Icon {
         x: parent.width - self.width - 13px;
         size: 16px;
         source: @image-url("assets/icons/check.svg");
@@ -139,6 +137,7 @@ component AiringCard inherits Surface {
     HorizontalLayout {
         spacing: 12px;
         padding: 8px;
+        padding-left: min(8px, Surfaces.inset);
         Thumb {
             width: self.height;
             source: root.entry.thumbnail;
@@ -799,25 +798,25 @@ export component DiscoverPage inherits Rectangle {
             TouchArea { }
 
             options := VerticalLayout {
-                padding: 8px;
+                padding: Surfaces.boxed ? 8px : 12px;
 
                 SourceChoice {
                     label: "AniList";
-                    selected: !root.plex && !root.movies;
+                    current: !root.plex && !root.movies;
                     focused: root.source-index == 0;
                     picked => { root.choose-source(0); }
                 }
 
                 if root.has-plex: SourceChoice {
                     label: "Plex Discover";
-                    selected: root.plex;
+                    current: root.plex;
                     focused: root.source-index == 1;
                     picked => { root.choose-source(PlexDiscoverData.tab-index); }
                 }
 
                 if root.has-seerr: SourceChoice {
                     label: "Movies & TV";
-                    selected: root.movies;
+                    current: root.movies;
                     focused: root.source-index == root.movies-source-index;
                     picked => { root.choose-source(SeerrData.discover-tab); }
                 }

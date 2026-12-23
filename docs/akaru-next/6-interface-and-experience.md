@@ -1441,6 +1441,21 @@ asks which style is shown.
 | `backdrop`, `backdrop-strength` | Artwork behind pages. The person's own switch wins |
 | `title-form`, `player-form` | The header of a title page and the player controls |
 
+**What a page is built from.**
+
+| Part | Use |
+|---|---|
+| `PageBody` | The page margins, the space under the bar and the distance between sections |
+| `PageHeading` | The head of the page and its buttons |
+| `ShelfHeading`, `CountHeading` | The heading of a shelf or group, with a count when it has one |
+| `Surface`, `Row` | A card or group, and one line of a list |
+| `Tag`, `Thumb` | A short state in words, and a small cover or icon with a stand-in picture |
+| `PagePanel`, `Modal`, `SheetTitle` | A panel beside its button, a dialog, and the title of either |
+| `EmptyState`, `WaitingRows` | Nothing to show, and still loading |
+
+Content in a `Surface` or `Row` is indented by `Surfaces.inset`, which is zero in a style without
+boxes, so that text there starts level with its heading.
+
 ### 6.6.2 Libraries and library pages
 
 Seanime has no counterpart.
@@ -1654,7 +1669,8 @@ AniList account see releases from matched library titles and can connect AniList
 - **Grid:** a month of 7 × 6 day cells with 8 px gaps.
 - **Header:** month arrows, Today, refresh, and settings for the release filter, week start,
   watched marks and still images.
-- **Day cells:** ink at 4 % with a 12 px radius; the picture of the release fills the cell. The
+- **Day cells:** each is a `Surface`, with a rule under it in a style without boxes; the picture
+  of the release fills the cell. The
   date, the releases and “+ N more” share one left edge, 12 px in. Today has a thin ink edge. A
   flag marks finales and a check marks watched episodes, both in ink.
 - **Below 920 px of page width:** a list of the days with releases, plus today, 12 px apart, with
