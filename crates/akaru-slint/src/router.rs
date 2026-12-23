@@ -8,7 +8,7 @@ use akaru_app::{
     LibraryId, MediaError, SearchTitleError, ServerId, ServerItemId, ServerLibrary,
     ServerTitleView, TitleKey, TitleView,
 };
-use akaru_focus::{Direction, Focus, Intent};
+use akaru_focus::{Direction, Focus, Intent, Target};
 use slint::{ComponentHandle, Image, Model};
 
 use crate::{
@@ -749,6 +749,7 @@ impl Router {
             && ui.global::<NavState>().get_more_open()
         {
             ui.global::<NavState>().set_more_open(false);
+            self.focus_bar(&ui, ui.global::<Ids>().get_more());
             return true;
         }
 
@@ -1032,6 +1033,19 @@ impl Router {
         state
     }
 
+    fn focus_bar(&self, ui: &AppWindow, key: i32) {
+        let target = Target::item(self.chrome.rail, self.chrome.rail_row, focus::key(key));
+
+        if self.on_discover.get() {
+            self.discover.focus_on(ui, target);
+        } else if let Some(controller) = self.active.borrow().as_ref() {
+            let mut graph = controller.focus().borrow_mut();
+
+            graph.focus_on(target);
+            graph.sync(ui);
+        }
+    }
+
     fn rail(&self, key: i32) {
         if let Some(ui) = self.ctx.ui.upgrade() {
             let ids = ui.global::<Ids>();
@@ -1307,12 +1321,17 @@ impl Router {
 
         self.install_position(&ui, checkpoint, controller.is_none());
         ui.set_page(page.kind());
+        if page.is_another_item_like(&self.current()) {
+            self.visits.set(self.visits.get().wrapping_add(1));
+            ui.set_page_visit(self.visits.get());
+        }
         if matches!(page, Page::Search { .. }) {
             let data = ui.global::<SearchData>();
 
             data.set_refocus(data.get_refocus() + 1);
         }
         self.extensions_badge.show(&self.ctx, &ui, page);
+        self.downloads_badge.show(&self.ctx, &ui);
 
         let rail = page.rail_key();
 
@@ -1321,10 +1340,6 @@ impl Router {
         }
 
         self.on_discover.set(controller.is_none());
-        if page.is_another_item_like(&self.current()) {
-            self.visits.set(self.visits.get().wrapping_add(1));
-            ui.set_page_visit(self.visits.get());
-        }
         self.discover.set_active(controller.is_none());
 
         match &controller {
@@ -1339,7 +1354,6 @@ impl Router {
                 self.discover.resume();
                 self.plex_discover.selected(ui.get_tab());
                 self.restore_provider(&ui);
-        self.downloads_badge.show(&self.ctx, &ui);
             }
         }
 
@@ -1378,6 +1392,11 @@ impl Router {
                 nav.set_more_open(false);
             } else if let Some(key) = more_key(&ui, intent) {
                 self.rail(key);
+                return true;
+            }
+            if !nav.get_more_open() {
+                state.set_visible(true);
+                self.focus_bar(&ui, ids.get_more());
             }
             return true;
         }
@@ -1386,6 +1405,8 @@ impl Router {
             && matches!(intent, Some(Intent::Back | Intent::Dismiss))
         {
             ui.global::<ProfilesData>().set_menu_open(false);
+            state.set_visible(true);
+            self.focus_bar(&ui, ids.get_avatar());
             return true;
         }
 

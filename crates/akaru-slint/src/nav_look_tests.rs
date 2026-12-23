@@ -201,11 +201,47 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
     assert!(!nav.get_more_open());
     assert_eq!(session.router.current(), settings);
 
-    ui.invoke_navigate(ui.global::<Ids>().get_more());
+    let ids = ui.global::<Ids>();
+    let state = ui.global::<FocusState>();
+
+    let on_bar = |key| {
+        state.get_visible()
+            && state.get_section() == ids.get_rail()
+            && state.get_row() == ids.get_rail_row()
+            && state.get_item() == key
+    };
+
+    assert!(on_bar(ids.get_more()));
+
+    ui.invoke_navigate(ids.get_more());
 
     assert!(session.router.back());
     assert!(!nav.get_more_open());
     assert_eq!(session.router.current(), settings);
+    assert!(on_bar(ids.get_more()));
+
+    state.set_visible(false);
+    nav.set_more_open(true);
+    pump.step();
+    ui.window().dispatch_event(WindowEvent::KeyPressed {
+        text: slint::platform::Key::Escape.into(),
+    });
+
+    assert!(!nav.get_more_open());
+    assert!(on_bar(ids.get_more()));
+
+    let tip = ui.global::<crate::Tip>();
+
+    tip.set_open(true);
+
+    assert!(ui.get_tip_shown());
+
+    ui.global::<ProfilesData>().set_menu_open(true);
+
+    assert!(!ui.get_tip_shown());
+    assert!(press("escape"));
+    assert!(!ui.global::<ProfilesData>().get_menu_open());
+    assert!(on_bar(ids.get_avatar()));
 
     assert_eq!(layout.get_navigation_look(), NavigationLook::Classic);
     assert_eq!(data.get_navigation_styles().row_count(), 2);
@@ -806,42 +842,6 @@ fn narrow_navigation_clears_custom_and_native_window_controls() {
     assert_eq!(ui.global::<crate::Tip>().get_text(), "Home");
 }
 
-#[test]
-fn reduced_motion_updates_both_shell_and_wheel_scrolling() {
-    let (_pump, ui, _) = review_window(1024, 640);
-    let context = i_slint_core::window::WindowInner::from_pub(ui.window()).context();
-    let mut profile = akaru_app::ProfileSettings::default();
-
-    for reduced in [true, false] {
-        profile.interface.accessibility.motion = if reduced {
-            akaru_app::settings::MotionPreference::Reduce
-        } else {
-            akaru_app::settings::MotionPreference::System
-        };
-        crate::appearance::apply(&ui, &profile, &[]);
-
-        assert_eq!(ui.global::<ShellLayout>().get_reduced_motion(), reduced);
-        assert_eq!(
-            context.motion_preference() == i_slint_core::MotionPreference::Reduced,
-            reduced
-        );
-        assert!(!ui.global::<crate::Motion>().get_live());
-    }
-}
-
-#[test]
-fn discover_scroll_coalesces_focus_work_and_uses_the_final_offset() {
-    use crate::catalog::{Catalog, Shelf, ShelfKind, Title};
-
-    let (_pump, ui, _context) = review_window(1024, 640);
-
-    ui.set_page(PageKind::Discover);
-    ui.set_tab(0);
-
-    let shell = crate::shell::Shell::new(&ui);
-
-    shell.set_active(true);
-
 fn moving_window() -> (Pump, AppWindow, SlintContext) {
     let (pump, ui, context) = review_window(1024, 640);
 
@@ -935,6 +935,42 @@ fn the_player_settings_panels_and_reduced_motion_have_no_page_transition() {
 
     assert!(presence.iter().all(|value| *value == 1.0));
 }
+
+#[test]
+fn reduced_motion_updates_both_shell_and_wheel_scrolling() {
+    let (_pump, ui, _) = review_window(1024, 640);
+    let context = i_slint_core::window::WindowInner::from_pub(ui.window()).context();
+    let mut profile = akaru_app::ProfileSettings::default();
+
+    for reduced in [true, false] {
+        profile.interface.accessibility.motion = if reduced {
+            akaru_app::settings::MotionPreference::Reduce
+        } else {
+            akaru_app::settings::MotionPreference::System
+        };
+        crate::appearance::apply(&ui, &profile, &[]);
+
+        assert_eq!(ui.global::<ShellLayout>().get_reduced_motion(), reduced);
+        assert_eq!(
+            context.motion_preference() == i_slint_core::MotionPreference::Reduced,
+            reduced
+        );
+        assert!(!ui.global::<crate::Motion>().get_live());
+    }
+}
+
+#[test]
+fn discover_scroll_coalesces_focus_work_and_uses_the_final_offset() {
+    use crate::catalog::{Catalog, Shelf, ShelfKind, Title};
+
+    let (_pump, ui, _context) = review_window(1024, 640);
+
+    ui.set_page(PageKind::Discover);
+    ui.set_tab(0);
+
+    let shell = crate::shell::Shell::new(&ui);
+
+    shell.set_active(true);
 
     let titles = |base: i32| {
         (0..24)

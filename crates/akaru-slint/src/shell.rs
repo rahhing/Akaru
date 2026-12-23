@@ -445,9 +445,11 @@ impl Shell {
     }
 
     pub fn restore_browse_focus(&self, ui: &AppWindow, focus: akaru_focus::Focus) {
-        self.navigator
-            .borrow_mut()
-            .focus_on(Target::item(focus.section, focus.row, focus.item));
+        self.focus_on(ui, Target::item(focus.section, focus.row, focus.item));
+    }
+
+    pub fn focus_on(&self, ui: &AppWindow, target: Target) {
+        self.navigator.borrow_mut().focus_on(target);
         self.sync_focus(ui);
     }
 
