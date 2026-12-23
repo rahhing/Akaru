@@ -365,6 +365,7 @@ pub(super) fn show_my_lists(shots: &Shots) {
             progress: 0.5,
             ..Default::default()
         })),
+        ..Default::default()
     }]));
 }
 
