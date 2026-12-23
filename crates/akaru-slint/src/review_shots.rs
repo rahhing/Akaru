@@ -51,6 +51,8 @@ mod carousel;
 mod download_rings;
 #[path = "review_shots/episode_playback.rs"]
 mod episode_playback;
+#[path = "review_shots/idle.rs"]
+mod idle;
 #[path = "review_shots/live_tv.rs"]
 mod live_tv_shots;
 #[path = "review_shots/media.rs"]
@@ -97,6 +99,10 @@ struct Shots {
 
 impl Shots {
     fn take(&self, name: &str) {
+        if idle::records(self, name) {
+            return;
+        }
+
         self.pump.run_for(Duration::from_millis(700));
         save(&self.output.join(name), &self.pump, self.size).unwrap();
     }

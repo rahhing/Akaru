@@ -1,0 +1,199 @@
+use std::{process::Command, thread, time::Duration};
+
+use slint::{ComponentHandle, PhysicalSize};
+
+use super::{Work, step};
+use crate::{
+    Motion, Options, PageKind,
+    navigation::Page,
+    router::Video,
+    screenshot::{Pump, setup},
+    synthetic_key,
+};
+
+const CHILD: &str = "AKARU_IDLE_SESSION_CHILD";
+const MODULE: &str = "screenshot::review_shots::idle::session";
+const WINDOW: PhysicalSize = PhysicalSize {
+    width: 1024,
+    height: 640,
+};
+const LOADING: Duration = Duration::from_millis(500);
+const COARSE: Duration = Duration::from_millis(100);
+const PAUSE: Duration = Duration::from_millis(1);
+const WATCHED_FOR: Duration = Duration::from_secs(36);
+const BACKDROP_ROTATIONS: usize = 50;
+
+struct Visit {
+    page: Page,
+    kind: PageKind,
+    redraws: usize,
+}
+
+impl Visit {
+    fn still(page: Page, kind: PageKind) -> Self {
+        Self {
+            page,
+            kind,
+            redraws: 0,
+        }
+    }
+
+    fn rotating(page: Page, kind: PageKind) -> Self {
+        Self {
+            page,
+            kind,
+            redraws: BACKDROP_ROTATIONS,
+        }
+    }
+}
+
+fn media_pages() -> Vec<Visit> {
+    vec![
+        Visit::still(Page::Discover, PageKind::Discover),
+        Visit::rotating(Page::Libraries, PageKind::Libraries),
+        Visit::rotating(Page::library("all"), PageKind::Library),
+        Visit::still(Page::title(synthetic_key("1")), PageKind::Title),
+        Visit::still(Page::Music, PageKind::Music),
+        Visit::still(Page::Manga, PageKind::Manga),
+        Visit::still(Page::Novels, PageKind::Novels),
+        Visit::still(Page::Books, PageKind::Books),
+        Visit::rotating(Page::Home, PageKind::Home),
+    ]
+}
+
+fn tool_pages() -> Vec<Visit> {
+    vec![
+        Visit::still(
+            Page::MatchInbox(akaru_app::MatchInboxTab::ToReview),
+            PageKind::MatchInbox,
+        ),
+        Visit::still(Page::Accounts, PageKind::Accounts),
+        Visit::still(Page::MyLists(Default::default()), PageKind::MyLists),
+        Visit::still(Page::Stats, PageKind::Stats),
+        Visit::still(Page::Downloads(Default::default()), PageKind::Downloads),
+        Visit::still(Page::Profiles, PageKind::Profiles),
+        Visit::still(Page::Schedule, PageKind::Schedule),
+        Visit::still(Page::Extensions(Default::default()), PageKind::Extensions),
+        Visit::still(
+            Page::Settings(akaru_app::SettingsTab::App),
+            PageKind::Settings,
+        ),
+    ]
+}
+
+fn pass_time(pump: &Pump, length: Duration) -> Work {
+    let steps = length.as_millis() / COARSE.as_millis();
+
+    (0..steps).fold(Work::default(), |total, _| {
+        thread::sleep(PAUSE);
+
+        let work = step(pump, COARSE);
+
+        Work {
+            redraws: total.redraws + work.redraws,
+            painted: total.painted + work.painted,
+        }
+    })
+}
+
+fn load(pump: &Pump, ready: impl Fn() -> bool) {
+    let started = std::time::Instant::now();
+
+    while started.elapsed() < LOADING || !ready() {
+        assert!(started.elapsed() < Duration::from_secs(20), "still loading");
+
+        step(pump, Duration::from_millis(16));
+        thread::sleep(Duration::from_millis(8));
+    }
+}
+
+fn runs_alone(test: &str) -> bool {
+    let alone = std::env::var_os(CHILD).is_some();
+
+    if !alone {
+        let folder = tempfile::tempdir().unwrap();
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("{MODULE}::{test}"), "--nocapture"])
+            .env(CHILD, "1")
+            .env("HOME", folder.path())
+            .env("XDG_RUNTIME_DIR", folder.path())
+            .env("XDG_CONFIG_HOME", folder.path())
+            .env("XDG_DATA_HOME", folder.path())
+            .env("XDG_CACHE_HOME", folder.path())
+            .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+            .output()
+            .unwrap();
+
+        println!("{}", String::from_utf8_lossy(&output.stdout));
+
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    alone
+}
+
+fn stays_idle(visits: Vec<Visit>) {
+    let options = Options::parse(
+        [
+            "--offline".to_owned(),
+            "--size".to_owned(),
+            format!("{}x{}", WINDOW.width, WINDOW.height),
+        ]
+        .into_iter(),
+    )
+    .unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+
+    let session = crate::start_session(&ui, &options, Video::Still).unwrap();
+
+    ui.global::<Motion>().set_live(true);
+    session.router.start(Page::Home);
+
+    let mut restless = Vec::new();
+
+    for visit in visits {
+        session.router.open(visit.page);
+        load(&pump, || {
+            !session.router.loading() && session.artwork.pending() == 0
+        });
+        pass_time(&pump, Duration::from_secs(3));
+
+        assert_eq!(ui.get_page(), visit.kind);
+
+        let idle = pass_time(&pump, WATCHED_FOR);
+
+        println!(
+            "{:?}: {} redraws, {} pixels in {WATCHED_FOR:?}",
+            visit.kind, idle.redraws, idle.painted
+        );
+
+        if idle.redraws > visit.redraws {
+            restless.push((visit.kind, idle.redraws));
+        }
+    }
+
+    session.router.leave();
+
+    assert!(
+        restless.is_empty(),
+        "pages that keep redrawing: {restless:?}"
+    );
+}
+
+#[test]
+fn media_pages_of_a_real_session_are_idle() {
+    if runs_alone("media_pages_of_a_real_session_are_idle") {
+        stays_idle(media_pages());
+    }
+}
+
+#[test]
+fn tool_pages_of_a_real_session_are_idle() {
+    if runs_alone("tool_pages_of_a_real_session_are_idle") {
+        stays_idle(tool_pages());
+    }
+}
