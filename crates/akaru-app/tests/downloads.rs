@@ -707,7 +707,7 @@ async fn trip_preview_measures_without_get_and_confirmation_obeys_cap() {
         app.connection_report(true)
             .await
             .iter()
-            .any(|line| line.contains("Reachable"))
+            .any(|line| line.contains("Online"))
     );
     // Both episodes surface as recommendations for the same season.
     // Even though the second fits by itself, it cannot bypass the first.
@@ -751,7 +751,7 @@ async fn trip_preview_measures_without_get_and_confirmation_obeys_cap() {
         app.connection_report(true)
             .await
             .iter()
-            .any(|line| line.contains("1 saved item"))
+            .any(|line| line.contains("1 saved file"))
     );
 
     app.shutdown().await;

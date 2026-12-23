@@ -14,15 +14,15 @@ pub enum DownloadError {
     Profile(#[from] ProfileError),
     #[error(transparent)]
     Server(#[from] ServerError),
-    #[error("select a profile to manage downloads")]
+    #[error("choose a profile to use downloads")]
     ProfileRequired,
-    #[error("downloads require a non-synthetic media session")]
+    #[error("downloads don’t work in the demo")]
     Synthetic,
-    #[error("this item has no downloadable source")]
+    #[error("this can’t be downloaded from here")]
     NotDownloadable,
-    #[error("the server returned no downloadable parts")]
+    #[error("the server has no file to download for this")]
     NoDownloadableParts,
-    #[error("the download task failed")]
+    #[error("the download stopped. Try again")]
     Worker(#[from] tokio::task::JoinError),
     #[error(transparent)]
     Closed(#[from] ScopeClosed),

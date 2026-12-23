@@ -122,7 +122,7 @@ component OfflineSwitch inherits Rectangle {
         spacing: 10px;
 
         Text {
-            text: root.active ? "Offline mode: On" : "Offline mode";
+            text: root.active ? "Offline mode is on" : "Offline mode";
             color: root.active ? Theme.ink : Theme.foreground;
             font-size: Tokens.text-sm;
             font-weight: Tokens.weight-medium;
@@ -164,7 +164,7 @@ component RuleEditorSheet inherits Modal {
 
         TextField {
             horizontal-stretch: 1;
-            label: "Keep episodes (0 = all)";
+            label: "Episodes to keep (0 keeps all)";
             text <=> root.draft.episode-count;
         }
 
@@ -173,7 +173,7 @@ component RuleEditorSheet inherits Modal {
             spacing: 8px;
 
             Text {
-                text: "Mode";
+                text: "Which episodes";
                 color: Theme.foreground;
                 font-size: Tokens.text-sm;
                 font-weight: Tokens.weight-semibold;
@@ -181,7 +181,7 @@ component RuleEditorSheet inherits Modal {
 
             SelectField {
                 accessible-label: "Mode";
-                model: ["Unwatched", "All episodes"];
+                model: ["Unwatched only", "All episodes"];
                 current-index: root.draft.filter-index;
                 selected(index) => { root.draft.filter-index = index; }
             }
@@ -194,7 +194,7 @@ component RuleEditorSheet inherits Modal {
     }
 
     Checkbox {
-        text: "Rule enabled";
+        text: "Use this rule";
         checked <=> root.draft.enabled;
     }
 
@@ -239,14 +239,14 @@ component SettingsSheet inherits Modal {
         TextField {
             horizontal-stretch: 1;
             preferred-width: 0px;
-            label: "Max parallel";
+            label: "Downloads at once";
             text <=> DownloadsData.global-concurrency;
         }
 
         TextField {
             horizontal-stretch: 1;
             preferred-width: 0px;
-            label: "Per host (Plex: 1)";
+            label: "At once per server (Plex allows 1)";
             text <=> DownloadsData.host-concurrency;
         }
     }
@@ -341,7 +341,7 @@ export component DownloadsPage inherits Rectangle {
                     }
 
                     Button {
-                        text: DownloadsData.syncing ? "Syncing…" : "Sync now";
+                        text: DownloadsData.syncing ? "Checking…" : "Check rules now";
                         icon: @image-url("assets/icons/refresh.svg");
                         has-icon: true;
                         size: Tokens.button-lg;
@@ -368,7 +368,7 @@ export component DownloadsPage inherits Rectangle {
                 alignment: start;
 
                 Segmented {
-                    items: ["Queue", "Saved", "Rules", "Trip mode", "Connections"];
+                    items: ["Queue", "Saved", "Rules", "Trip", "Connections"];
                     current <=> DownloadsData.tab;
                     section-id: Ids.downloads;
                     row-id: 0;
@@ -400,7 +400,7 @@ export component DownloadsPage inherits Rectangle {
                 }
 
                 Text {
-                    text: DownloadsData.offline-mode ? "Turn off offline mode to check episode sizes." : "Choose a limit for this trip. We’ll check Continue Watching and Next Up on connected servers. Only videos with known sizes qualify. No files are removed.";
+                    text: DownloadsData.offline-mode ? "Turn off offline mode to plan a trip." : "Choose how much to take. Akaru picks from Continue watching and Next up on your servers. Nothing you saved is removed.";
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                     wrap: word-wrap;
@@ -435,7 +435,7 @@ export component DownloadsPage inherits Rectangle {
                     }
 
                     Button {
-                        text: DownloadsData.trip-busy ? "Working…" : "Preview trip";
+                        text: DownloadsData.trip-busy ? "Looking…" : "Show episodes";
                         size: Tokens.button-lg;
                         enabled: !DownloadsData.trip-busy && !DownloadsData.offline-mode;
                         intent: ButtonIntent.primary-subtle;
@@ -487,7 +487,7 @@ export component DownloadsPage inherits Rectangle {
                     Button {
                         x: parent.width - self.width;
                         y: (parent.height - self.height) / (Look.section == SectionForm.ruled ? 1 : 2);
-                        text: DownloadsData.checking-connections ? "Checking…" : DownloadsData.offline-mode ? "Refresh saved items" : "Check servers";
+                        text: DownloadsData.checking-connections ? "Checking…" : DownloadsData.offline-mode ? "Check saved files" : "Check servers";
                         size: Tokens.button-md;
                         intent: ButtonIntent.primary-subtle;
                         enabled: !DownloadsData.checking-connections;
@@ -496,7 +496,7 @@ export component DownloadsPage inherits Rectangle {
                 }
 
                 Text {
-                    text: DownloadsData.offline-mode ? "Offline mode is on. Server checks are paused. Saved items and local files still work." : "Check servers to refresh their availability. Saved items and local files work without a connection.";
+                    text: DownloadsData.offline-mode ? "Offline mode is on, so servers aren’t checked. Saved files still play." : "See which servers answer right now. Saved files play without a connection.";
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                     wrap: word-wrap;
@@ -516,8 +516,8 @@ export component DownloadsPage inherits Rectangle {
                 spacing: root.row-gap;
 
                 if DownloadsData.queue.length == 0: Nothing {
-                    title: "Your queue is clear";
-                    help: "Download movies, episodes, seasons or chapters from any title page to watch or read offline.";
+                    title: "Nothing is downloading";
+                    help: "Download movies, episodes or chapters from their page to watch or read them offline.";
                     action: "Browse libraries";
                     pressed => { DownloadsData.browse-libraries(); }
                 }
@@ -670,7 +670,7 @@ export component DownloadsPage inherits Rectangle {
                             spacing: 3px;
 
                             Text {
-                                text: DownloadsData.storage-detail != "" ? DownloadsData.storage-detail : "Offline storage";
+                                text: DownloadsData.storage-detail != "" ? DownloadsData.storage-detail : "Saved offline";
                                 color: Theme.ink;
                                 font-size: 15px;
                                 font-weight: Tokens.weight-semibold;
@@ -689,7 +689,7 @@ export component DownloadsPage inherits Rectangle {
                             alignment: center;
 
                             Button {
-                                text: "Folder settings";
+                                text: "Change folder";
                                 size: Tokens.button-md;
                                 intent: ButtonIntent.gray-outline;
                                 clicked => { DownloadsData.toggle-settings(); }
@@ -700,8 +700,8 @@ export component DownloadsPage inherits Rectangle {
 
                 if DownloadsData.saved.length == 0: Nothing {
                     title: "Nothing saved offline yet";
-                    help: "Completed downloads appear here for offline playback and reading across all your devices.";
-                    action: "Set up trip mode";
+                    help: "Finished downloads appear here. You can watch or read them without a connection.";
+                    action: "Plan a trip";
                     pressed => { DownloadsData.tab-selected(3); }
                 }
 
@@ -790,7 +790,7 @@ export component DownloadsPage inherits Rectangle {
                                 IconButton {
                                     size: Tokens.button-md;
                                     icon: @image-url("assets/icons/trash.svg");
-                                    tip: "Remove offline copy";
+                                    tip: "Delete saved copy";
                                     clicked => { DownloadsData.remove-saved(card.key); }
                                 }
                             }
@@ -803,8 +803,8 @@ export component DownloadsPage inherits Rectangle {
                 spacing: root.row-gap;
 
                 if DownloadsData.rules.length == 0: Nothing {
-                    title: "No sync rules";
-                    help: "Create a rule on any show to keep upcoming unwatched episodes saved automatically.";
+                    title: "No download rules yet";
+                    help: "Turn on automatic downloads for a show and Akaru keeps the next episodes saved.";
                     action: "Browse libraries";
                     pressed => { DownloadsData.browse-libraries(); }
                 }

@@ -334,14 +334,16 @@ pub fn format_download_state(state: &DownloadState) -> String {
                 format!("Waiting for {server_name}")
             }
             akaru_downloads::WaitReason::HostLimit { host } => format!("Waiting for {host}"),
-            akaru_downloads::WaitReason::GlobalLimit => "Waiting for queue slot".to_owned(),
-            akaru_downloads::WaitReason::Offline => "Waiting for connection (Offline)".to_owned(),
-            akaru_downloads::WaitReason::DiskFull { .. } => "Disk full".to_owned(),
-            akaru_downloads::WaitReason::RateLimited { .. } => "Rate limited".to_owned(),
+            akaru_downloads::WaitReason::GlobalLimit => "Waiting for its turn".to_owned(),
+            akaru_downloads::WaitReason::Offline => "Waiting for a connection".to_owned(),
+            akaru_downloads::WaitReason::DiskFull { .. } => "Waiting, the disk is full".to_owned(),
+            akaru_downloads::WaitReason::RateLimited { .. } => {
+                "Waiting, the server is busy".to_owned()
+            }
         },
         DownloadState::Running => "Downloading".to_owned(),
         DownloadState::Paused => "Paused".to_owned(),
         DownloadState::Failed { error, .. } => format!("Failed: {error}"),
-        DownloadState::Completed => "Completed".to_owned(),
+        DownloadState::Completed => "Saved".to_owned(),
     }
 }

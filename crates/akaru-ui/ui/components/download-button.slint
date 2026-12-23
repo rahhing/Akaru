@@ -37,8 +37,8 @@ export component DownloadButton inherits Rectangle {
         icon-size: root.done ? 22px : 16px;
         icon-tint: root.done ? Hues.green-400 : root.failed ? Hues.red-400
             : root.queued ? Theme.muted-highlight : Theme.ink;
-        tip: root.done ? "Saved on this device" : root.failed ? "Download failed · Retry download"
-            : root.paused ? "Resume download" : root.queued ? "Queued · Open Downloads"
+        tip: root.done ? "Saved on this device" : root.failed ? "Download failed · Try again"
+            : root.paused ? "Resume download" : root.queued ? "Waiting · Open Downloads"
             : root.running ? round(root.status.fraction * 100) + "% · Open Downloads" : root.tip;
         clicked => {
             if root.running || root.queued {
