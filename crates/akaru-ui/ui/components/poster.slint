@@ -633,6 +633,7 @@ export component HoverPopup inherits Rectangle {
                         opacity: 1;
                         size: root.action-height;
                         text: root.poster.action;
+                        padding-x: root.narrow ? 6px : -1px;
                         has-icon: !root.narrow && !root.editable;
                         icon: root.owner == 2 || root.poster.action == "Read" ? @image-url("../assets/icons/book-open.svg")
                             : root.owner == 5 && root.poster.action == "Request" ? @image-url("../assets/icons/plus.svg")
