@@ -153,7 +153,7 @@ impl BooksController {
                         *this.local.borrow_mut() = books;
                         this.update_home();
                     }
-                    Err(error) => this.status(&error.to_string()),
+                    Err(error) => this.status(&crate::text::explain(&error)),
                 }
             });
 
@@ -211,7 +211,7 @@ impl BooksController {
                     self.ctx.toggle_privacy(&media);
                     self.set_rows(self.rows.take());
                 }
-                Err(error) => self.status(&error.to_string()),
+                Err(error) => self.status(&crate::text::explain(&error)),
             },
             ("open", Item::Book(book)) => self.ctx.open(book_page(book.clone())),
             ("open", Item::Catalog(catalog)) => {
@@ -270,13 +270,13 @@ impl BooksController {
             .collect();
 
         book_section(&mut rows, "Saved books", &downloads);
-        book_section(&mut rows, "Local library", &self.local.borrow());
+        book_section(&mut rows, "On this device", &self.local.borrow());
         book_section(&mut rows, "Jellyfin and Emby", &self.remote.borrow());
 
         if let Ok(catalogs) = self.ctx.app.opds_catalogs()
             && !catalogs.is_empty()
         {
-            rows.push(section("OPDS catalogs"));
+            rows.push(section("Book catalogs"));
 
             rows.extend(catalogs.into_iter().map(|catalog| {
                 let row = BookShelfRow {
@@ -290,7 +290,7 @@ impl BooksController {
         }
 
         self.status(if rows.is_empty() {
-            "Add a library folder, connect a Books library, or add an OPDS catalog."
+            "No books yet. Add a folder, connect a server with books, or add a book catalog."
         } else {
             ""
         });
@@ -320,7 +320,7 @@ impl BooksController {
 
                         this.home();
                     }
-                    Err(error) => this.status(&error.to_string()),
+                    Err(error) => this.status(&crate::text::explain(&error)),
                 }
             },
         );
@@ -337,7 +337,7 @@ impl BooksController {
 
                 match result {
                     Ok(()) => this.home(),
-                    Err(error) => this.status(&error.to_string()),
+                    Err(error) => this.status(&crate::text::explain(&error)),
                 }
             },
         );
@@ -381,7 +381,7 @@ impl BooksController {
                             ));
                         }
 
-                        book_section(&mut rows, "Publications", &books);
+                        book_section(&mut rows, "Books", &books);
 
                         if let Some(next) = feed.next {
                             rows.push((
@@ -394,13 +394,13 @@ impl BooksController {
                         }
 
                         this.status(if rows.is_empty() {
-                            "No publications or catalog links on this page."
+                            "Nothing on this page."
                         } else {
                             ""
                         });
                         this.set_rows(rows);
                     }
-                    Err(error) => this.status(&error.to_string()),
+                    Err(error) => this.status(&crate::text::explain(&error)),
                 }
             },
         );
@@ -446,7 +446,7 @@ impl BooksController {
                             .collect::<Vec<_>>();
 
                         this.status(if matches.is_empty() {
-                            "No AniList light novels match that title."
+                            "No light novels on AniList match that title."
                         } else {
                             ""
                         });
@@ -454,7 +454,7 @@ impl BooksController {
                         ui.global::<BooksData>()
                             .set_matches(ModelRc::new(VecModel::from(labels)));
                     }
-                    Err(error) => this.status(&error.to_string()),
+                    Err(error) => this.status(&crate::text::explain(&error)),
                 }
             },
         );
@@ -469,7 +469,7 @@ impl BooksController {
             return;
         };
         let Ok(number) = number.parse::<u32>() else {
-            self.status("Enter a positive volume or chapter number.");
+            self.status("Enter a volume or chapter number above 0.");
             return;
         };
         let unit = if volume {
@@ -483,7 +483,7 @@ impl BooksController {
         };
 
         if number == 0 || total.is_some_and(|total| total > 0 && number > total) {
-            self.status("Enter a valid volume or chapter number.");
+            self.status("Enter a volume or chapter number, such as 3.");
             return;
         }
 
@@ -504,9 +504,9 @@ impl BooksController {
                 }
 
                 self.set_rows(self.rows.take());
-                self.status("AniList match saved.");
+                self.status("Match saved.");
             }
-            Err(error) => self.status(&error.to_string()),
+            Err(error) => self.status(&crate::text::explain(&error)),
         }
     }
 
@@ -622,7 +622,7 @@ pub(super) fn download(context: &Rc<Context>, downloads: &Rc<LiveDownloads>, boo
                 if let Some(downloads) = weak.upgrade() {
                     downloads.pending(&key, DownloadPhase::Rejected);
                 }
-                ctx.toast(&error.to_string());
+                ctx.toast(&crate::text::explain(&error));
             }
         },
     );

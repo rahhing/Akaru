@@ -136,7 +136,7 @@ component ChapterTable inherits Rectangle {
             }
 
             TickBox {
-                text: "Show unread";
+                text: "Unread only";
                 checked: MangaData.show-unread;
                 cross-axis-self-alignment: center;
                 toggled => { MangaData.unread(!MangaData.show-unread); }
@@ -194,7 +194,7 @@ component ChapterTable inherits Rectangle {
 
                 if root.show-scanlator: Text {
                     width: root.scanlator-width;
-                    text: "Scanlator";
+                    text: "Group";
                     color: Theme.foreground;
                     font-size: Tokens.text-sm;
                     font-weight: Tokens.weight-semibold;
@@ -237,7 +237,7 @@ component ChapterTable inherits Rectangle {
 
             if MangaData.chapter-rows.length == 0: Text {
                 height: 72px;
-                text: MangaData.chapter-query != "" ? "No chapters match this search." : MangaData.show-downloaded ? "No downloaded chapters." : "No chapters to show.";
+                text: MangaData.chapter-query != "" ? "No chapters match this search." : MangaData.show-downloaded ? "No chapters downloaded." : "No chapters yet.";
                 color: Theme.muted;
                 font-size: Tokens.text-sm;
                 horizontal-alignment: center;
@@ -363,7 +363,7 @@ component SourceMenu inherits ReaderSurface {
             spacing: 10px;
 
             if MangaData.scanlators.length > 1: AddonSelect {
-                label: "Scanlator";
+                label: "Group";
                 label-width: 98px;
                 field-width: 205px;
                 model: MangaData.scanlators;
@@ -383,7 +383,7 @@ component SourceMenu inherits ReaderSurface {
                 alignment: center;
                 spacing: 8px;
                 Button {
-                    text: MangaData.refreshing ? "Refreshing" : "Refresh";
+                    text: MangaData.refreshing ? "Refreshing…" : "Refresh";
                     rounded: true;
                     icon: @image-url("assets/icons/refresh.svg");
                     has-icon: true;
@@ -391,7 +391,7 @@ component SourceMenu inherits ReaderSurface {
                     clicked => { MangaData.source-menu = false; MangaData.refresh(); }
                 }
                 Button {
-                    text: "Manual match";
+                    text: "Fix match";
                     rounded: true;
                     icon: @image-url("assets/icons/search.svg");
                     has-icon: true;
@@ -407,7 +407,7 @@ component MatchDialog inherits VerticalLayout {
     spacing: 16px;
 
     Text {
-        text: "Search the selected source and pick the title that matches this manga.";
+        text: "Search this source and choose the title that matches this manga.";
         color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
         wrap: word-wrap;
@@ -660,7 +660,7 @@ export component MangaEntryPage inherits Rectangle {
     property <float> match-presence: MangaData.match-open ? 1 : 0;
     animate match-presence { duration: MangaData.match-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     if root.match-presence > 0: Modal {
-        title: "Manual match";
+        title: "Fix match";
         panel-width: 620px;
         presence: root.match-presence;
         active: MangaData.match-open;

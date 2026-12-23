@@ -34,7 +34,7 @@ pub fn scan_books(roots: Vec<PathBuf>) -> Vec<BookItem> {
                 BookFormat::Epub
             },
             title: item.title,
-            detail: "Local library".into(),
+            detail: "On this device".into(),
             source: BookSource::Local(item.path),
             target: None,
         })

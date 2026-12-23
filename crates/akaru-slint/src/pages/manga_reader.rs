@@ -141,7 +141,7 @@ impl MangaReader {
                 };
 
                 if let Err(error) = result {
-                    let text = error.to_string();
+                    let text = crate::text::explain(&error);
 
                     let _notice = weak_ui.upgrade_in_event_loop(move |ui| {
                         if ui.get_page() == crate::PageKind::MangaReader {
@@ -338,7 +338,7 @@ impl MangaReader {
                     }
                     Err(error) => {
                         data.set_status("".into());
-                        data.set_problem(error.to_string().into());
+                        data.set_problem(crate::text::explain(&error).into());
                     }
                 }
             },
@@ -914,7 +914,7 @@ fn chapter_provider(chapter: &MangaChapter) -> String {
     match &chapter.source {
         MangaSource::Provider { provider, .. } => provider.clone(),
         MangaSource::Saved(_) => "Downloaded".to_owned(),
-        MangaSource::Local(_) | MangaSource::Book(_) => "Local library".to_owned(),
+        MangaSource::Local(_) | MangaSource::Book(_) => "On this device".to_owned(),
     }
 }
 

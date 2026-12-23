@@ -437,7 +437,7 @@ impl NovelsController {
                     .collect();
 
                 Ok(vec![Shelf {
-                    title: "Local books".into(),
+                    title: "On this device".into(),
                     cards,
                 }])
             });
@@ -521,7 +521,7 @@ impl NovelsController {
                     });
                 }
             }
-            Err(error) => self.errors.borrow_mut().push(error.to_string()),
+            Err(error) => self.errors.borrow_mut().push(crate::text::explain(&error)),
         }
         self.render(&ui);
     }
@@ -552,7 +552,7 @@ impl NovelsController {
                     shelves.retain(|shelf| !shelf.cards.is_empty());
                     this.shelves.borrow_mut().insert(slot, shelves);
                 }
-                Err(error) => this.errors.borrow_mut().push(error.to_string()),
+                Err(error) => this.errors.borrow_mut().push(crate::text::explain(&error)),
             }
             this.render(&ui);
         });
@@ -596,13 +596,15 @@ impl NovelsController {
         } else if !rows.is_empty() {
             String::new()
         } else if data.get_editions() {
-            "No matching editions. Add a local EPUB or install a light novel provider in Extensions.".to_owned()
+            "No matches. Add an EPUB file or install a light novel provider in Extensions."
+                .to_owned()
         } else if !data.get_query().is_empty() {
-            "No matching novels.".to_owned()
+            "No novels match.".to_owned()
         } else if data.get_tab() == 1 {
-            "Search your web novel providers or install one in Extensions to browse featured titles.".to_owned()
+            "Search for a web novel, or install a provider in Extensions.".to_owned()
         } else {
-            "Add EPUBs to your library or install a light novel provider in Extensions.".to_owned()
+            "Add EPUB files to your library, or install a light novel provider in Extensions."
+                .to_owned()
         };
 
         data.set_shelves(model(rows));
@@ -672,7 +674,7 @@ impl NovelsController {
             };
 
             if let Err(error) = result {
-                self.ctx.toast(&error.to_string());
+                self.ctx.toast(&crate::text::explain(&error));
                 return;
             }
         }

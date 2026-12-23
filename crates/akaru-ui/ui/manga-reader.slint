@@ -12,7 +12,7 @@ import { Look } from "styles.slint";
 import { MangaImage, MangaReaderData } from "reading.slint";
 
 export global ReaderLook {
-    out property <[string]> modes: ["Long Strip", "Single Page", "Double Page"];
+    out property <[string]> modes: ["Long strip", "Single page", "Double page"];
     out property <[string]> fits: ["Whole page", "Full width", "Fill screen", "Actual size"];
 
     public pure function mode-icon(mode: int) -> image {
@@ -44,7 +44,7 @@ export global ReaderLook {
 }
 
 component LoadProblem inherits VerticalLayout {
-    in property <string> text: "This page could not be loaded.";
+    in property <string> text: "This page couldn’t be loaded.";
     alignment: center;
     spacing: 14px;
 
@@ -195,7 +195,7 @@ component ReaderSettings inherits ReaderSheet {
                 if root.stretch-applies: VerticalLayout {
                     spacing: 8px;
 
-                    FieldLabel { text: "Page stretch"; }
+                    FieldLabel { text: "Page width"; }
 
                     OptionRow {
                         current: MangaReaderData.stretch ? 1 : 0;
@@ -218,7 +218,7 @@ component ReaderSettings inherits ReaderSheet {
                     }
 
                     Text {
-                        text: "Stretch makes every page as wide as the strip.";
+                        text: "Stretch makes every page equally wide.";
                         color: Theme.muted;
                         font-size: Tokens.text-xs;
                         wrap: word-wrap;
@@ -226,7 +226,7 @@ component ReaderSettings inherits ReaderSheet {
                 }
 
                 Button {
-                    text: "Reset defaults for " + ReaderLook.modes[MangaReaderData.mode];
+                    text: "Restore defaults for " + ReaderLook.modes[MangaReaderData.mode];
                     icon: ReaderLook.mode-icon(MangaReaderData.mode);
                     has-icon: true;
                     size: Tokens.button-md;
@@ -243,13 +243,13 @@ component ReaderSettings inherits ReaderSheet {
                     alignment: start;
 
                     SwitchRow {
-                        text: "Page gap";
+                        text: "Gap between pages";
                         checked: MangaReaderData.gap;
                         toggled => { MangaReaderData.command("gap"); }
                     }
 
                     SwitchRow {
-                        text: "Page gap shadow";
+                        text: "Shadow between pages";
                         checked: MangaReaderData.gap-shadow;
                         enabled: MangaReaderData.gap;
                         toggled => { MangaReaderData.command("gap-shadow"); }
@@ -265,7 +265,7 @@ component ReaderSettings inherits ReaderSheet {
                         current: MangaReaderData.rtl ? 1 : 0;
 
                         OptionTile {
-                            text: "Left to Right";
+                            text: "Left to right";
                             icon: ReaderLook.direction-icon(false);
                             icon-after: true;
                             selected: !MangaReaderData.rtl;
@@ -274,7 +274,7 @@ component ReaderSettings inherits ReaderSheet {
                         }
 
                         OptionTile {
-                            text: "Right to Left";
+                            text: "Right to left";
                             icon: ReaderLook.direction-icon(true);
                             selected: MangaReaderData.rtl;
                             enabled: MangaReaderData.mode != 0;
@@ -307,7 +307,7 @@ component ReaderSettings inherits ReaderSheet {
                 KeyHint { key: "m"; text: "Switch reading mode"; }
                 KeyHint { key: "d"; text: "Switch reading direction"; }
                 KeyHint { key: "f"; text: "Switch page fit"; }
-                KeyHint { key: "s"; text: "Switch page stretch"; }
+                KeyHint { key: "s"; text: "Switch page width"; }
                 KeyHint { key: "shift + ← / →"; text: "Show the first page on its own in double page mode"; }
                 KeyHint { key: "ctrl + / − / 0"; text: "Zoom in, zoom out, reset zoom"; }
             }
@@ -442,8 +442,8 @@ component LayoutSummary inherits ReaderSurface {
         SummaryRow { label: "Reading mode"; value: ReaderLook.modes[MangaReaderData.mode]; }
         SummaryRow { label: "Page fit"; value: ReaderLook.fits[MangaReaderData.fit]; }
         SummaryRow { label: "Zoom"; value: round(MangaReaderData.zoom * 100) + "%"; }
-        if MangaReaderData.stretch: SummaryRow { label: "Page stretch"; value: "On"; }
-        if MangaReaderData.mode != 0: SummaryRow { label: "Direction"; value: MangaReaderData.rtl ? "Right to Left" : "Left to Right"; }
+        if MangaReaderData.stretch: SummaryRow { label: "Page width"; value: "On"; }
+        if MangaReaderData.mode != 0: SummaryRow { label: "Direction"; value: MangaReaderData.rtl ? "Right to left" : "Left to right"; }
     }
 }
 

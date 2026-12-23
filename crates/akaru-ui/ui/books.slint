@@ -131,7 +131,7 @@ export component BooksPage inherits Rectangle {
                 subtitle: BooksData.source-page && !PageLayout.titled ? BooksData.heading : "";
                 if BooksData.source-page: Button { rounded: true; size: 40px; text: "Sources"; clicked => { BooksData.action("home", 0); } }
                 if !BooksData.source-page: Button { rounded: true; size: 40px; text: "Manga"; clicked => { BooksData.action("manga", 0); } }
-                if !BooksData.source-page: Button { rounded: true; size: 40px; intent: ButtonIntent.white; text: BooksData.add-catalog ? "Close" : "Add OPDS catalog"; clicked => { BooksData.action("catalog-form", 0); } }
+                if !BooksData.source-page: Button { rounded: true; size: 40px; intent: ButtonIntent.white; text: BooksData.add-catalog ? "Close" : "Add book catalog"; clicked => { BooksData.action("catalog-form", 0); } }
             }
 
             if BooksData.featured >= 0 && !BooksData.source-page && !BooksData.link-book && !BooksData.add-catalog: VerticalLayout {
@@ -163,7 +163,7 @@ export component BooksPage inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         catalog-name := TextField { placeholder: "Catalog name"; }
-                        catalog-url := TextField { placeholder: "Catalog URL"; horizontal-stretch: 2; }
+                        catalog-url := TextField { placeholder: "Catalog address (OPDS)"; horizontal-stretch: 2; }
                     }
                     HorizontalLayout {
                         spacing: 8px;
@@ -296,7 +296,7 @@ export component BooksPage inherits Rectangle {
                             focused: FocusState.is(Ids.manga, entry.index + 1, 1);
                             clicked => { BooksData.action("privacy", entry.index); }
                         }
-                        if entry.linkable: Button { cross-axis-self-alignment: center; rounded: true; text: "Link AniList"; clicked => { BooksData.action("link", entry.index); } }
+                        if entry.linkable: Button { cross-axis-self-alignment: center; rounded: true; text: "Match on AniList"; clicked => { BooksData.action("link", entry.index); } }
                         if entry.downloadable: DownloadButton {
                             status: entry.transfer;
                             cross-axis-self-alignment: center;

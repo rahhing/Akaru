@@ -55,108 +55,108 @@ pub enum ReadingError {
     Tracking(#[from] TrackingError),
     #[error(transparent)]
     Media(#[from] crate::MediaError),
-    #[error("AniList reading data could not be loaded or updated")]
+    #[error("couldn’t load or update your AniList reading list. Try again")]
     AniList(#[from] akaru_anilist::Error),
-    #[error("No AniList manga matches this ID")]
+    #[error("AniList doesn’t have this manga")]
     UnknownManga,
-    #[error("Could not access the reading library roots")]
+    #[error("couldn’t open your library folders. Try again")]
     Roots(#[from] crate::LocalLibraryError),
-    #[error("Could not access reading data")]
+    #[error("couldn’t load or save your reading. Try again")]
     Store(#[from] StoreError),
-    #[error("Could not read {path}")]
+    #[error("couldn’t open the file. Check that its drive is connected")]
     File {
         path: PathBuf,
         #[source]
         source: std::io::Error,
     },
-    #[error("Could not open the comic archive")]
+    #[error("couldn’t open this comic. The file may be damaged")]
     Archive(#[from] zip::result::ZipError),
-    #[error("The saved chapter files are unavailable")]
+    #[error("the downloaded chapter is gone. Download it again")]
     MissingSavedChapter,
-    #[error("This chapter has no readable pages")]
+    #[error("this chapter has no pages")]
     NoPages,
-    #[error("The page exceeds the reader's byte limit")]
+    #[error("this page is too large to show")]
     PageTooLarge,
-    #[error("Expected a local page")]
+    #[error("couldn’t open this page")]
     ExpectedLocalPage,
-    #[error("The reading worker failed")]
+    #[error("something went wrong while reading. Try again")]
     Worker(#[from] tokio::task::JoinError),
-    #[error("Provider {id} is not installed for this reading source")]
+    #[error("the provider for this title isn’t installed. Install it in Extensions")]
     ProviderUnavailable { id: String },
     #[error(transparent)]
     Extension(#[from] ExtensionError),
     #[error(transparent)]
     Preference(#[from] ProfilePreferenceError),
-    #[error("The provider could not load reading content")]
+    #[error("the provider had a problem. Try again or choose another source")]
     Provider(#[from] akaru_ext_seanime::ProviderError),
-    #[error("Provider {id} is missing required methods {missing:?}")]
+    #[error("this provider doesn’t work with Akaru. Choose another source")]
     ProviderMethods {
         id: String,
         missing: Vec<&'static str>,
     },
-    #[error("Provider did not return a usable HTTP page URL")]
+    #[error("the provider sent a page Akaru can’t open. Choose another source")]
     PageUrl,
-    #[error("Could not fetch reading artwork")]
+    #[error("couldn’t load the pictures. Check your connection and try again")]
     Network(#[from] akaru_net::FetchError),
     #[error(transparent)]
     Image(#[from] ImageError),
-    #[error("This reading item has no downloadable source")]
+    #[error("this can’t be downloaded")]
     LocalDownload,
     #[error(transparent)]
     Download(#[from] DownloadError),
-    #[error("This chapter requires a request header that cannot be saved for downloading: {name}")]
+    #[error("this source doesn’t allow downloads. Choose another source")]
     PrivateDownloadHeader { name: String },
-    #[error("The EPUB package manifest or reading order is missing")]
+    #[error("this book is damaged or incomplete")]
     EpubPackage,
-    #[error("The EPUB resource reference is invalid")]
+    #[error("this book is damaged or incomplete")]
     EpubReference,
-    #[error("The book contains no readable content")]
+    #[error("this book has no text to read")]
     EmptyBook,
-    #[error("EPUB resource {path} exceeds the reading limit")]
+    #[error("part of this book is too large to open")]
     BookEntryTooLarge { path: PathBuf },
-    #[error("EPUB resource {path} is not valid UTF-8")]
+    #[error("part of this book can’t be read")]
     BookEncoding {
         path: PathBuf,
         #[source]
         source: std::string::FromUtf8Error,
     },
-    #[error("The reading document could not be parsed")]
+    #[error("this book can’t be read. The file may be damaged")]
     ReadingXml(#[from] roxmltree::Error),
-    #[error("The saved book files are unavailable")]
+    #[error("the downloaded book is gone. Download it again")]
     MissingSavedBook,
-    #[error("The book server returned HTTP {status}")]
+    #[error("the book server had a problem. Try again later")]
     BookHttp { status: u16 },
-    #[error("This book does not have a supported downloadable file")]
+    #[error("this book has no file Akaru can open")]
     BookDownloadUnavailable,
-    #[error("The book image is missing")]
+    #[error("a picture in this book is missing")]
     MissingBookImage,
-    #[error("The generated EPUB could not be written")]
+    #[error("couldn’t save the book. Check your free space")]
     EpubWrite(#[source] std::io::Error),
-    #[error("Enter an HTTP or HTTPS OPDS URL without credentials")]
+    #[error("enter an address that starts with https://, without a password in it")]
     OpdsUrl,
-    #[error("The OPDS username contains a character Basic authentication cannot use")]
+    #[error("this username has a character that can’t be used")]
     OpdsUsername,
-    #[error("The OPDS catalog no longer exists")]
+    #[error("this book catalog was removed")]
     OpdsCatalogMissing,
-    #[error("The catalog link points outside the OPDS origin")]
+    #[error("this link leads away from the book catalog")]
     OpdsOrigin,
-    #[error("The OPDS catalog credentials are missing or invalid")]
+    #[error("the sign-in for this book catalog is missing. Remove it and add it again")]
     OpdsCredentials,
-    #[error("The OPDS catalog redirect limit was reached")]
+    #[error("the book catalog’s address keeps leading elsewhere. Check it")]
     OpdsRedirects,
-    #[error("The response is not an OPDS feed")]
+    #[error("this address doesn’t lead to a book catalog")]
     OpdsFeed,
-    #[error("The OPDS feed is not valid UTF-8")]
+    #[error("this book catalog can’t be read")]
     OpdsEncoding(#[source] std::str::Utf8Error),
-    #[error("The OPDS JSON feed could not be parsed")]
+    #[error("this book catalog can’t be read")]
     OpdsJson(#[source] serde_json::Error),
     #[error(transparent)]
     Secret(#[from] crate::SecretError),
     #[error(transparent)]
     Server(#[from] crate::ServerError),
-    #[error("Could not encode the reading download request")]
+    #[error("couldn’t start the download. Try again")]
     DownloadCredentials(#[source] serde_json::Error),
-    #[error("The active profile changed while resolving the download")]
+    #[error("the profile changed. Start the download again")]
     ProfileChanged,
     #[error("Category {category} in {provider} novel {novel} references unknown group {group}")]
     UnknownCategoryGroup {
@@ -1101,7 +1101,7 @@ pub fn reading_status(status: AniListStatus) -> &'static str {
         AniListStatus::Completed => "Completed",
         AniListStatus::Paused => "Paused",
         AniListStatus::Dropped => "Dropped",
-        AniListStatus::Planning => "Planning",
+        AniListStatus::Planning => "Planned",
         AniListStatus::Repeating => "Rereading",
     }
 }

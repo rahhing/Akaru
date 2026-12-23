@@ -543,7 +543,7 @@ impl MangaController {
                         match title {
                             Ok(title) => this.set_title(title),
                             Err(error) if this.title.borrow().is_none() => {
-                                this.status(&error.to_string())
+                                this.status(&crate::text::explain(&error))
                             }
                             Err(_) => {}
                         }
@@ -571,7 +571,7 @@ impl MangaController {
                                 this.render_home();
                             }
                             Err(_) if this.entries.is_empty() && this.local.borrow().is_empty() => {
-                                this.status("Trending manga is temporarily unavailable.");
+                                this.status("Couldn’t load trending manga. Refresh to try again.");
                             }
                             Err(_) => {}
                         }
@@ -586,9 +586,10 @@ impl MangaController {
             return;
         };
         let data = ui.global::<MangaData>();
-        let chapters = title
-            .total
-            .map_or_else(|| "Manga".to_owned(), |total| format!("{total} chapters"));
+        let chapters = title.total.map_or_else(
+            || "Manga".to_owned(),
+            |total| crate::text::count(total as usize, "chapter", "chapters"),
+        );
         let detail = if title.year > 0 {
             format!("{chapters}  ·  {}", title.year)
         } else {
@@ -718,9 +719,7 @@ impl MangaController {
             self.load_chapters(saved);
         } else if self.providers.borrow().is_empty() {
             if self.title.borrow().is_some() {
-                self.status(
-                    "No manga source available. Install a manga source extension to load chapters.",
-                );
+                self.status("No manga source yet. Install one in Extensions to see chapters.");
             }
         } else {
             self.search(data.get_query().to_string(), true);
@@ -797,13 +796,13 @@ impl MangaController {
                         }
 
                         let notice = if results.is_empty() {
-                            "No matches found on this source."
+                            "No matches at this source."
                         } else {
                             "Choose the matching title."
                         };
 
                         if automatic {
-                            this.status(&format!("{notice} Use Manual match to pick one."));
+                            this.status(&format!("{notice} Choose Fix match to pick one."));
                         } else {
                             data.set_match_status(notice.into());
                         }
@@ -825,8 +824,8 @@ impl MangaController {
                         )));
                         *this.matches.borrow_mut() = results;
                     }
-                    Err(error) if automatic => this.status(&error.to_string()),
-                    Err(error) => data.set_match_status(error.to_string().into()),
+                    Err(error) if automatic => this.status(&crate::text::explain(&error)),
+                    Err(error) => data.set_match_status(crate::text::explain(&error).into()),
                 }
             },
         );
@@ -852,7 +851,7 @@ impl MangaController {
         if let Some(id) = self.id
             && let Err(error) = self.profile.save_manga_match(id, &matched)
         {
-            self.ctx.toast(&error.to_string());
+            self.ctx.toast(&crate::text::explain(&error));
         }
 
         self.load_chapters(matched);
@@ -889,14 +888,14 @@ impl MangaController {
                 match chapters {
                     Ok(chapters) => {
                         this.status(if chapters.is_empty() {
-                            "No chapters found. Try another source or use Manual match."
+                            "No chapters found. Try another source or choose Fix match."
                         } else {
                             ""
                         });
                         *this.chapters.borrow_mut() = chapters;
                         this.rebuild_chapters();
                     }
-                    Err(error) => this.status(&error.to_string()),
+                    Err(error) => this.status(&crate::text::explain(&error)),
                 }
             },
         );
@@ -940,7 +939,7 @@ impl MangaController {
                     &mut rows,
                     &mut items,
                     item,
-                    &format!("Page {} · Local library", position.page + 1),
+                    &format!("Page {} · On this device", position.page + 1),
                 );
             }
 
@@ -950,10 +949,10 @@ impl MangaController {
         }
 
         if !local.is_empty() {
-            heading(&mut rows, "Local manga");
+            heading(&mut rows, "On this device");
 
             for item in local.iter() {
-                local_row(&mut rows, &mut items, item, "Local library");
+                local_row(&mut rows, &mut items, item, "On this device");
             }
         }
 
@@ -1000,7 +999,7 @@ impl MangaController {
         }
 
         if rows.is_empty() {
-            self.status("Add a library folder or manga to your AniList list to get started.");
+            self.status("No manga yet. Add a library folder, or add manga to your AniList list.");
         } else {
             self.status("");
         }
@@ -1212,7 +1211,7 @@ impl MangaController {
         data.set_available_count(chapters.len() as i32);
         data.set_has_source(!chapters.is_empty() || self.current_match.borrow().is_some());
         data.set_languages(choice_model("All languages", &languages));
-        data.set_scanlators(choice_model("All scanlators", &scanlators));
+        data.set_scanlators(choice_model("All groups", &scanlators));
         data.set_can_read(!chapters.is_empty());
         data.set_chapter_rows(ModelRc::new(VecModel::from(models)));
 
@@ -1335,7 +1334,7 @@ impl MangaController {
                         ctx.toast(&notice);
                     }
                 }
-                _ => ctx.toast("Could not open AniList"),
+                _ => ctx.toast("Couldn’t open AniList. Try again."),
             },
         );
     }
@@ -1536,10 +1535,10 @@ impl MangaController {
                 context.push(title.year.to_string());
             }
             if let Some(chapters) = title.total {
-                context.push(format!("{chapters} chapters"));
+                context.push(crate::text::count(chapters as usize, "chapter", "chapters"));
             }
             if let Some(volumes) = title.volumes {
-                context.push(format!("{volumes} volumes"));
+                context.push(crate::text::count(volumes as usize, "volume", "volumes"));
             }
             if !context.is_empty() {
                 if !detail.is_empty() {
@@ -1711,7 +1710,7 @@ impl MangaController {
                     .await;
 
                     if let Err(error) = result {
-                        failed.push((key, error.to_string()));
+                        failed.push((key, crate::text::explain(&error)));
                     }
                 }
 

@@ -372,7 +372,7 @@ impl NovelsController {
         match profile.novel_presence(&provider, &item.id) {
             Ok(media) => self.ctx.bind_privacy(&ui, media),
             Err(error) => {
-                data.set_message(error.to_string().into());
+                data.set_message(crate::text::explain(&error).into());
                 return;
             }
         }
@@ -394,7 +394,7 @@ impl NovelsController {
                 let data = ui.global::<NovelsData>();
 
                 match result {
-                    Err(error) => data.set_message(error.to_string().into()),
+                    Err(error) => data.set_message(crate::text::explain(&error).into()),
                     Ok(entry) => {
                         let novel = &entry.novel;
                         let byline = [&novel.author, &novel.status]
@@ -434,7 +434,7 @@ impl NovelsController {
                 self.profile
                     .remember_novel_category(&entry.provider, &entry.novel.id, &category.id)
             {
-                self.ctx.toast(&error.to_string());
+                self.ctx.toast(&crate::text::explain(&error));
             }
 
             entry.view = ChapterView {
@@ -708,7 +708,7 @@ impl NovelsController {
 
         if download {
             if let Err(error) = self.profile.remember_book_work(&item.key, &entry.media) {
-                self.ctx.toast(&error.to_string());
+                self.ctx.toast(&crate::text::explain(&error));
                 return;
             }
             super::super::books::download(&self.ctx, &self.downloads, item);

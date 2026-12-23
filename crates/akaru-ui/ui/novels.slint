@@ -243,7 +243,7 @@ component NovelHeader inherits SpotlightMotion {
                 overflow: elide;
             }
             if NovelsData.byline != "" || NovelsData.genres != "": Text {
-                text: NovelsData.byline + (NovelsData.byline != "" && NovelsData.genres != "" ? "   ·   " : "") + NovelsData.genres;
+                text: NovelsData.byline + (NovelsData.byline != "" && NovelsData.genres != "" ? " · " : "") + NovelsData.genres;
                 color: Theme.ink.with-alpha(0.75);
                 font-size: 14px;
                 font-weight: Tokens.weight-medium;
@@ -320,7 +320,7 @@ component SectionCard inherits Row {
             HorizontalLayout {
                 spacing: 8px;
                 Text {
-                    text: root.section.total + (root.section.total == 1 ? " chapter" : " chapters") + "  ·  " + root.section.read + " read";
+                    text: root.section.total + (root.section.total == 1 ? " chapter" : " chapters") + " · " + root.section.read + " read";
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                     horizontal-stretch: 1;
@@ -458,7 +458,7 @@ component NovelTable inherits Rectangle {
                 edited(value) => { NovelsData.search(value, NovelsData.unread); }
             }
             TickBox {
-                text: "Show unread";
+                text: "Unread only";
                 checked: NovelsData.unread;
                 cross-axis-self-alignment: center;
                 toggled => { NovelsData.search(NovelsData.filter, !NovelsData.unread); }
@@ -497,7 +497,7 @@ component NovelTable inherits Rectangle {
                 download => { NovelsData.download(chapter.index); }
             }
             if NovelsData.chapters.length == 0: Text {
-                text: NovelsData.unread || NovelsData.filter != "" ? "No chapters match these filters." : "No chapters available.";
+                text: NovelsData.unread || NovelsData.filter != "" ? "No chapters match these filters." : "No chapters yet.";
                 color: Theme.muted-highlight;
                 height: 72px;
                 horizontal-alignment: center;

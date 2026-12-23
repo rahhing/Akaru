@@ -167,7 +167,7 @@ impl BookReader {
                 };
 
                 if let Err(error) = result {
-                    let text = error.to_string();
+                    let text = crate::text::explain(&error);
 
                     let _notice = weak_ui.upgrade_in_event_loop(move |ui| {
                         if ui.get_page() == crate::PageKind::BookReader {
@@ -316,7 +316,7 @@ impl BookReader {
                                 .invoke_command("continue".into(), 0);
                         }
                     }
-                    Err(error) => data.set_status(error.to_string().into()),
+                    Err(error) => data.set_status(crate::text::explain(&error).into()),
                 }
             });
 
