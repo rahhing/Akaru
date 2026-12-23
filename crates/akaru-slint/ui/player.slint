@@ -853,7 +853,13 @@ export component PlayerPage inherits Rectangle {
 
             visible: chrome.visible && root.shown && !root.menu-open && seek-bar.visible && seek-bar.hovering && root.preview-time != "";
             x: max(8px, min(parent.width - self.width - 8px, self.anchor-x - self.width / 2));
-            animate x { duration: self.visible ? Motion.quick : 0ms; easing: Tokens.ease-calm; }
+            property <bool> following;
+            property <length> arrival;
+            changed visible => {
+                if self.visible { self.arrival = self.x; }
+                self.following = self.visible;
+            }
+            animate x { duration: self.following ? Motion.quick : 0ms; easing: Tokens.ease-calm; }
             y: parent.height - root.zone + seek-bar.y + root.shift - self.height;
             width: self.framed ? self.frame-width + 8px : min(parent.width - 16px, max(72px, chapter.preferred-width + 24px, time.preferred-width + 24px));
             height: (self.framed ? self.frame-height + 4px : 0px) + self.caption-height;
