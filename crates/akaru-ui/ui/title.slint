@@ -109,7 +109,11 @@ component TitlePanel inherits Rectangle {
     callback close();
 
     background: Overlay.dark.with-alpha(root.presence * (root.menu ? 0.32 : 0.56));
-    TouchArea { enabled: root.open; clicked => { root.close(); } }
+    TouchArea {
+        enabled: root.open;
+        clicked => { root.close(); }
+        scroll-event => { accept }
+    }
     panel := Rectangle {
         width: min(root.panel-width, parent.width - 40px);
         height: layout.preferred-height;

@@ -276,7 +276,10 @@ export component SelectField inherits Rectangle {
 
 export component SelectPopup inherits Rectangle {
     state := Presence { open: SelectMenu.open; }
-    if SelectMenu.open: TouchArea { clicked => { SelectMenu.choose(-1); } }
+    if SelectMenu.open: TouchArea {
+        clicked => { SelectMenu.choose(-1); }
+        scroll-event => { accept }
+    }
 
     if state.mounted: Popout {
         presence: state.amount;

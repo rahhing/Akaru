@@ -13,9 +13,9 @@ use super::{
     review_window,
 };
 use crate::{
-    AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData, Motion,
-    NavState, NavigationEdge, NavigationLabels, NoticeData, PageKind, Poster, SettingsPanel,
-    ShellLayout, Slide, appearance,
+    AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData,
+    MangaReaderData, Motion, NavState, NavigationEdge, NavigationLabels, NoticeData, PageKind,
+    Poster, SelectMenu, SettingsData, SettingsPanel, ShellLayout, Slide, TitleMenu, appearance,
     keys::named,
     navigation::Page,
     pages::settings::{appearance_rows, present},
@@ -37,6 +37,15 @@ fn rest(pump: &Pump) {
     }
 }
 
+fn wheel(pump: &Pump, ui: &AppWindow, position: LogicalPosition) {
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position,
+        delta_x: 0.0,
+        delta_y: -120.0,
+    });
+    rest(pump);
+}
+
 fn fill(library: &LibraryData<'_>) {
     library.set_posters(ModelRc::new(VecModel::from(
         (0..90)
@@ -47,6 +56,23 @@ fn fill(library: &LibraryData<'_>) {
             })
             .collect::<Vec<_>>(),
     )));
+}
+
+fn drop_down(pump: &Pump, ui: &AppWindow) {
+    let menu = ui.global::<SelectMenu>();
+
+    menu.set_left(400.0);
+    menu.set_top(200.0);
+    menu.set_bottom(240.0);
+    menu.set_field_width(240.0);
+    menu.set_options(ModelRc::new(VecModel::from(
+        (0..20)
+            .map(|index| format!("Choice {index}").into())
+            .collect::<Vec<_>>(),
+    )));
+    menu.set_highlight(0);
+    menu.set_open(true);
+    rest(pump);
 }
 
 fn point_at(ui: &AppWindow, section: i32, row: i32) {
@@ -345,6 +371,95 @@ fn a_theme_from_another_row_leaves_the_first_row_unlit() {
     rest(&pump);
 
     assert!(picture(&pump, area(&ui)) == elsewhere);
+}
+
+#[test]
+fn a_page_does_not_scroll_behind_an_open_sheet() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+    let data = ui.global::<SettingsData>();
+    let beside = LogicalPosition::new(960.0, 840.0);
+
+    look_and_feel(&ui, &ProfileSettings::default());
+    ui.set_page(PageKind::Settings);
+    rest(&pump);
+    wheel(&pump, &ui, beside);
+
+    let scrolled = data.get_appearance_scroll();
+
+    assert!(scrolled < 0.0);
+
+    data.set_license_title("Font".into());
+    data.set_license("Terms".into());
+    rest(&pump);
+    wheel(&pump, &ui, beside);
+
+    assert_eq!(data.get_appearance_scroll(), scrolled);
+}
+
+#[test]
+fn a_page_does_not_scroll_away_from_its_open_drop_down() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+    let data = ui.global::<SettingsData>();
+
+    look_and_feel(&ui, &ProfileSettings::default());
+    ui.set_page(PageKind::Settings);
+    rest(&pump);
+    drop_down(&pump, &ui);
+    wheel(&pump, &ui, LogicalPosition::new(960.0, 840.0));
+
+    assert_eq!(data.get_appearance_scroll(), 0.0);
+}
+
+#[test]
+fn a_page_does_not_scroll_away_from_an_open_title_menu() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+    let library = ui.global::<LibraryData>();
+    let menu = ui.global::<TitleMenu>();
+    let beside = LogicalPosition::new(960.0, 700.0);
+
+    fill(&library);
+    ui.set_page(PageKind::Library);
+    rest(&pump);
+    wheel(&pump, &ui, beside);
+
+    let scrolled = library.get_scroll();
+
+    assert!(scrolled < 0.0);
+
+    menu.set_x(300.0);
+    menu.set_y(300.0);
+    menu.set_open(true);
+    rest(&pump);
+    wheel(&pump, &ui, beside);
+
+    assert_eq!(library.get_scroll(), scrolled);
+}
+
+#[test]
+fn a_manga_page_does_not_turn_behind_the_reader_settings() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+    let reader = ui.global::<MangaReaderData>();
+    let turns = Rc::new(Cell::new(0));
+    let beside = LogicalPosition::new(300.0, 450.0);
+
+    reader.on_turn({
+        let turns = turns.clone();
+
+        move |_| turns.set(turns.get() + 1)
+    });
+    reader.set_mode(1);
+    reader.set_zoom(1.0);
+    ui.set_page(PageKind::MangaReader);
+    rest(&pump);
+    wheel(&pump, &ui, beside);
+
+    assert_eq!(turns.get(), 1);
+
+    reader.set_controls(true);
+    rest(&pump);
+    wheel(&pump, &ui, beside);
+
+    assert_eq!(turns.get(), 1);
 }
 
 #[test]

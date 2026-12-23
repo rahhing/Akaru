@@ -600,6 +600,7 @@ On the desktop, every pop-out except Spotlight follows `Presence`: it fades, ris
 back from where it is when it opens again. Toasts slide in from the side, and the remaining ones
 glide into the free space. Tooltips wait 260 ms. Reduced motion shows and hides all of them at
 once. An open sheet keeps keyboard focus inside itself and gives it back to the page on closing.
+The page behind an open sheet, menu or drop-down does not follow the wheel.
 
 The `hero` token's parts:
 - the container fades in over 1.2 s;

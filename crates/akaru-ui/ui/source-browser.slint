@@ -201,6 +201,7 @@ export component SourceBrowser inherits Rectangle {
     TouchArea {
         enabled: root.open;
         clicked => { StreamingData.close-browser(); }
+        scroll-event => { accept }
     }
 
     property <length> free-top: ShellLayout.page-top;

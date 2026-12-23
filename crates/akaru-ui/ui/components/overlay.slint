@@ -183,6 +183,7 @@ export component Modal inherits Rectangle {
     TouchArea {
         enabled: root.active;
         clicked => { if root.closable && root.dismiss-outside { root.close(); } }
+        scroll-event => { accept }
     }
 
     panel := Popout {
@@ -258,6 +259,7 @@ export component Drawer inherits Rectangle {
     TouchArea {
         enabled: root.active;
         clicked => { root.close(); }
+        scroll-event => { accept }
     }
 
     panel := Popout {

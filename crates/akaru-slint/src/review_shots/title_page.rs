@@ -9,15 +9,16 @@ use slint::{
     ComponentHandle, Image, LogicalPosition, Model, ModelRc, PhysicalSize, Rgba8Pixel,
     SharedPixelBuffer, VecModel,
     platform::{PointerEventButton, WindowEvent},
+    private_unstable_api::re_exports::SlintContext,
 };
 
 use super::{
-    Shots, motion::motion_shots, music_art, review_window, source_browser::set_releases, still,
-    strings,
+    Pump, Shots, motion::motion_shots, music_art, review_window, source_browser::set_releases,
+    still, strings,
 };
 use crate::{
     AppWindow, EpisodeForm, EpisodeRow, FocusState, Ids, Look, Motion, PageKind, SeasonPill,
-    ShellLayout, StreamingData, TitleData, TitleForm, TitleForms, TitleHeader,
+    ShellLayout, StreamingData, TitleData, TitleForm, TitleForms, TitleHeader, WatchOrderData,
 };
 
 pub(super) const FORMS: [TitleForm; 3] = [TitleForm::Refined, TitleForm::Cinema, TitleForm::Type];
@@ -182,7 +183,7 @@ fn record_commands(ui: &AppWindow) -> Rc<RefCell<Reached>> {
     reached
 }
 
-fn click_everywhere(pump: &super::Pump, ui: &AppWindow, width: u32, height: u32) {
+fn click_everywhere(pump: &Pump, ui: &AppWindow, width: u32, height: u32) {
     let data = ui.global::<TitleData>();
     let top = ui.global::<ShellLayout>().get_page_top() as u32;
 
@@ -404,6 +405,57 @@ fn source_panel_keeps_its_rows_until_it_has_left() {
     advance(30);
 
     assert_eq!(closed.get(), 1);
+}
+
+fn title_with_cinema_form(width: u32, height: u32) -> (Pump, AppWindow, SlintContext) {
+    let (pump, ui, context) = review_window(width, height);
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    ui.global::<WatchOrderData>().set_enabled(true);
+    choose_form(&ui, TitleForm::Cinema);
+    show_series(&ui, still(120));
+
+    (pump, ui, context)
+}
+
+fn settle(pump: &Pump) {
+    for _ in 0..4 {
+        pump.step();
+    }
+}
+
+#[test]
+fn a_title_page_does_not_scroll_behind_its_panels() {
+    let (pump, ui, _context) = title_with_cinema_form(1440, 900);
+    let data = ui.global::<TitleData>();
+
+    let turn_wheel = || {
+        ui.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(200.0, 300.0),
+            delta_x: 0.0,
+            delta_y: -120.0,
+        });
+        settle(&pump);
+        data.get_scroll()
+    };
+
+    data.set_episode_info_open(true);
+    settle(&pump);
+
+    assert_eq!(turn_wheel(), 0.0);
+
+    data.set_episode_info_open(false);
+    ui.global::<StreamingData>().set_available(true);
+    set_releases(&ui, 2);
+    data.set_source_drawer(true);
+    settle(&pump);
+
+    assert_eq!(turn_wheel(), 0.0);
+
+    data.set_source_drawer(false);
+    settle(&pump);
+
+    assert!(turn_wheel() < 0.0);
 }
 
 fn title_strips(folder: &str, width: u32, height: u32) {

@@ -136,6 +136,7 @@ export component TitleMenuPopup inherits Rectangle {
 
     TouchArea {
         enabled: root.active;
+        scroll-event => { accept }
         clicked => {
             root.dismiss();
         }
