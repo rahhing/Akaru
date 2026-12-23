@@ -42,6 +42,20 @@ export struct Slide {
     has-banner: bool,
 }
 
+export struct Feature {
+    item: Slide,
+    banner: image,
+    previous: image,
+    next: image,
+    action: string,
+    note: string,
+    count: int,
+    index: int,
+    section: int,
+    reading: bool,
+    blocked: bool,
+}
+
 export struct Episode {
     unseen: bool,
     anonymous-series: bool,

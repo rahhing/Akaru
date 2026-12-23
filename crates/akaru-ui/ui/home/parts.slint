@@ -10,7 +10,7 @@ import { PosterMetrics, PosterRail } from "../components/poster.slint";
 import { Surface, Surfaces } from "../components/surface.slint";
 import { NoticeAct, Notices, RowNotice } from "../components/empty-state.slint";
 import { WaitingShelf } from "../components/waiting.slint";
-import { HomeRail } from "../data.slint";
+import { Feature, HomeRail } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { BackdropSpotlightData, HomeData } from "../pages.slint";
@@ -212,6 +212,21 @@ component ToolsMenu inherits Rectangle {
             }
         }
     }
+}
+
+export global HomeOpening {
+    out property <Feature> feature: {
+        item: BackdropSpotlightData.item,
+        banner: HomeData.banner,
+        previous: HomeData.previous-banner,
+        next: HomeData.next-banner,
+        action: HomeData.play-label,
+        note: HomeData.play-note,
+        count: BackdropSpotlightData.count,
+        index: BackdropSpotlightData.index,
+        section: Ids.home,
+        blocked: HomeData.actions-open || HomeData.panel != 0,
+    };
 }
 
 export component HomeFrame inherits Rectangle {

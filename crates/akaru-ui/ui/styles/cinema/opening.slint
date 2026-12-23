@@ -1,0 +1,68 @@
+import { FeatureCover } from "../../components/hero.slint";
+import { Reveal } from "../../components/motion.slint";
+import { Theme } from "../../generated/theme.slint";
+import { HomeFeature, HomePicture } from "../../home/feature.slint";
+import { OpeningFrame } from "../../home/opening.slint";
+import { ShellLayout } from "../../settings-data.slint";
+
+export component StyleOpening inherits OpeningFrame {
+    property <length> shelves-top: max(ShellLayout.page-top + 264px, round(root.viewport * 0.652 / 1px) * 1px);
+    property <length> feature-top: ShellLayout.page-top + 8px;
+    out property <length> feature-height: root.shelves-top - root.feature-top - round(clamp(root.viewport * 0.092, 28px, 200px) / 1px) * 1px;
+    property <float> covered: clamp(-root.scroll / (root.viewport * 0.55), 0, 1);
+
+    height: root.shelves-top;
+
+    Rectangle {
+        x: -ShellLayout.left;
+        y: -root.scroll;
+        width: root.width + ShellLayout.left + ShellLayout.right;
+        height: root.viewport;
+
+        HomePicture { source: root.artwork; opacity: root.portrait ? 0.34 : 1; }
+        if root.portrait: FeatureCover {
+            source: root.item.cover;
+            available: root.feature-height;
+            limit: root.width * 0.26;
+            x: round((parent.width * 0.76 - self.width / 2) / 1px) * 1px;
+            y: root.scroll + root.feature-top + root.feature-height - self.height;
+        }
+        Rectangle {
+            background: @linear-gradient(90deg, Theme.background.with-alpha(0.86) 4%, Theme.background.with-alpha(0.46) 34%, Theme.background.with-alpha(0) 68%);
+        }
+        Rectangle {
+            background: @linear-gradient(0deg, Theme.background 8%, Theme.background.with-alpha(0.72) 34%, Theme.background.with-alpha(0) 64%);
+        }
+        Rectangle {
+            y: 0px;
+            height: 150px;
+            background: @linear-gradient(180deg, Theme.background.with-alpha(0.5) 0%, Theme.background.with-alpha(0) 100%);
+        }
+        Rectangle {
+            background: Theme.background.with-alpha(root.covered * 0.86);
+        }
+    }
+
+    Reveal {
+        x: 0px;
+        y: root.feature-top;
+        width: root.width;
+        height: root.feature-height;
+
+        HomeFeature {
+            feature: root.feature;
+            act => { root.act(); }
+            open(id) => { root.open(id); }
+            advance => { root.advance(); }
+            choose(index) => { root.choose(index); }
+            inset: root.column-x;
+            title-size: round(clamp(min(root.width * 0.0355, root.viewport * 0.063), 38px, 120px) / 1px) * 1px;
+            title-weight: 800;
+            button-height: root.viewport >= 800px ? 50px : 44px;
+            story-lines: root.viewport >= 720px ? 2 : 1;
+            noted: true;
+            marks-below: root.feature.reading && root.column-width < 700px;
+            active: root.active;
+        }
+    }
+}

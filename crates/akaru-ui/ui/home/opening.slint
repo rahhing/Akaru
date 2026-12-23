@@ -1,0 +1,46 @@
+import { FeaturePanel, HomeHero } from "../components/hero.slint";
+import { Reveal } from "../components/motion.slint";
+import { PageLayout } from "../components/page-layout.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { HomeGlow } from "parts.slint";
+
+export component OpeningFrame inherits FeaturePanel {
+    in property <length> viewport;
+    in property <length> scroll;
+    out property <length> column-x: PageLayout.gutter(root.width);
+    out property <length> column-width: max(0px, root.width - 2 * root.column-x);
+    out property <length> top: ShellLayout.page-top + 8px;
+    out property <image> artwork: root.portrait ? root.item.cover : root.banner;
+
+    active: !root.feature.blocked && root.scroll >= 0px;
+    @children
+}
+
+export component CarouselOpening inherits OpeningFrame {
+    property <length> card-height: PageLayout.hero-height(root.column-width, root.viewport);
+    height: root.top + root.card-height + 36px;
+
+    if root.feature.reading: HomeGlow {
+        x: -ShellLayout.left;
+        y: -root.scroll;
+        width: root.width + ShellLayout.left + ShellLayout.right;
+        height: min(root.viewport, root.top + root.card-height + 180px);
+        source: root.artwork;
+    }
+
+    Reveal {
+        x: 0px;
+        y: root.top;
+        width: root.width;
+        height: root.card-height;
+
+        HomeHero {
+            feature: root.feature;
+            active: root.active;
+            act => { root.act(); }
+            open(id) => { root.open(id); }
+            choose(index) => { root.choose(index); }
+            advance => { root.advance(); }
+        }
+    }
+}

@@ -1,10 +1,9 @@
-import { HomeHero } from "../../components/hero.slint";
-import { Reveal } from "../../components/motion.slint";
+import { CarouselOpening } from "../../home/opening.slint";
 import { PageLayout } from "../../components/page-layout.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { BackdropSpotlightData, HomeData } from "../../pages.slint";
 import { ShellLayout } from "../../settings-data.slint";
-import { HomeFrame, HomeGlow, HomeScroll, HomeShelves, HomeTools } from "../../home/parts.slint";
+import { HomeFrame, HomeGlow, HomeOpening, HomeScroll, HomeShelves, HomeTools } from "../../home/parts.slint";
 
 export component StyleHome inherits HomeFrame {
     property <length> hero-top: ShellLayout.page-top + 8px;
@@ -32,21 +31,18 @@ export component StyleHome inherits HomeFrame {
         height: root.height;
         content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
-        if root.featured: Reveal {
+        if root.featured: CarouselOpening {
+            active: page.content-y > -(root.hero-height * 0.7);
             x: 0px;
-            y: root.hero-top;
+            y: 0px;
             width: root.width;
-            height: root.hero-height;
-
-            HomeHero {
-                item: BackdropSpotlightData.item;
-                banner: HomeData.banner;
-                count: BackdropSpotlightData.count;
-                index: BackdropSpotlightData.index;
-                active: page.content-y > -(root.hero-height * 0.7);
-                open(id) => { HomeData.open-title(id); }
-                choose(index) => { BackdropSpotlightData.choose(index); }
-            }
+            viewport: root.height;
+            scroll: page.content-y;
+            feature: HomeOpening.feature;
+            act => { HomeData.play(); }
+            open(id) => { HomeData.open-title(id); }
+            advance => { BackdropSpotlightData.advance(); }
+            choose(index) => { BackdropSpotlightData.choose(index); }
         }
 
         column := HomeShelves {

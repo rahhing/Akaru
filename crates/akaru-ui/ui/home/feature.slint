@@ -1,13 +1,11 @@
 import { CardPicture } from "../components/carousel.slint";
 import { PageArt } from "../components/banner.slint";
-import { FeatureAction, FeatureSurface, SlideFacts, SpotlightCopy, SpotlightMotion } from "../components/hero.slint";
+import { FeatureButtons, FeatureSurface, SlideFacts, SpotlightCopy, SpotlightMotion } from "../components/hero.slint";
 import { Motion } from "../components/motion.slint";
 import { FillPicture } from "../components/picture.slint";
-import { Slide } from "../data.slint";
+import { Feature, Slide } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { BackdropSpotlightData, HomeData } from "../pages.slint";
-import { FocusState, Ids } from "../state.slint";
 import { Look } from "../styles.slint";
 
 export component HomePicture inherits Rectangle {
@@ -60,8 +58,9 @@ export component HomePicture inherits Rectangle {
 }
 
 export component FeatureMarks inherits Rectangle {
-    in property <int> count: BackdropSpotlightData.count;
-    in property <int> index: BackdropSpotlightData.index;
+    in property <int> count;
+    in property <int> index;
+    callback choose(int);
 
     visible: root.count > 1;
     width: root.count * 20px + 14px;
@@ -72,7 +71,7 @@ export component FeatureMarks inherits Rectangle {
         width: mark == root.index ? 36px : 20px;
         accessible-role: button;
         accessible-label: "Show title " + (mark + 1) + " of " + root.count;
-        accessible-action-default => { BackdropSpotlightData.choose(mark); }
+        accessible-action-default => { root.choose(mark); }
 
         animate x, width { duration: Motion.base; easing: Tokens.ease-calm; }
 
@@ -88,7 +87,7 @@ export component FeatureMarks inherits Rectangle {
 
         hit := TouchArea {
             mouse-cursor: pointer;
-            clicked => { BackdropSpotlightData.choose(mark); }
+            clicked => { root.choose(mark); }
         }
     }
 }
@@ -102,7 +101,11 @@ export component HomeFeature inherits FeatureSurface {
     in property <int> story-lines: 2;
     in property <bool> marks-below;
     in property <bool> noted;
-    out property <Slide> item: BackdropSpotlightData.item;
+    in property <Feature> feature;
+    callback open(int);
+    callback act();
+    callback choose(int);
+    out property <Slide> item: root.feature.item;
     property <length> cover-width: round(root.cover-height / 1.45 / 1px) * 1px;
     property <bool> covered: root.cover-height > 0px && root.item.cover.width > 0;
     property <length> text-x: root.covered ? root.cover-width + 28px : 0px;
@@ -112,11 +115,11 @@ export component HomeFeature inherits FeatureSurface {
     property <string> facts: root.item.score > 0 ? root.item.score-text + (root.story != "" ? " · " + root.story : "") : root.story;
     property <bool> ready: root.item.title != "";
 
-    count: BackdropSpotlightData.count;
+    count: root.feature.count;
     turn(direction) => {
-        BackdropSpotlightData.choose(mod(max(0, BackdropSpotlightData.index) + direction + root.count, root.count));
+        root.choose(mod(max(0, root.feature.index) + direction + root.count, root.count));
     }
-    tapped => { HomeData.open-title(root.item.id); }
+    tapped => { root.open(root.item.id); }
 
     if root.ready: SpotlightMotion {
         x: root.inset;
@@ -144,8 +147,8 @@ export component HomeFeature inherits FeatureSurface {
             spacing: 10px;
             alignment: end;
 
-            if root.noted && HomeData.play-note != "": Text {
-                text: HomeData.play-note;
+            if root.noted && root.feature.note != "": Text {
+                text: root.feature.note;
                 color: Theme.ink.with-alpha(0.74);
                 font-size: 14px;
                 font-weight: Tokens.weight-semibold;
@@ -184,24 +187,19 @@ export component HomeFeature inherits FeatureSurface {
                 spacing: 10px;
                 padding-top: 10px;
 
-                FeatureAction {
+                FeatureButtons {
+                    feature: root.feature;
                     size: root.button-height;
                     on-page: true;
-                    primary: true;
-                    label: HomeData.play-label;
-                    focused: FocusState.is(Ids.home, HomeData.feature-row, 0);
-                    clicked => { HomeData.play(); }
-                }
-                FeatureAction {
-                    size: root.button-height;
-                    on-page: true;
-                    label: "Details";
-                    focused: FocusState.is(Ids.home, HomeData.feature-row, 1);
-                    clicked => { HomeData.open-title(root.item.id); }
+                    act => { root.act(); }
+                    open => { root.open(root.item.id); }
                 }
                 if !root.marks-below: Rectangle {
                     width: marks.width + 10px;
                     marks := FeatureMarks {
+                        count: root.feature.count;
+                        index: root.feature.index;
+                        choose(index) => { root.choose(index); }
                         x: 10px;
                         y: round((parent.height - self.height) / 2px) * 1px;
                     }
@@ -211,6 +209,9 @@ export component HomeFeature inherits FeatureSurface {
     }
 
     if root.marks-below: FeatureMarks {
+        count: root.feature.count;
+        index: root.feature.index;
+        choose(index) => { root.choose(index); }
         x: root.inset;
         y: root.height - self.height;
     }
