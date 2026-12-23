@@ -6,6 +6,7 @@ import { Theme } from "../generated/theme.slint";
 import { Motion } from "motion.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { HeadingForm, Look, SectionForm } from "../styles.slint";
+import { Controls } from "controls.slint";
 import { SectionRule } from "surface.slint";
 
 global Hue {
@@ -163,7 +164,7 @@ export component PillButton inherits Rectangle {
 
     height: self.size;
     width: label.preferred-width + 2 * (self.size == Tokens.button-sm ? 10px : 12px);
-    border-radius: self.height / 2;
+    border-radius: Controls.corner(self.height, true);
     background: root.outline ? (touch.has-hover ? Theme.subtle : transparent) : (touch.has-hover ? #ffffff1f : #ffffff14);
     border-width: root.outline ? 1px : 0px;
     border-color: Theme.ink.with-alpha(touch.has-hover ? 0.25 : 0.12);
@@ -188,7 +189,7 @@ export component PillButton inherits Rectangle {
         width: parent.width + 2 * self.spread;
         height: parent.height + 2 * self.spread;
         shown: root.focused;
-        radius: root.height / 2;
+        radius: root.border-radius;
         spread: 2px;
     }
 
