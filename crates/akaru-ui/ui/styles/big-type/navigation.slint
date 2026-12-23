@@ -1,7 +1,7 @@
 import { Icon } from "../../components/basics.slint";
 import { CountBadge } from "../../components/nav-bar.slint";
 import { Motion } from "../../components/motion.slint";
-import { PageLayout } from "../../components/page-layout.slint";
+import { PageHead, PageLayout } from "../../components/page-layout.slint";
 import { NavItem } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
@@ -23,7 +23,7 @@ component PageWord inherits NavigationTarget {
     property <length> size: 28px;
 
     named: true;
-    item: { key: Ids.more, label: Navigation.current-link.label, badge: Navigation.more.badge, quiet: Navigation.more.quiet };
+    item: { key: Ids.more, label: PageHead.in-view && !NavState.more-open ? "Menu" : Navigation.current-link.label, badge: Navigation.more.badge, quiet: Navigation.more.quiet };
     current: true;
     width: name.width + 40px;
     height: 44px;

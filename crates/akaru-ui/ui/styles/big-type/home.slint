@@ -10,10 +10,12 @@ import { FirstSteps, HomeFrame, HomeScroll, HomeShelf, HomeTools, RevealedRow } 
 import { BackdropSpotlightData, HomeData } from "../../pages.slint";
 import { SettingsData, ShellLayout } from "../../settings-data.slint";
 import { FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
+import { Look } from "../../styles.slint";
 
 global WordMetrics {
     out property <length> detail-height: 80px;
     out property <length> column-gap: 48px;
+    out property <length> heading-height: max(24px, Look.section-size * 1.28);
 
     public pure function word-size(width: length, height: length) -> length {
         return round(clamp(min(width * 0.052, height * 0.082), 28px, 160px) / 1px) * 1px;
@@ -384,6 +386,7 @@ export component StyleHome inherits HomeFrame {
     property <bool> listing: HomeData.lead-continue && HomeData.continue-watching.length > 0;
     property <bool> leading: root.listing || root.featured;
     property <length> word: WordMetrics.word-size(root.width, root.height);
+    property <length> shelf-gap: PageLayout.shelf-gap(root.width);
     property <length> lead-top: ShellLayout.page-top + round(clamp(root.height * 0.03, 8px, 44px) / 1px) * 1px;
     property <length> room: root.height - root.lead-top - WordMetrics.column-gap - WordMetrics.peek(root.height) - ShellLayout.bottom-overlay;
     property <int> shown: WordMetrics.titles(root.room, root.word, HomeData.continue-watching.length);
@@ -467,9 +470,9 @@ export component StyleHome inherits HomeFrame {
                 property <bool> in-lead: root.listing && rail.row == Ids.home-continue-row;
 
                 current: !self.in-lead && root.content-row == rail.row;
-                height: self.in-lead ? 0px : shelf.preferred-height + 44px;
+                height: self.in-lead ? 0px : shelf.preferred-height + root.shelf-gap;
                 visible: !self.in-lead;
-                reveal(top, height) => { page.reveal(column.y + top, height - 44px); }
+                reveal(top, height) => { page.reveal(column.y + top, height - root.shelf-gap); }
 
                 Reveal {
                     order: index + 1;
@@ -498,7 +501,7 @@ export component StyleHome inherits HomeFrame {
 
         tools := HomeTools {
             x: root.column-x + root.column-width - self.width;
-            y: column.y - 4px;
+            y: column.y + round((WordMetrics.heading-height - self.height) / 2px) * 1px;
         }
     }
 }
