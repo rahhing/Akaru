@@ -68,10 +68,10 @@ import { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode, MusicOv
 
 export { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode }
 
-import { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, NavigationLook, NavigationStyleOption, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption } from "settings-data.slint";
-import { SettingsContent, SettingsLicense, SettingsSidebar } from "settings.slint";
+import { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, NavigationLook, NavigationStyleOption, SettingCard, SettingControl, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption } from "settings-data.slint";
+import { SettingsContent, SettingsLayout, SettingsLicense, SettingsSidebar } from "settings.slint";
 
-export { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, NavigationLook, NavigationStyleOption, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
+export { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, NavigationLook, NavigationStyleOption, SettingCard, SettingControl, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
 export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, SetupDestination, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, StatsData, StatsDay, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSelector, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
 export { NovelSection, NovelsData }
@@ -618,10 +618,10 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.shown-page == PageKind.sign-in || root.shown-page == PageKind.settings-server-sign-in: SignInPage {
-            x: root.shown-page == PageKind.settings-server-sign-in ? 240px : 0px;
+        if root.shown-page == PageKind.sign-in || (root.shown-page == PageKind.settings-server-sign-in && !SettingsData.searching): SignInPage {
+            x: root.shown-page == PageKind.settings-server-sign-in ? SettingsLayout.content-x(parent.width) : 0px;
             y: root.shown-page == PageKind.settings-server-sign-in ? ShellLayout.page-top : 0px;
-            width: parent.width - self.x;
+            width: root.shown-page == PageKind.settings-server-sign-in ? SettingsLayout.content-width(parent.width) : parent.width;
             height: parent.height - self.y;
             step: SignInData.step;
             backend: SignInData.backend;
@@ -688,25 +688,25 @@ export component AppWindow inherits Window {
         }
 
         if root.shown-page == PageKind.settings && SettingsData.panel == SettingsPanel.accounts && !SettingsData.searching: AccountsPage {
-            x: 240px;
+            x: SettingsLayout.content-x(parent.width);
             y: ShellLayout.page-top;
-            width: parent.width - self.x;
+            width: SettingsLayout.content-width(parent.width);
             height: parent.height - self.y;
             embedded: true;
         }
 
-        if root.shown-page == PageKind.settings && (SettingsData.panel != SettingsPanel.accounts || SettingsData.searching): SettingsContent {
-            x: 240px;
+        if (root.shown-page == PageKind.settings && (SettingsData.panel != SettingsPanel.accounts || SettingsData.searching))
+            || (root.shown-page == PageKind.settings-server-sign-in && SettingsData.searching): SettingsContent {
+            x: SettingsLayout.content-x(parent.width);
             y: ShellLayout.page-top;
-            width: parent.width - self.x;
+            width: SettingsLayout.content-width(parent.width);
             height: parent.height - self.y;
-            heading: SettingsData.heading;
-            description: SettingsData.description;
         }
 
         if root.shown-page == PageKind.settings || root.shown-page == PageKind.settings-server-sign-in: SettingsSidebar {
-            x: 0px;
+            x: SettingsLayout.margin(parent.width);
             y: ShellLayout.page-top;
+            width: SettingsLayout.sidebar(parent.width);
             height: parent.height - self.y;
         }
 

@@ -39,7 +39,7 @@ export global ShellLayout {
     out property <length> bottom: self.edge == NavigationEdge.bottom ? self.bar-height : 0px;
 }
 
-export enum SettingsPanel { app, appearance, accounts, servers, library, player, downloads, shortcuts, transfer, about, streaming, live-tv, requests, auto-downloader, link, reading, home }
+export enum SettingsPanel { app, appearance, accounts, servers, library, player, downloads, shortcuts, transfer, about, streaming, live-tv, requests, auto-downloader, link, reading, home, sharing, torrent-client, torrent-provider, torrents, remote }
 
 export struct AppearancePreview {
     background: color,
@@ -67,6 +67,17 @@ export struct AccentOption {
     selected: bool,
 }
 
+export enum SettingControl {
+    information, toggle, choice, amount, button, disclosure, home-item, themes, accents, position, custom-colour, result
+}
+
+export struct SettingCard {
+    title: string,
+    detail: string,
+    start: int,
+    count: int,
+}
+
 export struct SettingRow {
     id: string,
     section: string,
@@ -75,7 +86,11 @@ export struct SettingRow {
     value: string,
     options: [string],
     checked: bool,
-    kind: int,
+    kind: SettingControl,
+    selected: int,
+    slot: int,
+    panel: SettingsPanel,
+    disclosure: string,
     action: string,
 }
 
@@ -93,6 +108,12 @@ export global SettingsData {
     in-out property <bool> background-picker-open;
     in-out property <length> appearance-scroll;
     in-out property <[SettingRow]> rows;
+    in-out property <[SettingCard]> cards;
+    in-out property <int> section-index;
+    in-out property <int> revision;
+    in-out property <string> highlight;
+    in-out property <int> focus-search;
+    callback move-home(int, int);
     in-out property <string> message;
     in-out property <string> recording;
     in-out property <string> license;

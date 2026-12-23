@@ -1,9 +1,10 @@
-//! Presentation rows for Home layout and appearance preferences.
-
-use akaru_app::{HomeSection, ProfileSettings, settings::CardSize};
+use akaru_app::{
+    HomeSection, ProfileSettings,
+    settings::{CardSize, MotionPreference},
+};
 
 use super::{HomeLibraryChoice, State, button, choice, row, toggle};
-use crate::{SettingRow, appearance};
+use crate::{SettingControl, SettingRow, appearance};
 
 pub(super) fn home_choices(state: &State) -> Vec<HomeLibraryChoice> {
     let mut choices = state.home_libraries.clone();
@@ -28,39 +29,39 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
         "home.backdrop",
         "Layout",
         "Featured backdrop",
-        "Show full-width artwork above the Home sections.",
+        "Show a large picture and a featured title.",
         state.home.backdrop,
     )];
-    let mut positions = (1..=state.home.items().len())
-        .map(|index| format!("Position {index}"))
-        .collect::<Vec<_>>();
 
-    positions.push("Hidden".to_owned());
-
-    rows.extend(state.home.items().iter().enumerate().map(|(index, item)| {
-        choice(
-            &format!("home.section:{index}"),
-            if index == 0 {
-                "Section order and visibility"
-            } else {
-                ""
-            },
-            item.section.label(),
-            "",
-            if item.visible {
-                format!("Position {}", index + 1)
-            } else {
-                "Hidden".into()
-            },
-            positions.clone(),
-        )
-    }));
+    rows.extend(
+        state
+            .home
+            .items()
+            .iter()
+            .enumerate()
+            .map(|(index, item)| SettingRow {
+                kind: SettingControl::HomeItem,
+                checked: item.visible,
+                slot: state.home_slots.get(index).copied().unwrap_or(index) as i32,
+                value: if item.visible {
+                    format!("Position {}", index + 1).into()
+                } else {
+                    "Hidden".into()
+                },
+                ..row(
+                    &format!("home.section:{index}"),
+                    if index == 0 { "Home sections" } else { "" },
+                    item.section.label(),
+                    "",
+                )
+            }),
+    );
 
     rows.push(row(
         "home.libraries",
         "Pin libraries",
         "Libraries on Home",
-        "Turn on any library to add a poster row. Its place can be changed above.",
+        "Change the order in Home sections above.",
     ));
 
     let choices = home_choices(state);
@@ -96,47 +97,132 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
         "home.reset",
         "Reset",
         "Restore default Home",
-        "Restore the built-in layout and remove pinned library rows.",
+        "Remove pinned rows and restore the original order.",
         "Reset layout",
+    ));
+    rows.push(button(
+        "open.appearance",
+        "",
+        "Card sizes and colours",
+        "Change how cards look on Home and in your library.",
+        "Look and feel",
     ));
     rows
 }
 
-pub(super) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
+pub(crate) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
     let labels = appearance::NAVIGATION_STYLES;
     let active = labels
         .iter()
         .find(|(style, _, _)| *style == settings.appearance.navigation_style)
         .map_or("Classic", |(_, label, _)| *label);
 
-    let mut rows = vec![choice(
-        "appearance.navigation-style",
-        "Navigation",
-        "Navigation style",
-        "Choose how the navigation bar looks, independently of its position.",
-        active.to_owned(),
-        labels
-            .into_iter()
-            .map(|(_, label, _)| label.to_owned())
-            .collect(),
-    )];
-
-    rows.push(SettingRow {
-        kind: 5,
-        ..row(
+    let mut rows = vec![
+        SettingRow {
+            kind: SettingControl::Themes,
+            ..row(
+                "appearance.theme",
+                "Theme",
+                "Theme",
+                "Choose a theme for this profile.",
+            )
+        },
+        SettingRow {
+            kind: SettingControl::Accents,
+            ..row(
+                "appearance.accent",
+                "",
+                "Accent",
+                "Use the artwork colours or choose your own.",
+            )
+        },
+        SettingRow {
+            kind: SettingControl::Themes,
+            ..row(
+                "appearance.themes",
+                "",
+                "More themes",
+                "All installed themes and palettes.",
+            )
+        },
+        SettingRow {
+            kind: SettingControl::CustomColour,
+            ..row(
+                "appearance.custom-accent",
+                "",
+                "Custom accent",
+                "Choose a colour or enter its hex code.",
+            )
+        },
+        SettingRow {
+            kind: SettingControl::CustomColour,
+            ..row(
+                "appearance.background",
+                "",
+                "Custom background",
+                "Choose a colour to create a theme.",
+            )
+        },
+        SettingRow {
+            kind: SettingControl::Position,
+            ..row(
+                "navigation.position",
+                "Navigation",
+                "Bar position",
+                "Place the bar on any edge.",
+            )
+        },
+        choice(
+            "navigation.labels",
+            "",
+            "Labels",
+            "",
+            settings.interface.navigation.label_choice().to_owned(),
+            ["Icons only", "On hover", "Always"]
+                .map(str::to_owned)
+                .to_vec(),
+        ),
+        choice(
             "appearance.navigation-transparency",
-            "Navigation",
-            "Navigation transparency",
-            "Let artwork show through the navigation surface without fading its controls.",
-        )
-    });
+            "",
+            "Transparency",
+            "0% is solid.",
+            settings.appearance.navigation_transparency.to_string(),
+            (0..=100).map(|amount| amount.to_string()).collect(),
+        ),
+        choice(
+            "appearance.navigation-style",
+            "",
+            "Bar style",
+            "",
+            active.to_owned(),
+            labels
+                .into_iter()
+                .map(|(_, label, _)| label.to_owned())
+                .collect(),
+        ),
+    ];
+
     rows.extend(card_size_rows(settings));
     rows.push(toggle(
         "appearance.hide-spoilers",
-        "Episode cards",
-        "Spoiler protection",
-        "Hide unwatched episode details until you choose Reveal. Applies to this profile.",
+        "",
+        "Hide spoilers",
+        "Cover unwatched episode details until you reveal them.",
         settings.interface.content.hide_spoilers,
+    ));
+    rows.push(choice(
+        "motion.reduce",
+        "",
+        "Animations",
+        "",
+        if settings.interface.accessibility.motion == MotionPreference::Reduce {
+            "Reduced"
+        } else {
+            "Full"
+        }
+        .to_owned(),
+        vec!["Full".to_owned(), "Reduced".to_owned()],
     ));
     rows
 }
@@ -150,7 +236,11 @@ fn card_size_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
         };
         choice(
             id,
-            "Card sizes",
+            if id == "appearance.continue-card-size" {
+                "Cards and motion"
+            } else {
+                ""
+            },
             label,
             detail,
             value.to_owned(),
@@ -164,13 +254,13 @@ fn card_size_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
         choice_for(
             "appearance.continue-card-size",
             "Continue Watching cards",
-            "Resize the wide resume cards on Home and in Libraries.",
+            "Wide cards on Home and in your library.",
             settings.appearance.continue_watching_card_size,
         ),
         choice_for(
             "appearance.media-card-size",
             "Media cards",
-            "Resize poster cards in media shelves and grids.",
+            "Posters on shelves and in grids.",
             settings.appearance.media_card_size,
         ),
     ]

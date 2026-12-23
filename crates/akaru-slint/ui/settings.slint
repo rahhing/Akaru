@@ -1,14 +1,38 @@
-import { ComboBox, ScrollView, Slider } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
-import { TextField } from "components/field.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { SelectField, TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
 import { Icon } from "components/basics.slint";
 import { ColorPicker } from "components/color-picker.slint";
-import { FieldFocus } from "state.slint";
+import { ArtworkAccent } from "components/artwork-accent.slint";
+import { Motion, Reveal, SoftLight } from "components/motion.slint";
+import { PageLayout } from "components/page-layout.slint";
+import { FieldFocus, FocusState, Ids } from "state.slint";
 import { SeerrSettingsPanel } from "seerr.slint";
-import { AppearancePreview, NavigationEdge, NavigationLook, NavigationStyleOption, SettingsData, SettingsPanel, SettingRow, ShellLayout } from "settings-data.slint";
+import { AppearancePreview, NavigationEdge, SettingCard, SettingControl, SettingsData, SettingsPanel, SettingRow, ShellLayout } from "settings-data.slint";
+
+export global SettingsLayout {
+    public pure function margin(width: length) -> length {
+        return round(max(PageLayout.gutter(width), (width - 1488px) / 2) / 1px) * 1px;
+    }
+    public pure function sidebar(width: length) -> length {
+        return clamp(round((width - 1000px) / 4px) * 1px + 220px, 220px, 292px);
+    }
+    public pure function content-x(width: length) -> length {
+        return self.margin(width) + self.sidebar(width) + clamp(round((width - 780px) / 12px) * 1px, 18px, 48px);
+    }
+    public pure function content-width(width: length) -> length {
+        return min(1148px, width - self.content-x(width) - self.margin(width));
+    }
+    public pure function center(space: length) -> length {
+        return round(space / 2px) * 1px;
+    }
+    public pure function link-top(index: int, group-height: length) -> length {
+        return index * 46px + group-height * (index < 2 ? 1 : index < 6 ? 2 : 3);
+    }
+}
 
 struct SectionLink {
     label: string,
@@ -16,759 +40,1143 @@ struct SectionLink {
     panel: SettingsPanel,
 }
 
-export global SettingsSections {
+global SettingsSections {
     out property <[SectionLink]> links: [
-        { label: "App", icon: @image-url("assets/icons/settings.svg"), panel: SettingsPanel.app },
-        { label: "Appearance", icon: @image-url("assets/icons/sparkles.svg"), panel: SettingsPanel.appearance },
-        { label: "Home page", icon: @image-url("assets/icons/home.svg"), panel: SettingsPanel.home },
-        { label: "Profiles & accounts", icon: @image-url("assets/icons/users.svg"), panel: SettingsPanel.accounts },
-        { label: "Media servers", icon: @image-url("assets/icons/server.svg"), panel: SettingsPanel.servers },
-        { label: "Library", icon: @image-url("assets/icons/libraries.svg"), panel: SettingsPanel.library },
-        { label: "Reading", icon: @image-url("assets/icons/lists.svg"), panel: SettingsPanel.reading },
-        { label: "Player", icon: @image-url("assets/icons/play.svg"), panel: SettingsPanel.player },
-        { label: "Downloads", icon: @image-url("assets/icons/downloads.svg"), panel: SettingsPanel.downloads },
-        { label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), panel: SettingsPanel.auto-downloader },
-        { label: "Streaming", icon: @image-url("assets/icons/play.svg"), panel: SettingsPanel.streaming },
-        { label: "Live TV", icon: @image-url("assets/icons/live-tv.svg"), panel: SettingsPanel.live-tv },
-        { label: "Requests", icon: @image-url("assets/icons/film.svg"), panel: SettingsPanel.requests },
-        { label: "Keyboard shortcuts", icon: @image-url("assets/icons/key-round.svg"), panel: SettingsPanel.shortcuts },
-        { label: "Export and import", icon: @image-url("assets/icons/switch.svg"), panel: SettingsPanel.transfer },
-        { label: "About", icon: @image-url("assets/icons/circle-check.svg"), panel: SettingsPanel.about },
-        { label: "akaru Link", icon: @image-url("assets/icons/users.svg"), panel: SettingsPanel.link },
+        { label: "Look and feel", icon: @image-url("assets/icons/sparkles.svg"), panel: SettingsPanel.appearance },
+        { label: "Home", icon: @image-url("assets/icons/home.svg"), panel: SettingsPanel.home },
+        { label: "Library and servers", icon: @image-url("assets/icons/server.svg"), panel: SettingsPanel.library },
+        { label: "Playback", icon: @image-url("assets/icons/play.svg"), panel: SettingsPanel.player },
+        { label: "Reading", icon: @image-url("assets/icons/book-open.svg"), panel: SettingsPanel.reading },
+        { label: "Streaming and downloads", icon: @image-url("assets/icons/downloads.svg"), panel: SettingsPanel.streaming },
+        { label: "Accounts and sharing", icon: @image-url("assets/icons/users.svg"), panel: SettingsPanel.sharing },
+        { label: "Shortcuts and backup", icon: @image-url("assets/icons/key-round.svg"), panel: SettingsPanel.shortcuts },
+        { label: "About", icon: @image-url("assets/icons/notice-info.svg"), panel: SettingsPanel.about },
     ];
 }
 
-export component SettingsSidebar inherits Rectangle {
-    in property <length> tab-width: 240px;
-
-    width: root.tab-width;
-    background: Theme.background;
-
-    ScrollView {
-        content-width: self.width;
-
-        VerticalLayout {
-            padding: 18px;
-            padding-bottom: 18px + ShellLayout.bottom-overlay;
-            spacing: SettingsData.searching ? 0px : 5px;
-            alignment: start;
-
-            Text {
-                height: 46px;
-                text: "Settings";
-                color: Theme.ink;
-                font-size: 24px;
-                font-weight: Tokens.weight-bold;
-                vertical-alignment: center;
-            }
-
-            TextField {
-                placeholder: "Search settings";
-                has-icon: true;
-                icon: @image-url("assets/icons/search.svg");
-                text <=> SettingsData.search;
-                edited(text) => { SettingsData.search-changed(text); }
-            }
-
-            Rectangle { height: 4px; }
-
-            for section[index] in SettingsSections.links: Rectangle {
-                property <bool> shown: !SettingsData.searching || (index < SettingsData.section-hits.length && SettingsData.section-hits[index]);
-                property <bool> current: !SettingsData.searching && SettingsData.panel == section.panel;
-
-                height: self.shown ? 38px : 0px;
-                visible: self.shown;
-                border-radius: 8px;
-                background: self.current || select.has-focus ? Theme.subtle-highlight : select-touch.has-hover ? Theme.subtle : transparent;
-
-                Icon {
-                    x: 10px;
-                    size: 17px;
-                    source: section.icon;
-                    tint: parent.current ? Theme.brand-text : Theme.muted-highlight;
-                }
-
-                Text {
-                    x: 37px;
-                    width: parent.width - self.x - 6px;
-                    height: parent.height;
-                    text: section.label;
-                    color: parent.current ? Theme.ink : Theme.muted-highlight;
-                    font-size: Tokens.text-sm;
-                    font-weight: parent.current ? Tokens.weight-semibold : Tokens.weight-medium;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                accessible-role: button;
-                accessible-label: section.label;
-                accessible-action-default => { SettingsData.select(section.panel); }
-
-                select := FocusScope {
-                    key-pressed(event) => {
-                        if event.text == Key.Return || event.text == Key.Space {
-                            SettingsData.select(section.panel);
-                            return EventResult.accept;
-                        }
-                        return EventResult.reject;
-                    }
-                }
-
-                select-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { SettingsData.select(section.panel); }
-                }
-            }
-        }
-    }
-
-    Rectangle {
-        x: parent.width - 1px;
-        width: 1px;
-        height: parent.height;
-        background: Theme.border;
-    }
+component Heading inherits Text {
+    font-size: 30px;
+    font-weight: Tokens.weight-bold;
+    color: Theme.ink;
+    letter-spacing: -0.6px;
+    height: 38px;
+    vertical-alignment: center;
 }
 
-component Miniature inherits Rectangle {
-    in property <AppearancePreview> palette;
-    in property <NavigationEdge> edge;
-    in property <NavigationLook> look: NavigationLook.classic;
-    property <bool> horizontal: root.edge == NavigationEdge.top || root.edge == NavigationEdge.bottom;
-    property <length> tray-inset: root.look == NavigationLook.floating ? 2px : 0px;
-    property <length> nav-size: 14px;
-
-    border-radius: 8px;
-    background: root.palette.background;
-    clip: true;
-
-    Rectangle {
-        x: root.edge == NavigationEdge.right ? root.width - self.width - root.tray-inset : root.tray-inset;
-        y: root.edge == NavigationEdge.bottom ? root.height - self.height - root.tray-inset : root.tray-inset;
-        width: root.horizontal ? root.width - 2 * root.tray-inset : root.nav-size - 2 * root.tray-inset;
-        height: root.horizontal ? root.nav-size - 2 * root.tray-inset : root.height - 2 * root.tray-inset;
-        border-radius: root.look == NavigationLook.floating ? 5px : 0px;
-        border-width: root.look == NavigationLook.floating && root.horizontal ? 1px : 0px;
-        border-color: root.palette.ink.with-alpha(0.14);
-        background: root.look == NavigationLook.floating
-            ? (root.horizontal ? root.palette.elevated.with-alpha(0.45) : transparent)
-            : root.palette.surface;
-
-        for index in 4: Rectangle {
-            x: root.horizontal ? 6px + index * 10px : (parent.width - self.width) / 2;
-            y: root.horizontal ? (parent.height - self.height) / 2 : 7px + index * 10px;
-            width: index == 0 ? 6px : 4px;
-            height: self.width;
-            border-radius: 2px;
-            background: index == 0 ? root.palette.accent : root.palette.ink.with-alpha(0.35);
-        }
-
-        Rectangle {
-            width: 6px;
-            height: 6px;
-            x: root.horizontal ? parent.width - 10px : (parent.width - self.width) / 2;
-            y: root.horizontal ? (parent.height - self.height) / 2 : parent.height - 11px;
-            border-radius: 3px;
-            background: root.palette.accent;
-        }
-    }
-
-    Rectangle {
-        x: 7px + (root.edge == NavigationEdge.left ? root.nav-size : 0px);
-        y: 7px + (root.edge == NavigationEdge.top ? root.nav-size : 0px);
-        width: parent.width - 14px - (root.horizontal ? 0px : root.nav-size);
-        height: parent.height - 14px - (root.horizontal ? root.nav-size : 0px);
-
-        VerticalLayout {
-            spacing: 4px;
-
-            HorizontalLayout {
-                height: 4px;
-                spacing: 3px;
-                alignment: start;
-
-                for index in 3: Rectangle {
-                    width: index == 0 ? 12px : 8px;
-                    height: 2px;
-                    border-radius: 1px;
-                    background: index == 0 ? root.palette.accent : root.palette.ink.with-alpha(0.22);
-                }
-            }
-
-            Rectangle {
-                height: parent.height * 0.37;
-                border-radius: 4px;
-                background: @linear-gradient(110deg, root.palette.elevated, root.palette.accent.with-alpha(0.50));
-
-                Rectangle {
-                    x: 5px;
-                    y: parent.height / 2;
-                    width: min(28px, parent.width / 2);
-                    height: 3px;
-                    border-radius: 2px;
-                    background: root.palette.ink.with-alpha(0.72);
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 4px;
-
-                for index in 3: Rectangle {
-                    horizontal-stretch: 1;
-                    border-radius: 3px;
-                    background: root.palette.elevated;
-
-                    Rectangle {
-                        x: 3px;
-                        y: parent.height - 5px;
-                        width: parent.width * 0.5;
-                        height: 2px;
-                        border-radius: 1px;
-                        background: root.palette.ink.with-alpha(0.30);
-                    }
-                }
-            }
-        }
-    }
+component SettingsDescription inherits Text {
+    color: Theme.ink.with-alpha(0.58);
+    font-size: 13px;
+    wrap: word-wrap;
 }
 
-component PreviewOption inherits Rectangle {
+component ActionTarget inherits Rectangle {
     in property <string> label;
-    in property <AppearancePreview> palette;
-    in property <NavigationEdge> edge;
-    in property <bool> selected;
-    in property <NavigationLook> look: ShellLayout.navigation-look;
-    in property <string> detail;
-    callback clicked();
-
-    min-width: 0px;
-    horizontal-stretch: 1;
-    height: 122px;
-    border-radius: 12px;
-    background: root.selected ? Theme.brand-500.with-alpha(0.11) : Theme.paper;
-    border-width: root.selected || key.has-focus ? 2px : 1px;
-    border-color: root.selected || key.has-focus ? Theme.brand-text : touch.has-hover ? Theme.gray-500 : Theme.border;
-
-    Miniature {
-        x: 7px;
-        y: 7px;
-        width: parent.width - 14px;
-        height: 81px;
-        palette: root.palette;
-        edge: root.edge;
-        look: root.look;
-    }
-
-    Text {
-        x: 10px;
-        y: 93px;
-        width: parent.width - (root.selected ? 35px : 20px);
-        text: root.label;
-        color: root.selected ? Theme.ink : Theme.foreground;
-        font-size: 13px;
-        font-weight: Tokens.weight-semibold;
-        overflow: elide;
-    }
-
-    if root.selected: Icon {
-        x: parent.width - 24px;
-        y: 95px;
-        size: 14px;
-        source: @image-url("assets/icons/check.svg");
-        tint: Theme.brand-text;
-    }
+    in property <bool> current;
+    in property <bool> focused;
+    in property <bool> enabled: true;
+    in property <bool> subtle;
+    out property <bool> hot: hit.has-hover || keys.has-focus || root.focused;
+    callback activated();
 
     accessible-role: button;
     accessible-label: root.label;
-    accessible-description: root.selected ? (root.detail == "" ? "Selected" : "Selected. " + root.detail) : root.detail;
-    accessible-action-default => { root.clicked(); }
+    accessible-description: root.current ? "Selected" : "";
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.activated(); } }
+    min-width: 0px;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: keys.has-focus || root.focused ? Theme.ink.with-alpha(0.55) : transparent;
+    background: Theme.ink.with-alpha(!root.enabled ? 0 : hit.has-hover ? 0.095 : root.subtle ? 0.055 : 0);
+    transform-scale: hit.pressed && root.enabled ? Motion.press-scale : 1;
+    animate transform-scale, border-color, background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-    key := FocusScope {
+    @children
+
+    keys := FocusScope {
+        enabled: root.enabled;
         key-pressed(event) => {
             if event.text == Key.Return || event.text == Key.Space {
-                root.clicked();
+                root.activated();
                 return EventResult.accept;
             }
             return EventResult.reject;
         }
     }
 
-    touch := TouchArea {
+    hit := TouchArea {
+        enabled: root.enabled;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.activated(); }
     }
 }
 
-component SectionTitle inherits Text {
-    color: Theme.ink;
-    font-size: 20px;
-    font-weight: Tokens.weight-semibold;
+component TextButton inherits ActionTarget {
+    in property <string> text;
+    label: root.text;
+    height: 36px;
+    width: max(72px, caption.preferred-width + 28px);
+    border-radius: 18px;
+    subtle: true;
+    caption := Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.text;
+        color: Theme.ink.with-alpha(root.enabled ? 0.94 : 0.45);
+        font-size: 13px;
+        font-weight: Tokens.weight-semibold;
+        overflow: elide;
+    }
 }
 
-component SettingsDescription inherits Text {
-    color: Theme.muted-highlight;
-    font-size: Tokens.text-sm;
-    wrap: word-wrap;
-}
+export component SettingsSidebar inherits Rectangle {
+    property <int> active: SettingsData.section-index;
+    property <int> focused: FocusState.index-in(Ids.settings, 0);
+    property <bool> compact: root.height < 670px;
+    property <length> group-height: root.compact ? 30px : 42px;
+    property <int> request: SettingsData.focus-search;
 
-component AppearanceSection inherits Rectangle {
-    in property <string> title;
-    in property <string> intro;
-    in property <image> icon;
-
-    min-width: 0px;
-    height: section.preferred-height;
-    border-radius: 17px;
-    background: Theme.paper.with-alpha(0.72);
-
-    section := VerticalLayout {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        padding: 18px;
-        spacing: 12px;
-        alignment: start;
-
-        HorizontalLayout {
-            alignment: start;
-            spacing: 11px;
-            height: 26px;
-
-            Rectangle {
-                width: 26px;
-                height: 26px;
-                border-radius: 8px;
-                background: Theme.brand-500.with-alpha(0.15);
-                Icon { source: root.icon; tint: Theme.brand-text; size: 15px; }
+    changed request => { input.focus(); }
+    changed focused => {
+        if root.focused >= 0 {
+            let top = SettingsLayout.link-top(root.focused, root.group-height);
+            if top + side.content-y < 0px || top + 46px + side.content-y > side.height {
+                side.content-y = clamp((side.height - 46px) / 2 - top, min(0px, side.height - side.content-height), 0px);
             }
+        }
+    }
 
-            SectionTitle {
-                text: root.title;
+    Heading {
+        x: 0px;
+        y: root.compact ? 8px : 20px;
+        text: "Settings";
+    }
+
+    search := Rectangle {
+        y: root.compact ? 58px : 76px;
+        width: parent.width;
+        height: 42px;
+        border-radius: 21px;
+        background: Theme.ink.with-alpha(0.075);
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(input.has-focus ? 0.33 : 0.10);
+        animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+        Icon {
+            x: 15px;
+            y: 13px;
+            size: 16px;
+            source: @image-url("assets/icons/search.svg");
+            tint: Theme.ink.with-alpha(0.62);
+        }
+        if SettingsData.search == "": Text {
+            x: 41px;
+            height: parent.height;
+            text: "Search settings";
+            font-size: 14px;
+            color: Theme.ink.with-alpha(0.58);
+            vertical-alignment: center;
+        }
+        input := TextInput {
+            x: 41px;
+            width: parent.width - self.x - 42px;
+            height: parent.height;
+            accessible-label: "Search settings";
+            text <=> SettingsData.search;
+            color: Theme.ink;
+            font-size: 14px;
+            vertical-alignment: center;
+            selection-background-color: Theme.ink;
+            selection-foreground-color: Theme.background;
+            changed has-focus => {
+                FieldFocus.editing = self.has-focus;
+            }
+            edited => { SettingsData.search-changed(self.text); }
+            accepted => {
+                if SettingsData.searching && SettingsData.rows.length > 0 {
+                    SettingsData.action(SettingsData.rows[0].id);
+                }
+            }
+        }
+
+        if SettingsData.searching: ActionTarget {
+            x: parent.width - 40px;
+            y: 3px;
+            width: 36px;
+            height: 36px;
+            border-radius: 18px;
+            label: "Clear search";
+            activated => { SettingsData.search-changed(""); input.focus(); }
+            Icon { source: @image-url("assets/icons/close.svg"); tint: Theme.ink; size: 16px; }
+        }
+    }
+
+    side := Flickable {
+        y: search.y + search.height;
+        width: parent.width;
+        height: parent.height - self.y - ShellLayout.bottom-overlay;
+        content-width: self.width;
+        content-height: max(self.height, SettingsLayout.link-top(8, root.group-height) + 52px);
+
+        for title[group] in ["Akaru", "Media", "You"]: Text {
+            x: 12px;
+            y: SettingsLayout.link-top(group == 0 ? 0 : group == 1 ? 2 : 6, root.group-height) - 24px;
+            text: title;
+            color: Theme.ink.with-alpha(0.50);
+            font-size: 13px;
+            font-weight: Tokens.weight-semibold;
+        }
+
+        SoftLight {
+            target-width: side.width;
+            target-height: 46px;
+            target-y: SettingsLayout.link-top(root.active, root.group-height);
+            shown: !SettingsData.searching;
+            selection: root.active;
+        }
+
+        for section[index] in SettingsSections.links: ActionTarget {
+            x: 0px;
+            y: SettingsLayout.link-top(index, root.group-height);
+            width: side.width;
+            height: 46px;
+            label: section.label;
+            current: !SettingsData.searching && index == root.active;
+            focused: root.focused == index;
+            activated => { SettingsData.select(section.panel); }
+            property <color> tone: Theme.ink.with-alpha(self.current || self.hot ? 1 : 0.64);
+            animate tone { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+            Icon {
+                x: side.width < 260px ? 8px : 14px;
+                y: 14px;
+                size: 18px;
+                source: section.icon;
+                tint: parent.tone;
+            }
+            Text {
+                x: side.width < 260px ? 34px : 46px;
+                width: parent.width - self.x - 4px;
+                height: parent.height;
+                text: section.label;
+                color: parent.tone;
+                font-size: side.width < 260px ? 13px : 14.5px;
+                font-weight: Tokens.weight-semibold;
                 vertical-alignment: center;
             }
         }
-
-        SettingsDescription { text: root.intro; }
-        @children
     }
 }
 
-component AppearanceSubheading inherits Text {
-    height: 31px;
-    vertical-alignment: bottom;
-    color: Theme.ink;
-    font-size: Tokens.text-base;
-    font-weight: Tokens.weight-semibold;
+component Miniature inherits Rectangle {
+    in property <AppearancePreview> palette;
+    in property <NavigationEdge> edge;
+    property <bool> horizontal: root.edge == NavigationEdge.top || root.edge == NavigationEdge.bottom;
+    property <length> inset: root.width < 120px ? 5px : 8px;
+    property <length> bar: root.width < 120px ? 6px : 8px;
+
+    background: root.palette.background;
+    border-radius: 10px;
+    clip: true;
+
+    Rectangle {
+        x: root.horizontal ? SettingsLayout.center(root.width - self.width)
+            : root.edge == NavigationEdge.left ? root.inset : root.width - root.inset - self.width;
+        y: !root.horizontal ? SettingsLayout.center(root.height - self.height)
+            : root.edge == NavigationEdge.top ? root.inset : root.height - root.inset - self.height;
+        width: root.horizontal ? round(root.width * 0.44 / 1px) * 1px : root.bar;
+        height: root.horizontal ? root.bar : root.height - root.inset * 3;
+        border-radius: root.bar / 2;
+        background: root.palette.ink.with-alpha(0.25);
+
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: root.horizontal ? round(parent.width * 0.23 / 1px) * 1px : parent.width - 2px;
+            height: root.horizontal ? parent.height - 2px : 10px;
+            border-radius: root.bar / 2;
+            background: root.palette.accent;
+        }
+    }
+
+    Rectangle {
+        property <length> extra: root.bar + 5px;
+        x: root.inset + (root.edge == NavigationEdge.left ? self.extra : 0px);
+        y: root.inset + (root.edge == NavigationEdge.top ? self.extra : 0px);
+        width: parent.width - 2 * root.inset - (root.horizontal ? 0px : self.extra);
+        height: parent.height - 2 * root.inset - (root.horizontal ? self.extra : 0px);
+
+        Rectangle {
+            y: 0px;
+            height: round(parent.height * 0.53 / 1px) * 1px;
+            border-radius: 6px;
+            background: @linear-gradient(110deg, root.palette.ink.with-alpha(0.14), root.palette.accent.with-alpha(0.60));
+        }
+
+        HorizontalLayout {
+            y: round(parent.height * 0.53 / 1px) * 1px + 5px;
+            height: parent.height - self.y;
+            spacing: root.width < 120px ? 3px : 5px;
+
+            for index in 4: Rectangle {
+                border-radius: 4px;
+                background: root.palette.ink.with-alpha(0.14);
+            }
+        }
+    }
 }
 
-component NavigationTransparencySlider inherits HorizontalLayout {
-    spacing: 10px;
-    min-width: 185px;
-    height: 28px;
+component PreviewOption inherits ActionTarget {
+    in property <AppearancePreview> palette;
+    in property <NavigationEdge> edge;
+    horizontal-stretch: 1;
+    border-radius: 16px;
+    border-color: Theme.ink.with-alpha(root.focused ? 0.75 : root.hot ? 0.25 : 0.09);
+    subtle: true;
 
-    Slider {
-        accessible-label: "Navigation transparency";
-        value: ShellLayout.navigation-transparency;
-        minimum: 0;
-        maximum: 100;
-        step: 5;
-        enabled: !SettingsData.working;
-        horizontal-stretch: 1;
-        changed(value) => { ShellLayout.navigation-transparency = round(value); }
-        released(value) => { SettingsData.change("appearance.navigation-transparency", "" + round(value)); }
+    Miniature {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 12px;
+        height: parent.height - 47px;
+        palette: root.palette;
+        edge: root.edge;
     }
 
     Text {
-        width: 76px;
-        text: "" + round(ShellLayout.navigation-transparency) + "%";
-        color: Theme.muted-highlight;
-        font-size: Tokens.text-sm;
-        horizontal-alignment: right;
+        x: root.width < 115px ? 6px : 12px;
+        y: parent.height - 41px;
+        width: parent.width - self.x - (root.current ? 24px : 6px);
+        height: 40px;
+        text: root.label;
+        color: Theme.ink.with-alpha(root.current || root.hot ? 1 : 0.65);
+        font-size: root.width < 130px ? 12px : 14px;
+        font-weight: Tokens.weight-semibold;
         vertical-alignment: center;
+        overflow: elide;
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    if root.current: Icon {
+        x: parent.width - (root.width < 115px ? 20px : 27px);
+        y: parent.height - 28px;
+        size: 14px;
+        source: @image-url("assets/icons/check.svg");
+        tint: Theme.ink;
     }
 }
 
-component AppearancePanel inherits VerticalLayout {
-    in property <length> available-width;
-    spacing: 18px;
+component PreviewGallery inherits Rectangle {
+    in property <bool> positions;
+    in property <int> group;
+    in property <int> focused-item: -1;
+    property <int> columns: root.positions ? 4 : 5;
+    property <length> gap: root.width < 740px ? 8px : 12px;
+    property <length> column: (root.width + root.gap) / root.columns;
+    property <int> selected-position: ShellLayout.edge == NavigationEdge.top ? 0 : ShellLayout.edge == NavigationEdge.left ? 1 : ShellLayout.edge == NavigationEdge.right ? 2 : 3;
+    property <int> selected-theme: -1;
+    property <int> selected: root.positions ? root.selected-position : root.selected-theme;
 
-    navigation := AppearanceSection {
-        title: "Navigation";
-        intro: "Choose how the navigation bar looks and where it sits.";
-        icon: @image-url("assets/icons/lists.svg");
-
-        HorizontalLayout {
-            width: min(root.available-width - 36px, 570px);
-            spacing: 10px;
-
-            for option in SettingsData.navigation-styles: PreviewOption {
-                label: option.label;
-                detail: option.detail;
-                look: option.look;
-                palette: SettingsData.preview;
-                edge: ShellLayout.edge;
-                selected: ShellLayout.navigation-look == option.look;
-                clicked => { SettingsData.change("appearance.navigation-style", option.label); }
-            }
-        }
-
-        SettingsDescription {
-            property <int> active: ShellLayout.navigation-look == NavigationLook.floating ? 1 : 0;
-            text: SettingsData.navigation-styles.length > self.active ? SettingsData.navigation-styles[self.active].detail : "";
-        }
-
-        AppearanceSubheading { text: "Transparency"; }
-        SettingsDescription { text: "0% is solid. Higher values let more of the page show through."; }
-        NavigationTransparencySlider { width: min(parent.width, 420px); }
-
-        AppearanceSubheading { text: "Position"; }
-        SettingsDescription { text: "Place the navigation bar on any edge."; }
-
-        HorizontalLayout {
-            spacing: 10px;
-
-            for position[index] in ["Left", "Right", "Top", "Bottom"]: PreviewOption {
-                label: position;
-                palette: SettingsData.preview;
-                edge: index == 0 ? NavigationEdge.left : index == 1 ? NavigationEdge.right : index == 2 ? NavigationEdge.top : NavigationEdge.bottom;
-                selected: ShellLayout.edge == self.edge;
-                clicked => { SettingsData.select-edge(self.edge); }
-            }
-        }
-
+    SoftLight {
+        target-x: max(0, root.selected) * root.column;
+        target-y: root.height - 39px;
+        target-width: root.column - root.gap;
+        target-height: 36px;
+        selection: root.selected;
+        shown: root.selected >= 0;
     }
 
-    AppearanceSection {
-        title: "Theme & colours";
-        intro: "Progress and focus follow the artwork. Pick a colour to keep them fixed.";
-        icon: @image-url("assets/icons/sparkles.svg");
-
-        SettingsDescription { text: "Choose a palette for your profile. The previews use the same colours as the app."; }
-
-        for group in SettingsData.themes: HorizontalLayout {
-            spacing: 10px;
-
-            for theme in group.options: PreviewOption {
-                label: theme.name;
-                palette: theme.preview;
-                edge: ShellLayout.edge;
-                selected: theme.selected;
-                clicked => { SettingsData.select-theme(theme.id); }
-            }
-
-            for index in (4 - group.options.length): Rectangle { horizontal-stretch: 1; }
+    if root.positions: HorizontalLayout {
+        spacing: root.gap;
+        for position[index] in ["Top", "Left", "Right", "Bottom"]: PreviewOption {
+            label: position;
+            palette: SettingsData.preview;
+            edge: index == 0 ? NavigationEdge.top : index == 1 ? NavigationEdge.left : index == 2 ? NavigationEdge.right : NavigationEdge.bottom;
+            current: index == root.selected-position;
+            focused: root.focused-item == index;
+            activated => { SettingsData.select-edge(self.edge); }
         }
+    }
 
-        AppearanceSubheading { text: "Accent colour"; }
-        SettingsDescription { text: "Pick a swatch, choose any colour, or enter a six-digit hex colour."; }
-
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-
-            for accent in SettingsData.accents: Rectangle {
-                width: 36px;
-                height: 36px;
-                border-radius: 18px;
-                border-color: accent.selected || swatch-key.has-focus ? Theme.brand-text : swatch.has-hover ? Theme.gray-500 : Theme.border;
-                border-width: accent.selected ? 2px : 1px;
-
-                Rectangle {
-                    width: 26px;
-                    height: 26px;
-                    border-radius: 13px;
-                    background: accent.color;
-                }
-
-                accessible-role: button;
-                accessible-label: accent.name;
-                accessible-description: accent.selected ? "Selected" : "";
-                accessible-action-default => { SettingsData.select-accent(accent.hex); }
-
-                swatch-key := FocusScope {
-                    key-pressed(event) => {
-                        if event.text == Key.Return || event.text == Key.Space {
-                            SettingsData.select-accent(accent.hex);
-                            return EventResult.accept;
-                        }
-                        return EventResult.reject;
-                    }
-                }
-
-                swatch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { SettingsData.select-accent(accent.hex); }
-                }
-            }
-
-            custom-swatch := Rectangle {
-                width: 36px;
-                height: 36px;
-                border-radius: 18px;
-                border-color: SettingsData.accent-picker-open || custom-key.has-focus ? Theme.brand-text : custom-touch.has-hover ? Theme.gray-500 : Theme.border;
-                border-width: SettingsData.accent-picker-open ? 2px : 1px;
-
-                Rectangle {
-                    width: 26px;
-                    height: 26px;
-                    border-radius: 13px;
-                    background: @linear-gradient(135deg, #ff3b3b 0%, #ffd23b 25%, #3bff7a 50%, #3b9dff 75%, #c63bff 100%);
-                }
-
-                accessible-role: button;
-                accessible-label: "Custom colour";
-                accessible-description: SettingsData.accent-picker-open ? "Open" : "";
-                accessible-action-default => { SettingsData.accent-picker-open = !SettingsData.accent-picker-open; }
-
-                custom-key := FocusScope {
-                    key-pressed(event) => {
-                        if event.text == Key.Return || event.text == Key.Space {
-                            SettingsData.accent-picker-open = !SettingsData.accent-picker-open;
-                            return EventResult.accept;
-                        }
-                        return EventResult.reject;
-                    }
-                }
-
-                custom-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { SettingsData.accent-picker-open = !SettingsData.accent-picker-open; }
-                }
+    if !root.positions && root.group < SettingsData.themes.length: HorizontalLayout {
+        spacing: root.gap;
+        for option[index] in SettingsData.themes[root.group].options: PreviewOption {
+            label: option.name;
+            palette: option.preview;
+            edge: ShellLayout.edge;
+            current: option.selected;
+            focused: root.focused-item == index;
+            activated => { SettingsData.select-theme(option.id); }
+            init => { if self.current { root.selected-theme = index; } }
+            changed current => {
+                if self.current { root.selected-theme = index; }
+                else if root.selected-theme == index { root.selected-theme = -1; }
             }
         }
+        for index in max(0, 5 - SettingsData.themes[root.group].options.length): Rectangle { horizontal-stretch: 1; }
+    }
+}
 
-        HorizontalLayout {
-            spacing: 10px;
-            alignment: start;
+component Swatches inherits Rectangle {
+    in property <int> focused-item: -1;
+    property <length> step: min(36px, (root.width - 88px) / max(1, SettingsData.accents.length));
+    property <int> active: -1;
 
-            accent-field := TextField {
-                width: 140px;
-                placeholder: "#6152df";
-                text <=> SettingsData.accent-input;
-                accepted => { SettingsData.select-accent(self.text); }
-            }
+    SoftLight {
+        target-x: ArtworkAccent.fixed ? max(0, root.active) * root.step : root.width - 84px;
+        target-width: ArtworkAccent.fixed ? root.step : 84px;
+        target-height: 36px;
+        shown: !ArtworkAccent.fixed || root.active >= 0;
+        selection: ArtworkAccent.fixed ? root.active : SettingsData.accents.length;
+    }
 
-            Button {
-                text: "Apply accent";
-                size: Tokens.button-lg;
-                intent: ButtonIntent.gray-outline;
-                clicked => { SettingsData.select-accent(accent-field.text); }
-            }
-
-            Button {
-                text: "Follow artwork";
-                size: Tokens.button-lg;
-                intent: ButtonIntent.gray-outline;
-                clicked => { SettingsData.select-accent(""); }
-            }
+    for accent[index] in SettingsData.accents: ActionTarget {
+        x: round(index * root.step / 1px) * 1px;
+        width: root.step;
+        height: 36px;
+        border-radius: 18px;
+        label: accent.name;
+        current: ArtworkAccent.fixed && accent.selected;
+        focused: root.focused-item == index;
+        activated => { SettingsData.select-accent(accent.hex); }
+        init => { if self.current { root.active = index; } }
+        changed current => {
+            if self.current { root.active = index; }
+            else if root.active == index { root.active = -1; }
         }
 
-        if SettingsData.accent-picker-open: HorizontalLayout {
-            alignment: start;
-
-            ColorPicker {
-                initial: Theme.brand-500;
-                apply-label: "Apply accent";
-                changed-color(hex) => { SettingsData.accent-input = hex; }
-                picked(hex) => { SettingsData.select-accent(hex); }
-            }
-        }
-
-        AppearanceSubheading { text: "Custom background"; }
-        SettingsDescription { text: "Set a background colour to create a custom theme."; }
-
-        HorizontalLayout {
-            spacing: 10px;
-            alignment: start;
-
-            background-field := TextField {
-                width: 140px;
-                placeholder: "#070707";
-                text <=> SettingsData.background-input;
-                accepted => { SettingsData.select-background(self.text); }
-            }
-
-            Button {
-                text: "Apply background";
-                size: Tokens.button-lg;
-                intent: ButtonIntent.gray-outline;
-                clicked => { SettingsData.select-background(background-field.text); }
-            }
-
-            Button {
-                text: SettingsData.background-picker-open ? "Hide colour picker" : "Pick a colour";
-                size: Tokens.button-lg;
-                intent: ButtonIntent.gray-outline;
-                clicked => { SettingsData.background-picker-open = !SettingsData.background-picker-open; }
-            }
-        }
-
-        if SettingsData.background-picker-open: HorizontalLayout {
-            alignment: start;
-
-            ColorPicker {
-                initial: Theme.background;
-                apply-label: "Apply background";
-                changed-color(hex) => { SettingsData.background-input = hex; }
-                picked(hex) => { SettingsData.select-background(hex); }
+        Rectangle {
+            x: SettingsLayout.center(parent.width - self.width);
+            y: 6px;
+            width: 24px;
+            height: 24px;
+            border-radius: 12px;
+            background: accent.color;
+            if parent.current: Icon {
+                source: @image-url("assets/icons/check.svg");
+                size: 14px;
+                tint: #fff;
             }
         }
     }
 
-    AppearanceSection {
-        title: "Cards and spoilers";
-        intro: "Choose how cards look and which episode details to show.";
-        icon: @image-url("assets/icons/film.svg");
+    TextButton {
+        x: parent.width - 84px;
+        width: 84px;
+        text: "Artwork";
+        label: "Follow artwork colours";
+        current: !ArtworkAccent.fixed;
+        focused: root.focused-item == SettingsData.accents.length;
+        activated => { SettingsData.select-accent(""); }
+    }
+}
 
-        @children
+component CustomColour inherits Rectangle {
+    in property <bool> accent;
+    in property <bool> focused;
+    property <bool> expanded: root.accent ? SettingsData.accent-picker-open : SettingsData.background-picker-open;
+    height: 40px;
+    function apply() {
+        if root.accent { SettingsData.select-accent(SettingsData.accent-input); }
+        else { SettingsData.select-background(SettingsData.background-input); }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        if root.accent: TextField {
+            width: 112px;
+            placeholder: "#6152df";
+            text <=> SettingsData.accent-input;
+            accepted => { root.apply(); }
+        }
+        if !root.accent: TextField {
+            width: 112px;
+            placeholder: "#101014";
+            text <=> SettingsData.background-input;
+            accepted => { root.apply(); }
+        }
+        TextButton {
+            text: "Apply";
+            label: root.accent ? "Apply accent" : "Apply background";
+            activated => { root.apply(); }
+        }
+        TextButton {
+            width: 110px;
+            text: root.expanded ? "Hide picker" : "Pick colour";
+            focused: root.focused;
+            activated => {
+                if root.accent { SettingsData.accent-picker-open = !SettingsData.accent-picker-open; }
+                else { SettingsData.background-picker-open = !SettingsData.background-picker-open; }
+            }
+        }
+    }
+}
+
+component Switch inherits ActionTarget {
+    width: 52px;
+    height: 36px;
+    accessible-role: checkbox;
+    accessible-checked: root.current;
+
+    Rectangle {
+        x: 2px;
+        y: 4px;
+        width: 48px;
+        height: 28px;
+        border-radius: 14px;
+        background: Theme.ink.with-alpha(root.current ? 0.88 : 0.15);
+        animate background { duration: Motion.base; easing: Tokens.ease-calm; }
+
+        Rectangle {
+            x: root.current ? 23px : 3px;
+            y: 3px;
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            background: root.current ? Theme.background : Theme.ink.with-alpha(0.74);
+            drop-shadow-blur: 4px;
+            drop-shadow-color: #0004;
+            animate x, background { duration: Motion.base; easing: Tokens.ease-calm; }
+        }
+    }
+}
+
+component Segments inherits Rectangle {
+    in property <SettingRow> setting;
+    in property <int> focused-item: -1;
+    property <length> step: root.width / max(1, root.setting.options.length);
+
+    border-radius: 18px;
+    background: Theme.ink.with-alpha(0.055);
+    accessible-role: groupbox;
+    accessible-label: root.setting.label;
+
+    SoftLight {
+        target-width: root.step;
+        target-height: root.height;
+        target-x: root.step * root.setting.selected;
+        selection: root.setting.selected;
+    }
+    for option[index] in root.setting.options: ActionTarget {
+        x: round(root.step * index / 1px) * 1px;
+        width: root.step;
+        height: root.height;
+        border-radius: 18px;
+        label: option;
+        current: root.setting.selected == index;
+        focused: root.focused-item == index;
+        enabled: !SettingsData.working;
+        activated => { SettingsData.change(root.setting.id, option); }
+
+        Text {
+            x: 4px;
+            width: parent.width - 8px;
+            height: parent.height;
+            text: option;
+            font-size: 13px;
+            font-weight: Tokens.weight-semibold;
+            color: Theme.ink.with-alpha(parent.current || parent.hot ? 1 : 0.62);
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            overflow: elide;
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+    }
+}
+
+component AmountControl inherits Rectangle {
+    in property <SettingRow> setting;
+    in property <int> focused-item: -1;
+    property <int> last: max(1, root.setting.options.length - 1);
+    property <bool> transparency: root.setting.id == "appearance.navigation-transparency";
+    property <int> pending: -1;
+    property <int> value: root.pending >= 0 ? root.pending : root.setting.selected;
+    property <length> track: root.width - amount.width - 34px;
+
+    accessible-role: slider;
+    accessible-label: root.setting.label;
+    accessible-value: amount.text;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.last;
+    accessible-action-increment => { root.commit(root.value + 1); }
+    accessible-action-decrement => { root.commit(root.value - 1); }
+    height: 36px;
+
+    function update() {
+        root.pending = clamp(round((hit.mouse-x - 10px) * root.last / root.track), 0, root.last);
+        if root.transparency { ShellLayout.navigation-transparency = root.pending; }
+    }
+
+    function commit(value: int) {
+        SettingsData.change(root.setting.id, root.setting.options[clamp(value, 0, root.last)]);
+        root.pending = -1;
+    }
+
+    Rectangle {
+        x: 10px;
+        y: 16px;
+        width: root.track;
+        height: 4px;
+        background: Theme.ink.with-alpha(0.16);
+        border-radius: 2px;
+        Rectangle {
+            x: 0px;
+            width: knob.x;
+            height: parent.height;
+            background: Theme.ink.with-alpha(0.8);
+            border-radius: 2px;
+        }
+    }
+
+    knob := Rectangle {
+        x: round(root.track * root.value / root.last / 1px) * 1px;
+        y: 8px;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: Theme.ink;
+        drop-shadow-blur: 6px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #0006;
+        transform-scale: hit.pressed ? Motion.press-scale : 1;
+        animate x { duration: hit.pressed ? 0ms : Motion.base; easing: Tokens.ease-calm; }
+        animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    hit := TouchArea {
+        x: 0px;
+        width: root.track + 20px;
+        height: parent.height;
+        enabled: !SettingsData.working;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { root.update(); }
+            if event.kind == PointerEventKind.up && root.pending >= 0 { root.commit(root.pending); }
+            if event.kind == PointerEventKind.cancel {
+                root.pending = -1;
+                if root.transparency { ShellLayout.navigation-transparency = root.value; }
+            }
+        }
+        moved => { if self.pressed { root.update(); } }
+    }
+
+    amount := Text {
+        x: parent.width - self.width;
+        width: root.setting.id == "downloads.free" ? 112px : 54px;
+        height: parent.height;
+        text: root.setting.options[root.value] + (root.transparency ? "%" : "");
+        font-size: 13px;
+        color: Theme.ink.with-alpha(0.74);
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    if root.focused-item >= 0: Text {
+        x: root.focused-item == 0 ? 0px : root.track;
+        y: -12px;
+        width: 20px;
+        text: root.focused-item == 0 ? "−" : "+";
+        font-size: 15px;
+        horizontal-alignment: center;
+        color: Theme.ink;
+    }
+}
+
+component HomeItem inherits Rectangle {
+    in property <SettingRow> setting;
+    in property <int> index;
+    in property <int> count;
+    in property <int> focused-item: -1;
+    property <length> delta: clamp(handle.mouse-y - handle.pressed-y, -root.index * root.height, (root.count - root.index - 1) * root.height);
+    property <int> drop-index: root.index + round(root.delta / root.height);
+    property <length> shift: handle.pressed ? root.delta : 0px;
+
+    background: handle.pressed ? Theme.paper-lighter : transparent;
+    border-radius: 12px;
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    animate shift { duration: handle.pressed ? 0ms : Motion.base; easing: Tokens.ease-calm; }
+
+    Rectangle {
+        y: root.shift;
+
+        for i in 6: Rectangle {
+            x: 12px + mod(i, 2) * 6px;
+            y: 22px + floor(i / 2) * 6px;
+            width: 3px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: Theme.ink.with-alpha(handle.has-hover ? 1 : 0.5);
+        }
+
+        Text {
+            x: 42px;
+            width: parent.width - self.x - 155px;
+            height: parent.height;
+            text: root.setting.label;
+            color: Theme.ink.with-alpha(root.setting.checked ? 1 : 0.56);
+            vertical-alignment: center;
+            font-size: 15px;
+            font-weight: Tokens.weight-medium;
+            overflow: elide;
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+
+        for direction[i] in [-1, 1]: ActionTarget {
+            x: parent.width - 148px + 40px * i;
+            y: 12px;
+            width: 36px;
+            height: 36px;
+            label: (i == 0 ? "Move up " : "Move down ") + root.setting.label;
+            focused: root.focused-item == i;
+            enabled: root.index + direction >= 0 && root.index + direction < root.count;
+            activated => { SettingsData.move-home(root.index, root.index + direction); }
+
+            Icon {
+                x: 9px;
+                y: 9px;
+                size: 18px;
+                source: @image-url("assets/icons/chevron-down.svg");
+                transform-rotation: i == 0 ? 180deg : 0deg;
+                tint: Theme.ink.with-alpha(parent.enabled ? 0.86 : 0.2);
+            }
+        }
+
+        Switch {
+            x: parent.width - self.width;
+            y: 12px;
+            current: root.setting.checked;
+            label: "Show " + root.setting.label;
+            focused: root.focused-item == 2;
+            activated => { SettingsData.change(root.setting.id, root.setting.checked ? "false" : "true"); }
+        }
+    }
+
+    handle := TouchArea {
+        x: 0px;
+        width: 40px;
+        height: parent.height;
+        mouse-cursor: grab;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.index != root.drop-index {
+                SettingsData.move-home(root.index, root.drop-index);
+            }
+        }
     }
 }
 
 component PreferenceRow inherits Rectangle {
     in property <SettingRow> setting;
+    in property <int> focused-item: -1;
+    in property <int> index;
+    in property <int> count;
+    property <SettingControl> kind: root.setting.kind;
+    property <bool> positions: root.kind == SettingControl.position;
+    property <bool> gallery: root.kind == SettingControl.themes || root.positions;
+    property <bool> more-themes: root.setting.id == "appearance.themes";
+    property <int> galleries: root.more-themes ? max(0, SettingsData.themes.length - 1) : 1;
+    property <length> gallery-height: clamp(round(root.width / 7px) * 1px, 112px, 152px);
+    property <length> preview-size: root.setting.selected == 0 ? 20px : root.setting.selected == 1 ? 26px : 32px;
+    property <bool> sizes: root.setting.id == "appearance.media-card-size" || root.setting.id == "appearance.continue-card-size";
+    property <bool> custom: root.kind == SettingControl.custom-colour;
+    property <bool> accent: root.setting.id == "appearance.custom-accent";
+    property <bool> picking: root.custom && (root.accent ? SettingsData.accent-picker-open : SettingsData.background-picker-open);
+    property <bool> result: root.kind == SettingControl.result;
+    property <bool> more: root.kind == SettingControl.disclosure;
+    property <bool> dropdown: root.kind == SettingControl.choice && (root.setting.options.length > 4 || root.setting.id == "link.library"
+        || root.setting.id == "streaming.torrent-provider" || root.setting.id == "streaming.online-provider");
+    property <length> segment-width: root.setting.id == "autodl.target" || root.setting.id == "streaming.active-debrid" ? 472px
+        : root.setting.id == "manga.fit" ? 424px
+        : root.setting.id == "manga.mode" || root.setting.id == "streaming.client" ? 348px
+        : root.setting.id == "appearance.navigation-style" ? 248px
+        : root.setting.options.length * 92px;
+    property <length> desired-width: root.kind == SettingControl.toggle ? 52px
+        : root.kind == SettingControl.accents ? 340px
+        : root.kind == SettingControl.amount ? 278px
+        : root.custom ? 310px
+        : root.dropdown ? 258px
+        : root.kind == SettingControl.choice ? root.segment-width
+        : root.kind == SettingControl.button ? max(76px, measure.preferred-width + 32px)
+        : root.result ? 28px : 0px;
+    property <bool> stacked: root.width < root.desired-width + 235px && !root.result && !root.more;
+    property <length> control-width: min(root.width, root.desired-width);
+    property <length> control-height: root.custom ? 40px : 36px;
+    property <length> label-height: name.preferred-height + (root.setting.detail != "" ? 4px + detail.preferred-height : 0px);
+    property <length> line-height: root.stacked ? root.label-height + 12px + root.control-height
+        : max(root.control-height, root.label-height);
+    property <length> regular-height: max(64px, root.line-height + 26px);
 
-    min-height: 60px;
-    border-radius: 10px;
-    background: Theme.subtle.with-alpha(0.025);
+    height: root.gallery ? (root.gallery-height + 12px) * root.galleries + 12px
+        : root.kind == SettingControl.home-item ? 60px
+        : root.more ? 50px
+        : root.regular-height + (root.picking ? 264px : 0px);
 
-    HorizontalLayout {
-        padding: 13px;
-        spacing: 12px;
+    if root.gallery: Rectangle {
+        for index in root.galleries: PreviewGallery {
+            x: 0px;
+            y: 10px + index * (root.gallery-height + 12px);
+            width: parent.width;
+            height: root.gallery-height;
+            positions: root.positions;
+            group: root.more-themes ? index + 1 : 0;
+            focused-item: root.focused-item - index * 5;
+        }
+    }
 
-        VerticalLayout {
+    if root.kind == SettingControl.home-item: HomeItem {
+        setting: root.setting;
+        index: root.index;
+        count: root.count;
+        focused-item: root.focused-item;
+    }
+
+    if root.more: ActionTarget {
+        x: 0px;
+        y: 5px;
+        height: 40px;
+        width: parent.width;
+        label: "More options";
+        accessible-expandable: true;
+        accessible-expanded: root.setting.checked;
+        focused: root.focused-item >= 0;
+        activated => { SettingsData.change(root.setting.id, root.setting.checked ? "false" : "true"); }
+        Text {
+            x: 0px;
+            height: parent.height;
+            vertical-alignment: center;
+            text: root.setting.checked ? "Fewer options" : "More options";
+            color: Theme.ink.with-alpha(parent.hot ? 1 : 0.72);
+            font-size: 14px;
+            font-weight: Tokens.weight-medium;
+        }
+        Icon {
+            x: parent.width - 22px;
+            y: 11px;
+            size: 18px;
+            tint: Theme.ink.with-alpha(0.7);
+            source: @image-url("assets/icons/chevron-down.svg");
+            transform-rotation: root.setting.checked ? 180deg : 0deg;
+            animate transform-rotation { duration: Motion.base; easing: Tokens.ease-calm; }
+        }
+    }
+
+    labels := Rectangle {
+        visible: !root.gallery && !root.more && root.kind != SettingControl.home-item;
+        x: root.result ? 6px : 0px;
+        y: root.stacked ? 13px : SettingsLayout.center(root.regular-height - root.label-height);
+        width: max(1px, root.width - self.x - (root.stacked ? 0px : root.control-width + 20px));
+        height: root.label-height;
+        name := Text {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            text: root.setting.label;
+            color: Theme.ink;
+            font-size: 15px;
+            font-weight: Tokens.weight-semibold;
+            wrap: word-wrap;
+        }
+        detail := SettingsDescription {
+            x: 0px;
+            y: name.height + 4px;
+            width: parent.width;
+            text: root.setting.detail;
+        }
+    }
+
+    if root.result: ActionTarget {
+        label: root.setting.label + ", " + root.setting.detail;
+        focused: root.focused-item >= 0;
+        activated => { SettingsData.action(root.setting.id); }
+
+        Icon {
+            x: parent.width - 24px;
+            y: SettingsLayout.center(parent.height - self.height);
+            source: @image-url("assets/icons/chevron-right.svg");
+            size: 18px;
+            tint: Theme.ink.with-alpha(0.6);
+        }
+    }
+
+    measure := Text {
+        visible: false;
+        text: SettingsData.recording == root.setting.id ? "Press a key…" : root.setting.action;
+        font-size: 13px;
+        font-weight: Tokens.weight-semibold;
+    }
+
+    controls := Rectangle {
+        x: root.stacked ? 0px : parent.width - self.width;
+        y: root.stacked ? 25px + root.label-height : SettingsLayout.center(root.regular-height - self.height);
+        width: root.control-width;
+        height: root.control-height;
+
+        if root.kind == SettingControl.toggle: Switch {
+            current: root.setting.checked;
+            label: root.setting.label;
+            enabled: !SettingsData.working;
+            focused: root.focused-item >= 0;
+            activated => { SettingsData.change(root.setting.id, root.setting.checked ? "false" : "true"); }
+        }
+        if root.kind == SettingControl.choice && !root.dropdown: Segments {
+            setting: root.setting;
+            focused-item: root.focused-item;
+        }
+        if root.kind == SettingControl.amount: AmountControl {
+            setting: root.setting;
+            focused-item: root.focused-item;
+        }
+        if root.kind == SettingControl.accents: Swatches { focused-item: root.focused-item; }
+        if root.kind == SettingControl.button: TextButton {
+            width: parent.width;
+            text: measure.text;
+            label: root.setting.label + ", " + measure.text;
+            enabled: !SettingsData.working;
+            focused: root.focused-item >= 0;
+            activated => { SettingsData.action(root.setting.id); }
+        }
+        if root.dropdown: SelectField {
+            width: parent.width;
+            size: 36px;
+            model: root.setting.options;
+            current-index: root.focused-item >= 0 ? root.focused-item : root.setting.selected;
+            enabled: !SettingsData.working;
+            accessible-label: root.setting.label;
+            selected(i) => { SettingsData.change(root.setting.id, root.setting.options[i]); }
+        }
+        if root.custom: CustomColour { accent: root.accent; focused: root.focused-item >= 0; }
+    }
+
+    if root.sizes && (root.width > 640px || (root.stacked && root.width - controls.width > 100px)): Rectangle {
+        x: root.stacked ? controls.width + 12px : controls.x - 104px;
+        y: controls.y;
+        height: controls.height;
+        width: 90px;
+        property <bool> wide: root.setting.id == "appearance.continue-card-size";
+
+
+        HorizontalLayout {
             alignment: center;
-            spacing: 3px;
-            horizontal-stretch: 1;
-
-            Text {
-                text: root.setting.label;
-                color: Theme.ink;
-                font-size: 14px;
-                font-weight: Tokens.weight-medium;
+            spacing: 4px;
+            for i in (parent.wide ? 2 : 3): Rectangle {
+                cross-axis-self-alignment: center;
+                height: root.setting.id == "appearance.continue-card-size" ? root.preview-size * 0.65 : root.preview-size;
+                width: root.setting.id == "appearance.continue-card-size" ? root.preview-size * 1.15 : root.preview-size * 0.66;
+                border-radius: 3px;
+                background: Theme.ink.with-alpha(0.26);
             }
+        }
+    }
 
-            if root.setting.detail != "": SettingsDescription {
-                text: root.setting.detail;
-                font-size: 12px;
+    if root.picking: Reveal {
+        y: root.regular-height;
+        height: 248px;
+        width: parent.width;
+        ColorPicker {
+            initial: root.accent ? Theme.brand-500 : Theme.background;
+            changed-color(hex) => {
+                if root.accent { SettingsData.accent-input = hex; }
+                else { SettingsData.background-input = hex; }
+            }
+            picked(hex) => {
+                if root.accent { SettingsData.select-accent(hex); }
+                else { SettingsData.select-background(hex); }
+            }
+        }
+    }
+}
+
+component PreferenceCard inherits Rectangle {
+    in property <SettingCard> card;
+    in property <image> fallback;
+    callback reveal(length, length, bool);
+    property <length> inset: root.width < 600px ? 16px : 20px;
+    property <string> title: root.card.title;
+    property <image> icon: root.title == "Theme" ? @image-url("assets/icons/sparkles.svg")
+        : root.title == "Navigation" || root.title == "Home sections" ? @image-url("assets/icons/lists.svg")
+        : root.title == "Cards and motion" || root.title == "Episode playback" ? @image-url("assets/icons/film.svg")
+        : root.title == "Video output" || root.title == "Live TV" ? @image-url("assets/icons/live-tv.svg")
+        : root.title == "Read aloud" ? @image-url("assets/icons/audio-lines.svg")
+        : root.title == "Manga" ? @image-url("assets/icons/book-open.svg")
+        : root.title == "Books" ? @image-url("assets/icons/novels.svg")
+        : root.title == "Backup" ? @image-url("assets/icons/switch.svg")
+        : root.title == "Auto Downloader" ? @image-url("assets/icons/rss.svg")
+        : root.title == "Online streaming" ? @image-url("assets/icons/play.svg")
+        : root.title == "Folders" ? @image-url("assets/icons/folder.svg")
+        : root.title == "Pin libraries" ? @image-url("assets/icons/libraries.svg")
+        : root.title == "Reset" ? @image-url("assets/icons/refresh.svg")
+        : root.title == "Third-party licenses" ? @image-url("assets/icons/scroll-text.svg") : root.fallback;
+
+    height: body.preferred-height;
+    border-radius: 22px;
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.085);
+    background: @linear-gradient(180deg, Theme.ink.with-alpha(0.071), Theme.ink.with-alpha(0.036));
+    accessible-role: groupbox;
+    accessible-label: root.title;
+
+    body := VerticalLayout {
+        x: root.inset;
+        y: 0px;
+        width: root.width - root.inset * 2;
+        alignment: start;
+
+        Rectangle {
+            height: root.card.detail == "" ? 48px : max(66px, intro.preferred-height + 50px);
+
+            Icon {
+                x: 2px;
+                y: root.card.detail == "" ? 19px : 26px;
+                source: root.icon;
+                tint: Theme.ink.with-alpha(0.9);
+                size: 20px;
+            }
+            Text {
+                x: 36px;
+                y: 17px;
+                text: root.title;
+                color: Theme.ink;
+                font-size: 18px;
+                font-weight: Tokens.weight-semibold;
+                letter-spacing: -0.2px;
+            }
+            intro := SettingsDescription {
+                x: 36px;
+                y: 41px;
+                width: parent.width - self.x;
+                text: root.card.detail;
             }
         }
 
-        VerticalLayout {
-            alignment: center;
+        for slot in root.card.count: Rectangle {
+            property <int> origin: root.card.start + slot;
+            property <SettingRow> original: SettingsData.rows[self.origin];
+            property <int> index: self.original.kind == SettingControl.home-item ? self.original.slot : slot;
+            property <int> ordinal: root.card.start + self.index;
+            property <SettingRow> setting: SettingsData.rows[self.ordinal];
+            property <int> focused: FocusState.index-in(Ids.settings, self.ordinal + 1);
+            property <bool> lit: SettingsData.highlight != "" && SettingsData.highlight == self.setting.id;
+            property <int> revision: SettingsData.revision;
+            property <length> top: self.y + (self.index - slot) * 60px;
 
-            if root.setting.kind == 0: ToggleSwitch {
-                label: root.setting.label;
-                checked: root.setting.checked;
-                enabled: !SettingsData.working;
-                toggled => { SettingsData.change(root.setting.id, root.setting.checked ? "false" : "true"); }
+            height: line.height;
+            changed focused => {
+                if self.focused >= 0 { root.reveal(self.top, self.height, false); }
+            }
+            changed revision => {
+                if self.lit { root.reveal(self.top, self.height, true); }
+            }
+            init => {
+                if self.lit { root.reveal(self.top, self.height, true); }
             }
 
-            if root.setting.kind == 1: ComboBox {
-                width: 172px;
-                model: root.setting.options;
-                current-value: root.setting.value;
-                selected(value) => { SettingsData.change(root.setting.id, value); }
+            if slot > 0 && self.setting.kind != SettingControl.accents: Rectangle {
+                x: -root.inset + 1px;
+                y: 0px;
+                width: root.width - 2px;
+                height: 1px;
+                background: Theme.ink.with-alpha(0.065);
             }
 
-            if root.setting.kind == 2: HorizontalLayout {
-                spacing: 8px;
+            line := PreferenceRow {
+                x: 0px;
+                y: (parent.index - slot) * 60px;
+                width: parent.width;
+                setting: parent.setting;
+                index: parent.index;
+                count: root.card.count;
+                focused-item: parent.focused;
+                border-radius: 12px;
+                background: Theme.ink.with-alpha(parent.lit ? 0.13 : parent.focused >= 0 ? 0.045 : 0);
 
-                entry := TextField {
-                    width: 114px;
-                    text: root.setting.value;
-                    accepted => { SettingsData.change(root.setting.id, self.text); }
-                }
-
-                Button {
-                    text: "Apply";
-                    size: Tokens.button-lg;
-                    intent: ButtonIntent.gray-outline;
-                    clicked => { SettingsData.change(root.setting.id, entry.text); }
-                }
-            }
-
-            if root.setting.kind == 5: NavigationTransparencySlider { width: 218px; }
-
-            if root.setting.kind == 3: Button {
-                text: SettingsData.recording == root.setting.id ? "Press a key…" : root.setting.action;
-                intent: ButtonIntent.gray-outline;
-                enabled: !SettingsData.working;
-                clicked => { SettingsData.action(root.setting.id); }
+                animate y { duration: Motion.base; easing: Tokens.ease-calm; }
+                animate background { duration: Motion.base; easing: Tokens.ease-calm; }
             }
         }
     }
 }
 
 export component SettingsContent inherits Rectangle {
-    in property <string> heading;
-    in property <string> description;
+    property <bool> requests: !SettingsData.searching && SettingsData.panel == SettingsPanel.requests;
+    property <int> revision: SettingsData.revision;
+    property <float> arrival: root.revision;
+    property <float> presence: clamp(1 - abs(root.arrival - root.revision), 0, 1);
+    property <bool> compact: root.height < 670px;
+    property <length> desired-y;
+    property <bool> scrolling;
+    property <length> scroll-y: root.desired-y;
+    property <length> scroll-offset <=> SettingsData.appearance-scroll;
 
-    property <SettingsPanel> panel: SettingsData.panel;
+    animate arrival { duration: Motion.base; easing: Tokens.ease-calm; }
+    animate scroll-y { duration: root.scrolling ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+    changed scroll-y => { if root.scrolling { root.scroll-offset = self.scroll-y; } }
+    changed revision => {
+        root.scrolling = false;
+        root.scroll-offset = 0px;
+        root.desired-y = 0px;
+    }
 
-    if !SettingsData.searching && root.panel == SettingsPanel.appearance: ScrollView {
+    Timer {
+        interval: 1500ms;
+        running: SettingsData.highlight != "";
+        triggered => { SettingsData.highlight = ""; }
+    }
+
+    if root.requests: SeerrSettingsPanel {
+        heading: SettingsData.heading;
+        description: SettingsData.description;
+    }
+
+    if !root.requests: ScrollView {
+        content-y <=> root.scroll-offset;
         content-width: self.width;
-        content-y <=> SettingsData.appearance-scroll;
+        property <length> limit: min(0px, self.height - self.content-height);
+        property <length> available: self.height - ShellLayout.bottom-overlay;
 
-        VerticalLayout {
-            padding: 25px;
-            padding-bottom: 25px + ShellLayout.bottom-overlay;
-            spacing: 16px;
-            alignment: start;
+        function reveal(top: length, size: length, jump: bool) {
+            let start = top + self.content-y;
+            let bottom = start + size;
 
-            Text {
-                text: root.heading;
-                color: Theme.ink;
-                font-size: 33px;
-                font-weight: Tokens.weight-bold;
-            }
-
-            SettingsDescription { text: root.description; }
-
-            AppearancePanel {
-                available-width: root.width - 50px;
-                // Navigation controls already appear in the dedicated section.
-                for index in max(0, SettingsData.rows.length - 3): PreferenceRow {
-                    setting: SettingsData.rows[index + 3];
+            if jump || start < 12px || bottom > self.available - 12px {
+                let distance = jump ? 80px : start < 12px ? 16px : max(16px, self.available - size - 16px);
+                let target = clamp(distance - top, self.limit, 0px);
+                root.scrolling = false;
+                root.desired-y = self.content-y;
+                if root.scroll-y == self.content-y && !jump && Motion.on {
+                    root.scrolling = true;
+                    root.desired-y = target;
+                } else {
+                    self.content-y = target;
                 }
             }
         }
-    }
-
-    if !SettingsData.searching && root.panel == SettingsPanel.requests: SeerrSettingsPanel {
-        heading: root.heading;
-        description: root.description;
-    }
-
-    if SettingsData.searching || (root.panel != SettingsPanel.appearance && root.panel != SettingsPanel.requests): ScrollView {
-        content-width: self.width;
 
         VerticalLayout {
-            padding: 25px;
-            padding-bottom: 25px + ShellLayout.bottom-overlay;
-            spacing: 8px;
+            function show-row(top: length, size: length, jump: bool) { parent.reveal(top, size, jump); }
+            y: (1 - root.presence) * Motion.rise;
+            padding-top: root.compact ? 8px : 20px;
+            padding-bottom: 32px + ShellLayout.bottom-overlay;
+            spacing: 18px;
             alignment: start;
+            opacity: root.presence;
 
-            Text {
-                text: root.heading;
+            Heading { text: SettingsData.heading; }
+
+            if SettingsData.searching: SettingsDescription { text: SettingsData.description; }
+            if SettingsData.searching && SettingsData.rows.length == 0: HorizontalLayout {
+                alignment: start;
+                TextButton { text: "Clear search"; activated => { SettingsData.search-changed(""); } }
+            }
+            if SettingsData.message != "" && !SettingsData.searching: SettingsDescription {
+                text: SettingsData.message;
                 color: Theme.ink;
-                font-size: 33px;
-                font-weight: Tokens.weight-bold;
             }
 
-            SettingsDescription { text: root.description; }
-
-            if SettingsData.message != "": SettingsDescription { text: SettingsData.message; color: Theme.brand-text; }
-
-            for row in SettingsData.rows: VerticalLayout {
-                spacing: 8px;
-
-                if row.section != "": SectionTitle {
-                    height: 36px;
-                    vertical-alignment: bottom;
-                    text: row.section;
-                }
-
-                PreferenceRow { setting: row; }
+            for index in SettingsData.cards.length: PreferenceCard {
+                card: SettingsData.cards[index];
+                fallback: SettingsSections.links[SettingsData.section-index].icon;
+                reveal(top, size, jump) => { parent.show-row(self.y + top, size, jump); }
             }
         }
     }
