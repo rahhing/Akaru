@@ -35,6 +35,7 @@ use url::Url;
 const IDENTITY: IdentityProtocol = IdentityProtocol {
     path: "/identity",
     decode: decode_identity,
+    prefer_https_failover: false,
 };
 
 pub struct PlexClient {

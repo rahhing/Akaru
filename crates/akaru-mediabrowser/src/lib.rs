@@ -38,6 +38,7 @@ use url::Url;
 const IDENTITY: IdentityProtocol = IdentityProtocol {
     path: "/System/Info/Public",
     decode: decode_identity,
+    prefer_https_failover: true,
 };
 
 pub struct MediaBrowserClient {
