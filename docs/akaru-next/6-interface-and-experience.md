@@ -2477,8 +2477,9 @@ cancellable ten-second countdown that pauses with playback or buffering.
 or button. The timer starts again instead of hiding while the film is paused, the pointer is on a
 control, a menu or the episode list is open, or keyboard focus shows. The pause screen comes after
 1.5 s of an untouched pause, and only over a film or an episode: not over live TV, trailers, music
-or picture in picture, and not while a menu, the list or the pointer covers the controls. Play, any
-key and any pointer movement on a control end it at once.
+or picture in picture, and not while a menu or the list is open. Play, any key and any pointer
+movement on a control end it at once. A pointer that only lies on a control, such as after a click
+on Pause, does not hold it back.
 
 **As built: the episode list.** It uses the seasons the title page has already loaded. When the
 player was opened from somewhere else, it asks once for the title, at the first need. Choosing an

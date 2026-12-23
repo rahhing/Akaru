@@ -125,10 +125,25 @@ impl Stage {
 
     fn point(&self, x: f32, y: f32) {
         self.rewind();
+        self.move_pointer(x, y);
+    }
+
+    fn move_pointer(&self, x: f32, y: f32) {
         self.pump.window.dispatch_event(WindowEvent::PointerMoved {
             position: LogicalPosition::new(x, y),
         });
         self.pump.step();
+    }
+
+    fn lie_on_a_control(&self) -> i32 {
+        (40..WIDTH as i32 - 40)
+            .step_by(12)
+            .find(|&x| {
+                self.point(x as f32, BUTTON_LINE);
+                self.pump.step();
+                self.video().get_pointer_on_controls()
+            })
+            .expect("a control on the button line")
     }
 
     fn press(&self, pressed: &Pressed) {
@@ -201,14 +216,7 @@ fn controls_answer_the_pointer(style: PlayerStyle) {
         "{style:?} stayed hidden while the pointer moved along its buttons"
     );
 
-    let on_a_control = (40..WIDTH as i32 - 40)
-        .step_by(12)
-        .find(|&x| {
-            stage.point(x as f32, BUTTON_LINE);
-            stage.pump.step();
-            video.get_pointer_on_controls()
-        })
-        .unwrap_or_else(|| panic!("{style:?} has no control on its button line"));
+    let on_a_control = stage.lie_on_a_control();
 
     stage.settle();
     stage.settle();
@@ -364,6 +372,24 @@ fn a_pause_rests_after_a_moment_and_ends_with_any_key() {
     stage.pump.step();
 
     assert!(!video.get_resting());
+}
+
+#[test]
+fn a_pause_rests_under_a_still_pointer_until_it_moves_along_the_controls() {
+    let stage = Stage::open(PlayerStyle::Islands);
+    let video = stage.video();
+
+    let at = stage.lie_on_a_control();
+
+    video.invoke_toggle_pause();
+    wait_for(&stage.pump, "the pause screen", || video.get_resting());
+
+    assert!(video.get_pointer_on_controls());
+
+    stage.move_pointer(at as f32 + 4.0, BUTTON_LINE);
+    wait_for(&stage.pump, "the end of the pause screen", || {
+        !video.get_resting()
+    });
 }
 
 #[test]
