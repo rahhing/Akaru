@@ -215,10 +215,9 @@ component SquareCard inherits Rectangle {
 
     FocusRing {
         radius: Look.card-corner;
-        x: -3px;
-        y: -3px;
-        width: root.width + 6px;
-        height: root.width + 6px;
+        spread: 0px;
+        y: 0px;
+        height: root.width;
         shown: root.focused;
     }
 
