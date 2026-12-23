@@ -16,7 +16,7 @@ import { GenreChips, Segmented } from "components/tabs.slint";
 import { SeerrData, SeerrRails } from "seerr.slint";
 import { PlexDiscoverData, PlexDiscoverPane } from "plex-discover.slint";
 import { TitleMenuPopup } from "metadata.slint";
-import { Modal } from "components/overlay.slint";
+import { Modal, Presence } from "components/overlay.slint";
 
 export struct DiscoverShelfRow {
     heading: string,
@@ -658,7 +658,10 @@ export component DiscoverPage inherits Rectangle {
         }
     }
 
-    if root.schedule-menu: TitleMenuPopup {
+    entry-menu := Presence { open: root.schedule-menu; }
+    if entry-menu.mounted: TitleMenuPopup {
+        active: entry-menu.open;
+        presence: entry-menu.amount;
         outlined: false;
         anchor-x: root.schedule-x;
         anchor-y: root.schedule-y;
@@ -675,7 +678,10 @@ export component DiscoverPage inherits Rectangle {
         }
     }
 
-    if root.schedule-preview: Modal {
+    entry-preview := Presence { open: root.schedule-preview; }
+    if entry-preview.mounted: Modal {
+        active: entry-preview.open;
+        presence: entry-preview.amount;
         outlined: false;
         title: root.schedule-entry.title;
         panel-width: 640px;
