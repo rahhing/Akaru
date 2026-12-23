@@ -77,6 +77,8 @@ mod motion;
 mod overlay_order;
 #[path = "review_shots/overlays.rs"]
 mod overlays;
+#[path = "review_shots/page_surfaces.rs"]
+mod page_surfaces;
 #[path = "review_shots/pages_a.rs"]
 mod pages_a;
 #[path = "review_shots/pages_b.rs"]

@@ -649,13 +649,12 @@ export component MangaReaderPage inherits Rectangle {
         text: MangaReaderData.status;
     }
 
-    if root.bar-presence > 0 && MangaReaderData.progress-bar && MangaReaderData.page-count > 0 && root.width >= 1024px: ProgressSegments {
-        y: bar.y - self.height;
-        opacity: root.bar-presence;
+    if MangaReaderData.progress-bar && MangaReaderData.page-count > 0 && root.width >= 1024px: ProgressSegments {
+        y: root.height - 48px * root.bar-presence - self.height;
         width: root.width;
         count: MangaReaderData.page-count;
         current: MangaReaderData.page;
-        chosen(index) => { if MangaReaderData.chrome { MangaReaderData.seek(index); } }
+        chosen(index) => { MangaReaderData.seek(index); }
     }
 
     bar := Rectangle {

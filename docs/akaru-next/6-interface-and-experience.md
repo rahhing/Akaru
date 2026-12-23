@@ -2588,10 +2588,11 @@ around the chapter number, a page badge (3-4 / 30 on a spread) that opens a page
 current layout as icons (select it for the mode, fit, zoom, stretch and direction), and the
 settings button. Settings opens Seanime's drawer: Reading Mode, Offset (double page), Page Fit,
 Zoom, Page Stretch, Restore defaults, Page Gap, Page Gap Shadow, Reading Direction, Progress Bar
-and the keyboard shortcuts. The progress bar is a row of page segments above the bottom bar on
-windows 1024 px and wider. The reader saves the current page and settings to the active profile
-and advances chapter progress on the last page or when you press U. Escape closes the open
-preview, picker or settings sheet first, then returns to the page that opened the reader.
+and the keyboard shortcuts. The progress bar is a row of page segments above the bottom bar, or at
+the window edge when B hides it, on windows 1024 px and wider. The reader saves the current page
+and settings to the active profile and advances chapter progress on the last page or when you
+press U. Escape closes the open preview, picker or settings sheet first, then returns to the page
+that opened the reader.
 
 Both readers share their motion. The bottom bar fades and slides out with B and returns when
 the pointer reaches the bottom edge. Settings and pickers open as blurred sheets, and choices
