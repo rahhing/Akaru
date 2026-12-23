@@ -15,6 +15,7 @@ mod desktop_instance;
 mod diff_model;
 mod focus;
 mod frames;
+mod glow;
 mod keys;
 mod latest;
 mod loader;
@@ -211,6 +212,8 @@ pub fn start_session(
     options: &Options,
     video: Video,
 ) -> Result<Session, LaunchError> {
+    glow::connect(ui);
+
     let runtime = ui_runtime()?;
     let offline = options.offline();
     let offline_data = offline

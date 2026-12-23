@@ -1,0 +1,100 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Icon } from "basics.slint";
+import { Motion } from "motion.slint";
+
+export global GlowArt {
+    out property <length> margin: 30px;
+    pure callback word(string, length) -> image;
+    pure callback sign(image, length) -> image;
+}
+
+component Glow inherits Rectangle {
+    in property <bool> lit;
+    in property <bool> near;
+    in property <bool> glowing: true;
+    out property <float> light: root.lit ? 1 : root.near ? 0.42 : 0;
+
+    animate light {
+        duration: root.lit ? Motion.light-up : root.near ? Motion.light-near : Motion.light-down;
+        easing: Tokens.ease-light;
+    }
+}
+
+component Halo inherits Image {
+    image-fit: fill;
+    colorize: Theme.ink;
+}
+
+export component GlowText inherits Glow {
+    in property <string> text;
+    in property <length> font-size: 14px;
+    in property <int> font-weight: Tokens.weight-semibold;
+    in property <length> letter-spacing;
+    in property <float> rest: 0.6;
+    in property <float> touched: 0.92;
+    in property <TextHorizontalAlignment> horizontal-alignment;
+    out property <length> text-width: word.preferred-width;
+    property <length> shown-width: min(word.preferred-width, root.width);
+    property <length> start: root.horizontal-alignment == TextHorizontalAlignment.center ? (root.width - root.shown-width) / 2 : 0px;
+
+    preferred-width: word.preferred-width;
+    preferred-height: word.preferred-height;
+
+    if root.glowing && root.light > 0 && root.text != "" && word.preferred-width <= root.width + 0.5px: Halo {
+        x: root.start - GlowArt.margin;
+        y: (root.height - self.height) / 2;
+        width: root.shown-width + 2 * GlowArt.margin;
+        height: self.source.height * 1px;
+        source: GlowArt.word(root.text, root.font-size);
+        opacity: root.light;
+    }
+
+    word := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: Theme.ink.with-alpha(root.lit ? 1 : root.near ? root.touched : root.rest);
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        letter-spacing: root.letter-spacing;
+        horizontal-alignment: root.horizontal-alignment;
+        vertical-alignment: center;
+        overflow: elide;
+
+        animate color {
+            duration: root.lit ? Motion.light-up : root.near ? Motion.light-near : Motion.light-down;
+            easing: Tokens.ease-light;
+        }
+    }
+}
+
+export component GlowIcon inherits Glow {
+    in property <image> source;
+    in property <length> size: 18px;
+    in property <float> rest: 0.6;
+    in property <float> touched: 0.92;
+
+    width: root.size;
+    height: root.size;
+
+    if root.glowing && root.light > 0: Halo {
+        x: -GlowArt.margin;
+        y: -GlowArt.margin;
+        width: root.size + 2 * GlowArt.margin;
+        height: self.width;
+        source: GlowArt.sign(root.source, root.size);
+        opacity: root.light;
+    }
+
+    Icon {
+        source: root.source;
+        size: root.size;
+        tint: Theme.ink.with-alpha(root.lit ? 1 : root.near ? root.touched : root.rest);
+
+        animate tint {
+            duration: root.lit ? Motion.light-up : root.near ? Motion.light-near : Motion.light-down;
+            easing: Tokens.ease-light;
+        }
+    }
+}

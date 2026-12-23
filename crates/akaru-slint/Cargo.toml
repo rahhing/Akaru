@@ -6,6 +6,7 @@ publish.workspace = true
 version.workspace = true
 
 [dependencies]
+ab_glyph = { version = "0.2.33", default-features = false, features = ["std"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 parking_lot.workspace = true
 reqwest = {

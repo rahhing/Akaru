@@ -1,4 +1,3 @@
-import { SoftLight } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
 import { Theme } from "../../generated/theme.slint";
 import { NavigationFrame } from "../../navigation/frame.slint";
@@ -101,17 +100,6 @@ export component StyleNavigation inherits NavigationFrame {
             item: Navigation.search;
             current: self.item.key == Navigation.current;
             chosen(key) => { root.open(key); }
-        }
-
-        SoftLight {
-            width: parent.width;
-            height: parent.height;
-            selection: Navigation.current;
-            shown: words.lit;
-            target-x: words.x + words.light-x;
-            target-y: 0px;
-            target-width: words.light-width;
-            target-height: parent.height;
         }
 
         words := NavigationWords {

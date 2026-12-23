@@ -4,6 +4,7 @@ import { FocusState, Ids } from "../state.slint";
 import { FocusRing } from "basics.slint";
 import { Controls, Glass } from "buttons.slint";
 import { Look, TabForm } from "../styles.slint";
+import { GlowText } from "glow.slint";
 import { Motion, SoftLight } from "motion.slint";
 
 export component TabLight inherits Rectangle {
@@ -22,7 +23,7 @@ export component TabLight inherits Rectangle {
     init => { root.place(); }
     changed target-width => { root.place(); }
 
-    if Look.tabs == TabForm.haze: SoftLight {
+    if Look.tabs == TabForm.glow: SoftLight {
         width: root.width;
         height: root.height;
         selection: root.selection;
@@ -49,15 +50,12 @@ export component TabLight inherits Rectangle {
 }
 
 global TabLook {
-    out property <bool> boxed: Look.tabs == TabForm.haze || Look.tabs == TabForm.tile;
-    out property <bool> word: Look.tabs == TabForm.word;
+    out property <bool> boxed: Look.tabs == TabForm.glow || Look.tabs == TabForm.tile;
+    out property <bool> glowing: Look.tabs == TabForm.glow || Look.tabs == TabForm.word;
+    out property <float> rest: Look.tabs == TabForm.word ? 0.46 : 0.6;
 
     public pure function touched(strength: float) -> brush {
-        return self.boxed ? Theme.ink.with-alpha(strength) : transparent;
-    }
-
-    public pure function ink(current: bool, near: bool) -> brush {
-        return current ? Theme.ink : Theme.ink.with-alpha(near ? 0.9 : self.word ? 0.46 : 0.6);
+        return Look.tabs == TabForm.tile ? Theme.ink.with-alpha(strength) : transparent;
     }
 }
 
@@ -96,17 +94,16 @@ export component Segmented inherits Rectangle {
     width: root.span > 0px ? root.span : triggers.preferred-width - 2 * root.flush;
     opacity: root.enabled ? 1 : 0.5;
     border-radius: Controls.corner(self.height, true);
-    border-width: root.outlined && Look.tabs == TabForm.haze ? 1px : 0px;
+    border-width: root.outlined && Look.tabs == TabForm.glow ? 1px : 0px;
     border-color: Theme.ink.with-alpha(root.glass ? 0.13 : 0.08);
     background: !TabLook.boxed ? transparent : root.glass ? Glass.tint
         : root.filled || (Look.tabs == TabForm.tile && root.outlined) ? Theme.ink.with-alpha(0.045) : transparent;
     backdrop-blur: root.glass && TabLook.boxed && root.blur-enabled && Glass.blurred ? Glass.blur : 0px;
 
-    TabLight {
+    if !TabLook.glowing: TabLight {
         inset: Tokens.segment-padding-x;
         width: parent.width;
         height: parent.height;
-        selection: root.current;
         target-x: root.pill-x + triggers.x;
         target-y: 1px;
         target-width: root.pill-width;
@@ -147,7 +144,7 @@ export component Segmented inherits Rectangle {
                 self.sync();
             }
 
-            width: root.span > 0px ? (root.span - 4px) / max(1, root.items.length) : text.preferred-width + 2 * Tokens.segment-padding-x;
+            width: root.span > 0px ? (root.span - 4px) / max(1, root.items.length) : text.text-width + 2 * Tokens.segment-padding-x;
             height: root.part-height;
             border-radius: Controls.corner(self.height, true);
             background: touch.pressed ? TabLook.touched(0.13)
@@ -160,15 +157,15 @@ export component Segmented inherits Rectangle {
             accessible-enabled: root.interactive && root.enabled;
             accessible-action-default => { if root.interactive && root.enabled { root.pick(index); } }
 
-            text := Text {
+            text := GlowText {
                 text: label;
-                font-size: TabLook.word ? Tokens.text-base : Tokens.text-sm;
+                font-size: Look.tabs == TabForm.word ? Tokens.text-base : Tokens.text-sm;
                 font-weight: trigger.is-current ? Tokens.weight-semibold : Tokens.weight-medium;
-                color: TabLook.ink(trigger.is-current || trigger.focused, touch.has-hover);
                 horizontal-alignment: center;
-                vertical-alignment: center;
-
-                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+                rest: TabLook.rest;
+                glowing: TabLook.glowing;
+                lit: trigger.is-current;
+                near: trigger.focused || touch.has-hover;
             }
 
             FocusRing {
@@ -204,7 +201,7 @@ component Chip inherits Rectangle {
     in property <bool> focused;
     callback clicked();
 
-    width: label.preferred-width + 2 * Tokens.chip-padding;
+    width: label.text-width + 2 * Tokens.chip-padding;
     height: Tokens.chip-height;
     border-radius: Controls.corner(self.height, true);
     background: TabLook.touched(touch.pressed ? 0.14 : root.focused || touch.has-hover ? 0.07 : 0);
@@ -217,14 +214,15 @@ component Chip inherits Rectangle {
 
     animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-    label := Text {
+    label := GlowText {
         text: root.text;
         font-size: Tokens.text-base;
         font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
-        color: TabLook.ink(root.current, touch.has-hover || root.focused);
-        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
         horizontal-alignment: center;
-        vertical-alignment: center;
+        rest: TabLook.rest;
+        glowing: TabLook.glowing;
+        lit: root.current;
+        near: touch.has-hover || root.focused;
     }
 
     FocusRing {
@@ -263,11 +261,10 @@ export component GenreChips inherits Flickable {
 
     property <length> light-x;
     property <length> light-width;
-    TabLight {
+    if !TabLook.glowing: TabLight {
         inset: Tokens.chip-padding;
         width: root.content-width;
         height: root.height;
-        selection: root.current;
         target-x: root.light-x;
         target-y: 16px;
         target-width: root.light-width;

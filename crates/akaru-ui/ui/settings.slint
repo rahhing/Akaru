@@ -559,7 +559,7 @@ component PreferenceRow inherits Rectangle {
         }
         if root.kind == SettingControl.choice && !root.dropdown: Segmented {
             x: root.stacked ? 0px : parent.width - self.width;
-            span: Look.tabs == TabForm.haze || Look.tabs == TabForm.tile ? parent.width : 0px;
+            span: Look.tabs == TabForm.glow || Look.tabs == TabForm.tile ? parent.width : 0px;
             size: parent.height;
             items: root.setting.options;
             current: root.setting.selected;

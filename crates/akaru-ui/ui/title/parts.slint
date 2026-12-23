@@ -6,6 +6,7 @@ import { FocusState, Ids } from "../state.slint";
 import { TitleData } from "../pages.slint";
 import { FocusRing, Icon } from "../components/basics.slint";
 import { Controls } from "../components/controls.slint";
+import { GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
 import { TabLight } from "../components/tabs.slint";
 import { Look, SurfaceForm, TabForm } from "../styles.slint";
@@ -35,6 +36,11 @@ export global TabStyle {
     out property <bool> word: Look.tabs == TabForm.word;
     out property <bool> tile: Look.tabs == TabForm.tile;
     out property <bool> open: self.line || self.word;
+    out property <bool> glowing: self.word || Look.tabs == TabForm.glow;
+
+    public pure function marked(bare: bool) -> bool {
+        return self.line || (self.tile && !bare);
+    }
 }
 
 export component ScrollGlide inherits Rectangle {
@@ -252,7 +258,7 @@ export component TitleTabs inherits Rectangle {
     accessible-label: "Title sections";
 
     if !root.bare && !TabStyle.word: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
-    if !root.bare || TabStyle.line: TabLight {
+    if TabStyle.marked(root.bare): TabLight {
         inset: 12px;
         selection: root.selected;
         target-x: root.light-x - 12px;
@@ -268,7 +274,7 @@ export component TitleTabs inherits Rectangle {
             property <bool> active: index == root.selected;
             property <bool> focused: FocusState.is(Ids.title, Ids.title-tabs-row, index);
             visible: TitleData.enabled-tabs[index] && !(index == 0 && TitleForms.apart);
-            width: self.visible ? caption.preferred-width + root.gap : 0px;
+            width: self.visible ? caption.text-width + root.gap : 0px;
             function choose() {
                 TitleData.tab = index;
                 TitleData.select-tab(index);
@@ -277,7 +283,7 @@ export component TitleTabs inherits Rectangle {
             function place() {
                 if self.active {
                     root.light-x = self.x;
-                    root.light-width = caption.preferred-width;
+                    root.light-width = caption.text-width;
                 }
             }
             init => { self.place(); }
@@ -291,29 +297,31 @@ export component TitleTabs inherits Rectangle {
             accessible-item-selectable: true;
             accessible-action-default => { tab.choose(); }
 
-            caption := Text {
+            caption := GlowText {
                 x: 0;
-                width: self.preferred-width;
+                width: self.text-width;
                 height: parent.height;
                 text: label;
                 font-size: root.size;
                 letter-spacing: root.bare ? root.size * -0.04 : 0px;
                 font-weight: root.weight;
-                color: Theme.ink.with-alpha(tab.active || tab.focused ? 1 : touch.has-hover ? 0.88 : root.rest);
-                vertical-alignment: center;
+                rest: root.rest;
+                glowing: TabStyle.glowing;
+                lit: tab.active;
+                near: tab.focused || touch.has-hover;
                 transform-scale: touch.pressed ? Motion.press-scale : 1;
-                animate color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+                animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
             FocusRing {
                 x: -10px;
-                width: caption.preferred-width + 20px;
+                width: caption.text-width + 20px;
                 height: max(38px, parent.height - 10px);
                 shown: tab.focused;
                 radius: Controls.corner(self.height, false);
             }
             touch := TouchArea {
                 x: -10px;
-                width: caption.preferred-width + 20px;
+                width: caption.text-width + 20px;
                 mouse-cursor: pointer;
                 clicked => { tab.choose(); }
             }
@@ -356,7 +364,7 @@ export component SeasonLine inherits Flickable {
         moved(place) => { root.content-x = place; }
     }
 
-    if !root.bare || TabStyle.line: TabLight {
+    if TabStyle.marked(root.bare): TabLight {
         x: 0;
         y: 0;
         width: root.content-width;
@@ -422,17 +430,16 @@ export component SeasonLine inherits Flickable {
                 corner: min(7px, Look.card-corner);
                 source: word.item.cover;
             }
-            caption := Text {
+            caption := GlowText {
                 x: (root.open ? root.overhang : word.pictured ? 5px : 16px) + (word.pictured ? 33px : 0px);
-                width: min(260px, self.preferred-width);
+                width: min(260px, self.text-width);
                 height: parent.height;
                 text: label;
                 font-size: root.size;
-                font-weight: Tokens.weight-semibold;
-                color: Theme.ink.with-alpha(word.active || word.focused ? 1 : touch.has-hover ? 0.88 : root.bare ? 0.5 : TabStyle.word ? 0.46 : 0.63);
-                vertical-alignment: center;
-                overflow: elide;
-                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+                rest: root.bare ? 0.5 : TabStyle.word ? 0.46 : 0.63;
+                glowing: TabStyle.glowing;
+                lit: word.active;
+                near: word.focused || touch.has-hover;
             }
             FocusRing {
                 height: 36px;

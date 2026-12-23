@@ -1,4 +1,5 @@
-import { FocusRing, Icon } from "../../components/basics.slint";
+import { FocusRing } from "../../components/basics.slint";
+import { GlowIcon, GlowText } from "../../components/glow.slint";
 import { AkaruLogo } from "../../components/logo.slint";
 import { Motion } from "../../components/motion.slint";
 import { CountBadge } from "../../components/nav-bar.slint";
@@ -29,32 +30,28 @@ component ColumnEntry inherits NavigationTarget {
     width: ColumnMetrics.sign + (ColumnMetrics.word - ColumnMetrics.sign) * root.presence;
     border-radius: 14px;
     border-width: 0px;
-    background: Theme.ink.with-alpha(root.pressed ? 0.14 : root.current ? 0.1 : root.hovered ? 0.06 : 0);
     named: root.presence > 0 || ShellLayout.expand-navigation;
     tip-side: TipSide.right;
 
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-    if !root.pictured: Icon {
+    if !root.pictured: GlowIcon {
         x: (ColumnMetrics.sign - self.width) / 2;
         source: root.item.icon;
         size: 22px;
-        tint: root.ink;
-
-        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+        rest: 0.64;
+        lit: root.lit;
+        near: root.near;
     }
 
-    if root.presence > 0: Text {
+    if root.presence > 0: GlowText {
         x: ColumnMetrics.sign + 8px;
         width: ColumnMetrics.word - self.x - (root.item.badge == "" ? 12px : 48px);
         height: root.height;
         text: root.item.label;
-        color: root.ink;
         opacity: clamp(root.presence * 2 - 1, 0, 1);
         font-size: 16px;
-        font-weight: Tokens.weight-semibold;
-        vertical-alignment: center;
-        overflow: elide;
+        rest: 0.64;
+        lit: root.lit;
+        near: root.near;
     }
 
     if root.item.badge != "": CountBadge {

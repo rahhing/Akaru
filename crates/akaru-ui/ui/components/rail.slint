@@ -3,33 +3,30 @@ import { Tokens } from "../generated/tokens.slint";
 import { NavItem } from "../data.slint";
 import { NavigationEdge, NavigationLabels, ShellLayout } from "../settings-data.slint";
 import { FocusState, Ids, Tip } from "../state.slint";
-import { Icon } from "basics.slint";
 import { Avatar, ProfilesData } from "../profiles.slint";
 import { AkaruLogo } from "logo.slint";
 import { CountBadge } from "nav-bar.slint";
 import { NavState } from "../navigation/model.slint";
-import { Motion, SoftLight } from "motion.slint";
+import { GlowIcon, GlowText } from "glow.slint";
+import { Motion } from "motion.slint";
 
 component RailItem inherits Rectangle {
     in property <NavItem> item;
     in property <bool> current;
     in property <float> reveal;
     callback activated(int);
-    callback placed(length);
     out property <bool> hovered: touch.has-hover;
 
     property <bool> focused: !NavState.more-open && FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
-    property <color> ink: root.current ? Theme.ink
-        : root.focused || touch.has-hover ? Theme.ink.with-alpha(0.92) : Theme.ink.with-alpha(0.6);
+    property <bool> lit: root.current || (root.item.key == Ids.more && NavState.more-open);
+    property <bool> near: touch.has-hover || root.focused;
 
     function report() {
-        if root.current { root.placed(root.y); }
         if root.item.key == Ids.more { NavState.side-anchor = root.y + root.height / 2; }
     }
 
     init => { root.report(); }
     changed y => { root.report(); }
-    changed current => { root.report(); }
 
     accessible-role: button;
     accessible-label: root.item.label;
@@ -44,30 +41,26 @@ component RailItem inherits Rectangle {
     border-radius: self.height / 2;
     border-width: root.focused ? 1px : 0px;
     border-color: Theme.ring;
-    background: Theme.ink.with-alpha(root.focused ? 0.1 : touch.has-hover ? 0.055 : 0);
     transform-scale: touch.pressed ? Motion.press-scale : 1;
 
-    animate transform-scale, background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-    Icon {
+    GlowIcon {
         x: (ShellLayout.rail-width - 28px - self.width) / 2;
         source: root.item.icon;
-        tint: root.ink;
-        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+        size: Tokens.rail-icon-size;
+        lit: root.lit;
+        near: root.near;
     }
 
-    if root.reveal > 0: Text {
+    if root.reveal > 0: GlowText {
         x: 44px - Motion.lift * (1 - root.reveal);
         width: max(0px, root.width - self.x - (root.item.badge == "" ? 4px : 44px));
         height: parent.height;
-        vertical-alignment: center;
-        overflow: elide;
         opacity: root.reveal;
         text: root.item.label;
-        color: root.ink;
-        font-size: 14px;
-        font-weight: Tokens.weight-semibold;
-        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        lit: root.lit;
+        near: root.near;
     }
 
     if root.item.badge != "": CountBadge {
@@ -116,7 +109,6 @@ export component Rail inherits Rectangle {
     property <int> hovered-items;
     property <bool> intent: !pointer.pressed && (root.hovered-items > 0 || (pointer.has-hover && pointer.mouse-y > root.inset-top + 4px));
     property <float> reveal: clamp((root.width - ShellLayout.rail-width) / (ShellLayout.expanded-width - ShellLayout.rail-width) * 1.6 - 0.6, 0, 1);
-    property <length> light-y;
     property <int> top-count: root.top-items.length - root.hidden-before(root.top-items, root.top-items.length);
     property <int> bottom-count: root.bottom-items.length - root.hidden-before(root.bottom-items, root.bottom-items.length);
 
@@ -160,15 +152,6 @@ export component Rail inherits Rectangle {
         triggered => { root.open = false; }
     }
 
-    SoftLight {
-        selection: root.current;
-        shown: root.light-y > 0px;
-        target-x: 14px;
-        target-y: root.light-y;
-        target-width: root.width - 28px;
-        target-height: root.item-height;
-    }
-
     pointer := TouchArea {
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
@@ -193,7 +176,6 @@ export component Rail inherits Rectangle {
             item: root.top-items[index];
             current: !self.item.hidden && self.item.key == root.current;
             changed hovered => { root.hovered-items += self.hovered ? 1 : -1; }
-            placed(y) => { root.light-y = y; }
             activated(key) => { root.navigate(key); }
         }
 
@@ -206,7 +188,6 @@ export component Rail inherits Rectangle {
             item: root.bottom-items[index];
             current: !self.item.hidden && self.item.key == root.current;
             changed hovered => { root.hovered-items += self.hovered ? 1 : -1; }
-            placed(y) => { root.light-y = y; }
             activated(key) => { root.navigate(key); }
         }
 

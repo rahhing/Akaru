@@ -652,12 +652,16 @@ shared component library: the `akaru-slint` design-system module and `AkaruUI`.
   | State | Look |
   |---|---|
   | Rest | 60 % `ink` |
-  | Hover | 92 % `ink` on a faint `ink` fill |
-  | Current | full `ink` over the soft light |
-  | Keyboard focus | 92 % `ink`, a stronger fill and a 1 px `ring` border |
+  | Hover | 92 % `ink`, the glow at 42 % |
+  | Current | full `ink` with the full glow |
+  | Keyboard focus | like hover, with a 1 px `ring` border |
 
-- **Soft light:** the selection is a dim haze with blurred edges and no hard shape. It dims, glides
-  to the new link over 560 ms and comes back up.
+- **Glow:** the letters or the icon give off light themselves; there is no shape behind them. The
+  light has the form of the word: three soft layers, tight to wide, drawn once per word by
+  `glow.rs` and kept. It rises over 520 ms on the chosen link, over 240 ms under the pointer, and
+  dies down over 620 ms. `GlowText` and `GlowIcon` in `components/glow.slint` are the only two parts
+  that draw it; tabs in the `glow` and `word` forms use them too. Long lists keep the soft plate
+  (`TabLight`).
 - **Badges:** 18 px high with 11 px bold text, at the icon's top right corner; at the end of the row
   in a side bar with names.
 - **Pressing the current link** glides the page back to its top. The page is not loaded again.
@@ -945,7 +949,8 @@ fades in once and does not flash when a card scrolls back into view.
   white 5 % border, drawn above the neighbouring cards.
 - Fades in over 150 ms. It exists only while hovered, with a 35 ms close delay.
 - Contents, top to bottom:
-  1. A 2:1 banner, with:
+  1. The picture that suits the frame: the cover in a tall one, the banner in a wide one or when
+     there is no cover, with:
      - the progress strip, the airing badge (with a tooltip) and the progress badge;
      - after 1 s of hover, the muted trailer playing over it, cropped to fill;
      - underneath, an 80 % fade into the popup colour.
@@ -1499,7 +1504,7 @@ asks which style is shown.
 | `card-corner`, `panel-corner`, `row-corner`, `control-corner` | Corners; a control corner of 999 px is a pill |
 | `surface` | Groups, rows and text cards: `glass` with a thin edge, `tile` in one flat tone, `line` with rules between rows, `bare` |
 | `control` | Buttons and fields: `pill`, `block`, or `plain` without a box. The main action stays filled |
-| `tabs` | The chosen tab: `haze`, `line` under it, `word` by brightness, `tile` behind it |
+| `tabs` | The chosen tab: `glow` of its letters, `line` under it, `word` by brightness and glow, `tile` behind it |
 | `heading`, `page-size`, `page-weight`, `page-tracking` | The head of a page. With `masthead` the navigation prints the title |
 | `section`, `section-size`, `section-weight` | Headings of shelves and groups |
 | `spacing`, `page-margin`, `card-size` | Factors on the distance between sections, the page margin and the person's own card size |

@@ -4,6 +4,7 @@ import { FocusState, Ids, Tip } from "../state.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Icon } from "../components/basics.slint";
+import { GlowIcon, GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
 import { CountBadge } from "../components/nav-bar.slint";
 import { Avatar, ProfilesData } from "../profiles.slint";
@@ -19,6 +20,8 @@ export component NavigationTarget inherits Rectangle {
     out property <bool> focused: !NavState.more-open && FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
     out property <bool> hovered: touch.has-hover;
     out property <bool> pressed: touch.pressed;
+    out property <bool> lit: root.current || (root.item.key == Ids.more && NavState.more-open);
+    out property <bool> near: touch.has-hover || root.focused;
     out property <color> ink: root.current ? Theme.ink
         : touch.has-hover || root.focused ? Theme.ink.with-alpha(0.92) : Theme.ink.with-alpha(0.64);
     callback chosen(int);
@@ -84,16 +87,13 @@ export component NavigationSign inherits NavigationTarget {
     width: 38px;
     height: 38px;
     border-radius: self.height / 2;
-    background: Theme.ink.with-alpha(root.focused ? 0.1 : root.hovered ? 0.055 : 0);
 
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-    Icon {
+    GlowIcon {
         source: root.item.icon;
         size: root.icon-size;
-        tint: root.ink;
-
-        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+        rest: 0.64;
+        lit: root.lit;
+        near: root.near;
     }
 
     if root.item.badge != "": CountBadge {
@@ -113,23 +113,20 @@ export component NavigationWord inherits NavigationTarget {
     property <length> count-width: root.item.badge == "" ? 0px : 24px;
 
     named: true;
-    width: ceil(word.preferred-width / 1px) * 1px + 2 * root.side-padding + root.tail + root.count-width;
+    width: ceil(word.text-width / 1px) * 1px + 2 * root.side-padding + root.tail + root.count-width;
     height: 38px;
     border-radius: self.height / 2;
-    background: Theme.ink.with-alpha(root.focused || (root.chevron && NavState.more-open) ? 0.1 : root.hovered ? 0.055 : 0);
 
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-    word := Text {
+    word := GlowText {
         x: root.side-padding;
+        width: self.text-width;
         height: parent.height;
         text: root.item.label;
-        color: root.ink;
         font-size: root.font-size;
         font-weight: root.font-weight;
-        vertical-alignment: center;
-
-        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        rest: 0.64;
+        lit: root.lit;
+        near: root.near;
     }
 
     if root.chevron: Icon {

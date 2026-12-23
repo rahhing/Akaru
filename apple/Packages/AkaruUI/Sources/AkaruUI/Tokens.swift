@@ -170,10 +170,14 @@ public enum AkaruTokens {
     public static let motionStagger: Double = 0.035
     public static let motionField: Double = 0.3
     public static let motionSpotlight: Double = 0.26
+    public static let motionLightUp: Double = 0.52
+    public static let motionLightNear: Double = 0.24
+    public static let motionLightDown: Double = 0.62
     public static let easePress: (CGFloat, CGFloat, CGFloat, CGFloat) = (0.25, 1, 0.5, 1)
     public static let easeMiniPlayer: (CGFloat, CGFloat, CGFloat, CGFloat) = (0.22, 1, 0.36, 1)
     public static let easeCalm: (CGFloat, CGFloat, CGFloat, CGFloat) = (0.33, 1, 0.68, 1)
     public static let easeGlide: (CGFloat, CGFloat, CGFloat, CGFloat) = (0.34, 1.22, 0.5, 1)
+    public static let easeLight: (CGFloat, CGFloat, CGFloat, CGFloat) = (0.3, 0, 0.2, 1)
     public static let springPill: (mass: Double, stiffness: Double, damping: Double) = (1, 500, 38)
     public static let springPage: (mass: Double, stiffness: Double, damping: Double) = (0.7, 260, 28)
     public static let springHero: (mass: Double, stiffness: Double, damping: Double) = (1, 100, 20)

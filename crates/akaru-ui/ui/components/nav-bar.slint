@@ -6,7 +6,8 @@ import { FocusState, Ids, Tip } from "../state.slint";
 import { Avatar, ProfilesData } from "../profiles.slint";
 import { Icon } from "basics.slint";
 import { AkaruLogo } from "logo.slint";
-import { Motion, SoftLight } from "motion.slint";
+import { GlowIcon, GlowText } from "glow.slint";
+import { Motion } from "motion.slint";
 import { Navigation, NavState } from "../navigation/model.slint";
 import { Look } from "../styles.slint";
 
@@ -37,20 +38,11 @@ component NavLink inherits Rectangle {
     in property <bool> trailing-chevron;
     in property <length> side-padding;
     callback activated(int);
-    callback placed(length, length);
 
     property <bool> focused: !NavState.more-open && FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
-    property <color> ink: root.current ? Theme.ink
-        : touch.has-hover || root.focused ? Theme.ink.with-alpha(0.92) : Theme.ink.with-alpha(0.6);
-
-    function report() {
-        if root.current { root.placed(root.x, root.width); }
-    }
-
-    init => { root.report(); }
-    changed x => { root.report(); }
-    changed width => { root.report(); }
-    changed current => { root.report(); }
+    property <bool> lit: root.current || (root.trailing-chevron && NavState.more-open);
+    property <bool> near: touch.has-hover || root.focused;
+    property <color> ink: Theme.ink.with-alpha(root.lit ? 1 : root.near ? 0.92 : 0.6);
 
     accessible-role: button;
     accessible-label: root.item.label;
@@ -62,30 +54,23 @@ component NavLink inherits Rectangle {
     accessible-action-default => { root.activated(root.item.key); }
 
     height: 38px;
-    width: root.labelled ? ceil(label.preferred-width / 2px) * 2px + 2 * root.side-padding + (root.trailing-chevron ? 18px : 0px) : 38px;
+    width: root.labelled ? ceil(label.text-width / 2px) * 2px + 2 * root.side-padding + (root.trailing-chevron ? 18px : 0px) : 38px;
     border-radius: self.height / 2;
     border-width: root.focused ? 1px : 0px;
     border-color: Theme.ring;
-    background: root.focused || (root.trailing-chevron && NavState.more-open) ? Theme.ink.with-alpha(0.1)
-        : touch.has-hover ? Theme.ink.with-alpha(0.055) : transparent;
     transform-scale: touch.pressed ? Motion.press-scale : 1;
 
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-    label := Text {
+    label := GlowText {
         x: root.side-padding;
         width: parent.width - 2 * root.side-padding - (root.trailing-chevron ? 18px : 0px);
+        height: parent.height;
         horizontal-alignment: center;
         visible: root.labelled;
-        height: parent.height;
         text: root.item.label;
-        color: root.ink;
-        font-size: 14px;
-        font-weight: Tokens.weight-semibold;
-        vertical-alignment: center;
-
-        animate color { duration: Motion.base; easing: Tokens.ease-calm; }
+        lit: root.labelled && root.lit;
+        near: root.labelled && root.near;
     }
 
     if root.trailing-chevron && root.labelled: Icon {
@@ -96,14 +81,13 @@ component NavLink inherits Rectangle {
         transform-rotation: NavState.more-open ? 180deg : 0deg;
 
         animate transform-rotation { duration: Motion.base; easing: Tokens.ease-calm; }
+        animate tint { duration: root.lit ? Motion.light-up : root.near ? Motion.light-near : Motion.light-down; easing: Tokens.ease-light; }
     }
 
-    if !root.labelled: Icon {
+    if !root.labelled: GlowIcon {
         source: root.item.icon;
-        size: 18px;
-        tint: root.ink;
-
-        animate tint { duration: Motion.base; easing: Tokens.ease-calm; }
+        lit: root.lit;
+        near: root.near;
     }
 
     if root.item.badge != "": CountBadge {
@@ -149,8 +133,6 @@ export component NavBar inherits Rectangle {
     property <length> room: root.window-width - root.leading-clearance - root.trailing-clearance;
     property <bool> labelled: ShellLayout.expand-navigation && root.room >= 940px;
     property <length> side-padding: root.room >= 1050px ? 15px : 9px;
-    property <length> light-x;
-    property <length> light-width;
 
     x: clamp(round((root.window-width - self.width) / 2px) * 1px, root.leading-clearance, root.window-width - root.trailing-clearance - self.width);
     width: row.preferred-width;
@@ -191,17 +173,6 @@ export component NavBar inherits Rectangle {
         double-clicked => { root.toggle-maximize(); }
     }
 
-    SoftLight {
-        width: parent.width;
-        height: parent.height;
-        selection: root.current;
-        shown: root.light-width > 0;
-        target-x: root.light-x;
-        target-y: 6px;
-        target-width: root.light-width;
-        target-height: 38px;
-    }
-
     row := HorizontalLayout {
         padding: 6px;
         spacing: 2px;
@@ -222,7 +193,6 @@ export component NavBar inherits Rectangle {
             current: item.key == root.current;
             labelled: root.labelled;
             side-padding: root.side-padding;
-            placed(x, width) => { root.light-x = x; root.light-width = width; }
             activated(key) => { root.navigate(key); }
         }
 
@@ -232,7 +202,6 @@ export component NavBar inherits Rectangle {
             labelled: root.labelled;
             trailing-chevron: true;
             side-padding: root.side-padding;
-            placed(x, width) => { root.light-x = x; root.light-width = width; }
             changed x => { root.sync-more(); }
             changed width => { root.sync-more(); }
             activated => {
@@ -255,7 +224,6 @@ export component NavBar inherits Rectangle {
         for index in root.tools.length: NavLink {
             item: root.tools[index];
             current: self.item.key == root.current;
-            placed(x, width) => { root.light-x = x; root.light-width = width; }
             activated(key) => { root.navigate(key); }
         }
 
