@@ -259,7 +259,6 @@ export component DiscoverPage inherits Rectangle {
     property <bool> compact-controls: root.column-width < 660px;
     property <bool> plex-featured: PlexDiscoverData.featured.length > 0;
     property <bool> seerr-featured: SeerrData.featured.length > 0;
-    property <bool> flat-controls: root.schedule || root.plex || root.movies;
     property <length> controls-y: root.schedule || (root.plex && !root.plex-featured) || (root.movies && !root.seerr-featured) || (root.manga && !root.manga-featured) ? ShellLayout.page-top + 8px : root.featured-controls-y;
     property <length> controls-extra: root.compact-controls ? 44px : 0px;
 
@@ -618,7 +617,6 @@ export component DiscoverPage inherits Rectangle {
             x: root.column-x;
             y: root.controls-y;
             items: ["Anime", "Schedule", "Manga"];
-            outlined: !root.flat-controls;
             current: root.tab == 1 || root.tab == 2 ? root.tab : 0;
             glass: true;
             blur-enabled: !root.scrolling;
