@@ -63,6 +63,7 @@ export global Look {
     in-out property <EpisodeForm> episodes: EpisodeForm.columns;
     in-out property <BackdropForm> backdrop: BackdropForm.top;
     in-out property <float> backdrop-strength: 1;
+    out property <float> artwork: self.backdrop == BackdropForm.none ? 0 : clamp(self.backdrop-strength, 0, 1);
     in-out property <TitleForm> title-form: TitleForm.refined;
     in-out property <PlayerForm> player-form: PlayerForm.islands;
 }
