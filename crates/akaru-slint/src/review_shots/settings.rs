@@ -354,7 +354,7 @@ fn settings_home_controls_follow_a_moved_section_and_preserve_hidden_state() {
 
     let controller = SettingsController::open(&ui, &hub);
     let focus = ui.global::<FocusState>();
-    let name = data.get_rows().row_data(1).unwrap().label;
+    let name = data.get_rows().row_data(2).unwrap().label;
 
     focus.set_visible(true);
     controller.focus().borrow().sync(&ui);
@@ -365,22 +365,23 @@ fn settings_home_controls_follow_a_moved_section_and_preserve_hidden_state() {
     assert_eq!(controller.key(&ui, &right), Some(true));
 
     controller.focus().borrow_mut().handle(&ui, &down);
+    controller.focus().borrow_mut().handle(&ui, &down);
     controller.focus().borrow_mut().handle(&ui, &right);
 
     let item = controller.focus().borrow().focus().unwrap();
 
-    assert_eq!(focus.get_row(), 2);
+    assert_eq!(focus.get_row(), 3);
     assert_eq!(focus.get_item(), 1);
 
     data.invoke_change("home.section:0".into(), "false".into());
 
     assert!(controller.activate(&ui, item));
-    assert_eq!(focus.get_row(), 3);
+    assert_eq!(focus.get_row(), 4);
 
     data.invoke_move_home(1, 3);
 
-    assert_eq!(focus.get_row(), 5);
-    assert_eq!(data.get_rows().row_data(4).unwrap().label, name);
+    assert_eq!(focus.get_row(), 6);
+    assert_eq!(data.get_rows().row_data(5).unwrap().label, name);
 
     pump.run_for(Duration::from_millis(500));
 
@@ -518,7 +519,7 @@ fn dragging_a_home_handle_moves_the_section_where_it_is_dropped() {
     hub.show(&ui, SettingsPanel::Home);
     pump.step();
 
-    let name = data.get_rows().row_data(1).unwrap().label;
+    let name = data.get_rows().row_data(2).unwrap().label;
     let button = PointerEventButton::Left;
     let at = |y| LogicalPosition::new(content_right(1440) - 980., y);
     let row = middle(labelled(&ui, &format!("Show {name}"))).y;
@@ -541,7 +542,7 @@ fn dragging_a_home_handle_moves_the_section_where_it_is_dropped() {
         pointer(&ui, &pump, WindowEvent::PointerMoved { position });
     }
 
-    assert_eq!(data.get_rows().row_data(1).unwrap().label, name);
+    assert_eq!(data.get_rows().row_data(2).unwrap().label, name);
 
     pointer(
         &ui,
@@ -553,7 +554,7 @@ fn dragging_a_home_handle_moves_the_section_where_it_is_dropped() {
     );
     pump.run_for(Duration::from_millis(500));
 
-    assert_eq!(data.get_rows().row_data(3).unwrap().label, name);
+    assert_eq!(data.get_rows().row_data(4).unwrap().label, name);
     assert_eq!(
         app.home_page_layout().unwrap().items()[2].section.label(),
         name.as_str()

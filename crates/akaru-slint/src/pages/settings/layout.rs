@@ -22,13 +22,22 @@ pub(super) fn home_choices(state: &State) -> Vec<HomeLibraryChoice> {
 }
 
 pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
-    let mut rows = vec![toggle(
-        "home.backdrop",
-        "Layout",
-        "Featured backdrop",
-        "Show a large picture and a featured title.",
-        state.home.backdrop,
-    )];
+    let mut rows = vec![
+        toggle(
+            "home.backdrop",
+            "Layout",
+            "Featured backdrop",
+            "Show a large picture and a featured title.",
+            state.home.backdrop,
+        ),
+        button(
+            "open.appearance",
+            "",
+            "Card sizes and colours",
+            "Change how cards look on Home and in your library.",
+            "Look and feel",
+        ),
+    ];
 
     rows.extend(
         state
@@ -96,13 +105,6 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
         "Restore default Home",
         "Removes pinned libraries and restores the original order.",
         "Reset layout",
-    ));
-    rows.push(button(
-        "open.appearance",
-        "",
-        "Card sizes and colours",
-        "Change how cards look on Home and in your library.",
-        "Look and feel",
     ));
     rows
 }
