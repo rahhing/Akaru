@@ -65,6 +65,8 @@ mod read_aloud_shots;
 mod reading_shots;
 #[path = "review_shots/season_pills.rs"]
 mod season_pills;
+#[path = "review_shots/settings.rs"]
+mod settings_shots;
 #[path = "smart_backdrop_review.rs"]
 mod smart_backdrop_review;
 #[path = "review_shots/source_browser.rs"]
@@ -1689,13 +1691,14 @@ fn review_settings(shots: &Shots) {
     let data = ui.global::<SettingsData>();
     let mut settings = akaru_app::ProfileSettings::default();
     let bindings: Vec<_> = crate::shortcuts::bindings().collect();
+
     let show = |panel: SettingsPanel, rows: Vec<SettingRow>| {
         let (heading, description) = crate::pages::settings::heading(panel);
 
         data.set_panel(panel);
         data.set_heading(heading.into());
         data.set_description(description.into());
-        data.set_rows(ModelRc::new(VecModel::from(rows)));
+        crate::pages::settings::present(ui, panel, rows);
     };
     let restyle = |settings: &akaru_app::ProfileSettings| {
         crate::appearance::apply(ui, settings, &[]);
@@ -1706,7 +1709,10 @@ fn review_settings(shots: &Shots) {
     ui.set_menu_current(-1);
     ui.set_page(PageKind::Settings);
     restyle(&settings);
-    show(SettingsPanel::Appearance, Vec::new());
+    show(
+        SettingsPanel::Appearance,
+        crate::pages::settings::appearance_rows(&settings),
+    );
     shots.take("43-settings-appearance.png");
 
     ui.global::<SettingsData>().set_accent_picker_open(true);
@@ -1736,8 +1742,8 @@ fn review_settings(shots: &Shots) {
     }
 
     show(
-        SettingsPanel::App,
-        crate::pages::settings::app_rows(&settings, Default::default()),
+        SettingsPanel::Sharing,
+        crate::pages::settings::app_rows(Default::default()),
     );
     shots.take("45-settings-app.png");
 
@@ -1920,9 +1926,11 @@ fn review_streaming_settings(shots: &Shots) {
     data.set_panel(SettingsPanel::Streaming);
     data.set_heading(heading.into());
     data.set_description(description.into());
-    data.set_rows(ModelRc::new(VecModel::from(
-        crate::pages::settings::streaming_rows(&app, &settings, [true; 3]),
-    )));
+    crate::pages::settings::present(
+        ui,
+        SettingsPanel::Streaming,
+        crate::pages::settings::streaming_rows(&app, &settings, [true; 3], Some([false; 4])),
+    );
     shots.take("67-streaming-settings.png");
 
     data.set_streaming_account_label("TorBox".into());
@@ -2723,9 +2731,11 @@ fn review_auto_downloader(shots: &Shots) {
     settings.set_panel(SettingsPanel::AutoDownloader);
     settings.set_heading(heading.into());
     settings.set_description(description.into());
-    settings.set_rows(model(crate::pages::settings::auto_download_rows(
-        &snapshot.settings,
-    )));
+    crate::pages::settings::present(
+        ui,
+        SettingsPanel::AutoDownloader,
+        crate::pages::settings::auto_download_rows(&snapshot.settings),
+    );
     shots.take("99-auto-downloader-preferences.png");
 }
 
@@ -2857,7 +2867,7 @@ fn review_link(shots: &Shots) {
     settings.set_panel(SettingsPanel::Link);
     settings.set_heading(heading.into());
     settings.set_description(description.into());
-    settings.set_rows(ModelRc::new(VecModel::from(rows)));
+    crate::pages::settings::present(ui, SettingsPanel::Link, rows);
     shots.take("128-link-settings.png");
 
     let mut appearance = akaru_app::ProfileSettings::default();

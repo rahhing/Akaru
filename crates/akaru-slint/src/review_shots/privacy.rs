@@ -1,6 +1,6 @@
 use std::{path::PathBuf, time::Duration};
 
-use akaru_app::{PresencePreferences, ProfileSettings};
+use akaru_app::PresencePreferences;
 use slint::{
     ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, VecModel, platform::WindowEvent,
 };
@@ -108,20 +108,20 @@ fn capture_privacy(width: u32, height: u32) {
     capture("manga");
 
     let settings = ui.global::<SettingsData>();
-    let (heading, description) = heading(SettingsPanel::App);
+    let (heading, description) = heading(SettingsPanel::Sharing);
     let preferences = PresencePreferences {
         discord: true,
         ..Default::default()
     };
-    let rows = app_rows(&ProfileSettings::default(), preferences);
+    let rows = app_rows(preferences);
 
     ui.set_rail_current(RAIL_SETTINGS);
     ui.set_menu_current(-1);
     ui.set_page(PageKind::Settings);
-    settings.set_panel(SettingsPanel::App);
+    settings.set_panel(SettingsPanel::Sharing);
     settings.set_heading(heading.into());
     settings.set_description(description.into());
-    settings.set_rows(ModelRc::new(VecModel::from(rows)));
+    crate::pages::settings::present(ui, SettingsPanel::Sharing, rows);
     shots.advance(Duration::from_secs(1));
     ui.window().dispatch_event(WindowEvent::PointerScrolled {
         position: LogicalPosition::new(width as f32 * 0.7, height as f32 * 0.6),

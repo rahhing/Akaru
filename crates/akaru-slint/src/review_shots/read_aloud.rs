@@ -127,9 +127,11 @@ fn settings(ui: &AppWindow) {
     ui.set_rail_current(crate::navigation::RAIL_SETTINGS);
     ui.set_menu_current(-1);
     settings.set_panel(panel);
-    settings.set_rows(ModelRc::new(VecModel::from(
+    crate::pages::settings::present(
+        ui,
+        panel,
         crate::pages::settings::reading_rows(Default::default(), Default::default()),
-    )));
+    );
     settings.set_heading(heading.into());
     settings.set_description(description.into());
 
