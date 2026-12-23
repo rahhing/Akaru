@@ -3,7 +3,10 @@ use std::{path::PathBuf, time::Duration};
 use slint::{ComponentHandle, PhysicalSize};
 
 use super::{Shots, lockers, review_window};
-use crate::{HomeData, Motion, NavState, NavigationEdge, PageKind, ShellLayout};
+use crate::{
+    ExtensionsData, HomeData, Motion, NavState, NavigationEdge, NavigationLabels, NoticeData,
+    PageKind, ShellLayout,
+};
 
 const FRAME: Duration = Duration::from_millis(40);
 
@@ -59,6 +62,65 @@ fn floating_navigation(folder: &str, width: u32, height: u32) {
     shots.ui.set_page(PageKind::Schedule);
     shots.strip("to-schedule", 16);
     shots.take("schedule.png");
+}
+
+fn navigation_positions(folder: &str, width: u32, height: u32) {
+    let shots = motion_shots(folder, PhysicalSize::new(width, height)).unwrap();
+    let nav = shots.ui.global::<NavState>();
+    let layout = shots.ui.global::<ShellLayout>();
+
+    shots.ui.set_page(PageKind::Home);
+    crate::pages::home::show_banner(&shots.ui.global::<HomeData>(), lockers());
+    shots.ui.set_live_tv_enabled(true);
+    shots.ui.global::<ExtensionsData>().set_update_count(1);
+    shots.ui.global::<NoticeData>().set_unread(12);
+    nav.set_downloads(2);
+
+    for (edge, name) in [
+        (NavigationEdge::Top, "top"),
+        (NavigationEdge::Left, "left"),
+        (NavigationEdge::Right, "right"),
+        (NavigationEdge::Bottom, "bottom"),
+    ] {
+        layout.set_edge(edge);
+        for (labels, label) in [
+            (NavigationLabels::IconsOnly, "icons"),
+            (NavigationLabels::Always, "names"),
+        ] {
+            layout.set_navigation_labels(labels);
+            shots.take(&format!("{name}-{label}.png"));
+        }
+
+        nav.set_more_open(true);
+        shots.take(&format!("{name}-more.png"));
+        nav.set_more_open(false);
+        shots.pump.run_for(Duration::from_millis(400));
+    }
+
+    layout.set_edge(NavigationEdge::Top);
+    shots.pump.run_for(Duration::from_millis(400));
+    shots.ui.set_page(PageKind::Title);
+    shots.pump.run_for(Duration::from_millis(900));
+    shots.ui.set_page_visit(1);
+    shots.strip("next-title", 12);
+}
+
+#[test]
+#[ignore = "renders every navigation position into AKARU_REVIEW_SHOTS"]
+fn review_navigation_positions_wide() {
+    navigation_positions("positions-1920", 1920, 1080);
+}
+
+#[test]
+#[ignore = "renders every navigation position into AKARU_REVIEW_SHOTS"]
+fn review_navigation_positions_regular() {
+    navigation_positions("positions-1440", 1440, 900);
+}
+
+#[test]
+#[ignore = "renders every navigation position into AKARU_REVIEW_SHOTS"]
+fn review_navigation_positions_compact() {
+    navigation_positions("positions-1024", 1024, 640);
 }
 
 #[test]
