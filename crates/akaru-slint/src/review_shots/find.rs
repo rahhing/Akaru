@@ -1,7 +1,7 @@
 use std::ops::ControlFlow;
 
 use slint::{
-    ComponentHandle, LogicalPosition,
+    ComponentHandle, LogicalPosition, SharedString,
     platform::{PointerEventButton, WindowEvent},
     private_unstable_api::re_exports::{
         AccessibleStringProperty, ItemRc, LogicalRect, WindowInner,
@@ -17,17 +17,24 @@ fn frame(item: &ItemRc) -> LogicalRect {
     LogicalRect::new(item.map_to_window(geometry.origin), geometry.size)
 }
 
-fn has_label(item: &ItemRc, label: &str) -> bool {
+fn label_of(item: &ItemRc) -> SharedString {
     item.accessible_string_property(AccessibleStringProperty::Label)
-        .is_some_and(|text| text == label)
+        .unwrap_or_default()
 }
 
-pub(super) fn all_labelled(ui: &AppWindow, label: &str) -> Vec<LogicalRect> {
+fn first(found: Vec<LogicalRect>, label: &str) -> LogicalRect {
+    found
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("nothing on screen is labelled {label:?}"))
+}
+
+fn matching(ui: &AppWindow, wanted: impl Fn(&ItemRc) -> bool) -> Vec<LogicalRect> {
     let mut found = Vec::new();
 
     if let Some(root) = WindowInner::from_pub(ui.window()).window_item_rc() {
         root.visit_descendants(|item| {
-            if has_label(item, label) && item.is_visible() {
+            if item.is_visible() && wanted(item) {
                 found.push(frame(item));
             }
             ControlFlow::<()>::Continue(())
@@ -37,11 +44,30 @@ pub(super) fn all_labelled(ui: &AppWindow, label: &str) -> Vec<LogicalRect> {
     found
 }
 
+pub(super) fn all_labelled(ui: &AppWindow, label: &str) -> Vec<LogicalRect> {
+    matching(ui, |item| label_of(item) == label)
+}
+
+pub(super) fn all_starting_with(ui: &AppWindow, start: &str) -> Vec<LogicalRect> {
+    matching(ui, |item| label_of(item).starts_with(start))
+}
+
+pub(super) fn starting_with(ui: &AppWindow, start: &str) -> LogicalRect {
+    first(all_starting_with(ui, start), start)
+}
+
+pub(super) fn inside(ui: &AppWindow, area: LogicalRect, label: &str) -> LogicalRect {
+    first(
+        all_labelled(ui, label)
+            .into_iter()
+            .filter(|found| area.contains_rect(found))
+            .collect(),
+        label,
+    )
+}
+
 pub(super) fn labelled(ui: &AppWindow, label: &str) -> LogicalRect {
-    all_labelled(ui, label)
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| panic!("nothing on screen is labelled {label:?}"))
+    first(all_labelled(ui, label), label)
 }
 
 pub(super) fn middle(area: LogicalRect) -> LogicalPosition {

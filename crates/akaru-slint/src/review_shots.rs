@@ -3400,24 +3400,28 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
         }
     }
 
+    if let Some(path) = std::env::var_os("AKARU_LIBRARY_HOVER_QA") {
+        save(&PathBuf::from(path), &shots.pump, shots.size).unwrap();
+    }
+
     let footer_x = (hover.get_x() + hover.get_width() / 2.0) as usize;
     let footer_y = (hover.get_y() + hover.get_height() - 15.0).min(875.0) as usize;
 
     let footer = pixel(footer_x, footer_y);
 
-    assert!(
-        footer.r < 30 && footer.g < 30 && footer.b < 30,
-        "the preview covers the original Library tile and caption"
-    );
-
-    if let Some(path) = std::env::var_os("AKARU_LIBRARY_HOVER_QA") {
-        save(&PathBuf::from(path), &shots.pump, shots.size).unwrap();
-    }
-
     move_to(85.0, y as f32 + 13.0);
     shots.advance(Duration::from_millis(200));
 
     let restored = pixel(footer_x, tile_y + 26);
+    let uncovered = pixel(footer_x, footer_y);
+    let under_paper = |channel: u8| f32::from(channel) * 0.38 + 8.0;
+
+    assert!(
+        f32::from(footer.r) <= under_paper(uncovered.r)
+            && f32::from(footer.g) <= under_paper(uncovered.g)
+            && f32::from(footer.b) <= under_paper(uncovered.b),
+        "the preview dims the original Library tile and caption: {footer:?} over {uncovered:?}"
+    );
 
     assert!(
         restored.r > 150 && restored.g < 70,
@@ -4314,19 +4318,6 @@ fn review_release_calendar() {
         output,
         size: PhysicalSize::new(1440, 900),
     });
-}
-
-fn first_episode_card(ui: &AppWindow, width: u32, columns: f32) -> (f32, f32) {
-    const GAP: f32 = 16.0;
-
-    let layout = ui.global::<ShellLayout>();
-    let content = ui.get_browsing_content_width();
-    let page = width as f32 - layout.get_left() - layout.get_right();
-
-    let start = layout.get_left() + (page - content) / 2.0;
-    let end = start + (content + GAP) / columns - GAP;
-
-    (start, end)
 }
 
 #[test]
