@@ -872,6 +872,9 @@ impl SettingsHub {
                         hub.render(&ui);
                     } else {
                         hub.message(&ui, "");
+                        if ui.get_page() == crate::PageKind::Home {
+                            hub.ctx.reload();
+                        }
                     }
                 }
             },
