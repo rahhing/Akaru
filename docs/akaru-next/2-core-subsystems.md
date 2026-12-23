@@ -757,6 +757,17 @@ UI thread. UniFFI returns a file path and dimensions for the native image loader
 
 **Scheduling and storage.** Enforces per-server concurrency (`Plex` = 1 at a time), per-host and global limits, exponential backoff on transient failures, `Retry-After` backoff on HTTP 429, no auto-retry on permanent errors, preflight and write-time disk-full checks (`QueueHaltReason::DiskFull`), and restart recovery re-queuing interrupted `running`/`waiting` transfers without discarding `.part` progress. Files live under `$XDG_DATA_HOME/akaru/downloads` (or a user-configured `custom_root`) while the store saves only relative paths, sanitized names with Windows reserved-name guards, length bounds, Satra 2's 8-character MD5 item tag, and companion artwork, subtitle sidecars (`.vtt`/`.srt`/`.ass`), and `chapters.json`.
 
+**Engine layout.** `engine/mod.rs` holds `DownloadEngine`, its tables and the queue methods. `engine/scheduler.rs` picks jobs and changes waiting states, `engine/worker.rs` runs one job per payload kind, and `engine/http_transfer.rs` makes resumable requests with credentials, range checks and checksums. `engine/files.rs` finds and deletes local copies, `engine/progress.rs` measures speed and publishes progress, `engine/offline_log.rs` and `engine/sync_rules.rs` hold those records, and `engine/satra2.rs` imports Satra 2 records.
+
+**Rules a change to the engine must keep.**
+- Scheduling decisions use a snapshot. A transition is dropped when the job was paused, removed or replaced in the meantime.
+- Pause, offline mode and removal write their own state. A cancelled worker writes nothing, so it cannot undo a later resume.
+- A failed job stays `failed` until a worker can take it. Writing `queued` or a concurrency wait first would lose the attempt count.
+- Only the scheduler clears a disk-full halt, and it wakes every job waiting for space together. When the needed size is unknown, it waits until more space is free than when the halt began.
+- A `.part` prefix survives until a valid, non-empty replacement chunk that fits on disk has arrived. A bad range reply gets one plain request.
+- Only 200 and 206 replies carry media. A short body stays resumable and is never published as a complete file.
+- Measuring a server part uses the same credential and address checks as the queue and follows no redirects.
+
 **Ownership, deduplication, and offline bridge (`akaru-app`).** Multiple profiles share downloads through `DownloadOwner` links keyed by `global_key` (unlinking deletes files on disk only when no owners remain). Canonical matching over `TitleKey` + `EpisodeRef` deduplicates across sources and ranks copies to pick the best available source. Local completed copies are surfaced first everywhere (`"This device"`, `Home`, `Title`, binge queues, and `PlaybackSession::from_local_copy`). Satra 2 v25 bridge tables (`items`, owner links, sync rules, offline play history, and offline progress ops) are preserved directly ([Bridge format](satra2-bridge-format.md)).
 
 **Offline progress log and sync rules.** Offline playback and manual watch toggles append `(item, profile, scope, revision, occurred_at)` entries to the offline progress op log. `App::sync_now` pushes local operations before pulling server state (comparing `occurred_at` against server `last_played`, replaying via Plex or MediaBrowser session APIs) and evaluates enabled sync rules (`Keep N unwatched` or `All`, with or without specials) to enqueue missing episodes and clean up watched ones when enabled.
