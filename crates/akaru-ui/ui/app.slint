@@ -329,6 +329,10 @@ export component AppWindow inherits Window {
                 root.dismiss-list-menu();
                 return EventResult.accept;
             }
+            if NoticeData.open && event.modifiers.alt && (event.text == "n" || event.text == "N") {
+                root.key(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta);
+                return EventResult.accept;
+            }
             if keys.trapped && !SpotlightData.open { return reject; }
             if root.editing && (event.modifiers.control || event.modifiers.meta || event.modifiers.alt)
                 && root.spotlight-shortcut(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta) {

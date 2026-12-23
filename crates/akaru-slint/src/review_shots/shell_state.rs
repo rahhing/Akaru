@@ -1,11 +1,14 @@
-use std::time::Duration;
+use std::{cell::Cell, rc::Rc, time::Duration};
 
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{
+    ComponentHandle, ModelRc, VecModel,
+    platform::{Key, WindowEvent},
+};
 
 use super::{Pump, review_window};
 use crate::{
     AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData,
-    NavigationEdge, PageKind, Poster, ShellLayout, Slide,
+    NavigationEdge, NoticeData, PageKind, Poster, ShellLayout, Slide,
 };
 
 const WIDTH: u32 = 1280;
@@ -88,4 +91,44 @@ fn moving_up_into_the_top_bar_brings_back_the_top_of_the_page() {
     rest(&pump);
 
     assert_eq!(library.get_scroll(), 0.0);
+}
+
+#[test]
+fn the_notification_shortcut_reaches_the_app_while_the_panel_is_open() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+    let notices = ui.global::<NoticeData>();
+    let calls = Rc::new(Cell::new(0));
+    let page_keys = Rc::new(Cell::new(0));
+
+    ui.on_key({
+        let calls = calls.clone();
+        let page_keys = page_keys.clone();
+
+        move |text, _, _, _, alt, _| {
+            if alt && text == "n" {
+                calls.set(calls.get() + 1);
+            } else if text != slint::SharedString::from(Key::Alt) {
+                page_keys.set(page_keys.get() + 1);
+            }
+            true
+        }
+    });
+    ui.set_page(PageKind::Home);
+    rest(&pump);
+    notices.set_open(true);
+    rest(&pump);
+
+    for text in [Key::Alt.into(), "n".into()] {
+        ui.window().dispatch_event(WindowEvent::KeyPressed { text });
+    }
+    for text in ["n".into(), Key::Alt.into()] {
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+    }
+    ui.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::RightArrow.into(),
+    });
+
+    assert_eq!(calls.get(), 1);
+    assert_eq!(page_keys.get(), 0);
 }
