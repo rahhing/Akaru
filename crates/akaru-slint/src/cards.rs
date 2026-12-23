@@ -582,14 +582,19 @@ pub fn fraction(position: MediaDuration, duration: MediaDuration) -> f32 {
 fn minutes_left(position: MediaDuration, duration: MediaDuration) -> String {
     let left = Duration::from_millis(duration.as_millis().saturating_sub(position.as_millis()));
 
-    format!("{}m left", left.as_secs().div_ceil(60))
+    format!("{} left", hours_and_minutes(left.as_secs().div_ceil(60)))
 }
 
 fn length_text(duration: MediaDuration) -> String {
-    format!(
-        "{}m",
-        Duration::from_millis(duration.as_millis()).as_secs() / 60
-    )
+    hours_and_minutes(Duration::from_millis(duration.as_millis()).as_secs() / 60)
+}
+
+fn hours_and_minutes(minutes: u64) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, minutes) => format!("{minutes}m"),
+        (hours, 0) => format!("{hours}h"),
+        (hours, minutes) => format!("{hours}h {minutes}m"),
+    }
 }
 
 #[cfg(test)]
@@ -646,6 +651,13 @@ mod tests {
         );
 
         assert_eq!(left, "2m left");
+    }
+
+    #[test]
+    fn long_times_are_read_in_hours() {
+        assert_eq!(hours_and_minutes(59), "59m");
+        assert_eq!(hours_and_minutes(60), "1h");
+        assert_eq!(hours_and_minutes(81), "1h 21m");
     }
 
     #[test]
