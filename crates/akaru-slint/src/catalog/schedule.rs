@@ -1,13 +1,23 @@
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::BTreeMap,
+    ops::RangeInclusive,
+    path::Path,
+    time::{Duration, UNIX_EPOCH},
+};
 
 use akaru_net::{ClientProfile, ScopedClient};
 use serde::Deserialize;
+use serde_json::{Map, Value};
 use tokio::sync::Semaphore;
 
 use super::{
     Aired, CACHE_LIFETIME, STALE_LIFETIME, SchedulePage, Title, anilist_discover_document, save,
     saved_schedule,
 };
+
+const PAGE_ROWS: usize = 50;
+const USUAL_PAGES: usize = 2;
+const LAST_PAGE: usize = 8;
 
 pub(super) fn airings(pages: impl IntoIterator<Item = SchedulePage>) -> Vec<Aired> {
     let mut schedule_seen = std::collections::HashSet::new();
@@ -52,11 +62,18 @@ fn read(body: &[u8]) -> Option<Vec<Aired>> {
     (week.errors.is_empty() && !week.data.is_empty()).then(|| airings(week.data.into_values()))
 }
 
-fn request(start: i64, end: i64) -> Vec<u8> {
+fn page_name(page: usize) -> String {
+    format!("p{page}")
+}
+
+fn request(start: i64, end: i64, pages: RangeInclusive<usize>) -> Vec<u8> {
     let mut query = String::from("query Schedule($since:Int,$until:Int){");
 
-    for page in 1..=8 {
-        query.push_str(&format!("p{page}:Page(page:{page},perPage:50)"));
+    for page in pages {
+        query.push_str(&format!(
+            "{}:Page(page:{page},perPage:{PAGE_ROWS})",
+            page_name(page)
+        ));
         query.push_str("{airingSchedules(airingAt_greater:$since,airingAt_lesser:$until,sort:TIME){episode airingAt media{...scheduledMedia}}}");
     }
     query.push_str("} fragment scheduledMedia on Media {id type countryOfOrigin format isAdult popularity title{userPreferred english romaji} coverImage{extraLarge large} bannerImage episodes}");
@@ -64,6 +81,42 @@ fn request(start: i64, end: i64) -> Vec<u8> {
         "query": query, "variables": { "since": start - 1, "until": end }
     }))
     .unwrap_or_default()
+}
+
+async fn whole_week<Fut: Future<Output = Option<Vec<u8>>>>(
+    start: i64,
+    end: i64,
+    fetch: impl Fn(Vec<u8>) -> Fut,
+) -> Option<(Vec<u8>, Vec<Aired>)> {
+    let mut data = Map::new();
+    let mut pages = 1..=USUAL_PAGES;
+
+    loop {
+        let last = *pages.end();
+        let body = fetch(request(start, end, pages)).await?;
+
+        read(&body)?;
+
+        let Value::Object(mut answer) = serde_json::from_slice(&body).ok()? else {
+            return None;
+        };
+        let Some(Value::Object(part)) = answer.remove("data") else {
+            return None;
+        };
+        let full = part
+            .get(&page_name(last))
+            .and_then(|page| page["airingSchedules"].as_array())
+            .is_some_and(|rows| rows.len() >= PAGE_ROWS);
+
+        data.extend(part);
+        if !full || last >= LAST_PAGE {
+            let body = serde_json::to_vec(&serde_json::json!({ "data": data })).ok()?;
+            let rows = read(&body)?;
+
+            return Some((body, rows));
+        }
+        pages = last + 1..=last + 1;
+    }
 }
 
 pub(crate) async fn weeks(
@@ -124,23 +177,32 @@ async fn weeks_with<Fut: Future<Output = Option<Vec<u8>>>>(
         } else {
             None
         };
-        let age = std::fs::metadata(&path)
+        let saved_at = std::fs::metadata(&path)
             .ok()
-            .and_then(|meta| meta.modified().ok()?.elapsed().ok());
+            .and_then(|meta| meta.modified().ok());
+        let age = saved_at.and_then(|time| time.elapsed().ok());
+        let ended = u64::try_from(end)
+            .ok()
+            .map(|end| UNIX_EPOCH + Duration::from_secs(end));
+
+        let final_answer = saved_at.zip(ended).is_some_and(|(saved, end)| saved >= end);
+        let lifetime = if final_answer {
+            STALE_LIFETIME
+        } else {
+            CACHE_LIFETIME
+        };
         let cached = age
             .filter(|age| *age <= STALE_LIFETIME)
             .and_then(|_| read(&std::fs::read(&path).ok()?));
 
-        if age.is_some_and(|age| age <= CACHE_LIFETIME)
+        if age.is_some_and(|age| age <= lifetime)
             && let Some(rows) = cached
         {
             entries.extend(rows);
             continue;
         }
         if available {
-            if let Some(body) = fetch(request(start, end)).await
-                && let Some(rows) = read(&body)
-            {
+            if let Some((body, rows)) = whole_week(start, end, &fetch).await {
                 save(directory, &path, &body);
                 entries.extend(rows);
                 continue;
@@ -191,6 +253,82 @@ mod tests {
             assert_eq!(events.len(), 1);
             assert_eq!(events[0].aired_at, 105);
         }
+    }
+
+    #[tokio::test]
+    async fn a_busy_week_asks_only_for_the_pages_it_has() {
+        const NOW: i64 = 4_000_000_000;
+
+        let dir = tempfile::tempdir().unwrap();
+        let asked = std::cell::RefCell::new(Vec::new());
+        let asked = &asked;
+        let fetch = |body: Vec<u8>| async move {
+            let query: Value = serde_json::from_slice(&body).unwrap();
+            let query = query["query"].as_str().unwrap();
+            let mut data = Map::new();
+
+            for (page, rows) in [(1, 50), (2, 50), (3, 6), (4, 0)] {
+                if !query.contains(&format!("p{page}:Page(page:{page},")) {
+                    continue;
+                }
+
+                let rows: Vec<_> = (0..rows)
+                    .map(|row| {
+                        serde_json::json!({
+                            "airingAt": NOW + 1, "episode": 1,
+                            "media": {
+                                "type": "ANIME", "id": page * 100 + row,
+                                "countryOfOrigin": "JP", "title": { "english": "Show" }
+                            }
+                        })
+                    })
+                    .collect();
+
+                asked.borrow_mut().push(page);
+                data.insert(
+                    page_name(page),
+                    serde_json::json!({ "airingSchedules": rows }),
+                );
+            }
+            serde_json::to_vec(&serde_json::json!({ "data": data })).ok()
+        };
+        let range = [(NOW, NOW + 7 * 86400)];
+
+        let (rows, missing) = weeks_with(dir.path(), &range, true, fetch).await;
+
+        assert!(!missing);
+        assert_eq!(rows.len(), 106);
+        assert_eq!(asked.take(), [1, 2, 3]);
+
+        let (rows, missing) = weeks_with(dir.path(), &range, true, fetch).await;
+
+        assert!(!missing);
+        assert_eq!(rows.len(), 106);
+        assert!(asked.take().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_week_saved_after_it_ended_stays_fresh() {
+        const END: i64 = 1_700_000_000;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(format!("anilist-week-100-{END}.json"));
+        let saved = std::time::SystemTime::now() - CACHE_LIFETIME - Duration::from_secs(60);
+
+        std::fs::write(&path, br#"{"data":{"p1":{"airingSchedules":[]}}}"#).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(saved)
+            .unwrap();
+
+        let (_, missing) = weeks_with(dir.path(), &[(100, END)], true, |_| async {
+            panic!("a finished week never changes")
+        })
+        .await;
+
+        assert!(!missing);
     }
 
     #[tokio::test]
