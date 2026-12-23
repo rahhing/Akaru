@@ -108,6 +108,7 @@ pub struct HomeController {
     backdrop: Rc<Backdrop>,
     followed: Cell<Option<i32>>,
     pending_scroll: Cell<Option<f32>>,
+    restored: Cell<bool>,
     libraries_task: RefCell<Option<tokio::task::AbortHandle>>,
     bindings: RefCell<Vec<Box<dyn Any>>>,
     no_sources: bool,
@@ -243,6 +244,7 @@ impl HomeController {
             ),
             followed: Cell::new(None),
             pending_scroll: Cell::new(None),
+            restored: Cell::new(false),
             libraries_task: RefCell::new(None),
             bindings: RefCell::new(Vec::new()),
             no_sources,
@@ -326,12 +328,6 @@ impl HomeController {
         controller.display_layout(&data);
         controller.backdrop.refresh();
 
-        let content = controller.focus.borrow().content();
-
-        controller
-            .focus
-            .borrow_mut()
-            .prefer(Target::row(content, controller.continue_row));
         controller.rebuild();
         data.set_lead_visit(data.get_lead_visit().wrapping_add(1));
         controller
@@ -395,6 +391,14 @@ impl HomeController {
         data.on_open_title(move |id| {
             if let Some(controller) = weak.upgrade() {
                 controller.open_title(id);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_resting_on(move |row, index, by_pointer| {
+            if let Some(controller) = weak.upgrade() {
+                controller.rest_on(row, index, by_pointer);
             }
         });
 
@@ -1127,6 +1131,24 @@ impl HomeController {
         self.panel_keys.replace(items);
     }
 
+    fn rest_on(&self, row: i32, index: i32, by_pointer: bool) {
+        let (Some(ui), Ok(mut focus), Ok(index)) = (
+            self.ctx.ui.upgrade(),
+            self.focus.try_borrow_mut(),
+            usize::try_from(index),
+        ) else {
+            return;
+        };
+
+        let target = Target::item(focus.content(), focus::row(row), focus::key(index));
+
+        focus.remember(target);
+
+        if by_pointer && focus.focus_on(target).is_some() {
+            focus.sync(&ui);
+        }
+    }
+
     fn open_library(&self, row: i32) {
         let row = focus::row(row);
         let source = self
@@ -1351,13 +1373,29 @@ impl HomeController {
         };
         let style = styles::shown(&ui);
 
+        let tools = focus::row(ui.global::<HomeData>().get_actions_row());
         let rows = (style.order)(self.stops(&ui));
+        let filled = |row: &&Row| row.id != tools && !row.items.is_empty();
+
+        let opening = rows
+            .iter()
+            .filter(filled)
+            .find(|row| row.id == self.continue_row)
+            .or_else(|| rows.iter().find(filled))
+            .map(|row| row.id);
 
         self.backdrop.set_following(style.follows);
 
         let mut focus = self.focus.borrow_mut();
 
-        if focus.set_rows(rows) {
+        let content = focus.content();
+        let mut moved = focus.set_rows(rows);
+
+        if let Some(row) = opening.filter(|_| !self.restored.get()) {
+            moved |= focus.prefer(Target::row(content, row));
+        }
+
+        if moved {
             focus.sync(&ui);
         }
 
@@ -1667,6 +1705,7 @@ impl Controller for HomeController {
 
     fn restore(&self, saved: Saved) {
         if let Some(focus) = saved.focus {
+            self.restored.set(true);
             self.focus
                 .borrow_mut()
                 .prefer(Target::item(focus.section, focus.row, focus.item));

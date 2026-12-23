@@ -263,6 +263,10 @@ impl PageFocus {
         self.settle(ui, outcome);
     }
 
+    pub fn remember(&mut self, target: Target) -> bool {
+        self.navigator.remember(target)
+    }
+
     pub fn handle(&mut self, ui: &AppWindow, pressed: &Pressed) -> Step {
         let routed = pressed.routed();
         let state = ui.global::<FocusState>();

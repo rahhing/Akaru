@@ -38,6 +38,10 @@ const SELECTION_GLIDES: Budget = Budget {
     lasts: Duration::from_millis(800),
     redraws: 50,
 };
+const SHELF_CHANGES: Budget = Budget {
+    lasts: Duration::from_millis(1400),
+    redraws: 90,
+};
 const SAME_ROWS: Budget = Budget {
     lasts: Duration::from_millis(50),
     redraws: 3,
@@ -253,6 +257,25 @@ fn a_menu_opens_and_closes_soon() {
         });
         measure(shots, "profile menu closes", MENU_CLOSES, |_| {
             profiles.set_menu_open(false);
+        });
+    });
+}
+
+#[test]
+fn a_shelf_change_on_stage_ends_soon() {
+    stage(|shots| {
+        let home = shots.ui.global::<HomeData>();
+
+        shots.ui.global::<Styles>().set_key("stage".into());
+        settle(&shots.pump, FRAME).expect("Stage settles");
+
+        for scroll in [-340.0, 0.0] {
+            measure(shots, "shelf change", SHELF_CHANGES, |_| {
+                home.set_scroll(scroll);
+            });
+        }
+        measure(shots, "same rows on Stage", SAME_ROWS, |_| {
+            home.set_rails(copied(&home.get_rails()));
         });
     });
 }

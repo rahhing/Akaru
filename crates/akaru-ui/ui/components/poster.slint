@@ -34,7 +34,7 @@ export global PosterMetrics {
     }
 }
 
-component AiringBadge inherits Rectangle {
+export component AiringBadge inherits Rectangle {
     width: Tokens.badge-lg;
     height: Tokens.badge-lg;
     border-radius: self.height / 2;
@@ -47,7 +47,7 @@ component AiringBadge inherits Rectangle {
     }
 }
 
-component StatusPill inherits Rectangle {
+export component StatusPill inherits Rectangle {
     in property <string> text;
     width: round(label.preferred-width / 1px) * 1px + 16px;
     height: 24px;

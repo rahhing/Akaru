@@ -1,4 +1,6 @@
-use super::{Block, Look, Style};
+use akaru_focus::Row;
+
+use super::{Block, Look, Stops, Style};
 use crate::{BackdropForm, EpisodeForm, LiftForm, PlayerForm, SurfaceForm, TabForm, TitleForm};
 
 pub(super) const STYLE: Style = Style {
@@ -7,12 +9,16 @@ pub(super) const STYLE: Style = Style {
     line: "One row in the middle",
     preview: &[
         Block(0.0, 0.0, 100.0, 100.0, 0.07),
-        Block(4.0, 32.0, 12.0, 40.0, 0.24),
-        Block(18.0, 32.0, 40.0, 40.0, 0.52),
-        Block(60.0, 32.0, 12.0, 40.0, 0.24),
-        Block(74.0, 32.0, 12.0, 40.0, 0.24),
-        Block(88.0, 32.0, 12.0, 40.0, 0.24),
-        Block(18.0, 80.0, 24.0, 5.0, 0.6),
+        Block(7.0, 24.0, 18.0, 4.0, 0.5),
+        Block(7.0, 32.0, 40.0, 40.0, 0.52),
+        Block(49.0, 32.0, 15.0, 40.0, 0.24),
+        Block(66.0, 32.0, 15.0, 40.0, 0.24),
+        Block(83.0, 32.0, 17.0, 40.0, 0.24),
+        Block(7.0, 86.0, 15.0, 14.0, 0.12),
+        Block(24.0, 86.0, 15.0, 14.0, 0.12),
+        Block(41.0, 86.0, 15.0, 14.0, 0.12),
+        Block(58.0, 86.0, 15.0, 14.0, 0.12),
+        Block(75.0, 86.0, 15.0, 14.0, 0.12),
     ],
     look: Look {
         card_corner: 16.0,
@@ -33,5 +39,48 @@ pub(super) const STYLE: Style = Style {
         player_form: PlayerForm::Floating,
         ..Look::FLOATING
     },
+    follows: true,
+    order: tools_over_shelves,
     ..Style::PLAIN
 };
+
+fn tools_over_shelves(stops: Stops) -> Vec<Row> {
+    stops
+        .tools
+        .into_iter()
+        .chain(stops.shelves.into_iter().map(|shelf| shelf.row))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use akaru_focus::Flow;
+
+    use super::{super::Shelf, *};
+    use crate::focus;
+
+    fn row(id: i32, count: usize) -> Row {
+        Row::new(focus::row(id), Flow::Horizontal, focus::indexed(count))
+    }
+
+    #[test]
+    fn the_shelves_follow_the_tools_and_the_feature_has_no_stop() {
+        let rows = tools_over_shelves(Stops {
+            feature: Some(row(1, 2)),
+            tools: Some(row(2, 1)),
+            shelves: [3, 4]
+                .map(|id| Shelf {
+                    section: None,
+                    row: row(id, 5),
+                })
+                .into(),
+            lead: 0,
+            lead_first: 0,
+        });
+
+        assert_eq!(
+            rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+            [2, 3, 4].map(focus::row)
+        );
+    }
+}

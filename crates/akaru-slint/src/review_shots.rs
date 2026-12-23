@@ -63,6 +63,8 @@ mod find;
 mod home_magazine;
 #[path = "review_shots/home_mosaic.rs"]
 mod home_mosaic;
+#[path = "review_shots/home_stage.rs"]
+mod home_stage;
 #[path = "review_shots/idle.rs"]
 mod idle;
 #[path = "review_shots/live_tv.rs"]
