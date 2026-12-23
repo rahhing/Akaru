@@ -1,8 +1,4 @@
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-    time::Duration,
-};
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use akaru_app::{
     DownloadsTab, ExtensionsTab, LiveTvTab, MyListsTab, SearchFilters, SearchScope, SettingsTab,
@@ -13,6 +9,7 @@ use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode};
 use crate::{
     AppWindow, HomeData, HoverCard, SearchData, SearchRow, SpotlightData,
     keys::Pressed,
+    latest::Latest,
     navigation::Page,
     pages::{
         Context,
@@ -165,8 +162,7 @@ pub struct Spotlight {
     entries: RefCell<Vec<Entry>>,
     actions: RefCell<Vec<Option<Action>>>,
     timer: Timer,
-    task: RefCell<Option<tokio::task::AbortHandle>>,
-    generation: Cell<u64>,
+    request: Latest,
 }
 
 impl Spotlight {
@@ -177,8 +173,7 @@ impl Spotlight {
             entries: RefCell::default(),
             actions: RefCell::default(),
             timer: Timer::default(),
-            task: RefCell::default(),
-            generation: Cell::new(0),
+            request: Latest::default(),
         });
         let data = ui.global::<SpotlightData>();
 
@@ -287,11 +282,7 @@ impl Spotlight {
 
     fn cancel(&self) {
         self.timer.stop();
-        self.generation.set(self.generation.get().wrapping_add(1));
-
-        if let Some(task) = self.task.borrow_mut().take() {
-            task.abort();
-        }
+        self.request.cancel();
     }
 
     fn refresh(self: &Rc<Self>) {
@@ -530,15 +521,12 @@ impl Spotlight {
     fn run(self: &Rc<Self>, filters: SearchFilters, scope: SearchScope, target: Entry) {
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
-        let generation = self.generation.get();
 
-        let task = self.ctx.spawn(
+        self.request.run(
+            &self.ctx,
             async move { app.search(filters, scope).await },
             move |result| {
-                let Some(this) = weak
-                    .upgrade()
-                    .filter(|this| this.generation.get() == generation)
-                else {
+                let Some(this) = weak.upgrade() else {
                     return;
                 };
                 let Some(ui) = this.ctx.ui.upgrade() else {
@@ -560,8 +548,6 @@ impl Spotlight {
                 }
             },
         );
-
-        self.task.replace(Some(task));
     }
 
     fn activate(self: &Rc<Self>, index: i32) {
@@ -648,17 +634,14 @@ impl Spotlight {
         let data = ui.global::<SpotlightData>();
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
-        let generation = self.generation.get();
 
         self.set(ui, Vec::new(), "Sending magnet link…", "");
 
-        let task = self.ctx.spawn(
+        self.request.run(
+            &self.ctx,
             async move { app.submit_magnet(&magnet).await },
             move |result| {
-                let Some(this) = weak
-                    .upgrade()
-                    .filter(|this| this.generation.get() == generation)
-                else {
+                let Some(this) = weak.upgrade() else {
                     return;
                 };
 
@@ -679,7 +662,6 @@ impl Spotlight {
         );
 
         data.set_selected(-1);
-        self.task.replace(Some(task));
     }
 }
 

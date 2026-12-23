@@ -16,6 +16,7 @@ mod diff_model;
 mod focus;
 mod frames;
 mod keys;
+mod latest;
 mod loader;
 mod media_controls;
 #[cfg(target_os = "linux")]
