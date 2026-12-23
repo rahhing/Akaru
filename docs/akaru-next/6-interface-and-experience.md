@@ -676,6 +676,11 @@ the bar. A test compares the two lists.
 A look with words at the top left and tools at the right is complete with this:
 
 ```slint
+import { TopFall } from "../../home/top-fall.slint";
+import { NavigationFrame } from "../../navigation/frame.slint";
+import { NavigationProfile, NavigationTools, NavigationWords, WindowHandle } from "../../navigation/parts.slint";
+import { ShellLayout } from "../../settings-data.slint";
+
 export component StyleNavigation inherits NavigationFrame {
     room: { top: 72px, buttons-middle: 36px };
     bar-height: 72px;
