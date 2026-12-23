@@ -1,17 +1,16 @@
 use akaru_focus::{
-    Boundary, Direction, Focus, Intent, Item, ItemKey, Navigator, Outcome, Row, RowId, Section,
-    SectionId, Target,
+    Boundary, Direction, Flow, Focus, Intent, Item, ItemKey, Navigator, Outcome, Row, RowId,
+    Section, SectionId, Target,
 };
 use slint::{ComponentHandle, Model};
 
-use crate::{AppWindow, FocusState, Ids, keys::Pressed};
+use crate::{AppWindow, FocusState, Ids, NavigationEdge, ShellLayout, keys::Pressed};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Chrome {
     pub rail: SectionId,
-    pub top: SectionId,
+    edge: NavigationEdge,
     pub rail_row: RowId,
-    pub menu_row: RowId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,54 +70,67 @@ impl Chrome {
 
         Self {
             rail: section(ids.get_rail()),
-            top: section(ids.get_top()),
+            edge: ui.global::<ShellLayout>().get_edge(),
             rail_row: row(ids.get_rail_row()),
-            menu_row: row(ids.get_menu_row()),
         }
     }
+
+    pub fn to_content(self) -> Direction {
+        match self.edge {
+            NavigationEdge::Left => Direction::Right,
+            NavigationEdge::Right => Direction::Left,
+            NavigationEdge::Top => Direction::Down,
+            NavigationEdge::Bottom => Direction::Up,
+        }
+    }
+
+    fn toward_bar(self) -> Direction {
+        match self.edge {
+            NavigationEdge::Left => Direction::Left,
+            NavigationEdge::Right => Direction::Right,
+            NavigationEdge::Top => Direction::Up,
+            NavigationEdge::Bottom => Direction::Down,
+        }
+    }
+
+    pub fn bar(self, ui: &AppWindow, content: SectionId) -> Section {
+        let top = ui.get_rail_top();
+        let bottom = ui.get_rail_bottom();
+
+        let keys = top
+            .iter()
+            .chain(bottom.iter())
+            .filter(|item| !item.hidden)
+            .map(|item| item.key)
+            .chain([ui.global::<Ids>().get_avatar()]);
+        let flow = match self.edge {
+            NavigationEdge::Top | NavigationEdge::Bottom => Flow::Horizontal,
+            NavigationEdge::Left | NavigationEdge::Right => Flow::Vertical,
+        };
+
+        bounded(Section::new(self.rail).with_row(Row::new(self.rail_row, flow, keyed(keys))))
+            .on_boundary(self.to_content(), Boundary::Section(content))
+    }
+
+    pub fn content(self, section: Section) -> Section {
+        bounded(section).on_boundary(self.toward_bar(), Boundary::Section(self.rail))
+    }
+}
+
+fn bounded(section: Section) -> Section {
+    Direction::ALL
+        .into_iter()
+        .fold(section, |section, direction| {
+            section.on_boundary(direction, Boundary::Hold)
+        })
 }
 
 impl PageFocus {
     pub fn with_chrome(ui: &AppWindow, content: SectionId, exit: Exit) -> Self {
         let chrome = Chrome::read(ui);
-        let rail_keys: Vec<Item> = keyed(
-            ui.get_rail_top()
-                .iter()
-                .chain(ui.get_rail_bottom().iter())
-                .filter(|item| !item.hidden)
-                .map(|item| item.key),
-        )
-        .collect();
         let mut navigator = Navigator::new();
 
-        navigator.set_section(
-            Section::new(chrome.rail)
-                .with_row(Row::new(
-                    chrome.rail_row,
-                    akaru_focus::Flow::Vertical,
-                    rail_keys,
-                ))
-                .on_boundary(Direction::Right, Boundary::Section(content))
-                .on_boundary(Direction::Up, Boundary::Hold)
-                .on_boundary(Direction::Down, Boundary::Hold),
-        );
-        navigator.set_section(
-            Section::new(chrome.top)
-                .with_row(Row::new(
-                    chrome.menu_row,
-                    akaru_focus::Flow::Horizontal,
-                    ui.get_menu()
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, label)| !label.is_empty())
-                        .map(|(index, _)| Item::new(ItemKey(index as u64))),
-                ))
-                .on_boundary(Direction::Down, Boundary::Section(content))
-                .on_boundary(Direction::Left, Boundary::Section(chrome.rail))
-                .on_boundary(Direction::Up, Boundary::Hold)
-                .on_boundary(Direction::Right, Boundary::Hold)
-                .on_back(chrome.rail),
-        );
+        navigator.set_section(chrome.bar(ui, content));
 
         Self {
             navigator,
@@ -151,16 +163,8 @@ impl PageFocus {
             .fold(Section::new(self.content), Section::with_row);
 
         section = match self.chrome {
-            Some(chrome) => section
-                .on_boundary(Direction::Up, Boundary::Section(chrome.top))
-                .on_boundary(Direction::Left, Boundary::Section(chrome.rail))
-                .on_boundary(Direction::Right, Boundary::Hold)
-                .on_boundary(Direction::Down, Boundary::Hold),
-            None => section
-                .on_boundary(Direction::Up, Boundary::Hold)
-                .on_boundary(Direction::Left, Boundary::Hold)
-                .on_boundary(Direction::Right, Boundary::Hold)
-                .on_boundary(Direction::Down, Boundary::Hold),
+            Some(chrome) => chrome.content(section),
+            None => bounded(section),
         };
 
         if let (Some(chrome), Exit::ToRail) = (self.chrome, self.exit) {
@@ -168,6 +172,21 @@ impl PageFocus {
         }
 
         self.navigator.set_section(section)
+    }
+
+    pub fn refresh_chrome(&mut self, ui: &AppWindow) {
+        let Some(previous) = self.chrome else { return };
+        let chrome = Chrome::read(ui);
+
+        self.chrome = Some(chrome);
+        self.navigator.set_section(chrome.bar(ui, self.content));
+
+        if chrome.edge != previous.edge
+            && let Some(section) = self.navigator.section(self.content).cloned()
+        {
+            self.navigator.set_section(chrome.content(section));
+        }
+        self.sync(ui);
     }
 
     pub fn prefer(&mut self, target: Target) -> bool {

@@ -103,7 +103,6 @@ fn capture_privacy(width: u32, height: u32) {
     capture("title");
 
     ui.set_rail_current(9);
-    ui.set_menu_current(5);
     manga_entry(&shots, "The Star Cartographer", reading_art(90));
     capture("manga");
 
@@ -116,7 +115,6 @@ fn capture_privacy(width: u32, height: u32) {
     let rows = app_rows(preferences);
 
     ui.set_rail_current(RAIL_SETTINGS);
-    ui.set_menu_current(-1);
     ui.set_page(PageKind::Settings);
     settings.set_panel(SettingsPanel::Sharing);
     settings.set_heading(heading.into());

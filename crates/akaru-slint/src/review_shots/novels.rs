@@ -295,7 +295,6 @@ fn review_novels() {
     });
     ui.set_page(PageKind::Novels);
     ui.set_rail_current(Page::Novels.rail_key());
-    ui.set_menu_current(Page::Novels.menu_index());
 
     let home = NovelsController::open(&ctx, ui, Default::default()).unwrap();
     let loaded = || {

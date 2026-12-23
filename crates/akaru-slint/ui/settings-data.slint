@@ -1,5 +1,3 @@
-import { Tokens } from "generated/tokens.slint";
-
 export enum NavigationEdge { left, right, top, bottom }
 export enum NavigationLabels { icons-only, on-hover, always }
 export enum NavigationLook { classic, floating }
@@ -18,11 +16,9 @@ export global ShellLayout {
     out property <float> navigation-blend: clamp(self.navigation-transparency / 100, 0, 1);
     out property <length> navigation-blur-radius: self.navigation-blend > 0 ? 28px : 0px;
     out property <bool> floating-navigation: self.navigation-look == NavigationLook.floating;
-    out property <length> bottom-overlay: self.floating-navigation || self.navigation-blend > 0 ? self.bottom : 0px;
-    out property <bool> opaque-navigation: self.navigation-blend == 0;
+    out property <length> bottom-overlay: self.bottom;
     out property <bool> expand-navigation: self.navigation-labels != NavigationLabels.icons-only;
     out property <bool> pinned-navigation: self.navigation-labels == NavigationLabels.always && (self.edge == NavigationEdge.left || self.edge == NavigationEdge.right);
-    out property <bool> hide-top-menu: true;
     in-out property <bool> reduced-motion;
     in-out property <float> continue-card-scale: 1;
     in-out property <float> media-card-scale: 1;
@@ -33,8 +29,10 @@ export global ShellLayout {
     out property <length> strip-height: self.window-buttons ? 48px : self.titlebar-inset;
     out property <length> page-top: self.floating-top ? 84px : self.strip-height;
     out property <length> bar-height: 60px;
-    out property <length> left: self.edge == NavigationEdge.left ? (self.pinned-navigation ? Tokens.rail-expanded-width : Tokens.rail-width) : 0px;
-    out property <length> right: self.edge == NavigationEdge.right ? (self.pinned-navigation ? Tokens.rail-expanded-width : Tokens.rail-width) : 0px;
+    out property <length> rail-width: 72px;
+    out property <length> expanded-width: 212px;
+    out property <length> left: self.edge == NavigationEdge.left ? (self.pinned-navigation ? self.expanded-width : self.rail-width) : 0px;
+    out property <length> right: self.edge == NavigationEdge.right ? (self.pinned-navigation ? self.expanded-width : self.rail-width) : 0px;
     out property <length> top: 0px;
     out property <length> bottom: self.edge == NavigationEdge.bottom ? self.bar-height : 0px;
 }

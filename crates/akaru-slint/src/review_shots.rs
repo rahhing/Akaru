@@ -287,7 +287,6 @@ fn library_shots(shots: &Shots) {
     });
 
     shots.ui.set_page(PageKind::Library);
-    shots.ui.set_menu_current(1);
     shots.ui.set_rail_current(1);
     shots.pump.run_for(Duration::from_millis(300));
     shots.advance(Duration::from_millis(750));
@@ -377,7 +376,6 @@ fn library_shots(shots: &Shots) {
 
     state.set_visible(false);
     shots.ui.set_page(PageKind::Home);
-    shots.ui.set_menu_current(0);
     shots.ui.set_rail_current(0);
 
     runtime.block_on(app.shutdown());
@@ -563,7 +561,6 @@ fn review_screens() {
     let accounts = shots.ui.global::<AccountsData>();
 
     shots.ui.set_page(PageKind::Accounts);
-    shots.ui.set_menu_current(-1);
     accounts.set_account_state("Local lists on this device".into());
     accounts.set_trackers(trackers());
     shots.take("10-accounts.png");
@@ -579,7 +576,7 @@ fn review_screens() {
     let home = shots.ui.global::<HomeData>();
 
     shots.ui.set_page(PageKind::Home);
-    shots.ui.set_menu_current(0);
+    shots.ui.set_rail_current(0);
     home.set_rails(ModelRc::new(VecModel::from(vec![
         rail(
             1,
@@ -882,7 +879,6 @@ fn review_extensions(shots: &Shots) {
     shots
         .ui
         .set_rail_current(crate::navigation::RAIL_EXTENSIONS);
-    shots.ui.set_menu_current(-1);
     data.set_tab(0);
     data.set_groups(ModelRc::default());
     shots.take("30-extensions-empty.png");
@@ -1382,7 +1378,6 @@ fn review_schedule(shots: &Shots) {
 
     shots.ui.set_page(PageKind::Schedule);
     shots.ui.set_rail_current(crate::navigation::RAIL_SCHEDULE);
-    shots.ui.set_menu_current(Page::Schedule.menu_index());
     data.set_month_label("December 2026".into());
     data.set_status_line("20 releases this month".into());
     data.set_anilist_signed_in(true);
@@ -1405,9 +1400,6 @@ fn review_schedule(shots: &Shots) {
 
 fn review_downloads(shots: &Shots) {
     shots.ui.set_rail_current(crate::navigation::RAIL_DOWNLOADS);
-    shots
-        .ui
-        .set_menu_current(Page::Downloads(Default::default()).menu_index());
     shots.ui.set_page(PageKind::Downloads);
 
     let downloads = shots.ui.global::<DownloadsData>();
@@ -1618,7 +1610,6 @@ fn review_music(shots: &Shots) {
 
     shots.ui.set_page(PageKind::Music);
     shots.ui.set_rail_current(3);
-    shots.ui.set_menu_current(3);
     data.set_mode(MusicMode::Library);
     data.set_status("Loading music…".into());
     shots.take("42-music-loading.png");
@@ -1735,7 +1726,6 @@ fn review_settings(shots: &Shots) {
     };
 
     ui.set_rail_current(crate::navigation::RAIL_SETTINGS);
-    ui.set_menu_current(-1);
     ui.set_page(PageKind::Settings);
     restyle(&settings);
     show(
@@ -2132,7 +2122,6 @@ fn review_seerr(shots: &Shots) {
     shots.take("111-seerr-requests.png");
 
     ui.set_page(PageKind::Discover);
-    ui.set_menu_current(-1);
     ui.set_tabs(strings(&["Anime", "Schedule", "Manga", "Movies & TV"]));
     ui.set_tab(3);
     seerr.set_discover_tab(3);
@@ -2192,7 +2181,6 @@ fn review_seerr(shots: &Shots) {
 
     ui.set_page(PageKind::Search);
     ui.set_rail_current(7);
-    ui.set_menu_current(-1);
     search.set_sources(strings(&[
         "All sources",
         "Media servers",
@@ -2324,7 +2312,6 @@ fn review_search(shots: &Shots) {
     ui.set_page(PageKind::Search);
     ui.global::<ExtensionsData>().set_update_count(0);
     ui.set_rail_current(7);
-    ui.set_menu_current(-1);
     search.set_sources(ModelRc::new(VecModel::from(vec![
         "All sources".into(),
         "Local library".into(),
@@ -3015,7 +3002,6 @@ fn review_metadata(shots: &Shots) {
     library.set_banner(music_art(1, false));
     library.set_posters(ModelRc::new(VecModel::from(posters)));
     ui.set_page(PageKind::Library);
-    ui.set_menu_current(1);
     ui.set_rail_current(1);
     shots.pump.run_for(Duration::from_millis(300));
     shots.advance(Duration::from_millis(750));
@@ -3127,7 +3113,6 @@ fn review_metadata(shots: &Shots) {
 
     drop(metadata);
     ui.set_page(PageKind::Home);
-    ui.set_menu_current(0);
     ui.set_rail_current(0);
     runtime.block_on(app.shutdown());
 }
@@ -3213,7 +3198,6 @@ fn review_native_redesign() {
     ));
     ui.set_page(PageKind::MyLists);
     ui.set_rail_current(crate::navigation::RAIL_LISTS);
-    ui.set_menu_current(Page::MyLists(Default::default()).menu_index());
     shots.take("my-lists.png");
 
     assert!(data.get_columns() >= 1);
@@ -3252,7 +3236,6 @@ fn review_native_redesign() {
     ));
     ui.set_page(PageKind::Stats);
     ui.set_rail_current(crate::navigation::RAIL_STATS);
-    ui.set_menu_current(Page::Stats.menu_index());
     shots.take("stats.png");
 
     review_schedule(&shots);
@@ -3567,7 +3550,6 @@ fn review_provider_dashboard() {
     let ui = &shots.ui;
 
     ui.set_page(PageKind::Stats);
-    ui.set_menu_current(Page::Stats.menu_index());
     ui.set_rail_current(crate::navigation::RAIL_STATS);
 
     let chart = |title, subtitle, kind, entries: &[(&str, u64)]| HistoryChart {
@@ -6568,7 +6550,6 @@ fn review_library_backdrop_art(size: PhysicalSize) {
 
     nav.set_reduced_motion(true);
     ui.set_page(PageKind::Library);
-    ui.set_menu_current(Page::library("all").menu_index());
     ui.set_rail_current(crate::navigation::RAIL_LIBRARIES);
 
     let library = ui.global::<LibraryData>();
@@ -7490,10 +7471,10 @@ fn review_browsing_layout() {
         (PageKind::Home, "home", 0),
         (PageKind::Libraries, "libraries", 1),
         (PageKind::Library, "library", 1),
-        (PageKind::Discover, "discover", 8),
+        (PageKind::Discover, "discover", crate::navigation::RAIL_DISCOVER),
     ] {
         ui.set_page(page);
-        ui.set_menu_current(item);
+        ui.set_rail_current(item);
         shots.take(&format!("akaru-{name}-{dimensions}.png"));
     }
 }

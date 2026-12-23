@@ -71,7 +71,6 @@ pub(super) fn review_manga(shots: &Shots) {
 
     shots.ui.set_page(PageKind::Manga);
     shots.ui.set_rail_current(9);
-    shots.ui.set_menu_current(5);
     data.set_title("Manga".into());
 
     let mut banner = SharedPixelBuffer::<Rgba8Pixel>::new(1200, 560);

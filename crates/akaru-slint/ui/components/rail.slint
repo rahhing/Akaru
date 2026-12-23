@@ -1,140 +1,91 @@
 import { Theme } from "../generated/theme.slint";
-import { Hues, Tokens } from "../generated/tokens.slint";
+import { Tokens } from "../generated/tokens.slint";
 import { NavItem } from "../data.slint";
-import { NavigationEdge, NavigationLook, ShellLayout } from "../settings-data.slint";
+import { NavigationEdge, NavigationLabels, ShellLayout } from "../settings-data.slint";
 import { FocusState, Ids, Tip } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Avatar, ProfilesData } from "../profiles.slint";
 import { AkaruLogo } from "logo.slint";
+import { CountBadge, NavState } from "nav-bar.slint";
+import { Motion, SoftLight } from "motion.slint";
 
 component RailItem inherits Rectangle {
     in property <NavItem> item;
     in property <bool> current;
-    in property <NavigationEdge> edge;
-    in property <bool> expanded;
     in property <float> reveal;
-    out property <bool> hovered: touch.has-hover;
     callback activated(int);
+    callback placed(length);
+    out property <bool> hovered: touch.has-hover;
 
-    property <bool> focused: FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
-    property <bool> lit: root.current || root.focused || touch.has-hover;
-    property <NavigationLook> look: ShellLayout.navigation-look;
-    property <bool> horizontal: root.edge == NavigationEdge.top || root.edge == NavigationEdge.bottom;
+    property <bool> focused: !NavState.more-open && FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
+    property <color> ink: root.current ? Theme.ink
+        : root.focused || touch.has-hover ? Theme.ink.with-alpha(0.92) : Theme.ink.with-alpha(0.6);
+
+    function report() {
+        if root.current { root.placed(root.y); }
+        if root.item.key == Ids.more { NavState.side-anchor = root.y + root.height / 2; }
+    }
+
+    init => { root.report(); }
+    changed y => { root.report(); }
+    changed current => { root.report(); }
 
     accessible-role: button;
     accessible-label: root.item.label;
-    accessible-description: root.item.badge == "" ? "" : root.item.badge;
+    accessible-description: root.item.badge;
     accessible-action-default => { root.activated(root.item.key); }
 
-    width: Tokens.rail-item-width;
-    height: Tokens.rail-item-height;
-    border-radius: root.look == NavigationLook.floating ? self.height / 2 : Tokens.rail-item-radius;
-    background: root.look == NavigationLook.classic
-        ? (root.current || root.focused ? Theme.subtle-highlight : touch.has-hover ? Theme.subtle : transparent)
-        : (root.current ? Theme.brand-500.with-alpha(0.22) : root.focused || touch.has-hover ? Theme.subtle : transparent);
-    border-width: root.look == NavigationLook.floating && root.focused ? 1px : 0px;
+    x: 14px;
+    border-radius: self.height / 2;
+    border-width: root.focused ? 1px : 0px;
     border-color: Theme.ring;
+    background: Theme.ink.with-alpha(root.focused ? 0.1 : touch.has-hover ? 0.055 : 0);
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
 
-    animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+    animate transform-scale, background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     Icon {
-        x: (min(root.width, Tokens.rail-item-width) - self.width) / 2;
+        x: (ShellLayout.rail-width - 28px - self.width) / 2;
         source: root.item.icon;
-        tint: root.current
-            ? (root.look == NavigationLook.classic ? Theme.ink : Theme.brand-text)
-            : root.lit ? Theme.foreground : Theme.muted-highlight;
-        animate tint { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+        tint: root.ink;
+        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
     if root.reveal > 0: Text {
-        x: Tokens.rail-item-width - 8px * (1 - root.reveal);
-        width: max(0px, root.width - Tokens.rail-item-width - 12px);
+        x: 44px - Motion.lift * (1 - root.reveal);
+        width: max(0px, root.width - self.x - (root.item.badge == "" ? 4px : 32px));
         height: parent.height;
         vertical-alignment: center;
         overflow: elide;
         opacity: root.reveal;
         text: root.item.label;
-        color: root.lit ? Theme.foreground : Theme.muted-highlight;
-        font-size: Tokens.text-sm;
+        color: root.ink;
+        font-size: 14px;
+        font-weight: Tokens.weight-semibold;
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
-    if root.item.badge != "": Rectangle {
-        x: parent.width - self.width + 4px;
-        y: -4px;
-        height: Tokens.badge-sm;
-        width: max(self.height, badge-text.preferred-width + 10px);
-        border-radius: self.height / 2;
-        background: root.item.key == Ids.link ? Theme.brand-600 : root.item.key == 36 ? Hues.amber-300 : Hues.red-500;
-
-        badge-text := Text {
-            text: root.item.badge;
-            color: root.item.key == 36 ? #291b08 : white;
-            font-size: Tokens.text-xs;
-            font-weight: Tokens.weight-semibold;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
+    if root.item.badge != "": CountBadge {
+        x: parent.width - self.width + 3px;
+        y: -2px;
+        text: root.item.badge;
+        quiet: root.item.key == 36;
     }
 
     touch := TouchArea {
-        mouse-cursor: pointer;
+        mouse-cursor: MouseCursor.pointer;
         clicked => {
+            Tip.open = false;
             root.activated(root.item.key);
         }
         changed has-hover => {
-            if self.has-hover && !root.expanded {
-                RailTooltip.show(root.item.label, root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.edge);
+            if self.has-hover && ShellLayout.navigation-labels == NavigationLabels.icons-only {
+                Tip.text = root.item.label;
+                Tip.side = ShellLayout.edge == NavigationEdge.left ? 0 : 1;
+                Tip.x = root.absolute-position.x + (Tip.side == 0 ? root.width + 8px : -8px);
+                Tip.y = root.absolute-position.y + root.height / 2;
+                Tip.open = true;
             } else if Tip.text == root.item.label {
-                Tip.open = false;
-            }
-        }
-    }
-}
-
-global RailTooltip {
-public function show(label: string, x: length, y: length, width: length, height: length, edge: NavigationEdge) {
-    Tip.text = label;
-    Tip.side = edge == NavigationEdge.left ? 0 : edge == NavigationEdge.right ? 1 : edge == NavigationEdge.top ? 2 : 3;
-    Tip.x = x + (Tip.side == 0 ? width + 8px : Tip.side == 1 ? -8px : width / 2);
-    Tip.y = y + (Tip.side == 2 ? height + 8px : Tip.side == 3 ? -8px : height / 2);
-    Tip.open = true;
-}
-}
-
-component RailAvatar inherits Rectangle {
-    in property <NavigationEdge> edge;
-
-    width: Tokens.button-sm;
-    height: Tokens.button-sm;
-
-    Rectangle {
-        x: -3px;
-        y: -3px;
-        width: parent.width + 6px;
-        height: parent.height + 6px;
-        border-radius: self.width / 2;
-        border-width: 2px;
-        border-color: Theme.ring;
-        opacity: avatar-touch.has-hover || ProfilesData.menu-open ? 1 : 0;
-
-        animate opacity { duration: Tokens.fade-fast; }
-    }
-
-    Avatar {
-        profile: ProfilesData.current;
-        size: Tokens.button-sm;
-    }
-
-    avatar-touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            ProfilesData.menu-open = !ProfilesData.menu-open;
-            Tip.open = false;
-        }
-        changed has-hover => {
-            if self.has-hover && !ProfilesData.menu-open {
-                RailTooltip.show(ProfilesData.current.name, root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.edge);
-            } else if Tip.text == ProfilesData.current.name {
                 Tip.open = false;
             }
         }
@@ -146,20 +97,20 @@ export component Rail inherits Rectangle {
     in property <[NavItem]> bottom-items;
     in property <int> current;
     in property <NavigationEdge> edge;
-    out property <bool> horizontal: root.edge == NavigationEdge.top || root.edge == NavigationEdge.bottom;
-    out property <bool> expanded: (root.open || ShellLayout.pinned-navigation) && !root.horizontal && ShellLayout.expand-navigation;
-    out property <length> target-width: root.horizontal ? 0px : root.expanded ? Tokens.rail-expanded-width : Tokens.rail-width;
+    out property <bool> expanded: ShellLayout.pinned-navigation || (root.open && ShellLayout.expand-navigation && !NavState.more-open);
+    out property <length> target-width: root.expanded ? ShellLayout.expanded-width : ShellLayout.rail-width;
     callback navigate(int);
     callback drag();
     callback toggle-maximize();
 
-    property <length> inset-top: root.edge == NavigationEdge.left ? ShellLayout.titlebar-inset : 0px;
+    property <bool> right: root.edge == NavigationEdge.right;
+    property <length> inset-top: root.right ? 0px : ShellLayout.titlebar-inset;
     property <bool> open;
     property <int> hovered-items;
     property <bool> intent: !pointer.pressed && (root.hovered-items > 0 || (pointer.has-hover && pointer.mouse-y > root.inset-top + 4px));
-    property <float> reveal: root.horizontal ? 0 : clamp((root.width - Tokens.rail-width) / (Tokens.rail-expanded-width - Tokens.rail-width) * 1.6 - 0.6, 0, 1);
-    property <length> inset-leading: root.edge == NavigationEdge.top ? ShellLayout.titlebar-leading : 0px;
-
+    property <float> reveal: clamp((root.width - ShellLayout.rail-width) / (ShellLayout.expanded-width - ShellLayout.rail-width) * 1.6 - 0.6, 0, 1);
+    property <length> icon-center: root.right ? root.width - ShellLayout.rail-width / 2 : ShellLayout.rail-width / 2;
+    property <length> light-y;
     property <int> top-count: root.top-items.length - root.hidden-before(root.top-items, root.top-items.length);
     property <int> bottom-count: root.bottom-items.length - root.hidden-before(root.bottom-items, root.bottom-items.length);
 
@@ -171,80 +122,45 @@ export component Rail inherits Rectangle {
         return root.hidden-at(items, 0, count) + root.hidden-at(items, 1, count) + root.hidden-at(items, 2, count) + root.hidden-at(items, 3, count) + root.hidden-at(items, 4, count) + root.hidden-at(items, 5, count) + root.hidden-at(items, 6, count) + root.hidden-at(items, 7, count) + root.hidden-at(items, 8, count) + root.hidden-at(items, 9, count) + root.hidden-at(items, 10, count) + root.hidden-at(items, 11, count);
     }
 
-    property <NavigationLook> look: ShellLayout.navigation-look;
-    property <bool> horizontal-dock: root.horizontal && root.look == NavigationLook.floating;
-    property <length> dock-gutter: 12px;
-    property <length> dock-cap-padding: 16px;
-    property <length> margin: root.horizontal ? (root.horizontal-dock ? root.dock-gutter + root.dock-cap-padding : 16px)
-        : root.look == NavigationLook.floating ? 18px : 12px;
-    property <length> horizontal-chrome: root.horizontal-dock
-        ? 2 * root.margin + Tokens.rail-logo-size + Tokens.button-sm + 30px : 126px;
-    property <length> item-step: root.horizontal ? clamp((root.width - root.horizontal-chrome - root.inset-leading) / max(1, root.top-count + root.bottom-count), 28px, 52px) : clamp((root.height - 112px - root.inset-top) / max(1, root.top-count + root.bottom-count), 27px, 44px);
-    property <length> item-width: root.horizontal ? min(Tokens.rail-item-width, root.item-step - 4px) : max(Tokens.rail-item-width, root.width - Tokens.rail-width + Tokens.rail-item-width);
-    property <length> item-height: root.horizontal ? Tokens.rail-item-height : min(Tokens.rail-item-height, root.item-step - 3px);
-    property <length> start: root.margin + (root.horizontal ? root.inset-leading : root.inset-top) + Tokens.rail-logo-size + 10px;
-    property <length> end: (root.horizontal ? root.width : root.height) - root.margin - Tokens.button-sm - 10px;
+    property <length> start: root.inset-top + 64px;
+    property <length> end: root.height - 60px;
+    property <length> step: clamp(floor((root.end - root.start) / max(1, root.top-count + root.bottom-count) / 1px) * 1px, 36px, 44px);
+    property <length> item-height: root.step >= 42px ? 40px : 36px;
+    property <length> inset: ShellLayout.floating-navigation ? 6px : 0px;
 
-    // Only the base and preset materials fade. Navigation items, chips,
-    // keyboard focus, logo and avatar remain completely independent.
-    property <float> blending: ShellLayout.navigation-blend;
-    property <color> base-material: root.look == NavigationLook.classic
-        ? (root.reveal > 0 || ShellLayout.opaque-navigation ? Theme.paper : Theme.background)
-        : ShellLayout.opaque-navigation || root.expanded ? Theme.paper : Theme.background;
-    // Floating navigation shares the page backdrop; it never sits on a
-    // separate opaque strip. The side treatment is a scrim, not a framed pill.
-    property <bool> solid: ShellLayout.opaque-navigation;
-    property <float> floating-strength: 1 - root.blending;
-    property <color> side-tint: Theme.background.with-alpha(0.38 * root.floating-strength);
-    background: root.look == NavigationLook.floating ? transparent
-        : root.blending > 0 ? root.base-material.with-alpha(1 - root.blending) : root.base-material;
-    backdrop-blur: root.look == NavigationLook.classic ? ShellLayout.navigation-blur-radius : 0px;
-    drop-shadow-blur: ShellLayout.pinned-navigation ? 0px : root.reveal * 32px;
-    drop-shadow-color: #00000099;
-
-    animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
-
-    if root.look == NavigationLook.floating && !root.horizontal && !root.solid: Rectangle {
-        background: root.edge == NavigationEdge.left
-            ? @linear-gradient(90deg, root.side-tint 0%, root.side-tint 48%, transparent 100%)
-            : @linear-gradient(90deg, transparent 0%, root.side-tint 52%, root.side-tint 100%);
+    Rectangle {
+        x: root.inset;
+        y: root.inset;
+        width: parent.width - root.inset * 2;
+        height: parent.height - root.inset * 2;
+        border-width: ShellLayout.floating-navigation ? 1px : 0px;
+        border-color: Theme.ink.with-alpha(0.1);
+        border-radius: ShellLayout.floating-navigation ? 30px : 0px;
+        background: Theme.paper-lighter.with-alpha(1 - ShellLayout.navigation-blend);
         backdrop-blur: ShellLayout.navigation-blur-radius;
-    }
-
-    if root.look == NavigationLook.floating && (root.horizontal-dock || root.solid): Rectangle {
-        x: root.horizontal-dock ? root.dock-gutter + root.inset-leading
-            : root.edge == NavigationEdge.right ? -4px : 8px;
-        y: root.horizontal-dock ? 5px : 8px + root.inset-top;
-        width: max(0px, root.horizontal-dock ? root.width - self.x - root.dock-gutter : root.width - 4px);
-        height: max(0px, root.height - self.y - (root.horizontal-dock ? 5px : 8px));
-        border-radius: root.horizontal-dock ? self.height / 2 : 23px;
-        border-width: 1px;
-        border-color: root.solid
-            ? (root.horizontal-dock ? Theme.ink.with-alpha(0.13) : Theme.border)
-            : Theme.ink.with-alpha(0.09 * root.floating-strength);
-        background: Theme.paper-lighter.with-alpha(root.solid ? 1 : 0.45 * root.floating-strength);
-        backdrop-blur: ShellLayout.navigation-blur-radius;
-        drop-shadow-blur: root.horizontal-dock ? 8px : 12px;
-        drop-shadow-offset-y: root.horizontal-dock ? 2px : 3px;
-        drop-shadow-color: #000000.with-alpha(0.19 * root.floating-strength);
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000066;
     }
 
     Timer {
-        interval: ShellLayout.reduced-motion ? 1ms : 160ms;
-        running: root.intent && !root.open && ShellLayout.expand-navigation && !ShellLayout.pinned-navigation && !root.horizontal;
+        interval: Motion.quick;
+        running: root.intent && !root.open && ShellLayout.navigation-labels == NavigationLabels.on-hover;
         triggered => { root.open = true; }
     }
 
-    changed expanded => {
-        if self.expanded {
-            Tip.open = false;
-        }
-    }
-
     Timer {
-        interval: 220ms;
+        interval: Motion.exit;
         running: !root.intent && root.open;
         triggered => { root.open = false; }
+    }
+
+    SoftLight {
+        selection: root.current;
+        shown: root.light-y > 0px;
+        target-x: 14px;
+        target-y: root.light-y;
+        target-width: root.width - 28px;
+        target-height: root.item-height;
     }
 
     pointer := TouchArea {
@@ -253,60 +169,66 @@ export component Rail inherits Rectangle {
                 root.drag();
             }
         }
-        double-clicked => {
-            root.toggle-maximize();
+        double-clicked => { root.toggle-maximize(); }
+
+        AkaruLogo {
+            x: root.icon-center - self.width / 2;
+            y: 17px + root.inset-top;
+            width: 36px;
         }
 
-    AkaruLogo {
-        x: root.horizontal ? root.margin + root.inset-leading : root.edge == NavigationEdge.right ? parent.width - (Tokens.rail-width + self.width) / 2 : (Tokens.rail-width - self.width) / 2;
-        y: root.horizontal ? (parent.height - self.height) / 2 : root.margin + root.inset-top;
-        width: Tokens.rail-logo-size;
-    }
+        for item[index] in root.top-items: RailItem {
+            width: root.width - 28px;
+            visible: !item.hidden;
+            y: root.start + (index - root.hidden-before(root.top-items, index)) * root.step;
+            height: root.item-height;
+            reveal: root.reveal;
+            item: item;
+            current: !item.hidden && item.key == root.current;
+            changed hovered => { root.hovered-items += self.hovered ? 1 : -1; }
+            placed(y) => { root.light-y = y; }
+            activated(key) => { root.navigate(key); }
+        }
 
-    for item[index] in root.top-items: RailItem {
-        visible: !item.hidden;
-        property <int> slot: index - root.hidden-before(root.top-items, index);
-        x: root.horizontal ? root.start + self.slot * root.item-step : (parent.width - self.width) / 2;
-        y: root.horizontal ? (parent.height - self.height) / 2 : root.start + self.slot * root.item-step;
-        width: root.item-width;
-        height: root.item-height;
-        edge: root.edge;
-        expanded: root.expanded;
-        reveal: root.reveal;
-        changed hovered => { root.hovered-items += self.hovered ? 1 : -1; }
-        item: item;
-        current: item.key == root.current;
-        activated(key) => { root.navigate(key); }
-    }
+        for item[index] in root.bottom-items: RailItem {
+            width: root.width - 28px;
+            visible: !item.hidden;
+            y: root.end - (root.bottom-count - index + root.hidden-before(root.bottom-items, index)) * root.step;
+            height: root.item-height;
+            reveal: root.reveal;
+            item: item;
+            current: !item.hidden && item.key == root.current;
+            changed hovered => { root.hovered-items += self.hovered ? 1 : -1; }
+            placed(y) => { root.light-y = y; }
+            activated(key) => { root.navigate(key); }
+        }
 
-    for item[index] in root.bottom-items: RailItem {
-        visible: !item.hidden;
-        x: root.horizontal ? root.end - (root.bottom-count - index + root.hidden-before(root.bottom-items, index)) * root.item-step : (parent.width - self.width) / 2;
-        y: root.horizontal ? (parent.height - self.height) / 2 : root.end - (root.bottom-count - index + root.hidden-before(root.bottom-items, index)) * root.item-step;
-        width: root.item-width;
-        height: root.item-height;
-        edge: root.edge;
-        expanded: root.expanded;
-        reveal: root.reveal;
-        changed hovered => { root.hovered-items += self.hovered ? 1 : -1; }
-        item: item;
-        current: item.key == root.current;
-        activated(key) => { root.navigate(key); }
-    }
+        Rectangle {
+            x: root.icon-center - self.width / 2;
+            y: parent.height - 54px;
+            width: 38px;
+            height: 38px;
+            border-radius: 19px;
+            border-width: 1px;
+            border-color: avatar-touch.has-hover || ProfilesData.menu-open || FocusState.is(Ids.rail, Ids.rail-row, Ids.avatar) ? Theme.ring : transparent;
+            transform-scale: avatar-touch.pressed ? Motion.press-scale : 1;
+            animate transform-scale, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-    RailAvatar {
-        x: root.horizontal ? parent.width - self.width - root.margin : root.edge == NavigationEdge.right ? parent.width - (Tokens.rail-width + self.width) / 2 : (Tokens.rail-width - self.width) / 2;
-        y: root.horizontal ? (parent.height - self.height) / 2 : parent.height - self.height - root.margin;
-        edge: root.edge;
-    }
-    }
+            Avatar {
+                profile: ProfilesData.current;
+                size: 32px;
+            }
 
-    if root.look == NavigationLook.classic && root.blending < 1: Rectangle {
-        opacity: 1 - root.blending;
-        x: root.edge == NavigationEdge.left ? parent.width - 1px : 0px;
-        y: root.edge == NavigationEdge.top ? parent.height - 1px : 0px;
-        width: root.horizontal ? parent.width : 1px;
-        height: root.horizontal ? 1px : parent.height;
-        background: Theme.border;
+            avatar-touch := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                accessible-role: button;
+                accessible-label: ProfilesData.current.name == "" ? "Profile" : ProfilesData.current.name;
+                accessible-action-default => { ProfilesData.menu-open = !ProfilesData.menu-open; }
+                clicked => {
+                    ProfilesData.menu-open = !ProfilesData.menu-open;
+                    Tip.open = false;
+                }
+            }
+        }
     }
 }

@@ -802,6 +802,9 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
     let guide = Page::LiveTv(akaru_app::LiveTvTab::Guide);
     let live_settings = Page::Settings(akaru_app::SettingsTab::LiveTv);
     let hover_third_rail_slot = || {
+        let layout = ui.global::<crate::ShellLayout>();
+        layout.set_edge(crate::NavigationEdge::Left);
+        layout.set_navigation_labels(crate::NavigationLabels::IconsOnly);
         for x in [220.0, 40.0] {
             ui.window().dispatch_event(WindowEvent::PointerMoved {
                 position: LogicalPosition::new(x, 166.0),
@@ -817,13 +820,13 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
 
     assert!(!app.live_tv_enabled());
     assert!(
-        ui.get_rail_top()
+        ui.get_bar_more()
             .iter()
             .find(|row| row.key == RAIL_LIVE_TV)
             .unwrap()
             .hidden
     );
-    assert!(ui.get_menu().row_data(2).unwrap().is_empty());
+    assert!(ui.get_rail_top().iter().all(|row| row.key != RAIL_LIVE_TV));
 
     session.router.start(guide.clone());
 
@@ -843,7 +846,7 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
     wait_for(&pump, "Live TV opt-in", || ui.get_live_tv_enabled());
 
     assert!(app.live_tv_enabled());
-    assert_eq!(ui.get_menu().row_data(2).unwrap(), "Live TV");
+    assert!(ui.get_bar_more().iter().any(|row| row.key == RAIL_LIVE_TV && !row.hidden));
     assert_eq!(hover_third_rail_slot(), "Live TV");
 
     ui.invoke_navigate(RAIL_LIVE_TV);

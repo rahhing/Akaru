@@ -225,19 +225,6 @@ pub const RAIL_AUTO_DOWNLOADER: i32 = 31;
 pub const RAIL_LINK: i32 = 34;
 pub const RAIL_STATS: i32 = 35;
 
-const MENU_RAIL_KEYS: [i32; 10] = [
-    RAIL_HOME,
-    RAIL_LIBRARIES,
-    RAIL_LIVE_TV,
-    RAIL_MUSIC,
-    RAIL_SCHEDULE,
-    RAIL_MANGA,
-    RAIL_NOVELS,
-    RAIL_LISTS,
-    RAIL_STATS,
-    RAIL_DISCOVER,
-];
-
 impl Page {
     pub fn from_route(route: Route) -> Result<Self, Unroutable> {
         match route {
@@ -332,16 +319,6 @@ impl Page {
         Self::from_route(route)
     }
 
-    pub fn from_menu(index: i32) -> Result<Self, Unroutable> {
-        let key = usize::try_from(index)
-            .ok()
-            .and_then(|index| MENU_RAIL_KEYS.get(index))
-            .copied()
-            .ok_or(Unroutable::InvalidNavigation)?;
-
-        Self::from_rail(key)
-    }
-
     pub fn title(key: TitleKey) -> Self {
         Route::Title {
             key,
@@ -429,16 +406,6 @@ impl Page {
             | Self::Profiles
             | Self::Onboarding => -1,
         }
-    }
-
-    pub fn menu_index(&self) -> i32 {
-        let rail = self.rail_key();
-
-        MENU_RAIL_KEYS
-            .iter()
-            .position(|key| *key == rail)
-            .and_then(|index| i32::try_from(index).ok())
-            .unwrap_or(-1)
     }
 }
 
@@ -676,22 +643,14 @@ mod tests {
     }
 
     #[test]
-    fn the_top_menu_follows_rail_order() {
-        assert_eq!(Page::from_menu(0), Ok(Page::Home));
-        assert_eq!(Page::from_menu(1), Ok(Page::Libraries));
-        assert_eq!(Page::from_menu(5), Ok(Page::Manga));
-        assert_eq!(Page::from_menu(6), Ok(Page::Novels));
+    fn novels_and_stats_use_their_own_navigation_keys() {
         assert_eq!(Page::from_rail(RAIL_NOVELS), Ok(Page::Novels));
         assert_eq!(Page::from_route(Route::Novels), Ok(Page::Novels));
         assert_eq!(Page::Novels.kind(), PageKind::Novels);
-        assert_eq!(Page::Novels.menu_index(), 6);
-        assert_eq!(Page::from_menu(7), Ok(Page::MyLists(Default::default())));
-        assert_eq!(Page::from_menu(8), Ok(Page::Stats));
-        assert_eq!(Page::from_menu(9), Ok(Page::Discover));
         assert_eq!(Page::from_rail(RAIL_STATS), Ok(Page::Stats));
-        assert_eq!(Page::Stats.menu_index(), 8);
-        assert_eq!(Page::Discover.menu_index(), 9);
-        assert_eq!(title("1").menu_index(), -1);
+        assert_eq!(Page::Stats.rail_key(), RAIL_STATS);
+        assert_eq!(Page::Novels.rail_key(), RAIL_NOVELS);
+        assert_eq!(title("1").rail_key(), -1);
     }
 
     #[test]

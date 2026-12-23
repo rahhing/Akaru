@@ -106,7 +106,13 @@ export { MatchRow, MetadataData, TitleMenu, TitleMenuItem }
 
 export component AppWindow inherits Window {
     in property <bool> live-tv-enabled;
-    out property <[NavItem]> rail-top: [
+    property <bool> horizontal: ShellLayout.floating-top || ShellLayout.edge == NavigationEdge.bottom;
+    property <bool> compact-nav: root.horizontal || root.height - ShellLayout.titlebar-inset < 800px;
+    property <NavItem> more-item: { key: Ids.more, label: "More", icon: @image-url("assets/icons/ellipsis.svg"), badge: root.update-count > 0 ? "" + root.update-count : "" };
+    out property <[NavItem]> rail-top: root.compact-nav ? [
+        root.bar-places[0], root.bar-places[1], root.bar-places[2], root.bar-places[3],
+        root.bar-places[4], root.bar-places[5], root.bar-places[6], root.bar-places[7], root.more-item
+    ] : [
         { key: 0, label: "Home", icon: @image-url("assets/icons/home.svg") },
         { key: 1, label: "Libraries", icon: @image-url("assets/icons/libraries.svg") },
         { key: 2, label: "Live TV", icon: @image-url("assets/icons/live-tv.svg"), hidden: !root.live-tv-enabled },
@@ -123,7 +129,7 @@ export component AppWindow inherits Window {
     property <int> notice-profile: ProfilesData.current.key;
     changed notice-profile => { NoticeData.scope-changed(); RewatchData.scope-changed(); }
 
-    out property <[NavItem]> rail-bottom: [
+    out property <[NavItem]> rail-bottom: root.compact-nav ? root.bar-tools : [
         { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: ExtensionsData.update-count > 0 ? "" + ExtensionsData.update-count : "" },
         { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg") },
         { key: 23, label: "Match Inbox", icon: @image-url("assets/icons/circle-check.svg") },
@@ -143,7 +149,7 @@ export component AppWindow inherits Window {
         { key: 3, label: "Music", icon: @image-url("assets/icons/music.svg") },
         { key: 5, label: "My lists", icon: @image-url("assets/icons/lists.svg") },
     ];
-    property <[NavItem]> bar-more: [
+    out property <[NavItem]> bar-more: [
         { key: 35, label: "Stats", icon: @image-url("assets/icons/stats.svg") },
         { key: 2, label: "Live TV", icon: @image-url("assets/icons/live-tv.svg"), hidden: !root.live-tv-enabled },
         { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: ExtensionsData.update-count > 0 ? "" + ExtensionsData.update-count : "" },
@@ -158,8 +164,25 @@ export component AppWindow inherits Window {
         { key: 36, label: "Notifications", icon: @image-url("assets/icons/bell.svg"), badge: NoticeData.unread > 0 ? "" + NoticeData.unread : "" },
         { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
     ];
-    property <int> navigation-current: NoticeData.open ? 36 : root.rail-current;
+    property <int> navigation-current: NoticeData.open ? 36 : LinkData.open ? 34 : root.rail-current;
+    property <int> visible-current: root.compact-nav && root.more-current ? Ids.more : root.navigation-current;
+    property <NavigationEdge> edge: ShellLayout.edge;
+    property <int> visible-links: (root.compact-nav ? 1 : 0) + (root.live-tv-enabled ? 2 : 0)
+        + (AutoDownloaderData.available ? 4 : 0) + (LinkData.enabled ? 8 : 0);
+    callback navigation-changed();
+    changed edge => { NavState.more-open = false; Tip.open = false; root.navigation-changed(); }
+    changed visible-links => { NavState.more-open = false; root.navigation-changed(); }
     property <bool> more-current: root.navigation-current == 35 || root.navigation-current == 2 || root.navigation-current == 20 || root.navigation-current == 23 || root.navigation-current == 31 || root.navigation-current == 34;
+    property <bool> menu-visible: NavState.more-open;
+    changed menu-visible => {
+        if self.menu-visible {
+            root.reclaim-keys();
+            Tip.open = false;
+            HoverCard.open = false;
+        } else {
+            NavState.more-focus = -1;
+        }
+    }
     property <float> more-presence: NavState.more-open && root.chrome ? 1 : 0;
 
     animate more-presence { duration: NavState.more-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
@@ -180,7 +203,6 @@ export component AppWindow inherits Window {
         }
     }
 
-    out property <[string]> menu: ShellLayout.hide-top-menu ? [] : ["Home", "Libraries", root.live-tv-enabled ? "Live TV" : "", "Music", "Schedule", "Manga", "Novels", "My lists", "Stats", "Discover"];
     in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
     in property <[Slide]> slides;
     in property <[string]> genres;
@@ -192,7 +214,6 @@ export component AppWindow inherits Window {
     in property <string> status;
     in-out property <bool> route-loading;
     in-out property <int> rail-current: 0;
-    in-out property <int> menu-current: 0;
     in-out property <int> slide-index;
     in-out property <int> tab;
     in-out property <int> genre;
@@ -200,7 +221,6 @@ export component AppWindow inherits Window {
     callback key(string, bool, bool, bool, bool, bool) -> bool;
     callback spotlight-shortcut(string, bool, bool, bool, bool, bool) -> bool;
     callback navigate(int);
-    callback menu-navigate(int);
     callback genre-selected(int);
     callback tab-selected(int);
     callback open-title(int);
@@ -786,16 +806,13 @@ export component AppWindow inherits Window {
 
         }
 
-        shared-top-menu := TopBar {
-            visible: root.chrome;
+        TopBar {
+            visible: root.chrome && ShellLayout.strip-height > 0px;
             x: 0;
             y: 0;
             width: parent.width;
-            menu: ShellLayout.floating-top ? [] : root.menu;
-            current: root.menu-current;
             maximized: root.is-maximized;
             window-buttons: root.window-buttons;
-            navigate(index) => { root.menu-navigate(index); }
             drag => { root.drag(); }
             minimize => { root.minimize(); }
             toggle-maximize => { root.toggle-maximize(); }
@@ -804,15 +821,38 @@ export component AppWindow inherits Window {
 
         }
 
-        if root.chrome && ShellLayout.floating-top: NavBar {
+        if root.chrome && root.horizontal: NavBar {
+            y: ShellLayout.floating-top ? 18px : root.height - self.height - 6px;
             window-width: root.width;
-            trailing-clearance: root.window-buttons ? 164px : 12px;
+            trailing-clearance: root.window-buttons && ShellLayout.floating-top ? 134px : 12px;
             places: root.bar-places;
             tools: root.bar-tools;
             current: root.navigation-current;
             more-current: root.more-current;
             more-badge: root.update-count > 0 ? "" + root.update-count : "";
             navigate(key) => { root.navigate(key); }
+            drag => { root.drag(); }
+            toggle-maximize => { root.toggle-maximize(); }
+        }
+
+        if root.chrome && !root.horizontal: Rail {
+            x: ShellLayout.edge == NavigationEdge.right ? root.width - self.width : 0px;
+            y: 0px;
+            width: self.target-width;
+
+            animate width {
+                duration: self.expanded ? Motion.base : Motion.exit;
+                easing: Tokens.ease-calm;
+            }
+            height: root.height;
+            edge: ShellLayout.edge;
+            top-items: root.rail-top;
+            bottom-items: root.rail-bottom;
+            current: root.visible-current;
+            navigate(key) => {
+                if key == Ids.more { NavState.more-open = !NavState.more-open; }
+                else { root.navigate(key); }
+            }
             drag => { root.drag(); }
             toggle-maximize => { root.toggle-maximize(); }
         }
@@ -824,27 +864,6 @@ export component AppWindow inherits Window {
             current: root.navigation-current;
             presence: root.more-presence;
             navigate(key) => { root.navigate(key); }
-        }
-
-        if root.chrome && !ShellLayout.floating-top: Rail {
-            x: ShellLayout.edge == NavigationEdge.right ? root.width - self.width : 0px;
-            y: ShellLayout.edge == NavigationEdge.bottom ? root.height - self.height : 0px;
-            width: self.horizontal ? root.width : self.target-width;
-
-            animate width {
-                duration: ShellLayout.reduced-motion ? 0ms : self.expanded ? 260ms : 200ms;
-                easing: ease-out-quart;
-            }
-            height: self.horizontal ? ShellLayout.bar-height : root.height;
-            edge: ShellLayout.edge;
-            top-items: root.rail-top;
-            bottom-items: root.rail-bottom;
-            current: NoticeData.open ? 36 : root.rail-current;
-            navigate(key) => {
-                root.navigate(key);
-            }
-            drag => { root.drag(); }
-            toggle-maximize => { root.toggle-maximize(); }
         }
 
         if root.page == PageKind.live-tv && LiveTvData.dialog > 0: LiveTvDialog {
@@ -889,7 +908,7 @@ export component AppWindow inherits Window {
         if root.chrome && ProfilesData.menu-open: ProfileMenu {
             width: root.width;
             height: root.height;
-            anchor-x: ShellLayout.floating-top ? NavState.bar-end - 272px : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 284px - ShellLayout.right;
+            anchor-x: root.horizontal ? NavState.bar-end - 272px : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 284px - ShellLayout.right;
             anchor-bottom: root.height - 12px - ShellLayout.bottom;
             below: ShellLayout.edge == NavigationEdge.top;
             anchor-top: NavState.bar-bottom + 12px;
@@ -917,7 +936,7 @@ export component AppWindow inherits Window {
 
         if HoverCard.open && !(root.page == PageKind.my-lists && (MyListsData.editing || MyListsData.menu-open)): HoverViewport {
             x: ShellLayout.left;
-            y: ShellLayout.top + ((!ShellLayout.hide-top-menu || root.window-buttons) ? ShellLayout.page-top : 0px);
+            y: ShellLayout.top + ShellLayout.page-top;
             width: max(0px, root.width - self.x - ShellLayout.right);
             height: max(0px, root.height - self.y - ShellLayout.bottom);
             open(id) => {
@@ -1037,7 +1056,7 @@ export component AppWindow inherits Window {
         if NoticeData.open && root.chrome: NotificationPanel {
             width: min(390px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             available-height: min(450px, max(0px, root.height - ShellLayout.top - ShellLayout.bottom - 34px));
-            x: ShellLayout.floating-top ? max(16px, NavState.bar-end - self.width) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
+            x: root.horizontal ? max(16px, NavState.bar-end - self.width) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
             y: ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px;
         }
 

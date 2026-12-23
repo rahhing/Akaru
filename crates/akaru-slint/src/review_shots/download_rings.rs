@@ -63,7 +63,6 @@ fn review_download_rings() {
 
     ui.global::<ShellLayout>().set_reduced_motion(narrow);
     ui.set_rail_current(crate::navigation::Page::Novels.rail_key());
-    ui.set_menu_current(crate::navigation::Page::Novels.menu_index());
     ui.set_page(PageKind::Novels);
     novel.set_entry(true);
     novel.set_title("The Midnight Atlas".into());
@@ -91,7 +90,6 @@ fn review_download_rings() {
     shots.take(&format!("novel-{dimensions}.png"));
 
     ui.set_rail_current(crate::navigation::Page::Manga.rail_key());
-    ui.set_menu_current(crate::navigation::Page::Manga.menu_index());
     reading_shots::manga_entry(
         &shots,
         "The Star Cartographer",
@@ -113,7 +111,6 @@ fn review_download_rings() {
     shots.take(&format!("manga-{dimensions}.png"));
 
     ui.set_rail_current(0);
-    ui.set_menu_current(0);
     if narrow {
         ui.global::<ShellLayout>()
             .set_edge(crate::NavigationEdge::Top);

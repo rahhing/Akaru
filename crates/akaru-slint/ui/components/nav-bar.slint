@@ -1,7 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { NavItem } from "../data.slint";
-import { ShellLayout } from "../settings-data.slint";
+import { ShellLayout, NavigationEdge } from "../settings-data.slint";
 import { FocusState, Ids, Tip } from "../state.slint";
 import { Avatar, ProfilesData } from "../profiles.slint";
 import { Icon } from "basics.slint";
@@ -10,8 +10,13 @@ import { Motion, SoftLight } from "motion.slint";
 
 export global NavState {
     in-out property <bool> more-open;
+    in-out property <int> more-focus: -1;
     in-out property <length> more-anchor;
+    in-out property <length> bar-start;
     in-out property <length> bar-end;
+    in-out property <length> bar-top;
+    in-out property <length> side-anchor;
+    in-out property <bool> labelled;
     in-out property <length> bar-bottom;
 }
 
@@ -44,7 +49,7 @@ component NavLink inherits Rectangle {
     callback activated(int);
     callback placed(length, length);
 
-    property <bool> focused: FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
+    property <bool> focused: !NavState.more-open && FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
     property <color> ink: root.current ? Theme.ink
         : touch.has-hover || root.focused ? Theme.ink.with-alpha(0.92) : Theme.ink.with-alpha(0.6);
 
@@ -63,18 +68,21 @@ component NavLink inherits Rectangle {
     accessible-action-default => { root.activated(root.item.key); }
 
     height: 38px;
-    width: root.labelled ? label.preferred-width + 2 * root.side-padding + (root.trailing-chevron ? 18px : 0px) : 38px;
+    width: root.labelled ? ceil(label.preferred-width / 2px) * 2px + 2 * root.side-padding + (root.trailing-chevron ? 18px : 0px) : 38px;
     border-radius: self.height / 2;
     border-width: root.focused ? 1px : 0px;
     border-color: Theme.ring;
-    background: root.focused ? Theme.ink.with-alpha(0.08) : transparent;
+    background: root.focused || (root.trailing-chevron && NavState.more-open) ? Theme.ink.with-alpha(0.1)
+        : touch.has-hover ? Theme.ink.with-alpha(0.055) : transparent;
     transform-scale: touch.pressed ? Motion.press-scale : 1;
 
-    animate background { duration: Motion.quick; }
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     label := Text {
         x: root.side-padding;
+        width: parent.width - 2 * root.side-padding - (root.trailing-chevron ? 18px : 0px);
+        horizontal-alignment: center;
         visible: root.labelled;
         height: parent.height;
         text: root.item.label;
@@ -120,9 +128,9 @@ component NavLink inherits Rectangle {
         changed has-hover => {
             if self.has-hover && !root.labelled {
                 Tip.text = root.item.label;
-                Tip.side = 2;
+                Tip.side = ShellLayout.floating-top ? 2 : 3;
                 Tip.x = root.absolute-position.x + root.width / 2;
-                Tip.y = root.absolute-position.y + root.height + 10px;
+                Tip.y = root.absolute-position.y + (ShellLayout.floating-top ? root.height + 10px : -10px);
                 Tip.open = true;
             } else if Tip.text == root.item.label {
                 Tip.open = false;
@@ -143,26 +151,30 @@ export component NavBar inherits Rectangle {
     callback drag();
     callback toggle-maximize();
 
-    property <bool> labelled: ShellLayout.expand-navigation && root.window-width >= 1240px;
-    property <length> side-padding: root.window-width >= 1400px ? 15px : 11px;
+    property <length> leading-clearance: ShellLayout.floating-top ? max(ShellLayout.titlebar-leading + 8px, 12px) : 12px;
+    property <length> room: root.window-width - root.leading-clearance - root.trailing-clearance;
+    property <bool> labelled: ShellLayout.expand-navigation && root.room >= 940px;
+    property <length> side-padding: root.room >= 1050px ? 15px : 9px;
     property <length> light-x;
     property <length> light-width;
 
-    x: max(12px, min((root.window-width - self.width) / 2, root.window-width - root.trailing-clearance - self.width));
-    y: 18px;
+    x: clamp(round((root.window-width - self.width) / 2px) * 1px, root.leading-clearance, root.window-width - root.trailing-clearance - self.width);
     width: row.preferred-width;
-    height: 48px;
+    height: 50px;
     border-radius: self.height / 2;
     border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.1);
-    background: Theme.paper-lighter.with-alpha(1 - ShellLayout.navigation-blend * 0.8);
+    border-color: Theme.ink.with-alpha(ShellLayout.floating-navigation ? 0.16 : 0.1);
+    background: Theme.paper-lighter.with-alpha(1 - ShellLayout.navigation-blend);
     backdrop-blur: ShellLayout.navigation-blur-radius;
     drop-shadow-blur: 26px;
     drop-shadow-offset-y: 10px;
     drop-shadow-color: #00000080;
 
     function sync-edges() {
+        NavState.bar-start = root.x;
         NavState.bar-end = root.x + root.width;
+        NavState.bar-top = root.y;
+        NavState.labelled = root.labelled;
         NavState.bar-bottom = root.y + root.height;
     }
 
@@ -173,6 +185,8 @@ export component NavBar inherits Rectangle {
     init => { root.sync-edges(); root.sync-more(); }
     changed x => { root.sync-edges(); root.sync-more(); }
     changed width => { root.sync-edges(); }
+    changed y => { root.sync-edges(); }
+    changed labelled => { root.sync-edges(); Tip.open = false; }
 
     TouchArea {
         pointer-event(event) => {
@@ -189,13 +203,13 @@ export component NavBar inherits Rectangle {
         selection: root.current;
         shown: root.light-width > 0;
         target-x: root.light-x;
-        target-y: 5px;
+        target-y: 6px;
         target-width: root.light-width;
         target-height: 38px;
     }
 
     row := HorizontalLayout {
-        padding: 5px;
+        padding: 6px;
         spacing: 2px;
 
         VerticalLayout {
@@ -219,7 +233,7 @@ export component NavBar inherits Rectangle {
         }
 
         more := NavLink {
-            item: { key: -2, label: "More", icon: @image-url("../assets/icons/ellipsis.svg"), badge: root.more-badge };
+            item: { key: Ids.more, label: "More", icon: @image-url("../assets/icons/ellipsis.svg"), badge: root.more-badge };
             current: root.more-current;
             labelled: root.labelled;
             trailing-chevron: true;
@@ -257,8 +271,8 @@ export component NavBar inherits Rectangle {
             padding-right: 4px;
 
             portrait := Rectangle {
-                width: 32px;
-                height: 32px;
+                width: 38px;
+                height: 38px;
                 transform-scale: portrait-touch.pressed ? Motion.press-scale : 1;
 
                 animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -269,22 +283,20 @@ export component NavBar inherits Rectangle {
                 }
 
                 Rectangle {
-                    x: -2px;
-                    y: -2px;
-                    width: parent.width + 4px;
-                    height: parent.height + 4px;
+                    width: 36px;
+                    height: 36px;
                     border-radius: self.width / 2;
                     border-width: 1.5px;
                     border-color: Theme.ink.with-alpha(0.5);
-                    opacity: portrait-touch.has-hover || ProfilesData.menu-open ? 1 : 0;
+                    opacity: portrait-touch.has-hover || ProfilesData.menu-open || FocusState.is(Ids.rail, Ids.rail-row, Ids.avatar) ? 1 : 0;
 
-                    animate opacity { duration: Motion.quick; }
+                    animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
                 }
 
                 portrait-touch := TouchArea {
                     mouse-cursor: pointer;
                     accessible-role: button;
-                    accessible-label: ProfilesData.current.name;
+                    accessible-label: ProfilesData.current.name == "" ? "Profile" : ProfilesData.current.name;
                     accessible-action-default => { ProfilesData.menu-open = !ProfilesData.menu-open; }
                     clicked => { ProfilesData.menu-open = !ProfilesData.menu-open; }
                 }
@@ -304,39 +316,50 @@ export component NavMoreMenu inherits Rectangle {
         clicked => { NavState.more-open = false; }
     }
 
+    property <bool> bottom: ShellLayout.edge == NavigationEdge.bottom;
+    property <bool> side: !root.bottom && !ShellLayout.floating-top;
+    property <length> rise: (1 - root.presence) * Motion.rise;
+
     panel := Rectangle {
-        x: clamp(NavState.more-anchor - self.width / 2, 12px, root.width - self.width - 12px);
-        y: NavState.bar-bottom + 12px - (1 - root.presence) * Motion.rise;
+        x: root.side
+            ? (ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 10px : root.width - ShellLayout.right - self.width - 10px)
+            : clamp(NavState.more-anchor - self.width / 2, 12px, root.width - self.width - 12px);
+        y: root.side ? clamp(NavState.side-anchor - self.height / 2, 12px, root.height - self.height - 12px) - root.rise
+            : root.bottom ? NavState.bar-top - self.height - 12px + root.rise : NavState.bar-bottom + 12px - root.rise;
         width: 290px;
         height: list.preferred-height;
         border-radius: 20px;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.12);
-        background: Theme.paper-lighter.with-alpha(0.62);
+        background: Theme.paper.with-alpha(0.62);
         backdrop-blur: root.presence * 28px;
         drop-shadow-blur: 48px;
         drop-shadow-offset-y: 20px;
         drop-shadow-color: #000000a6;
         opacity: root.presence;
         transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
-        transform-origin: { x: self.width / 2, y: 0px };
+        transform-origin: { x: self.width / 2, y: root.bottom ? self.height : 0px };
 
-        TouchArea { }
+        TouchArea { enabled: NavState.more-open; }
 
         list := VerticalLayout {
             padding: 8px;
 
             for item in root.items: entry := Rectangle {
-                property <bool> focused: FocusState.is(Ids.rail, Ids.rail-row, item.key);
+                property <bool> focused: NavState.more-focus == item.key;
                 visible: !item.hidden;
                 height: item.hidden ? 0px : 42px;
                 border-radius: 13px;
                 background: Theme.ink.with-alpha(entry-touch.pressed ? 0.14 : entry-touch.has-hover || self.focused ? 0.09 : 0);
                 accessible-role: button;
                 accessible-label: item.label;
-                accessible-action-default => { NavState.more-open = false; root.navigate(item.key); }
+                accessible-description: item.badge;
+                accessible-action-default => {
+                    if NavState.more-open { NavState.more-open = false; root.navigate(item.key); }
+                }
 
-                animate background { duration: Motion.quick; }
+                transform-scale: entry-touch.pressed ? Motion.press-scale : 1;
+                animate transform-scale, background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
                 HorizontalLayout {
                     padding-left: 13px;
@@ -366,6 +389,7 @@ export component NavMoreMenu inherits Rectangle {
                 }
 
                 entry-touch := TouchArea {
+                    enabled: NavState.more-open;
                     mouse-cursor: pointer;
                     clicked => {
                         NavState.more-open = false;

@@ -7,8 +7,7 @@ use std::{
 };
 
 use akaru_focus::{
-    Boundary, Direction, Flow, Intent, Item, ItemKey, Navigator, Outcome, Rect, Row, RowId,
-    Section, SectionId, Target,
+    Flow, Intent, Item, ItemKey, Navigator, Outcome, Rect, Row, RowId, Section, SectionId, Target,
 };
 use jiff::{Timestamp as JiffTimestamp, ZonedDateTime, civil::Date, tz::TimeZone};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
@@ -18,6 +17,7 @@ use crate::{
     HoverCard, Ids, Poster, SeerrData, Slide,
     artwork::{Artwork, Job, Kind},
     catalog::{Aired, Catalog, Shelf, ShelfKind, Title, now_seconds},
+    focus::Chrome,
     keys::Pressed,
     loader::{self, Source, Update},
     text,
@@ -26,7 +26,7 @@ use crate::{
 const SLIDE_LIMIT: usize = 12;
 const EXTRA_ROW: u64 = 10;
 const SCHEDULE_ROW: u64 = 120;
-const SCHEDULE_DAY_ROWS: u64 = 256; // Four API pages put a hard upper bound at 200 events.
+const SCHEDULE_DAY_ROWS: u64 = 256;
 const ART_RETRY: Duration = Duration::from_secs(60);
 const MAX_SEQUEL_SOURCES: usize = 24;
 const SEQUEL_CACHE_AGE: Duration = Duration::from_secs(4 * 60 * 60);
@@ -36,9 +36,6 @@ const GENRE_LIMIT: usize = 14;
 struct Graph {
     rail: SectionId,
     content: SectionId,
-    top: SectionId,
-    rail_row: RowId,
-    menu_row: RowId,
     tabs_row: RowId,
     chips_row: RowId,
     trending_row: RowId,
@@ -101,9 +98,6 @@ impl Graph {
         Self {
             rail: section(ids.get_rail()),
             content: section(ids.get_content()),
-            top: section(ids.get_top()),
-            rail_row: row(ids.get_rail_row()),
-            menu_row: row(ids.get_menu_row()),
             tabs_row: row(ids.get_tabs_row()),
             chips_row: row(ids.get_chips_row()),
             trending_row: row(ids.get_trending_row()),
@@ -164,15 +158,21 @@ impl Shell {
         ui.set_status("Loading".into());
         ui.global::<DiscoverControls>()
             .set_manga_slides(ModelRc::from(shell.manga_slides.clone()));
+
         let discover = ui.global::<DiscoverControls>();
+
         discover.set_manga_genres(ModelRc::from(shell.manga_genres.clone()));
+
         let weak = Rc::downgrade(&shell);
+
         discover.on_manga_genre_selected(move |index| {
             if let Some(shell) = weak.upgrade() {
                 shell.select_manga_genre(index);
             }
         });
+
         let weak = Rc::downgrade(&shell);
+
         ui.global::<DiscoverControls>()
             .on_need_shelf_art(move |row| {
                 if let Some(shell) = weak.upgrade() {
@@ -184,6 +184,7 @@ impl Shell {
             });
 
         let weak = Rc::downgrade(&shell);
+
         ui.global::<DiscoverControls>()
             .on_schedule_size(move |columns| {
                 if let Some(shell) = weak.upgrade() {
@@ -193,7 +194,9 @@ impl Shell {
                     }
                 }
             });
+
         let weak = Rc::downgrade(&shell);
+
         ui.global::<DiscoverControls>()
             .on_need_schedule_art(move |day| {
                 if let Some(shell) = weak.upgrade()
@@ -235,13 +238,16 @@ impl Shell {
     fn reconcile_sequel_owner(&self) {
         let current = self.discover_profile().map(|(owner, _)| owner);
         let mut previous = self.sequel_owner.borrow_mut();
+
         if *previous == current {
             return;
         }
         *previous = current;
         self.sequel_next.set(None);
         self.title_kinds.borrow_mut().take();
+
         let mut catalog = self.catalog.borrow_mut();
+
         catalog
             .shelves
             .retain(|shelf| shelf.kind != ShelfKind::MissedSequels);
@@ -254,6 +260,7 @@ impl Shell {
         let Some(runtime) = self.discover_runtime.borrow().clone() else {
             return;
         };
+
         self.reconcile_sequel_owner();
         if self.sequel_loading.get()
             || self
@@ -263,6 +270,7 @@ impl Shell {
         {
             return;
         }
+
         let Some((owner, profile)) = self.discover_profile() else {
             return;
         };
@@ -288,23 +296,29 @@ impl Shell {
                 )
             })
             .collect::<Vec<_>>();
+
         finished.sort_by_key(|entry| std::cmp::Reverse(entry.updated_at));
+
         let sources = finished
             .into_iter()
             .filter_map(|entry| i32::try_from(entry.key.id.get()).ok())
             .take(MAX_SEQUEL_SOURCES)
             .collect::<Vec<_>>();
+
         if sources.is_empty() {
             self.sequel_next
                 .set(Some(Instant::now() + Duration::from_secs(60)));
             return;
         }
         self.sequel_loading.set(true);
+
         let task = runtime.spawn(crate::catalog::missed_sequels(sources, already_listed));
         let weak = Rc::downgrade(self);
+
         let _ = slint::spawn_local(async move {
             let result = task.await;
             let Some(shell) = weak.upgrade() else { return };
+
             shell.sequel_loading.set(false);
             if shell
                 .discover_profile()
@@ -328,8 +342,10 @@ impl Shell {
 
     fn install_sequels(&self, titles: Vec<Title>) {
         self.title_kinds.borrow_mut().take();
+
         let mut catalog = self.catalog.borrow_mut();
         let mut shelves = self.shelves.borrow_mut();
+
         catalog
             .shelves
             .retain(|shelf| shelf.kind != ShelfKind::MissedSequels);
@@ -340,6 +356,7 @@ impl Shell {
                 .iter()
                 .position(|shelf| shelf.kind == ShelfKind::Upcoming)
                 .unwrap_or(catalog.shelves.len());
+
             catalog.shelves.insert(
                 index,
                 Shelf {
@@ -419,6 +436,7 @@ impl Shell {
         } else {
             &self.slides
         };
+
         ui.set_slide_index(slide.clamp(0, slides.row_count().saturating_sub(1) as i32));
     }
 
@@ -483,8 +501,10 @@ impl Shell {
                 .iter()
                 .position(|shelf| shelf.kind == ShelfKind::Upcoming)
                 .unwrap_or(catalog.shelves.len());
+
             catalog.shelves.insert(index, sequels);
         }
+
         let live_ids = catalog
             .trending
             .iter()
@@ -493,12 +513,14 @@ impl Shell {
             .chain(catalog.shelves.iter().flat_map(|shelf| &shelf.titles))
             .map(|title| title.id)
             .collect::<HashSet<_>>();
+
         self.images
             .borrow_mut()
             .retain(|(id, _), _| live_ids.contains(id));
         self.jobs_failed
             .borrow_mut()
             .retain(|(id, _, _), _| live_ids.contains(id));
+
         let now = now_seconds();
 
         *self.banners.borrow_mut() = catalog
@@ -543,6 +565,7 @@ impl Shell {
                     .filter(|title| title.banner.is_some() || title.cover.is_none())
                     .take(6)
                     .collect::<Vec<_>>();
+
                 if titles.is_empty() {
                     titles.extend(shelf.titles.iter().take(6));
                 }
@@ -550,6 +573,7 @@ impl Shell {
                     .into_iter()
                     .map(|title| {
                         let mut slide = self.slide(title, now);
+
                         slide.episodes = "Manga".into();
                         slide.releasing = false;
                         slide
@@ -578,6 +602,7 @@ impl Shell {
         self.manga_genres.set_vec(manga_genres);
         self.aired.set_vec(aired);
         self.manga_slides.set_vec(manga_slides);
+
         let shelves = catalog
             .shelves
             .iter()
@@ -591,6 +616,7 @@ impl Shell {
             .iter()
             .map(|shelf| shelf.focus)
             .collect::<HashSet<_>>();
+
         self.offsets
             .borrow_mut()
             .retain(|row, _| !current.contains(row));
@@ -602,11 +628,13 @@ impl Shell {
             ui.set_genre(genre);
             ui.global::<DiscoverControls>().set_manga_genre(manga_genre);
             ui.global::<crate::HomeData>().invoke_schedule_updated();
+
             let last_slide = if ui.get_tab() == 2 {
                 self.manga_slides.row_count().saturating_sub(1) as i32
             } else {
                 last_slide
             };
+
             ui.set_slide_index(ui.get_slide_index().clamp(0, last_slide));
             ui.set_status(SharedString::new());
         }
@@ -616,8 +644,6 @@ impl Shell {
         self.warm_discover_tab();
     }
 
-    // Hidden-card bindings are evaluated once per poster. Index on first use
-    // rather than rescanning the catalogue and cloning a full Title per tile.
     pub fn title_kind(&self, id: i32) -> Option<akaru_app::AniListKind> {
         self.title_kinds
             .borrow_mut()
@@ -628,6 +654,7 @@ impl Shell {
 
     pub fn title_for_id(&self, id: i32) -> Option<(Title, akaru_app::AniListKind)> {
         use akaru_app::AniListKind;
+
         let catalog = self.catalog.borrow();
         catalog
             .trending
@@ -654,8 +681,6 @@ impl Shell {
             })
     }
 
-    /// Seed the visible tab through Rust as well as the viewport callbacks.
-    /// This covers a tab change before its repeater has completed layout.
     pub fn warm_discover_tab(self: &Rc<Self>) {
         let Some(ui) = self.ui.upgrade() else { return };
         match ui.get_tab() {
@@ -675,11 +700,13 @@ impl Shell {
         let Some(ui) = self.ui.upgrade() else { return };
         let timezone = TimeZone::system();
         let now = JiffTimestamp::now();
+
         let today = now.to_zoned_datetime(timezone.clone()).date();
         let catalog = self.catalog.borrow();
         let days = grouped_airings(&catalog.scheduled, now, &timezone);
         let mut models = Vec::new();
         let mut rows = Vec::new();
+
         for (index, (date, entries)) in days.into_iter().enumerate() {
             let first_row = RowId(SCHEDULE_ROW + index as u64 * SCHEDULE_DAY_ROWS);
             let cards = entries
@@ -687,6 +714,7 @@ impl Shell {
                 .map(|(slot, entry, zoned)| {
                     let id = entry.title.id;
                     let image = self.image(id, Kind::Cover);
+
                     let image = if image.size().width > 0 {
                         image
                     } else {
@@ -709,6 +737,7 @@ impl Shell {
                 })
                 .collect::<Vec<_>>();
             let model = Rc::new(VecModel::from(cards));
+
             rows.push(DiscoverScheduleDay {
                 heading: date.strftime("%A, %b %-d").to_string().into(),
                 today: date == today,
@@ -727,6 +756,7 @@ impl Shell {
         let schedule = self.schedule.borrow();
         let Some(day) = schedule.get(day) else { return };
         let catalog = self.catalog.borrow();
+
         let jobs = day
             .model
             .iter()
@@ -744,6 +774,7 @@ impl Shell {
                 })
             })
             .collect::<Vec<_>>();
+
         drop(schedule);
         drop(catalog);
         self.queue_art(jobs);
@@ -753,6 +784,7 @@ impl Shell {
         let row = u64::try_from(row).ok().map(RowId);
         let catalog = self.catalog.borrow();
         let mut jobs = Vec::new();
+
         if let Some(row) = row {
             let Some(shelf) = catalog
                 .shelves
@@ -803,6 +835,7 @@ impl Shell {
         let images = self.images.borrow();
         let failed = self.jobs_failed.borrow();
         let now = Instant::now();
+
         jobs.retain(|job| {
             let key = (job.id, job.kind, job.url.clone());
             !images.contains_key(&(job.id, job.kind))
@@ -815,6 +848,7 @@ impl Shell {
         if jobs.is_empty() {
             return;
         }
+
         let (send, mut receive) = tokio::sync::mpsc::unbounded_channel();
         let task = runtime.spawn(async move {
             loader::shelf_art(jobs, |job, artwork| {
@@ -823,6 +857,7 @@ impl Shell {
             .await;
         });
         let weak = Rc::downgrade(self);
+
         let _ = slint::spawn_local(async move {
             while let Some((job, art)) = receive.recv().await {
                 let Some(shell) = weak.upgrade() else {
@@ -830,6 +865,7 @@ impl Shell {
                     return;
                 };
                 let key = (job.id, job.kind, job.url);
+
                 shell.jobs_started.borrow_mut().remove(&key);
                 if let Some(art) = art {
                     shell.jobs_failed.borrow_mut().remove(&key);
@@ -873,6 +909,7 @@ impl Shell {
                 else {
                     continue;
                 };
+
                 match kind {
                     Kind::Cover => poster.cover = image.clone(),
                     Kind::Banner => poster.banner = image.clone(),
@@ -886,6 +923,7 @@ impl Shell {
                 let Some(mut slide) = slides.row_data(row).filter(|slide| slide.id == id) else {
                     continue;
                 };
+
                 match kind {
                     Kind::Cover => slide.cover = image.clone(),
                     Kind::Banner => slide.banner = image.clone(),
@@ -965,6 +1003,7 @@ impl Shell {
                 if self.focus_geometry_dirty.get() {
                     self.refresh_content();
                 }
+
                 let outcome = self.navigator.borrow_mut().navigate(direction);
 
                 self.settle(&ui, outcome)
@@ -1020,6 +1059,7 @@ impl Shell {
                     .get(slot)
                     .map(|entry| entry.title.id)
             });
+
             if let Some(id) = id {
                 ui.invoke_open_title(id);
             }
@@ -1052,7 +1092,6 @@ impl Shell {
             }
             (section, _) if section == graph.content => ui.invoke_open_title(key),
             (section, _) if section == graph.rail => ui.invoke_navigate(key),
-            (section, _) if section == graph.top => ui.invoke_menu_navigate(key),
             _ => return false,
         }
 
@@ -1096,9 +1135,11 @@ impl Shell {
     fn select_manga_genre(&self, index: i32) {
         let Some(ui) = self.ui.upgrade() else { return };
         let discover = ui.global::<DiscoverControls>();
+
         if index < 0 || index as usize >= self.manga_genres.row_count() {
             return;
         }
+
         let genre = self.selected_manga_genre(index);
         let prepared = {
             let catalog = self.catalog.borrow();
@@ -1116,6 +1157,7 @@ impl Shell {
                     )
                 })
         };
+
         discover.set_manga_genre(index);
         if let Some((row, model, cards)) = prepared {
             model.set_vec(cards);
@@ -1135,6 +1177,7 @@ impl Shell {
             })
             .map(|title| {
                 let mut poster = self.poster(title, now);
+
                 if shelf.kind.manga() {
                     poster.action = "Read".into();
                     poster.releasing = false;
@@ -1153,6 +1196,7 @@ impl Shell {
         let mut manga = Vec::new();
         let manga_genre =
             self.selected_manga_genre(ui.global::<DiscoverControls>().get_manga_genre());
+
         for (shelf, state) in catalog.shelves.iter().zip(shelves.iter()) {
             let selected = if state.kind == ShelfKind::Manga {
                 manga_genre.as_ref()
@@ -1162,7 +1206,9 @@ impl Shell {
                 None
             };
             let cards = self.shelf_cards(shelf, selected, now);
+
             state.model.set_vec(cards);
+
             let rail = crate::DiscoverShelfRow {
                 heading: state.kind.label().into(),
                 cards: ModelRc::from(state.model.clone()),
@@ -1177,18 +1223,18 @@ impl Shell {
         }
         drop(shelves);
         drop(catalog);
+
         let discover = ui.global::<DiscoverControls>();
+
         discover.set_anime_shelves(ModelRc::from(anime.as_slice()));
         discover.set_manga_shelves(ModelRc::from(manga.as_slice()));
     }
 
     fn scrolled(&self, row: i32, offset: f32) {
-        // Slint reports every drag and inertia frame. Only directional
-        // navigation consumes the row rectangles; scrolling never changes
-        // item identities. Coalesce all rails without cloning their cards.
         if !offset.is_finite() {
             return;
         }
+
         let row = RowId(u64::from(row.unsigned_abs()));
         let previous = self.offsets.borrow_mut().insert(row, offset);
         if previous.unwrap_or_default() != offset {
@@ -1197,38 +1243,15 @@ impl Shell {
     }
 
     fn build_static_sections(&self, ui: &AppWindow) {
-        let graph = self.graph;
-        let rail_keys: Vec<Item> = ui
-            .get_rail_top()
-            .iter()
-            .chain(ui.get_rail_bottom().iter())
-            .filter(|item| !item.hidden)
-            .map(|item| Item::new(item_key(item.key)))
-            .collect();
-        let menu = ui.get_menu();
-        let menu_keys = menu
-            .iter()
-            .enumerate()
-            .filter(|(_, label)| !label.is_empty())
-            .map(|(index, _)| Item::new(ItemKey(index as u64)));
-        let mut navigator = self.navigator.borrow_mut();
+        self.navigator
+            .borrow_mut()
+            .set_section(Chrome::read(ui).bar(ui, self.graph.content));
+    }
 
-        navigator.set_section(
-            Section::new(graph.rail)
-                .with_row(Row::new(graph.rail_row, Flow::Vertical, rail_keys))
-                .on_boundary(Direction::Right, Boundary::Section(graph.content))
-                .on_boundary(Direction::Up, Boundary::Hold)
-                .on_boundary(Direction::Down, Boundary::Hold),
-        );
-        navigator.set_section(
-            Section::new(graph.top)
-                .with_row(Row::new(graph.menu_row, Flow::Horizontal, menu_keys))
-                .on_boundary(Direction::Down, Boundary::Section(graph.content))
-                .on_boundary(Direction::Left, Boundary::Section(graph.rail))
-                .on_boundary(Direction::Up, Boundary::Hold)
-                .on_boundary(Direction::Right, Boundary::Hold)
-                .on_back(graph.rail),
-        );
+    pub fn refresh_navigation(&self, ui: &AppWindow) {
+        self.build_static_sections(ui);
+        self.refresh_content();
+        self.sync_focus(ui);
     }
 
     fn refresh_content(&self) {
@@ -1427,12 +1450,7 @@ impl Shell {
 
     fn install_content(&self, ui: &AppWindow, section: Section, preferred_row: RowId) {
         let graph = self.graph;
-        let section = section
-            .on_boundary(Direction::Up, Boundary::Section(graph.top))
-            .on_boundary(Direction::Left, Boundary::Section(graph.rail))
-            .on_boundary(Direction::Right, Boundary::Hold)
-            .on_boundary(Direction::Down, Boundary::Hold)
-            .on_back(graph.rail);
+        let section = Chrome::read(ui).content(section).on_back(graph.rail);
 
         let mut navigator = self.navigator.borrow_mut();
 
@@ -1567,7 +1585,7 @@ impl Shell {
 
         Episode {
             key: episode_key(title.id, aired.episode),
-            unseen: false, // Only show-level artwork and identity, never an episode still.
+            unseen: false,
             anonymous_series: false,
             id: title.id,
             series: title.title.as_str().into(),
@@ -1601,6 +1619,7 @@ fn grouped_airings<'a>(
 ) -> BTreeMap<Date, Vec<(usize, &'a Aired, ZonedDateTime)>> {
     let today = now.to_zoned_datetime(timezone.clone()).date();
     let mut groups = BTreeMap::<_, Vec<_>>::new();
+
     for (index, entry) in airing.iter().enumerate() {
         let Ok(at) = JiffTimestamp::from_second(entry.aired_at) else {
             continue;
@@ -1621,7 +1640,9 @@ fn grouped_airings<'a>(
 
 fn index_kinds(catalog: &Catalog) -> HashMap<i32, akaru_app::AniListKind> {
     use akaru_app::AniListKind;
+
     let mut kinds = HashMap::new();
+
     for title in catalog.trending.iter().chain(
         catalog
             .aired
@@ -1648,6 +1669,7 @@ fn index_kinds(catalog: &Catalog) -> HashMap<i32, akaru_app::AniListKind> {
 #[test]
 fn card_kinds_keep_discover_priority_across_overlapping_shelves() {
     use akaru_app::AniListKind;
+
     let title = |id| Title {
         id,
         ..Default::default()
@@ -1667,6 +1689,7 @@ fn card_kinds_keep_discover_priority_across_overlapping_shelves() {
         ..Default::default()
     };
     let kinds = index_kinds(&catalog);
+
     assert_eq!(kinds.len(), 3);
     assert_eq!(kinds[&1], AniListKind::Manga);
     assert_eq!(kinds[&2], AniListKind::Anime);
@@ -1757,14 +1780,18 @@ mod inline_schedule_tests {
             event("2026-03-08T08:15:00Z"),
             event("2026-03-09T08:15:00Z"),
         ];
+
         let groups = grouped_airings(
             &rows,
             format("2026-03-08T19:00:00Z"),
             &TimeZone::get("America/Los_Angeles").unwrap(),
         );
         let days = groups.into_iter().collect::<Vec<_>>();
+
         assert_eq!(days.len(), 2);
+
         let (first, events) = &days[0];
+
         assert_eq!(first.to_string(), "2026-03-08");
         assert_eq!(
             events

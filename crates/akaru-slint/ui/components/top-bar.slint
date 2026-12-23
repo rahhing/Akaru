@@ -1,44 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
-import { NavigationEdge, ShellLayout } from "../settings-data.slint";
-import { FocusState, Ids } from "../state.slint";
-
-component MenuItem inherits Rectangle {
-    in property <string> text;
-    in property <bool> compact;
-    in property <int> index;
-    in property <bool> current;
-    callback activated(int);
-
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-action-default => { root.activated(root.index); }
-
-    property <bool> focused: FocusState.is(Ids.top, Ids.menu-row, root.index);
-
-    width: label.preferred-width + 2 * (root.compact ? 5px : Tokens.top-menu-item-padding);
-    height: 40px;
-    border-radius: Tokens.radius;
-    background: root.focused ? Theme.subtle : transparent;
-
-    label := Text {
-        text: root.text;
-        font-size: Tokens.text-menu;
-        font-weight: Tokens.weight-semibold;
-        color: root.current ? Theme.ink : touch.has-hover || root.focused ? Theme.foreground : Theme.muted;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-
-        animate color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.activated(root.index);
-        }
-    }
-}
+import { Motion } from "motion.slint";
+import { ShellLayout } from "../settings-data.slint";
 
 component WindowButton inherits Rectangle {
     in property <string> glyph;
@@ -50,17 +13,18 @@ component WindowButton inherits Rectangle {
     accessible-label: root.action-label;
     accessible-action-default => { root.clicked(); }
 
-    width: 44px;
-    height: 32px;
+    width: 38px;
+    height: 36px;
 
     hit := Rectangle {
         x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
         width: 32px;
         height: 32px;
         border-radius: Tokens.radius;
         background: touch.has-hover ? (root.danger ? Hues.red-500 : Theme.subtle-highlight) : transparent;
 
-        animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
         Path {
             width: 10px;
@@ -81,19 +45,14 @@ component WindowButton inherits Rectangle {
 }
 
 export component TopBar inherits Rectangle {
-    in property <[string]> menu;
-    in property <int> current;
     in property <bool> maximized;
     in property <bool> window-buttons: true;
-    out property <length> backdrop-menu-end: ShellLayout.hide-top-menu || root.menu.length == 0
-        ? 0px : menu-items.x + menu-items.width;
-    callback navigate(int);
     callback drag();
     callback minimize();
     callback toggle-maximize();
     callback close();
 
-    height: Tokens.top-bar-height;
+    height: ShellLayout.floating-top ? 60px : ShellLayout.strip-height;
 
     TouchArea {
         pointer-event(event) => {
@@ -107,32 +66,8 @@ export component TopBar inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: Tokens.top-bar-padding + (ShellLayout.edge == NavigationEdge.right || ShellLayout.edge == NavigationEdge.bottom ? ShellLayout.titlebar-leading : 0px);
-        padding-right: Tokens.top-bar-padding;
-        spacing: Tokens.top-bar-gap;
-
-        menu-items := HorizontalLayout {
-            alignment: start;
-            spacing: 0;
-
-            for label[index] in (ShellLayout.hide-top-menu ? [] : root.menu): VerticalLayout {
-                alignment: center;
-
-                if label != "": MenuItem {
-                    text: label;
-                    compact: root.width < 1024px;
-                    index: index;
-                    current: index == root.current;
-                    activated(index) => {
-                        root.navigate(index);
-                    }
-                }
-            }
-        }
-
-        Rectangle {
-            horizontal-stretch: 1;
-        }
+        alignment: end;
+        padding-right: 8px;
 
         if root.window-buttons: HorizontalLayout {
             alignment: end;

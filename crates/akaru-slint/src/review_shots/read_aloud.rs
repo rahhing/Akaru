@@ -125,7 +125,6 @@ fn settings(ui: &AppWindow) {
 
     ui.set_page(PageKind::Settings);
     ui.set_rail_current(crate::navigation::RAIL_SETTINGS);
-    ui.set_menu_current(-1);
     settings.set_panel(panel);
     crate::pages::settings::present(
         ui,

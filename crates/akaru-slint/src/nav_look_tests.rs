@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use slint::platform::PointerEventButton;
 
 use super::*;
-use crate::{NavigationEdge, NavigationLook};
+use crate::{NavState, NavigationEdge, NavigationLook};
 
 #[test]
 fn navigation_styles_have_distinct_chrome_and_still_navigate_on_every_edge() {
@@ -83,8 +83,12 @@ fn navigation_styles_have_distinct_chrome_and_still_navigate_on_every_edge() {
             let position = match edge {
                 NavigationEdge::Left => LogicalPosition::new(40.0, 88.0),
                 NavigationEdge::Right => LogicalPosition::new(984.0, 88.0),
-                NavigationEdge::Top => LogicalPosition::new(88.0, 30.0),
-                NavigationEdge::Bottom => LogicalPosition::new(88.0, 610.0),
+                NavigationEdge::Top => {
+                    LogicalPosition::new(ui.global::<NavState>().get_bar_start() + 67.0, 43.0)
+                }
+                NavigationEdge::Bottom => {
+                    LogicalPosition::new(ui.global::<NavState>().get_bar_start() + 67.0, 609.0)
+                }
             };
 
             for event in [
@@ -173,6 +177,35 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
 
     let data = ui.global::<SettingsData>();
     let layout = ui.global::<ShellLayout>();
+
+    let nav = ui.global::<NavState>();
+    let press = |name| {
+        ui.invoke_key(
+            crate::keys::named(name).unwrap().into(),
+            false,
+            false,
+            false,
+            false,
+            false,
+        )
+    };
+    let settings = session.router.current();
+
+    ui.invoke_navigate(ui.global::<Ids>().get_more());
+
+    assert!(nav.get_more_open());
+    assert_eq!(nav.get_more_focus(), crate::navigation::RAIL_STATS);
+    assert!(press("down"));
+    assert_eq!(nav.get_more_focus(), crate::navigation::RAIL_EXTENSIONS);
+    assert!(press("escape"));
+    assert!(!nav.get_more_open());
+    assert_eq!(session.router.current(), settings);
+
+    ui.invoke_navigate(ui.global::<Ids>().get_more());
+
+    assert!(session.router.back());
+    assert!(!nav.get_more_open());
+    assert_eq!(session.router.current(), settings);
 
     assert_eq!(layout.get_navigation_look(), NavigationLook::Classic);
     assert_eq!(data.get_navigation_styles().row_count(), 2);
@@ -288,7 +321,7 @@ fn navigation_transparency_reveals_art_without_reframing_the_page() {
     for (edge, label, inside_rail, control) in [
         (NavigationEdge::Left, "left", (18, 226), (40.0, 88.0)),
         (NavigationEdge::Right, "right", (1012, 226), (984.0, 88.0)),
-        (NavigationEdge::Top, "top", (700, 16), (88.0, 30.0)),
+        (NavigationEdge::Top, "top", (700, 24), (265.0, 43.0)),
     ] {
         layout.set_edge(edge);
 
@@ -450,9 +483,9 @@ fn horizontal_floating_dock_has_clear_caps_and_preserves_end_controls() {
     };
     let output = std::env::var_os("AKARU_NAV_QA").map(PathBuf::from);
 
-    for (edge, label, y, window_controls_y) in [
-        (NavigationEdge::Top, "top", 0usize, 100.0),
-        (NavigationEdge::Bottom, "bottom", 580usize, 40.0),
+    for (edge, label, window_controls_y) in [
+        (NavigationEdge::Top, "top", 30.0),
+        (NavigationEdge::Bottom, "bottom", 24.0),
     ] {
         layout.set_edge(edge);
 
@@ -464,15 +497,23 @@ fn horizontal_floating_dock_has_clear_caps_and_preserves_end_controls() {
         });
         pump.run_for(Duration::from_millis(32));
 
+        let nav = ui.global::<NavState>();
+        let y = nav.get_bar_top() as usize;
+        let start = nav.get_bar_start() as usize;
+        let end = nav.get_bar_end() as usize;
+
+        assert_eq!(nav.get_bar_bottom() as usize, y + 50);
+        assert!(start >= 12 && end <= 1012);
+
         for x in [0, 1023] {
             assert!(
                 px(x, y + 29).r < 30,
                 "{label}: no solid strip may span the outer gutters"
             );
         }
-        for x in [20, 1003] {
+        for x in [start + 6, end - 6] {
             assert!(
-                px(x, y + 8).r < 65,
+                px(x, y + 2).r < 65,
                 "{label}: the rounded cap must clear the upper corners"
             );
             assert!(
@@ -480,7 +521,7 @@ fn horizontal_floating_dock_has_clear_caps_and_preserves_end_controls() {
                 "{label}: the tray must reach both end caps"
             );
             assert!(
-                px(x, y + 51).r < 65,
+                px(x, y + 47).r < 65,
                 "{label}: the rounded cap must clear the lower corners"
             );
         }
@@ -494,11 +535,11 @@ fn horizontal_floating_dock_has_clear_caps_and_preserves_end_controls() {
             .unwrap();
         }
 
-        mouse(101.0, y as f32 + 30.0);
+        mouse(start as f32 + 67.0, y as f32 + 25.0);
 
         assert_eq!(navigation.borrow_mut().pop(), Some(0), "{label}: Home");
 
-        mouse(980.0, y as f32 + 30.0);
+        mouse(end as f32 - 29.0, y as f32 + 25.0);
 
         assert!(profiles.get_menu_open(), "{label}: profile");
 
@@ -665,6 +706,104 @@ fn scrolling_episode_content_really_paints_behind_the_bottom_navigation() {
 
         assert_eq!(layout.get_navigation_blur_radius(), 0.0);
     }
+}
+
+#[test]
+fn keyboard_follows_visible_links_and_leaves_through_the_content_edge() {
+    use akaru_focus::{Flow, Row, Target};
+
+    use crate::{
+        focus::{self, Exit, PageFocus, Step},
+        keys::{Pressed, named},
+    };
+
+    let (pump, ui, _context) = review_window(1024, 640);
+    let ids = ui.global::<Ids>();
+    let home = focus::section(ids.get_home());
+    let rail = focus::section(ids.get_rail());
+
+    let mut graph = PageFocus::with_chrome(&ui, home, Exit::ToRail);
+
+    graph.set_rows([Row::new(
+        focus::row(ids.get_home_continue_row()),
+        Flow::Horizontal,
+        focus::indexed(1),
+    )]);
+    ui.global::<FocusState>().set_visible(true);
+
+    let key = |name| Pressed::plain(named(name).unwrap());
+    for (edge, enter, advance, leave) in [
+        (NavigationEdge::Top, "up", "right", "down"),
+        (NavigationEdge::Left, "left", "down", "right"),
+        (NavigationEdge::Right, "right", "down", "left"),
+        (NavigationEdge::Bottom, "down", "right", "up"),
+    ] {
+        ui.global::<ShellLayout>().set_edge(edge);
+        pump.step();
+        graph.refresh_chrome(&ui);
+        graph.focus_on(Target::section(home)).unwrap();
+
+        assert_eq!(graph.handle(&ui, &key(enter)), Step::Handled);
+        assert_eq!(graph.focus().unwrap().section, rail);
+
+        graph
+            .focus_on(Target::item(
+                rail,
+                focus::row(ids.get_rail_row()),
+                focus::key(0),
+            ))
+            .unwrap();
+        for expected in [
+            1,
+            6,
+            4,
+            9,
+            10,
+            3,
+            5,
+            ids.get_more(),
+            7,
+            21,
+            36,
+            22,
+            ids.get_avatar(),
+        ] {
+            assert_eq!(graph.handle(&ui, &key(advance)), Step::Handled);
+            assert_eq!(focus::item_value(graph.focus().unwrap()), expected);
+        }
+
+        assert_eq!(graph.handle(&ui, &key(leave)), Step::Handled);
+        assert_eq!(graph.focus().unwrap().section, home);
+    }
+}
+
+#[test]
+fn narrow_navigation_clears_custom_and_native_window_controls() {
+    let (pump, ui, _context) = review_window(1024, 640);
+    let layout = ui.global::<ShellLayout>();
+    let bar = ui.global::<NavState>();
+
+    for (buttons, leading) in [(true, 0.0), (false, 78.0), (false, 0.0)] {
+        ui.set_window_buttons(buttons);
+        layout.set_titlebar_leading(leading);
+        pump.run_for(Duration::from_millis(32));
+
+        assert!(bar.get_bar_start() >= leading + 8.0);
+        assert!(bar.get_bar_end() <= if buttons { 890.0 } else { 1012.0 });
+        assert_eq!(bar.get_labelled(), !buttons && leading == 0.0);
+    }
+    layout.set_navigation_labels(crate::NavigationLabels::IconsOnly);
+    pump.run_for(Duration::from_millis(32));
+
+    assert!(!bar.get_labelled());
+
+    ui.window().dispatch_event(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(bar.get_bar_start() + 67.0, 43.0),
+    });
+    pump.step();
+
+    assert!(ui.global::<crate::Tip>().get_open());
+    assert_eq!(ui.global::<crate::Tip>().get_text(), "Home");
 }
 
 #[test]

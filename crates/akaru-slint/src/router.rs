@@ -8,12 +8,12 @@ use akaru_app::{
     LibraryId, MediaError, SearchTitleError, ServerId, ServerItemId, ServerLibrary,
     ServerTitleView, TitleKey, TitleView,
 };
-use akaru_focus::Focus;
-use slint::{ComponentHandle, Image};
+use akaru_focus::{Direction, Focus, Intent};
+use slint::{ComponentHandle, Image, Model};
 
 use crate::{
-    AppWindow, FieldFocus, FocusState, HomeData, HoverCard, SearchData, SettingsPanel,
-    SpotlightData,
+    AppWindow, FieldFocus, FocusState, HomeData, HoverCard, Ids, NavState, NavigationEdge,
+    ProfilesData, SearchData, SettingsPanel, ShellLayout, SpotlightData,
     artwork::Kind,
     focus::{self, Chrome},
     keys::Pressed,
@@ -190,6 +190,65 @@ enum Content {
     Library(ServerLibrary, CollectionView),
     Title(Box<ServerTitleView>),
     Player(Prepared),
+}
+
+fn more_keys(ui: &AppWindow) -> Vec<i32> {
+    ui.get_bar_more()
+        .iter()
+        .filter(|item| !item.hidden)
+        .map(|item| item.key)
+        .collect()
+}
+
+fn open_more(ui: &AppWindow) {
+    let nav = ui.global::<NavState>();
+    let keys = more_keys(ui);
+    let entry = if ui.global::<ShellLayout>().get_edge() == NavigationEdge::Bottom {
+        keys.last()
+    } else {
+        keys.first()
+    };
+    if let Some(key) = entry {
+        nav.set_more_focus(*key);
+        nav.set_more_open(true);
+    }
+}
+
+fn more_key(ui: &AppWindow, intent: Option<Intent>) -> Option<i32> {
+    let nav = ui.global::<NavState>();
+    let keys = more_keys(ui);
+
+    let index = keys.iter().position(|&key| key == nav.get_more_focus());
+    let bottom = ui.global::<ShellLayout>().get_edge() == NavigationEdge::Bottom;
+
+    match intent {
+        Some(Intent::Activate) => {
+            if let Some(index) = index {
+                nav.set_more_open(false);
+                return Some(keys[index]);
+            }
+            open_more(ui);
+        }
+        Some(Intent::Move(Direction::Up | Direction::Down)) => {
+            let down = intent == Some(Intent::Move(Direction::Down));
+            let next = match index {
+                None if down => Some(0),
+                None => keys.len().checked_sub(1),
+                Some(i) if down => Some(i + 1),
+                Some(i) => i.checked_sub(1),
+            };
+            if let Some(key) = next.and_then(|index| keys.get(index)) {
+                nav.set_more_focus(*key);
+            } else if down == bottom {
+                nav.set_more_open(false);
+            }
+        }
+        Some(Intent::Move(_) | Intent::Back | Intent::Dismiss | Intent::Menu) => {
+            nav.set_more_open(false)
+        }
+        None => {}
+    }
+    None
 }
 
 impl Router {
@@ -443,9 +502,15 @@ impl Router {
 
         let weak = Rc::downgrade(self);
 
-        ui.on_menu_navigate(move |index| {
-            if let Some(router) = weak.upgrade() {
-                router.menu(index);
+        ui.on_navigation_changed(move || {
+            if let Some(router) = weak.upgrade()
+                && let Some(ui) = router.ctx.ui.upgrade()
+            {
+                if router.on_discover.get() {
+                    router.discover.refresh_navigation(&ui);
+                } else if let Some(controller) = router.active.borrow().as_ref() {
+                    controller.focus().borrow_mut().refresh_chrome(&ui);
+                }
             }
         });
 
@@ -676,6 +741,13 @@ impl Router {
     }
 
     pub fn back(&self) -> bool {
+        if let Some(ui) = self.ctx.ui.upgrade()
+            && ui.global::<NavState>().get_more_open()
+        {
+            ui.global::<NavState>().set_more_open(false);
+            return true;
+        }
+
         if self.pending.borrow().is_some() {
             self.cancel_navigation();
             return true;
@@ -957,6 +1029,20 @@ impl Router {
     }
 
     fn rail(&self, key: i32) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let ids = ui.global::<Ids>();
+
+            if key == ids.get_more() {
+                open_more(&ui);
+                return;
+            }
+            if key == ids.get_avatar() {
+                let profiles = ui.global::<ProfilesData>();
+
+                profiles.set_menu_open(!profiles.get_menu_open());
+                return;
+            }
+        }
         if key == crate::navigation::RAIL_REFRESH {
             self.reload();
             return;
@@ -971,13 +1057,6 @@ impl Router {
         }
 
         match Page::from_rail(key) {
-            Ok(page) => self.open(page),
-            Err(reason) => self.ctx.toast(&capitalized(&reason.to_string())),
-        }
-    }
-
-    fn menu(&self, index: i32) {
-        match Page::from_menu(index) {
             Ok(page) => self.open(page),
             Err(reason) => self.ctx.toast(&capitalized(&reason.to_string())),
         }
@@ -1232,13 +1311,11 @@ impl Router {
         self.extensions_badge.show(&self.ctx, &ui, page);
 
         let rail = page.rail_key();
-        let menu = page.menu_index();
 
         if rail >= 0 {
             ui.set_rail_current(rail);
         }
 
-        ui.set_menu_current(menu);
         self.on_discover.set(controller.is_none());
         self.discover.set_active(controller.is_none());
 
@@ -1281,6 +1358,37 @@ impl Router {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return false;
         };
+
+        let nav = ui.global::<NavState>();
+        let state = ui.global::<FocusState>();
+        let ids = ui.global::<Ids>();
+        let intent = pressed.routed().intent;
+
+        if nav.get_more_open() {
+            if self.settings.global(pressed) == Some(GlobalAction::HistoryBack) {
+                nav.set_more_open(false);
+            } else if let Some(key) = more_key(&ui, intent) {
+                self.rail(key);
+            }
+            return true;
+        }
+
+        if ui.global::<ProfilesData>().get_menu_open()
+            && matches!(intent, Some(Intent::Back | Intent::Dismiss))
+        {
+            ui.global::<ProfilesData>().set_menu_open(false);
+            return true;
+        }
+
+        if ui.get_chrome()
+            && state.get_visible()
+            && state.get_section() == ids.get_rail()
+            && state.get_item() == ids.get_more()
+            && intent == Some(Intent::Move(Chrome::read(&ui).to_content()))
+        {
+            open_more(&ui);
+            return true;
+        }
 
         let speech = ui.global::<crate::TtsData>();
 
@@ -1481,11 +1589,6 @@ impl Router {
     fn activate(&self, ui: &AppWindow, controller: &Rc<dyn Controller>, focus: Focus) -> bool {
         if focus.section == self.chrome.rail {
             self.rail(focus::item_value(focus));
-            return true;
-        }
-
-        if focus.section == self.chrome.top {
-            self.menu(focus::item_value(focus));
             return true;
         }
 
