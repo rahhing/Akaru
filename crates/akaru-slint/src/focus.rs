@@ -47,13 +47,16 @@ pub fn key(index: usize) -> ItemKey {
     ItemKey(index as u64)
 }
 
+pub fn key_of(value: i32) -> ItemKey {
+    ItemKey(u64::from(value.unsigned_abs()))
+}
+
 pub fn indexed(count: usize) -> impl Iterator<Item = Item> {
     (0..count).map(|index| Item::new(key(index)))
 }
 
 pub fn keyed(keys: impl IntoIterator<Item = i32>) -> impl Iterator<Item = Item> {
-    keys.into_iter()
-        .map(|value| Item::new(ItemKey(u64::from(value.unsigned_abs()))))
+    keys.into_iter().map(|value| Item::new(key_of(value)))
 }
 
 pub fn item_index(focus: Focus) -> usize {

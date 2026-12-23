@@ -1034,7 +1034,7 @@ impl Router {
     }
 
     fn focus_bar(&self, ui: &AppWindow, key: i32) {
-        let target = Target::item(self.chrome.rail, self.chrome.rail_row, focus::key(key));
+        let target = Target::item(self.chrome.rail, self.chrome.rail_row, focus::key_of(key));
 
         if self.on_discover.get() {
             self.discover.focus_on(ui, target);
