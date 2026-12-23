@@ -99,6 +99,8 @@ component EpisodeLine inherits EpisodeBase {
             horizontal-alignment: right;
             vertical-alignment: center;
             overflow: elide;
+
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
         if root.item.watched: Icon {
             x: 0px;

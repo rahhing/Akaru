@@ -334,6 +334,8 @@ component HomeItem inherits Rectangle {
             height: 3px;
             border-radius: self.height / 2;
             background: Theme.ink.with-alpha(handle.has-hover ? 1 : 0.5);
+
+            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         Text {
@@ -490,6 +492,7 @@ component PreferenceRow inherits Rectangle {
             color: Theme.ink.with-alpha(parent.hot ? 1 : 0.72);
             font-size: 14px;
             font-weight: Tokens.weight-medium;
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
         Icon {
             x: parent.width - 32px;

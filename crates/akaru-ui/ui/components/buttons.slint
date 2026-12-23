@@ -85,7 +85,7 @@ component ButtonUnderline inherits Rectangle {
     height: 2px;
     background: root.focused ? ArtworkAccent.focus : Theme.ink.with-alpha(0.7);
     opacity: root.hovered || root.focused ? 1 : 0;
-    animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+    animate opacity, background { duration: Motion.quick; easing: Tokens.ease-calm; }
 }
 
 export component ButtonRing inherits Rectangle {

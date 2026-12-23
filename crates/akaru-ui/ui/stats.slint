@@ -259,6 +259,8 @@ component AxesPlot inherits Rectangle {
                 horizontal-alignment: root.plot.kind != StatsPlotKind.line || root.plot.points.length < 2 ? center
                     : index == 0 ? left : index == root.plot.points.length - 1 ? right : center;
                 overflow: elide;
+
+                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
 
             property <float> hint-presence: hover.has-hover ? 1 : 0;

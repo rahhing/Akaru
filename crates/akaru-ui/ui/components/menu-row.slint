@@ -33,6 +33,8 @@ export component MenuRow inherits Rectangle {
             size: 16px;
             tint: root.lit ? Theme.ink : Theme.muted-highlight;
             y: (parent.height - self.height) / 2;
+
+            animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         @children

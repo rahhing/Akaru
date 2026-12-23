@@ -10,6 +10,8 @@
   bottom can still be chosen.
 - Moved pages, menus, sheets, cards and the player to shared motion. Reduced
   motion removes all of it.
+- Faded every colour and icon that used to change at once under the pointer, on a
+  press or on a choice.
 - Redesigned the title page, Search, Spotlight and Settings, and added an
   advanced search with filters. Settings went from about 20 panels to ten
   sections with live previews and a search.

@@ -179,12 +179,17 @@ export component StyleNavigation inherits NavigationFrame {
             background: Theme.ink.with-alpha(fold.has-hover ? 0.055 : 0);
             accessible-role: button;
             accessible-label: "Show icons only";
+
+            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
             accessible-action-default => { SideNames.hide(); }
 
             Icon {
                 source: @image-url("../../assets/icons/chevron-left.svg");
                 size: 16px;
                 tint: Theme.ink.with-alpha(fold.has-hover ? 0.92 : 0.45);
+
+                animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
 
             fold := TouchArea {
@@ -273,10 +278,14 @@ export component StyleNavigation inherits NavigationFrame {
                     border-radius: 6px;
                     background: Theme.ink.with-alpha(unfold.has-hover ? 0.055 : 0);
 
+                    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
                     Icon {
                         source: @image-url("../../assets/icons/chevron-right.svg");
                         size: 16px;
                         tint: Theme.ink.with-alpha(unfold.has-hover ? 0.92 : 0.45);
+
+                        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
                     }
                 }
 

@@ -128,6 +128,8 @@ export component OptionTile inherits Rectangle {
             size: 16px;
             tint: root.selected ? Theme.ink : Theme.muted-highlight;
             cross-axis-self-alignment: center;
+
+            animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         Text {
@@ -144,6 +146,8 @@ export component OptionTile inherits Rectangle {
             size: 16px;
             tint: root.selected ? Theme.ink : Theme.muted-highlight;
             cross-axis-self-alignment: center;
+
+            animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
     }
 

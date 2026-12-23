@@ -604,6 +604,8 @@ component ArtworkChoice inherits Rectangle {
         border-width: root.choice.current || thumb.has-hover || artwork-keys.has-focus ? 2px : 1px;
         border-color: root.choice.current || thumb.has-hover || artwork-keys.has-focus ? Theme.ink : Theme.border;
 
+        animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+
         if root.choice.poster.width > 0: Image {
             source: root.choice.poster;
             x: 2px;

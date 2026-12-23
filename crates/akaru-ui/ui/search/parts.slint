@@ -133,6 +133,8 @@ export component PillChip inherits Rectangle {
             font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
             vertical-alignment: center;
 
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+
             if root.crossed: Rectangle {
                 y: round(parent.height / 2 / 1px) * 1px;
                 height: 1px;
@@ -158,6 +160,8 @@ export component PillChip inherits Rectangle {
                 size: 13px;
                 source: @image-url("../assets/icons/close.svg");
                 tint: Theme.ink.with-alpha(cross.has-hover ? 1 : 0.5);
+
+                animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
             cross := TouchArea {
                 mouse-cursor: pointer;

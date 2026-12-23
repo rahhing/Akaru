@@ -414,7 +414,14 @@ component Manage inherits VerticalLayout {
             HorizontalLayout {
                 alignment: center;
                 spacing: 8px;
-                Rectangle { cross-axis-self-alignment: center; width: 18px; height: 18px; border-radius: self.height / 2; background: TtsData.accent; }
+                Rectangle {
+                    cross-axis-self-alignment: center;
+                    width: 18px;
+                    height: 18px;
+                    border-radius: self.height / 2;
+                    background: TtsData.accent;
+                    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+                }
                 Detail { text: "Colour"; color: Theme.ink; }
             }
             accessible-role: button;

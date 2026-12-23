@@ -79,6 +79,8 @@ export component StyleTile inherits Rectangle {
         font-weight: Tokens.weight-semibold;
         vertical-alignment: center;
         overflow: elide;
+
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
     Text {

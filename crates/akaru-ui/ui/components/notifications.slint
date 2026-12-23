@@ -91,6 +91,8 @@ component NoticeCard inherits Rectangle {
                 color: root.notice.id == NoticeData.active-id ? root.accent : Theme.muted-highlight;
                 font-size: Tokens.text-xs;
                 font-weight: Tokens.weight-medium;
+
+                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
             if root.notice.link: HorizontalLayout {
                 padding-top: 5px;

@@ -81,7 +81,7 @@ component Sentence inherits FlexboxLayout {
             accessible-role: button;
             accessible-label: "Remove " + word.text;
             accessible-action-default => { SearchData.active-removed(word.active); }
-            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+            animate opacity, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
             Icon {
                 size: 12px;

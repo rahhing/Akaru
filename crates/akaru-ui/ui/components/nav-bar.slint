@@ -301,6 +301,8 @@ component MenuEntry inherits Rectangle {
             source: root.item.icon;
             size: 18px;
             tint: root.current ? Theme.ink : Theme.ink.with-alpha(0.76);
+
+            animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         Text {
@@ -310,6 +312,8 @@ component MenuEntry inherits Rectangle {
             font-size: 14px;
             font-weight: Tokens.weight-semibold;
             vertical-alignment: center;
+
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         if root.item.badge != "": VerticalLayout {

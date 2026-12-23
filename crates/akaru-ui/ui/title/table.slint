@@ -59,6 +59,8 @@ component TableRow inherits EpisodeBase {
         font-size: 14px;
         font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
         color: Theme.ink.with-alpha(root.hot || root.current ? 1 : root.item.watched ? 0.56 : 0.9);
+
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
     Cell {
         x: root.date-x;

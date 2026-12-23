@@ -244,6 +244,8 @@ component TrackColumn inherits Rectangle {
                     color: Overlay.light.with-alpha(track.chosen || touch.has-hover ? 1 : 0.86);
                     font-size: 15px;
                     font-weight: Tokens.weight-semibold;
+
+                    animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
                 }
 
                 if track.detail != "": Text {

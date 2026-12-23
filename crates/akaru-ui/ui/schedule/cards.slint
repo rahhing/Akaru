@@ -254,6 +254,8 @@ export component DateLabel inherits VerticalLayout {
         color: root.selected ? Theme.ink : Theme.ink.with-alpha(0.5);
         font-size: root.small ? 12px : 14px;
         overflow: elide;
+
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 }
 

@@ -128,6 +128,8 @@ component OfflineSwitch inherits Rectangle {
             font-size: Tokens.text-sm;
             font-weight: Tokens.weight-medium;
             vertical-alignment: center;
+
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         VerticalLayout {

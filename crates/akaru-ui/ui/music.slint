@@ -336,6 +336,8 @@ component TrackLine inherits Row {
             text: root.entry.position;
             color: root.active ? Theme.ink : Theme.muted-highlight;
             vertical-alignment: center;
+
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         VerticalLayout {
@@ -349,6 +351,8 @@ component TrackLine inherits Row {
                 font-size: 15px;
                 font-weight: root.active ? Tokens.weight-semibold : Tokens.weight-medium;
                 overflow: elide;
+
+                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
 
             if root.entry.subtitle != "" && root.height >= 44px: Text {

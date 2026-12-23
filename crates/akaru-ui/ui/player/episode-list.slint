@@ -29,6 +29,8 @@ component EpisodeEntry inherits Rectangle {
     }
 
     frame := Rectangle {
+        property <float> hint: touch.has-hover && !root.episode.current ? 1 : 0;
+
         x: 12px;
         width: root.art-width;
         height: root.art-width * 9 / 16;
@@ -36,11 +38,15 @@ component EpisodeEntry inherits Rectangle {
         clip: true;
         background: Overlay.light.with-alpha(0.08);
 
+        animate hint { duration: Motion.quick; easing: Tokens.ease-calm; }
+
         if !root.episode.hidden && root.episode.art.width > 0: FillPicture {
             width: parent.width;
             height: parent.height;
             source: root.episode.art;
             opacity: root.episode.watched && !root.episode.current ? 0.55 : 1;
+
+            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         if root.episode.hidden || root.episode.art.width == 0: Icon {
@@ -49,7 +55,8 @@ component EpisodeEntry inherits Rectangle {
             tint: Overlay.light.with-alpha(0.35);
         }
 
-        if touch.has-hover && !root.episode.current: Rectangle {
+        if self.hint > 0: Rectangle {
+            opacity: parent.hint;
             background: Overlay.dark.with-alpha(0.4);
 
             Icon {
@@ -294,6 +301,9 @@ export component EpisodeList inherits Rectangle {
                     border-color: Overlay.light.with-alpha(0.4);
                     accessible-role: button;
                     accessible-label: season;
+
+                    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
                     accessible-action-default => { season-touch.choose(); }
 
                     Text {

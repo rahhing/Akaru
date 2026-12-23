@@ -251,6 +251,8 @@ component PagerButton inherits Rectangle {
         color: root.current ? Theme.ink : Theme.muted-highlight;
         font-size: Tokens.text-sm;
         font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-regular;
+
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
     if root.text == "": Icon {

@@ -108,7 +108,9 @@ export component EpisodeCard inherits Rectangle {
                 source: @image-url("../assets/icons/lock.svg");
                 size: 23px;
                 tint: Theme.foreground;
-                visible: !root.hovered;
+                opacity: root.hovered ? 0 : 1;
+
+                animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
         }
 

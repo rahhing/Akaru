@@ -59,6 +59,7 @@ export component Surface inherits Rectangle {
     in property <bool> hovered;
     in property <bool> pressed;
     in property <bool> focused;
+    property <float> light: root.hovered || root.pressed || root.focused ? 1 : 0;
 
     accessible-role: groupbox;
     accessible-label: root.label;
@@ -67,9 +68,12 @@ export component Surface inherits Rectangle {
     border-color: Surfaces.edge;
     border-radius: !Surfaces.boxed ? 0px : root.panel ? Look.panel-corner : Look.card-corner;
 
-    if root.hovered || root.pressed || root.focused: RowLight {
+    animate light { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    if root.light > 0: RowLight {
+        opacity: root.light;
         corner: root.border-radius;
-        hovered: root.hovered;
+        hovered: true;
         pressed: root.pressed;
         focused: root.focused;
     }

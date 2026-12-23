@@ -320,6 +320,8 @@ export component Waiting inherits Rectangle {
                 border-radius: 5px;
                 background: root.failed ? Hues.red-400 : root.active ? Theme.brand-400 : Theme.muted;
                 opacity: pulse.running ? 0.75 + 0.25 * cos(root.beat * 30deg) : 1;
+
+                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
         }
 

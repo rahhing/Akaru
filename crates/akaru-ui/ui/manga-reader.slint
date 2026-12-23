@@ -348,6 +348,8 @@ component ProgressSegments inherits Rectangle {
                 font-size: Tokens.text-xs;
                 horizontal-alignment: center;
                 vertical-alignment: center;
+
+                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
 
             cell := TouchArea {
@@ -408,6 +410,8 @@ component PagePicker inherits ReaderSurface {
                     font-size: Tokens.text-sm;
                     horizontal-alignment: center;
                     vertical-alignment: center;
+
+                    animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
                 }
                 pick := PressArea {
                     radius: parent.border-radius;

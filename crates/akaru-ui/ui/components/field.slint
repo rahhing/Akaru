@@ -15,6 +15,8 @@ component FieldLine inherits Rectangle {
         y: parent.height - self.height;
         height: root.lit ? 2px : 1px;
         background: root.lit ? Theme.brand-text.with-alpha(0.8) : Theme.ink.with-alpha(0.26);
+
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 }
 
@@ -248,6 +250,7 @@ export component SelectField inherits Rectangle {
             size: 15px;
             cross-axis-self-alignment: center;
             tint: root.hot ? Theme.foreground : Theme.muted;
+            animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
         Text {
             text: root.current-value;
@@ -256,6 +259,7 @@ export component SelectField inherits Rectangle {
             font-size: Tokens.text-sm;
             vertical-alignment: center;
             overflow: elide;
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
         Icon {
             source: @image-url("../assets/icons/chevron-down.svg");
@@ -263,7 +267,7 @@ export component SelectField inherits Rectangle {
             cross-axis-self-alignment: center;
             tint: root.hot ? Theme.foreground : Theme.muted;
             transform-rotation: root.expanded ? 180deg : 0deg;
-            animate transform-rotation { duration: Motion.quick; easing: Tokens.ease-calm; }
+            animate tint, transform-rotation { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
     }
 
@@ -344,6 +348,8 @@ export component SelectPopup inherits Rectangle {
                         font-size: Tokens.text-sm;
                         vertical-alignment: center;
                         overflow: elide;
+
+                        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
                     }
                     if option == SelectMenu.current: Icon {
                         source: @image-url("../assets/icons/check.svg");

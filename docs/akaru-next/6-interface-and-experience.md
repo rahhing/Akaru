@@ -626,6 +626,12 @@ The `hero` token's parts:
 - heroes and banners stop rotating and zooming;
 - trailers do not autoplay.
 
+**No jumps.** A colour, tint or opacity that follows a state (under the pointer, pressed, chosen,
+open) fades over `Motion.quick`, and a part that appears under the pointer fades in instead of being
+switched by `visible` or an `if`. `crates/akaru-ui/tests/smooth_changes.rs` reads every `.slint` file
+and names the ones that change at once. A part that takes its colour from an animated property of its
+parent is listed there as faded elsewhere.
+
 **Scrolling.** `components/scroll.slint` holds the app's own `ScrollView`, `ListView` and
 `ScrollBar`: a 3 px line that widens to 7 px under the pointer, in the ink of the page. The widgets
 of Slint are not used, because their scroll bar keeps moving with reduced motion.

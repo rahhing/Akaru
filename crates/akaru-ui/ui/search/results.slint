@@ -229,6 +229,8 @@ component SideHit inherits Rectangle {
             size: 18px;
             source: @image-url("../assets/icons/play.svg");
             tint: Theme.ink.with-alpha(play.has-hover || root.focused ? 1 : 0.6);
+
+            animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
         play := TouchArea {
             mouse-cursor: pointer;

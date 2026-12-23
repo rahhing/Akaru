@@ -35,6 +35,8 @@ global BookLook {
 component SentencePicker inherits TouchArea {
     in property <int> block;
     in property <length> line;
+    property <float> light: root.enabled && root.has-hover ? 1 : 0;
+
     enabled: BookAccent.picking;
     mouse-cursor: pointer;
     clicked => {
@@ -43,7 +45,10 @@ component SentencePicker inherits TouchArea {
         }
     }
 
-    if root.enabled && root.has-hover: Rectangle {
+    animate light { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    if root.light > 0: Rectangle {
+        opacity: root.light;
         height: root.height / max(1, round(root.height / max(1px, root.line)));
         y: clamp(floor(root.mouse-y / self.height) * self.height, 0px, root.height - self.height);
         border-radius: 4px;

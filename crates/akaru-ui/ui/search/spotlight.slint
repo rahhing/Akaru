@@ -132,6 +132,8 @@ component CoverTile inherits Rectangle {
         font-weight: Tokens.weight-semibold;
         vertical-alignment: center;
         overflow: elide;
+
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
     Text {
@@ -189,6 +191,8 @@ component RowTile inherits Rectangle {
             : root.entry.kind == "rss" ? @image-url("../assets/icons/rss.svg")
             : root.entry.kind == "downloads" ? @image-url("../assets/icons/downloads.svg")
             : @image-url("../assets/icons/libraries.svg");
+
+        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
     VerticalLayout {
@@ -204,6 +208,8 @@ component RowTile inherits Rectangle {
             font-size: 15px;
             font-weight: Tokens.weight-semibold;
             overflow: elide;
+
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         if root.entry.detail != "": Text {

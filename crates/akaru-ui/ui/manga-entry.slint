@@ -98,6 +98,8 @@ component NumberHeading inherits Rectangle {
             tint: sort-hit.has-hover ? Theme.ink : Theme.muted;
             transform-rotation: MangaData.descending ? 0deg : 180deg;
             cross-axis-self-alignment: center;
+
+            animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
     }
 

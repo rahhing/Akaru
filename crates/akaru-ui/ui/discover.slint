@@ -65,6 +65,8 @@ component SourceChoice inherits Row {
         font-weight: Tokens.weight-semibold;
         vertical-alignment: center;
         overflow: elide;
+
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
     if root.current: Icon {
