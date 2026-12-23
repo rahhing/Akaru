@@ -457,7 +457,7 @@ export component MangaEntryPage inherits Rectangle {
     property <length> gutter: PageLayout.gutter(root.width);
     property <length> column-width: root.width - 2 * root.gutter;
     property <length> cover-width: clamp(root.width * 0.12, 144px, 216px);
-    property <length> heading-size: TitleMetrics.title-size(root.width);
+    property <length> heading-size: max(32px, TitleMetrics.title-size(root.width));
     property <bool> focused-header: FocusState.row-in(Ids.manga) == 0;
     changed focused-header => { if self.focused-header { page.content-y = 0px; } }
 

@@ -5189,7 +5189,7 @@ fn review_title_episode_art() {
 }
 
 #[test]
-fn manga_uses_a_dark_readable_scrim_and_fades_without_a_bottom_seam() {
+fn manga_spotlight_card_keeps_text_readable_and_ends_without_a_seam() {
     let (pump, ui, _context) = review_window(1280, 900);
     let data = ui.global::<crate::MangaData>();
 
@@ -5231,13 +5231,15 @@ fn manga_uses_a_dark_readable_scrim_and_fades_without_a_bottom_seam() {
     let px = |x: usize, y: usize| pump.pixels.borrow()[y * 1280 + x].r;
 
     assert!(
-        px(1240, 120) > 145,
+        px(1215, 250) > 145,
         "the image should remain visible to the right"
     );
-    assert!(px(210, 134) < 120, "text area should get a dark scrim");
-
+    assert!(px(210, 190) < 120, "text area should get a dark scrim");
+    for y in [120, 250, 400] {
+        assert!(px(1270, y) < 12, "the card must stay inside the gutter");
+    }
     for y in 625..634 {
-        assert!(px(1170, y) < 12, "bright seam at y={y}");
+        assert!(px(1270, y) < 12, "bright seam at y={y}");
     }
 
     let selected = Rc::new(std::cell::Cell::new(-1));
@@ -6258,12 +6260,7 @@ fn seed_shared_backdrop_fixture(ui: &AppWindow, banner: &Image) {
         banner: banner.clone(),
         ..Default::default()
     });
-    ui.global::<crate::MangaData>()
-        .set_spotlight(crate::MangaSpotlight {
-            name: "Shared manga backdrop".into(),
-            banner: banner.clone(),
-            ..Default::default()
-        });
+    ui.global::<crate::MangaData>().set_banner(banner.clone());
     ui.set_slides(slides());
 
     let plex = ui.global::<crate::PlexDiscoverData>();
@@ -6351,7 +6348,7 @@ fn page_backdrops_share_a_text_scrim_and_fade_into_the_screen() {
         (PageKind::Libraries, "libraries"),
         (PageKind::Library, "library"),
         (PageKind::Title, "title"),
-        (PageKind::Manga, "manga"),
+        (PageKind::MangaTitle, "manga title"),
     ] {
         ui.set_page(page);
         check(name);
@@ -6428,7 +6425,7 @@ fn shared_backdrop_keeps_a_high_subject_visible_across_pages() {
         (PageKind::Libraries, "libraries"),
         (PageKind::Library, "library"),
         (PageKind::Title, "title"),
-        (PageKind::Manga, "manga"),
+        (PageKind::MangaTitle, "manga title"),
     ] {
         ui.set_page(page);
         visible_head(name);

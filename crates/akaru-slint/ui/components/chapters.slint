@@ -6,33 +6,37 @@ import { Icon } from "basics.slint";
 import { ButtonIntent, IconButton } from "buttons.slint";
 import { MangaChapterRow } from "../reading.slint";
 
-export component ReadingProgress inherits VerticalLayout {
+export component ReadingProgress inherits Rectangle {
     in property <int> read;
     in property <int> total;
     in property <string> caption: root.read + " of " + root.total + " read";
-    spacing: 7px;
-    padding-top: 8px;
-    max-width: 360px;
+    height: 36px;
+    VerticalLayout {
+        x: 0px;
+        width: min(root.width, 360px);
+        spacing: 7px;
+        padding-top: 8px;
 
-    Rectangle {
-        height: 4px;
-        border-radius: 2px;
-        background: Theme.ink.with-alpha(0.16);
-        clip: true;
         Rectangle {
-            x: (clamp(root.read / max(1, root.total), 0, 1) - 1) * parent.width;
-            width: parent.width;
+            height: 4px;
             border-radius: 2px;
-            background: Theme.ink;
-            animate x { duration: Motion.base; easing: Tokens.ease-calm; }
+            background: Theme.ink.with-alpha(0.16);
+            clip: true;
+            Rectangle {
+                x: (clamp(root.read / max(1, root.total), 0, 1) - 1) * parent.width;
+                width: parent.width;
+                border-radius: 2px;
+                background: Theme.ink;
+                animate x { duration: Motion.base; easing: Tokens.ease-calm; }
+            }
         }
-    }
 
-    Text {
-        text: root.caption;
-        color: Theme.ink.with-alpha(0.65);
-        font-size: 13px;
-        overflow: elide;
+        Text {
+            text: root.caption;
+            color: Theme.ink.with-alpha(0.65);
+            font-size: 13px;
+            overflow: elide;
+        }
     }
 }
 
@@ -149,13 +153,13 @@ export component ChapterLine inherits Rectangle {
             spacing: 10px;
             horizontal-stretch: 1;
 
-            if root.chapter.read: Rectangle {
+            if root.chapter.read || root.reading-state != "": Rectangle {
                 width: 20px;
                 height: 20px;
                 border-radius: 10px;
-                background: Theme.ink;
+                background: root.chapter.read ? Theme.ink : transparent;
                 cross-axis-self-alignment: center;
-                Icon { source: @image-url("../assets/icons/check.svg"); size: 14px; tint: Theme.background; }
+                if root.chapter.read: Icon { source: @image-url("../assets/icons/check.svg"); size: 14px; tint: Theme.background; }
             }
 
             Text {

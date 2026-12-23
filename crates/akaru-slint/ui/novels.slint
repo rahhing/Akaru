@@ -196,7 +196,7 @@ component SectionPicker inherits Rectangle {
 component NovelHeader inherits SpotlightMotion {
     in property <length> available;
     property <length> cover-width: clamp(root.available * 0.12, 144px, 216px);
-    property <length> heading-size: TitleMetrics.title-size(root.available);
+    property <length> heading-size: max(32px, TitleMetrics.title-size(root.available));
     height: header.preferred-height;
     identity: NovelsData.title;
     property <bool> focused: FocusState.row-in(Ids.novels) == 1;

@@ -1,4 +1,5 @@
 import { PageLayout } from "components/page-layout.slint";
+import { FillPicture } from "components/picture.slint";
 import { SpotlightMotion, SpotlightCopy } from "components/hero.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -157,6 +158,8 @@ export global MangaReaderData {
     in-out property <bool> progress-bar;
     in-out property <bool> rtl;
     in-out property <bool> chrome;
+    in-out property <int> menu;
+    in-out property <int> preview: -1;
     in-out property <bool> controls;
     in-out property <bool> has-previous;
     in-out property <bool> has-next;
@@ -235,10 +238,9 @@ export component ReadingSpotlight inherits Rectangle {
     clip: true;
     property <length> inset: clamp(root.width * 0.034, 24px, 52px);
 
-    Image {
+    FillPicture {
         width: root.width;
         height: root.height;
-        image-fit: cover;
         source: root.item.banner;
         opacity: self.source.width > 0 ? 1 : 0;
         animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
