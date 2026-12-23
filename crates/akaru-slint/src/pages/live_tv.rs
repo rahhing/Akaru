@@ -352,6 +352,11 @@ impl LiveTvController {
         self.paint_status();
     }
 
+    #[cfg(test)]
+    pub(crate) fn guide_viewport(&self) -> GuideViewport {
+        self.viewport.get()
+    }
+
     fn start_dvr(&self) {
         if let Some(previous) = self.load_dvr.borrow_mut().take() {
             previous.abort();

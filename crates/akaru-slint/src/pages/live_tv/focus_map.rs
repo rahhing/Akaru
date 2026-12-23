@@ -85,6 +85,13 @@ pub(super) fn nearest(cells: &[Cell], anchor: f32) -> Option<&Cell> {
         .min_by(|left, right| distance(left).total_cmp(&distance(right)))
 }
 
+fn revealed_top(view: GuideViewport, channel: i32) -> f32 {
+    let top = channel as f32 * ROW_HEIGHT as f32;
+    let bottom = top + ROW_HEIGHT as f32;
+
+    (view.y as f32).min(top).max(bottom - view.height as f32)
+}
+
 pub(super) fn guide_rows(
     guide: &Guide,
     view: GuideViewport,
@@ -348,12 +355,8 @@ impl LiveTvController {
 
     fn reveal_channel(&self, ui: &AppWindow, channel: i32) {
         let view = self.viewport.get();
-        let top = channel as f32 * ROW_HEIGHT as f32;
-        let bottom = top + ROW_HEIGHT as f32;
 
-        let y = (view.y as f32).min(top).max(bottom - view.height as f32);
-
-        self.glide(ui, view.x as f32, y);
+        self.glide(ui, view.x as f32, revealed_top(view, channel));
     }
 
     fn step_programme(&self, ui: &AppWindow, channel: i32, key: i32, step: i32) -> bool {
@@ -393,7 +396,7 @@ impl LiveTvController {
 
             self.guide_anchor
                 .set(rect.x + visible.min(SLOT_WIDTH as f32) / 2.0);
-            self.glide(ui, x, view.y as f32);
+            self.glide(ui, x, revealed_top(view, channel));
         }
 
         true
