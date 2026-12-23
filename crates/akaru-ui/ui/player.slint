@@ -115,6 +115,9 @@ export component PlayerPage inherits Rectangle {
     }
 
     background: root.embedded ? Overlay.dark : transparent;
+    border-bottom-left-radius: root.embedded ? 23px : 0px;
+    border-bottom-right-radius: root.embedded ? 23px : 0px;
+    clip: root.embedded;
 
     surface := TouchArea {
         mouse-cursor: VideoData.controls-visible ? MouseCursor.default : MouseCursor.none;
