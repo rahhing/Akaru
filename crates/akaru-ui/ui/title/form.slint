@@ -1,0 +1,280 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { FocusState, HoverCard, Ids, Tip, PagePlace } from "../state.slint";
+import { TitlePersonRow } from "../data.slint";
+import { TitleData } from "../pages.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { StreamingData } from "../streaming.slint";
+import { WatchOrderData } from "../watch-order.slint";
+import { FocusRing } from "../components/basics.slint";
+import { MediaBackdrop } from "../components/banner.slint";
+import { Button } from "../components/buttons.slint";
+import { Motion, Reveal } from "../components/motion.slint";
+import { PageLayout } from "../components/page-layout.slint";
+import { TitleForms, ShownTitle } from "model.slint";
+import { ScrollGlide } from "parts.slint";
+import { CharacterTile, Details, TrailerList } from "sections.slint";
+
+export component TitleForm inherits Rectangle {
+    in property <[int]> order: [Ids.title-actions-row, Ids.title-seasons-row, Ids.title-tabs-row, Ids.title-trailers-row,
+        Ids.title-up-next-row, Ids.title-episodes-row];
+    in property <int> columns: 1;
+    in property <bool> across;
+    in property <bool> apart;
+    in property <bool> draggable: true;
+
+    in property <length> picture-height;
+    in property <length> shade-end;
+    in property <float> shade-strength: 0.58;
+    in property <length> floor-top: self.picture-height;
+    in property <length> seasons-top;
+    in property <length> seasons-height;
+    in property <length> tabs-top;
+    in property <length> tabs-height;
+    in property <length> body-top;
+    in property <length> episodes-height;
+    in property <length> episode-span;
+    pure callback episode-top(int) -> length;
+
+    out property <length> gutter: round(PageLayout.gutter(root.width) / 1px) * 1px;
+    out property <length> column-width: root.width - 2 * root.gutter;
+    out property <bool> compact: root.height < 760px || root.width < 1200px;
+    out property <length> scroll: page.content-y;
+    out property <length> tabs-y: max(root.tabs-top, ShellLayout.page-top - page.content-y);
+    out property <length> panel-y: max(root.body-top, root.tabs-y + root.tabs-height + 4px);
+    out property <length> panel-height: max(0px, min(root.height, root.height - root.panel-y - page.content-y));
+    out property <length> panel-offset: root.panel-y - root.body-top;
+    out property <float> incoming: root.switching && root.fading ? 0 : 1;
+    out property <bool> fading: TitleData.previous-episodes.length > 0;
+    animate incoming { duration: root.switching ? 0ms : Motion.base; easing: Tokens.ease-calm; }
+
+    property <bool> switching: TitleData.switching-season;
+    property <int> section: ShownTitle.section;
+    property <int> season: TitleData.season;
+    property <int> cast-columns: clamp(floor((root.column-width + 16px) / 248px), 1, 5);
+    property <int> trailer-count: TitleData.trailers.length + (TitleData.header.trailer-url == "" ? 0 : 1);
+    property <length> pinned: max(0px, root.tabs-top - ShellLayout.page-top);
+    property <length> body-height: root.section == 0 ? root.episodes-height
+        : root.section == 1 ? 64px + ceil(TitleData.related.length / root.cast-columns) * 94px
+        : root.section == 2 ? ceil(TitleData.characters.length / root.cast-columns) * 94px
+        : root.section == 3 ? root.trailer-count * 60px
+        : root.section == 4 ? details.preferred-height : 0px;
+    property <length> keep-scroll;
+    property <int> content-row: FocusState.row-in(Ids.title);
+    property <bool> top-focused: FocusState.in-top-bar;
+    property <int> episode-focus: FocusState.index-in(Ids.title, Ids.title-episodes-row);
+    property <int> trailer-focus: FocusState.index-in(Ids.title, Ids.title-trailers-row);
+    property <int> panel-focus: FocusState.index-in(Ids.title, Ids.title-up-next-row);
+    property <length> panel-inset: ShellLayout.page-top + root.tabs-height + 16px;
+    property <bool> related-seen: root.section == 1 && root.body-top + page.content-y < page.height - 40px;
+    property <bool> expandable: TitleData.can-expand;
+
+    function describe() {
+        TitleForms.order = root.order;
+        TitleForms.columns = root.columns;
+        TitleForms.across = root.across;
+        TitleForms.apart = root.apart;
+        TitleForms.revision += 1;
+    }
+
+    init => {
+        root.describe();
+        if root.related-seen { ShownTitle.section-seen(); }
+    }
+    changed columns => { root.describe(); }
+    changed cast-columns => { TitleData.layout-changed(); }
+    changed expandable => { TitleData.layout-changed(); }
+    changed section => {
+        root.reset-view();
+        TitleData.layout-changed();
+    }
+    changed related-seen => { if root.related-seen { ShownTitle.section-seen(); } }
+    changed incoming => {
+        if root.incoming >= 1 && !root.switching { TitleData.previous-episodes = []; }
+    }
+
+    function scroll-to(value: length) {
+        glide.go(clamp(value, min(0px, page.height - page.content-height), 0px));
+    }
+
+    function reveal(top: length, span: length, inset: length) {
+        let bottom = top + span + 20px;
+        if top + page.content-y < inset {
+            root.scroll-to(inset - top);
+        } else if bottom + page.content-y > page.height - ShellLayout.bottom-overlay {
+            root.scroll-to(page.height - ShellLayout.bottom-overlay - bottom);
+        }
+    }
+
+    public function pan(distance: length) {
+        glide.stop();
+        page.content-y = clamp(page.content-y + distance, min(0px, page.height - page.content-height), 0px);
+    }
+
+    public function reset-view() {
+        glide.stop();
+        root.keep-scroll = min(root.pinned, max(0px, -page.content-y));
+        if -page.content-y > root.pinned { page.content-y = -root.pinned; }
+    }
+
+    changed season => {
+        root.reset-view();
+        TitleData.expanded = false;
+    }
+    changed content-row => {
+        if root.content-row == Ids.title-actions-row {
+            root.scroll-to(0px);
+        } else if root.content-row == Ids.title-seasons-row {
+            root.reveal(root.seasons-top, root.seasons-height, ShellLayout.page-top + 4px);
+        } else if root.content-row == Ids.title-tabs-row && root.tabs-top + page.content-y > page.height - root.tabs-height - 22px - ShellLayout.bottom-overlay {
+            root.reveal(root.tabs-top, root.tabs-height + 52px, ShellLayout.page-top);
+        }
+    }
+    changed top-focused => { if root.top-focused { root.scroll-to(0px); } }
+    changed episode-focus => {
+        StreamingData.focus-episode(root.episode-focus);
+        if root.episode-focus >= 0 {
+            root.reveal(root.episode-top(root.episode-focus), root.episode-span, root.apart ? ShellLayout.page-top + 8px : root.panel-inset);
+        }
+    }
+    changed trailer-focus => {
+        if root.trailer-focus >= 0 {
+            root.reveal(root.body-top + root.trailer-focus * 60px, 52px, root.panel-inset);
+        }
+    }
+    changed panel-focus => {
+        if root.panel-focus >= 0 {
+            let first = root.section == 1 && WatchOrderData.enabled ? 1 : 0;
+            let offset = root.panel-focus < first ? 0px : first * 64px + floor((root.panel-focus - first) / root.cast-columns) * 94px;
+            root.reveal(root.body-top + offset, 78px, root.panel-inset);
+        }
+    }
+
+    backdrop := MediaBackdrop {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.picture-height;
+        viewport-height: root.height;
+        source: TitleData.header.banner;
+        scroll: -page.content-y;
+    }
+
+    shade := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: min(root.width, root.shade-end);
+        height: backdrop.height;
+        background: Theme.background.with-alpha(root.shade-strength);
+    }
+
+    Rectangle {
+        x: shade.width;
+        y: 0px;
+        width: min(440px, max(0px, root.width - shade.width) * 0.85);
+        height: backdrop.height;
+        background: @linear-gradient(90deg, Theme.background.with-alpha(root.shade-strength), Theme.background.with-alpha(root.shade-strength * 0.776) 24%, Theme.background.with-alpha(root.shade-strength * 0.276) 64%, transparent 100%);
+    }
+
+    if root.floor-top < root.picture-height: Rectangle {
+        x: 0px;
+        y: root.floor-top;
+        height: root.picture-height - self.y;
+        background: @linear-gradient(180deg, transparent 0%, Theme.background.with-alpha(0.5) 22%, Theme.background.with-alpha(0.8) 60%, Theme.background 100%);
+    }
+
+    glide := ScrollGlide {
+        position: page.content-y;
+        moved(place) => { page.content-y = place; }
+    }
+
+    page := Flickable {
+        width: root.width;
+        height: root.height;
+        content-y <=> TitleData.scroll;
+        content-width: root.width;
+        content-height: max(self.height + root.keep-scroll, root.body-top + root.body-height + 36px + ShellLayout.bottom-overlay);
+        mouse-drag-pan-enabled: root.draggable;
+        init => { PagePlace.moved(self.content-y); }
+        changed content-y => {
+            PagePlace.moved(self.content-y);
+            HoverCard.open = false;
+            Tip.open = false;
+        }
+
+        viewport := Rectangle {
+            x: root.gutter;
+            y: root.panel-y;
+            width: root.column-width;
+            height: root.panel-height;
+            clip: true;
+            accessible-role: tab-panel;
+
+            if root.section == 1 || root.section == 2: people-panel := Reveal {
+                property <bool> related: root.section == 1;
+                property <[TitlePersonRow]> people: self.related ? TitleData.related : TitleData.characters;
+                property <bool> has-order: self.related && WatchOrderData.enabled;
+                if people-panel.has-order: Button {
+                    x: 0;
+                    y: 4px - root.panel-offset;
+                    glass: false;
+                    rounded: true;
+                    size: 40px;
+                    text: "Watch order";
+                    icon: @image-url("../assets/icons/lists.svg");
+                    has-icon: true;
+                    focused: root.panel-focus == 0;
+                    clicked => { WatchOrderData.launch(); }
+                }
+                if people-panel.related && TitleData.finding-related: Text {
+                    x: 190px;
+                    y: 4px;
+                    height: 40px;
+                    text: "Finding related titles…";
+                    font-size: 14px;
+                    color: Theme.muted-highlight;
+                    vertical-alignment: center;
+                }
+                for person[index] in people-panel.people: entry := Rectangle {
+                    property <bool> has-order: root.section == 1 && WatchOrderData.enabled;
+                    width: floor((root.column-width + 16px) / root.cast-columns / 1px) * 1px - 16px;
+                    height: 78px;
+                    x: mod(index, root.cast-columns) * (self.width + 16px);
+                    y: floor(index / root.cast-columns) * 94px - root.panel-offset + (self.has-order ? 64px : 0px);
+                    CharacterTile { width: parent.width; member: person; }
+                    FocusRing { shown: root.panel-focus == index + (entry.has-order ? 1 : 0); spread: 0px; }
+                    if root.section == 1: TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { TitleData.open-related(index); }
+                    }
+                }
+            }
+
+            if root.section == 3: Reveal {
+                TrailerList {
+                    x: 0;
+                    y: -root.panel-offset;
+                    width: min(840px, parent.width);
+                    height: self.preferred-height;
+                    count: root.trailer-count;
+                    focused: root.trailer-focus;
+                }
+            }
+
+            detail-panel := Rectangle {
+                visible: root.section == 4;
+                property <float> presence: self.visible ? 1 : 0;
+                animate presence { duration: self.visible ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+                opacity: self.presence;
+                details := Details {
+                    x: 0px;
+                    y: (1 - detail-panel.presence) * Motion.rise - root.panel-offset;
+                    width: min(920px, parent.width);
+                    height: self.preferred-height;
+                }
+            }
+        }
+
+        @children
+    }
+}

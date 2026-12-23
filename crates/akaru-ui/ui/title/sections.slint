@@ -1,0 +1,153 @@
+import { FillPicture } from "../components/picture.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { TitlePersonRow } from "../data.slint";
+import { TitleData } from "../pages.slint";
+import { Icon, FocusRing } from "../components/basics.slint";
+import { Motion } from "../components/motion.slint";
+import { ShownTitle } from "model.slint";
+
+export component CharacterTile inherits HorizontalLayout {
+    in property <TitlePersonRow> member;
+    spacing: 12px;
+    height: 78px;
+    Rectangle {
+        width: 72px;
+        height: 72px;
+        cross-axis-self-alignment: center;
+        border-radius: 12px;
+        clip: true;
+        background: Theme.subtle;
+        FillPicture {
+            source: root.member.portrait;
+            width: parent.width;
+            height: parent.height;
+            opacity: self.source.width > 0 ? 1 : 0;
+            animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
+        }
+        if root.member.portrait.width == 0: Icon {
+            source: @image-url("../assets/icons/users.svg");
+            size: 23px;
+            tint: Theme.muted;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 5px;
+        Text {
+            text: root.member.name;
+            color: Theme.foreground;
+            font-size: 15px;
+            font-weight: Tokens.weight-semibold;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: 2 * 20px;
+        }
+        if root.member.detail != "": Text {
+            text: root.member.detail;
+            color: Theme.muted-highlight;
+            font-size: 13px;
+            overflow: elide;
+        }
+    }
+}
+
+component DetailLine inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 12px;
+    Text {
+        text: root.label;
+        width: 130px;
+        color: Theme.muted-highlight;
+        font-size: 14px;
+        line-height-factor: 1.3;
+        vertical-alignment: top;
+    }
+    Text {
+        text: root.value;
+        min-width: 0px;
+        horizontal-stretch: 1;
+        wrap: word-wrap;
+        color: Theme.ink.with-alpha(0.86);
+        font-size: 14px;
+        line-height-factor: 1.3;
+    }
+}
+
+export component Details inherits VerticalLayout {
+    alignment: start;
+    spacing: 14px;
+    padding-top: 8px;
+    if TitleData.header.alt-title != "": DetailLine { label: "Also known as"; value: TitleData.header.alt-title; }
+    if TitleData.header.season-title != "": DetailLine { label: "Season"; value: TitleData.header.season-title; }
+    if TitleData.header.format-line != "": DetailLine { label: "Release"; value: TitleData.header.format-line; }
+    if TitleData.header.studio != "": DetailLine { label: "Studio"; value: TitleData.header.studio; }
+    if TitleData.header.status != "": DetailLine { label: "Status"; value: TitleData.header.status; }
+    if TitleData.header.next-line != "": DetailLine { label: "Progress"; value: TitleData.header.next-line; }
+    if TitleData.film && ShownTitle.movie.length != "": DetailLine { label: "Runtime"; value: ShownTitle.movie.length; }
+    if TitleData.film && ShownTitle.movie.file != "": DetailLine { label: "File"; value: ShownTitle.movie.file; }
+    for source[index] in ShownTitle.movie.sources: DetailLine { label: index == 0 ? "Available from" : ""; value: source; }
+    if TitleData.header.genres.length > 0: HorizontalLayout {
+        alignment: start;
+        Text {
+            text: "Genres";
+            width: 142px;
+            color: Theme.muted-highlight;
+            font-size: 14px;
+            line-height-factor: 1.3;
+        }
+        for genre[index] in TitleData.header.genres: Text {
+            text: genre + (index < TitleData.header.genres.length - 1 ? ", " : "");
+            color: Theme.ink.with-alpha(0.86);
+            font-size: 14px;
+            line-height-factor: 1.3;
+        }
+    }
+    for ranking[index] in TitleData.header.rankings: DetailLine { label: index == 0 ? "Rankings" : ""; value: ranking; }
+    if TitleData.header.synopsis != "": DetailLine { label: "Synopsis"; value: TitleData.header.synopsis; }
+}
+
+export component TrailerList inherits VerticalLayout {
+    in property <int> count;
+    in property <int> focused;
+    spacing: 8px;
+
+    for index in root.count: row := Rectangle {
+        property <bool> external: index >= TitleData.trailers.length;
+        property <string> label: self.external ? "Open trailer in browser" : TitleData.trailers[index];
+        height: 52px;
+        border-radius: 12px;
+        background: Theme.ink.with-alpha(hit.has-hover ? 0.105 : 0.055);
+        transform-scale: hit.pressed ? Motion.press-scale : 1;
+        animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+        accessible-role: button;
+        accessible-label: row.external ? row.label : "Play trailer, " + row.label;
+        accessible-action-default => { hit.clicked(); }
+        Icon {
+            x: 17px;
+            y: 17px;
+            size: 18px;
+            source: row.external ? @image-url("../assets/icons/external-link.svg") : @image-url("../assets/icons/play.svg");
+        }
+        Text {
+            x: 48px;
+            width: parent.width - 64px;
+            height: parent.height;
+            text: row.label;
+            color: Theme.ink;
+            font-size: 15px;
+            font-weight: Tokens.weight-medium;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        hit := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                if row.external { TitleData.trailer(); } else { TitleData.play-trailer(index); }
+            }
+        }
+        FocusRing { shown: root.focused == index; radius: 12px; spread: 0px; }
+    }
+}

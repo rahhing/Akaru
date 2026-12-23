@@ -27,7 +27,8 @@ use super::{
 };
 use crate::{
     ActionItem, AppWindow, DownloadPhase, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, Ids,
-    Motion, SeasonPill, StreamingData, TitleData, TitleHeader, TitlePersonRow,
+    Motion, SeasonPill, ShownTitle, StreamingData, TitleData, TitleForms, TitleHeader,
+    TitlePersonRow,
     artwork::Kind,
     cards::{episode_label, fraction},
     diff_model::{Binding, DiffModel, RowChange, bind},
@@ -67,6 +68,15 @@ fn toolbar_keys(
     ]
     .into_iter()
     .flatten()
+}
+
+fn order_rows(rows: &mut [Row], order: &[i32]) {
+    rows.sort_by_key(|row| {
+        order
+            .iter()
+            .position(|listed| focus::row(*listed) == row.id)
+            .unwrap_or(order.len())
+    });
 }
 
 fn primary_label(
@@ -407,6 +417,17 @@ impl TitleController {
         data.on_select_tab(move |tab| {
             if let Some(page) = weak.upgrade() {
                 page.select_tab(tab);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        ui.global::<ShownTitle>().on_section_seen(move || {
+            if let Some(page) = weak.upgrade()
+                && let Some(ui) = page.ctx.ui.upgrade()
+                && page.related_task.borrow().is_none()
+            {
+                page.find_related(&ui);
             }
         });
 
@@ -1839,12 +1860,14 @@ impl TitleController {
 
         let Some(episode) = self.selected_episode(None) else {
             data.set_current_key(-1);
+            ui.global::<ShownTitle>().set_current_index(0);
             data.set_source_name(SharedString::new());
             data.set_header(header);
             return;
         };
         let key = episode_key(&self.ctx.cards, &episode);
-        let row = rows.iter().find(|row| row.key == key);
+        let place = rows.iter().position(|row| row.key == key);
+        let row = place.map(|place| &rows[place]);
         let resume = card
             .progress
             .as_ref()
@@ -1860,6 +1883,8 @@ impl TitleController {
         header.play_label =
             primary_label(movie, number, &episode.reference, resume, watched).into();
         data.set_current_key(key);
+        ui.global::<ShownTitle>()
+            .set_current_index(place.unwrap_or_default() as i32);
         data.set_header(header);
 
         let preferred = if let TitleKey::AniList(id) = self.key
@@ -1889,9 +1914,21 @@ impl TitleController {
         let shell = ui.global::<crate::ShellLayout>();
 
         let width = logical_width(&ui) - shell.get_left() - shell.get_right();
-        let columns = NonZeroUsize::new(episode_columns(width)).unwrap_or(NonZeroUsize::MIN);
+        let forms = ui.global::<TitleForms>();
+        let view = ui.global::<ShownTitle>();
         let data = ui.global::<TitleData>();
         let header = data.get_header();
+
+        let columns = usize::try_from(forms.get_columns())
+            .ok()
+            .and_then(NonZeroUsize::new)
+            .or(NonZeroUsize::new(episode_columns(width)))
+            .unwrap_or(NonZeroUsize::MIN);
+        let episode_flow = if forms.get_across() {
+            Flow::Horizontal
+        } else {
+            Flow::Grid { columns }
+        };
 
         let seasons = if data.get_series() {
             selectable_seasons(header.seasons.row_count())
@@ -1913,12 +1950,13 @@ impl TitleController {
             ui.global::<crate::DiscordData>().get_enabled(),
             data.get_can_expand(),
         ));
-        let tab = data.get_active_tab();
+        let tab = view.get_section();
+        let apart = forms.get_apart();
         let tabs = focus::keyed(
             data.get_enabled_tabs()
                 .iter()
                 .enumerate()
-                .filter(|(_, enabled)| *enabled)
+                .filter(|(index, enabled)| *enabled && !(apart && *index as i32 == EPISODES))
                 .map(|(index, _)| index as i32)
                 .chain((sources && seasons == 0).then_some(SOURCE_BUTTON))
                 .collect::<Vec<_>>(),
@@ -1934,7 +1972,7 @@ impl TitleController {
         let cast_columns = ((width - 2. * (width * 0.032).clamp(18., 68.).round() + 16.) / 248.)
             .clamp(1., 5.) as usize;
 
-        let rows = [
+        let mut rows = [
             Row::new(self.actions_row, Flow::Horizontal, actions),
             Row::new(
                 self.seasons_row,
@@ -1964,14 +2002,17 @@ impl TitleController {
             ),
             Row::new(
                 self.episodes_row,
-                Flow::Grid { columns },
-                focus::indexed(if tab == EPISODES {
+                episode_flow,
+                focus::indexed(if view.get_episodes_listed() {
                     self.episodes.len()
                 } else {
                     0
                 }),
             ),
         ];
+
+        order_rows(&mut rows, &forms.get_order().iter().collect::<Vec<_>>());
+
         let mut focus = self.focus.borrow_mut();
 
         if focus.set_rows(rows) {
@@ -2025,7 +2066,7 @@ impl Controller for TitleController {
                 self.open_trailer();
             }
         } else if focus.row == self.up_next_row {
-            if data.get_active_tab() == RELATED {
+            if ui.global::<ShownTitle>().get_section() == RELATED {
                 let first = usize::from(ui.global::<crate::WatchOrderData>().get_enabled());
 
                 if index < first {
@@ -2425,6 +2466,7 @@ fn next_season(seasons: &[SeasonWatch]) -> Option<usize> {
         .iter()
         .rposition(|(_, watched)| *watched)
         .map_or(0, |last| last + 1);
+
     let next = episodes[after_last_watched..]
         .first()
         .or_else(|| episodes.iter().find(|(_, watched)| !watched))

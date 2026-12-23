@@ -71,7 +71,8 @@ import { PlayerPage } from "player.slint";
 import { VideoMenuKind } from "player/kinds.slint";
 import { SignInPage, SignInStep } from "sign-in.slint";
 import { InboxSheets, MatchInboxPage } from "match-inbox.slint";
-import { TitlePage } from "title.slint";
+import { TitleForms, TitlePage, ShownTitle } from "title.slint";
+export { TitleForms, ShownTitle }
 import { ProfileCard, ProfileEditor, ProfileMenu, ProfilePickerPage, ProfilesData } from "profiles.slint";
 import { DownloadQueueRow, DownloadsData, DownloadsPage, SavedDownloadCard, SyncRuleDraft, SyncRuleRow } from "downloads.slint";
 import { OnboardingData, OnboardingPage, SetupDestination } from "onboarding.slint";
@@ -495,43 +496,6 @@ export component AppWindow inherits Window {
         if root.shown-page == PageKind.title || root.trailer-sheet: TitlePage {
             width: parent.width;
             height: parent.height;
-            header: TitleData.header;
-            characters: TitleData.characters;
-            actions: TitleData.actions;
-            up-next: TitleData.up-next;
-            revisit: TitleData.revisit;
-            episodes: TitleData.episodes;
-            episode-info-open <=> TitleData.episode-info-open;
-            episode-info <=> TitleData.episode-info;
-            source-drawer: TitleData.source-drawer;
-            source-episode: TitleData.source-episode;
-            source-rows: TitleData.source-rows;
-            source-index: TitleData.source-index;
-            play-from(key) => { TitleData.play-from(key); }
-            download-episode(key) => { TitleData.download-episode(key); }
-            download-season() => { TitleData.download-season(); }
-            choose-copy(index, pinned) => { TitleData.choose-copy(index, pinned); }
-            close-sources => { TitleData.close-sources(); }
-            season <=> TitleData.season;
-            select-season(index) => {
-                TitleData.select-season(index);
-            }
-            scroll <=> TitleData.scroll;
-            play => {
-                TitleData.play();
-            }
-            act(key) => {
-                TitleData.act(key);
-            }
-            play-episode(key) => {
-                TitleData.play-episode(key);
-            }
-            scrolled(row, offset) => {
-                TitleData.scrolled(row, offset);
-            }
-            trailer => {
-                TitleData.trailer();
-            }
         }
 
         trailer := Presence { open: root.trailer-sheet; }

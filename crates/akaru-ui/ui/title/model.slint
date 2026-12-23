@@ -1,0 +1,60 @@
+import { EpisodeRow } from "../data.slint";
+import { TitleData } from "../pages.slint";
+import { SettingsData } from "../settings-data.slint";
+import { StreamingData } from "../streaming.slint";
+
+export global TitleForms {
+    in-out property <string> chosen: "refined";
+    in-out property <[int]> order;
+    in-out property <int> columns;
+    in-out property <bool> across;
+    in-out property <bool> apart;
+    in-out property <int> revision;
+}
+
+export global ShownTitle {
+    out property <EpisodeRow> movie: TitleData.film && TitleData.episodes.length > 0 ? TitleData.episodes[0] : {};
+    out property <string> synopsis: TitleData.header.season-synopsis == "" ? TitleData.header.synopsis
+        : TitleData.header.season-unseen && SettingsData.hide-spoiler-descriptions
+        ? "Season synopsis hidden to avoid spoilers." : TitleData.header.season-synopsis;
+    out property <bool> has-source: TitleData.header.kind != "Manga" && (TitleData.header.playable || StreamingData.available);
+    out property <bool> selectable: TitleData.series && TitleData.header.seasons.length > 1;
+    out property <string> source-label: TitleData.source-name != "" ? TitleData.source-name
+        : self.movie.sources.length > 0 ? self.movie.sources[0]
+        : TitleData.episodes.length > 0 && TitleData.episodes[0].sources.length > 0 ? TitleData.episodes[0].sources[0] : "Choose source";
+    out property <string> play-label: TitleData.revisit || TitleData.header.watched || self.movie.watched ? "Watch again"
+        : TitleData.header.play-label != "" ? TitleData.header.play-label : "Play";
+    out property <bool> download: TitleData.can-download || self.movie.playable;
+    out property <string> total: !TitleData.series ? "" : TitleData.header.total-text != "" ? TitleData.header.total-text
+        : TitleData.episodes.length > 0 ? TitleData.episodes.length + "" : "";
+    out property <string> watched: TitleData.header.watched ? self.total : TitleData.header.progress-text;
+    out property <int> current-key: TitleData.current-key >= 0 ? TitleData.current-key
+        : TitleData.up-next.length > 0 ? TitleData.up-next[0].key : -1;
+    out property <int> section: !TitleForms.apart || TitleData.active-tab > 0 ? TitleData.active-tab
+        : TitleData.enabled-tabs[1] ? 1 : TitleData.enabled-tabs[2] ? 2 : TitleData.enabled-tabs[3] ? 3 : TitleData.enabled-tabs[4] ? 4 : -1;
+    out property <bool> episodes-listed: TitleForms.apart ? TitleData.has-episodes : TitleData.active-tab == 0;
+    in-out property <int> current-index;
+    in-out property <length> source-bottom;
+    in-out property <bool> anchored;
+    callback section-seen();
+
+    public function choose-source() {
+        self.anchored = true;
+        TitleData.play-from(TitleData.film && TitleData.episodes.length > 0 ? self.movie.key : -1);
+    }
+
+    public function save-video() {
+        if TitleData.film && self.movie.playable { TitleData.download-episode(self.movie.key); }
+        else { TitleData.act(4); }
+    }
+
+    public function show-episode(row: EpisodeRow) {
+        TitleData.episode-info = row;
+        TitleData.episode-info-open = true;
+    }
+
+    public function play-episode-from(key: int) {
+        self.anchored = false;
+        TitleData.play-from(key);
+    }
+}
