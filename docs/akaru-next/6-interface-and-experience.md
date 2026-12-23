@@ -1122,6 +1122,11 @@ their cards. A small chevron follows the heading when it opens a list.
 - Toasts animate over 200 ms.
 - The core pushes toasts as events.
 
+**As built in Slint.** Toasts and the notification panel use one calm card: a sign in the colour of
+the kind, white text and no coloured fill. `Notifications::push` writes every message the same way:
+it starts with a capital letter (except the names akaru and mpv) and a single sentence has no
+full stop. Three toasts show at once, the rest stay in the panel.
+
 **Announcements** take one of three forms:
 - a banner along the bottom;
 - a dialog;
@@ -1796,6 +1801,9 @@ a corrected match. Ignored files can be reopened and hidden files can be restore
 folders exposes root management and scanning for the active profile. Scan-progress and
 watcher updates refresh the page.
 
+The folder manager and the preview of a change are `Modal`s in `InboxSheets`, mounted by the
+window, so they cover the navigation too. Check times follow the local clock.
+
 ### 6.6.13 Torrents, debrid and auto-downloader
 
 Streaming settings holds the preferred streaming and torrent extensions, preferred resolution,
@@ -1918,7 +1926,9 @@ approved or waits for approval, and the Discover rails and My requests refresh.
 **As built in Slint.** Profiles & accounts shows the AniList account state and opens browser
 sign-in with a loopback callback or a pasted-token form. It offers sign-out, upload of local
 anime and manga lists, and the automatic rewatch setting. The page links to My Lists and
-Media servers and displays connection status for MyAnimeList, Trakt, Simkl and MDBList.
+Media servers. MyAnimeList, Trakt, Simkl and MDBList appear only while one of them is connected,
+since the interface has no sign-in for them. `LoginError::advice` and `tracking_advice` turn each
+failure into a plain sentence. The token form is a `Modal`, `TokenSheet`.
 
 #### 6.6.15.1 Look and feel
 
@@ -1990,13 +2000,15 @@ folder it shares, and whether approved devices can use Companion Remote.
 - **When it shows.** At startup when more than one profile exists or none is active, and after a
   profile is deleted.
 - **Layout.**
-  - A radial brand glow over the background.
-  - The logo, then "Who's watching?" as an h1.
-  - 132 px round avatars, with a picture or a gradient initial. A locked profile carries a lock
-    badge.
-  - An "Add profile" tile.
-- **PIN entry.** Choosing a locked profile rings it in brand-400, dims the others and shows
-  "Enter the PIN for …" with an inline field under the row.
+  - The plain background of the theme, with the window buttons at the top right.
+  - The logo, then "Who's watching?".
+  - Round avatars of 132 px, or 104 px when the row would not fit, with a picture or an initial on
+    one flat, slightly muted colour. A locked profile carries a lock badge. Rows wrap, the last row
+    is centred and long lists scroll.
+  - An "Add profile" tile, and "Back to akaru" when the picker was opened from inside the app.
+- **Keys.** Arrows walk the grid, Enter picks, Escape goes back.
+- **PIN entry.** Choosing a locked profile opens `PinSheet`, which takes the keyboard and opens the
+  profile at the fourth digit.
 
 **Profile menu.** The rail's bottom avatar opens a frosted menu anchored to it. It holds:
 - the current profile;
@@ -2005,15 +2017,16 @@ folder it shares, and whether approved devices can use Companion Remote.
 - Add profile;
 - Switch profile, which opens the picker.
 
-**Profile editor.** A frosted modal with:
+**Profile editor.** A modal with:
 - **Picture.** "Choose picture" opens the desktop portal's file chooser; Akaru crops the image
   to a centered square. Remove is also offered.
-- **Name.**
+- **Name.** Done saves it.
 - **PIN lock.** Set, change or remove a four-digit PIN.
 - **Delete profile.** An inline confirmation with a red button, which explains what is removed.
 
-**First run** (`Page::Onboarding`). A centered card over a brand glow, with step dots. New
-profiles go through it, and the welcome step is skipped when other profiles already exist.
+**First run** (`Page::Onboarding`). The shared `StepCard`, which sign-in uses too: a centred card
+on the plain background that moves between steps, grows with its content and scrolls inside when the
+window is low. New profiles go through it, and the welcome step is skipped when other profiles already exist.
 1. **Welcome**, with what Akaru brings together.
 2. **Make it yours**: the name and picture.
 3. **Connect AniList**: the loopback sign-in, with a waiting row while the browser is open.
@@ -2760,7 +2773,10 @@ from the server bookmark. Offline titles open the clip supplied with `--clip` or
   - a Plex PIN shown with its link, polled every 2 s; the first owned server is selected, or the
     first shared one when the account owns none;
   - Jellyfin or Emby by address, username and password;
-  - Jellyfin Quick Connect, showing the code while it is polled.
+  - Jellyfin Quick Connect, showing the code while it is polled. When the code runs out the page
+    says so and offers a new one.
+- **Layout.** One `StepCard`, on its own or embedded in Settings, with the kinds of server as
+  `ChoiceRow`s.
 - **Validation.** An address must start with `http://` or `https://` and is rejected before any
   request otherwise.
 - **Accounts store.** Slint opens one `App` at
