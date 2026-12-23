@@ -27,26 +27,13 @@ akaru-discord.workspace = true
 akaru-focus.workspace = true
 akaru-net.workspace = true
 akaru-player.workspace = true
-akaru-ui.path = "../akaru-ui"
+akaru-ui.workspace = true
 akaru-theme = { path = "../akaru-theme", default-features = false }
 akaru-present.path = "../akaru-present"
 serde.workspace = true
 serde_json.workspace = true
 i-slint-core = { version = "=1.19.1", default-features = false }
-slint = {
-    version = "1.19.1",
-    default-features = false,
-    features = [
-        "accessibility",
-        "backend-winit",
-        "compat-1-2",
-        "renderer-femtovg",
-        "renderer-software",
-        "software-renderer-path",
-        "std",
-        "unstable-winit-030"
-    ]
-}
+slint.workspace = true
 thiserror.workspace = true
 tokio = {
     version = "1.54.1",

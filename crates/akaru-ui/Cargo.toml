@@ -6,11 +6,7 @@ publish.workspace = true
 version.workspace = true
 
 [dependencies]
-slint = {
-    version = "1.19.1",
-    default-features = false,
-    features = ["accessibility", "compat-1-2", "std"]
-}
+slint.workspace = true
 
 [build-dependencies]
 slint-build = "1.19.1"
