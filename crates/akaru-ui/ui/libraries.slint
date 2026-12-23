@@ -18,13 +18,15 @@ import { GridMetrics, VirtualGrid } from "components/grid.slint";
 import { GenreChips } from "components/tabs.slint";
 import { Look } from "styles.slint";
 import { WideCard } from "components/wide-card.slint";
+import { NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { WaitingGrid } from "components/waiting.slint";
+import { LibrariesData, LibraryData } from "pages.slint";
 
 export component LibrariesPage inherits Rectangle {
     in property <string> heading;
     in property <image> banner;
     in property <[LibraryTile]> tiles;
     in property <StatsSource> inventory-dashboard;
-    in property <string> storage-status;
     in-out property <length> scroll;
     callback open-library(int);
     callback focus-backdrop(string);
@@ -94,12 +96,13 @@ export component LibrariesPage inherits Rectangle {
                     spacing: 18px;
 
                     HorizontalLayout {
+                        height: PageLayout.heading-height;
                         spacing: 12px;
 
                         PageTitle {
                             text: root.heading;
                             horizontal-stretch: 1;
-                            count: root.tiles.length == 1 ? "1 library" : "\{root.tiles.length} libraries";
+                            count: root.tiles.length == 0 ? "" : root.tiles.length == 1 ? "1 library" : "\{root.tiles.length} libraries";
                         }
 
                         VerticalLayout {
@@ -139,11 +142,11 @@ export component LibrariesPage inherits Rectangle {
                 }
             }
 
-            if root.storage-status != "": Text {
-                text: root.storage-status;
-                color: Theme.muted-highlight;
-                font-size: Tokens.text-sm;
-                wrap: word-wrap;
+            if root.tiles.length == 0 && Notices.visible(LibrariesData.notice): PageNotice {
+                height: PageLayout.free(root.height, root.feature-end + PageLayout.heading-height + 72px + ShellLayout.bottom-overlay);
+                icon: @image-url("assets/icons/libraries.svg");
+                notice: LibrariesData.notice;
+                section-id: Ids.libraries;
             }
             if root.inventory-dashboard.name != "": StatsSection {
                 width: root.column-width;
@@ -160,7 +163,6 @@ export component LibraryPage inherits Rectangle {
     in property <image> banner;
     in property <[Poster]> posters;
     in property <HomeRail> continue-watching;
-    in property <string> status;
     in property <bool> searchable;
     in property <[string]> sorts;
     in-out property <int> sort;
@@ -256,7 +258,7 @@ export component LibraryPage inherits Rectangle {
             x: root.column-x;
             y: root.feature-end;
             width: root.column-width;
-            height: self.preferred-height;
+            height: PageLayout.heading-height;
             text: root.name;
             count: root.count;
         }
@@ -295,16 +297,38 @@ export component LibraryPage inherits Rectangle {
             }
         }
 
-        status := Text {
+        status := Rectangle {
+            property <bool> bare: root.posters.length == 0 && root.continue-watching.episodes.length == 0;
+            property <bool> noted: Notices.visible(LibraryData.notice);
+            property <length> free: PageLayout.free(root.height, self.y + ShellLayout.bottom-overlay + 24px);
             x: root.column-x;
             y: controls.y + controls.height;
             width: root.column-width;
-            height: root.status != "" ? 32px : 0px;
-            text: root.status;
-            color: Theme.muted-highlight;
-            font-size: Tokens.text-sm;
-            overflow: elide;
-            vertical-alignment: center;
+            height: self.bare && (self.noted || LibraryData.notice.kind == NoticeKind.loading) ? self.free : self.noted ? 64px : 0px;
+            clip: true;
+
+            if status.bare && status.noted: PageNotice {
+                width: parent.width;
+                height: parent.height;
+                icon: @image-url("assets/icons/libraries.svg");
+                notice: LibraryData.notice;
+                section-id: Ids.library;
+            }
+
+            if !status.bare && status.noted: NoticeLine {
+                y: 6px;
+                width: parent.width;
+                notice: LibraryData.notice;
+                section-id: Ids.library;
+            }
+
+            if status.bare && LibraryData.notice.kind == NoticeKind.loading: WaitingGrid {
+                y: 6px;
+                width: parent.width;
+                columns: root.columns;
+                rows: 3;
+                gap: GridMetrics.gap;
+            }
         }
 
         resume := EpisodeRailSection {

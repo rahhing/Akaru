@@ -1,3 +1,4 @@
+import { Notice } from "components/empty-state.slint";
 import { WatchOrderData } from "watch-order.slint";
 import { StatsSource } from "stats.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxGroupRow, InboxRootRow, InboxScanRow, LibraryTile, MenuRow, Poster, SeekSegment, Slide, TitleHeader, TitlePersonRow } from "data.slint";
@@ -73,7 +74,7 @@ export struct LibraryStorageRow {
 export global LibrariesData {
     in-out property <[LibraryStorageRow]> storage;
     in-out property <StatsSource> inventory-dashboard;
-    in-out property <string> storage-status;
+    in-out property <Notice> notice;
     callback focus-backdrop(string);
     in-out property <string> heading;
     in-out property <image> banner;
@@ -86,7 +87,7 @@ export global LibrariesData {
 export global LibraryData {
     in-out property <string> name;
     in-out property <string> count;
-    in-out property <string> status;
+    in-out property <Notice> notice;
     in-out property <bool> searchable;
     in-out property <[string]> sorts;
     in-out property <image> banner;

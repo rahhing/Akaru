@@ -7,16 +7,16 @@ use std::{
 };
 
 use akaru_app::{
-    Card, HistoryChartKind, HistoryPoint, LibraryId, LibraryInventory,
-    LibraryQuery, ProfileId, ServerId, ServerLibrary, ServerLibraryKind, TitleKind,
+    Card, HistoryChartKind, HistoryPoint, LibraryId, LibraryInventory, LibraryQuery, ProfileId,
+    ServerId, ServerLibrary, ServerLibraryKind, TitleKind,
 };
 use akaru_focus::{Flow, Focus, Row, RowId, Target};
 use futures_util::{StreamExt, stream};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
-use super::{Context, Controller, backdrop::Backdrop};
+use super::{Context, Controller, backdrop::Backdrop, notice};
 use crate::{
-    AppWindow, Ids, LibrariesData, LibraryTile, StatsSource,
+    AppWindow, Ids, LibrariesData, LibraryTile, Notice, NoticeAct, NoticeKind, StatsSource,
     artwork::Kind,
     focus::{self, Exit, PageFocus},
     navigation::Page,
@@ -357,7 +357,21 @@ impl LibrariesController {
         data.set_heading(heading.into());
         controller.backdrop.connect(ui, banner_url);
         data.set_inventory_dashboard(StatsSource::default());
-        data.set_storage_status("Reading your libraries…".into());
+
+        let notice = if controller.tiles.row_count() == 0 && controller.destinations.is_empty() {
+            notice::note(
+                NoticeKind::Setup,
+                "No libraries yet",
+                "Connect a media server or add a folder to see your movies and shows here.",
+                "Open media servers",
+                NoticeAct::Servers,
+            )
+        } else {
+            Notice::default()
+        };
+
+        data.set_notice(notice.clone());
+        notice::offer(&controller.focus, ui, &notice);
 
         let weak = Rc::downgrade(&controller.backdrop);
 
@@ -546,11 +560,6 @@ impl LibrariesController {
                 };
                 let data = ui.global::<LibrariesData>();
 
-                data.set_storage_status(if rows.is_empty() {
-                    "No libraries yet.".into()
-                } else {
-                    "".into()
-                });
                 data.set_inventory_dashboard(storage_dashboard(rows));
             },
         );
@@ -649,6 +658,7 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
             ));
         }
     }
+
     let mix = ["Movies", "Episodes", "Music tracks", "Other"]
         .into_iter()
         .zip(types)
