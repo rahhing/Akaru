@@ -609,3 +609,43 @@ fn shelf_arrows_move_a_page_and_keyboard_reveal_glides_back() {
 
     assert_eq!(s.opened.get(), 0);
 }
+
+#[test]
+fn a_portrait_only_hover_preview_fills_the_frame_and_uses_the_available_height() {
+    use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
+
+    let (pump, ui, _context) = review_window(1024, 640);
+    let mut art = SharedPixelBuffer::<Rgba8Pixel>::new(80, 160);
+
+    art.make_mut_slice().fill(Rgba8Pixel::new(246, 30, 30, 255));
+    ui.set_page(PageKind::Home);
+    pump.step();
+    ui.global::<HoverCard>().invoke_show_for(
+        Poster {
+            id: 1,
+            title: "Glass Harbor".into(),
+            action: "View title".into(),
+            format_line: "Tomorrow at 18:00".into(),
+            cover: Image::from_rgba8(art),
+            ..Default::default()
+        },
+        270.,
+        155.,
+        190.,
+        324.,
+        0,
+    );
+    pump.step();
+
+    let pixels = pump.pixels.borrow();
+    for x in [275, 365, 454] {
+        for y in [182, 240, 318] {
+            let pixel = pixels[y * 1024 + x];
+
+            assert!(
+                pixel.r > 120 && pixel.g < 50,
+                "unfilled preview at {x}, {y}"
+            );
+        }
+    }
+}

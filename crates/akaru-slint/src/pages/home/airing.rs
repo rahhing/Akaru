@@ -1,5 +1,12 @@
-//! Home reuses Discover's startup request rather than loading a second public
-//! catalogue. Personal releases come from the same feeds and settings as Schedule.
+use std::{collections::HashSet, time::Duration};
+
+use akaru_app::{
+    AniListId, CalendarSnapshot, Card, ProfileId, ReleaseFilter, ReleaseKind, TimeRange, Timestamp,
+    ViewUpdate, merge_and_filter,
+};
+use jiff::{Timestamp as Instant, ToSpan, ZonedDateTime, tz::TimeZone};
+use slint::{Timer, TimerMode};
+
 use super::*;
 use crate::{
     catalog::{self, Aired},
@@ -7,13 +14,6 @@ use crate::{
     pages::schedule,
     shell::Shell,
 };
-use akaru_app::{
-    AniListId, CalendarSnapshot, Card, ProfileId, ReleaseFilter, ReleaseKind, TimeRange, Timestamp,
-    ViewUpdate, merge_and_filter,
-};
-use jiff::{Timestamp as Instant, ToSpan, ZonedDateTime, tz::TimeZone};
-use slint::{Timer, TimerMode};
-use std::{collections::HashSet, time::Duration};
 
 const ROW: i32 = 41;
 const LIMIT: usize = 20;
@@ -39,6 +39,7 @@ struct Schedule {
 
 #[derive(Clone, Debug)]
 struct Release {
+    anilist: Option<AniListId>,
     card: Card,
     episode: u32,
     time: i64,
@@ -86,7 +87,6 @@ impl State {
 }
 
 fn range(now: &ZonedDateTime) -> TimeRange {
-    // Stable day boundaries allow repeat Home visits to hit Schedule's feed cache.
     let today = now.date();
     TimeRange::new(
         schedule::date_midnight_timestamp(today),
@@ -97,6 +97,7 @@ fn range(now: &ZonedDateTime) -> TimeRange {
 fn releases(schedule: &Schedule, public: Vec<Aired>, now: &ZonedDateTime) -> Vec<Release> {
     let now_ms = now.timestamp().as_millisecond();
     let window = range(now);
+
     let valid = |time| time > now_ms && time < window.end.unix_millis();
     let eligible = schedule.tracked.entries.iter().filter(|item| {
         let entry = &item.entry;
@@ -111,6 +112,7 @@ fn releases(schedule: &Schedule, public: Vec<Aired>, now: &ZonedDateTime) -> Vec
     });
     let tracked = merge_and_filter(eligible, |item| &item.entry, None, schedule.filter);
     let mut seen = HashSet::new();
+
     if !tracked.is_empty() || schedule.filter == ReleaseFilter::DubOnly {
         return tracked
             .into_iter()
@@ -118,6 +120,7 @@ fn releases(schedule: &Schedule, public: Vec<Aired>, now: &ZonedDateTime) -> Vec
                 let entry = &item.entry;
                 let key = entry.title_key.clone()?;
                 seen.insert(key.clone()).then(|| Release {
+                    anilist: entry.anilist_id,
                     card: schedule::release_card(entry, key),
                     episode: entry.episode_number,
                     time: entry.air_time.unix_millis(),
@@ -127,7 +130,7 @@ fn releases(schedule: &Schedule, public: Vec<Aired>, now: &ZonedDateTime) -> Vec
             .take(LIMIT)
             .collect();
     }
-    // Public fallback must not revive an episode already watched or postponed.
+
     let excluded: HashSet<_> = schedule
         .tracked
         .entries
@@ -136,11 +139,13 @@ fn releases(schedule: &Schedule, public: Vec<Aired>, now: &ZonedDateTime) -> Vec
         .filter_map(|item| Some((item.entry.anilist_id?, item.entry.episode_number)))
         .collect();
     let mut public = public;
+
     public.sort_by_key(|row| (row.aired_at, row.title.id, row.episode));
     public
         .into_iter()
         .filter_map(|row| {
             let time = row.aired_at.checked_mul(1000)?;
+
             if !valid(time)
                 || row.episode == 0
                 || row.title.id <= 0
@@ -149,11 +154,14 @@ fn releases(schedule: &Schedule, public: Vec<Aired>, now: &ZonedDateTime) -> Vec
             {
                 return None;
             }
+
             let id = AniListId::new(row.title.id as u32);
+
             if excluded.contains(&(id, row.episode)) {
                 return None;
             }
             seen.insert(TitleKey::AniList(id)).then(|| Release {
+                anilist: Some(id),
                 card: crate::router::anilist_preview(row.title, id).0,
                 episode: row.episode,
                 time,
@@ -184,12 +192,15 @@ impl HomeController {
     pub(super) fn connect_airing(self: &Rc<Self>, ui: &AppWindow) {
         let data = ui.global::<HomeData>();
         let weak = Rc::downgrade(self);
+
         data.on_schedule_updated(move || {
             if let Some(home) = weak.upgrade() {
                 home.render_airing();
             }
         });
+
         let weak = Rc::downgrade(self);
+
         data.on_retry_airing(move || {
             if let Some(home) = weak.upgrade()
                 && home.airing.retry.get()
@@ -204,12 +215,14 @@ impl HomeController {
         if !self.airing_active() || self.airing.pending.borrow().is_some() {
             return;
         }
+
         let app = self.ctx.app.clone();
         let offline = self.ctx.offline.get() || app.is_offline_mode();
         let filter = app
             .calendar_preferences()
             .unwrap_or_default()
             .release_filter;
+
         if retry
             && !offline
             && filter != ReleaseFilter::DubOnly
@@ -222,15 +235,15 @@ impl HomeController {
             tracked: CalendarSnapshot::default(),
             saved: None,
         }));
+
         let weak = Rc::downgrade(self);
+
         *self.airing.pending.borrow_mut() = Some(self.ctx.spawn(
             async move {
                 let ranges = [range(&ZonedDateTime::now())];
                 let saved = offline
                     .then(|| catalog::saved_schedule(&loader::cache_directory()))
                     .flatten();
-                // Opening Home must not transmit an unlinked local library's
-                // titles to a metadata provider. Its existing calendar still works.
                 let connected = !offline
                     && app.tracking().is_ok_and(|tracking| {
                         matches!(
@@ -238,11 +251,10 @@ impl HomeController {
                             Ok(akaru_app::AniListAuthState::SignedIn { .. })
                         )
                     });
+
                 let tracked = if !connected {
                     app.calendar_cached(&ranges)
                 } else {
-                    // Apply the same cache and provider rate limits as Schedule.
-                    // A slow feed must never block the public rail indefinitely.
                     match tokio::time::timeout(
                         Duration::from_secs(12),
                         app.calendar(&ranges, retry),
@@ -264,6 +276,7 @@ impl HomeController {
                 let Some(home) = weak.upgrade().filter(|home| home.airing_active()) else {
                     return;
                 };
+
                 home.airing.pending.borrow_mut().take();
                 home.airing.schedule.replace(Some(result));
                 home.render_airing();
@@ -276,6 +289,7 @@ impl HomeController {
         if !self.airing_active() {
             return;
         }
+
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
@@ -286,6 +300,7 @@ impl HomeController {
         let now = ZonedDateTime::now();
         let seconds = now.timestamp().as_second();
         let offline = self.ctx.offline.get() || self.ctx.app.is_offline_mode();
+
         let (loading, available, public) = if schedule.filter == ReleaseFilter::DubOnly {
             (
                 false,
@@ -305,8 +320,10 @@ impl HomeController {
                 .map(|discover| discover.public_airings(seconds))
                 .unwrap_or_default()
         };
+
         let loading = self.airing.pending.borrow().is_some() || (loading && !available);
         let upcoming = releases(schedule, public, &now);
+
         let empty = if !upcoming.is_empty() {
             ""
         } else if loading {
@@ -318,11 +335,15 @@ impl HomeController {
         } else {
             "Couldn’t load the airing schedule."
         };
+
         self.airing
             .retry
             .set(upcoming.is_empty() && !available && !loading && !offline);
         self.airing.rail.empty.replace(empty.into());
+
         let zone = TimeZone::system();
+        let discover = self.airing.discover.upgrade();
+
         let posters = upcoming
             .iter()
             .filter_map(|row| {
@@ -333,12 +354,23 @@ impl HomeController {
                     .ctx
                     .cards
                     .poster(&row.card, if offline { Fetch::Later } else { Fetch::Now });
+
+                if poster.banner.size().width == 0
+                    && let Some(id) = row.anilist
+                    && let Some(banner) =
+                        discover.as_ref().and_then(|shell| shell.cached_banner(id))
+                {
+                    poster.banner = banner;
+                    poster.has_banner = true;
+                }
+
                 let label = schedule::format_entry_time(&when, now.date());
                 let suffix = if row.kind == ReleaseKind::Dub {
                     " · Dubbed"
                 } else {
                     ""
                 };
+
                 poster.status_label = format!("Ep. {}{suffix}", row.episode).into();
                 poster.season = label.as_str().into();
                 poster.format_line = label.into();
@@ -346,11 +378,10 @@ impl HomeController {
                 Some(poster)
             })
             .collect();
+
         self.airing.rail.model.apply(ViewUpdate::Snapshot(posters));
         self.airing.rollover.stop();
         if let Some(first) = upcoming.first() {
-            // Advance at the next broadcast or local date boundary. This only
-            // re-filters existing results: never poll a provider on a timer.
             let midnight = now
                 .date()
                 .tomorrow()
@@ -358,6 +389,7 @@ impl HomeController {
                 .map(schedule::date_midnight_timestamp)
                 .map_or(first.time, Timestamp::unix_millis);
             let now_ms = now.timestamp().as_millisecond();
+
             let next = if midnight > now_ms {
                 first.time.min(midnight)
             } else {
@@ -365,6 +397,7 @@ impl HomeController {
             };
             let delay = next - now_ms;
             let weak = Rc::downgrade(self);
+
             self.airing.rollover.start(
                 TimerMode::SingleShot,
                 Duration::from_millis(delay.max(1000) as u64),
@@ -385,8 +418,9 @@ impl HomeController {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use akaru_app::{CalendarEntry, CalendarSourceKind, ResolvedCalendarEntry};
+
+    use super::*;
 
     fn public(id: i32, episode: u32, at: i64) -> Aired {
         Aired {
@@ -449,12 +483,18 @@ mod tests {
             public(8, 1, i64::MAX),
         ];
         let snapshot = fixture(vec![]);
+
         let first = releases(&snapshot, rows.clone(), &now);
+
         assert_eq!(first.iter().map(|r| r.episode).collect::<Vec<_>>(), [1, 7]);
+
         let later = now.checked_add(120.seconds()).unwrap();
         let next = releases(&snapshot, rows.clone(), &later);
+
         assert_eq!(next.iter().map(|r| r.episode).collect::<Vec<_>>(), [7, 2]);
+
         rows.extend((10..50).map(|id| public(id, 1, at + 7200)));
+
         assert_eq!(releases(&snapshot, rows, &now).len(), LIMIT);
     }
 
@@ -468,25 +508,37 @@ mod tests {
             tracked(2, 2, at + 60, ReleaseKind::Sub),
             tracked(3, 5, at + 180, ReleaseKind::Sub),
         ]);
+
         snapshot.tracked.entries[2].watched = true;
         snapshot.tracked.entries[3].entry.delayed = true;
+
         let other = vec![
             public(2, 2, at + 60),
             public(3, 5, at + 180),
             public(7, 1, at + 360),
         ];
+
         snapshot.filter = ReleaseFilter::PreferDub;
+
         let rows = releases(&snapshot, other.clone(), &now);
+
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].episode, 3);
         assert_eq!(rows[0].kind, ReleaseKind::Dub);
+
         snapshot.filter = ReleaseFilter::SubOnly;
+
         assert_eq!(releases(&snapshot, other.clone(), &now)[0].episode, 4);
+
         snapshot.tracked.entries.drain(..2);
+
         let fallback = releases(&snapshot, other.clone(), &now);
+
         assert_eq!(fallback.len(), 1);
         assert_eq!(fallback[0].card.key, TitleKey::AniList(AniListId::new(7)));
+
         snapshot.filter = ReleaseFilter::DubOnly;
+
         assert!(releases(&snapshot, other, &now).is_empty());
     }
 }

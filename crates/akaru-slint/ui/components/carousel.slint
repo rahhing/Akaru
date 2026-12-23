@@ -1,3 +1,4 @@
+import { FillPicture } from "picture.slint";
 import { BrowseMemory, HoverCard, PageBackdrop } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Motion } from "motion.slint";
@@ -130,10 +131,9 @@ export component ShelfHeading inherits Rectangle {
     }
 }
 
-export component CardPicture inherits Image {
+export component CardPicture inherits FillPicture {
     in property <bool> hovered;
     in property <bool> pressed;
-    image-fit: cover;
     opacity: root.source.width > 0 ? 1 : 0;
     transform-scale: root.pressed ? Motion.press-scale : root.hovered && Motion.on ? 1.02 : 1;
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }

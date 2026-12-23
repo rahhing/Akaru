@@ -381,22 +381,8 @@ export component HoverPopup inherits Rectangle {
 
     property <bool> narrow: root.width < 170px;
     property <length> preview-padding: root.narrow ? 8px : 10px;
-    property <length> thumbnail-height: (root.width - 2 * root.preview-padding) / 2.15;
     property <length> action-height: Tokens.button-md;
-
-    property <bool> banner-ready: root.poster.has-banner && root.poster.banner.width > 0;
-    property <string> art-key: root.owner + ":" + root.poster.id;
-    property <bool> use-cover;
-    property <bool> waiting-for-banner: root.poster.has-banner && !root.banner-ready && !root.use-cover;
-
-    changed art-key => { root.use-cover = false; }
-
-    Timer {
-        interval: 850ms;
-        running: root.waiting-for-banner;
-        triggered => { root.use-cover = true; }
-    }
-
+    property <bool> banner-ready: root.poster.banner.width > 0;
     in property <float> presence: 1;
     background: Theme.paper.with-alpha(0.62);
     backdrop-blur: root.presence * 28px;
@@ -406,7 +392,7 @@ export component HoverPopup inherits Rectangle {
     clip: true;
 
     touch := TouchArea {
-        enabled: HoverCard.rail-width == 0px;
+        enabled: HoverCard.open && HoverCard.rail-width == 0px;
         mouse-cursor: pointer;
         clicked => { root.open(root.poster.id); }
         pointer-event(event) => {
@@ -428,19 +414,17 @@ export component HoverPopup inherits Rectangle {
         VerticalLayout {
             padding: root.preview-padding;
             spacing: 8px;
-            alignment: start;
-
             Rectangle {
-                height: root.thumbnail-height;
+                vertical-stretch: 1;
+                min-height: 60px;
                 border-radius: Tokens.radius-lg;
                 clip: true;
                 background: Theme.subtle-highlight;
 
                 CardPicture {
-                    source: root.waiting-for-banner ? @image-url("") : root.banner-ready ? root.poster.banner : root.poster.cover;
+                    source: root.banner-ready ? root.poster.banner : root.poster.cover;
                     width: parent.width;
                     height: parent.height;
-                    image-fit: root.banner-ready ? cover : contain;
                 }
 
                 Rectangle {
@@ -483,6 +467,7 @@ export component HoverPopup inherits Rectangle {
             }
 
             VerticalLayout {
+                vertical-stretch: 0;
                 spacing: 4px;
 
                 Text {
@@ -496,9 +481,9 @@ export component HoverPopup inherits Rectangle {
                     max-height: 42px;
                 }
 
-                if root.poster.alt-title != "": Text {
+                if root.poster.alt-title != "" && root.height >= 270px: Text {
                     text: root.poster.alt-title;
-                    color: Theme.muted;
+                    color: Theme.muted-highlight;
                     font-size: Tokens.text-xs;
                     horizontal-alignment: center;
                     overflow: elide;
@@ -523,7 +508,7 @@ export component HoverPopup inherits Rectangle {
                     if root.poster.format-line != "": Text {
                         min-width: 0px;
                         text: root.poster.format-line;
-                        color: Theme.muted;
+                        color: Theme.muted-highlight;
                         font-size: Tokens.text-sm;
                         overflow: elide;
                         vertical-alignment: center;
@@ -531,10 +516,18 @@ export component HoverPopup inherits Rectangle {
                 }
             }
 
-            if root.poster.action != "": HorizontalLayout {
+            if root.poster.action != "" || root.editable: HorizontalLayout {
+                spacing: 6px;
                 height: root.action-height;
 
-                Rectangle {
+                if root.editable: IconButton {
+                    size: root.action-height;
+                    icon: @image-url("../assets/icons/pencil.svg");
+                    tip: "Edit list entry";
+                    clicked => { if HoverCard.open { root.edit(root.poster.id, self.absolute-position.x, self.absolute-position.y); } }
+                }
+
+                if root.poster.action != "": Rectangle {
                     min-width: 0px;
                     horizontal-stretch: 1;
                     clip: true;
@@ -544,17 +537,18 @@ export component HoverPopup inherits Rectangle {
                         opacity: 1;
                         size: root.action-height;
                         text: root.poster.action;
-                        has-icon: !root.narrow;
+                        has-icon: !root.narrow && !root.editable;
                         icon: root.owner == 2 || root.poster.action == "Read" ? @image-url("../assets/icons/book-open.svg")
                             : root.owner == 5 && root.poster.action == "Request" ? @image-url("../assets/icons/plus.svg")
-                            : root.owner == 1 || root.owner >= 4 ? @image-url("../assets/icons/chevron-right.svg")
+                            : root.owner == 1 || root.owner >= 4 || root.poster.action == "View title" ? @image-url("../assets/icons/chevron-right.svg")
                             : @image-url("../assets/icons/play.svg");
                         clicked => { root.open(root.poster.id); }
                     }
                 }
             }
 
-            if root.poster.next-episode != "": Text {
+            if root.poster.next-episode != "" && root.height >= 300px: Text {
+                vertical-stretch: 0;
                 text: root.poster.next-episode;
                 color: Theme.foreground;
                 font-size: Tokens.text-xs;
@@ -563,14 +557,6 @@ export component HoverPopup inherits Rectangle {
             }
         }
 
-        if root.editable: IconButton {
-            x: root.preview-padding;
-            y: root.height - root.preview-padding - self.height;
-            size: root.action-height;
-            icon: @image-url("../assets/icons/pencil.svg");
-            tip: "Edit list entry";
-            clicked => { root.edit(root.poster.id, self.absolute-position.x, self.absolute-position.y); }
-        }
     }
 }
 

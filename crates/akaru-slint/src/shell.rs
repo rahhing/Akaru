@@ -1475,6 +1475,12 @@ impl Shell {
         }
     }
 
+    pub(crate) fn cached_banner(&self, id: akaru_app::AniListId) -> Option<Image> {
+        let id = i32::try_from(id.get()).ok()?;
+
+        self.images.borrow().get(&(id, Kind::Banner)).cloned()
+    }
+
     fn image(&self, id: i32, kind: Kind) -> Image {
         self.images
             .borrow()
