@@ -1,5 +1,5 @@
 import { Overlay, Tokens } from "../generated/tokens.slint";
-import { PlayerFact, VideoData } from "../pages.slint";
+import { VideoData } from "../pages.slint";
 import { TitlePersonRow } from "../data.slint";
 import { Icon } from "../components/basics.slint";
 import { FillPicture } from "../components/picture.slint";
@@ -9,41 +9,43 @@ import { PlayerStage } from "stage.slint";
 
 export component FactSheet inherits Panel {
     in property <length> room;
-    property <length> line: 24px;
 
     width: min(400px, root.room);
-    height: VideoData.facts.length * root.line + 32px;
+    height: sheet.preferred-height;
     border-radius: min(PlayerStage.panel-corner, 24px);
 
-    for fact[index] in VideoData.facts: Rectangle {
-        x: 20px;
-        y: 16px + index * root.line;
-        width: root.width - 40px;
-        height: root.line;
-        accessible-role: text;
-        accessible-label: fact.label + ": " + fact.value;
+    sheet := VerticalLayout {
+        padding-top: 16px;
+        padding-bottom: 16px;
+        padding-left: 20px;
+        padding-right: 20px;
 
-        Text {
-            x: 0px;
-            width: 112px;
-            height: parent.height;
-            text: fact.label;
-            overflow: elide;
-            vertical-alignment: center;
-            color: Overlay.light.with-alpha(0.6);
-            font-size: 13px;
-        }
+        for fact in VideoData.facts: Rectangle {
+            accessible-role: text;
+            accessible-label: fact.label + ": " + fact.value;
 
-        Text {
-            x: 120px;
-            width: parent.width - 120px;
-            height: parent.height;
-            text: fact.value;
-            overflow: elide;
-            vertical-alignment: center;
-            color: Overlay.light;
-            font-size: 13px;
-            font-weight: Tokens.weight-medium;
+            HorizontalLayout {
+                padding-top: 4px;
+                padding-bottom: 4px;
+                spacing: 8px;
+
+                Text {
+                    width: 112px;
+                    text: fact.label;
+                    overflow: elide;
+                    color: Overlay.light.with-alpha(0.6);
+                    font-size: 13px;
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: fact.value;
+                    wrap: word-wrap;
+                    color: Overlay.light;
+                    font-size: 13px;
+                    font-weight: Tokens.weight-medium;
+                }
+            }
         }
     }
 }
