@@ -71,6 +71,11 @@ fn every_tile_opens_its_page(width: u32, height: u32) {
     assert!(dock.press("More").is_empty());
     assert!(ui.global::<NavState>().get_more_open());
 
+    let tile = dock.tile("More");
+    let middle = ui.global::<NavState>().get_more_anchor();
+
+    assert!((tile.center().x - middle).abs() < 1.0);
+
     ui.global::<NavState>().set_more_open(false);
     dock.board.rest();
 

@@ -39,7 +39,7 @@ export component NavigationTarget inherits Rectangle {
     }
 
     init => { root.report(); }
-    changed x => { root.report(); }
+    changed absolute-position => { root.report(); }
     changed width => { root.report(); }
     changed current => { root.report(); }
 
