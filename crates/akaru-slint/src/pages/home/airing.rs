@@ -426,11 +426,11 @@ impl HomeController {
         } else if loading {
             "Loading upcoming episodes…"
         } else if available {
-            "No upcoming episodes are scheduled."
+            "No upcoming episodes."
         } else if offline {
-            "You’re offline. Connect to check upcoming episodes."
+            "You’re offline. Connect to see upcoming episodes."
         } else {
-            "Couldn’t load the airing schedule."
+            "Couldn’t load the schedule. Try again."
         };
 
         self.airing
@@ -472,7 +472,7 @@ impl HomeController {
                     ""
                 };
 
-                poster.status_label = format!("Ep. {}{suffix}", row.episode).into();
+                poster.status_label = format!("Episode {}{suffix}", row.episode).into();
                 poster.season = label.as_str().into();
                 poster.format_line = label.into();
                 poster.action = "View title".into();

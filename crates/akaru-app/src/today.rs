@@ -53,10 +53,10 @@ pub enum TodayRow {
 impl TodayRow {
     pub const fn label(self) -> &'static str {
         match self {
-            Self::ContinueWatching => "Continue Watching",
-            Self::NextUp => "Next Up",
-            Self::RecentlyAdded => "Recently Added",
-            Self::AiringNext => "Airing Next",
+            Self::ContinueWatching => "Continue watching",
+            Self::NextUp => "Next up",
+            Self::RecentlyAdded => "Recently added",
+            Self::AiringNext => "Airing next",
         }
     }
 }
@@ -139,9 +139,9 @@ impl HomeSection {
         match self {
             Self::Today(row) => row.label(),
             Self::Trending => "Trending",
-            Self::NewThisSeason => "New This Season",
+            Self::NewThisSeason => "New this season",
             Self::Movies => "Movies",
-            Self::AiredRecently => "Aired Recently",
+            Self::AiredRecently => "Recently aired",
             Self::Library { name, .. } => name,
         }
     }

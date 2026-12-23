@@ -62,7 +62,7 @@ export component FirstSteps inherits Surface {
         }
 
         Text {
-            text: "Home fills up from your media servers, the folders on this device and your AniList. Connect any of them to get started.";
+            text: "Home shows what is on your media servers, in your folders and on AniList. Connect one of them to start.";
             color: Theme.muted-highlight;
             font-size: 15px;
             wrap: word-wrap;
@@ -113,7 +113,7 @@ export component HomeTools inherits Rectangle {
     background: Theme.ink.with-alpha(touch.has-hover || HomeData.actions-open ? 0.17 : 0.08);
     transform-scale: touch.pressed ? Motion.press-scale : 1;
     accessible-role: button;
-    accessible-label: "Home tools";
+    accessible-label: "Home menu";
     accessible-expandable: true;
     accessible-expanded: HomeData.actions-open;
     accessible-action-default => { root.toggle(); }
@@ -187,7 +187,7 @@ component ToolsMenu inherits Rectangle {
                 { label: "Playlists", icon: @image-url("../assets/icons/lists.svg"), panel: 2 },
                 { label: "Queue", icon: @image-url("../assets/icons/skip-forward.svg"), panel: 3 },
                 { label: "Change style", icon: @image-url("../assets/icons/columns-2.svg"), panel: 6 },
-                { label: "Customize Home", icon: @image-url("../assets/icons/settings.svg"), panel: 1 },
+                { label: "Change Home", icon: @image-url("../assets/icons/settings.svg"), panel: 1 },
             ]: Rectangle {
                 property <bool> focused: FocusState.visible && HomeData.action-index == index;
 
@@ -371,7 +371,7 @@ export component HomeShelves inherits VerticalLayout {
         VerticalLayout {
             spacing: 14px;
 
-            ShelfHeading { text: "Aired Recently"; }
+            ShelfHeading { text: "Recently aired"; }
 
             EpisodeRail {
                 pan-page(delta) => { root.pan-page(delta); }

@@ -1,6 +1,7 @@
+use akaru_app::{ShelfPick, SmartShelf, TitleKind, ViewUpdate};
+
 use super::*;
 use crate::SmartHome;
-use akaru_app::{ShelfPick, SmartShelf, TitleKind, ViewUpdate};
 
 #[derive(Default)]
 pub(super) struct State {
@@ -24,7 +25,7 @@ fn label(rule: &SmartShelf) -> String {
         parts.push(
             match kind {
                 TitleKind::Movie => "Movies",
-                TitleKind::Show => "Series",
+                TitleKind::Show => "Shows",
                 _ => "Anime",
             }
             .to_owned(),
@@ -34,13 +35,16 @@ fn label(rule: &SmartShelf) -> String {
         parts.push(rule.mood_label().to_owned());
     }
     if rule.minutes != 0 {
-        parts.push(format!("≤ {} min", rule.minutes));
+        parts.push(format!(
+            "Up to {}",
+            crate::text::length(rule.minutes.into())
+        ));
     }
     if rule.offline {
-        parts.push("Ready offline".to_owned());
+        parts.push("Saved offline".to_owned());
     }
     if parts.is_empty() {
-        "Playable library".to_owned()
+        "Ready to play".to_owned()
     } else {
         parts.join(" · ")
     }
@@ -136,7 +140,7 @@ impl HomeController {
                     }
                     Err(_) => home
                         .ctx
-                        .toast("Could not read the library. Reopen to try again."),
+                        .toast("Couldn’t read your library. Close this and try again."),
                 }
                 if home.smart.again.replace(false) {
                     home.refresh_smart();
@@ -169,7 +173,7 @@ impl HomeController {
                     kind: None,
                     library: None,
                     title: label(rule),
-                    empty: RefCell::new("No matching playable titles yet.".to_owned()),
+                    empty: RefCell::new("Nothing matches yet.".to_owned()),
                     loading: Cell::new(false),
                     model,
                     wide: DiffModel::new(),
@@ -199,7 +203,7 @@ impl HomeController {
         self.show_smart();
         self.refresh_smart();
         if self.smart.picks.borrow().is_empty() {
-            self.set_panel_rows(Vec::new(), "Checking your library…", "");
+            self.set_panel_rows(Vec::new(), "Looking through your library…", "");
         }
     }
 
@@ -218,16 +222,16 @@ impl HomeController {
         tools.set_time_label(if rule.minutes == 0 {
             "Any length".into()
         } else {
-            format!("≤ {} min", rule.minutes).into()
+            format!("Up to {}", crate::text::length(rule.minutes.into())).into()
         });
         tools.set_type_label(
             if rule.finished {
                 "Finished anime"
             } else {
                 match rule.kind {
-                    None => "All video",
+                    None => "Everything",
                     Some(TitleKind::Movie) => "Movies",
-                    Some(TitleKind::Show) => "Series",
+                    Some(TitleKind::Show) => "Shows",
                     _ => "Anime",
                 }
             }
@@ -250,7 +254,8 @@ impl HomeController {
                 .minutes
                 .map(|m| {
                     format!(
-                        " · {m} min{}",
+                        " · {}{}",
+                        crate::text::length(m),
                         if pick.card.progress.is_some() {
                             " left"
                         } else {
@@ -265,14 +270,14 @@ impl HomeController {
                     "{}{} · {}",
                     pick.card.title,
                     time,
-                    if pick.local { "On device" } else { "Server" }
+                    if pick.local { "This device" } else { "Server" }
                 ),
             }
         })
         .collect();
         self.set_panel_rows(
             items,
-            "No playable matches. Try a different mood or allow any length.",
+            "Nothing matches. Try another mood or any length.",
             "",
         );
     }
@@ -335,7 +340,7 @@ impl HomeController {
 
     fn toggle_pin(self: &Rc<Self>) {
         let Some(profile) = self.ctx.app.active_profile() else {
-            self.ctx.toast("Select a profile to save a shelf.");
+            self.ctx.toast("Choose a profile to pin a shelf.");
             return;
         };
         let rule = self.smart.rule.borrow().clone();
@@ -344,7 +349,8 @@ impl HomeController {
         if removing {
             pins.retain(|p| p != &rule);
         } else if pins.len() >= 8 {
-            self.ctx.toast("Unpin one of your eight shelves first.");
+            self.ctx
+                .toast("You can pin eight shelves. Unpin one first.");
             return;
         } else {
             pins.push(rule);
@@ -369,12 +375,12 @@ impl HomeController {
                         home.refresh_pins();
                         home.show_smart();
                         home.ctx.toast(if removing {
-                            "Shelf unpinned"
+                            "Shelf removed from Home"
                         } else {
                             "Shelf pinned to Home"
                         });
                     }
-                    Err(_) => home.ctx.toast("Could not save this shelf. Try again."),
+                    Err(_) => home.ctx.toast("Couldn’t save this shelf. Try again."),
                 }
             },
         );

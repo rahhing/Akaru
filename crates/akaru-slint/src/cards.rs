@@ -512,9 +512,12 @@ fn wide_caption(card: &Card) -> WideCaption {
 pub fn play_label(card: &Card) -> String {
     match (&card.progress, card.kind) {
         (Some(_), TitleKind::Movie) => "Resume".to_owned(),
-        (Some(progress), _) => format!("Resume {}", episode_label(&progress.episode)),
+        (Some(progress), _) => match progress.episode {
+            EpisodeRef::Main { number } => format!("Resume episode {number}"),
+            _ => "Resume".to_owned(),
+        },
         (None, TitleKind::Movie) => "Play".to_owned(),
-        (None, _) => "Play Episode 1".to_owned(),
+        (None, _) => "Play episode 1".to_owned(),
     }
 }
 
@@ -583,19 +586,11 @@ pub fn fraction(position: MediaDuration, duration: MediaDuration) -> f32 {
 fn minutes_left(position: MediaDuration, duration: MediaDuration) -> String {
     let left = Duration::from_millis(duration.as_millis().saturating_sub(position.as_millis()));
 
-    format!("{} left", hours_and_minutes(left.as_secs().div_ceil(60)))
+    format!("{} left", crate::text::length(left.as_secs().div_ceil(60)))
 }
 
 fn length_text(duration: MediaDuration) -> String {
-    hours_and_minutes(Duration::from_millis(duration.as_millis()).as_secs() / 60)
-}
-
-fn hours_and_minutes(minutes: u64) -> String {
-    match (minutes / 60, minutes % 60) {
-        (0, minutes) => format!("{minutes}m"),
-        (hours, 0) => format!("{hours}h"),
-        (hours, minutes) => format!("{hours}h {minutes}m"),
-    }
+    crate::text::length(Duration::from_millis(duration.as_millis()).as_secs() / 60)
 }
 
 #[cfg(test)]
@@ -652,13 +647,6 @@ mod tests {
         );
 
         assert_eq!(left, "2m left");
-    }
-
-    #[test]
-    fn long_times_are_read_in_hours() {
-        assert_eq!(hours_and_minutes(59), "59m");
-        assert_eq!(hours_and_minutes(60), "1h");
-        assert_eq!(hours_and_minutes(81), "1h 21m");
     }
 
     #[test]

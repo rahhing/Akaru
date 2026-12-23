@@ -83,9 +83,9 @@ const CONNECT_ANILIST: i32 = 2;
 
 #[derive(Debug, thiserror::Error)]
 enum FolderError {
-    #[error("the folder picker is unavailable: {0}")]
+    #[error("couldn’t open the folder chooser. {0}")]
     Picker(#[from] PickerError),
-    #[error("that folder could not be added: {0}")]
+    #[error("couldn’t add that folder. {0}")]
     Library(#[from] LocalLibraryError),
 }
 
@@ -588,7 +588,7 @@ impl HomeController {
             data.set_play_id(poster.id);
             data.set_play_label(
                 if poster.progress > 0. && poster.action.starts_with("Resume") {
-                    poster.action.replace("Episode ", "E").into()
+                    poster.action.clone()
                 } else {
                     "Play".into()
                 },
@@ -638,7 +638,7 @@ impl HomeController {
                 match result {
                     Ok(true) => controller.ctx.reset(Page::Home),
                     Ok(false) => {}
-                    Err(error) => controller.ctx.toast(&format!("{error}.")),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         ));
@@ -705,7 +705,7 @@ impl HomeController {
                             kind: 1,
                             row: i32::try_from(self.continue_row.0).unwrap_or_default(),
                             title,
-                            empty: "Start watching a title to pick up here.".into(),
+                            empty: "Start watching something and it shows up here.".into(),
                             episodes: ModelRc::from(self.resume.clone()),
                             ..Default::default()
                         }),
@@ -718,14 +718,14 @@ impl HomeController {
                             ..Default::default()
                         }),
                         HomeSection::Today(TodayRow::NextUp) => {
-                            let empty = "No next episodes from your servers.";
+                            let empty = "No next episodes on your servers.";
                             Some(self.rail_for(section).map_or_else(
                                 || missing(empty),
                                 |rail| self.poster_rail(rail, empty),
                             ))
                         }
                         HomeSection::Today(TodayRow::RecentlyAdded) => {
-                            let empty = "No recently added titles from your servers.";
+                            let empty = "Nothing new on your servers.";
                             Some(self.rail_for(section).map_or_else(
                                 || missing(empty),
                                 |rail| self.poster_rail(rail, empty),
@@ -787,7 +787,7 @@ impl HomeController {
 
                         self.bind_library(rail, library);
                     } else {
-                        rail.settle("This library is no longer available.");
+                        rail.settle("This library no longer exists.");
                     }
                 }
                 HomeLibrary::Server { server, library } => {
@@ -833,7 +833,7 @@ impl HomeController {
                     let rail = &controller.rails[index];
                     match collection {
                         Ok(collection) => controller.bind_library(rail, collection),
-                        Err(_) => rail.settle("This library is unavailable right now."),
+                        Err(_) => rail.settle("Couldn’t load this library. Try again later."),
                     }
                 }
                 if let Some(ui) = controller.ctx.ui.upgrade() {
@@ -852,7 +852,7 @@ impl HomeController {
         }) {
             self.bindings.borrow_mut().push(Box::new(binding));
         }
-        rail.settle("No titles in this library yet.");
+        rail.settle("This library is empty.");
     }
 
     fn poster_rail(&self, rail: &Rail, empty: &str) -> HomeRail {
@@ -955,15 +955,17 @@ impl HomeController {
                                 title: list.name,
                             })
                             .collect(),
-                        "No video playlists are available from your servers.",
+                        "There are no video playlists on your servers.",
                         "",
                     ),
                     Err(akaru_app::MediaError::Synthetic) => controller.set_panel_rows(
                         Vec::new(),
-                        "Connect a server to browse its video playlists.",
+                        "Connect a media server to see its playlists.",
                         "",
                     ),
-                    Err(error) => controller.set_panel_rows(Vec::new(), &error.to_string(), ""),
+                    Err(error) => {
+                        controller.set_panel_rows(Vec::new(), &crate::text::explain(&error), "")
+                    }
                 }
             },
         );
@@ -992,11 +994,11 @@ impl HomeController {
                         controller.playlist.replace(Some(key));
                         controller.set_panel_rows(
                             items,
-                            "This playlist has no playable movies or episodes.",
+                            "This playlist has nothing to play.",
                             &title,
                         );
                     }
-                    Err(error) => controller.ctx.toast(&error.to_string()),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         );
@@ -1027,7 +1029,7 @@ impl HomeController {
                     Ok(item) => controller
                         .ctx
                         .open(Page::resume(item.key, Some(item.title))),
-                    Err(error) => controller.ctx.toast(&error.to_string()),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         );
@@ -1072,11 +1074,11 @@ impl HomeController {
 
         match result {
             Ok(()) => self.ctx.toast(if action == 1 {
-                "Will play next"
+                "Plays next"
             } else {
                 "Added to queue"
             }),
-            Err(error) => self.ctx.toast(&error.to_string()),
+            Err(error) => self.ctx.toast(&crate::text::explain(&error)),
         }
     }
 
@@ -1093,7 +1095,7 @@ impl HomeController {
 
                 match result {
                     Ok(()) => self.show_queue(),
-                    Err(error) => self.ctx.toast(&error.to_string()),
+                    Err(error) => self.ctx.toast(&crate::text::explain(&error)),
                 }
             }
             _ => {}
@@ -1102,8 +1104,8 @@ impl HomeController {
 
     fn show_queue(&self) {
         match self.ctx.app.queued_items() {
-            Ok(items) => self.set_panel_rows(items, "The play queue is empty.", ""),
-            Err(error) => self.set_panel_rows(Vec::new(), &error.to_string(), ""),
+            Ok(items) => self.set_panel_rows(items, "The queue is empty.", ""),
+            Err(error) => self.set_panel_rows(Vec::new(), &crate::text::explain(&error), ""),
         }
     }
 
@@ -1145,7 +1147,7 @@ impl HomeController {
     fn open_title(&self, id: i32) {
         match self.ctx.cards.key(id) {
             Some(key) => self.ctx.open(Page::title(key)),
-            None => self.ctx.toast("This title is not in the catalog"),
+            None => self.ctx.toast("Couldn’t find this title"),
         }
     }
 
@@ -1464,7 +1466,7 @@ fn episode_action(episode: &Episode) -> String {
     } else if episode.episode <= 0 {
         "Resume".into()
     } else if episode.season <= 0 {
-        format!("Resume E{}", episode.episode)
+        format!("Resume episode {}", episode.episode)
     } else {
         format!("Resume S{} E{}", episode.season, episode.episode)
     }
@@ -1723,14 +1725,14 @@ mod tests {
     fn shelves_change_in_place() {
         let shelves = || {
             vec![
-                shelf(1, "Continue Watching", ""),
+                shelf(1, "Continue watching", ""),
                 shelf(2, "Movies", ""),
-                shelf(3, "Airing Next", ""),
+                shelf(3, "Airing next", ""),
             ]
         };
         let without_movies = vec![
-            shelf(1, "Continue Watching", ""),
-            shelf(3, "Airing Next", ""),
+            shelf(1, "Continue watching", ""),
+            shelf(3, "Airing next", ""),
         ];
         let mut refreshed = shelves();
 

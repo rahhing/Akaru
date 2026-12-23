@@ -135,7 +135,7 @@ impl MediaBrowserClient {
             library,
             HubKind::ContinueWatching,
             "resume",
-            "Continue Watching",
+            "Continue watching",
             resume,
         );
         add_hub(
@@ -143,7 +143,7 @@ impl MediaBrowserClient {
             library,
             HubKind::NextUp,
             "next-up",
-            "Next Up",
+            "Next up",
             next,
         );
 
@@ -234,7 +234,7 @@ impl Hubs for MediaBrowserClient {
             library,
             HubKind::Latest,
             "latest",
-            "Recently Added",
+            "Recently added",
             latest,
         );
 
@@ -255,7 +255,7 @@ impl Hubs for MediaBrowserClient {
             None,
             HubKind::Related,
             "similar",
-            "More Like This",
+            "More like this",
             related,
         );
 

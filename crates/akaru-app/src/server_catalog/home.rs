@@ -22,11 +22,11 @@ impl MediaProfile {
         let rails = [
             (
                 RailKind::ContinueWatching,
-                "Continue Watching",
+                "Continue watching",
                 continue_watching.clone(),
             ),
             (RailKind::OnDeck, "Next Up", collection()),
-            (RailKind::RecentlyAdded, "Recently Added", collection()),
+            (RailKind::RecentlyAdded, "Recently added", collection()),
         ]
         .into_iter()
         .map(|(kind, title, cards)| CatalogRail {

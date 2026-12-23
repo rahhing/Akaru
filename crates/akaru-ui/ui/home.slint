@@ -123,7 +123,7 @@ export component HomePage inherits Rectangle {
                         font-weight: Tokens.weight-semibold;
                         vertical-alignment: center;
                         overflow: elide;
-                        text: root.shown-panel == 5 ? "Pick for tonight" : root.shown-panel == 4 ? "Smart shelves" : root.shown-panel == 3 ? "Play queue" : HomeData.playlist-title == "" ? "Playlists" : HomeData.playlist-title;
+                        text: root.shown-panel == 5 ? "Pick for tonight" : root.shown-panel == 4 ? "Smart shelves" : root.shown-panel == 3 ? "Queue" : HomeData.playlist-title == "" ? "Playlists" : HomeData.playlist-title;
                         horizontal-stretch: 1;
                     }
 
@@ -161,7 +161,7 @@ export component HomePage inherits Rectangle {
 
                     if root.shown-panel == 3: Button {
                         rounded: true;
-                        text: "Clear";
+                        text: "Clear queue";
                         enabled: !HomeData.panel-busy && HomeData.panel-rows.length > 0;
                         clicked => { HomeData.panel-action(-1, 4); }
                     }
@@ -172,7 +172,7 @@ export component HomePage inherits Rectangle {
                 if root.shown-panel >= 4: VerticalLayout {
                     spacing: 8px;
                     Text {
-                        text: root.shown-panel == 5 ? "Up to three titles you can play now. Time limits only count titles with a known length." : "Choose rules to pin a shelf. It updates as your library changes.";
+                        text: root.shown-panel == 5 ? "Up to three titles you can play right now." : "Choose what goes on the shelf. It changes along with your library.";
                         color: Theme.muted-highlight;
                         font-size: Tokens.text-sm;
                         wrap: word-wrap;
@@ -202,19 +202,19 @@ export component HomePage inherits Rectangle {
                         spacing: 6px;
                         Button {
                             rounded: true;
-                            text: SmartHome.unstarted ? "Not started" : "Any progress";
+                            text: SmartHome.unstarted ? "Not started" : "Started or not";
                             enabled: !HomeData.panel-busy;
                             clicked => { SmartHome.adjust(3); }
                         }
                         Button {
                             rounded: true;
-                            text: SmartHome.offline ? "Ready offline" : "All sources";
+                            text: SmartHome.offline ? "Saved offline" : "Saved or online";
                             enabled: !HomeData.panel-busy;
                             clicked => { SmartHome.adjust(4); }
                         }
                         if root.shown-panel == 5: Button {
                             rounded: true;
-                            text: "Other picks";
+                            text: "Show others";
                             enabled: !HomeData.panel-busy && HomeData.panel-rows.length == 3;
                             clicked => { SmartHome.adjust(6); }
                         }
@@ -230,7 +230,7 @@ export component HomePage inherits Rectangle {
                         }
                         if SmartHome.pin-count > 0: Button {
                             rounded: true;
-                            text: "Next saved shelf (\{SmartHome.pin-count})";
+                            text: "Next pinned shelf (\{SmartHome.pin-count})";
                             enabled: !HomeData.panel-busy;
                             clicked => { SmartHome.adjust(7); }
                         }
