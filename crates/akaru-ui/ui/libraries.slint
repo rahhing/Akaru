@@ -16,6 +16,7 @@ import { EpisodeMetrics, EpisodeRailSection } from "components/episode.slint";
 import { TextField } from "components/field.slint";
 import { GridMetrics, VirtualGrid } from "components/grid.slint";
 import { GenreChips } from "components/tabs.slint";
+import { Look } from "styles.slint";
 import { WideCard } from "components/wide-card.slint";
 
 export component LibrariesPage inherits Rectangle {
@@ -28,8 +29,9 @@ export component LibrariesPage inherits Rectangle {
     callback open-library(int);
     callback focus-backdrop(string);
 
-    property <bool> has-spotlight: BackdropSpotlightData.item.title != "";
-    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + 24px;
+    property <bool> pictured: Look.artwork > 0;
+    property <bool> has-spotlight: root.pictured && BackdropSpotlightData.item.title != "";
+    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.pictured && root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + PageLayout.heading-top;
     property <length> column-x: PageLayout.gutter(root.width);
     property <length> column-width: max(0px, root.width - 2 * root.column-x);
     out property <int> columns: EpisodeMetrics.per-view(root.column-width);
@@ -65,6 +67,7 @@ export component LibrariesPage inherits Rectangle {
             height: PageLayout.feature-end(root.height);
             active: root.scroll > -0.7 * self.height;
             top-inset: ShellLayout.page-top + 14px;
+            visible: root.has-spotlight;
             item: BackdropSpotlightData.item;
             marks: BackdropSpotlightData.count;
             active-mark: BackdropSpotlightData.index;
@@ -167,8 +170,9 @@ export component LibraryPage inherits Rectangle {
     callback search-edited(string);
     callback field-claimed(int);
 
-    property <bool> has-spotlight: BackdropSpotlightData.item.title != "";
-    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + 24px;
+    property <bool> pictured: Look.artwork > 0;
+    property <bool> has-spotlight: root.pictured && BackdropSpotlightData.item.title != "";
+    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.pictured && root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + PageLayout.heading-top;
     property <length> column-x: PageLayout.gutter(root.width);
     property <length> column-width: max(0px, root.width - 2 * root.column-x);
     property <int> content-row: FocusState.row-in(Ids.library);
@@ -232,6 +236,7 @@ export component LibraryPage inherits Rectangle {
             height: PageLayout.feature-end(root.height);
             active: root.scroll > -0.7 * self.height;
             top-inset: ShellLayout.page-top + 14px;
+            visible: root.has-spotlight;
             item: BackdropSpotlightData.item;
             marks: BackdropSpotlightData.count;
             active-mark: BackdropSpotlightData.index;
