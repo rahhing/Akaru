@@ -204,6 +204,10 @@ impl Described for SettingRow {
     }
 }
 
+pub(super) fn named_width(options: usize) -> f32 {
+    (162.0 * options as f32).min(480.0)
+}
+
 pub(super) fn find<S>(table: &'static [Setting<S>], id: &str) -> Option<&'static Setting<S>> {
     table.iter().find(|setting| setting.id == id)
 }

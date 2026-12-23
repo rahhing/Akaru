@@ -10,7 +10,7 @@ use tokio::runtime::Runtime;
 
 use super::{
     Pump,
-    find::{labelled, middle},
+    find::{all_labelled, labelled, middle},
     motion::motion_shots,
     review_window,
 };
@@ -138,6 +138,7 @@ fn capture(width: u32, height: u32) {
     for (panel, name) in [
         (SettingsPanel::Library, "library"),
         (SettingsPanel::LiveTv, "live-tv"),
+        (SettingsPanel::Sources, "sources"),
         (SettingsPanel::Player, "playback"),
         (SettingsPanel::Reading, "reading"),
         (SettingsPanel::Streaming, "streaming"),
@@ -171,10 +172,8 @@ fn capture(width: u32, height: u32) {
     data.set_appearance_scroll(-600.);
     take("books-more.png");
 
-    hub.show(ui, SettingsPanel::Torrents);
-    take("torrents-open.png");
-    data.invoke_change("streaming.show-debrid".into(), "true".into());
-    take("debrid-open.png");
+    hub.show(ui, SettingsPanel::Sources);
+    take("sources-checked.png");
     data.invoke_action("streaming.account:0".into());
     if width == 1440 {
         shots.strip("sheet", 10);
@@ -215,8 +214,8 @@ fn capture(width: u32, height: u32) {
     take("accounts-page.png");
 
     hub.show(ui, SettingsPanel::About);
-    data.set_heading("Streaming and downloads".into());
-    present(ui, SettingsPanel::Streaming, vec![dropdown_row()]);
+    data.set_heading("Media sources".into());
+    present(ui, SettingsPanel::Sources, vec![dropdown_row()]);
     settle();
 
     let row = if height < 754 { 246. } else { 258. };
@@ -245,8 +244,8 @@ pub(super) fn dropdown_row() -> SettingRow {
 
     SettingRow {
         id: "streaming.torrent-provider".into(),
-        section: "Torrent streaming".into(),
-        label: "Preferred torrent provider".into(),
+        section: "Trackers and other sources".into(),
+        label: "Preferred torrent tracker".into(),
         kind: SettingControl::Choice,
         options: ModelRc::new(VecModel::from(providers.to_vec())),
         ..Default::default()
@@ -313,7 +312,7 @@ fn settings_search_reveals_nested_rows_without_executing_them() {
 
     assert!(row.detail.contains("Reading"));
     assert_eq!(row.disclosure, "more:manga");
-    assert!(data.get_cards().iter().any(|card| card.place == 4));
+    assert!(data.get_cards().iter().any(|card| card.place == 5));
 
     data.invoke_action(row.id);
     pump.run_for(Duration::from_millis(140));
@@ -522,20 +521,26 @@ fn settings_sidebar_pointer_changes_the_content_and_keeps_the_sidebar_in_place()
 
     let (_hub, _app) = fixture(&ui, &runtime, directory.path());
     let data = ui.global::<SettingsData>();
-    let click = |x, y| click(&pump, &ui, LogicalPosition::new(x, y));
+    let sidebar_link = |section: &str| {
+        all_labelled(&ui, section)
+            .into_iter()
+            .find(|place| place.origin.x < 266.)
+            .expect("the sidebar lists every section")
+    };
 
     pump.step();
-    click(133., 314.);
 
-    assert_eq!(data.get_heading(), "Home");
+    let places = ["Home", "Media sources", "Playback", "Look and feel"].map(sidebar_link);
 
-    click(133., 447.);
+    for (section, place) in ["Home", "Media sources", "Playback", "Look and feel"]
+        .into_iter()
+        .zip(places)
+    {
+        click(&pump, &ui, middle(place));
 
-    assert_eq!(data.get_heading(), "Playback");
-
-    click(133., 268.);
-
-    assert_eq!(data.get_heading(), "Look and feel");
+        assert_eq!(data.get_heading(), section);
+        assert_eq!(sidebar_link(section), place);
+    }
 }
 
 #[test]

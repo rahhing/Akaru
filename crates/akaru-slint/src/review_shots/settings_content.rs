@@ -58,6 +58,11 @@ fn settings_search_understands_everyday_words() {
         ("black screen", "player.opengl"),
         ("video quality", "streaming.resolution"),
         ("4k", "streaming.resolution"),
+        ("debrid", "streaming.account:0"),
+        ("real-debrid", "streaming.account:1"),
+        ("trackers", "sources.torrents"),
+        ("nyaa", "sources.torrents"),
+        ("marketplace", "streaming.extensions"),
         ("text size", "books.size"),
         ("rich presence", "discord"),
         ("cover art", "discord.cover-art"),
@@ -87,11 +92,9 @@ fn settings_search_puts_named_rows_before_whole_places() {
 
     let backup = found(&data, &pump, "backup");
     let place = found(&data, &pump, "playback");
-    let torrents = found(&data, &pump, "torrent");
 
     assert!(backup.iter().all(|id| id.starts_with("transfer.")));
     assert!(place.iter().any(|id| id == "binge.intro"));
-    assert!(!torrents.iter().any(|id| id == "streaming.show-torrents"));
 }
 
 #[test]
@@ -333,7 +336,7 @@ fn colour_fields_and_long_lists_open_without_a_pointer() {
 
     assert!(data.get_accent_picker_open());
 
-    present(&ui, SettingsPanel::Streaming, vec![dropdown_row()]);
+    present(&ui, SettingsPanel::Sources, vec![dropdown_row()]);
     controller.rebuild(&ui);
     pump.step();
     press(&ui, &controller, "streaming.torrent-provider", 0);

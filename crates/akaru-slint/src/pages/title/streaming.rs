@@ -18,7 +18,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use crate::{
     AppWindow, DownloadPhase, ReleaseFacts, SettingsData, StreamRow, StreamingData, TitleData,
     keys::Pressed,
-    navigation::{Page, PlayRequest, StreamingPlay},
+    navigation::{ExtensionShelf, Page, PlayRequest, StreamingPlay},
     pages::{downloads::live::Transfer, title::TitleController},
 };
 
@@ -72,9 +72,11 @@ pub(super) struct State {
 impl TitleController {
     pub(super) fn connect_streaming(self: &Rc<Self>, ui: &AppWindow) {
         let data = ui.global::<StreamingData>();
+
         self.close_stream_options();
 
         let weak = Rc::downgrade(self);
+
         data.on_select(move |tab| {
             if let Some(page) = weak.upgrade() {
                 page.stream_tab(tab);
@@ -82,6 +84,7 @@ impl TitleController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_close_browser(move || {
             if let Some(page) = weak.upgrade() {
                 page.close_sources();
@@ -89,6 +92,7 @@ impl TitleController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_episode(move |number| {
             if let Some(page) = weak.upgrade() {
                 page.switch_episode(number);
@@ -96,12 +100,14 @@ impl TitleController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_provider(move |index| {
             let Some(page) = weak.upgrade() else { return };
             let Some(ui) = page.ctx.ui.upgrade() else {
                 return;
             };
             let data = ui.global::<StreamingData>();
+
             if index < 0
                 || index as usize >= data.get_providers().row_count()
                 || data.get_file_picker()
@@ -118,12 +124,14 @@ impl TitleController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_additional_provider(move |index| {
             let Some(page) = weak.upgrade() else { return };
             let Some(ui) = page.ctx.ui.upgrade() else {
                 return;
             };
             let data = ui.global::<StreamingData>();
+
             if data.get_tab() < 2
                 || !data.get_search_across()
                 || data.get_file_picker()
@@ -131,6 +139,7 @@ impl TitleController {
             {
                 return;
             }
+
             let additional = data.get_additional_providers();
             if let Ok(index) = usize::try_from(index)
                 && let Some(enabled) = additional.row_data(index)
@@ -141,6 +150,7 @@ impl TitleController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_language(move |dub| {
             let Some(page) = weak.upgrade() else { return };
             let Some(ui) = page.ctx.ui.upgrade() else {
@@ -155,6 +165,7 @@ impl TitleController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_auto_select_play(move || {
             if let Some(page) = weak.upgrade() {
                 page.play_best_match();
@@ -162,13 +173,16 @@ impl TitleController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_search(move || {
             if let Some(page) = weak.upgrade() {
                 page.streaming.provider_unavailable.set(false);
                 page.refresh_streams(Search::Refresh);
             }
         });
+
         let weak = Rc::downgrade(self);
+
         data.on_refine(move || {
             if let Some(page) = weak.upgrade() {
                 page.refresh_streams(Search::Refine);
@@ -176,6 +190,7 @@ impl TitleController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_sort_releases(move |sort| {
             let Some(page) = weak.upgrade() else { return };
             let Some(ui) = page.ctx.ui.upgrade() else {
@@ -198,6 +213,7 @@ impl TitleController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_back_to_releases(move || {
             let Some(page) = weak.upgrade() else { return };
             let Some(ui) = page.ctx.ui.upgrade() else {
@@ -241,8 +257,7 @@ impl TitleController {
 
         data.on_extensions(move || {
             if let Some(page) = weak.upgrade() {
-                page.ctx
-                    .open(Page::Extensions(akaru_app::ExtensionsTab::Marketplace));
+                page.ctx.open(Page::Marketplace(page.missing_shelf()));
             }
         });
 
@@ -250,7 +265,7 @@ impl TitleController {
 
         data.on_settings(move || {
             if let Some(page) = weak.upgrade() {
-                page.ctx.open(Page::Settings(SettingsTab::OnlineStreaming));
+                page.ctx.open(Page::Settings(SettingsTab::MediaSources));
             }
         });
 
@@ -298,15 +313,18 @@ impl TitleController {
         } else {
             0
         };
+
         data.set_episode_number(number);
         data.set_episode_count(last);
 
         // Do not request protected artwork, or retain an old URL that would let
         // a late image callback overwrite the newly-selected episode.
         let mut preview = card.clone();
+
         if unseen && settings.get_hide_spoiler_thumbnails() {
             preview.thumbnail = None;
         }
+
         let episode = self.ctx.cards.aired(&preview, &source.title);
         let label = crate::cards::episode_label(&card.reference);
         let details = if number == 0 || source.episode_count == 0 {
@@ -314,6 +332,7 @@ impl TitleController {
         } else {
             format!("{label} / {}", source.episode_count)
         };
+
         data.set_episode_caption(details.into());
         data.set_episode_name(
             if (unseen && settings.get_hide_spoiler_titles())
@@ -334,6 +353,7 @@ impl TitleController {
             return;
         };
         let data = ui.global::<StreamingData>();
+
         if !ui.global::<TitleData>().get_source_drawer()
             || !data.get_available()
             || !self.current_source()
@@ -359,6 +379,7 @@ impl TitleController {
             data.set_message("That episode isn’t in this season.".into());
             return;
         };
+
         self.cancel_stream_task();
         self.replace_source_episode(card);
         self.streaming.files.borrow_mut().take();
@@ -392,18 +413,21 @@ impl TitleController {
         let streamable = self.card.borrow().kind != akaru_app::TitleKind::Manga
             && StreamingEpisode::from_catalog(&self.card.borrow().title, &card).is_ok();
         let has_copies = !self.source_copies.borrow().is_empty();
+
         let local_only = !streamable
             && has_copies
             && !card
                 .availability
                 .iter()
                 .any(|copy| matches!(copy, Availability::ServerItem { .. }));
+
         data.set_local_only(local_only);
         data.set_available(streamable || local_only);
         if !streamable {
             self.stream_tab(0);
             return;
         }
+
         let TitleKey::AniList(id) = card.title_key else {
             return;
         };
@@ -412,13 +436,16 @@ impl TitleController {
             .settings()
             .map(|settings| settings.streaming)
             .unwrap_or_default();
+
         let title = app.title_streaming_settings(id);
+
         data.set_dub(
             retry
                 .as_ref()
                 .map_or_else(|| title.dub.unwrap_or(settings.dub), |retry| retry.dub),
         );
         data.set_auto_select(!settings.manual_torrent_selection);
+
         let retry_providers = retry.map(|previous| {
             data.set_query(previous.query);
             data.set_release_group(previous.group);
@@ -441,11 +468,13 @@ impl TitleController {
             .filter(|_| !has_copies || !app.is_offline_mode()));
         let choose_provider = preferred.is_none() && !has_copies;
         let online = choose_provider && configured(StreamingSource::Online);
+
         let torrent = choose_provider && !online && configured(StreamingSource::Torrent);
         let debrid = torrent
             && settings
                 .debrid
                 .is_some_and(|provider| app.has_debrid_key(provider));
+
         self.show_stream_tab(
             initial_tab(preferred, has_copies, online, torrent, debrid),
             retry_providers,
@@ -518,6 +547,7 @@ impl TitleController {
         let data = ui.global::<StreamingData>();
         let tab = data.get_tab();
         let key = pressed.focus_key();
+
         if matches!(key, Key::Escape | Key::GoBack) {
             if data.get_file_picker() {
                 data.invoke_back_to_releases();
@@ -537,6 +567,7 @@ impl TitleController {
             && matches!(key, Key::Left | Key::Right)
         {
             let step = if key == Key::Left { -1 } else { 1 };
+
             data.invoke_select((tab + step).rem_euclid(4));
             return true;
         }
@@ -545,6 +576,7 @@ impl TitleController {
         }
         if tab > 0 && matches!(key, Key::Up | Key::Down | Key::Enter) {
             let count = i32::try_from(data.get_rows().row_count()).unwrap_or_default();
+
             if count > 0 && !data.get_busy() {
                 let current = data.get_focused_result();
                 match key {
@@ -584,6 +616,7 @@ impl TitleController {
         if self.ctx.offline.get() || self.source_episode.borrow().is_some() {
             return;
         }
+
         let Some(episode) = episode else {
             return;
         };
@@ -598,6 +631,7 @@ impl TitleController {
             provider: Some(title.online_provider).filter(|id| !id.is_empty()),
             dub: title.dub,
         };
+
         if source == StreamingSource::Online && query.provider.is_none() {
             return;
         }
@@ -606,6 +640,7 @@ impl TitleController {
             return;
         };
         let series = self.card.borrow().title.clone();
+
         let task = self.ctx.spawn(
             async move {
                 tokio::time::sleep(Duration::from_millis(160)).await;
@@ -615,6 +650,7 @@ impl TitleController {
                 {
                     return;
                 }
+
                 let Ok(episode) = app.streaming_episode(&series, &episode) else {
                     return;
                 };
@@ -639,6 +675,7 @@ impl TitleController {
             return;
         };
         let data = ui.global::<StreamingData>();
+
         if !(0..=3).contains(&tab)
             || !self.current_source()
             || (tab != 0 && (!data.get_available() || data.get_local_only()))
@@ -682,6 +719,7 @@ impl TitleController {
             return;
         };
         let app = &self.ctx.app;
+
         let providers = match app.streaming_providers(source) {
             Ok(providers) => providers,
             Err(error) => {
@@ -695,10 +733,12 @@ impl TitleController {
             .unwrap_or_default();
         let title = app.title_streaming_settings(id);
         let online = source == StreamingSource::Online;
+
         let connected = !online
             && settings
                 .debrid
                 .is_some_and(|provider| app.has_debrid_key(provider));
+
         self.streaming.debrid_connected.set(connected);
         data.set_cached_debrid(
             connected
@@ -731,6 +771,7 @@ impl TitleController {
             data.set_message("Connect a debrid account to play or download releases.".into());
             return;
         }
+
         let pins = if online {
             Vec::new()
         } else {
@@ -770,6 +811,7 @@ impl TitleController {
             .iter()
             .map(|provider| chosen.len() <= 1 || chosen.contains(&provider.id))
             .collect::<Vec<_>>();
+
         data.set_providers(ModelRc::new(VecModel::from(names)));
         data.set_provider_index(
             i32::try_from(selected.unwrap_or(0) + usize::from(online)).unwrap_or_default(),
@@ -801,6 +843,7 @@ impl TitleController {
             return;
         };
         let data = ui.global::<StreamingData>();
+
         if !self.current_source()
             || self.streaming.provider_unavailable.get()
             || data.get_tab() == 0
@@ -839,6 +882,7 @@ impl TitleController {
             return Vec::new();
         };
         let mut ids = vec![primary];
+
         if data.get_search_across() {
             let checked = data.get_additional_providers();
             for (index, provider) in self.streaming.providers.borrow().iter().enumerate() {
@@ -854,6 +898,7 @@ impl TitleController {
         if !self.current_source() {
             return None;
         }
+
         let episode = self.source_episode.borrow().clone()?;
         let series = self.card.borrow().title.clone();
 
@@ -888,9 +933,11 @@ impl TitleController {
             return;
         };
         let data = ui.global::<StreamingData>();
+
         if data.get_tab() != 1 || data.get_busy() {
             return;
         }
+
         let Some(provider) = self.provider_selection(&data) else {
             return;
         };
@@ -991,6 +1038,7 @@ impl TitleController {
                     } else {
                         ""
                     };
+
                     *page.streaming.online.borrow_mut() = streams;
                     page.show_stream_rows(rows, message);
                 }
@@ -1014,7 +1062,9 @@ impl TitleController {
             return;
         };
         let saved = self.streaming.saved_providers.borrow();
+
         data.set_preferred(!saved.is_empty() && *saved == providers);
+
         let query = TorrentQuery {
             provider: Some(primary.clone()),
             additional_providers: additional.to_vec(),
@@ -1039,6 +1089,7 @@ impl TitleController {
         self.streaming.files.borrow_mut().take();
 
         let owner = self.source_owner.borrow().clone();
+
         self.run_source_task(
             async move {
                 if mode == Search::Refine {
@@ -1080,9 +1131,13 @@ impl TitleController {
             release_sort(data.get_release_sort()),
             !data.get_sort_descending(),
         );
+
         order.truncate(RELEASE_LIMIT);
+
         let debrid = data.get_tab() == 3;
+
         self.streaming.confirm_transfer.set(None);
+
         let connected = self.streaming.debrid_connected.get();
         let rows = order
             .iter()
@@ -1107,6 +1162,7 @@ impl TitleController {
             .map(|&index| release_facts(&releases[index]))
             .collect();
         let mut message = self.streaming.release_notice.borrow().clone();
+
         if releases.len() > RELEASE_LIMIT {
             message = format!("Showing {RELEASE_LIMIT} of {}. {message}", releases.len())
                 .trim_end()
@@ -1122,6 +1178,7 @@ impl TitleController {
         let index = *self.streaming.release_order.borrow().get(visible_index)?;
         let release = self.streaming.releases.borrow().get(index).cloned()?;
         let (_, episode, _) = self.source_request()?;
+
         if let Err(error) = release.check_episode(episode.number) {
             self.show_stream_error(error);
             return None;
@@ -1135,6 +1192,7 @@ impl TitleController {
         };
         let data = ui.global::<StreamingData>();
         let debrid = data.get_tab() == 3;
+
         if data.get_busy()
             || data.get_file_picker()
             || data.get_needs_account()
@@ -1144,6 +1202,7 @@ impl TitleController {
         {
             return;
         }
+
         let Some((_, episode, _)) = self.source_request() else {
             return;
         };
@@ -1163,6 +1222,7 @@ impl TitleController {
             data.set_message("No clear match for this episode. Choose a release yourself.".into());
             return;
         };
+
         self.open_stream_player(if debrid {
             StreamSelection::Debrid {
                 release,
@@ -1184,6 +1244,7 @@ impl TitleController {
             return;
         };
         let data = ui.global::<StreamingData>();
+
         if data.get_busy()
             || index >= data.get_rows().row_count()
             || !ui.global::<TitleData>().get_source_drawer()
@@ -1193,6 +1254,7 @@ impl TitleController {
         }
         if data.get_tab() == 1 {
             let stream = self.streaming.online.borrow().get(index).cloned();
+
             if let Some(stream) = stream {
                 self.play_online(stream, secondary);
             }
@@ -1211,6 +1273,7 @@ impl TitleController {
         let Some(release) = self.release_at(index) else {
             return;
         };
+
         self.streaming.confirm_transfer.set(None);
         if data.get_tab() == 3 {
             self.open_stream_player(StreamSelection::Debrid {
@@ -1235,6 +1298,7 @@ impl TitleController {
             self.open_stream_player(StreamSelection::Online(stream));
             return;
         }
+
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
@@ -1246,6 +1310,7 @@ impl TitleController {
         let server = stream.server.clone();
         let quality = stream.quality.clone();
         let dub = stream.dub;
+
         ui.global::<StreamingData>().set_busy(true);
         self.run_source_task(
             async move {
@@ -1309,6 +1374,19 @@ impl TitleController {
         );
     }
 
+    fn missing_shelf(&self) -> ExtensionShelf {
+        let tab = self
+            .ctx
+            .ui
+            .upgrade()
+            .map(|ui| ui.global::<StreamingData>().get_tab());
+
+        match tab.and_then(source) {
+            Some(StreamingSource::Online) => ExtensionShelf::Online,
+            _ => ExtensionShelf::Torrents,
+        }
+    }
+
     fn prefer_stream_source(self: &Rc<Self>) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
@@ -1320,16 +1398,20 @@ impl TitleController {
         let TitleKey::AniList(id) = self.key else {
             return;
         };
+
         if data.get_busy() || data.get_file_picker() {
             return;
         }
+
         let save = !data.get_preferred();
         let torrent = source != StreamingSource::Online;
+
         let pins = if save && torrent {
             self.torrent_providers(&data)
         } else {
             Vec::new()
         };
+
         if save
             && (!torrent
                 || pins.is_empty()
@@ -1338,9 +1420,11 @@ impl TitleController {
         {
             return;
         }
+
         let selected = pins.clone();
         let app = self.ctx.app.clone();
         let profile = self.source_owner.borrow().clone();
+
         data.set_busy(true);
         self.run_source_task(
             async move {
@@ -1367,6 +1451,7 @@ impl TitleController {
                         return;
                     };
                     let data = ui.global::<StreamingData>();
+
                     data.set_busy(false);
                     data.set_preferred(save);
                     *page.streaming.saved_providers.borrow_mut() = selected;
@@ -1406,6 +1491,7 @@ impl TitleController {
         if data.get_tab() != 2 {
             return;
         }
+
         let selected = if data.get_file_picker() {
             self.selected_file(index)
                 .map(|(release, file)| (release, Some(file)))
@@ -1423,6 +1509,7 @@ impl TitleController {
         data.set_message("Preparing the download…".into());
 
         let selected = release.clone();
+
         self.run_source_task(
             async move {
                 app.download_torrent(&episode, &series, &release, file)
@@ -1511,9 +1598,11 @@ impl TitleController {
         let Some(owner) = self.source_owner.borrow().clone() else {
             return;
         };
+
         if ui.get_route_loading() {
             return;
         }
+
         let retry = Retry {
             owner,
             source,
@@ -1534,6 +1623,7 @@ impl TitleController {
             descending: data.get_sort_descending(),
         };
         let selection = StreamingPlay::new(selection, self.episode_view().snapshot());
+
         self.close_sources();
         *self.streaming.retry.borrow_mut() = Some(retry);
         self.ctx.open(Page::Player(PlayRequest::Streaming {
@@ -1552,11 +1642,13 @@ impl TitleController {
         then: impl FnOnce(&Rc<Self>, T) + 'static,
     ) {
         self.cancel_stream_task();
+
         let generation = self.streaming.generation.get();
         let app = self.ctx.app.clone();
         let profile = self.source_owner.borrow().clone();
         let expected = profile.clone();
         let weak = Rc::downgrade(self);
+
         let task = self.ctx.spawn(
             async move {
                 if expected.is_none() || app.active_profile().map(|profile| profile.id) != expected
@@ -1567,6 +1659,7 @@ impl TitleController {
             },
             move |result| {
                 let Some(page) = weak.upgrade() else { return };
+
                 if page.streaming.generation.get() != generation
                     || page.source_episode.borrow().is_none()
                 {
@@ -1582,6 +1675,7 @@ impl TitleController {
                 }
             },
         );
+
         *self.streaming.task.borrow_mut() = Some(task);
     }
 
@@ -1705,7 +1799,7 @@ pub(super) fn stream_message(error: &StreamingError) -> &'static str {
             "The torrent app didn’t accept the request. Check Streaming settings."
         }
         NoDebridAccount | Secret(_) | EmptyDebridKey | LinkExpired => {
-            "Reconnect your debrid account in Streaming settings."
+            "Reconnect your debrid account in Settings under Media sources."
         }
         DebridSubscription => "This account needs an active debrid subscription.",
         Debrid(_) => {
@@ -1885,6 +1979,7 @@ mod selector_tests {
             StreamingSource::Debrid,
         ] {
             let tab = initial_tab(Some(saved), true, false, false, false);
+
             assert_eq!(source(tab), Some(saved));
         }
     }
@@ -1904,8 +1999,10 @@ mod selector_tests {
     #[test]
     fn release_actions_distinguish_new_transfers_from_availability_checks() {
         let local = release_row("a", false, false, false);
+
         assert!(local.secondary.is_empty());
         assert_eq!(local.download, "Download torrent");
+
         let p2p = release_row("b", false, true, true);
 
         assert_eq!(p2p.secondary, "Download with debrid");
@@ -1925,6 +2022,7 @@ mod selector_tests {
     #[test]
     fn provider_errors_are_actionable_without_leaking_paths_or_response_text() {
         let path = StreamingError::CacheDirectory(std::io::Error::other("/private/fixture/token"));
+
         assert!(!stream_message(&path).contains("fixture"));
         assert!(stream_message(&StreamingError::Offline).contains("Library"));
         assert!(stream_message(&StreamingError::EpisodeMismatch).contains("different episode"));

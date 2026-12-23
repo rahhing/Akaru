@@ -390,7 +390,12 @@ fn library_shots(shots: &Shots) {
         "leaving restores the idle backdrop"
     );
 
+    let motion = shots.ui.global::<crate::Motion>();
+
+    motion.set_live(true);
+    shots.pump.run_for(Duration::from_millis(300));
     shots.advance(Duration::from_secs(9));
+    motion.set_live(false);
 
     assert!(data.get_banner() == covers[1], "idle backdrop rotates");
 
@@ -1872,7 +1877,6 @@ fn review_streaming_title(shots: &Shots) {
 fn review_streaming_settings(shots: &Shots) {
     let ui = &shots.ui;
     let data = ui.global::<SettingsData>();
-    let app = akaru_app::App::synthetic().unwrap();
     let settings = akaru_app::streaming::StreamingSettings {
         torrent_client: akaru_app::streaming::TorrentClient::QBittorrent,
         ..Default::default()
@@ -1887,9 +1891,23 @@ fn review_streaming_settings(shots: &Shots) {
     crate::pages::settings::present(
         ui,
         SettingsPanel::Streaming,
-        crate::pages::settings::streaming_rows(&app, &settings, [true; 3], Some([false; 4])),
+        crate::pages::settings::streaming_rows(&settings),
     );
     shots.take("67-streaming-settings.png");
+
+    let sources = crate::pages::settings::Sources {
+        offered: [24, 42, 54, 0, 13],
+        ..Default::default()
+    };
+
+    data.set_panel(SettingsPanel::Sources);
+    data.set_heading("Media sources".into());
+    crate::pages::settings::present(
+        ui,
+        SettingsPanel::Sources,
+        crate::pages::settings::source_rows(&sources, &settings, Some([false; 4])),
+    );
+    shots.take("67b-media-sources.png");
 
     data.set_streaming_account_label("TorBox".into());
     data.set_streaming_linkable(true);
@@ -7160,7 +7178,7 @@ fn onboarding_first_pointer_click_activates_each_unfocused_button() {
     assert_eq!(data.get_guide(), 1);
     assert!(routes.borrow().is_empty());
 
-    find::click_labelled(&pump, &ui, "Streaming settings");
+    find::click_labelled(&pump, &ui, "Media sources");
 
     assert_eq!(*routes.borrow(), [SetupDestination::Streaming]);
 }

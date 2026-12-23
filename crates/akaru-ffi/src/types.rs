@@ -119,7 +119,7 @@ remote_enums! {
         App, Interface, ProfilesAndAccounts, MediaServers, LocalLibrary, Playback, Player,
         ExternalPlayers, TorrentProvider, TorrentClient, TorrentStreaming, OnlineStreaming, Manga,
         DownloadsAndOffline, LiveTv, AkaruLink, RemoteControl, Discord, Requests, LogsAndCache,
-        Appearance, KeyboardShortcuts, ExportAndImport, About, AutoDownloader, Home,
+        Appearance, KeyboardShortcuts, ExportAndImport, About, AutoDownloader, Home, MediaSources,
     }
     NavigationLabels { IconsOnly, OnHover, Always }
     NavigationPosition { Style, Left, Right, Top, Bottom }

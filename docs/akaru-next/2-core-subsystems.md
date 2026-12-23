@@ -558,7 +558,8 @@ prepares the next episode at 80% using the current source and the regular binge 
 
 ### 2.6.3 Debrid
 
-TorBox, Real-Debrid, AllDebrid and Premiumize accounts are connected in Streaming settings.
+TorBox, Real-Debrid, AllDebrid and Premiumize accounts are connected in
+Settings → Media sources.
 API keys live in `SecretStore`. TorBox and Premiumize expose cache checks for automatic
 playback. Real-Debrid and AllDebrid accept manually selected releases and prepare them as
 transfers. The file selector uses the episode number in batch filenames and skips samples.

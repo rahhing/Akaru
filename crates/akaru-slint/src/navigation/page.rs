@@ -3,7 +3,7 @@ use akaru_app::{
     SettingsTab, TitleKey, TitleTab,
 };
 
-use super::{place::Place, play::PlayRequest};
+use super::{place::Place, play::PlayRequest, shelf::ExtensionShelf};
 use crate::{
     PageKind,
     pages::{book_reader::BookRequest, manga_reader::ReaderRequest, novels::NovelRequest},
@@ -36,6 +36,7 @@ pub enum Page {
     Onboarding,
     Schedule,
     Extensions(akaru_app::ExtensionsTab),
+    Marketplace(ExtensionShelf),
     Music,
     MusicDetail {
         key: TitleKey,
@@ -178,7 +179,7 @@ impl Page {
             Self::Profiles => (PageKind::Profiles, None, false),
             Self::Onboarding => (PageKind::Onboarding, None, false),
             Self::Schedule => (PageKind::Schedule, Some(Place::Schedule), false),
-            Self::Extensions(_) | Self::InstalledExtension(_) => {
+            Self::Extensions(_) | Self::Marketplace(_) | Self::InstalledExtension(_) => {
                 (PageKind::Extensions, Some(Place::Extensions), false)
             }
             Self::Music => (PageKind::Music, Some(Place::Music), false),

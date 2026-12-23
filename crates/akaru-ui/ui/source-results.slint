@@ -296,7 +296,7 @@ component EmptyResults inherits EmptyState {
         : StreamingData.needs-provider ? "Add a provider"
         : StreamingData.file-picker ? "No files" : "No results";
     help: StreamingData.message;
-    action: StreamingData.needs-account ? "Streaming settings"
+    action: StreamingData.needs-account ? "Media sources"
         : StreamingData.needs-provider ? "Open Extensions"
         : StreamingData.file-picker ? "" : "Try again";
     pressed => {

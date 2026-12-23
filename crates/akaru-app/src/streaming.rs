@@ -78,7 +78,7 @@ pub enum StreamingError {
     ProfileChanged,
     #[error("this episode has no AniList mapping")]
     NoAnimeMapping,
-    #[error("connect a debrid account in Streaming settings")]
+    #[error("connect a debrid account in Settings under Media sources")]
     NoDebridAccount,
     #[error("enter an API key")]
     EmptyDebridKey,

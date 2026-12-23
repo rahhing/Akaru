@@ -24,7 +24,7 @@ use crate::{
     ExtensionRepositoryData, ExtensionsData, Ids, browser,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
-    navigation::Page,
+    navigation::{ExtensionShelf, Page},
     pages::{Context, Controller, Saved},
 };
 
@@ -73,7 +73,7 @@ impl ExtensionsBadge {
 
         self.profile.replace(profile_id);
 
-        if matches!(page, Page::Extensions(_)) {
+        if matches!(page, Page::Extensions(_) | Page::Marketplace(_)) {
             return;
         }
 
@@ -248,6 +248,17 @@ impl ExtensionsController {
         }
 
         Ok(controller)
+    }
+
+    pub fn open_shelf(
+        ctx: &Rc<Context>,
+        ui: &AppWindow,
+        shelf: ExtensionShelf,
+    ) -> Result<Rc<Self>, ExtensionError> {
+        let page = Self::open(ctx, ui, ExtensionsTab::Marketplace)?;
+
+        page.set_filter(None, Some(kind_index(shelf.kind())), None);
+        Ok(page)
     }
 
     pub fn open_installed(

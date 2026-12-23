@@ -42,6 +42,7 @@ pub(crate) mod record;
 mod search;
 mod sections;
 mod sharing;
+mod sources;
 mod streaming;
 mod table;
 
@@ -58,6 +59,7 @@ use sections::{SECTION_ORDER, anchor, section};
 pub(crate) use sections::{heading, present};
 pub use sections::{panel, parse_tab, tab};
 pub(crate) use sharing::{app_rows, link_rows};
+pub(crate) use sources::{Sources, source_rows};
 use streaming::client_label;
 pub(crate) use streaming::streaming_rows;
 use table::{Described, Setting, find};
@@ -134,7 +136,7 @@ struct State {
     home_loading: bool,
     panel: Option<SettingsPanel>,
     streaming_account: Option<DebridProvider>,
-    streaming_sections: [bool; 3],
+    sources: Sources,
     debrid_keys: Option<[bool; 4]>,
     recording: Option<String>,
     search: String,
@@ -201,7 +203,7 @@ impl SettingsHub {
             if state.profile != profile {
                 state.home_libraries.clear();
                 state.home_loading = false;
-                state.streaming_sections = [false; 3];
+                state.sources = Sources::default();
                 state.debrid_keys = None;
                 state.home_slots.clear();
                 state.expanded.clear();
@@ -248,22 +250,11 @@ impl SettingsHub {
             let mut state = self.state.borrow_mut();
 
             state.panel = Some(panel);
-
-            let target = state
+            state
                 .target
                 .take()
                 .filter(|(route, _)| *route == panel)
-                .map_or_else(|| anchor(panel).to_owned(), |(_, id)| id);
-
-            if matches!(
-                panel,
-                SettingsPanel::TorrentProvider
-                    | SettingsPanel::TorrentClient
-                    | SettingsPanel::Torrents
-            ) {
-                state.streaming_sections[1] = true;
-            }
-            target
+                .map_or_else(|| anchor(panel).to_owned(), |(_, id)| id)
         };
 
         self.stop_recording(ui);
@@ -281,7 +272,8 @@ impl SettingsHub {
             SettingsPanel::Home => self.refresh_home_libraries(),
             SettingsPanel::Library | SettingsPanel::Sharing => self.refresh_roots(),
             SettingsPanel::Reading => self.refresh_reading(),
-            SettingsPanel::Streaming if self.state.borrow().streaming_sections[2] => {
+            SettingsPanel::Sources => {
+                self.refresh_sources();
                 self.refresh_debrid_accounts();
             }
             _ => {}
@@ -983,6 +975,7 @@ impl SettingsHub {
         if self.state.borrow().search.is_empty() {
             self.refresh_roots();
             self.refresh_reading();
+            self.refresh_sources();
             if !self.home_save_busy.get() {
                 let mut state = self.state.borrow_mut();
 
@@ -1072,15 +1065,11 @@ impl SettingsHub {
                 rows
             }
             SettingsPanel::Reading => reading_rows(state.manga, state.books),
+            SettingsPanel::Sources => {
+                source_rows(&state.sources, &state.settings.streaming, state.debrid_keys)
+            }
             SettingsPanel::Streaming => {
-                let mut rows = streaming_rows(
-                    app,
-                    &state.settings.streaming,
-                    std::array::from_fn(|index| {
-                        all || state.streaming_sections[index] || held(STREAMING_GROUPS[index].0)
-                    }),
-                    state.debrid_keys,
-                );
+                let mut rows = streaming_rows(&state.settings.streaming);
 
                 rows.extend(download_rows(&app.download_settings()));
                 rows.extend(auto_download_rows(
@@ -1154,13 +1143,10 @@ impl SettingsHub {
 
     fn expand(&self, id: &str, open: bool) {
         let mut state = self.state.borrow_mut();
-        if let Some(index) = STREAMING_GROUPS.iter().position(|(key, _)| *key == id) {
-            state.streaming_sections[index] = open;
-        } else {
-            state.expanded.retain(|key| key != id);
-            if open {
-                state.expanded.push(id.to_owned());
-            }
+
+        state.expanded.retain(|key| key != id);
+        if open {
+            state.expanded.push(id.to_owned());
         }
     }
 
@@ -1205,9 +1191,6 @@ impl SettingsHub {
         if is_group(id) {
             self.expand(id, value == "true");
             self.fold(ui, id, value == "true");
-            if id == "streaming.show-debrid" && value == "true" {
-                self.refresh_debrid_accounts();
-            }
             self.render(ui);
             return;
         }
@@ -1492,7 +1475,7 @@ impl SettingsHub {
                     .state
                     .borrow()
                     .panel
-                    .is_some_and(|panel| section(panel) == SettingsPanel::Streaming)
+                    .is_some_and(|panel| section(panel) == SettingsPanel::Sources)
                 {
                     hub.render(&ui);
                 }
@@ -1632,6 +1615,11 @@ impl SettingsHub {
             return;
         }
 
+        if let Some(shelf) = sources::shelf(id) {
+            self.ctx.open(Page::Marketplace(shelf));
+            return;
+        }
+
         match id {
             "open.accounts" => self
                 .ctx
@@ -1660,10 +1648,9 @@ impl SettingsHub {
             "link.open" => ui
                 .global::<crate::LinkData>()
                 .invoke_action("open".into(), 0),
-            "streaming.extensions" | "streaming.online-provider" | "streaming.torrent-provider" => {
-                self.ctx
-                    .open(Page::Extensions(akaru_app::ExtensionsTab::Marketplace))
-            }
+            "streaming.extensions" => self
+                .ctx
+                .open(Page::Extensions(akaru_app::ExtensionsTab::Installed)),
             "open.appearance" => self.ctx.open(Page::Settings(SettingsTab::Appearance)),
             "open.autodl" => self
                 .ctx
@@ -1976,14 +1963,8 @@ const DEBRID_ACCOUNTS: [(DebridProvider, &str); 4] = [
     (DebridProvider::Premiumize, "Premiumize"),
 ];
 
-const STREAMING_GROUPS: [(&str, &str); 3] = [
-    ("streaming.show-online", "Online streaming"),
-    ("streaming.show-torrents", "Torrent streaming"),
-    ("streaming.show-debrid", "Debrid"),
-];
-
 fn is_group(id: &str) -> bool {
-    id.starts_with(MORE) || STREAMING_GROUPS.iter().any(|(key, _)| *key == id)
+    id.starts_with(MORE)
 }
 
 fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {

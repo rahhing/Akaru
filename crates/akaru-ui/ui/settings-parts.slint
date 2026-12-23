@@ -31,9 +31,6 @@ export global SettingsLayout {
     public pure function center(space: length) -> length {
         return round(space / 2px) * 1px;
     }
-    public pure function link-top(index: int, row-height: length, group-height: length) -> length {
-        return index * row-height + group-height * (index < 2 ? 1 : index < 6 ? 2 : 3);
-    }
 }
 
 export component SettingsDescription inherits Text {

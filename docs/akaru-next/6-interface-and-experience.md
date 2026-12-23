@@ -618,9 +618,17 @@ The `hero` token's parts:
   of its target; the curve stays within 2 % of the simulated spring, which a test checks.
 
 **Reduced motion** (the system setting, or the setting in [6.11](#611-interface-settings)):
-- springs and slides become 150 ms fades;
+- on the desktop every state changes at once, without a fade. Animations take their time from the
+  `Motion` global, which hands out 0 ms, and `crates/akaru-ui/tests/reduced_motion.rs` fails when one
+  brings its own. `review_shots/still.rs` walks every page, menu and sheet and fails when one is
+  drawn more often than a cut needs;
+- on iOS springs and slides become 150 ms fades;
 - heroes and banners stop rotating and zooming;
 - trailers do not autoplay.
+
+**Scrolling.** `components/scroll.slint` holds the app's own `ScrollView`, `ListView` and
+`ScrollBar`: a 3 px line that widens to 7 px under the pointer, in the ink of the page. The widgets
+of Slint are not used, because their scroll bar keeps moving with reduced motion.
 
 ### 6.4.8 Wording
 
@@ -1804,7 +1812,8 @@ servers and qualities for the selected provider and language. The title remember
 online choice. `Always use` makes the chosen source the title default. A provider and language
 can have a custom series ID and episode offset. Torrent and Debrid offer automatic selection
 when available and open Torrent search for manual selection. An empty provider list links
-to Extensions, and an unconfigured Debrid tab links to Streaming settings.
+to the Marketplace with that kind already chosen, and an unconfigured Debrid tab links to
+Settings → Media sources.
 
 ### 6.6.5 Torrent search
 
@@ -2090,8 +2099,15 @@ window, so they cover the navigation too. Check times follow the local clock.
 
 ### 6.6.13 Torrents, debrid and auto-downloader
 
-Streaming settings holds the preferred streaming and torrent extensions, preferred resolution,
-sub or dub, torrent auto-selection, torrent download client and connected debrid accounts.
+**Settings → Media sources** answers where things come from. Debrid accounts stand first, unfolded.
+Below them each kind of source (torrent trackers, online streaming, manga, novels, catalogs) says
+what is installed and how much the Marketplace offers, and **Browse** opens the Marketplace with
+that kind chosen (`Page::Marketplace(ExtensionShelf)`). A kind the Marketplace does not have stays
+away until one is installed. The preferred tracker and streaming site appear once there are two to
+choose from.
+
+**Settings → Streaming and downloads** holds the preferred resolution, sub or dub, torrent
+auto-selection, the torrent download client, downloads and the auto downloader.
 Built-in torrent and debrid jobs appear in Downloads. External torrent clients display the
 transfers they own.
 
@@ -2115,7 +2131,8 @@ and each row opens its title. **Check now** polls enabled rules on demand.
 
 **Settings → Auto downloader** controls automatic polling and target selection. The page's
 **Settings** tab also manages RSS feeds, the library folder, and the optional path mapping for
-external clients. External client and debrid credentials use Streaming settings.
+external clients. The download app is set up under Streaming and downloads, debrid under Media
+sources.
 
 ### 6.6.14 Extensions and plugins
 
@@ -2149,9 +2166,9 @@ Seanime's webview slots are not available, because Akaru has no web view.
 ### 6.6.15 Settings
 
 **Layout**
-- A sidebar on the left, 292 px wide and 220 px in narrow windows, with a search field and nine
+- A sidebar on the left, 292 px wide and 220 px in narrow windows, with a search field and ten
   places in three groups: **Akaru** (Look and feel, Home), **Media** (Library and servers,
-  Playback, Reading, Streaming and downloads) and **You** (Accounts and sharing, Shortcuts and
+  Media sources, Playback, Reading, Streaming and downloads) and **You** (Accounts and sharing, Shortcuts and
   backup, About). The current place is marked the way the style marks tabs:
   soft light, line, flat tile or brightness only.
 - Content up to 1148 px wide. The groups, their headings, rows, corners and distances follow the

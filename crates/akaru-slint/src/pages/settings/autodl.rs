@@ -77,12 +77,14 @@ impl SettingsHub {
 fn missing_target(target: Target, streaming: &StreamingSettings) -> &'static str {
     match target {
         Target::QBittorrent if streaming.qbittorrent.is_none() => {
-            "Set up qBittorrent under Torrent streaming first."
+            "Set up qBittorrent under Download app first."
         }
         Target::Transmission if streaming.transmission.is_none() => {
-            "Set up Transmission under Torrent streaming first."
+            "Set up Transmission under Download app first."
         }
-        Target::Debrid if streaming.debrid.is_none() => "Connect an account under Debrid first.",
+        Target::Debrid if streaming.debrid.is_none() => {
+            "Connect a debrid service under Media sources first."
+        }
         _ => "",
     }
 }
@@ -122,7 +124,7 @@ mod tests {
         assert_eq!(missing_target(Target::BuiltIn, &streaming), "");
         assert!(missing_target(Target::QBittorrent, &streaming).contains("qBittorrent"));
         assert!(missing_target(Target::Transmission, &streaming).contains("Transmission"));
-        assert!(missing_target(Target::Debrid, &streaming).contains("Debrid"));
+        assert!(missing_target(Target::Debrid, &streaming).contains("debrid"));
 
         streaming.debrid = Some(DebridProvider::TorBox);
 

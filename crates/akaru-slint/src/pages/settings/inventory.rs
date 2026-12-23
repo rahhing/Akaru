@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
-use akaru_app::{App, LibraryRootId, link::LinkPreferences, streaming::StreamingSettings};
+use akaru_app::{LibraryRootId, link::LinkPreferences, streaming::StreamingSettings};
 
-use super::*;
+use super::{sources::Provider, *};
 
 const BEFORE: &[&str] = &[
     "navigation.expand",
@@ -95,6 +95,9 @@ const REMOVED: &[&str] = &[
     "navigation.hide-menu",
     "appearance.navigation-blur",
     "player.details",
+    "streaming.show-online",
+    "streaming.show-torrents",
+    "streaming.show-debrid",
 ];
 
 const NEW_CONTROLS: &[&str] = &[
@@ -111,6 +114,11 @@ const NEW_CONTROLS: &[&str] = &[
     "open.accounts",
     "open.servers",
     "open.requests",
+    "sources.torrents",
+    "sources.online",
+    "sources.manga",
+    "sources.novels",
+    "sources.catalogs",
     "more:theme",
     "more:downloads",
     "more:books",
@@ -123,13 +131,22 @@ fn inventory() -> Vec<SettingRow> {
         LibraryRootId::new("films"),
         "/Media/Films",
     )];
-    let app = App::synthetic().unwrap();
     let streaming = StreamingSettings {
         torrent_client: TorrentClient::QBittorrent,
         ..Default::default()
     };
     let presence = PresencePreferences {
         discord: true,
+        ..Default::default()
+    };
+    let providers = ["Nyaa", "AnimeTosho"].map(|name| Provider {
+        id: name.to_lowercase(),
+        name: name.to_owned(),
+    });
+    let sources = Sources {
+        offered: [1; 5],
+        torrents: providers.to_vec(),
+        online: providers.to_vec(),
         ..Default::default()
     };
     let downloads = EngineSettings {
@@ -150,7 +167,8 @@ fn inventory() -> Vec<SettingRow> {
         live_tv_rows(true),
         player_rows(&Default::default(), &state.settings),
         reading_rows(state.manga, state.books),
-        streaming_rows(&app, &streaming, [true; 3], Some([true; 4])),
+        source_rows(&sources, &streaming, Some([true; 4])),
+        streaming_rows(&streaming),
         download_rows(&downloads),
         auto_download_rows(&Default::default(), &streaming),
         app_rows(presence),

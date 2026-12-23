@@ -1279,6 +1279,7 @@ fn settings() -> Vec<Choice> {
         ("Look and feel", SettingsTab::Appearance),
         ("Home settings", SettingsTab::Home),
         ("Library and servers", SettingsTab::LocalLibrary),
+        ("Media sources", SettingsTab::MediaSources),
         ("Playback", SettingsTab::Player),
         ("Reading", SettingsTab::Manga),
         ("Streaming and downloads", SettingsTab::OnlineStreaming),

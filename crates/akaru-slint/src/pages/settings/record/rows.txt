@@ -44,6 +44,15 @@ open.servers | Media servers | Plex, Jellyfin and Emby | Sign in to a server to 
 open.requests |  | Requests | Ask for movies and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
 live-tv.enabled | Live TV | Show Live TV | Adds Live TV to the menu for this profile. | Toggle | false |  | 0 | 0 |  |  |  | tv guide channels tuner dvr recordings iptv
 
+## Media sources
+
+streaming.active-debrid | Debrid | Active account |  | Choice | false |  | 0 | 0 | TorBox, Real-Debrid, AllDebrid, Premiumize |  |  | debrid
+streaming.account:0 |  | TorBox | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.account:1 |  | Real-Debrid | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.account:2 |  | AllDebrid | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.account:3 |  | Premiumize | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.extensions | Trackers and other sources | Installed extensions | Update, turn off or remove the ones you have. | Button | false |  | 0 | 0 |  |  | Manage | plugins addons add-ons marketplace sources providers
+
 ## Playback
 
 player.style | Player look | Controls | How the buttons are laid out over the video. | Choice | false | Match the style | 0 | 0 | Match the style, Islands, Floating, Big type |  |  | player look layout buttons islands floating big type
@@ -68,10 +77,10 @@ more:books |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  |
 
 ## Streaming and downloads
 
-streaming.show-online | Online streaming | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
-streaming.show-torrents | Torrent streaming | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
-streaming.show-debrid | Debrid | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
-streaming.extensions | Providers | Provider extensions | Install torrent or online streaming providers. | Button | false |  | 0 | 0 |  |  | Open Extensions | plugins addons add-ons marketplace sources
+streaming.dub | Streaming | Prefer dubbed episodes | Choose dubbed streams when starting a title. | Toggle | false |  | 0 | 0 |  |  |  | language dubbing dub dubbed audio english
+streaming.resolution |  | Preferred resolution | Try matching releases first. | Choice | false | Any | 0 | 0 | Any, 720p, 1080p, 2160p |  |  | video picture quality resolution 4k uhd hd full hd 720p 1080p
+streaming.auto |  | Choose releases automatically | Play the best match for each episode. | Toggle | true |  | 0 | 0 |  |  |  | torrent automatic manual pick
+streaming.client |  | Download app | Used when you download a torrent to keep. | Choice | false | Built-in | 0 | 0 | Built-in, qBittorrent, Transmission |  |  | torrent client qbittorrent transmission
 downloads.folder | Downloads | Download folder | Akaru’s own downloads folder | Button | false |  | 0 | 0 |  |  | Change | location path directory save
 downloads.concurrency |  | Simultaneous downloads |  | Amount | false | 3 | 2 | 0 | 1, 2, 3, 4, 5, 6 |  |  | speed concurrent limits parallel
 more:downloads |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
@@ -204,6 +213,15 @@ live-tv.enabled | Live TV | Show Live TV | Adds Live TV to the menu for this pro
 live-tv.servers |  | Media servers | Connect a server that has Live TV set up. | Button | false |  | 0 | 0 |  | live-tv.enabled | Manage servers | 
 live-tv.guide |  | Programme guide | Browse channels, recordings and rules. | Button | false |  | 0 | 0 |  | live-tv.enabled | Open Live TV | tv guide epg channels recordings
 
+## Media sources
+
+streaming.active-debrid | Debrid | Active account |  | Choice | false |  | 0 | 0 | TorBox, Real-Debrid, AllDebrid, Premiumize |  |  | debrid
+streaming.account:0 |  | TorBox | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.account:1 |  | Real-Debrid | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.account:2 |  | AllDebrid | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.account:3 |  | Premiumize | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.extensions | Trackers and other sources | Installed extensions | Update, turn off or remove the ones you have. | Button | false |  | 0 | 0 |  |  | Manage | plugins addons add-ons marketplace sources providers
+
 ## Playback
 
 player.style | Player look | Controls | How the buttons are laid out over the video. | Choice | false | Match the style | 0 | 0 | Match the style, Islands, Floating, Big type |  |  | player look layout buttons islands floating big type
@@ -237,21 +255,10 @@ books.width |  | Text width |  | Amount | false | 720 | 3 | 0 | 300, 480, 640, 7
 
 ## Streaming and downloads
 
-streaming.show-online | Online streaming | More options |  | Disclosure | true |  | 0 | 0 |  |  |  | 
-streaming.online-provider |  | Preferred online provider | Install a provider first. | Button | false |  | 0 | 0 |  | streaming.show-online | Install | source
-streaming.dub |  | Prefer dubbed episodes | Choose dubbed streams when starting a title. | Toggle | false |  | 0 | 0 |  | streaming.show-online |  | language dubbing dub dubbed audio english
-streaming.show-torrents | Torrent streaming | More options |  | Disclosure | true |  | 0 | 0 |  |  |  | 
-streaming.torrent-provider |  | Preferred torrent provider | Install a provider first. | Button | false |  | 0 | 0 |  | streaming.show-torrents | Install | source torrent
-streaming.resolution |  | Preferred resolution | Try matching releases first. | Choice | false | Any | 0 | 0 | Any, 720p, 1080p, 2160p | streaming.show-torrents |  | video picture quality resolution 4k uhd hd full hd 720p 1080p
-streaming.auto |  | Choose releases automatically | Play the best match for each episode. | Toggle | true |  | 0 | 0 |  | streaming.show-torrents |  | torrent automatic manual pick
-streaming.client |  | Download app | Used when you download a torrent to keep. | Choice | false | Built-in | 0 | 0 | Built-in, qBittorrent, Transmission | streaming.show-torrents |  | torrent client qbittorrent transmission
-streaming.show-debrid | Debrid | More options |  | Disclosure | true |  | 0 | 0 |  |  |  | 
-streaming.active-debrid |  | Active account |  | Choice | false |  | 0 | 0 | TorBox, Real-Debrid, AllDebrid, Premiumize | streaming.show-debrid |  | debrid
-streaming.account:0 |  | TorBox | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
-streaming.account:1 |  | Real-Debrid | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
-streaming.account:2 |  | AllDebrid | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
-streaming.account:3 |  | Premiumize | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
-streaming.extensions | Providers | Provider extensions | Install torrent or online streaming providers. | Button | false |  | 0 | 0 |  |  | Open Extensions | plugins addons add-ons marketplace sources
+streaming.dub | Streaming | Prefer dubbed episodes | Choose dubbed streams when starting a title. | Toggle | false |  | 0 | 0 |  |  |  | language dubbing dub dubbed audio english
+streaming.resolution |  | Preferred resolution | Try matching releases first. | Choice | false | Any | 0 | 0 | Any, 720p, 1080p, 2160p |  |  | video picture quality resolution 4k uhd hd full hd 720p 1080p
+streaming.auto |  | Choose releases automatically | Play the best match for each episode. | Toggle | true |  | 0 | 0 |  |  |  | torrent automatic manual pick
+streaming.client |  | Download app | Used when you download a torrent to keep. | Choice | false | Built-in | 0 | 0 | Built-in, qBittorrent, Transmission |  |  | torrent client qbittorrent transmission
 downloads.folder | Downloads | Download folder | Akaru’s own downloads folder | Button | false |  | 0 | 0 |  |  | Change | location path directory save
 downloads.concurrency |  | Simultaneous downloads |  | Amount | false | 3 | 2 | 0 | 1, 2, 3, 4, 5, 6 |  |  | speed concurrent limits parallel
 more:downloads |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
@@ -390,6 +397,15 @@ open.servers | Media servers | Plex, Jellyfin and Emby | Sign in to a server to 
 open.requests |  | Requests | Ask for movies and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
 live-tv.enabled | Live TV | Show Live TV | Adds Live TV to the menu for this profile. | Toggle | false |  | 0 | 0 |  |  |  | tv guide channels tuner dvr recordings iptv
 
+## Media sources
+
+streaming.active-debrid | Debrid | Active account |  | Choice | false | Premiumize | 3 | 0 | TorBox, Real-Debrid, AllDebrid, Premiumize |  |  | debrid
+streaming.account:0 |  | TorBox | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.account:1 |  | Real-Debrid | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.account:2 |  | AllDebrid | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.account:3 |  | Premiumize | Active account | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.extensions | Trackers and other sources | Installed extensions | Update, turn off or remove the ones you have. | Button | false |  | 0 | 0 |  |  | Manage | plugins addons add-ons marketplace sources providers
+
 ## Playback
 
 player.style | Player look | Controls | How the buttons are laid out over the video. | Choice | false | Big type | 3 | 0 | Match the style, Islands, Floating, Big type |  |  | player look layout buttons islands floating big type
@@ -414,10 +430,11 @@ more:books |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  |
 
 ## Streaming and downloads
 
-streaming.show-online | Online streaming | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
-streaming.show-torrents | Torrent streaming | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
-streaming.show-debrid | Debrid | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
-streaming.extensions | Providers | Provider extensions | Install torrent or online streaming providers. | Button | false |  | 0 | 0 |  |  | Open Extensions | plugins addons add-ons marketplace sources
+streaming.dub | Streaming | Prefer dubbed episodes | Choose dubbed streams when starting a title. | Toggle | true |  | 0 | 0 |  |  |  | language dubbing dub dubbed audio english
+streaming.resolution |  | Preferred resolution | Try matching releases first. | Choice | false | 2160p | 3 | 0 | Any, 720p, 1080p, 2160p |  |  | video picture quality resolution 4k uhd hd full hd 720p 1080p
+streaming.auto |  | Choose releases automatically | Play the best match for each episode. | Toggle | false |  | 0 | 0 |  |  |  | torrent automatic manual pick
+streaming.client |  | Download app | Used when you download a torrent to keep. | Choice | false | Transmission | 2 | 0 | Built-in, qBittorrent, Transmission |  |  | torrent client qbittorrent transmission
+streaming.edit-client |  | Transmission | Set the address, username and password. | Button | false |  | 0 | 0 |  |  | Configure | torrent client password login
 downloads.folder | Downloads | Download folder | /downloads | Button | false |  | 0 | 0 |  |  | Change | location path directory save
 downloads.folder-reset |  | Use the default folder |  | Button | false |  | 0 | 0 |  |  | Reset | 
 downloads.concurrency |  | Simultaneous downloads |  | Amount | false | 6 | 5 | 0 | 1, 2, 3, 4, 5, 6 |  |  | speed concurrent limits parallel
@@ -555,6 +572,15 @@ live-tv.enabled | Live TV | Show Live TV | Adds Live TV to the menu for this pro
 live-tv.servers |  | Media servers | Connect a server that has Live TV set up. | Button | false |  | 0 | 0 |  | live-tv.enabled | Manage servers | 
 live-tv.guide |  | Programme guide | Browse channels, recordings and rules. | Button | false |  | 0 | 0 |  | live-tv.enabled | Open Live TV | tv guide epg channels recordings
 
+## Media sources
+
+streaming.active-debrid | Debrid | Active account |  | Choice | false | Premiumize | 3 | 0 | TorBox, Real-Debrid, AllDebrid, Premiumize |  |  | debrid
+streaming.account:0 |  | TorBox | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.account:1 |  | Real-Debrid | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.account:2 |  | AllDebrid | Connected | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.account:3 |  | Premiumize | Active account | Button | false |  | 0 | 0 |  |  | Disconnect | debrid api key token login cached direct
+streaming.extensions | Trackers and other sources | Installed extensions | Update, turn off or remove the ones you have. | Button | false |  | 0 | 0 |  |  | Manage | plugins addons add-ons marketplace sources providers
+
 ## Playback
 
 player.style | Player look | Controls | How the buttons are laid out over the video. | Choice | false | Big type | 3 | 0 | Match the style, Islands, Floating, Big type |  |  | player look layout buttons islands floating big type
@@ -588,22 +614,11 @@ books.width |  | Text width |  | Amount | false | 1200 | 6 | 0 | 300, 480, 640, 
 
 ## Streaming and downloads
 
-streaming.show-online | Online streaming | More options |  | Disclosure | true |  | 0 | 0 |  |  |  | 
-streaming.online-provider |  | Preferred online provider | Install a provider first. | Button | false |  | 0 | 0 |  | streaming.show-online | Install | source
-streaming.dub |  | Prefer dubbed episodes | Choose dubbed streams when starting a title. | Toggle | true |  | 0 | 0 |  | streaming.show-online |  | language dubbing dub dubbed audio english
-streaming.show-torrents | Torrent streaming | More options |  | Disclosure | true |  | 0 | 0 |  |  |  | 
-streaming.torrent-provider |  | Preferred torrent provider | Install a provider first. | Button | false |  | 0 | 0 |  | streaming.show-torrents | Install | source torrent
-streaming.resolution |  | Preferred resolution | Try matching releases first. | Choice | false | 2160p | 3 | 0 | Any, 720p, 1080p, 2160p | streaming.show-torrents |  | video picture quality resolution 4k uhd hd full hd 720p 1080p
-streaming.auto |  | Choose releases automatically | Play the best match for each episode. | Toggle | false |  | 0 | 0 |  | streaming.show-torrents |  | torrent automatic manual pick
-streaming.client |  | Download app | Used when you download a torrent to keep. | Choice | false | Transmission | 2 | 0 | Built-in, qBittorrent, Transmission | streaming.show-torrents |  | torrent client qbittorrent transmission
-streaming.edit-client |  | Transmission | Set the address, username and password. | Button | false |  | 0 | 0 |  | streaming.show-torrents | Configure | torrent client password login
-streaming.show-debrid | Debrid | More options |  | Disclosure | true |  | 0 | 0 |  |  |  | 
-streaming.active-debrid |  | Active account |  | Choice | false | Premiumize | 3 | 0 | TorBox, Real-Debrid, AllDebrid, Premiumize | streaming.show-debrid |  | debrid
-streaming.account:0 |  | TorBox | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
-streaming.account:1 |  | Real-Debrid | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
-streaming.account:2 |  | AllDebrid | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
-streaming.account:3 |  | Premiumize | Active account | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
-streaming.extensions | Providers | Provider extensions | Install torrent or online streaming providers. | Button | false |  | 0 | 0 |  |  | Open Extensions | plugins addons add-ons marketplace sources
+streaming.dub | Streaming | Prefer dubbed episodes | Choose dubbed streams when starting a title. | Toggle | true |  | 0 | 0 |  |  |  | language dubbing dub dubbed audio english
+streaming.resolution |  | Preferred resolution | Try matching releases first. | Choice | false | 2160p | 3 | 0 | Any, 720p, 1080p, 2160p |  |  | video picture quality resolution 4k uhd hd full hd 720p 1080p
+streaming.auto |  | Choose releases automatically | Play the best match for each episode. | Toggle | false |  | 0 | 0 |  |  |  | torrent automatic manual pick
+streaming.client |  | Download app | Used when you download a torrent to keep. | Choice | false | Transmission | 2 | 0 | Built-in, qBittorrent, Transmission |  |  | torrent client qbittorrent transmission
+streaming.edit-client |  | Transmission | Set the address, username and password. | Button | false |  | 0 | 0 |  |  | Configure | torrent client password login
 downloads.folder | Downloads | Download folder | /downloads | Button | false |  | 0 | 0 |  |  | Change | location path directory save
 downloads.folder-reset |  | Use the default folder |  | Button | false |  | 0 | 0 |  |  | Reset | 
 downloads.concurrency |  | Simultaneous downloads |  | Amount | false | 6 | 5 | 0 | 1, 2, 3, 4, 5, 6 |  |  | speed concurrent limits parallel

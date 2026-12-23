@@ -69,7 +69,7 @@ pub enum Failure {
     Metadata,
     #[error("No video in it matches the rule")]
     NoFiles,
-    #[error("Set up the torrent app or debrid account in Settings → Streaming and downloads")]
+    #[error("Set up a torrent app or a debrid account in Settings")]
     ClientConfiguration,
     #[error("The torrent app didn’t accept the download. Check that it is running")]
     Client,

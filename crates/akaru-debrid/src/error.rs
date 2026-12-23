@@ -25,7 +25,7 @@ pub enum DebridError {
         #[source]
         source: SecretError,
     },
-    #[error("connect {provider} in Streaming settings first")]
+    #[error("connect {provider} in Settings under Media sources first")]
     MissingCredential { provider: ProviderKind },
     #[error("the saved {provider} key can’t be used. Connect it again")]
     InvalidCredential { provider: ProviderKind },

@@ -481,10 +481,10 @@ export component OnboardingPage inherits Rectangle {
                             text: OnboardingData.guide == 0
                                 ? "Use Search to find a title, or Discover to look around. Open a title and choose an episode. Schedule shows what airs next, and My lists shows your progress."
                                 : OnboardingData.guide == 1
-                                ? "Install an online provider you trust in Extensions. Then open an anime, choose Play from and then Online. You can set a default in Settings under Streaming."
+                                ? "Install an online provider you trust in Extensions. Then open an anime, choose Play from and then Online. You can set a favourite in Settings under Media sources."
                                 : OnboardingData.guide == 2
                                 ? "Install a torrent provider in Extensions. Then open an anime, choose Play from and then Torrent. Other people in a torrent can see your IP address and receive data from you."
-                                : "Install a torrent provider in Extensions and connect your debrid account in Settings under Streaming. Then open an anime, choose Play from and then Debrid.";
+                                : "Install a torrent provider in Extensions and connect your debrid account in Settings under Media sources. Then open an anime, choose Play from and then Debrid.";
                         }
 
                         HorizontalLayout {
@@ -504,7 +504,7 @@ export component OnboardingPage inherits Rectangle {
 
                             if OnboardingData.guide != 0: Button {
                                 keyboard: true;
-                                text: "Streaming settings";
+                                text: "Media sources";
                                 size: Tokens.button-md;
                                 enabled: !OnboardingData.busy;
                                 clicked => { OnboardingData.finish(SetupDestination.streaming); }

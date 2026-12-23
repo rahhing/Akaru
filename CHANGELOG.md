@@ -11,10 +11,17 @@
 - Moved pages, menus, sheets, cards and the player to shared motion. Reduced
   motion removes all of it.
 - Redesigned the title page, Search, Spotlight and Settings, and added an
-  advanced search with filters. Settings went from about 20 panels to nine
+  advanced search with filters. Settings went from about 20 panels to ten
   sections with live previews and a search.
+- Added a "Media sources" section to Settings. It holds the debrid accounts and
+  leads to the Marketplace for torrent trackers, streaming sites, manga, novels
+  and catalogs, with that kind already chosen.
 - Gave the video player three looks, a new pause screen, episode list, track
   menu and seek preview, and volume up to 150 %. The part above 100 % is red.
+- Added the characters of an episode, a saved picture of the video and the
+  playback details to the player, each with its own key and menu row.
+- Drew one thin scroll bar for the whole app, which stands still with reduced
+  motion.
 - Gave every page one shared state for loading, empty, offline and failed, with
   its own button to try again.
 - Made Read Aloud start sooner and speak on the graphics card, catch lines that

@@ -7,6 +7,7 @@ mod page;
 mod pages_test;
 mod place;
 mod play;
+mod shelf;
 
 pub use self::{
     history::History,
@@ -14,6 +15,7 @@ pub use self::{
     page::{Page, SYNTHETIC_SERVER},
     place::{Opens, Place},
     play::{PlayRequest, StreamTarget, StreamingPlay},
+    shelf::ExtensionShelf,
 };
 
 #[cfg(test)]

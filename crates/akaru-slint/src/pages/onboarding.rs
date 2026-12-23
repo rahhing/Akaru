@@ -448,7 +448,7 @@ fn completion_page(destination: SetupDestination) -> Page {
         SetupDestination::Home => Page::Home,
         SetupDestination::Discover => Page::Discover,
         SetupDestination::Extensions => Page::Extensions(ExtensionsTab::Marketplace),
-        SetupDestination::Streaming => Page::Settings(SettingsTab::OnlineStreaming),
+        SetupDestination::Streaming => Page::Settings(SettingsTab::MediaSources),
     }
 }
 
@@ -494,6 +494,6 @@ mod tests {
             panic!("expected Streaming settings");
         };
 
-        assert_eq!(settings::panel(tab), Some(SettingsPanel::Streaming));
+        assert_eq!(settings::panel(tab), Some(SettingsPanel::Sources));
     }
 }

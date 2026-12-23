@@ -22,23 +22,34 @@ import { AccentOption, AppearancePreview, NavigationEdge, SettingCard, SettingCo
 export { SettingsLayout } from "settings-parts.slint";
 
 struct SectionLink {
+    group: int,
     label: string,
     icon: image,
     panel: SettingsPanel,
 }
 
 global SettingsSections {
+    out property <[string]> groups: ["Akaru", "Media", "You"];
     out property <[SectionLink]> links: [
-        { label: "Look and feel", icon: @image-url("assets/icons/sparkles.svg"), panel: SettingsPanel.appearance },
-        { label: "Home", icon: @image-url("assets/icons/home.svg"), panel: SettingsPanel.home },
-        { label: "Library and servers", icon: @image-url("assets/icons/server.svg"), panel: SettingsPanel.library },
-        { label: "Playback", icon: @image-url("assets/icons/play.svg"), panel: SettingsPanel.player },
-        { label: "Reading", icon: @image-url("assets/icons/book-open.svg"), panel: SettingsPanel.reading },
-        { label: "Streaming and downloads", icon: @image-url("assets/icons/downloads.svg"), panel: SettingsPanel.streaming },
-        { label: "Accounts and sharing", icon: @image-url("assets/icons/users.svg"), panel: SettingsPanel.sharing },
-        { label: "Shortcuts and backup", icon: @image-url("assets/icons/key-round.svg"), panel: SettingsPanel.shortcuts },
-        { label: "About", icon: @image-url("assets/icons/notice-info.svg"), panel: SettingsPanel.about },
+        { group: 0, label: "Look and feel", icon: @image-url("assets/icons/sparkles.svg"), panel: SettingsPanel.appearance },
+        { group: 0, label: "Home", icon: @image-url("assets/icons/home.svg"), panel: SettingsPanel.home },
+        { group: 1, label: "Library and servers", icon: @image-url("assets/icons/server.svg"), panel: SettingsPanel.library },
+        { group: 1, label: "Media sources", icon: @image-url("assets/icons/signal-tower.svg"), panel: SettingsPanel.sources },
+        { group: 1, label: "Playback", icon: @image-url("assets/icons/play.svg"), panel: SettingsPanel.player },
+        { group: 1, label: "Reading", icon: @image-url("assets/icons/book-open.svg"), panel: SettingsPanel.reading },
+        { group: 1, label: "Streaming and downloads", icon: @image-url("assets/icons/downloads.svg"), panel: SettingsPanel.streaming },
+        { group: 2, label: "Accounts and sharing", icon: @image-url("assets/icons/users.svg"), panel: SettingsPanel.sharing },
+        { group: 2, label: "Shortcuts and backup", icon: @image-url("assets/icons/key-round.svg"), panel: SettingsPanel.shortcuts },
+        { group: 2, label: "About", icon: @image-url("assets/icons/notice-info.svg"), panel: SettingsPanel.about },
     ];
+
+    public pure function opens-group(index: int) -> bool {
+        return index == 0 || root.links[index - 1].group != root.links[index].group;
+    }
+
+    public pure function link-top(index: int, row-height: length, group-height: length) -> length {
+        return index * row-height + (root.links[index].group + 1) * group-height;
+    }
 }
 
 component Heading inherits Text {
@@ -70,7 +81,7 @@ export component SettingsSidebar inherits Rectangle {
     changed request => { search.activate(); }
     changed focused => {
         if root.focused >= 0 {
-            let top = SettingsLayout.link-top(root.focused, root.row-height, root.group-height);
+            let top = SettingsSections.link-top(root.focused, root.row-height, root.group-height);
             if top + side.content-y < 0px || top + root.row-height + side.content-y > side.height {
                 side.content-y = clamp((side.height - root.row-height) / 2 - top, min(0px, side.height - side.content-height), 0px);
             }
@@ -108,12 +119,13 @@ export component SettingsSidebar inherits Rectangle {
         width: parent.width;
         height: parent.height - self.y - ShellLayout.bottom-overlay;
         content-width: self.width;
-        content-height: max(self.height, SettingsLayout.link-top(8, root.row-height, root.group-height) + root.row-height + 6px);
+        content-height: max(self.height, SettingsSections.link-top(SettingsSections.links.length - 1, root.row-height, root.group-height) + root.row-height + 6px);
 
-        for title[group] in ["Akaru", "Media", "You"]: Text {
+        for section[index] in SettingsSections.links: Text {
+            visible: SettingsSections.opens-group(index);
             x: 12px;
-            y: SettingsLayout.link-top(group == 0 ? 0 : group == 1 ? 2 : 6, root.row-height, root.group-height) - 24px;
-            text: title;
+            y: SettingsSections.link-top(index, root.row-height, root.group-height) - 24px;
+            text: SettingsSections.groups[section.group];
             color: Theme.ink.with-alpha(0.50);
             font-size: 13px;
             font-weight: Tokens.weight-semibold;
@@ -124,14 +136,14 @@ export component SettingsSidebar inherits Rectangle {
             height: side.content-height;
             target-width: side.width;
             target-height: root.row-height;
-            target-y: SettingsLayout.link-top(root.active, root.row-height, root.group-height);
+            target-y: SettingsSections.link-top(root.active, root.row-height, root.group-height);
             shown: Look.tabs != TabForm.line && !SettingsData.searching;
             selection: root.active;
         }
 
         if Look.tabs == TabForm.line && !SettingsData.searching: Rectangle {
             x: 0px;
-            y: SettingsLayout.link-top(root.active, root.row-height, root.group-height);
+            y: SettingsSections.link-top(root.active, root.row-height, root.group-height);
             width: 2px;
             height: root.row-height;
             background: Theme.ink;
@@ -139,7 +151,7 @@ export component SettingsSidebar inherits Rectangle {
 
         for section[index] in SettingsSections.links: ActionTarget {
             x: 0px;
-            y: SettingsLayout.link-top(index, root.row-height, root.group-height);
+            y: SettingsSections.link-top(index, root.row-height, root.group-height);
             width: side.width;
             height: root.row-height;
             label: section.label;
@@ -734,10 +746,10 @@ component PreferenceCard inherits SettingsSurface {
         : root.name == "Books" ? @image-url("assets/icons/novels.svg")
         : root.name == "Backup" ? @image-url("assets/icons/switch.svg")
         : root.name == "Auto downloader" ? @image-url("assets/icons/rss.svg")
-        : root.name == "Online streaming" || root.name == "Player" ? @image-url("assets/icons/play.svg")
-        : root.name == "Torrent streaming" || root.name == "Akaru Link" ? @image-url("assets/icons/signal-tower.svg")
+        : root.name == "Streaming" || root.name == "Player" ? @image-url("assets/icons/play.svg")
+        : root.name == "Akaru Link" ? @image-url("assets/icons/signal-tower.svg")
         : root.name == "Debrid" ? @image-url("assets/icons/zap.svg")
-        : root.name == "Providers" ? @image-url("assets/icons/extensions.svg")
+        : root.name == "Trackers and other sources" ? @image-url("assets/icons/extensions.svg")
         : root.name == "Folders" ? @image-url("assets/icons/folder.svg")
         : root.name == "Pin libraries" ? @image-url("assets/icons/libraries.svg")
         : root.name == "Reset" ? @image-url("assets/icons/refresh.svg")

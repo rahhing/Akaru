@@ -118,6 +118,7 @@ route_tab!(SettingsTab {
     About,
     AutoDownloader,
     Home,
+    MediaSources,
 });
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

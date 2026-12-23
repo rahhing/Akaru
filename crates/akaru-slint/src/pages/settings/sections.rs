@@ -27,6 +27,7 @@ pub fn panel(tab: SettingsTab) -> Option<SettingsPanel> {
         SettingsTab::Requests => SettingsPanel::Requests,
         SettingsTab::AutoDownloader => SettingsPanel::AutoDownloader,
         SettingsTab::AkaruLink => SettingsPanel::Link,
+        SettingsTab::MediaSources => SettingsPanel::Sources,
         _ => return None,
     })
 }
@@ -55,6 +56,7 @@ pub fn tab(panel: SettingsPanel) -> SettingsTab {
         SettingsPanel::Torrents => SettingsTab::TorrentStreaming,
         SettingsPanel::TorrentClient => SettingsTab::TorrentClient,
         SettingsPanel::TorrentProvider => SettingsTab::TorrentProvider,
+        SettingsPanel::Sources => SettingsTab::MediaSources,
     }
 }
 
@@ -70,6 +72,7 @@ pub fn parse_tab(text: &str) -> Option<SettingsTab> {
         "downloads" => SettingsTab::DownloadsAndOffline,
         "manga" | "reading" => SettingsTab::Manga,
         "streaming" | "streaming-and-downloads" => SettingsTab::OnlineStreaming,
+        "media-sources" | "sources" | "debrid" => SettingsTab::MediaSources,
         "live-tv" => SettingsTab::LiveTv,
         "auto-downloader" => SettingsTab::AutoDownloader,
         "shortcuts" | "shortcuts-and-backup" => SettingsTab::KeyboardShortcuts,
@@ -86,10 +89,11 @@ pub fn parse_tab(text: &str) -> Option<SettingsTab> {
     })
 }
 
-pub(super) const SECTION_ORDER: [SettingsPanel; 9] = [
+pub(super) const SECTION_ORDER: [SettingsPanel; 10] = [
     SettingsPanel::Appearance,
     SettingsPanel::Home,
     SettingsPanel::Library,
+    SettingsPanel::Sources,
     SettingsPanel::Player,
     SettingsPanel::Reading,
     SettingsPanel::Streaming,
@@ -103,7 +107,8 @@ pub(super) fn section(panel: SettingsPanel) -> SettingsPanel {
     match panel {
         App => Appearance,
         Servers | Requests | LiveTv => Library,
-        Downloads | AutoDownloader | TorrentClient | TorrentProvider | Torrents => Streaming,
+        TorrentProvider => Sources,
+        Downloads | AutoDownloader | TorrentClient | Torrents => Streaming,
         Accounts | Remote | Link => Sharing,
         Transfer => Shortcuts,
         other => other,
@@ -116,8 +121,8 @@ pub(super) fn anchor(panel: SettingsPanel) -> &'static str {
         SettingsPanel::Downloads => "downloads.folder",
         SettingsPanel::AutoDownloader => "autodl.enabled",
         SettingsPanel::TorrentClient => "streaming.client",
-        SettingsPanel::TorrentProvider => "streaming.torrent-provider",
-        SettingsPanel::Torrents => "streaming.show-torrents",
+        SettingsPanel::TorrentProvider => "sources.torrents",
+        SettingsPanel::Torrents => "streaming.resolution",
         SettingsPanel::Remote => "link.remote",
         SettingsPanel::Link => "link.enabled",
         SettingsPanel::Transfer => "transfer.export",
@@ -141,6 +146,7 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
                 SettingsPanel::Appearance => "Look and feel",
                 SettingsPanel::Home => "Home",
                 SettingsPanel::Library => "Library and servers",
+                SettingsPanel::Sources => "Media sources",
                 SettingsPanel::Player => "Playback",
                 SettingsPanel::Reading => "Reading",
                 SettingsPanel::Streaming => "Streaming and downloads",
@@ -172,10 +178,11 @@ pub(super) fn introduction(title: &str) -> &'static str {
         "Read aloud" => "Choose a voice for books and novels.",
         "Manga" => "Set the default page layout and reading direction.",
         "Books" => "Choose how text and pages look in the reader.",
-        "Online streaming" => "Choose a provider and your preferred audio.",
-        "Torrent streaming" => "Choose a provider, picture quality and download app.",
-        "Debrid" => "Connect a service that can fetch files for you.",
-        "Providers" => "Add more sources for online streams and torrents.",
+        "Debrid" => "A debrid service turns torrents into fast streams and downloads.",
+        "Trackers and other sources" => {
+            "Akaru finds torrents, streams and chapters through extensions from its marketplace."
+        }
+        "Streaming" => "Choose your preferred audio, picture quality and download app.",
         "Downloads" => "These settings apply to every profile on this device.",
         "Auto downloader" => "Find new releases that match your rules.",
         "Profiles and trackers" => "Choose where to keep your watch and reading history.",
@@ -260,7 +267,7 @@ mod tests {
         let mut routes = HashSet::new();
         let mut headings = HashSet::new();
 
-        assert_eq!(SECTION_ORDER.len(), 9);
+        assert_eq!(SECTION_ORDER.len(), 10);
         for section in SECTION_ORDER {
             let route = tab(section);
 
@@ -303,6 +310,9 @@ mod tests {
                 "streaming.client",
             ),
             ("remote", "Accounts and sharing", "link.remote"),
+            ("media-sources", "Media sources", ""),
+            ("debrid", "Media sources", ""),
+            ("torrent-provider", "Media sources", "sources.torrents"),
         ] {
             let panel = panel(parse_tab(alias).unwrap()).unwrap();
 

@@ -185,6 +185,10 @@ impl Router {
             ),
             (Page::Extensions(tab), _) => ExtensionsController::open(&self.ctx, ui, *tab)
                 .map_err(|error| crate::text::explain(&error))?,
+            (Page::Marketplace(shelf), _) => {
+                ExtensionsController::open_shelf(&self.ctx, ui, *shelf)
+                    .map_err(|error| crate::text::explain(&error))?
+            }
             (Page::Music, _) => MusicController::open(&self.ctx, ui, &self.music, None),
             (Page::MusicDetail { key, kind }, _) => {
                 MusicController::open(&self.ctx, ui, &self.music, Some((key.clone(), *kind)))

@@ -5,8 +5,7 @@ use slint::ComponentHandle;
 
 use super::{
     SettingsHub, button, choice,
-    streaming::named_width,
-    table::{Described, Setting, find, rows},
+    table::{Described, Setting, find, named_width, rows},
 };
 use crate::{AppWindow, SettingRow, SettingsData};
 
