@@ -1,13 +1,16 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::{
     Pump,
-    find::{click, labelled, middle},
+    find::{all_labelled, click, labelled, middle},
     music_card, music_cards, review_window,
 };
-use crate::{AppWindow, MangaReaderData, Motion, MusicData, PageKind};
+use crate::{
+    AppWindow, MangaReaderData, Motion, MusicData, PageKind, SeerrData, SeerrRequestRow,
+    SettingsData, SettingsPanel,
+};
 
 const FRAME: Duration = Duration::from_millis(16);
 const SHEET_CONTROLS: usize = 14;
@@ -115,4 +118,29 @@ fn music_player_forgets_its_focus_when_it_closes() {
     frames(&pump, 30);
 
     assert_eq!(data.get_player_focus(), -1);
+}
+
+#[test]
+fn failed_refresh_is_named_above_requests_already_listed() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<SeerrData>();
+    let notice = "Your requests couldn’t be loaded";
+
+    ui.set_page(PageKind::Settings);
+    ui.global::<SettingsData>()
+        .set_panel(SettingsPanel::Requests);
+    data.set_connected(true);
+    data.set_requests(ModelRc::new(VecModel::from(vec![SeerrRequestRow {
+        title: "The Long Night".into(),
+        ..Default::default()
+    }])));
+    frames(&pump, 10);
+
+    assert!(all_labelled(&ui, notice).is_empty());
+
+    data.set_requests_failed(true);
+    frames(&pump, 10);
+
+    assert!(!all_labelled(&ui, notice).is_empty());
+    assert!(!all_labelled(&ui, "The Long Night").is_empty());
 }

@@ -370,7 +370,7 @@ export component SeerrSettingsPanel inherits ScrollView {
                     }
                 }
 
-                if SeerrData.requests.length == 0 && !SeerrData.requests-loading: RowNotice {
+                if !SeerrData.requests-loading && (SeerrData.requests-failed || SeerrData.requests.length == 0): RowNotice {
                     text: SeerrData.requests-failed ? "Your requests couldn’t be loaded" : "Nothing requested yet. Find movies and shows in Discover under Movies & TV.";
                     action: SeerrData.requests-failed ? "Try again" : "";
                     warning: SeerrData.requests-failed;
