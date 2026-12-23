@@ -10,7 +10,6 @@ use akaru_app::{
     LibraryRoot, MangaReaderSettings, PlaybackPreferences, PresencePreferences, ProfileId,
     ProfileSettings, SettingsTab,
     extensions::InstalledPalette,
-    link::LinkPreferences,
     settings::NavigationPosition,
     streaming::{StreamingSource, TorrentClient, TorrentClientEndpoint},
 };
@@ -42,6 +41,7 @@ mod reading;
 pub(crate) mod record;
 mod search;
 mod sections;
+mod sharing;
 mod streaming;
 mod table;
 
@@ -57,6 +57,7 @@ use search::results;
 use sections::{SECTION_ORDER, anchor, section};
 pub(crate) use sections::{heading, present};
 pub use sections::{panel, parse_tab, tab};
+pub(crate) use sharing::{app_rows, link_rows};
 use streaming::client_label;
 pub(crate) use streaming::streaming_rows;
 use table::{Setting, find};
@@ -1160,6 +1161,7 @@ impl SettingsHub {
             || self.change_downloads(ui, id, value)
             || self.change_auto_downloads(id, value)
             || self.change_streaming(ui, id, value)
+            || self.change_sharing(ui, id, value)
     }
 
     fn change_profile<S>(
@@ -1210,7 +1212,6 @@ impl SettingsHub {
         let on = value == "true";
 
         match id {
-            "link.enabled" | "link.library" | "link.remote" => self.change_link(ui, id, value),
             "navigation.expand" | "navigation.keep-expanded" => {
                 let expand = id == "navigation.expand";
 
@@ -1228,12 +1229,6 @@ impl SettingsHub {
             "read-aloud" => ui
                 .global::<crate::TtsData>()
                 .invoke_command("manage".into(), 0),
-            "discord" => {
-                self.fold(ui, id, on);
-                self.set_presence(ui, |preferences| preferences.discord = on);
-            }
-            "discord.cover-art" => self.set_presence(ui, |preferences| preferences.cover_art = on),
-            "discord.reading" => self.set_presence(ui, |preferences| preferences.reading = on),
             "streaming.active-debrid" => self.choose_debrid(ui, value),
             "streaming.online-provider" => {
                 self.choose_provider(ui, StreamingSource::Online, value);
@@ -1243,33 +1238,6 @@ impl SettingsHub {
             }
             _ => {}
         }
-    }
-
-    fn set_presence(&self, ui: &AppWindow, change: impl FnOnce(&mut PresencePreferences)) {
-        let (preferences, profile) = {
-            let mut state = self.state.borrow_mut();
-
-            change(&mut state.presence);
-            (state.presence, state.profile.clone())
-        };
-
-        self.ctx.configure_presence(ui, preferences);
-        self.render(ui);
-
-        let Some(profile) = profile else {
-            return;
-        };
-        let app = self.ctx.app.clone();
-        let window = self.ctx.ui.clone();
-
-        self.ctx.runtime.spawn(async move {
-            if let Err(error) = app.set_presence_preferences(profile, preferences).await {
-                let text = format!("Could not save the Discord setting: {error}");
-                let _ = window.upgrade_in_event_loop(move |ui| {
-                    ui.global::<SettingsData>().set_message(text.into());
-                });
-            }
-        });
     }
 
     fn edit_torrent_client(&self, ui: &AppWindow) {
@@ -1573,66 +1541,6 @@ impl SettingsHub {
 
                 hub.working(&ui, false, &message);
                 hub.fold(&ui, "live-tv.enabled", hub.ctx.app.live_tv_enabled());
-                hub.render(&ui);
-            },
-        );
-    }
-
-    fn change_link(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
-        if ui.global::<SettingsData>().get_working() {
-            return;
-        }
-
-        let Some(profile) = self.ctx.app.active_profile() else {
-            return;
-        };
-        let Ok(mut preferences) = self.ctx.app.link_preferences() else {
-            return;
-        };
-
-        match id {
-            "link.enabled" => preferences.enabled = value == "true",
-            "link.remote" => preferences.companion_remote = value == "true",
-            "link.library" => {
-                let roots = &self.state.borrow().roots;
-
-                preferences.shared_root = roots
-                    .iter()
-                    .find(|root| folder_label(roots, root) == value)
-                    .map(|root| root.id.clone());
-            }
-            _ => return,
-        }
-
-        let app = self.ctx.app.clone();
-        let weak = Rc::downgrade(self);
-        let toggled = id == "link.enabled";
-
-        self.working(ui, true, "");
-        self.ctx.spawn(
-            async move { app.set_link_preferences(profile.id, preferences).await },
-            move |result| {
-                let Some(hub) = weak.upgrade() else {
-                    return;
-                };
-                let Some(ui) = hub.ctx.ui.upgrade() else {
-                    return;
-                };
-                let message = result
-                    .err()
-                    .map(|error| error.to_string())
-                    .unwrap_or_default();
-
-                hub.working(&ui, false, &message);
-                if toggled {
-                    let enabled = hub
-                        .ctx
-                        .app
-                        .link_preferences()
-                        .is_ok_and(|preferences| preferences.enabled);
-
-                    hub.fold(&ui, "link.enabled", enabled);
-                }
                 hub.render(&ui);
             },
         );
@@ -2070,9 +1978,7 @@ fn is_group(id: &str) -> bool {
 
 fn parent(id: &str) -> Option<&'static str> {
     Some(match id {
-        "discord.cover-art" | "discord.reading" => "discord",
         "live-tv.servers" | "live-tv.guide" => "live-tv.enabled",
-        "link.library" | "link.remote" | "link.open" => "link.enabled",
         _ => return None,
     })
 }
@@ -2152,44 +2058,6 @@ fn live_tv_rows(enabled: bool) -> Vec<SettingRow> {
             ),
         ]);
     }
-    rows
-}
-
-pub(crate) fn app_rows(presence: PresencePreferences) -> Vec<SettingRow> {
-    let mut rows = vec![
-        button(
-            "open.accounts",
-            "Profiles and trackers",
-            "Profiles and accounts",
-            "Connect AniList or check your other trackers.",
-            "Manage",
-        ),
-        toggle(
-            "discord",
-            "Discord",
-            "Share what I watch",
-            "Friends see the title, episode and time.",
-            presence.discord,
-        ),
-    ];
-
-    if presence.discord {
-        rows.push(toggle(
-            "discord.cover-art",
-            "",
-            "Show cover art",
-            "Use the Akaru icon when no cover is available.",
-            presence.cover_art,
-        ));
-        rows.push(toggle(
-            "discord.reading",
-            "",
-            "Share what I read",
-            "Friends see the title and your progress.",
-            presence.reading,
-        ));
-    }
-
     rows
 }
 
@@ -2323,132 +2191,9 @@ pub(crate) fn about_rows() -> Vec<SettingRow> {
     rows
 }
 
-fn folder_label(roots: &[LibraryRoot], folder: &LibraryRoot) -> String {
-    let name = folder.directory.file_name();
-    let shared = roots
-        .iter()
-        .filter(|root| root.directory.file_name() == name)
-        .count()
-        > 1;
-
-    match name {
-        Some(name) if !shared => name.to_string_lossy().into_owned(),
-        _ => folder.directory.to_string_lossy().into_owned(),
-    }
-}
-
-fn shared_folder_row(preferences: &LinkPreferences, roots: &[LibraryRoot]) -> SettingRow {
-    let id = "link.library";
-    let label = "Shared folder";
-
-    if roots.is_empty() {
-        return button(
-            id,
-            "",
-            label,
-            "Add a media folder first to share it.",
-            "Add folder",
-        );
-    }
-
-    let none = "None".to_owned();
-    let selected = roots
-        .iter()
-        .find(|root| Some(&root.id) == preferences.shared_root.as_ref())
-        .map_or_else(|| none.clone(), |root| folder_label(roots, root));
-    let options = std::iter::once(none)
-        .chain(roots.iter().map(|root| folder_label(roots, root)))
-        .collect();
-
-    choice(
-        id,
-        "",
-        label,
-        "Paired devices can browse and play files from this folder.",
-        selected,
-        options,
-    )
-}
-
-pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) -> Vec<SettingRow> {
-    let mut rows = vec![toggle(
-        "link.enabled",
-        "Akaru Link",
-        "Use Akaru Link",
-        "Adds Akaru Link to the menu.",
-        preferences.enabled,
-    )];
-
-    if preferences.enabled {
-        rows.extend([
-            shared_folder_row(preferences, roots),
-            toggle(
-                "link.remote",
-                "",
-                "Allow remote control",
-                "Allow paired devices you approve to play and pause this device.",
-                preferences.companion_remote,
-            ),
-            button(
-                "link.open",
-                "",
-                "Paired devices",
-                "See your devices and what they may do.",
-                "Open Akaru Link",
-            ),
-        ]);
-    }
-
-    rows
-}
-
 #[cfg(test)]
 mod tests {
-    use akaru_app::{LibraryRoot, LibraryRootId, PresencePreferences, ProfileSettings};
-
-    use super::{app_rows, folder_label, shared_folder_row};
-    use crate::SettingControl;
-
-    #[test]
-    fn discord_cover_setting_follows_the_profile_and_requires_sharing() {
-        let mut preferences = PresencePreferences::default();
-        let cover = |preferences| {
-            app_rows(preferences)
-                .into_iter()
-                .find(|row| row.id == "discord.cover-art")
-                .map(|row| row.checked)
-        };
-
-        assert_eq!(cover(preferences), None);
-
-        preferences.discord = true;
-
-        assert_eq!(cover(preferences), Some(true));
-
-        preferences.cover_art = false;
-
-        assert_eq!(cover(preferences), Some(false));
-    }
-
-    #[test]
-    fn shared_folders_show_their_name_unless_two_share_it() {
-        let folder = |id: &str, path: &str| LibraryRoot::new(LibraryRootId::new(id), path);
-        let roots = [
-            folder("a", "/Media/Films"),
-            folder("b", "/Backup/Films"),
-            folder("c", "/Media/Shows"),
-        ];
-        let labels = roots
-            .iter()
-            .map(|root| folder_label(&roots, root))
-            .collect::<Vec<_>>();
-
-        assert_eq!(labels, ["/Media/Films", "/Backup/Films", "Shows"]);
-        assert_eq!(
-            shared_folder_row(&Default::default(), &[]).kind,
-            SettingControl::Button
-        );
-    }
+    use akaru_app::ProfileSettings;
 
     #[test]
     fn label_choices_reflect_the_saved_navigation_setting() {

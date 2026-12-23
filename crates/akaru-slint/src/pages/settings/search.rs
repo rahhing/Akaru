@@ -11,22 +11,12 @@ pub(super) fn keywords(id: &str) -> &'static str {
         "home.libraries" => "pin library shelf poster",
         "home.reset" => "reset default original",
         "open.appearance" => "poster size theme",
-        "open.accounts" => {
-            "anilist myanimelist mal trakt simkl mdblist tracking tracker rewatch sign in log in login log out password token sync profile account"
-        }
         "open.servers" => "plex jellyfin emby sign in log in login password server account",
         "open.requests" => "overseerr jellyseerr seerr requests server sign in",
         "library.add" => "local files media library scan movies",
         "open.inbox" => "match inbox wrong missing unknown",
         "live-tv.enabled" => "tv guide channels tuner dvr recordings iptv",
         "live-tv.guide" => "tv guide epg channels recordings",
-        "discord" => "rich presence status privacy activity",
-        "discord.cover-art" => "rich presence poster picture",
-        "discord.reading" => "rich presence manga book",
-        "link.enabled" => "pair phone devices share watch together",
-        "link.library" => "share files folder",
-        "link.remote" => "companion remote control phone",
-        "link.open" => "pair phone devices",
         "shortcuts.reset" => "default keyboard keys key bindings hotkeys",
         "transfer.export" => "backup save move json",
         "transfer.import" => "restore backup load move json",
