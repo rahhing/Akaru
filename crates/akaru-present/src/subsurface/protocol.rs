@@ -114,9 +114,9 @@ impl Surface {
         self.child.commit();
     }
 
-    pub(super) fn request_feedback(&self, queue: &QueueHandle<QueueState>) {
+    pub(super) fn request_feedback(&self, queue: &QueueHandle<QueueState>, frame: u64) {
         if let Some(presentation) = &self.presentation {
-            presentation.feedback(&self.child, queue, ());
+            presentation.feedback(&self.child, queue, frame);
         }
     }
 }
@@ -154,25 +154,17 @@ delegate_noop!(QueueState: ignore WpViewporter);
 delegate_noop!(QueueState: ignore WpViewport);
 delegate_noop!(QueueState: ignore WpPresentation);
 
-impl Dispatch<WpPresentationFeedback, ()> for QueueState {
+impl Dispatch<WpPresentationFeedback, u64> for QueueState {
     fn event(
         state: &mut Self,
         _: &WpPresentationFeedback,
         event: wp_presentation_feedback::Event,
-        _: &(),
+        frame: &u64,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        match event {
-            wp_presentation_feedback::Event::Presented { .. } => {
-                state.feedback.presented += 1;
-                state
-                    .feedback
-                    .first_frame
-                    .get_or_insert_with(std::time::Instant::now);
-            }
-            wp_presentation_feedback::Event::Discarded => state.feedback.discarded += 1,
-            _ => {}
+        if let wp_presentation_feedback::Event::Presented { .. } = event {
+            state.feedback.shown(*frame);
         }
     }
 }

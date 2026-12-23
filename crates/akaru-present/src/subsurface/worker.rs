@@ -93,6 +93,7 @@ pub(super) fn run(
         mapped: false,
         color: OutputColor::default(),
         first_submission: None,
+        submitted: 0,
     };
     let qh = queue.handle();
 
@@ -203,6 +204,7 @@ struct Worker {
     mapped: bool,
     color: OutputColor,
     first_submission: Option<Instant>,
+    submitted: u64,
 }
 
 impl Worker {
@@ -291,8 +293,10 @@ impl Worker {
         {
             color.apply(desired.and(state.color.hdr_description.as_ref()));
         }
-        if new_frame {
-            surface.request_feedback(queue);
+        self.submitted += u64::from(new_frame);
+
+        if self.submitted > 0 {
+            surface.request_feedback(queue, self.submitted);
         }
 
         egl.swap()?;

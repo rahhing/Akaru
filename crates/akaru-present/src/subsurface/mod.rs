@@ -75,6 +75,20 @@ pub struct WaylandFeedback {
     pub presented: u64,
     pub discarded: u64,
     pub first_frame: Option<Instant>,
+    newest: u64,
+}
+
+impl WaylandFeedback {
+    fn shown(&mut self, frame: u64) {
+        if frame <= self.newest {
+            return;
+        }
+
+        self.presented += 1;
+        self.discarded += frame - self.newest - 1;
+        self.newest = frame;
+        self.first_frame.get_or_insert_with(Instant::now);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -402,5 +416,32 @@ impl WaylandSubsurfacePresenter {
             .failure
             .as_ref()
             .map(ToString::to_string)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WaylandFeedback;
+
+    #[test]
+    fn a_frame_sent_again_with_new_blur_counts_once() {
+        let mut feedback = WaylandFeedback::default();
+
+        for frame in [1, 1, 2, 2, 2, 3] {
+            feedback.shown(frame);
+        }
+
+        assert_eq!((feedback.presented, feedback.discarded), (3, 0));
+    }
+
+    #[test]
+    fn a_frame_that_never_reached_the_screen_counts_as_discarded() {
+        let mut feedback = WaylandFeedback::default();
+
+        for frame in [1, 4, 5] {
+            feedback.shown(frame);
+        }
+
+        assert_eq!((feedback.presented, feedback.discarded), (3, 2));
     }
 }
