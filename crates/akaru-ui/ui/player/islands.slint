@@ -1,0 +1,164 @@
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { VideoData } from "../pages.slint";
+import { ControlsLayout } from "layout.slint";
+import { BackButton, EpisodesButton, FullscreenButton, JumpButton, NextButton, PictureButton, PlayButton, PreviousButton, SettingsButton, SubtitlesButton } from "buttons.slint";
+import { Glass, LiveMark, SeekLine, TimeText } from "parts.slint";
+import { VolumeColumn } from "volume.slint";
+
+export component IslandsControls inherits ControlsLayout {
+    property <length> gap: root.width < 1200px ? 10px : 14px;
+    property <length> bottom: root.width < 1200px ? 16px : 26px;
+    property <length> base-line: root.height - root.bottom - 64px + root.lift;
+
+    side: root.width < 1200px ? 16px : 28px;
+    floor: root.bottom + 64px + 14px;
+    holding: title.held || moves.held || line.held || tools.held || volume.open;
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: parent.height * 0.26;
+        opacity: root.bare;
+        background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.46) 0%, transparent 100%);
+    }
+
+    title := Glass {
+        property <length> room: min(720px, root.width - 300px) - 86px;
+        property <length> name-width: min(ceil(name.preferred-width / 1px) * 1px, self.room);
+        property <length> origin-width: VideoData.series-title == "" ? 0px
+            : clamp(ceil(series.preferred-width / 1px) * 1px + 12px, 0px, max(0px, self.room - self.name-width));
+        slot: 1;
+        visible: !root.embedded;
+        presence: root.embedded ? 0 : root.presence;
+        x: round((root.centre - self.width / 2) / 1px) * 1px;
+        y: 18px - root.lift;
+        width: 52px + (self.name-width + self.origin-width + 34px) * root.titled;
+        height: 52px;
+
+        Rectangle {
+            x: 6px;
+            width: 40px;
+            height: 40px;
+            border-radius: 20px;
+            background: Overlay.light.with-alpha(0.09);
+
+            BackButton {
+                size: 40px;
+                glyph: 20px;
+            }
+        }
+
+        Rectangle {
+            x: 58px;
+            width: max(0px, parent.width - 58px - 22px);
+            opacity: root.titled;
+            clip: true;
+
+            name := Text {
+                x: 0px;
+                width: title.name-width;
+                height: parent.height;
+                text: VideoData.episode-title;
+                overflow: elide;
+                color: Overlay.light;
+                font-size: 15px;
+                font-weight: Tokens.weight-bold;
+                vertical-alignment: center;
+            }
+
+            series := Text {
+                x: title.name-width + 12px;
+                width: max(0px, title.origin-width - 12px);
+                height: parent.height;
+                text: VideoData.series-title;
+                overflow: elide;
+                color: Overlay.light.with-alpha(0.6);
+                font-size: 14px;
+                font-weight: Tokens.weight-medium;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    moves := Glass {
+        slot: 2;
+        presence: root.presence;
+        x: root.side;
+        y: root.base-line;
+        width: moves-row.preferred-width;
+        height: 64px;
+
+        moves-row := HorizontalLayout {
+            y: 9px;
+            height: 46px;
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 2px;
+
+            if VideoData.can-seek && !VideoData.tight: JumpButton { }
+            if VideoData.can-go-back: PreviousButton { }
+            PlayButton { }
+            if VideoData.can-seek && !VideoData.tight: JumpButton { forward: true; }
+            if !root.embedded: NextButton { }
+        }
+    }
+
+    line := Glass {
+        slot: 3;
+        presence: root.presence;
+        x: moves.x + moves.width + root.gap;
+        y: root.base-line;
+        width: tools.x - root.gap - self.x;
+        height: 64px;
+
+        if VideoData.can-seek: HorizontalLayout {
+            padding-left: 24px;
+            padding-right: 24px;
+            spacing: 18px;
+
+            if VideoData.live: LiveMark { }
+            if !VideoData.live: TimeText { text: VideoData.time-elapsed; }
+
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+
+                SeekLine { }
+            }
+
+            if !VideoData.live: TimeText {
+                text: VideoData.time-total;
+                horizontal-alignment: right;
+            }
+        }
+
+        if !VideoData.can-seek: LiveMark {
+            x: 24px;
+            width: parent.width - 48px;
+            alignment: start;
+        }
+    }
+
+    tools := Glass {
+        slot: 4;
+        presence: root.presence;
+        x: root.width - root.side - self.width;
+        y: root.base-line;
+        width: tools-row.preferred-width;
+        height: 64px;
+
+        tools-row := HorizontalLayout {
+            y: 9px;
+            height: 46px;
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 2px;
+
+            volume := VolumeColumn { slot: 5; }
+            SubtitlesButton { }
+            if VideoData.episodes-available: EpisodesButton { }
+            SettingsButton { }
+            if !VideoData.tight: PictureButton { }
+            FullscreenButton { }
+        }
+    }
+}

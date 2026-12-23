@@ -1,0 +1,190 @@
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { VideoData } from "../pages.slint";
+import { Motion } from "../components/motion.slint";
+import { ControlsLayout } from "layout.slint";
+import { AudioButton, BackButton, EpisodesButton, FullscreenButton, JumpButton, NextButton, PictureButton, PlayButton, PreviousButton, SettingsButton, SubtitlesButton } from "buttons.slint";
+import { LiveMark, SeekLine } from "parts.slint";
+import { VolumeStrip } from "volume.slint";
+
+export component BigTypeControls inherits ControlsLayout {
+    property <length> hit: root.width < 1200px ? 46px : 54px;
+    property <length> glyph: root.width < 1200px ? 22px : 24px;
+    property <length> bottom: root.height < 760px ? 14px : 28px;
+    property <length> line: VideoData.can-seek ? 40px : 0px;
+    property <length> base-line: root.height - root.bottom - root.hit + root.lift;
+    property <float> listed: VideoData.episodes-open ? 1 : 0;
+    property <length> headline: clamp(root.width * 0.0385, 40px, 96px);
+
+    animate listed { duration: VideoData.episodes-open ? Motion.exit : Motion.base; easing: Tokens.ease-calm; }
+    side: root.width < 1200px ? 28px : 52px;
+    floor: root.bottom + root.hit + root.line + 14px;
+    holding: back.hovered || controls.has-hover;
+
+    Rectangle {
+        y: 0px;
+        height: 160px;
+        opacity: root.bare;
+        visible: !root.embedded;
+        background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.45) 0%, transparent 100%);
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: max(300px, parent.height * 0.46);
+        opacity: root.bare;
+        background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.88) 0%, Overlay.dark.with-alpha(0.5) 48%, transparent 100%);
+    }
+
+    back := BackButton {
+        visible: !root.embedded;
+        x: root.side - 11px;
+        y: 26px - root.lift;
+        glyph: 28px;
+    }
+
+    if !root.embedded: VerticalLayout {
+        visible: root.titled * (1 - root.listed) > 0;
+        opacity: root.titled * (1 - root.listed);
+        x: root.side;
+        y: root.base-line - root.line - self.height - 10px;
+        width: parent.width - 2 * root.side;
+        height: self.preferred-height;
+        spacing: 2px;
+
+        if VideoData.series-title != "": Text {
+            text: VideoData.series-title;
+            overflow: elide;
+            color: Overlay.light.with-alpha(0.78);
+            font-size: 17px;
+            font-weight: Tokens.weight-semibold;
+        }
+
+        Text {
+            text: VideoData.episode-title;
+            overflow: elide;
+            color: Overlay.light;
+            font-size: root.headline;
+            font-weight: 800;
+            letter-spacing: root.headline * -0.045;
+        }
+    }
+
+    controls := TouchArea {
+        x: root.side;
+        y: root.base-line - root.line;
+        width: parent.width - 2 * root.side;
+        height: root.line + root.hit;
+
+        if VideoData.can-seek: SeekLine {
+            y: 0px;
+            rest: 6px;
+        }
+
+        HorizontalLayout {
+            x: -(root.hit - 30px) / 2;
+            y: root.line;
+            width: self.preferred-width;
+            height: root.hit;
+            spacing: 6px;
+
+            if VideoData.can-go-back && VideoData.live: PreviousButton {
+                size: root.hit;
+                glyph: root.glyph;
+            }
+
+            PlayButton {
+                size: root.hit;
+                glyph: 30px;
+            }
+
+            if VideoData.can-seek && !VideoData.tight: JumpButton {
+                size: root.hit;
+                glyph: 28px;
+            }
+
+            if VideoData.can-seek && !VideoData.tight: JumpButton {
+                size: root.hit;
+                glyph: 28px;
+                forward: true;
+            }
+
+            if !root.embedded: NextButton {
+                size: root.hit;
+                glyph: root.glyph;
+            }
+
+            volume := VolumeStrip {
+                slot: 5;
+                glazed: true;
+                size: root.hit;
+                glyph: root.glyph;
+            }
+
+            if VideoData.live: HorizontalLayout {
+                padding-left: 12px;
+
+                LiveMark { }
+            }
+
+            if !VideoData.live: HorizontalLayout {
+                padding-left: 12px;
+                spacing: 5px;
+
+                Text {
+                    text: VideoData.time-elapsed;
+                    color: Overlay.light;
+                    font-size: 14px;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: "of " + VideoData.time-total + (VideoData.ends-at == "" || root.width < 900px || (root.width < 1200px && volume.unfolded > 0px) ? "" : "  ·  ends at " + VideoData.ends-at);
+                    color: Overlay.light.with-alpha(0.62);
+                    font-size: 14px;
+                    font-weight: Tokens.weight-medium;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            x: parent.width - self.width + (root.hit - root.glyph) / 2;
+            y: root.line;
+            width: self.preferred-width;
+            height: root.hit;
+            spacing: 6px;
+
+            if VideoData.episodes-available: EpisodesButton {
+                size: root.hit;
+                glyph: root.glyph;
+            }
+
+            SubtitlesButton {
+                size: root.hit;
+                glyph: root.glyph;
+                paired: false;
+            }
+
+            AudioButton {
+                size: root.hit;
+                glyph: root.glyph;
+            }
+
+            SettingsButton {
+                size: root.hit;
+                glyph: root.glyph;
+            }
+
+            if !VideoData.tight: PictureButton {
+                size: root.hit;
+                glyph: root.glyph;
+            }
+
+            FullscreenButton {
+                size: root.hit;
+                glyph: root.glyph;
+            }
+        }
+    }
+}
