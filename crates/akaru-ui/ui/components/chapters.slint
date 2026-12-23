@@ -2,13 +2,28 @@ import { DownloadButton } from "download-button.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Motion } from "motion.slint";
-import { Look } from "../styles.slint";
+import { EpisodeForm, Look } from "../styles.slint";
 import { Icon } from "basics.slint";
 import { ButtonIntent, Controls, IconButton } from "buttons.slint";
 import { ProgressLine } from "progress.slint";
-import { RowRule } from "surface.slint";
+import { RowRule, Surfaces } from "surface.slint";
 import { TabLight } from "tabs.slint";
 import { MangaChapterRow } from "../reading.slint";
+
+export global ChapterForm {
+    out property <bool> numbered: Look.episodes == EpisodeForm.numbered;
+    out property <bool> carded: Look.episodes == EpisodeForm.cards && Surfaces.boxed;
+    out property <length> gap: self.carded ? 8px : 0px;
+    out property <length> figure-size: clamp(Look.section-size * 0.82, 20px, 32px);
+}
+
+component ChapterFigure inherits Text {
+    color: Theme.ink.with-alpha(0.5);
+    font-size: ChapterForm.figure-size;
+    font-weight: Look.section-weight;
+    vertical-alignment: center;
+    overflow: elide;
+}
 
 export component ReadingProgress inherits Rectangle {
     in property <int> read;
@@ -104,7 +119,7 @@ export component ChapterLine inherits Rectangle {
     property <bool> started: !root.chapter.read && (root.chapter.page > 0 || root.reading-state == "In progress");
     height: max(40px, Look.row-height - 4px);
     border-radius: Look.row-corner;
-    background: Theme.ink.with-alpha(line-hit.has-hover || root.focused ? 0.09 : root.started ? 0.055 : 0);
+    background: Theme.ink.with-alpha(line-hit.has-hover || root.focused ? 0.09 : root.started ? 0.055 : ChapterForm.carded ? 0.035 : 0);
     animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
     accessible-role: button;
     accessible-label: root.chapter.name + (root.chapter.read ? ", read" : root.started ? ", in progress" : "");
@@ -116,7 +131,7 @@ export component ChapterLine inherits Rectangle {
         clicked => { root.read(); }
     }
 
-    RowRule { inset: 0px; }
+    if !ChapterForm.carded: RowRule { inset: 0px; }
 
     if root.focused: Rectangle {
         border-radius: Look.row-corner;
@@ -138,6 +153,11 @@ export component ChapterLine inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 toggled => { root.toggle(); }
             }
+        }
+
+        if root.show-number && ChapterForm.numbered: ChapterFigure {
+            width: root.number-width;
+            text: root.chapter.number;
         }
 
         HorizontalLayout {
@@ -197,7 +217,7 @@ export component ChapterLine inherits Rectangle {
             overflow: elide;
         }
 
-        if root.show-number: Text {
+        if root.show-number && !ChapterForm.numbered: Text {
             width: root.number-width;
             text: root.chapter.number;
             color: Theme.foreground;

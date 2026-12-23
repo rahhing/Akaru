@@ -307,6 +307,7 @@ export component PosterRail inherits Rectangle {
     in property <int> section-id;
     in property <int> row-id;
     in property <bool> show-date-icon: true;
+    in property <image> empty-icon: @image-url("../assets/icons/film.svg");
     in property <int> reset-scroll-key;
     in property <length> card-width: PosterMetrics.scaled-width(190px);
     in property <int> owner;
@@ -371,6 +372,7 @@ export component PosterRail inherits Rectangle {
         }
 
         for poster[index] in root.posters: PosterCard {
+                empty-icon: root.empty-icon;
             x: round(floor((index - root.skipped) / root.lanes) * root.pitch / 1px) * 1px;
             y: mod(max(0, index - root.skipped), root.lanes) * (root.card-height + root.lane-gap);
             visible: index >= root.skipped;

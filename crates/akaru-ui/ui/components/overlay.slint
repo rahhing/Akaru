@@ -9,6 +9,14 @@ global SheetLook {
     out property <length> title-size: clamp(Look.section-size, 18px, 28px);
 }
 
+export component SheetTitle inherits Text {
+    color: Theme.ink;
+    font-size: SheetLook.title-size;
+    font-weight: Look.section-weight;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
 export component Presence inherits Rectangle {
     in property <bool> open;
     out property <float> amount: root.ready && root.open ? 1 : 0;

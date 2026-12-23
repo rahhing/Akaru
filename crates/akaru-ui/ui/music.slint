@@ -12,7 +12,7 @@ import { Segmented, TabLight } from "components/tabs.slint";
 import { Row, Surfaces } from "components/surface.slint";
 import { CaptionForm, Look } from "styles.slint";
 import { PageHeading } from "pages-frame.slint";
-import { Drawer } from "components/overlay.slint";
+import { Drawer, SheetTitle } from "components/overlay.slint";
 import { MediaBackdrop } from "components/banner.slint";
 
 export enum MusicMode { library, album, artist, playlist }
@@ -860,6 +860,8 @@ component MiniPlayer inherits Rectangle {
 }
 
 component NowPlaying inherits Rectangle {
+    property <length> lyric-size: clamp(Look.section-size, 18px, 30px) * (root.width < 1200px ? 0.91 : 1.14);
+    property <length> lyric-line: max(66px, round(root.lyric-size * 2.6 / 1px) * 1px);
     property <length> side: clamp(root.height - 440px, 144px, 360px);
     property <length> gutter: PageLayout.gutter(root.width);
     property <float> queue-presence: MusicData.queue-open ? 1 : 0;
@@ -899,10 +901,9 @@ component NowPlaying inherits Rectangle {
             }
         }
 
-        ShelfHeading {
+        SheetTitle {
             horizontal-stretch: 1;
             text: "Now playing";
-            cross-axis-self-alignment: center;
         }
 
         Button {
@@ -1055,7 +1056,7 @@ component NowPlaying inherits Rectangle {
 
                 function follow() {
                     if self.selected >= 0 {
-                        self.content-y = -clamp(self.selected * 66px - self.height * 0.25, 0px, max(0px, self.content-height - self.height));
+                        self.content-y = -clamp(self.selected * root.lyric-line - self.height * 0.25, 0px, max(0px, self.content-height - self.height));
                     }
                 }
 
@@ -1068,11 +1069,11 @@ component NowPlaying inherits Rectangle {
                     alignment: start;
 
                     for line[index] in MusicData.lyrics: Text {
-                        height: 66px;
+                        height: root.lyric-line;
                         text: line;
                         color: index == MusicData.lyric ? Theme.ink : Theme.muted-highlight;
                         font-weight: Tokens.weight-semibold;
-                        font-size: clamp(Look.section-size, 18px, 32px) * (root.width < 1200px ? 0.91 : 1.14);
+                        font-size: root.lyric-size;
                         overflow: elide;
                         wrap: word-wrap;
                         vertical-alignment: center;

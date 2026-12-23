@@ -16,7 +16,7 @@ import { Row, Surfaces } from "components/surface.slint";
 import { Look } from "styles.slint";
 import { ReaderSheet } from "components/reader-chrome.slint";
 import { FocusRing, Icon } from "components/basics.slint";
-import { ChapterLine, ChapterPager, ReadingProgress, TickBox } from "components/chapters.slint";
+import { ChapterForm, ChapterLine, ChapterPager, ReadingProgress, TickBox } from "components/chapters.slint";
 import { TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { Segmented } from "components/tabs.slint";
@@ -471,14 +471,17 @@ component NovelTable inherits Rectangle {
             }
         }
         VerticalLayout {
+            spacing: ChapterForm.gap;
+
             HorizontalLayout {
                 height: 36px;
                 padding-left: 8px;
                 padding-right: 8px;
                 spacing: 16px;
+                if ChapterForm.numbered: ChapterHeading { text: "Number"; width: 90px; }
                 ChapterHeading { text: "Name"; horizontal-stretch: 1; }
                 ChapterHeading { text: "Status"; width: 120px; }
-                ChapterHeading { text: "Number"; width: 90px; }
+                if !ChapterForm.numbered: ChapterHeading { text: "Number"; width: 90px; }
                 Rectangle { width: 104px; }
             }
             Rectangle { height: 1px; background: Surfaces.rule; }

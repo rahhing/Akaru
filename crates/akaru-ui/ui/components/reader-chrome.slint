@@ -154,6 +154,40 @@ export component OptionTile inherits Rectangle {
     }
 }
 
+export component BarButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> quiet;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    property <bool> lit: hit.has-hover && root.enabled;
+    width: content.preferred-width;
+    height: 36px;
+    cross-axis-self-alignment: center;
+    border-radius: min(Tokens.radius-md, Controls.corner(self.height, false));
+    background: root.lit ? Theme.gray-900 : root.quiet || Controls.plain ? transparent : Theme.gray-950;
+    opacity: root.lit || !root.quiet ? 1 : 0.65;
+    transform-scale: hit.pressed ? Motion.press-scale : 1;
+    animate background, opacity, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    content := HorizontalLayout {
+        padding-left: root.quiet ? 8px : 12px;
+        padding-right: root.quiet ? 8px : 12px;
+        spacing: root.quiet ? 5px : 6px;
+        @children
+    }
+
+    hit := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 export component SettingsCard inherits Surface {
     panel: true;
     background: Look.surface == SurfaceForm.glass ? Theme.paper.with-alpha(0.56) : Surfaces.fill;

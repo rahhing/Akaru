@@ -1,5 +1,5 @@
 import { RailState, RailTouch, RailViewport, ShelfHeading } from "components/carousel.slint";
-import { Popout } from "components/overlay.slint";
+import { Popout, SheetTitle } from "components/overlay.slint";
 import { PageHeading } from "pages-frame.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
 import { FocusRing, Icon } from "components/basics.slint";
@@ -140,16 +140,16 @@ component TwoLine {
     in property <string> title;
     in property <string> detail;
     in property <bool> dim;
-    in property <length> title-size: 15px;
+    property <bool> tight: Look.row-height < 48px;
 
     VerticalLayout {
-        spacing: 3px;
+        spacing: root.tight ? 1px : 3px;
         alignment: center;
 
         Text {
             text: root.title;
             color: root.dim ? Theme.muted-highlight : Theme.ink;
-            font-size: root.title-size;
+            font-size: root.tight ? 13px : 15px;
             font-weight: Tokens.weight-semibold;
             overflow: elide;
         }
@@ -157,7 +157,7 @@ component TwoLine {
         if root.detail != "": Text {
             text: root.detail;
             color: Theme.muted-highlight;
-            font-size: 13px;
+            font-size: root.tight ? 12px : 13px;
             overflow: elide;
         }
     }
@@ -269,6 +269,7 @@ component TvGuide inherits Surface {
     property <length> time-height: 40px;
     property <length> row-height: LiveTvData.guide-row;
     changed row-height => { root.publish(); }
+    property <length> lead: min(8px, Surfaces.inset);
     property <length> cell-corner: min(10px, Look.row-corner);
     property <brush> band: Look.surface == SurfaceForm.glass ? Theme.paper-lighter : Surfaces.boxed ? Theme.ink.with-alpha(0.05) : transparent;
     property <TvGuideFocus> target: LiveTvData.guide-focus;
@@ -450,14 +451,14 @@ component TvGuide inherits Surface {
             RowRule { inset: 0px; }
 
             ChannelLogo {
-                x: 8px;
+                x: root.lead;
                 y: (parent.height - self.height) / 2;
                 channel-data: channel;
             }
 
             Text {
-                x: 56px;
-                width: parent.width - 102px;
+                x: root.lead + 48px;
+                width: parent.width - self.x - 46px;
                 text: channel.name;
                 color: Theme.ink;
                 font-size: 13px;
@@ -495,7 +496,7 @@ component TvGuide inherits Surface {
         RowRule { inset: 0px; }
 
         Text {
-            x: 12px;
+            x: root.lead;
             text: "Channel";
             color: Theme.foreground;
             font-size: 13px;
@@ -835,9 +836,8 @@ component RecordingSheet inherits Popout {
             spacing: 12px;
             height: 40px;
 
-            ShelfHeading {
+            SheetTitle {
                 horizontal-stretch: 1;
-                cross-axis-self-alignment: center;
                 text: LiveTvData.dialog-title;
             }
 

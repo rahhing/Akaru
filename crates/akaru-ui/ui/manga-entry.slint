@@ -9,7 +9,7 @@ import { SpotlightCopy } from "components/hero.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { Button, ButtonIntent, Controls, IconButton } from "components/buttons.slint";
 import { Surface, Surfaces } from "components/surface.slint";
-import { Look } from "styles.slint";
+import { Look, SectionForm } from "styles.slint";
 import { Icon } from "components/basics.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { ReaderSurface } from "components/reader-chrome.slint";
@@ -17,7 +17,7 @@ import { ShellLayout } from "settings-data.slint";
 import { FocusState, Ids } from "state.slint";
 import { CharacterTile, ReadingForms, TitleMetrics } from "title.slint";
 import { Motion } from "components/motion.slint";
-import { ChapterLine, ChapterPager, ReadingProgress, TickBox } from "components/chapters.slint";
+import { ChapterForm, ChapterLine, ChapterPager, ReadingProgress, TickBox } from "components/chapters.slint";
 import { MangaData, ReadingRow } from "reading.slint";
 
 component AddonSelect inherits Rectangle {
@@ -71,6 +71,38 @@ component AddonSelect inherits Rectangle {
             enabled: root.enabled;
             selected(index) => { root.selected(index); }
         }
+    }
+}
+
+component NumberHeading inherits Rectangle {
+    accessible-role: button;
+    accessible-action-default => { MangaData.sort(); }
+    accessible-label: MangaData.descending ? "Number, newest first" : "Number, oldest first";
+
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+
+        Text {
+            text: "Number";
+            color: Theme.foreground;
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+        }
+
+        Icon {
+            source: @image-url("assets/icons/chevron-down.svg");
+            size: 13px;
+            tint: sort-hit.has-hover ? Theme.ink : Theme.muted;
+            transform-rotation: MangaData.descending ? 0deg : 180deg;
+            cross-axis-self-alignment: center;
+        }
+    }
+
+    sort-hit := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { MangaData.sort(); }
     }
 }
 
@@ -130,7 +162,7 @@ component ChapterTable inherits Rectangle {
         }
 
         VerticalLayout {
-            spacing: 0px;
+            spacing: ChapterForm.gap;
 
             HorizontalLayout {
                 height: 36px;
@@ -148,6 +180,8 @@ component ChapterTable inherits Rectangle {
                         toggled => { MangaData.select-page(!MangaData.page-selected); }
                     }
                 }
+
+                if root.wide && ChapterForm.numbered: NumberHeading { width: root.number-width; }
 
                 Text {
                     text: "Name";
@@ -176,38 +210,7 @@ component ChapterTable inherits Rectangle {
                     vertical-alignment: center;
                 }
 
-                if root.wide: Rectangle {
-                    width: root.number-width;
-                    accessible-role: button;
-                    accessible-action-default => { MangaData.sort(); }
-                    accessible-label: MangaData.descending ? "Number, newest first" : "Number, oldest first";
-
-                    HorizontalLayout {
-                        spacing: 6px;
-                        alignment: start;
-
-                        Text {
-                            text: "Number";
-                            color: Theme.foreground;
-                            font-size: Tokens.text-sm;
-                            font-weight: Tokens.weight-semibold;
-                            vertical-alignment: center;
-                        }
-
-                        Icon {
-                            source: @image-url("assets/icons/chevron-down.svg");
-                            size: 13px;
-                            tint: sort-hit.has-hover ? Theme.ink : Theme.muted;
-                            transform-rotation: MangaData.descending ? 0deg : 180deg;
-                            cross-axis-self-alignment: center;
-                        }
-                    }
-
-                    sort-hit := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { MangaData.sort(); }
-                    }
-                }
+                if root.wide && !ChapterForm.numbered: NumberHeading { width: root.number-width; }
 
                 Rectangle { width: 104px; }
             }
@@ -252,35 +255,44 @@ component ChapterTable inherits Rectangle {
 }
 
 component ChaptersColumn inherits VerticalLayout {
+    property <bool> ruled: Look.section == SectionForm.ruled;
     in property <length> available;
     spacing: 14px;
     alignment: start;
     callback reveal(length);
 
-    HorizontalLayout {
-        spacing: 8px;
+    Rectangle {
+        height: max(36px, heading.height);
 
-        ShelfHeading {
+        heading := ShelfHeading {
+            y: root.ruled ? 0px : (parent.height - self.height) / 2;
+            width: parent.width;
             text: "Chapters";
-            cross-axis-self-alignment: center;
-            horizontal-stretch: 1;
         }
 
-        AddonSelect {
-            label: "Source";
-            field-width: clamp(root.available * 0.19, 138px, 220px);
-            model: MangaData.providers;
-            current-index: MangaData.provider-index;
-            enabled: MangaData.providers.length > 0 && !MangaData.refreshing;
-            selected(index) => { MangaData.provider(index); }
-        }
+        HorizontalLayout {
+            y: root.ruled ? max(0px, heading.height - self.height) : (parent.height - self.height) / 2;
+            width: parent.width;
+            height: 36px;
+            alignment: end;
+            spacing: 8px;
 
-        IconButton {
-            icon: @image-url("assets/icons/ellipsis.svg");
-            size: 36px;
-            tip: "Chapter sources and filters";
-            focused: FocusState.is(Ids.manga, 0, 4);
-            clicked => { MangaData.source-menu = true; }
+            AddonSelect {
+                label: "Source";
+                field-width: clamp(root.available * 0.19, 138px, 220px);
+                model: MangaData.providers;
+                current-index: MangaData.provider-index;
+                enabled: MangaData.providers.length > 0 && !MangaData.refreshing;
+                selected(index) => { MangaData.provider(index); }
+            }
+
+            IconButton {
+                icon: @image-url("assets/icons/ellipsis.svg");
+                size: 36px;
+                tip: "Chapter sources and filters";
+                focused: FocusState.is(Ids.manga, 0, 4);
+                clicked => { MangaData.source-menu = true; }
+            }
         }
     }
 

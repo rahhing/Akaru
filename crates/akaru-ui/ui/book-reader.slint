@@ -1,12 +1,14 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, CapsuleToolbar, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, CapsuleToolbar, Controls, IconButton } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
 import { StatusPopout } from "components/overlay.slint";
-import { Motion, SoftLight } from "components/motion.slint";
+import { Motion } from "components/motion.slint";
+import { TabLight } from "components/tabs.slint";
+import { Look } from "styles.slint";
 import { ReaderScrubber } from "components/reader-scrubber.slint";
-import { FieldLabel, KeyHint, OptionRow, OptionTile, PageGesture, ReaderSheet, ReaderSurface, ScrollGlide, SettingsCard, Stepper } from "components/reader-chrome.slint";
+import { BarButton, FieldLabel, KeyHint, OptionRow, OptionTile, PageGesture, ReaderSheet, ReaderSurface, ScrollGlide, SettingsCard, Stepper } from "components/reader-chrome.slint";
 import { TtsData } from "read-aloud.slint";
 import { BookParagraphData, BookReaderData } from "books.slint";
 
@@ -167,7 +169,7 @@ component ThemeTile inherits Rectangle {
     horizontal-stretch: 1;
     min-width: 0px;
     preferred-width: 0px;
-    border-radius: 20px;
+    border-radius: min(20px, Controls.corner(self.height, true));
     background: hit.has-hover && !root.selected ? Theme.ink.with-alpha(0.06) : transparent;
     transform-scale: hit.pressed ? Motion.press-scale : 1;
     animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -185,7 +187,7 @@ component ThemeTile inherits Rectangle {
             width: 40px;
             height: 40px;
             cross-axis-self-alignment: center;
-            border-radius: Tokens.radius-md;
+            border-radius: min(Tokens.radius-md, Controls.corner(self.height, false));
             border-width: 1px;
             border-color: Theme.ink.with-alpha(0.16);
             background: BookLook.papers[root.theme];
@@ -405,7 +407,7 @@ component ContentsPicker inherits ReaderSurface {
             self.content-y = clamp(-(BookReaderData.toc-index - 3) * root.line, min(0px, self.height - self.content-height), 0px);
         }
 
-        SoftLight {
+        TabLight {
             target-y: BookReaderData.toc-index * root.line;
             target-height: root.line;
             target-width: list.width;
@@ -416,7 +418,7 @@ component ContentsPicker inherits ReaderSurface {
             y: index * root.line;
             width: list.width;
             height: root.line;
-            border-radius: 12px;
+            border-radius: Look.row-corner;
             background: pick.has-hover ? Theme.ink.with-alpha(0.08) : transparent;
             animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
             accessible-role: button;
@@ -790,40 +792,24 @@ export component BookReaderPage inherits Rectangle {
 
             if BookReaderData.contents.length <= 1 || root.width < 768px: Rectangle { horizontal-stretch: 1; }
 
-            badge := Rectangle {
-                width: badge-text.preferred-width + 24px;
-                height: 36px;
-                cross-axis-self-alignment: center;
-                border-radius: Tokens.radius-md;
-                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-                background: badge-hit.has-hover && BookReaderData.contents.length > 1 ? Theme.gray-900 : Theme.gray-950;
-                accessible-role: button;
-                accessible-label: "Contents";
-                accessible-action-default => { if BookReaderData.contents.length > 1 { BookReaderData.contents-open = true; } }
+            BarButton {
+                label: "Contents";
+                enabled: BookReaderData.contents.length > 1;
+                clicked => { BookReaderData.contents-open = true; }
 
-                badge-text := HorizontalLayout {
-                    alignment: center;
-                    spacing: 6px;
-
-                    if BookReaderData.contents.length > 1: Icon {
-                        source: @image-url("assets/icons/lists.svg");
-                        size: 15px;
-                        tint: Theme.muted-highlight;
-                        cross-axis-self-alignment: center;
-                    }
-
-                    Text {
-                        text: BookReaderData.percent + "%";
-                        color: Theme.ink;
-                        font-size: Tokens.text-sm;
-                        font-weight: Tokens.weight-semibold;
-                        vertical-alignment: center;
-                    }
+                if BookReaderData.contents.length > 1: Icon {
+                    source: @image-url("assets/icons/lists.svg");
+                    size: 15px;
+                    tint: Theme.muted-highlight;
+                    cross-axis-self-alignment: center;
                 }
 
-                badge-hit := TouchArea {
-                    mouse-cursor: BookReaderData.contents.length > 1 ? pointer : default;
-                    clicked => { if BookReaderData.contents.length > 1 { BookReaderData.contents-open = true; } }
+                Text {
+                    text: BookReaderData.percent + "%";
+                    color: Theme.ink;
+                    font-size: Tokens.text-sm;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
                 }
             }
 
@@ -836,39 +822,21 @@ export component BookReaderPage inherits Rectangle {
                 clicked => { BookReaderData.options = false; TtsData.command("open", 0); }
             }
 
-            if root.wide: Rectangle {
-                width: look.preferred-width + 16px;
-                height: 36px;
-                cross-axis-self-alignment: center;
-                border-radius: Tokens.radius-md;
-                background: look-hit.has-hover ? Theme.gray-900 : transparent;
-                opacity: look-hit.has-hover ? 1 : 0.65;
-                animate background, opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
-                accessible-role: button;
-                accessible-label: "Reading layout";
-                accessible-action-default => { BookReaderData.options = true; }
+            if root.wide: BarButton {
+                label: "Reading layout";
+                quiet: true;
+                clicked => { BookReaderData.options = true; }
 
-                look := HorizontalLayout {
-                    x: 8px;
-                    spacing: 6px;
-                    alignment: center;
-
-                    Icon { source: BookLook.mode-icon(BookReaderData.scroll); size: 18px; tint: Theme.ink; cross-axis-self-alignment: center; }
-                    Icon { source: @image-url("assets/icons/type.svg"); size: 17px; tint: Theme.ink; cross-axis-self-alignment: center; }
-                    Rectangle {
-                        width: 14px;
-                        height: 14px;
-                        cross-axis-self-alignment: center;
-                        border-radius: 7px;
-                        border-width: 1px;
-                        border-color: Theme.ink.with-alpha(0.5);
-                        background: BookLook.papers[BookReaderData.theme];
-                    }
-                }
-
-                look-hit := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { BookReaderData.options = true; }
+                Icon { source: BookLook.mode-icon(BookReaderData.scroll); size: 18px; tint: Theme.ink; cross-axis-self-alignment: center; }
+                Icon { source: @image-url("assets/icons/type.svg"); size: 17px; tint: Theme.ink; cross-axis-self-alignment: center; }
+                Rectangle {
+                    width: 14px;
+                    height: 14px;
+                    cross-axis-self-alignment: center;
+                    border-radius: self.height / 2;
+                    border-width: 1px;
+                    border-color: Theme.ink.with-alpha(0.5);
+                    background: BookLook.papers[BookReaderData.theme];
                 }
             }
 

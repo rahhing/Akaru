@@ -12,7 +12,7 @@ import { FocusState, HoverCard, Ids } from "state.slint";
 import { DownloadStatus, Poster, TitlePersonRow } from "data.slint";
 import { PosterMetrics, PosterRail } from "components/poster.slint";
 import { Icon } from "components/basics.slint";
-import { Row } from "components/surface.slint";
+import { Row, Surfaces } from "components/surface.slint";
 import { Look } from "styles.slint";
 
 export struct MangaRow {
@@ -232,9 +232,10 @@ export component ReadingSpotlight inherits Rectangle {
     callback open();
     height: clamp(root.viewport * 0.39, 236px, 480px);
     border-radius: Look.panel-corner * 1.3;
-    background: Theme.ink.with-alpha(0.055);
+    property <bool> framed: Surfaces.boxed || root.item.banner.width > 0;
+    background: root.framed ? Theme.ink.with-alpha(0.055) : transparent;
     clip: true;
-    property <length> inset: clamp(root.width * 0.034, 24px, 52px);
+    property <length> inset: root.framed ? clamp(root.width * 0.034, 24px, 52px) : 0px;
 
     FillPicture {
         width: root.width;
@@ -269,7 +270,7 @@ export component ReadingSpotlight inherits Rectangle {
         VerticalLayout {
             alignment: end;
             spacing: 10px;
-            padding-bottom: min(root.inset, 42px);
+            padding-bottom: root.framed ? min(root.inset, 42px) : 24px;
             Text {
                 text: root.item.name;
                 color: Theme.ink;
@@ -309,7 +310,7 @@ export component ReadingSpotlight inherits Rectangle {
             }
         }
     }
-    Rectangle {
+    if root.framed: Rectangle {
         border-radius: root.border-radius;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.09);
@@ -348,6 +349,7 @@ export component ReadingShelf inherits Reveal {
         owner: root.novel ? 6 : 2;
         auto-advance: false;
         show-date-icon: false;
+        empty-icon: @image-url("assets/icons/book-open.svg");
         lazy-art: root.novel;
         viewport-top: 0px;
         viewport-height: root.viewport;
