@@ -273,11 +273,6 @@ pub(super) fn keywords(id: &str) -> &'static str {
         "open.requests" => "overseerr jellyseerr seerr requests server sign in",
         "live-tv.enabled" => "tv guide channels tuner dvr recordings",
         "read-aloud" => "tts text to speech narration voices",
-        "binge.next" => "autoplay binge",
-        "player.style" => "player look layout buttons islands floating big type",
-        "player.pause-screen" => "pause story next episode information",
-        "player.opengl" => "graphics renderer hardware acceleration",
-        "player.details" => "renderer diagnostics advanced output",
         "streaming.dub" => "language dubbing dubbed audio",
         "streaming.client" => "qbittorrent transmission",
         "downloads.free" => "disk reserve storage minimum space",
@@ -310,13 +305,14 @@ pub(super) fn results(
             }
 
             let mut searchable = format!(
-                "{name} {group} {} {} {} {} {} {} {}",
+                "{name} {group} {} {} {} {} {} {} {} {}",
                 introduction(group),
                 row.label,
                 row.detail,
                 row.value,
                 row.action,
                 row.id,
+                row.words,
                 keywords(&row.id)
             );
 

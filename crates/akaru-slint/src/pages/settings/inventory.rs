@@ -146,7 +146,7 @@ fn inventory() -> Vec<SettingRow> {
         home_rows(&state),
         library_rows(&roots),
         live_tv_rows(true),
-        player_rows(&binge(&state), false, &Default::default()),
+        player_rows(&Default::default(), &state.settings),
         reading_rows(state.manga, state.books),
         streaming_rows(&app, &streaming, [true; 3], Some([true; 4])),
         download_rows(&downloads),

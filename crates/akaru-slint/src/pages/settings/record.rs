@@ -9,8 +9,8 @@ use std::{
 };
 
 use akaru_app::{
-    App, EngineSettings, HomePageLayout, LibraryRoot, PresencePreferences, ProfileSettings,
-    autodl, link::LinkPreferences,
+    App, EngineSettings, HomePageLayout, LibraryRoot, PresencePreferences, ProfileSettings, autodl,
+    link::LinkPreferences,
 };
 use akaru_player::StoryboardStore;
 use serde::Serialize;
@@ -136,6 +136,7 @@ fn difference(before: &Stored, after: &Stored) -> String {
         leaves
     };
     let (before, after) = (leaves(before), leaves(after));
+
     let paths: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
     let changes = paths
         .into_iter()
@@ -407,7 +408,11 @@ impl<'a> Recorder<'a> {
                     options.join(", "),
                     row.disclosure,
                     row.action,
-                    keywords(&row.id),
+                    if row.words.is_empty() {
+                        keywords(&row.id)
+                    } else {
+                        &row.words
+                    },
                 )
                 .unwrap();
             }
@@ -441,6 +446,7 @@ impl<'a> Recorder<'a> {
     pub(crate) fn record_changes(&self, title: &str) -> String {
         let base = self.stored();
         let mut text = format!("# {title}\n\n");
+
         let mut change = |id: &str, value: &str| {
             text += &self.attempt(&base, &format!("{id} = {value:?}"), id, || {
                 self.hub.change(self.ui, id, value)

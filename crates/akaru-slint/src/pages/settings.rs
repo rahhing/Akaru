@@ -11,9 +11,7 @@ use akaru_app::{
     PlaybackPreferences, PresencePreferences, ProfileId, ProfileSettings, SettingsTab,
     extensions::InstalledPalette,
     link::LinkPreferences,
-    settings::{
-        BingeSettings, CardSize, MotionPreference, NavigationPosition, PlayerSettings, PlayerStyle,
-    },
+    settings::{CardSize, MotionPreference, NavigationPosition},
     streaming::{StreamingSettings, StreamingSource, TorrentClient, TorrentClientEndpoint},
 };
 use futures_util::{StreamExt, stream};
@@ -35,17 +33,23 @@ mod controller;
 #[cfg(test)]
 mod inventory;
 mod layout;
+mod playback;
 #[cfg(test)]
 pub(crate) mod record;
 mod sections;
+mod table;
 
 pub use controller::SettingsController;
 pub(crate) use layout::appearance_rows;
 use layout::{home_choices, home_rows, stored_label};
+use playback::playback;
+pub(crate) use playback::player_rows;
 use sections::{SECTION_ORDER, anchor, results, section};
 pub(crate) use sections::{heading, present};
 pub use sections::{panel, parse_tab, tab};
+use table::{Setting, find};
 
+const MORE: &str = "more:";
 const EXPORT_NAME: &str = "akaru-settings.json";
 const MEBIBYTE: u64 = 1024 * 1024;
 const GIBIBYTE: u64 = 1024 * MEBIBYTE;
@@ -1006,7 +1010,9 @@ impl SettingsHub {
             SettingsPanel::Appearance => appearance_rows(&state.settings),
             SettingsPanel::Home => home_rows(state),
             SettingsPanel::Player => {
-                player_rows(&binge(state), force_opengl(state), &state.settings.player)
+                let (binge, settings) = playback(state);
+
+                player_rows(&binge, &settings)
             }
             SettingsPanel::Library => {
                 let mut rows = library_rows(&state.roots);
@@ -1108,6 +1114,33 @@ impl SettingsHub {
         }
     }
 
+    fn change_table(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) -> bool {
+        self.change_playback(ui, id, value)
+    }
+
+    fn change_profile<S>(
+        &self,
+        ui: &AppWindow,
+        table: &'static [Setting<S>],
+        id: &str,
+        value: &str,
+        part: fn(&mut ProfileSettings) -> &mut S,
+    ) -> bool {
+        let Some(setting) = find(table, id) else {
+            return false;
+        };
+        let mut trial = self.state.borrow().settings.clone();
+
+        if setting.write(part(&mut trial), value) {
+            let value = value.to_owned();
+
+            self.update(ui, move |settings| {
+                setting.write(part(settings), &value);
+            });
+        }
+        true
+    }
+
     fn change(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
         if id.starts_with("home.") {
             self.change_home(ui, id, value);
@@ -1120,6 +1153,9 @@ impl SettingsHub {
                 self.refresh_debrid_accounts();
             }
             self.render(ui);
+            return;
+        }
+        if self.change_table(ui, id, value) {
             return;
         }
         if id == "live-tv.enabled" {
@@ -1253,32 +1289,6 @@ impl SettingsHub {
             "discord.reading" => self.set_presence(ui, |preferences| preferences.reading = on),
             id if id.starts_with("manga.") => self.change_manga(ui, id, value),
             id if id.starts_with("books.") => self.change_books(ui, id, value),
-            "player.style" => {
-                if let Some(style) = style_named(&value) {
-                    self.update(ui, move |settings| settings.player.style = style);
-                }
-            }
-            "player.pause-screen" => self.update(ui, move |settings| {
-                settings.player.pause_screen = on;
-            }),
-            "player.opengl" => self.update(ui, move |settings| {
-                settings.player.force_opengl = Some(on);
-            }),
-            "player.details" => self.update(ui, move |settings| {
-                settings.player.show_video_details = on;
-            }),
-            "binge.intro" | "binge.recap" | "binge.credits" | "binge.next" => {
-                let mut next = binge(&self.state.borrow());
-
-                match id {
-                    "binge.intro" => next.auto_skip_intro = on,
-                    "binge.recap" => next.auto_skip_recap = on,
-                    "binge.credits" => next.auto_skip_credits = on,
-                    _ => next.auto_play_next = on,
-                }
-
-                self.update(ui, move |settings| settings.player.binge = Some(next));
-            }
             "streaming.active-debrid" => {
                 let connected = self.state.borrow().debrid_keys.unwrap_or_default();
                 if let Some((_, (account, _))) = DEBRID_ACCOUNTS
@@ -2237,23 +2247,6 @@ fn move_section(state: &mut State, from: usize, to: usize, show: bool) -> bool {
     true
 }
 
-fn binge(state: &State) -> BingeSettings {
-    state.settings.player.binge.unwrap_or(BingeSettings {
-        auto_skip_intro: state.playback.auto_skip_intro,
-        auto_skip_recap: state.playback.auto_skip_recap,
-        auto_skip_credits: state.playback.auto_skip_credits,
-        auto_play_next: state.playback.auto_play_next,
-    })
-}
-
-fn force_opengl(state: &State) -> bool {
-    state
-        .settings
-        .player
-        .force_opengl
-        .unwrap_or(state.playback.force_opengl)
-}
-
 fn row(id: &str, section: &str, label: &str, detail: &str) -> SettingRow {
     SettingRow {
         id: id.into(),
@@ -2376,7 +2369,7 @@ const STREAMING_GROUPS: [(&str, &str); 3] = [
 ];
 
 fn is_group(id: &str) -> bool {
-    id.starts_with("more:") || STREAMING_GROUPS.iter().any(|(key, _)| *key == id)
+    id.starts_with(MORE) || STREAMING_GROUPS.iter().any(|(key, _)| *key == id)
 }
 
 fn parent(id: &str) -> Option<&'static str> {
@@ -2400,8 +2393,8 @@ fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
         }
 
         let extra = match row.id.as_str() {
+            _ if row.belongs_to.starts_with(MORE) => Some(row.belongs_to.as_str()),
             "appearance.themes" => Some("more:theme"),
-            "player.opengl" => Some("more:video"),
             "manga.stretch" => Some("more:manga"),
             "books.line" => Some("more:books"),
             "downloads.per-server" => Some("more:downloads"),
@@ -2412,8 +2405,8 @@ fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
             let open = expanded.contains(&id);
 
             arranged.push(disclosure(id, &row.section, open));
-            row.section = SharedString::new();
             group = id.into();
+            row.section = SharedString::new();
             visible = open;
         }
         if row.kind == SettingControl::Disclosure {
@@ -2421,7 +2414,11 @@ fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
             visible = row.checked;
             arranged.push(row);
         } else if all || visible {
-            row.disclosure = parent(&row.id).map_or_else(|| group.clone(), Into::into);
+            row.disclosure = if row.belongs_to.is_empty() {
+                parent(&row.id).map_or_else(|| group.clone(), Into::into)
+            } else {
+                row.belongs_to.clone()
+            };
             arranged.push(row);
         }
     }
@@ -2825,86 +2822,6 @@ fn book_rows(settings: BookSettings) -> Vec<SettingRow> {
     ]
 }
 
-const PLAYER_STYLES: [(PlayerStyle, &str); 4] = [
-    (PlayerStyle::Match, "Match the style"),
-    (PlayerStyle::Islands, "Islands"),
-    (PlayerStyle::Floating, "Floating"),
-    (PlayerStyle::BigType, "Big type"),
-];
-
-fn style_label(style: PlayerStyle) -> &'static str {
-    PLAYER_STYLES
-        .into_iter()
-        .find_map(|(known, label)| (known == style).then_some(label))
-        .unwrap_or(PLAYER_STYLES[0].1)
-}
-
-fn style_named(label: &str) -> Option<PlayerStyle> {
-    PLAYER_STYLES
-        .into_iter()
-        .find_map(|(style, known)| (known == label).then_some(style))
-}
-
-pub(crate) fn player_rows(
-    binge: &BingeSettings,
-    force_opengl: bool,
-    player: &PlayerSettings,
-) -> Vec<SettingRow> {
-    vec![
-        choice(
-            "player.style",
-            "Player look",
-            "Controls",
-            "How the buttons are laid out over the video.",
-            style_label(player.style).to_owned(),
-            PLAYER_STYLES.map(|(_, label)| label.to_owned()).to_vec(),
-        ),
-        toggle(
-            "player.pause-screen",
-            "",
-            "Pause screen",
-            "Show the story and the next episode when you pause.",
-            player.pause_screen,
-        ),
-        toggle(
-            "binge.intro",
-            "Episode playback",
-            "Skip intros",
-            "",
-            binge.auto_skip_intro,
-        ),
-        toggle("binge.recap", "", "Skip recaps", "", binge.auto_skip_recap),
-        toggle(
-            "binge.credits",
-            "",
-            "Skip credits",
-            "",
-            binge.auto_skip_credits,
-        ),
-        toggle(
-            "binge.next",
-            "",
-            "Play the next episode automatically",
-            "",
-            binge.auto_play_next,
-        ),
-        toggle(
-            "player.opengl",
-            "Video output",
-            "Force OpenGL output",
-            "Try this if the next video stays black or stutters.",
-            force_opengl,
-        ),
-        toggle(
-            "player.details",
-            "",
-            "Show video output details",
-            "Show how video is drawn in the player settings.",
-            player.show_video_details,
-        ),
-    ]
-}
-
 fn library_rows(roots: &[LibraryRoot]) -> Vec<SettingRow> {
     let mut rows: Vec<SettingRow> = roots
         .iter()
@@ -3220,33 +3137,6 @@ mod tests {
         preferences.cover_art = false;
 
         assert_eq!(cover(preferences), Some(false));
-    }
-
-    #[test]
-    fn player_rows_show_the_saved_look_and_every_style_can_be_chosen() {
-        for (style, label) in super::PLAYER_STYLES {
-            let player = super::PlayerSettings {
-                style,
-                pause_screen: false,
-                ..Default::default()
-            };
-
-            let rows = super::player_rows(&Default::default(), false, &player);
-            let look = rows.iter().find(|row| row.id == "player.style").unwrap();
-            let pause = rows
-                .iter()
-                .find(|row| row.id == "player.pause-screen")
-                .unwrap();
-
-            assert_eq!(
-                slint::Model::row_data(&look.options, look.selected as usize).unwrap(),
-                label
-            );
-            assert_eq!(super::style_named(label), Some(style));
-            assert!(!pause.checked);
-        }
-
-        assert_eq!(super::style_named("Unknown"), None);
     }
 
     #[test]

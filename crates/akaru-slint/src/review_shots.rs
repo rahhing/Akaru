@@ -1819,7 +1819,7 @@ fn review_settings(shots: &Shots) {
     data.set_recording("".into());
     show(
         SettingsPanel::Player,
-        crate::pages::settings::player_rows(&Default::default(), false, &Default::default()),
+        crate::pages::settings::player_rows(&Default::default(), &Default::default()),
     );
     shots.take("47-settings-player.png");
 
