@@ -53,8 +53,10 @@ component HomeControlRow inherits Rectangle {
 }
 
 export component HomePage inherits Rectangle {
+    property <string> chosen: Styles.key;
     property <string> shown;
-    property <bool> settled: root.shown == Styles.key;
+    property <bool> crossing;
+    property <bool> settled: root.shown == root.chosen;
     property <float> style-presence: root.settled ? 1 : 0;
     property <bool> choosing: HomeData.panel == Styles.panel;
     property <int> panel: root.choosing ? 0 : HomeData.panel;
@@ -68,18 +70,31 @@ export component HomePage inherits Rectangle {
 
     init => {
         root.shown-panel = root.panel;
-        root.shown = Styles.key;
+        root.shown = root.chosen;
     }
+    changed chosen => { if root.shown != root.chosen { root.crossing = true; } }
     changed panel => { if root.panel != 0 { root.shown-panel = root.panel; } }
     changed style-presence => {
-        if root.style-presence == 0 && !root.settled {
-            root.shown = Styles.key;
-            HomeData.feature-changed();
+        if root.style-presence == 0 && !root.settled { root.show-chosen(); }
+        if root.style-presence == 1 && root.settled { root.crossing = false; }
+    }
+
+    function show-chosen() {
+        root.shown = root.chosen;
+        HomeData.feature-changed();
+    }
+
+    Timer {
+        interval: Tokens.motion-exit + Tokens.motion-base + 400ms;
+        running: root.crossing;
+        triggered => {
+            if !root.settled { root.show-chosen(); }
+            root.crossing = false;
         }
     }
 
     StyleHomes {
-        opacity: root.style-presence;
+        opacity: root.crossing ? root.style-presence : 1;
         key: root.shown;
     }
 

@@ -129,13 +129,17 @@ fn review_styles_huge() {
 }
 
 fn stage() -> Shots {
+    stage_from(PageKind::Home)
+}
+
+fn stage_from(page: PageKind) -> Shots {
     let size = PhysicalSize::new(1440, 900);
     let (pump, ui, _context) = review_window(size.width, size.height);
 
     ui.global::<Motion>().set_live(true);
     ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
     styles::offer(&ui);
-    ui.set_page(PageKind::Home);
+    ui.set_page(page);
     fill_home(&ui);
 
     let shots = Shots {
@@ -147,6 +151,43 @@ fn stage() -> Shots {
 
     rest(&shots);
     shots
+}
+
+fn bright_pixels_below_the_navigation(shots: &Shots) -> usize {
+    const NAVIGATION: usize = 120;
+    const BRIGHT: u8 = 200;
+
+    shots
+        .pump
+        .pixels
+        .borrow()
+        .iter()
+        .skip(NAVIGATION * shots.pump.width)
+        .filter(|pixel| pixel.r > BRIGHT && pixel.g > BRIGHT && pixel.b > BRIGHT)
+        .count()
+}
+
+#[test]
+fn home_is_drawn_on_its_first_visit_and_after_every_change_of_style() {
+    const TITLES: usize = 1000;
+
+    let shots = stage_from(PageKind::Settings);
+
+    shots.ui.set_page(PageKind::Home);
+    rest(&shots);
+
+    assert!(bright_pixels_below_the_navigation(&shots) > TITLES);
+
+    for style in STYLES.iter().rev() {
+        styles::apply(&shots.ui, style);
+        rest(&shots);
+
+        assert!(
+            bright_pixels_below_the_navigation(&shots) > TITLES,
+            "{} stays dark",
+            style.key
+        );
+    }
 }
 
 #[test]
