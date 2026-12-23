@@ -675,7 +675,7 @@ component FrostedSheet inherits Rectangle {
     in property <bool> closable: true;
     callback close();
 
-    background: Overlay.dark.with-alpha(0.62 * root.presence);
+    background: Overlay.dark.with-alpha(0.74 * root.presence);
 
     TouchArea {
         enabled: root.active;
@@ -692,7 +692,7 @@ component FrostedSheet inherits Rectangle {
         width: min(root.sheet-width, parent.width - 48px);
         height: min(body.preferred-height, parent.height - 48px);
         border-radius: 24px;
-        background: Theme.paper.with-alpha(0.62);
+        background: Theme.paper.with-alpha(0.86);
         backdrop-blur: root.presence * 28px;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.12);
@@ -836,17 +836,22 @@ component ExtensionSheet inherits FrostedSheet {
                 }
 
                 Rectangle {
-                    height: perm-notes.preferred-height + 24px;
+                    vertical-stretch: 0;
+                    height: perm-box.preferred-height;
                     border-radius: 12px;
                     background: Theme.ink.with-alpha(0.04);
                     border-width: 1px;
                     border-color: Theme.ink.with-alpha(0.08);
 
-                    perm-notes := Notes {
-                        x: 14px;
-                        y: 12px;
-                        width: parent.width - 28px;
-                        items: ExtensionsData.permissions;
+                    perm-box := VerticalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
+
+                        Notes {
+                            items: ExtensionsData.permissions;
+                        }
                     }
                 }
             }

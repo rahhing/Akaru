@@ -672,7 +672,7 @@ export component MatchInboxPage inherits Rectangle {
     }
 
     if root.preview-presence > 0: Rectangle {
-        background: Overlay.dark.with-alpha(0.62 * root.preview-presence);
+        background: Overlay.dark.with-alpha(0.74 * root.preview-presence);
 
         TouchArea {
             enabled: root.preview-open;
@@ -684,7 +684,7 @@ export component MatchInboxPage inherits Rectangle {
             height: min(root.height - 48px, change-list.preferred-height + 176px);
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2 + (1 - root.preview-presence) * Motion.rise;
-            background: Theme.paper.with-alpha(0.62);
+            background: Theme.paper.with-alpha(0.86);
             backdrop-blur: root.preview-presence * 28px;
             border-radius: 24px;
             border-color: Theme.ink.with-alpha(0.12);

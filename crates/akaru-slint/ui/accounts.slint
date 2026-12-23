@@ -345,7 +345,7 @@ export component AccountsPage inherits Rectangle {
     }
 
     if root.token-presence > 0: Rectangle {
-        background: Overlay.dark.with-alpha(0.62 * root.token-presence);
+        background: Overlay.dark.with-alpha(0.74 * root.token-presence);
 
         TouchArea {
             enabled: root.token-open;
@@ -357,7 +357,7 @@ export component AccountsPage inherits Rectangle {
             y: max(24px, (parent.height - self.height) / 2) + (1 - root.token-presence) * Motion.rise;
             width: min(460px, parent.width - 48px);
             height: min(body.preferred-height, parent.height - 48px);
-            background: Theme.paper.with-alpha(0.62);
+            background: Theme.paper.with-alpha(0.86);
             backdrop-blur: root.token-presence * 28px;
             border-radius: 24px;
             border-width: 1px;
