@@ -188,7 +188,7 @@ impl Board {
         }
     }
 
-    fn layout(&self) -> crate::MosaicBoard {
+    pub(super) fn layout(&self) -> crate::MosaicBoard {
         let shell = self.shots.ui.global::<ShellLayout>();
 
         self.shots.ui.global::<MosaicData>().invoke_arrange(
@@ -198,7 +198,7 @@ impl Board {
         )
     }
 
-    fn origin(&self) -> (f32, f32) {
+    pub(super) fn origin(&self) -> (f32, f32) {
         let content = self.shots.ui.get_browsing_content_width();
 
         (

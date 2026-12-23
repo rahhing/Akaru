@@ -3,7 +3,9 @@ use std::time::Duration;
 use slint::{ComponentHandle, Model, private_unstable_api::re_exports::LogicalRect};
 
 use super::{home_mosaic::Board, idle::labels};
-use crate::{Ids, Motion, NavItem, NavState, Navigation, PageKind, ProfilesData, ShellLayout};
+use crate::{
+    HomeData, Ids, Motion, NavItem, NavState, Navigation, PageKind, ProfilesData, ShellLayout,
+};
 
 const STATS: i32 = 35;
 const TOUCHING: f32 = 0.5;
@@ -176,4 +178,30 @@ fn the_dock_changes_at_once_without_motion() {
     dock.board.rest();
 
     assert_eq!(dock.tile("Discover").width(), landed);
+}
+
+#[test]
+fn a_click_between_two_tiles_reaches_the_page() {
+    let dock = Dock::new(1440, 900);
+    let feature = dock.board.layout().feature;
+    let (left, top) = dock.board.origin();
+    let tiles: Vec<_> = dock
+        .links()
+        .iter()
+        .map(|link| dock.tile(&link.label))
+        .collect();
+
+    let inside = left + feature.x..left + feature.x + feature.width;
+    let gap = tiles
+        .windows(2)
+        .map(|pair| f32::midpoint(pair[0].max_x(), pair[1].min_x()))
+        .find(|x| inside.contains(x))
+        .expect("the featured title reaches below the dock");
+    let row = tiles[tiles.len() - 1].center().y;
+    let scroll = (top + feature.y + feature.height * 0.3 - row).max(0.0);
+
+    dock.board.shots.ui.global::<HomeData>().set_scroll(-scroll);
+    dock.board.rest();
+
+    assert_eq!(dock.board.click(gap, row), ["title 1"]);
 }
