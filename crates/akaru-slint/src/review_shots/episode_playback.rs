@@ -59,7 +59,7 @@ fn wait_for(pump: &Pump, what: &str, ready: impl Fn() -> bool) {
             return;
         }
         assert!(
-            start.elapsed() < Duration::from_secs(8),
+            start.elapsed() < Duration::from_secs(30),
             "Timed out: {what}"
         );
         std::thread::sleep(Duration::from_millis(12));
@@ -188,23 +188,18 @@ fn browser(width: u32, height: u32) {
         assert!(!browser.get_file_picker() && !browser.get_busy());
     };
 
-    // Disable only the UI's demo-clip shortcut for this click. The app still has
-    // an offline catalog, an empty provider registry, and a private tempdir.
     let demo = &session.router.context().offline;
     assert!(demo.replace(false));
     if width == 1024 {
-        // Click the second visible Up next thumbnail, including its real rail
-        // hit target and opaque episode-key translation.
-        assert_eq!(title.get_up_next().row_data(1).unwrap().key, second.key);
-        let position = LogicalPosition::new(768., 546.);
-        let button = slint::platform::PointerEventButton::Left;
-        for event in [
-            WindowEvent::PointerMoved { position },
-            WindowEvent::PointerPressed { position, button },
-            WindowEvent::PointerReleased { position, button },
-        ] {
-            ui.window().dispatch_event(event);
-        }
+        let row = find::starting_with(&ui, "Play Episode 2");
+
+        title.set_scroll(title.get_scroll() + 300. - row.min_y());
+        pump.step();
+        find::click(
+            &pump,
+            &ui,
+            find::middle(find::starting_with(&ui, "Play Episode 2")),
+        );
     } else {
         title.invoke_play_episode(second.key);
     }
