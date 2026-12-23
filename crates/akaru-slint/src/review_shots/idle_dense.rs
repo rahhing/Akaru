@@ -5,7 +5,7 @@ use slint::{
 };
 
 use super::{
-    super::{super::FRAME, music_art, still},
+    super::{super::FRAME, find::labelled, music_art, still},
     QUIET, SIZE, Shots, WATCHED_FOR,
     pages::rows,
     settle, stays_idle, watch, window,
@@ -86,6 +86,7 @@ const COMPACT: &str = "compact";
 const TODAY: &str = "today";
 const CONTINUE_ROW: i32 = 1;
 const RECENT_ROW: i32 = 3;
+const FOCUS_RING: f32 = 3.;
 
 fn art(kind: &str, index: usize, spare: impl FnOnce() -> Image) -> Image {
     env::var_os("AKARU_REVIEW_ART")
@@ -339,6 +340,16 @@ fn two_lines_need_more_than_one_line_of_items() {
         settle(&shots.pump, FRAME).expect("one item settles");
 
         assert_eq!(compact.get_count(), 1);
+    });
+}
+
+#[test]
+fn the_focus_ring_of_the_home_menu_fits_below_the_window_buttons() {
+    stage(COMPACT, SIZE, |shots| {
+        let menu = labelled(&shots.ui, "Home menu");
+        let page_top = shots.ui.global::<ShellLayout>().get_page_top();
+
+        assert!(menu.origin.y - FOCUS_RING >= page_top);
     });
 }
 
