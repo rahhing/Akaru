@@ -100,6 +100,10 @@ fn is_sheet(item: &ItemRc) -> bool {
     })
 }
 
+fn is_in_a_sheet(ui: &AppWindow) -> bool {
+    native(ui).is_some_and(|item| parents(&item).any(|parent| is_sheet(&parent)))
+}
+
 fn is_in_a_closed_sheet(item: &ItemRc) -> bool {
     std::iter::once(item.clone())
         .chain(parents(item))
@@ -311,7 +315,7 @@ impl Roam {
 
         match behind
             .and_then(|item| item.upgrade())
-            .filter(|item| item.is_visible())
+            .filter(can_be_scrolled_to)
         {
             Some(item) => self.go_back_to(ui, &item),
             None => self.recover(ui),
@@ -331,8 +335,6 @@ impl Roam {
     }
 
     pub fn keeps_from_the_page(&self, ui: &AppWindow, pressed: &Pressed) -> bool {
-        let in_a_sheet =
-            native(ui).is_some_and(|item| parents(&item).any(|parent| is_sheet(&parent)));
         let closes = matches!(
             pressed.routed().intent,
             Some(Intent::Back | Intent::Dismiss)
@@ -340,7 +342,7 @@ impl Roam {
         let for_the_list =
             ui.global::<FocusState>().get_cursor() && (closes || !self.is_on_a_control(ui));
 
-        in_a_sheet && !for_the_list
+        is_in_a_sheet(ui) && !for_the_list
     }
 
     pub fn is_walking(&self, ui: &AppWindow) -> bool {
@@ -416,7 +418,7 @@ impl Roam {
             return;
         }
 
-        if let Some(item) = behind.filter(ItemRc::is_visible) {
+        if let Some(item) = behind.filter(can_be_scrolled_to) {
             self.go_back_to(ui, &item);
             return;
         }
@@ -477,6 +479,7 @@ impl Roam {
     pub fn scroll(&self, ui: &AppWindow, direction: Direction) -> bool {
         let page = match native(ui).and_then(|item| outer_page(&item)) {
             Some(page) => Some(page),
+            None if is_in_a_sheet(ui) => None,
             None => root(ui).and_then(|root| {
                 root.visit_descendants(|item| match longer_than_its_view(item) {
                     true => ControlFlow::Break(item.clone()),

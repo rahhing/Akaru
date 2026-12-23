@@ -7,7 +7,7 @@ use std::{
 };
 
 use akaru_app::{App, BookSettings, LiveTvTab, MyListsTab};
-use akaru_focus::Target;
+use akaru_focus::{Direction, Target};
 use i_slint_core::accessibility::nearest_accessible_item;
 use slint::{
     ComponentHandle, LogicalPosition, Model, ModelRc, VecModel,
@@ -715,6 +715,38 @@ fn a_failed_first_extension_says_why() {
 
     assert!(all_labelled(&ui, reason).is_empty());
     assert!(!all_labelled(&ui, "Try again").is_empty());
+}
+
+#[test]
+fn the_arrows_of_a_sheet_do_not_scroll_the_page_behind_it() {
+    let (pump, ui, _context) = review_window(1040, 760);
+    let home = ui.global::<HomeData>();
+    let profiles = ui.global::<ProfilesData>();
+    let roam = Rc::new(Roam::default());
+
+    let rails: Vec<_> = (70..74)
+        .map(|row| HomeRail {
+            row,
+            posters: ModelRc::new(VecModel::from(vec![Poster::default(); 8])),
+            ..Default::default()
+        })
+        .collect();
+
+    roam.bind(&ui);
+    home.set_no_sources(false);
+    home.set_rails(ModelRc::new(VecModel::from(rails)));
+    ui.set_page(PageKind::Home);
+    ui.invoke_reclaim_keys();
+    frames(&pump, 10);
+    profiles.set_editor_open(true);
+    frames(&pump, 10);
+
+    assert!(!roam.scroll(&ui, Direction::Down));
+
+    profiles.set_editor_open(false);
+    frames(&pump, 10);
+
+    assert!(roam.scroll(&ui, Direction::Down));
 }
 
 #[test]
