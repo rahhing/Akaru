@@ -12,7 +12,7 @@ use super::{
 use crate::{AniListId, ArtworkSet, Availability, Card, LocalFileId, TitleKey, TitleKind};
 
 struct Title {
-    id: i32,
+    id: u32,
     name: &'static str,
     aliases: &'static [&'static str],
     kind: TitleKind,
@@ -50,7 +50,7 @@ const TITLES: &[Title] = &[
 ];
 
 const fn title(
-    id: i32,
+    id: u32,
     name: &'static str,
     aliases: &'static [&'static str],
     popularity: u32,
@@ -97,7 +97,7 @@ fn hit(query: &str, title: &Title) -> StageHit {
     }
 }
 
-fn found(query: &str, owned: &[i32]) -> Vec<StageHit> {
+fn found(query: &str, owned: &[u32]) -> Vec<StageHit> {
     TITLES
         .iter()
         .map(|title| {
@@ -113,7 +113,7 @@ fn found(query: &str, owned: &[i32]) -> Vec<StageHit> {
         .collect()
 }
 
-fn best(query: &str, owned: &[i32]) -> String {
+fn best(query: &str, owned: &[u32]) -> String {
     let answers = [(SearchSlot::Anime, Some(found(query, owned)))];
 
     Stage::compose(&answers, &Stage::default())
