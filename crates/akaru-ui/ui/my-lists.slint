@@ -141,6 +141,7 @@ component FilterMenu inherits PagePanel {
         for line in 3: HorizontalLayout {
             spacing: 12px;
             for index in 2: SelectField {
+                width: (root.width - 52px) / 2;
                 property <int> filter-index: line == 0 ? index : line * 2 + index + 1;
                 property <ListFilter> filter: MyListsData.filters[self.filter-index];
                 model: self.filter.options;
@@ -250,15 +251,15 @@ component ListEditor inherits PagePanel {
 
         HorizontalLayout {
             spacing: 12px;
-            TextField { label: "Progress"; text <=> root.draft.progress; }
-            TextField { label: "Score / 100"; text <=> root.draft.score; }
-            TextField { label: "Rewatches"; text <=> root.draft.repeat; }
+            TextField { width: (root.width - 72px) / 3; label: "Progress"; text <=> root.draft.progress; }
+            TextField { width: (root.width - 72px) / 3; label: "Score / 100"; text <=> root.draft.score; }
+            TextField { width: (root.width - 72px) / 3; label: "Rewatches"; text <=> root.draft.repeat; }
         }
 
         HorizontalLayout {
             spacing: 12px;
-            TextField { label: "Start date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.started; }
-            TextField { label: "Completion date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.completed; }
+            TextField { width: (root.width - 60px) / 2; label: "Start date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.started; }
+            TextField { width: (root.width - 60px) / 2; label: "Completion date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.completed; }
         }
 
         if root.notice != "": Text {
@@ -502,6 +503,7 @@ export component MyListsPage inherits Rectangle {
                         selected(index) => { MyListsData.tab-selected(index); }
                     }
                     SelectField {
+                        cross-axis-self-alignment: center;
                         width: clamp(root.content-width * 0.16, 124px, 210px);
                         accessible-label: "List";
                         model: MyListsData.groups;
@@ -509,6 +511,7 @@ export component MyListsPage inherits Rectangle {
                         selected(index) => { MyListsData.group-selected(index); }
                     }
                     TextField {
+                        cross-axis-self-alignment: center;
                         horizontal-stretch: 1;
                         placeholder: root.content-width >= 820px ? "Search this list" : "Search";
                         quiet: true;
@@ -518,6 +521,7 @@ export component MyListsPage inherits Rectangle {
                         edited(value) => { MyListsData.search-edited(value); }
                     }
                     SelectField {
+                        cross-axis-self-alignment: center;
                         width: root.content-width >= 900px ? 198px : 170px;
                         accessible-label: "Sort by";
                         has-icon: root.content-width >= 900px;
@@ -527,6 +531,7 @@ export component MyListsPage inherits Rectangle {
                         selected(index) => { MyListsData.filter-selected(2, index); }
                     }
                     Button {
+                        cross-axis-self-alignment: center;
                         text: "Filters";
                         size: 40px;
                         rounded: true;
@@ -544,6 +549,7 @@ export component MyListsPage inherits Rectangle {
                         }
                     }
                     IconButton {
+                        cross-axis-self-alignment: center;
                         size: 40px;
                         enabled: root.filtered;
                         tip: "Reset filters";
