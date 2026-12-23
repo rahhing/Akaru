@@ -17,7 +17,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::{
     AppWindow, DownloadPhase, DownloadStatus, HoverCard, Ids, MangaChapterRow, MangaData, MangaRow,
-    MangaSpotlight, Poster, TitlePersonRow,
+    MangaSpotlight, Notice, NoticeAct, Poster, TitlePersonRow,
     artwork::Kind,
     browser,
     focus::{self, Exit, PageFocus},
@@ -26,6 +26,7 @@ use crate::{
         Context, Controller,
         downloads::live::{self, LiveDownloads},
         manga_reader::ReaderRequest,
+        notice,
         shelves::{Shelf, refreshed},
     },
 };
@@ -193,6 +194,7 @@ impl MangaController {
         data.set_cover(Image::default());
         data.set_query("".into());
         data.set_status("".into());
+        data.set_notice(Notice::default());
         data.set_rows(ModelRc::default());
         data.set_shelves(ModelRc::default());
         data.set_banner(Image::default());
@@ -544,7 +546,7 @@ impl MangaController {
                         match title {
                             Ok(title) => this.set_title(title),
                             Err(error) if this.title.borrow().is_none() => {
-                                this.status(&crate::text::explain(&error))
+                                this.notify(notice::failure("This manga", &error));
                             }
                             Err(_) => {}
                         }
@@ -557,7 +559,13 @@ impl MangaController {
         } else {
             self.render_home();
 
-            if !self.ctx.offline.get() {
+            if self.ctx.offline.get() {
+                if self.entries.is_empty() && self.local.borrow().is_empty() {
+                    self.notify(notice::offline());
+                }
+            } else {
+                self.notify(notice::loading());
+
                 let profile = self.profile.clone();
                 let weak = Rc::downgrade(self);
 
@@ -571,10 +579,14 @@ impl MangaController {
                                 *this.trending.borrow_mut() = trending;
                                 this.render_home();
                             }
-                            Err(_) if this.entries.is_empty() && this.local.borrow().is_empty() => {
-                                this.status("Couldn’t load trending manga. Refresh to try again.");
+                            Err(error) => {
+                                let mut notice = notice::failure("Manga", &error);
+
+                                if !this.entries.is_empty() || !this.local.borrow().is_empty() {
+                                    notice.title = "Trending manga couldn’t be loaded".into();
+                                }
+                                this.notify(notice);
                             }
-                            Err(_) => {}
                         }
                     },
                 );
@@ -825,7 +837,9 @@ impl MangaController {
                         )));
                         *this.matches.borrow_mut() = results;
                     }
-                    Err(error) if automatic => this.status(&crate::text::explain(&error)),
+                    Err(error) if automatic => {
+                        this.notify(notice::failure("The chapters", &error));
+                    }
                     Err(error) => data.set_match_status(crate::text::explain(&error).into()),
                 }
             },
@@ -896,7 +910,7 @@ impl MangaController {
                         *this.chapters.borrow_mut() = chapters;
                         this.rebuild_chapters();
                     }
-                    Err(error) => this.status(&crate::text::explain(&error)),
+                    Err(error) => this.notify(notice::failure("The chapters", &error)),
                 }
             },
         );
@@ -999,11 +1013,16 @@ impl MangaController {
             }
         }
 
-        if rows.is_empty() {
-            self.status("No manga yet. Add a library folder, or add manga to your AniList list.");
+        self.notify(if rows.is_empty() {
+            notice::empty(
+                "No manga here yet",
+                "Add a library folder, or add manga to your AniList list.",
+                "Open settings",
+                NoticeAct::Settings,
+            )
         } else {
-            self.status("");
-        }
+            Notice::default()
+        });
 
         *self.items.borrow_mut() = items;
         self.set_rows(rows);
@@ -1744,6 +1763,14 @@ impl MangaController {
     fn status(&self, status: &str) {
         if let Some(ui) = self.ctx.ui.upgrade() {
             ui.global::<MangaData>().set_status(status.into());
+        }
+        self.notify(Notice::default());
+    }
+
+    fn notify(&self, notice: Notice) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<MangaData>().set_notice(notice.clone());
+            notice::offer(&self.focus, &ui, &notice);
         }
     }
 }

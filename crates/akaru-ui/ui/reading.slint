@@ -14,6 +14,8 @@ import { PosterMetrics, PosterRail } from "components/poster.slint";
 import { Icon } from "components/basics.slint";
 import { Row, Surfaces } from "components/surface.slint";
 import { Look } from "styles.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { WaitingShelf } from "components/waiting.slint";
 
 export struct MangaRow {
     index: int,
@@ -112,6 +114,7 @@ export global MangaData {
     in-out property <int> scanlator-index;
     in-out property <string> query;
     in-out property <string> status;
+    in-out property <Notice> notice;
     in-out property <bool> descending;
     in-out property <bool> can-read;
     callback select(int);
@@ -412,10 +415,21 @@ export component MangaPage inherits Rectangle {
                 }
             }
 
-            if MangaData.status != "" && MangaData.shelves.length == 0: Text {
-                text: MangaData.status;
-                color: Theme.muted-highlight;
-                wrap: word-wrap;
+            if MangaData.shelves.length == 0 && Notices.visible(MangaData.notice): PageNotice {
+                height: PageLayout.free(page.height, PageLayout.heading-top + PageLayout.heading-height + 60px + ShellLayout.bottom-overlay);
+                icon: @image-url("assets/icons/book-open.svg");
+                notice: MangaData.notice;
+                section-id: Ids.manga;
+            }
+
+            if MangaData.shelves.length > 0 && Notices.visible(MangaData.notice): NoticeLine {
+                notice: MangaData.notice;
+                section-id: Ids.manga;
+            }
+
+            for slot in MangaData.shelves.length == 0 && MangaData.notice.kind == NoticeKind.loading ? 2 : 0: WaitingShelf {
+                heading: true;
+                card-width: PosterMetrics.scaled-width(clamp(self.width / 7, 152px, 190px));
             }
 
             VerticalLayout {

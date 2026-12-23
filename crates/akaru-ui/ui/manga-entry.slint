@@ -18,6 +18,7 @@ import { FocusState, Ids } from "state.slint";
 import { CharacterTile, ReadingForms, TitleMetrics } from "title.slint";
 import { Motion } from "components/motion.slint";
 import { ChapterForm, ChapterLine, ChapterPager, ReadingProgress, TickBox } from "components/chapters.slint";
+import { NoticeLine, Notices } from "components/empty-state.slint";
 import { MangaData, ReadingRow } from "reading.slint";
 
 component AddonSelect inherits Rectangle {
@@ -238,7 +239,7 @@ component ChapterTable inherits Rectangle {
             if MangaData.chapter-rows.length == 0: Text {
                 height: 72px;
                 text: MangaData.chapter-query != "" ? "No chapters match this search." : MangaData.show-downloaded ? "No chapters downloaded." : "No chapters yet.";
-                color: Theme.muted-highlight;
+                color: Theme.muted;
                 font-size: Tokens.text-sm;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -296,7 +297,12 @@ component ChaptersColumn inherits VerticalLayout {
         }
     }
 
-    if MangaData.status != "": Surface {
+    if Notices.visible(MangaData.notice): NoticeLine {
+        notice: MangaData.notice;
+        section-id: Ids.manga;
+    }
+
+    if MangaData.status != "" && !Notices.visible(MangaData.notice): Surface {
         height: notice.preferred-height;
 
         notice := HorizontalLayout {

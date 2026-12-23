@@ -1,6 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
-    rc::Rc,
+    rc::{Rc, Weak},
 };
 
 use akaru_app::{
@@ -14,7 +14,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::{
-    AppWindow, BookShelfRow, BooksData, DownloadPhase, Ids,
+    AppWindow, BookShelfRow, BooksData, DownloadPhase, Ids, Notice, NoticeAct,
     focus::{self, Exit, PageFocus},
     navigation::Page,
     pages::{
@@ -22,6 +22,7 @@ use crate::{
         book_reader::BookRequest,
         downloads::live::{self, LiveDownloads},
         manga_reader::ReaderRequest,
+        notice,
     },
     presence::ReadingContext,
 };
@@ -33,6 +34,7 @@ enum Item {
 }
 
 pub struct BooksController {
+    me: Weak<Self>,
     ctx: Rc<Context>,
     profile: ReadingProfile,
     downloads: Rc<LiveDownloads>,
@@ -43,13 +45,15 @@ pub struct BooksController {
     linking: RefCell<Option<BookItem>>,
     matches: RefCell<Vec<MangaTitle>>,
     request: Cell<u64>,
+    failed_page: RefCell<Option<(Uuid, Option<Url>)>>,
 }
 
 impl BooksController {
     pub fn open(ctx: &Rc<Context>, ui: &AppWindow) -> Result<Rc<Self>, akaru_app::ReadingError> {
         let profile = ctx.app.reading_profile()?;
         let data = ui.global::<BooksData>();
-        let controller = Rc::new_cyclic(|me: &std::rc::Weak<Self>| Self {
+        let controller = Rc::new_cyclic(|me: &Weak<Self>| Self {
+            me: me.clone(),
             ctx: ctx.clone(),
             profile,
             downloads: {
@@ -90,6 +94,7 @@ impl BooksController {
             linking: RefCell::default(),
             matches: RefCell::default(),
             request: Cell::default(),
+            failed_page: RefCell::default(),
         });
 
         data.set_add_catalog(false);
@@ -153,7 +158,7 @@ impl BooksController {
                         *this.local.borrow_mut() = books;
                         this.update_home();
                     }
-                    Err(error) => this.status(&crate::text::explain(&error)),
+                    Err(error) => this.notify(notice::failure("Your books", &error)),
                 }
             });
 
@@ -165,9 +170,14 @@ impl BooksController {
                 .spawn(async move { app.server_books().await }, move |books| {
                     let Some(this) = weak.upgrade() else { return };
 
-                    if let Ok(books) = books {
-                        *this.remote.borrow_mut() = books;
-                        this.update_home();
+                    match books {
+                        Ok(books) => {
+                            *this.remote.borrow_mut() = books;
+                            this.update_home();
+                        }
+                        Err(error) => {
+                            this.notify(notice::failure("Books from your servers", &error))
+                        }
                     }
                 });
         }
@@ -244,6 +254,7 @@ impl BooksController {
         };
         let data = ui.global::<BooksData>();
 
+        self.failed_page.borrow_mut().take();
         data.set_heading("Books".into());
         data.set_source_page(false);
         data.set_link_book(false);
@@ -289,10 +300,16 @@ impl BooksController {
             }));
         }
 
-        self.status(if rows.is_empty() {
-            "No books yet. Add a folder, connect a server with books, or add a book catalog."
+        self.status("");
+        self.notify(if rows.is_empty() {
+            notice::empty(
+                "No books here yet",
+                "Add a library folder, connect a server with books or add a catalog.",
+                "Open settings",
+                NoticeAct::Settings,
+            )
         } else {
-            ""
+            Notice::default()
         });
         self.set_rows(rows);
     }
@@ -350,9 +367,13 @@ impl BooksController {
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
         let request = self.next_request();
+        let retry = page.clone();
 
         ui.global::<BooksData>().set_source_page(true);
-        self.status("Loading catalog…");
+        self.failed_page.borrow_mut().take();
+        self.status("");
+        self.set_rows(Vec::new());
+        self.notify(notice::loading());
 
         self.ctx.spawn(
             async move { app.opds_feed(id, page).await },
@@ -393,14 +414,22 @@ impl BooksController {
                             ));
                         }
 
-                        this.status(if rows.is_empty() {
-                            "Nothing on this page."
+                        this.notify(if rows.is_empty() {
+                            notice::empty(
+                                "This catalog page is empty",
+                                "Go back to Sources and pick another catalog.",
+                                "",
+                                NoticeAct::None,
+                            )
                         } else {
-                            ""
+                            Notice::default()
                         });
                         this.set_rows(rows);
                     }
-                    Err(error) => this.status(&crate::text::explain(&error)),
+                    Err(error) => {
+                        *this.failed_page.borrow_mut() = Some((id, retry));
+                        this.notify(notice::failure("This catalog", &error));
+                    }
                 }
             },
         );
@@ -518,6 +547,13 @@ impl BooksController {
         request
     }
 
+    fn notify(&self, notice: Notice) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<BooksData>().set_notice(notice.clone());
+            notice::offer(&self.focus, &ui, &notice);
+        }
+    }
+
     fn status(&self, message: &str) {
         if let Some(ui) = self.ctx.ui.upgrade() {
             ui.global::<BooksData>().set_status(message.into());
@@ -576,6 +612,18 @@ impl BooksController {
 }
 
 impl Controller for BooksController {
+    fn retry(&self) -> bool {
+        let Some((id, page)) = self.failed_page.borrow_mut().take() else {
+            return false;
+        };
+        let Some(this) = self.me.upgrade() else {
+            return false;
+        };
+
+        this.catalog(id, page);
+        true
+    }
+
     fn focus(&self) -> &RefCell<PageFocus> {
         &self.focus
     }

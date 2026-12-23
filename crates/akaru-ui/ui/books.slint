@@ -15,6 +15,8 @@ import { Button, ButtonIntent } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Row, Surface, Surfaces } from "components/surface.slint";
 import { Look, SectionForm } from "styles.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
+import { WaitingRows } from "components/waiting.slint";
 
 export struct BookShelfRow {
     index: int,
@@ -39,6 +41,7 @@ export struct BookParagraphData {
 }
 
 export global BooksData {
+    in-out property <Notice> notice;
     in-out property <[BookShelfRow]> rows;
     in-out property <int> featured: -1;
     in-out property <string> heading;
@@ -127,6 +130,7 @@ export component BooksPage inherits Rectangle {
             spacing: 10px;
 
             PageHeading {
+                padding-bottom: PageLayout.heading-gap - 10px;
                 title: BooksData.heading;
                 subtitle: BooksData.source-page && !PageLayout.titled ? BooksData.heading : "";
                 if BooksData.source-page: Button { rounded: true; size: 40px; text: "Sources"; clicked => { BooksData.action("home", 0); } }
@@ -244,7 +248,29 @@ export component BooksPage inherits Rectangle {
                 if !root.linking: TouchArea { }
             }
 
-            if BooksData.status != "": Text { text: BooksData.status; color: Theme.muted-highlight; wrap: word-wrap; }
+            if BooksData.status != "": RowNotice {
+                text: BooksData.status;
+                action: "";
+                warning: false;
+            }
+
+            if BooksData.rows.length == 0 && Notices.visible(BooksData.notice): PageNotice {
+                height: PageLayout.free(page.height, PageLayout.heading-top + PageLayout.heading-height + 46px + ShellLayout.bottom-overlay);
+                icon: @image-url("assets/icons/book-open.svg");
+                notice: BooksData.notice;
+                section-id: Ids.manga;
+            }
+
+            if BooksData.rows.length > 0 && Notices.visible(BooksData.notice): NoticeLine {
+                notice: BooksData.notice;
+                section-id: Ids.manga;
+            }
+
+            if BooksData.rows.length == 0 && BooksData.notice.kind == NoticeKind.loading: WaitingRows {
+                count: 6;
+                row-height: 68px;
+                gap: 10px;
+            }
 
             entries := VerticalLayout {
                 property <length> heading-height: 30px + round(Look.section-size * 1.28 / 1px) * 1px + (Look.section == SectionForm.ruled ? 16px : 0px) + (Surfaces.boxed ? 0px : 6px);

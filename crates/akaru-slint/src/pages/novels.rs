@@ -17,13 +17,14 @@ use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
 use self::entry::{ChapterView, Entry};
 use crate::{
-    AppWindow, Ids, NovelsData, Poster,
+    AppWindow, Ids, Notice, NoticeAct, NoticeKind, NovelsData, Poster,
     artwork::{self, Kind},
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
     pages::{
-        Context, Controller, Saved, books::reading_page, downloads::live::LiveDownloads, shelves,
+        Context, Controller, Saved, books::reading_page, downloads::live::LiveDownloads, notice,
+        shelves,
     },
     presence::{ReadingContext, ReadingKind},
 };
@@ -186,7 +187,7 @@ pub struct NovelsController {
     pending: Cell<usize>,
     generation: Cell<u64>,
     restore: Cell<Option<Saved>>,
-    errors: RefCell<Vec<String>>,
+    failed: Cell<bool>,
 }
 
 impl NovelsController {
@@ -234,7 +235,7 @@ impl NovelsController {
             pending: Cell::default(),
             generation: Cell::default(),
             restore: Cell::default(),
-            errors: RefCell::default(),
+            failed: Cell::default(),
         });
 
         data.set_entry(entry);
@@ -395,7 +396,7 @@ impl NovelsController {
 
         self.generation.set(self.generation.get().wrapping_add(1));
         self.pending.set(0);
-        self.errors.borrow_mut().clear();
+        self.failed.set(false);
         self.shelves.borrow_mut().clear();
         data.set_scroll(0.0);
         data.set_tab(tab);
@@ -523,7 +524,10 @@ impl NovelsController {
                     });
                 }
             }
-            Err(error) => self.errors.borrow_mut().push(crate::text::explain(&error)),
+            Err(error) => {
+                notice::report("Novels", &error);
+                self.failed.set(true);
+            }
         }
         self.render(&ui);
     }
@@ -554,7 +558,10 @@ impl NovelsController {
                     shelves.retain(|shelf| !shelf.cards.is_empty());
                     this.shelves.borrow_mut().insert(slot, shelves);
                 }
-                Err(error) => this.errors.borrow_mut().push(crate::text::explain(&error)),
+                Err(error) => {
+                    notice::report("Novels", &error);
+                    this.failed.set(true);
+                }
             }
             this.render(&ui);
         });
@@ -591,26 +598,49 @@ impl NovelsController {
             });
         }
 
-        let message = if self.pending.get() > 0 && rows.is_empty() {
-            "Loading novels…".to_owned()
-        } else if !self.errors.borrow().is_empty() {
-            self.errors.borrow().join(" · ")
+        let notice = if self.pending.get() > 0 && rows.is_empty() {
+            notice::loading()
+        } else if self.failed.get() && rows.is_empty() {
+            notice::failed("Novels")
+        } else if self.failed.get() {
+            Notice {
+                title: "Some novels couldn’t be loaded".into(),
+                ..notice::failed("Novels")
+            }
         } else if !rows.is_empty() {
-            String::new()
+            Notice::default()
+        } else if self.ctx.offline.get() {
+            notice::offline()
         } else if data.get_editions() {
-            "No matches. Add an EPUB file or install a light novel provider in Extensions."
-                .to_owned()
+            notice::empty(
+                "No matching edition yet",
+                "Add the book to your library or install a novel source.",
+                "Open extensions",
+                NoticeAct::Extensions,
+            )
         } else if !data.get_query().is_empty() {
-            "No novels match.".to_owned()
-        } else if data.get_tab() == 1 {
-            "Search for a web novel, or install a provider in Extensions.".to_owned()
+            notice::note(
+                NoticeKind::NoMatch,
+                "No novels match your search",
+                "Try another title or fewer words.",
+                "",
+                NoticeAct::None,
+            )
         } else {
-            "Add EPUB files to your library, or install a light novel provider in Extensions."
-                .to_owned()
+            notice::empty(
+                if data.get_tab() == 1 {
+                    "No web novels here yet"
+                } else {
+                    "No light novels here yet"
+                },
+                "Install a novel source or add books to your library.",
+                "Open extensions",
+                NoticeAct::Extensions,
+            )
         };
 
         data.set_shelves(shelves::refreshed(data.get_shelves(), rows));
-        data.set_message(message.into());
+        data.set_notice(notice);
         if !data.get_entry() {
             if let Some((id, card)) = featured.or_else(|| {
                 sources
@@ -792,6 +822,9 @@ impl NovelsController {
 
     fn sync_focus(&self, ui: &AppWindow) {
         let data = ui.global::<NovelsData>();
+
+        notice::offer(&self.focus, ui, &data.get_notice());
+
         let mut rows = Vec::new();
 
         if !data.get_entry() {

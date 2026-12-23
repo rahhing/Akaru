@@ -276,7 +276,7 @@ fn review_novels() {
             assert!(
                 start.elapsed() < Duration::from_secs(12),
                 "{}",
-                data.get_message()
+                data.get_notice().title
             );
         }
     };

@@ -11,7 +11,7 @@ use super::{ImageSource, NovelsController, categories::Categories, model};
 use crate::{
     MangaChapterRow, NovelSection, NovelsData,
     artwork::Kind,
-    pages::{books::reading_page, manga::chapter_action},
+    pages::{books::reading_page, manga::chapter_action, notice},
     presence::{ReadingContext, ReadingKind},
     text,
 };
@@ -372,13 +372,14 @@ impl NovelsController {
         match profile.novel_presence(&provider, &item.id) {
             Ok(media) => self.ctx.bind_privacy(&ui, media),
             Err(error) => {
-                data.set_message(crate::text::explain(&error).into());
+                data.set_notice(notice::failure("This novel", &error));
+                self.sync_focus(&ui);
                 return;
             }
         }
         self.sync_focus(&ui);
         data.set_title(item.title.as_str().into());
-        data.set_message("Loading chapters…".into());
+        data.set_notice(notice::loading());
         self.set_images(
             ImageSource::new(&provider, &item.cover),
             ImageSource::new(&provider, &item.banner),
@@ -394,7 +395,10 @@ impl NovelsController {
                 let data = ui.global::<NovelsData>();
 
                 match result {
-                    Err(error) => data.set_message(crate::text::explain(&error).into()),
+                    Err(error) => {
+                        data.set_notice(notice::failure("This novel", &error));
+                        this.sync_focus(&ui);
+                    }
                     Ok(entry) => {
                         let novel = &entry.novel;
                         let byline = [&novel.author, &novel.status]
@@ -404,7 +408,7 @@ impl NovelsController {
                             .collect::<Vec<_>>()
                             .join(" · ");
 
-                        data.set_message("".into());
+                        data.set_notice(crate::Notice::default());
                         data.set_title(novel.title.as_str().into());
                         data.set_byline(byline.into());
                         data.set_genres(novel.genres.join(" · ").into());

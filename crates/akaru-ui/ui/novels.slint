@@ -20,6 +20,9 @@ import { ChapterForm, ChapterLine, ChapterPager, ReadingProgress, TickBox } from
 import { TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { Segmented } from "components/tabs.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { WaitingRows, WaitingShelf } from "components/waiting.slint";
+import { PosterMetrics } from "components/poster.slint";
 import { PageHeading } from "pages-frame.slint";
 
 export struct NovelSection {
@@ -39,7 +42,7 @@ export global NovelsData {
     in-out property <string> query;
     in-out property <[MangaShelf]> shelves;
     in-out property <length> scroll;
-    in-out property <string> message;
+    in-out property <Notice> notice;
     in-out property <string> title;
     in-out property <string> byline;
     in-out property <string> genres;
@@ -421,7 +424,6 @@ component PillStrip inherits Flickable {
 
     picker := Segmented {
         items: root.items;
-        outlined: false;
         section-id: Ids.novels;
         row-id: root.row-id;
         current <=> root.current;
@@ -466,7 +468,7 @@ component NovelTable inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
             Text {
                 text: NovelsData.total == 1 ? "1 chapter" : NovelsData.total + " chapters";
-                color: Theme.ink.with-alpha(0.82);
+                color: Theme.muted-highlight;
                 vertical-alignment: center;
                 font-size: Tokens.text-sm;
             }
@@ -551,7 +553,7 @@ export component NovelsPage inherits Rectangle {
             spacing: 24px * Look.spacing;
 
             if !NovelsData.entry: VerticalLayout {
-                spacing: 20px;
+                spacing: PageLayout.heading-gap;
                 BrowseHeader {}
                 NovelTabs {}
             }
@@ -583,14 +585,29 @@ export component NovelsPage inherits Rectangle {
                     selected(index) => { NovelsData.choose-part(index); }
                 }
             }
-            if NovelsData.message != "": Text {
-                text: NovelsData.message;
-                color: Theme.muted-highlight;
-                font-size: Tokens.text-base;
-                wrap: word-wrap;
+            if NovelsData.shelves.length > 0 && Notices.visible(NovelsData.notice): NoticeLine {
+                notice: NovelsData.notice;
+                section-id: Ids.novels;
             }
 
-            if NovelsData.entry && !NovelsData.editions && NovelsData.message == "": NovelTable {
+            if NovelsData.shelves.length == 0 && Notices.visible(NovelsData.notice): PageNotice {
+                height: NovelsData.entry ? 280px : PageLayout.free(page.height, PageLayout.heading-top + 82px + PageLayout.heading-gap + 24px + Tokens.section-gap-wide + ShellLayout.bottom-overlay);
+                icon: @image-url("assets/icons/novels.svg");
+                notice: NovelsData.notice;
+                section-id: Ids.novels;
+            }
+
+            if NovelsData.shelves.length == 0 && NovelsData.entry && !NovelsData.editions && NovelsData.notice.kind == NoticeKind.loading: WaitingRows {
+                count: 6;
+                row-height: 48px;
+            }
+
+            for slot in NovelsData.shelves.length == 0 && (!NovelsData.entry || NovelsData.editions) && NovelsData.notice.kind == NoticeKind.loading ? 2 : 0: WaitingShelf {
+                heading: true;
+                card-width: PosterMetrics.scaled-width(clamp(self.width / 7, 152px, 190px));
+            }
+
+            if NovelsData.entry && !NovelsData.editions && NovelsData.notice.kind == NoticeKind.none: NovelTable {
                 reveal(top) => { page.reveal(top - page.absolute-position.y - page.content-y, 56px); }
             }
 
