@@ -251,6 +251,10 @@ impl Router {
     }
 
     fn advanced_search(&self, ui: &AppWindow, current: &Page) {
+        if self.spotlight.advance() {
+            return;
+        }
+
         if matches!(current, Page::Search { .. }) {
             let data = ui.global::<SearchData>();
 

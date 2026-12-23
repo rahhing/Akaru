@@ -1506,9 +1506,10 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     video.invoke_open_menu(crate::VideoMenuKind::Settings);
 
     assert!(
-        video.get_menu_rows().iter().any(|row| {
-            row.key == 4 && row.label == "Use OpenGL after restart" && row.selected
-        })
+        video
+            .get_menu_rows()
+            .iter()
+            .any(|row| { row.key == 4 && row.label == "Use OpenGL after restart" && row.selected })
     );
 
     let mut remaining = settings_keys();
@@ -2168,15 +2169,19 @@ fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
         Key::Control
     };
 
+    let press_modified = |text: &str| {
+        ui.window().dispatch_event(WindowEvent::KeyPressed {
+            text: modifier.into(),
+        });
+        press(text.into());
+        ui.window().dispatch_event(WindowEvent::KeyReleased {
+            text: modifier.into(),
+        });
+    };
+
     session.router.start(Page::Home);
     pump.step();
-    ui.window().dispatch_event(WindowEvent::KeyPressed {
-        text: modifier.into(),
-    });
-    press("j".into());
-    ui.window().dispatch_event(WindowEvent::KeyReleased {
-        text: modifier.into(),
-    });
+    press_modified("j");
     wait_for(&pump, "Spotlight", || spotlight.get_open());
 
     press(Key::Escape.into());
@@ -2235,6 +2240,19 @@ fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
     });
 
     assert_eq!(search.get_query(), "Orbit");
+
+    press_modified("j");
+    wait_for(&pump, "Spotlight over Search", || spotlight.get_open());
+
+    for character in "Paper".chars() {
+        press(character.to_string().into());
+    }
+
+    press_modified("e");
+    wait_for(&pump, "advanced search", || search.get_advanced());
+
+    assert!(!spotlight.get_open());
+    assert_eq!(search.get_query(), "Paper");
 
     session.router.leave();
     session.runtime.block_on(session.app.shutdown());

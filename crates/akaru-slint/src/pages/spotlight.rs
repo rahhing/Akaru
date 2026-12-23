@@ -320,6 +320,20 @@ impl Spotlight {
         }
     }
 
+    pub fn advance(self: &Rc<Self>) -> bool {
+        let asks = self.ctx.ui.upgrade().is_some_and(|ui| {
+            let data = ui.global::<SpotlightData>();
+
+            data.get_open() && !data.get_query().trim().is_empty()
+        });
+
+        if asks {
+            self.perform(Act::Advanced);
+        }
+
+        asks
+    }
+
     pub fn key(self: &Rc<Self>, ui: &AppWindow, pressed: &Pressed) -> bool {
         let data = ui.global::<SpotlightData>();
 
