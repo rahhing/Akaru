@@ -253,6 +253,8 @@ component ResumePanel inherits Rectangle {
         hidden: root.hide-art;
         hovered: root.hovered;
         pressed: root.pressed;
+
+        animate opacity { duration: Motion.enter; easing: Tokens.ease-calm; }
     }
 
     Rectangle {

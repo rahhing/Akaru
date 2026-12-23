@@ -200,12 +200,16 @@ export component FeaturePanel inherits Rectangle {
     out property <Slide> item: root.feature.item;
     out property <image> banner: root.feature.banner;
     out property <bool> portrait: root.feature.reading && root.banner.width == 0 && root.item.cover.width > 0;
+    out property <float> dimming: root.portrait ? 0.34 : 1;
     out property <int> index: root.feature.index;
     out property <int> count: root.feature.count;
     callback open(int);
     callback act();
     callback choose(int);
     callback advance();
+
+    animate dimming { duration: Motion.enter; easing: Tokens.ease-calm; }
+
     @children
 }
 
@@ -249,10 +253,16 @@ export component FeatureCover inherits Rectangle {
     in property <length> available;
     in property <length> limit: 10000px;
     property <float> ratio: root.source.width / max(1, root.source.height);
+    property <bool> placed;
     width: round(min(root.limit, root.available * root.ratio) / 1px) * 1px;
     height: round(root.width / max(0.01, root.ratio) / 1px) * 1px;
     clip: true;
     border-radius: Look.card-corner;
+    opacity: root.placed ? 1 : 0;
+
+    init => { root.placed = true; }
+
+    animate opacity { duration: Motion.base; delay: Motion.on ? 350ms : 0ms; easing: Tokens.ease-calm; }
 
     CardPicture { source: root.source; }
 }
@@ -591,7 +601,7 @@ component FeatureCard inherits FeaturePanel {
 
     CardPicture {
         source: root.portrait ? root.item.cover : root.banner;
-        opacity: root.portrait ? 0.34 : 1;
+        opacity: root.dimming;
         focus-y: 0.3;
     }
 
