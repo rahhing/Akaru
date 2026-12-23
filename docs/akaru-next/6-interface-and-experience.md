@@ -376,7 +376,7 @@ Default theme:
 | `subtle` / `subtle-highlight` | `ink` at 6 % / 8 % | Hover and current-item fills |
 | `brand` | brand-300 `#c7c2ff` | Brand-coloured text |
 | `ring` | brand-200 | Focus ring on brand controls |
-| `media-accent` | `#ffffff` | Player seek bar and thumb |
+| `media-accent` | `#ffffff` | Player seek line and thumb |
 | `red`, `orange`, `green`, `blue`, … | the hue's 300 shade | Status text |
 
 Hierarchy comes from white at 6, 10 and 40 % over near-black, not from grey surfaces. The accent
@@ -540,11 +540,11 @@ ghost buttons at their ends clear the semicircular caps with horizontal padding 
 `#9772fe`, `#fc5ab0`, `#e4c795`, `#8ca8e8`), blurred 100 px at 10 % opacity. Akaru draws it from
 a pre-blurred image.
 
-**Blur.** Player menus, diagnostics, seek previews, the up-next panel and playback toasts
-use a dark translucent fill over the playing video. Both desktop video presenters blur only
-the visible popup regions, with a quarter-resolution Gaussian filter. The rounded mask follows
-each panel as its bounds change. The translucent fill also works with the software renderer
-and when the GPU effect is unavailable.
+**Blur.** Everything that floats over a film in the player uses one dark translucent fill with a
+thin edge: control pills, menus, the seek preview, the episode list, up next and short messages.
+Over live video both desktop presenters blur only those shapes, with a quarter-resolution
+Gaussian filter that follows each shape and its strength as it moves. Over a still picture or
+software video the window blurs them itself. The fill also reads well without any blur.
 
 Desktop menus, dropdown lists, sheets, drawers, toasts and tooltips share one surface, `Popout`:
 `paper` at 62 % over a 28 px live backdrop blur, a 1 px `ink` border at 12 %, and a soft black
@@ -571,7 +571,7 @@ Each slot uses the icon Seanime uses there.
 |---|---|
 | Rail | 20 px |
 | Page actions | 24 px |
-| Player | 30 px |
+| Player | 22 px |
 
 ### 6.4.7 Motion
 
@@ -1725,7 +1725,7 @@ Seanime's webview slots are not available, because Akaru has no web view.
 - **Look and feel** ([6.6.15.1](#66151-look-and-feel)).
 - **Profiles & accounts** and **Media servers**: the accounts and sign-in pages, embedded.
 - **Library**: the folders Akaru scans (add and remove) and a link to the match inbox.
-- **Player**: automatic intro, recap and credit skipping, autoplay of the next episode, and forced
+- **Player**: the look of the controls, the pause screen, automatic intro, recap and credit skipping, autoplay of the next episode, and forced
   OpenGL output.
 - **Downloads**: the download folder, simultaneous and per-server downloads, and the free space to
   keep.
@@ -1906,76 +1906,80 @@ underneath ([part 2, section 2.12](2-core-subsystems.md#212-mpv-integration)).
 
 ### 6.7.2 Controls
 
-**Control bar**
-- A 48 px row of 44 px buttons, in a 112 px zone over a black 70 % gradient. The top gradient is
-  144 px tall at 60 %.
-- Appears when the pointer moves 15 px.
-- Hides, together with the cursor, after 1 s without movement. The bars fade and move 6 px in
-  420 ms and out in 150 ms. Once hidden they are not drawn, so a playing film causes no interface
-  redraw.
-- Controls, left to right:
-  1. play;
-  2. previous and next episode;
-  3. volume, which opens a 96 px slider on hover;
-  4. time;
-  5. a spacer;
-  6. stream info;
-  7. Watch Together chat;
-  8. settings;
-  9. versions;
-  10. subtitles;
-  11. audio;
-  12. Play on: Link devices, and AirPlay on Apple platforms;
-  13. picture in picture;
-  14. full screen.
-- Icons are 26 px.
+The controls are drawn from one set of parts (`ui/player/parts.slint`, `buttons.slint`,
+`volume.slint`) and placed by a small layout file for each look. A new look is one layout file and
+one line in `ui/player/styles.slint`.
 
-**Seek bar**
-- One segment per chapter, 3 px apart, 4 px tall (6 px while the bar is hovered, and 10 px for
-  the chapter under the pointer).
-- Layers:
+**Looks**, chosen in Settings, Player:
 
-  | Layer | Colour |
-  |---|---|
-  | played | media accent |
-  | hover target | white at 32 % |
-  | buffered | white at 18 % |
-  | track | white at 22 % |
+| Look | Layout |
+|---|---|
+| Islands (default) | A title pill at the top. Three glass pills at the bottom: moving around, the seek line with the time, and tools. |
+| Floating | One centred glass panel, about five eighths of the window and at most 1400 px wide. The seek line is above the buttons and play is the large button in the middle. |
+| Big type | No glass. The episode title is set large above a full-width seek line, and bare buttons sit under it, on a soft dark fall-off. |
 
-- The bar takes pointer input over 36 px. Pressing and dragging scrubs (the knob and the played
-  layer follow the pointer); the seek happens on release.
-- Hovering or scrubbing shows a preview above the pointer, kept 8 px inside the window edges: the
-  nearest storyboard frame ([2.12.6](2-core-subsystems.md#2126-thumbnailer)) in its own shape,
-  256 px wide for 16:9 and at most 180 px tall, then the chapter title (when there are chapters)
-  and the time. Until a frame exists, or for media without video, only the time shows. It appears
-  at the pointer and then follows it over 180 ms.
+Every look has the same buttons: back, play, 10 s back and forward, previous and next, volume,
+subtitles and audio, episodes, settings, picture in picture and full screen. Previous shows only
+when there is something to go back to. Below 900 px the jumps and picture in picture leave the row,
+and picture in picture moves into the settings menu. Live TV without a buffer has no seek line and
+no jumps.
+
+- Buttons are at least 40 px and usually 46 px, with 22 px icons.
+- Controls appear when the pointer moves 15 px and hide, together with the cursor, after a moment
+  without movement. They stay while the pointer is on them, while a menu or the episode list is
+  open, and while the keyboard or controller is moving through them.
+- They rise 6 px as they fade in and leave faster than they came. Once hidden they are not drawn,
+  so a playing film causes no interface redraw, and controls at rest cause none either.
+- With reduced motion every state changes at once.
+
+**Seek line**
+- One segment for each chapter, 4 px apart and 5 px tall. It thickens by 3 px under the pointer,
+  and the chapter being pointed at by another 3 px. A thin white line marks an intro, recap or
+  credits under its segment.
+- Played is white, the rest is white at 24 %, buffered and pointed parts are a little lighter.
+- It takes pointer input over 40 px. Pressing and dragging scrubs, and the seek happens on release.
+- Hovering or scrubbing shows a preview above the pointer, kept inside the window: the nearest
+  storyboard frame ([2.12.6](2-core-subsystems.md#2126-thumbnailer)) in its own shape, then the
+  chapter title and the time. Until a frame exists only the time shows.
 - When the file has no chapters, server markers (intro, credits, recap) become chapters.
 
-**Overlays**
-- **Top left:** the series title (white at 50 %) above the episode (white, bold).
-- **Skip buttons:** Seanime's, 112 px above the bottom, labelled from the markers: "Skip intro",
-  "Skip recap", "Skip credits".
-- **Centre:** a play and pause flash.
-- **Feedback toasts:** black at 60 %, 8 px radius.
-
-**Up next** (Akaru)
-- Appears at the credits marker, or 30 s before the end.
-- The next episode shows as the overlay episode card at the bottom right: 300 px wide, 400 px from
-  1280 px.
-- A 10 s countdown, with "Play now" and "Cancel".
-- The next episode has already been resolved at 80 % ([6.9](#69-akarus-own-concepts-inside-the-seanime-frame)).
+**Volume**
+- The button opens a slider when the pointer or focus reaches it: an upright capsule above the
+  button in Islands, a strip beside the button in the other looks. It closes shortly after the
+  pointer leaves.
+- It runs to 150 %, with a small mark at 100. Dragging holds lightly at 100. When the sound is
+  passed through to a receiver it ends at 100.
+- The fill is flat white. The part above 100 is a flat warning red (`loud` to `loudest` in the
+  overlay tokens) with a clean edge at the mark. Muted turns it grey.
+- Keys and the mouse wheel show the same slider with its number at the top of the picture.
 
 **Menus**
-- Black at 62 % over the blurred picture, 20 px radius, 12 px padding, 320 px wide.
-- They fade, rise 10 px and grow from 96 % in 420 ms, and close in 150 ms. The blurred region
-  handed to the presenter follows the panel and is only sent again while the panel moves.
-- Rows are 40 px, with a 12 px radius and white at 12 % on hover.
-- Settings add:
-  - speed;
-  - subtitle style and delay;
-  - audio delay;
-  - video adjustments;
-  - "Play from…", listing the title's sources.
+- Audio and subtitles share one panel with two columns, and subtitle size, subtitle delay and audio
+  delay below. Choosing a track keeps it open. Settings, picture, shaders and chapters use a list
+  of the same glass, 320 px wide.
+- Menus fade, rise 10 px and grow from 96 %, and close faster. A click beside a menu closes it.
+
+**Pause screen**
+- After about 1.5 s of pause the film darkens and the title, story, time left, the time it ends
+  and the next episode appear. Any input brings the normal controls back. It can be turned off in
+  Settings, Player. Spoiler protection covers the story, titles and pictures here as well.
+
+**Episodes**
+- The episode list slides in from the right with the season's episodes, their progress and a season
+  menu. From 1100 px the film shrinks to a rounded frame beside it. In smaller windows, and where
+  the film cannot be moved, the list lies over the picture.
+
+**Up next and skipping**
+- "Skip intro", "Skip recap" and "Skip credits" slide in at the bottom right above the controls.
+- The next episode shows as a card in the same place: picture, title, a 10 s countdown, "Play now"
+  or "Choose source", and "Cancel". The next episode has already been resolved at 80 %
+  ([6.9](#69-akarus-own-concepts-inside-the-seanime-frame)).
+
+**Hints**
+- Play and pause flash in the middle, a jump shows its seconds on the side it went to, and short
+  messages appear at the top.
+
+**Picture in picture** keeps close, restore, play, skip and a seek line, and can be dragged.
 
 **As built.** The player shows a skip button during an intro, recap, or credits cue. Server
 markers take precedence when an AniSkip cue of the same kind overlaps. Automatic skipping is
@@ -1991,7 +1995,7 @@ cancellable ten-second countdown that pauses with playback or buffering.
   participants strip at the top right while a party runs.
 - **Live TV:**
   - the seek bar spans the current programme, with a marker at the live edge;
-  - a red-400 "Live" badge jumps back to live.
+  - a "Live" label jumps back to live.
 
   **As built (Slint).** The time reads "Live", or "Live · 04:12 behind" when the stream has a
   seekable buffer. The seek bar shows only then, spanning the buffer the server's playlist
@@ -2561,7 +2565,7 @@ from the server bookmark. Offline titles open the clip supplied with `--clip` or
 - **Chrome.** The chrome follows [6.7.2](#672-controls):
   - back, the series and episode title;
   - play and pause, previous and next, volume, and the time;
-  - subtitle and audio menus listing the session's tracks, with codec and channels;
+  - one menu for audio and subtitles listing the session's tracks, with codec and channels;
   - fullscreen;
   - a seek bar split at the marker segments (intro, credits), with a buffered range and
     local-file thumbnail previews from the akaru-player thumbnailer while scrubbing.
