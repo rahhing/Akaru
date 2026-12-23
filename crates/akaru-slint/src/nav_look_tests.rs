@@ -841,6 +841,87 @@ fn narrow_navigation_clears_custom_and_native_window_controls() {
     assert_eq!(ui.global::<crate::Tip>().get_text(), "Home");
 }
 
+fn check_window_button_line(width: u32, height: u32) {
+    const CLOSE_FROM_EDGE: usize = 27;
+    const GLYPH_REACH: usize = 7;
+    const BUTTON_WIDTH: usize = 38;
+
+    let (pump, ui, _context) = review_window(width, height);
+    let bar = ui.global::<NavState>();
+    let minimized = Rc::new(std::cell::Cell::new(0));
+
+    ui.set_page(PageKind::Home);
+    ui.global::<HomeData>().set_backdrop_enabled(false);
+    ui.on_minimize({
+        let minimized = minimized.clone();
+        move || minimized.set(minimized.get() + 1)
+    });
+
+    for maximized in [false, true] {
+        ui.set_is_maximized(maximized);
+        settle(&pump);
+
+        let middle = (bar.get_bar_top() + bar.get_bar_bottom()) / 2.0;
+        let pixels = pump.pixels.borrow();
+        let glyph_middle = |from_edge: usize| {
+            let center = width as usize - from_edge;
+            let lit: Vec<_> = (0..84)
+                .filter(|y| {
+                    (center - GLYPH_REACH..center + GLYPH_REACH)
+                        .any(|x| pixels[y * width as usize + x].r > 90)
+                })
+                .collect();
+            let (Some(first), Some(last)) = (lit.first(), lit.last()) else {
+                panic!("no glyph {from_edge} px from the edge, width {width}");
+            };
+
+            (first + last + 1) as f32 / 2.0
+        };
+
+        for button in 0..3 {
+            let found = glyph_middle(CLOSE_FROM_EDGE + button * BUTTON_WIDTH);
+
+            assert!(
+                (found - middle).abs() <= 0.5,
+                "button {button} is at {found}, the bar at {middle}, width {width}"
+            );
+        }
+    }
+
+    let position = LogicalPosition::new(
+        (width as usize - CLOSE_FROM_EDGE - 2 * BUTTON_WIDTH) as f32,
+        (bar.get_bar_top() + bar.get_bar_bottom()) / 2.0 + 15.0,
+    );
+    let button = PointerEventButton::Left;
+
+    ui.window()
+        .dispatch_event(WindowEvent::PointerPressed { position, button });
+    ui.window()
+        .dispatch_event(WindowEvent::PointerReleased { position, button });
+
+    assert_eq!(minimized.get(), 1);
+}
+
+#[test]
+fn window_buttons_share_the_middle_line_of_the_compact_top_bar() {
+    check_window_button_line(1024, 640);
+}
+
+#[test]
+fn window_buttons_share_the_middle_line_of_the_medium_top_bar() {
+    check_window_button_line(1200, 760);
+}
+
+#[test]
+fn window_buttons_share_the_middle_line_of_the_regular_top_bar() {
+    check_window_button_line(1440, 900);
+}
+
+#[test]
+fn window_buttons_share_the_middle_line_of_the_wide_top_bar() {
+    check_window_button_line(1920, 1080);
+}
+
 fn moving_window() -> (Pump, AppWindow, SlintContext) {
     let (pump, ui, context) = review_window(1024, 640);
 

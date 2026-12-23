@@ -242,6 +242,7 @@ fixed, and read its offset for the dimming in [6.5.4](#654-banners).
   - Window buttons sit at the strip's trailing end:
     - 38 px slots with 32 px hit boxes, rounded 8 px;
     - close turns red-500 on hover;
+    - with the bar at the top they sit on its middle line, 43 px below the window edge;
     - with the bar at a side or the bottom they share one capsule of the bar's material, so pages
       can scroll behind them.
   - On Windows, the maximize button reports itself to the system so that Snap Layouts work.

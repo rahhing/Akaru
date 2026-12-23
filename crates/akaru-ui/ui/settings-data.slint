@@ -27,6 +27,7 @@ export global ShellLayout {
     out property <bool> floating-top: self.edge == NavigationEdge.top;
     in-out property <bool> window-buttons: true;
     out property <length> strip-height: self.window-buttons ? 48px : self.titlebar-inset;
+    out property <length> bar-middle: 43px;
     out property <length> page-top: self.floating-top ? 84px : self.strip-height;
     out property <length> bar-height: 60px;
     out property <length> rail-width: 72px;

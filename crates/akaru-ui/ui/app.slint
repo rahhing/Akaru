@@ -884,7 +884,7 @@ export component AppWindow inherits Window {
         }
 
         if root.chrome && root.horizontal: NavBar {
-            y: ShellLayout.floating-top ? 18px : root.height - self.height - 6px;
+            y: ShellLayout.floating-top ? ShellLayout.bar-middle - self.height / 2 : root.height - self.height - 6px;
             window-width: root.width;
             trailing-clearance: root.window-buttons && ShellLayout.floating-top ? 134px : 12px;
             places: root.bar-places;
