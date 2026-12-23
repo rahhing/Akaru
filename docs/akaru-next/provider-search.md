@@ -13,6 +13,9 @@ The Search page, Spotlight and the advanced search are described in
 | Requests | A typed title, when Seerr is set up | Year and score |
 | Extensions | A typed name of an installed extension | None |
 
+A title counts as "in my library" as soon as a synced server or this device holds it, even before its
+episodes are loaded. Only "on this device" and a single server ask for the loaded sources.
+
 Plex always mixes episodes into show results, so Akaru asks it for more until the page is full, the
 server has no more, or 768 results were read.
 

@@ -439,3 +439,18 @@ fn filters_that_do_not_fit_a_kind_fold_away() {
     assert!(!fits(SearchArea::Music, FilterId::Genre));
     assert!(!fits(SearchArea::Anime, FilterId::Adult));
 }
+
+#[test]
+fn a_library_title_counts_as_owned_before_its_episodes_are_known() {
+    let found = found("monster", &[]).remove(0);
+    let card = found.card().unwrap();
+
+    assert!(card.playable_sources.is_empty());
+
+    assert!(LibraryChoice::Owned.fits(card, true));
+    assert!(!LibraryChoice::Missing.fits(card, true));
+    assert!(!LibraryChoice::Device.fits(card, true));
+
+    assert!(!LibraryChoice::Owned.fits(card, false));
+    assert!(LibraryChoice::Missing.fits(card, false));
+}

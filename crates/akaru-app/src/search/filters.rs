@@ -64,6 +64,7 @@ pub enum FilterView {
 
 pub(super) struct Candidate<'a> {
     pub card: &'a Card,
+    pub owned: bool,
     pub list: Option<ListChoice>,
 }
 
@@ -235,7 +236,7 @@ pub static FILTERS: &[FilterSpec] = &[
             conditions
                 .library
                 .as_ref()
-                .is_none_or(|choice| choice.fits(candidate.card))
+                .is_none_or(|choice| choice.fits(candidate.card, candidate.owned))
         }),
         say: |conditions, facets| {
             conditions
@@ -1227,10 +1228,10 @@ fn server_name<'a>(facets: &'a SearchFacets, id: &'a ServerId) -> &'a str {
 }
 
 impl LibraryChoice {
-    pub(super) fn fits(&self, card: &Card) -> bool {
+    pub(super) fn fits(&self, card: &Card, owned: bool) -> bool {
         match self {
-            Self::Owned => !card.playable_sources.is_empty(),
-            Self::Missing => card.playable_sources.is_empty(),
+            Self::Owned => owned,
+            Self::Missing => !owned,
             Self::Device => on_device(card),
             Self::Server(id) => card.playable_sources.iter().any(
                 |source| matches!(source, Availability::ServerItem { server, .. } if server == id),
@@ -1239,7 +1240,7 @@ impl LibraryChoice {
     }
 }
 
-fn on_device(card: &Card) -> bool {
+pub(super) fn on_device(card: &Card) -> bool {
     card.playable_sources
         .iter()
         .any(|source| matches!(source, Availability::LocalFile(_)))

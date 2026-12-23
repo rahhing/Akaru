@@ -10,7 +10,7 @@ use futures_util::{StreamExt, stream};
 use super::{
     LIMIT, SearchFailure, SearchHit, SearchSource, SearchSourceError,
     conditions::{LibraryChoice, ListChoice, SearchArea, SearchConditions, SearchSort},
-    filters::{Candidate, SearchFacets},
+    filters::{Candidate, SearchFacets, on_device},
     normalize, rank, with_timeout,
 };
 use crate::{
@@ -390,7 +390,14 @@ pub fn arrange(
 
 struct Knowledge {
     owned: BTreeMap<TitleKey, Card>,
+    sample: bool,
     lists: BTreeMap<TitleKey, (ListChoice, u32)>,
+}
+
+impl Knowledge {
+    fn holds(&self, card: &Card) -> bool {
+        !card.playable_sources.is_empty() || (!self.sample && self.owned.contains_key(&card.key))
+    }
 }
 
 impl App {
@@ -647,6 +654,7 @@ impl App {
     fn knowledge(&self) -> Knowledge {
         Knowledge {
             owned: self.library_titles(),
+            sample: self.synthetic_catalog,
             lists: self
                 .listed(AniListKind::Anime)
                 .into_iter()
@@ -686,11 +694,14 @@ impl App {
 
         knowledge
             .owned
-            .into_values()
+            .values()
             .filter_map(|card| {
                 let listed = knowledge.lists.get(&card.key).copied();
+                let owned = knowledge.holds(card);
+
                 let candidate = Candidate {
-                    card: &card,
+                    card,
+                    owned,
                     list: listed.map(|(choice, _)| choice),
                 };
 
@@ -716,10 +727,11 @@ impl App {
                     return None;
                 }
 
-                let mut hit = title_stage_hit(card, rank);
-
-                hit.tracked_progress = listed.map(|(_, progress)| progress);
-                Some(hit)
+                Some(StageHit {
+                    owned,
+                    tracked_progress: listed.map(|(_, progress)| progress),
+                    ..title_stage_hit(card.clone(), rank)
+                })
             })
             .collect()
     }
@@ -772,8 +784,8 @@ impl App {
             knowledge
                 .owned
                 .values()
-                .filter(|card| choice.is_none_or(|choice| choice.fits(card)))
-                .filter(|card| !downloaded || LibraryChoice::Device.fits(card))
+                .filter(|card| choice.is_none_or(|choice| choice.fits(card, knowledge.holds(card))))
+                .filter(|card| !downloaded || on_device(card))
                 .filter_map(|card| match card.key {
                     TitleKey::AniList(id) => Some(id),
                     _ => None,
@@ -844,8 +856,10 @@ impl App {
                     card.watched = copy.watched;
                 }
 
+                let owned = knowledge.holds(&card);
                 let candidate = Candidate {
                     card: &card,
+                    owned,
                     list: listed.map(|(choice, _)| choice),
                 };
 
@@ -868,6 +882,7 @@ impl App {
                     }
                 }
                 Some(StageHit {
+                    owned,
                     popularity,
                     alternate_title,
                     season,
@@ -1039,14 +1054,16 @@ impl App {
                 let listed = knowledge.lists.get(&card.key).copied();
                 let candidate = Candidate {
                     card: &card,
+                    owned: true,
                     list: listed.map(|(choice, _)| choice),
                 };
 
                 if conditions.accepts(&candidate) {
-                    let mut hit = title_stage_hit(card, rank);
-
-                    hit.tracked_progress = listed.map(|(_, progress)| progress);
-                    answer.hits.push(hit);
+                    answer.hits.push(StageHit {
+                        owned: true,
+                        tracked_progress: listed.map(|(_, progress)| progress),
+                        ..title_stage_hit(card, rank)
+                    });
                 }
             }
         }
