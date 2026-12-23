@@ -718,12 +718,14 @@ impl Router {
 
                         router.show_desktop_page(route, switched);
                     }
-                    Ok(None) => router.ctx.toast("The Akaru link names an unknown profile."),
+                    Ok(None) => router
+                        .ctx
+                        .toast("That link is for a profile that is not on this device."),
                     Err(akaru_app::ProfileError::PinRequired(_)) => {
                         router.open(Page::Profiles);
                         router
                             .ctx
-                            .toast("Unlock the requested profile, then reopen the Akaru link.");
+                            .toast("Open that profile first, then use the link again.");
                     }
                     Err(error) => router.ctx.toast(&error.to_string()),
                 }

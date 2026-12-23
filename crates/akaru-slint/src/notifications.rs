@@ -10,8 +10,10 @@ use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use tokio::time::Instant;
 
 use crate::{
-    AppWindow, NoticeData, NoticeRow, NoticeTone, diff_model::sync_rows, navigation::Page,
-    pages::Context,
+    AppWindow, NoticeData, NoticeRow, NoticeTone,
+    diff_model::sync_rows,
+    navigation::Page,
+    pages::{Context, title::capitalized},
 };
 
 pub const RAIL_NOTICES: i32 = 36;
@@ -89,10 +91,9 @@ impl History {
         self.push(Entry {
             pending: None,
             row: NoticeRow {
-                heading: "AniList rate limit reached".into(),
-                detail:
-                    "AniList asked akaru to pause requests. You can still browse saved content."
-                        .into(),
+                heading: "AniList needs a short pause".into(),
+                detail: "AniList asked akaru to slow down. What is already loaded still works."
+                    .into(),
                 tone: NoticeTone::Warning,
                 unread: !read,
                 ..Default::default()
@@ -101,6 +102,23 @@ impl History {
             expires: Some(now + WARNING_FOR),
             rate_started: Some(limit.started),
         });
+    }
+}
+
+fn tidy(heading: &str) -> String {
+    let heading = heading.trim();
+    let shown = match heading.strip_suffix('.') {
+        Some(sentence) if !sentence.ends_with('.') && !sentence.contains(". ") => sentence,
+        _ => heading,
+    };
+    let keeps_its_case = ["akaru", "mpv"]
+        .iter()
+        .any(|name| shown.split_whitespace().next() == Some(name));
+
+    if keeps_its_case {
+        shown.to_owned()
+    } else {
+        capitalized(shown)
     }
 }
 
@@ -340,6 +358,7 @@ impl Notifications {
             return;
         }
 
+        let heading = &tidy(heading);
         let notices = self;
         let open = notices
             .ui
@@ -549,7 +568,25 @@ impl Notifications {
 
 #[cfg(test)]
 mod tests {
-    use super::{NoticeRow, ToastSlots};
+    use super::{NoticeRow, ToastSlots, tidy};
+
+    #[test]
+    fn notices_read_the_same_way_whatever_the_message_looked_like() {
+        assert_eq!(
+            tidy("could not reach the server"),
+            "Could not reach the server"
+        );
+        assert_eq!(
+            tidy("Could not pause music playback."),
+            "Could not pause music playback"
+        );
+        assert_eq!(tidy("Loading…"), "Loading…");
+        assert_eq!(
+            tidy("Could not save this shelf. Try again."),
+            "Could not save this shelf. Try again."
+        );
+        assert_eq!(tidy("akaru is up to date."), "akaru is up to date");
+    }
 
     #[test]
     fn surviving_toasts_keep_their_slot_when_a_neighbor_leaves_or_arrives() {

@@ -1,9 +1,11 @@
 //! Profile-local actions never mutate provider lists or persist transient row indices.
-use super::{MetadataUi, Page, item};
-use crate::{AppWindow, MetadataData, TitleMenu, TitleMenuItem, pages::Command};
+use std::{collections::HashSet, rc::Rc};
+
 use akaru_app::{CardPreferences, MediaAction, SavedCardKey, TitleKey};
 use slint::{ComponentHandle, ModelRc, VecModel};
-use std::{collections::HashSet, rc::Rc};
+
+use super::{MetadataUi, Page, item};
+use crate::{AppWindow, MetadataData, TitleMenu, TitleMenuItem, pages::Command};
 
 const DETAILS: i32 = 100;
 const PLAY: i32 = 101;
@@ -42,6 +44,7 @@ impl Actions {
     // and reorder the backing list while the menu remains open.
     fn saved_menu(&mut self, choice: i32) -> Vec<TitleMenuItem> {
         let last = self.cards.saved.len().saturating_sub(1) / PAGE_SIZE * PAGE_SIZE;
+
         self.offset = match choice {
             NEXT => self.offset + PAGE_SIZE,
             PREVIOUS => self.offset.saturating_sub(PAGE_SIZE),
@@ -49,7 +52,9 @@ impl Actions {
         }
         .min(last);
         self.displayed.clear();
+
         let mut rows = Vec::new();
+
         if self.offset > 0 {
             rows.push(item(PREVIOUS, "Previous", 0, false));
         }
@@ -148,6 +153,7 @@ impl MetadataUi {
 
     pub(super) fn bind_saved(self: &Rc<Self>, ui: &AppWindow) {
         let weak = Rc::downgrade(self);
+
         ui.global::<TitleMenu>().on_show_saved(move |x, y| {
             if let Some(this) = weak.upgrade() {
                 this.quick.borrow_mut().active = Some(Card {
@@ -180,6 +186,7 @@ impl MetadataUi {
 
     pub(super) fn reset_quick(&self) {
         let stored = self.ctx.app.card_preferences();
+
         self.quick.replace(Actions {
             writable: stored.is_ok(),
             cards: stored.unwrap_or_default(),
@@ -194,6 +201,7 @@ impl MetadataUi {
     fn publish_cards(&self, ui: &AppWindow) {
         let menu = ui.global::<TitleMenu>();
         let count = self.quick.borrow().cards.saved.len();
+
         menu.set_saved_count(i32::try_from(count).unwrap_or(i32::MAX));
         menu.set_revision(menu.get_revision().wrapping_add(1));
     }
@@ -203,6 +211,7 @@ impl MetadataUi {
             return;
         };
         let mut state = self.quick.borrow_mut();
+
         if state.writing || !state.writable {
             drop(state);
             self.ctx.toast("Please try again in a moment.");
@@ -210,13 +219,16 @@ impl MetadataUi {
         }
         state.writing = true;
         drop(state);
+
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
         let expected = profile.clone();
+
         self.ctx.spawn(
             async move { app.set_card_preferences(expected, cards).await },
             move |result| {
                 let Some(this) = weak.upgrade() else { return };
+
                 if this.profile.borrow().as_ref().and_then(Option::as_ref) != Some(&profile)
                     || this.ctx.app.active_profile().map(|p| p.id).as_ref() != Some(&profile)
                 {
@@ -227,12 +239,14 @@ impl MetadataUi {
                     this.ctx.toast("Could not save your card changes.");
                     return;
                 }
+
                 let Ok(cards) = this.ctx.app.card_preferences() else {
                     this.quick.borrow_mut().writable = false;
                     this.ctx
-                        .toast("Changes saved. Reopen Akaru to refresh your list.");
+                        .toast("Changes saved. Reopen akaru to refresh your list.");
                     return;
                 };
+
                 this.quick.borrow_mut().cards = cards;
                 if let Some(ui) = this.ctx.ui.upgrade() {
                     this.publish_cards(&ui);
@@ -260,12 +274,14 @@ impl MetadataUi {
             false,
         )];
         let state = self.quick.borrow();
+
         if let Some(Page::Title(key)) = &destination {
             let playable = self.ctx.app.actions(key).is_ok_and(|actions| {
                 actions
                     .iter()
                     .any(|a| a.availability.is_ok() && matches!(a.action, MediaAction::Play { .. }))
             });
+
             if playable {
                 rows.push(item(PLAY, "Play / resume", 0, false));
             }
@@ -278,6 +294,7 @@ impl MetadataUi {
         if let Some(key) = destination.as_ref().and_then(stable) {
             if state.writable {
                 let saved = state.cards.saved.iter().any(|(k, _)| k == &key);
+
                 rows.push(item(
                     SAVE,
                     if saved {
@@ -301,6 +318,7 @@ impl MetadataUi {
             }
         } else {
             let hidden = state.hidden.contains(&(owner, id, title.to_owned()));
+
             rows.push(item(
                 HIDE,
                 if hidden {
@@ -345,10 +363,13 @@ impl MetadataUi {
 
     fn show_actions(ui: &AppWindow, title: &str, at: (f32, f32), rows: Vec<TitleMenuItem>) {
         let data = ui.global::<MetadataData>();
+
         data.set_menu_title(title.into());
         data.set_menu_detail(Default::default());
         data.set_menu_items(ModelRc::new(VecModel::from(rows)));
+
         let menu = ui.global::<TitleMenu>();
+
         menu.set_x(at.0);
         menu.set_y(at.1);
         menu.set_open(true);
@@ -358,6 +379,7 @@ impl MetadataUi {
         if choice < DETAILS {
             return false;
         }
+
         let Some(ui) = self.ctx.ui.upgrade() else {
             return true;
         };
@@ -371,6 +393,7 @@ impl MetadataUi {
             destination,
             at,
         } = card;
+
         match choice {
             // Search and My Lists can reorder asynchronously while the popup is open.
             DETAILS if destination.is_some() => {
@@ -401,7 +424,9 @@ impl MetadataUi {
             SAVE => {
                 if let Some(key) = destination.as_ref().and_then(stable) {
                     let mut cards = self.quick.borrow().cards.clone();
+
                     let saved = toggle(&mut cards, key, title);
+
                     self.persist(
                         cards,
                         if saved {
@@ -415,7 +440,9 @@ impl MetadataUi {
             HIDE => {
                 if let Some(key) = destination.as_ref().and_then(stable) {
                     let mut cards = self.quick.borrow().cards.clone();
+
                     let revealed = cards.hidden.remove(&key);
+
                     if !revealed {
                         cards.hidden.insert(key);
                     }
@@ -429,13 +456,17 @@ impl MetadataUi {
                     );
                     return true;
                 }
+
                 let key = (owner, id, title);
                 let mut state = self.quick.borrow_mut();
+
                 if !state.hidden.remove(&key) {
                     state.hidden.insert(key);
                 }
                 drop(state);
+
                 let menu = ui.global::<TitleMenu>();
+
                 menu.set_revision(menu.get_revision().wrapping_add(1));
             }
             MORE if owner == 1 => {
@@ -445,6 +476,7 @@ impl MetadataUi {
             MORE => self.request(id, &title, at.0, at.1),
             LIST | NEXT | PREVIOUS => {
                 let rows = self.quick.borrow_mut().saved_menu(choice);
+
                 if rows.is_empty() {
                     return true;
                 }
@@ -477,16 +509,24 @@ mod tests {
     fn saved_popup_keeps_visible_identity_during_async_insert_and_shrink() {
         let key = |id| SavedCardKey::Manga(akaru_app::AniListId::new(id));
         let mut state = Actions::default();
+
         state.cards.saved = (1..=7).map(|id| (key(id), id.to_string())).collect();
         state.saved_menu(LIST);
         toggle(&mut state.cards, key(8), "New".into());
+
         assert_eq!(state.displayed[0], key(1));
+
         state.saved_menu(NEXT);
+
         assert_eq!(state.displayed, [key(6), key(7)]);
+
         state.cards.saved.truncate(1);
         state.saved_menu(NEXT);
+
         assert_eq!(state.displayed, [key(8)]);
+
         state.cards.saved.clear();
+
         assert!(state.saved_menu(LIST).is_empty());
         assert!(state.displayed.is_empty());
     }
@@ -494,6 +534,7 @@ mod tests {
     #[test]
     fn saved_titles_use_route_identity_not_label_or_position() {
         let mut cards = CardPreferences::default();
+
         for id in [1, 2] {
             assert!(toggle(
                 &mut cards,
@@ -501,6 +542,7 @@ mod tests {
                 "Same title".into()
             ));
         }
+
         assert!(!toggle(
             &mut cards,
             SavedCardKey::Manga(akaru_app::AniListId::new(1)),

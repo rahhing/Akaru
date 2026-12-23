@@ -1871,7 +1871,7 @@ impl PlayerController {
 
     fn toggle_shader(&self) {
         if !self.shaders_supported() {
-            self.ctx.toast("Shaders require hardware video rendering.");
+            self.ctx.toast("Shaders need hardware video. Turn it on in Settings.");
             return;
         }
 
@@ -2021,7 +2021,7 @@ impl PlayerController {
                 self.ctx.toast("No adjacent episode is available");
             }
             PlayerAction::TogglePictureInPicture => self.toggle_pip(),
-            PlayerAction::CharacterStrip => self.ctx.toast("The character strip arrives later"),
+            PlayerAction::CharacterStrip => self.ctx.toast("The character list is not available yet"),
             _ => self.show_controls(),
         }
     }
@@ -2463,7 +2463,7 @@ impl PlayerController {
                     if self.shaders_supported() {
                         self.open_menu(VideoMenuKind::Shaders);
                     } else {
-                        self.ctx.toast("Shaders require hardware video rendering.");
+                        self.ctx.toast("Shaders need hardware video. Turn it on in Settings.");
                     }
                 } else {
                     self.toggle_preference(key);

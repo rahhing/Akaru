@@ -40,12 +40,12 @@ component NoticeCard inherits Rectangle {
         : root.notice.tone == NoticeTone.success ? (root.dark ? Hues.green-300 : Hues.green-700)
         : root.notice.tone == NoticeTone.error ? (root.dark ? Hues.red-300 : Hues.red-700)
         : (root.dark ? Hues.blue-300 : Hues.blue-700);
-    property <string> status: root.notice.tone != NoticeTone.warning ? "" : root.notice.id == NoticeData.active-id ? NoticeData.cooldown : "Cooldown ended";
+    property <string> status: root.notice.tone != NoticeTone.warning ? "" : root.notice.id == NoticeData.active-id ? NoticeData.cooldown : "AniList is available again";
     property <bool> single-line: root.notice.detail == "" && root.status == "" && !root.notice.link;
     height: row.preferred-height;
 
     background: root.floating ? transparent
-        : (root.notice.id == NoticeData.active-id ? root.accent.with-alpha(0.08) : Theme.subtle);
+        : Theme.subtle;
     border-radius: 12px;
     if root.floating: TouchArea { enabled: root.active; }
 
@@ -86,6 +86,7 @@ component NoticeCard inherits Rectangle {
                 font-weight: Tokens.weight-medium;
             }
             if root.notice.link: HorizontalLayout {
+                padding-top: 5px;
                 alignment: start;
                 Button {
                     interactive: root.active;
@@ -214,11 +215,11 @@ export component NotificationPanel inherits Popout {
             }
 
             if NoticeData.cooldown != "" && NoticeData.active-id == 0: NoticeCard {
-                notice: { id: 0, heading: "AniList rate limit reached", tone: NoticeTone.warning };
+                notice: { id: 0, heading: "AniList needs a short pause", tone: NoticeTone.warning };
             }
 
             if NoticeData.history.length == 0 && NoticeData.cooldown == "": Text {
-                text: "You’re all caught up. New alerts appear here.";
+                text: "No notifications yet";
                 height: 58px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
