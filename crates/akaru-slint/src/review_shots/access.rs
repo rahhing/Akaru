@@ -23,8 +23,8 @@ use slint::{
 
 use super::{Shots, pages, settle, window};
 use crate::{
-    AppWindow, FocusState, HomeData, MusicData, NavState, PageKind, ScheduleData, SearchData,
-    StreamingData, WatchOrderData,
+    AppWindow, FocusState, HomeData, MusicData, NavState, PageKind, ScheduleData, StreamingData,
+    WatchOrderData,
 };
 
 const SIZE: PhysicalSize = PhysicalSize {
@@ -91,7 +91,7 @@ macro_rules! cursor {
     };
 }
 
-const CURSORS: [Cursor; 10] = [
+const CURSORS: [Cursor; 9] = [
     cursor!(FocusState, get_row, set_row),
     cursor!(FocusState, get_item, set_item),
     cursor!(FocusState, get_index, set_index),
@@ -99,7 +99,6 @@ const CURSORS: [Cursor; 10] = [
     cursor!(MusicData, get_player_focus, set_player_focus),
     cursor!(NavState, get_more_focus, set_more_focus),
     cursor!(ScheduleData, get_overlay_focus, set_overlay_focus),
-    cursor!(SearchData, get_selected_card, set_selected_card),
     cursor!(StreamingData, get_focused_result, set_focused_result),
     cursor!(WatchOrderData, get_focused, set_focused),
 ];
