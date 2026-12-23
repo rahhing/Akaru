@@ -115,7 +115,9 @@ export component Segmented inherits Rectangle {
     triggers := HorizontalLayout {
         x: root.span > 0px ? 0px : -root.flush;
         width: root.span > 0px ? root.span : self.preferred-width;
-        padding: 2px;
+        padding: 1px;
+        padding-left: 2px;
+        padding-right: 2px;
         spacing: 0;
 
         for label[index] in root.items: trigger := Rectangle {
