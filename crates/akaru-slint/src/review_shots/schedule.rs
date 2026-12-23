@@ -141,7 +141,9 @@ pub(super) fn fill(ui: &AppWindow, part: i32) {
                     "Sub"
                 }
                 .into(),
-                marks: if id == 4 && !popular {
+                marks: if popular {
+                    ["IMDb 8.4", "IMDb 7.9 · Premiere", "IMDb 6.8"][id % 3]
+                } else if id == 4 {
                     "Following"
                 } else if id == 5 {
                     "Finale"
