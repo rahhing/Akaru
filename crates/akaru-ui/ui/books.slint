@@ -281,13 +281,13 @@ export component BooksPage inherits Rectangle {
                         focused: FocusState.is(Ids.manga, entry.index + 1, 1);
                         clicked => { BooksData.action("privacy", entry.index); }
                     }
-                    if entry.linkable: Button { cross-axis-self-alignment: center; text: "Link AniList"; clicked => { BooksData.action("link", entry.index); } }
+                    if entry.linkable: Button { cross-axis-self-alignment: center; rounded: true; text: "Link AniList"; clicked => { BooksData.action("link", entry.index); } }
                     if entry.downloadable: DownloadButton {
                         status: entry.transfer;
                         cross-axis-self-alignment: center;
                         clicked => { BooksData.action("download", entry.index); }
                     }
-                    if entry.catalog: Button { cross-axis-self-alignment: center; text: "Remove"; clicked => { BooksData.action("remove-catalog", entry.index); } }
+                    if entry.catalog: Button { cross-axis-self-alignment: center; rounded: true; text: "Remove"; clicked => { BooksData.action("remove-catalog", entry.index); } }
                 }
             }
         }

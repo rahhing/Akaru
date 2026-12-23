@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { Motion, SoftLight } from "components/motion.slint";
 import { ReaderSurface } from "components/reader-chrome.slint";
 import { Icon } from "components/basics.slint";
@@ -280,6 +280,7 @@ component Voices inherits VerticalLayout {
                     Detail { text: voice.detail; }
                 }
                 Button {
+                    rounded: true;
                     y: (parent.height - self.height) / 2;
                     text: TtsData.preview == index ? "Stop" : "Preview";
                     has-icon: true;
@@ -299,7 +300,7 @@ component Manage inherits VerticalLayout {
     HorizontalLayout {
         height: 36px;
         Title { text: root.compact && TtsData.advanced ? "Listening preferences" : "Local models"; horizontal-stretch: 1; }
-        Button { text: "Compare models"; size: Tokens.button-md; clicked => { TtsData.command("models", TtsData.selected); } }
+        Button { rounded: true; text: "Compare models"; size: Tokens.button-md; clicked => { TtsData.command("models", TtsData.selected); } }
     }
     for model[index] in (root.compact && TtsData.advanced ? [] : TtsData.models): Rectangle {
         height: 56px;
@@ -318,18 +319,21 @@ component Manage inherits VerticalLayout {
                 if model.downloading || model.partial: Progress { model: model; }
             }
             if TtsData.deleting != index: Button {
+                rounded: true;
                 y: (parent.height - self.height) / 2;
                 text: model.installed ? (TtsData.active == index ? "Change voice" : "Use model") : model.downloading ? "Cancel" : "View model";
                 size: Tokens.button-md;
                 clicked => { TtsData.command(model.installed ? "voices" : model.downloading ? "cancel" : "models", index); }
             }
             if TtsData.deleting == index: Button {
+                rounded: true;
                 y: (parent.height - self.height) / 2;
                 text: "Keep";
                 size: Tokens.button-md;
                 clicked => { TtsData.deleting = -1; }
             }
             if !model.downloading && (model.installed || model.partial): Button {
+                rounded: true;
                 y: (parent.height - self.height) / 2;
                 text: "Delete";
                 size: Tokens.button-md;
@@ -346,11 +350,11 @@ component Manage inherits VerticalLayout {
         spacing: 8px;
         height: 36px;
         Detail { text: "Highlight spoken words"; color: Theme.foreground; horizontal-stretch: 1; }
-        if TtsData.custom: Button { text: "Use theme"; size: Tokens.button-md; clicked => { TtsData.color-picked(""); } }
+        if TtsData.custom: Button { rounded: true; text: "Use theme"; size: Tokens.button-md; clicked => { TtsData.color-picked(""); } }
         if TtsData.highlight: Rectangle {
             width: 102px;
             height: 36px;
-            border-radius: Tokens.radius;
+            border-radius: 18px;
             background: Theme.subtle-highlight;
             HorizontalLayout {
                 alignment: center;
@@ -363,16 +367,17 @@ component Manage inherits VerticalLayout {
             accessible-action-default => { TtsData.picker = true; }
             TouchArea { mouse-cursor: pointer; clicked => { TtsData.picker = true; } }
         }
-        Button { text: TtsData.highlight ? "On" : "Off"; size: Tokens.button-md; clicked => { TtsData.command("highlight", 0); } }
+        ToggleSwitch { label: "Highlight spoken words"; checked: TtsData.highlight; toggled => { TtsData.command("highlight", 0); } }
     }
     HorizontalLayout {
         height: 36px;
         Detail { text: "Follow text automatically"; color: Theme.foreground; horizontal-stretch: 1; }
-        Button { text: TtsData.follow ? "On" : "Off"; size: Tokens.button-md; clicked => { TtsData.command("follow", 0); } }
+        ToggleSwitch { label: "Follow text automatically"; checked: TtsData.follow; toggled => { TtsData.command("follow", 0); } }
     }
     HorizontalLayout {
         alignment: start;
         Button {
+            rounded: true;
             text: "Advanced";
             size: Tokens.button-md;
             has-icon: true;
@@ -450,8 +455,8 @@ component ListeningSheet inherits Rectangle {
             HorizontalLayout {
                 height: 36px;
                 spacing: 10px;
-                if root.voices: Button { text: "Models"; clicked => { TtsData.command("models", TtsData.selected); } }
-                if !root.manage: Button { text: "Settings"; clicked => { TtsData.command("settings", 0); } }
+                if root.voices: Button { rounded: true; text: "Models"; clicked => { TtsData.command("models", TtsData.selected); } }
+                if !root.manage: Button { rounded: true; text: "Settings"; clicked => { TtsData.command("settings", 0); } }
                 VerticalLayout {
                     alignment: center;
                     spacing: 4px;
@@ -465,12 +470,14 @@ component ListeningSheet inherits Rectangle {
                     if root.models && TtsData.model.downloading: Progress { model: TtsData.model; }
                 }
                 if root.models: Button {
+                    rounded: true;
                     text: TtsData.model.downloading ? "Cancel" : TtsData.model.installed ? "Choose voice" : TtsData.model.retry ? "Retry" : TtsData.model.partial ? "Resume" : "Download";
                     intent: ButtonIntent.white;
                     enabled: TtsData.model.issue == "" || TtsData.model.downloading;
                     clicked => { TtsData.command(TtsData.model.downloading ? "cancel" : TtsData.model.installed ? "voices" : "download", TtsData.selected); }
                 }
                 if !root.models: Button {
+                    rounded: true;
                     text: TtsData.reader && TtsData.ready ? "Start listening" : "Done";
                     intent: ButtonIntent.white;
                     enabled: !root.voices || TtsData.voice >= 0;
