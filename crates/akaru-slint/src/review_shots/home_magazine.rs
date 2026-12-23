@@ -2,13 +2,14 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 use akaru_app::settings::{NavigationPosition, ProfileSettings};
 use slint::{
-    ComponentHandle, Image, ModelRc, PhysicalSize, VecModel,
+    ComponentHandle, Image, ModelRc, PhysicalSize, Rgb8Pixel, VecModel,
     platform::{Key, WindowEvent},
 };
 
 use super::{
     Shots,
     browse::{click, episodes, posters, settled, show_features, slides},
+    find::labelled,
     idle::session::in_its_own_process,
     motion::motion_shots,
     rail, review_window,
@@ -23,6 +24,11 @@ const WINDOW: PhysicalSize = PhysicalSize {
     width: 1440,
     height: 900,
 };
+const SMALL_WINDOW: PhysicalSize = PhysicalSize {
+    width: 1024,
+    height: 640,
+};
+const SMALL_PICTURE_START: f32 = 347.0;
 const STYLE: &str = "magazine";
 const NUMBERED_LIST: i32 = 3;
 const CONTINUE: i32 = 1;
@@ -76,7 +82,11 @@ fn dress(ui: &AppWindow, bar: NavigationPosition) {
 }
 
 fn stage() -> Shots {
-    let (pump, ui, _context) = review_window(WINDOW.width, WINDOW.height);
+    stage_of(WINDOW)
+}
+
+fn stage_of(size: PhysicalSize) -> Shots {
+    let (pump, ui, _context) = review_window(size.width, size.height);
 
     dress(&ui, NavigationPosition::Style);
     ui.global::<Motion>().set_live(true);
@@ -88,7 +98,7 @@ fn stage() -> Shots {
         pump,
         ui,
         output: PathBuf::new(),
-        size: WINDOW,
+        size,
     };
 
     shots.advance(Duration::from_secs(2));
@@ -107,6 +117,12 @@ fn focus(shots: &Shots, row: i32, index: i32) {
     for _ in 0..60 {
         shots.advance(Duration::from_millis(16));
     }
+}
+
+fn row_of(shots: &Shots, y: usize) -> Vec<Rgb8Pixel> {
+    let width = shots.pump.width;
+
+    shots.pump.pixels.borrow()[y * width..(y + 1) * width].to_vec()
 }
 
 fn frames_at_rest(shots: &Shots) -> usize {
@@ -188,6 +204,29 @@ fn the_magazine_opening_turns_plays_and_opens_its_title() {
 }
 
 #[test]
+fn the_numbers_of_many_stories_stay_beside_the_picture() {
+    let shots = stage_of(SMALL_WINDOW);
+
+    for (stories, chosen, last) in [(12, 0, 12), (12, 11, 12), (40, 20, 21), (40, 39, 40)] {
+        let many = slides().into_iter().cycle().take(stories).collect();
+
+        show_features(&shots.ui, many);
+        shots
+            .ui
+            .global::<BackdropSpotlightData>()
+            .invoke_choose(chosen);
+        shots.advance(Duration::from_secs(1));
+
+        let number = labelled(&shots.ui, &format!("Show title {last}"));
+
+        assert!(
+            number.origin.x + number.size.width <= SMALL_PICTURE_START,
+            "{last} of {stories} runs onto the picture"
+        );
+    }
+}
+
+#[test]
 fn the_masthead_opens_its_sections_and_pins_while_scrolling() {
     let shots = stage();
     let shell = shots.ui.global::<ShellLayout>();
@@ -215,6 +254,26 @@ fn the_masthead_opens_its_sections_and_pins_while_scrolling() {
     }
 
     assert!(shell.get_page_top() < below_the_name);
+}
+
+#[test]
+fn nothing_shows_through_the_pinned_masthead() {
+    let shots = stage();
+    let page = row_of(&shots, 3)[0];
+    let mut passed_under = false;
+
+    for scroll in (-900..=-300).step_by(50) {
+        shots.ui.global::<HomeData>().set_scroll(scroll as f32);
+        shots.advance(Duration::from_secs(1));
+        passed_under |= row_of(&shots, 80).iter().any(|pixel| *pixel != page);
+
+        assert!(
+            row_of(&shots, 3).iter().all(|pixel| *pixel == page),
+            "the page shows through the bar at {scroll}"
+        );
+    }
+
+    assert!(passed_under, "nothing bright came near the bar");
 }
 
 #[test]
