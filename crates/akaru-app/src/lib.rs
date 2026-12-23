@@ -50,6 +50,7 @@ mod tracking;
 mod trailers;
 mod tts;
 pub use trailers::Trailer;
+mod units;
 mod views;
 mod watch_order;
 use std::{path::PathBuf, sync::Arc};
@@ -170,6 +171,7 @@ pub use tts::{
     SpeechPlayback, SpeechStream, SpeechWav, TtsAdvanced, TtsDevice, TtsModelView, TtsServiceError,
     TtsSettings,
 };
+pub use units::{count_text, size_text};
 pub use views::{Subscription, Vector, VectorDiff, View, ViewSubscription, ViewUpdate};
 pub use watch_order::{LibrarySpan, ListProgress, WatchEntry, WatchOrder, WatchState};
 
@@ -443,18 +445,18 @@ impl App {
         let rails = [
             (
                 RailKind::ContinueWatching,
-                "Continue Watching",
+                "Continue watching",
                 continue_watching.clone(),
             ),
-            (RailKind::Trending, "Trending Right Now", trending.clone()),
+            (RailKind::Trending, "Trending now", trending.clone()),
             (
                 RailKind::NewThisSeason,
-                "Top of the Season",
+                "Best this season",
                 self.collection(self.catalog.rail(RailKind::NewThisSeason), 24, &profile),
             ),
             (
                 RailKind::Movies,
-                "Trending Movies",
+                "Trending movies",
                 self.collection(self.catalog.rail(RailKind::Movies), 24, &profile),
             ),
         ]
