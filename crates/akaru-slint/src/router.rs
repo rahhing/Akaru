@@ -3,6 +3,7 @@ mod desktop;
 mod keys;
 mod open;
 mod position;
+mod roaming;
 
 use std::{
     cell::{Cell, RefCell},
@@ -32,6 +33,7 @@ use crate::{
         spotlight::Spotlight, title::capitalized,
     },
     profiles::Profiles,
+    roam::Roam,
     shell::Shell,
 };
 
@@ -68,6 +70,7 @@ pub struct Router {
     plex_discover: Rc<PlexDiscoverUi>,
     metadata: Rc<MetadataUi>,
     link: Rc<LinkUi>,
+    roam: Rc<Roam>,
 }
 
 impl Router {
@@ -101,11 +104,13 @@ impl Router {
             plex_discover: PlexDiscoverUi::new(&ctx, ui, Rc::downgrade(&discover)),
             metadata: MetadataUi::new(&ctx, ui),
             link: LinkUi::new(&ctx, ui, me.clone()),
+            roam: Rc::default(),
         });
 
         bind_auto_downloads(&ctx, ui);
 
         router.connect(ui);
+        router.roam.bind(ui);
         router
     }
 
@@ -573,6 +578,12 @@ impl Router {
         });
 
         self.install_position(&ui, checkpoint, controller.is_none());
+        self.roam.leave(&ui);
+        ui.global::<FocusState>().set_roaming(
+            controller
+                .as_ref()
+                .is_some_and(|controller| controller.focus().borrow().roams()),
+        );
         ui.set_page(page.kind());
         if page.is_another_item_like(&self.current()) {
             self.visits.set(self.visits.get().wrapping_add(1));

@@ -10,7 +10,7 @@ use akaru_app::{
     MatchDecision, MatchInboxSnapshot, MatchInboxTab, ReviewReason, ScanMode, ScanProgress,
     Subscription, Timestamp, TitleKey, TmdbKey, TmdbKind, UnmatchedReason, ViewUpdate,
 };
-use akaru_focus::{Flow, Focus, Row, RowId};
+use akaru_focus::Focus;
 use jiff::{Timestamp as JiffTimestamp, tz::TimeZone};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
@@ -25,7 +25,6 @@ use crate::{
 };
 
 const UNAVAILABLE: &str = "This folder cannot be reached";
-const TABS: RowId = RowId(1);
 
 pub struct MatchInboxController {
     pending: RefCell<Vec<(LocalFileId, MatchDecision)>>,
@@ -50,7 +49,7 @@ impl MatchInboxController {
             pending: RefCell::default(),
             issue_ids: RefCell::default(),
             ctx: ctx.clone(),
-            focus: RefCell::new(PageFocus::with_chrome(
+            focus: RefCell::new(PageFocus::roaming(
                 ui,
                 focus::section(ui.global::<Ids>().get_match_inbox()),
                 Exit::ToHistory,
@@ -79,11 +78,6 @@ impl MatchInboxController {
         data.set_tab(tab_index(tab));
         data.set_scroll(0.0);
 
-        controller.focus.borrow_mut().set_rows([Row::new(
-            TABS,
-            Flow::Horizontal,
-            focus::indexed(5),
-        )]);
         controller.connect(ui);
         controller.refresh();
 
@@ -887,12 +881,7 @@ impl Controller for MatchInboxController {
         &self.focus
     }
 
-    fn activate(&self, _ui: &AppWindow, focus: Focus) -> bool {
-        if focus.row == TABS {
-            self.select_tab(focus::item_value(focus));
-            return true;
-        }
-
+    fn activate(&self, _ui: &AppWindow, _focus: Focus) -> bool {
         false
     }
 
@@ -917,7 +906,7 @@ impl Controller for MatchInboxController {
 
         if pressed.focus_key() == akaru_focus::Key::Enter
             && self.tab.get() == MatchInboxTab::ToReview
-            && ui.global::<crate::FocusState>().get_row() != 1
+            && self.focus.borrow().is_in_content()
         {
             data.invoke_decide(0);
             return Some(true);

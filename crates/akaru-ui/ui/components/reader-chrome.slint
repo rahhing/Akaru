@@ -3,7 +3,7 @@ import { Tokens } from "../generated/tokens.slint";
 import { Motion } from "motion.slint";
 import { Drawer, Popout } from "overlay.slint";
 import { Icon } from "basics.slint";
-import { ButtonIntent, Controls, IconButton, ToggleSwitch } from "buttons.slint";
+import { ButtonIntent, Controls, IconButton, PressArea, ToggleSwitch } from "buttons.slint";
 import { Surface, Surfaces } from "surface.slint";
 import { TabLight } from "tabs.slint";
 import { Look, SurfaceForm } from "../styles.slint";
@@ -147,9 +147,9 @@ export component OptionTile inherits Rectangle {
         }
     }
 
-    hit := TouchArea {
+    hit := PressArea {
         enabled: root.enabled;
-        mouse-cursor: pointer;
+        radius: 20px;
         clicked => { root.clicked(); }
     }
 }

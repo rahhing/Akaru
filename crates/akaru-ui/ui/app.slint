@@ -330,7 +330,7 @@ export component AppWindow inherits Window {
     }
 
     changed editing => {
-        if !self.editing && !keys.trapped {
+        if !self.editing && !keys.trapped && !FocusState.roaming {
             keys.focus();
         }
     }
@@ -341,7 +341,10 @@ export component AppWindow inherits Window {
             || metadata.open || matching.open || order.open || notifications.open;
 
         changed trapped => {
-            if !self.trapped && !SpotlightData.open { root.reclaim-keys(); }
+            if !self.trapped && !SpotlightData.open {
+                FieldFocus.editing = false;
+                FocusState.settle();
+            }
             Tip.open = false;
         }
         capture-key-pressed(event) => {

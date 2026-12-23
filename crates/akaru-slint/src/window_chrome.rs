@@ -12,7 +12,7 @@ use slint::{
     },
 };
 
-use crate::{AppWindow, Motion, ShellLayout, VideoData};
+use crate::{AppWindow, FocusState, Motion, ShellLayout, VideoData};
 
 const MACOS_TITLEBAR_INSET: f32 = 28.0;
 const MACOS_TITLEBAR_LEADING: f32 = 78.0;
@@ -153,6 +153,13 @@ pub fn connect(ui: &AppWindow) {
                             && native.drag_resize_window(direction).is_ok()
                         {
                             return EventResult::PreventDefault;
+                        }
+                    }
+                    WindowEvent::KeyboardInput { event, .. }
+                        if event.state == ElementState::Pressed =>
+                    {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.global::<FocusState>().invoke_recover();
                         }
                     }
                     _ => {}

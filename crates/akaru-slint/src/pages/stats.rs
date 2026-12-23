@@ -7,7 +7,7 @@ use akaru_app::{
     ActivityStats, ConnectedHistory, HistoryChart, HistoryChartKind, HistoryMetric, HistoryPoint,
     HistoryProvider, Timestamp, stats_duration,
 };
-use akaru_focus::{Flow, Focus, Row};
+use akaru_focus::Focus;
 use jiff::{Timestamp as JiffTimestamp, ZonedDateTime, civil::Date, tz::TimeZone};
 use slint::{ComponentHandle, Image, ModelRc, SharedString};
 
@@ -44,7 +44,7 @@ impl StatsController {
         data.set_metrics(ModelRc::default());
         data.set_sections(ModelRc::default());
 
-        let focus = PageFocus::with_chrome(
+        let focus = PageFocus::roaming(
             ui,
             focus::section(ui.global::<Ids>().get_stats()),
             Exit::ToRail,
@@ -101,12 +101,6 @@ impl StatsController {
         sections.push(local_dashboard(state.local.as_ref()));
         ui.global::<StatsData>()
             .set_sections(ModelRc::from(sections.as_slice()));
-        self.focus.borrow_mut().set_rows([Row::new(
-            focus::row(0),
-            Flow::Horizontal,
-            focus::indexed(if recent.len() > 4 { 2 } else { 1 }),
-        )]);
-        self.focus.borrow().sync(&ui);
     }
 
     fn refresh(self: &Rc<Self>) {
@@ -210,19 +204,8 @@ impl Controller for StatsController {
         &self.focus
     }
 
-    fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
-        if focus.section != self.focus.borrow().content() {
-            return false;
-        }
-
-        let data = ui.global::<StatsData>();
-
-        match focus::item_index(focus) {
-            0 => data.invoke_refresh(),
-            1 => data.set_history_expanded(!data.get_history_expanded()),
-            _ => return false,
-        }
-        true
+    fn activate(&self, _ui: &AppWindow, _focus: Focus) -> bool {
+        false
     }
 }
 

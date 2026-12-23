@@ -13,7 +13,7 @@ use akaru_app::{
         QueueState, Rule, ScoringProfile, Settings, Target, TitleComparison,
     },
 };
-use akaru_focus::{Flow, Focus, Row};
+use akaru_focus::Focus;
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use tokio::sync::{
     broadcast::{self, error::RecvError},
@@ -77,9 +77,7 @@ impl AutoDownloaderController {
         title: Option<(TitleKey, String, Option<String>)>,
     ) -> Rc<Self> {
         let section = focus::section(ui.global::<Ids>().get_auto_downloader());
-        let mut focus = PageFocus::with_chrome(ui, section, Exit::ToRail);
-
-        focus.set_rows([Row::new(focus::row(0), Flow::Horizontal, focus::indexed(4))]);
+        let focus = PageFocus::roaming(ui, section, Exit::ToRail);
 
         let controller = Rc::new(Self {
             ctx: ctx.clone(),
@@ -724,15 +722,7 @@ impl Controller for AutoDownloaderController {
         &self.focus
     }
 
-    fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
-        if focus.row == focus::row(0)
-            && let Ok(tab) = i32::try_from(focus.item.0)
-        {
-            ui.global::<AutoDownloaderData>().invoke_select_tab(tab);
-
-            return true;
-        }
-
+    fn activate(&self, _ui: &AppWindow, _focus: Focus) -> bool {
         false
     }
 

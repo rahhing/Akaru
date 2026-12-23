@@ -4,7 +4,7 @@ import { Tokens } from "../generated/tokens.slint";
 import { Motion } from "motion.slint";
 import { EpisodeForm, Look } from "../styles.slint";
 import { Icon } from "basics.slint";
-import { ButtonIntent, Controls, IconButton } from "buttons.slint";
+import { ButtonIntent, Controls, IconButton, PressArea } from "buttons.slint";
 import { ProgressLine } from "progress.slint";
 import { RowRule, Surfaces } from "surface.slint";
 import { TabLight } from "tabs.slint";
@@ -95,8 +95,7 @@ export component TickBox inherits Rectangle {
         }
     }
 
-    hit := TouchArea {
-        mouse-cursor: pointer;
+    hit := PressArea {
         clicked => { root.toggled(); }
     }
 }
@@ -282,9 +281,9 @@ component PagerButton inherits Rectangle {
         tint: Theme.muted-highlight;
     }
 
-    hit := TouchArea {
+    hit := PressArea {
         enabled: root.enabled;
-        mouse-cursor: pointer;
+        radius: root.border-radius;
         clicked => { root.clicked(); }
     }
 }

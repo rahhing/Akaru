@@ -1,6 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { MenuRow } from "../data.slint";
+import { FocusState } from "../state.slint";
 import { IconButton } from "buttons.slint";
 import { Motion } from "motion.slint";
 import { Look } from "../styles.slint";
@@ -98,16 +99,26 @@ export component Unfold inherits Rectangle {
 
 export component SheetFocus inherits FocusScope {
     in property <bool> active: true;
+    in property <bool> cursor;
     callback dismiss();
     property <bool> reverse;
+    property <bool> on-no-control: root.has-focus || first.has-focus || last.has-focus;
+    property <bool> on-the-list: root.cursor && root.on-no-control;
 
     enabled: root.active;
     focus-on-click: false;
     focus-on-tab-navigation: false;
-    init => { if root.active { first.focus(); } }
-    changed active => { if root.active { first.focus(); } }
+    init => { if root.active { root.take(); } }
+    changed active => { if root.active { root.take(); } else { FocusState.cursor = false; FocusState.sheet-closed(); } }
+
+    function take() {
+        FocusState.sheet-opened();
+        FocusState.cursor = root.cursor;
+        first.focus();
+    }
+
     capture-key-pressed(event) => {
-        if root.active && (event.text == Key.Escape || event.text == Key.Back) {
+        if root.active && !root.cursor && (event.text == Key.Escape || event.text == Key.Back) {
             if !event.repeat { root.dismiss(); }
             return accept;
         }
@@ -115,7 +126,11 @@ export component SheetFocus inherits FocusScope {
         return reject;
     }
     key-pressed(event) => {
-        return root.active && event.text != Key.Tab ? EventResult.accept : EventResult.reject;
+        if !root.active || root.on-the-list || event.text == Key.Tab { return reject; }
+        if root.cursor && (event.text == Key.Escape || event.text == Key.Back) { return reject; }
+        if root.on-no-control && event.text == Key.Return { return reject; }
+        FocusState.step-key(event.text);
+        return accept;
     }
 
     first := FocusScope {
@@ -155,7 +170,7 @@ export component Modal inherits Rectangle {
     in property <bool> dismiss-outside;
     in property <float> backdrop-opacity: 0.58;
     in property <bool> active: true;
-    in property <bool> trapped;
+    in property <bool> trapped: true;
     in property <float> presence: arrival.amount;
     callback close();
 
@@ -232,6 +247,7 @@ export component Drawer inherits Rectangle {
     in property <string> title;
     in property <length> panel-width: 448px;
     in property <bool> active: true;
+    in property <bool> trapped: true;
     in property <float> presence: arrival.amount;
     callback close();
 
@@ -257,33 +273,38 @@ export component Drawer inherits Rectangle {
 
         TouchArea { enabled: root.active; }
 
-        VerticalLayout {
-            padding: 24px;
-            spacing: 16px;
-            alignment: start;
+        SheetFocus {
+            active: root.active && root.trapped;
+            dismiss => { root.close(); }
 
-            HorizontalLayout {
-                padding-right: 40px;
-                Text {
-                    text: root.title;
-                    color: Theme.ink;
-                    font-size: SheetLook.title-size;
-                    font-weight: Look.section-weight;
-                    wrap: word-wrap;
+            VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+                alignment: start;
+
+                HorizontalLayout {
+                    padding-right: 40px;
+                    Text {
+                        text: root.title;
+                        color: Theme.ink;
+                        font-size: SheetLook.title-size;
+                        font-weight: Look.section-weight;
+                        wrap: word-wrap;
+                    }
                 }
+
+                @children
             }
 
-            @children
-        }
-
-        IconButton {
-            x: parent.width - self.width - 16px;
-            y: 16px;
-            interactive: root.active;
-            size: Tokens.button-md;
-            icon: @image-url("../assets/icons/close.svg");
-            tip: "Close";
-            clicked => { root.close(); }
+            IconButton {
+                x: parent.width - self.width - 16px;
+                y: 16px;
+                interactive: root.active;
+                size: Tokens.button-md;
+                icon: @image-url("../assets/icons/close.svg");
+                tip: "Close";
+                clicked => { root.close(); }
+            }
         }
     }
 }

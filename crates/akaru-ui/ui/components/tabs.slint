@@ -73,7 +73,7 @@ export component Segmented inherits Rectangle {
     property <length> part-height: root.size - 2px;
     in property <bool> enabled: true;
     in property <bool> interactive: true;
-    in property <bool> keyboard;
+    in property <bool> keyboard: FocusState.native;
     in property <int> section-id;
     in property <int> row-id;
     in-out property <int> current;
@@ -120,7 +120,7 @@ export component Segmented inherits Rectangle {
 
         for label[index] in root.items: trigger := Rectangle {
             property <bool> is-current: index == root.current;
-            property <bool> focused: index == root.stop || (root.keyboard ? tab-focus.has-focus : FocusState.is(root.section-id, root.row-id, index));
+            property <bool> focused: index == root.stop || tab-focus.has-focus || FocusState.is(root.section-id, root.row-id, index);
 
             function sync() {
                 if self.is-current {

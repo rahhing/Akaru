@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use akaru_focus::{Direction, Focus, Intent};
+use akaru_focus::{Direction, Focus, Intent, Key};
 use akaru_player::keymap::Modifiers;
 use slint::ComponentHandle;
 
@@ -53,12 +53,20 @@ impl Router {
             return self.spotlight.key(&ui, pressed);
         }
 
+        if self.roam.keeps_from_the_page(&ui, pressed) {
+            return false;
+        }
+
         if let Some(handled) = self.music.key(pressed) {
             return handled;
         }
 
         if closes(pressed) && self.seerr.close() {
             return true;
+        }
+
+        if let Some(handled) = self.walks_controls(&ui, pressed) {
+            return handled;
         }
 
         if let Some(controller) = self.active.borrow().clone()
@@ -89,6 +97,12 @@ impl Router {
         };
 
         if let Some(handled) = controller.key(&ui, pressed) {
+            return handled;
+        }
+
+        if controller.focus().borrow().roams()
+            && let Some(handled) = self.roams(&ui, &controller, pressed)
+        {
             return handled;
         }
 
@@ -174,7 +188,7 @@ impl Router {
             speech.invoke_dismiss();
         }
 
-        Some(true)
+        Some(!tabs(pressed))
     }
 
     fn rewatch_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
@@ -199,7 +213,7 @@ impl Router {
             }
         }
 
-        Some(true)
+        Some(!tabs(pressed))
     }
 
     fn notices_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
@@ -320,6 +334,10 @@ impl Router {
 
         controller.activate(ui, focus)
     }
+}
+
+fn tabs(pressed: &Pressed) -> bool {
+    pressed.focus_key() == Key::Tab
 }
 
 fn closes(pressed: &Pressed) -> bool {

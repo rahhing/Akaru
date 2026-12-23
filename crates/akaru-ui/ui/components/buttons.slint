@@ -1,7 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Overlay, Tokens } from "../generated/tokens.slint";
 import { Motion } from "motion.slint";
-import { Tip } from "../state.slint";
+import { FocusState, Tip } from "../state.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { Icon } from "basics.slint";
 import { Controls } from "controls.slint";
@@ -125,6 +125,21 @@ component ButtonGlass inherits Rectangle {
     }
 }
 
+component PressKeys inherits FocusScope {
+    in-out property <bool> tabbed;
+    callback pressed();
+
+    focus-on-click: false;
+    changed has-focus => { root.tabbed = self.has-focus; }
+    key-pressed(event) => {
+        if event.text == Key.Space || event.text == Key.Return {
+            if !event.repeat { root.pressed(); }
+            return accept;
+        }
+        return reject;
+    }
+}
+
 export component Button inherits Rectangle {
     in property <string> text;
     in property <image> icon;
@@ -135,7 +150,7 @@ export component Button inherits Rectangle {
     in property <length> size: Tokens.button-md;
     in property <bool> focused;
     in property <bool> interactive: true;
-    in property <bool> keyboard;
+    in property <bool> keyboard: FocusState.native;
     property <bool> tabbed;
     in property <bool> enabled: true;
     in property <bool> rounded: true;
@@ -215,17 +230,10 @@ export component Button inherits Rectangle {
         radius: root.border-radius;
     }
 
-    if root.keyboard: FocusScope {
+    if root.keyboard: PressKeys {
         enabled: root.enabled && root.interactive;
-        focus-on-click: false;
-        changed has-focus => { root.tabbed = self.has-focus; }
-        key-pressed(event) => {
-            if event.text == Key.Space || event.text == Key.Return {
-                if !event.repeat { root.clicked(); }
-                return accept;
-            }
-            return reject;
-        }
+        tabbed <=> root.tabbed;
+        pressed => { root.clicked(); }
     }
 
     accessible-role: button;
@@ -251,7 +259,7 @@ export component IconButton inherits Rectangle {
     in property <length> size: Tokens.button-lg;
     in property <bool> focused;
     in property <bool> interactive: true;
-    in property <bool> keyboard;
+    in property <bool> keyboard: FocusState.native;
     property <bool> tabbed;
     in property <bool> enabled: true;
     in property <bool> glass;
@@ -303,17 +311,10 @@ export component IconButton inherits Rectangle {
         radius: root.border-radius;
     }
 
-    if root.keyboard: FocusScope {
+    if root.keyboard: PressKeys {
         enabled: root.enabled && root.interactive;
-        focus-on-click: false;
-        changed has-focus => { root.tabbed = self.has-focus; }
-        key-pressed(event) => {
-            if event.text == Key.Space || event.text == Key.Return {
-                if !event.repeat { root.clicked(); }
-                return accept;
-            }
-            return reject;
-        }
+        tabbed <=> root.tabbed;
+        pressed => { root.clicked(); }
     }
 
     accessible-role: button;
@@ -341,6 +342,117 @@ export component IconButton inherits Rectangle {
                 Tip.open = false;
             }
         }
+    }
+}
+
+export component PressArea inherits TouchArea {
+    in property <bool> keyboard: FocusState.native;
+    in property <length> radius: 12px;
+    in property <length> spread: 0px;
+    out property <bool> focused: root.tabbed;
+    property <bool> tabbed;
+
+    mouse-cursor: pointer;
+
+    if root.keyboard: PressKeys {
+        enabled: root.enabled;
+        tabbed <=> root.tabbed;
+        pressed => { root.clicked(); }
+    }
+
+    if root.keyboard: ButtonRing {
+        x: -root.spread;
+        y: -root.spread;
+        width: root.width + 2 * root.spread;
+        height: root.height + 2 * root.spread;
+        shown: root.tabbed;
+        radius: root.radius + root.spread - 3px;
+    }
+
+    @children
+}
+
+export component PressTarget inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    in property <bool> selectable;
+    in property <bool> selected;
+    in property <bool> focused;
+    in property <bool> interactive: true;
+    in property <bool> keyboard: FocusState.native;
+    in property <length> radius: 12px;
+    out property <bool> hovered: touch.has-hover;
+    out property <bool> pressed: touch.pressed;
+    property <bool> tabbed;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.description;
+    accessible-item-selectable: root.selectable;
+    accessible-item-selected: root.selected;
+    accessible-enabled: root.interactive;
+    accessible-action-default => { if root.interactive { root.clicked(); } }
+
+    if root.keyboard: PressKeys {
+        enabled: root.interactive;
+        tabbed <=> root.tabbed;
+        pressed => { root.clicked(); }
+    }
+
+    ButtonRing {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        shown: root.focused || root.tabbed;
+        radius: root.radius;
+    }
+
+    touch := TouchArea {
+        enabled: root.interactive;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component CheckTarget inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    in property <bool> interactive: true;
+    in property <bool> keyboard: FocusState.native;
+    in property <length> radius: 8px;
+    out property <bool> hovered: touch.has-hover;
+    out property <bool> pressed: touch.pressed;
+    property <bool> tabbed;
+    callback toggled();
+
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.interactive;
+    accessible-action-default => { if root.interactive { root.toggled(); } }
+
+    if root.keyboard: PressKeys {
+        enabled: root.interactive;
+        tabbed <=> root.tabbed;
+        pressed => { root.toggled(); }
+    }
+
+    ButtonRing {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        shown: root.tabbed;
+        radius: root.radius;
+    }
+
+    touch := TouchArea {
+        enabled: root.interactive;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
     }
 }
 

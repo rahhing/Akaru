@@ -260,7 +260,7 @@ export component SelectField inherits Rectangle {
     keys := FocusScope {
         enabled: root.enabled && root.interactive;
         key-pressed(event) => {
-            if event.text == Key.Return || event.text == Key.Space || event.text == Key.DownArrow {
+            if event.text == Key.Return || event.text == Key.Space {
                 root.open();
                 return EventResult.accept;
             }

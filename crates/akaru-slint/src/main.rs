@@ -35,6 +35,7 @@ mod power;
 mod presence;
 mod profiles;
 mod rewatch;
+mod roam;
 mod router;
 mod screenshot;
 mod shell;

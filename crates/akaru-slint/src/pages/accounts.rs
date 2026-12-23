@@ -49,7 +49,7 @@ impl AccountsController {
         let controller = Rc::new(Self {
             profile,
             ctx: ctx.clone(),
-            focus: RefCell::new(PageFocus::with_chrome(ui, focus::section(16), Exit::ToRail)),
+            focus: RefCell::new(PageFocus::roaming(ui, focus::section(16), Exit::ToRail)),
             login: RefCell::new(None),
         });
         let data = ui.global::<AccountsData>();

@@ -39,6 +39,7 @@ pub struct PageFocus {
     chrome: Option<Chrome>,
     exit: Exit,
     notice: Notice,
+    roams: bool,
 }
 
 pub fn section(id: i32) -> SectionId {
@@ -139,7 +140,30 @@ impl PageFocus {
             chrome: Some(chrome),
             exit,
             notice: Notice::default(),
+            roams: false,
         }
+    }
+
+    pub fn roaming(ui: &AppWindow, content: SectionId, exit: Exit) -> Self {
+        let mut focus = Self::with_chrome(ui, content, exit);
+
+        focus.set_rows([Row::new(row(0), Flow::Horizontal, indexed(1))]);
+        focus.roams = true;
+        focus
+    }
+
+    pub fn roams(&self) -> bool {
+        self.roams
+    }
+
+    pub fn is_in_content(&self) -> bool {
+        self.focus()
+            .is_none_or(|focus| focus.section == self.content)
+    }
+
+    pub fn leaves_toward_bar(&self, direction: Direction) -> bool {
+        self.chrome
+            .is_some_and(|chrome| chrome.toward_bar() == direction)
     }
 
     pub fn bare(content: SectionId) -> Self {
@@ -149,6 +173,7 @@ impl PageFocus {
             chrome: None,
             exit: Exit::ToHistory,
             notice: Notice::default(),
+            roams: false,
         }
     }
 

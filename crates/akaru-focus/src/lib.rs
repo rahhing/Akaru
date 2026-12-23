@@ -1,6 +1,7 @@
 mod graph;
 mod input;
 mod navigator;
+pub mod spatial;
 
 pub use graph::{
     Axis, Boundary, Direction, Flow, Item, ItemKey, Rect, Row, RowId, Section, SectionId,

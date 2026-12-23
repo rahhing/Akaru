@@ -13,7 +13,7 @@ use akaru_app::{
     DownloadError, DownloadFilter, DownloadJob, DownloadState, DownloadsTab, SyncRuleRecord,
     TitleKey, VectorDiff, ViewUpdate, WaitReason, format_download_state,
 };
-use akaru_focus::{Flow, Focus, Row};
+use akaru_focus::Focus;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::{
@@ -85,7 +85,7 @@ impl DownloadsController {
 
         let controller = Rc::new(Self {
             ctx: ctx.clone(),
-            focus: RefCell::new(PageFocus::with_chrome(
+            focus: RefCell::new(PageFocus::roaming(
                 ui,
                 focus::section(ids.get_downloads()),
                 Exit::ToRail,
@@ -139,7 +139,6 @@ impl DownloadsController {
         controller.connect(ui);
         controller.refresh();
         controller.subscribe_events();
-        controller.rebuild();
 
         controller
     }
@@ -818,18 +817,6 @@ impl DownloadsController {
             ui.global::<DownloadsData>().set_notice(text.into());
         }
     }
-
-    fn rebuild(&self) {
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
-        };
-        let rows = [Row::new(focus::row(0), Flow::Horizontal, focus::indexed(5))];
-        let mut focus = self.focus.borrow_mut();
-
-        if focus.set_rows(rows) {
-            focus.sync(&ui);
-        }
-    }
 }
 
 impl Controller for DownloadsController {
@@ -837,14 +824,7 @@ impl Controller for DownloadsController {
         &self.focus
     }
 
-    fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
-        if focus.row == focus::row(0)
-            && let Ok(tab) = i32::try_from(focus.item.0)
-        {
-            ui.global::<DownloadsData>().invoke_tab_selected(tab);
-            return true;
-        }
-
+    fn activate(&self, _ui: &AppWindow, _focus: Focus) -> bool {
         false
     }
 
