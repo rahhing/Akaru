@@ -330,6 +330,54 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
 }
 
 #[test]
+fn a_badge_never_crosses_the_label_while_the_side_bar_widens() {
+    let size = PhysicalSize::new(1024, 640);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+
+    ui.set_page(PageKind::Settings);
+    ui.global::<ShellLayout>().set_edge(NavigationEdge::Left);
+    ui.global::<crate::ExtensionsData>().set_update_count(3);
+
+    let move_to = |x: f32, y: f32| {
+        ui.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x, y),
+        });
+    };
+    let red_columns = || {
+        pump.pixels
+            .borrow()
+            .iter()
+            .enumerate()
+            .filter(|(_, px)| px.r > 60 && px.r > px.g * 2 && px.r > px.b * 2)
+            .map(|(index, _)| index % size.width as usize)
+            .filter(|x| *x < 212)
+            .collect::<BTreeSet<_>>()
+    };
+
+    move_to(600.0, 330.0);
+    for _ in 0..40 {
+        pump.step();
+    }
+
+    let narrow = red_columns();
+
+    move_to(36.0, 200.0);
+
+    let mut crossed = BTreeSet::new();
+
+    for _ in 0..60 {
+        pump.step();
+        crossed.extend(red_columns().into_iter().filter(|x| (68..160).contains(x)));
+    }
+
+    let wide = red_columns();
+
+    assert!(narrow.iter().any(|x| *x < 68), "{narrow:?}");
+    assert!(wide.iter().any(|x| *x >= 160), "{wide:?}");
+    assert!(crossed.is_empty(), "{crossed:?}");
+}
+
+#[test]
 fn navigation_transparency_reveals_art_without_reframing_the_page() {
     let size = PhysicalSize::new(1024, 640);
     let (pump, ui, _context) = review_window(size.width, size.height);

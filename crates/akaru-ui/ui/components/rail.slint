@@ -22,10 +22,6 @@ component RailItem inherits Rectangle {
     property <color> ink: root.current ? Theme.ink
         : root.focused || touch.has-hover ? Theme.ink.with-alpha(0.92) : Theme.ink.with-alpha(0.6);
 
-    pure function mix(from: float, to: float, amount: float) -> float {
-        return from + (to - from) * amount;
-    }
-
     function report() {
         if root.current { root.placed(root.y); }
         if root.item.key == Ids.more { NavState.side-anchor = root.y + root.height / 2; }
@@ -75,8 +71,9 @@ component RailItem inherits Rectangle {
     }
 
     if root.item.badge != "": CountBadge {
-        x: round((mix(min(29px, 56px - self.width) / 1px, (parent.width - self.width - 10px) / 1px, root.reveal))) * 1px;
-        y: round(mix(-2, (parent.height - self.height) / 2px, root.reveal)) * 1px;
+        x: root.reveal < 0.5 ? min(29px, 56px - self.width) : parent.width - self.width - 10px;
+        y: root.reveal < 0.5 ? -2px : round((parent.height - self.height) / 2px) * 1px;
+        opacity: clamp(root.reveal < 0.5 ? 1 - 4 * root.reveal : (root.reveal - 0.6) / 0.4, 0, 1);
         text: root.item.badge;
         quiet: root.item.quiet;
     }
