@@ -43,14 +43,17 @@ export component SpotlightCopy inherits Rectangle {
     in property <length> letter-spacing;
     in property <float> line-height-factor: 1;
     in property <length> max-text-height: 85px;
-    height: min(root.max-text-height, copy.preferred-height);
+    in property <length> descent;
+    out property <length> text-height: min(root.max-text-height, copy.preferred-height);
+
+    height: root.text-height + root.descent;
     horizontal-stretch: 1;
     clip: true;
     copy := Text {
         x: 0px;
         y: 0px;
         width: parent.width;
-        height: parent.height;
+        height: root.text-height;
         text: root.text;
         color: root.ink-color;
         font-size: root.font-size;

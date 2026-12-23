@@ -163,6 +163,10 @@ component Opening inherits Rectangle {
     property <string> facts: SlideFacts.line(root.item);
     property <length> story-font: root.height >= 520px ? 18px : 15px;
     property <length> story-line: root.story-font * 1.5;
+    property <length> gap: round(root.height * 0.04 / 1px) * 1px;
+    property <length> top: round(root.height * 0.045 / 1px) * 1px;
+    property <length> short-height: title.text-height + root.gap + (root.facts == "" ? 0px : 28px) + 54px;
+    property <length> middle: round((root.height - 44px - root.short-height) / 2px) * 1px;
 
     animate turned { duration: Motion.enter; easing: Tokens.ease-calm; }
 
@@ -251,7 +255,7 @@ component Opening inherits Rectangle {
 
         title := SpotlightCopy {
             x: -0.03 * root.font;
-            y: round(root.height * 0.045 / 1px) * 1px;
+            y: root.item.synopsis == "" ? max(root.top, root.middle) : root.top;
             width: min(root.width, round(root.width * 0.57 / 1px) * 1px);
             text: root.item.title;
             ink-color: Theme.ink;
@@ -260,11 +264,12 @@ component Opening inherits Rectangle {
             letter-spacing: -0.045 * root.font;
             line-height-factor: 0.84;
             max-text-height: min(root.font * 3.1, root.height * 0.52);
+            descent: 0.2 * root.font;
         }
 
         VerticalLayout {
             x: 0px;
-            y: title.y + title.height + round(root.height * 0.04 / 1px) * 1px;
+            y: title.y + title.text-height + root.gap;
             width: root.picture-x - 40px;
             height: root.height - self.y - 44px;
             spacing: 10px;
@@ -604,7 +609,6 @@ component LeadStory inherits VerticalLayout {
     in property <length> room;
     callback open();
 
-    spacing: 12px;
     alignment: start;
 
     SpotlightCopy {
@@ -615,6 +619,7 @@ component LeadStory inherits VerticalLayout {
         letter-spacing: -0.045 * root.font;
         line-height-factor: 0.88;
         max-text-height: min(root.font * 2.2, max(root.font * 1.25, root.room - 32px));
+        descent: max(12px, 0.2 * root.font);
     }
 
     if root.facts != "": Text {
@@ -626,7 +631,7 @@ component LeadStory inherits VerticalLayout {
 
     if root.action != "" && root.room >= root.font * 1.25 + 108px: HorizontalLayout {
         alignment: start;
-        padding-top: 8px;
+        padding-top: 20px;
 
         FeatureAction {
             label: root.action;
