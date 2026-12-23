@@ -213,7 +213,7 @@ impl LinkUi {
                 };
 
                 if let Err(error) = result {
-                    link.status(&error.to_string());
+                    link.status(&crate::text::explain(&error));
                 }
             });
     }
@@ -494,7 +494,7 @@ impl LinkUi {
         }
 
         let Some(link) = self.state.borrow().link.clone() else {
-            self.status("akaru Link is starting.");
+            self.status("Akaru Link is starting…");
             return;
         };
         let index = usize::try_from(index).unwrap_or(usize::MAX);
@@ -557,7 +557,7 @@ impl LinkUi {
 
         match edit(link, &device) {
             Ok(()) => self.status(""),
-            Err(error) => self.status(&error.to_string()),
+            Err(error) => self.status(&crate::text::explain(&error)),
         }
     }
 
@@ -575,7 +575,7 @@ impl LinkUi {
                 data.set_panel(LinkPanel::Invite);
                 data.set_status("".into());
             }
-            Err(error) => self.status(&error.to_string()),
+            Err(error) => self.status(&crate::text::explain(&error)),
         }
     }
 
@@ -593,7 +593,7 @@ impl LinkUi {
                 data.set_join_address("".into());
                 data.set_status("".into());
             }
-            Err(error) => self.status(&error.to_string()),
+            Err(error) => self.status(&crate::text::explain(&error)),
         }
     }
 
@@ -606,7 +606,7 @@ impl LinkUi {
             .map(|pairing| pairing.confirm(accept));
 
         if let Some(Err(error)) = result {
-            self.status(&error.to_string());
+            self.status(&crate::text::explain(&error));
         }
     }
 
@@ -654,9 +654,9 @@ impl LinkUi {
             }
             PairStatus::Paired(device) => format!("Paired with {}.", device.name),
             PairStatus::Declined => "Pairing declined.".to_owned(),
-            PairStatus::Expired => "The pairing invite expired.".to_owned(),
+            PairStatus::Expired => "The invite expired. Create a new one.".to_owned(),
             PairStatus::Failed => {
-                "Pairing failed. Check the code or create a new invite.".to_owned()
+                "Pairing failed. Check the code, or create a new invite.".to_owned()
             }
         };
 
@@ -738,7 +738,7 @@ impl LinkUi {
                         ));
                         data.set_status("".into());
                     }
-                    Err(error) => controller.status(&error.to_string()),
+                    Err(error) => controller.status(&crate::text::explain(&error)),
                 }
             },
         );
@@ -757,7 +757,7 @@ impl LinkUi {
 
         if host && peer.is_none() {
             if let Err(error) = self.ctx.app.link_local_file(&file) {
-                self.status(&error.to_string());
+                self.status(&crate::text::explain(&error));
                 return;
             }
 
@@ -772,7 +772,7 @@ impl LinkUi {
                         party: snapshot.id,
                     }));
                 }
-                Err(error) => self.status(&error.to_string()),
+                Err(error) => self.status(&crate::text::explain(&error)),
             }
         } else {
             let request = if let Some(peer) = peer {
@@ -785,7 +785,7 @@ impl LinkUi {
                 match self.ctx.app.link_local_file(&file) {
                     Ok(path) => PlayRequest::Local(path),
                     Err(error) => {
-                        self.status(&error.to_string());
+                        self.status(&crate::text::explain(&error));
                         return;
                     }
                 }
@@ -826,7 +826,7 @@ impl LinkUi {
                             party: Some(snapshot.id),
                         }));
                     }
-                    Err(error) => controller.status(&error.to_string()),
+                    Err(error) => controller.status(&crate::text::explain(&error)),
                 }
             });
     }
@@ -842,9 +842,9 @@ impl LinkUi {
         let mut state = self.state.borrow_mut();
         let participants = snapshot.participant_count;
         let label = if participants == 1 {
-            "1 participant".to_owned()
+            "1 person".to_owned()
         } else {
-            format!("{participants} participants")
+            format!("{participants} people")
         };
 
         state.party = Some(ActiveParty {
@@ -944,7 +944,7 @@ impl LinkUi {
                     }
                     _ => {
                         controller.leave_party(&ui);
-                        controller.status("Disconnected from the watch party.");
+                        controller.status("The watch party ended or the connection was lost.");
                     }
                 }
             },
@@ -1030,14 +1030,14 @@ impl LinkUi {
                                 data.set_chat_input("".into());
                             }
                         }
-                        Err(error) => controller.status(&error.to_string()),
+                        Err(error) => controller.status(&crate::text::explain(&error)),
                     }
                 },
             );
         } else {
             match link.party_chat(&message) {
                 Ok(()) => data.set_chat_input("".into()),
-                Err(error) => self.status(&error.to_string()),
+                Err(error) => self.status(&crate::text::explain(&error)),
             }
         }
     }
@@ -1051,7 +1051,7 @@ impl LinkUi {
         self.ctx
             .spawn(async move { peer.remote(command).await }, move |result| {
                 if let (Some(controller), Err(error)) = (weak.upgrade(), result) {
-                    controller.status(&error.to_string());
+                    controller.status(&crate::text::explain(&error));
                 }
             });
     }
@@ -1137,7 +1137,7 @@ fn file_row((index, file): (usize, &SharedFile)) -> LinkFileRow {
     LinkFileRow {
         index: index as i32,
         name: file.name.as_str().into(),
-        size: format!("{:.1} MB", file.size as f64 / 1_000_000.0).into(),
+        size: crate::text::size(file.size).into(),
     }
 }
 
