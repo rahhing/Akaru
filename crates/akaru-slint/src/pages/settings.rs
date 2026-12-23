@@ -1051,7 +1051,8 @@ impl SettingsHub {
                 player_rows(&binge, &settings)
             }
             SettingsPanel::Library => {
-                let mut rows = library_rows(&state.roots);
+                let connected = app.servers().is_ok_and(|servers| !servers.is_empty());
+                let mut rows = library_rows(&state.roots, connected);
 
                 rows.extend(live_tv_rows(
                     all || app.live_tv_enabled() || held("live-tv.enabled"),
@@ -2537,7 +2538,7 @@ pub(crate) fn app_rows(presence: PresencePreferences) -> Vec<SettingRow> {
     rows
 }
 
-fn library_rows(roots: &[LibraryRoot]) -> Vec<SettingRow> {
+fn library_rows(roots: &[LibraryRoot], connected: bool) -> Vec<SettingRow> {
     let mut rows: Vec<SettingRow> = roots
         .iter()
         .enumerate()
@@ -2571,8 +2572,12 @@ fn library_rows(roots: &[LibraryRoot]) -> Vec<SettingRow> {
             "open.servers",
             "Media servers",
             "Plex, Jellyfin and Emby",
-            "Sign in to a server to browse its libraries.",
-            "Connect",
+            if connected {
+                "Add a server or sign out of one."
+            } else {
+                "Sign in to a server to browse its libraries."
+            },
+            if connected { "Manage" } else { "Connect" },
         ),
         button(
             "open.requests",

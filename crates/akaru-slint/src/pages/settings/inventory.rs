@@ -144,7 +144,7 @@ fn inventory() -> Vec<SettingRow> {
     for mut group in [
         appearance_rows(&state.settings),
         home_rows(&state),
-        library_rows(&roots),
+        library_rows(&roots, false),
         live_tv_rows(true),
         player_rows(&Default::default(), &state.settings),
         reading_rows(state.manga, state.books),
