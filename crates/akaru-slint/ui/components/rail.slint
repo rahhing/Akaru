@@ -21,6 +21,10 @@ component RailItem inherits Rectangle {
     property <color> ink: root.current ? Theme.ink
         : root.focused || touch.has-hover ? Theme.ink.with-alpha(0.92) : Theme.ink.with-alpha(0.6);
 
+    pure function mix(from: float, to: float, amount: float) -> float {
+        return from + (to - from) * amount;
+    }
+
     function report() {
         if root.current { root.placed(root.y); }
         if root.item.key == Ids.more { NavState.side-anchor = root.y + root.height / 2; }
@@ -53,7 +57,7 @@ component RailItem inherits Rectangle {
 
     if root.reveal > 0: Text {
         x: 44px - Motion.lift * (1 - root.reveal);
-        width: max(0px, root.width - self.x - (root.item.badge == "" ? 4px : 32px));
+        width: max(0px, root.width - self.x - (root.item.badge == "" ? 4px : 44px));
         height: parent.height;
         vertical-alignment: center;
         overflow: elide;
@@ -66,10 +70,10 @@ component RailItem inherits Rectangle {
     }
 
     if root.item.badge != "": CountBadge {
-        x: parent.width - self.width + 3px;
-        y: -2px;
+        x: round((mix(min(29px, 56px - self.width) / 1px, (parent.width - self.width - 10px) / 1px, root.reveal))) * 1px;
+        y: round(mix(-2, (parent.height - self.height) / 2px, root.reveal)) * 1px;
         text: root.item.badge;
-        quiet: root.item.key == 36;
+        quiet: root.item.quiet;
     }
 
     touch := TouchArea {
@@ -109,7 +113,6 @@ export component Rail inherits Rectangle {
     property <int> hovered-items;
     property <bool> intent: !pointer.pressed && (root.hovered-items > 0 || (pointer.has-hover && pointer.mouse-y > root.inset-top + 4px));
     property <float> reveal: clamp((root.width - ShellLayout.rail-width) / (ShellLayout.expanded-width - ShellLayout.rail-width) * 1.6 - 0.6, 0, 1);
-    property <length> icon-center: root.right ? root.width - ShellLayout.rail-width / 2 : ShellLayout.rail-width / 2;
     property <length> light-y;
     property <int> top-count: root.top-items.length - root.hidden-before(root.top-items, root.top-items.length);
     property <int> bottom-count: root.bottom-items.length - root.hidden-before(root.bottom-items, root.bottom-items.length);
@@ -172,7 +175,7 @@ export component Rail inherits Rectangle {
         double-clicked => { root.toggle-maximize(); }
 
         AkaruLogo {
-            x: root.icon-center - self.width / 2;
+            x: (ShellLayout.rail-width - self.width) / 2;
             y: 17px + root.inset-top;
             width: 36px;
         }
@@ -204,7 +207,7 @@ export component Rail inherits Rectangle {
         }
 
         Rectangle {
-            x: root.icon-center - self.width / 2;
+            x: (ShellLayout.rail-width - self.width) / 2;
             y: parent.height - 54px;
             width: 38px;
             height: 38px;

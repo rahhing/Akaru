@@ -24,7 +24,7 @@ use crate::{
         autodl::{AutoDownloaderController, bind_auto_downloads},
         book_reader::BookReader,
         books::BooksController,
-        downloads::DownloadsController,
+        downloads::{DownloadsController, badge::DownloadsBadge},
         extensions::{ExtensionsBadge, ExtensionsController},
         home::HomeController,
         libraries::{LibrariesController, Shelf},
@@ -153,6 +153,7 @@ pub struct Router {
     source_destination: RefCell<Option<(Page, Option<StreamTarget>)>>,
     profiles: Rc<Profiles>,
     extensions_badge: ExtensionsBadge,
+    downloads_badge: DownloadsBadge,
     music: Rc<MusicPlayback>,
     settings: Rc<SettingsHub>,
     spotlight: Rc<Spotlight>,
@@ -273,6 +274,7 @@ impl Router {
             source_destination: RefCell::default(),
             profiles: Profiles::connect(&ctx, ui),
             extensions_badge: ExtensionsBadge::default(),
+            downloads_badge: DownloadsBadge::default(),
             music: MusicPlayback::new(&ctx, ui),
             settings: SettingsHub::new(&ctx, ui),
             spotlight: Spotlight::new(&ctx, ui),
@@ -1331,6 +1333,7 @@ impl Router {
                 self.discover.resume();
                 self.plex_discover.selected(ui.get_tab());
                 self.restore_provider(&ui);
+        self.downloads_badge.show(&self.ctx, &ui);
             }
         }
 

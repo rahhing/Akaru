@@ -331,6 +331,14 @@ impl LiveDownloads {
         );
     }
 
+    pub fn unfinished(&self) -> usize {
+        self.items
+            .borrow()
+            .values()
+            .filter(|item| item.phase.unfinished())
+            .count()
+    }
+
     pub fn reading(&self, key: &str) -> DownloadStatus {
         if let Some(item) = self.items.borrow().get(key) {
             return item.status(key);
@@ -389,6 +397,12 @@ impl LiveDownloads {
             row.selected &= row.selectable;
             rows.set_row_data(index, row);
         }
+    }
+}
+
+impl DownloadPhase {
+    pub fn unfinished(self) -> bool {
+        matches!(self, Self::Queued | Self::Running)
     }
 }
 

@@ -108,7 +108,12 @@ export component AppWindow inherits Window {
     in property <bool> live-tv-enabled;
     property <bool> horizontal: ShellLayout.floating-top || ShellLayout.edge == NavigationEdge.bottom;
     property <bool> compact-nav: root.horizontal || root.height - ShellLayout.titlebar-inset < 800px;
-    property <NavItem> more-item: { key: Ids.more, label: "More", icon: @image-url("assets/icons/ellipsis.svg"), badge: root.update-count > 0 ? "" + root.update-count : "" };
+    property <NavItem> more-item: { key: Ids.more, label: "More", icon: @image-url("assets/icons/ellipsis.svg"), badge: root.badge(root.more-count), quiet: root.update-count == 0 };
+    pure function badge(count: int) -> string {
+        return count > 99 ? "99+" : count > 0 ? "" + count : "";
+    }
+
+    property <int> more-count: root.update-count > 0 ? root.update-count : LinkData.enabled ? LinkData.connected : 0;
     out property <[NavItem]> rail-top: root.compact-nav ? [
         root.bar-places[0], root.bar-places[1], root.bar-places[2], root.bar-places[3],
         root.bar-places[4], root.bar-places[5], root.bar-places[6], root.bar-places[7], root.more-item
@@ -130,13 +135,13 @@ export component AppWindow inherits Window {
     changed notice-profile => { NoticeData.scope-changed(); RewatchData.scope-changed(); }
 
     out property <[NavItem]> rail-bottom: root.compact-nav ? root.bar-tools : [
-        { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: ExtensionsData.update-count > 0 ? "" + ExtensionsData.update-count : "" },
-        { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg") },
+        { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: root.badge(ExtensionsData.update-count) },
+        { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg"), badge: root.badge(NavState.downloads), quiet: true },
         { key: 23, label: "Match Inbox", icon: @image-url("assets/icons/circle-check.svg") },
-        { key: 36, label: "Notifications", icon: @image-url("assets/icons/bell.svg"), badge: NoticeData.unread > 0 ? "" + NoticeData.unread : "" },
+        { key: 36, label: "Notifications", icon: @image-url("assets/icons/bell.svg"), badge: root.badge(NoticeData.unread), quiet: true },
         { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
-        { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
-        { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
+        { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: root.badge(AutoDownloaderData.pending), hidden: !AutoDownloaderData.available },
+        { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: root.badge(LinkData.connected), quiet: true, hidden: !LinkData.enabled },
     ];
     property <int> update-count: ExtensionsData.update-count + (AutoDownloaderData.available ? AutoDownloaderData.pending : 0);
     property <[NavItem]> bar-places: [
@@ -152,16 +157,16 @@ export component AppWindow inherits Window {
     out property <[NavItem]> bar-more: [
         { key: 35, label: "Stats", icon: @image-url("assets/icons/stats.svg") },
         { key: 2, label: "Live TV", icon: @image-url("assets/icons/live-tv.svg"), hidden: !root.live-tv-enabled },
-        { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: ExtensionsData.update-count > 0 ? "" + ExtensionsData.update-count : "" },
+        { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: root.badge(ExtensionsData.update-count) },
         { key: 23, label: "Match inbox", icon: @image-url("assets/icons/circle-check.svg") },
-        { key: 31, label: "Auto downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
-        { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
+        { key: 31, label: "Auto downloader", icon: @image-url("assets/icons/rss.svg"), badge: root.badge(AutoDownloaderData.pending), hidden: !AutoDownloaderData.available },
+        { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: root.badge(LinkData.connected), quiet: true, hidden: !LinkData.enabled },
         { key: 8, label: "Refresh this page", icon: @image-url("assets/icons/refresh.svg") },
     ];
     property <[NavItem]> bar-tools: [
         { key: 7, label: "Search", icon: @image-url("assets/icons/search.svg") },
-        { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg") },
-        { key: 36, label: "Notifications", icon: @image-url("assets/icons/bell.svg"), badge: NoticeData.unread > 0 ? "" + NoticeData.unread : "" },
+        { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg"), badge: root.badge(NavState.downloads), quiet: true },
+        { key: 36, label: "Notifications", icon: @image-url("assets/icons/bell.svg"), badge: root.badge(NoticeData.unread), quiet: true },
         { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
     ];
     property <int> navigation-current: NoticeData.open ? 36 : LinkData.open ? 34 : root.rail-current;
@@ -829,7 +834,7 @@ export component AppWindow inherits Window {
             tools: root.bar-tools;
             current: root.navigation-current;
             more-current: root.more-current;
-            more-badge: root.update-count > 0 ? "" + root.update-count : "";
+            more-item: root.more-item;
             navigate(key) => { root.navigate(key); }
             drag => { root.drag(); }
             toggle-maximize => { root.toggle-maximize(); }

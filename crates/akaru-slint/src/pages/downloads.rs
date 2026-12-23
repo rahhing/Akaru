@@ -1,3 +1,4 @@
+pub(crate) mod badge;
 pub(crate) mod live;
 
 use std::{

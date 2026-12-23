@@ -11,6 +11,7 @@ import { Motion, SoftLight } from "motion.slint";
 export global NavState {
     in-out property <bool> more-open;
     in-out property <int> more-focus: -1;
+    in-out property <int> downloads;
     in-out property <length> more-anchor;
     in-out property <length> bar-start;
     in-out property <length> bar-end;
@@ -113,10 +114,10 @@ component NavLink inherits Rectangle {
     }
 
     if root.item.badge != "": CountBadge {
-        x: floor((parent.width - self.width + 4px) / 1px) * 1px;
+        x: root.labelled ? floor((parent.width - self.width + 4px) / 1px) * 1px : 24px;
         y: 0px;
         text: root.item.badge;
-        quiet: root.item.key == 36;
+        quiet: root.item.quiet;
     }
 
     touch := TouchArea {
@@ -143,7 +144,7 @@ export component NavBar inherits Rectangle {
     in property <[NavItem]> places;
     in property <[NavItem]> tools;
     in property <int> current;
-    in property <string> more-badge;
+    in property <NavItem> more-item;
     in property <bool> more-current;
     in property <length> window-width;
     in property <length> trailing-clearance;
@@ -233,7 +234,7 @@ export component NavBar inherits Rectangle {
         }
 
         more := NavLink {
-            item: { key: Ids.more, label: "More", icon: @image-url("../assets/icons/ellipsis.svg"), badge: root.more-badge };
+            item: root.more-item;
             current: root.more-current;
             labelled: root.labelled;
             trailing-chevron: true;
@@ -384,7 +385,10 @@ export component NavMoreMenu inherits Rectangle {
 
                     if item.badge != "": VerticalLayout {
                         alignment: center;
-                        CountBadge { text: item.badge; }
+                        CountBadge {
+                            text: item.badge;
+                            quiet: item.quiet;
+                        }
                     }
                 }
 
