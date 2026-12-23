@@ -2202,6 +2202,36 @@ failure into a plain sentence. The token form is a `Modal`, `TokenSheet`.
 | Transcoding / Direct Play | No counterpart: servers transcode, and local files play directly. |
 | Denshi | Its options fold into App. |
 
+#### 6.6.15.2 How to add a setting
+
+A setting is one entry in a table. The page, the search, the keyboard walk and saving come from it.
+
+1. Add the field with its default to the part of `ProfileSettings` it belongs to in `akaru-app`.
+   A field added after a release needs a new version of the record and a step that reads the old one.
+2. Add the entry to the table of its place in `akaru-slint/src/pages/settings/`: `look.rs`,
+   `playback.rs`, `reading.rs`, `streaming.rs`, `downloads.rs`, `sharing.rs` or `autodl.rs`.
+
+   ```rust
+   Video::switch(
+       "player.pause-screen",
+       "Pause screen",
+       |settings| settings.player.pause_screen,
+       |settings, on| settings.player.pause_screen = on,
+   )
+   .detail("Show the story and the next episode when you pause.")
+   .words("pause story next episode information"),
+   ```
+
+   `switch` is on or off, `choice` picks from names and `amount` is a slider. `section` starts a
+   new card, `belongs_to` puts a row under another switch and `words` are what people may type in
+   the search.
+3. Add the id to the list in `inventory.rs`. Its test fails while an id is missing, used twice or
+   gone without being named as removed.
+
+To remove a setting, delete the entry and name its id as removed in `inventory.rs`. A setting only
+earns its place when it changes something people can see or hear, and when the app cannot decide it
+well by itself.
+
 ### 6.6.16 Akaru Link, profiles and first run
 
 **Akaru Link** opens a 768 px modal inside the navigation insets. Its Devices tab shows
