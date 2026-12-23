@@ -456,7 +456,7 @@ component FeatureRelease inherits Surface {
             overflow: elide;
         }
         Text {
-            text: root.entry.episode-label + "  ·  " + root.entry.time-label;
+            text: root.entry.episode-label + " · " + root.entry.time-label;
             color: #dedce6;
             font-size: 13px;
             overflow: elide;
@@ -570,7 +570,7 @@ component SettingsPopover inherits PagePanel {
 
         Rectangle { height: 1px; background: Theme.border; }
 
-        for label[index] in ["Watched marks", "Still images"]: Rectangle {
+        for label[index] in ["Mark watched episodes", "Episode pictures"]: Rectangle {
             height: 36px;
             Text {
                 x: 12px;
@@ -665,7 +665,7 @@ export component SchedulePage inherits Rectangle {
                 heading := PageHeading {
                     title: "Schedule";
                     subtitle: !ScheduleData.loading && !ScheduleData.anilist-signed-in && ScheduleData.tracked-count == 0
-                        ? "Connect AniList to see releases from your lists." : ScheduleData.status-line;
+                        ? "Connect AniList to see new episodes from your lists." : ScheduleData.status-line;
 
                     if !ScheduleData.anilist-signed-in && !ScheduleData.loading: Button {
                         text: "Connect AniList";
@@ -882,7 +882,7 @@ export component SchedulePage inherits Rectangle {
                     count: ScheduleData.recent.length;
                 }
                 Text {
-                    text: "Recent releases you haven’t marked watched.";
+                    text: "Recent episodes you haven’t watched.";
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                 }
@@ -938,7 +938,7 @@ export component SchedulePage inherits Rectangle {
                         alignment: center;
                         spacing: 14px;
                         Text {
-                            text: "No upcoming episodes for this filter.";
+                            text: "No upcoming episodes. Change the filter to see more.";
                             color: Theme.muted-highlight;
                             font-size: 14px;
                             vertical-alignment: center;
@@ -1019,7 +1019,7 @@ export component SchedulePage inherits Rectangle {
         close => { ScheduleData.close-day-modal(); }
 
         if ScheduleData.day-modal-entries.length == 0: Text {
-            text: "No releases scheduled on this day.";
+            text: "No episodes on this day.";
             color: Theme.muted-highlight;
             font-size: 14px;
         }

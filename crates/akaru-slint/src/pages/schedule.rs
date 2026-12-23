@@ -430,7 +430,7 @@ impl ScheduleController {
 
                 match result {
                     Ok(snapshot) => controller.apply_snapshot(snapshot),
-                    Err(error) => controller.ctx.toast(&error.to_string()),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         );
@@ -515,7 +515,7 @@ impl ScheduleController {
             let cell_entry = CalendarCellEntry {
                 id: i32::try_from(index).unwrap_or(-1),
                 title: item.entry.title.as_str().into(),
-                episode_label: format!("Ep. {}", item.entry.episode_number).into(),
+                episode_label: format!("Episode {}", item.entry.episode_number).into(),
                 time_label: format_entry_time(&zoned, today).into(),
                 tag: item.entry.release_kind.tag().into(),
                 release_kind: match item.entry.release_kind {
@@ -1141,22 +1141,18 @@ pub(super) fn format_entry_time(zoned: &ZonedDateTime, today: Date) -> String {
     }
 }
 
-fn counted(count: usize, one: &str, many: &str) -> String {
-    format!("{count} {}", if count == 1 { one } else { many })
-}
-
 fn format_status_line(month_entries: usize, meta: &SnapshotMeta) -> String {
     let mut parts = Vec::new();
 
     if meta.tracked_count > 0 {
-        parts.push(counted(
+        parts.push(crate::text::count(
             meta.tracked_count,
             "title you follow",
             "titles you follow",
         ));
     }
 
-    parts.push(counted(
+    parts.push(crate::text::count(
         month_entries,
         "release this month",
         "releases this month",
