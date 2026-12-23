@@ -98,6 +98,7 @@ impl State {
                 library: None,
                 empty: RefCell::new("Loading upcoming episodes…".into()),
                 loading: Cell::new(true),
+                failed: Cell::new(false),
                 title: TodayRow::AiringNext.label().into(),
                 model: DiffModel::new(),
                 wide: DiffModel::new(),
@@ -436,6 +437,7 @@ impl HomeController {
         self.airing
             .retry
             .set(upcoming.is_empty() && !available && !loading && !offline);
+        self.airing.rail.failed.set(self.airing.retry.get());
         self.airing.rail.empty.replace(empty.into());
         self.airing.rail.loading.set(loading && upcoming.is_empty());
 

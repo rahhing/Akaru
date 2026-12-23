@@ -1,4 +1,5 @@
 import { CardLift, CardPicture, PlayHint, RailState, RailTouch, RailViewport, ShelfHeading } from "carousel.slint";
+import { RowNotice } from "empty-state.slint";
 import { ConcealedCard } from "poster.slint";
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
@@ -334,9 +335,9 @@ export component EpisodeRailSection inherits VerticalLayout {
         scrolled(row, offset) => { root.scrolled(row, offset); }
     }
 
-    if root.rail.episodes.length == 0: Text {
+    if root.rail.episodes.length == 0: RowNotice {
         text: root.rail.empty;
-        color: Theme.muted;
-        font-size: Tokens.text-sm;
+        action: "";
+        warning: false;
     }
 }

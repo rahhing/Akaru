@@ -175,6 +175,7 @@ impl HomeController {
                     title: label(rule),
                     empty: RefCell::new("Nothing matches yet.".to_owned()),
                     loading: Cell::new(false),
+                    failed: Cell::new(false),
                     model,
                     wide: DiffModel::new(),
                 }

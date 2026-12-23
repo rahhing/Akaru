@@ -8,6 +8,8 @@ import { Motion, Reveal } from "../components/motion.slint";
 import { PageLayout } from "../components/page-layout.slint";
 import { PosterMetrics, PosterRail } from "../components/poster.slint";
 import { Surface, Surfaces } from "../components/surface.slint";
+import { NoticeAct, Notices, RowNotice } from "../components/empty-state.slint";
+import { WaitingShelf } from "../components/waiting.slint";
 import { HomeRail } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -24,22 +26,6 @@ export component RevealedRow inherits Rectangle {
         if self.current {
             self.reveal(self.y, self.height);
         }
-    }
-}
-
-export component WaitingShelf inherits Rectangle {
-    property <length> card-width: PosterMetrics.scaled-width(190px);
-
-    height: PosterMetrics.card-height(root.card-width);
-    clip: true;
-
-    for slot in ceil(root.width / (root.card-width + Look.grid-gap)): Rectangle {
-        x: slot * (root.card-width + Look.grid-gap);
-        y: 0px;
-        width: root.card-width;
-        height: PosterMetrics.body-height(root.card-width);
-        border-radius: Look.card-corner;
-        background: Theme.ink.with-alpha(0.05);
     }
 }
 
@@ -313,22 +299,14 @@ export component HomeShelf inherits VerticalLayout {
 
     if root.rail.kind != 1 && root.rail.posters.length == 0 && root.rail.loading: WaitingShelf { }
 
-    if root.rail.kind != 1 && root.rail.posters.length == 0 && !root.rail.loading: HorizontalLayout {
-        alignment: start;
-        spacing: 12px;
-
-        Text {
-            text: root.rail.empty;
-            color: Theme.muted;
-            font-size: Tokens.text-sm;
-            vertical-alignment: center;
-        }
-
-        if root.rail.kind == 2: Button {
-            text: "Try again";
-            rounded: true;
-            focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
-            clicked => { HomeData.retry-airing(); }
+    if root.rail.kind != 1 && root.rail.posters.length == 0 && !root.rail.loading: RowNotice {
+        text: root.rail.empty;
+        action: root.rail.failed ? "Try again" : "";
+        warning: root.rail.failed;
+        focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
+        pressed => {
+            if root.rail.kind == 2 { HomeData.retry-airing(); }
+            else { Notices.act(NoticeAct.retry); }
         }
     }
 }
@@ -385,11 +363,9 @@ export component HomeShelves inherits VerticalLayout {
         }
     }
 
-    if HomeData.status != "": Text {
+    if HomeData.status != "": RowNotice {
         text: HomeData.status;
-        color: Theme.muted;
-        font-size: Tokens.text-sm;
-        horizontal-alignment: center;
+        pressed => { Notices.act(NoticeAct.retry); }
     }
 }
 

@@ -36,6 +36,7 @@ struct Rail {
     library: Option<HomeLibrary>,
     empty: RefCell<String>,
     loading: Cell<bool>,
+    failed: Cell<bool>,
     title: String,
     model: Rc<DiffModel<Poster>>,
     wide: Rc<DiffModel<Episode>>,
@@ -49,6 +50,12 @@ impl Rail {
     fn settle(&self, empty: &str) {
         self.empty.replace(empty.to_owned());
         self.loading.set(false);
+        self.failed.set(false);
+    }
+
+    fn fail(&self, message: &str) {
+        self.settle(message);
+        self.failed.set(true);
     }
 
     fn state(&self) -> ShelfState {
@@ -191,6 +198,7 @@ impl HomeController {
                     library: None,
                     empty: RefCell::new(String::new()),
                     loading: Cell::new(false),
+                    failed: Cell::new(false),
                     title: title.clone(),
                     model: observed(me),
                     wide: observed(me),
@@ -215,6 +223,7 @@ impl HomeController {
                             title: name.clone(),
                             empty: RefCell::new("Loading this library…".to_owned()),
                             loading: Cell::new(true),
+                            failed: Cell::new(false),
                             model: observed(me),
                             wide: observed(me),
                         }),
@@ -796,7 +805,7 @@ impl HomeController {
                 }
                 HomeLibrary::Server { server, library } => {
                     if self.ctx.offline.get() {
-                        rail.settle("Connect to your server to show this library.");
+                        rail.settle("Offline mode is on. This library needs your server.");
                     } else {
                         remote.push((index, server.clone(), library.clone()));
                     }
@@ -837,7 +846,10 @@ impl HomeController {
                     let rail = &controller.rails[index];
                     match collection {
                         Ok(collection) => controller.bind_library(rail, collection),
-                        Err(_) => rail.settle("Couldn’t load this library. Try again later."),
+                        Err(error) => {
+                            crate::pages::notice::report(&rail.title, &error);
+                            rail.fail("Couldn’t load this library");
+                        }
                     }
                 }
                 if let Some(ui) = controller.ctx.ui.upgrade() {
@@ -866,6 +878,7 @@ impl HomeController {
             title: rail.title.as_str().into(),
             empty: empty.into(),
             loading: rail.loading.get(),
+            failed: rail.failed.get(),
             ..Default::default()
         };
 
@@ -1520,7 +1533,9 @@ fn shelf_lanes(ui: &AppWindow) -> Option<(RowId, NonZeroUsize)> {
 }
 
 fn focus_row(rail: &Rail) -> Row {
-    Row::new(rail.row, Flow::Horizontal, focus::indexed(rail.len()))
+    let len = if rail.failed.get() { 1 } else { rail.len() };
+
+    Row::new(rail.row, Flow::Horizontal, focus::indexed(len))
 }
 
 fn menu_rows<'a>(rows: impl Iterator<Item = (&'a str, &'a str)>) -> ModelRc<MenuRow> {
@@ -1656,6 +1671,14 @@ impl Controller for HomeController {
         }
         if focus.row == self.continue_row && focus::item_index(focus) == self.resume.len() {
             self.turn_lead();
+            return true;
+        }
+        if self
+            .rails
+            .iter()
+            .any(|rail| rail.row == focus.row && rail.failed.get())
+        {
+            self.ctx.reload();
             return true;
         }
         match self.id_at(focus) {
