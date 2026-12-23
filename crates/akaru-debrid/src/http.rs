@@ -434,3 +434,6 @@ pub(crate) enum Part<'a> {
     Field(&'static str, &'a str),
     File(&'static str, &'a [u8]),
 }
+
+#[cfg(test)]
+mod tests;

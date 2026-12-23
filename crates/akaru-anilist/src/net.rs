@@ -267,6 +267,7 @@ impl Transport {
 
     pub(crate) async fn discover(&self, body: Vec<u8>) -> Result<Vec<u8>, RequestError> {
         self.gate.acquire(false).await?;
+
         let response = self
             .post(
                 vec![
@@ -276,6 +277,7 @@ impl Transport {
                 body,
             )
             .await?;
+
         self.decode::<Value>(&response, false)?;
         Ok(response.body.to_vec())
     }
@@ -288,9 +290,11 @@ impl Transport {
         allow_missing_aliases: bool,
     ) -> Result<Option<T>, RequestError> {
         let mut operation = serde_json::to_value(&operation).map_err(RequestError::Encode)?;
+
         if let Some(Value::String(query)) = operation.get_mut("query") {
             *query = inline_spreads(query);
         }
+
         let body = serde_json::to_vec(&operation).map_err(RequestError::Encode)?;
         let mut headers = vec![
             ("content-type".to_owned(), "application/json".to_owned()),
@@ -422,8 +426,10 @@ pub(crate) fn inline_spreads(query: &str) -> String {
     let mut stack = Vec::new();
     let mut rest = query;
     let mut quoted = false;
+
     while let Some(c) = rest.chars().next() {
         let mut step = c.len_utf8();
+
         if quoted {
             out.push(c);
             if c == '\\' {
@@ -444,6 +450,7 @@ pub(crate) fn inline_spreads(query: &str) -> String {
             }
             '.' if rest.starts_with("...") => {
                 let after = rest[3..].trim_start();
+
                 if let Some(inner) = after.strip_prefix('{') {
                     stack.push(true);
                     rest = inner;
@@ -587,6 +594,7 @@ impl Gate {
                 let started = active
                     .and(current.map(|limit| limit.started))
                     .unwrap_or(now);
+
                 *current = Some(RateLimit { started, until });
             });
         }
@@ -682,14 +690,59 @@ fn retry_delay(response: &FetchResponse) -> Duration {
 mod tests {
     use std::{sync::Arc, time::Duration};
 
+    use akaru_net::FetchResponse;
     use tokio::time::{Instant, advance};
 
-    use super::{Availability, Gate, NetworkEvent, inline_spreads};
+    use super::{Availability, FALLBACK_COOLDOWN, Gate, NetworkEvent, inline_spreads, retry_delay};
+
+    fn limited(headers: &[(&str, &str)]) -> FetchResponse {
+        FetchResponse {
+            status: 429,
+            status_text: String::new(),
+            url: String::new(),
+            redirected: false,
+            headers: headers
+                .iter()
+                .map(|&(name, value)| (name.to_owned(), value.to_owned()))
+                .collect(),
+            body: Default::default(),
+        }
+    }
+
+    #[test]
+    fn retry_delay_uses_the_server_clock_and_waits_at_least_a_second() {
+        const DATE: (&str, &str) = ("Date", "Tue, 14 Nov 2023 22:13:20 GMT");
+        const RESET: (&str, &str) = ("X-RateLimit-Reset", "1700000005");
+
+        let second = Duration::from_secs(1);
+        let cases: [(&[(&str, &str)], Duration); 9] = [
+            (&[("Retry-After", " 30 "), RESET, DATE], 30 * second),
+            (&[("Retry-After", "0")], second),
+            (
+                &[("Retry-After", "Tue, 14 Nov 2023 22:13:27 GMT"), DATE],
+                7 * second,
+            ),
+            (
+                &[("Retry-After", "Tue, 14 Nov 2023 22:13:10 GMT"), DATE],
+                second,
+            ),
+            (&[("Retry-After", "Tue, 14 Nov 2023 22:13:27 GMT")], second),
+            (&[("Retry-After", "soon"), RESET, DATE], 5 * second),
+            (&[RESET], second),
+            (&[("Retry-After", "-1")], FALLBACK_COOLDOWN),
+            (&[], FALLBACK_COOLDOWN),
+        ];
+
+        for (headers, expected) in cases {
+            assert_eq!(retry_delay(&limited(headers)), expected, "{headers:?}");
+        }
+    }
 
     #[test]
     fn anonymous_fragments_fold_into_their_parent_selection() {
         let query = "query Q($id: Int!) {\n  Media(id: $id) {\n    __typename\n    ... {\n      id\n      title { romaji }\n    }\n    relations { edges { node { ... { id } } } }\n    ... on Media { format }\n    description(asHtml: \"a } ... { b\")\n  }\n}";
         let folded = inline_spreads(query);
+
         assert_eq!(folded.matches("... {").count(), 1);
         assert!(folded.contains("... on Media { format }"));
         assert!(folded.contains("\"a } ... { b\""));
@@ -727,7 +780,9 @@ mod tests {
 
         let initial = gate.block(Duration::from_secs(3));
         let mut snapshot = gate.limits.subscribe();
+
         let initial_window = snapshot.borrow_and_update().unwrap();
+
         assert_eq!(initial_window.until, initial);
 
         assert_eq!(
@@ -740,7 +795,9 @@ mod tests {
         assert!(extended > initial);
         assert!(events.try_recv().is_err());
         assert!(snapshot.has_changed().unwrap());
+
         let extended_window = snapshot.borrow_and_update().unwrap();
+
         assert_eq!(extended_window.started, initial_window.started);
         assert_eq!(extended_window.until, extended);
 
@@ -748,6 +805,7 @@ mod tests {
 
         let next = gate.block(Duration::from_secs(2));
         let next_window = snapshot.borrow_and_update().unwrap();
+
         assert!(next_window.started > initial_window.started);
         assert_eq!(next_window.until, next);
 

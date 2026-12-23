@@ -664,3 +664,48 @@ pub(crate) fn check_status(response: FetchResponse) -> Result<FetchResponse, Tra
 pub(crate) fn decode<T: DeserializeOwned>(response: &FetchResponse) -> Result<T, TrackerError> {
     serde_json::from_slice(&response.body).map_err(TrackerError::Response)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use akaru_net::FetchResponse;
+
+    use super::limit_checked;
+    use crate::TrackerError;
+
+    fn limit(retry_after: Option<String>) -> Option<Duration> {
+        let response = FetchResponse {
+            status: 429,
+            status_text: String::new(),
+            url: String::new(),
+            redirected: false,
+            headers: retry_after
+                .map(|value| ("Retry-After".to_owned(), value))
+                .into_iter()
+                .collect(),
+            body: Default::default(),
+        };
+
+        match limit_checked(response) {
+            Err(TrackerError::RateLimited { retry_after }) => retry_after,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn rate_limits_read_seconds_and_dates_against_the_local_clock() {
+        let ahead = httpdate::fmt_http_date(SystemTime::now() + Duration::from_secs(60));
+        let ahead = limit(Some(ahead)).unwrap();
+
+        assert_eq!(limit(Some(" 17 ".into())), Some(Duration::from_secs(17)));
+        assert_eq!(limit(Some("0".into())), Some(Duration::ZERO));
+        assert_eq!(
+            limit(Some("Tue, 14 Nov 2023 22:13:27 GMT".into())),
+            Some(Duration::ZERO)
+        );
+        assert!(ahead > Duration::from_secs(50) && ahead <= Duration::from_secs(60));
+        assert_eq!(limit(Some("soon".into())), None);
+        assert_eq!(limit(None), None);
+    }
+}

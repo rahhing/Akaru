@@ -242,8 +242,10 @@ async fn check_resume_response(
 ) {
     let dir = tempdir().unwrap();
     let root = dir.path().join("downloads");
+
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("movie.mkv.part"), b"abc").unwrap();
+
     let requests = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&requests);
     let addr = spawn_router(Router::new().route(
@@ -253,6 +255,7 @@ async fn check_resume_response(
                 .get(header::RANGE)
                 .map(|value| value.to_str().unwrap().to_owned());
             let full = requested.is_none();
+
             log.lock().push(requested);
             async move {
                 if full && let Some(body) = replacement {
@@ -275,6 +278,7 @@ async fn check_resume_response(
         AddressPolicy::AllowPrivate,
     )
     .unwrap();
+
     engine
         .update_settings(EngineSettings {
             max_retries: 0,
@@ -302,6 +306,7 @@ async fn check_resume_response(
             attachments: Vec::new(),
         })
         .unwrap();
+
     let state = wait_for_state(&engine, "resume", |state| {
         matches!(
             state,
@@ -310,10 +315,13 @@ async fn check_resume_response(
     })
     .await;
     let mut expected = vec![Some("bytes=3-".to_owned())];
+
     if range == "bytes 5-7/8" {
         expected.push(None);
     }
+
     assert_eq!(*requests.lock(), expected);
+
     if replacement == Some("abcdefgh") {
         assert_eq!(state, DownloadState::Completed);
         assert_eq!(fs::read(root.join("movie.mkv")).unwrap(), b"abcdefgh");
@@ -780,6 +788,7 @@ async fn persistent_failures_stop_after_the_retry_budget_without_requeue_writes(
         AddressPolicy::AllowPrivate,
     )
     .unwrap();
+
     engine
         .update_settings(EngineSettings {
             base_retry_delay_ms: 10,
@@ -788,7 +797,9 @@ async fn persistent_failures_stop_after_the_retry_budget_without_requeue_writes(
             ..EngineSettings::default()
         })
         .unwrap();
+
     let mut events = engine.subscribe();
+
     engine
         .enqueue(EnqueueRequest {
             profile_id: ProfileId::new("p1"),
@@ -813,6 +824,7 @@ async fn persistent_failures_stop_after_the_retry_budget_without_requeue_writes(
 
     let mut failures = Vec::new();
     let mut queued = 0;
+
     timeout(Duration::from_secs(5), async {
         loop {
             let DownloadEvent::Updated(job) = events.recv().await.unwrap() else {
@@ -826,7 +838,9 @@ async fn persistent_failures_stop_after_the_retry_budget_without_requeue_writes(
                     next_retry_at,
                 } => {
                     assert_eq!(error, DownloadErrorClass::ServerError { code: 503 });
+
                     failures.push(attempts);
+
                     assert!(failures.len() <= 3, "retry budget exceeded");
                     if next_retry_at.is_none() {
                         break;
@@ -838,9 +852,11 @@ async fn persistent_failures_stop_after_the_retry_budget_without_requeue_writes(
     })
     .await
     .expect("retry budget must reach a terminal failure");
+
     assert_eq!(failures, [1, 2, 3]);
     assert_eq!(hits.load(Ordering::SeqCst), 3);
     assert_eq!(queued, 1, "only the initial enqueue should publish Queued");
+
     engine.shutdown().await;
 }
 
@@ -885,6 +901,7 @@ async fn response_size_halts_once_and_resuming_another_job_wakes_disk_waiters() 
     .await;
     let reserve = EngineSettings::default().min_free_bytes;
     let probe = Arc::new(MockProbe(AtomicU64::new(reserve + 1024)));
+
     let engine = DownloadEngine::with_probe(
         Arc::new(Store::open(dir.path().join("size.redb")).unwrap()),
         tokio::runtime::Handle::current(),
@@ -893,7 +910,9 @@ async fn response_size_halts_once_and_resuming_another_job_wakes_disk_waiters() 
         probe.clone(),
     )
     .unwrap();
+
     engine.enqueue(loopback_request(addr, "big")).unwrap();
+
     let state = wait_for_state(&engine, "big", |state| {
         matches!(
             state,
@@ -903,6 +922,7 @@ async fn response_size_halts_once_and_resuming_another_job_wakes_disk_waiters() 
         )
     })
     .await;
+
     assert!(matches!(
         state,
         DownloadState::Waiting {
@@ -912,11 +932,13 @@ async fn response_size_halts_once_and_resuming_another_job_wakes_disk_waiters() 
             }
         }
     ));
+
     engine.enqueue(loopback_request(addr, "other")).unwrap();
     engine.pause("other").unwrap();
     // Extra scheduler wakes with unchanged space must not start another GET.
     engine.update_settings(engine.settings()).unwrap();
     tokio::task::yield_now().await;
+
     assert_eq!(hits.load(Ordering::SeqCst), 1);
     assert!(matches!(
         engine.queue_halt(),
@@ -925,6 +947,7 @@ async fn response_size_halts_once_and_resuming_another_job_wakes_disk_waiters() 
             ..
         })
     ));
+
     probe.0.store(reserve + 8192, Ordering::SeqCst);
     engine.resume("other").unwrap();
     for key in ["big", "other"] {
@@ -933,8 +956,10 @@ async fn response_size_halts_once_and_resuming_another_job_wakes_disk_waiters() 
         })
         .await;
     }
+
     assert_eq!(hits.load(Ordering::SeqCst), 2);
     assert!(engine.queue_halt().is_none());
+
     engine.shutdown().await;
 }
 
@@ -967,6 +992,7 @@ async fn cancelled_worker_cannot_undo_an_immediate_resume() {
         AddressPolicy::AllowPrivate,
     )
     .unwrap();
+
     engine.enqueue(loopback_request(addr, "pause")).unwrap();
     timeout(Duration::from_secs(5), started.notified())
         .await
@@ -974,11 +1000,14 @@ async fn cancelled_worker_cannot_undo_an_immediate_resume() {
     // This current-thread runtime cannot poll the old worker between calls.
     assert_eq!(engine.pause("pause").unwrap().state, DownloadState::Paused);
     assert_eq!(engine.resume("pause").unwrap().state, DownloadState::Queued);
+
     wait_for_state(&engine, "pause", |state| {
         matches!(state, DownloadState::Completed)
     })
     .await;
+
     assert_eq!(hits.load(Ordering::SeqCst), 2);
+
     engine.shutdown().await;
 }
 
@@ -1624,14 +1653,18 @@ fn sanitization_windows_reserved_names_best_source_and_progress_log() {
 async fn non_media_successes_retry_without_erasing_a_resumable_prefix() {
     let dir = tempdir().unwrap();
     let root = dir.path().join("downloads");
+
     fs::create_dir_all(&root).unwrap();
+
     let seen = Arc::new(Mutex::new(Vec::new()));
     let requests = seen.clone();
     let addr = spawn_router(Router::new().route(
         "/pending",
         get(move |headers: HeaderMap| {
             let mut requests = requests.lock();
+
             requests.push(headers.get(header::RANGE).cloned());
+
             let n = requests.len();
             async move {
                 match n {
@@ -1652,7 +1685,9 @@ async fn non_media_successes_retry_without_erasing_a_resumable_prefix() {
         }),
     ))
     .await;
+
     fs::write(root.join("pending.mkv.part"), b"abc").unwrap();
+
     let engine = DownloadEngine::open(
         Arc::new(Store::open(dir.path().join("retry-prefix.redb")).unwrap()),
         tokio::runtime::Handle::current(),
@@ -1660,6 +1695,7 @@ async fn non_media_successes_retry_without_erasing_a_resumable_prefix() {
         AddressPolicy::AllowPrivate,
     )
     .unwrap();
+
     engine
         .update_settings(EngineSettings {
             base_retry_delay_ms: 10,
@@ -1669,6 +1705,7 @@ async fn non_media_successes_retry_without_erasing_a_resumable_prefix() {
         })
         .unwrap();
     engine.enqueue(loopback_request(addr, "pending")).unwrap();
+
     let state = wait_for_state(&engine, "pending", |state| {
         matches!(
             state,
@@ -1680,10 +1717,13 @@ async fn non_media_successes_retry_without_erasing_a_resumable_prefix() {
         )
     })
     .await;
+
     assert_eq!(state, DownloadState::Completed);
     assert_eq!(fs::read(root.join("pending.mkv")).unwrap(), b"abcdef");
+
     {
         let requests = seen.lock();
+
         assert_eq!(requests.len(), 4);
         assert!(
             requests
@@ -1691,5 +1731,89 @@ async fn non_media_successes_retry_without_erasing_a_resumable_prefix() {
                 .all(|h| h.as_ref().is_some_and(|v| v == "bytes=3-"))
         );
     }
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rate_limit_waits_the_given_seconds_but_ignores_a_given_date() {
+    let dir = tempdir().unwrap();
+    let limited = |retry_after: &'static str| {
+        get(move || async move {
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                [(header::RETRY_AFTER, retry_after)],
+            )
+        })
+    };
+    let addr = spawn_router(
+        Router::new()
+            .route("/seconds", limited(" 90 "))
+            .route("/date", limited("Fri, 31 Dec 2100 23:59:59 GMT")),
+    )
+    .await;
+    let engine = DownloadEngine::open(
+        Arc::new(Store::open(dir.path().join("limits.redb")).unwrap()),
+        tokio::runtime::Handle::current(),
+        Some(dir.path().join("downloads")),
+        AddressPolicy::AllowPrivate,
+    )
+    .unwrap();
+
+    engine
+        .update_settings(EngineSettings {
+            base_retry_delay_ms: 30_000,
+            max_retry_delay_ms: 60_000,
+            max_retries: 3,
+            ..EngineSettings::default()
+        })
+        .unwrap();
+
+    for (route, retry_after_ms, wait_ms) in
+        [("seconds", Some(90_000), 90_000), ("date", None, 30_000)]
+    {
+        let file = loopback_request(addr, route);
+        let playlist = EnqueueRequest {
+            global_key: format!("{route}-playlist"),
+            payload: Payload::HlsVod(HlsVodPayload {
+                playlist_url: format!("http://{addr}/{route}"),
+                headers: Vec::new(),
+                relative_path: format!("{route}.ts"),
+                variant_policy: HlsVariantPolicy::HighestBandwidth,
+            }),
+            ..loopback_request(addr, route)
+        };
+
+        for request in [file, playlist] {
+            let key = request.global_key.clone();
+            let before = Timestamp::now().unix_millis();
+
+            engine.enqueue(request).unwrap();
+
+            let state = wait_for_state(&engine, &key, |state| {
+                matches!(state, DownloadState::Failed { .. })
+            })
+            .await;
+            let after = Timestamp::now().unix_millis();
+
+            let DownloadState::Failed {
+                error,
+                next_retry_at: Some(next_retry_at),
+                ..
+            } = state
+            else {
+                panic!("{key}: {state:?}")
+            };
+            let next_retry_at = next_retry_at.unix_millis();
+
+            assert_eq!(
+                error,
+                DownloadErrorClass::RateLimited { retry_after_ms },
+                "{key}"
+            );
+            assert!(next_retry_at >= before + wait_ms, "{key}");
+            assert!(next_retry_at <= after + wait_ms, "{key}");
+        }
+    }
+
     engine.shutdown().await;
 }
