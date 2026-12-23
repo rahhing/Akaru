@@ -1308,14 +1308,10 @@ impl SettingsHub {
                 } else {
                     StreamingSource::Torrent
                 };
-                let provider = self
-                    .ctx
-                    .app
-                    .streaming_providers(source)
-                    .unwrap_or_default()
+                let provider = provider_choices(&self.ctx.app, source)
                     .into_iter()
-                    .find(|provider| provider_label(&provider.name, &provider.id) == value)
-                    .map(|provider| provider.id)
+                    .find(|(_, label)| label == value)
+                    .map(|(provider, _)| provider)
                     .unwrap_or_default();
 
                 self.update(ui, move |settings| match source {
@@ -1861,9 +1857,10 @@ impl SettingsHub {
             "link.open" => ui
                 .global::<crate::LinkData>()
                 .invoke_action("open".into(), 0),
-            "streaming.extensions" => self
-                .ctx
-                .open(Page::Extensions(akaru_app::ExtensionsTab::Marketplace)),
+            "streaming.extensions" | "streaming.online-provider" | "streaming.torrent-provider" => {
+                self.ctx
+                    .open(Page::Extensions(akaru_app::ExtensionsTab::Marketplace))
+            }
             "open.appearance" => self.ctx.open(Page::Settings(SettingsTab::Appearance)),
             "open.autodl" => self
                 .ctx
@@ -2222,8 +2219,26 @@ fn client_label(client: TorrentClient) -> &'static str {
     }
 }
 
-fn provider_label(name: &str, id: &str) -> String {
-    format!("{name} · {id}")
+fn provider_choices(app: &akaru_app::App, source: StreamingSource) -> Vec<(String, String)> {
+    let providers = app.streaming_providers(source).unwrap_or_default();
+
+    providers
+        .iter()
+        .map(|provider| {
+            let shared = providers
+                .iter()
+                .filter(|other| other.name == provider.name)
+                .count()
+                > 1;
+            let label = if shared {
+                format!("{} · {}", provider.name, provider.id)
+            } else {
+                provider.name.clone()
+            };
+
+            (provider.id.clone(), label)
+        })
+        .collect()
 }
 
 const STREAMING_GROUPS: [(&str, &str); 3] = [
@@ -2331,18 +2346,10 @@ pub(crate) fn streaming_rows(
     keys: Option<[bool; 4]>,
 ) -> Vec<SettingRow> {
     let provider = |source, selected: &str, id, label, section| {
-        let mut options = vec!["Any provider".to_owned()];
+        let providers = provider_choices(app, source);
 
-        let mut value = options[0].clone();
-
-        for provider in app.streaming_providers(source).unwrap_or_default() {
-            let option = provider_label(&provider.name, &provider.id);
-
-            if provider.id == selected {
-                value.clone_from(&option);
-            }
-
-            options.push(option);
+        if providers.is_empty() {
+            return button(id, section, label, "Install a provider first.", "Install");
         }
 
         choice(id, section, label, "", value, options)
@@ -2363,6 +2370,15 @@ pub(crate) fn streaming_rows(
                 "",
             ),
             toggle(
+        let any = "Any provider".to_owned();
+        let value = providers
+            .iter()
+            .find(|(provider, _)| provider == selected)
+            .map_or_else(|| any.clone(), |(_, label)| label.clone());
+        let options = std::iter::once(any)
+            .chain(providers.into_iter().map(|(_, label)| label))
+            .collect();
+
                 "streaming.dub",
                 "",
                 "Prefer dubbed episodes",
