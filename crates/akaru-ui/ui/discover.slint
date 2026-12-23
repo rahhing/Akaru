@@ -5,6 +5,7 @@ import { Arrival } from "pages-frame.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
+import { Look } from "styles.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Episode, Poster, Slide } from "data.slint";
@@ -267,7 +268,9 @@ export component DiscoverPage inherits Rectangle {
         : DiscoverControls.notice.kind == NoticeKind.loading && root.bare;
     property <length> free-height: PageLayout.free(root.height, root.column-y + ShellLayout.bottom-overlay);
     property <bool> has-feature: root.waiting || (root.plex ? root.plex-featured : root.movies ? root.seerr-featured : root.active-slides.length > 0);
-    property <length> feature-end: PageLayout.feature-end(root.height);
+    property <length> feature-cover: clamp(root.width * 0.084, 92px, 156px) * 14 / 9;
+    property <length> plain-feature: ShellLayout.page-top + 14px + root.feature-cover + 36px;
+    property <length> feature-end: Look.artwork > 0 ? PageLayout.feature-end(root.height) : min(root.plain-feature, PageLayout.feature-end(root.height));
     property <float> source-presence: root.source-menu ? 1 : 0;
     property <length> column-y: root.controls-y + root.controls-extra + 74px;
     animate source-presence { duration: root.source-menu ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
