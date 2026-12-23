@@ -1,23 +1,12 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Motion, SoftLight } from "motion.slint";
+import { Popout } from "overlay.slint";
 import { Icon } from "basics.slint";
 import { ButtonIntent, IconButton, ToggleSwitch } from "buttons.slint";
 
-export component ReaderSurface inherits Rectangle {
-    in property <float> presence: 1;
-    in property <bool> sheet;
+export component ReaderSurface inherits Popout {
     in property <bool> active: true;
-    border-radius: root.sheet ? 24px : 20px;
-    background: Theme.paper.with-alpha(0.62);
-    backdrop-blur: root.presence * 28px;
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.12);
-    drop-shadow-blur: 40px;
-    drop-shadow-offset-y: 16px;
-    drop-shadow-color: #00000080;
-    opacity: root.presence;
-    transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
 
     TouchArea { enabled: root.active; }
     @children
