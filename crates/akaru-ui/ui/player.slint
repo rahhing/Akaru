@@ -1,6 +1,7 @@
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { VideoData } from "pages.slint";
 import { Icon } from "components/basics.slint";
+import { FillPicture } from "components/picture.slint";
 import { Motion } from "components/motion.slint";
 import { CompactControls } from "player/compact.slint";
 import { EpisodeList } from "player/episode-list.slint";
@@ -73,6 +74,7 @@ export component PlayerPage inherits Rectangle {
 
     animate shrink { duration: Motion.enter; easing: Tokens.ease-calm; }
 
+    property <bool> still-blurs: PlayerStage.blur > 0px && !VideoData.pip-active;
     property <bool> held: (PlayerStage.held && root.presence > 0) || tracks.held || rows.held || list.held;
     property <bool> tight: root.width < 900px;
     property <string> skip-words;
@@ -140,6 +142,19 @@ export component PlayerPage inherits Rectangle {
         }
         changed mouse-x => { VideoData.pointer-moved(self.mouse-x, self.mouse-y); }
         changed mouse-y => { VideoData.pointer-moved(self.mouse-x, self.mouse-y); }
+
+        if root.shrink > 0 && root.still-blurs: FillPicture {
+            width: root.width;
+            height: root.height;
+            source: VideoData.still;
+            opacity: 0.34 * root.shrink;
+        }
+
+        if root.shrink > 0 && root.still-blurs: Rectangle {
+            width: root.width;
+            height: root.height;
+            backdrop-blur: 64px;
+        }
 
         Rectangle {
             visible: !VideoData.pip-active;

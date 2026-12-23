@@ -1,5 +1,6 @@
 import { FocusState, Ids } from "../state.slint";
 import { PlayerStyle, VideoData } from "../pages.slint";
+import { Look } from "../styles.slint";
 import { Glass } from "../components/buttons.slint";
 import { VideoFrostRect } from "kinds.slint";
 
@@ -11,9 +12,9 @@ export struct GlassPiece {
 export global PlayerStage {
     out property <color> glass: #0e0e11.with-alpha(0.66);
     out property <length> blur: VideoData.still.width > 0 && Glass.live ? Glass.blur : 0px;
-    out property <length> panel-corner: 20px;
-    out property <length> row-corner: 12px;
-    out property <length> picture-corner: 13px;
+    out property <length> panel-corner: Look.panel-corner;
+    out property <length> row-corner: Look.row-corner;
+    out property <length> picture-corner: Look.card-corner;
     in-out property <length> side: 28px;
     in-out property <length> floor: 104px;
     in-out property <length> ceiling: 84px;
