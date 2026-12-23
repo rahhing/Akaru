@@ -9,9 +9,9 @@ use super::{
     music_card, music_cards, profile, review_window,
 };
 use crate::{
-    AppWindow, BookParagraphData, BookReaderData, BooksData, MangaReaderData, Motion, MusicData,
-    OnboardingData, PageKind, ProfilesData, SeerrData, SeerrRequestRow, SettingsData,
-    SettingsPanel, SignInData, SignInStep, StreamingData, TitleData,
+    AppWindow, BookParagraphData, BookReaderData, BooksData, ListRow, ListSection, MangaReaderData,
+    Motion, MusicData, MyListsData, OnboardingData, PageKind, ProfilesData, SeerrData,
+    SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep, StreamingData, TitleData,
     pages::book_reader::set_book_appearance,
 };
 
@@ -291,4 +291,34 @@ fn long_profile_errors_are_shown_whole() {
     ui.set_page(PageKind::Profiles);
 
     assert!(notice_height(&pump, &ui) > 50.0);
+}
+
+#[test]
+fn a_long_list_name_leaves_room_for_its_count() {
+    let (pump, ui, _context) = review_window(1040, 760);
+    let name =
+        "Shows to finish before the next season starts and everything moves again ".repeat(3);
+    let entries = vec![ListRow::default(); 7];
+
+    let section = ListSection {
+        name: name.as_str().into(),
+        entries: ModelRc::new(VecModel::from(entries)),
+        ..Default::default()
+    };
+
+    ui.set_page(PageKind::MyLists);
+    ui.global::<MyListsData>()
+        .set_sections(ModelRc::new(VecModel::from(vec![section])));
+    frames(&pump, 10);
+
+    let title = labelled(&ui, &name);
+    let count = all_labelled(&ui, "7")
+        .into_iter()
+        .find(|count| title.min_y() < count.center().y && count.center().y < title.max_y())
+        .expect("the heading shows how many entries it holds");
+
+    assert!(
+        title.max_x() <= count.min_x(),
+        "{title:?} runs under {count:?}"
+    );
 }

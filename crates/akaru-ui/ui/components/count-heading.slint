@@ -6,9 +6,12 @@ export component CountHeading inherits ShelfHeading {
     in property <int> count;
     property <length> top: Look.section == SectionForm.ruled ? 16px : 0px;
 
-    if root.count > 0: CountBadge {
-        x: min(root.preferred-width + 10px, root.width - self.width);
+    trailing: root.count > 0 ? badge.width + 10px : 0px;
+
+    badge := CountBadge {
+        x: min(root.preferred-width, root.width) - self.width;
         y: root.top + (root.height - root.top - self.height) / 2;
+        visible: root.count > 0;
         text: root.count;
         quiet: true;
     }
