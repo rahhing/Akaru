@@ -1,4 +1,10 @@
-use std::{cell::Cell, path::Path, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    path::Path,
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 
 use akaru_app::{App, BookSettings, MyListsTab};
 use akaru_focus::Target;
@@ -25,8 +31,9 @@ use crate::{
     focus::{self, Step},
     frames::Frames,
     keys::Pressed,
+    navigation::Page,
     pages::{
-        Context, Controller, book_reader::set_book_appearance, link::show_devices,
+        Command, Context, Controller, book_reader::set_book_appearance, link::show_devices,
         my_lists::MyListsController, notice,
     },
     roam::Roam,
@@ -82,7 +89,7 @@ fn enter_on_the_notice(pump: &Pump, ui: &AppWindow, controller: &dyn Controller)
 
     assert_eq!(step, Step::Handled);
 
-    frames(pump, 2);
+    frames(pump, 3);
 }
 
 fn focused_label(ui: &AppWindow) -> Option<String> {
@@ -593,4 +600,23 @@ fn enter_on_clear_filters_clears_them() {
     enter_on_the_notice(&pump, &ui, &*controller);
 
     assert_eq!(data.get_search(), "");
+}
+
+#[test]
+fn an_empty_manga_list_leads_to_manga() {
+    let (pump, ui, _context) = review_window(1040, 760);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let context = offline_context(&ui, &runtime, directory.path());
+    let commands = Rc::new(RefCell::new(Vec::new()));
+    let sent = commands.clone();
+
+    context.set_navigator(move |command| sent.borrow_mut().push(command));
+
+    let controller = MyListsController::open(&context, &ui, MyListsTab::Manga).unwrap();
+
+    enter_on_the_notice(&pump, &ui, &*controller);
+
+    assert_eq!(*commands.borrow(), [Command::Open(Page::Manga)]);
 }

@@ -341,22 +341,6 @@ impl MyListsController {
 
         let weak = Rc::downgrade(self);
 
-        data.on_browse(move || {
-            if let Some(controller) = weak.upgrade()
-                && let Some(ui) = controller.ctx.ui.upgrade()
-            {
-                controller
-                    .ctx
-                    .open(if ui.global::<MyListsData>().get_tab() == 1 {
-                        Page::Manga
-                    } else {
-                        Page::Discover
-                    });
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
         data.on_open_accounts(move || {
             if let Some(controller) = weak.upgrade() {
                 controller.ctx.open(Page::Accounts);
@@ -767,7 +751,7 @@ impl MyListsController {
                     "Your manga list is empty",
                     "Add manga you are reading or want to read.",
                     "Browse manga",
-                    NoticeAct::Discover,
+                    NoticeAct::Manga,
                 ),
                 (true, true) => notice::empty(
                     "Your anime list is empty",

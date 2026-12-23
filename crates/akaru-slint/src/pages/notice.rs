@@ -27,6 +27,7 @@ pub(crate) fn bind(ctx: &Rc<Context>, ui: &AppWindow) {
             NoticeAct::Extensions => ctx.open(Page::Extensions(Default::default())),
             NoticeAct::Libraries => ctx.open(Page::Libraries),
             NoticeAct::Discover => ctx.open(Page::Discover),
+            NoticeAct::Manga => ctx.open(Page::Manga),
             NoticeAct::Settings => ctx.open(Page::Settings(SettingsTab::App)),
             NoticeAct::Filters => {
                 if let Some(ui) = ctx.ui.upgrade() {
