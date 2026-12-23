@@ -10,7 +10,7 @@ use akaru_app::{App, BookSettings, LiveTvTab, MyListsTab};
 use akaru_focus::Target;
 use i_slint_core::accessibility::nearest_accessible_item;
 use slint::{
-    ComponentHandle, LogicalPosition, ModelRc, VecModel,
+    ComponentHandle, LogicalPosition, Model, ModelRc, VecModel,
     platform::{Key, WindowEvent},
     private_unstable_api::re_exports::{AccessibleStringProperty, WindowInner},
 };
@@ -23,10 +23,10 @@ use super::{
 };
 use crate::{
     AppWindow, BookParagraphData, BookReaderData, BooksData, DownloadsData, ExtensionsData,
-    LinkData, LinkDeviceRow, ListRow, ListSection, LiveTvData, MangaData, MangaReaderData, Motion,
-    MusicData, MyListsData, NoticeAct, NoticeKind, OnboardingData, PageKind, ProfilesData,
-    SeerrData, SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep, StreamingData,
-    TitleData,
+    HomeData, HomeRail, LinkData, LinkDeviceRow, ListRow, ListSection, LiveTvData, MangaData,
+    MangaReaderData, Motion, MusicData, MyListsData, NoticeAct, NoticeKind, OnboardingData,
+    PageKind, Poster, ProfilesData, SeerrData, SeerrRequestRow, SettingsData, SettingsPanel,
+    SignInData, SignInStep, StreamingData, TitleData,
     artwork_store::ArtworkStore,
     cards::Cards,
     focus::{self, Step},
@@ -715,4 +715,48 @@ fn a_failed_first_extension_says_why() {
 
     assert!(all_labelled(&ui, reason).is_empty());
     assert!(!all_labelled(&ui, "Try again").is_empty());
+}
+
+#[test]
+fn tab_shows_a_control_that_moves_down_while_the_page_travels() {
+    let (pump, ui, _context) = review_window(1040, 760);
+    let home = ui.global::<HomeData>();
+    let roam = Rc::new(Roam::default());
+
+    let posters = || ModelRc::new(VecModel::from(vec![Poster::default(); 8]));
+    let filled = |row| HomeRail {
+        row,
+        posters: posters(),
+        ..Default::default()
+    };
+    let empty = |row, failed| HomeRail {
+        row,
+        failed,
+        empty: "Nothing here".into(),
+        ..Default::default()
+    };
+
+    let rails = Rc::new(VecModel::from(vec![
+        filled(70),
+        filled(71),
+        empty(72, false),
+        empty(73, true),
+    ]));
+
+    roam.bind(&ui);
+    home.set_no_sources(false);
+    home.set_rails(rails.clone().into());
+    ui.set_page(PageKind::Home);
+    ui.invoke_reclaim_keys();
+    frames(&pump, 40);
+    ui.global::<Motion>().set_live(true);
+    roam.walk(&ui, false);
+    frames(&pump, 6);
+    rails.set_row_data(2, filled(72));
+    frames(&pump, 90);
+
+    let button = labelled(&ui, "Try again");
+
+    assert!(button.origin.y > 0.0, "{button:?}");
+    assert!(button.origin.y + button.size.height < 760.0, "{button:?}");
 }
