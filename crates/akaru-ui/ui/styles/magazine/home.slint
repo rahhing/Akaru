@@ -38,7 +38,7 @@ global Sheet {
     out property <length> column-gap: 28px;
 
     public pure function opening-height(width: length, viewport: length) -> length {
-        return round(clamp(min(width * 0.3624, (viewport - ShellLayout.page-top) * 0.66), 300px, 960px) / 1px) * 1px;
+        return round(clamp(min(width * 0.34, (viewport - ShellLayout.page-top) * 0.6), 300px, 900px) / 1px) * 1px;
     }
 
     public pure function headline(text: string, base: length) -> length {
@@ -52,16 +52,32 @@ global Sheet {
         return round(clamp(width * 0.03, 34px, 60px) / 1px) * 1px;
     }
 
-    public pure function pair-picture(width: length, viewport: length) -> length {
-        return round(clamp(min(width * 0.2435, viewport * 0.46) * ShellLayout.continue-card-scale, 180px, 720px) / 1px) * 1px;
+    public pure function leaf-cards(width: length) -> int {
+        return width >= 1480px * ShellLayout.continue-card-scale ? 3 : 2;
     }
 
-    public pure function pair-title(width: length) -> length {
-        return round(clamp(width * 0.0148, 18px, 28px) / 1px) * 1px;
+    public pure function broad-card(width: length) -> length {
+        let cards = self.leaf-cards(width);
+
+        return round((width - (cards - 1) * self.column-gap) * (cards == 3 ? 0.39 : 0.55) / 1px) * 1px;
     }
 
-    public pure function pair-caption(width: length) -> length {
-        return round(self.pair-title(width) * 1.33 / 1px) * 1px + 40px;
+    public pure function slim-card(width: length) -> length {
+        let cards = self.leaf-cards(width);
+
+        return (width - (cards - 1) * self.column-gap - self.broad-card(width)) / (cards - 1);
+    }
+
+    public pure function leaf-picture(width: length, viewport: length) -> length {
+        return round(clamp(min(self.broad-card(width) * 0.54, viewport * 0.44), 180px, 720px) / 1px) * 1px;
+    }
+
+    public pure function leaf-title(width: length) -> length {
+        return round(clamp(width * 0.0132, 18px, 28px) / 1px) * 1px;
+    }
+
+    public pure function leaf-caption(width: length) -> length {
+        return round(self.leaf-title(width) * 1.33 / 1px) * 1px + 40px;
     }
 
     public pure function entry-height(width: length) -> length {
@@ -82,7 +98,7 @@ global Sheet {
 
     public pure function body(spread: int, episodes: bool, count: int, width: length, viewport: length) -> length {
         if spread == Spread.pair {
-            return self.pair-picture(width, viewport) + self.pair-caption(width);
+            return self.leaf-picture(width, viewport) + self.leaf-caption(width);
         }
         if spread == Spread.list {
             return min(count, Sheet.list-rows) * self.entry-height(width);
@@ -166,10 +182,11 @@ component Opening inherits Rectangle {
     property <string> facts: SlideFacts.line(root.item);
     property <length> story-font: root.height >= 520px ? 18px : 15px;
     property <length> story-line: root.story-font * 1.5;
-    property <length> gap: round(root.height * 0.04 / 1px) * 1px;
+    property <length> gap: round(root.height * 0.026 / 1px) * 1px;
     property <length> top: round(root.height * 0.045 / 1px) * 1px;
-    property <length> short-height: title.text-height + root.gap + (root.facts == "" ? 0px : 28px) + 54px;
-    property <length> middle: round((root.height - 44px - root.short-height) / 2px) * 1px;
+    property <length> foot: root.multiple ? 44px : root.top;
+    property <length> story-room: root.height - root.foot - root.top - title.text-height - root.gap - (root.facts == "" ? 0px : 28px) - 72px;
+    property <length> copy-height: title.text-height + root.gap + body.preferred-height;
 
     animate turned { duration: Motion.enter; easing: Tokens.ease-calm; }
 
@@ -258,7 +275,7 @@ component Opening inherits Rectangle {
 
         title := SpotlightCopy {
             x: -0.03 * root.font;
-            y: root.item.synopsis == "" ? max(root.top, root.middle) : root.top;
+            y: max(root.top, round((root.height - root.foot - root.copy-height) / 2px) * 1px);
             width: min(root.width, round(root.width * 0.57 / 1px) * 1px);
             text: root.item.title;
             ink-color: Theme.ink;
@@ -270,11 +287,11 @@ component Opening inherits Rectangle {
             descent: 0.2 * root.font;
         }
 
-        VerticalLayout {
+        body := VerticalLayout {
             x: 0px;
             y: title.y + title.text-height + root.gap;
             width: root.picture-x - 40px;
-            height: root.height - self.y - 44px;
+            height: self.preferred-height;
             spacing: 10px;
             alignment: start;
 
@@ -290,7 +307,7 @@ component Opening inherits Rectangle {
                 ink-color: Theme.ink.with-alpha(0.86);
                 font-size: root.story-font;
                 line-height-factor: 1.22;
-                max-text-height: clamp(floor((parent.height - 100px) / root.story-line), 0, 6) * root.story-line;
+                max-text-height: clamp(floor(root.story-room / root.story-line), 0, 6) * root.story-line;
             }
 
             HorizontalLayout {
@@ -381,40 +398,41 @@ component SectionTitle inherits Rectangle {
     }
 }
 
-component PairSpread inherits Rectangle {
+component LeafSpread inherits Rectangle {
     in property <HomeRail> rail;
     in property <length> picture-height;
     callback pan-page(length);
 
     property <int> count: root.rail.episodes.length;
     property <length> leaf: root.width + Sheet.column-gap;
-    property <length> broad: round((root.width - Sheet.column-gap) * 0.5823 / 1px) * 1px;
-    property <length> slim: root.width - Sheet.column-gap - root.broad;
+    property <int> cards: Sheet.leaf-cards(root.width);
+    property <length> broad: Sheet.broad-card(root.width);
+    property <length> slim: Sheet.slim-card(root.width);
     property <int> focused-index: FocusState.index-in(Ids.home, root.rail.row);
 
-    pure function turned(index: int) -> bool {
-        return mod(floor(index / 2), 2) == 1;
+    pure function leaf-of(index: int) -> int {
+        return floor(index / root.cards);
     }
 
-    pure function second(index: int) -> bool {
-        return mod(index, 2) == 1;
+    pure function place-of(index: int) -> int {
+        return mod(index, root.cards);
     }
 
-    pure function alone(index: int) -> bool {
-        return !root.second(index) && index == root.count - 1;
+    pure function broad-place(leaf: int) -> int {
+        return mod(leaf, 2) == 1 && (leaf + 1) * root.cards <= root.count ? root.cards - 1 : 0;
     }
 
     pure function card-width(index: int) -> length {
-        return root.alone(index) ? root.width : root.turned(index) == root.second(index) ? root.broad : root.slim;
+        return root.place-of(index) == root.broad-place(root.leaf-of(index)) ? root.broad : root.slim;
     }
 
     pure function card-x(index: int) -> length {
-        return floor(index / 2) * root.leaf
-            + (root.second(index) ? root.width - root.card-width(index) : 0px);
+        return root.leaf-of(index) * root.leaf + root.place-of(index) * (root.slim + Sheet.column-gap)
+            + (root.place-of(index) > root.broad-place(root.leaf-of(index)) ? root.broad - root.slim : 0px);
     }
 
     changed focused-index => {
-        if root.focused-index >= 0 { strip.glide-to(-floor(root.focused-index / 2) * root.leaf); }
+        if root.focused-index >= 0 { strip.glide-to(-root.leaf-of(root.focused-index) * root.leaf); }
     }
 
     strip := RailViewport {
@@ -422,7 +440,7 @@ component PairSpread inherits Rectangle {
         arrow-center: root.picture-height / 2;
         width: root.width;
         height: root.height;
-        content-width: ceil(root.count / 2) * root.leaf - Sheet.column-gap;
+        content-width: ceil(root.count / root.cards) * root.leaf - Sheet.column-gap;
         section-id: Ids.home;
         row-id: root.rail.row;
         pitch: root.leaf;
@@ -435,7 +453,7 @@ component PairSpread inherits Rectangle {
             width: root.card-width(index);
             picture-height: root.picture-height;
             caption-height: root.height - root.picture-height;
-            title-size: Sheet.pair-title(root.width);
+            title-size: Sheet.leaf-title(root.width);
             detail-size: 15px;
             episode: episode;
             rail: strip.interaction;
@@ -813,11 +831,11 @@ component Section inherits Rectangle {
         viewport: root.viewport;
     }
 
-    if root.spread == Spread.pair: PairSpread {
+    if root.spread == Spread.pair: LeafSpread {
         y: Sheet.heading;
         height: root.body-height;
         rail: root.rail;
-        picture-height: Sheet.pair-picture(root.width, root.viewport);
+        picture-height: Sheet.leaf-picture(root.width, root.viewport);
         pan-page(delta) => { root.pan-page(delta); }
     }
 
