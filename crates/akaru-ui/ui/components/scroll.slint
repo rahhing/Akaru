@@ -1,0 +1,145 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Motion } from "motion.slint";
+
+component ScrollBar inherits Rectangle {
+    in property <bool> flat;
+    in property <bool> enabled: true;
+    in property <ScrollBarPolicy> policy;
+    in property <length> page;
+    in property <length> maximum;
+    in property <color> ink;
+    in-out property <length> value;
+    callback scrolled();
+
+    property <bool> movable: root.maximum > 0px;
+    property <length> edge: 5px;
+    property <length> run: max(0px, (root.flat ? root.width : root.height) - 2 * root.edge);
+    property <length> grip: !root.movable ? 0px : clamp(root.run * (root.page / (root.maximum + root.page)), min(36px, root.run), root.run);
+    property <length> room: root.run - root.grip;
+    property <length> along: root.edge + (root.movable ? clamp(-root.value / root.maximum, 0, 1) * root.room : 0px);
+    property <bool> held: touch.pressed;
+    property <float> near: root.held || touch.has-hover ? 1 : 0;
+    property <float> grasp: root.held ? 1 : 0;
+    property <length> girth: 3px + 4px * root.near;
+
+    animate near, grasp { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    visible: root.policy == ScrollBarPolicy.always-on || (root.policy == ScrollBarPolicy.as-needed && root.movable);
+
+    Rectangle {
+        x: root.flat ? root.along : root.width - 3px - self.width;
+        y: root.flat ? root.height - 3px - self.height : root.along;
+        width: root.flat ? root.grip : root.girth;
+        height: root.flat ? root.girth : root.grip;
+        border-radius: root.girth / 2;
+        background: root.ink.with-alpha(0.22 + 0.16 * root.near + 0.14 * root.grasp);
+    }
+
+    touch := TouchArea {
+        property <length> pointer: root.flat ? self.mouse-x : self.mouse-y;
+        property <length> hold;
+
+        function follow() {
+            if root.room > 0px {
+                root.value = -clamp((self.pointer - self.hold - root.edge) / root.room, 0, 1) * root.maximum;
+                root.scrolled();
+            }
+        }
+
+        enabled: root.enabled && root.movable;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                let inside = self.pointer - root.along;
+
+                if inside >= 0px && inside <= root.grip {
+                    self.hold = inside;
+                } else {
+                    self.hold = root.grip / 2;
+                    self.follow();
+                }
+            }
+        }
+        moved => { if self.pressed { self.follow(); } }
+        scroll-event(event) => {
+            let turn = root.flat ? event.delta-x : event.delta-y;
+
+            if turn != 0 {
+                root.value = clamp(root.value + turn, -root.maximum, 0px);
+                root.scrolled();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+export component ScrollView {
+    in property <bool> enabled: true;
+    in property <ScrollBarPolicy> vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+    in property <ScrollBarPolicy> horizontal-scrollbar-policy: ScrollBarPolicy.as-needed;
+    in property <bool> mouse-drag-pan-enabled;
+    in property <color> bar-ink: Theme.ink;
+    in property <length> bar-top;
+    in property <length> bar-bottom;
+    out property <length> visible-width: surface.width;
+    out property <length> visible-height: surface.height;
+    in-out property <length> content-width <=> surface.content-width;
+    in-out property <length> content-height <=> surface.content-height;
+    in-out property <length> content-x <=> surface.content-x;
+    in-out property <length> content-y <=> surface.content-y;
+    callback scrolled <=> surface.flicked;
+
+    min-width: 50px;
+    min-height: 50px;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    preferred-width: 100%;
+    preferred-height: 100%;
+
+    surface := Flickable {
+        mouse-drag-pan-enabled: root.mouse-drag-pan-enabled;
+        width: parent.width;
+        height: parent.height;
+        content-x <=> level.value;
+        content-y <=> upright.value;
+
+        @children
+    }
+
+    upright := ScrollBar {
+        x: root.width - self.width;
+        y: root.bar-top;
+        width: 14px;
+        height: max(0px, root.height - root.bar-top - root.bar-bottom - (level.visible ? level.height : 0px));
+        enabled: root.enabled;
+        policy: root.vertical-scrollbar-policy;
+        page: surface.height;
+        maximum: surface.content-height - surface.height;
+        ink: root.bar-ink;
+        scrolled => { root.scrolled(); }
+    }
+
+    level := ScrollBar {
+        x: 0px;
+        y: root.height - self.height;
+        width: root.width - (upright.visible ? upright.width : 0px);
+        height: 14px;
+        flat: true;
+        enabled: root.enabled;
+        policy: root.horizontal-scrollbar-policy;
+        page: surface.width;
+        maximum: surface.content-width - surface.width;
+        ink: root.bar-ink;
+        scrolled => { root.scrolled(); }
+    }
+}
+
+export component ListView inherits ScrollView {
+    accessible-role: list;
+    accessible-orientation: Orientation.vertical;
+
+    public function ensure-row-visible(row: int, behavior: ScrollBehavior) { }
+
+    @children
+}

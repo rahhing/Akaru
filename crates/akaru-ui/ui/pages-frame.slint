@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "components/scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Motion } from "components/motion.slint";
@@ -91,6 +91,9 @@ export component PageScroll inherits ScrollView {
     property <bool> moving;
     property <int> returns: PagePlace.returns;
     changed returns => { root.travel-to(0px); }
+
+    bar-top: max(0px, ShellLayout.page-top - root.absolute-position.y);
+    bar-bottom: root.bottom-inset;
 
     transition := Arrival {
         changed progress => {

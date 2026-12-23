@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "components/scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, CapsuleToolbar, Controls, IconButton, PressArea } from "components/buttons.slint";
@@ -612,6 +612,7 @@ export component BookReaderPage inherits Rectangle {
     }
 
     reader := ScrollView {
+        bar-ink: BookReaderData.ink;
         x: 0px;
         y: 0px;
         width: root.width;

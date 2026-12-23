@@ -31,6 +31,8 @@ mod keyboard;
 mod pages;
 #[path = "idle_session.rs"]
 pub(super) mod session;
+#[path = "still.rs"]
+mod still;
 
 pub(super) use every_style::labels;
 
@@ -184,7 +186,8 @@ fn watch(pump: &Pump, length: Duration) -> Work {
 }
 
 pub(super) fn records(shots: &Shots, state: &str) -> bool {
-    if access::audits(shots, state) || every_style::sees(shots, state) {
+    if access::audits(shots, state) || every_style::sees(shots, state) || still::sees(shots, state)
+    {
         return true;
     }
 
@@ -277,6 +280,10 @@ macro_rules! idle_pages {
             }
         }
 
+        const PAGES: &[still::Fixture] = &[$((stringify!($page), |shots| {
+            $fixture(shots);
+        })),*];
+
         $(
             #[test]
             fn $test() {
@@ -326,6 +333,25 @@ idle_pages! {
     Novels => novels_is_idle, pages::novels, [allow("novels-picker", Moving::TextCaret, CARET_BLINKS)];
     Books => books_is_idle, pages::books, [];
     BookReader => book_reader_is_idle, super::review_books, [];
+}
+
+#[test]
+fn every_page_changes_at_once_with_reduced_motion() {
+    still::change_at_once(PAGES);
+}
+
+#[test]
+fn every_style_menu_and_sheet_changes_at_once_with_reduced_motion() {
+    still::change_at_once(&[
+        ("styles", pages::styles),
+        ("menus and sheets", pages::pop_outs),
+        ("mosaic", super::home_mosaic::at_rest),
+        ("link", super::review_link),
+        ("metadata", super::review_metadata),
+        ("requests", |shots| {
+            super::review_seerr(shots);
+        }),
+    ]);
 }
 
 #[test]

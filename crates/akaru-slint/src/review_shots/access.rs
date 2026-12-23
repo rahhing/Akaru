@@ -625,7 +625,7 @@ macro_rules! reachable_pages {
     };
 }
 
-const EXCEPTIONS: [Exception; 16] = [
+const EXCEPTIONS: [Exception; 15] = [
     Exception {
         fault: Fault::NoFocusTarget,
         control: "Dash::touch",
@@ -688,12 +688,7 @@ const EXCEPTIONS: [Exception; 16] = [
     },
     Exception {
         fault: Fault::NoRole,
-        control: "ScrollViewButton::root",
-        reason: Reason::OnlyFollowsThePointer,
-    },
-    Exception {
-        fault: Fault::NoFocusTarget,
-        control: "ScrollViewButton::root",
+        control: "ScrollBar::touch",
         reason: Reason::OnlyFollowsThePointer,
     },
     Exception {
