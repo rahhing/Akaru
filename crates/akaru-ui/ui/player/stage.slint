@@ -31,8 +31,7 @@ export global PlayerStage {
 
     out property <int> control: FocusState.row-in(Ids.player) == Ids.player-controls-row ? FocusState.item : -1;
 
-    public function put(slot: int, rect: VideoFrostRect) {
-        let piece = { style: VideoData.style, rect: rect };
+    public function put(slot: int, piece: GlassPiece) {
         if slot == 1 { self.first = piece; }
         else if slot == 2 { self.second = piece; }
         else if slot == 3 { self.third = piece; }

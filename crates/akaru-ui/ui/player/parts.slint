@@ -1,7 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { SeekSegment } from "../data.slint";
-import { VideoData } from "../pages.slint";
+import { PlayerStyle, VideoData } from "../pages.slint";
 import { Icon } from "../components/basics.slint";
 import { Motion } from "../components/motion.slint";
 import { VideoFrostRect } from "kinds.slint";
@@ -25,8 +25,15 @@ export component Glass inherits Rectangle {
     drop-shadow-offset-y: 14px;
     drop-shadow-color: Overlay.dark.with-alpha(0.5);
 
-    init => { PlayerStage.put(root.slot, root.frost); }
-    changed frost => { PlayerStage.put(root.slot, root.frost); }
+    property <PlayerStyle> native;
+
+    function report() { PlayerStage.put(root.slot, { style: root.native, rect: root.frost }); }
+
+    init => {
+        root.native = VideoData.style;
+        root.report();
+    }
+    changed frost => { root.report(); }
 
     area := TouchArea {
         @children
