@@ -89,6 +89,16 @@ pub enum ServerFeature {
     RotateDisabledTranscodeCodecs,
     MpegTsLiveTv,
     WatchMarkOnStop,
+    ServerDecidesWatched,
+}
+
+impl ServerFeature {
+    pub fn baseline(backend: ServerBackend) -> &'static [Self] {
+        match backend {
+            ServerBackend::Plex => &[Self::ServerDecidesWatched],
+            ServerBackend::Jellyfin | ServerBackend::Emby => &[Self::WatchMarkOnStop],
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,7 +113,7 @@ impl ServerProfile {
         Self {
             backend,
             version,
-            features: BTreeSet::new(),
+            features: ServerFeature::baseline(backend).iter().copied().collect(),
         }
     }
 

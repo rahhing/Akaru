@@ -7,8 +7,8 @@ use akaru_downloads::{
     extension_from_url, media_folder_attachment_path, movie_relative_path, normalize_extension,
     part_relative_path, sidecar_relative_path,
 };
-use akaru_servers::{Item, MediaKind, PageRequest, PlaybackRequest, ServerSession};
-use akaru_types::{EpisodeRef, ProfileId, ServerBackend, ServerItemId, TitleKey, VersionId};
+use akaru_servers::{Item, MediaKind, PageRequest, PlaybackRequest, ServerFeature, ServerSession};
+use akaru_types::{EpisodeRef, ProfileId, ServerItemId, TitleKey, VersionId};
 use serde::Serialize;
 
 use super::model::DownloadError;
@@ -322,7 +322,7 @@ pub(super) async fn prepare_server_item(
         .unwrap_or_else(|| session.id.to_string());
     let backend = session.source.profile().backend;
 
-    if backend == ServerBackend::Plex {
+    if session.supports(ServerFeature::ServerDecidesWatched) {
         media_profile
             .plex_watch_threshold(&session.id, Some(session))
             .await;

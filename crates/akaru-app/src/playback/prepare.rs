@@ -5,7 +5,8 @@ use std::{
 
 use akaru_downloads::DownloadMediaKind;
 use akaru_servers::{
-    Item, MediaKind, PlayMethod, PlaybackRequest, PlaybackState, PlaybackUpdate, ServerSession,
+    Item, MediaKind, PlayMethod, PlaybackRequest, PlaybackState, PlaybackUpdate, ServerFeature,
+    ServerSession,
 };
 use akaru_types::IdLinks;
 use tokio::sync::Mutex;
@@ -293,7 +294,7 @@ impl MediaProfile {
             .then_some(item.series_title)
             .flatten();
 
-        let plex_threshold = if session.source.profile().backend == ServerBackend::Plex
+        let plex_threshold = if session.supports(ServerFeature::ServerDecidesWatched)
             && item.kind != MediaKind::Track
         {
             Some(self.plex_watch_threshold(&session.id, Some(&session)).await)

@@ -72,7 +72,6 @@ impl Dialect {
                     RememberedTrackSelections,
                     PlaylistMediaType,
                     RotateDisabledTranscodeCodecs,
-                    WatchMarkOnStop,
                 ]);
 
                 if profile.version.is_none() || profile.version_at_least(10, 7) {
@@ -100,7 +99,6 @@ impl Dialect {
                     MovieScopeThroughMediaType,
                     MetadataNamePairs,
                     MpegTsLiveTv,
-                    WatchMarkOnStop,
                 ]);
             }
         }
@@ -163,6 +161,11 @@ mod tests {
         let older = Dialect::Jellyfin.profile(Some("10.8.0".to_owned()));
         let current = Dialect::Jellyfin.profile(Some("10.11.0".to_owned()));
         let emby = Dialect::Emby.profile(Some("4.9.5".to_owned()));
+
+        for profile in [&older, &current, &emby] {
+            assert!(profile.supports(ServerFeature::WatchMarkOnStop));
+            assert!(!profile.supports(ServerFeature::ServerDecidesWatched));
+        }
 
         assert!(older.supports(ServerFeature::ScopedUserRoutes));
         assert!(!older.supports(ServerFeature::MediaSegments));

@@ -5,7 +5,8 @@ use std::{
 
 use akaru_downloads::{AttachmentKind, DownloadEngine, LocalCopy};
 use akaru_servers::{
-    MediaKind, PlayMethod, PlaybackState, PlaybackUpdate, PreviewIndex, ServerSession,
+    MediaKind, PlayMethod, PlaybackState, PlaybackUpdate, PreviewIndex, ServerFeature,
+    ServerSession,
 };
 use serde::Deserialize;
 use tokio::sync::Mutex;
@@ -21,9 +22,9 @@ use super::{
     reporting::Reporting,
 };
 use crate::{
-    ArtworkSet, MediaDuration, MediaError, ProfileId, SeriesEpisode, ServerBackend, ServerId,
-    ServerItemId, TitleKey, TitleShaderPreferences, TrackingPlayback, VersionId,
-    context::media_time, media::MediaProfile,
+    ArtworkSet, MediaDuration, MediaError, ProfileId, SeriesEpisode, ServerId, ServerItemId,
+    TitleKey, TitleShaderPreferences, TrackingPlayback, VersionId, context::media_time,
+    media::MediaProfile,
 };
 
 #[derive(Clone)]
@@ -66,15 +67,13 @@ impl PlaybackSession {
         tracking: Option<Arc<TrackingPlayback>>,
     ) -> Result<Self, MediaError> {
         let job = local_target.downloads.get(&copy.global_key).ok().flatten();
-        let plex = session
+        let server_decides_watched = session
             .upgrade()
-            .is_some_and(|session| session.source.profile().backend == ServerBackend::Plex)
+            .is_some_and(|session| session.supports(ServerFeature::ServerDecidesWatched))
             || matches!(
                 job.as_ref().map(|job| &job.source),
-                Some(akaru_downloads::SourceKind::MediaServer {
-                    backend: ServerBackend::Plex,
-                    ..
-                })
+                Some(akaru_downloads::SourceKind::MediaServer { backend, .. })
+                    if ServerFeature::baseline(*backend).contains(&ServerFeature::ServerDecidesWatched)
             );
         let mut parts = Vec::with_capacity(1 + copy.part_paths.len());
 
@@ -85,7 +84,7 @@ impl PlaybackSession {
             let url = Url::from_file_path(path).map_err(|()| MediaError::NotPlayable)?;
 
             let timing = match job.as_ref().map(|job| &job.payload) {
-                Some(akaru_downloads::Payload::HttpFile(file)) if plex => {
+                Some(akaru_downloads::Payload::HttpFile(file)) if server_decides_watched => {
                     if index == 0 {
                         Some(&file.primary)
                     } else {
@@ -95,7 +94,7 @@ impl PlaybackSession {
                 _ => None,
             };
             let duration = timing.and_then(|part| part.duration_ms).or_else(|| {
-                (index == 0 && (!plex || copy.part_paths.is_empty()))
+                (index == 0 && (!server_decides_watched || copy.part_paths.is_empty()))
                     .then_some(copy.metadata.duration_ms)
                     .flatten()
             });
@@ -227,7 +226,7 @@ impl PlaybackSession {
         playback.update.item = item_id;
         playback.update.position = start.into();
         playback.update.duration = duration;
-        if plex {
+        if server_decides_watched {
             playback.attach_plex().await;
         }
 

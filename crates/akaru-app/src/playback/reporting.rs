@@ -224,12 +224,7 @@ impl Reporting {
         }
 
         if self.end.is_some() && self.watched && !self.settled {
-            if self.crossed
-                || session
-                    .source
-                    .profile()
-                    .supports(ServerFeature::WatchMarkOnStop)
-            {
+            if self.crossed || session.supports(ServerFeature::WatchMarkOnStop) {
                 owner.ensure_current(session)?;
                 owner.record_watch(key.clone(), true);
             } else {

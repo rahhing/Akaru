@@ -1,6 +1,6 @@
 use akaru_downloads::{NewOfflineOp, OfflineOpAction, OfflineOpScope};
-use akaru_servers::{PlayMethod, PlaybackState, PlaybackUpdate, ServerSession};
-use akaru_types::{ServerBackend, ServerId, ServerItemId, Timestamp, TitleKey};
+use akaru_servers::{PlayMethod, PlaybackState, PlaybackUpdate, ServerFeature, ServerSession};
+use akaru_types::{ServerId, ServerItemId, Timestamp, TitleKey};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -115,8 +115,6 @@ async fn replay_op_to_server(
     action: &OfflineOpAction,
     recorded_at: Timestamp,
 ) -> Result<(), DownloadError> {
-    let backend = session.source.profile().backend;
-
     match action {
         OfflineOpAction::Watched | OfflineOpAction::Unwatched => {
             let watch = session
@@ -139,7 +137,7 @@ async fn replay_op_to_server(
             let position = std::time::Duration::from_millis(*position_ms);
             let duration = duration_ms.map(std::time::Duration::from_millis);
 
-            if backend == ServerBackend::Plex {
+            if session.supports(ServerFeature::ServerDecidesWatched) {
                 let report = session
                     .source
                     .playback_report()
