@@ -160,7 +160,7 @@ fn dvr_notice(dvr: &DvrSnapshot, tab: LiveTvTab) -> Notice {
         (false, true) => notice::failed(subject),
         (true, true) if rules => notice::empty(
             "No recording rules yet",
-            "Record a series from the guide and its rule appears here.",
+            "Record a show from the guide and its rule appears here.",
             "",
             NoticeAct::None,
         ),
@@ -775,12 +775,12 @@ impl LiveTvController {
                             .any(|option| option.mode == RecordingMode::Series);
 
                         data.set_dialog_airing(if airing {
-                            "Record programme".into()
+                            "This programme".into()
                         } else {
                             "".into()
                         });
                         data.set_dialog_series(if series {
-                            "Record series".into()
+                            "Every episode".into()
                         } else {
                             "".into()
                         });
@@ -1482,9 +1482,9 @@ pub(crate) fn paint_dvr(data: &LiveTvData<'_>, snapshot: &DvrSnapshot) {
             index: index as i32,
             title: entry.value.title.as_str().into(),
             state: (if entry.value.mode == RecordingMode::Series {
-                "Series"
+                "Every episode"
             } else {
-                "Programme"
+                "One programme"
             })
             .into(),
             action: "Delete".into(),

@@ -273,8 +273,8 @@ pub(super) fn review_live_tv(shots: &Shots) {
     data.set_dialog_detail(
         "20:00 to 21:00\n\nStories from around the bay, live from the newsroom.".into(),
     );
-    data.set_dialog_airing("Record programme".into());
-    data.set_dialog_series("Record series".into());
+    data.set_dialog_airing("This programme".into());
+    data.set_dialog_series("Every episode".into());
     data.set_editing_series(true);
     data.set_dialog_watch(true);
     data.set_confirm_action("Record".into());
