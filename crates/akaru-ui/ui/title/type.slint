@@ -1,0 +1,261 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { EpisodeRow } from "../data.slint";
+import { Ids } from "../state.slint";
+import { TitleData } from "../pages.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { Icon } from "../components/basics.slint";
+import { Motion, Reveal } from "../components/motion.slint";
+import { EpisodeBase, EpisodeStill } from "episodes.slint";
+import { TitleForm } from "form.slint";
+import { TitleActions, TitleFacts, TitleProgress, TitleStory, TitleWords } from "header.slint";
+import { ShownTitle } from "model.slint";
+import { SeasonLine, SourceButton, TitleTabs } from "parts.slint";
+
+component TypeHeader inherits Rectangle {
+    in property <bool> compact;
+    in property <length> title-size;
+    out property <length> text-end: max(story.width, words.extent);
+
+    height: actions.y + actions.height;
+
+    words := TitleWords {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        size: root.title-size;
+    }
+    facts := TitleFacts {
+        x: 0px;
+        y: words.height + (root.compact ? 6px : 14px);
+        width: parent.width;
+        size: root.compact ? 15px : 17px;
+        spacing: root.compact ? 16px : 22px;
+    }
+    story := TitleStory {
+        x: 0px;
+        y: facts.y + facts.height + (root.compact ? 8px : 14px);
+        width: min(780px, parent.width);
+        lines: 2;
+        size: root.compact ? 15px : 17px;
+    }
+    actions := TitleActions {
+        x: 0px;
+        y: story.y + story.height + (root.compact ? 14px : 24px);
+        width: parent.width;
+        brief: true;
+    }
+    TitleProgress {
+        x: actions.preferred-width + 22px;
+        y: actions.y + (actions.height - self.height) / 2;
+        width: max(0px, min(340px, parent.width - self.x));
+        inline: true;
+    }
+}
+
+component EpisodeLine inherits EpisodeBase {
+    in property <length> letter;
+    property <bool> open: root.hot || root.current;
+    property <bool> partial: root.item.progress > 0 && !root.item.watched;
+    property <length> number-width: root.letter * 2.5;
+    property <length> still-width: round((root.height - 12px) * 16 / 9 / 1px) * 1px;
+    property <length> still-x: length.x - self.still-width - (root.partial ? 156px : 24px);
+
+    border-radius: 12px;
+    controls-x: self.width - 112px;
+    controls-y: (self.height - 36px) / 2;
+    controls-across: true;
+    reveal-right: root.still-x - 12px;
+    reveal-y: (self.height - 36px) / 2;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        height: 1px;
+        background: Theme.ink.with-alpha(0.08);
+    }
+    Text {
+        x: 0px;
+        width: root.number-width - 12px;
+        text: root.item.number > 0 ? root.item.number : "";
+        color: Theme.ink.with-alpha(root.open ? 1 : 0.34);
+        font-size: root.letter * 1.18;
+        font-weight: 800;
+        letter-spacing: self.font-size * -0.04;
+        vertical-alignment: center;
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+    Text {
+        x: root.number-width;
+        width: max(0px, (root.open ? root.still-x : length.x) - self.x - (root.protected-episode ? 84px : 24px));
+        text: root.name;
+        color: Theme.ink.with-alpha(root.open ? 1 : root.item.watched ? 0.4 : 0.86);
+        font-size: root.letter;
+        font-weight: Tokens.weight-bold;
+        letter-spacing: root.letter * -0.035;
+        vertical-alignment: center;
+        overflow: elide;
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+    if root.open: EpisodeStill {
+        x: root.still-x;
+        y: 6px;
+        width: root.still-width;
+        height: root.height - 12px;
+        border-radius: 10px;
+        item: root.item;
+        hidden: root.hide-art;
+        hot: root.hot;
+        playable: root.playable;
+        marked: false;
+    }
+    if root.open && root.partial: Rectangle {
+        x: length.x - 132px;
+        width: 120px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.ink.with-alpha(0.28);
+        Rectangle {
+            x: 0px;
+            width: parent.width * clamp(root.item.progress, 0, 1);
+            border-radius: 2px;
+            background: Theme.ink;
+        }
+    }
+    length := Rectangle {
+        x: root.width - self.width - 48px;
+        width: 96px;
+        opacity: root.hot ? 0 : 1;
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+        Text {
+            text: root.item.length;
+            color: Theme.ink.with-alpha(root.open ? 0.77 : 0.55);
+            font-size: 15px;
+            font-weight: Tokens.weight-medium;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.item.watched: Icon {
+            x: 0px;
+            source: @image-url("../assets/icons/check.svg");
+            size: 18px;
+            tint: Theme.ink.with-alpha(0.55);
+        }
+    }
+}
+
+component EpisodeList inherits Rectangle {
+    in property <[EpisodeRow]> rows;
+    in property <length> offset;
+    in property <length> pitch;
+    in property <length> letter;
+    in property <bool> leaving;
+    property <int> first: max(0, floor(root.offset / root.pitch) - 1);
+    property <int> slots: min(root.rows.length, ceil(root.height / root.pitch) + 2);
+
+    for slot in root.slots: holder := Rectangle {
+        property <int> index: root.first + mod(mod(slot - root.first, root.slots) + root.slots, root.slots);
+        x: 0px;
+        y: self.index * root.pitch - root.offset;
+        width: root.width;
+        height: root.pitch;
+        if holder.index < root.rows.length: EpisodeLine {
+            width: parent.width;
+            height: parent.height;
+            letter: root.letter;
+            item: root.rows[holder.index];
+            index: holder.index;
+            leaving: root.leaving;
+        }
+    }
+}
+
+export component TypeForm inherits TitleForm {
+    property <float> uncovered: clamp(1 - (root.tabs-y - root.tabs-top) / 24px, 0, 1);
+    property <length> pitch: round(clamp(root.width * 0.048, 64px, 108px) / 1px) * 1px;
+    property <length> letter: round(clamp(root.width * 0.0177, 21px, 42px) / 1px) * 1px;
+    property <length> tab-size: round(clamp(root.width * 0.0208, 26px, 50px) / 1px) * 1px;
+
+    order: [Ids.title-actions-row, Ids.title-tabs-row, Ids.title-seasons-row, Ids.title-trailers-row,
+        Ids.title-up-next-row, Ids.title-episodes-row];
+    columns: 1;
+    picture-height: max(root.height * 0.6, root.body-top + root.pitch * 0.5);
+    shade-end: ceil((root.gutter + header.text-end) / 1px) * 1px;
+    tabs-top: header.y + header.height + (root.compact ? 24px : 52px);
+    tabs-height: ceil(root.tab-size * 1.3 / 1px) * 1px;
+    seasons-top: root.tabs-top + root.tabs-height + (root.compact ? 6px : 12px);
+    seasons-height: ShownTitle.selectable ? 36px : 0px;
+    body-top: root.seasons-top + root.seasons-height + 12px;
+    episodes-height: TitleData.episodes.length * root.pitch;
+    episode-span: root.pitch;
+    episode-top(index) => { root.body-top + index * root.pitch }
+
+    header := TypeHeader {
+        x: root.gutter;
+        y: ShellLayout.page-top + (root.compact ? 4px : 16px);
+        width: root.column-width;
+        title-size: clamp(root.width * 0.0667, 50px, 168px);
+        compact: root.compact;
+    }
+
+    TitleTabs {
+        x: root.gutter;
+        y: root.tabs-y;
+        width: root.column-width;
+        height: root.tabs-height;
+        size: root.tab-size;
+        weight: 800;
+        gap: root.tab-size * 0.85;
+        rest: 0.34;
+        bare: true;
+    }
+
+    if ShownTitle.selectable: SeasonLine {
+        x: root.gutter;
+        y: root.seasons-top;
+        width: root.column-width - (source.visible ? source.width + 20px : 0px);
+        visible: self.opacity > 0;
+        opacity: root.uncovered;
+        size: root.compact ? 16px : 18px;
+        bare: true;
+        selected(index) => {
+            TitleData.season = index;
+            TitleData.tab = 0;
+            TitleData.select-season(index);
+        }
+    }
+
+    source := SourceButton {
+        x: root.gutter + root.column-width - self.width + 14px;
+        y: ShownTitle.selectable ? root.seasons-top : root.tabs-y + (root.tabs-height - self.height) / 2;
+        visible: ShownTitle.has-source && self.opacity > 0;
+        opacity: ShownTitle.selectable ? root.uncovered : 1;
+        bare: true;
+    }
+
+    if ShownTitle.section == 0: Rectangle {
+        x: root.gutter;
+        y: root.panel-y;
+        width: root.column-width;
+        height: root.panel-height;
+        clip: true;
+
+        Reveal {
+            if root.fading && root.incoming < 1: EpisodeList {
+                pitch: root.pitch;
+                letter: root.letter;
+                rows: TitleData.previous-episodes;
+                leaving: true;
+                opacity: 1 - root.incoming;
+            }
+            EpisodeList {
+                pitch: root.pitch;
+                letter: root.letter;
+                rows: TitleData.episodes;
+                offset: root.panel-offset;
+                opacity: root.incoming;
+            }
+        }
+    }
+}
