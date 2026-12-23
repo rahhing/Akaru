@@ -32,6 +32,8 @@
   its own button to try again.
 - Made a page with nothing on it fit the window exactly, so it no longer scrolls
   a few pixels, and put the message in its middle in every style.
+- Hid the keyboard outline again as soon as the mouse is used, and show the
+  button that clears the filters of My lists only while something is filtered.
 - Made Read Aloud start sooner and speak on the graphics card, catch lines that
   were spoken wrongly and speak them again, and let readers correct how a name
   is pronounced.

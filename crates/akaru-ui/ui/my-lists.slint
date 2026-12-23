@@ -5,6 +5,7 @@ import { ShellLayout } from "settings-data.slint";
 import { Arrival, PageBody, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
 import { Motion } from "components/motion.slint";
 import { CountBadge } from "components/nav-bar.slint";
+import { Presence } from "components/overlay.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
@@ -358,6 +359,7 @@ export component MyListsPage inherits Rectangle {
     property <string> current-notice: MyListsData.notice;
     property <string> editor-notice;
     property <bool> editing: MyListsData.editing;
+    clearing := Presence { open: root.filtered; }
     property <bool> filtered: MyListsData.active-filters > 0 || MyListsData.search != "" || MyListsData.group != 0 || MyListsData.sort != 0;
 
     animate editor-presence { duration: MyListsData.editing ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
@@ -402,7 +404,7 @@ export component MyListsPage inherits Rectangle {
         PageBody {
             width: scroll.width;
 
-            VerticalLayout {
+            top := VerticalLayout {
                 spacing: PageLayout.heading-gap;
                 PageHeading {
                     title: "My lists";
@@ -496,9 +498,10 @@ export component MyListsPage inherits Rectangle {
                             y: -4px;
                         }
                     }
-                    IconButton {
+                    if clearing.mounted: IconButton {
                         cross-axis-self-alignment: center;
                         size: 40px;
+                        opacity: clearing.amount;
                         enabled: root.filtered;
                         tip: "Clear filters";
                         icon: @image-url("assets/icons/close.svg");
@@ -509,7 +512,7 @@ export component MyListsPage inherits Rectangle {
             }
 
             if MyListsData.sections.length == 0 && Notices.visible(MyListsData.page-notice): EmptyState {
-                height: PageLayout.free(scroll.height, PageLayout.heading-top + 82px + PageLayout.heading-gap + 34px + 48px + ShellLayout.bottom-overlay);
+                height: PageLayout.free(scroll.height, PageLayout.heading-top + top.preferred-height + 2 * PageLayout.shelf-gap(scroll.width) + 48px + ShellLayout.bottom-overlay);
                 icon: @image-url("assets/icons/lists.svg");
                 kind: MyListsData.page-notice.kind;
                 title: MyListsData.page-notice.title;

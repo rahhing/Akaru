@@ -119,6 +119,15 @@ pub fn connect(ui: &AppWindow) {
             return EventResult::PreventDefault;
         }
 
+        if let WindowEvent::MouseInput {
+            state: ElementState::Pressed,
+            ..
+        } = event
+            && let Some(ui) = weak.upgrade()
+        {
+            ui.global::<FocusState>().set_visible(false);
+        }
+
         window
             .with_winit_window(|native| {
                 sight.borrow_mut().follow(event);
