@@ -842,6 +842,100 @@ fn discover_scroll_coalesces_focus_work_and_uses_the_final_offset() {
 
     shell.set_active(true);
 
+fn moving_window() -> (Pump, AppWindow, SlintContext) {
+    let (pump, ui, context) = review_window(1024, 640);
+
+    ui.global::<crate::Motion>().set_live(true);
+    ui.set_page(PageKind::Home);
+    settle(&pump);
+
+    (pump, ui, context)
+}
+
+fn settle(pump: &Pump) {
+    for _ in 0..120 {
+        pump.step();
+    }
+}
+
+fn presence_after(pump: &Pump, ui: &AppWindow, change: impl FnOnce()) -> Vec<f32> {
+    change();
+
+    (0..120)
+        .map(|_| {
+            pump.step();
+            ui.get_page_presence()
+        })
+        .collect()
+}
+
+#[test]
+fn a_page_leaves_quickly_enters_calmly_and_keeps_its_scroll_on_back() {
+    let (pump, ui, _context) = moving_window();
+    let home = ui.global::<HomeData>();
+
+    home.set_scroll(-140.0);
+    settle(&pump);
+
+    let kept = home.get_scroll();
+    let opened = presence_after(&pump, &ui, || ui.set_page(PageKind::Schedule));
+
+    let hidden = opened.iter().position(|presence| *presence < 0.05).unwrap();
+    let entered = opened
+        .iter()
+        .rposition(|presence| *presence < 0.99)
+        .unwrap();
+
+    assert!(opened[..hidden].is_sorted_by(|before, after| before >= after));
+    assert!(opened[hidden + 1..].is_sorted());
+    assert!(hidden < entered - hidden);
+    assert_eq!(opened.last(), Some(&1.0));
+
+    let returned = presence_after(&pump, &ui, || ui.set_page(PageKind::Home));
+
+    assert!(returned.iter().any(|presence| *presence < 0.05));
+    assert_eq!(home.get_scroll(), kept);
+}
+
+#[test]
+fn another_title_enters_again_without_waiting_for_an_exit() {
+    let (pump, ui, _context) = moving_window();
+
+    ui.set_page(PageKind::Title);
+    settle(&pump);
+
+    let entered = presence_after(&pump, &ui, || ui.set_page_visit(1));
+
+    assert!(entered[0] < 0.2, "{entered:?}");
+    assert!(entered.is_sorted(), "{entered:?}");
+    assert_eq!(entered.last(), Some(&1.0));
+}
+
+#[test]
+fn the_player_settings_panels_and_reduced_motion_have_no_page_transition() {
+    let (pump, ui, _context) = moving_window();
+
+    for page in [PageKind::Player, PageKind::Home] {
+        let presence = presence_after(&pump, &ui, || ui.set_page(page));
+
+        assert!(presence.iter().all(|value| *value == 1.0));
+    }
+
+    ui.set_page(PageKind::Settings);
+    settle(&pump);
+
+    let presence = presence_after(&pump, &ui, || ui.set_page(PageKind::SettingsServerSignIn));
+
+    assert!(presence.iter().all(|value| *value == 1.0));
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    settle(&pump);
+
+    let presence = presence_after(&pump, &ui, || ui.set_page(PageKind::Home));
+
+    assert!(presence.iter().all(|value| *value == 1.0));
+}
+
     let titles = |base: i32| {
         (0..24)
             .map(|n| Title {

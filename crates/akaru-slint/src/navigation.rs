@@ -380,6 +380,23 @@ impl Page {
         }
     }
 
+    pub fn is_another_item_like(&self, left: &Self) -> bool {
+        self.kind() == left.kind() && self.is_one_item() && self != left
+    }
+
+    fn is_one_item(&self) -> bool {
+        matches!(
+            self,
+            Self::Title(_)
+                | Self::ServerTitle(_)
+                | Self::Library { .. }
+                | Self::FirstLibrary(_)
+                | Self::MusicDetail { .. }
+                | Self::MangaTitle(_)
+                | Self::Novel(_)
+        )
+    }
+
     pub fn rail_key(&self) -> i32 {
         match self {
             Self::Home => RAIL_HOME,
@@ -640,6 +657,18 @@ mod tests {
             Ok(Page::Extensions(Default::default()))
         );
         assert_eq!(Page::from_rail(RAIL_MUSIC), Ok(Page::Music));
+    }
+
+    #[test]
+    fn only_another_item_on_the_same_kind_of_page_enters_again() {
+        let settings = |tab| Page::Settings(tab);
+
+        assert!(title("2").is_another_item_like(&title("1")));
+        assert!(!title("1").is_another_item_like(&title("1")));
+        assert!(!title("1").is_another_item_like(&Page::Home));
+        assert!(
+            !settings(SettingsTab::Appearance).is_another_item_like(&settings(SettingsTab::LiveTv))
+        );
     }
 
     #[test]

@@ -154,6 +154,7 @@ pub struct Router {
     profiles: Rc<Profiles>,
     extensions_badge: ExtensionsBadge,
     downloads_badge: DownloadsBadge,
+    visits: Cell<i32>,
     music: Rc<MusicPlayback>,
     settings: Rc<SettingsHub>,
     spotlight: Rc<Spotlight>,
@@ -275,6 +276,7 @@ impl Router {
             profiles: Profiles::connect(&ctx, ui),
             extensions_badge: ExtensionsBadge::default(),
             downloads_badge: DownloadsBadge::default(),
+            visits: Cell::new(0),
             music: MusicPlayback::new(&ctx, ui),
             settings: SettingsHub::new(&ctx, ui),
             spotlight: Spotlight::new(&ctx, ui),
@@ -1319,6 +1321,10 @@ impl Router {
         }
 
         self.on_discover.set(controller.is_none());
+        if page.is_another_item_like(&self.current()) {
+            self.visits.set(self.visits.get().wrapping_add(1));
+            ui.set_page_visit(self.visits.get());
+        }
         self.discover.set_active(controller.is_none());
 
         match &controller {

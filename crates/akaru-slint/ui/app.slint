@@ -195,12 +195,36 @@ export component AppWindow inherits Window {
     property <PageKind> held-page: root.page;
     property <PageKind> shown-page: Motion.on ? root.held-page : root.page;
     property <bool> page-settled: true;
-    property <float> page-presence: root.page-settled ? 1 : 0;
+    property <bool> page-swapped;
+    out property <float> page-presence: root.page-settled ? 1 : 0;
 
-    animate page-presence { duration: root.page-settled ? Motion.base : Motion.page-exit; easing: Tokens.ease-calm; }
+    in property <int> page-visit;
+    animate page-presence { duration: root.page-settled ? Motion.base : root.page-swapped ? 0ms : Motion.page-exit; easing: Tokens.ease-calm; }
+
+    pure function settings-page(page: PageKind) -> bool {
+        return page == PageKind.settings || page == PageKind.settings-server-sign-in;
+    }
+
+    pure function framed-page(page: PageKind) -> bool {
+        return page != PageKind.player && page != PageKind.sign-in && page != PageKind.profiles && page != PageKind.onboarding && page != PageKind.manga-reader && page != PageKind.book-reader;
+    }
+
+    function enter-again() {
+        root.page-swapped = true;
+        root.page-settled = false;
+        if root.page-presence < 1 { root.page-settled = true; }
+    }
+
+    changed page-visit => {
+        if Motion.on && root.page-settled && root.page == root.held-page {
+            root.enter-again();
+        }
+    }
 
     function show-page() {
-        if !Motion.on || root.page == PageKind.player || root.held-page == PageKind.player || root.held-page == root.page {
+        root.page-swapped = false;
+        if !Motion.on || root.page == PageKind.player || root.held-page == PageKind.player || root.held-page == root.page
+            || (root.settings-page(root.page) && root.settings-page(root.held-page)) {
             root.held-page = root.page;
             root.page-settled = true;
         } else {
@@ -262,7 +286,8 @@ export component AppWindow inherits Window {
 
     property <bool> editing: FieldFocus.editing;
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
-    out property <bool> chrome: root.page != PageKind.player && root.page != PageKind.sign-in && root.page != PageKind.profiles && root.page != PageKind.onboarding && root.page != PageKind.manga-reader && root.page != PageKind.book-reader;
+    out property <bool> chrome: root.framed-page(root.page);
+    property <bool> framed: root.framed-page(root.shown-page);
     changed page => {
         root.show-page();
         NavState.more-open = false;
@@ -332,18 +357,18 @@ export component AppWindow inherits Window {
             return EventResult.reject;
         }
 
-        property <bool> under-bottom-nav: root.page == PageKind.home || root.page == PageKind.libraries
-            || root.page == PageKind.library || root.page == PageKind.discover || root.page == PageKind.title
-            || root.page == PageKind.my-lists || root.page == PageKind.search || root.page == PageKind.manga
-            || root.page == PageKind.novels || root.page == PageKind.manga-title || root.page == PageKind.stats || root.page == PageKind.schedule
-            || root.page == PageKind.downloads || root.page == PageKind.auto-downloader || root.page == PageKind.music
-            || (root.page == PageKind.settings && SettingsData.panel != SettingsPanel.accounts && SettingsData.panel != SettingsPanel.requests);
+        property <bool> under-bottom-nav: root.shown-page == PageKind.home || root.shown-page == PageKind.libraries
+            || root.shown-page == PageKind.library || root.shown-page == PageKind.discover || root.shown-page == PageKind.title
+            || root.shown-page == PageKind.my-lists || root.shown-page == PageKind.search || root.shown-page == PageKind.manga
+            || root.shown-page == PageKind.novels || root.shown-page == PageKind.manga-title || root.shown-page == PageKind.stats || root.shown-page == PageKind.schedule
+            || root.shown-page == PageKind.downloads || root.shown-page == PageKind.auto-downloader || root.shown-page == PageKind.music
+            || (root.shown-page == PageKind.settings && SettingsData.panel != SettingsPanel.accounts && SettingsData.panel != SettingsPanel.requests);
 
         viewport := Rectangle {
-            x: root.chrome ? ShellLayout.left : 0px;
-            y: root.chrome ? ShellLayout.top : 0px;
-            width: root.width - self.x - (root.chrome ? ShellLayout.right : 0px);
-            height: root.height - self.y - (root.chrome ? ShellLayout.bottom - (keys.under-bottom-nav ? ShellLayout.bottom-overlay : 0px) : 0px);
+            x: root.framed ? ShellLayout.left : 0px;
+            y: root.framed ? ShellLayout.top : 0px;
+            width: root.width - self.x - (root.framed ? ShellLayout.right : 0px);
+            height: root.height - self.y - (root.framed ? ShellLayout.bottom - (keys.under-bottom-nav ? ShellLayout.bottom-overlay : 0px) : 0px);
 
         pages := Rectangle {
             y: root.page-settled ? (1 - root.page-presence) * Motion.rise : (root.page-presence - 1) * Motion.lift;
