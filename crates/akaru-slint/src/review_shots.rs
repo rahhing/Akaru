@@ -119,6 +119,8 @@ mod smart_backdrop_review;
 mod source_browser;
 #[path = "review_shots/spoilers.rs"]
 mod spoilers;
+#[path = "review_shots/states.rs"]
+mod states;
 #[path = "review_shots/styles.rs"]
 mod styles_walk;
 #[path = "review_shots/title_page.rs"]

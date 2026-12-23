@@ -1082,7 +1082,10 @@ From left to right:
 3. a spacer;
 4. actions: a gray menu button, or extra-small links such as "Show all".
 
-**As built.** A page has one 30 px / 700 heading. Shelves have a 22 px / 600 heading with 14 px to
+**As built.** A page has one 30 px / 700 heading, `PageHeading`, which stands at the same place on
+every page: `PageLayout.heading-top` under the bar and `PageLayout.heading-height` high. Discover has
+its tabs on that line instead. A page with a picture at the top has its heading under the picture.
+The switch between the parts of a page is always the outlined `Segmented` capsule. Shelves have a 22 px / 600 heading with 14 px to
 their cards. A small chevron follows the heading when it opens a list.
 
 ### 6.5.11 Buttons and badges
@@ -1188,6 +1191,22 @@ full stop. Three toasts show at once, the rest stay in the panel.
 **Skeletons.** Pulsing `subtle` blocks with an 8 px radius that match the real layout, such as:
 - Home: a 48 px title bar, then 352 px poster blocks in grid columns;
 - the title page: the 480 px banner, the cover and title bars.
+
+**As built (Slint).** Every page says what is wrong with one `Notice` (`components/empty-state.slint`):
+a kind (`loading`, `empty`, `no-match`, `failed`, `offline`, `setup`), a sentence, one line of help
+and one action.
+
+- A page with nothing else to show draws it as `PageNotice`: a 64 px round icon, a 20 px sentence, the
+  help and one button, centred in the free room. Headings and shelves of a source without content are
+  not drawn.
+- When only a part failed, the rest of the page stays and the part becomes a 52 px `NoticeLine` with
+  the same sentence and button.
+- The button and the notice row for the keyboard and controller both call `Notices.act`. **Try again**
+  loads the source again; a controller that can reload less than its whole page does so in `retry`.
+- The words never name a protocol, a code or an error. `pages/notice.rs` writes the cause to the log,
+  which **Recent logs** in Spotlight shows.
+- While loading, the shapes in `components/waiting.slint` take the room of the real cards and do not
+  move.
 
 **App start and route loading**
 - Seanime's pulsing 100 px logo, over an animated gradient with a word-by-word reveal, becomes the
