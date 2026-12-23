@@ -1,4 +1,5 @@
 import { HeadingForm, Look } from "../styles.slint";
+import { ShellLayout } from "../settings-data.slint";
 import { PageKind } from "../state.slint";
 
 export global PageHead {
@@ -16,7 +17,7 @@ export global PageHead {
 export global PageLayout {
     out property <length> heading-top: 20px;
     out property <length> heading-height: max(40px, round(Look.page-size * 1.14 / 1px) * 1px);
-    out property <bool> titled: Look.heading != HeadingForm.masthead;
+    out property <bool> titled: Look.heading != HeadingForm.masthead || ShellLayout.look == "";
 
     public pure function gutter(width: length) -> length {
         return max(16px, round(clamp(round(width * 0.04 / 1px) * 1px, 36px, 104px) * Look.page-margin / 1px) * 1px);
