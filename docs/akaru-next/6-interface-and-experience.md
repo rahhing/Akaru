@@ -87,10 +87,10 @@ Shorter side bars keep it, so every link stays at least 36 px high.
 |---|---|---|
 | Extensions | updates | red |
 | Auto downloader | items waiting | red |
-| More | the two above; connected Link devices when both are zero | red, amber for Link |
-| Downloads | queued and running downloads of the active profile | amber |
-| Notifications | unread notices | amber |
-| Akaru Link | connected devices | amber |
+| More | the two above; connected Link devices when both are zero | red, grey for Link |
+| Downloads | queued and running downloads of the active profile | grey |
+| Notifications | unread notices | grey |
+| Akaru Link | connected devices | grey |
 
 A count above 99 reads "99+".
 

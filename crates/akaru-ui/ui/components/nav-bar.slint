@@ -19,13 +19,13 @@ export component CountBadge inherits Rectangle {
     height: 18px;
     width: max(self.height, ceil((count.preferred-width + 10px) / 1px) * 1px);
     border-radius: self.height / 2;
-    background: root.quiet ? Hues.amber-300 : Hues.red-500;
+    background: root.quiet ? Theme.ink.mix(Theme.background, 24%) : Hues.red-500;
 
     count := Text {
         x: (parent.width - self.width) / 2 + root.glyph-nudge;
         y: (parent.height - self.height) / 2;
         text: root.text;
-        color: root.quiet ? #291b08 : white;
+        color: root.quiet ? Theme.ink : white;
         font-size: 11px;
         font-weight: Tokens.weight-bold;
     }

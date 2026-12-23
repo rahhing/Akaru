@@ -48,6 +48,8 @@
   whole description. Its button no longer stands alone when a description has
   several paragraphs.
 - Showed the whole line in the playback details instead of cutting it off.
+- Drew plain counts, such as the number of titles in a list, in grey. Only counts
+  that ask for something stay red.
 - Fixed the empty episode list of an anime opened from Discover or the Schedule.
   It was always empty for a show in your library with a single season, and
   sometimes for a show that is not in it.
