@@ -6,6 +6,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
+
 use akaru_app::{
     Availability, CatalogError, CopyRetry, MediaError, PlayLinkError, PlaybackSession, ServerError,
     TitleKey, VersionId,
@@ -121,6 +122,7 @@ impl State {
         self.stream.borrow_mut().take();
         if let Some(ui) = ctx.ui.upgrade() {
             let sheet = ui.global::<PlaybackFailure>();
+
             sheet.set_visible(false);
             sheet.set_choose_source(false);
             sheet.set_alternative("".into());
@@ -137,40 +139,46 @@ impl State {
     }
 }
 
-fn show(
-    ctx: &Rc<Context>,
-    cause: Cause,
-    source: Option<(
-        TitleKey,
-        VersionId,
-        Option<Duration>,
-        Option<Arc<PlaybackSession>>,
-    )>,
-) {
+type FailedSource = (
+    TitleKey,
+    VersionId,
+    Option<Duration>,
+    Option<Arc<PlaybackSession>>,
+);
+
+fn show(ctx: &Rc<Context>, cause: Cause, source: Option<FailedSource>) {
     let Some(ui) = ctx.ui.upgrade() else { return };
+
     ctx.failure.clear(ctx);
+
     let sheet = ui.global::<PlaybackFailure>();
     let (reason, advice) = cause.text();
+
     sheet.set_reason(reason.into());
     sheet.set_advice(advice.into());
     sheet.set_visible(true);
+
     let Some((key, failed, start, current)) = source else {
         return;
     };
+
     if ctx.offline.get() || ctx.app.is_offline_mode() {
         return;
     }
+
     let Ok(owner) = ctx.app.tracking() else {
         return;
     };
     let weak = Rc::downgrade(ctx);
     let ticket = ctx.failure.ticket.get();
     let app = ctx.app.clone();
+
     let task = ctx.spawn(
         async move {
             if !Arc::ptr_eq(&owner, &app.tracking().ok()?) {
                 return None;
             }
+
             let retry = app
                 .another_edition(&key, &failed, start, current.as_deref())
                 .await?;
@@ -180,9 +188,11 @@ fn show(
             let (Some(ctx), Some(retry)) = (weak.upgrade(), result) else {
                 return;
             };
+
             if ctx.failure.ticket.get() != ticket || !retry.is_current(&ctx.app) {
                 return;
             }
+
             let Some(ui) = ctx.ui.upgrade() else { return };
             let sheet = ui.global::<PlaybackFailure>();
             let quality = retry
@@ -195,10 +205,12 @@ fn show(
             } else {
                 format!("Another version{quality} is available on the same server.")
             };
+
             ctx.failure.offer.replace(Some(retry));
             sheet.set_alternative(text.into());
         },
     );
+
     ctx.failure.task.replace(Some(task));
 }
 
@@ -229,6 +241,7 @@ pub fn preparation(ctx: &Rc<Context>, request: &PlayRequest, error: &PlayError) 
             StreamSelection::Default => None,
         };
         let target = source.and_then(|source| StreamTarget::new(&ctx.app, episode, source));
+
         if let (Some(target), StreamSelection::Online(stream)) =
             (&target, selection.selection.as_ref())
         {
@@ -237,6 +250,7 @@ pub fn preparation(ctx: &Rc<Context>, request: &PlayRequest, error: &PlayError) 
         stream_failure(ctx, target);
         return;
     }
+
     let cause = Cause::classify(error, ctx.app.is_offline_mode());
     let source = match request {
         PlayRequest::Catalog {
@@ -258,6 +272,7 @@ pub fn preparation(ctx: &Rc<Context>, request: &PlayRequest, error: &PlayError) 
         )),
         _ => None,
     };
+
     show(ctx, cause, source);
 }
 
@@ -267,6 +282,7 @@ pub fn stopped(ctx: &Rc<Context>, playback: &Prepared, part: usize, position: Du
         stream_failure(ctx, Some(stream.item.target.clone()));
         return;
     }
+
     let source = playback
         .remote
         .as_ref()
@@ -286,6 +302,7 @@ pub fn stopped(ctx: &Rc<Context>, playback: &Prepared, part: usize, position: Du
                 Some(p.clone()),
             )
         });
+
     show(ctx, Cause::Unknown, source);
 }
 
@@ -300,8 +317,10 @@ mod tests {
                 item: akaru_app::ServerItemId::new("movie"),
             },
         )));
+
         assert_eq!(Cause::classify(&offline, true), Cause::Offline);
         assert_eq!(Cause::classify(&offline, false), Cause::Unknown);
+
         let media = |e| PlayError::Link(PlayLinkError::Media(e));
         for (error, cause) in [
             (
@@ -326,6 +345,7 @@ mod tests {
             ),
         ] {
             let got = Cause::classify(&error, false);
+
             assert_eq!(got, cause);
             assert!(!format!("{:?}", got.text()).contains("secret"));
         }

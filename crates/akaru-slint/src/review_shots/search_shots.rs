@@ -317,7 +317,9 @@ fn show_covers(data: &SpotlightData<'_>, titles: &[&str]) {
     data.set_row(-1);
 }
 
-fn show_rows(data: &SpotlightData<'_>, groups: &[(&str, bool, &[(&str, &str, &str, &str)])]) {
+type SampleLine<'a> = (&'a str, &'a str, &'a str, &'a str);
+
+fn show_rows(data: &SpotlightData<'_>, groups: &[(&str, bool, &[SampleLine<'_>])]) {
     let mut index = -1;
 
     data.set_groups(rows(groups.iter().map(|(heading, wide, lines)| {
