@@ -1,7 +1,11 @@
 use akaru_focus::Row;
 
 use super::{Block, Look, Stops, Style};
-use crate::{BackdropForm, EpisodeForm, LiftForm, PlayerForm, SurfaceForm, TabForm, TitleForm};
+use crate::{
+    BackdropForm, EpisodeForm, LiftForm, NavigationEdge, PlayerForm, SurfaceForm, TabForm,
+    TitleForm,
+    navigation_look::{self, Links},
+};
 
 pub(super) const STYLE: Style = Style {
     key: "stage",
@@ -40,9 +44,27 @@ pub(super) const STYLE: Style = Style {
         ..Look::FLOATING
     },
     follows: true,
+    navigation: Some(navigation_look::Look {
+        edge: NavigationEdge::Left,
+        stops: down_the_column,
+        menu: navigation_look::others,
+    }),
     order: tools_over_shelves,
     ..Style::PLAIN
 };
+
+fn down_the_column(links: &Links) -> Vec<i32> {
+    let (search, tools) = links.tools.split_at(links.tools.len().min(1));
+
+    search
+        .iter()
+        .chain(&links.places)
+        .chain([&links.more])
+        .chain(tools)
+        .chain([&links.profile])
+        .copied()
+        .collect()
+}
 
 fn tools_over_shelves(stops: Stops) -> Vec<Row> {
     stops
@@ -82,5 +104,19 @@ mod tests {
             rows.iter().map(|row| row.id).collect::<Vec<_>>(),
             [2, 3, 4].map(focus::row)
         );
+    }
+
+    #[test]
+    fn the_column_is_walked_from_top_to_bottom_as_it_is_drawn() {
+        let links = Links {
+            places: vec![0, 1],
+            others: vec![35, 8],
+            tools: vec![7, 21, 22],
+            tall_bar: Vec::new(),
+            more: 37,
+            profile: 38,
+        };
+
+        assert_eq!(down_the_column(&links), [7, 0, 1, 37, 21, 22, 38]);
     }
 }
