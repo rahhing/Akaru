@@ -8,6 +8,7 @@ import { CountBadge } from "components/nav-bar.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
+import { Controls } from "components/controls.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Segmented } from "components/tabs.slint";
 import { FocusState, HoverCard, TitleMenu } from "state.slint";
@@ -417,7 +418,7 @@ export component MyListsPage inherits Rectangle {
                             text: TitleMenu.saved-count;
                             quiet: true;
                             x: parent.width - self.width + 4px;
-                            y: -4px;
+                            y: Controls.plain ? -8px : -4px;
                         }
                     }
 

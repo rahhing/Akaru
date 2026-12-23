@@ -17,7 +17,7 @@ use crate::{
     Episode, EpisodeForm, EpisodeRow, ExtensionsData, FocusState, HomeRail, LibrariesData,
     LibraryData, LibraryTile, ListRow, ListSection, Look, Motion, MyListsData, PageKind,
     ScheduleData, ShellLayout, StatsData, StatsMetric, StatsSource, SurfaceForm, TabForm,
-    TitleData, TitleForm, WatchOrderData,
+    TitleData, TitleForm, TitleMenu, WatchOrderData,
     styles::{self, STYLES},
 };
 
@@ -365,6 +365,40 @@ fn red_picture() -> Image {
         .make_mut_slice()
         .fill(Rgb8Pixel { r: 255, g: 0, b: 0 });
     Image::from_rgb8(buffer)
+}
+
+#[test]
+fn the_number_on_saved_never_touches_the_word_in_any_style() {
+    let shots = window(true);
+
+    shots.ui.global::<TitleMenu>().set_saved_count(1);
+    shots.ui.set_page(PageKind::MyLists);
+
+    for style in STYLES {
+        styles::apply(&shots.ui, style);
+        rest(&shots);
+
+        let button = labelled(&shots.ui, "Saved");
+        let columns = (button.max_x() as usize - 14)..(button.max_x() as usize + 4);
+        let rows = (button.origin.y as usize - 10)..(button.max_y() as usize);
+        let holds = |y: usize, found: fn(Rgb8Pixel) -> bool| {
+            columns
+                .clone()
+                .any(|x| found(pixel(&shots, x as f32, y as f32)))
+        };
+        let amber = |shade: Rgb8Pixel| shade.r > 200 && shade.g > 150 && shade.b < 120;
+        let white = |shade: Rgb8Pixel| shade.r > 170 && shade.b > 170;
+
+        let badge_end = rows.clone().rev().find(|&y| holds(y, amber));
+        let badge_end = badge_end.expect("the number is drawn");
+        let word_start = rows.clone().find(|&y| holds(y, white));
+
+        assert!(
+            word_start.is_none_or(|start| start >= badge_end + 3),
+            "{}: {badge_end} {word_start:?}",
+            style.name,
+        );
+    }
 }
 
 #[test]
