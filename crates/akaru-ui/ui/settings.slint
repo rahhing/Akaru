@@ -405,11 +405,7 @@ component PreferenceRow inherits Rectangle {
     property <bool> more: root.kind == SettingControl.disclosure;
     property <bool> dropdown: root.kind == SettingControl.choice && root.setting.options.length > 4;
     property <length> segment-width: root.setting.width > 0px ? root.setting.width
-        : root.setting.id == "streaming.active-debrid" ? 472px
-        : root.setting.id == "link.library" || root.setting.id == "streaming.torrent-provider" || root.setting.id == "streaming.online-provider" ? min(480px, 162px * root.setting.options.length)
-        : root.setting.id == "manga.fit" ? 424px
-        : root.setting.id == "manga.mode" || root.setting.id == "streaming.client" ? 348px
-        : root.setting.id == "appearance.navigation-style" ? 248px
+        : root.setting.id == "link.library" ? min(480px, 162px * root.setting.options.length)
         : root.setting.options.length * 92px;
     property <length> desired-width: root.kind == SettingControl.toggle ? 52px
         : root.kind == SettingControl.accents ? 340px

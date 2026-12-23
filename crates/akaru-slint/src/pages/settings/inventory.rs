@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use akaru_app::{App, LibraryRootId};
+use akaru_app::{App, LibraryRootId, streaming::StreamingSettings};
 
 use super::*;
 
