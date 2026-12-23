@@ -14,7 +14,7 @@ use akaru_app::{
     TitleKey, VectorDiff, ViewUpdate, WaitReason, format_download_state,
 };
 use akaru_focus::Focus;
-use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::{
     AppWindow, DownloadQueueRow, DownloadsData, Ids, Motion, SavedDownloadCard, SyncRuleDraft,
@@ -1046,6 +1046,8 @@ fn overview(queued: usize, saved: usize, bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use slint::Model;
+
     use super::*;
     use crate::diff_model::RowChange;
 
