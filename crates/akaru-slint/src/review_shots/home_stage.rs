@@ -20,7 +20,7 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, Episode, FocusState, HomeData, HomeRail, Ids, Motion,
-    NavigationEdge, PageKind, Poster, ShellLayout, Slide, Styles, focus,
+    NavigationEdge, PageKind, PagePlace, Poster, ShellLayout, Slide, Styles, focus,
 };
 
 const SIZE: PhysicalSize = PhysicalSize {
@@ -344,6 +344,23 @@ fn the_wheel_and_the_waiting_shelf_change_one_shelf_at_a_time() {
 
     assert_eq!(stage.followed.get(), 101);
     assert_eq!(stage.click(FIRST, 300.0), 101);
+}
+
+#[test]
+fn the_entry_of_the_open_page_brings_back_the_first_shelf() {
+    let stage = Stage::new();
+
+    stage.wheel(-60.0);
+    stage.rest();
+    stage.wheel(-60.0);
+    stage.rest();
+
+    assert_eq!(stage.shelf(), 2);
+
+    stage.shots.ui.global::<PagePlace>().invoke_return_to_top();
+    stage.rest();
+
+    assert_eq!(stage.shelf(), 0);
 }
 
 #[test]

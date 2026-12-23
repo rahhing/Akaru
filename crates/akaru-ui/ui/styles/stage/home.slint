@@ -11,7 +11,7 @@ import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { BackdropSpotlightData, HomeData } from "../../pages.slint";
 import { SettingsData, ShellLayout } from "../../settings-data.slint";
-import { BrowseMemory, FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
+import { BrowseMemory, FocusState, HoverCard, Ids, PagePlace, TitleMenu } from "../../state.slint";
 import { FirstSteps, HomeFrame, HomeShelf, HomeTools, ShelfRetry } from "../../home/parts.slint";
 
 export global StageMetrics {
@@ -844,6 +844,9 @@ export component StyleHome inherits HomeFrame {
     property <bool> has-artwork: true;
     property <BackdropFeatures> cover-features: BackdropFraming.features(root.cover);
     property <length> wheeled;
+    property <int> returns: PagePlace.returns;
+
+    changed returns => { root.go(0); }
 
     tools-top: root.heading-top - 4px;
 
