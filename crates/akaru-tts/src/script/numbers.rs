@@ -56,6 +56,79 @@ fn cardinal(value: u64, words: &mut Vec<&str>) {
     }
 }
 
+pub(super) fn count(value: u64) -> String {
+    let mut words = Vec::new();
+
+    cardinal(value, &mut words);
+    words.join(" ")
+}
+
+pub(super) fn place(value: u64) -> String {
+    let words = count(value);
+
+    match words.rsplit_once(' ') {
+        Some((head, last)) => format!("{head} {}", ordinal(last)),
+        None => ordinal(&words),
+    }
+}
+
+pub(super) fn year(value: u64) -> String {
+    let (century, rest) = (value / 100, value % 100);
+
+    match (century, rest) {
+        (20, 0..=9) | (10, 0..=9) => count(value),
+        (_, 0) => format!("{} hundred", count(century)),
+        (_, 1..=9) => format!("{} oh {}", count(century), count(rest)),
+        _ => format!("{} {}", count(century), count(rest)),
+    }
+}
+
+pub(super) fn roman(text: &str) -> Option<u64> {
+    let digit = |c| {
+        Some(match c {
+            'I' => 1,
+            'V' => 5,
+            'X' => 10,
+            'L' => 50,
+            'C' => 100,
+            _ => return None,
+        })
+    };
+    let digits = text.chars().map(digit).collect::<Option<Vec<u64>>>()?;
+    let value = digits.iter().enumerate().fold(0i64, |sum, (i, &digit)| {
+        if digits.get(i + 1).is_some_and(|next| *next > digit) {
+            sum - digit as i64
+        } else {
+            sum + digit as i64
+        }
+    });
+    let value = u64::try_from(value).ok().filter(|value| *value > 0)?;
+
+    (write_roman(value) == text).then_some(value)
+}
+
+fn write_roman(mut value: u64) -> String {
+    let mut text = String::new();
+
+    for (amount, symbol) in [
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
+    ] {
+        while value >= amount {
+            text.push_str(symbol);
+            value -= amount;
+        }
+    }
+    text
+}
+
 fn digits(text: &str, words: &mut Vec<&str>) {
     for digit in text.bytes().filter(u8::is_ascii_digit) {
         words.push(SMALL[(digit - b'0') as usize]);
@@ -76,7 +149,7 @@ fn ordinal(cardinal: &str) -> String {
     }
 }
 
-pub(super) fn expand(text: &str) -> String {
+pub(crate) fn expand(text: &str) -> String {
     let mut words = Vec::new();
     let number = text.trim_start_matches('-').replace(',', "");
     let suffix = number.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
@@ -112,7 +185,22 @@ pub(super) fn expand(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::expand;
+    use super::{expand, place, roman, year};
+
+    #[test]
+    fn reads_years_places_and_only_well_formed_roman_numerals() {
+        assert_eq!(year(1847), "eighteen forty seven");
+        assert_eq!(year(1905), "nineteen oh five");
+        assert_eq!(year(1900), "nineteen hundred");
+        assert_eq!(year(2004), "two thousand four");
+        assert_eq!(year(2021), "twenty twenty one");
+        assert_eq!(place(8), "eighth");
+        assert_eq!(place(21), "twenty first");
+        assert_eq!(roman("XIV"), Some(14));
+        assert_eq!(roman("VIII"), Some(8));
+        assert_eq!(roman("IIX"), None);
+        assert_eq!(roman("MILD"), None);
+    }
 
     #[test]
     fn normalizes_cardinals_ordinals_percentages_and_leading_zeroes() {

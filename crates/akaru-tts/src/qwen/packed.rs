@@ -1,197 +1,438 @@
 use std::arch::x86_64::{
-    __m512i, _mm512_cvtepi32_ps, _mm512_dpbusd_epi32, _mm512_fmadd_ps, _mm512_loadu_si512,
-    _mm512_reduce_add_ps, _mm512_set1_ps, _mm512_setzero_ps, _mm512_setzero_si512,
+    __m512, __m512i, _CMP_LT_OQ, _mm_storeu_ps, _mm_storeu_si128, _mm512_abs_ps, _mm512_add_ps,
+    _mm512_castps512_ps128, _mm512_cmp_ps_mask, _mm512_cvtepi32_epi8, _mm512_cvtepi32_ps,
+    _mm512_cvtps_epi32, _mm512_cvtusepi32_epi8, _mm512_div_ps, _mm512_dpbusd_epi32,
+    _mm512_fmadd_ps, _mm512_fnmadd_ps, _mm512_load_si512, _mm512_loadu_ps, _mm512_mask_sub_epi8,
+    _mm512_maskz_compress_ps, _mm512_max_ps, _mm512_mul_ps, _mm512_permute_ps,
+    _mm512_reduce_add_ps, _mm512_reduce_max_ps, _mm512_roundscale_ps, _mm512_scalef_ps,
+    _mm512_set1_ps, _mm512_setzero_ps, _mm512_setzero_si512, _mm512_storeu_ps,
 };
 
-use candle_core::{CpuStorage, Result, Storage, Tensor};
 use rayon::prelude::*;
 
-const BLOCK: usize = 128;
+pub(super) const BLOCK: usize = 128;
+const LANES: usize = 16;
+const LINES: usize = BLOCK / 64;
 
-struct Block {
-    values: [i8; BLOCK],
-    scale: f32,
-    bias: i32,
-}
+#[derive(Clone, Copy)]
+#[repr(C, align(64))]
+struct Line([i8; 64]);
 
-impl Block {
-    fn quantize(data: [f32; BLOCK], unsigned: bool) -> Self {
-        let peak = data.iter().fold(0.0f32, |peak, x| peak.max(x.abs()));
-        let scale = peak.max(1e-20) / 127.0;
-        let inverse = scale.recip();
-        let mut values = data.map(|x| (x * inverse).round_ties_even() as i8);
-        let mut bias = 0;
-
-        if unsigned {
-            for value in &mut values {
-                *value ^= i8::MIN;
-            }
-        } else {
-            bias = values.iter().map(|x| i32::from(*x)).sum::<i32>() * 128;
-        }
-
-        Self {
-            values,
-            scale,
-            bias,
-        }
-    }
+#[derive(Clone, Copy)]
+#[repr(C, align(64))]
+struct Signal {
+    sizes: [u8; 64],
+    steps: [f32; LANES],
+    negative: u64,
 }
 
 pub(super) struct Packed {
-    blocks: Vec<Block>,
+    lines: Vec<Line>,
+    steps: Vec<f32>,
     width: usize,
 }
 
-impl Packed {
-    pub fn from_weights(weights: &Tensor, width: usize) -> Option<Self> {
-        if width == 0 || !width.is_multiple_of(BLOCK) || !is_x86_feature_detected!("avx512vnni") {
-            return None;
-        }
+#[derive(Clone, Copy)]
+pub(super) struct Block([Signal; LINES]);
 
-        let (storage, layout) = weights.storage_and_layout();
-        let Storage::Cpu(CpuStorage::BF16(values)) = &*storage else {
-            return None;
-        };
-        let (start, end) = layout.contiguous_offsets()?;
+impl Block {
+    pub const EMPTY: Self = Self(
+        [Signal {
+            sizes: [0; 64],
+            steps: [0.0; LANES],
+            negative: 0,
+        }; LINES],
+    );
+}
 
-        let blocks = values[start..end]
-            .as_chunks::<BLOCK>()
-            .0
-            .par_iter()
-            .with_min_len(512)
-            .map(|w| Block::quantize(w.map(|x| x.to_f32()), false))
-            .collect();
+pub(super) fn supported() -> bool {
+    is_x86_feature_detected!("avx512f")
+        && is_x86_feature_detected!("avx512bw")
+        && is_x86_feature_detected!("avx512vl")
+        && is_x86_feature_detected!("avx512vnni")
+}
 
-        Some(Self { blocks, width })
+#[inline]
+#[target_feature(enable = "avx512f,avx512bw,avx512vl,avx512vnni")]
+fn round_weights(values: &[f32; 64]) -> (Line, f32) {
+    let (groups, _) = values.as_chunks::<LANES>();
+    let mut peak = _mm512_setzero_ps();
+
+    for group in groups {
+        peak = _mm512_max_ps(
+            peak,
+            _mm512_abs_ps(unsafe { _mm512_loadu_ps(group.as_ptr()) }),
+        );
     }
 
-    pub fn project(&self, x: &Tensor) -> Result<Tensor> {
-        let (rows, width) = x.dims2()?;
+    let step = _mm512_reduce_max_ps(peak).max(1e-20) / 127.0;
+    let inverse = _mm512_set1_ps(step.recip());
+    let mut line = Line([0; 64]);
 
-        if width != self.width {
-            return Err(candle_core::Error::ShapeMismatchBinaryOp {
-                lhs: x.shape().clone(),
-                rhs: (self.width, self.blocks.len() * BLOCK / self.width).into(),
-                op: "matmul",
-            }
-            .bt());
+    for (target, group) in line.0.as_chunks_mut::<LANES>().0.iter_mut().zip(groups) {
+        let value = _mm512_mul_ps(unsafe { _mm512_loadu_ps(group.as_ptr()) }, inverse);
+        let bytes = _mm512_cvtepi32_epi8(_mm512_cvtps_epi32(value));
+
+        unsafe { _mm_storeu_si128(target.as_mut_ptr().cast(), bytes) };
+    }
+    (line, step)
+}
+
+#[inline]
+#[target_feature(enable = "avx512f,avx512bw,avx512vl,avx512vnni")]
+fn round_signal(values: &[f32; 64], signal: &mut Signal) {
+    const FIRST_OF_EACH_FOUR: u16 = 0x1111;
+
+    let fine = _mm512_set1_ps(1.0 / 255.0);
+    let least = _mm512_set1_ps(1e-20);
+
+    signal.negative = 0;
+    for (i, group) in values.as_chunks::<LANES>().0.iter().enumerate() {
+        let value = unsafe { _mm512_loadu_ps(group.as_ptr()) };
+        let size = _mm512_abs_ps(value);
+        let pair = _mm512_max_ps(size, _mm512_permute_ps::<0b10_11_00_01>(size));
+        let peak = _mm512_max_ps(pair, _mm512_permute_ps::<0b01_00_11_10>(pair));
+        let step = _mm512_mul_ps(_mm512_max_ps(peak, least), fine);
+
+        let bytes = _mm512_cvtusepi32_epi8(_mm512_cvtps_epi32(_mm512_div_ps(size, step)));
+        let steps = _mm512_castps512_ps128(_mm512_maskz_compress_ps(FIRST_OF_EACH_FOUR, step));
+        let negative = _mm512_cmp_ps_mask::<_CMP_LT_OQ>(value, _mm512_setzero_ps());
+
+        unsafe {
+            _mm_storeu_si128(
+                signal.sizes[i * LANES..][..LANES].as_mut_ptr().cast(),
+                bytes,
+            );
+            _mm_storeu_ps(signal.steps[i * 4..][..4].as_mut_ptr(), steps);
         }
-
-        let values = x.flatten_all()?.to_vec1::<f32>()?;
-        let inputs = values
-            .as_chunks::<BLOCK>()
-            .0
-            .iter()
-            .map(|v| Block::quantize(*v, true))
-            .collect::<Vec<_>>();
-        let stride = self.width / BLOCK;
-        let output = self.blocks.len() / stride;
-
-        let mut projected = vec![0.0; rows * output];
-
-        projected
-            .par_chunks_mut(32)
-            .enumerate()
-            .for_each(|(i, chunk)| {
-                let start = i * 32;
-                for (j, value) in chunk.iter_mut().enumerate() {
-                    let row = (start + j) / output * stride;
-                    let col = (start + j) % output * stride;
-
-                    *value =
-                        unsafe { dot(&inputs[row..row + stride], &self.blocks[col..col + stride]) };
-                }
-            });
-
-        Tensor::from_vec(projected, (rows, output), x.device())
+        signal.negative |= u64::from(negative) << (i * LANES);
     }
 }
 
-#[target_feature(enable = "avx512vnni")]
-fn dot(input: &[Block], weights: &[Block]) -> f32 {
-    let mut total = _mm512_setzero_ps();
-    let mut bias = 0.0;
+#[inline]
+#[target_feature(enable = "avx512f,avx512bw,avx512vl,avx512vnni")]
+pub(super) fn quantize(values: &[f32], blocks: &mut [Block]) {
+    let signals = blocks.iter_mut().flat_map(|block| &mut block.0);
 
-    for (x, w) in input.iter().zip(weights) {
-        let mut acc = _mm512_setzero_si512();
+    for (values, signal) in values.as_chunks::<64>().0.iter().zip(signals) {
+        round_signal(values, signal);
+    }
+}
 
-        for (a, b) in x
-            .values
-            .as_chunks::<64>()
-            .0
+impl Packed {
+    pub fn new(halves: &[&[u8]], width: usize) -> Self {
+        assert!(supported() && width.is_multiple_of(BLOCK));
+
+        let (lines, steps) = halves
             .iter()
-            .zip(w.values.as_chunks::<64>().0)
-        {
-            let a = unsafe { _mm512_loadu_si512(a.as_ptr().cast::<__m512i>()) };
-            let b = unsafe { _mm512_loadu_si512(b.as_ptr().cast::<__m512i>()) };
+            .flat_map(|half| half.as_chunks::<128>().0)
+            .collect::<Vec<_>>()
+            .into_par_iter()
+            .with_min_len(512)
+            .map(|bytes| {
+                let mut values = [0.0; 64];
 
-            acc = _mm512_dpbusd_epi32(acc, a, b);
+                for (value, half) in values.iter_mut().zip(bytes.as_chunks::<2>().0) {
+                    *value = f32::from_bits(u32::from(u16::from_le_bytes(*half)) << 16);
+                }
+                unsafe { round_weights(&values) }
+            })
+            .unzip();
+
+        Self {
+            lines,
+            steps,
+            width: width / 64,
         }
-
-        let scale = x.scale * w.scale;
-
-        total = _mm512_fmadd_ps(_mm512_cvtepi32_ps(acc), _mm512_set1_ps(scale), total);
-        bias += scale * w.bias as f32;
     }
 
-    _mm512_reduce_add_ps(total) - bias
+    #[cfg(test)]
+    pub fn rows(&self) -> usize {
+        self.steps.len() / self.width
+    }
+
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vl,avx512vnni")]
+    pub fn row(&self, row: usize, input: &[Block]) -> f32 {
+        let span = row * self.width..(row + 1) * self.width;
+        let weights = self.lines[span.clone()].iter().zip(&self.steps[span]);
+        let none = _mm512_setzero_si512();
+        let mut total = _mm512_setzero_ps();
+
+        for ((line, step), signal) in weights.zip(input.iter().flat_map(|block| &block.0)) {
+            unsafe {
+                let line = _mm512_load_si512(line.0.as_ptr().cast::<__m512i>());
+                let turned = _mm512_mask_sub_epi8(line, signal.negative, none, line);
+                let sizes = _mm512_load_si512(signal.sizes.as_ptr().cast::<__m512i>());
+
+                let sums = _mm512_cvtepi32_ps(_mm512_dpbusd_epi32(none, sizes, turned));
+                let scaled = _mm512_mul_ps(sums, _mm512_loadu_ps(signal.steps.as_ptr()));
+
+                total = _mm512_fmadd_ps(scaled, _mm512_set1_ps(*step), total);
+            }
+        }
+        _mm512_reduce_add_ps(total)
+    }
+}
+
+#[inline]
+#[target_feature(enable = "avx512f")]
+fn exponential(x: __m512) -> __m512 {
+    let turns =
+        _mm512_roundscale_ps::<8>(_mm512_mul_ps(x, _mm512_set1_ps(std::f32::consts::LOG2_E)));
+    let rest = _mm512_fnmadd_ps(turns, _mm512_set1_ps(0.693_359_4), x);
+
+    let rest = _mm512_fnmadd_ps(turns, _mm512_set1_ps(-2.121_944_4e-4), rest);
+    let mut sum = _mm512_set1_ps(1.0 / 720.0);
+
+    for factor in [1.0 / 120.0, 1.0 / 24.0, 1.0 / 6.0, 0.5, 1.0, 1.0] {
+        sum = _mm512_fmadd_ps(sum, rest, _mm512_set1_ps(factor));
+    }
+    _mm512_scalef_ps(sum, turns)
+}
+
+#[inline]
+#[target_feature(enable = "avx512f")]
+pub(super) fn gate(open: &[f32; BLOCK], value: &mut [f32; BLOCK]) {
+    let one = _mm512_set1_ps(1.0);
+
+    for (open, value) in open
+        .as_chunks::<LANES>()
+        .0
+        .iter()
+        .zip(value.as_chunks_mut::<LANES>().0)
+    {
+        unsafe {
+            let x = _mm512_loadu_ps(open.as_ptr());
+            let share = _mm512_add_ps(one, exponential(_mm512_mul_ps(x, _mm512_set1_ps(-1.0))));
+            let product = _mm512_mul_ps(_mm512_loadu_ps(value.as_ptr()), x);
+
+            _mm512_storeu_ps(value.as_mut_ptr(), _mm512_div_ps(product, share));
+        }
+    }
+}
+
+#[inline]
+#[target_feature(enable = "avx512f")]
+pub(super) fn dot(a: &[f32], b: &[f32]) -> f32 {
+    let mut sums = [_mm512_setzero_ps(); 4];
+
+    for (a, b) in a
+        .as_chunks::<{ LANES * 4 }>()
+        .0
+        .iter()
+        .zip(b.as_chunks::<{ LANES * 4 }>().0)
+    {
+        for (i, sum) in sums.iter_mut().enumerate() {
+            *sum = unsafe {
+                _mm512_fmadd_ps(
+                    _mm512_loadu_ps(a[i * LANES..][..LANES].as_ptr()),
+                    _mm512_loadu_ps(b[i * LANES..][..LANES].as_ptr()),
+                    *sum,
+                )
+            };
+        }
+    }
+    _mm512_reduce_add_ps(_mm512_add_ps(
+        _mm512_add_ps(sums[0], sums[1]),
+        _mm512_add_ps(sums[2], sums[3]),
+    ))
+}
+
+#[inline]
+#[target_feature(enable = "avx512f")]
+pub(super) fn normalize(input: &[f32], scale: &[f32], eps: f32, output: &mut [f32]) {
+    let mean = dot(input, input) / input.len() as f32;
+    let factor = _mm512_set1_ps((mean + eps).sqrt().recip());
+
+    for ((x, scale), out) in input
+        .as_chunks::<LANES>()
+        .0
+        .iter()
+        .zip(scale.as_chunks::<LANES>().0)
+        .zip(output.as_chunks_mut::<LANES>().0)
+    {
+        unsafe {
+            let value = _mm512_mul_ps(_mm512_loadu_ps(x.as_ptr()), factor);
+
+            _mm512_storeu_ps(
+                out.as_mut_ptr(),
+                _mm512_mul_ps(value, _mm512_loadu_ps(scale.as_ptr())),
+            );
+        }
+    }
+}
+
+#[inline]
+#[target_feature(enable = "avx512f")]
+pub(super) fn rotate(values: &mut [f32; BLOCK], rotation: &[f32]) {
+    let (low, high) = values.split_at_mut(BLOCK / 2);
+    let (cosines, sines) = rotation.split_at(BLOCK / 2);
+
+    for i in 0..BLOCK / 2 {
+        let (a, b) = (low[i], high[i]);
+
+        low[i] = a * cosines[i] - b * sines[i];
+        high[i] = a * sines[i] + b * cosines[i];
+    }
+}
+
+#[inline]
+#[target_feature(enable = "avx512f")]
+pub(super) fn attend(
+    query: &[f32],
+    keys: &[f32],
+    values: &[f32],
+    scores: &mut Vec<f32>,
+    context: &mut [f32; BLOCK],
+) {
+    let scale = (BLOCK as f32).sqrt().recip();
+
+    scores.clear();
+    scores.extend(keys.chunks_exact(BLOCK).map(|key| dot(query, key) * scale));
+
+    let count = scores.len();
+    let best = scores.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+
+    scores.resize(count.next_multiple_of(LANES), f32::NEG_INFINITY);
+
+    let mut total = _mm512_setzero_ps();
+
+    for group in scores.as_chunks_mut::<LANES>().0 {
+        unsafe {
+            let shifted = _mm512_add_ps(_mm512_loadu_ps(group.as_ptr()), _mm512_set1_ps(-best));
+            let share = exponential(_mm512_max_ps(shifted, _mm512_set1_ps(-100.0)));
+
+            _mm512_storeu_ps(group.as_mut_ptr(), share);
+        }
+    }
+    for score in &mut scores[count..] {
+        *score = 0.0;
+    }
+    for group in scores.as_chunks::<LANES>().0 {
+        total = _mm512_add_ps(total, unsafe { _mm512_loadu_ps(group.as_ptr()) });
+    }
+
+    let whole = _mm512_reduce_add_ps(total).recip();
+    let mut sums = [_mm512_setzero_ps(); BLOCK / LANES];
+
+    for (score, value) in scores[..count].iter().zip(values.chunks_exact(BLOCK)) {
+        let share = _mm512_set1_ps(score * whole);
+
+        for (sum, part) in sums.iter_mut().zip(value.as_chunks::<LANES>().0) {
+            *sum = _mm512_fmadd_ps(share, unsafe { _mm512_loadu_ps(part.as_ptr()) }, *sum);
+        }
+    }
+    for (out, sum) in context.as_chunks_mut::<LANES>().0.iter_mut().zip(sums) {
+        unsafe { _mm512_storeu_ps(out.as_mut_ptr(), sum) };
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use candle_core::{DType, Device, Tensor};
+    use super::{BLOCK, Block, Packed, attend, gate, normalize, quantize, supported};
 
-    use super::{BLOCK, Block, Packed};
+    fn wave(count: usize, step: f32) -> Vec<f32> {
+        (0..count).map(|i| (i as f32 * step + 0.1).sin()).collect()
+    }
 
-    #[test]
-    fn block_scaling_includes_silence_and_both_signs() {
-        let silence = Block::quantize([0.; BLOCK], false);
-        let mut values = [0.; BLOCK];
-
-        values[..3].copy_from_slice(&[-3., 0., 3.]);
-
-        let signed = Block::quantize(values, false);
-        let shifted = Block::quantize(values, true);
-
-        assert_eq!(silence.values, [0; BLOCK]);
-        assert_eq!(silence.bias, 0);
-        assert_eq!(&signed.values[..3], &[-127, 0, 127]);
-        assert_eq!(&shifted.values[..3], &[1, -128, -1]);
+    fn halves(values: &[f32]) -> Vec<u8> {
+        values
+            .iter()
+            .flat_map(|x| ((x.to_bits() >> 16) as u16).to_le_bytes())
+            .collect()
     }
 
     #[test]
-    fn multirow_projection_stays_close_to_the_dense_product() {
-        if !is_x86_feature_detected!("avx512vnni") {
+    fn packed_rows_stay_close_to_the_exact_products() {
+        if !supported() {
             return;
         }
 
-        let matrix = |rows: usize, step: f32| {
-            let data = (0..rows * 256)
-                .map(|i| (i as f32 * step + 0.1f32).sin())
-                .collect::<Vec<_>>();
-            Tensor::from_vec(data, (rows, 256), &Device::Cpu).unwrap()
-        };
-        let weights = matrix(47, 0.056f32).to_dtype(DType::BF16).unwrap();
-        let inputs = matrix(3, 0.061f32);
-        let packed = Packed::from_weights(&weights, 256).unwrap();
+        let weights = halves(&wave(47 * 256, 0.056));
+        let input = wave(256, 0.061);
+        let packed = Packed::new(&[&weights], 256);
+        let mut blocks = [Block::EMPTY; 2];
 
-        let actual = packed.project(&inputs).unwrap();
-        let dense = inputs
-            .matmul(&weights.to_dtype(DType::F32).unwrap().t().unwrap())
-            .unwrap();
+        unsafe { quantize(&input, &mut blocks) };
 
-        let error = (&actual - dense)
-            .unwrap()
-            .abs()
-            .unwrap()
-            .max_all()
-            .unwrap()
-            .to_scalar::<f32>()
-            .unwrap();
+        assert_eq!(packed.rows(), 47);
 
-        assert_eq!(actual.dims(), &[3, 47]);
-        assert!(error < 1., "{error}");
-        assert!(packed.project(&inputs.narrow(1, 0, 128).unwrap()).is_err());
+        for (row, weights) in weights.chunks_exact(512).enumerate() {
+            let exact = weights
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .zip(&input)
+                .map(|(half, x)| f32::from_bits(u32::from(u16::from_le_bytes(*half)) << 16) * x)
+                .sum::<f32>();
+            let packed = unsafe { packed.row(row, &blocks) };
+
+            assert!((exact - packed).abs() < 0.3, "{row}: {exact} {packed}");
+        }
+    }
+
+    #[test]
+    fn silence_stays_silent() {
+        if !supported() {
+            return;
+        }
+
+        let weights = halves(&wave(3 * 128, 0.3));
+        let packed = Packed::new(&[&weights], 128);
+        let mut blocks = [Block::EMPTY];
+
+        unsafe { quantize(&[0.0; BLOCK], &mut blocks) };
+
+        assert!((0..3).all(|row| unsafe { packed.row(row, &blocks) }.abs() < 1e-6));
+    }
+
+    #[test]
+    fn gates_norms_and_attention_match_plain_arithmetic() {
+        if !supported() {
+            return;
+        }
+
+        let open = wave(BLOCK, 0.7).try_into().unwrap();
+        let source = wave(BLOCK, 0.2);
+        let mut gated = source.clone().try_into().unwrap();
+        let mut normal = vec![0.0; BLOCK];
+
+        unsafe {
+            gate(&open, &mut gated);
+            normalize(&source, &open, 1e-6, &mut normal);
+        }
+
+        let mean = source.iter().map(|x| x * x).sum::<f32>() / BLOCK as f32;
+
+        for i in 0..BLOCK {
+            let expected = source[i] * open[i] / (1.0 + (-open[i]).exp());
+
+            assert!((gated[i] - expected).abs() < 1e-5);
+            assert!((normal[i] - source[i] * open[i] / (mean + 1e-6).sqrt()).abs() < 1e-5);
+        }
+
+        let keys = wave(BLOCK * 5, 0.31);
+        let values = wave(BLOCK * 5, 0.17);
+        let mut context = [0.0; BLOCK];
+        let scores = keys
+            .chunks_exact(BLOCK)
+            .map(|key| {
+                let sum = key.iter().zip(&source).map(|(a, b)| a * b).sum::<f32>();
+
+                (sum / (BLOCK as f32).sqrt()).exp()
+            })
+            .collect::<Vec<_>>();
+        let whole = scores.iter().sum::<f32>();
+
+        unsafe { attend(&source, &keys, &values, &mut Vec::new(), &mut context) };
+
+        for (i, actual) in context.iter().enumerate() {
+            let expected = (0..5)
+                .map(|p| scores[p] / whole * values[p * BLOCK + i])
+                .sum::<f32>();
+
+            assert!((actual - expected).abs() < 1e-5, "{actual} {expected}");
+        }
     }
 }

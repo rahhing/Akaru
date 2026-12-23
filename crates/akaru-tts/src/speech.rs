@@ -1,16 +1,44 @@
 use std::{
     ops::Range,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
-use crate::catalog::{ModelId, ModelSpec};
+use crate::{
+    Correction,
+    catalog::{ModelId, ModelSpec},
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpeechRequest {
     pub text: String,
     pub voice: String,
     pub speed: f32,
+    pub corrections: Arc<[Correction]>,
+    pub early: bool,
+}
+
+impl SpeechRequest {
+    pub fn new(text: impl Into<String>, voice: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            voice: voice.into(),
+            speed: 1.0,
+            corrections: Arc::default(),
+            early: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Accelerator {
+    #[default]
+    Automatic,
+    Processor,
+    GraphicsCard,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,8 +75,33 @@ pub enum TtsError {
     Qwen(#[from] crate::qwen::Error),
 }
 
+impl TtsError {
+    pub fn lost_graphics_card(&self) -> bool {
+        matches!(self, Self::Qwen(crate::qwen::Error::Gpu(_)))
+    }
+
+    #[doc(hidden)]
+    pub fn graphics_card_lost() -> Self {
+        Self::Qwen(crate::qwen::Error::Gpu(crate::qwen::GpuError::Lost))
+    }
+}
+
+impl SpeechChunk {
+    pub(crate) fn silence(sample_rate: u32, duration: Duration) -> Self {
+        Self {
+            samples: vec![0.0; (duration.as_secs_f64() * f64::from(sample_rate)) as usize],
+            sample_rate,
+            words: Vec::new(),
+        }
+    }
+}
+
 pub trait Synthesizer: Send + Sync {
     fn model(&self) -> &'static ModelSpec;
+
+    fn graphics_card(&self) -> Option<&str> {
+        None
+    }
 
     fn synthesize(&self, request: &SpeechRequest) -> Result<SpeechChunk, TtsError>;
 

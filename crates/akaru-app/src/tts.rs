@@ -1,6 +1,7 @@
 mod download;
 mod engine;
 mod playback;
+mod pronunciation;
 
 use std::{
     io,
@@ -15,11 +16,12 @@ use akaru_net::FetchError;
 use akaru_player::PlayerError;
 use akaru_store::{Record, TableSpec};
 use akaru_tts::{
-    Fit, HardwareProfile, InstallState, ModelId, ModelSpec, ModelStore, RequirementCheck,
-    SpeechChunk, SpeechRequest, TtsError,
+    Accelerator, Fit, HardwareProfile, InstallState, ModelId, ModelSpec, ModelStore,
+    RequirementCheck, SpeechChunk, SpeechRequest, TtsError,
 };
 use parking_lot::Mutex;
 pub use playback::{SpeechPlayback, SpeechStream, SpeechWav};
+pub use pronunciation::TtsPronunciations;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -45,6 +47,16 @@ pub enum TtsDevice {
     Automatic,
     Processor,
     GraphicsCard,
+}
+
+impl From<TtsDevice> for Accelerator {
+    fn from(device: TtsDevice) -> Self {
+        match device {
+            TtsDevice::Automatic => Self::Automatic,
+            TtsDevice::Processor => Self::Processor,
+            TtsDevice::GraphicsCard => Self::GraphicsCard,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -105,6 +117,11 @@ pub struct TtsModelView {
     pub state: InstallState,
     pub fit: Fit,
     pub checks: Vec<RequirementCheck>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TtsRuntime {
+    pub graphics_card: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -266,6 +283,38 @@ impl App {
     ) -> Result<SpeechChunk, TtsServiceError> {
         let guard = CancelOnDrop::default();
         let cancelled = guard.0.clone();
+
+        self.with_engine(move |slot, wanted| {
+            if cancelled.load(Ordering::Relaxed) {
+                return Err(TtsError::Cancelled.into());
+            }
+            engine::synthesize(
+                slot,
+                wanted,
+                |synth| synth.synthesize_with_progress(&request, &cancelled, &mut prefix),
+                akaru_tts::load_synthesizer,
+            )
+        })
+        .await
+    }
+
+    pub async fn prepare_tts(&self) -> Result<TtsRuntime, TtsServiceError> {
+        self.with_engine(|slot, wanted| {
+            let engine = engine::ready(slot, wanted, akaru_tts::load_synthesizer)?;
+
+            Ok(TtsRuntime {
+                graphics_card: engine.graphics_card(),
+            })
+        })
+        .await
+    }
+
+    async fn with_engine<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&mut Option<engine::Engine>, engine::Wanted) -> Result<T, TtsServiceError>
+        + Send
+        + 'static,
+    ) -> Result<T, TtsServiceError> {
         let settings = self.tts_settings()?;
         let id = settings.model.ok_or(TtsServiceError::NoModel)?;
         let engine = Arc::clone(&self.tts.engine);
@@ -275,20 +324,18 @@ impl App {
             let spec = akaru_tts::model(id);
             let mut slot = engine.lock();
 
-            if cancelled.load(Ordering::Relaxed) {
-                return Err(TtsError::Cancelled.into());
-            }
             if store.state(spec) != InstallState::Installed {
                 return Err(TtsError::NotInstalled(id).into());
             }
 
-            engine::synthesize(
+            work(
                 &mut slot,
-                spec,
-                &store.directory(id),
-                settings.advanced.threads,
-                |synth| synth.synthesize_with_progress(&request, &cancelled, &mut prefix),
-                akaru_tts::load_synthesizer,
+                engine::Wanted {
+                    spec,
+                    directory: store.directory(id),
+                    threads: settings.advanced.threads.filter(|count| *count > 0),
+                    accelerator: settings.advanced.device.into(),
+                },
             )
         })
         .await?

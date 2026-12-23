@@ -1,4 +1,4 @@
-use akaru_app::{TtsDevice, TtsModelView, TtsSettings};
+use akaru_app::{TtsDevice, TtsModelView, TtsRuntime, TtsSettings};
 use akaru_tts::{Fit, HardwareProfile, InstallState, RequirementCheck, RequirementKind};
 use slint::{Color, ModelRc, SharedString, VecModel};
 
@@ -174,6 +174,14 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
         InstallState::Partial { downloaded, total } => progress(&mut row, downloaded, total, false),
     }
     row
+}
+
+pub(crate) fn runtime(runtime: &TtsRuntime) -> &'static str {
+    if runtime.graphics_card.is_some() {
+        "On the graphics card"
+    } else {
+        "On the processor"
+    }
 }
 
 pub(crate) fn progress(row: &mut TtsModelRow, done: u64, total: u64, running: bool) {

@@ -1,30 +1,41 @@
+#[cfg(test)]
+mod parity;
+
 use std::{
     collections::HashMap,
     path::Path,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use candle_core::{DType, Device, Result, Tensor};
 use candle_nn::{Embedding, Linear, VarBuilder, embedding, linear};
-use candle_transformers::{
-    generation::{LogitsProcessor, Sampling},
-    utils::apply_repeat_penalty,
-};
 use serde::Deserialize;
 
+#[cfg(target_arch = "x86_64")]
+use super::swift::Swift;
 use super::{
-    Error, read_config,
-    transformer::{Config, Projection, Transformer},
+    Error,
+    checkpoint::Checkpoint,
+    decoder,
+    gpu::{self, Gpu},
+    read_config,
+    sampling::{Place, Sampling, pick},
+    transformer::{Config, Projection, Sequence, Transformer},
     weights,
 };
-use crate::VoiceSpec;
+use crate::{Accelerator, VoiceSpec};
 
 pub(super) const GROUPS: usize = 16;
 pub(super) type Frame = [u32; GROUPS];
-const CODEBOOK: usize = 2048;
+pub(super) const CODEBOOK: usize = 2048;
 const MAX_FRAMES: usize = 2048;
 const MAX_PROMPT: usize = 2048;
 const LINE_FEED: u32 = 198;
+pub(super) const CODEC_END: usize = 2150;
+pub(super) const END: u32 = CODEBOOK as u32;
 
 #[derive(Deserialize)]
 struct ModelConfig {
@@ -45,23 +56,12 @@ struct TalkerConfig {
     text_hidden_size: usize,
     text_vocab_size: usize,
     codec_bos_id: u32,
-    codec_eos_token_id: u32,
     codec_pad_id: u32,
     codec_think_id: u32,
     codec_think_bos_id: u32,
     codec_think_eos_id: u32,
     codec_language_id: HashMap<String, u32>,
     spk_id: HashMap<String, u32>,
-}
-
-#[derive(Deserialize)]
-struct Generation {
-    repetition_penalty: f32,
-    temperature: f64,
-    top_k: usize,
-    subtalker_temperature: f64,
-    subtalker_top_k: usize,
-    max_new_tokens: usize,
 }
 
 struct Codebook {
@@ -73,6 +73,18 @@ struct Predictor {
     model: Transformer,
     project: Option<Linear>,
     codebooks: Vec<Codebook>,
+}
+
+fn scores(hidden: &Tensor, head: &Projection) -> Result<Vec<f32>> {
+    last(hidden)?
+        .apply(head)?
+        .squeeze(0)?
+        .to_dtype(DType::F32)?
+        .to_vec1()
+}
+
+fn last(x: &Tensor) -> Result<Tensor> {
+    x.narrow(0, x.dim(0)? - 1, 1)
 }
 
 impl Predictor {
@@ -109,7 +121,8 @@ impl Predictor {
         hidden: &Tensor,
         first: Tensor,
         frame: &mut Frame,
-        sampler: &mut LogitsProcessor,
+        sampling: Sampling,
+        mut place: Place,
     ) -> Result<Tensor> {
         let mut sequence = self.model.sequence(GROUPS);
         let mut input = Tensor::cat(&[hidden, &first], 0)?;
@@ -120,10 +133,10 @@ impl Predictor {
                 input = input.apply(project)?;
             }
 
-            let hidden_state = sequence.forward(input)?;
-            let logits = last(&hidden_state)?.apply(&book.head)?.squeeze(0)?;
+            let scores = scores(&sequence.forward(input)?, &book.head)?;
 
-            *code = sampler.sample(&logits)?;
+            place.book += 1;
+            *code = pick(&scores, sampling, place) as u32;
             input = book
                 .embedding
                 .embeddings()
@@ -136,38 +149,28 @@ impl Predictor {
     }
 }
 
-fn last(x: &Tensor) -> Result<Tensor> {
-    x.narrow(0, x.dim(0)? - 1, 1)
-}
-
-pub(super) struct Talker {
+struct Processor {
     model: Transformer,
     predictor: Predictor,
     codec: Embedding,
     head: Projection,
-    text: Embedding,
-    text_in: Linear,
-    text_out: Linear,
-    config: ModelConfig,
-    sampling: Generation,
     compute: DType,
+    device: Device,
 }
 
-impl Talker {
-    pub fn load(directory: &Path, device: &Device) -> std::result::Result<Self, Error> {
-        let config: ModelConfig = read_config(directory, "config.json")?;
-        let sampling = read_config(directory, "generation_config.json")?;
-        let talker = &config.talker_config;
+impl Processor {
+    fn load(
+        directory: &Path,
+        talker: &TalkerConfig,
+        device: &Device,
+    ) -> std::result::Result<Self, Error> {
         let width = talker.transformer.hidden_size;
-        let text = talker.text_hidden_size;
         let (dtype, compute) = if device.is_cpu() {
             (DType::BF16, DType::F32)
         } else {
             (DType::F16, DType::F16)
         };
         let vb = weights(directory, dtype, device)?.pp("talker");
-
-        let project = vb.pp("text_projection").to_dtype(compute);
 
         Ok(Self {
             model: Transformer::load(&talker.transformer, vb.pp("model"), MAX_PROMPT + MAX_FRAMES)?,
@@ -179,37 +182,214 @@ impl Talker {
             )?,
             codec: embedding(talker.vocab_size, width, vb.pp("model.codec_embedding"))?,
             head: Projection::load(width, talker.vocab_size, vb.pp("codec_head"))?,
-            text: embedding(talker.text_vocab_size, text, vb.pp("model.text_embedding"))?,
-            text_in: linear(text, text, project.pp("linear_fc1"))?,
-            text_out: linear(text, width, project.pp("linear_fc2"))?,
-            config,
-            sampling,
             compute,
+            device: device.clone(),
+        })
+    }
+}
+
+struct Speaking<'a> {
+    processor: &'a Processor,
+    sequence: Sequence<'a>,
+    input: Tensor,
+    pad: Tensor,
+    seen: [bool; CODEBOOK],
+    frame: u32,
+}
+
+impl Speaking<'_> {
+    fn next(&mut self, semantic: Sampling, acoustic: Sampling, seed: u32) -> Result<Frame> {
+        let processor = self.processor;
+        let hidden = last(&self.sequence.forward(self.input.clone())?)?;
+
+        let scores = scores(&hidden, &processor.head)?;
+        let place = Place {
+            seed,
+            frame: self.frame,
+            book: 0,
+        };
+        let mut frame = [0; GROUPS];
+
+        frame[0] = pick(
+            &candidates(&scores, &self.seen, self.frame, semantic.penalty),
+            semantic,
+            place,
+        ) as u32;
+        if frame[0] == END {
+            return Ok(frame);
+        }
+
+        let first = processor
+            .codec
+            .embeddings()
+            .narrow(0, frame[0] as usize, 1)?
+            .to_dtype(processor.compute)?;
+
+        self.input = (processor
+            .predictor
+            .predict(&hidden, first, &mut frame, acoustic, place)?
+            + &self.pad)?;
+        self.seen[frame[0] as usize] = true;
+        self.frame += 1;
+        Ok(frame)
+    }
+}
+
+pub(super) fn candidates(
+    scores: &[f32],
+    seen: &[bool; CODEBOOK],
+    frame: u32,
+    penalty: f32,
+) -> Vec<f32> {
+    let mut candidates = scores[..CODEBOOK].to_vec();
+
+    for (score, seen) in candidates.iter_mut().zip(seen) {
+        if *seen {
+            *score = if *score < 0.0 {
+                *score * penalty
+            } else {
+                *score / penalty
+            };
+        }
+    }
+    candidates.push(if frame < 2 {
+        f32::NEG_INFINITY
+    } else {
+        scores[CODEC_END]
+    });
+    candidates
+}
+
+enum Backend {
+    Card(Arc<Gpu>),
+    #[cfg(target_arch = "x86_64")]
+    Swift(Box<Swift>),
+    Processor(Box<Processor>),
+}
+
+impl Backend {
+    fn on_processor(
+        directory: &Path,
+        prompts: &Prompts,
+        device: &Device,
+    ) -> std::result::Result<Self, Error> {
+        let talker = &prompts.config.talker_config;
+
+        #[cfg(target_arch = "x86_64")]
+        if device.is_cpu() && Swift::fits(&talker.transformer, &talker.code_predictor_config) {
+            return Ok(Self::Swift(Box::new(Swift::load(
+                &prompts.checkpoint,
+                &talker.transformer,
+                &talker.code_predictor_config,
+                talker.vocab_size,
+                MAX_PROMPT + MAX_FRAMES,
+            )?)));
+        }
+
+        Ok(Self::Processor(Box::new(Processor::load(
+            directory, talker, device,
+        )?)))
+    }
+}
+
+pub(super) struct Talker {
+    backend: Backend,
+    prompts: Prompts,
+}
+
+struct Prompts {
+    checkpoint: Checkpoint,
+    config: ModelConfig,
+    project: (Linear, Linear),
+    width: usize,
+}
+
+pub(super) struct Order<'a> {
+    pub ids: &'a [u32],
+    pub language: &'static str,
+    pub voice: &'a VoiceSpec,
+    pub semantic: Sampling,
+    pub acoustic: Sampling,
+    pub seed: u32,
+    pub limit: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Ending {
+    Natural,
+    Limit,
+    Stopped,
+}
+
+impl Prompts {
+    fn load(directory: &Path) -> std::result::Result<Self, Error> {
+        let config: ModelConfig = read_config(directory, "config.json")?;
+        let checkpoint = Checkpoint::open(&directory.join("model.safetensors"))?;
+        let width = config.talker_config.transformer.hidden_size;
+        let text = config.talker_config.text_hidden_size;
+
+        let layer = |name: &str, output: usize| {
+            let prefix = format!("talker.text_projection.{name}");
+
+            Ok::<_, Error>(Linear::new(
+                checkpoint.tensor(&format!("{prefix}.weight"), &[output, text])?,
+                Some(checkpoint.tensor(&format!("{prefix}.bias"), &[output])?),
+            ))
+        };
+        let project = (layer("linear_fc1", text)?, layer("linear_fc2", width)?);
+
+        Ok(Self {
+            checkpoint,
+            config,
+            project,
+            width,
         })
     }
 
-    fn prompt(
-        &self,
-        ids: &[u32],
-        voice: &VoiceSpec,
-    ) -> std::result::Result<(Tensor, Tensor), Error> {
+    fn text(&self, ids: &[u32]) -> std::result::Result<Vec<f32>, Error> {
+        let talker = &self.config.talker_config;
+        let mut rows = Vec::with_capacity(ids.len() * talker.text_hidden_size);
+
+        for &id in ids {
+            rows.extend(self.checkpoint.row(
+                "talker.model.text_embedding.weight",
+                &[talker.text_vocab_size, talker.text_hidden_size],
+                id as usize,
+            )?);
+        }
+
+        let rows = Tensor::from_vec(rows, (ids.len(), talker.text_hidden_size), &Device::Cpu)?;
+        let projected = rows
+            .apply(&self.project.0)?
+            .silu()?
+            .apply(&self.project.1)?;
+
+        Ok(projected.flatten_all()?.to_vec1()?)
+    }
+
+    fn codec(&self, id: u32) -> std::result::Result<Vec<f32>, Error> {
+        self.checkpoint.row(
+            "talker.model.codec_embedding.weight",
+            &[self.config.talker_config.vocab_size, self.width],
+            id as usize,
+        )
+    }
+
+    fn pad(&self) -> std::result::Result<Vec<f32>, Error> {
+        self.text(&[self.config.tts_pad_token_id])
+    }
+
+    fn build(&self, order: &Order<'_>) -> std::result::Result<Vec<f32>, Error> {
         let config = &self.config;
         let talker = &config.talker_config;
-        let language = match voice.id {
-            "dylan" => "beijing_dialect".to_owned(),
-            "eric" => "sichuan_dialect".to_owned(),
-            _ => voice.language.to_lowercase(),
-        };
-
         let language = *talker
             .codec_language_id
-            .get(&language)
-            .ok_or(Error::Language(language))?;
+            .get(order.language)
+            .ok_or(Error::Language(order.language))?;
         let speaker = *talker
             .spk_id
-            .get(voice.id)
-            .ok_or(Error::Speaker(voice.id))?;
-        let device = self.text.embeddings().device();
+            .get(order.voice.id)
+            .ok_or(Error::Speaker(order.voice.id))?;
 
         let mut codec = vec![
             talker.codec_think_id,
@@ -224,151 +404,229 @@ impl Talker {
             LINE_FEED,
         ];
 
-        let role_length = text.len();
+        let role = text.len();
 
         text.extend(std::iter::repeat_n(config.tts_pad_token_id, codec.len()));
         text.push(config.tts_bos_token_id);
-        text.extend_from_slice(ids);
+        text.extend_from_slice(order.ids);
         text.extend([config.tts_eos_token_id, config.tts_pad_token_id]);
-        codec.resize(text.len() - role_length - 1, talker.codec_pad_id);
+        codec.resize(text.len() - role - 1, talker.codec_pad_id);
         codec.push(talker.codec_bos_id);
 
         if text.len() > MAX_PROMPT {
             return Err(Error::PromptLength(text.len()));
         }
 
-        let text = Tensor::new(text.as_slice(), device)?
-            .apply(&self.text)?
-            .to_dtype(self.compute)?
-            .apply(&self.text_in)?
-            .silu()?
-            .apply(&self.text_out)?;
-        let pad = last(&text)?;
-        let codec = Tensor::new(codec.as_slice(), device)?
-            .apply(&self.codec)?
-            .to_dtype(self.compute)?;
-        let role = text.narrow(0, 0, role_length)?;
+        let mut prompt = self.text(&text)?;
+        let mut known = HashMap::new();
 
-        let prompt = (text.narrow(0, role_length, codec.dim(0)?)? + codec)?;
+        for (target, id) in prompt[role * self.width..]
+            .chunks_exact_mut(self.width)
+            .zip(codec)
+        {
+            if let std::collections::hash_map::Entry::Vacant(slot) = known.entry(id) {
+                slot.insert(self.codec(id)?);
+            }
+            for (sum, value) in target.iter_mut().zip(&known[&id]) {
+                *sum += value;
+            }
+        }
+        Ok(prompt)
+    }
+}
 
-        Ok((Tensor::cat(&[role, prompt], 0)?, pad))
+impl Talker {
+    pub fn load(
+        directory: &Path,
+        codec: &decoder::Parts,
+        accelerator: Accelerator,
+        device: &Device,
+    ) -> std::result::Result<Self, Error> {
+        let prompts = Prompts::load(directory)?;
+        let talker = &prompts.config.talker_config;
+        let fits = talker.transformer.hidden_size == gpu::WIDTH
+            && talker.code_predictor_config.hidden_size == gpu::WIDTH;
+
+        let card = match accelerator {
+            Accelerator::Processor => None,
+            _ if !fits || !device.is_cpu() => None,
+            Accelerator::Automatic | Accelerator::GraphicsCard => Gpu::load(
+                &prompts.checkpoint,
+                talker.transformer.num_hidden_layers,
+                talker.code_predictor_config.num_hidden_layers,
+                &talker.transformer.rotation(gpu::CAPACITY),
+                &prompts.pad()?,
+                codec.for_card(),
+                false,
+            )
+            .ok(),
+        };
+        let backend = match card {
+            Some(card) => Backend::Card(Arc::new(card)),
+            None => Backend::on_processor(directory, &prompts, device)?,
+        };
+
+        Ok(Self { backend, prompts })
+    }
+
+    pub fn card(&self) -> Option<Arc<Gpu>> {
+        match &self.backend {
+            Backend::Card(card) => Some(card.clone()),
+            _ => None,
+        }
+    }
+
+    pub fn device_name(&self) -> Option<&str> {
+        match &self.backend {
+            Backend::Card(card) => Some(&card.name),
+            _ => None,
+        }
     }
 
     pub fn generate(
         &self,
-        ids: &[u32],
-        voice: &VoiceSpec,
-        characters: usize,
+        order: &Order<'_>,
         cancelled: &AtomicBool,
-        mut emit: impl FnMut(&[Frame], bool) -> std::result::Result<(), Error>,
-    ) -> std::result::Result<(), Error> {
+        mut emit: impl FnMut(&[Frame], bool) -> std::result::Result<bool, Error>,
+    ) -> std::result::Result<Ending, Error> {
         if cancelled.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
 
-        let (mut input, pad) = self.prompt(ids, voice)?;
-        let config = &self.sampling;
-        let eos = self.config.talker_config.codec_eos_token_id;
-        let seed = ids
-            .iter()
-            .fold(0u64, |seed, &id| seed.rotate_left(7) ^ u64::from(id));
-        let mut rng = fastrand::Rng::with_seed(seed);
+        let prompt = self.prompts.build(order)?;
+        let tokens = prompt.len() / self.prompts.width;
+        let mut frames: Vec<Frame> = Vec::new();
+        let mut due = Rhythm::default();
 
-        let mut sampler = |k, temperature| {
-            LogitsProcessor::from_sampling(rng.u64(..), Sampling::TopK { k, temperature })
-        };
+        let mut step: Box<dyn FnMut(usize) -> std::result::Result<Vec<Frame>, Error> + '_> =
+            match &self.backend {
+                Backend::Card(card) => {
+                    let mut session = card.begin(&prompt)?;
 
-        let mut semantic = sampler(config.top_k, config.temperature.min(0.5));
-        let mut acoustic = sampler(
-            config.subtalker_top_k,
-            config.subtalker_temperature.min(0.75),
-        );
-        let mut sequence = self.model.sequence(128);
-        let mut history = Vec::new();
-        let mut frames = Vec::new();
-        let limit = config
-            .max_new_tokens
-            .min(MAX_FRAMES)
-            .min(75 + characters * 8);
+                    Box::new(move |count| {
+                        Ok(session.frames(count, order.semantic, order.acoustic, order.seed)?)
+                    })
+                }
+                #[cfg(target_arch = "x86_64")]
+                Backend::Swift(swift) => {
+                    let mut recital = swift.begin(prompt, self.prompts.pad()?, order.limit);
 
-        for _ in 0..limit {
+                    Box::new(move |count| {
+                        Ok(recital.frames(count, order.semantic, order.acoustic, order.seed))
+                    })
+                }
+                Backend::Processor(processor) => {
+                    let mut speaking = Speaking {
+                        processor,
+                        sequence: processor.model.sequence(128),
+                        input: Tensor::from_vec(
+                            prompt,
+                            (tokens, self.prompts.width),
+                            &processor.device,
+                        )?
+                        .to_dtype(processor.compute)?,
+                        pad: Tensor::from_vec(
+                            self.prompts.pad()?,
+                            (1, self.prompts.width),
+                            &processor.device,
+                        )?
+                        .to_dtype(processor.compute)?,
+                        seen: [false; CODEBOOK],
+                        frame: 0,
+                    };
+
+                    Box::new(move |_| {
+                        Ok(vec![speaking.next(
+                            order.semantic,
+                            order.acoustic,
+                            order.seed,
+                        )?])
+                    })
+                }
+            };
+        let limit = order.limit.min(MAX_FRAMES);
+
+        loop {
             if cancelled.load(Ordering::Relaxed) {
                 return Err(Error::Cancelled);
             }
 
-            let hidden = last(&sequence.forward(input)?)?;
-            let logits = hidden.apply(&self.head)?.squeeze(0)?;
-            let Some(id) = sample_semantic(
-                &logits,
-                &history,
-                eos,
-                config.repetition_penalty,
-                &mut semantic,
-            )?
-            else {
+            let count = due.remaining(frames.len()).min(limit - frames.len());
+            let batch = step(count.min(gpu::BATCH))?;
+            let finished = batch.is_empty() || batch.iter().any(|frame| frame[0] == END);
+
+            frames.extend(batch.into_iter().take_while(|frame| frame[0] != END));
+            if finished {
                 emit(&frames, true)?;
-                return Ok(());
-            };
-
-            let mut frame = [0; GROUPS];
-            let first = self
-                .codec
-                .embeddings()
-                .narrow(0, id as usize, 1)?
-                .to_dtype(self.compute)?;
-
-            frame[0] = id;
-            input = (self
-                .predictor
-                .predict(&hidden, first, &mut frame, &mut acoustic)?
-                + &pad)?;
-            history.push(id);
-            frames.push(frame);
-            if frames.len().is_multiple_of(20) {
-                emit(&frames, false)?;
+                return Ok(Ending::Natural);
+            }
+            if frames.len() >= limit {
+                emit(&frames, true)?;
+                return Ok(Ending::Limit);
+            }
+            if due.remaining(frames.len()) == 0 {
+                due.advance(frames.len());
+                if !emit(&frames, false)? {
+                    return Ok(Ending::Stopped);
+                }
             }
         }
-
-        Err(Error::GenerationLimit(limit))
     }
 }
 
-fn sample_semantic(
-    logits: &Tensor,
-    history: &[u32],
-    eos: u32,
-    penalty: f32,
-    sampler: &mut LogitsProcessor,
-) -> Result<Option<u32>> {
-    let logits = logits.to_dtype(DType::F32)?.to_device(&Device::Cpu)?;
-    let mut candidates = logits.narrow(0, 0, CODEBOOK)?;
+struct Rhythm {
+    next: usize,
+    stride: usize,
+}
 
-    if history.len() >= 2 {
-        candidates = Tensor::cat(&[candidates, logits.narrow(0, eos as usize, 1)?], 0)?;
+impl Default for Rhythm {
+    fn default() -> Self {
+        Self { next: 6, stride: 6 }
+    }
+}
+
+impl Rhythm {
+    fn remaining(&self, frames: usize) -> usize {
+        self.next.saturating_sub(frames)
     }
 
-    let scores = apply_repeat_penalty(&candidates, penalty, history)?;
-    let id = sampler.sample(&scores)?;
-
-    Ok((id < CODEBOOK as u32).then_some(id))
+    fn advance(&mut self, frames: usize) {
+        self.stride = (self.stride * 2).min(24);
+        self.next = frames + self.stride;
+    }
 }
 
 #[test]
-fn semantic_sampling_suppresses_reserved_ids_and_early_stops() {
+fn candidates_hold_back_early_ends_and_soften_repeats() {
     let mut scores = vec![0f32; 3072];
+    let mut seen = [false; CODEBOOK];
 
     scores[7] = 10.0;
-    scores[8] = 9.9;
-    scores[2150] = 15.0;
-    scores[3061] = 20.0;
+    scores[8] = -10.0;
+    scores[CODEC_END] = 15.0;
+    seen[7] = true;
+    seen[8] = true;
 
-    let logits = Tensor::from_vec(scores, 3072, &Device::Cpu).unwrap();
-    let mut sampler = LogitsProcessor::from_sampling(1, Sampling::ArgMax);
+    let early = candidates(&scores, &seen, 1, 2.0);
+    let later = candidates(&scores, &seen, 2, 2.0);
 
-    let mut next =
-        |history: &[u32]| sample_semantic(&logits, history, 2150, 1.05, &mut sampler).unwrap();
+    assert_eq!((early[7], early[8]), (5.0, -20.0));
+    assert_eq!(early[CODEBOOK], f32::NEG_INFINITY);
+    assert_eq!(later[CODEBOOK], 15.0);
+    assert_eq!(later.len(), CODEBOOK + 1);
+}
 
-    assert_eq!(next(&[]), Some(7));
-    assert_eq!(next(&[7]), Some(8));
-    assert_eq!(next(&[7, 8]), None);
+#[test]
+fn the_first_piece_comes_early_and_later_ones_grow() {
+    let mut rhythm = Rhythm::default();
+    let mut frames = 0;
+    let mut pieces = Vec::new();
+
+    for _ in 0..5 {
+        frames += rhythm.remaining(frames);
+        pieces.push(frames);
+        rhythm.advance(frames);
+    }
+
+    assert_eq!(pieces, [6, 18, 42, 66, 90]);
 }

@@ -13,10 +13,10 @@ use sha2::{Digest, Sha256};
 use tokio::runtime::Builder;
 
 use super::{
-    append_estimated_timings, load, passage, tempo,
+    language_name, load, passage, tempo,
     text::{Tokenizer, check_reference},
 };
-use crate::{ModelFile, ModelId, ModelSpec, SpeechChunk, SpeechRequest, TtsError, model};
+use crate::{Accelerator, Language, ModelFile, ModelId, ModelSpec, SpeechRequest, TtsError, model};
 
 fn verified(path: &Path, file: &ModelFile) -> bool {
     if !fs::metadata(path).is_ok_and(|meta| meta.len() == file.bytes) {
@@ -112,14 +112,15 @@ fn speak(id: ModelId) {
     runtime.block_on(download(spec, &directory));
     check_reference(&Tokenizer::load(&directory).unwrap());
 
-    let request = SpeechRequest {
-        voice: "ryan".to_owned(),
-        text: "The sun rose over the quiet village. A little bird began to sing.".to_owned(),
-        speed: 1.0,
-    };
+    let request = SpeechRequest::new(
+        "The sun rose over the quiet village. A little bird began to sing.",
+        "ryan",
+    );
     let pool = ThreadPoolBuilder::new().num_threads(6).build().unwrap();
     let start = Instant::now();
-    let synth = pool.install(|| load(spec, &directory)).unwrap();
+    let synth = pool
+        .install(|| load(spec, &directory, Accelerator::Automatic))
+        .unwrap();
 
     eprintln!(
         "{} loaded in {:.2}s",
@@ -195,49 +196,24 @@ fn disk_matches_both_complete_model_downloads() {
 }
 
 #[test]
-fn character_weights_preserve_utf8_offsets_across_passages() {
-    let source = "A, café. 猫！";
-    let mut chunk = SpeechChunk {
-        sample_rate: 24000,
-        ..SpeechChunk::default()
-    };
-    let second = source.find('猫').unwrap();
-
-    append_estimated_timings(&mut chunk, &source[..second], 0, 24_000);
-    chunk.samples.resize(24_000, 0.0);
-    append_estimated_timings(&mut chunk, &source[second..], second, 12_000);
-
-    let words = &chunk.words;
-
-    assert_eq!(words.len(), 3);
-    assert_eq!(&source[words[1].text.clone()], "café");
-    assert_eq!(&source[words[2].text.clone()], "猫");
-    assert_eq!(words[0].start, Duration::ZERO);
-    assert_eq!(words[0].end, Duration::from_millis(200));
-    assert_eq!(words[1].end, Duration::from_secs(1));
-    assert_eq!(words[2].end, Duration::from_millis(1500));
-    assert!(words.windows(2).all(|pair| pair[0].end == pair[1].start));
-}
-
-#[test]
-fn playback_speed_changes_estimated_duration_at_native_rate() {
-    for (speed, ms) in [(0.5, 2000), (1.0, 1000), (1.25, 800)] {
-        let mut chunk = SpeechChunk {
-            sample_rate: 24000,
-            ..SpeechChunk::default()
-        };
-
-        let samples = tempo::stretch(vec![0.; 24000], 24000, speed);
-
-        append_estimated_timings(&mut chunk, "Hello!", 0, samples.len());
-
-        assert_eq!(chunk.sample_rate, 24000);
-        assert_eq!(chunk.words[0].end, Duration::from_millis(ms));
-    }
-
+fn speeds_outside_the_range_are_refused() {
     for speed in [0.0, -1.0, f32::NAN, f32::INFINITY] {
         assert!(tempo::validate(speed).is_err());
     }
+}
+
+#[test]
+fn the_text_decides_the_language_and_dialects_only_apply_to_chinese() {
+    let voices = model(ModelId::Qwen3Tts06b);
+    let voice = |id| voices.voice(id).unwrap();
+
+    assert_eq!(language_name(Language::English, voice("vivian")), "english");
+    assert_eq!(language_name(Language::English, voice("dylan")), "english");
+    assert_eq!(
+        language_name(Language::Chinese, voice("dylan")),
+        "beijing_dialect"
+    );
+    assert_eq!(language_name(Language::Chinese, voice("ryan")), "chinese");
 }
 
 #[test]
@@ -250,15 +226,4 @@ fn passage_breaks_prefer_whole_sentences_then_words() {
     assert_eq!(passage(&words), "Two words ");
     assert_eq!(passage(&unbroken).chars().count(), 160);
     assert_eq!(passage(""), "");
-}
-
-#[test]
-fn trim_keeps_quiet_edges_and_never_removes_an_internal_pause() {
-    let mut samples = vec![0.; 24000];
-
-    samples[7200..9600].fill(0.1);
-    samples[14400..16800].fill(0.1);
-
-    assert_eq!(super::trim_padding(&samples, 24000), &samples[5760..18720]);
-    assert!(super::trim_padding(&[0.; 24000], 24000).is_empty());
 }

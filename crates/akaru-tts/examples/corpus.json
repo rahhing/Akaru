@@ -1,0 +1,740 @@
+[
+  {
+    "id": "calm-01",
+    "kind": "calm",
+    "lines": [
+      "The river flowed quietly beneath the old stone bridge.",
+      "A lantern swung from the last post, and nobody had bothered to light it."
+    ]
+  },
+  {
+    "id": "calm-02",
+    "kind": "calm",
+    "lines": [
+      "By the time the kettle boiled, the snow had already covered the path to the gate."
+    ]
+  },
+  {
+    "id": "calm-03",
+    "kind": "calm",
+    "lines": [
+      "She folded the letter twice, set it under the lamp, and went to open the window.",
+      "The evening air smelled of cedar and wet earth."
+    ]
+  },
+  {
+    "id": "calm-04",
+    "kind": "calm",
+    "lines": [
+      "He had walked for three days without seeing another traveler.",
+      "On the fourth morning, a thin line of smoke rose above the pines."
+    ]
+  },
+  {
+    "id": "calm-05",
+    "kind": "calm",
+    "lines": [
+      "The library was the kind of place where dust settled politely, as if it had been asked to keep its voice down."
+    ]
+  },
+  {
+    "id": "calm-06",
+    "kind": "calm",
+    "lines": [
+      "Nothing in the room had changed, and yet everything felt a little further away than before."
+    ]
+  },
+  {
+    "id": "dialogue-01",
+    "kind": "dialogue",
+    "lines": [
+      "“Did you sleep at all?” she asked.",
+      "“A little,” he said, and that was a lie."
+    ]
+  },
+  {
+    "id": "dialogue-02",
+    "kind": "dialogue",
+    "lines": [
+      "“You brought the wrong map,” said the captain, “and you still found the right harbor.”"
+    ]
+  },
+  {
+    "id": "dialogue-03",
+    "kind": "dialogue",
+    "lines": [
+      "“I made soup.”",
+      "“Is it meant to be that color?”",
+      "“It is meant to be eaten without questions.”"
+    ]
+  },
+  {
+    "id": "dialogue-04",
+    "kind": "dialogue",
+    "lines": [
+      "“If you had told me yesterday,” she said, “I could have done something about it.”"
+    ]
+  },
+  {
+    "id": "dialogue-05",
+    "kind": "dialogue",
+    "lines": [
+      "“Thank you.”",
+      "“For what?”",
+      "“For waiting.”"
+    ]
+  },
+  {
+    "id": "tense-01",
+    "kind": "tense",
+    "lines": [
+      "“Keep still, they’re right outside the door.”"
+    ]
+  },
+  {
+    "id": "tense-02",
+    "kind": "tense",
+    "lines": [
+      "His hand closed around the knife.",
+      "Something was breathing in the dark, and it was not him."
+    ]
+  },
+  {
+    "id": "tense-03",
+    "kind": "tense",
+    "lines": [
+      "“Don’t look back. Whatever you hear, don’t look back.”"
+    ]
+  },
+  {
+    "id": "tense-04",
+    "kind": "tense",
+    "lines": [
+      "The rope was slipping, one thread at a time, and the ground was very far below."
+    ]
+  },
+  {
+    "id": "tense-05",
+    "kind": "tense",
+    "lines": [
+      "“You said there were four of them,” she whispered.",
+      "“I count nine.”"
+    ]
+  },
+  {
+    "id": "tense-06",
+    "kind": "tense",
+    "lines": [
+      "He could not breathe.",
+      "The water was at his chin, and it was still rising."
+    ]
+  },
+  {
+    "id": "tense-07",
+    "kind": "tense",
+    "lines": [
+      "“Please,” he begged, “please, just let her go. Take me instead.”"
+    ]
+  },
+  {
+    "id": "shout-01",
+    "kind": "shout",
+    "lines": [
+      "“Get down! Now!”"
+    ]
+  },
+  {
+    "id": "shout-02",
+    "kind": "shout",
+    "lines": [
+      "“Run!”",
+      "“I said run!”"
+    ]
+  },
+  {
+    "id": "shout-03",
+    "kind": "shout",
+    "lines": [
+      "“Open the gate! They’re coming!”"
+    ]
+  },
+  {
+    "id": "shout-04",
+    "kind": "shout",
+    "lines": [
+      "“How dare you stand there and call that justice!”"
+    ]
+  },
+  {
+    "id": "noise-01",
+    "kind": "noise",
+    "lines": [
+      "“Ahh… so that’s how it is.”"
+    ],
+    "spoken": "ah so that's how it is"
+  },
+  {
+    "id": "noise-02",
+    "kind": "noise",
+    "lines": [
+      "“Haa… haa…”",
+      "He leaned against the wall and tried to catch his breath."
+    ],
+    "spoken": "ha ha he leaned against the wall and tried to catch his breath"
+  },
+  {
+    "id": "noise-03",
+    "kind": "noise",
+    "lines": [
+      "“Ngh…!”",
+      "The blade had gone through his shoulder."
+    ],
+    "spoken": "the blade had gone through his shoulder"
+  },
+  {
+    "id": "noise-04",
+    "kind": "noise",
+    "lines": [
+      "“Mmm… that hits the spot.”"
+    ],
+    "spoken": "mm that hits the spot"
+  },
+  {
+    "id": "noise-05",
+    "kind": "noise",
+    "lines": [
+      "“Uwaaaah!” he screamed, tumbling down the stairs."
+    ],
+    "spoken": "wah he screamed tumbling down the stairs"
+  },
+  {
+    "id": "noise-06",
+    "kind": "noise",
+    "lines": [
+      "“Hmph! It’s not like I was worried about you.”"
+    ],
+    "spoken": "hmph it's not like i was worried about you"
+  },
+  {
+    "id": "noise-07",
+    "kind": "noise",
+    "lines": [
+      "“Ugh, my head…”"
+    ],
+    "spoken": "ugh my head"
+  },
+  {
+    "id": "noise-08",
+    "kind": "noise",
+    "lines": [
+      "“Kyaaaa!”",
+      "The plate shattered on the floor."
+    ],
+    "spoken": "kya the plate shattered on the floor"
+  },
+  {
+    "id": "noise-09",
+    "kind": "noise",
+    "lines": [
+      "“Nooooo!” she cried. “Give it baaaack!”"
+    ],
+    "spoken": "no she cried give it back"
+  },
+  {
+    "id": "noise-10",
+    "kind": "noise",
+    "lines": [
+      "“Tch.”",
+      "He looked away."
+    ],
+    "spoken": "tch he looked away"
+  },
+  {
+    "id": "noise-11",
+    "kind": "noise",
+    "lines": [
+      "“Heh heh… hahaha!”",
+      "The old wizard could not stop laughing."
+    ],
+    "spoken": "heh heh ha ha ha the old wizard could not stop laughing"
+  },
+  {
+    "id": "stutter-01",
+    "kind": "stutter",
+    "lines": [
+      "“W-what are you doing here?”"
+    ],
+    "spoken": "what what are you doing here"
+  },
+  {
+    "id": "stutter-02",
+    "kind": "stutter",
+    "lines": [
+      "“I-I didn’t mean it, I s-swear.”"
+    ],
+    "spoken": "i i didn't mean it i swear"
+  },
+  {
+    "id": "stutter-03",
+    "kind": "stutter",
+    "lines": [
+      "“Th-that’s impossible!”"
+    ],
+    "spoken": "that that's impossible"
+  },
+  {
+    "id": "names-01",
+    "kind": "names",
+    "lines": [
+      "Subaru looked at Emilia, and Emilia looked at Puck."
+    ],
+    "names": [
+      "Subaru",
+      "Emilia",
+      "Rem",
+      "Ram",
+      "Puck",
+      "Roswaal",
+      "Beatrice",
+      "Otto",
+      "Garfiel",
+      "Priscilla",
+      "Julius",
+      "Reinhard",
+      "Natsuki",
+      "Felt",
+      "Satella",
+      "Lugunica",
+      "Petelgeuse"
+    ]
+  },
+  {
+    "id": "names-02",
+    "kind": "names",
+    "lines": [
+      "Rem and Ram bowed at exactly the same moment."
+    ],
+    "names": [
+      "Subaru",
+      "Emilia",
+      "Rem",
+      "Ram",
+      "Puck",
+      "Roswaal",
+      "Beatrice",
+      "Otto",
+      "Garfiel",
+      "Priscilla",
+      "Julius",
+      "Reinhard",
+      "Natsuki",
+      "Felt",
+      "Satella",
+      "Lugunica",
+      "Petelgeuse"
+    ]
+  },
+  {
+    "id": "names-03",
+    "kind": "names",
+    "lines": [
+      "Lord Roswaal had already left the mansion when Beatrice closed the library door."
+    ],
+    "names": [
+      "Subaru",
+      "Emilia",
+      "Rem",
+      "Ram",
+      "Puck",
+      "Roswaal",
+      "Beatrice",
+      "Otto",
+      "Garfiel",
+      "Priscilla",
+      "Julius",
+      "Reinhard",
+      "Natsuki",
+      "Felt",
+      "Satella",
+      "Lugunica",
+      "Petelgeuse"
+    ]
+  },
+  {
+    "id": "names-04",
+    "kind": "names",
+    "lines": [
+      "“I believe Natsuki Subaru is late again,” said the innkeeper."
+    ],
+    "names": [
+      "Subaru",
+      "Emilia",
+      "Rem",
+      "Ram",
+      "Puck",
+      "Roswaal",
+      "Beatrice",
+      "Otto",
+      "Garfiel",
+      "Priscilla",
+      "Julius",
+      "Reinhard",
+      "Natsuki",
+      "Felt",
+      "Satella",
+      "Lugunica",
+      "Petelgeuse"
+    ]
+  },
+  {
+    "id": "names-05",
+    "kind": "names",
+    "lines": [
+      "Garfiel laughed, Otto sighed, and Julius drew his sword."
+    ],
+    "names": [
+      "Subaru",
+      "Emilia",
+      "Rem",
+      "Ram",
+      "Puck",
+      "Roswaal",
+      "Beatrice",
+      "Otto",
+      "Garfiel",
+      "Priscilla",
+      "Julius",
+      "Reinhard",
+      "Natsuki",
+      "Felt",
+      "Satella",
+      "Lugunica",
+      "Petelgeuse"
+    ]
+  },
+  {
+    "id": "names-06",
+    "kind": "names",
+    "lines": [
+      "Haruki, Yūko and Kenshin met Mr. Takahashi in Shinjuku."
+    ],
+    "spoken": "haruki yuko and kenshin met mister takahashi in shinjuku",
+    "names": [
+      "Haruki",
+      "Yuko",
+      "Kenshin",
+      "Takahashi",
+      "Shinjuku"
+    ]
+  },
+  {
+    "id": "names-07",
+    "kind": "names",
+    "lines": [
+      "Ayame-san thanked Ryuunosuke-kun and offered the sensei some matcha."
+    ],
+    "spoken": "ayame san thanked ryunosuke kun and offered the sensei some matcha",
+    "names": [
+      "Ayame-san",
+      "Ryunosuke-kun",
+      "sensei",
+      "matcha"
+    ]
+  },
+  {
+    "id": "names-08",
+    "kind": "names",
+    "lines": [
+      "Siobhán and Nguyen shared a table with Zoë at the café."
+    ],
+    "spoken": "siobhan and nguyen shared a table with zoe at the cafe",
+    "names": [
+      "Siobhan",
+      "Nguyen",
+      "Zoe"
+    ]
+  },
+  {
+    "id": "numbers-01",
+    "kind": "numbers",
+    "lines": [
+      "The bridge was built in 1847 and rebuilt in 1905."
+    ],
+    "spoken": "the bridge was built in eighteen forty seven and rebuilt in nineteen oh five"
+  },
+  {
+    "id": "numbers-02",
+    "kind": "numbers",
+    "lines": [
+      "He paid 1,250 gold coins for 3.5 kg of salt."
+    ],
+    "spoken": "he paid one thousand two hundred fifty gold coins for three point five kilograms of salt"
+  },
+  {
+    "id": "numbers-03",
+    "kind": "numbers",
+    "lines": [
+      "The meeting was moved to 7:30 p.m. on March 3rd, 2021."
+    ],
+    "spoken": "the meeting was moved to seven thirty pm on march third twenty twenty one"
+  },
+  {
+    "id": "numbers-04",
+    "kind": "numbers",
+    "lines": [
+      "It was -12°C outside, and the shop was 40 km away."
+    ],
+    "spoken": "it was minus twelve degrees celsius outside and the shop was forty kilometers away"
+  },
+  {
+    "id": "numbers-05",
+    "kind": "numbers",
+    "lines": [
+      "She won by 2-1, or about 66% of the votes."
+    ],
+    "spoken": "she won by two to one or about sixty six percent of the votes"
+  },
+  {
+    "id": "numbers-06",
+    "kind": "numbers",
+    "lines": [
+      "The room cost $45 a night, and the 2nd floor was closed."
+    ],
+    "spoken": "the room cost forty five dollars a night and the second floor was closed"
+  },
+  {
+    "id": "abbreviation-01",
+    "kind": "abbreviation",
+    "lines": [
+      "Dr. Hale and Mrs. Finch arrived at St. Mary’s, etc."
+    ],
+    "spoken": "doctor hale and missus finch arrived at saint mary's et cetera"
+  },
+  {
+    "id": "abbreviation-02",
+    "kind": "abbreviation",
+    "lines": [
+      "The A.I. was built by the FBI, not by NASA."
+    ],
+    "spoken": "the ai was built by the fbi not by nasa"
+  },
+  {
+    "id": "abbreviation-03",
+    "kind": "abbreviation",
+    "lines": [
+      "J. R. Marlowe lived at No. 9, i.e. next to the bakery."
+    ],
+    "spoken": "j r marlowe lived at number nine that is next to the bakery"
+  },
+  {
+    "id": "heading-01",
+    "kind": "heading",
+    "lines": [
+      "Chapter 12: The Long Way Home"
+    ],
+    "spoken": "chapter twelve the long way home"
+  },
+  {
+    "id": "heading-02",
+    "kind": "heading",
+    "lines": [
+      "Part IV"
+    ],
+    "spoken": "part four"
+  },
+  {
+    "id": "heading-03",
+    "kind": "heading",
+    "lines": [
+      "Chapter XIV – Ashes"
+    ],
+    "spoken": "chapter fourteen ashes"
+  },
+  {
+    "id": "heading-04",
+    "kind": "heading",
+    "lines": [
+      "King Henry VIII never slept here."
+    ],
+    "spoken": "king henry the eighth never slept here"
+  },
+  {
+    "id": "symbols-01",
+    "kind": "symbols",
+    "lines": [
+      "He waited… and waited… but the phone never rang."
+    ],
+    "spoken": "he waited and waited but the phone never rang"
+  },
+  {
+    "id": "symbols-02",
+    "kind": "symbols",
+    "lines": [
+      "The answer—if there was one—lay behind the door."
+    ],
+    "spoken": "the answer if there was one lay behind the door"
+  },
+  {
+    "id": "symbols-03",
+    "kind": "symbols",
+    "lines": [
+      "She read the sign (it was upside down) and laughed."
+    ],
+    "spoken": "she read the sign it was upside down and laughed"
+  },
+  {
+    "id": "symbols-04",
+    "kind": "symbols",
+    "lines": [
+      "He called it a *miracle*, but it was _only_ luck."
+    ],
+    "spoken": "he called it a miracle but it was only luck"
+  },
+  {
+    "id": "symbols-05",
+    "kind": "symbols",
+    "lines": [
+      "“Wait, what?!” she said… “You’re serious?!”"
+    ],
+    "spoken": "wait what she said you're serious"
+  },
+  {
+    "id": "symbols-06",
+    "kind": "symbols",
+    "lines": [
+      "『Second Dawn』 was the name he gave it."
+    ],
+    "spoken": "second dawn was the name he gave it"
+  },
+  {
+    "id": "symbols-07",
+    "kind": "symbols",
+    "lines": [
+      "“…”",
+      "He said nothing."
+    ],
+    "spoken": "he said nothing"
+  },
+  {
+    "id": "symbols-08",
+    "kind": "symbols",
+    "lines": [
+      "The path/road split in two & vanished."
+    ],
+    "spoken": "the path or road split in two and vanished"
+  },
+  {
+    "id": "capitals-01",
+    "kind": "capitals",
+    "lines": [
+      "“STOP RIGHT THERE!”"
+    ],
+    "spoken": "stop right there"
+  },
+  {
+    "id": "capitals-02",
+    "kind": "capitals",
+    "lines": [
+      "The sign said DO NOT ENTER, so naturally he entered."
+    ],
+    "spoken": "the sign said do not enter so naturally he entered"
+  },
+  {
+    "id": "capitals-03",
+    "kind": "capitals",
+    "lines": [
+      "“I will NEVER forgive you.”"
+    ],
+    "spoken": "i will never forgive you"
+  },
+  {
+    "id": "break-01",
+    "kind": "break",
+    "lines": [
+      "***",
+      "The next morning, the sun was already high."
+    ],
+    "spoken": "the next morning the sun was already high"
+  },
+  {
+    "id": "break-02",
+    "kind": "break",
+    "lines": [
+      "◇ ◇ ◇",
+      "Two weeks later, the letter arrived."
+    ],
+    "spoken": "two weeks later the letter arrived"
+  },
+  {
+    "id": "note-01",
+    "kind": "note",
+    "lines": [
+      "The guard wore a haori [TN: a traditional jacket] over his armor."
+    ],
+    "spoken": "the guard wore a haori translator's note a traditional jacket over his armor",
+    "names": [
+      "haori"
+    ]
+  },
+  {
+    "id": "note-02",
+    "kind": "note",
+    "lines": [
+      "He bowed.[1]",
+      "Then he left."
+    ],
+    "spoken": "he bowed then he left"
+  },
+  {
+    "id": "long-01",
+    "kind": "long",
+    "lines": [
+      "When the last of the guests had gone and the candles had burned down to small pools of wax, the old woman finally sat down, took off her shoes, and began to tell the story from the beginning."
+    ]
+  },
+  {
+    "id": "long-02",
+    "kind": "long",
+    "lines": [
+      "It was not the size of the wolf that frightened him, nor its teeth, nor even the strange, patient way it watched him from the edge of the clearing, but the fact that it was wearing his brother’s scarf.",
+      "He took one step back.",
+      "The wolf took one step forward."
+    ]
+  },
+  {
+    "id": "short-01",
+    "kind": "short",
+    "lines": [
+      "“No.”"
+    ]
+  },
+  {
+    "id": "short-02",
+    "kind": "short",
+    "lines": [
+      "“Yes.”",
+      "He nodded."
+    ]
+  },
+  {
+    "id": "short-03",
+    "kind": "short",
+    "lines": [
+      "Silence."
+    ]
+  },
+  {
+    "id": "scene-01",
+    "kind": "scene",
+    "lines": [
+      "The door creaked open.",
+      "“Who’s there?” Mara called.",
+      "Nobody answered.",
+      "She lifted the lamp higher, and the shadows drew back along the wall.",
+      "“If this is a joke,” she said, “it isn’t funny.”",
+      "Something moved behind the curtain.",
+      "“It’s only me,” said a small voice.",
+      "Mara let out the breath she had been holding, and set the lamp down on the table."
+    ]
+  }
+]

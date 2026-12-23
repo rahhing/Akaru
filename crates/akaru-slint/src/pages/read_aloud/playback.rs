@@ -1,12 +1,13 @@
-use std::{collections::VecDeque, future::Future, ops::Range, sync::Arc, time::Duration};
+use std::{collections::VecDeque, future::Future, ops::Range, pin::pin, sync::Arc, time::Duration};
 
 use akaru_app::{
     App, Book, BookBlockKind, BookPosition, SpeechStream, TtsServiceError, TtsSettings,
 };
 use akaru_player::{PlaybackPhase, PlayerCommand};
-use akaru_tts::{SpeechChunk, SpeechRequest, WordTiming};
+use akaru_tts::{Correction, SpeechChunk, SpeechRequest, WordTiming};
+use parking_lot::Mutex;
 use tokio::{
-    sync::{OwnedSemaphorePermit, Semaphore, mpsc, watch},
+    sync::{Notify, mpsc, watch},
     time::sleep,
 };
 use unicode_segmentation::UnicodeSegmentation;
@@ -25,11 +26,11 @@ struct Sentence {
 }
 
 impl Sentence {
-    fn request(&self, settings: &TtsSettings) -> SpeechRequest {
+    fn request(&self, settings: &TtsSettings, corrections: &Arc<[Correction]>) -> SpeechRequest {
         SpeechRequest {
-            text: self.text.clone(),
-            voice: settings.voice.clone(),
             speed: settings.speed,
+            corrections: corrections.clone(),
+            ..SpeechRequest::new(self.text.clone(), settings.voice.clone())
         }
     }
 }
@@ -189,8 +190,71 @@ pub(super) struct Mark {
     pub word: Option<Range<usize>>,
 }
 
+const PREPARED_CHARACTERS: usize = 240;
+const SPEECH_RATE: u32 = 24_000;
+
+#[derive(Default)]
+struct Waiting {
+    sentences: usize,
+    characters: usize,
+}
+
+struct Ahead {
+    waiting: Mutex<Waiting>,
+    freed: Notify,
+    sentences: usize,
+}
+
+struct Place {
+    ahead: Arc<Ahead>,
+    characters: usize,
+}
+
+impl Ahead {
+    fn new(sentences: usize) -> Arc<Self> {
+        Arc::new(Self {
+            waiting: Mutex::default(),
+            freed: Notify::new(),
+            sentences,
+        })
+    }
+
+    fn try_take(self: &Arc<Self>, characters: usize) -> Option<Place> {
+        let mut waiting = self.waiting.lock();
+
+        if waiting.sentences >= self.sentences && waiting.characters >= PREPARED_CHARACTERS {
+            return None;
+        }
+        waiting.sentences += 1;
+        waiting.characters += characters;
+        Some(Place {
+            ahead: self.clone(),
+            characters,
+        })
+    }
+
+    async fn take(self: &Arc<Self>, characters: usize) -> Place {
+        loop {
+            if let Some(place) = self.try_take(characters) {
+                return place;
+            }
+            self.freed.notified().await;
+        }
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut waiting = self.ahead.waiting.lock();
+
+        waiting.sentences -= 1;
+        waiting.characters -= self.characters;
+        self.ahead.freed.notify_one();
+    }
+}
+
 enum Prepared {
-    Begin(Sentence, OwnedSemaphorePermit),
+    Begin(Sentence, Place),
     Audio(SpeechChunk, u16),
 }
 
@@ -199,20 +263,24 @@ type Prefix = Box<dyn FnMut(&SpeechChunk) + Send>;
 async fn prepare<F: Future<Output = Result<SpeechChunk, TtsServiceError>>>(
     sentences: impl Iterator<Item = Sentence>,
     settings: &TtsSettings,
+    corrections: Arc<[Correction]>,
     queue: mpsc::UnboundedSender<Prepared>,
     synthesize: impl Fn(SpeechRequest, Prefix) -> F,
 ) -> Result<(), Error> {
     let advanced = &settings.advanced;
-    let limit = usize::from(advanced.lookahead_sentences.clamp(1, 8));
-    let slots = Arc::new(Semaphore::new(limit));
+    let ahead = Ahead::new(usize::from(advanced.lookahead_sentences.clamp(1, 8)));
     let mut sentences = sentences.peekable();
+    let mut early = true;
 
     while let Some(sentence) = sentences.next() {
-        let permit = tokio::select! {
+        let place = tokio::select! {
             _ = queue.closed() => break,
-            permit = slots.clone().acquire_owned() => permit.map_err(|_| Error::Playback)?,
+            place = ahead.take(sentence.text.chars().count()) => place,
         };
-        let request = sentence.request(settings);
+        let request = SpeechRequest {
+            early,
+            ..sentence.request(settings, &corrections)
+        };
         let pause = if sentences.peek().is_none() {
             0
         } else if sentence.paragraph_end {
@@ -221,7 +289,8 @@ async fn prepare<F: Future<Output = Result<SpeechChunk, TtsServiceError>>>(
             advanced.sentence_pause_ms
         };
 
-        if queue.send(Prepared::Begin(sentence, permit)).is_err() {
+        early = false;
+        if queue.send(Prepared::Begin(sentence, place)).is_err() {
             break;
         }
 
@@ -247,7 +316,7 @@ struct Playing {
     start: Duration,
     words: Vec<WordTiming>,
     accepted: usize,
-    slot: Option<OwnedSemaphorePermit>,
+    slot: Option<Place>,
 }
 
 impl Playing {
@@ -268,6 +337,8 @@ async fn play(
     mut pause: watch::Receiver<bool>,
     events: mpsc::UnboundedSender<Mark>,
 ) -> Result<(), Error> {
+    let mut opening = pin!(SpeechStream::start(SPEECH_RATE));
+    let mut opened = None::<SpeechStream>;
     let mut audio = None::<SpeechStream>;
     let mut lines = VecDeque::<Playing>::new();
     let mut paused = false;
@@ -282,6 +353,9 @@ async fn play(
                     return Ok(());
                 }
             },
+            stream = &mut opening, if opened.is_none() && audio.is_none() => {
+                opened = Some(stream?);
+            }
             next = ready.recv(), if !finished => {
                 match next {
                     Some(Prepared::Begin(sentence, slot)) => {
@@ -302,7 +376,11 @@ async fn play(
                             if pause.wait_for(|paused| !paused).await.is_err() {
                                 return Ok(());
                             }
-                            audio = Some(SpeechStream::start(chunk.sample_rate).await?);
+                            audio = Some(match opened.take() {
+                                Some(stream) if chunk.sample_rate == SPEECH_RATE => stream,
+                                None if chunk.sample_rate == SPEECH_RATE => opening.as_mut().await?,
+                                _ => SpeechStream::start(chunk.sample_rate).await?,
+                            });
                             lines.front_mut().ok_or(Error::Playback)?.slot.take();
                         }
 
@@ -381,6 +459,7 @@ async fn play(
 pub(super) async fn narrate(
     app: Arc<App>,
     settings: TtsSettings,
+    corrections: Arc<[Correction]>,
     source: Option<(Arc<Book>, Cursor)>,
     pause: watch::Receiver<bool>,
     events: mpsc::UnboundedSender<Mark>,
@@ -395,9 +474,13 @@ pub(super) async fn narrate(
     };
     let (queue, ready) = mpsc::unbounded_channel();
 
-    let producer = prepare(sentences, &settings, queue, |request, prefix| {
-        app.speak_with_progress(request, prefix)
-    });
+    let producer = prepare(
+        sentences,
+        &settings,
+        corrections,
+        queue,
+        |request, prefix| app.speak_with_progress(request, prefix),
+    );
 
     tokio::try_join!(producer, play(ready, pause, events))?;
     Ok(())
@@ -405,10 +488,11 @@ pub(super) async fn narrate(
 
 #[cfg(test)]
 mod tests {
-    use std::{cell::Cell, time::Duration};
+    use std::{cell::Cell, sync::Arc, time::Duration};
 
     use akaru_app::{Book, BookPosition, TtsSettings};
     use akaru_tts::{SpeechChunk, WordTiming};
+    use parking_lot::Mutex;
     use tokio::sync::mpsc;
 
     use super::{Cursor, Playing, Prepared, Sentences, adjacent, prepare, sentence_at, word_at};
@@ -500,7 +584,9 @@ mod tests {
 
     #[tokio::test]
     async fn lookahead_reserves_capacity_before_generating_audio() {
-        let book = Book::from_html("Test".into(), "<p>One. Two. Three. Four.</p>").unwrap();
+        let long = "word ".repeat(30);
+        let text = format!("<p>One {long}. Two {long}. Three {long}. Four {long}.</p>");
+        let book = Book::from_html("Test".into(), &text).unwrap();
         let source = Sentences {
             book: book.into(),
             cursor: Cursor::default(),
@@ -509,10 +595,16 @@ mod tests {
         let count = Cell::new(0);
         let settings = TtsSettings::default();
 
-        let mut producer = std::pin::pin!(prepare(source, &settings, sender, |_, _| {
-            count.set(count.get() + 1);
-            async { Ok(SpeechChunk::default()) }
-        }));
+        let mut producer = std::pin::pin!(prepare(
+            source,
+            &settings,
+            Arc::default(),
+            sender,
+            |_, _| {
+                count.set(count.get() + 1);
+                async { Ok(SpeechChunk::default()) }
+            }
+        ));
 
         assert!(futures_util::poll!(&mut producer).is_pending());
         assert_eq!(count.get(), 2);
@@ -521,7 +613,7 @@ mod tests {
             panic!()
         };
 
-        assert_eq!(line.text, "One.");
+        assert!(line.text.starts_with("One"));
         assert!(futures_util::poll!(&mut producer).is_pending());
         assert_eq!(count.get(), 2);
 
@@ -537,6 +629,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn short_lines_are_prepared_further_ahead_than_the_sentence_setting() {
+        let book = Book::from_html("Test".into(), "<p>One. Two. Three. Four. Five.</p>").unwrap();
+        let source = Sentences {
+            book: book.into(),
+            cursor: Cursor::default(),
+        };
+        let (sender, _receiver) = mpsc::unbounded_channel();
+        let early = Mutex::new(Vec::new());
+        let mut settings = TtsSettings::default();
+
+        settings.advanced.lookahead_sentences = 1;
+
+        prepare(source, &settings, Arc::default(), sender, |request, _| {
+            early.lock().push(request.early);
+            async { Ok(SpeechChunk::default()) }
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(*early.lock(), [true, false, false, false, false]);
+    }
+
+    #[tokio::test]
     async fn a_prefix_is_available_before_completion_and_stopping_cancels_the_pending_sentence() {
         let book = Book::from_html("Test".into(), "<p>“Stop!” Run.</p>").unwrap();
         let source = Sentences {
@@ -549,6 +664,7 @@ mod tests {
         let mut producer = std::pin::pin!(prepare(
             source,
             &settings,
+            Arc::default(),
             sender,
             |_, mut prefix| async move {
                 prefix(&SpeechChunk {
@@ -584,7 +700,7 @@ mod tests {
 
         settings.advanced.lookahead_sentences = 3;
 
-        prepare(source, &settings, sender, |_, _| async {
+        prepare(source, &settings, Arc::default(), sender, |_, _| async {
             Ok(SpeechChunk::default())
         })
         .await

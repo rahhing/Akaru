@@ -308,6 +308,11 @@ impl BookReader {
                         let book = Arc::new(book);
 
                         read_aloud::bind_book(&reader.ctx, &ui, &book);
+                        if data.get_can_narrate() {
+                            let novel = reader.reading.work.as_ref().unwrap_or(&reader.item.key);
+
+                            read_aloud::open_novel(&reader.ctx, &ui, novel);
+                        }
                         *reader.book.borrow_mut() = Some(book);
                         reader.jump(position);
                         reader.share_presence();

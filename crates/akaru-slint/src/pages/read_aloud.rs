@@ -10,10 +10,10 @@ use std::{
 };
 
 use akaru_app::{
-    Book, BookItem, BookPosition, BookSource, ProfileId, TtsDevice, TtsModelView, TtsServiceError,
-    TtsSettings,
+    App, Book, BookItem, BookPosition, BookSource, ProfileId, TtsDevice, TtsModelView,
+    TtsPronunciations, TtsServiceError, TtsSettings,
 };
-use akaru_tts::{HardwareProfile, InstallState, ModelId, TtsError};
+use akaru_tts::{Correction, HardwareProfile, InstallState, ModelId, TtsError};
 use slint::{
     ComponentHandle, Model, ModelRc, VecModel,
     private_unstable_api::re_exports::{LogicalPoint, LogicalRect, TextInput, WindowInner},
@@ -25,7 +25,8 @@ use tokio::{
 
 use self::playback::{Cursor, Mark};
 use crate::{
-    AppWindow, BookReaderData, TtsData, TtsPanel, pages::Context, presence::ReadingContext,
+    AppWindow, BookReaderData, TtsCorrection, TtsData, TtsPanel, pages::Context,
+    presence::ReadingContext,
 };
 
 struct Playback {
@@ -50,6 +51,10 @@ struct Download {
 pub(super) struct State {
     owner: RefCell<Option<ProfileId>>,
     settings: RefCell<TtsSettings>,
+    pronunciations: RefCell<TtsPronunciations>,
+    novel: RefCell<Option<String>>,
+    listened: Cell<bool>,
+    warming: Cell<u64>,
     writing: RefCell<Option<watch::Receiver<Option<bool>>>>,
     models: RefCell<Vec<TtsModelView>>,
     hardware: RefCell<HardwareProfile>,
@@ -157,6 +162,16 @@ pub(super) fn bind(ctx: &Rc<Context>, ui: &AppWindow) {
 
     let weak = Rc::downgrade(ctx);
 
+    data.on_correct(move |written, spoken, here| {
+        if let Some(ctx) = weak.upgrade()
+            && let Some(ui) = ctx.ui.upgrade()
+        {
+            correct(&ctx, &ui, &written, &spoken, here);
+        }
+    });
+
+    let weak = Rc::downgrade(ctx);
+
     data.on_color_picked(move |hex| {
         if let Some(ctx) = weak.upgrade()
             && let Some(ui) = ctx.ui.upgrade()
@@ -167,6 +182,93 @@ pub(super) fn bind(ctx: &Rc<Context>, ui: &AppWindow) {
             save(&ctx, &ui);
         }
     });
+}
+
+fn show_corrections(state: &State, data: &TtsData<'_>) {
+    let pronunciations = state.pronunciations.borrow();
+    let novel = state.novel.borrow();
+    let row = |entry: &Correction, novel| TtsCorrection {
+        written: entry.written.as_str().into(),
+        spoken: entry.spoken.as_str().into(),
+        novel,
+    };
+    let own = novel
+        .as_deref()
+        .map_or(&[][..], |novel| pronunciations.entries(Some(novel)));
+
+    let rows = own
+        .iter()
+        .map(|entry| row(entry, true))
+        .chain(
+            pronunciations
+                .entries(None)
+                .iter()
+                .map(|entry| row(entry, false)),
+        )
+        .collect::<Vec<_>>();
+
+    data.set_has_novel(novel.is_some());
+    data.set_corrections(ModelRc::new(VecModel::from(rows)));
+}
+
+fn correct(ctx: &Rc<Context>, ui: &AppWindow, written: &str, spoken: &str, here: bool) {
+    let state = &ctx.read_aloud;
+    let data = ui.global::<TtsData>();
+    let novel = state.novel.borrow().clone().filter(|_| here);
+
+    stop(state, &data);
+    state
+        .pronunciations
+        .borrow_mut()
+        .set(novel.as_deref(), written, spoken);
+    show_corrections(state, &data);
+
+    let pronunciations = state.pronunciations.borrow().clone();
+
+    write(ctx, |app, profile| async move {
+        app.set_tts_pronunciations(profile, pronunciations).await
+    });
+}
+
+pub(super) fn open_novel(ctx: &Rc<Context>, ui: &AppWindow, novel: &str) {
+    let state = &ctx.read_aloud;
+    let profile = ctx.app.active_profile().map(|profile| profile.id);
+
+    state.novel.replace(Some(novel.to_owned()));
+    show_corrections(state, &ui.global::<TtsData>());
+    if state.listened.get() && *state.owner.borrow() == profile {
+        warm(ctx, ui);
+    }
+}
+
+fn warm(ctx: &Rc<Context>, ui: &AppWindow) {
+    let state = &ctx.read_aloud;
+    let turn = state.warming.get().wrapping_add(1);
+    let writing = state.writing.borrow().clone();
+    let app = ctx.app.clone();
+    let weak = Rc::downgrade(ctx);
+
+    state.warming.set(turn);
+    ui.global::<TtsData>().set_loading(true);
+    ctx.spawn(
+        async move {
+            saved(writing).await;
+            app.prepare_tts().await
+        },
+        move |runtime| {
+            let Some(ctx) = weak.upgrade() else { return };
+            let Some(ui) = ctx.ui.upgrade() else { return };
+
+            if ctx.read_aloud.warming.get() != turn {
+                return;
+            }
+
+            let data = ui.global::<TtsData>();
+
+            data.set_loading(false);
+            data.set_runtime(runtime.map_or("", |runtime| view::runtime(&runtime)).into());
+        },
+    );
 }
 
 fn render(state: &State, data: &TtsData<'_>) {
@@ -230,23 +332,34 @@ async fn saved(pending: Option<watch::Receiver<Option<bool>>>) -> bool {
 
 fn save(ctx: &Rc<Context>, ui: &AppWindow) {
     let state = &ctx.read_aloud;
-    let data = ui.global::<TtsData>();
 
-    sync_preferences(state, &data);
+    sync_preferences(state, &ui.global::<TtsData>());
 
+    let settings = state.settings.borrow().clone();
+
+    write(ctx, |app, profile| async move {
+        app.set_tts_settings(profile, settings).await
+    });
+}
+
+fn write<F>(ctx: &Context, work: impl FnOnce(Arc<App>, ProfileId) -> F + Send + 'static)
+where
+    F: Future<Output = Result<(), TtsServiceError>> + Send + 'static,
+{
+    let state = &ctx.read_aloud;
     let Some(profile) = state.owner.borrow().clone() else {
         return;
     };
-    let settings = state.settings.borrow().clone();
     let app = ctx.app.clone();
     let weak = ctx.ui.clone();
     let (result, pending) = watch::channel(None);
+
     let previous = state.writing.replace(Some(pending));
 
     ctx.track_reporter(ctx.runtime.spawn(async move {
         saved(previous).await;
 
-        let success = app.set_tts_settings(profile, settings).await.is_ok();
+        let success = work(app, profile).await.is_ok();
 
         result.send_replace(Some(success));
         if !success {
@@ -280,8 +393,13 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
             ctx.toast("Couldn’t load the listening settings. Try again.");
             return;
         };
+        let Ok(pronunciations) = ctx.app.tts_pronunciations() else {
+            ctx.toast("Couldn’t load the listening settings. Try again.");
+            return;
+        };
 
         state.settings.replace(settings);
+        state.pronunciations.replace(pronunciations);
         state.owner.replace(profile);
         state.writing.take();
     }
@@ -290,6 +408,8 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
     data.set_advanced(false);
     data.set_deleting(-1);
     data.set_picker(false);
+    data.set_pronouncing(false);
+    show_corrections(state, &data);
 
     let generation = state.opening.get().wrapping_add(1);
 
@@ -326,10 +446,13 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
             } else if data.get_voice() < 0 {
                 choose_voice(&ctx, &ui, data.get_active(), 0);
             } else if autoplay {
+                state.listened.set(true);
                 ui.global::<BookReaderData>()
                     .invoke_action("narrate".into());
             } else {
+                state.listened.set(true);
                 data.set_controls(true);
+                warm(&ctx, &ui);
             }
         },
     );
@@ -363,6 +486,8 @@ fn choose_voice(ctx: &Rc<Context>, ui: &AppWindow, model: i32, index: i32) {
     settings.voice = voice.id.to_owned();
     drop(settings);
     save(ctx, ui);
+    state.listened.set(true);
+    warm(ctx, ui);
     data.set_panel(TtsPanel::Voices);
 }
 
@@ -493,6 +618,9 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 state.hardware.borrow().threads,
             );
             save(ctx, ui);
+            if matches!(command, "device" | "threads") && data.get_active() >= 0 {
+                warm(ctx, ui);
+            }
             if restart {
                 ui.global::<BookReaderData>()
                     .invoke_action("narrate".into());
@@ -683,6 +811,7 @@ pub(super) fn leave(ctx: &Context) {
         data.set_panel(TtsPanel::Closed);
         data.set_controls(false);
         data.set_reader(false);
+        state.novel.take();
     }
 }
 
@@ -824,12 +953,16 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
     let (events, mut updates) = mpsc::unbounded_channel::<Mark>();
     let (pause, paused) = watch::channel(false);
     let writing = state.writing.borrow().clone();
+    let corrections = state
+        .pronunciations
+        .borrow()
+        .for_novel(state.novel.borrow().as_deref());
 
     let task = ctx.runtime.spawn(async move {
         if !saved(writing).await {
             return Err(playback::Error::Save);
         }
-        playback::narrate(app, settings, source, paused, events).await
+        playback::narrate(app, settings, corrections, source, paused, events).await
     });
 
     state.playback.replace(Some(Playback {

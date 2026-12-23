@@ -1,7 +1,16 @@
 pub(crate) mod catalog;
+mod checkpoint;
+#[cfg(target_arch = "x86_64")]
+mod crew;
 mod decoder;
+mod gpu;
 #[cfg(target_arch = "x86_64")]
 mod packed;
+mod sampling;
+#[cfg(target_arch = "x86_64")]
+mod stack;
+#[cfg(target_arch = "x86_64")]
+mod swift;
 mod talker;
 mod tempo;
 mod text;
@@ -15,10 +24,19 @@ use std::{fs, io, path::Path, sync::atomic::AtomicBool, time::Duration};
 use candle_core::{DType, Device};
 use candle_nn::VarBuilder;
 use serde::de::DeserializeOwned;
-use unicode_segmentation::UnicodeSegmentation;
 
-use self::{decoder::Decoder, talker::Talker, text::Tokenizer};
-use crate::{ModelSpec, SpeechChunk, SpeechRequest, Synthesizer, TtsError, WordTiming};
+pub use self::gpu::GpuError;
+use self::{
+    decoder::Decoder,
+    sampling::Sampling,
+    talker::{Order, Talker},
+    text::Tokenizer,
+};
+use crate::{
+    Accelerator, Language, ModelSpec, Script, SpeechChunk, SpeechRequest, Synthesizer, TtsError,
+    VoiceSpec, WordTiming,
+    delivery::{self, Expected, Fault},
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -38,13 +56,17 @@ pub enum Error {
     #[error("Qwen tensor operation failed: {0}")]
     Tensor(#[from] candle_core::Error),
     #[error("Qwen does not have a token for language {0}")]
-    Language(String),
+    Language(&'static str),
     #[error("Qwen does not have a token for speaker {0}")]
     Speaker(&'static str),
     #[error("Qwen prompt has too many tokens ({0})")]
     PromptLength(usize),
-    #[error("Qwen did not finish in {0} frames")]
-    GenerationLimit(usize),
+    #[error("Qwen checkpoint has an invalid header")]
+    CheckpointHeader,
+    #[error("Qwen checkpoint has no usable parameter {0}")]
+    Parameter(String),
+    #[error(transparent)]
+    Gpu(#[from] gpu::GpuError),
     #[error("invalid Qwen playback speed {0}")]
     Speed(f32),
 }
@@ -68,10 +90,10 @@ struct Qwen {
     decoder: Decoder,
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn load(
     spec: &'static ModelSpec,
     directory: &Path,
+    accelerator: Accelerator,
 ) -> Result<Box<dyn Synthesizer>, TtsError> {
     let device = if cfg!(feature = "cuda") {
         Device::new_cuda(0).unwrap_or(Device::Cpu)
@@ -81,8 +103,10 @@ pub(crate) fn load(
         Device::Cpu
     };
     let tokenizer = Tokenizer::load(directory)?;
-    let talker = Talker::load(directory, &device)?;
-    let decoder = Decoder::load(directory, &device)?;
+    let parts = decoder::Parts::open(directory)?;
+
+    let talker = Talker::load(directory, &parts, accelerator, &device)?;
+    let decoder = Decoder::load(&parts, talker.card(), &device)?;
 
     Ok(Box::new(Qwen {
         spec,
@@ -95,6 +119,10 @@ pub(crate) fn load(
 impl Synthesizer for Qwen {
     fn model(&self) -> &'static ModelSpec {
         self.spec
+    }
+
+    fn graphics_card(&self) -> Option<&str> {
+        self.talker.device_name()
     }
 
     fn synthesize(&self, request: &SpeechRequest) -> Result<SpeechChunk, TtsError> {
@@ -114,88 +142,260 @@ impl Synthesizer for Qwen {
                 model: self.spec.id,
                 voice: request.voice.clone(),
             })?;
-        let sample_rate = self.decoder.sample_rate;
 
         tempo::validate(request.speed)?;
 
-        let mut chunk = SpeechChunk {
-            sample_rate,
+        let rate = self.decoder.sample_rate;
+        let mut whole = SpeechChunk {
+            sample_rate: rate,
             ..SpeechChunk::default()
         };
         let mut start = 0;
 
         while start < request.text.len() {
-            let text = passage(&request.text[start..]);
+            let source = passage(&request.text[start..]);
+            let script = Script::new(source, &request.corrections);
 
-            if !text.trim().is_empty() {
-                let ids = self.tokenizer.encode(text)?;
-                let characters = text.chars().count();
-                let mut raw = Vec::new();
-                let mut decoded = 0;
-                let sample_start = chunk.samples.len();
-                let word_start = chunk.words.len();
+            if script.is_silent() {
+                if !source.trim().is_empty() {
+                    whole
+                        .samples
+                        .extend(SpeechChunk::silence(rate, SILENT_LINE).samples);
+                }
+                start += source.len();
+                continue;
+            }
 
-                self.talker
-                    .generate(&ids, voice, characters, cancelled, |frames, finished| {
-                        raw.extend(
-                            self.decoder
-                                .decode(frames, decoded)
-                                .map_err(Error::Tensor)?,
-                        );
-                        decoded = frames.len();
-
-                        let mut samples = tempo::stretch(
-                            trim_padding(&raw, sample_rate).to_vec(),
-                            sample_rate,
-                            request.speed,
-                        );
-
-                        let mut duration = samples.len();
-
-                        if !finished {
-                            let guard = (sample_rate as f32 * 0.1 / request.speed) as usize;
-
-                            samples.truncate(samples.len().saturating_sub(guard));
-                            duration = duration.max(
-                                (f64::from(sample_rate) * characters as f64
-                                    / (16. * f64::from(request.speed)))
-                                    as usize,
-                            );
-                        }
-
-                        chunk.samples.truncate(sample_start);
-                        chunk.words.truncate(word_start);
-                        append_estimated_timings(&mut chunk, text, start, duration);
-                        chunk.samples.extend(samples);
-
-                        if !finished && chunk.samples.len() > sample_start {
-                            prefix(&chunk);
-                        }
-                        Ok(())
-                    })
+            let line = Line {
+                voice,
+                expected: Expected::of(&script),
+                ids: self.tokenizer.encode(script.text())?,
+                script,
+                speed: request.speed,
+                early: request.early,
+                start,
+            };
+            let spoken =
+                self.speak(&line, &whole, cancelled, prefix)
                     .map_err(|error| match error {
                         Error::Cancelled => TtsError::Cancelled,
                         error => TtsError::Qwen(error),
                     })?;
-            }
-            start += text.len();
+
+            whole = line.join(&whole, &spoken, None);
+            start += source.len();
         }
 
-        Ok(chunk)
+        Ok(whole)
     }
 }
 
-fn trim_padding(samples: &[f32], rate: u32) -> &[f32] {
-    let frame = (rate as usize / 100).max(1);
-    let audible =
-        |window: &[f32]| window.iter().map(|x| x * x).sum::<f32>() > 0.00001 * window.len() as f32;
+const SILENT_LINE: Duration = Duration::from_millis(450);
+const HOLDBACK: f32 = 0.12;
+const FRAMES_PER_SECOND: f32 = 12.5;
 
-    let Some(first) = samples.chunks(frame).position(audible) else {
-        return &[];
-    };
-    let trailing = samples.rchunks(frame).position(audible).unwrap_or_default();
+const CALM: [Manner; 3] = [
+    Manner {
+        semantic: Sampling {
+            temperature: 0.6,
+            top_k: 50,
+            top_p: 0.9,
+            penalty: 1.05,
+        },
+        acoustic: Sampling {
+            temperature: 0.7,
+            top_k: 50,
+            top_p: 0.9,
+            penalty: 1.0,
+        },
+    },
+    Manner {
+        semantic: Sampling {
+            temperature: 0.4,
+            top_k: 20,
+            top_p: 0.8,
+            penalty: 1.05,
+        },
+        acoustic: Sampling {
+            temperature: 0.5,
+            top_k: 20,
+            top_p: 0.8,
+            penalty: 1.0,
+        },
+    },
+    Manner {
+        semantic: Sampling {
+            temperature: 0.75,
+            top_k: 50,
+            top_p: 0.85,
+            penalty: 1.1,
+        },
+        acoustic: Sampling {
+            temperature: 0.6,
+            top_k: 50,
+            top_p: 0.85,
+            penalty: 1.0,
+        },
+    },
+];
 
-    &samples[first.saturating_sub(6) * frame..samples.len() - trailing.saturating_sub(8) * frame]
+#[derive(Clone, Copy)]
+struct Manner {
+    semantic: Sampling,
+    acoustic: Sampling,
+}
+
+struct Line<'a> {
+    voice: &'a VoiceSpec,
+    script: Script,
+    ids: Vec<u32>,
+    expected: Expected,
+    speed: f32,
+    early: bool,
+    start: usize,
+}
+
+struct Attempt {
+    samples: Vec<f32>,
+    fault: Option<Fault>,
+    released: bool,
+}
+
+impl Line<'_> {
+    fn join(&self, before: &SpeechChunk, spoken: &[f32], unfinished: Option<f64>) -> SpeechChunk {
+        let rate = before.sample_rate;
+        let samples = tempo::stretch(spoken.to_vec(), rate, self.speed);
+        let offset = Duration::from_secs_f64(before.samples.len() as f64 / f64::from(rate));
+
+        let kept = if unfinished.is_some() {
+            samples
+                .len()
+                .saturating_sub((rate as f32 * HOLDBACK / self.speed) as usize)
+        } else {
+            samples.len()
+        };
+        let mut chunk = before.clone();
+
+        chunk.words.extend(
+            delivery::timings(&self.script, &samples, rate, unfinished)
+                .into_iter()
+                .map(|word| WordTiming {
+                    text: self.start + word.text.start..self.start + word.text.end,
+                    start: offset + word.start,
+                    end: offset + word.end,
+                }),
+        );
+        chunk.samples.extend_from_slice(&samples[..kept]);
+        chunk
+    }
+}
+
+impl Qwen {
+    fn speak(
+        &self,
+        line: &Line<'_>,
+        before: &SpeechChunk,
+        cancelled: &AtomicBool,
+        prefix: &mut dyn FnMut(&SpeechChunk),
+    ) -> Result<Vec<f32>, Error> {
+        let mut best: Option<Attempt> = None;
+
+        for (index, manner) in CALM.iter().enumerate() {
+            let attempt =
+                self.attempt(line, *manner, index as u32, before, cancelled, &mut *prefix)?;
+            let done = attempt.fault.is_none() || attempt.released;
+            let weight = |attempt: &Attempt| attempt.fault.map_or(0.0, Fault::weight);
+
+            if best
+                .as_ref()
+                .is_none_or(|best| weight(&attempt) < weight(best))
+            {
+                best = Some(attempt);
+            }
+            if done {
+                break;
+            }
+        }
+        Ok(best.map(|attempt| attempt.samples).unwrap_or_default())
+    }
+
+    fn attempt(
+        &self,
+        line: &Line<'_>,
+        manner: Manner,
+        index: u32,
+        before: &SpeechChunk,
+        cancelled: &AtomicBool,
+        prefix: &mut dyn FnMut(&SpeechChunk),
+    ) -> Result<Attempt, Error> {
+        let rate = self.decoder.sample_rate;
+        let order = Order {
+            ids: &line.ids,
+            language: language_name(line.script.language, line.voice),
+            voice: line.voice,
+            semantic: manner.semantic,
+            acoustic: manner.acoustic,
+            seed: seed(&line.ids, index),
+            limit: (line.expected.most * FRAMES_PER_SECOND) as usize + 10,
+        };
+        let mut raw = Vec::new();
+        let mut decoded = 0;
+        let mut attempt = Attempt {
+            samples: Vec::new(),
+            fault: None,
+            released: false,
+        };
+
+        self.talker
+            .generate(&order, cancelled, |frames, finished| {
+                raw.extend(self.decoder.decode(frames, decoded)?);
+                decoded = frames.len();
+
+                let mut samples = delivery::tidy(&raw, rate, finished);
+
+                attempt.fault = delivery::fault(&samples, rate, line.expected, finished);
+                if attempt.released
+                    && (attempt.fault.is_some() || samples.len() < attempt.samples.len())
+                {
+                    samples = std::mem::take(&mut attempt.samples);
+                }
+                attempt.samples = samples;
+                if attempt.fault.is_some() {
+                    return Ok(false);
+                }
+                if line.early && !finished {
+                    let usual = f64::from(line.expected.usual / line.speed);
+                    let chunk = line.join(before, &attempt.samples, Some(usual));
+
+                    if chunk.samples.len() > before.samples.len() {
+                        attempt.released = true;
+                        prefix(&chunk);
+                    }
+                }
+                Ok(true)
+            })?;
+
+        Ok(attempt)
+    }
+}
+
+fn seed(ids: &[u32], attempt: u32) -> u32 {
+    ids.iter()
+        .fold(attempt.wrapping_mul(0x9e37_79b9), |seed, &id| {
+            (seed.rotate_left(7) ^ id).wrapping_mul(0x0100_0193)
+        })
+}
+
+fn language_name(language: Language, voice: &VoiceSpec) -> &'static str {
+    match (language, voice.id) {
+        (Language::Chinese, "dylan") => "beijing_dialect",
+        (Language::Chinese, "eric") => "sichuan_dialect",
+        (Language::Chinese, _) => "chinese",
+        (Language::English, _) => "english",
+        (Language::Japanese, _) => "japanese",
+        (Language::Korean, _) => "korean",
+        (Language::Russian, _) => "russian",
+    }
 }
 
 fn passage(text: &str) -> &str {
@@ -217,28 +417,5 @@ fn passage(text: &str) -> &str {
     match boundary {
         Some((index, ch)) => &prefix[..index + ch.len_utf8()],
         None => prefix,
-    }
-}
-
-fn append_estimated_timings(chunk: &mut SpeechChunk, text: &str, offset: usize, samples: usize) {
-    let total: usize = text.unicode_words().map(|word| word.chars().count()).sum();
-    let mut weight = 0;
-    let time = |weight| {
-        Duration::from_secs_f64(
-            (chunk.samples.len() as f64 + samples as f64 * weight as f64 / total as f64)
-                / f64::from(chunk.sample_rate),
-        )
-    };
-
-    for (index, word) in text.unicode_word_indices() {
-        let start = time(weight);
-        let begin = offset + index;
-
-        weight += word.chars().count();
-        chunk.words.push(WordTiming {
-            text: begin..begin + word.len(),
-            start,
-            end: time(weight),
-        });
     }
 }

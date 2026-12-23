@@ -494,7 +494,7 @@ component Listening inherits Rectangle {
         }
 
         Button {
-            text: TtsData.preparing ? "Preparing…" : TtsData.voice-name == "" ? "Voice" : TtsData.voice-name;
+            text: TtsData.loading ? "Loading voice…" : TtsData.preparing ? "Preparing…" : TtsData.voice-name == "" ? "Voice" : TtsData.voice-name;
             icon: @image-url("assets/icons/audio-lines.svg");
             has-icon: true;
             size: Tokens.button-md;

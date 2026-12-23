@@ -177,9 +177,8 @@ async fn synthesize_pinned_english_voices() {
 
     let synthesize = |text: &str, voice: &str, speed: f32| {
         let request = SpeechRequest {
-            text: text.to_owned(),
-            voice: voice.to_owned(),
             speed,
+            ..SpeechRequest::new(text, voice)
         };
         pool.install(|| engine.synthesize(&request))
     };
