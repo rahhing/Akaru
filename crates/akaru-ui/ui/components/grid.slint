@@ -57,6 +57,10 @@ export component VirtualGrid inherits Rectangle {
 
     for slot[index] in root.slots: Rectangle {
         property <int> item: root.first + mod(mod(index - root.first, root.slots) + root.slots, root.slots);
+        property <Poster> entry: self.item < root.posters.length ? root.posters[self.item] : { };
+
+        init => { card.poster = self.entry; }
+        changed entry => { card.poster = self.entry; }
 
         x: mod(self.item, root.columns) * (root.card-width + GridMetrics.gap);
         y: floor(self.item / root.columns) * root.pitch;
@@ -64,9 +68,8 @@ export component VirtualGrid inherits Rectangle {
         height: PosterMetrics.card-height(root.card-width);
         visible: self.item < root.posters.length;
 
-        PosterCard {
+        card := PosterCard {
             width: parent.width;
-            poster: root.posters[parent.item];
             focused: parent.item == root.focused-index;
             open(id) => {
                 root.open(id);
