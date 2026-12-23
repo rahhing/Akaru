@@ -10,10 +10,11 @@ use super::{
     seerr_season, still, strings,
 };
 use crate::{
-    AppWindow, FocusState, HomeData, HoverCard, LinkChatRow, LinkData, LinkDeviceRow, MetadataData,
-    Motion, NavigationEdge, NoticeData, NoticeRow, NoticeTone, PageKind, PlaybackFailure, Poster,
-    ProfilesData, RewatchData, SeerrData, SettingsData, ShellLayout, Tip, TitleData, TitleHeader,
-    TitleMenu, TitleMenuItem, VideoData,
+    AppWindow, BooksData, FocusState, HomeData, HoverCard, LinkChatRow, LinkData, LinkDeviceRow,
+    MetadataData, Motion, NavigationEdge, NoticeData, NoticeRow, NoticeTone, PageKind,
+    PlaybackFailure, PlexDiscoverCard, PlexDiscoverData, Poster, ProfilesData, RewatchData,
+    SeerrData, SelectMenu, SettingsData, ShellLayout, Tip, TitleData, TitleHeader, TitleMenu,
+    TitleMenuItem, VideoData,
 };
 
 fn press(ui: &AppWindow, key: Key) {
@@ -96,7 +97,7 @@ fn sheet_tab_cycle_and_escape_do_not_move_the_page() {
         count.set(count.get() + 1);
         true
     });
-    ui.set_page(PageKind::Home);
+    ui.set_page(PageKind::Settings);
     pump.step();
     settings.set_license_title("Licences".into());
     settings.set_license("Licence text".into());
@@ -425,6 +426,95 @@ fn render(width: u32, height: u32) {
     video.set_still(still(120));
     ui.set_page(PageKind::Player);
     shots.overlay("trailer");
+    video.set_trailer(false);
+    settings_surfaces(&shots);
+    book_match(&shots);
+    player_popups(&shots);
+}
+
+fn settings_surfaces(shots: &Shots) {
+    let settings = shots.ui.global::<SettingsData>();
+    let plex = shots.ui.global::<PlexDiscoverData>();
+
+    shots.ui.set_page(PageKind::Settings);
+    settings.set_license_title("Inter".into());
+    settings.set_license(
+        "Permission is hereby granted, free of charge, to use this font. "
+            .repeat(40)
+            .into(),
+    );
+    shots.overlay("licence");
+    settings.set_license("".into());
+
+    shots.ui.set_page(PageKind::Discover);
+    plex.set_selected(PlexDiscoverCard {
+        id: 1,
+        name: "Orbit of Ash".into(),
+        detail: "Series · 2024".into(),
+        summary: "An explorer returns from the last station in orbit.".into(),
+        poster: music_art(1, false),
+    });
+    plex.set_details_open(true);
+    shots.overlay("plex-details");
+    plex.set_details_open(false);
+}
+
+fn book_match(shots: &Shots) {
+    let books = shots.ui.global::<BooksData>();
+
+    shots.ui.set_page(PageKind::Books);
+    books.set_heading("Books".into());
+    shots.settle_overlay();
+    books.set_matches(strings(&["Orbit of Ash", "The Last Orbit"]));
+    books.set_link_book(true);
+    shots.overlay_strip("book-match-open", 8);
+    shots.overlay("book-match");
+
+    let select = (0..shots.size.width)
+        .step_by(20)
+        .flat_map(|x| (60..400).step_by(12).map(move |y| (x as f32, y as f32)))
+        .find(|&(x, y)| {
+            click(&shots.ui, x, y);
+            shots.pump.step();
+            shots.ui.global::<SelectMenu>().get_open()
+        });
+
+    assert!(select.is_some(), "the match list opens from the page");
+
+    shots.overlay_strip("book-select-open", 8);
+    shots.overlay("book-select");
+    press(&shots.ui, Key::Escape);
+    shots.settle_overlay();
+    books.set_link_book(false);
+}
+
+fn player_popups(shots: &Shots) {
+    let video = shots.ui.global::<VideoData>();
+
+    video.set_still(still(200));
+    video.set_can_seek(true);
+    video.set_controls_visible(true);
+    shots.ui.set_page(PageKind::Player);
+    shots.settle_overlay();
+    video.set_skip_label("Skip intro".into());
+    video.set_toast("Subtitles off".into());
+    shots.overlay_strip("player-skip-open", 8);
+    shots.overlay("player-skip");
+    video.set_skip_label("".into());
+    video.set_toast("".into());
+    shots.overlay_strip("player-skip-close", 4);
+    shots.settle_overlay();
+    video.set_next_title("The long way home".into());
+    video.set_next_detail("Season 1".into());
+    video.set_next_art(still(90));
+    video.set_countdown(8);
+    video.set_up_next("Episode 5".into());
+    shots.overlay("player-next");
+    video.set_up_next("".into());
+    video.set_next_title("".into());
+    video.set_next_detail("".into());
+    video.set_countdown(0);
+    shots.overlay_strip("player-next-close", 4);
 }
 
 impl Shots {

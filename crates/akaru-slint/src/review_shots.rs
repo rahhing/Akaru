@@ -73,6 +73,8 @@ mod player_continuation;
 mod privacy;
 #[path = "review_shots/overlays.rs"]
 mod overlays;
+#[path = "review_shots/popups.rs"]
+mod popups;
 #[path = "review_shots/read_aloud.rs"]
 mod read_aloud_shots;
 #[path = "review_shots/reading.rs"]
@@ -1146,6 +1148,8 @@ fn review_player(shots: &Shots) {
 
     video.set_menu(VideoMenuKind::None);
     shots.pump.step();
+    shots.advance(Duration::from_millis(400));
+    shots.advance(Duration::from_millis(400));
 
     assert!(regions.borrow().is_empty());
 }
