@@ -67,8 +67,6 @@ mod pages_b;
 mod player_continuation;
 #[path = "review_shots/privacy.rs"]
 mod privacy;
-#[path = "review_shots/motion.rs"]
-mod motion;
 #[path = "review_shots/overlays.rs"]
 mod overlays;
 #[path = "review_shots/read_aloud.rs"]
