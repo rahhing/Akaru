@@ -484,6 +484,37 @@ fn settings_motion_and_navigation_choices_apply_to_the_same_profile() {
 }
 
 #[test]
+fn the_compact_side_bar_gives_back_the_names_it_had_before_it_was_folded() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let (_hub, _app) = fixture(&ui, &runtime, directory.path());
+    let data = ui.global::<SettingsData>();
+    let layout = ui.global::<ShellLayout>();
+    let press = |label| {
+        pump.run_for(Duration::from_millis(500));
+        click(&pump, &ui, middle(labelled(&ui, label)));
+    };
+
+    data.invoke_change("appearance.style".into(), "Compact".into());
+
+    for (choice, names) in [
+        ("Always", NavigationLabels::Always),
+        ("On hover", NavigationLabels::OnHover),
+    ] {
+        data.invoke_change("navigation.labels".into(), choice.into());
+        press("Show signs only");
+
+        assert_eq!(layout.get_navigation_labels(), NavigationLabels::IconsOnly);
+
+        press("Show names");
+
+        assert_eq!(layout.get_navigation_labels(), names);
+    }
+}
+
+#[test]
 fn settings_sidebar_pointer_changes_the_content_and_keeps_the_sidebar_in_place() {
     let (pump, ui, _context) = review_window(1440, 900);
     let runtime = Runtime::new().unwrap();
