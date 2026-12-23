@@ -15,7 +15,7 @@ use crate::{
     AppWindow, HomeData, HoverCard, SearchData, SpotlightCover, SpotlightData, SpotlightGroup,
     SpotlightRow,
     artwork::Kind,
-    cards::{Fetch, kind_name, play_label},
+    cards::{Fetch, kind_name},
     diff_model::sync_rows,
     keys::Pressed,
     latest::Latest,
@@ -1049,7 +1049,9 @@ impl Spotlight {
                 let playable = hit.owned && hit.credit.is_none() && card.kind != TitleKind::Manga;
 
                 let (label, kind, open, details) = if playable {
-                    let resumes = play_label(card).starts_with("Resume");
+                    let ui = self.ctx.ui.upgrade()?;
+                    let resumes =
+                        view::start_label(&ui, &self.ctx.cards, card).starts_with("Resume");
 
                     (
                         format!("{} {title}", if resumes { "Resume" } else { "Play" }),

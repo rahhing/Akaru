@@ -1531,7 +1531,7 @@ fn episode_note(episode: &Episode) -> String {
         .join(" · ")
 }
 
-fn episode_action(episode: &Episode) -> String {
+pub fn episode_action(episode: &Episode) -> String {
     if episode.progress <= 0. {
         "Play".into()
     } else if episode.episode <= 0 {

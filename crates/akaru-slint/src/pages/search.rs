@@ -893,17 +893,17 @@ impl SearchController {
         }
 
         self.fresh.set(false);
-        self.data(|_, data| self.render_stage(data, &stage));
+        self.data(|ui, data| self.render_stage(ui, data, &stage));
         self.stage.replace(stage);
         self.finish();
     }
 
-    fn render_stage(&self, data: &SearchData<'_>, stage: &Stage) {
+    fn render_stage(&self, ui: &AppWindow, data: &SearchData<'_>, stage: &Stage) {
         let cards = &self.ctx.cards;
         let mut hits = self.hits.borrow_mut();
 
         if let Some(hit) = &stage.best {
-            let best = view::best(cards, hit, hits.keep(hit));
+            let best = view::best(ui, cards, hit, hits.keep(hit));
 
             cards.artwork.request(&best.wide_url, Kind::Banner);
             cards.artwork.request(&best.cover_url, Kind::Cover);
