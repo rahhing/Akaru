@@ -30,6 +30,7 @@ uniform vec2 pixel_scale;
 uniform vec2 axis;
 uniform vec4 panel;
 uniform float radius;
+uniform float strength;
 
 out vec4 color;
 
@@ -71,6 +72,7 @@ void main() {
         float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
         float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
         color.rgb = clamp(mix(vec3(luma), color.rgb, 1.25) + grain / 255.0, 0.0, 1.0);
+        coverage *= strength;
         if (coverage < 1.0) {
             vec4 unblurred = sample_at(original, gl_FragCoord.xy - origin, original_extent);
             color = mix(unblurred, color, coverage);
@@ -87,6 +89,7 @@ pub struct FrostRegion {
     pub height: f32,
     pub radius: f32,
     pub scale: f32,
+    pub strength: f32,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -114,6 +117,7 @@ impl Rect {
 struct Sample {
     panel: [f32; 4],
     radius: f32,
+    strength: f32,
     downsample: i32,
     passes: u32,
     bounds: Rect,
@@ -158,6 +162,7 @@ impl Sample {
         Some(Self {
             panel: [left, bottom, right, top],
             radius: region.radius.min(region.width.min(region.height) * 0.5),
+            strength: region.strength.clamp(0.0, 1.0),
             downsample,
             passes,
             bounds,
@@ -317,6 +322,7 @@ struct Pipeline {
     axis: Option<glow::NativeUniformLocation>,
     panel: Option<glow::NativeUniformLocation>,
     radius: Option<glow::NativeUniformLocation>,
+    strength: Option<glow::NativeUniformLocation>,
 }
 
 impl Pipeline {
@@ -365,6 +371,7 @@ impl Pipeline {
             axis: location("axis"),
             panel: location("panel"),
             radius: location("radius"),
+            strength: location("strength"),
         })
     }
 
@@ -468,6 +475,7 @@ impl Pipeline {
             );
             gl.uniform_4_f32_slice(self.panel.as_ref(), &sample.panel);
             gl.uniform_1_f32(self.radius.as_ref(), sample.radius);
+            gl.uniform_1_f32(self.strength.as_ref(), sample.strength);
             gl.uniform_2_f32(
                 self.origin.as_ref(),
                 sample.crop.left as f32,

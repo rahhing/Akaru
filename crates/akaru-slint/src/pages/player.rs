@@ -306,7 +306,9 @@ impl PlayerHost {
             if let Some(presenter) = weak.upgrade() {
                 let regions: Vec<_> = regions
                     .iter()
-                    .filter(|region| region.width > 0.0 && region.height > 0.0)
+                    .filter(|region| {
+                        region.width > 0.0 && region.height > 0.0 && region.strength > 0.0
+                    })
                     .map(|region| FrostRegion {
                         x: region.x,
                         y: region.y,
@@ -314,6 +316,7 @@ impl PlayerHost {
                         height: region.height,
                         radius: region.radius,
                         scale: region.scale,
+                        strength: region.strength,
                     })
                     .collect();
 
