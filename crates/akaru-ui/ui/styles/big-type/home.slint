@@ -21,6 +21,10 @@ global WordMetrics {
         return round(clamp(min(width * 0.052, height * 0.082), 28px, 160px) / 1px) * 1px;
     }
 
+    public pure function reach(column: length) -> length {
+        return max(column * 0.86, min(column, 620px));
+    }
+
     public pure function line-height(word: length) -> length {
         return round(word * 1.16 / 1px) * 1px;
     }
@@ -101,11 +105,11 @@ component TitleWord inherits Rectangle {
 
     WordText {
         y: root.shift;
-        width: parent.width - self.x;
+        width: WordMetrics.reach(parent.width) - self.x;
         height: root.line;
         word: root.word;
         text: root.name;
-        color: Theme.ink.with-alpha(root.selected ? 1 : touch.has-hover ? 0.66 : 0.4);
+        color: Theme.ink.with-alpha(root.selected ? 1 : touch.has-hover ? 0.68 : 0.44);
         accessible-role: button;
         accessible-label: root.name;
         accessible-description: root.number;
@@ -203,7 +207,7 @@ component MoreWords inherits Rectangle {
         width: self.preferred-width;
         word: WordMetrics.more-size(root.word);
         text: root.label;
-        color: Theme.ink.with-alpha(root.focused || touch.has-hover ? 1 : 0.4);
+        color: Theme.ink.with-alpha(root.focused || touch.has-hover ? 1 : 0.44);
 
         animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
@@ -415,7 +419,7 @@ export component StyleHome inherits HomeFrame {
         HomePicture { source: HomeData.banner; }
 
         Rectangle {
-            background: @linear-gradient(90deg, Theme.background.with-alpha(0.92) 0%, Theme.background.with-alpha(0.8) 40%, Theme.background.with-alpha(0.64) 72%, Theme.background.with-alpha(0.36) 100%);
+            background: @linear-gradient(90deg, Theme.background.with-alpha(0.92) 0%, Theme.background.with-alpha(0.82) 40%, Theme.background.with-alpha(0.72) 84%, Theme.background.with-alpha(0.5) 100%);
         }
 
         Rectangle {

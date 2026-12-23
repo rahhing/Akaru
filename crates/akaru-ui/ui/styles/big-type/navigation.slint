@@ -1,4 +1,4 @@
-import { Icon } from "../../components/basics.slint";
+import { FocusRing, Icon } from "../../components/basics.slint";
 import { CountBadge } from "../../components/nav-bar.slint";
 import { Motion } from "../../components/motion.slint";
 import { PageHead, PageLayout } from "../../components/page-layout.slint";
@@ -12,6 +12,7 @@ import { MusicData } from "../../music.slint";
 import { NovelsData } from "../../novels.slint";
 import { MangaData } from "../../reading.slint";
 import { ShellLayout } from "../../settings-data.slint";
+import { Look } from "../../styles.slint";
 import { Ids } from "../../state.slint";
 import { Avatar } from "../../profiles.slint";
 import { NavigationFrame } from "../../navigation/frame.slint";
@@ -27,7 +28,14 @@ component PageWord inherits NavigationTarget {
     current: true;
     width: name.width + 40px;
     height: 44px;
-    border-radius: 4px;
+    border-width: 0px;
+
+    FocusRing {
+        x: -10px;
+        width: parent.width + 14px;
+        radius: Look.control-corner;
+        shown: root.focused;
+    }
 
     name := Text {
         x: 0px;
@@ -69,7 +77,7 @@ component MenuWord inherits Rectangle {
     callback reached(length, length);
 
     property <bool> pointed: NavState.more-focus == root.item.key;
-    property <float> light: root.pointed ? 1 : root.signed ? 0.62 : 0.34;
+    property <float> light: root.pointed ? 1 : root.signed ? 0.64 : 0.46;
     property <length> name-x: root.signed ? round(root.size * 1.8 / 1px) * 1px : -0.045 * root.size;
 
     animate light { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -168,7 +176,7 @@ component PlacesMenu inherits NavigationSheet {
 
         HomePicture { source: root.picture; }
 
-        Rectangle { background: Theme.background.with-alpha(0.66); }
+        Rectangle { background: Theme.background.with-alpha(0.72); }
     }
 
     TouchArea {
@@ -282,7 +290,10 @@ export component StyleNavigation inherits NavigationFrame {
     aside-from: root.width < 760px ? -1 : Navigation.extensions.key;
     tools-in-menu: root.width < 560px;
 
-    if root.menu-presence == 0: TopFall { height: 110px; }
+    if root.menu-presence == 0: TopFall {
+        height: 88px;
+        solid: 0.76;
+    }
 
     WindowHandle {
         x: 0px;

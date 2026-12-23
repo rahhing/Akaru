@@ -5,7 +5,7 @@ import { PagePlace } from "../state.slint";
 import { Theme } from "../generated/theme.slint";
 import { Motion } from "motion.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
-import { Look, SectionForm } from "../styles.slint";
+import { HeadingForm, Look, SectionForm } from "../styles.slint";
 import { SectionRule } from "surface.slint";
 
 global Hue {
@@ -48,17 +48,21 @@ export component PageTitle inherits HorizontalLayout {
     if PageLayout.titled || root.text != PagePlace.name: Text {
         text: root.text;
         color: Theme.ink;
-        font-size: Look.page-size;
+        font-size: PageLayout.heading-size;
         font-weight: Look.page-weight;
-        letter-spacing: Tokens.tracking-tight * Look.page-size;
+        letter-spacing: (Look.page-tracking != 0 ? Look.page-tracking : Tokens.tracking-tight) * PageLayout.heading-size;
         vertical-alignment: center;
     }
 
-    if root.count != "": Text {
-        text: root.count;
-        color: Theme.muted;
-        font-size: Tokens.text-base;
-        vertical-alignment: center;
+    if root.count != "": VerticalLayout {
+        padding-bottom: Look.heading == HeadingForm.giant ? round(PageLayout.heading-size * 0.18 / 1px) * 1px : 0px;
+
+        Text {
+            text: root.count;
+            color: Theme.muted;
+            font-size: Tokens.text-base;
+            vertical-alignment: Look.heading == HeadingForm.giant ? TextVerticalAlignment.bottom : TextVerticalAlignment.center;
+        }
     }
 }
 

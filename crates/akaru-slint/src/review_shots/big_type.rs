@@ -1,7 +1,8 @@
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 use slint::{
-    ComponentHandle, Image, LogicalPosition, ModelRc, PhysicalSize, VecModel, Weak,
+    ComponentHandle, Image, LogicalPosition, ModelRc, PhysicalSize, Rgb8Pixel, Rgba8Pixel,
+    SharedPixelBuffer, VecModel, Weak,
     platform::{PointerEventButton, WindowEvent},
 };
 
@@ -413,6 +414,63 @@ fn a_long_title_ends_before_the_edge_of_the_page() {
 
     assert!((60..960).any(edge), "the title is drawn");
     assert!(!(990..1024).any(edge), "the title runs into the margin");
+}
+
+fn white() -> Image {
+    let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(480, 270);
+
+    pixels
+        .make_mut_slice()
+        .fill(Rgba8Pixel::new(255, 255, 255, 255));
+
+    Image::from_rgba8(pixels)
+}
+
+fn luminance(pixel: &Rgb8Pixel) -> f32 {
+    let linear = |channel: u8| {
+        let part = f32::from(channel) / 255.0;
+
+        if part <= 0.04045 {
+            part / 12.92
+        } else {
+            ((part + 0.055) / 1.055).powf(2.4)
+        }
+    };
+
+    0.2126 * linear(pixel.r) + 0.7152 * linear(pixel.g) + 0.0722 * linear(pixel.b)
+}
+
+#[test]
+fn an_unselected_title_stays_readable_over_a_white_picture() {
+    let mut titles: Vec<Episode> = words(6).into_iter().rev().collect();
+
+    titles[1].series = titles[0].series.clone();
+
+    let (shots, _) = stage(REGULAR, titles);
+
+    shots.ui.global::<HomeData>().set_banner(white());
+    rest(&shots);
+
+    let pixels = shots.pump.pixels.borrow();
+    let width = REGULAR.width as usize;
+    let contrast = |from: usize| {
+        let lights = (from..from + 90).flat_map(|x| {
+            let pixels = &pixels;
+
+            (290..350).map(move |y| luminance(&pixels[y * width + x]))
+        });
+        let (dark, light) = lights.fold((1.0_f32, 0.0_f32), |(dark, light), value| {
+            (dark.min(value), light.max(value))
+        });
+
+        (light + 0.05) / (dark + 0.05)
+    };
+
+    for from in (70..1000).step_by(90) {
+        let reached = contrast(from);
+
+        assert!(reached >= 3.0, "only {reached:.2} at {from}");
+    }
 }
 
 fn open_menu(shots: &Shots) {

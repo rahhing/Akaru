@@ -29,9 +29,9 @@ export component PageHeading inherits HorizontalLayout {
             text: root.title;
             color: Theme.ink;
             visible: PageLayout.titled || root.title != PagePlace.name;
-            font-size: Look.page-size;
+            font-size: PageLayout.heading-size;
             font-weight: Look.page-weight;
-            letter-spacing: Look.page-tracking * Look.page-size;
+            letter-spacing: Look.page-tracking * PageLayout.heading-size;
             vertical-alignment: center;
             overflow: elide;
         }
@@ -44,7 +44,13 @@ export component PageHeading inherits HorizontalLayout {
         }
     }
 
-    @children
+    HorizontalLayout {
+        horizontal-stretch: 0;
+        padding-top: PageLayout.tools-drop;
+        spacing: root.spacing;
+
+        @children
+    }
 }
 
 export component Arrival inherits Rectangle {

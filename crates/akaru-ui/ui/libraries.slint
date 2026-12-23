@@ -101,12 +101,16 @@ export component LibrariesPage inherits Rectangle {
                             count: root.tiles.length == 1 ? "1 library" : "\{root.tiles.length} libraries";
                         }
 
-                        Button {
-                            text: "Match inbox";
-                            rounded: true;
-                            focused: FocusState.is(Ids.libraries, Ids.libraries-inbox-row, 0);
-                            changed focused => { if self.focused { page.reveal(column.y, self.height); } }
-                            clicked => { root.open-library(-1); }
+                        VerticalLayout {
+                            padding-top: PageLayout.tools-drop;
+
+                            Button {
+                                text: "Match inbox";
+                                rounded: true;
+                                focused: FocusState.is(Ids.libraries, Ids.libraries-inbox-row, 0);
+                                changed focused => { if self.focused { page.reveal(column.y, self.height); } }
+                                clicked => { root.open-library(-1); }
+                            }
                         }
                     }
 

@@ -190,7 +190,11 @@ export component AppWindow inherits Window {
     }
 
     property <string> shown-name: root.page-name(root.shown-page);
-    init => { PagePlace.name = root.shown-name; }
+    init => {
+        PagePlace.name = root.shown-name;
+        PageLayout.window-width = root.width;
+    }
+    changed width => { PageLayout.window-width = self.width; }
     changed shown-name => { PagePlace.name = root.shown-name; }
 
     pure function settings-page(page: PageKind) -> bool {

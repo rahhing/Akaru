@@ -4,12 +4,13 @@ import { Tokens } from "../generated/tokens.slint";
 import { PagePlace } from "../state.slint";
 
 export component TopFall inherits Rectangle {
+    in property <float> solid: 0.58;
     property <float> covered: PagePlace.at-top ? 0 : 1;
     property <float> near: 0.62 + root.covered * 0.38;
-    property <float> middle: 0.38 + root.covered * 0.6;
+    property <float> middle: 0.38 + root.covered * 0.62;
 
     animate covered { duration: Motion.base; easing: Tokens.ease-calm; }
 
     y: 0px;
-    background: @linear-gradient(180deg, Theme.background.with-alpha(root.near) 0%, Theme.background.with-alpha(root.middle) 58%, Theme.background.with-alpha(0) 100%);
+    background: @linear-gradient(180deg, Theme.background.with-alpha(root.near) 0%, Theme.background.with-alpha(root.middle) root.solid * 100%, Theme.background.with-alpha(0) 100%);
 }
