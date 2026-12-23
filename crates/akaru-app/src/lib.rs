@@ -100,7 +100,7 @@ pub use akaru_types::{
 };
 pub use anilist::*;
 pub use binge::{BingeCountdown, NextAction, QueueItem, ResolvedNext, automatic_skip, skip_target};
-pub use calendar::{CalendarPreferences, CalendarSnapshot, ResolvedCalendarEntry, WeekStart};
+pub use calendar::{CalendarPreferences, CalendarSnapshot, ResolvedCalendarEntry, SchedulePart, WeekStart};
 pub use catalog::{
     Card, CatalogRail, CollectionStatus, CollectionView, EpisodeCard, HomeView, LibraryQuery,
     LibrarySort, Progress, RailKind, SeriesEpisode, SpotlightView, TitleView, Viewport,
@@ -528,7 +528,6 @@ impl App {
         self.collection(cards, page_size, &profile)
     }
 
-    /// Sample the entire indexed local shelf, not just its first display page.
     pub fn local_library_cover_candidates(
         &self,
         query: &LibraryQuery,
