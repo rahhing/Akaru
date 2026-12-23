@@ -312,6 +312,7 @@ pub(super) struct Order<'a> {
     pub acoustic: Sampling,
     pub seed: u32,
     pub limit: usize,
+    pub early: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -496,7 +497,7 @@ impl Talker {
         let prompt = self.prompts.build(order)?;
         let tokens = prompt.len() / self.prompts.width;
         let mut frames: Vec<Frame> = Vec::new();
-        let mut due = Rhythm::default();
+        let mut due = Rhythm::new(order.early);
 
         let mut step: Box<dyn FnMut(usize) -> std::result::Result<Vec<Frame>, Error> + '_> =
             match &self.backend {
@@ -574,24 +575,27 @@ impl Talker {
     }
 }
 
+const FIRST_PIECE: usize = 6;
+const LONGEST_PIECE: usize = 24;
+
 struct Rhythm {
     next: usize,
     stride: usize,
 }
 
-impl Default for Rhythm {
-    fn default() -> Self {
-        Self { next: 6, stride: 6 }
-    }
-}
-
 impl Rhythm {
+    fn new(early: bool) -> Self {
+        let next = if early { FIRST_PIECE } else { LONGEST_PIECE };
+
+        Self { next, stride: next }
+    }
+
     fn remaining(&self, frames: usize) -> usize {
         self.next.saturating_sub(frames)
     }
 
     fn advance(&mut self, frames: usize) {
-        self.stride = (self.stride * 2).min(24);
+        self.stride = (self.stride * 2).min(LONGEST_PIECE);
         self.next = frames + self.stride;
     }
 }
@@ -617,16 +621,18 @@ fn candidates_hold_back_early_ends_and_soften_repeats() {
 }
 
 #[test]
-fn the_first_piece_comes_early_and_later_ones_grow() {
-    let mut rhythm = Rhythm::default();
-    let mut frames = 0;
-    let mut pieces = Vec::new();
+fn a_line_that_plays_early_comes_in_growing_pieces() {
+    let pieces = |early| {
+        let mut rhythm = Rhythm::new(early);
+        let mut frames = 0;
 
-    for _ in 0..5 {
-        frames += rhythm.remaining(frames);
-        pieces.push(frames);
-        rhythm.advance(frames);
-    }
+        std::array::from_fn(|_| {
+            frames += rhythm.remaining(frames);
+            rhythm.advance(frames);
+            frames
+        })
+    };
 
-    assert_eq!(pieces, [6, 18, 42, 66, 90]);
+    assert_eq!(pieces(true), [6, 18, 42, 66, 90]);
+    assert_eq!(pieces(false), [24, 48, 72, 96, 120]);
 }

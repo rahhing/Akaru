@@ -355,6 +355,7 @@ impl Qwen {
             acoustic: manner.acoustic,
             seed: seed(&line.ids, index),
             limit: (line.expected.most * FRAMES_PER_SECOND) as usize + 10,
+            early: line.early,
         };
         let mut raw = Vec::new();
         let mut decoded = 0;

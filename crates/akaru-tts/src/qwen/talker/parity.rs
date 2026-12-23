@@ -83,6 +83,7 @@ fn follow(accelerator: Accelerator, plain: bool) {
             acoustic: greedy,
             seed: 1,
             limit: 100,
+            early: true,
         };
         let prompt = talker.prompts.build(&order).unwrap();
 
@@ -215,6 +216,7 @@ fn where_the_time_goes() {
                     acoustic: calm,
                     seed: round,
                     limit: 60,
+                    early: true,
                 };
                 let start = Instant::now();
                 let mut first = None;
@@ -300,6 +302,7 @@ fn other_programs_get_the_graphics_card_in_between() {
                     acoustic: calm,
                     seed,
                     limit: 60,
+                    early: true,
                 };
 
                 talker
