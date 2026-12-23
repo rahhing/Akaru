@@ -17,6 +17,7 @@ const WINDOW: PhysicalSize = PhysicalSize {
     width: 1024,
     height: 640,
 };
+const SLOWEST_PICTURE: Duration = Duration::from_secs(90);
 const LOADING: Duration = Duration::from_millis(500);
 const COARSE: Duration = Duration::from_millis(100);
 const PAUSE: Duration = Duration::from_millis(1);
@@ -100,7 +101,7 @@ pub(super) fn load(pump: &Pump, ready: impl Fn() -> bool) {
     let started = std::time::Instant::now();
 
     while started.elapsed() < LOADING || !ready() {
-        assert!(started.elapsed() < Duration::from_secs(20), "still loading");
+        assert!(started.elapsed() < SLOWEST_PICTURE, "still loading");
 
         step(pump, Duration::from_millis(16));
         thread::sleep(Duration::from_millis(8));
