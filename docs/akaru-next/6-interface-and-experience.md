@@ -1061,7 +1061,7 @@ their cards. A small chevron follows the heading when it opens a list.
 | xl | 48 px, 24 px, 16 px | 48 px |
 
 **Buttons**
-- **Base:** 8 px radius (fully rounded when `rounded`), 500 weight, `press` motion.
+- **Base:** fully rounded unless `rounded` is off, 500 weight, `press` motion.
 - **States:** a 1 px focus ring in white at 40 %; disabled buttons at 50 %.
 - **Intents:** primary, warning, success, alert, gray and white. Each comes plain, outline,
   subtle (a 10 % tint, 20 % on hover), link and basic.
