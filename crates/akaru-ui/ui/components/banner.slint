@@ -1,5 +1,5 @@
 import { Motion } from "motion.slint";
-import { Look } from "../styles.slint";
+import { BackdropForm, Look } from "../styles.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -250,6 +250,7 @@ export component MediaBackdrop inherits Rectangle {
         easing: Tokens.ease-calm;
     }
     property <float> zoom: Motion.on ? min(1.02, 1.01 + root.scroll / 1px * 0.0002) : 1;
+    property <float> text-shade: Look.backdrop == BackdropForm.full ? 1.2 : 1;
     property <length> text-shade-width: min(root.width, max(620px, root.width * 0.70));
     property <length> opaque-tail: 10px;
     property <bool> reveal-navigation: root.extends-under-navigation
@@ -258,6 +259,8 @@ export component MediaBackdrop inherits Rectangle {
     property <length> bleed-right: root.reveal-navigation ? ShellLayout.right : 0px;
     property <length> bleed-top: root.reveal-navigation ? ShellLayout.top : 0px;
     property <length> paint-width: root.width + root.bleed-left + root.bleed-right;
+    out property <length> paint-height: Look.backdrop == BackdropForm.full
+        ? max(root.height, root.viewport-height) : root.height;
     property <length> side-left: root.extends-under-navigation ? ShellLayout.left : 0px;
     property <length> side-right: root.extends-under-navigation ? ShellLayout.right : 0px;
 
@@ -335,7 +338,7 @@ export component MediaBackdrop inherits Rectangle {
         x: -root.bleed-left;
         y: -root.bleed-top;
         width: root.paint-width;
-        height: root.height + root.bleed-top - root.opaque-tail / 2;
+        height: root.paint-height + root.bleed-top - root.opaque-tail / 2;
         clip: true;
 
         back-art := BackdropArt {
@@ -344,7 +347,7 @@ export component MediaBackdrop inherits Rectangle {
             menu-strength: root.menu-strength;
             x: root.bleed-left - root.side-left;
             surface-width: root.width + root.side-left + root.side-right;
-            surface-height: root.height;
+            surface-height: root.paint-height;
             bleed-left: 0px;
             bleed-right: 0px;
             bleed-top: root.bleed-top;
@@ -358,7 +361,7 @@ export component MediaBackdrop inherits Rectangle {
             menu-strength: root.menu-strength;
             x: root.bleed-left - root.side-left;
             surface-width: root.width + root.side-left + root.side-right;
-            surface-height: root.height;
+            surface-height: root.paint-height;
             bleed-left: 0px;
             bleed-right: 0px;
             bleed-top: root.bleed-top;
@@ -371,7 +374,7 @@ export component MediaBackdrop inherits Rectangle {
         x: -root.bleed-left;
         y: -root.bleed-top;
         width: root.paint-width;
-        height: root.height + root.bleed-top;
+        height: root.paint-height + root.bleed-top;
         background: Theme.background.with-alpha(1 - 0.88 * root.image-strength);
     }
 
@@ -387,27 +390,27 @@ export component MediaBackdrop inherits Rectangle {
         x: -root.bleed-left;
         y: 0px;
         width: root.paint-width;
-        height: min(root.height * 0.34, 150px);
+        height: min(root.paint-height * 0.34, 150px);
         background: @linear-gradient(180deg, Theme.background.with-alpha(0.43) 0%, transparent 100%);
     }
 
     Rectangle {
         x: -root.side-left;
         width: root.text-shade-width + root.side-left;
-        background: @linear-gradient(90deg, Theme.background.with-alpha(0.68) 0%, Theme.background.with-alpha(0.61) 38%, Theme.background.with-alpha(0.48) 56%, transparent 100%);
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.68 * root.text-shade) 0%, Theme.background.with-alpha(0.64 * root.text-shade) 42%, Theme.background.with-alpha(0.56 * root.text-shade) 64%, transparent 100%);
     }
 
     Rectangle {
         x: -root.bleed-left;
-        y: root.height - self.height;
+        y: root.paint-height - self.height;
         width: root.paint-width;
-        height: root.height * 0.49;
+        height: root.paint-height * 0.49;
         background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.97) 12%, Theme.background.with-alpha(0.56) 52%, transparent 100%);
     }
 
     Rectangle {
         x: -root.bleed-left;
-        y: root.height - root.opaque-tail;
+        y: root.paint-height - root.opaque-tail;
         width: root.paint-width;
         height: root.opaque-tail + 2px;
         background: Theme.background;

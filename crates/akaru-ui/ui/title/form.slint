@@ -170,7 +170,7 @@ export component TitleForm inherits Rectangle {
         x: 0px;
         y: 0px;
         width: min(root.width, root.shade-end);
-        height: backdrop.height;
+        height: backdrop.paint-height;
         background: Theme.background.with-alpha(root.shade-strength);
     }
 
@@ -185,14 +185,14 @@ export component TitleForm inherits Rectangle {
         x: shade.width;
         y: 0px;
         width: self.squeezed > 0 ? self.beside : min(440px, self.beside * 0.85);
-        height: backdrop.height;
+        height: backdrop.paint-height;
         background: @linear-gradient(90deg, self.shaded(1), self.shaded(0.776) 24%, self.shaded(0.276) 64%, self.shaded(0) 100%);
     }
 
     if root.floor-top < root.picture-height: Rectangle {
         x: 0px;
         y: root.floor-top;
-        height: root.picture-height - self.y;
+        height: backdrop.paint-height - self.y;
         background: @linear-gradient(180deg, transparent 0%, Theme.background.with-alpha(0.5) 22%, Theme.background.with-alpha(0.8) 60%, Theme.background 100%);
     }
 
