@@ -228,8 +228,8 @@ export component StyleNavigation inherits NavigationFrame {
                     changed focused => { if self.focused { root.follow(self.y); } }
                 }
 
-                for item in root.tall ? Navigation.others : []: SideRow {
-                    item: item;
+                for index in root.tall ? Navigation.others.length : 0: SideRow {
+                    item: Navigation.others[index];
                     narrow: root.narrow;
                     chosen(key) => { root.open(key); }
                     lit(y) => { root.lit-below = false; root.lit-at = y; }
@@ -244,8 +244,8 @@ export component StyleNavigation inherits NavigationFrame {
                     changed focused => { if self.focused { root.follow(self.y); } }
                 }
 
-                for item in root.short ? root.tools : []: SideRow {
-                    item: item;
+                for index in root.short ? root.tools.length : 0: SideRow {
+                    item: root.tools[index];
                     narrow: root.narrow;
                     chosen(key) => { root.open(key); }
                     lit(y) => { root.lit-below = false; root.lit-at = y; }
@@ -259,8 +259,8 @@ export component StyleNavigation inherits NavigationFrame {
             y: root.height - self.preferred-height - 8px;
             width: root.inner;
 
-            for item in root.short ? [] : root.tools: SideRow {
-                item: item;
+            for index in root.short ? 0 : root.tools.length: SideRow {
+                item: root.tools[index];
                 narrow: root.narrow;
                 chosen(key) => { root.open(key); }
                 lit(y) => { root.lit-below = true; root.lit-at = y; }

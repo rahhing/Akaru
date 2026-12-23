@@ -190,6 +190,58 @@ fn a_side_bar_closes_after_a_count_changes_under_the_pointer() {
 }
 
 #[test]
+fn a_top_bar_tip_closes_after_its_count_changes_under_the_pointer() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+    let bar = ui.global::<NavState>();
+    let away = LogicalPosition::new(700.0, 450.0);
+
+    ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
+    ui.set_page(PageKind::Home);
+    rest(&pump);
+    hover(&pump, &ui, middle(labelled(&ui, "Downloads")));
+    rest(&pump);
+
+    assert!(ui.get_tip_shown());
+
+    bar.set_downloads(3);
+    rest(&pump);
+    hover(&pump, &ui, away);
+    rest(&pump);
+
+    assert!(!ui.get_tip_shown());
+}
+
+fn compact_side_bar(ui: &AppWindow) {
+    let mut settings = ProfileSettings::default();
+
+    settings.appearance.style = "compact".into();
+    appearance::apply(ui, &settings, &[]);
+    ui.global::<ShellLayout>()
+        .set_navigation_labels(NavigationLabels::IconsOnly);
+    ui.set_page(PageKind::Libraries);
+}
+
+#[test]
+fn a_side_bar_tip_closes_after_its_count_changes_under_the_pointer() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+    let away = LogicalPosition::new(700.0, 450.0);
+
+    compact_side_bar(&ui);
+    rest(&pump);
+    hover(&pump, &ui, middle(labelled(&ui, "Downloads")));
+    rest(&pump);
+
+    assert!(ui.get_tip_shown());
+
+    ui.global::<NavState>().set_downloads(3);
+    rest(&pump);
+    hover(&pump, &ui, away);
+    rest(&pump);
+
+    assert!(!ui.get_tip_shown());
+}
+
+#[test]
 fn a_page_on_its_way_out_does_not_open_its_cards() {
     let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
     let home = ui.global::<HomeData>();

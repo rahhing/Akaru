@@ -216,9 +216,9 @@ export component NavigationTools inherits HorizontalLayout {
 
     spacing: 2px;
 
-    for item in Navigation.tools: NavigationSign {
-        item: item;
-        current: item.key == Navigation.current;
+    for index in Navigation.tools.length: NavigationSign {
+        item: Navigation.tools[index];
+        current: self.item.key == Navigation.current;
         icon-size: root.icon-size;
         tip-side: root.tip-side;
         chosen(key) => { root.chosen(key); }

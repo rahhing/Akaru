@@ -251,9 +251,9 @@ export component NavBar inherits Rectangle {
             }
         }
 
-        for item in root.tools: NavLink {
-            item: item;
-            current: item.key == root.current;
+        for index in root.tools.length: NavLink {
+            item: root.tools[index];
+            current: self.item.key == root.current;
             placed(x, width) => { root.light-x = x; root.light-width = width; }
             activated(key) => { root.navigate(key); }
         }
