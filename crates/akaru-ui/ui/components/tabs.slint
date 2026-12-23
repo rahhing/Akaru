@@ -248,6 +248,7 @@ export component GenreChips inherits Flickable {
     in property <int> row-id;
     in property <int> focus-offset;
     in property <LayoutAlignment> chip-alignment: center;
+    out property <length> overhang: TabLook.boxed ? 8px : 8px + Tokens.chip-padding;
     in-out property <int> current;
     callback selected(int);
 

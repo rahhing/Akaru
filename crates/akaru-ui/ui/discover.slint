@@ -109,9 +109,9 @@ component FilterRow inherits Rectangle {
     height: Tokens.chip-height;
 
     GenreChips {
-        x: -8px;
+        x: -self.overhang;
         y: -16px;
-        width: parent.width + 8px;
+        width: parent.width + self.overhang;
         genres: root.genres;
         current <=> root.current;
         chip-alignment: start;
