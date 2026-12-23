@@ -69,6 +69,7 @@ import { LibrariesPage, LibraryPage } from "libraries.slint";
 import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, BackdropSpotlightData, PlayerEpisode, PlayerStyle, TitleData, TrackRow, VideoData } from "pages.slint";
 import { PlayerPage } from "player.slint";
 import { VideoMenuKind } from "player/kinds.slint";
+import { PlayerStage } from "player/stage.slint";
 import { SignInPage, SignInStep } from "sign-in.slint";
 import { InboxSheets, MatchInboxPage } from "match-inbox.slint";
 import { TitleForms, TitlePage, ShownTitle } from "title.slint";
@@ -1133,7 +1134,7 @@ export component AppWindow inherits Window {
         if loading.mounted: Popout {
             presence: loading.amount;
             x: parent.width - self.width - 24px - (root.chrome ? ShellLayout.right : 0px);
-            y: parent.height - self.height - 24px - (root.chrome ? ShellLayout.bottom : 0px) + self.rise;
+            y: parent.height - self.height - (root.page == PageKind.player && !VideoData.compact ? PlayerStage.floor : 24px + (root.chrome ? ShellLayout.bottom : 0px)) + self.rise;
             width: route-status.preferred-width + 32px;
             height: 40px;
 
