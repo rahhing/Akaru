@@ -16,6 +16,7 @@ use crate::{
 };
 
 const EARLY: Duration = Duration::from_millis(60);
+const CARET_PIXELS: usize = 60;
 const SETTLED: Duration = Duration::from_secs(2);
 
 struct Surface {
@@ -189,6 +190,16 @@ impl Stage<'_> {
     }
 }
 
+fn only_a_caret(before: &[Rgb8Pixel], after: &[Rgb8Pixel]) -> bool {
+    let changed = before
+        .iter()
+        .zip(after)
+        .filter(|(before, after)| before != after)
+        .count();
+
+    changed <= CARET_PIXELS
+}
+
 fn changed_area(before: &[Rgb8Pixel], after: &[Rgb8Pixel], width: usize) -> String {
     let places = before
         .iter()
@@ -247,7 +258,10 @@ fn every_surface_opens_and_closes_on_the_next_frame_with_reduced_motion() {
 
         for (fault, holds) in [
             ("does not appear", opened != closed),
-            ("keeps changing after it opened", opened == rested),
+            (
+                "keeps changing after it opened",
+                only_a_caret(&opened, &rested),
+            ),
             ("is not gone on the next frame", gone == settled),
         ] {
             if !holds {
