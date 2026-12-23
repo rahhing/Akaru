@@ -1,5 +1,5 @@
 import { EmptyState } from "components/empty-state.slint";
-import { Surface, Tag } from "page-surface.slint";
+import { Row, Surface, Tag } from "components/surface.slint";
 import { Thumb } from "components/thumb.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
@@ -85,14 +85,15 @@ component RowText inherits Text {
     overflow: elide;
 }
 
-component AutoRuleCard inherits Surface {
+component AutoRuleCard inherits Row {
     in property <AutoRuleRow> entry;
 
     height: 78px;
+    separate: true;
 
     HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
+        padding-left: root.inset;
+        padding-right: root.inset;
         spacing: 14px;
 
         Thumb {
@@ -137,17 +138,18 @@ component AutoRuleCard inherits Surface {
     }
 }
 
-component AutoListCard inherits Surface {
+component AutoListCard inherits Row {
     in property <AutoListRow> entry;
     in property <string> action;
     in property <string> button;
 
     min-height: 70px;
+    separate: true;
 
     HorizontalLayout {
         spacing: 14px;
-        padding-left: 16px;
-        padding-right: 16px;
+        padding-left: root.inset;
+        padding-right: root.inset;
         padding-top: 12px;
         padding-bottom: 12px;
 

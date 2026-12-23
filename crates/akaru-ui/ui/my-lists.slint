@@ -1,4 +1,4 @@
-import { ShelfHeading } from "components/carousel.slint";
+import { CountHeading } from "components/count-heading.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Arrival, PageBody, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
@@ -537,19 +537,9 @@ export component MyListsPage inherits Rectangle {
                         y: (1 - movement.progress) * (group.line-shift * (PosterMetrics.card-height(root.card-width) + root.gap)
                             + group.group-shift * (76px - root.gap));
 
-                        HorizontalLayout {
-                            height: 28px;
-                            spacing: 10px;
-                            alignment: start;
-                            ShelfHeading {
-                                text: group.name;
-                                max-width: root.content-width - 90px;
-                            }
-                            CountBadge {
-                                cross-axis-self-alignment: center;
-                                text: group.entries.length;
-                                quiet: true;
-                            }
+                        CountHeading {
+                            text: group.name;
+                            count: group.entries.length;
                         }
 
                         VirtualListGrid {

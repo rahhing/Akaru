@@ -1,4 +1,5 @@
-import { Surface, Tag } from "page-surface.slint";
+import { CountHeading } from "components/count-heading.slint";
+import { Row, RowRule, Surface, Surfaces, Tag } from "components/surface.slint";
 import { Thumb } from "components/thumb.slint";
 import { WaitingRows } from "components/waiting.slint";
 import { ShelfHeading } from "components/carousel.slint";
@@ -8,7 +9,6 @@ import { Motion, SoftLight } from "components/motion.slint";
 import { Theme } from "generated/theme.slint";
 import { Modal } from "components/overlay.slint";
 import { Tokens } from "generated/tokens.slint";
-import { CountBadge } from "components/nav-bar.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { FillPicture } from "components/picture.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
@@ -265,6 +265,8 @@ component CalendarDayTile inherits Surface {
         }
     }
 
+    if !Surfaces.boxed: RowRule { inset: 0px; }
+
     if root.day.is-today: Rectangle {
         border-width: 1px;
         border-radius: root.border-radius;
@@ -282,21 +284,8 @@ component CalendarDayTile inherits Surface {
     }
 }
 
-component ReleasesHeading inherits HorizontalLayout {
-    in property <string> title;
-    in property <int> count;
-    spacing: 10px;
-    alignment: start;
-
-    ShelfHeading { text: root.title; }
-    if root.count > 0: CountBadge {
-        cross-axis-self-alignment: center;
-        text: root.count;
-        quiet: true;
-    }
-}
-
-component UpcomingCard inherits Surface {
+component UpcomingCard inherits Row {
+    separate: true;
     in property <CalendarCellEntry> entry;
     in property <bool> show-watched;
     in property <bool> compact;
@@ -315,6 +304,8 @@ component UpcomingCard inherits Surface {
 
     HorizontalLayout {
         padding: 10px;
+        padding-left: min(10px, root.inset);
+        padding-right: self.padding-left;
         spacing: 12px;
 
         Thumb {
@@ -890,8 +881,8 @@ export component SchedulePage inherits Rectangle {
 
             if !ScheduleData.loading && ScheduleData.recent.length > 0: VerticalLayout {
                 spacing: 14px;
-                ReleasesHeading {
-                    title: "Recently aired";
+                CountHeading {
+                    text: "Recently aired";
                     count: ScheduleData.recent.length;
                 }
                 Text {
@@ -929,8 +920,8 @@ export component SchedulePage inherits Rectangle {
             VerticalLayout {
                 spacing: 14px;
 
-                ReleasesHeading {
-                    title: "Upcoming episodes";
+                CountHeading {
+                    text: "Upcoming episodes";
                     count: ScheduleData.upcoming.length;
                 }
 

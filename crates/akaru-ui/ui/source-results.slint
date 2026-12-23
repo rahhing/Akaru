@@ -1,5 +1,5 @@
 import { EmptyState, NoticeKind } from "components/empty-state.slint";
-import { Surface, Tag } from "page-surface.slint";
+import { Row, Surfaces, Tag } from "components/surface.slint";
 import { Thumb } from "components/thumb.slint";
 import { WaitingRows } from "components/waiting.slint";
 import { DownloadButton } from "components/download-button.slint";
@@ -112,7 +112,8 @@ component ReleaseThumbnail inherits Thumb {
     }
 }
 
-component SourceResult inherits Surface {
+component SourceResult inherits Row {
+    separate: true;
     in property <StreamRow> stream;
     in property <int> index;
 
@@ -121,11 +122,11 @@ component SourceResult inherits Surface {
     property <bool> has-facts: SourcePresentation.releases && root.index < StreamingData.release-facts.length;
     property <ReleaseFacts> facts: root.has-facts ? StreamingData.release-facts[root.index] : {};
     property <bool> show-art: root.has-facts && root.width >= 590px && SourcePresentation.artwork.width > 0;
-    property <string> label: !SourcePresentation.releases || root.index >= StreamingData.release-labels.length
+    property <string> short-name: !SourcePresentation.releases || root.index >= StreamingData.release-labels.length
         ? "" : StreamingData.release-labels[root.index];
     property <string> name: !SourcePresentation.hide-names || StreamingData.tab == 1 ? root.stream.title
         : StreamingData.file-picker ? "File " + (root.index + 1) : "Release " + (root.index + 1);
-    property <string> heading: root.label != "" ? root.label : root.name;
+    property <string> heading: root.short-name != "" ? root.short-name : root.name;
     property <string> format: join(join(join(root.show-art ? "" : root.facts.resolution, root.facts.codec), root.facts.audio), root.facts.subtitles);
     property <string> source: root.show-art || root.facts.group == root.facts.provider
         ? root.facts.provider : join(root.facts.provider, root.facts.group);
@@ -152,6 +153,8 @@ component SourceResult inherits Surface {
 
     HorizontalLayout {
         padding: 10px;
+        padding-left: min(10px, Surfaces.inset);
+        padding-right: self.padding-left;
         spacing: 12px;
         if root.show-art: ReleaseThumbnail { facts: root.facts; }
 
@@ -179,7 +182,7 @@ component SourceResult inherits Surface {
                 }
             }
 
-            if root.label != "" && !SourcePresentation.hide-names: Text {
+            if root.short-name != "" && !SourcePresentation.hide-names: Text {
                 text: root.name;
                 min-width: 0px;
                 color: Theme.muted-highlight;

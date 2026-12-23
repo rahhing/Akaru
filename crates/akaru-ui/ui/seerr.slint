@@ -1,4 +1,4 @@
-import { Surface, Tag } from "page-surface.slint";
+import { Row, Surface, Surfaces, Tag } from "components/surface.slint";
 import { Thumb } from "components/thumb.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { PageHeading } from "pages-frame.slint";
@@ -184,6 +184,8 @@ export component SeerrSettingsPanel inherits ScrollView {
         if !SeerrData.connected: Surface {
             VerticalLayout {
                 padding: 16px;
+                padding-left: Surfaces.inset;
+                padding-right: self.padding-left;
                 spacing: 12px;
 
                 HorizontalLayout {
@@ -283,6 +285,8 @@ export component SeerrSettingsPanel inherits ScrollView {
         if SeerrData.connected: Surface {
             HorizontalLayout {
                 padding: 16px;
+                padding-left: Surfaces.inset;
+                padding-right: self.padding-left;
                 spacing: 12px;
 
                 VerticalLayout {
@@ -321,7 +325,6 @@ export component SeerrSettingsPanel inherits ScrollView {
         }
 
         if SeerrData.connected: HorizontalLayout {
-            height: 44px;
             spacing: 8px;
 
             ShelfHeading {
@@ -346,11 +349,14 @@ export component SeerrSettingsPanel inherits ScrollView {
             pressed => { SeerrData.refresh-requests(); }
         }
 
-        for request[index] in SeerrData.connected ? SeerrData.requests : []: Surface {
+        for request[index] in SeerrData.connected ? SeerrData.requests : []: Row {
             height: 92px;
+            separate: true;
 
             HorizontalLayout {
                 padding: 10px;
+                padding-left: min(10px, Surfaces.inset);
+                padding-right: self.padding-left;
                 spacing: 12px;
 
                 Thumb {

@@ -1,5 +1,5 @@
-import { Surface } from "page-surface.slint";
-import { ShelfHeading } from "components/carousel.slint";
+import { Surface } from "components/surface.slint";
+import { SheetTitle } from "pages-frame.slint";
 import { Popout } from "components/overlay.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -153,7 +153,7 @@ component BrowserHeader inherits HorizontalLayout {
     spacing: 12px;
     height: Tokens.button-md;
 
-    ShelfHeading {
+    SheetTitle {
         cross-axis-self-alignment: center;
         text: StreamingData.file-picker ? "Choose a file"
             : StreamingData.tab == 3 ? "Choose a debrid release"

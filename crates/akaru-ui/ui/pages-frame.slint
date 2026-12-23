@@ -113,6 +113,14 @@ export component PageScroll inherits ScrollView {
     }
 }
 
+export component SheetTitle inherits Text {
+    color: Theme.ink;
+    font-size: clamp(Look.section-size, 18px, 28px);
+    font-weight: Look.section-weight;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
 export component PagePanel inherits Popout {
     in property <string> title;
     in property <string> caption;
@@ -144,7 +152,7 @@ export component PagePanel inherits Popout {
                     font-size: Tokens.text-sm;
                 }
 
-                ShelfHeading { text: root.title; }
+                SheetTitle { text: root.title; }
             }
 
             IconButton {

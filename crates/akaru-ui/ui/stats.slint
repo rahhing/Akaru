@@ -1,4 +1,4 @@
-import { Surface } from "page-surface.slint";
+import { Surface, Surfaces } from "components/surface.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
@@ -67,9 +67,9 @@ component MetricCard inherits Surface {
     accessible-label: root.metric.name + ", " + root.metric.count;
 
     Text {
-        x: 16px;
+        x: Surfaces.inset;
         y: 14px;
-        width: parent.width - 32px;
+        width: parent.width - 2 * Surfaces.inset;
         height: 18px;
         text: root.metric.name;
         color: Theme.muted-highlight;
@@ -79,9 +79,9 @@ component MetricCard inherits Surface {
     }
 
     value := Text {
-        x: 16px;
+        x: Surfaces.inset;
         y: 36px;
-        width: parent.width - 32px;
+        width: parent.width - 2 * Surfaces.inset;
         height: root.compact ? 40px : 36px;
         text: root.display;
         color: Theme.ink;
@@ -94,9 +94,9 @@ component MetricCard inherits Surface {
 
     detail := Text {
         visible: root.metric.detail != "" && !root.compact;
-        x: 16px;
+        x: Surfaces.inset;
         y: 78px;
-        width: parent.width - 32px;
+        width: parent.width - 2 * Surfaces.inset;
         height: 34px;
         text: root.metric.detail;
         color: Theme.muted-highlight;
@@ -294,6 +294,7 @@ export component ChartCard inherits Surface {
     min-height: root.comparison ? 192px : body.preferred-height;
     panel: !root.comparison;
     property <length> inset: root.comparison ? 14px : 20px;
+    property <length> side: Surfaces.boxed ? root.inset : 0px;
 
     body := VerticalLayout {
         x: 0px;
@@ -301,6 +302,8 @@ export component ChartCard inherits Surface {
         width: root.width;
         height: root.height;
         padding: root.inset;
+        padding-left: root.side;
+        padding-right: root.side;
         spacing: root.comparison ? 10px : 14px;
         alignment: start;
         ChartTitle { plot: root.plot; }
@@ -338,7 +341,7 @@ export component ChartCard inherits Surface {
                 spacing: 19px;
                 alignment: start;
                 for column in min(root.rank-cols, root.plot.points.length - row * root.rank-cols): RankRow {
-                    width: (root.width - 2 * root.inset - (root.rank-cols - 1) * 19px) / root.rank-cols;
+                    width: (root.width - 2 * root.side - (root.rank-cols - 1) * 19px) / root.rank-cols;
                     progress: root.progress;
                     point: root.plot.points[row * root.rank-cols + column];
                     place: row * root.rank-cols + column;
