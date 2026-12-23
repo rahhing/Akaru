@@ -383,6 +383,18 @@ export component HoverPopup inherits Rectangle {
     property <length> preview-padding: root.narrow ? 8px : 10px;
     property <length> action-height: Tokens.button-md;
     property <bool> banner-ready: root.poster.banner.width > 0;
+    property <bool> waited: false;
+    property <bool> waiting: root.poster.has-banner && !root.banner-ready && !root.waited;
+    property <string> art-key: root.owner + ":" + root.poster.id;
+
+    changed art-key => { root.waited = false; }
+
+    Timer {
+        interval: 850ms;
+        running: root.waiting;
+        triggered => { root.waited = true; }
+    }
+
     in property <float> presence: 1;
     background: Theme.paper.with-alpha(0.62);
     backdrop-blur: root.presence * 28px;
@@ -422,7 +434,7 @@ export component HoverPopup inherits Rectangle {
                 background: Theme.subtle-highlight;
 
                 CardPicture {
-                    source: root.banner-ready ? root.poster.banner : root.poster.cover;
+                    source: root.waiting ? @image-url("") : root.banner-ready ? root.poster.banner : root.poster.cover;
                     width: parent.width;
                     height: parent.height;
                 }
