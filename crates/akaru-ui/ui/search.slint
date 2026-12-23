@@ -198,6 +198,7 @@ export component SearchPage inherits Rectangle {
     changed focus-request => { field.activate(); }
     init => {
         field.activate();
+        SearchData.field-active = root.input-active;
         root.settled = true;
     }
 

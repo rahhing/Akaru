@@ -2124,7 +2124,7 @@ fn search_shows_the_newest_text_and_keeps_it_through_advanced_search() {
 fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
     use slint::platform::{Key, WindowEvent};
 
-    use crate::{SearchData, SpotlightData, start_session};
+    use crate::{FieldFocus, SearchData, SpotlightData, start_session};
 
     const CHILD: &str = "AKARU_SPOTLIGHT_FLOW_CHILD";
 
@@ -2226,7 +2226,15 @@ fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
 
     assert_eq!(search.get_query(), "Orbit");
     assert_eq!(search.get_best().title, "Orbit of Ash");
+    assert!(ui.global::<FieldFocus>().get_editing());
 
+    press(Key::DownArrow.into());
+
+    assert!(!ui.global::<FieldFocus>().get_editing());
+
+    if !search.get_best().action.is_empty() {
+        press(Key::RightArrow.into());
+    }
     press(Key::Return.into());
     wait_for(&pump, "the matching title", || {
         ui.get_page() == PageKind::Title
@@ -2240,6 +2248,11 @@ fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
     });
 
     assert_eq!(search.get_query(), "Orbit");
+    assert!(ui.global::<FieldFocus>().get_editing());
+
+    press(Key::DownArrow.into());
+
+    assert!(!ui.global::<FieldFocus>().get_editing());
 
     press_modified("j");
     wait_for(&pump, "Spotlight over Search", || spotlight.get_open());
