@@ -991,7 +991,7 @@ impl Session<'_> {
         }
         gpu.write_steps(&steps);
 
-        for (index, frame) in steps.chunks_exact(GROUPS).enumerate() {
+        for (index, frame) in steps.as_chunks::<GROUPS>().0.iter().enumerate() {
             let place = index * GROUPS;
             let (talk, books) = frame.split_at(1);
             let passes = &gpu.talker.passes;

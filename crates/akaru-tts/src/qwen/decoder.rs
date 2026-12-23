@@ -318,7 +318,7 @@ fn residual(vb: VarBuilder, dim: usize, dilation: usize) -> Result<Func<'static>
 
 enum Sound {
     #[cfg(target_arch = "x86_64")]
-    Swift(Waveform),
+    Swift(Box<Waveform>),
     Plain(Vec<Func<'static>>),
 }
 
@@ -366,7 +366,7 @@ fn vocoder(parts: &Parts, vb: VarBuilder) -> std::result::Result<Vocoder, Error>
         if vb.device().is_cpu() && Waveform::fits(&outline) {
             let waveform = Waveform::load(&parts.checkpoint, &outline)?;
 
-            return Ok(sound(Sound::Swift(waveform), layers));
+            return Ok(sound(Sound::Swift(Box::new(waveform)), layers));
         }
     }
 

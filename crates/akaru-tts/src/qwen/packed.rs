@@ -289,7 +289,12 @@ pub(super) fn attend(
     let scale = (BLOCK as f32).sqrt().recip();
 
     scores.clear();
-    scores.extend(keys.chunks_exact(BLOCK).map(|key| dot(query, key) * scale));
+    scores.extend(
+        keys.as_chunks::<BLOCK>()
+            .0
+            .iter()
+            .map(|key| dot(query, key) * scale),
+    );
 
     let count = scores.len();
     let best = scores.iter().copied().fold(f32::NEG_INFINITY, f32::max);
@@ -316,7 +321,7 @@ pub(super) fn attend(
     let whole = _mm512_reduce_add_ps(total).recip();
     let mut sums = [_mm512_setzero_ps(); BLOCK / LANES];
 
-    for (score, value) in scores[..count].iter().zip(values.chunks_exact(BLOCK)) {
+    for (score, value) in scores[..count].iter().zip(values.as_chunks::<BLOCK>().0) {
         let share = _mm512_set1_ps(score * whole);
 
         for (sum, part) in sums.iter_mut().zip(value.as_chunks::<LANES>().0) {
@@ -358,7 +363,7 @@ mod tests {
 
         assert_eq!(packed.rows(), 47);
 
-        for (row, weights) in weights.chunks_exact(512).enumerate() {
+        for (row, weights) in weights.as_chunks::<512>().0.iter().enumerate() {
             let exact = weights
                 .as_chunks::<2>()
                 .0
@@ -416,7 +421,9 @@ mod tests {
         let values = wave(BLOCK * 5, 0.17);
         let mut context = [0.0; BLOCK];
         let scores = keys
-            .chunks_exact(BLOCK)
+            .as_chunks::<BLOCK>()
+            .0
+            .iter()
             .map(|key| {
                 let sum = key.iter().zip(&source).map(|(a, b)| a * b).sum::<f32>();
 

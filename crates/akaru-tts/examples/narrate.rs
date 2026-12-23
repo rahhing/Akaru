@@ -39,7 +39,9 @@ fn main() {
     let options: HashMap<String, String> = env::args()
         .skip(1)
         .collect::<Vec<_>>()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| (pair[0].trim_start_matches("--").to_owned(), pair[1].clone()))
         .collect();
     let option = |name: &str, fallback: &str| {
