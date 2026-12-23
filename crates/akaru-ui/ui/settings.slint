@@ -435,6 +435,7 @@ component PreferenceRow inherits Rectangle {
         height: self.preferred-height;
         focused: root.focused-item;
         enabled: !SettingsData.working;
+        tab-stops: true;
     }
 
     if root.gallery: Rectangle {

@@ -1,5 +1,5 @@
 import { FocusRing } from "basics.slint";
-import { Button } from "buttons.slint";
+import { Button, PressKeys } from "buttons.slint";
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -27,6 +27,9 @@ export component StyleTile inherits Rectangle {
     in property <bool> current;
     in property <bool> focused;
     in property <bool> enabled: true;
+    in property <bool> tab-stop;
+    property <bool> tabbed;
+    property <bool> marked: root.focused || root.tabbed;
     callback chosen();
 
     accessible-role: radio-button;
@@ -40,7 +43,7 @@ export component StyleTile inherits Rectangle {
         width: root.width;
         height: root.height - 46px;
         blocks: root.option.preview;
-        opacity: root.current || touch.has-hover || root.focused ? 1 : 0.62;
+        opacity: root.current || touch.has-hover || root.marked ? 1 : 0.62;
         transform-scale: touch.pressed ? Motion.press-scale : 1;
         animate opacity, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
@@ -62,7 +65,7 @@ export component StyleTile inherits Rectangle {
         width: picture.width;
         height: picture.height;
         radius: Look.card-corner;
-        shown: root.focused;
+        shown: root.marked;
     }
 
     Text {
@@ -88,6 +91,12 @@ export component StyleTile inherits Rectangle {
         font-size: 12px;
         vertical-alignment: center;
         overflow: elide;
+    }
+
+    if root.tab-stop: PressKeys {
+        enabled: root.enabled;
+        tabbed <=> root.tabbed;
+        pressed => { root.chosen(); }
     }
 
     touch := TouchArea {
@@ -117,6 +126,7 @@ export component StyleGrid inherits Rectangle {
     in property <int> columns: Styles.columns;
     in property <int> focused: -1;
     in property <bool> enabled: true;
+    in property <bool> tab-stops;
     out property <length> gap: StyleGridSize.gap;
     property <length> tile-width: StyleGridSize.tile-width(root.width, root.columns);
     out property <length> tile-height: StyleGridSize.tile-height(root.width, root.columns);
@@ -134,6 +144,7 @@ export component StyleGrid inherits Rectangle {
         current: option.key == Styles.key;
         focused: root.focused == index;
         enabled: root.enabled;
+        tab-stop: root.tab-stops;
         chosen => { Styles.choose(option.key); }
     }
 }

@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use akaru_app::SettingsTab;
 use slint::{
     ComponentHandle, SharedString,
     platform::{Key, WindowEvent},
@@ -12,7 +13,7 @@ use super::{
 };
 use crate::{
     AppWindow, DownloadsData, ExtensionsData, FieldFocus, FocusState, MyListsData, PageKind,
-    ShellLayout, navigation::Page, screenshot::Pump,
+    ShellLayout, Styles, navigation::Page, screenshot::Pump, styles::STYLES,
 };
 
 const MODULE: &str = "screenshot::review_shots::idle::keyboard";
@@ -102,6 +103,37 @@ fn tab_walks_the_controls_of_every_page_and_returns_to_the_page() {
         assert!(visiting.ui.global::<FocusState>().get_visible());
         assert_eq!(visiting.ui.get_page(), kind, "Escape left the page");
     }
+}
+
+#[test]
+fn tab_reaches_every_style_in_the_settings() {
+    if !runs_alone("tab_reaches_every_style_in_the_settings") {
+        return;
+    }
+
+    let visiting = visit();
+    let expected = STYLES.iter().map(|style| style.name).collect::<Vec<_>>();
+
+    visiting.open(Page::Settings(SettingsTab::Appearance), PageKind::Settings);
+
+    let reached = expected
+        .iter()
+        .map(|_| {
+            press(&visiting, Key::Tab);
+            focused(&visiting.ui)
+        })
+        .collect::<Vec<_>>();
+
+    for (name, control) in expected.iter().zip(&reached) {
+        assert!(control.contains(name), "{reached:?}");
+    }
+
+    press(&visiting, Key::Return);
+
+    assert_eq!(
+        visiting.ui.global::<Styles>().get_key(),
+        STYLES[STYLES.len() - 1].key
+    );
 }
 
 #[test]
