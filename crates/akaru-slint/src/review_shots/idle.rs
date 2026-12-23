@@ -110,6 +110,19 @@ fn step(pump: &Pump, by: Duration) -> Work {
         let size = region.bounding_box_size();
 
         painted = u64::from(size.width) * u64::from(size.height);
+
+        if std::env::var_os("AKARU_IDLE_TRACE").is_some() {
+            let origin = region.bounding_box_origin();
+
+            println!(
+                "{:?}: {}x{} at {},{}",
+                pump.clock.get(),
+                size.width,
+                size.height,
+                origin.x,
+                origin.y
+            );
+        }
     });
 
     Work {
