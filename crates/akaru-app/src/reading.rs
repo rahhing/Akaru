@@ -902,6 +902,18 @@ impl ReadingProfile {
         Ok(view.snapshot().iter().cloned().collect())
     }
 
+    pub fn manga_in_progress(&self) -> Result<Vec<AniListEntry>, ReadingError> {
+        let anilist = self.profile.anilist()?;
+        let scope = active_scope(anilist.as_ref());
+
+        let mut entries = anilist.snapshot(scope, AniListKind::Manga)?.entries;
+
+        entries.retain(|entry| entry.status == AniListStatus::Current);
+        entries.sort_by_key(|entry| std::cmp::Reverse(entry.updated_at));
+
+        Ok(entries)
+    }
+
     pub async fn trending_manga(&self) -> Result<Vec<MangaTitle>, ReadingError> {
         let anilist = self.profile.anilist()?;
         let media = anilist.trending_manga().await?;
