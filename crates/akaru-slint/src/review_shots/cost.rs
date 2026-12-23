@@ -2,7 +2,7 @@ use std::{path::PathBuf, time::Duration};
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use super::{super::super::FRAME, SIZE, pages, settle, window};
+use super::{super::super::FRAME, SIZE, pages, settle, step, window};
 use crate::{
     DownloadsData, HomeData, LibraryData, Motion, NavState, PageKind, ProfilesData, ShellLayout,
     screenshot::review_shots::Shots,
@@ -24,6 +24,7 @@ const PAGE_CHANGE_WITH_ARTWORK: Budget = Budget {
     lasts: Duration::from_millis(1400),
     redraws: 90,
 };
+const PAGE_TURN: Duration = Duration::from_millis(350);
 const MENU_OPENS: Budget = Budget {
     lasts: Duration::from_millis(520),
     redraws: 32,
@@ -91,6 +92,124 @@ fn a_page_change_ends_soon() {
                 shots.ui.set_rail_current(rail);
                 shots.ui.set_page(page);
             });
+        }
+    });
+}
+
+fn artwork_brightness(shots: &Shots) -> f64 {
+    let pixels = shots.pump.pixels.borrow();
+    let width = SIZE.width as usize;
+
+    let (total, count) = pixels
+        .chunks_exact(width)
+        .skip(80)
+        .take(320)
+        .flat_map(|row| row[width * 3 / 5..width - 40].iter().step_by(7))
+        .fold((0u64, 0u64), |(total, count), pixel| {
+            let sum = u64::from(pixel.r) + u64::from(pixel.g) + u64::from(pixel.b);
+
+            (total + sum, count + 1)
+        });
+
+    total as f64 / (3 * count) as f64
+}
+
+struct PageTurn {
+    lasted: Duration,
+    before: f64,
+    dimmest: f64,
+    after: f64,
+}
+
+fn turn_page(
+    shots: &Shots,
+    turn: impl FnOnce(&Shots),
+    late: impl Fn(&Shots, Duration),
+) -> PageTurn {
+    let before = artwork_brightness(shots);
+    let mut dimmest = before;
+    let mut elapsed = Duration::ZERO;
+    let mut lasted = Duration::ZERO;
+
+    turn(shots);
+
+    while elapsed < Duration::from_millis(1500) {
+        step(&shots.pump, FRAME);
+        elapsed += FRAME;
+        late(shots, elapsed);
+
+        if shots.ui.get_page_presence() < 1.0 {
+            lasted = elapsed;
+        }
+
+        dimmest = dimmest.min(artwork_brightness(shots));
+    }
+
+    PageTurn {
+        lasted,
+        before,
+        dimmest,
+        after: artwork_brightness(shots),
+    }
+}
+
+#[test]
+fn a_page_change_is_short_and_never_drops_the_artwork() {
+    stage(|shots| {
+        let library = shots.ui.global::<LibraryData>();
+        let artwork = library.get_banner();
+        let nothing = |_: &Shots, _: Duration| {};
+
+        pages::show_library(shots);
+        settle(&shots.pump, FRAME).expect("the Library settles");
+
+        let banner = library.get_banner();
+        let arrive_late = |shots: &Shots, elapsed: Duration| {
+            if elapsed > Duration::from_millis(300) {
+                shots.ui.global::<LibraryData>().set_banner(banner.clone());
+            }
+        };
+
+        let turns = [
+            (
+                "Library to Title",
+                turn_page(shots, pages::show_title, nothing),
+            ),
+            (
+                "Title to Discover",
+                turn_page(shots, pages::show_discover, nothing),
+            ),
+            (
+                "Discover to a Library whose picture comes late",
+                turn_page(
+                    shots,
+                    |shots| {
+                        pages::show_featured(shots);
+                        pages::show_library(shots);
+                        shots.ui.global::<LibraryData>().set_banner(artwork.clone());
+                    },
+                    arrive_late,
+                ),
+            ),
+        ];
+
+        for (name, turn) in turns {
+            println!(
+                "{name}: {} ms, artwork {:.0} to {:.0}, dimmest {:.0}",
+                turn.lasted.as_millis(),
+                turn.before,
+                turn.after,
+                turn.dimmest
+            );
+
+            assert!(turn.lasted <= PAGE_TURN, "{name} took {:?}", turn.lasted);
+            assert!(
+                turn.dimmest >= 0.7 * turn.before.min(turn.after),
+                "{name} fell to {:.1} between {:.1} and {:.1}",
+                turn.dimmest,
+                turn.before,
+                turn.after
+            );
         }
     });
 }

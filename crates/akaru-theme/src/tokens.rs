@@ -241,6 +241,7 @@ pub const TOKENS: &[Token] = &[
     duration("motion-enter", 520),
     duration("motion-exit", 150),
     duration("motion-page-exit", 90),
+    duration("motion-page-enter", 220),
     duration("motion-glide", 560),
     duration("motion-stagger", 35),
     easing("ease-press", 0.25, 1.0, 0.5, 1.0),

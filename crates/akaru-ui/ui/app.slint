@@ -19,7 +19,7 @@ import { NavBar, NavMoreMenu, NavState } from "components/nav-bar.slint";
 export { Motion, NavState }
 import { ArtworkAccent } from "components/artwork-accent.slint";
 export { ArtworkAccent }
-import { BackdropFeatures, BackdropFrame, BackdropFraming } from "components/banner.slint";
+import { ArtworkGlow, BackdropFeatures, BackdropFrame, BackdropFraming, MediaBackdrop, PageArt } from "components/banner.slint";
 export { BackdropFeatures, BackdropFrame, BackdropFraming }
 import { MangaChapterRow, MangaData, MangaImage, MangaPage, MangaReaderData, MangaRow, MangaShelf, MangaSpotlight } from "reading.slint";
 import { NovelPicker, NovelSection, NovelsData, NovelsPage } from "novels.slint";
@@ -206,8 +206,15 @@ export component AppWindow inherits Window {
     property <bool> page-settled: true;
     property <bool> page-swapped;
     out property <float> page-presence: root.page-settled ? 1 : 0;
+    property <bool> page-still: root.page-settled && root.page-presence >= 1;
+    property <float> carried-weight: root.page-settled ? clamp(2 * (1 - root.page-presence), 0, 1) : 1;
 
-    animate page-presence { duration: root.page-settled ? Motion.base : root.page-swapped ? 0ms : Motion.page-exit; easing: Tokens.ease-calm; }
+    changed page-still => {
+        Motion.page-changing = !root.page-still;
+        if root.page-still { PageArt.carried = @image-url(""); }
+    }
+
+    animate page-presence { duration: root.page-settled ? Motion.page-enter : root.page-swapped ? 0ms : Motion.page-exit; easing: Tokens.ease-calm; }
 
     pure function settings-page(page: PageKind) -> bool {
         return page == PageKind.settings || page == PageKind.settings-server-sign-in;
@@ -218,6 +225,8 @@ export component AppWindow inherits Window {
     }
 
     function enter-again() {
+        PageArt.carry();
+        Motion.page-changing = true;
         root.page-swapped = true;
         root.page-settled = false;
         if root.page-presence < 1 { root.page-settled = true; }
@@ -233,11 +242,19 @@ export component AppWindow inherits Window {
         root.page-swapped = false;
         if !Motion.on || root.page == PageKind.player || root.held-page == PageKind.player || root.held-page == root.page
             || (root.settings-page(root.page) && root.settings-page(root.held-page)) {
-            root.held-page = root.page;
-            root.page-settled = true;
+            root.swap-page();
         } else {
+            PageArt.carry();
+            Motion.page-changing = true;
             root.page-settled = false;
         }
+    }
+
+    function swap-page() {
+        if root.held-page != root.page { PageArt.clear(); }
+        root.held-page = root.page;
+        root.page-settled = true;
+        if root.page-presence >= 1 { Motion.page-changing = false; }
     }
 
     in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
@@ -310,10 +327,7 @@ export component AppWindow inherits Window {
     Timer {
         interval: Tokens.motion-page-exit;
         running: !root.page-settled;
-        triggered => {
-            root.held-page = root.page;
-            root.page-settled = true;
-        }
+        triggered => { root.swap-page(); }
     }
 
     changed chrome => {
@@ -394,6 +408,28 @@ export component AppWindow inherits Window {
             y: root.framed ? ShellLayout.top : 0px;
             width: root.width - self.x - (root.framed ? ShellLayout.right : 0px);
             height: root.height - self.y - (root.framed ? ShellLayout.bottom - (keys.under-bottom-nav ? ShellLayout.bottom-overlay : 0px) : 0px);
+
+        if root.page-presence < 1 && PageArt.suitable(PageArt.carried) && !PageArt.carried-glowing: MediaBackdrop {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: PageArt.carried-extent;
+            viewport-height: parent.height;
+            source: PageArt.carried;
+            carried: true;
+            scroll: PageArt.carried-dimmed ? 101px : 0px;
+            opacity: root.carried-weight;
+        }
+
+        if root.page-presence < 1 && PageArt.suitable(PageArt.carried) && PageArt.carried-glowing: ArtworkGlow {
+            x: -ShellLayout.left;
+            y: 0px;
+            width: parent.width + ShellLayout.left + ShellLayout.right;
+            height: PageArt.carried-extent;
+            source: PageArt.carried;
+            carried: true;
+            opacity: root.carried-weight;
+        }
 
         pages := Rectangle {
             y: root.page-settled ? (1 - root.page-presence) * Motion.rise : (root.page-presence - 1) * Motion.lift;

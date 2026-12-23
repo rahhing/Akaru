@@ -106,11 +106,17 @@ A count above 99 reads "99+".
 
 ### 6.2.2 Page changes
 
-A page leaves in 90 ms and the next one fades in and rises 10 px over 420 ms. The old page stays
+A page leaves in 90 ms and the next one fades in and rises 10 px over 220 ms, so the change is over
+within 350 ms. Rows that appear with the page keep to the same time. The old page stays
 drawn until it has left, so no empty page appears between them. Opening another title, library,
 album, manga or novel from a page of the same kind swaps the content at once and plays only the
 entrance. There is no transition to or from the player, between settings panels, or with reduced
 motion. Loading and navigation never wait for it.
+
+The artwork behind the old page stays lit beneath the change and gives way to the artwork of the new
+page, so the window never goes black between two pages with artwork. A page whose own artwork has not
+arrived starts with the previous artwork and cross-fades to its own. When none has arrived after
+520 ms, the previous artwork fades out.
 
 ### 6.2.3 Inside pages
 

@@ -8,12 +8,15 @@ export global Motion {
     out property <bool> on: self.live && !ShellLayout.reduced-motion;
     out property <bool> unattended: self.on && self.seen;
     callback moved-unattended();
+    in-out property <bool> page-changing;
 
     out property <duration> quick: self.on ? Tokens.motion-quick : 0ms;
     out property <duration> base: self.on ? Tokens.motion-base : 0ms;
     out property <duration> enter: self.on ? Tokens.motion-enter : 0ms;
     out property <duration> exit: self.on ? Tokens.motion-exit : 0ms;
     out property <duration> page-exit: self.on ? Tokens.motion-page-exit : 0ms;
+    out property <duration> page-enter: self.on ? Tokens.motion-page-enter : 0ms;
+    out property <duration> arrival: self.page-changing ? self.page-enter : self.enter;
     out property <duration> glide: self.on ? Tokens.motion-glide : 0ms;
 
     out property <length> rise: self.on ? 10px : 0px;
@@ -22,7 +25,7 @@ export global Motion {
     out property <float> panel-scale: self.on ? 0.96 : 1;
 
     public pure function stagger(index: int) -> duration {
-        return self.on ? clamp(index, 0, 8) * Tokens.motion-stagger : 0ms;
+        return self.on ? clamp(index, 0, self.page-changing ? 1 : 8) * Tokens.motion-stagger : 0ms;
     }
 }
 
@@ -35,7 +38,7 @@ export component Reveal inherits Rectangle {
         if root.presence < 1 { root.shown = true; }
     }
 
-    animate presence { duration: Motion.enter; delay: Motion.stagger(root.order); easing: Tokens.ease-calm; }
+    animate presence { duration: Motion.arrival; delay: Motion.stagger(root.order); easing: Tokens.ease-calm; }
 
     Rectangle {
         y: (1 - root.presence) * Motion.rise;

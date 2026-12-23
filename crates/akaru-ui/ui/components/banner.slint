@@ -29,6 +29,32 @@ export global BackdropLayout {
     }
 }
 
+export global PageArt {
+    in-out property <image> shown;
+    in-out property <length> extent;
+    in-out property <bool> glowing;
+    in-out property <bool> dimmed;
+    in-out property <image> carried;
+    in-out property <length> carried-extent;
+    in-out property <bool> carried-glowing;
+    in-out property <bool> carried-dimmed;
+
+    public pure function suitable(art: image) -> bool {
+        return art.height > 0 && art.width > art.height;
+    }
+
+    public function carry() {
+        self.carried = self.shown;
+        self.carried-extent = self.extent;
+        self.carried-glowing = self.glowing;
+        self.carried-dimmed = self.dimmed;
+    }
+
+    public function clear() {
+        self.shown = @image-url("");
+    }
+}
+
 component BackdropArt inherits Rectangle {
     in property <image> source;
     in property <length> menu-end: 0px;
@@ -208,6 +234,7 @@ export component MediaBackdrop inherits Rectangle {
     in property <bool> fixed-menu: false;
     in property <bool> pointer-preview;
     in property <bool> extends-under-navigation: true;
+    in property <bool> carried;
     out property <length> content-start: BackdropLayout.lower-content(root.height);
 
     property <image> front;
@@ -233,8 +260,32 @@ export component MediaBackdrop inherits Rectangle {
     property <length> side-left: root.extends-under-navigation ? ShellLayout.left : 0px;
     property <length> side-right: root.extends-under-navigation ? ShellLayout.right : 0px;
 
+    property <bool> leads-page: root.extends-under-navigation && !root.carried;
+    property <bool> borrowed;
+    property <bool> dimmed: root.scroll > 100px;
+    property <image> page-art: !root.visible ? @image-url("") : root.front-active ? root.front : root.back;
+
     pure function suitable(art: image) -> bool {
-        return art.height > 0 && art.width > art.height;
+        return PageArt.suitable(art);
+    }
+
+    function publish() {
+        if root.leads-page {
+            PageArt.shown = root.page-art;
+            PageArt.extent = root.height;
+            PageArt.dimmed = root.dimmed;
+            PageArt.glowing = false;
+        }
+    }
+
+    changed page-art => { root.publish(); }
+    changed dimmed => { root.publish(); }
+    changed height => { root.publish(); }
+
+    Timer {
+        interval: Tokens.motion-enter;
+        running: root.borrowed;
+        triggered => { root.select-source(); }
     }
 
     height: clamp(root.width * 9 / 16, Tokens.banner-home, max(Tokens.banner-home,
@@ -246,6 +297,7 @@ export component MediaBackdrop inherits Rectangle {
     property <bool> pending-ready: root.pending && root.can-replace;
     function select-source() {
         root.pending = false;
+        root.borrowed = false;
         if root.front == root.source {
             root.front-active = true;
         } else if root.back == root.source {
@@ -265,10 +317,15 @@ export component MediaBackdrop inherits Rectangle {
     }
 
     property <color> active-accent: root.front-active ? front-art.accent : back-art.accent;
-    changed active-accent => { ArtworkAccent.sampled = root.active-accent; }
+    changed active-accent => {
+        if !root.borrowed && !root.carried { ArtworkAccent.sampled = root.active-accent; }
+    }
     init => {
-        root.front = root.source;
-        ArtworkAccent.sampled = root.active-accent;
+        root.borrowed = root.leads-page && Motion.page-changing && !root.suitable(root.source)
+            && root.suitable(PageArt.carried);
+        root.front = root.borrowed ? PageArt.carried : root.source;
+        if !root.borrowed && !root.carried { ArtworkAccent.sampled = root.active-accent; }
+        root.publish();
     }
     changed source => { root.select-source(); }
     changed pending-ready => { if root.pending-ready { root.select-source(); } }
@@ -359,6 +416,7 @@ export component MediaBackdrop inherits Rectangle {
 export component ArtworkGlow inherits Rectangle {
     in property <image> source;
     in property <float> strength: 0.36;
+    in property <bool> carried;
     property <BackdropFeatures> features: BackdropFraming.features(root.source);
     property <image> glow: root.features.top-strip;
     property <image> even;
@@ -368,14 +426,41 @@ export component ArtworkGlow inherits Rectangle {
 
     animate mix { duration: Motion.enter; easing: Tokens.ease-calm; }
 
+    property <bool> borrowed;
+
+    function publish() {
+        if !root.carried {
+            PageArt.shown = root.borrowed ? PageArt.carried : root.source;
+            PageArt.extent = root.height;
+            PageArt.dimmed = false;
+            PageArt.glowing = true;
+        }
+    }
+
     init => {
-        root.even = root.glow;
+        root.borrowed = !root.carried && Motion.page-changing && root.glow.width <= 0
+            && BackdropFraming.features(PageArt.carried).top-strip.width > 0;
+        root.even = root.borrowed ? BackdropFraming.features(PageArt.carried).top-strip : root.glow;
+        if !root.carried { ArtworkAccent.sampled = root.features.accent; }
+        root.publish();
+    }
+    changed source => { root.publish(); }
+    changed height => { root.publish(); }
+    changed glow => {
+        root.show-glow();
         ArtworkAccent.sampled = root.features.accent;
     }
-    changed glow => {
+
+    function show-glow() {
+        root.borrowed = false;
         if root.showing-odd { root.even = root.glow; } else { root.odd = root.glow; }
         root.showing-odd = !root.showing-odd;
-        ArtworkAccent.sampled = root.features.accent;
+    }
+
+    Timer {
+        interval: Tokens.motion-enter;
+        running: root.borrowed;
+        triggered => { root.show-glow(); }
     }
 
     if root.mix < 1: Image {
