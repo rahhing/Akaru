@@ -249,7 +249,7 @@ pub(crate) fn present(ui: &AppWindow, panel: SettingsPanel, rows: Vec<SettingRow
     data.set_cards(ModelRc::new(VecModel::from(cards)));
 }
 
-fn keywords(id: &str) -> &'static str {
+pub(super) fn keywords(id: &str) -> &'static str {
     match id {
         "appearance.theme" | "appearance.themes" => {
             "appearance dark light oled default palette preset midnight ember paper"

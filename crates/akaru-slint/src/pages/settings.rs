@@ -32,6 +32,8 @@ mod controller;
 #[cfg(test)]
 mod inventory;
 mod layout;
+#[cfg(test)]
+pub(crate) mod record;
 mod sections;
 
 pub use controller::SettingsController;

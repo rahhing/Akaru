@@ -81,6 +81,8 @@ mod read_aloud_shots;
 mod reading_shots;
 #[path = "review_shots/season_pills.rs"]
 mod season_pills;
+#[path = "review_shots/settings_record.rs"]
+mod settings_record;
 #[path = "review_shots/settings.rs"]
 mod settings_shots;
 #[path = "smart_backdrop_review.rs"]
