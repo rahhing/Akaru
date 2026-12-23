@@ -1,5 +1,4 @@
 import { FocusRing, Icon } from "../../components/basics.slint";
-import { Button } from "../../components/buttons.slint";
 import { RailViewport } from "../../components/carousel.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
@@ -12,7 +11,7 @@ import { ShellLayout } from "../../settings-data.slint";
 import { FocusState, Ids } from "../../state.slint";
 import { EpisodeFace, EpisodePicture, WatchedBar } from "../../home/episode-face.slint";
 import { ShelfLanes } from "../../home/lanes.slint";
-import { FirstSteps, HomeFrame, HomeScroll, RevealedRow, HomeTools } from "../../home/parts.slint";
+import { FirstSteps, HomeFrame, HomeScroll, RevealedRow, HomeTools, ShelfRetry } from "../../home/parts.slint";
 
 global CompactMetrics {
     out property <length> gap: 12px;
@@ -309,12 +308,7 @@ component CompactShelf inherits Rectangle {
             vertical-alignment: center;
         }
 
-        if root.rail.kind == 2: Button {
-            text: "Try again";
-            rounded: true;
-            focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
-            clicked => { HomeData.retry-airing(); }
-        }
+        if root.rail.failed: ShelfRetry { rail: root.rail; }
     }
 }
 

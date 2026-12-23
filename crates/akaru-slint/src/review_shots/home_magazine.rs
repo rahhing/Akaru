@@ -541,6 +541,7 @@ fn magazine_shots(size: PhysicalSize, bar: NavigationPosition) {
             HomeRail {
                 kind: 2,
                 loading: false,
+                failed: true,
                 empty: "Airing times are unavailable right now.".into(),
                 ..waiting(NEXT, "Airing next")
             },

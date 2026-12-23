@@ -59,7 +59,9 @@ impl Rail {
     }
 
     fn state(&self) -> ShelfState {
-        if self.loading.get() {
+        if self.failed.get() {
+            ShelfState::Retry
+        } else if self.loading.get() {
             ShelfState::Loading
         } else {
             ShelfState::Ready

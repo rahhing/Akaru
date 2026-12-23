@@ -1,5 +1,4 @@
 import { FocusRing, Icon } from "../../components/basics.slint";
-import { Button } from "../../components/buttons.slint";
 import { CardPicture, RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
 import { EpisodeCard, EpisodeMetrics, EpisodeRail } from "../../components/episode.slint";
 import { FeatureAction, SlideFacts, SpotlightCopy, SpotlightMotion } from "../../components/hero.slint";
@@ -13,7 +12,7 @@ import { BackdropSpotlightData, HomeData } from "../../pages.slint";
 import { ShellLayout } from "../../settings-data.slint";
 import { Look, Styles } from "../../styles.slint";
 import { FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
-import { FirstSteps, HomeFrame, HomeScroll, HomeTools } from "../../home/parts.slint";
+import { FirstSteps, HomeFrame, HomeScroll, HomeTools, ShelfRetry } from "../../home/parts.slint";
 
 global Spread {
     out property <int> plain: 0;
@@ -878,12 +877,7 @@ component Section inherits Rectangle {
             vertical-alignment: center;
         }
 
-        if root.rail.kind == 2: Button {
-            text: "Try again";
-            rounded: true;
-            focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
-            clicked => { HomeData.retry-airing(); }
-        }
+        if root.rail.failed: ShelfRetry { rail: root.rail; }
     }
 }
 

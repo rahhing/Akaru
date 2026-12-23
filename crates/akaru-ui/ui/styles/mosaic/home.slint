@@ -13,7 +13,7 @@ import { BackdropSpotlightData, HomeData } from "../../pages.slint";
 import { SettingsData, ShellLayout } from "../../settings-data.slint";
 import { FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
 import { MosaicBoard, MosaicData, MosaicForm, MosaicPlace } from "data.slint";
-import { FirstSteps, HomeFrame, HomeScroll, HomeTools } from "../../home/parts.slint";
+import { FirstSteps, HomeFrame, HomeScroll, HomeTools, ShelfRetry } from "../../home/parts.slint";
 
 global MosaicLook {
     out property <length> radius: 22px;
@@ -843,15 +843,10 @@ component NoteTile inherits PlainTile {
             overflow: elide;
         }
 
-        if root.rail.kind == 2: HorizontalLayout {
+        if root.rail.failed: HorizontalLayout {
             alignment: start;
 
-            Button {
-                text: "Try again";
-                rounded: true;
-                focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
-                clicked => { HomeData.retry-airing(); }
-            }
+            ShelfRetry { rail: root.rail; }
         }
     }
 

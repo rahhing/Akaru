@@ -43,11 +43,11 @@ use super::{
     review_window, still, strings,
 };
 use crate::{
-    AppWindow, BookShelfRow, BooksData, DiscoverControls, DiscoverShelfRow, LibrariesData,
-    LibraryData, LibraryTile, LiveTvData, MangaData, MangaShelf, MusicCardData, MusicData,
-    MyListsData, Notice, NoticeAct, NoticeKind, Notices, NovelsData, Options, PageKind,
+    AppWindow, BookShelfRow, BooksData, DiscoverControls, DiscoverShelfRow, HomeData, HomeRail,
+    LibrariesData, LibraryData, LibraryTile, LiveTvData, MangaData, MangaShelf, MusicCardData,
+    MusicData, MyListsData, Notice, NoticeAct, NoticeKind, Notices, NovelsData, Options, PageKind,
     PlexDiscoverData, PlexDiscoverRail, Poster, ScheduleData, SeerrData, SeerrRail, ShellLayout,
-    StatsData, bind_session,
+    StatsData, Styles, bind_session,
     navigation::Page,
     pages::{live_tv, notice},
     prepare_profile,
@@ -422,6 +422,42 @@ fn a_failed_source_shows_the_shared_state_and_its_button_on_every_page() {
         assert_eq!(asked.get(), index + 1, "{} asks again", stage.name);
 
         (stage.show)(&ui, Notice::default());
+    }
+}
+
+#[test]
+fn a_failed_home_shelf_offers_another_try_in_every_way_of_drawing_it() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let asked = Rc::new(Cell::new(0));
+    let home = ui.global::<HomeData>();
+
+    ui.global::<Notices>().on_act({
+        let asked = asked.clone();
+
+        move |act| {
+            assert_eq!(act, NoticeAct::Retry);
+
+            asked.set(asked.get() + 1);
+        }
+    });
+    home.set_managed_layout(true);
+    home.set_rails(ModelRc::from([HomeRail {
+        kind: 3,
+        row: 5,
+        title: "Shows".into(),
+        empty: "Couldn’t load this library".into(),
+        failed: true,
+        ..Default::default()
+    }]));
+    ui.set_page(PageKind::Home);
+
+    for (index, style) in ["floating", "compact", "stage"].into_iter().enumerate() {
+        ui.global::<Styles>().set_key(style.into());
+        rest(&pump);
+        press(&ui, "Try again");
+        rest(&pump);
+
+        assert_eq!(asked.get(), index + 1, "{style} asks again");
     }
 }
 

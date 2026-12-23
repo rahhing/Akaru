@@ -260,6 +260,18 @@ export component HomeScroll inherits RailPage {
     }
 }
 
+export component ShelfRetry inherits Button {
+    in property <HomeRail> rail;
+
+    text: "Try again";
+    rounded: true;
+    focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
+    clicked => {
+        if root.rail.kind == 2 { HomeData.retry-airing(); }
+        else { Notices.act(NoticeAct.retry); }
+    }
+}
+
 export component HomeShelf inherits VerticalLayout {
     in property <HomeRail> rail;
     in property <length> viewport-width;

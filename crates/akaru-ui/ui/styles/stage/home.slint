@@ -1,7 +1,6 @@
 import { AudienceScore, Icon } from "../../components/basics.slint";
 import { ArtworkAccent } from "../../components/artwork-accent.slint";
 import { BackdropFeatures, BackdropFraming } from "../../components/banner.slint";
-import { Button } from "../../components/buttons.slint";
 import { CardPicture, RailState, RailTouch, RailViewport, ShelfArrow, ShelfHeading } from "../../components/carousel.slint";
 import { FeatureAction, SpotlightCopy } from "../../components/hero.slint";
 import { Motion } from "../../components/motion.slint";
@@ -13,7 +12,7 @@ import { Tokens } from "../../generated/tokens.slint";
 import { BackdropSpotlightData, HomeData } from "../../pages.slint";
 import { SettingsData, ShellLayout } from "../../settings-data.slint";
 import { BrowseMemory, FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
-import { FirstSteps, HomeFrame, HomeShelf, HomeTools } from "../../home/parts.slint";
+import { FirstSteps, HomeFrame, HomeShelf, HomeTools, ShelfRetry } from "../../home/parts.slint";
 
 export global StageMetrics {
     out property <length> gap: 20px;
@@ -706,15 +705,10 @@ component EmptyStage inherits Rectangle {
             wrap: word-wrap;
         }
 
-        if root.rail.kind == 2: HorizontalLayout {
+        if root.rail.failed: HorizontalLayout {
             alignment: center;
 
-            Button {
-                text: "Try again";
-                rounded: true;
-                focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
-                clicked => { HomeData.retry-airing(); }
-            }
+            ShelfRetry { rail: root.rail; }
         }
     }
 }
