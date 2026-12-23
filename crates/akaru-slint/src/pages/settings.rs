@@ -2587,9 +2587,9 @@ fn library_rows(roots: &[LibraryRoot]) -> Vec<SettingRow> {
 
 fn free_space_label(bytes: u64) -> String {
     if bytes >= GIBIBYTE && bytes.is_multiple_of(GIBIBYTE) {
-        format!("{} GiB", bytes / GIBIBYTE)
+        format!("{} GB", bytes / GIBIBYTE)
     } else if bytes >= MEBIBYTE && bytes.is_multiple_of(MEBIBYTE) {
-        format!("{} MiB", bytes / MEBIBYTE)
+        format!("{} MB", bytes / MEBIBYTE)
     } else {
         format!("{bytes} B")
     }
@@ -2598,8 +2598,8 @@ fn free_space_label(bytes: u64) -> String {
 fn parse_free_space(label: &str) -> Option<u64> {
     let (number, unit) = label.split_once(' ')?;
     let scale = match unit {
-        "GiB" => GIBIBYTE,
-        "MiB" => MEBIBYTE,
+        "GB" => GIBIBYTE,
+        "MB" => MEBIBYTE,
         "B" => 1,
         _ => return None,
     };
@@ -2812,8 +2812,8 @@ mod tests {
         let defaults = EngineSettings::default();
 
         for (bytes, label) in [
-            (defaults.min_free_bytes, "64 MiB"),
-            (3 * GIBIBYTE, "3 GiB"),
+            (defaults.min_free_bytes, "64 MB"),
+            (3 * GIBIBYTE, "3 GB"),
             (7 * MEBIBYTE + 1, "7340033 B"),
             (0, "0 B"),
         ] {
@@ -2831,7 +2831,7 @@ mod tests {
             assert_eq!(parse_free_space(label), Some(bytes));
         }
 
-        assert_eq!(parse_free_space("18446744073709551615 GiB"), None);
+        assert_eq!(parse_free_space("18446744073709551615 GB"), None);
         assert_eq!(parse_free_space("1 invalid"), None);
     }
 
