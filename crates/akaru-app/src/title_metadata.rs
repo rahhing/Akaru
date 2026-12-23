@@ -177,9 +177,9 @@ pub enum MetadataEditError {
     Tracking(#[from] TrackingError),
     #[error(transparent)]
     AniList(#[from] akaru_anilist::Error),
-    #[error("could not start the metadata client")]
+    #[error("couldn’t look up details. Restart Akaru")]
     Network(#[from] akaru_net::FetchError),
-    #[error("{0} matches are only available for titles on that server")]
+    #[error("{0} matches only work for titles on that server")]
     Unsupported(&'static str),
 }
 

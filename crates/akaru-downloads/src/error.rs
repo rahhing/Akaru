@@ -45,47 +45,47 @@ impl IoErrorKind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, thiserror::Error, Serialize)]
 pub enum DownloadErrorClass {
-    #[error("DNS resolution failed for {host}")]
+    #[error("couldn’t find {host}. Check your connection")]
     DnsFailure { host: String },
-    #[error("connection refused by {host}")]
+    #[error("{host} doesn’t answer. Check that it is running")]
     ConnectionRefused { host: String },
-    #[error("authentication required (HTTP 401)")]
+    #[error("sign in to the server again")]
     Unauthorized,
-    #[error("access forbidden (HTTP 403)")]
+    #[error("your account may not download this")]
     Forbidden,
-    #[error("resource not found (HTTP 404)")]
+    #[error("the file is no longer on the server")]
     NotFound,
-    #[error("HTTP client error {code}")]
+    #[error("the server didn’t accept the download")]
     ClientError { code: u16 },
-    #[error("HTTP server error {code}")]
+    #[error("the server had a problem. Try again later")]
     ServerError { code: u16 },
-    #[error("rate limited by server")]
+    #[error("the server is busy. Try again later")]
     RateLimited { retry_after_ms: Option<u64> },
-    #[error("request timed out")]
+    #[error("the server didn’t answer in time")]
     Timeout,
-    #[error("network transport interrupted")]
+    #[error("the connection was lost")]
     Transport,
-    #[error("invalid download URL")]
+    #[error("the download address is wrong")]
     InvalidUrl,
-    #[error("unsupported URL scheme")]
+    #[error("this kind of address can’t be downloaded")]
     UnsupportedScheme,
-    #[error("blocked private address for {host}")]
+    #[error("Akaru doesn’t download from {host}")]
     BlockedAddress { host: String },
-    #[error("invalid HLS playlist")]
+    #[error("the video stream is damaged")]
     InvalidPlaylist,
-    #[error("encrypted HLS streams are not supported")]
+    #[error("this stream is protected and can’t be saved")]
     EncryptedHls,
-    #[error("checksum mismatch")]
+    #[error("the file arrived damaged. Try again")]
     ChecksumMismatch,
-    #[error("invalid storage path")]
+    #[error("the download folder can’t be used")]
     InvalidPath,
-    #[error("disk is full")]
+    #[error("there is no free space left. Free some up and try again")]
     DiskFull,
-    #[error("storage I/O failure ({kind:?})")]
+    #[error("couldn’t write to the download folder")]
     Io { kind: IoErrorKind },
-    #[error("no downloadable source available")]
+    #[error("this can’t be downloaded from here")]
     MissingSource,
-    #[error("server {server} is not connected, so its credentials are unavailable")]
+    #[error("the server isn’t connected. Sign in to it again")]
     CredentialsUnavailable { server: ServerId },
 }
 
@@ -175,13 +175,13 @@ fn classify_reqwest_error(error: &impl std::error::Error, host: &str) -> Downloa
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
-    #[error("could not resolve default downloads directory")]
+    #[error("couldn’t find your downloads folder. Choose one in Settings")]
     DataDirectoryUnavailable,
-    #[error("download path {path} escapes the downloads root")]
+    #[error("the file would be saved outside the download folder")]
     PathEscape { path: PathBuf },
-    #[error("download path {path} must be relative")]
+    #[error("the file would be saved outside the download folder")]
     AbsolutePath { path: PathBuf },
-    #[error("filesystem operation failed at {path}: {source}")]
+    #[error("couldn’t write to {path}")]
     Io {
         path: PathBuf,
         #[source]
@@ -191,20 +191,20 @@ pub enum StorageError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum HlsError {
-    #[error("HLS playlist at {url} is empty or invalid")]
+    #[error("the video stream is empty or damaged")]
     InvalidPlaylist { url: String },
-    #[error("HLS stream at {url} uses unsupported encryption")]
+    #[error("this stream is protected and can’t be saved")]
     Encrypted { url: String },
     #[error("invalid HLS URI {uri}")]
     InvalidUri { uri: String },
-    #[error("HLS playlist request failed")]
+    #[error("couldn’t load the video stream")]
     Fetch(#[from] FetchError),
-    #[error("HLS HTTP status {code}")]
+    #[error("the video stream answered with an error")]
     HttpStatus {
         code: u16,
         retry_after_ms: Option<u64>,
     },
-    #[error("HLS storage I/O failed")]
+    #[error("couldn’t save the video stream")]
     Io(#[from] io::Error),
 }
 
@@ -216,12 +216,12 @@ pub enum DownloadEngineError {
     Storage(#[from] StorageError),
     #[error(transparent)]
     Fetch(#[from] FetchError),
-    #[error("download job {0} was not found")]
+    #[error("that download no longer exists")]
     NotFound(String),
-    #[error("sync rule {0} was not found")]
+    #[error("that rule no longer exists")]
     SyncRuleNotFound(u64),
-    #[error("invalid engine settings")]
+    #[error("these download settings can’t be used")]
     InvalidSettings,
-    #[error("download worker task failed")]
+    #[error("the download stopped. Try again")]
     Worker(#[from] tokio::task::JoinError),
 }

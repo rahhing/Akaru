@@ -4,9 +4,9 @@ use crate::{MediaDuration, MediaError, VersionId};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlayLinkError {
-    #[error("no connected server has a matching title")]
+    #[error("none of your servers has this title")]
     NoMatchingTitle,
-    #[error("activate the profile requested by this playback link first")]
+    #[error("open the profile this link is for first")]
     ProfileRequired,
     #[error(transparent)]
     Media(#[from] MediaError),

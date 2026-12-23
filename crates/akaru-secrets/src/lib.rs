@@ -59,25 +59,25 @@ impl fmt::Debug for SecretValue {
 pub enum SecretError {
     #[error("secret ID is empty or contains a NUL")]
     InvalidId,
-    #[error("platform secret store is unavailable")]
+    #[error("your system’s password store isn’t available")]
     Unavailable,
-    #[error("platform secret store rejected the read")]
+    #[error("couldn’t read from your system’s password store")]
     PlatformRead,
-    #[error("platform secret store rejected the write")]
+    #[error("couldn’t save to your system’s password store")]
     PlatformWrite,
-    #[error("platform secret store rejected the deletion")]
+    #[error("couldn’t delete from your system’s password store")]
     PlatformDelete,
     #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    #[error("could not create keyring entry")]
+    #[error("couldn’t open your system’s password store")]
     KeyringEntry(#[source] keyring::Error),
     #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    #[error("could not read keyring entry")]
+    #[error("couldn’t read from your system’s password store")]
     KeyringRead(#[source] keyring::Error),
     #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    #[error("could not write keyring entry")]
+    #[error("couldn’t save to your system’s password store")]
     KeyringWrite(#[source] keyring::Error),
     #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    #[error("could not delete keyring entry")]
+    #[error("couldn’t delete from your system’s password store")]
     KeyringDelete(#[source] keyring::Error),
 }
 

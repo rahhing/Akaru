@@ -56,19 +56,19 @@ impl MediaAction {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ActionUnavailable {
-    #[error("the title has no available source")]
+    #[error("there is nothing to play for this title yet")]
     NoSource,
-    #[error("select a profile to make changes")]
+    #[error("choose a profile first")]
     ProfileRequired,
-    #[error("the title cannot be marked as watched")]
+    #[error("this title can’t be marked as watched")]
     UnsupportedTitleKind,
-    #[error("the service for this action is unavailable")]
+    #[error("that doesn’t work right now. Try again later")]
     ServiceUnavailable,
-    #[error("a media server already has this title")]
+    #[error("this title is already on your server")]
     AlreadyOnServer,
-    #[error("Seerr only knows titles that are listed on TMDB")]
+    #[error("this title can’t be requested, because Seerr doesn’t know it")]
     NotOnTmdb,
-    #[error("connect Overseerr or Jellyseerr in Settings → Requests")]
+    #[error("connect Overseerr or Jellyseerr first, in Settings under Requests")]
     RequestsNotConnected,
 }
 
@@ -87,7 +87,7 @@ pub enum ActionOutcome {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ActionError {
-    #[error("title {0:?} was not found")]
+    #[error("this title is no longer available")]
     UnknownTitle(TitleKey),
     #[error(transparent)]
     Unavailable(#[from] ActionUnavailable),

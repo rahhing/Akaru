@@ -8,25 +8,27 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LinkError {
-    #[error("the Link identity could not be accessed")]
+    #[error(
+        "couldn’t read this device’s identity. Unlock your system’s password store and try again"
+    )]
     Secret(#[from] SecretError),
     #[error("the stored Link identity has an invalid length")]
     IdentityLength,
     #[error("the Link socket address is invalid")]
     BindAddress(#[from] InvalidSocketAddr),
-    #[error("the Link endpoint could not start")]
+    #[error("Akaru Link couldn’t start. Restart Akaru")]
     Bind(#[from] BindError),
-    #[error("the Link peer could not be reached")]
+    #[error("couldn’t reach the other device. Check that Akaru is open there")]
     Connect(#[from] Box<ConnectError>),
-    #[error("the Link stream could not be opened")]
+    #[error("the connection to the other device was lost")]
     Stream(#[from] ConnectionError),
-    #[error("the Link stream closed while reading")]
+    #[error("the connection to the other device was lost")]
     Read(#[from] ReadExactError),
-    #[error("the Link stream closed while writing")]
+    #[error("the connection to the other device was lost")]
     Write(#[from] WriteError),
-    #[error("the Link stream was already closed")]
+    #[error("the connection to the other device was lost")]
     Finish,
-    #[error("the Link peer stopped responding")]
+    #[error("the other device stopped answering")]
     Timeout,
     #[error("the Link message exceeds {0} bytes")]
     FrameTooLarge(usize),
@@ -34,37 +36,37 @@ pub enum LinkError {
     Encode(#[source] serde_json::Error),
     #[error("the Link message could not be decoded")]
     Decode(#[source] serde_json::Error),
-    #[error("Link protocol version {0} is unsupported")]
+    #[error("both devices need the same version of Akaru")]
     Version(u16),
-    #[error("the Link peer sent an unexpected message")]
+    #[error("the other device sent something Akaru doesn’t understand")]
     Unexpected,
-    #[error("the Link peer refused the request")]
+    #[error("the other device said no")]
     Refused(#[from] Refusal),
-    #[error("the pairing invite is invalid")]
+    #[error("this invite doesn’t work. Create a new one")]
     Invite,
-    #[error("the pairing code must contain eight digits")]
+    #[error("the code has eight digits")]
     Code,
-    #[error("the pairing invite expired")]
+    #[error("the invite has expired. Create a new one")]
     Expired,
-    #[error("confirm pairing on both devices")]
+    #[error("confirm on both devices")]
     Confirmation,
-    #[error("the pairing code or QR payload did not match")]
+    #[error("wrong code. Check it, or create a new invite")]
     PairingProof,
-    #[error("the peer sent an invalid SPAKE2 exchange")]
+    #[error("pairing failed. Create a new invite")]
     Pake(#[source] spake2::Error),
-    #[error("the pairing was declined")]
+    #[error("the other device declined")]
     Declined,
     #[error("the operating system could not supply randomness")]
     Random(#[source] getrandom::Error),
-    #[error("the pairing QR code could not be encoded")]
+    #[error("couldn’t create the QR code. Try again")]
     Qr(qrcode::types::QrError),
-    #[error("the paired device store could not be updated")]
+    #[error("couldn’t save your paired devices. Try again")]
     DeviceStore(#[source] Box<dyn std::error::Error + Send + Sync>),
-    #[error("the shared library could not be read")]
+    #[error("couldn’t open the shared library")]
     Library(#[source] Box<dyn std::error::Error + Send + Sync>),
-    #[error("the shared file could not be read")]
+    #[error("couldn’t open the shared file")]
     File(#[source] io::Error),
-    #[error("the Link background job could not finish")]
+    #[error("something went wrong with Akaru Link. Try again")]
     Task(#[from] tokio::task::JoinError),
 }
 
@@ -72,22 +74,22 @@ pub enum LinkError {
 pub enum Refusal {
     #[error("pair this device first")]
     Unpaired,
-    #[error("the pairing invite is unavailable")]
+    #[error("this invite is no longer available. Create a new one")]
     InviteUnavailable,
-    #[error("the shared file is unavailable")]
+    #[error("the shared file is no longer available")]
     FileUnavailable,
     #[error("the requested byte range is invalid")]
     Range,
-    #[error("Companion Remote is disabled")]
+    #[error("remote control is off on the other device")]
     RemoteDisabled,
-    #[error("Companion Remote has not been approved for this device")]
+    #[error("this device isn’t allowed to control the other one")]
     RemotePermission,
-    #[error("the remote player is unavailable")]
+    #[error("nothing is playing on the other device")]
     RemoteUnavailable,
-    #[error("the watch party is unavailable")]
+    #[error("the watch party has ended")]
     PartyUnavailable,
-    #[error("send a message between 1 and 500 characters")]
+    #[error("a message can have up to 500 characters")]
     ChatLength,
-    #[error("the Link service is busy")]
+    #[error("the other device is busy. Try again")]
     Busy,
 }

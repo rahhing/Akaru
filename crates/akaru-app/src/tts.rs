@@ -113,25 +113,25 @@ pub enum TtsServiceError {
     Preference(#[from] ProfilePreferenceError),
     #[error(transparent)]
     Speech(#[from] TtsError),
-    #[error("read-aloud models are not available in this build yet")]
+    #[error("Read aloud doesn’t work in this version of Akaru")]
     Unavailable,
-    #[error("select a read-aloud model first")]
+    #[error("choose a voice model first")]
     NoModel,
     #[error(transparent)]
     Directory(#[from] DataDirectoryError),
-    #[error("a read-aloud worker failed")]
+    #[error("Read aloud stopped. Try again")]
     Worker(#[from] tokio::task::JoinError),
-    #[error("could not create the speech thread pool")]
+    #[error("couldn’t start the voice. Try again")]
     ThreadPool(#[from] rayon::ThreadPoolBuildError),
-    #[error("{0:?} is in use")]
+    #[error("this model is in use. Stop Read aloud first")]
     Busy(ModelId),
-    #[error("model download cancelled")]
+    #[error("the download was cancelled")]
     Cancelled,
-    #[error("model download failed")]
+    #[error("the download failed. Check your connection and try again")]
     Network(#[from] FetchError),
-    #[error("model server stopped responding")]
+    #[error("the download took too long. Try again")]
     Timeout,
-    #[error("model server returned HTTP {0}")]
+    #[error("the download failed. Try again later")]
     Http(u16),
     #[error("model download redirected outside Hugging Face or exceeded the redirect limit")]
     Redirect,
@@ -147,9 +147,9 @@ pub enum TtsServiceError {
     Storage(#[from] StorageError),
     #[error("the model needs {needed} more bytes, only {available} are free")]
     InsufficientSpace { needed: u64, available: u64 },
-    #[error("the disk is full")]
+    #[error("there is no free space left. Free some up and try again")]
     DiskFull(#[source] io::Error),
-    #[error("could not access read-aloud files")]
+    #[error("couldn’t open the voice files. Download the model again")]
     File(#[source] io::Error),
     #[error("invalid speech sample rate {0}")]
     SampleRate(u32),

@@ -52,13 +52,13 @@ pub enum LinkAppError {
     Library(#[from] LocalLibraryError),
     #[error(transparent)]
     Transport(#[from] LinkError),
-    #[error("enable Akaru Link in Settings")]
+    #[error("turn on Akaru Link in Settings first")]
     Disabled,
-    #[error("Akaru Link is unavailable offline")]
+    #[error("you’re offline. Akaru Link needs a connection")]
     Offline,
-    #[error("the shared file was removed or changed")]
+    #[error("the shared file was moved or changed")]
     FileUnavailable,
-    #[error("the shared file exceeds the player size limit")]
+    #[error("this file is too large to share")]
     FileTooLarge,
 }
 

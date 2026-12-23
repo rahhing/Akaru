@@ -12,47 +12,47 @@ pub enum ServerError {
     Endpoint(#[from] EndpointError),
     #[error(transparent)]
     Socket(#[from] SocketError),
-    #[error("could not initialize the media server HTTP client")]
+    #[error("couldn’t connect to media servers. Restart Akaru")]
     ClientBuild,
-    #[error("could not load the media server trust root")]
+    #[error("couldn’t load the security certificate for this server")]
     InvalidCertificate,
-    #[error("media server request did not complete before its deadline")]
+    #[error("the media server took too long to answer. Try again")]
     Timeout,
-    #[error("could not connect to media server")]
+    #[error("couldn’t reach the media server. Check that it is running")]
     Connect,
-    #[error("media server transport interrupted the response")]
+    #[error("the connection to the media server was lost. Try again")]
     Transport,
-    #[error("the media server HTTP client is closed")]
+    #[error("the connection to the media server is closed. Try again")]
     Closed,
-    #[error("media server request header was rejected")]
+    #[error("the media server didn’t accept the request")]
     InvalidHeader,
-    #[error("media server response exceeds its byte limit")]
+    #[error("the media server sent too much at once")]
     BodyTooLarge,
-    #[error("media server returned HTTP {code}")]
+    #[error("the media server had a problem. Try again later")]
     Status { code: u16 },
-    #[error("media server returned an invalid {resource} response")]
+    #[error("couldn’t read the media server’s answer. Try again")]
     InvalidPayload { resource: &'static str },
-    #[error("media server did not advertise an identity")]
+    #[error("this address doesn’t answer like a media server")]
     MissingIdentity,
-    #[error("no media server endpoint could be verified")]
+    #[error("couldn’t reach the media server at any of its addresses")]
     NoEndpoint,
-    #[error("endpoint inputs resolve to different media servers")]
+    #[error("these addresses belong to different servers")]
     MultipleIdentities,
-    #[error("server dialect does not match the requested backend")]
+    #[error("this is a different kind of media server")]
     WrongDialect,
-    #[error("media server returned no valid resources")]
+    #[error("this account has no servers Akaru can use")]
     InvalidResources,
-    #[error("server does not support {feature}")]
+    #[error("this server doesn’t support {feature}")]
     Unsupported { feature: &'static str },
-    #[error("invalid {field}")]
+    #[error("the {field} can’t be used. Check it and try again")]
     InvalidInput { field: &'static str },
-    #[error("Plex ended playback with termination code {code}")]
+    #[error("Plex stopped the playback")]
     PlaybackTerminated { code: i32 },
-    #[error("selected playback version is absent")]
+    #[error("this version is no longer on the server. Choose another")]
     MissingVersion,
-    #[error("server did not return a playable stream")]
+    #[error("the server didn’t send anything Akaru can play. Try another version")]
     NoPlayableStream,
-    #[error("the live tune worker failed")]
+    #[error("couldn’t open this channel. Try again")]
     LiveTuneWorker(#[source] tokio::task::JoinError),
     #[error("invalid recording option {id}")]
     InvalidRecordingOption { id: String },

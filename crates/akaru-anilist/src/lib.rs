@@ -49,11 +49,11 @@ pub enum Error {
     Request(#[from] RequestError),
     #[error(transparent)]
     Auth(#[from] AuthError),
-    #[error("AniList list persistence failed")]
+    #[error("couldn’t save your AniList changes. Try again")]
     Store(#[from] StoreError),
-    #[error("select or sign in to an AniList account")]
+    #[error("connect AniList first")]
     NoAccount,
-    #[error("AniList account needs sign-in")]
+    #[error("your AniList sign-in has expired. Connect AniList again")]
     NeedsSignIn { reason: SignInReason },
     #[error("AniList media ID {id} is not a positive GraphQL Int")]
     InvalidMediaId { id: AniListId },
@@ -75,9 +75,9 @@ pub enum Error {
     CollectionChunkLimit,
     #[error("AniList returned an entry without a list ID for deletion")]
     MissingDeletionId,
-    #[error("AniList did not confirm the list entry deletion")]
+    #[error("AniList didn’t remove this title from your list. Try again")]
     DeleteRejected,
-    #[error("AniList score {found} is outside 0–100")]
+    #[error("the score must be from 0 to 100")]
     ScoreOutOfRange { found: u8 },
     #[error("AniList counter {field} value {value} exceeds GraphQL Int")]
     CounterOutOfRange { field: &'static str, value: u32 },

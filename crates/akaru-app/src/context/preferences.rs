@@ -7,11 +7,11 @@ use crate::{App, ProfileError, ProfileId};
 pub enum ProfilePreferenceError {
     #[error(transparent)]
     Profile(#[from] ProfileError),
-    #[error("the active profile changed")]
+    #[error("the profile changed. Try again")]
     ProfileChanged(ProfileId),
-    #[error("profile preferences could not be stored")]
+    #[error("couldn’t save your settings. Try again")]
     Store(#[from] StoreError),
-    #[error("the profile preference worker failed")]
+    #[error("couldn’t save your settings. Try again")]
     Worker(#[from] tokio::task::JoinError),
 }
 

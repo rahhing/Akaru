@@ -118,45 +118,47 @@ pub enum AuthError {
     ClientIdMissing,
     #[error("the AniList client ID must be a positive numeric identifier")]
     ClientIdInvalid,
-    #[error("could not construct AniList's authorization URL")]
+    #[error("couldn’t prepare the AniList sign-in. Try again")]
     AuthorizationUrl(#[source] url::ParseError),
-    #[error("could not generate AniList authorization state")]
+    #[error("couldn’t prepare the AniList sign-in. Try again")]
     Random(#[source] getrandom::Error),
-    #[error("the AniList authorization attempt expired")]
+    #[error("the AniList sign-in took too long. Start it again")]
     GrantExpired,
-    #[error("invalid AniList callback URL")]
+    #[error("AniList’s answer couldn’t be read. Start the sign-in again")]
     CallbackUrl(#[source] url::ParseError),
-    #[error("the AniList callback does not match the registered redirect")]
+    #[error("AniList’s answer couldn’t be read. Start the sign-in again")]
     CallbackMismatch,
-    #[error("the AniList callback is missing its authorization fragment")]
+    #[error("AniList’s answer couldn’t be read. Start the sign-in again")]
     CallbackFragmentMissing,
-    #[error("the AniList callback repeats parameter {field}")]
+    #[error("AniList’s answer couldn’t be read. Start the sign-in again")]
     CallbackParameterRepeated { field: &'static str },
-    #[error("the AniList callback state does not match this authorization attempt")]
+    #[error("this answer belongs to another sign-in. Start the AniList sign-in again")]
     StateMismatch,
-    #[error("AniList declined authorization")]
+    #[error("AniList didn’t allow the sign-in. Try again")]
     AuthorizationDenied,
-    #[error("AniList did not return an access token")]
+    #[error("AniList didn’t finish the sign-in. Try again")]
     TokenMissing,
-    #[error("AniList did not return a bearer token")]
+    #[error("AniList didn’t finish the sign-in. Try again")]
     TokenType,
-    #[error("the AniList access token is malformed")]
+    #[error("AniList didn’t finish the sign-in. Try again")]
     TokenMalformed,
-    #[error("the AniList access token has expired")]
+    #[error("your AniList sign-in has expired. Connect AniList again")]
     TokenExpired,
-    #[error("the AniList callback expiry is invalid")]
+    #[error("AniList didn’t finish the sign-in. Try again")]
     CallbackExpiry,
-    #[error("AniList did not identify the authenticated viewer")]
+    #[error("AniList didn’t say whose account this is. Try again")]
     ViewerMissing,
-    #[error("could not validate the AniList account")]
+    #[error("couldn’t check your AniList account. Try again")]
     ViewerRequest(#[from] RequestError),
-    #[error("the AniList secret store call failed")]
+    #[error(
+        "couldn’t save or read your AniList sign-in. Unlock your system’s password store and try again"
+    )]
     Secrets(#[from] SecretError),
-    #[error("could not decode the AniList credential from the secret store")]
+    #[error("your saved AniList sign-in can’t be read. Connect AniList again")]
     CredentialDecode(#[source] serde_json::Error),
-    #[error("could not encode the AniList credential for the secret store")]
+    #[error("couldn’t save your AniList sign-in. Try again")]
     CredentialEncode(#[source] serde_json::Error),
-    #[error("the AniList credential record is inconsistent")]
+    #[error("your saved AniList sign-in can’t be read. Connect AniList again")]
     CredentialInvalid,
 }
 

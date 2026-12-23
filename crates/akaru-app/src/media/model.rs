@@ -11,11 +11,11 @@ use crate::{SecretError, ServerBackend, ServerError, ServerId, TitleKey};
 pub enum MediaError {
     #[error("media servers are unavailable in the synthetic app")]
     Synthetic,
-    #[error("select a profile to access media servers")]
+    #[error("choose a profile first")]
     ProfileRequired,
-    #[error("the media profile has closed")]
+    #[error("the profile changed. Try again")]
     Closed(#[from] ScopeClosed),
-    #[error("a media worker failed")]
+    #[error("something went wrong with the media server. Try again")]
     Worker(#[from] tokio::task::JoinError),
     #[error(transparent)]
     Server(#[from] ServerError),
@@ -25,38 +25,36 @@ pub enum MediaError {
     Secret(#[from] SecretError),
     #[error(transparent)]
     Image(#[from] ImageError),
-    #[error("saved server endpoint is invalid")]
+    #[error("this server’s saved address can’t be used. Connect it again")]
     InvalidEndpoint(#[source] url::ParseError),
-    #[error("saved server {0} has no credentials")]
+    #[error("sign in to this server again")]
     MissingCredential(ServerId),
-    #[error("saved credential for server {0} is invalid")]
+    #[error("sign in to this server again")]
     InvalidCredential(ServerId),
-    #[error("server {0} is not connected")]
+    #[error("this server isn’t connected")]
     ServerUnavailable(ServerId),
-    #[error("server {server} lacks {capability}")]
+    #[error("this server can’t do that")]
     Capability {
         server: ServerId,
         capability: &'static str,
     },
-    #[error("title {0:?} was not found on a media server")]
+    #[error("this title is no longer on your server")]
     UnknownTitle(TitleKey),
-    #[error(
-        "This episode’s series is unavailable. You can still play the episode directly if the server provides it."
-    )]
+    #[error("this episode’s show isn’t available. You may still be able to play the episode")]
     EpisodeSeriesUnavailable,
-    #[error("the item is not playable")]
+    #[error("this can’t be played")]
     NotPlayable,
-    #[error("too many in-progress sign-ins")]
+    #[error("too many sign-ins are open. Finish or cancel one first")]
     TooManySignIns,
-    #[error("sign-in {0} is waiting for authorization")]
+    #[error("finish the sign-in in your browser first")]
     AuthorizationRequired(SignInId),
-    #[error("sign-in {0} is no longer active")]
+    #[error("this sign-in has expired. Start it again")]
     SignInExpired(SignInId),
-    #[error("server {0} was not advertised for this sign-in")]
+    #[error("this server isn’t part of the account. Choose another")]
     ResourceUnavailable(ServerId),
-    #[error("playback was already stopped")]
+    #[error("playback has already stopped")]
     PlaybackStopped,
-    #[error("the connection changed during playback")]
+    #[error("the connection changed while playing. Open the title again")]
     ConnectionChanged,
 }
 

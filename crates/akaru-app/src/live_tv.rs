@@ -59,11 +59,11 @@ pub enum LiveTvError {
     Media(#[from] MediaError),
     #[error(transparent)]
     Preferences(#[from] ProfilePreferenceError),
-    #[error("the channel could not be matched to a single connected tuner")]
+    #[error("this channel isn’t on your server any more. Refresh Live TV")]
     ChannelNotFound,
-    #[error("the live TV profile changed")]
+    #[error("the profile changed. Open Live TV again")]
     ProfileChanged,
-    #[error("live TV is unavailable in offline mode")]
+    #[error("you’re offline. Live TV needs a connection")]
     Offline,
 }
 
