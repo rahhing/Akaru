@@ -189,7 +189,7 @@ pub(crate) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
                 "navigation.position",
                 "Navigation",
                 "Bar position",
-                "Place the bar on any edge.",
+                "Let the style of Home bring its own, or place the bar on any edge.",
             )
         },
         choice(

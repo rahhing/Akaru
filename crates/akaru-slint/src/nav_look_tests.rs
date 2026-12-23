@@ -268,8 +268,12 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
         NavigationStyle::Floating
     );
 
+    assert!(layout.get_match_style());
+
     data.invoke_select_edge(NavigationEdge::Bottom);
     pump.run_for(Duration::from_millis(400));
+
+    assert!(!layout.get_match_style());
 
     assert_eq!(layout.get_navigation_look(), NavigationLook::Floating);
     assert_eq!(layout.get_edge(), NavigationEdge::Bottom);

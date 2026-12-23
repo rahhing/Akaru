@@ -52,9 +52,10 @@ export component TopBar inherits Rectangle {
     callback toggle-maximize();
     callback close();
 
-    property <length> buttons-middle: ShellLayout.floating-top ? ShellLayout.bar-middle : ShellLayout.strip-height / 2;
+    property <bool> bare: ShellLayout.floating-top || ShellLayout.styled;
+    property <length> buttons-middle: ShellLayout.buttons-middle;
 
-    height: ShellLayout.floating-top ? root.buttons-middle + 18px : ShellLayout.strip-height;
+    height: root.bare ? root.buttons-middle + 18px : ShellLayout.strip-height;
 
     TouchArea {
         pointer-event(event) => {
@@ -67,7 +68,7 @@ export component TopBar inherits Rectangle {
         }
     }
 
-    if root.window-buttons && !ShellLayout.floating-top: Rectangle {
+    if root.window-buttons && !root.bare: Rectangle {
         x: parent.width - self.width - 6px;
         y: root.buttons-middle - self.height / 2;
         width: 118px;

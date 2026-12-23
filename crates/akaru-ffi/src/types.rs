@@ -122,7 +122,7 @@ remote_enums! {
         Appearance, KeyboardShortcuts, ExportAndImport, About, AutoDownloader, Home,
     }
     NavigationLabels { IconsOnly, OnHover, Always }
-    NavigationPosition { Left, Right, Top, Bottom }
+    NavigationPosition { Style, Left, Right, Top, Bottom }
     NavigationStyle { Classic, Floating }
     CardSize { Compact, Default, Large }
     SearchOrder { Relevant, Score, Popular, Trending, Newest, Title }

@@ -15,8 +15,9 @@ import { Motion } from "components/motion.slint";
 import { Popout, Presence } from "components/overlay.slint";
 import { SelectMenu, SelectPopup } from "components/field.slint";
 export { SelectMenu }
-import { NavBar, NavMoreMenu, NavState } from "components/nav-bar.slint";
-export { Motion, NavState }
+import { Navigation, NavState } from "navigation/model.slint";
+import { NavigationHost } from "navigation/host.slint";
+export { Motion, Navigation, NavState }
 import { ArtworkAccent } from "components/artwork-accent.slint";
 export { ArtworkAccent }
 import { ArtworkGlow, BackdropFeatures, BackdropFrame, BackdropFraming, MediaBackdrop, PageArt } from "components/banner.slint";
@@ -48,7 +49,6 @@ import { HoverViewport } from "components/poster.slint";
 import { Button, Glass } from "components/buttons.slint";
 import { NoticeData, NoticeRow, NoticeTone, NotificationPanel, NotificationStack } from "components/notifications.slint";
 export { NoticeData, NoticeRow, NoticeTone, DiscoverControls, DiscoverShelfRow, DiscoverScheduleDay, DiscoverScheduleEntry }
-import { Rail } from "components/rail.slint";
 import { TopBar } from "components/top-bar.slint";
 import { AccountsData, AccountsPage, TrackerCard, TrackerMark } from "accounts.slint";
 import { ListEdit, ListFilter, ListRow, ListSection, MyListsData, MyListsPage } from "my-lists.slint";
@@ -113,79 +113,36 @@ import { MatchRow, MatchSheet, MetadataData, MetadataEditorSheet, TitleMenuItem,
 export { MatchRow, MetadataData, TitleMenu, TitleMenuItem }
 
 export component AppWindow inherits Window {
-    in property <bool> live-tv-enabled;
-    property <bool> horizontal: ShellLayout.floating-top || ShellLayout.edge == NavigationEdge.bottom;
+    in-out property <bool> live-tv-enabled <=> Navigation.live-tv;
+    in-out property <int> rail-current <=> Navigation.page;
+    property <bool> horizontal: ShellLayout.edge == NavigationEdge.top || ShellLayout.edge == NavigationEdge.bottom;
     property <bool> compact-nav: root.horizontal || root.height - ShellLayout.titlebar-inset < 800px;
-    property <NavItem> more-item: { key: Ids.more, label: "More", icon: @image-url("assets/icons/ellipsis.svg"), badge: root.badge(root.more-count), quiet: root.update-count == 0 };
-    pure function badge(count: int) -> string {
-        return count > 99 ? "99+" : count > 0 ? "" + count : "";
-    }
-
-    property <int> more-count: root.update-count > 0 ? root.update-count : LinkData.enabled ? LinkData.connected : 0;
     out property <[NavItem]> rail-top: root.compact-nav ? [
-        root.bar-places[0], root.bar-places[1], root.bar-places[2], root.bar-places[3],
-        root.bar-places[4], root.bar-places[5], root.bar-places[6], root.bar-places[7], root.more-item
+        Navigation.home, Navigation.libraries, Navigation.discover, Navigation.schedule, Navigation.manga,
+        Navigation.novels, Navigation.music, Navigation.lists, Navigation.more
     ] : [
-        { key: 0, label: "Home", icon: @image-url("assets/icons/home.svg") },
-        { key: 1, label: "Libraries", icon: @image-url("assets/icons/libraries.svg") },
-        { key: 2, label: "Live TV", icon: @image-url("assets/icons/live-tv.svg"), hidden: !root.live-tv-enabled },
-        { key: 3, label: "Music", icon: @image-url("assets/icons/music.svg") },
-        { key: 4, label: "Schedule", icon: @image-url("assets/icons/schedule.svg") },
-        { key: 9, label: "Manga", icon: @image-url("assets/icons/book-open.svg") },
-        { key: 10, label: "Novels", icon: @image-url("assets/icons/novels.svg") },
-        { key: 5, label: "My lists", icon: @image-url("assets/icons/lists.svg") },
-        { key: 35, label: "Stats", icon: @image-url("assets/icons/stats.svg") },
-        { key: 6, label: "Discover", icon: @image-url("assets/icons/discover.svg") },
-        { key: 7, label: "Search", icon: @image-url("assets/icons/search.svg") },
-        { key: 8, label: "Refresh", icon: @image-url("assets/icons/refresh.svg") },
+        Navigation.home, Navigation.libraries, Navigation.live-channels, Navigation.music, Navigation.schedule, Navigation.manga,
+        Navigation.novels, Navigation.lists, Navigation.stats, Navigation.discover, Navigation.search,
+        { key: 8, label: "Refresh", icon: Navigation.refresh.icon }
     ];
+    out property <[NavItem]> rail-bottom: root.compact-nav ? Navigation.tools : [
+        Navigation.extensions, Navigation.downloads,
+        { key: 23, label: "Match Inbox", icon: Navigation.match-inbox.icon },
+        Navigation.notifications, Navigation.settings,
+        { key: 31, label: "Auto Downloader", icon: Navigation.auto-downloader.icon, badge: Navigation.auto-downloader.badge, hidden: Navigation.auto-downloader.hidden },
+        Navigation.link-devices
+    ];
+    out property <[NavItem]> bar-more: Navigation.others;
     property <int> notice-profile: ProfilesData.current.key;
     changed notice-profile => { NoticeData.scope-changed(); RewatchData.scope-changed(); }
 
-    out property <[NavItem]> rail-bottom: root.compact-nav ? root.bar-tools : [
-        { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: root.badge(ExtensionsData.update-count) },
-        { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg"), badge: root.badge(NavState.downloads), quiet: true },
-        { key: 23, label: "Match Inbox", icon: @image-url("assets/icons/circle-check.svg") },
-        { key: 36, label: "Notifications", icon: @image-url("assets/icons/bell.svg"), badge: root.badge(NoticeData.unread), quiet: true },
-        { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
-        { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: root.badge(AutoDownloaderData.pending), hidden: !AutoDownloaderData.available },
-        { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: root.badge(LinkData.connected), quiet: true, hidden: !LinkData.enabled },
-    ];
-    property <int> update-count: ExtensionsData.update-count + (AutoDownloaderData.available ? AutoDownloaderData.pending : 0);
-    property <[NavItem]> bar-places: [
-        { key: 0, label: "Home", icon: @image-url("assets/icons/home.svg") },
-        { key: 1, label: "Libraries", icon: @image-url("assets/icons/libraries.svg") },
-        { key: 6, label: "Discover", icon: @image-url("assets/icons/discover.svg") },
-        { key: 4, label: "Schedule", icon: @image-url("assets/icons/schedule.svg") },
-        { key: 9, label: "Manga", icon: @image-url("assets/icons/book-open.svg") },
-        { key: 10, label: "Novels", icon: @image-url("assets/icons/novels.svg") },
-        { key: 3, label: "Music", icon: @image-url("assets/icons/music.svg") },
-        { key: 5, label: "My lists", icon: @image-url("assets/icons/lists.svg") },
-    ];
-    out property <[NavItem]> bar-more: [
-        { key: 35, label: "Stats", icon: @image-url("assets/icons/stats.svg") },
-        { key: 2, label: "Live TV", icon: @image-url("assets/icons/live-tv.svg"), hidden: !root.live-tv-enabled },
-        { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: root.badge(ExtensionsData.update-count) },
-        { key: 23, label: "Match inbox", icon: @image-url("assets/icons/circle-check.svg") },
-        { key: 31, label: "Auto downloader", icon: @image-url("assets/icons/rss.svg"), badge: root.badge(AutoDownloaderData.pending), hidden: !AutoDownloaderData.available },
-        { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: root.badge(LinkData.connected), quiet: true, hidden: !LinkData.enabled },
-        { key: 8, label: "Refresh this page", icon: @image-url("assets/icons/refresh.svg") },
-    ];
-    property <[NavItem]> bar-tools: [
-        { key: 7, label: "Search", icon: @image-url("assets/icons/search.svg") },
-        { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg"), badge: root.badge(NavState.downloads), quiet: true },
-        { key: 36, label: "Notifications", icon: @image-url("assets/icons/bell.svg"), badge: root.badge(NoticeData.unread), quiet: true },
-        { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
-    ];
-    property <int> navigation-current: NoticeData.open ? 36 : LinkData.open ? 34 : root.rail-current;
-    property <int> visible-current: root.compact-nav && root.more-current ? Ids.more : root.navigation-current;
     property <NavigationEdge> edge: ShellLayout.edge;
-    property <int> visible-links: (root.compact-nav ? 1 : 0) + (root.live-tv-enabled ? 2 : 0)
-        + (AutoDownloaderData.available ? 4 : 0) + (LinkData.enabled ? 8 : 0);
+    property <string> look: ShellLayout.look;
+    property <int> visible-links: (root.compact-nav ? 1 : 0) + Navigation.visible-links;
     callback navigation-changed();
     changed edge => { NavState.more-open = false; Tip.open = false; root.navigation-changed(); }
+    changed look => { NavState.more-open = false; Tip.open = false; root.navigation-changed(); }
     changed visible-links => { NavState.more-open = false; root.navigation-changed(); }
-    property <bool> more-current: root.navigation-current == 35 || root.navigation-current == 2 || root.navigation-current == 20 || root.navigation-current == 23 || root.navigation-current == 31 || root.navigation-current == 34;
     property <bool> menu-visible: NavState.more-open;
     property <bool> menu-open: NavState.more-open || ProfilesData.menu-open || NoticeData.open || TitleMenu.open;
     out property <bool> tip-shown: Tip.open && !root.menu-open;
@@ -199,10 +156,6 @@ export component AppWindow inherits Window {
             NavState.more-focus = -1;
         }
     }
-    property <float> more-presence: NavState.more-open && root.chrome ? 1 : 0;
-
-    animate more-presence { duration: NavState.more-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
-
     property <PageKind> held-page: root.page;
     property <PageKind> shown-page: Motion.on ? root.held-page : root.page;
     in property <int> page-visit;
@@ -269,7 +222,6 @@ export component AppWindow inherits Window {
     in-out property <bool> window-buttons <=> ShellLayout.window-buttons;
     in property <bool> native-frame;
     in-out property <bool> route-loading;
-    in-out property <int> rail-current: 0;
     in-out property <int> slide-index;
     in-out property <int> tab;
     in-out property <int> genre;
@@ -819,49 +771,16 @@ export component AppWindow inherits Window {
 
         }
 
-        if root.chrome && root.horizontal: NavBar {
-            y: ShellLayout.floating-top ? ShellLayout.bar-middle - self.height / 2 : root.height - self.height - 6px;
-            window-width: root.width;
-            trailing-clearance: root.window-buttons && ShellLayout.floating-top ? 134px : 12px;
-            places: root.bar-places;
-            tools: root.bar-tools;
-            current: root.navigation-current;
-            more-current: root.more-current;
-            more-item: root.more-item;
-            navigate(key) => { root.navigate(key); }
-            drag => { root.drag(); }
-            toggle-maximize => { root.toggle-maximize(); }
-        }
-
-        if root.chrome && !root.horizontal: Rail {
-            x: ShellLayout.edge == NavigationEdge.right ? root.width - self.width : 0px;
-            y: 0px;
-            width: self.target-width;
-
-            animate width {
-                duration: self.expanded ? Motion.base : Motion.exit;
-                easing: Tokens.ease-calm;
-            }
-            height: root.height;
-            edge: ShellLayout.edge;
-            top-items: root.rail-top;
-            bottom-items: root.rail-bottom;
-            current: root.visible-current;
-            navigate(key) => {
-                if key == Ids.more { NavState.more-open = !NavState.more-open; }
-                else { root.navigate(key); }
-            }
-            drag => { root.drag(); }
-            toggle-maximize => { root.toggle-maximize(); }
-        }
-
-        if root.more-presence > 0: NavMoreMenu {
+        NavigationHost {
             width: root.width;
             height: root.height;
-            items: root.bar-more;
-            current: root.navigation-current;
-            presence: root.more-presence;
-            navigate(key) => { root.navigate(key); }
+            shown: root.chrome;
+            compact: root.compact-nav;
+            lead: root.rail-top;
+            trail: root.rail-bottom;
+            open(key) => { root.navigate(key); }
+            drag => { root.drag(); }
+            toggle-maximize => { root.toggle-maximize(); }
         }
 
         if root.page == PageKind.live-tv: LiveTvDialog {

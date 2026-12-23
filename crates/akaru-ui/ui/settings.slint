@@ -375,10 +375,10 @@ component PreviewGallery inherits Rectangle {
     in property <bool> positions;
     in property <int> group;
     in property <int> focused-item: -1;
-    property <int> columns: root.positions ? 4 : 5;
+    property <int> columns: 5;
     property <length> gap: root.width < 740px ? 8px : 12px;
     property <length> column: (root.width + root.gap) / root.columns;
-    property <int> selected-position: ShellLayout.edge == NavigationEdge.top ? 0 : ShellLayout.edge == NavigationEdge.left ? 1 : ShellLayout.edge == NavigationEdge.right ? 2 : 3;
+    property <int> selected-position: ShellLayout.match-style ? 0 : ShellLayout.edge == NavigationEdge.top ? 1 : ShellLayout.edge == NavigationEdge.left ? 2 : ShellLayout.edge == NavigationEdge.right ? 3 : 4;
     property <int> selected-theme: -1;
     property <int> selected: root.positions ? root.selected-position : root.selected-theme;
 
@@ -393,13 +393,16 @@ component PreviewGallery inherits Rectangle {
 
     if root.positions: HorizontalLayout {
         spacing: root.gap;
-        for position[index] in ["Top", "Left", "Right", "Bottom"]: PreviewOption {
+        for position[index] in ["Match the style", "Top", "Left", "Right", "Bottom"]: PreviewOption {
             label: position;
             palette: SettingsData.preview;
-            edge: index == 0 ? NavigationEdge.top : index == 1 ? NavigationEdge.left : index == 2 ? NavigationEdge.right : NavigationEdge.bottom;
+            edge: index <= 1 ? NavigationEdge.top : index == 2 ? NavigationEdge.left : index == 3 ? NavigationEdge.right : NavigationEdge.bottom;
             current: index == root.selected-position;
             focused: root.focused-item == index;
-            activated => { SettingsData.select-edge(self.edge); }
+            activated => {
+                if index == 0 { SettingsData.select-style-navigation(); }
+                else { SettingsData.select-edge(self.edge); }
+            }
         }
     }
 

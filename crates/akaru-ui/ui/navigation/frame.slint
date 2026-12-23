@@ -1,0 +1,37 @@
+import { NavigationRoom, ShellLayout } from "../settings-data.slint";
+import { Navigation, NavState } from "model.slint";
+
+export component NavigationFrame inherits Rectangle {
+    in property <NavigationRoom> room;
+    in property <length> bar-x;
+    in property <length> bar-y;
+    in property <length> bar-width: self.width;
+    in property <length> bar-height;
+    in property <int> fit: 99;
+    in property <bool> own-menu;
+    in property <float> menu-presence;
+    callback open(int);
+    callback drag();
+    callback toggle-maximize();
+
+    function give-room() {
+        ShellLayout.room = root.room;
+        Navigation.fit = root.fit;
+        Navigation.own-menu = root.own-menu;
+        NavState.bar-start = root.bar-x;
+        NavState.bar-end = root.bar-x + root.bar-width;
+        NavState.bar-top = root.bar-y;
+        NavState.bar-bottom = root.bar-y + root.bar-height;
+    }
+
+    init => { root.give-room(); }
+    changed room => { root.give-room(); }
+    changed fit => { root.give-room(); }
+    changed own-menu => { root.give-room(); }
+    changed bar-x => { root.give-room(); }
+    changed bar-y => { root.give-room(); }
+    changed bar-width => { root.give-room(); }
+    changed bar-height => { root.give-room(); }
+
+    @children
+}

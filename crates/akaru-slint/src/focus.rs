@@ -2,10 +2,12 @@ use akaru_focus::{
     Boundary, Direction, Flow, Focus, Intent, Item, ItemKey, Navigator, Outcome, Row, RowId,
     Section, SectionId, Target,
 };
-use slint::{ComponentHandle, Model};
+use slint::ComponentHandle;
 
 use crate::{
-    AppWindow, FocusState, Ids, NavigationEdge, Notice, Notices, ShellLayout, keys::Pressed,
+    AppWindow, FocusState, Ids, NavigationEdge, Notice, Notices, ShellLayout,
+    keys::Pressed,
+    navigation_look::{self, Links},
     pages::notice,
 };
 
@@ -101,15 +103,7 @@ impl Chrome {
     }
 
     pub fn bar(self, ui: &AppWindow, content: SectionId) -> Section {
-        let top = ui.get_rail_top();
-        let bottom = ui.get_rail_bottom();
-
-        let keys = top
-            .iter()
-            .chain(bottom.iter())
-            .filter(|item| !item.hidden)
-            .map(|item| item.key)
-            .chain([ui.global::<Ids>().get_avatar()]);
+        let keys = (navigation_look::in_use(ui).stops)(&Links::read(ui));
         let flow = match self.edge {
             NavigationEdge::Top | NavigationEdge::Bottom => Flow::Horizontal,
             NavigationEdge::Left | NavigationEdge::Right => Flow::Vertical,

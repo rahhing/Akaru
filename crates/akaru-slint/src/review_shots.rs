@@ -2254,6 +2254,7 @@ fn every_bar_position_insets_the_content_on_its_own_edge() {
     let mut settings = akaru_app::ProfileSettings::default();
 
     for position in [
+        NavigationPosition::Style,
         NavigationPosition::Left,
         NavigationPosition::Right,
         NavigationPosition::Top,
@@ -2272,18 +2273,26 @@ fn every_bar_position_insets_the_content_on_its_own_edge() {
         let expected = match position {
             NavigationPosition::Left => [true, false, false, false],
             NavigationPosition::Right => [false, true, false, false],
-            NavigationPosition::Top => [false, false, true, false],
+            NavigationPosition::Style | NavigationPosition::Top => [false, false, true, false],
             NavigationPosition::Bottom => [false, false, false, true],
         };
 
         assert_eq!(occupied, expected, "{position:?}");
         assert_eq!(layout.get_top(), 0.0);
+        assert_eq!(
+            layout.get_match_style(),
+            position == NavigationPosition::Style
+        );
+        assert!(!layout.get_styled());
 
         ui.set_window_buttons(false);
 
         assert_eq!(
             layout.get_page_top(),
-            if position == NavigationPosition::Top {
+            if matches!(
+                position,
+                NavigationPosition::Style | NavigationPosition::Top
+            ) {
                 84.0
             } else {
                 0.0

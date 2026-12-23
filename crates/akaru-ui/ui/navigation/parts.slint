@@ -1,0 +1,330 @@
+import { NavItem } from "../data.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { FocusState, Ids, Tip } from "../state.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Icon } from "../components/basics.slint";
+import { Motion } from "../components/motion.slint";
+import { CountBadge } from "../components/nav-bar.slint";
+import { Avatar, ProfilesData } from "../profiles.slint";
+import { Navigation, NavState } from "model.slint";
+
+export enum TipSide { right, left, below, above }
+
+export component NavigationTarget inherits Rectangle {
+    in property <NavItem> item;
+    in property <bool> current;
+    in property <bool> named;
+    in property <TipSide> tip-side: TipSide.below;
+    out property <bool> focused: !NavState.more-open && FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
+    out property <bool> hovered: touch.has-hover;
+    out property <bool> pressed: touch.pressed;
+    out property <color> ink: root.current ? Theme.ink
+        : touch.has-hover || root.focused ? Theme.ink.with-alpha(0.92) : Theme.ink.with-alpha(0.64);
+    callback chosen(int);
+    callback placed(length, length);
+
+    function report() {
+        if root.current { root.placed(root.x, root.width); }
+        if root.item.key == Ids.more {
+            NavState.more-anchor = root.absolute-position.x + root.width / 2;
+            NavState.side-anchor = root.absolute-position.y + root.height / 2;
+        }
+    }
+
+    function choose() {
+        Tip.open = false;
+        if root.item.key == Ids.more { NavState.more-open = !NavState.more-open; }
+        else { root.chosen(root.item.key); }
+    }
+
+    init => { root.report(); }
+    changed x => { root.report(); }
+    changed width => { root.report(); }
+    changed current => { root.report(); }
+
+    accessible-role: button;
+    accessible-label: root.item.label;
+    accessible-description: root.item.badge;
+    accessible-action-default => { root.choose(); }
+
+    visible: !root.item.hidden;
+    border-width: root.focused ? 1px : 0px;
+    border-color: Theme.ring;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.choose(); }
+        changed has-hover => {
+            if self.has-hover && !root.named {
+                Tip.text = root.item.label;
+                Tip.side = root.tip-side == TipSide.right ? 0 : root.tip-side == TipSide.left ? 1 : root.tip-side == TipSide.below ? 2 : 3;
+                Tip.x = root.absolute-position.x + (root.tip-side == TipSide.right ? root.width + 8px : root.tip-side == TipSide.left ? -8px : root.width / 2);
+                Tip.y = root.absolute-position.y + (root.tip-side == TipSide.below ? root.height + 10px : root.tip-side == TipSide.above ? -10px : root.height / 2);
+                Tip.open = true;
+            } else if Tip.text == root.item.label {
+                Tip.open = false;
+            }
+        }
+    }
+
+    @children
+}
+
+export component NavigationSign inherits NavigationTarget {
+    in property <length> icon-size: 18px;
+
+    width: 38px;
+    height: 38px;
+    border-radius: self.height / 2;
+    background: Theme.ink.with-alpha(root.focused ? 0.1 : root.hovered ? 0.055 : 0);
+
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Icon {
+        source: root.item.icon;
+        size: root.icon-size;
+        tint: root.ink;
+
+        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    if root.item.badge != "": CountBadge {
+        x: root.width / 2 + 5px;
+        y: 0px;
+        text: root.item.badge;
+        quiet: root.item.quiet;
+    }
+}
+
+export component NavigationWord inherits NavigationTarget {
+    in property <length> font-size: 14px;
+    in property <int> font-weight: Tokens.weight-semibold;
+    in property <length> side-padding: 12px;
+    in property <bool> chevron: root.item.key == Ids.more;
+    property <length> tail: root.chevron ? 18px : 0px;
+    property <length> count-width: root.item.badge == "" ? 0px : 24px;
+
+    named: true;
+    width: ceil(word.preferred-width / 1px) * 1px + 2 * root.side-padding + root.tail + root.count-width;
+    height: 38px;
+    border-radius: self.height / 2;
+    background: Theme.ink.with-alpha(root.focused || (root.chevron && NavState.more-open) ? 0.1 : root.hovered ? 0.055 : 0);
+
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    word := Text {
+        x: root.side-padding;
+        height: parent.height;
+        text: root.item.label;
+        color: root.ink;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        vertical-alignment: center;
+
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    if root.chevron: Icon {
+        x: root.side-padding + word.width + 4px;
+        source: @image-url("../assets/icons/chevron-down.svg");
+        size: 14px;
+        tint: root.ink;
+        transform-rotation: NavState.more-open ? 180deg : 0deg;
+
+        animate transform-rotation { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+
+    if root.item.badge != "": CountBadge {
+        x: root.side-padding + word.width + root.tail + 6px;
+        text: root.item.badge;
+        quiet: root.item.quiet;
+    }
+}
+
+export component NavigationWords inherits Rectangle {
+    in property <length> room;
+    in property <length> font-size: 14px;
+    in property <int> font-weight: Tokens.weight-semibold;
+    in property <length> side-padding: 12px;
+    in property <length> spacing: 2px;
+    out property <int> fit;
+    out property <length> light-x;
+    out property <length> light-width;
+    callback chosen(int);
+
+    property <length> words-end;
+
+    width: root.words-end + more.width;
+    height: 38px;
+
+    HorizontalLayout {
+        x: 0px;
+        width: self.preferred-width;
+        spacing: root.spacing;
+
+        for item[index] in Navigation.places: word := NavigationWord {
+            property <length> end: self.x + self.width + root.spacing;
+            property <bool> fits: self.end + more.width <= root.room;
+            property <bool> last: self.fits && index == root.fit - 1;
+
+            function finish() { if self.last { root.words-end = self.end; } }
+
+            init => {
+                if self.fits { root.fit += 1; }
+                self.finish();
+            }
+            changed fits => { root.fit += self.fits ? 1 : -1; }
+            changed last => { self.finish(); }
+            changed end => { self.finish(); }
+
+            visible: self.fits;
+            item: item;
+            current: self.fits && item.key == Navigation.current;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            side-padding: root.side-padding;
+            placed(x, width) => { root.light-x = x; root.light-width = width; }
+            chosen(key) => { root.chosen(key); }
+        }
+    }
+
+    more := NavigationWord {
+        x: root.words-end;
+        item: Navigation.more;
+        current: Navigation.in-others;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        side-padding: root.side-padding;
+        placed(x, width) => { root.light-x = x; root.light-width = width; }
+    }
+}
+
+export component NavigationTools inherits HorizontalLayout {
+    in property <length> icon-size: 18px;
+    in property <TipSide> tip-side: TipSide.below;
+    callback chosen(int);
+
+    spacing: 2px;
+
+    for item in Navigation.tools: NavigationSign {
+        item: item;
+        current: item.key == Navigation.current;
+        icon-size: root.icon-size;
+        tip-side: root.tip-side;
+        chosen(key) => { root.chosen(key); }
+    }
+}
+
+export component NavigationProfile inherits Rectangle {
+    in property <length> size: 32px;
+
+    width: root.size + 6px;
+    height: self.width;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: ProfilesData.current.name == "" ? "Profile" : ProfilesData.current.name;
+    accessible-action-default => { root.toggle(); }
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    function toggle() {
+        Tip.open = false;
+        ProfilesData.menu-open = !ProfilesData.menu-open;
+    }
+
+    Avatar {
+        profile: ProfilesData.current;
+        size: root.size;
+    }
+
+    Rectangle {
+        width: root.size + 4px;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1.5px;
+        border-color: Theme.ink.with-alpha(0.5);
+        opacity: touch.has-hover || ProfilesData.menu-open || FocusState.is(Ids.rail, Ids.rail-row, Ids.avatar) ? 1 : 0;
+
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggle(); }
+    }
+}
+
+export component WindowHandle inherits TouchArea {
+    callback drag();
+    callback toggle-maximize();
+
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+            root.drag();
+        }
+    }
+    double-clicked => { root.toggle-maximize(); }
+}
+
+export component PictureFall inherits Rectangle {
+    in property <float> strength: 0.62;
+
+    background: @linear-gradient(180deg, Theme.background.with-alpha(root.strength) 0%, Theme.background.with-alpha(root.strength * 0.6) 45%, Theme.background.with-alpha(0) 100%);
+}
+
+export component DockTile inherits NavigationTarget {
+    in property <length> tile: 44px;
+    in property <length> grown: 54px;
+
+    width: root.current ? root.grown : root.tile;
+    height: self.width;
+    border-radius: round(self.width * 0.28 / 1px) * 1px;
+    border-width: 1px;
+    border-color: root.focused ? Theme.ring : Theme.ink.with-alpha(root.current ? 0.18 : 0.08);
+    background: Theme.ink.with-alpha(root.current ? 0.16 : root.hovered || root.focused ? 0.12 : 0.06);
+    tip-side: TipSide.above;
+
+    animate width { duration: Motion.base; easing: Tokens.ease-calm; }
+    animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Icon {
+        source: root.item.icon;
+        size: root.current ? 22px : 19px;
+        tint: root.ink;
+
+        animate size { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+
+    if root.item.badge != "": CountBadge {
+        x: root.width - self.width + 5px;
+        y: -5px;
+        text: root.item.badge;
+        quiet: root.item.quiet;
+    }
+}
+
+export component NavigationSheet inherits Rectangle {
+    in property <float> presence;
+
+    background: Theme.background.with-alpha(0.7 * root.presence);
+    backdrop-blur: root.presence * 28px;
+
+    TouchArea {
+        enabled: NavState.more-open;
+        clicked => { NavState.more-open = false; }
+        scroll-event => { accept }
+    }
+
+    Rectangle {
+        y: (root.presence - 1) * Motion.rise;
+        width: parent.width;
+        height: parent.height;
+        opacity: root.presence;
+
+        @children
+    }
+}

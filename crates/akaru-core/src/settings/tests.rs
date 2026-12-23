@@ -40,7 +40,7 @@ fn version_one_records_keep_their_interface_and_gain_default_appearance() {
     assert_eq!(upgraded.home, old.home);
     assert_eq!(
         upgraded.appearance.navigation_position,
-        NavigationPosition::Top
+        NavigationPosition::Style
     );
     assert!(upgraded.shortcuts.is_empty());
     assert!(ProfileSettings::upgrade(10, &payload).is_err());
@@ -221,7 +221,7 @@ fn version_seven_preserves_style_and_opens_up_the_navigation() {
     assert_eq!(upgraded.appearance.navigation_transparency, 40);
     assert_eq!(
         upgraded.appearance.navigation_position,
-        NavigationPosition::Top
+        NavigationPosition::Style
     );
 }
 
@@ -265,7 +265,7 @@ fn old_navigation_migrates_in_stored_profiles_and_backups() {
             assert_eq!(upgraded.appearance.navigation_transparency, expected);
             assert_eq!(
                 upgraded.appearance.navigation_position,
-                NavigationPosition::Top
+                NavigationPosition::Style
             );
             assert_eq!(upgraded.player.volume, 55);
 
@@ -279,17 +279,18 @@ fn old_navigation_migrates_in_stored_profiles_and_backups() {
 }
 
 #[test]
-fn new_profiles_start_on_top_and_keep_later_navigation_choices() {
+fn new_profiles_match_the_style_and_keep_later_navigation_choices() {
     let mut settings = ProfileSettings::default();
 
     assert_eq!(
         settings.appearance.navigation_position,
-        NavigationPosition::Top
+        NavigationPosition::Style
     );
     assert_eq!(settings.appearance.navigation_transparency, 40);
     assert_eq!(settings.interface.navigation.label_choice(), "On hover");
 
     for (position, choice) in [
+        (NavigationPosition::Top, "Icons only"),
         (NavigationPosition::Left, "Icons only"),
         (NavigationPosition::Right, "On hover"),
         (NavigationPosition::Bottom, "Always"),
@@ -361,7 +362,7 @@ fn removed_navigation_styles_load_as_classic_without_losing_profile_settings() {
         assert_eq!(stored.appearance.navigation_style, NavigationStyle::Classic);
         assert_eq!(
             stored.appearance.navigation_position,
-            NavigationPosition::Top
+            NavigationPosition::Style
         );
         assert_eq!(stored.appearance.navigation_transparency, 48);
         assert_eq!(stored.appearance.accent, Some(Rgb(31, 83, 177)));

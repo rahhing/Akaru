@@ -1,0 +1,80 @@
+import { NavItem } from "../data.slint";
+import { Ids } from "../state.slint";
+import { ProfileCard, ProfilesData } from "../profiles.slint";
+import { AutoDownloaderData } from "../autodl.slint";
+import { ExtensionsData } from "../extensions.slint";
+import { LinkData } from "../link.slint";
+import { NoticeData } from "../components/notifications.slint";
+
+export global NavState {
+    in-out property <bool> more-open;
+    in-out property <int> more-focus: -1;
+    in-out property <int> downloads;
+    in-out property <length> more-anchor;
+    in-out property <length> bar-start;
+    in-out property <length> bar-end;
+    in-out property <length> bar-top;
+    in-out property <length> side-anchor;
+    in-out property <bool> labelled;
+    in-out property <length> bar-bottom;
+}
+
+export global Navigation {
+    in-out property <int> page;
+    in-out property <bool> live-tv;
+    in-out property <int> fit: 99;
+    in-out property <bool> own-menu;
+
+    out property <int> current: NoticeData.open ? 36 : LinkData.open ? 34 : self.page;
+    out property <NavItem> current-link: self.link(self.current);
+    out property <ProfileCard> profile: ProfilesData.current;
+    out property <int> update-count: ExtensionsData.update-count + (AutoDownloaderData.available ? AutoDownloaderData.pending : 0);
+    property <int> more-count: self.update-count > 0 ? self.update-count : LinkData.enabled ? LinkData.connected : 0;
+
+    out property <NavItem> home: { key: 0, label: "Home", icon: @image-url("../assets/icons/home.svg") };
+    out property <NavItem> libraries: { key: 1, label: "Libraries", icon: @image-url("../assets/icons/libraries.svg") };
+    out property <NavItem> live-channels: { key: 2, label: "Live TV", icon: @image-url("../assets/icons/live-tv.svg"), hidden: !self.live-tv };
+    out property <NavItem> music: { key: 3, label: "Music", icon: @image-url("../assets/icons/music.svg") };
+    out property <NavItem> schedule: { key: 4, label: "Schedule", icon: @image-url("../assets/icons/schedule.svg") };
+    out property <NavItem> lists: { key: 5, label: "My lists", icon: @image-url("../assets/icons/lists.svg") };
+    out property <NavItem> discover: { key: 6, label: "Discover", icon: @image-url("../assets/icons/discover.svg") };
+    out property <NavItem> search: { key: 7, label: "Search", icon: @image-url("../assets/icons/search.svg") };
+    out property <NavItem> refresh: { key: 8, label: "Refresh this page", icon: @image-url("../assets/icons/refresh.svg") };
+    out property <NavItem> manga: { key: 9, label: "Manga", icon: @image-url("../assets/icons/book-open.svg") };
+    out property <NavItem> novels: { key: 10, label: "Novels", icon: @image-url("../assets/icons/novels.svg") };
+    out property <NavItem> extensions: { key: 20, label: "Extensions", icon: @image-url("../assets/icons/extensions.svg"), badge: self.badge(ExtensionsData.update-count) };
+    out property <NavItem> downloads: { key: 21, label: "Downloads", icon: @image-url("../assets/icons/downloads.svg"), badge: self.badge(NavState.downloads), quiet: true };
+    out property <NavItem> settings: { key: 22, label: "Settings", icon: @image-url("../assets/icons/settings.svg") };
+    out property <NavItem> match-inbox: { key: 23, label: "Match inbox", icon: @image-url("../assets/icons/circle-check.svg") };
+    out property <NavItem> auto-downloader: { key: 31, label: "Auto downloader", icon: @image-url("../assets/icons/rss.svg"), badge: self.badge(AutoDownloaderData.pending), hidden: !AutoDownloaderData.available };
+    out property <NavItem> link-devices: { key: 34, label: "akaru Link", icon: @image-url("../assets/icons/users.svg"), badge: self.badge(LinkData.connected), quiet: true, hidden: !LinkData.enabled };
+    out property <NavItem> stats: { key: 35, label: "Stats", icon: @image-url("../assets/icons/stats.svg") };
+    out property <NavItem> notifications: { key: 36, label: "Notifications", icon: @image-url("../assets/icons/bell.svg"), badge: self.badge(NoticeData.unread), quiet: true };
+    out property <NavItem> more: { key: Ids.more, label: "More", icon: @image-url("../assets/icons/ellipsis.svg"), badge: self.badge(self.more-count), quiet: self.update-count == 0 };
+
+    out property <[NavItem]> places: [self.home, self.libraries, self.discover, self.schedule, self.manga, self.novels, self.music, self.lists];
+    out property <[NavItem]> tools: [self.search, self.downloads, self.notifications, self.settings];
+    out property <[NavItem]> others: [self.stats, self.live-channels, self.extensions, self.match-inbox, self.auto-downloader, self.link-devices, self.refresh];
+
+    out property <bool> in-others: self.place-of(self.current) >= self.fit || self.current == 35 || self.current == 2 || self.current == 20 || self.current == 23 || self.current == 31 || self.current == 34;
+    out property <int> visible-links: (self.live-tv ? 2 : 0) + (AutoDownloaderData.available ? 4 : 0) + (LinkData.enabled ? 8 : 0) + 16 * min(self.fit, self.places.length);
+
+    pure function badge(count: int) -> string {
+        return count > 99 ? "99+" : count > 0 ? "" + count : "";
+    }
+
+    pure function place-of(key: int) -> int {
+        return self.places[0].key == key ? 0 : self.places[1].key == key ? 1 : self.places[2].key == key ? 2
+            : self.places[3].key == key ? 3 : self.places[4].key == key ? 4 : self.places[5].key == key ? 5
+            : self.places[6].key == key ? 6 : self.places[7].key == key ? 7 : -1;
+    }
+
+    public pure function link(key: int) -> NavItem {
+        return key == 1 ? self.libraries : key == 2 ? self.live-channels : key == 3 ? self.music
+            : key == 4 ? self.schedule : key == 5 ? self.lists : key == 6 ? self.discover : key == 7 ? self.search
+            : key == 8 ? self.refresh : key == 9 ? self.manga : key == 10 ? self.novels : key == 20 ? self.extensions
+            : key == 21 ? self.downloads : key == 22 ? self.settings : key == 23 ? self.match-inbox
+            : key == 31 ? self.auto-downloader : key == 34 ? self.link-devices : key == 35 ? self.stats
+            : key == 36 ? self.notifications : self.home;
+    }
+}

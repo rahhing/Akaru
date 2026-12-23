@@ -84,7 +84,7 @@ impl<A: Into<AppearanceSettings>, N: Into<NavigationSettingsV2>, P: Into<PlayerS
         let interface = self.interface;
         let old = interface.navigation.into();
 
-        appearance.navigation_position = NavigationPosition::Top;
+        appearance.navigation_position = NavigationPosition::Style;
         appearance.navigation_transparency = match appearance.navigation_transparency {
             _ if old.disable_sidebar_transparency => 0,
             0 if version < 10 => DEFAULT_NAVIGATION_TRANSPARENCY,

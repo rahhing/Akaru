@@ -31,7 +31,7 @@ fn focus_count(data: &SettingsData<'_>, row: &SettingRow) -> usize {
         SettingControl::Choice => row.options.row_count(),
         SettingControl::Amount => 2,
         SettingControl::HomeItem => 3,
-        SettingControl::Position => 4,
+        SettingControl::Position => 5,
         SettingControl::Accents => data.get_accents().row_count() + 1,
         SettingControl::Themes => {
             let first = row.id == "appearance.theme";
@@ -190,8 +190,13 @@ impl SettingsController {
                     NavigationEdge::Right,
                     NavigationEdge::Bottom,
                 ];
-                if let Some(edge) = edges.get(item) {
-                    data.invoke_select_edge(*edge);
+                match item.checked_sub(1) {
+                    None => data.invoke_select_style_navigation(),
+                    Some(place) => {
+                        if let Some(edge) = edges.get(place) {
+                            data.invoke_select_edge(*edge);
+                        }
+                    }
                 }
             }
             SettingControl::CustomColour => {

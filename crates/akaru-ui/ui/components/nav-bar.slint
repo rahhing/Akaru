@@ -7,19 +7,7 @@ import { Avatar, ProfilesData } from "../profiles.slint";
 import { Icon } from "basics.slint";
 import { AkaruLogo } from "logo.slint";
 import { Motion, SoftLight } from "motion.slint";
-
-export global NavState {
-    in-out property <bool> more-open;
-    in-out property <int> more-focus: -1;
-    in-out property <int> downloads;
-    in-out property <length> more-anchor;
-    in-out property <length> bar-start;
-    in-out property <length> bar-end;
-    in-out property <length> bar-top;
-    in-out property <length> side-anchor;
-    in-out property <bool> labelled;
-    in-out property <length> bar-bottom;
-}
+import { Navigation, NavState } from "../navigation/model.slint";
 
 export component CountBadge inherits Rectangle {
     in property <string> text;
@@ -306,7 +294,68 @@ export component NavBar inherits Rectangle {
     }
 }
 
+component MenuEntry inherits Rectangle {
+    in property <NavItem> item;
+    in property <bool> current;
+    callback chosen(int);
+
+    property <bool> focused: NavState.more-focus == root.item.key;
+    visible: !root.item.hidden;
+    height: root.item.hidden ? 0px : 42px;
+    border-radius: 13px;
+    background: Theme.ink.with-alpha(entry-touch.pressed ? 0.14 : entry-touch.has-hover || self.focused ? 0.09 : 0);
+    accessible-role: button;
+    accessible-label: root.item.label;
+    accessible-description: root.item.badge;
+    accessible-action-default => {
+        if NavState.more-open { NavState.more-open = false; root.chosen(root.item.key); }
+    }
+
+    transform-scale: entry-touch.pressed ? Motion.press-scale : 1;
+    animate transform-scale, background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    HorizontalLayout {
+        padding-left: 13px;
+        padding-right: 13px;
+        spacing: 13px;
+
+        Icon {
+            y: (parent.height - self.height) / 2;
+            source: root.item.icon;
+            size: 18px;
+            tint: root.current ? Theme.ink : Theme.ink.with-alpha(0.76);
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.item.label;
+            color: root.current ? Theme.ink : Theme.ink.with-alpha(0.76);
+            font-size: 14px;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+        }
+
+        if root.item.badge != "": VerticalLayout {
+            alignment: center;
+            CountBadge {
+                text: root.item.badge;
+                quiet: root.item.quiet;
+            }
+        }
+    }
+
+    entry-touch := TouchArea {
+        enabled: NavState.more-open;
+        mouse-cursor: pointer;
+        clicked => {
+            NavState.more-open = false;
+            root.chosen(root.item.key);
+        }
+    }
+}
+
 export component NavMoreMenu inherits Rectangle {
+    in property <[NavItem]> places;
     in property <[NavItem]> items;
     in property <int> current;
     in property <float> presence: 1;
@@ -346,60 +395,16 @@ export component NavMoreMenu inherits Rectangle {
         list := VerticalLayout {
             padding: 8px;
 
-            for item in root.items: entry := Rectangle {
-                property <bool> focused: NavState.more-focus == item.key;
-                visible: !item.hidden;
-                height: item.hidden ? 0px : 42px;
-                border-radius: 13px;
-                background: Theme.ink.with-alpha(entry-touch.pressed ? 0.14 : entry-touch.has-hover || self.focused ? 0.09 : 0);
-                accessible-role: button;
-                accessible-label: item.label;
-                accessible-description: item.badge;
-                accessible-action-default => {
-                    if NavState.more-open { NavState.more-open = false; root.navigate(item.key); }
-                }
+            for item[index] in root.places: MenuEntry {
+                item: { key: item.key, label: item.label, icon: item.icon, badge: item.badge, quiet: item.quiet, hidden: item.hidden || index < Navigation.fit };
+                current: item.key == root.current;
+                chosen(key) => { root.navigate(key); }
+            }
 
-                transform-scale: entry-touch.pressed ? Motion.press-scale : 1;
-                animate transform-scale, background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-                HorizontalLayout {
-                    padding-left: 13px;
-                    padding-right: 13px;
-                    spacing: 13px;
-
-                    Icon {
-                        y: (parent.height - self.height) / 2;
-                        source: item.icon;
-                        size: 18px;
-                        tint: item.key == root.current ? Theme.ink : Theme.ink.with-alpha(0.76);
-                    }
-
-                    Text {
-                        horizontal-stretch: 1;
-                        text: item.label;
-                        color: item.key == root.current ? Theme.ink : Theme.ink.with-alpha(0.76);
-                        font-size: 14px;
-                        font-weight: Tokens.weight-semibold;
-                        vertical-alignment: center;
-                    }
-
-                    if item.badge != "": VerticalLayout {
-                        alignment: center;
-                        CountBadge {
-                            text: item.badge;
-                            quiet: item.quiet;
-                        }
-                    }
-                }
-
-                entry-touch := TouchArea {
-                    enabled: NavState.more-open;
-                    mouse-cursor: pointer;
-                    clicked => {
-                        NavState.more-open = false;
-                        root.navigate(item.key);
-                    }
-                }
+            for item in root.items: MenuEntry {
+                item: item;
+                current: item.key == root.current;
+                chosen(key) => { root.navigate(key); }
             }
         }
     }

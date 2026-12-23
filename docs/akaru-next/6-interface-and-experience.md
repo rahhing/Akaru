@@ -67,8 +67,10 @@ Detail pages take parameters instead of nesting, as Seanime's routes do.
 
 ### 6.2.1 Navigation bar
 
-There is one bar. It floats at the top of the window by default and can sit at the left, right or
-bottom instead. Every position uses the same links, the same material and the same selection.
+The links, tools, counts and menus are one model that every way of drawing the navigation shares.
+"Match the style" is the default: the chosen style brings its own look, and the Floating style uses
+the bar described here. Choosing top, left, right or bottom shows this bar in that place with any
+style. Every position uses the same links, the same material and the same selection.
 
 | Place | Items, in order |
 |---|---|
@@ -652,7 +654,72 @@ shared component library: the `akaru-slint` design-system module and `AkaruUI`.
   while a menu or the notification panel is open.
 - Gray-900 with a border, 12 px radius, 12 × 6 px padding, 14 px text.
 
-**Plugin tray**
+#### 6.5.1.1 How to add a navigation look
+
+A look draws the model and sends its commands. It holds no links, counts or page names of its own.
+
+| File | Holds |
+|---|---|
+| `akaru-ui/ui/navigation/model.slint` | `Navigation`: `places`, `tools`, `others`, `more`, `current`, `current-link`, `profile`. `NavState`: what is open and where the menus attach |
+| `akaru-ui/ui/navigation/frame.slint` | `NavigationFrame`, which every look inherits |
+| `akaru-ui/ui/navigation/parts.slint` | Links, tools, profile, dock tile, full-window menu, drag area |
+| `akaru-ui/ui/navigation/host.slint` | Mounts the bar or the look of the style, and the More menu |
+| `akaru-slint/src/navigation_look.rs` | `Look`: the edge and the order in which keys walk the links |
+
+A look with words at the top left and tools at the right is complete with this:
+
+```slint
+export component StyleNavigation inherits NavigationFrame {
+    room: { top: 72px, buttons-middle: 36px };
+    bar-height: 72px;
+    fit: words.fit;
+
+    PictureFall { y: 0; height: 110px; }
+
+    WindowHandle {
+        y: 0;
+        height: 72px;
+        drag => { root.drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+
+    words := NavigationWords {
+        x: ShellLayout.titlebar-leading + 24px;
+        y: 17px;
+        room: tools.x - self.x - 24px;
+        chosen(key) => { root.open(key); }
+    }
+
+    tools := HorizontalLayout {
+        x: root.width - self.width - (ShellLayout.window-buttons ? 134px : 24px);
+        y: 17px;
+        width: self.preferred-width;
+        height: 38px;
+
+        NavigationTools { chosen(key) => { root.open(key); } }
+        NavigationProfile { }
+    }
+}
+```
+
+- **Room.** `room` says how much space the look takes at each edge. `ShellLayout` hands it to the
+  pages, so no page knows which look is drawn. `buttons-middle` is the line of the window buttons,
+  which the window draws itself.
+- **Menus.** `bar-x`, `bar-y`, `bar-width` and `bar-height` say where the bar is; the profile menu,
+  toasts and the More menu attach to it.
+- **Narrow windows.** `fit` is how many places are drawn. The others move into More, for the pointer
+  and for keys. `NavigationWords` counts them itself from `room`.
+- **An own menu.** `own-menu: true` replaces the More menu. Draw a `NavigationSheet` while
+  `menu-presence` is above 0 and mark the entry whose key is `NavState.more-focus`. Pressing
+  the `more` link opens it; Escape, Back and a click beside it close it.
+- **Keys.** `Look.edge` is the side of the window the look sits at, which decides the direction to
+  the page. `Look.stops` lists the links in the order they stand on the screen: `in_line` is places,
+  More, tools, profile. `Look.menu` lists the entries of the open menu.
+- **Every link stays reachable.** A look shows all places, tools, the profile and More, or puts them
+  in its own menu.
+
+#### 6.5.1.2 Plugin tray
+
 - In the rail, a 40 px wide vertical pill; in the top bar, a horizontal row.
 - Its launcher opens a 300 px list where plugins are pinned and unpinned.
 - Each pinned plugin's 32 px round icon opens a popover: gray-950, 12 px radius, 480 px wide by
@@ -1757,9 +1824,9 @@ Media servers and displays connection status for MyAnimeList, Trakt, Simkl and M
 
 #### 6.6.15.1 Look and feel
 
-- **Navigation bar position**: left (the default), right, top or bottom. Left and right are the
-  icon rail; top and bottom are a horizontal bar with the same items, badges, profile avatar and
-  settings. The `ShellLayout` global exposes the inset of each edge, and pages, the top menu,
+- **Navigation bar position**: Match the style (the default), top, left, right or bottom. Left and
+  right are the icon rail; top and bottom are a horizontal bar with the same items, badges, profile
+  avatar and settings. Match the style uses the navigation of the chosen style. The `ShellLayout` global exposes the inset of each edge, and pages, the top menu,
   toasts, the profile menu and the docked music player lay out inside those insets. The player
   hides the bar.
 - **Names**: Icons only, Automatic (names when there is room, or when pointing at a side bar) or

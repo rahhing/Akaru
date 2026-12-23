@@ -4,9 +4,10 @@ use serde::{Deserialize, Serialize};
 stable_enum! {
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
     pub enum NavigationPosition {
+        #[default]
+        Style = "style",
         Left = "left",
         Right = "right",
-        #[default]
         Top = "top",
         Bottom = "bottom",
     }

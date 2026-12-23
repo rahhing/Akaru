@@ -12,12 +12,13 @@ use akaru_focus::{Direction, Focus, Intent, Target};
 use slint::{ComponentHandle, Image, Model};
 
 use crate::{
-    AppWindow, FieldFocus, FocusState, HomeData, HoverCard, Ids, NavState, NavigationEdge,
-    ProfilesData, SearchData, SettingsPanel, ShellLayout, SpotlightData,
+    AppWindow, FieldFocus, FocusState, HomeData, HoverCard, Ids, NavState, Navigation,
+    NavigationEdge, ProfilesData, SearchData, SettingsPanel, ShellLayout, SpotlightData,
     artwork::Kind,
     focus::{self, Chrome},
     keys::Pressed,
     navigation::{History, Page, PlayRequest, SYNTHETIC_SERVER, StreamTarget},
+    navigation_look::{self, Links},
     pages::{
         Command, Context, Controller, Saved,
         accounts::AccountsController,
@@ -194,11 +195,7 @@ enum Content {
 }
 
 fn more_keys(ui: &AppWindow) -> Vec<i32> {
-    ui.get_bar_more()
-        .iter()
-        .filter(|item| !item.hidden)
-        .map(|item| item.key)
-        .collect()
+    (navigation_look::in_use(ui).menu)(&Links::read(ui))
 }
 
 fn open_more(ui: &AppWindow) {
@@ -220,6 +217,7 @@ fn more_key(ui: &AppWindow, intent: Option<Intent>) -> Option<i32> {
     let keys = more_keys(ui);
 
     let index = keys.iter().position(|&key| key == nav.get_more_focus());
+    let covers_the_window = ui.global::<Navigation>().get_own_menu();
     let bottom = ui.global::<ShellLayout>().get_edge() == NavigationEdge::Bottom;
 
     match intent {
@@ -240,10 +238,11 @@ fn more_key(ui: &AppWindow, intent: Option<Intent>) -> Option<i32> {
             };
             if let Some(key) = next.and_then(|index| keys.get(index)) {
                 nav.set_more_focus(*key);
-            } else if down == bottom {
+            } else if down == bottom && !covers_the_window {
                 nav.set_more_open(false);
             }
         }
+        Some(Intent::Move(_)) if covers_the_window => {}
         Some(Intent::Move(_) | Intent::Back | Intent::Dismiss | Intent::Menu) => {
             nav.set_more_open(false)
         }

@@ -11,7 +11,7 @@ use akaru_app::{
     PlaybackPreferences, PresencePreferences, ProfileId, ProfileSettings, SettingsTab,
     extensions::InstalledPalette,
     link::LinkPreferences,
-    settings::{BingeSettings, CardSize, MotionPreference},
+    settings::{BingeSettings, CardSize, MotionPreference, NavigationPosition},
     streaming::{StreamingSettings, StreamingSource, TorrentClient, TorrentClientEndpoint},
 };
 use futures_util::{StreamExt, stream};
@@ -451,14 +451,16 @@ impl SettingsHub {
         let weak = Rc::downgrade(self);
 
         data.on_select_edge(move |edge| {
-            if let Some(hub) = weak.upgrade()
-                && let Some(ui) = hub.ctx.ui.upgrade()
-            {
-                let position = appearance::position(edge);
+            if let Some(hub) = weak.upgrade() {
+                hub.place_navigation(appearance::position(edge));
+            }
+        });
 
-                hub.update(&ui, move |settings| {
-                    settings.appearance.navigation_position = position;
-                });
+        let weak = Rc::downgrade(self);
+
+        data.on_select_style_navigation(move || {
+            if let Some(hub) = weak.upgrade() {
+                hub.place_navigation(NavigationPosition::Style);
             }
         });
 
@@ -538,6 +540,16 @@ impl SettingsHub {
 
                 hub.save_torrent_client(&ui, endpoint, password);
             }
+        });
+    }
+
+    fn place_navigation(&self, position: NavigationPosition) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+
+        self.update(&ui, move |settings| {
+            settings.appearance.navigation_position = position;
         });
     }
 
