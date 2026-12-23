@@ -539,12 +539,15 @@ pub(super) fn audits(shots: &Shots, state: &str) -> bool {
     auditing
 }
 
-fn is_excused(finding: &Finding, allowed: &[Exception]) -> bool {
-    allowed.iter().any(|exception| {
-        exception.fault == finding.fault
-            && (finding.control.contains(exception.control)
-                || finding.place.contains(exception.control))
-    })
+fn excuse(finding: &Finding, allowed: &[Exception]) -> Option<Reason> {
+    allowed
+        .iter()
+        .find(|exception| {
+            exception.fault == finding.fault
+                && (finding.control.contains(exception.control)
+                    || finding.place.contains(exception.control))
+        })
+        .map(|exception| exception.reason)
 }
 
 fn everything_is_reachable(allowed: &[Exception], fixture: impl FnOnce(&Shots)) {
@@ -565,7 +568,14 @@ fn everything_is_reachable(allowed: &[Exception], fixture: impl FnOnce(&Shots)) 
 
     let missing: Vec<_> = findings
         .into_iter()
-        .filter(|finding| !is_excused(finding, allowed))
+        .filter(|finding| {
+            let excuse = excuse(finding, allowed);
+
+            if let Some(reason) = excuse {
+                println!("excused, {reason:?} | {}", finding.control);
+            }
+            excuse.is_none()
+        })
         .filter(|finding| seen.insert((finding.fault, finding.control.clone())))
         .collect();
 

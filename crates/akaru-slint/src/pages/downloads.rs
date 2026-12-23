@@ -235,12 +235,9 @@ impl DownloadsController {
                             Ok(report) => {
                                 controller.refresh();
 
-                                let rules =
-                                    usize::try_from(report.rules.evaluated).unwrap_or(usize::MAX);
-
                                 controller.ctx.toast(&format!(
                                     "Checked {}",
-                                    crate::text::count(rules, "rule", "rules")
+                                    crate::text::count(report.rules.evaluated, "rule", "rules")
                                 ));
                             }
                             Err(error) => controller.notice(&crate::text::explain(&error)),

@@ -741,7 +741,9 @@ impl Spotlight {
                     .find(|card| card.key == key)
                     .map(|card| self.ctx.cards.poster(card, Fetch::Later));
                 let (cover, cover_url) = match poster {
-                    Some(poster) if poster.cover_url != "" => (poster.cover, poster.cover_url),
+                    Some(poster) if !poster.cover_url.is_empty() => {
+                        (poster.cover, poster.cover_url)
+                    }
                     _ => (episode.thumbnail.clone(), episode.thumbnail_url.clone()),
                 };
                 let detail = if episode.left.is_empty() {

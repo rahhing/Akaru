@@ -848,8 +848,8 @@ fn line_svg(points: &[(HistoryPoint, f32)], max: u64) -> String {
         poly.push((x, y));
     }
 
-    let mut output = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="800" height="176" viewBox="0 0 800 176" preserveAspectRatio="none">"##
+    let mut output = String::from(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="800" height="176" viewBox="0 0 800 176" preserveAspectRatio="none">"##,
     );
 
     if let (Some((first, _)), Some((last, _))) = (poly.first(), poly.last()) {

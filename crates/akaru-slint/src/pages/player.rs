@@ -2766,7 +2766,6 @@ impl PlayerController {
                     });
                 }
                 self.close_menu();
-                return;
             }
             VideoMenuKind::Settings => {
                 if key == CHAPTERS_ROW {
@@ -2787,7 +2786,6 @@ impl PlayerController {
                 } else {
                     self.toggle_preference(key);
                 }
-                return;
             }
             VideoMenuKind::Shaders => {
                 if let Some(preset) = usize::try_from(key)
@@ -2798,7 +2796,6 @@ impl PlayerController {
                 }
 
                 self.return_to_settings(SHADERS_ROW);
-                return;
             }
             VideoMenuKind::Picture => {
                 if let Some(fit) = usize::try_from(key)
@@ -2810,7 +2807,6 @@ impl PlayerController {
                 }
 
                 self.return_to_settings(PICTURE_ROW);
-                return;
             }
             _ => {}
         }

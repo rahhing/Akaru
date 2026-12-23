@@ -20,7 +20,9 @@ pub(super) fn timeline(
     if duration.is_zero() {
         return vec![];
     }
+
     let mut edges = vec![Duration::ZERO, duration];
+
     edges.extend(segments.iter().map(|s| s.start).filter(|&t| t < duration));
     for marker in markers {
         if marker.start < marker.end && marker.start < duration {
@@ -43,6 +45,7 @@ pub(super) fn timeline(
                 .map(str::trim)
                 .unwrap_or_default();
             let marker = active_marker(markers, start);
+
             let label = match marker.map(|m| m.kind.segment_title()) {
                 Some(name) if !chapter.is_empty() && !name.eq_ignore_ascii_case(chapter) => {
                     format!("{name} · {chapter}")
@@ -62,8 +65,9 @@ pub(super) fn timeline(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use akaru_player::markers::MarkerKind;
+
+    use super::*;
 
     #[test]
     fn embedded_chapters_retain_both_edges_of_real_markers() {
@@ -86,7 +90,9 @@ mod tests {
             Marker::new(MarkerKind::Recap, t(0), t(20)),
             Marker::new(MarkerKind::Preview, t(140), t(130)),
         ];
+
         let spans = timeline(&chapters, &cues, t(200));
+
         assert_eq!(
             spans
                 .iter()
@@ -110,7 +116,9 @@ mod tests {
             end: t(60),
             title: Some("Intro".into()),
         };
+
         let spans = timeline(&[chapter], &[], t(60));
+
         assert!(!spans[0].cue);
         assert!(timeline(&[], &[], t(0)).is_empty());
     }
