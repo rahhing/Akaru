@@ -782,17 +782,17 @@ fn review_screens() {
     onboarding.set_name("Jordan".into());
     shots.ui.set_page(PageKind::Onboarding);
 
-    for step in 0..5 {
+    for step in 0..6 {
         onboarding.set_step(step);
 
-        if step == 2 {
+        if step == 3 {
             onboarding.set_anilist(1);
-            shots.take("21-onboarding-2-waiting.png");
+            shots.take("21-onboarding-3-waiting.png");
             onboarding.set_anilist(2);
             onboarding.set_anilist_account("jordan".into());
         }
 
-        if step == 3 {
+        if step == 4 {
             onboarding.set_servers(ModelRc::new(VecModel::from(vec![
                 slint::SharedString::from("Living Room (Plex)"),
             ])));
@@ -4010,7 +4010,7 @@ fn onboarding_guide_tabs_and_shortcuts_work_from_the_keyboard() {
 
     let data = ui.global::<OnboardingData>();
 
-    data.set_step(4);
+    data.set_step(5);
 
     let routes = Rc::new(RefCell::new(Vec::new()));
     let recorded = routes.clone();
@@ -7322,7 +7322,7 @@ fn onboarding_first_pointer_click_activates_each_unfocused_button() {
 
     let data = ui.global::<OnboardingData>();
 
-    data.set_step(4);
+    data.set_step(5);
 
     let routes = Rc::new(RefCell::new(Vec::new()));
     let recorded = routes.clone();

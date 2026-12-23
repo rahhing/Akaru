@@ -5,9 +5,11 @@ import { Icon, Waiting } from "components/basics.slint";
 import { TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { AkaruLogo } from "components/logo.slint";
+import { StyleGrid } from "components/style-picker.slint";
 import { ChoiceRow, StepArea, StepCard, StepHeading, StepMessage } from "components/step-card.slint";
 import { Segmented } from "components/tabs.slint";
 import { AvatarPicker, ProfileCard } from "profiles.slint";
+import { Styles } from "styles.slint";
 
 export enum SetupDestination { home, discover, extensions, streaming }
 
@@ -42,7 +44,7 @@ component StepDots inherits HorizontalLayout {
     spacing: 8px;
     alignment: center;
 
-    for index in [1, 2, 3, 4]: Rectangle {
+    for index in [1, 2, 3, 4, 5]: Rectangle {
         width: index == root.current ? 28px : 8px;
         height: 8px;
         border-radius: 4px;
@@ -75,13 +77,61 @@ component Added inherits HorizontalLayout {
     }
 }
 
+component StyleChoice inherits Rectangle {
+    property <int> pointed;
+    property <length> tile-width: (grid.width - (grid.columns - 1) * grid.gap) / grid.columns;
+
+    height: grid.preferred-height;
+
+    function point(index: int) {
+        if index >= 0 && index < Styles.options.length {
+            root.pointed = index;
+            place.ensure-visible(Motion.on ? ScrollBehavior.smooth : ScrollBehavior.instant);
+        }
+    }
+
+    for option[index] in Styles.options: Rectangle {
+        width: 0px;
+        height: 0px;
+        init => { if option.key == Styles.key { root.pointed = index; } }
+    }
+
+    place := Rectangle {
+        x: mod(root.pointed, grid.columns) * (root.tile-width + grid.gap);
+        y: floor(root.pointed / grid.columns) * (grid.tile-height + grid.gap);
+        width: root.tile-width;
+        height: grid.tile-height;
+    }
+
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow { root.point(root.pointed - 1); }
+            else if event.text == Key.RightArrow { root.point(root.pointed + 1); }
+            else if event.text == Key.UpArrow { root.point(root.pointed - grid.columns); }
+            else if event.text == Key.DownArrow { root.point(root.pointed + grid.columns); }
+            else if event.text == Key.Space || event.text == Key.Return {
+                if !event.repeat { Styles.choose(Styles.options[root.pointed].key); }
+            }
+            else { return reject; }
+            return accept;
+        }
+
+        grid := StyleGrid {
+            width: root.width;
+            height: self.preferred-height;
+            focused: keys.has-focus ? root.pointed : -1;
+        }
+    }
+}
+
 export component OnboardingPage inherits Rectangle {
-    property <bool> skippable: (card.shown-step == 2 && OnboardingData.anilist != 2)
-        || (card.shown-step == 3 && OnboardingData.servers.length == 0 && OnboardingData.folders.length == 0);
+    property <bool> skippable: (card.shown-step == 3 && OnboardingData.anilist != 2)
+        || (card.shown-step == 4 && OnboardingData.servers.length == 0 && OnboardingData.folders.length == 0);
 
     card := StepCard {
         step: OnboardingData.step;
-        panel-width: 560px;
+        panel-width: self.shown-step == 2 && root.height >= 840px ? 680px : 560px;
 
         if card.shown-step > 0: StepDots {
             property <bool> arrived;
@@ -202,6 +252,17 @@ export component OnboardingPage inherits Rectangle {
             }
 
             if card.shown-step == 2: VerticalLayout {
+                spacing: 24px;
+
+                StepHeading {
+                    title: "Pick a style";
+                    detail: "This changes how the whole app is laid out. You can switch at any time in Settings.";
+                }
+
+                StyleChoice { }
+            }
+
+            if card.shown-step == 3: VerticalLayout {
                 spacing: 22px;
 
                 StepHeading {
@@ -286,7 +347,7 @@ export component OnboardingPage inherits Rectangle {
                 }
             }
 
-            if card.shown-step == 3: VerticalLayout {
+            if card.shown-step == 4: VerticalLayout {
                 spacing: 18px;
 
                 StepHeading {
@@ -364,7 +425,7 @@ export component OnboardingPage inherits Rectangle {
                 }
             }
 
-            if card.shown-step == 4: VerticalLayout {
+            if card.shown-step == 5: VerticalLayout {
                 spacing: 14px;
 
                 StepHeading {
@@ -489,12 +550,12 @@ export component OnboardingPage inherits Rectangle {
 
             if !root.skippable: Button {
                 keyboard: true;
-                text: card.shown-step == 4 ? "Go to Home" : "Continue";
+                text: card.shown-step == 5 ? "Go to Home" : "Continue";
                 size: Tokens.button-lg;
                 intent: ButtonIntent.white;
                 enabled: !OnboardingData.busy && (card.shown-step != 1 || OnboardingData.name != "");
                 clicked => {
-                    if card.shown-step == 4 {
+                    if card.shown-step == 5 {
                         OnboardingData.finish(SetupDestination.home);
                     } else {
                         OnboardingData.next();

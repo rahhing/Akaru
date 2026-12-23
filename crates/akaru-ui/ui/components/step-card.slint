@@ -84,7 +84,7 @@ export component StepCard inherits Rectangle {
         width: min(root.panel-width, parent.width - (root.embedded ? 0px : 48px));
         height: root.wanted-height;
 
-        animate height { duration: root.arrival < 1 ? 0ms : Motion.base; easing: Tokens.ease-calm; }
+        animate width, height { duration: root.arrival < 1 ? 0ms : Motion.base; easing: Tokens.ease-calm; }
 
         TouchArea { }
 

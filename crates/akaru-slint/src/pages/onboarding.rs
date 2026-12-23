@@ -18,8 +18,8 @@ use crate::{
 
 const WELCOME: i32 = 0;
 const PROFILE: i32 = 1;
-const ANILIST: i32 = 2;
-const DONE: i32 = 4;
+const STYLE: i32 = 2;
+const DONE: i32 = 5;
 const PLACEHOLDER_NAMES: [&str; 2] = [NEW_PROFILE, "Local"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -224,7 +224,7 @@ impl OnboardingController {
 
         self.profiles.rename_then(name, move || {
             if let Some(controller) = weak.upgrade() {
-                controller.go(ANILIST);
+                controller.go(STYLE);
             }
         });
     }

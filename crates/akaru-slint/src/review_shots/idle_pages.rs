@@ -455,12 +455,12 @@ pub(super) fn onboarding(shots: &Shots) {
     data.set_name("Jordan".into());
     shots.ui.set_page(PageKind::Onboarding);
 
-    for step in 0..5 {
+    for step in 0..6 {
         data.set_step(step);
         shots.take(&format!("onboarding-{step}"));
     }
 
-    data.set_step(2);
+    data.set_step(3);
     data.set_anilist(1);
     shots.take("onboarding-waiting");
     data.set_anilist(0);

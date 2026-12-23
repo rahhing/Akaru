@@ -6,9 +6,9 @@ use super::{Shots, motion::motion_shots, profile, still, trackers};
 use crate::{
     AccountsData, AutoDownloaderData, AutoField, AutoListRow, AutoRuleRow, DownloadQueueRow,
     DownloadsData, ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData,
-    ExtensionsData, InboxChange, InboxFileRow, InboxGroupRow, InboxPreview, InboxRootRow, InboxSuggestion,
-    MatchInboxData, NavigationEdge, OnboardingData, PageKind, ProfilesData, SavedDownloadCard,
-    ShellLayout, SignInData, SignInStep, SyncRuleRow,
+    ExtensionsData, InboxChange, InboxFileRow, InboxGroupRow, InboxPreview, InboxRootRow,
+    InboxSuggestion, MatchInboxData, NavigationEdge, OnboardingData, PageKind, ProfilesData,
+    SavedDownloadCard, ShellLayout, SignInData, SignInStep, SyncRuleRow,
 };
 
 fn settle(shots: &Shots) {
@@ -427,12 +427,10 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
     shots
         .ui
         .global::<InboxPreview>()
-        .set_changes(ModelRc::new(VecModel::from(vec![
-            InboxChange {
-                file: "Frieren - 01 (1080p).mkv".into(),
-                effect: "Will be matched to AniList 154587".into(),
-            },
-        ])));
+        .set_changes(ModelRc::new(VecModel::from(vec![InboxChange {
+            file: "Frieren - 01 (1080p).mkv".into(),
+            effect: "Will be matched to AniList 154587".into(),
+        }])));
     settle(&shots);
     shots.take("09-match-inbox-preview.png");
     shots
@@ -489,9 +487,9 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
     settle(&shots);
     shots.take("15-onboarding-1.png");
 
-    onboarding.set_step(4);
+    onboarding.set_step(5);
     settle(&shots);
-    shots.take("16-onboarding-4.png");
+    shots.take("16-onboarding-5.png");
 
     let profiles = shots.ui.global::<ProfilesData>();
     let everyone = vec![

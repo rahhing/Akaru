@@ -2047,10 +2047,11 @@ on the plain background that moves between steps, grows with its content and scr
 window is low. New profiles go through it, and the welcome step is skipped when other profiles already exist.
 1. **Welcome**, with what Akaru brings together.
 2. **Make it yours**: the name and picture.
-3. **Connect AniList**: the loopback sign-in, with a waiting row while the browser is open.
-4. **Add your media**: connect a media server (through the sign-in page, then back to this
+3. **Pick a style**: the style picker of Settings and Home, with Floating chosen beforehand.
+4. **Connect AniList**: the loopback sign-in, with a waiting row while the browser is open.
+5. **Add your media**: connect a media server (through the sign-in page, then back to this
    step) or add a folder on this device (Browse… or a typed path).
-5. **You're all set**, which marks the profile as set up and opens Home.
+6. **You're all set**, which marks the profile as set up and opens Home.
 
 Every step after the welcome can be skipped. **No media server is required.** Without any server
 or folder, Home shows an "Add something to watch" card with the same three choices instead of

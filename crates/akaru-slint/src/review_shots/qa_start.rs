@@ -1,4 +1,8 @@
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 
 use slint::{
     ComponentHandle, Model, ModelRc,
@@ -8,7 +12,7 @@ use slint::{
 use super::{super::Pump, find, profile, review_window};
 use crate::{
     AccountsData, AppWindow, FocusState, Ids, Motion, OnboardingData, PageKind, ProfileCard,
-    ProfilesData, ShellLayout, SignInData, SignInStep,
+    ProfilesData, ShellLayout, SignInData, SignInStep, Styles,
 };
 
 const WINDOW_BUTTONS: [&str; 3] = ["Minimize", "Maximize", "Close"];
@@ -83,9 +87,10 @@ fn every_onboarding_step_keeps_its_way_forward_on_screen() {
     for (step, label) in [
         (0, "Get started"),
         (1, "Continue"),
-        (2, "Skip for now"),
+        (2, "Continue"),
         (3, "Skip for now"),
-        (4, "Go to Home"),
+        (4, "Skip for now"),
+        (5, "Go to Home"),
     ] {
         data.set_step(step);
         settle(&pump);
@@ -98,6 +103,29 @@ fn every_onboarding_step_keeps_its_way_forward_on_screen() {
         );
         assert!(button.min_y() >= 60.);
     }
+}
+
+#[test]
+fn the_first_start_picks_a_style_from_the_keyboard() {
+    let (pump, ui, _context) = review_window(SMALLEST.0, SMALLEST.1);
+    let styles = ui.global::<Styles>();
+    let chosen = Rc::new(RefCell::new(Vec::new()));
+    let seen = chosen.clone();
+
+    crate::styles::offer(&ui);
+    styles.set_key("floating".into());
+    styles.on_choose(move |key| seen.borrow_mut().push(key.to_string()));
+    ui.set_page(PageKind::Onboarding);
+    ui.global::<OnboardingData>().set_step(2);
+    settle(&pump);
+
+    press(&pump, &ui, Key::Tab);
+    press(&pump, &ui, Key::RightArrow);
+    press(&pump, &ui, Key::Return);
+
+    let second = styles.get_options().row_data(1).unwrap().key;
+
+    assert_eq!(*chosen.borrow(), [second.to_string()]);
 }
 
 #[test]
