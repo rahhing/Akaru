@@ -134,7 +134,10 @@ component PressKeys inherits FocusScope {
     changed has-focus => { root.tabbed = self.has-focus; }
     key-pressed(event) => {
         if event.text == Key.Space || event.text == Key.Return {
-            if !event.repeat { root.pressed(); }
+            if !event.repeat {
+                root.pressed();
+                if FocusState.sheets > 0 { FocusState.settle(); }
+            }
             return accept;
         }
         return reject;

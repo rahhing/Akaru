@@ -98,6 +98,17 @@ fn is_sheet(item: &ItemRc) -> bool {
     })
 }
 
+fn is_in_a_closed_sheet(item: &ItemRc) -> bool {
+    std::iter::once(item.clone())
+        .chain(parents(item))
+        .filter_map(|item| item.downcast::<FocusScope>())
+        .any(|scope| {
+            let scope = scope.as_pin_ref();
+
+            !scope.enabled() && !scope.focus_on_tab_navigation()
+        })
+}
+
 fn can_be_scrolled_to(item: &ItemRc) -> bool {
     item.is_visible()
         || parents(item)
@@ -268,9 +279,17 @@ impl Roam {
             .and_then(|item| item.upgrade())
             .filter(|item| item.is_visible())
         {
-            Some(item) => self.focus(ui, &item),
+            Some(item) => self.go_back_to(ui, &item),
             None => self.recover(ui),
         }
+    }
+
+    fn go_back_to(&self, ui: &AppWindow, item: &ItemRc) {
+        if item.downcast::<TextInput>().is_none() {
+            ui.global::<FieldFocus>().set_editing(false);
+        }
+
+        self.focus(ui, item);
     }
 
     pub fn is_on_a_control(&self, ui: &AppWindow) -> bool {
@@ -321,7 +340,7 @@ impl Roam {
         self.forget_closed_sheets(ui);
     }
 
-    fn forget_closed_sheets(&self, ui: &AppWindow) {
+    fn forget_closed_sheets(&self, ui: &AppWindow) -> Option<ItemRc> {
         let still_open = root(ui).is_some_and(|root| {
             root.visit_descendants(|item| match is_sheet(item) && item.is_visible() {
                 true => ControlFlow::Break(()),
@@ -330,11 +349,16 @@ impl Roam {
             .is_some()
         });
 
-        if !still_open {
-            self.behind.take();
-            ui.global::<FocusState>().set_cursor(false);
-            self.count_sheets(ui);
+        if still_open {
+            return None;
         }
+
+        let behind = self.behind.take();
+
+        ui.global::<FocusState>().set_cursor(false);
+        self.count_sheets(ui);
+
+        behind.first()?.upgrade()
     }
 
     fn count_sheets(&self, ui: &AppWindow) {
@@ -345,14 +369,21 @@ impl Roam {
     }
 
     pub fn recover(&self, ui: &AppWindow) {
-        if !self.behind.borrow().is_empty() {
-            self.forget_closed_sheets(ui);
-        }
+        let had_a_sheet = !self.behind.borrow().is_empty();
+        let behind = had_a_sheet.then(|| self.forget_closed_sheets(ui)).flatten();
+        let holds_on = |item: &ItemRc| {
+            can_be_scrolled_to(item) && !(had_a_sheet && is_in_a_closed_sheet(item))
+        };
 
-        if let Some(item) = native(ui).filter(can_be_scrolled_to) {
+        if let Some(item) = native(ui).filter(holds_on) {
             if let Some(stop) = stop(&item) {
                 self.remember(&stop);
             }
+            return;
+        }
+
+        if let Some(item) = behind.filter(ItemRc::is_visible) {
+            self.go_back_to(ui, &item);
             return;
         }
 

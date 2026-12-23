@@ -268,3 +268,31 @@ fn tab_leaves_a_text_field_for_the_next_control() {
     assert!(has_a_ring(&visiting.ui), "focus was lost after {field}");
     assert_ne!(focused(&visiting.ui), field);
 }
+
+#[test]
+fn a_sheet_that_disappears_at_once_gives_the_keyboard_back() {
+    if !runs_alone("a_sheet_that_disappears_at_once_gives_the_keyboard_back") {
+        return;
+    }
+
+    let visiting = visit();
+
+    visiting.ui.global::<ShellLayout>().set_reduced_motion(true);
+    visiting.open(Page::MyLists(Default::default()), PageKind::MyLists);
+
+    let lists = visiting.ui.global::<MyListsData>();
+
+    press(&visiting, Key::Tab);
+    press(&visiting, Key::Tab);
+
+    let before = focused(&visiting.ui);
+
+    lists.set_filters_open(true);
+    visiting.wait(Duration::from_millis(300));
+    press(&visiting, Key::Tab);
+    press(&visiting, Key::Escape);
+
+    assert!(!lists.get_filters_open());
+    assert_eq!(focused(&visiting.ui), before);
+    assert_eq!(visiting.ui.global::<FocusState>().get_sheets(), 0);
+}

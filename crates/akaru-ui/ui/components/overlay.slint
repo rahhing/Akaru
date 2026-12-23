@@ -121,7 +121,10 @@ export component SheetFocus inherits FocusScope {
 
     capture-key-pressed(event) => {
         if root.active && !root.cursor && (event.text == Key.Escape || event.text == Key.Back) {
-            if !event.repeat { root.dismiss(); }
+            if !event.repeat {
+                root.dismiss();
+                FocusState.settle();
+            }
             return accept;
         }
         if event.text == Key.Tab { root.reverse = event.modifiers.shift; }
