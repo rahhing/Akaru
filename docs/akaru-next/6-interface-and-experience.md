@@ -704,7 +704,8 @@ container)
 - **Options:** "All" plus the genres.
 - **Look:** chip tabs with 16 px text, centred in a horizontally draggable row with 8 px gaps and
   16 px vertical padding.
-- **Current chip:** `subtle` fill, gray-700 border, 600 weight, white text.
+- **Current chip:** the shared soft selection light behind 600 weight white text. There is no fill
+  and no border, and the light glides to the next choice.
 - **Placement:** on Discover's trending rail, between the header and the cards; in libraries,
   after the first list.
 - **Akaru:** the chips come from the page's source: AniList genres for anime, the server's genres
@@ -750,8 +751,9 @@ Below 1024 px the title page banner also has a 70 % dim over the whole image.
   - hero text starts at x 8 px, y 80 px, below the top bar.
 
 **Akaru's pages**
-- Libraries and Live TV use the dynamic Home banner, fed by their own items.
-- A server library uses the custom-image banner, with the library's artwork.
+- Home shows its artwork inside a card ([6.6.1](#661-home)). Behind the page lies only a soft, dark
+  glow taken from the pre-blurred top of the shown artwork. It cross-fades with the slide.
+- Libraries, library pages, Discover and Live TV use the full-width backdrop, fed by their own items.
 - Album and artist pages use the title page banner.
 
 ### 6.5.5 Hero
@@ -789,6 +791,12 @@ Below 1024 px the title page banner also has a 70 % dim over the whole image.
   1024, 1280 and 1536 px.
 - It rotates every 8 s, with dots.
 
+**As built.** Libraries, library pages and Discover share one banner: the cover, the title, one line
+("2016 · 2 seasons · Action, Horror"), at most two lines of description at 15 px, and one 44 px
+button 20 px below them. A title without a cover has no cover box, and its text starts at the page
+edge. The timer stops while the banner is hovered or focused, while the page is hidden, and with
+reduced motion.
+
 **Source.** Each Discover tab feeds the hero from its own catalog: AniList trending for Anime,
 the movie and TV catalog for Movies & TV.
 
@@ -822,6 +830,10 @@ the movie and TV catalog for Movies & TV.
 is on.
 
 **Skeleton.** 250 × 350 px, gray-900, 8 px radius.
+
+**As built.** 2:3 artwork about 190 px wide with a 12 px radius. The title is 15 px / 600 and the line
+below it 13 px in muted ink. Hovering zooms the artwork to 1.02 and fades in a play sign. Artwork
+fades in once and does not flash when a card scrolls back into view.
 
 **Hover popup** (from 1024 px, pointer only)
 - Grows over the card to 103 % × 105 % (offset −1.5 % and −5 %): 11.2 px radius, `popup` fill,
@@ -891,6 +903,10 @@ is on.
   - the length, such as "24m", at the right.
 - The "10/12" on episode cards is this text, not a badge.
 
+**As built.** The picture is 16:9 with a 12 px radius and no veil. It carries a thin progress bar and
+"15m left". Below it are the series title at 15 px / 600 and "S2 E2 · Golden Light" at 13 px. The
+whole card, including both lines of text, is one target with the pointer hand.
+
 **Variants**
 - **Legacy layout** (a setting): the text sits over the image with 12 px padding.
 - **Spoiler mode:** the image is blurred or replaced by the cover, and the title is hidden.
@@ -944,7 +960,7 @@ Built on Seanime's carousel (`components/ui/carousel/carousel.tsx`).
 - Above 30 positions, round gray-outline arrow buttons replace the dots.
 
 **Input**
-- On desktop, a scrollable media rail shows a grab cursor. A click opens the card. Moving more
+- On desktop, cards show the pointer hand and a click opens the card. Moving more
   than 4 logical pixels selects the dominant axis and cancels the click for the rest of the gesture.
 - A horizontal pull shows a grabbing cursor and moves the strip one pixel for every pixel of
   movement beyond the threshold. Dragging works across the artwork, captions, gaps and open
@@ -957,6 +973,8 @@ Built on Seanime's carousel (`components/ui/carousel/carousel.tsx`).
 - Keyboard and TV focus reveal the selected card. Episode and poster rows remember their
   offsets independently in browsing history.
 
+- Hovering a rail shows round arrows at its sides. One click glides a whole number of cards.
+
 **Windowing.** Rails are windowed in both frontends ([part 1, section 1.9.2](1-architecture-and-ffi.md#192-slint-linux-windows-android-android-tv)).
 
 ### 6.5.10 Section headers
@@ -966,6 +984,9 @@ From left to right:
 2. optionally, a count in `muted`, 12 px after it;
 3. a spacer;
 4. actions: a gray menu button, or extra-small links such as "Show all".
+
+**As built.** A page has one 30 px / 700 heading. Shelves have a 22 px / 600 heading with 14 px to
+their cards. A small chevron follows the heading when it opens a list.
 
 ### 6.5.11 Buttons and badges
 
@@ -1190,7 +1211,22 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
 - The next step: connect a server, link AniList, or add a library folder.
 - "Trending Right Now" below.
 
-**As built.** Today starts with Continue Watching, Next Up, Recently Added, and Airing Next.
+**As built: layout.** Home has no page heading.
+- **Slides.** A card with a 26 px radius fills the content width, and the neighbouring slides show at
+  both edges at 45 %. Its height is 27.2 % of its width, at most 44.6 % of the window and never below
+  256 px. It holds the title, one line of facts, two lines of description, a white "Resume S1 E4" or
+  "Play" button, "Details" and the dots. Slides glide on drag, horizontal wheel, a click on a
+  neighbour, the arrows, the keyboard and a timer. The timer stops while the card is hovered or
+  focused, while the page is hidden, and with reduced motion. Hovering a shelf card does not change
+  the slide. Without any artwork the shelves start at the top.
+- **Tools.** One round button at the right end of the first shelf heading opens a small menu: Pick for
+  tonight, Smart shelves, Playlists, Queue and Customize Home.
+- **Shelves.** They are 34 to 36 px apart and are updated in place, so a refresh never rebuilds the cards
+  that stay. A loading shelf keeps the room of its cards.
+- **Entrance.** The slides and then the shelves appear in order, once per visit.
+- **No sources.** One card offers connecting a media server, adding a folder or connecting AniList.
+
+**As built: content.** Today starts with Continue Watching, Next Up, Recently Added, and Airing Next.
 Customize stores the order and visibility of those rows per profile. Continue Watching uses
 the connected servers' resume items, newest activity first. Next Up uses the servers' next
 episodes and excludes titles already in Continue Watching. Airing Next shows the nearest
@@ -1233,16 +1269,21 @@ The sorts and filters come from the server's `Browse` capability.
 
 **As built**
 
-Server libraries and device shelves use the Home banner at the library's shorter height.
-The backdrop rotates through artwork from the grid's current window and Continue Watching.
-Hovering or focusing a card cross-fades to its artwork, and rotation resumes when the card
-is left. The banner zooms and dims as the page scrolls, and the frosted tabs dim with it.
+Libraries shows its tiles as shared 16:9 cards with the name and "24 titles · Living room" below the
+picture. The number of columns follows the episode card width, and "Fix-it inbox" is at the right end
+of the heading.
 
-Continue Watching appears above the tabs and sort controls when the selected library or
-device shelf has in-progress media. It uses Home's episode cards and resumes from the saved
-position. Server libraries scope the rail to their own items. Device shelves use the catalog's
-title kinds, so an episode from an anime series appears under Anime and All titles.
-Keyboard and gamepad navigation reach the rail before the tabs, sort controls and poster grid.
+Server libraries and device shelves show the shared banner above the page. The backdrop rotates
+through artwork from the grid's current window and Continue Watching. Hovering or focusing a card
+cross-fades to its artwork, and rotation resumes when the card is left. The banner zooms and dims as
+the page scrolls.
+
+Below the heading, the sort choices are at the left and the search field is at the right of the same
+line. On a narrow page the field moves below. Continue Watching follows when the selected library or
+device shelf has in-progress media. It uses Home's episode cards and resumes from the saved position.
+Server libraries scope the rail to their own items. Device shelves use the catalog's title kinds, so
+an episode from an anime series appears under Anime and All titles. The poster grid fills the width
+and only creates the rows near the window.
 
 **Server titles** open the title page ([6.6.4](#664-title-page)). There is no server-specific
 page.
@@ -1263,6 +1304,10 @@ page.
 | Schedule | <ul><li>14 days, each with a date heading ("Today" in `muted` for the current day).</li><li>Under each day, 1 to 4 columns of cards on `background` with 8 px padding.</li><li>Each card has an 80 px square image, the title, and "Ep N airing at 7:30 PM".</li></ul> |
 | Manga (3.1) | Trending Manga, Trending Manhwa, Trending Manhua |
 | Movies & TV (Akaru) | <ul><li>Shown when the profile has a Seerr account.</li><li>Rails: Trending, Popular films, Popular shows, Upcoming films, Upcoming shows.</li><li>Cards carry "Available", "Requested", "Pending approval" or "N/M seasons" badges.</li><li>Arrow keys move through the rails; Enter opens the request sheet.</li></ul> |
+
+**As built.** The banner, the tabs with the source menu at the right, and then the shelves share one
+left edge. Genre chips sit between the first heading and its cards. Schedule has a 30 px page heading
+and 22 px day headings.
 
 ### 6.6.4 Title page
 
