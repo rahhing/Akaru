@@ -28,7 +28,7 @@ export component PageHeading inherits HorizontalLayout {
             height: PageLayout.heading-height;
             text: root.title;
             color: Theme.ink;
-            visible: PageLayout.titled;
+            visible: PageLayout.titled || root.title != PagePlace.name;
             font-size: Look.page-size;
             font-weight: Look.page-weight;
             letter-spacing: Look.page-tracking * Look.page-size;

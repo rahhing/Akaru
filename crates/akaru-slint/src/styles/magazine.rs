@@ -6,8 +6,9 @@ use slint::{Model, ModelRc};
 
 use super::{BOLD, Block, Look, Shelf, ShelfState, Stops, Style};
 use crate::{
-    BackdropForm, ControlForm, EpisodeForm, HeadingForm, HomeRail, LiftForm, PlayerForm,
-    SectionForm, SurfaceForm, TabForm, TitleForm,
+    BackdropForm, ControlForm, EpisodeForm, HeadingForm, HomeRail, LiftForm, NavigationEdge,
+    PlayerForm, SectionForm, SurfaceForm, TabForm, TitleForm,
+    navigation_look::{self, Links, others},
 };
 
 pub(super) const STYLE: Style = Style {
@@ -25,6 +26,11 @@ pub(super) const STYLE: Style = Style {
         Block(36.5, 84.0, 27.0, 5.0, 0.2),
         Block(68.0, 84.0, 27.0, 5.0, 0.2),
     ],
+    navigation: Some(navigation_look::Look {
+        edge: NavigationEdge::Top,
+        stops: along_the_line,
+        menu: others,
+    }),
     order,
     arrange: |rails| {
         arrange(rails.iter().map(Contents::of_rail))
@@ -131,6 +137,19 @@ impl Contents {
             loading: shelf.state == ShelfState::Loading,
         }
     }
+}
+
+fn along_the_line(links: &Links) -> Vec<i32> {
+    let (search, signs) = links.tools.split_at(links.tools.len().min(1));
+
+    search
+        .iter()
+        .chain(&links.places)
+        .chain([&links.more])
+        .chain(signs)
+        .chain([&links.profile])
+        .copied()
+        .collect()
 }
 
 fn counted<T: 'static>(rows: &ModelRc<T>) -> usize {
@@ -283,6 +302,20 @@ mod tests {
         ]);
 
         assert_eq!(before, after);
+    }
+
+    #[test]
+    fn keys_walk_the_masthead_from_the_search_to_the_profile() {
+        let links = Links {
+            places: vec![0, 1],
+            others: vec![35, 8],
+            tools: vec![7, 21, 22],
+            tall_bar: Vec::new(),
+            more: 37,
+            profile: 38,
+        };
+
+        assert_eq!(along_the_line(&links), [7, 0, 1, 37, 21, 22, 38]);
     }
 
     #[test]

@@ -179,6 +179,20 @@ export component AppWindow inherits Window {
 
     animate page-presence { duration: root.page-settled ? Motion.page-enter : root.page-swapped ? 0ms : Motion.page-exit; easing: Tokens.ease-calm; }
 
+    pure function page-name(page: PageKind) -> string {
+        return page == PageKind.home ? "Home" : page == PageKind.libraries ? "Libraries" : page == PageKind.discover ? "Discover"
+            : page == PageKind.schedule ? "Schedule" : page == PageKind.my-lists ? "My lists" : page == PageKind.stats ? "Stats"
+            : page == PageKind.manga ? "Manga" : page == PageKind.novels ? "Novels" : page == PageKind.books ? "Books"
+            : page == PageKind.music ? "Music" : page == PageKind.live-tv ? "Live TV" : page == PageKind.search ? "Search"
+            : page == PageKind.downloads ? "Downloads" : page == PageKind.extensions ? "Extensions"
+            : page == PageKind.auto-downloader ? "Auto Downloader" : page == PageKind.match-inbox ? "Match inbox"
+            : page == PageKind.accounts ? "Profiles & accounts" : root.settings-page(page) ? "Settings" : "";
+    }
+
+    property <string> shown-name: root.page-name(root.shown-page);
+    init => { PagePlace.name = root.shown-name; }
+    changed shown-name => { PagePlace.name = root.shown-name; }
+
     pure function settings-page(page: PageKind) -> bool {
         return page == PageKind.settings || page == PageKind.settings-server-sign-in;
     }
