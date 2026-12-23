@@ -15,6 +15,8 @@ mod talker;
 mod tempo;
 mod text;
 mod transformer;
+#[cfg(target_arch = "x86_64")]
+mod waveform;
 
 #[cfg(test)]
 mod tests;
@@ -166,13 +168,14 @@ impl Synthesizer for Qwen {
                 continue;
             }
 
+            let expected = Expected::of(&script);
             let line = Line {
                 voice,
-                expected: Expected::of(&script),
+                expected,
                 ids: self.tokenizer.encode(script.text())?,
                 script,
                 speed: request.speed,
-                early: request.early,
+                early: request.early && expected.usual > LONG_LINE,
                 start,
             };
             let spoken =
@@ -192,6 +195,7 @@ impl Synthesizer for Qwen {
 
 const SILENT_LINE: Duration = Duration::from_millis(450);
 const HOLDBACK: f32 = 0.12;
+const LONG_LINE: f32 = 3.5;
 const FRAMES_PER_SECOND: f32 = 12.5;
 
 const CALM: [Manner; 3] = [
@@ -259,6 +263,20 @@ struct Attempt {
     samples: Vec<f32>,
     fault: Option<Fault>,
     released: bool,
+}
+
+impl Attempt {
+    fn accept(&mut self, samples: Vec<f32>, fault: Option<Fault>) -> bool {
+        if self.released {
+            if samples.len() > self.samples.len() {
+                self.samples = samples;
+            }
+            return true;
+        }
+        self.samples = samples;
+        self.fault = fault;
+        fault.is_none()
+    }
 }
 
 impl Line<'_> {
@@ -351,16 +369,10 @@ impl Qwen {
                 raw.extend(self.decoder.decode(frames, decoded)?);
                 decoded = frames.len();
 
-                let mut samples = delivery::tidy(&raw, rate, finished);
+                let samples = delivery::tidy(&raw, rate, finished);
+                let fault = delivery::fault(&samples, rate, line.expected, finished);
 
-                attempt.fault = delivery::fault(&samples, rate, line.expected, finished);
-                if attempt.released
-                    && (attempt.fault.is_some() || samples.len() < attempt.samples.len())
-                {
-                    samples = std::mem::take(&mut attempt.samples);
-                }
-                attempt.samples = samples;
-                if attempt.fault.is_some() {
+                if !attempt.accept(samples, fault) {
                     return Ok(false);
                 }
                 if line.early && !finished {
