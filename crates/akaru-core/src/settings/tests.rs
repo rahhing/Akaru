@@ -1,15 +1,15 @@
 use akaru_store::Record;
 
 use super::{
-    AppearanceSettings, CardSize, HomeLayout, MenuItem, NavigationLabels, NavigationPosition,
-    NavigationStyle, PlayerSettings, ProfileSettings, Rgb, SettingsError, SettingsTransferError,
-    ShortcutOverride, StreamingSettings,
+    AppearanceSettings, CardSize, HomeLayout, HomeStyle, MenuItem, NavigationLabels,
+    NavigationPosition, NavigationStyle, PlayerSettings, ProfileSettings, Rgb, SettingsError,
+    SettingsTransferError, ShortcutOverride, StreamingSettings,
     legacy::{
         AppearanceSettingsV1, AppearanceSettingsV2, AppearanceSettingsV3, AppearanceSettingsV4,
         InterfaceSettingsV1, NavigationSettingsV1, NavigationSettingsV2, PlayerSettingsV1,
         ProfileSettingsV1, ProfileSettingsV2, ProfileSettingsV3, ProfileSettingsV4,
         ProfileSettingsV5, ProfileSettingsV6, ProfileSettingsV7, ProfileSettingsV8,
-        ProfileSettingsV10,
+        ProfileSettingsV10, ProfileSettingsV11,
     },
 };
 
@@ -401,6 +401,32 @@ fn version_eight_keeps_navigation_transparency() {
 }
 
 #[test]
+fn version_eleven_keeps_everything_and_starts_with_the_floating_home() {
+    let mut old = ProfileSettingsV11::default();
+
+    old.interface.navigation.labels = NavigationLabels::Always;
+    old.appearance.navigation_position = NavigationPosition::Bottom;
+    old.appearance.navigation_transparency = 0;
+    old.appearance.media_card_size = CardSize::Large;
+    old.player.volume = 35;
+
+    let payload = postcard::to_allocvec(&old).unwrap();
+    let upgraded = ProfileSettings::upgrade(11, &payload).unwrap();
+    let backup = akaru_export::export_profile_settings(&old).unwrap();
+
+    assert_eq!(upgraded.appearance.home_style, HomeStyle::Floating);
+    assert_eq!(
+        upgraded.appearance.navigation_position,
+        NavigationPosition::Bottom
+    );
+    assert_eq!(upgraded.appearance.navigation_transparency, 0);
+    assert_eq!(upgraded.appearance.media_card_size, CardSize::Large);
+    assert_eq!(upgraded.player.volume, 35);
+    assert_eq!(upgraded.interface, old.interface);
+    assert_eq!(ProfileSettings::import(&backup).unwrap(), upgraded);
+}
+
+#[test]
 fn out_of_range_navigation_transparency_is_rejected() {
     let mut settings = ProfileSettings::default();
 
@@ -423,6 +449,7 @@ fn appearance_survives_export_and_import() {
     settings.appearance.media_card_size = CardSize::Large;
     settings.appearance.navigation_style = NavigationStyle::Floating;
     settings.appearance.navigation_transparency = 64;
+    settings.appearance.home_style = HomeStyle::Mosaic;
     settings.interface.navigation.labels = NavigationLabels::Always;
 
     let document = settings.export().unwrap();

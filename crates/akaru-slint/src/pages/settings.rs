@@ -23,7 +23,7 @@ use crate::{
     browser,
     keys::Pressed,
     navigation::Page,
-    pages::Context,
+    pages::{Context, home::styles},
     picker,
     shortcuts::{self, Action, Binding, GlobalAction, ShortcutError},
 };
@@ -436,6 +436,17 @@ impl SettingsHub {
 
         let weak = Rc::downgrade(self);
 
+        styles::offer(ui);
+        ui.global::<crate::HomeStyles>().on_choose(move |look| {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                hub.choose_home(&ui, styles::by_look(look));
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
         data.on_select_edge(move |edge| {
             if let Some(hub) = weak.upgrade()
                 && let Some(ui) = hub.ctx.ui.upgrade()
@@ -541,6 +552,10 @@ impl SettingsHub {
         self.update(ui, move |settings| {
             settings.appearance.accent = Some(accent)
         });
+    }
+
+    fn choose_home(&self, ui: &AppWindow, style: &'static styles::Style) {
+        self.update(ui, |settings| settings.appearance.home_style = style.choice);
     }
 
     fn update(
@@ -1150,6 +1165,11 @@ impl SettingsHub {
                     self.update(ui, move |settings| {
                         settings.appearance.navigation_style = style
                     });
+                }
+            }
+            "appearance.home-style" => {
+                if let Some(style) = styles::by_name(value) {
+                    self.choose_home(ui, style);
                 }
             }
             "appearance.continue-card-size" | "appearance.media-card-size" => {

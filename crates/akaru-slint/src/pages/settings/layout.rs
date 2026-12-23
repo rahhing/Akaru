@@ -4,7 +4,7 @@ use akaru_app::{
 };
 
 use super::{HomeLibraryChoice, State, button, choice, row, toggle};
-use crate::{SettingControl, SettingRow, appearance};
+use crate::{SettingControl, SettingRow, appearance, pages::home::styles};
 
 const LABEL_CHOICES: [(&str, &str); 3] = [
     ("Icons only", "Icons only"),
@@ -221,6 +221,17 @@ pub(crate) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
         ),
     ];
 
+    rows.push(choice(
+        "appearance.home-style",
+        "Home screen",
+        "Home style",
+        "Your shelves stay the same in every style.",
+        styles::of(settings.appearance.home_style).name.to_owned(),
+        styles::STYLES
+            .iter()
+            .map(|style| style.name.to_owned())
+            .collect(),
+    ));
     rows.extend(card_size_rows(settings));
     rows.push(toggle(
         "appearance.hide-spoilers",

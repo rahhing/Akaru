@@ -1,0 +1,385 @@
+import { FocusRing, Icon } from "../components/basics.slint";
+import { ArtworkGlow } from "../components/banner.slint";
+import { Button, ButtonIntent } from "../components/buttons.slint";
+import { RailPage, ShelfHeading } from "../components/carousel.slint";
+import { EpisodeRail, EpisodeRailSection } from "../components/episode.slint";
+import { Motion, Reveal } from "../components/motion.slint";
+import { PageLayout } from "../components/page-layout.slint";
+import { PosterMetrics, PosterRail } from "../components/poster.slint";
+import { HomeRail } from "../data.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { BackdropSpotlightData, HomeData } from "../pages.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { FocusState, HoverCard, Ids, PageBackdrop, Tip } from "../state.slint";
+
+export component RevealedRow inherits Rectangle {
+    in property <bool> current;
+    callback reveal(length, length);
+
+    changed current => {
+        if self.current {
+            self.reveal(self.y, self.height);
+        }
+    }
+}
+
+export component WaitingShelf inherits Rectangle {
+    property <length> card-width: PosterMetrics.scaled-width(190px);
+
+    height: PosterMetrics.card-height(root.card-width);
+    clip: true;
+
+    for slot in ceil(root.width / (root.card-width + 20px)): Rectangle {
+        x: slot * (root.card-width + 20px);
+        y: 0px;
+        width: root.card-width;
+        height: PosterMetrics.body-height(root.card-width);
+        border-radius: Tokens.radius-lg;
+        background: Theme.ink.with-alpha(0.05);
+    }
+}
+
+export component FirstSteps inherits Rectangle {
+    callback add-source(int);
+
+    height: content.preferred-height;
+    border-radius: 22px;
+    background: Theme.ink.with-alpha(0.05);
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.08);
+
+    content := VerticalLayout {
+        padding: 32px;
+        spacing: 10px;
+
+        Text {
+            text: "Add something to watch";
+            color: Theme.ink;
+            font-size: 22px;
+            font-weight: Tokens.weight-semibold;
+        }
+
+        Text {
+            text: "Home fills up from your media servers, the folders on this device and your AniList. Connect any of them to get started.";
+            color: Theme.muted-highlight;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            padding-top: 12px;
+            spacing: 10px;
+            alignment: start;
+
+            Button {
+                text: "Connect a media server";
+                size: Tokens.button-lg;
+                rounded: true;
+                intent: ButtonIntent.white;
+                clicked => { root.add-source(0); }
+            }
+
+            Button {
+                text: "Add a folder";
+                size: Tokens.button-lg;
+                rounded: true;
+                clicked => { root.add-source(1); }
+            }
+
+            Button {
+                text: "Connect AniList";
+                size: Tokens.button-lg;
+                rounded: true;
+                clicked => { root.add-source(2); }
+            }
+        }
+    }
+}
+
+export component ToolsButton inherits Rectangle {
+    in property <bool> focused;
+    callback clicked();
+
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+    background: Theme.ink.with-alpha(touch.has-hover || HomeData.actions-open ? 0.17 : 0.08);
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: "Home tools";
+    accessible-expandable: true;
+    accessible-expanded: HomeData.actions-open;
+    accessible-action-default => { root.clicked(); }
+
+    animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Icon {
+        source: @image-url("../assets/icons/ellipsis.svg");
+        size: 18px;
+        tint: Theme.ink;
+    }
+
+    FocusRing {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        radius: 18px;
+        shown: root.focused;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ToolsMenu inherits Rectangle {
+    in property <float> presence;
+    in property <length> anchor-right;
+    in property <length> anchor-top;
+    callback picked(int);
+
+    property <bool> above: root.anchor-top + 44px + panel.height > root.height - ShellLayout.bottom-overlay - 12px;
+
+    TouchArea {
+        enabled: HomeData.actions-open;
+        clicked => { HomeData.actions-open = false; }
+        scroll-event => {
+            HomeData.actions-open = false;
+            return EventResult.reject;
+        }
+    }
+
+    panel := Rectangle {
+        x: root.anchor-right - self.width;
+        y: root.above ? root.anchor-top - self.height - 8px + (1 - root.presence) * Motion.rise
+            : root.anchor-top + 44px - (1 - root.presence) * Motion.rise;
+        width: 232px;
+        height: list.preferred-height;
+        border-radius: 20px;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.12);
+        background: Theme.paper.with-alpha(0.62);
+        backdrop-blur: root.presence * 28px;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: #000000a6;
+        opacity: root.presence;
+        transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
+        transform-origin: { x: self.width - 18px, y: root.above ? self.height : 0px };
+
+        TouchArea { }
+
+        list := VerticalLayout {
+            padding: 8px;
+
+            for entry[index] in [
+                { label: "Pick for tonight", icon: @image-url("../assets/icons/sparkles.svg"), panel: 5 },
+                { label: "Smart shelves", icon: @image-url("../assets/icons/zap.svg"), panel: 4 },
+                { label: "Playlists", icon: @image-url("../assets/icons/lists.svg"), panel: 2 },
+                { label: "Queue", icon: @image-url("../assets/icons/skip-forward.svg"), panel: 3 },
+                { label: "Change style", icon: @image-url("../assets/icons/columns-2.svg"), panel: 6 },
+                { label: "Customize Home", icon: @image-url("../assets/icons/settings.svg"), panel: 1 },
+            ]: Rectangle {
+                property <bool> focused: FocusState.visible && HomeData.action-index == index;
+
+                height: 42px;
+                border-radius: 13px;
+                background: Theme.ink.with-alpha(touch.pressed ? 0.14 : touch.has-hover || self.focused ? 0.09 : 0);
+                accessible-role: button;
+                accessible-label: entry.label;
+                accessible-action-default => { root.picked(entry.panel); }
+
+                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+                Icon {
+                    x: 13px;
+                    source: entry.icon;
+                    size: 18px;
+                    tint: Theme.ink.with-alpha(0.76);
+                }
+
+                Text {
+                    x: 44px;
+                    width: parent.width - 57px;
+                    text: entry.label;
+                    color: Theme.ink.with-alpha(0.9);
+                    font-size: 14px;
+                    font-weight: Tokens.weight-semibold;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+
+                touch := TouchArea {
+                    enabled: HomeData.actions-open;
+                    mouse-cursor: pointer;
+                    clicked => { root.picked(entry.panel); }
+                }
+            }
+        }
+    }
+}
+
+export component HomeFrame inherits Rectangle {
+    in property <length> tools-right: root.column-x + root.column-width;
+    in property <length> tools-top;
+    out property <bool> featured: HomeData.backdrop-enabled && BackdropSpotlightData.item.title != "";
+    out property <length> column-x: PageLayout.gutter(root.width);
+    out property <length> column-width: max(0px, root.width - 2 * root.column-x);
+    out property <int> content-row: FocusState.row-in(Ids.home);
+    out property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+    property <float> tools-presence: HomeData.actions-open ? 1 : 0;
+
+    animate tools-presence { duration: HomeData.actions-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+
+    Rectangle {
+        @children
+    }
+
+    if root.tools-presence > 0: ToolsMenu {
+        presence: root.tools-presence;
+        anchor-right: root.tools-right;
+        anchor-top: root.tools-top;
+        picked(panel) => {
+            HomeData.actions-open = false;
+            HomeData.open-panel(panel);
+        }
+    }
+}
+
+export component HomeScroll inherits RailPage {
+    content-y <=> HomeData.scroll;
+    content-width: root.width;
+
+    changed content-y => {
+        HoverCard.open = false;
+        HomeData.actions-open = false;
+        PageBackdrop.leave();
+        Tip.open = false;
+    }
+}
+
+export component HomeShelf inherits VerticalLayout {
+    in property <HomeRail> rail;
+    in property <length> viewport-width;
+    in property <length> heading-inset;
+    callback pan-page(length);
+
+    spacing: 14px;
+
+    if root.rail.kind == 1: EpisodeRailSection {
+        pan-page(delta) => { root.pan-page(delta); }
+        rail: root.rail;
+        heading-inset: root.heading-inset;
+        section-id: Ids.home;
+        viewport-width: root.viewport-width;
+        open(id) => { HomeData.open-episode(id); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+    }
+
+    if root.rail.kind != 1: HorizontalLayout {
+        padding-right: root.heading-inset;
+
+        ShelfHeading {
+            text: root.rail.title;
+            expandable: root.rail.kind == 3;
+            open => { HomeData.open-library(root.rail.row); }
+        }
+    }
+
+    if (root.rail.kind == 0 || root.rail.kind == 3) && root.rail.posters.length > 0: PosterRail {
+        pan-page(delta) => { root.pan-page(delta); }
+        posters: root.rail.posters;
+        section-id: Ids.home;
+        row-id: root.rail.row;
+        open(id) => { HomeData.open-title(id); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+    }
+
+    if root.rail.kind != 1 && root.rail.posters.length == 0 && root.rail.loading: WaitingShelf { }
+
+    if root.rail.kind != 1 && root.rail.posters.length == 0 && !root.rail.loading: HorizontalLayout {
+        alignment: start;
+        spacing: 12px;
+
+        Text {
+            text: root.rail.empty;
+            color: Theme.muted;
+            font-size: Tokens.text-sm;
+            vertical-alignment: center;
+        }
+
+        if root.rail.kind == 2: Button {
+            text: "Try again";
+            rounded: true;
+            focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
+            clicked => { HomeData.retry-airing(); }
+        }
+    }
+}
+
+export component HomeShelves inherits VerticalLayout {
+    in property <length> page-width;
+    in property <length> heading-inset: HomeData.no-sources ? 0px : 48px;
+    callback reveal(length, length);
+    callback pan-page(length);
+    property <int> focused-row: FocusState.row-in(Ids.home);
+
+    spacing: PageLayout.shelf-gap(root.page-width);
+    alignment: start;
+
+    if HomeData.no-sources: FirstSteps {
+        add-source(kind) => { HomeData.add-source(kind); }
+    }
+
+    for rail[index] in HomeData.rails: RevealedRow {
+        current: root.focused-row == rail.row;
+        height: content.preferred-height;
+        reveal(top, height) => { root.reveal(top, height); }
+
+        Reveal {
+            order: index + 1;
+
+            content := HomeShelf {
+                rail: rail;
+                viewport-width: root.width;
+                heading-inset: index == 0 ? root.heading-inset : 0px;
+                pan-page(delta) => { root.pan-page(delta); }
+            }
+        }
+    }
+
+    if !HomeData.managed-layout && HomeData.aired.length > 0: RevealedRow {
+        current: root.focused-row == Ids.home-aired-row;
+        reveal(top, height) => { root.reveal(top, height); }
+
+        VerticalLayout {
+            spacing: 14px;
+
+            ShelfHeading { text: "Aired Recently"; }
+
+            EpisodeRail {
+                pan-page(delta) => { root.pan-page(delta); }
+                episodes: HomeData.aired;
+                section-id: Ids.home;
+                row-id: Ids.home-aired-row;
+                viewport-width: root.width;
+                open(id) => { HomeData.open-episode(id); }
+                scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+            }
+        }
+    }
+
+    if HomeData.status != "": Text {
+        text: HomeData.status;
+        color: Theme.muted;
+        font-size: Tokens.text-sm;
+        horizontal-alignment: center;
+    }
+}
+
+export component HomeGlow inherits ArtworkGlow {
+    source: HomeData.backdrop-enabled ? HomeData.banner : @image-url("");
+}

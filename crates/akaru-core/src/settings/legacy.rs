@@ -5,7 +5,7 @@ use serde::{Deserialize, Deserializer, de::IntoDeserializer};
 
 use super::{
     AccessibilitySettings, AppearanceSettings, BannerSettings, BingeSettings, CardSize,
-    ContentSettings, DEFAULT_NAVIGATION_TRANSPARENCY, HomeLayout, InterfaceSettings,
+    ContentSettings, DEFAULT_NAVIGATION_TRANSPARENCY, HomeLayout, HomeStyle, InterfaceSettings,
     InterfaceTweaks, MenuItem, NavigationLabels, NavigationPosition, NavigationSettings,
     NavigationStyle, PlayerSettings, Preloading, ProfileSettings, Rgb, ShortcutOverride,
     SortingSettings, StreamingSettings, ThemeSettings, appearance::default_navigation_transparency,
@@ -36,6 +36,30 @@ pub(super) type ProfileSettingsV6 = LegacyProfile<AppearanceSettingsV2>;
 pub(super) type ProfileSettingsV7 = LegacyProfile<AppearanceSettingsV3>;
 pub(super) type ProfileSettingsV8 = LegacyProfile<AppearanceSettingsV4>;
 pub(super) type ProfileSettingsV10 = LegacyProfile<AppearanceSettingsV5>;
+
+#[derive(Default, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+pub(super) struct ProfileSettingsV11 {
+    pub(super) interface: InterfaceSettings,
+    pub(super) home: HomeLayout,
+    pub(super) appearance: AppearanceSettingsV4,
+    pub(super) player: PlayerSettings,
+    pub(super) shortcuts: Vec<ShortcutOverride>,
+    pub(super) streaming: StreamingSettings,
+}
+
+impl From<ProfileSettingsV11> for ProfileSettings {
+    fn from(old: ProfileSettingsV11) -> Self {
+        Self {
+            interface: old.interface,
+            home: old.home,
+            appearance: old.appearance.into(),
+            player: old.player,
+            shortcuts: old.shortcuts,
+            streaming: old.streaming,
+        }
+    }
+}
 
 #[derive(Default, Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
@@ -115,6 +139,7 @@ impl From<AppearanceSettingsV5> for AppearanceSettings {
             media_card_size: old.media_card_size,
             navigation_style: old.navigation_style,
             navigation_transparency: old.navigation_transparency,
+            home_style: HomeStyle::default(),
         }
     }
 }
@@ -141,6 +166,7 @@ impl From<AppearanceSettingsV4> for AppearanceSettings {
             media_card_size: old.media_card_size,
             navigation_style: old.navigation_style,
             navigation_transparency: old.navigation_transparency,
+            home_style: HomeStyle::default(),
         }
     }
 }
@@ -166,6 +192,7 @@ impl From<AppearanceSettingsV3> for AppearanceSettings {
             media_card_size: old.media_card_size,
             navigation_style: old.navigation_style,
             navigation_transparency: 0,
+            home_style: HomeStyle::default(),
         }
     }
 }
@@ -190,6 +217,7 @@ impl From<AppearanceSettingsV2> for AppearanceSettings {
             media_card_size: old.media_card_size,
             navigation_style: NavigationStyle::default(),
             navigation_transparency: 0,
+            home_style: HomeStyle::default(),
         }
     }
 }
@@ -328,7 +356,7 @@ impl From<PlayerSettingsV1> for PlayerSettings {
 }
 
 impl Record for ProfileSettings {
-    const VERSION: u16 = 11;
+    const VERSION: u16 = 12;
 
     fn upgrade(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
         Ok(match version {
@@ -360,6 +388,7 @@ impl Record for ProfileSettings {
             7 => RecordError::decode::<ProfileSettingsV7>(payload)?.migrate(version),
             8 => RecordError::decode::<ProfileSettingsV8>(payload)?.migrate(version),
             9 | 10 => RecordError::decode::<ProfileSettingsV10>(payload)?.migrate(version),
+            11 => RecordError::decode::<ProfileSettingsV11>(payload)?.into(),
             _ => {
                 return Err(RecordError::UnsupportedVersion {
                     found: version,

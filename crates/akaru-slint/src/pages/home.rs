@@ -1,5 +1,6 @@
 mod airing;
 mod smart;
+pub(crate) mod styles;
 
 use std::{
     any::Any,
@@ -16,9 +17,10 @@ use akaru_focus::{Direction, Flow, Focus, Intent, Row, RowId, Target};
 use futures_util::{StreamExt, stream};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
+use self::styles::{Move, Shelf, Stops};
 use super::{Context, Controller, Saved, backdrop::Backdrop};
 use crate::{
-    AppWindow, Episode, HomeData, HomeRail, Ids, MenuRow, Poster,
+    AppWindow, Episode, HomeData, HomeRail, HomeStyles, Ids, MenuRow, Poster,
     cards::{Fetch, install_episode_art, install_poster_art},
     diff_model::{DiffModel, bind},
     focus::{self, Exit, PageFocus},
@@ -65,6 +67,7 @@ impl Rail {
     }
 }
 
+const TOOL_PANELS: [i32; 6] = [5, 4, 2, 3, 6, 1];
 const ADD_SERVER: i32 = 0;
 const ADD_FOLDER: i32 = 1;
 const CONNECT_ANILIST: i32 = 2;
@@ -746,6 +749,7 @@ impl HomeController {
         }
 
         data.set_panel(panel);
+        ui.global::<HomeStyles>().set_focused(-1);
         if panel == 2 {
             self.load_playlists();
         } else if panel == 3 {
@@ -1011,11 +1015,8 @@ impl HomeController {
         }
     }
 
-    fn rebuild(&self) {
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
-        };
-        let mut rows = Vec::new();
+    fn stops(&self, ui: &AppWindow) -> Stops {
+        let mut shelves = Vec::new();
 
         for item in self
             .layout
@@ -1035,73 +1036,119 @@ impl HomeController {
                 continue;
             }
 
-            match item.section {
-                HomeSection::Today(TodayRow::ContinueWatching) => rows.push(Row::new(
+            let row = match item.section {
+                HomeSection::Today(TodayRow::ContinueWatching) => Some(Row::new(
                     self.continue_row,
                     Flow::Horizontal,
                     focus::indexed(self.resume.len()),
                 )),
-                HomeSection::AiredRecently => rows.push(Row::new(
+                HomeSection::AiredRecently => Some(Row::new(
                     self.aired_row,
                     Flow::Horizontal,
                     focus::indexed(self.aired.len()),
                 )),
-                HomeSection::Today(TodayRow::AiringNext) if self.airing.retry.get() => {
-                    rows.push(Row::new(
-                        self.airing.rail.row,
-                        Flow::Horizontal,
-                        focus::indexed(1),
-                    ));
-                }
-                _ => rows.extend(self.rail_for(&item.section).map(focus_row)),
-            }
+                HomeSection::Today(TodayRow::AiringNext) if self.airing.retry.get() => Some(
+                    Row::new(self.airing.rail.row, Flow::Horizontal, focus::indexed(1)),
+                ),
+                _ => self.rail_for(&item.section).map(focus_row),
+            };
+
+            shelves.extend(row.map(|row| Shelf {
+                section: Some(item.section.clone()),
+                row,
+            }));
         }
 
         let insert = usize::from(
-            self.layout
-                .borrow()
-                .items()
-                .iter()
-                .find(|item| item.visible)
-                .is_some_and(|item| {
-                    !self.no_sources
-                        && matches!(item.section, HomeSection::Today(TodayRow::ContinueWatching))
-                }),
+            shelves
+                .first()
+                .is_some_and(|shelf| shelf.row.id == self.continue_row),
         );
 
-        rows.splice(
+        shelves.splice(
             insert..insert,
-            self.smart.rails.borrow().iter().map(focus_row),
+            self.smart.rails.borrow().iter().map(|rail| Shelf {
+                section: None,
+                row: focus_row(rail),
+            }),
         );
 
         let data = ui.global::<HomeData>();
-
-        if !self.no_sources {
-            rows.insert(
-                0,
-                Row::new(
-                    focus::row(data.get_actions_row()),
-                    Flow::Horizontal,
-                    focus::indexed(1),
-                ),
-            );
-        }
-        if data.get_backdrop_enabled()
+        let featured = data.get_backdrop_enabled()
             && !ui
                 .global::<crate::BackdropSpotlightData>()
                 .get_item()
                 .title
-                .is_empty()
-        {
-            rows.insert(
-                0,
-                Row::new(
-                    focus::row(data.get_feature_row()),
-                    Flow::Horizontal,
-                    focus::indexed(2),
-                ),
-            );
+                .is_empty();
+        let chrome = |id, count| Row::new(focus::row(id), Flow::Horizontal, focus::indexed(count));
+
+        Stops {
+            feature: featured.then(|| chrome(data.get_feature_row(), 2)),
+            tools: (!self.no_sources).then(|| chrome(data.get_actions_row(), 1)),
+            shelves,
         }
+    }
+
+    fn step(&self, ui: &AppWindow, direction: Direction) -> Option<bool> {
+        let style = styles::by_look(ui.global::<HomeStyles>().get_look());
+        let mut focus = self.focus.borrow_mut();
+
+        let current = focus
+            .focus()
+            .filter(|current| current.section == focus.content())?;
+
+        match (style.step)(focus.rows(), current, direction) {
+            Move::Usual => None,
+            Move::Stay => Some(true),
+            Move::To(row, index) => {
+                let target = Target::item(focus.content(), row, focus::key(index));
+
+                focus.focus_on(target);
+                focus.sync(ui);
+                Some(true)
+            }
+        }
+    }
+
+    fn style_key(&self, ui: &AppWindow, intent: Intent) {
+        let styles = ui.global::<HomeStyles>();
+        let count = styles::STYLES.len() as i32;
+        let columns = styles.get_columns();
+        let focused = styles.get_focused();
+        let shown = styles::STYLES
+            .iter()
+            .position(|style| style.look == styles.get_look())
+            .unwrap_or_default() as i32;
+
+        match intent {
+            Intent::Move(_) if focused < 0 => styles.set_focused(shown),
+            Intent::Move(direction) => {
+                let next = focused
+                    + match direction {
+                        Direction::Left => -1,
+                        Direction::Right => 1,
+                        Direction::Up => -columns,
+                        Direction::Down => columns,
+                    };
+
+                if (0..count).contains(&next) {
+                    styles.set_focused(next);
+                }
+            }
+            Intent::Activate if focused >= 0 => {
+                styles.invoke_choose(styles::STYLES[focused as usize].look);
+            }
+            _ => {}
+        }
+    }
+
+    fn rebuild(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let style = styles::by_look(ui.global::<HomeStyles>().get_look());
+
+        let rows = (style.order)(self.stops(&ui));
 
         let mut focus = self.focus.borrow_mut();
 
@@ -1252,11 +1299,11 @@ impl Controller for HomeController {
             let index = home.get_action_index();
 
             match intent {
-                Intent::Move(Direction::Up) => home.set_action_index((index + 4) % 5),
-                Intent::Move(Direction::Down) => home.set_action_index((index + 1) % 5),
+                Intent::Move(Direction::Up) => home.set_action_index((index + 5) % 6),
+                Intent::Move(Direction::Down) => home.set_action_index((index + 1) % 6),
                 Intent::Activate => {
                     home.set_actions_open(false);
-                    home.invoke_open_panel([5, 4, 2, 3, 1][index as usize]);
+                    home.invoke_open_panel(TOOL_PANELS[index as usize]);
                 }
                 Intent::Back | Intent::Dismiss | Intent::Menu => home.set_actions_open(false),
                 _ => {}
@@ -1267,13 +1314,22 @@ impl Controller for HomeController {
             home.invoke_open_panel(home.get_panel());
             return Some(true);
         }
+        if home.get_panel() == ui.global::<HomeStyles>().get_panel() {
+            self.style_key(ui, intent);
+            return Some(true);
+        }
 
         let state = ui.global::<crate::FocusState>();
 
-        if !state.get_visible()
-            || state.get_section() != ui.global::<Ids>().get_home()
-            || state.get_row() != home.get_feature_row()
+        if !state.get_visible() || state.get_section() != ui.global::<Ids>().get_home() {
+            return None;
+        }
+        if let Intent::Move(direction) = intent
+            && let Some(handled) = self.step(ui, direction)
         {
+            return Some(handled);
+        }
+        if state.get_row() != home.get_feature_row() {
             return None;
         }
 

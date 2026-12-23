@@ -38,8 +38,9 @@ import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxFileR
 import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, Tip, TitleMenu } from "state.slint";
 import { BrowseMemory } from "state.slint";
 import { SmartHome } from "home.slint";
+import { HomeLook, HomePreviewBlock, HomeStyleOption, HomeStyles } from "home/look.slint";
 import { InboxPreview } from "match-inbox.slint";
-export { BrowseMemory, SmartHome, InboxPreview }
+export { BrowseMemory, HomeLook, HomePreviewBlock, HomeStyleOption, HomeStyles, SmartHome, InboxPreview }
 import { WatchOrderData, WatchOrderNode, WatchOrderLabel, WatchOrderPanel } from "watch-order.slint";
 export { WatchOrderData, WatchOrderNode, WatchOrderLabel }
 import { HoverViewport } from "components/poster.slint";
@@ -440,33 +441,6 @@ export component AppWindow inherits Window {
         if root.shown-page == PageKind.home: HomePage {
             width: parent.width;
             height: parent.height;
-            banner: HomeData.banner;
-            backdrop-enabled: HomeData.backdrop-enabled;
-            managed-layout: HomeData.managed-layout;
-            continue-watching: HomeData.continue-watching;
-            rails: HomeData.rails;
-            aired: HomeData.aired;
-            status: HomeData.status;
-            no-sources: HomeData.no-sources;
-            add-source(kind) => { HomeData.add-source(kind); }
-            panel: HomeData.panel;
-            panel-busy: HomeData.panel-busy;
-            panel-rows: HomeData.panel-rows;
-            panel-status: HomeData.panel-status;
-            playlist-title: HomeData.playlist-title;
-            open-panel(panel) => { HomeData.open-panel(panel); }
-            panel-action(row, action) => { HomeData.panel-action(row, action); }
-            open-library(row) => { HomeData.open-library(row); }
-            scroll <=> HomeData.scroll;
-            open-title(id) => {
-                HomeData.open-title(id);
-            }
-            open-episode(id) => {
-                HomeData.open-episode(id);
-            }
-            scrolled(row, offset) => {
-                HomeData.scrolled(row, offset);
-            }
         }
 
         if root.shown-page == PageKind.libraries: LibrariesPage {

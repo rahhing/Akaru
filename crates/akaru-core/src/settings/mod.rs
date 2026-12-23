@@ -10,7 +10,7 @@ mod validate;
 
 pub use akaru_export::SettingsTransferError;
 pub use appearance::{
-    AppearanceSettings, CardSize, DEFAULT_NAVIGATION_TRANSPARENCY, NavigationPosition,
+    AppearanceSettings, CardSize, DEFAULT_NAVIGATION_TRANSPARENCY, HomeStyle, NavigationPosition,
     NavigationStyle, Palette, Rgb, ThemePreset, ThemeScheme, ThemeSettings,
 };
 pub use home::{

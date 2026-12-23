@@ -1,0 +1,186 @@
+import { FocusRing } from "../components/basics.slint";
+import { Button } from "../components/buttons.slint";
+import { Motion } from "../components/motion.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { HomeLook, HomePreviewBlock, HomeStyleOption, HomeStyles } from "look.slint";
+
+export component HomeStylePreview inherits Rectangle {
+    in property <[HomePreviewBlock]> blocks;
+
+    clip: true;
+    border-radius: 14px;
+    background: #0b0c0f;
+
+    for block in root.blocks: Rectangle {
+        x: round(block.x / 100 * root.width / 1px) * 1px;
+        y: round(block.y / 100 * root.height / 1px) * 1px;
+        width: round(block.width / 100 * root.width / 1px) * 1px;
+        height: max(2px, round(block.height / 100 * root.height / 1px) * 1px);
+        border-radius: min(5px, self.height / 2);
+        background: #ffffff.with-alpha(block.light);
+    }
+}
+
+export component HomeStyleTile inherits Rectangle {
+    in property <HomeStyleOption> option;
+    in property <bool> current;
+    in property <bool> focused;
+    in property <bool> enabled: true;
+    callback chosen();
+
+    accessible-role: radio-button;
+    accessible-label: root.option.name + ", " + root.option.line;
+    accessible-checked: root.current;
+    accessible-action-default => { root.chosen(); }
+
+    picture := HomeStylePreview {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height - 46px;
+        blocks: root.option.preview;
+        opacity: root.current || touch.has-hover || root.focused ? 1 : 0.62;
+        transform-scale: touch.pressed ? Motion.press-scale : 1;
+        animate opacity, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    Rectangle {
+        width: picture.width;
+        height: picture.height;
+        x: 0px;
+        y: 0px;
+        border-radius: 14px;
+        border-width: root.current ? 2px : 1px;
+        border-color: Theme.ink.with-alpha(root.current ? 0.86 : touch.has-hover ? 0.3 : 0.12);
+        animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    FocusRing {
+        x: 0px;
+        y: 0px;
+        width: picture.width;
+        height: picture.height;
+        radius: 14px;
+        shown: root.focused;
+    }
+
+    Text {
+        x: 2px;
+        y: picture.height + 7px;
+        width: parent.width - 4px;
+        height: 18px;
+        text: root.option.name;
+        color: Theme.ink.with-alpha(root.current ? 1 : 0.78);
+        font-size: 14px;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Text {
+        x: 2px;
+        y: picture.height + 26px;
+        width: parent.width - 4px;
+        height: 16px;
+        text: root.option.line;
+        color: Theme.ink.with-alpha(0.56);
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.chosen(); }
+    }
+}
+
+export component HomeStyleGrid inherits Rectangle {
+    in property <int> columns: HomeStyles.columns;
+    in property <int> focused: -1;
+    in property <bool> enabled: true;
+    in property <length> gap: 14px;
+    property <length> tile-width: floor((root.width - (root.columns - 1) * root.gap) / root.columns / 1px) * 1px;
+    in property <length> tile-height: round(root.tile-width / 1px * 0.5) * 1px + 46px;
+
+    preferred-height: ceil(HomeStyles.options.length / root.columns) * (root.tile-height + root.gap) - root.gap;
+    accessible-role: groupbox;
+    accessible-label: "Home style";
+
+    for option[index] in HomeStyles.options: HomeStyleTile {
+        x: mod(index, root.columns) * (root.tile-width + root.gap);
+        y: floor(index / root.columns) * (root.tile-height + root.gap);
+        width: root.tile-width;
+        height: root.tile-height;
+        option: option;
+        current: option.look == HomeStyles.look;
+        focused: root.focused == index;
+        enabled: root.enabled;
+        chosen => { HomeStyles.choose(option.look); }
+    }
+}
+
+export component HomeStyleSheet inherits Rectangle {
+    in property <float> presence;
+    in property <bool> open;
+    callback close();
+
+    background: #000000.with-alpha(root.presence * 0.3);
+
+    TouchArea {
+        enabled: root.open;
+        clicked => { root.close(); }
+        scroll-event => { return EventResult.accept; }
+    }
+
+    Rectangle {
+        x: round((parent.width - self.width) / 2px) * 1px;
+        y: round((parent.height - self.height) / 2px) * 1px + (1 - root.presence) * Motion.rise;
+        width: min(780px, root.width - 48px, (root.height - 48px - 98px - 3 * 46px - 28px) / 1.5 + 76px);
+        height: body.preferred-height;
+        border-radius: 24px;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.12);
+        background: Theme.paper.with-alpha(0.62);
+        backdrop-blur: root.presence * 28px;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: #000000a6;
+        opacity: root.presence;
+        transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
+
+        TouchArea { }
+
+        body := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                Text {
+                    text: "Home style";
+                    color: Theme.ink;
+                    font-size: 22px;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Button {
+                    rounded: true;
+                    text: "Done";
+                    clicked => { root.close(); }
+                }
+            }
+
+            HomeStyleGrid {
+                height: self.preferred-height;
+                focused: HomeStyles.focused;
+                enabled: root.open;
+            }
+        }
+
+        if !root.open: TouchArea { }
+    }
+}
