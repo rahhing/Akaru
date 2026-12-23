@@ -1,8 +1,12 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
-import { Motion, SoftLight } from "components/motion.slint";
+import { Button, ButtonIntent, Controls, IconButton, ToggleSwitch } from "components/buttons.slint";
+import { Motion } from "components/motion.slint";
+import { ProgressLine } from "components/progress.slint";
+import { Row, Surface, Surfaces } from "components/surface.slint";
+import { TabLight } from "components/tabs.slint";
+import { Look } from "styles.slint";
 import { ReaderSurface } from "components/reader-chrome.slint";
 import { Icon } from "components/basics.slint";
 import { ColorPicker } from "components/color-picker.slint";
@@ -106,48 +110,40 @@ component Detail inherits Text {
     overflow: elide;
 }
 
-component Progress inherits Rectangle {
+component Progress inherits ProgressLine {
     in property <TtsModelRow> model;
     height: 5px;
-    background: Theme.subtle-highlight;
-    border-radius: 3px;
-    Rectangle {
-        x: 0px;
-        height: parent.height;
-        width: parent.width * root.model.progress;
-        border-radius: 3px;
-        background: Theme.brand-400;
-    }
+    value: root.model.progress;
+    tone: Theme.brand-400;
 }
 
 component Choice inherits Rectangle {
     in property <bool> chosen;
     width: 18px;
     height: 18px;
-    border-radius: 9px;
+    border-radius: self.height / 2;
     border-width: 1.5px;
     border-color: chosen ? Theme.ink : Theme.muted;
     animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
     Rectangle {
         width: 10px;
         height: 10px;
-        border-radius: 5px;
+        border-radius: self.height / 2;
         background: Theme.ink;
         opacity: root.chosen ? 1 : 0;
         animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 }
 
-component ModelCard inherits Rectangle {
+component ModelCard inherits Surface {
     in property <TtsModelRow> model;
     in property <int> index;
     property <bool> chosen: TtsData.selected == index;
-    border-radius: Tokens.radius-lg;
-    border-width: 1px;
-    border-color: touch.has-hover ? Theme.muted : Theme.border;
-    background: Theme.ink.with-alpha(touch.has-hover ? 0.075 : 0.025);
+    background: transparent;
+    hovered: touch.has-hover;
+    pressed: touch.pressed;
     transform-scale: touch.pressed ? Motion.press-scale : 1;
-    animate transform-scale, background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     height: 166px;
     accessible-role: radio-button;
     accessible-label: model.name;
@@ -175,7 +171,7 @@ component ModelCard inherits Rectangle {
             height: 24px;
             width: badge.preferred-width + 18px;
             background: root.model.tone.with-alpha(0.13);
-            border-radius: 12px;
+            border-radius: Controls.corner(self.height, true);
             badge := Text {
                 text: root.model.fit;
                 font-size: Tokens.text-xs;
@@ -194,7 +190,7 @@ component Models inherits VerticalLayout {
     Rectangle {
         height: 166px;
         property <length> pitch: (self.width + 10px) / max(1, TtsData.models.length);
-        SoftLight {
+        TabLight {
             selection: TtsData.selected;
             target-width: parent.pitch - 10px;
             target-height: parent.height;
@@ -247,29 +243,28 @@ component Voices inherits VerticalLayout {
     Adjust { label: "Reading speed"; value: TtsData.speed; key: "speed"; }
     Rectangle {
         height: TtsData.model.voices.length * 70px;
-        SoftLight {
+        TabLight {
             selection: TtsData.voice;
             shown: TtsData.voice >= 0;
             target-width: parent.width;
             target-height: 62px;
             target-y: TtsData.voice * 70px;
         }
-        for voice[index] in TtsData.model.voices: Rectangle {
+        for voice[index] in TtsData.model.voices: line := Row {
             y: index * 70px;
             height: 62px;
-            background: Theme.ink.with-alpha(hit.has-hover ? 0.075 : 0.025);
-            border-radius: 12px;
-            border-width: 1px;
-            border-color: Theme.border;
-            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+            separate: true;
+            background: transparent;
+            hovered: hit.has-hover;
+            pressed: hit.pressed;
             accessible-role: radio-button;
             accessible-label: voice.name + ", " + voice.detail;
             accessible-checked: TtsData.voice == index;
             accessible-action-default => { TtsData.command("voice", index); }
             hit := TouchArea { mouse-cursor: pointer; clicked => { TtsData.command("voice", index); } }
             HorizontalLayout {
-                padding-left: 14px;
-                padding-right: 14px;
+                padding-left: min(14px, line.inset);
+                padding-right: min(14px, line.inset);
                 spacing: 12px;
                 Choice { chosen: TtsData.voice == index; y: (parent.height - self.height) / 2; }
                 VerticalLayout {
@@ -302,13 +297,12 @@ component Manage inherits VerticalLayout {
         Title { text: root.compact && TtsData.advanced ? "Listening preferences" : "Local models"; horizontal-stretch: 1; }
         Button { rounded: true; text: "Compare models"; size: Tokens.button-md; clicked => { TtsData.command("models", TtsData.selected); } }
     }
-    for model[index] in (root.compact && TtsData.advanced ? [] : TtsData.models): Rectangle {
-        height: 56px;
-        background: Theme.ink.with-alpha(0.045);
-        border-radius: 12px;
+    for model[index] in (root.compact && TtsData.advanced ? [] : TtsData.models): line := Row {
+        height: max(48px, Look.row-height - 4px);
+        separate: true;
         HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 12px;
+            padding-left: min(12px, line.inset);
+            padding-right: min(12px, line.inset);
             spacing: 10px;
             Title { width: 162px; font-size: Tokens.text-sm; text: model.name; }
             VerticalLayout {
@@ -354,12 +348,12 @@ component Manage inherits VerticalLayout {
         if TtsData.highlight: Rectangle {
             width: 102px;
             height: 36px;
-            border-radius: 18px;
-            background: Theme.subtle-highlight;
+            border-radius: Controls.corner(self.height, true);
+            background: Controls.plain ? transparent : Theme.subtle-highlight;
             HorizontalLayout {
                 alignment: center;
                 spacing: 8px;
-                Rectangle { cross-axis-self-alignment: center; width: 18px; height: 18px; border-radius: 9px; background: TtsData.accent; }
+                Rectangle { cross-axis-self-alignment: center; width: 18px; height: 18px; border-radius: self.height / 2; background: TtsData.accent; }
                 Detail { text: "Colour"; color: Theme.ink; }
             }
             accessible-role: button;
@@ -425,7 +419,7 @@ component ListeningSheet inherits Rectangle {
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 3px;
-                    Title { text: root.models ? "Choose a model" : root.voices ? "Choose a voice" : "Read aloud"; font-size: 22px; }
+                    Title { text: root.models ? "Choose a model" : root.voices ? "Choose a voice" : "Read aloud"; font-size: clamp(Look.section-size, 18px, 26px); font-weight: Look.section-weight; }
                     Detail { text: root.models ? "Download once to read novels aloud on this computer." : root.voices ? TtsData.model.name + "  ·  Preview a voice before you start." : "Manage voices and listening preferences for novels."; }
                 }
                 IconButton {
@@ -451,7 +445,7 @@ component ListeningSheet inherits Rectangle {
                     if root.manage: Manage { compact: root.height < 800px; }
                 }
             }
-            Rectangle { height: 1px; background: Theme.border; }
+            Rectangle { height: 1px; background: Surfaces.rule; }
             HorizontalLayout {
                 height: 36px;
                 spacing: 10px;
