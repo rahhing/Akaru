@@ -18,6 +18,8 @@ export component StyleNavigation inherits NavigationFrame {
     property <bool> dated: root.width >= 1240px;
 
     room: { left: 0px, right: 0px, top: root.height-of-bar + 16px, bottom: 0px, buttons-middle: root.line / 2 };
+    bar-x: root.gutter;
+    bar-width: root.width - 2 * root.gutter;
     bar-height: root.height-of-bar;
     fit: tabs.fit;
 
