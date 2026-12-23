@@ -1,6 +1,6 @@
 import { ShellLayout } from "settings-data.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { PageHeading } from "pages-frame.slint";
+import { PageHeading, PageScroll } from "pages-frame.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
@@ -339,16 +339,19 @@ export component ExtensionsPage inherits Rectangle {
         width: parent.width - self.x;
         y: ShellLayout.page-top;
         height: parent.height - self.y;
-        padding-top: 28px;
-        spacing: 20px;
+        padding-top: 20px;
+        spacing: 0px;
 
         VerticalLayout {
+            vertical-stretch: 0;
+            height: self.preferred-height;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
-            spacing: 18px;
+            spacing: 0px;
 
             PageHeading {
                 vertical-stretch: 0;
+                height: self.preferred-height;
                 title: "Extensions";
                 subtitle: ExtensionsData.update-count > 0
                     ? (ExtensionsData.update-count == 1 ? "1 update available" : ExtensionsData.update-count + " updates available")
@@ -389,7 +392,11 @@ export component ExtensionsPage inherits Rectangle {
                 }
             }
 
+            Rectangle { height: 24px; vertical-stretch: 0; }
+
             HorizontalLayout {
+                vertical-stretch: 0;
+                height: self.preferred-height;
                 spacing: 10px;
 
                 Segmented {
@@ -433,17 +440,27 @@ export component ExtensionsPage inherits Rectangle {
                 }
             }
 
-            if ExtensionsData.message != "": Text {
-                text: ExtensionsData.message;
-                color: ExtensionsData.failed ? Hues.orange-200 : Theme.muted-highlight;
-                font-size: Tokens.text-sm;
-                wrap: word-wrap;
+            if ExtensionsData.message != "": Rectangle {
+                height: msg-text.preferred-height + 14px;
+                vertical-stretch: 0;
+
+                msg-text := Text {
+                    y: 14px;
+                    width: parent.width;
+                    text: ExtensionsData.message;
+                    color: ExtensionsData.failed ? Hues.orange-200 : Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                    wrap: word-wrap;
+                }
             }
+
+            Rectangle { height: 20px; vertical-stretch: 0; }
         }
 
-        ScrollView {
+        PageScroll {
             horizontal-stretch: 1;
             vertical-stretch: 1;
+            bottom-inset: ShellLayout.bottom-overlay;
             content-width: self.width;
             content-height: grid.preferred-height;
             content-y <=> ExtensionsData.scroll;

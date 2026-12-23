@@ -252,11 +252,12 @@ export component MatchInboxPage inherits Rectangle {
         y: ShellLayout.page-top;
         width: root.width - 2 * self.x;
         height: root.height - self.y;
-        padding-top: 28px;
-        spacing: 18px;
+        padding-top: 20px;
+        spacing: 0px;
 
         PageHeading {
             vertical-stretch: 0;
+            height: self.preferred-height;
             title: "Match inbox";
             subtitle: "Review unmatched files, inspect library scans and manage folders";
 
@@ -283,13 +284,17 @@ export component MatchInboxPage inherits Rectangle {
             }
         }
 
+        Rectangle { height: 24px; vertical-stretch: 0; }
+
         if root.manage-roots: Rectangle {
+            vertical-stretch: 0;
+            height: roots-col.preferred-height;
             border-radius: 12px;
             background: Theme.paper;
             border-width: 1px;
             border-color: Theme.border;
 
-            VerticalLayout {
+            roots-col := VerticalLayout {
                 padding: 16px;
                 spacing: 12px;
 
@@ -355,7 +360,11 @@ export component MatchInboxPage inherits Rectangle {
             }
         }
 
+        if root.manage-roots: Rectangle { height: 16px; vertical-stretch: 0; }
+
         HorizontalLayout {
+            vertical-stretch: 0;
+            height: self.preferred-height;
             spacing: 14px;
 
             Segmented {
@@ -380,19 +389,33 @@ export component MatchInboxPage inherits Rectangle {
             }
         }
 
-        if root.status != "": Text {
-            text: root.status;
-            color: Theme.brand-text;
-            font-size: Tokens.text-sm;
+        if root.status != "": Rectangle {
+            height: status-text.preferred-height + 12px;
+            vertical-stretch: 0;
+
+            status-text := Text {
+                y: 12px;
+                width: parent.width;
+                text: root.status;
+                color: Theme.brand-text;
+                font-size: Tokens.text-sm;
+            }
         }
 
         if root.tab == 0 && root.groups.length > 0: Rectangle {
+            height: 16px;
+            vertical-stretch: 0;
+        }
+
+        if root.tab == 0 && root.groups.length > 0: Rectangle {
+            vertical-stretch: 0;
+            height: bulk-row.preferred-height;
             border-radius: 12px;
             background: Theme.paper;
             border-width: 1px;
             border-color: Theme.border;
 
-            HorizontalLayout {
+            bulk-row := HorizontalLayout {
                 padding: 10px;
                 padding-left: 14px;
                 padding-right: 12px;
@@ -450,7 +473,14 @@ export component MatchInboxPage inherits Rectangle {
             }
         }
 
+        if root.tab >= 2 && root.groups.length > 0: Rectangle {
+            height: 16px;
+            vertical-stretch: 0;
+        }
+
         if root.tab >= 2 && root.groups.length > 0: HorizontalLayout {
+            vertical-stretch: 0;
+            height: self.preferred-height;
             alignment: start;
             spacing: 8px;
 
@@ -470,6 +500,8 @@ export component MatchInboxPage inherits Rectangle {
                 clicked => { root.decide(6); }
             }
         }
+
+        Rectangle { height: 20px; vertical-stretch: 0; }
 
         flick := Flickable {
             vertical-stretch: 1;
