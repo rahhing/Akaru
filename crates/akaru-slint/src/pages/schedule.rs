@@ -50,7 +50,7 @@ pub struct ScheduleController {
     preference_write: RefCell<Option<tokio::task::JoinHandle<()>>>,
     timer: Timer,
     loading: Cell<bool>,
-    resumes: Cell<bool>,
+    more_follows: Cell<bool>,
 }
 
 impl ScheduleController {
@@ -73,7 +73,7 @@ impl ScheduleController {
             preference_write: RefCell::default(),
             timer: Timer::default(),
             loading: Cell::new(false),
-            resumes: Cell::new(false),
+            more_follows: Cell::new(false),
         });
         let data = ui.global::<ScheduleData>();
 
@@ -345,7 +345,7 @@ impl ScheduleController {
         self.feed.replace(Feed::default());
         self.expanded.borrow_mut().clear();
         self.loading.set(true);
-        self.resumes.set(false);
+        self.more_follows.set(false);
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<ScheduleData>();
 
@@ -385,15 +385,15 @@ impl ScheduleController {
                     && !controller.offline()
                     && (prefs.part != SchedulePart::Following || feed.tracked > 0);
 
-                let resumes = online
+                let paused = online
                     && feed.partial
                     && prefs.part == SchedulePart::AllAnime
                     && anilist_rests();
 
                 controller
                     .loading
-                    .set((refresh || resumes) && feed.releases.is_empty());
-                controller.resumes.set(resumes);
+                    .set((refresh || paused) && feed.releases.is_empty());
+                controller.more_follows.set(refresh || paused);
                 controller.feed.replace(feed);
                 controller.render();
                 if let Some(ui) = controller.ctx.ui.upgrade() {
@@ -402,7 +402,7 @@ impl ScheduleController {
                         data.set_jump(data.get_jump().wrapping_add(1));
                     }
                 }
-                if refresh || resumes {
+                if refresh || paused {
                     controller.request(true);
                 }
             },
@@ -691,7 +691,7 @@ impl ScheduleController {
             Notice::default()
         } else if self.offline() {
             notice::offline()
-        } else if self.resumes.get() {
+        } else if self.more_follows.get() {
             Notice::default()
         } else if feed.partial {
             notice::failed("Some releases")
