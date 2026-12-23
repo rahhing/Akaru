@@ -5,7 +5,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use super::{super::super::FRAME, SIZE, pages, settle, step, window};
 use crate::{
     DownloadsData, HomeData, LibraryData, Motion, NavState, PageKind, ProfilesData, ShellLayout,
-    screenshot::review_shots::Shots,
+    Styles, screenshot::review_shots::Shots, styles::STYLES,
 };
 
 const SCREEN: u64 = SIZE.width as u64 * SIZE.height as u64;
@@ -91,6 +91,27 @@ fn a_page_change_ends_soon() {
             measure(shots, &format!("page to {page:?}"), budget, |shots| {
                 shots.ui.set_rail_current(rail);
                 shots.ui.set_page(page);
+            });
+        }
+    });
+}
+
+#[test]
+fn home_opens_soon_in_every_style() {
+    stage(|shots| {
+        let styles = shots.ui.global::<Styles>();
+
+        for style in STYLES {
+            styles.set_key(style.key.into());
+            shots.ui.set_rail_current(4);
+            shots.ui.set_page(PageKind::Schedule);
+            settle(&shots.pump, FRAME).expect("the Schedule settles");
+
+            let name = format!("Home in {}", style.name);
+
+            measure(shots, &name, PAGE_CHANGE_WITH_ARTWORK, |shots| {
+                shots.ui.set_rail_current(0);
+                shots.ui.set_page(PageKind::Home);
             });
         }
     });
