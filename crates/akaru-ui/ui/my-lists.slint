@@ -26,7 +26,6 @@ export struct ListRow {
     alt-title: string,
     banner-url: string,
     progress: float,
-    tone: color,
 }
 
 export struct ListSection {
@@ -184,9 +183,8 @@ component FilterMenu inherits PagePanel {
 
         HorizontalLayout {
             Button {
-                text: "Reset all";
+                text: "Clear filters";
                 intent: ButtonIntent.gray-outline;
-                rounded: true;
                 size: 40px;
                 clicked => { MyListsData.reset(); }
             }
@@ -194,7 +192,6 @@ component FilterMenu inherits PagePanel {
             Button {
                 text: "Done";
                 intent: ButtonIntent.white;
-                rounded: true;
                 size: 40px;
                 clicked => { MyListsData.filters-open = false; }
             }
@@ -205,6 +202,7 @@ component FilterMenu inherits PagePanel {
 component ListEditor inherits PagePanel {
     in-out property <ListEdit> draft <=> MyListsData.edit;
     in property <string> notice;
+    property <bool> manga: MyListsData.tab == 1;
     accessible-label: "Edit " + root.draft.title;
 
     VerticalLayout {
@@ -243,7 +241,8 @@ component ListEditor inherits PagePanel {
             Text { text: "Status"; color: Theme.foreground; font-size: Tokens.text-sm; }
             SelectField {
                 accessible-label: "Status";
-                model: ["Current", "Repeating", "Planning", "Paused", "Completed", "Dropped"];
+                model: root.manga ? ["Reading", "Rereading", "Planning", "Paused", "Completed", "Dropped"]
+                    : ["Watching", "Rewatching", "Planning", "Paused", "Completed", "Dropped"];
                 current-index: root.draft.status;
                 selected(index) => { root.draft.status = index; }
             }
@@ -251,15 +250,15 @@ component ListEditor inherits PagePanel {
 
         HorizontalLayout {
             spacing: 12px;
-            TextField { width: (root.width - 72px) / 3; label: "Progress"; text <=> root.draft.progress; }
-            TextField { width: (root.width - 72px) / 3; label: "Score / 100"; text <=> root.draft.score; }
-            TextField { width: (root.width - 72px) / 3; label: "Rewatches"; text <=> root.draft.repeat; }
+            TextField { width: (root.width - 72px) / 3; label: root.manga ? "Chapters read" : "Episodes watched"; text <=> root.draft.progress; }
+            TextField { width: (root.width - 72px) / 3; label: "Score out of 100"; text <=> root.draft.score; }
+            TextField { width: (root.width - 72px) / 3; label: root.manga ? "Times reread" : "Times rewatched"; text <=> root.draft.repeat; }
         }
 
         HorizontalLayout {
             spacing: 12px;
             TextField { width: (root.width - 60px) / 2; label: "Start date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.started; }
-            TextField { width: (root.width - 60px) / 2; label: "Completion date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.completed; }
+            TextField { width: (root.width - 60px) / 2; label: "Finish date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.completed; }
         }
 
         if root.notice != "": Text {
@@ -273,7 +272,6 @@ component ListEditor inherits PagePanel {
             spacing: 8px;
             Button {
                 text: "Delete";
-                rounded: true;
                 size: 40px;
                 intent: ButtonIntent.gray-outline;
                 clicked => { MyListsData.delete-entry(); }
@@ -281,7 +279,6 @@ component ListEditor inherits PagePanel {
             Rectangle { horizontal-stretch: 1; }
             Button {
                 text: "Save changes";
-                rounded: true;
                 size: 40px;
                 intent: ButtonIntent.white;
                 clicked => { MyListsData.save(root.draft); }
@@ -299,7 +296,6 @@ component ListPoster inherits PosterCard {
     preview-editable: true;
     preview-date-icon: true;
     list-badges: true;
-    progress-color: root.entry.tone;
     show-empty-icon: true;
     empty-icon: MyListsData.tab == 1 ? @image-url("assets/icons/book-open.svg") : @image-url("assets/icons/film.svg");
     poster: {
@@ -459,7 +455,6 @@ export component MyListsPage inherits Rectangle {
                         text: "Saved";
                         intent: ButtonIntent.gray-outline;
                         size: 40px;
-                        rounded: true;
                         clicked => {
                             HoverCard.open = false;
                             TitleMenu.show-saved(self.absolute-position.x, self.absolute-position.y + self.height);
@@ -479,7 +474,6 @@ export component MyListsPage inherits Rectangle {
                         has-icon: true;
                         icon: @image-url("assets/icons/server.svg");
                         size: 40px;
-                        rounded: true;
                         clicked => {
                             if MyListsData.account-linked {
                                 scroll.content-y = 0px;
@@ -496,7 +490,6 @@ export component MyListsPage inherits Rectangle {
                         items: ["Anime", "Manga"];
                         section-id: 17;
                         row-id: 0;
-                        outlined: false;
                         accessible-role: tab-list;
                         accessible-label: "Media type";
                         current: MyListsData.tab;
@@ -534,9 +527,8 @@ export component MyListsPage inherits Rectangle {
                         cross-axis-self-alignment: center;
                         text: "Filters";
                         size: 40px;
-                        rounded: true;
                         has-icon: true;
-                        icon: @image-url("assets/icons/settings.svg");
+                        icon: @image-url("assets/icons/sliders-horizontal.svg");
                         clicked => {
                             HoverCard.open = false;
                             MyListsData.filters-open = true;
@@ -552,8 +544,8 @@ export component MyListsPage inherits Rectangle {
                         cross-axis-self-alignment: center;
                         size: 40px;
                         enabled: root.filtered;
-                        tip: "Reset filters";
-                        icon: @image-url("assets/icons/refresh.svg");
+                        tip: "Clear filters";
+                        icon: @image-url("assets/icons/close.svg");
                         intent: ButtonIntent.gray-outline;
                         clicked => { MyListsData.reset(); }
                     }
@@ -575,7 +567,6 @@ export component MyListsPage inherits Rectangle {
                     cross-axis-self-alignment: center;
                     text: MyListsData.has-entries ? "Clear filters" : root.tab == 1 ? "Browse manga" : "Discover anime";
                     size: 40px;
-                    rounded: true;
                     clicked => {
                         if MyListsData.has-entries { MyListsData.reset(); }
                         else { MyListsData.browse(); }

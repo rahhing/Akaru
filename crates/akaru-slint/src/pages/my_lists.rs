@@ -12,9 +12,7 @@ use akaru_app::{
     MyListsTab, TitleKey, TrackingError, TrackingProfile, ViewUpdate,
 };
 use akaru_focus::{Flow, Focus, Row, Target};
-use slint::{
-    Color, ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
-};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::{
     AppWindow, ListEdit, ListFilter, ListRow, ListSection, MyListsData,
@@ -25,14 +23,29 @@ use crate::{
     pages::{Context, Controller, Saved},
 };
 
-const STATUS: [(AniListStatus, &str, u32); 6] = [
-    (AniListStatus::Current, "Current", 0xffaba0ff),
-    (AniListStatus::Repeating, "Repeating", 0xffdb9bea),
-    (AniListStatus::Planning, "Planning", 0xff97a5bc),
-    (AniListStatus::Paused, "Paused", 0xffddaa6d),
-    (AniListStatus::Completed, "Completed", 0xff75bca0),
-    (AniListStatus::Dropped, "Dropped", 0xffd3858a),
+const STATUS: [AniListStatus; 6] = [
+    AniListStatus::Current,
+    AniListStatus::Repeating,
+    AniListStatus::Planning,
+    AniListStatus::Paused,
+    AniListStatus::Completed,
+    AniListStatus::Dropped,
 ];
+
+fn status_label(status: AniListStatus, kind: AniListKind) -> &'static str {
+    let reading = kind == AniListKind::Manga;
+
+    match status {
+        AniListStatus::Current if reading => "Reading",
+        AniListStatus::Current => "Watching",
+        AniListStatus::Repeating if reading => "Rereading",
+        AniListStatus::Repeating => "Rewatching",
+        AniListStatus::Planning => "Planning",
+        AniListStatus::Paused => "Paused",
+        AniListStatus::Completed => "Completed",
+        AniListStatus::Dropped => "Dropped",
+    }
+}
 
 const FACET_LABELS: [&str; 6] = [
     "All genres",
@@ -529,6 +542,11 @@ impl MyListsController {
             return;
         };
         let data = ui.global::<MyListsData>();
+        let kind = if data.get_tab() == 1 {
+            AniListKind::Manga
+        } else {
+            AniListKind::Anime
+        };
         let search = data.get_search().trim().to_lowercase();
         let entries = self.entries.rows();
         let catalogue = self.catalogue.borrow();
@@ -546,7 +564,7 @@ impl MyListsController {
         groups.extend(
             STATUS
                 .iter()
-                .map(|(_, label, _)| SharedString::from(*label)),
+                .map(|status| SharedString::from(status_label(*status, kind))),
         );
         groups.extend(
             custom
@@ -641,7 +659,7 @@ impl MyListsController {
             .then(|| grid_positions(&data.get_sections(), columns));
         let mut lines = 0;
 
-        let mut append = |label: &str, tone, mut entries: Vec<(usize, &AniListEntry)>| {
+        let mut append = |label: &str, mut entries: Vec<(usize, &AniListEntry)>| {
             if entries.is_empty() {
                 return;
             }
@@ -654,7 +672,7 @@ impl MyListsController {
                 .into_iter()
                 .map(|(index, entry)| {
                     let meta = metadata(entry);
-                    let mut row = list_card(index, entry, meta, tone);
+                    let mut row = list_card(index, entry, meta);
 
                     row.previous_slot = previous_group
                         .and_then(|group| group.slots.get(&row.media_id).copied())
@@ -686,11 +704,10 @@ impl MyListsController {
             });
         };
 
-        for (index, (status, label, tone)) in STATUS.iter().enumerate() {
+        for (index, status) in STATUS.iter().enumerate() {
             if group == 0 || group == index + 1 {
                 append(
-                    label,
-                    *tone,
+                    status_label(*status, kind),
                     candidates
                         .iter()
                         .copied()
@@ -705,7 +722,6 @@ impl MyListsController {
             if group == 0 || group == 1 + STATUS.len() + index {
                 append(
                     label,
-                    0xffaba0ff,
                     candidates
                         .iter()
                         .copied()
@@ -806,7 +822,7 @@ impl MyListsController {
             title: title(entry).into(),
             status: STATUS
                 .iter()
-                .position(|(status, _, _)| *status == entry.status)
+                .position(|status| *status == entry.status)
                 .unwrap_or_default() as i32,
             progress: entry.progress.to_string().into(),
             score: entry.score_raw.to_string().into(),
@@ -1087,12 +1103,7 @@ fn prefer_list_cover<'a>(
         .unwrap_or_default()
 }
 
-fn list_card(
-    index: usize,
-    entry: &AniListEntry,
-    meta: Option<&AniListCardMedia>,
-    tone: u32,
-) -> ListRow {
+fn list_card(index: usize, entry: &AniListEntry, meta: Option<&AniListCardMedia>) -> ListRow {
     let total = entry
         .media
         .as_ref()
@@ -1156,7 +1167,6 @@ fn list_card(
         progress: total.map_or(0.0, |total| {
             (entry.progress.min(total) as f32) / total as f32
         }),
-        tone: Color::from_argb_encoded(tone),
     }
 }
 
@@ -1225,7 +1235,7 @@ fn patch(draft: ListEdit) -> Result<AniListEntryPatch, EditError> {
     let status = usize::try_from(draft.status)
         .ok()
         .and_then(|index| STATUS.get(index))
-        .map(|(status, _, _)| *status)
+        .copied()
         .ok_or(EditError::Status)?;
     let score = draft
         .score

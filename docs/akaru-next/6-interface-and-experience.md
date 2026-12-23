@@ -1611,8 +1611,8 @@ linked.
 - A grid of icon-labelled filters, 2 or 7 columns wide: Genre, Tags, Sorting, Format, Status,
   Season and Year. Sorting has 16 options and defaults to highest score.
 
-**Sections.** Current, Repeating, Planning, Paused, Completed, Dropped, then custom lists, each
-with a count in `muted`.
+**Sections.** Watching, Rewatching, Planning, Paused, Completed, Dropped, then custom lists, each
+with a count. Manga says Reading and Rereading. The status of a title has no colour of its own.
 
 **List editor**
 - A popover from 1024 px, a modal below.

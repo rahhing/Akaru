@@ -81,7 +81,6 @@ export component PosterCard inherits Rectangle {
     in property <bool> show-date-icon: true;
     in property <int> owner;
     in property <bool> list-badges;
-    in property <color> progress-color: Theme.brand-text;
     in property <image> empty-icon: @image-url("../assets/icons/film.svg");
     in property <bool> show-empty-icon: root.poster.cover-url == "";
     callback open(int);
@@ -139,7 +138,7 @@ export component PosterCard inherits Rectangle {
                 y: 0px;
                 width: parent.width * root.poster.progress;
                 height: 3px;
-                background: root.progress-color;
+                background: Theme.brand-text;
             }
             if root.list-badges && root.poster.progress-text != "": Text {
                 x: 9px;

@@ -3232,7 +3232,6 @@ fn seed_lists(ui: &AppWindow) {
             score: if index % 4 == 0 { "9.7" } else { "" }.into(),
             show_progress: index % 3 == 0,
             progress: if index % 3 == 0 { 0.58 } else { 0.0 },
-            tone: Color::from_argb_encoded(0xff9886f0),
             ..Default::default()
         })
         .collect::<Vec<_>>();
