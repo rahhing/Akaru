@@ -347,6 +347,7 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
     assert_eq!(layout.get_navigation_look(), NavigationLook::Classic);
     assert_eq!(layout.get_navigation_transparency(), 65.0);
 
+    state.set_visible(false);
     session.router.open(Page::Libraries);
     pump.run_for(Duration::from_millis(200));
 
@@ -776,14 +777,20 @@ fn scrolling_episode_content_really_paints_behind_the_bottom_navigation() {
     home.set_rails(ModelRc::new(VecModel::from(shelves)));
     pump.run_for(Duration::from_millis(70));
 
-    let px = |x: usize, y: usize| pump.pixels.borrow()[y * size.width as usize + x];
+    let card = find::labelled(&ui, "Episode 1");
+    let columns = card.origin.x as usize..card.max_x() as usize;
+    let is_red = |x: usize, y: usize| {
+        let px = pump.pixels.borrow()[y * size.width as usize + x];
+
+        px.r > 135 && px.r > px.g.saturating_add(100)
+    };
+
     let remaining_red = |bottom: usize| {
-        (586..bottom)
-            .filter(|&y| {
-                let px = px(300, y);
-                px.r > 135 && px.r > px.g.saturating_add(100)
-            })
-            .count()
+        columns
+            .clone()
+            .map(|x| (586..bottom).filter(|&y| is_red(x, y)).count())
+            .max()
+            .unwrap_or_default()
     };
     let output = std::env::var_os("AKARU_NAV_QA").map(PathBuf::from);
     for (look, name) in [
@@ -829,10 +836,8 @@ fn scrolling_episode_content_really_paints_behind_the_bottom_navigation() {
         assert_eq!(layout.get_navigation_blend(), 0.0);
         assert_eq!(home.get_scroll(), scroll);
 
-        let solid = px(300, 610);
-
         assert!(
-            solid.r < 80,
+            !columns.clone().any(|x| is_red(x, 610)),
             "{name}: a solid navigation surface obscures the thumbnails"
         );
 
