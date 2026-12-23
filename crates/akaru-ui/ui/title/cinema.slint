@@ -120,6 +120,8 @@ component EpisodeRail inherits Rectangle {
     property <int> first: max(0, floor(-rail.content-x / root.pitch) - 1);
     property <int> slots: min(root.rows.length, ceil(root.width / root.pitch) + 3);
     property <int> current: ShownTitle.current-index;
+    property <int> season: TitleData.season;
+    property <int> title: TitleData.header.id;
 
     function settle() {
         if root.width > 0px && FocusState.index-in(Ids.title, Ids.title-episodes-row) < 0 {
@@ -128,6 +130,8 @@ component EpisodeRail inherits Rectangle {
     }
     init => { root.settle(); }
     changed current => { root.settle(); }
+    changed season => { root.settle(); }
+    changed title => { root.settle(); }
     changed width => { root.settle(); }
 
     rail := RailViewport {

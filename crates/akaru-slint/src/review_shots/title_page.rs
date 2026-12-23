@@ -13,8 +13,8 @@ use slint::{
 };
 
 use super::{
-    Pump, Shots, motion::motion_shots, music_art, review_window, source_browser::set_releases,
-    still, strings,
+    Pump, Shots, find::all_labelled, motion::motion_shots, music_art, review_window,
+    source_browser::set_releases, still, strings,
 };
 use crate::{
     AppWindow, EpisodeForm, EpisodeRow, FocusState, Ids, Look, Motion, PageKind, SeasonPill,
@@ -422,6 +422,42 @@ fn settle(pump: &Pump) {
     for _ in 0..4 {
         pump.step();
     }
+}
+
+#[test]
+fn choosing_a_season_moves_its_episodes_back_to_the_one_to_watch() {
+    let (pump, ui, _context) = title_with_cinema_form(1440, 900);
+    let focus = ui.global::<FocusState>();
+    let ids = ui.global::<Ids>();
+    let first = || {
+        all_labelled(&ui, "Play Episode 1, Outer reef, watched")
+            .first()
+            .map(|place| place.origin.x)
+    };
+
+    let reach = |row, index| {
+        focus.set_section(ids.get_title());
+        focus.set_row(row);
+        focus.set_index(index);
+        focus.set_item(index);
+        focus.set_visible(true);
+        settle(&pump);
+    };
+
+    settle(&pump);
+
+    let start = first();
+
+    reach(ids.get_title_episodes_row(), 149);
+    reach(ids.get_title_seasons_row(), 1);
+
+    assert!(start.is_some());
+    assert_eq!(first(), None);
+
+    ui.global::<TitleData>().set_season(1);
+    settle(&pump);
+
+    assert_eq!(first(), start);
 }
 
 #[test]
