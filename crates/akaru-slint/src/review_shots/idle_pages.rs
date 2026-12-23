@@ -5,6 +5,7 @@ use super::super::{
     browse::feature,
     lockers, music_art, pictured, profile, rail,
     reading_shots::reading_art,
+    search_shots::show_found,
     still, strings,
     title_page::{FORMS, choose_form},
     trackers, wide,
@@ -556,10 +557,8 @@ pub(super) fn books(shots: &Shots) {
 }
 
 pub(super) fn show_spotlight(shots: &Shots) {
-    let data = shots.ui.global::<SpotlightData>();
-
-    data.set_query("orbit".into());
-    data.set_open(true);
+    show_found(shots);
+    shots.ui.global::<SpotlightData>().set_open(true);
 }
 
 pub(super) fn show_notices(shots: &Shots) -> ModelRc<NoticeRow> {

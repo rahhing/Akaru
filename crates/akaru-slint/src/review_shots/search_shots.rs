@@ -389,7 +389,7 @@ fn show_welcome(shots: &Shots) {
     );
 }
 
-fn show_found(shots: &Shots) {
+pub(super) fn show_found(shots: &Shots) {
     let data = shots.ui.global::<SpotlightData>();
 
     data.set_query("orb".into());
