@@ -55,9 +55,9 @@ component CinemaHeader inherits Rectangle {
 
 component EpisodeCard inherits EpisodeBase {
     border-radius: 12px;
-    ring-spread: 6px;
-    controls-x: self.width - 120px;
-    controls-y: still.height - 60px;
+    ring-height: still.height;
+    controls-x: 8px;
+    controls-y: 8px;
     controls-plated: true;
     controls-across: true;
     reveal-right: self.width;
@@ -77,8 +77,8 @@ component EpisodeCard inherits EpisodeBase {
         y: 0px;
         height: still.height;
         border-radius: still.border-radius;
-        border-width: root.current ? 2px : 0px;
-        border-color: Theme.ink;
+        border-width: root.current ? 1.5px : 0px;
+        border-color: Theme.ink.with-alpha(0.72);
     }
     Text {
         x: 0px;

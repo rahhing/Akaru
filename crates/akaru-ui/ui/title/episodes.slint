@@ -26,7 +26,7 @@ export component EpisodeBase inherits Rectangle {
     property <bool> transferring: root.item.transfer.phase != DownloadPhase.idle;
     in property <length> reveal-right;
     in property <length> reveal-y;
-    in property <length> ring-spread;
+    in property <length> ring-height: root.height;
     callback input(PointerEvent, length, length);
 
     out property <bool> focused: !root.leaving && root.index == FocusState.index-in(Ids.title, Ids.title-episodes-row);
@@ -142,7 +142,13 @@ export component EpisodeBase inherits Rectangle {
             }
         }
     }
-    FocusRing { shown: root.focused; spread: root.ring-spread; radius: root.border-radius; }
+    FocusRing {
+        y: 0px;
+        height: root.ring-height;
+        shown: root.focused;
+        spread: 0px;
+        radius: root.border-radius;
+    }
 }
 
 export component EpisodeStill inherits Rectangle {

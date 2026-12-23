@@ -55,6 +55,7 @@ component TypeHeader inherits Rectangle {
 
 component EpisodeLine inherits EpisodeBase {
     in property <length> letter;
+    property <length> inset: 14px;
     property <bool> open: root.hot || root.current;
     property <bool> partial: root.item.progress > 0 && !root.item.watched;
     property <length> number-width: root.letter * 2.5;
@@ -62,20 +63,21 @@ component EpisodeLine inherits EpisodeBase {
     property <length> still-x: length.x - self.still-width - (root.partial ? 156px : 24px);
 
     border-radius: 12px;
-    controls-x: self.width - 112px;
+    controls-x: self.width - 112px - root.inset;
     controls-y: (self.height - 36px) / 2;
     controls-across: true;
     reveal-right: root.still-x - 12px;
     reveal-y: (self.height - 36px) / 2;
 
     Rectangle {
-        x: 0px;
+        x: root.inset;
         y: 0px;
+        width: parent.width - 2 * root.inset;
         height: 1px;
         background: Theme.ink.with-alpha(0.08);
     }
     Text {
-        x: 0px;
+        x: root.inset;
         width: root.number-width - 12px;
         text: root.item.number > 0 ? root.item.number : "";
         color: Theme.ink.with-alpha(root.open ? 1 : 0.34);
@@ -86,7 +88,7 @@ component EpisodeLine inherits EpisodeBase {
         animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
     Text {
-        x: root.number-width;
+        x: root.inset + root.number-width;
         width: max(0px, (root.open ? root.still-x : length.x) - self.x - (root.protected-episode ? 84px : 24px));
         text: root.name;
         color: Theme.ink.with-alpha(root.open ? 1 : root.item.watched ? 0.4 : 0.86);
@@ -123,7 +125,7 @@ component EpisodeLine inherits EpisodeBase {
         }
     }
     length := Rectangle {
-        x: root.width - self.width - 48px;
+        x: root.width - self.width - 48px - root.inset;
         width: 96px;
         opacity: root.hot ? 0 : 1;
         animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -235,9 +237,9 @@ export component TypeForm inherits TitleForm {
     }
 
     if ShownTitle.section == 0: Rectangle {
-        x: root.gutter;
+        x: root.gutter - 14px;
         y: root.panel-y;
-        width: root.column-width;
+        width: root.column-width + 28px;
         height: root.panel-height;
         clip: true;
 
