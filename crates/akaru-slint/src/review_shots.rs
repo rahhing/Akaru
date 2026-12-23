@@ -61,6 +61,8 @@ mod download_rings;
 mod episode_playback;
 #[path = "review_shots/find.rs"]
 mod find;
+#[path = "review_shots/home_magazine.rs"]
+mod home_magazine;
 #[path = "review_shots/idle.rs"]
 mod idle;
 #[path = "review_shots/live_tv.rs"]

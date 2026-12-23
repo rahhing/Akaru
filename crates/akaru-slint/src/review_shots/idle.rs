@@ -23,7 +23,7 @@ mod every_style;
 #[path = "idle_pages.rs"]
 mod pages;
 #[path = "idle_session.rs"]
-mod session;
+pub(super) mod session;
 
 const SIZE: PhysicalSize = PhysicalSize {
     width: 1440,

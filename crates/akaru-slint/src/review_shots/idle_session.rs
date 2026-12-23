@@ -108,12 +108,16 @@ fn load(pump: &Pump, ready: impl Fn() -> bool) {
 }
 
 fn runs_alone(test: &str) -> bool {
+    in_its_own_process(&format!("{MODULE}::{test}"))
+}
+
+pub(crate) fn in_its_own_process(test: &str) -> bool {
     let alone = std::env::var_os(CHILD).is_some();
 
     if !alone {
         let folder = tempfile::tempdir().unwrap();
         let output = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", &format!("{MODULE}::{test}"), "--nocapture"])
+            .args(["--exact", test, "--nocapture"])
             .env(CHILD, "1")
             .env("HOME", folder.path())
             .env("XDG_RUNTIME_DIR", folder.path())

@@ -195,7 +195,7 @@ pub(super) fn fill_discover(ui: &AppWindow) {
     ui.set_aired(ModelRc::new(VecModel::from(episodes())));
 }
 
-fn settled(shots: &Shots, name: &str) {
+pub(super) fn settled(shots: &Shots, name: &str) {
     for _ in 0..6 {
         shots.advance(Duration::from_millis(350));
     }
