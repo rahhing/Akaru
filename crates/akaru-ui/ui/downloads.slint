@@ -12,7 +12,7 @@ import { Segmented } from "components/tabs.slint";
 import { Controls } from "components/controls.slint";
 import { EmptyState } from "components/empty-state.slint";
 import { Row, Surfaces } from "components/surface.slint";
-import { Look } from "styles.slint";
+import { Look, SectionForm } from "styles.slint";
 import { Ids } from "state.slint";
 
 export struct DownloadQueueRow {
@@ -475,16 +475,18 @@ export component DownloadsPage inherits Rectangle {
             if DownloadsData.tab == 4: VerticalLayout {
                 spacing: 14px;
 
-                HorizontalLayout {
-                    spacing: 12px;
+                Rectangle {
+                    height: max(connections.height, Tokens.button-md);
 
-                    ShelfHeading {
+                    connections := ShelfHeading {
+                        y: (parent.height - self.height) / 2;
+                        width: parent.width;
                         text: "Connections";
-                        horizontal-stretch: 1;
-                        cross-axis-self-alignment: center;
                     }
 
                     Button {
+                        x: parent.width - self.width;
+                        y: (parent.height - self.height) / (Look.section == SectionForm.ruled ? 1 : 2);
                         text: DownloadsData.checking-connections ? "Checking…" : DownloadsData.offline-mode ? "Refresh saved items" : "Check servers";
                         size: Tokens.button-md;
                         intent: ButtonIntent.primary-subtle;
