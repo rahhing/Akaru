@@ -1818,7 +1818,7 @@ fn review_settings(shots: &Shots) {
     data.set_recording("".into());
     show(
         SettingsPanel::Player,
-        crate::pages::settings::player_rows(&Default::default(), false, false),
+        crate::pages::settings::player_rows(&Default::default(), false, &Default::default()),
     );
     shots.take("47-settings-player.png");
 

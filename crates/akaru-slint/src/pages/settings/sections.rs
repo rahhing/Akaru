@@ -274,6 +274,8 @@ pub(super) fn keywords(id: &str) -> &'static str {
         "live-tv.enabled" => "tv guide channels tuner dvr recordings",
         "read-aloud" => "tts text to speech narration voices",
         "binge.next" => "autoplay binge",
+        "player.style" => "player look layout buttons islands floating big type",
+        "player.pause-screen" => "pause story next episode information",
         "player.opengl" => "graphics renderer hardware acceleration",
         "player.details" => "renderer diagnostics advanced output",
         "streaming.dub" => "language dubbing dubbed audio",

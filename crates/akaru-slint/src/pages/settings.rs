@@ -11,7 +11,9 @@ use akaru_app::{
     PlaybackPreferences, PresencePreferences, ProfileId, ProfileSettings, SettingsTab,
     extensions::InstalledPalette,
     link::LinkPreferences,
-    settings::{BingeSettings, CardSize, MotionPreference, NavigationPosition},
+    settings::{
+        BingeSettings, CardSize, MotionPreference, NavigationPosition, PlayerSettings, PlayerStyle,
+    },
     streaming::{StreamingSettings, StreamingSource, TorrentClient, TorrentClientEndpoint},
 };
 use futures_util::{StreamExt, stream};
@@ -570,7 +572,9 @@ impl SettingsHub {
     }
 
     fn choose_style(&self, ui: &AppWindow, style: &'static styles::Style) {
-        self.update(ui, |settings| settings.appearance.style = style.key.to_owned());
+        self.update(ui, |settings| {
+            settings.appearance.style = style.key.to_owned()
+        });
     }
 
     fn update(
@@ -1001,11 +1005,9 @@ impl SettingsHub {
         let mut rows = match section(panel) {
             SettingsPanel::Appearance => appearance_rows(&state.settings),
             SettingsPanel::Home => home_rows(state),
-            SettingsPanel::Player => player_rows(
-                &binge(state),
-                force_opengl(state),
-                state.settings.player.show_video_details,
-            ),
+            SettingsPanel::Player => {
+                player_rows(&binge(state), force_opengl(state), &state.settings.player)
+            }
             SettingsPanel::Library => {
                 let mut rows = library_rows(&state.roots);
 
@@ -1251,6 +1253,14 @@ impl SettingsHub {
             "discord.reading" => self.set_presence(ui, |preferences| preferences.reading = on),
             id if id.starts_with("manga.") => self.change_manga(ui, id, value),
             id if id.starts_with("books.") => self.change_books(ui, id, value),
+            "player.style" => {
+                if let Some(style) = style_named(&value) {
+                    self.update(ui, move |settings| settings.player.style = style);
+                }
+            }
+            "player.pause-screen" => self.update(ui, move |settings| {
+                settings.player.pause_screen = on;
+            }),
             "player.opengl" => self.update(ui, move |settings| {
                 settings.player.force_opengl = Some(on);
             }),
@@ -2815,12 +2825,47 @@ fn book_rows(settings: BookSettings) -> Vec<SettingRow> {
     ]
 }
 
+const PLAYER_STYLES: [(PlayerStyle, &str); 4] = [
+    (PlayerStyle::Match, "Match the style"),
+    (PlayerStyle::Islands, "Islands"),
+    (PlayerStyle::Floating, "Floating"),
+    (PlayerStyle::BigType, "Big type"),
+];
+
+fn style_label(style: PlayerStyle) -> &'static str {
+    PLAYER_STYLES
+        .into_iter()
+        .find_map(|(known, label)| (known == style).then_some(label))
+        .unwrap_or(PLAYER_STYLES[0].1)
+}
+
+fn style_named(label: &str) -> Option<PlayerStyle> {
+    PLAYER_STYLES
+        .into_iter()
+        .find_map(|(style, known)| (known == label).then_some(style))
+}
+
 pub(crate) fn player_rows(
     binge: &BingeSettings,
     force_opengl: bool,
-    show_video_details: bool,
+    player: &PlayerSettings,
 ) -> Vec<SettingRow> {
     vec![
+        choice(
+            "player.style",
+            "Player look",
+            "Controls",
+            "How the buttons are laid out over the video.",
+            style_label(player.style).to_owned(),
+            PLAYER_STYLES.map(|(_, label)| label.to_owned()).to_vec(),
+        ),
+        toggle(
+            "player.pause-screen",
+            "",
+            "Pause screen",
+            "Show the story and the next episode when you pause.",
+            player.pause_screen,
+        ),
         toggle(
             "binge.intro",
             "Episode playback",
@@ -2855,7 +2900,7 @@ pub(crate) fn player_rows(
             "",
             "Show video output details",
             "Show how video is drawn in the player settings.",
-            show_video_details,
+            player.show_video_details,
         ),
     ]
 }
@@ -3175,6 +3220,33 @@ mod tests {
         preferences.cover_art = false;
 
         assert_eq!(cover(preferences), Some(false));
+    }
+
+    #[test]
+    fn player_rows_show_the_saved_look_and_every_style_can_be_chosen() {
+        for (style, label) in super::PLAYER_STYLES {
+            let player = super::PlayerSettings {
+                style,
+                pause_screen: false,
+                ..Default::default()
+            };
+
+            let rows = super::player_rows(&Default::default(), false, &player);
+            let look = rows.iter().find(|row| row.id == "player.style").unwrap();
+            let pause = rows
+                .iter()
+                .find(|row| row.id == "player.pause-screen")
+                .unwrap();
+
+            assert_eq!(
+                slint::Model::row_data(&look.options, look.selected as usize).unwrap(),
+                label
+            );
+            assert_eq!(super::style_named(label), Some(style));
+            assert!(!pause.checked);
+        }
+
+        assert_eq!(super::style_named("Unknown"), None);
     }
 
     #[test]
