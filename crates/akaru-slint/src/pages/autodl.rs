@@ -48,13 +48,15 @@ pub(super) const TARGETS: [&str; 4] = ["Built-in", "qBittorrent", "Transmission"
 const ROOT_DEFAULT: &str = "First folder in the library";
 const PROFILE_DEFAULT: &str = "No scoring profile";
 const MODES: [&str; 3] = ["Adds points", "Required", "Blocked"];
+const MINIMUM_SIZE: &str = "Minimum size (MB)";
+const MAXIMUM_SIZE: &str = "Maximum size (MB)";
 const CONDITIONS: [&str; 8] = [
     "Release group",
     "Resolution",
     "Word in the name",
     "Seeders",
-    "Minimum size (MB)",
-    "Maximum size (MB)",
+    MINIMUM_SIZE,
+    MAXIMUM_SIZE,
     "Provider",
     "Batch",
 ];
@@ -642,8 +644,8 @@ impl AutoDownloaderController {
                 terms: list(&self.value("terms")),
                 excluded_terms: list(&self.value("excluded")),
                 min_seeders: number(&self.value("seeders"), "Fewest seeders")?,
-                min_bytes: megabytes(&self.value("min-size"), "Smallest size in bytes")?,
-                max_bytes: megabytes(&self.value("max-size"), "Largest size in bytes")?,
+                min_bytes: megabytes(&self.value("min-size"), MINIMUM_SIZE)?,
+                max_bytes: megabytes(&self.value("max-size"), MAXIMUM_SIZE)?,
             },
             providers: list(&self.value("providers")),
             profile: profiles
@@ -683,13 +685,11 @@ impl AutoDownloaderController {
                     "Seeders" => Condition::Seeders(
                         number(&value, "Seeders")?.ok_or(DraftError::Field("Seeders"))?,
                     ),
-                    "Minimum size (MB)" => Condition::MinBytes(
-                        megabytes(&value, "Smallest size in bytes")?
-                            .ok_or(DraftError::Field("Smallest size in bytes"))?,
+                    MINIMUM_SIZE => Condition::MinBytes(
+                        megabytes(&value, MINIMUM_SIZE)?.ok_or(DraftError::Field(MINIMUM_SIZE))?,
                     ),
-                    "Maximum size (MB)" => Condition::MaxBytes(
-                        megabytes(&value, "Largest size in bytes")?
-                            .ok_or(DraftError::Field("Largest size in bytes"))?,
+                    MAXIMUM_SIZE => Condition::MaxBytes(
+                        megabytes(&value, MAXIMUM_SIZE)?.ok_or(DraftError::Field(MAXIMUM_SIZE))?,
                     ),
                     "Word in the name" if !value.is_empty() => Condition::Term(value),
                     "Release group" if !value.is_empty() => Condition::Group(value),
@@ -1183,13 +1183,13 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
             ),
             text(
                 "min-size",
-                "Minimum size (MB)",
+                MINIMUM_SIZE,
                 sizes(rule.filters.min_bytes),
                 "Any",
             ),
             text(
                 "max-size",
-                "Maximum size (MB)",
+                MAXIMUM_SIZE,
                 sizes(rule.filters.max_bytes),
                 "Any",
             ),
@@ -1369,23 +1369,14 @@ mod size_tests {
             (734_003_201, "734.003201"),
         ] {
             assert_eq!(megabyte_text(bytes), text);
-            assert_eq!(
-                megabytes(text, "Smallest size in bytes").unwrap(),
-                Some(bytes)
-            );
+            assert_eq!(megabytes(text, MINIMUM_SIZE).unwrap(), Some(bytes));
         }
 
-        assert_eq!(
-            megabytes(" 1,5 ", "Smallest size in bytes").unwrap(),
-            Some(1_500_000)
-        );
-        assert_eq!(megabytes("", "Smallest size in bytes").unwrap(), None);
+        assert_eq!(megabytes(" 1,5 ", MINIMUM_SIZE).unwrap(), Some(1_500_000));
+        assert_eq!(megabytes("", MINIMUM_SIZE).unwrap(), None);
 
         for wrong in ["-1", "1.2345678", "1.x", "large", "99999999999999999999"] {
-            assert!(
-                megabytes(wrong, "Smallest size in bytes").is_err(),
-                "{wrong}"
-            );
+            assert!(megabytes(wrong, MINIMUM_SIZE).is_err(), "{wrong}");
         }
     }
 }
