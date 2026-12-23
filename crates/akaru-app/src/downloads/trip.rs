@@ -1,12 +1,19 @@
-//! A one-shot, size-bounded batch. Planning never changes the queue.
 use std::{
     collections::BTreeSet,
+    sync::{Arc, Weak},
     time::{Duration, Instant},
 };
 
-use akaru_servers::{Health, HubKind};
+use akaru_downloads::{
+    DownloadItemMetadata, DownloadState, EnqueueOutcome, EnqueueRequest, Payload,
+};
+use akaru_servers::{Health, HubKind, MediaKind, PageRequest};
 
-use super::*;
+use super::{
+    DownloadError,
+    server_items::{episode_ref_for_item, prepare_server_item},
+};
+use crate::{App, media::MediaProfile};
 
 pub struct Plan {
     profile: Weak<MediaProfile>,
