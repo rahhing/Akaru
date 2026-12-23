@@ -119,8 +119,9 @@ impl Pump {
 
     fn run_for(&self, duration: Duration) {
         let end = Instant::now() + duration;
+        let shown_until = self.clock.get() + duration;
 
-        while Instant::now() < end {
+        while Instant::now() < end || self.clock.get() < shown_until {
             self.step();
             std::thread::sleep(FRAME);
         }
