@@ -43,6 +43,9 @@
 - Gave the only shelf of a Mosaic page a row of its own instead of two covers
   beside the large picture, and let that picture grow until the page fills the
   window.
+- Fixed the empty episode list of an anime opened from Discover or the Schedule.
+  It was always empty for a show in your library with a single season, and
+  sometimes for a show that is not in it.
 - Moved Backup above the long list of shortcuts in Settings, folded the ten
   "Jump to %" shortcuts away, and show Bar style only for a bar on the left or
   right.

@@ -614,8 +614,6 @@ impl App {
         self.anilist_search_title_with_preview(id, kind, None).await
     }
 
-    /// The public Discover feed can seed native title details during an
-    /// outage, before AniList can provide the full record.
     pub async fn anilist_search_title_with_preview(
         &self,
         id: AniListId,
@@ -690,8 +688,7 @@ impl App {
 
         if let Some(base) = &catalog {
             let from = &base.title.card;
-            // Keep a purpose-made landscape from the episode metadata or
-            // server. The public AniList banner fills in when none exists.
+
             card.artwork.backdrop = from.artwork.backdrop.clone().or(card.artwork.backdrop);
             card.artwork.poster = card.artwork.poster.or_else(|| from.artwork.poster.clone());
             card.artwork.logo = from.artwork.logo.clone();
@@ -782,18 +779,16 @@ impl App {
             });
         }
 
-        let scope = profile.view_scope();
-
         Ok(ServerTitleView {
             title: TitleView {
                 card,
                 overview,
-                episodes: View::new(scope.child(), episodes),
+                episodes: View::new(profile.view_scope(), episodes),
             },
             seasons: catalog
                 .take()
                 .map(|view| view.seasons)
-                .unwrap_or_else(|| View::new(scope, [])),
+                .unwrap_or_else(|| View::new(profile.view_scope(), [])),
         })
     }
 

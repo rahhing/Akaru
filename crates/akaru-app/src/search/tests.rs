@@ -1,13 +1,108 @@
-use std::sync::Arc;
+use std::{fs, path::Path, sync::Arc, time::Duration};
 
+use akaru_library::CandidateFormat;
 use akaru_secrets::MemorySecretStore;
 use serde_json::{Value, json};
 
 use super::{RankedHit, merge};
 use crate::{
-    App, MediaBrowserKind, Route, SearchFilters, SearchHit, SearchScope, SearchSource, ServerId,
-    StartConfig, TitleKey, media::MediaOptions, media_tests::replay::Replay,
+    AniListId, AniListKind, App, ArtworkSet, Candidate, Card, MediaBrowserKind, Route,
+    SearchFilters, SearchHit, SearchScope, SearchSource, ServerId, ServerTitleView, StartConfig,
+    TitleKey, TitleKind, ViewUpdate, media::MediaOptions, media_tests::replay::Replay,
 };
+
+const DISCOVERED: AniListId = AniListId::new(123);
+
+fn discovered() -> Card {
+    Card {
+        key: TitleKey::AniList(DISCOVERED),
+        title: "Northern Signal".into(),
+        kind: TitleKind::Anime,
+        year: 2026,
+        score: None,
+        artwork: ArtworkSet {
+            poster: None,
+            backdrop: None,
+            logo: None,
+        },
+        genres: Vec::new(),
+        episode_count: 12,
+        watched: false,
+        progress: None,
+        playable_sources: Vec::new(),
+        episode: None,
+    }
+}
+
+async fn offline(path: &Path) -> App {
+    let app = App::start(
+        StartConfig {
+            database_path: path.join("akaru.redb"),
+            synthetic_catalog: false,
+        },
+        Arc::new(MemorySecretStore::default()),
+    )
+    .await
+    .unwrap();
+
+    app.set_offline_mode(true).unwrap();
+    app
+}
+
+async fn episodes_shown_after_opening(app: &App) -> usize {
+    let ServerTitleView { title, seasons } = app
+        .anilist_search_title_with_preview(
+            DISCOVERED,
+            AniListKind::Anime,
+            Some((discovered(), String::new())),
+        )
+        .await
+        .unwrap();
+
+    drop(seasons);
+
+    let mut shown = title.episodes.subscribe().unwrap();
+
+    let update = tokio::time::timeout(Duration::from_secs(5), shown.recv())
+        .await
+        .unwrap();
+
+    match update {
+        Some(ViewUpdate::Snapshot(episodes)) => episodes.len(),
+        other => panic!("no episodes arrived: {}", other.is_some()),
+    }
+}
+
+#[tokio::test]
+async fn a_discovered_title_keeps_its_episodes_once_its_seasons_are_read() {
+    let directory = tempfile::tempdir().unwrap();
+    let app = offline(directory.path()).await;
+
+    assert_eq!(episodes_shown_after_opening(&app).await, 12);
+}
+
+#[tokio::test]
+async fn a_discovered_title_that_is_in_the_library_shows_its_episodes() {
+    let directory = tempfile::tempdir().unwrap();
+    let media = directory.path().join("Media");
+    let app = offline(directory.path()).await;
+    let mut candidate = Candidate::new(TitleKey::AniList(DISCOVERED), "Northern Signal");
+
+    candidate.format = CandidateFormat::Tv;
+    candidate.season = Some(1);
+    candidate.episode_count = Some(12);
+    app.replace_library_candidates(vec![candidate]);
+    fs::create_dir(&media).unwrap();
+    fs::write(media.join("Northern Signal - 01 [1080p H264].mkv"), []).unwrap();
+    app.add_library_root(media).await.unwrap();
+
+    assert!(
+        app.catalog_title(TitleKey::AniList(DISCOVERED))
+            .await
+            .is_ok()
+    );
+    assert_eq!(episodes_shown_after_opening(&app).await, 12);
+}
 
 fn server(id: &str, hits: Value, status: u16) -> Replay {
     let sign_in: Vec<Value> = serde_json::from_str(include_str!(
