@@ -10,7 +10,7 @@ import { Tokens } from "generated/tokens.slint";
 import { HomeRail, LibraryTile, Poster } from "data.slint";
 import { StatsSection, StatsSource } from "stats.slint";
 import { FocusState, HoverCard, Ids, PageBackdrop, PagePlace, Tip } from "state.slint";
-import { SectionHeader } from "components/basics.slint";
+import { PageTitle } from "components/basics.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { EpisodeMetrics, EpisodeRailSection } from "components/episode.slint";
 import { TextField } from "components/field.slint";
@@ -93,7 +93,7 @@ export component LibrariesPage inherits Rectangle {
                     HorizontalLayout {
                         spacing: 12px;
 
-                        SectionHeader {
+                        PageTitle {
                             text: root.heading;
                             horizontal-stretch: 1;
                             count: root.tiles.length == 1 ? "1 library" : "\{root.tiles.length} libraries";
@@ -245,7 +245,7 @@ export component LibraryPage inherits Rectangle {
             hovering(hovered) => { BackdropSpotlightData.hovering(hovered); }
         }
 
-        heading := SectionHeader {
+        heading := PageTitle {
             x: root.column-x;
             y: root.feature-end;
             width: root.column-width;

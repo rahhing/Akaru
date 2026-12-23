@@ -2,6 +2,8 @@ import { ArtworkAccent } from "artwork-accent.slint";
 import { Theme } from "../generated/theme.slint";
 import { Motion } from "motion.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
+import { Look, SectionForm } from "../styles.slint";
+import { SectionRule } from "surface.slint";
 
 global Hue {
     out property <color> indigo-300: #a5b4fc;
@@ -30,7 +32,7 @@ export component FocusRing inherits Rectangle {
     animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
 }
 
-export component SectionHeader inherits HorizontalLayout {
+export component PageTitle inherits HorizontalLayout {
     in property <string> text;
     in property <string> count;
 
@@ -40,9 +42,9 @@ export component SectionHeader inherits HorizontalLayout {
     Text {
         text: root.text;
         color: Theme.ink;
-        font-size: Tokens.text-3xl;
-        font-weight: Tokens.weight-bold;
-        letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
+        font-size: Look.page-size;
+        font-weight: Look.page-weight;
+        letter-spacing: Tokens.tracking-tight * Look.page-size;
         vertical-alignment: center;
     }
 
@@ -51,6 +53,58 @@ export component SectionHeader inherits HorizontalLayout {
         color: Theme.muted;
         font-size: Tokens.text-base;
         vertical-alignment: center;
+    }
+}
+
+export component SectionHeader inherits VerticalLayout {
+    in property <string> text;
+    in property <string> count;
+    in property <string> detail;
+    in property <image> icon;
+    in property <bool> has-icon;
+
+    spacing: 4px;
+
+    if Look.section == SectionForm.ruled: Rectangle {
+        height: 13px;
+        SectionRule { }
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+
+        if root.has-icon: Icon {
+            source: root.icon;
+            size: round(Look.section-size * 0.9 / 1px) * 1px;
+            tint: Theme.ink;
+            cross-axis-self-alignment: center;
+        }
+
+        Text {
+            text: root.text;
+            color: Theme.ink;
+            font-size: Look.section-size;
+            font-weight: Look.section-weight;
+            letter-spacing: -0.018 * Look.section-size;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.count != "": Text {
+            text: root.count;
+            color: Theme.muted;
+            font-size: Tokens.text-sm;
+            vertical-alignment: center;
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+    }
+
+    if root.detail != "": Text {
+        text: root.detail;
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
     }
 }
 

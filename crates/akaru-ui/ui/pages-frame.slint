@@ -2,7 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Motion } from "components/motion.slint";
-import { PageLayout } from "components/page-layout.slint";
+import { PageHead, PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { PagePlace } from "state.slint";
 import { Look } from "styles.slint";
@@ -10,8 +10,11 @@ import { Look } from "styles.slint";
 export component PageHeading inherits HorizontalLayout {
     in property <string> title;
     in property <string> subtitle;
+    property <bool> reached: root.absolute-position.y + root.height > ShellLayout.page-top;
 
     spacing: 12px;
+    init => { PageHead.place(root.reached); }
+    changed reached => { PageHead.place(root.reached); }
 
     VerticalLayout {
         horizontal-stretch: 1;
@@ -22,8 +25,10 @@ export component PageHeading inherits HorizontalLayout {
             height: PageLayout.heading-height;
             text: root.title;
             color: Theme.ink;
+            visible: PageLayout.titled;
             font-size: Look.page-size;
             font-weight: Look.page-weight;
+            letter-spacing: Look.page-tracking * Look.page-size;
             vertical-alignment: center;
             overflow: elide;
         }
@@ -110,7 +115,7 @@ export component PagePanel inherits Rectangle {
     in property <bool> menu;
     opacity: root.presence;
     transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
-    border-radius: root.menu ? 20px : 24px;
+    border-radius: root.menu ? Look.panel-corner : Look.panel-corner * 1.2;
     background: Theme.paper.with-alpha(0.62);
     backdrop-blur: root.presence * 28px;
     border-width: 1px;

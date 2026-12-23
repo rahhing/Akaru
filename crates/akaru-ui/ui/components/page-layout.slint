@@ -1,15 +1,29 @@
-import { Look } from "../styles.slint";
+import { HeadingForm, Look } from "../styles.slint";
+import { PageKind } from "../state.slint";
+
+export global PageHead {
+    in-out property <PageKind> page: PageKind.discover;
+    in-out property <PageKind> owner;
+    in-out property <bool> reached;
+    out property <bool> in-view: self.reached && self.owner == self.page;
+
+    public function place(reached: bool) {
+        self.owner = self.page;
+        self.reached = reached;
+    }
+}
 
 export global PageLayout {
     out property <length> heading-top: 20px;
-    out property <length> heading-height: 40px;
+    out property <length> heading-height: max(40px, round(Look.page-size * 1.14 / 1px) * 1px);
+    out property <bool> titled: Look.heading != HeadingForm.masthead;
 
     public pure function gutter(width: length) -> length {
-        return clamp(round(width * 0.04 / 1px) * 1px, 36px, 104px);
+        return max(16px, round(clamp(round(width * 0.04 / 1px) * 1px, 36px, 104px) * Look.page-margin / 1px) * 1px);
     }
 
     public pure function shelf-gap(width: length) -> length {
-        return round(clamp(width * 0.019, 34px, 36px) * Look.spacing / 1px) * 1px;
+        return round(clamp(round(width * 0.019 / 1px) * 1px, 34px, 36px) * Look.spacing / 1px) * 1px;
     }
 
     public pure function feature-end(viewport: length) -> length {

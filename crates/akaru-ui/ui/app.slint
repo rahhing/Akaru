@@ -62,7 +62,7 @@ import { DiscoverControls, DiscoverPage, DiscoverShelfRow, DiscoverScheduleDay, 
 import { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard, PlexDiscoverDetails } from "plex-discover.slint";
 export { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard }
 import { HomePage } from "home.slint";
-import { PageLayout } from "components/page-layout.slint";
+import { PageHead, PageLayout } from "components/page-layout.slint";
 import { EpisodeMetrics } from "components/episode.slint";
 import { LibrariesPage, LibraryPage } from "libraries.slint";
 import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, BackdropSpotlightData, PlayerEpisode, PlayerStyle, TitleData, TrackRow, VideoData } from "pages.slint";
@@ -233,7 +233,7 @@ export component AppWindow inherits Window {
     in-out property <int> slide-index;
     in-out property <int> tab;
     in-out property <int> genre;
-    in-out property <PageKind> page: PageKind.discover;
+    in-out property <PageKind> page <=> PageHead.page;
     callback key(string, bool, bool, bool, bool, bool) -> bool;
     callback spotlight-shortcut(string, bool, bool, bool, bool, bool) -> bool;
     callback navigate(int);
