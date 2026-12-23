@@ -278,7 +278,7 @@ impl LibrariesController {
                     let mut tile = LibraryTile {
                         key: i32::try_from(index).unwrap_or_default(),
                         name: shelf.name.into(),
-                        detail: count_text(count).into(),
+                        detail: crate::text::count(count, "title", "titles").into(),
                         source: LOCAL_SOURCE.into(),
                         ..Default::default()
                     };
@@ -357,7 +357,7 @@ impl LibrariesController {
         data.set_heading(heading.into());
         controller.backdrop.connect(ui, banner_url);
         data.set_inventory_dashboard(StatsSource::default());
-        data.set_storage_status("Reading library inventory…".into());
+        data.set_storage_status("Reading your libraries…".into());
 
         let weak = Rc::downgrade(&controller.backdrop);
 
@@ -501,7 +501,7 @@ impl LibrariesController {
         };
 
         if let Some(count) = count {
-            tile.detail = count_text(count).into();
+            tile.detail = crate::text::count(count, "title", "titles").into();
         }
         set_artwork(&self.ctx, key, cards, &mut tile);
         self.tiles.set_row_data(index, tile);
@@ -536,10 +536,7 @@ impl LibrariesController {
                 } else {
                     let result =
                         tokio::task::spawn_blocking(move || app.local_library_inventory()).await;
-                    vec![(
-                        "Indexed media on this device".into(),
-                        result.ok().and_then(Result::ok),
-                    )]
+                    vec![("This device".into(), result.ok().and_then(Result::ok))]
                 }
             },
             move |rows| {
@@ -550,7 +547,7 @@ impl LibrariesController {
                 let data = ui.global::<LibrariesData>();
 
                 data.set_storage_status(if rows.is_empty() {
-                    "No libraries available.".into()
+                    "No libraries yet.".into()
                 } else {
                     "".into()
                 });
@@ -598,8 +595,8 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
         let Some(data) = data else {
             coverage.push(metric(
                 name.as_str(),
-                "Unavailable",
-                "The server did not return this library.",
+                "Unknown",
+                "The server didn’t answer.",
             ));
             incomplete += 1;
             continue;
@@ -634,17 +631,21 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
             let mut point = HistoryPoint::new(name, data.known_bytes);
 
             point.detail = format!(
-                "{} of {} items have file sizes{}",
+                "{} of {} titles have a known size{}",
                 data.sized_items,
                 data.items(),
-                if data.partial { " · Partial scan" } else { "" }
+                if data.partial {
+                    " · Not fully read"
+                } else {
+                    ""
+                }
             );
             known.push(point);
         } else {
             coverage.push(metric(
                 name.as_str(),
-                "No file sizes",
-                format!("{} items listed", data.items()),
+                "Size unknown",
+                crate::text::count(data.items() as usize, "title", "titles"),
             ));
         }
     }
@@ -658,8 +659,8 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
     let mut charts = Vec::new();
 
     if let Some(chart) = storage_plot(
-        "Resolution footprint",
-        "Share of reported video bytes by resolution",
+        "Space by resolution",
+        "How much space each resolution takes",
         HistoryChartKind::Ring,
         storage_resolution,
         8,
@@ -667,8 +668,8 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
         charts.push(chart);
     } else if mix.len() > 1 {
         charts.push(plot(
-            "Content mix",
-            "Share of all listed items by type",
+            "What is in your libraries",
+            "Movies, episodes, music and the rest",
             HistoryChartKind::Ring,
             &mix,
             false,
@@ -684,8 +685,8 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
 
         charts.push(format_storage_plot(
             plot(
-                "Storage by library",
-                "Known file sizes, largest first",
+                "Space by library",
+                "Largest first",
                 HistoryChartKind::Ranking,
                 &entries,
                 false,
@@ -695,8 +696,8 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
         ));
     }
     if let Some(chart) = storage_plot(
-        "Space by video codec",
-        "Known video bytes by encoding format",
+        "Space by video format",
+        "How much space each video format takes",
         HistoryChartKind::Ranking,
         storage_codec,
         8,
@@ -704,8 +705,8 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
         charts.push(chart);
     }
     if let Some(chart) = storage_plot(
-        "Biggest films and series",
-        "All known file versions, with episodes grouped by series",
+        "Largest movies and shows",
+        "All episodes of a show count together",
         HistoryChartKind::Ranking,
         storage_title,
         10,
@@ -715,11 +716,11 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
     if mix.len() > 1
         && charts
             .first()
-            .is_some_and(|chart| chart.title != "Content mix")
+            .is_some_and(|chart| chart.title != "What is in your libraries")
     {
         charts.push(plot(
-            "Content mix",
-            "Share of all listed items by type",
+            "What is in your libraries",
+            "Movies, episodes, music and the rest",
             HistoryChartKind::Ring,
             &mix,
             false,
@@ -728,47 +729,43 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
 
     let mut metrics = vec![
         metric(
-            "Known media size",
+            "Space used",
             if sized > 0 {
-                storage_size(bytes)
+                crate::text::size(bytes)
             } else {
-                "Unavailable".into()
+                "Unknown".into()
             },
-            format!("File sizes for {sized} of {total} items"),
+            format!("Size known for {sized} of {total} titles"),
         ),
-        metric(
-            "Listed items",
-            total.to_string(),
-            "Across all scanned libraries",
-        ),
+        metric("Titles", total.to_string(), "In all your libraries"),
         metric(
             "Libraries",
             rows.len().to_string(),
             if incomplete > 0 {
-                format!("{incomplete} unavailable or partial")
+                format!("{incomplete} not fully read")
             } else {
-                "Inventory available".into()
+                "All read".into()
             },
         ),
     ];
 
     if files > 0 {
         metrics.push(metric(
-            "Sized file parts",
+            "Files",
             files.to_string(),
-            "Distinct parts within the scanned libraries",
+            "Files with a known size",
         ));
     }
     if runtime > 0 {
         metrics.push(metric(
-            "Video runtime",
+            "Watch time",
             akaru_app::stats_duration(runtime),
-            "Sum of listed films and episodes with runtimes",
+            "All movies and episodes, played once",
         ));
     }
     StatsSource {
-        name: "Library inventory".into(),
-        scope: "Known file sizes and content mix. Overlapping libraries may count the same file more than once.".into(),
+        name: "Your libraries".into(),
+        scope: "A file that is in two libraries counts twice.".into(),
         metrics: ModelRc::from(metrics.as_slice()),
         insights: ModelRc::from(coverage.as_slice()),
         charts: ModelRc::from(charts.as_slice()),
@@ -835,7 +832,7 @@ fn format_storage_plot(
         .iter()
         .zip(entries)
         .map(|(mut point, (entry, _))| {
-            point.value = storage_size(entry.count).into();
+            point.value = crate::text::size(entry.count).into();
             point
         })
         .collect::<Vec<_>>();
@@ -846,30 +843,9 @@ fn format_storage_plot(
             .iter()
             .fold(0u64, |sum, (entry, _)| sum.saturating_add(entry.count));
 
-        chart.center = storage_size(total).into();
+        chart.center = crate::text::size(total).into();
     }
     chart
-}
-
-fn storage_size(bytes: u64) -> String {
-    let mut value = bytes as f64;
-    let mut unit = "B";
-
-    for next in ["KiB", "MiB", "GiB", "TiB", "PiB"] {
-        if value < 1024.0 {
-            break;
-        }
-        value /= 1024.0;
-        unit = next;
-    }
-    format!("{value:.1} {unit}")
-}
-
-fn count_text(count: usize) -> String {
-    match count {
-        1 => "1 title".to_owned(),
-        count => format!("{count} titles"),
-    }
 }
 
 impl Controller for LibrariesController {
@@ -941,11 +917,5 @@ mod tests {
         );
         assert_eq!(Shelf::find("all").map(|shelf| shelf.kind), Some(None));
         assert_eq!(Shelf::find("music"), None);
-    }
-
-    #[test]
-    fn counts_are_pluralised() {
-        assert_eq!(count_text(1), "1 title");
-        assert_eq!(count_text(48), "48 titles");
     }
 }

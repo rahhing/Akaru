@@ -29,7 +29,7 @@ const SORTS: [LibrarySort; 4] = [
     LibrarySort::Newest,
     LibrarySort::Score,
 ];
-const SORT_NAMES: [&str; 4] = ["Catalog order", "Title", "Newest", "Score"];
+const SORT_NAMES: [&str; 4] = ["Library order", "Title", "Newest", "Score"];
 
 pub enum Source {
     Offline(Shelf),
@@ -221,7 +221,7 @@ impl LibraryController {
         data.set_continue_watching(HomeRail {
             kind: 1,
             row: ids.get_library_continue_row(),
-            title: "Continue Watching".into(),
+            title: "Continue watching".into(),
             episodes: ModelRc::from(controller.resume.clone()),
             ..Default::default()
         });
@@ -381,7 +381,7 @@ impl LibraryController {
                 }
 
                 self.generation.set(generation);
-                data.set_status("Loading".into());
+                data.set_status("Loading…".into());
 
                 let task = self.ctx.spawn(
                     async move { app.server_library(library.server, library.id, query).await },
@@ -392,7 +392,7 @@ impl LibraryController {
                         {
                             match result {
                                 Ok(collection) => controller.bind_collection(collection),
-                                Err(error) => controller.status(&error.to_string()),
+                                Err(error) => controller.status(&crate::text::explain(&error)),
                             }
                         }
                     },
@@ -475,9 +475,9 @@ impl LibraryController {
             .and_then(|status| status.snapshot().front().cloned());
 
         let message = match status {
-            Some(CollectionStatus::Failed(_)) => "Could not load more titles. Scroll to retry.",
-            Some(CollectionStatus::Loading) => "Loading more titles",
-            _ if collection.view().snapshot().is_empty() => "This library is empty",
+            Some(CollectionStatus::Failed(_)) => "Couldn’t load more titles. Scroll to try again.",
+            Some(CollectionStatus::Loading) => "Loading more titles…",
+            _ if collection.view().snapshot().is_empty() => "This library is empty.",
             _ => "",
         };
 
@@ -511,7 +511,7 @@ impl LibraryController {
     fn open_title(&self, id: i32) {
         match self.ctx.cards.key(id) {
             Some(key) => self.ctx.open(Page::title(key)),
-            None => self.ctx.toast("This title is not in the catalog"),
+            None => self.ctx.toast("Couldn’t find this title"),
         }
     }
 
