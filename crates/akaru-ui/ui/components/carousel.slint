@@ -149,10 +149,14 @@ export component ShelfHeading inherits Rectangle {
 export component CardPicture inherits FillPicture {
     in property <bool> hovered;
     in property <bool> pressed;
-    opacity: root.source.width > 0 ? 1 : 0;
+    property <bool> loaded: root.source.width > 0;
+    property <bool> shown;
+    opacity: root.shown ? 1 : 0;
     transform-scale: root.pressed ? Motion.press-scale : root.hovered && Motion.on && Look.lift == LiftForm.zoom ? 1.02 : 1;
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
-    animate opacity { duration: root.source.width > 0 ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+    animate opacity { duration: root.shown ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+    init => { root.shown = root.loaded; }
+    changed loaded => { root.shown = root.loaded; }
 }
 
 export component CardLift inherits Rectangle {
