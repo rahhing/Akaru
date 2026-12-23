@@ -278,11 +278,19 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
         data.get_rows()
             .iter()
             .find(|row| row.id == "appearance.navigation-style")
-            .unwrap()
     };
 
-    assert_eq!(row().value, "Classic");
-    assert_eq!(row().options.row_count(), 2);
+    assert!(layout.get_match_style());
+    assert!(row().is_none());
+
+    data.invoke_select_edge(NavigationEdge::Left);
+    pump.run_for(Duration::from_millis(400));
+
+    let shown = row().unwrap();
+
+    assert!(!layout.get_match_style());
+    assert_eq!(shown.value, "Classic");
+    assert_eq!(shown.options.row_count(), 2);
 
     data.invoke_change("appearance.navigation-style".into(), "Floating".into());
 
@@ -295,13 +303,11 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
         NavigationStyle::Floating
     );
 
-    assert!(layout.get_match_style());
-
     data.invoke_select_edge(NavigationEdge::Bottom);
     pump.run_for(Duration::from_millis(400));
 
+    assert!(row().is_none());
     assert!(!layout.get_match_style());
-
     assert_eq!(layout.get_navigation_look(), NavigationLook::Floating);
     assert_eq!(layout.get_edge(), NavigationEdge::Bottom);
     assert_eq!(layout.get_navigation_transparency(), 40.0);
