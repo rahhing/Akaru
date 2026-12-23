@@ -749,9 +749,9 @@ impl MyListsController {
             data.set_notice(
                 if empty {
                     if entries.is_empty() {
-                        "You haven’t added any titles yet."
+                        "You haven’t added any titles yet"
                     } else {
-                        "No titles match these filters."
+                        "No titles match these filters"
                     }
                 } else {
                     ""

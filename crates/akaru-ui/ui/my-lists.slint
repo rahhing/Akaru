@@ -1,3 +1,4 @@
+import { EmptyState, NoticeKind } from "components/empty-state.slint";
 import { Surfaces } from "components/surface.slint";
 import { CountHeading } from "components/count-heading.slint";
 import { PageLayout } from "components/page-layout.slint";
@@ -507,26 +508,22 @@ export component MyListsPage inherits Rectangle {
                 }
             }
 
-            if !MyListsData.editing && root.current-notice != "": VerticalLayout {
-                alignment: center;
-                spacing: 14px;
-                padding-top: 28px;
-                Text {
-                    text: root.current-notice;
-                    color: Theme.muted-highlight;
-                    font-size: 15px;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
+            if !MyListsData.editing && root.current-notice != "" && MyListsData.sections.length == 0: EmptyState {
+                height: max(280px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 260px);
+                kind: MyListsData.has-entries ? NoticeKind.no-match : NoticeKind.empty;
+                title: root.current-notice;
+                action: MyListsData.has-entries ? "Clear filters" : root.tab == 1 ? "Browse manga" : "Discover anime";
+                pressed => {
+                    if MyListsData.has-entries { MyListsData.reset(); }
+                    else { MyListsData.browse(); }
                 }
-                if MyListsData.sections.length == 0: Button {
-                    cross-axis-self-alignment: center;
-                    text: MyListsData.has-entries ? "Clear filters" : root.tab == 1 ? "Browse manga" : "Discover anime";
-                    size: 40px;
-                    clicked => {
-                        if MyListsData.has-entries { MyListsData.reset(); }
-                        else { MyListsData.browse(); }
-                    }
-                }
+            }
+
+            if !MyListsData.editing && root.current-notice != "" && MyListsData.sections.length > 0: Text {
+                text: root.current-notice;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+                wrap: word-wrap;
             }
 
             VerticalLayout {

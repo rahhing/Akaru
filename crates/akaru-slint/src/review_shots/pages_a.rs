@@ -150,7 +150,7 @@ fn review_lists_page() {
     settled(&shots, "after-removal.png");
 
     data.set_sections(ModelRc::default());
-    data.set_notice("No titles match these filters.".into());
+    data.set_notice("No titles match these filters".into());
     settled(&shots, "empty.png");
 }
 
