@@ -20,6 +20,7 @@ global BookAccent {
 }
 
 global BookLook {
+    out property <float> heading-scale: 1.65;
     out property <[string]> themes: ["Dark", "Sepia", "Light"];
     out property <[color]> papers: [#15161a, #f0e1c2, #faf9f6];
     out property <[color]> inks: [#eee9df, #332319, #222120];
@@ -69,7 +70,7 @@ component BookParagraph inherits VerticalLayout {
     changed speaking => {
         if speaking && !root.queued { root.follow(0px, root.type-size * BookReaderData.line-height); }
     }
-    out property <length> type-size: BookReaderData.font-size * (value.kind == 1 ? 1.65 : 1);
+    out property <length> type-size: BookReaderData.font-size * (value.kind == 1 ? BookLook.heading-scale : 1);
     property <bool> quote: value.kind == 2;
     property <bool> list: value.kind == 3;
     spacing: BookReaderData.font-size * max(0.35, (BookReaderData.line-height - 1) * 0.6);
@@ -78,7 +79,13 @@ component BookParagraph inherits VerticalLayout {
     if value.kind != 4: HorizontalLayout {
         spacing: 16px;
         if root.quote: Rectangle { width: 3px; border-radius: 1px; background: BookReaderData.rule; }
-        if root.list: Text { text: "•"; color: BookReaderData.muted; font-size: BookReaderData.font-size; }
+        if root.list: Text {
+            text: "•";
+            color: BookReaderData.muted;
+            font-family: "serif";
+            font-size: BookReaderData.font-size;
+            line-height-factor: BookReaderData.line-height;
+        }
         if value.emphasis && value.kind != 1: StyledText {
             text: value.styled;
             selection-background-color: root.paper;
@@ -255,7 +262,7 @@ component BookSettings inherits ReaderSheet {
                         current: BookReaderData.scroll ? 1 : 0;
 
                         OptionTile {
-                            text: "Paginated";
+                            text: "Pages";
                             icon: BookLook.mode-icon(false);
                             selected: !BookReaderData.scroll;
                             clicked => { BookReaderData.action("mode:paged"); }
@@ -570,6 +577,16 @@ export component BookReaderPage inherits Rectangle {
 
     glide := ScrollGlide { }
 
+    tallest-line := Text {
+        visible: false;
+        text: "A";
+        font-family: "serif";
+        font-size: BookReaderData.font-size * BookLook.heading-scale;
+        font-weight: Tokens.weight-semibold;
+        line-height-factor: BookReaderData.line-height;
+    }
+    property <length> page-step: max(reader.height / 2, reader.height - max(46px, tallest-line.preferred-height));
+
     changed column-width => {
         BookReaderData.jump-serial += 1;
     }
@@ -581,7 +598,7 @@ export component BookReaderPage inherits Rectangle {
             BookReaderData.action("previous-section");
         } else {
             let from = reader.content-y;
-            reader.content-y = clamp(reader.content-y - (reader.height - 46px) * BookReaderData.direction, min(0px, reader.height - reader.content-height), 0px);
+            reader.content-y = clamp(reader.content-y - root.page-step * BookReaderData.direction, min(0px, reader.height - reader.content-height), 0px);
             if BookReaderData.scroll { glide.moved(from, reader.content-y); }
         }
     }
