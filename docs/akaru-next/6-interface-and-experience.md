@@ -1415,6 +1415,14 @@ feature, shelves, focus section and actions to `HomeFrame`. The tools beside the
 Home settings, Books, or the novel tabs, search and providers. The page keeps its own scroll position.
 A style folder without a `home.slint` uses `home/carousel-page.slint`.
 
+An opening shows the wide banner of a title. Reading often has none: the opening then fills with the
+enlarged, darkened cover and shows the whole cover beside the text. `TurningPicture`
+(`components/picture.slint`) crossfades from one picture to the next and darkens it with `dimmed`.
+`FeatureCover` (`components/hero.slint`) is the framed cover. It stays mounted, follows `shown`, and
+waits 350 ms before it appears, so a banner that is still loading never flashes a cover first. Give
+both the values `portrait` and `artwork` from `FeaturePanel` or `Feed` rather than comparing sizes in
+the style.
+
 Reading uses saved positions and the most recent chapter lists for the active profile. It can show
 unread chapters without querying a provider for every cover. A title with no selected source opens
 Details. A title with a source can start or resume in the reader.
@@ -2620,8 +2628,9 @@ else is Seanime's.
 | Shift+← / Shift+→ | Double-page offset |
 | Ctrl or ⌘ with + / − / 0 | Zoom |
 
-Manga home shows Continue reading, local manga, AniList lists grouped by status and trending
-manga. Manga title pages follow Seanime's entry page: the banner header with cover, AniList
+Manga home is drawn by the Home of the [chosen style](#6611-styles): its opening turns through what
+the person reads and what is trending, above Continue reading, New chapters, local manga, AniList
+lists grouped by status and trending manga. Manga title pages follow Seanime's entry page: the banner header with cover, AniList
 progress and list status, release month, score, genres, rankings and synopsis, a ⋮ menu (Open on
 AniList, Fix match, Refresh source), and a Characters column beside the chapters on windows
 1280 px and wider (below them on narrower windows). Above the chapters sit the Source picker,
