@@ -8,7 +8,12 @@ use slint::{
 };
 use tokio::runtime::Runtime;
 
-use super::{Pump, motion::motion_shots, review_window};
+use super::{
+    Pump,
+    find::{labelled, middle},
+    motion::motion_shots,
+    review_window,
+};
 use crate::{
     AppWindow, FocusState, Motion, NavigationEdge, NavigationLabels, PageKind, SettingControl,
     SettingRow, SettingsData, SettingsPanel, ShellLayout,
@@ -23,7 +28,6 @@ use crate::{
     },
 };
 
-const HOME_FIRST_ROW: f32 = 400.;
 const FOLD_FRAMES: usize = 45;
 
 fn fixture(
@@ -517,8 +521,10 @@ fn dragging_a_home_handle_moves_the_section_where_it_is_dropped() {
     let name = data.get_rows().row_data(1).unwrap().label;
     let button = PointerEventButton::Left;
     let at = |y| LogicalPosition::new(content_right(1440) - 980., y);
-    let start = at(HOME_FIRST_ROW);
-    let end = at(HOME_FIRST_ROW + 120.);
+    let row = middle(labelled(&ui, &format!("Show {name}"))).y;
+
+    let start = at(row);
+    let end = at(row + 120.);
 
     pointer(&ui, &pump, WindowEvent::PointerMoved { position: start });
     pointer(
@@ -530,7 +536,7 @@ fn dragging_a_home_handle_moves_the_section_where_it_is_dropped() {
         },
     );
     for step in 1..=6 {
-        let position = at(HOME_FIRST_ROW + step as f32 * 20.);
+        let position = at(row + step as f32 * 20.);
 
         pointer(&ui, &pump, WindowEvent::PointerMoved { position });
     }
