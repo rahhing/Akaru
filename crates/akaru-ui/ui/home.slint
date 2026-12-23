@@ -72,7 +72,10 @@ export component HomePage inherits Rectangle {
     }
     changed panel => { if root.panel != 0 { root.shown-panel = root.panel; } }
     changed style-presence => {
-        if root.style-presence == 0 && !root.settled { root.shown = Styles.key; }
+        if root.style-presence == 0 && !root.settled {
+            root.shown = Styles.key;
+            HomeData.feature-changed();
+        }
     }
 
     StyleHomes {

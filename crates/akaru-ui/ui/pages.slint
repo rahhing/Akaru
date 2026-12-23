@@ -21,9 +21,13 @@ export global HomeData {
     in-out property <image> previous-banner;
     in-out property <image> next-banner;
     in-out property <string> play-label: "Play";
+    in-out property <string> play-note;
     in-out property <int> play-id;
     callback play();
     callback feature-changed();
+    in-out property <int> lead-count;
+    callback focus-moved(int, int);
+    callback follow(int);
     in-out property <bool> backdrop-enabled: true;
     in-out property <bool> managed-layout;
     in-out property <bool> no-sources;

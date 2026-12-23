@@ -97,10 +97,15 @@ export component FirstSteps inherits Rectangle {
     }
 }
 
-export component ToolsButton inherits Rectangle {
-    in property <bool> focused;
-    callback clicked();
+export component HomeTools inherits Rectangle {
+    property <bool> focused: FocusState.row-in(Ids.home) == HomeData.actions-row;
 
+    function toggle() {
+        HomeData.action-index = 0;
+        HomeData.actions-open = !HomeData.actions-open;
+    }
+
+    visible: !HomeData.no-sources;
     width: 36px;
     height: 36px;
     border-radius: 18px;
@@ -110,7 +115,7 @@ export component ToolsButton inherits Rectangle {
     accessible-label: "Home tools";
     accessible-expandable: true;
     accessible-expanded: HomeData.actions-open;
-    accessible-action-default => { root.clicked(); }
+    accessible-action-default => { root.toggle(); }
 
     animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
@@ -131,7 +136,7 @@ export component ToolsButton inherits Rectangle {
 
     touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.toggle(); }
     }
 }
 
@@ -230,7 +235,12 @@ export component HomeFrame inherits Rectangle {
     out property <length> column-width: max(0px, root.width - 2 * root.column-x);
     out property <int> content-row: FocusState.row-in(Ids.home);
     out property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+    property <int> content-index: FocusState.index-in(Ids.home, root.content-row);
+    property <int> place: root.content-row < 0 ? -1 : root.content-row * 1000 + root.content-index;
     property <float> tools-presence: HomeData.actions-open ? 1 : 0;
+
+    changed featured => { HomeData.feature-changed(); }
+    changed place => { if root.place >= 0 { HomeData.focus-moved(root.content-row, root.content-index); } }
 
     animate tools-presence { duration: HomeData.actions-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
 

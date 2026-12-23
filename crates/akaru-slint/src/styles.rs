@@ -21,6 +21,7 @@ pub(crate) struct Style {
     pub name: &'static str,
     pub line: &'static str,
     pub preview: &'static [Block],
+    pub follows: bool,
     pub order: fn(Stops) -> Vec<Row>,
     pub step: fn(&[Row], Focus, Direction) -> Move,
 }
@@ -31,6 +32,7 @@ impl Style {
         name: "",
         line: "",
         preview: &[],
+        follows: false,
         order: Stops::stacked,
         step: |_, _, _| Move::Usual,
     };
@@ -42,6 +44,7 @@ pub(crate) struct Stops {
     pub feature: Option<Row>,
     pub tools: Option<Row>,
     pub shelves: Vec<Shelf>,
+    pub lead: usize,
 }
 
 pub(crate) struct Shelf {

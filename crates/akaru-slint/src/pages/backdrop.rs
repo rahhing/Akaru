@@ -30,6 +30,8 @@ pub(super) struct Backdrop {
     focused: RefCell<String>,
     rotation: Cell<usize>,
     home: Cell<bool>,
+    following: Cell<bool>,
+    chosen: Cell<bool>,
     neighbors: RefCell<[String; 2]>,
     settle: Timer,
     settling_for: RefCell<Option<String>>,
@@ -61,6 +63,8 @@ impl Backdrop {
             focused: RefCell::default(),
             rotation: Cell::default(),
             home: Cell::default(),
+            following: Cell::default(),
+            chosen: Cell::default(),
             neighbors: RefCell::default(),
             settle: Timer::default(),
             settling_for: RefCell::default(),
@@ -139,8 +143,15 @@ impl Backdrop {
 
         backdrop.on_leave(move || {
             if let Some(backdrop) = weak.upgrade() {
-                backdrop.hovered.take();
-                backdrop.settle_target();
+                let left = backdrop.hovered.take();
+
+                if !backdrop.following.get() {
+                    backdrop.settle_target();
+                } else if !left.is_empty()
+                    && backdrop.settling_for.borrow().as_deref() == Some(left.as_str())
+                {
+                    backdrop.settle.stop();
+                }
             }
         });
 
@@ -149,7 +160,9 @@ impl Backdrop {
         backdrop.on_popup(move |url| {
             if let Some(backdrop) = weak.upgrade() {
                 backdrop.popup.replace(url.to_string());
-                backdrop.settle_target();
+                if !(backdrop.following.get() && url.is_empty()) {
+                    backdrop.settle_target();
+                }
             }
         });
 
@@ -157,6 +170,7 @@ impl Backdrop {
 
         spotlight.on_advance(move || {
             if let Some(backdrop) = weak.upgrade()
+                && !backdrop.following.get()
                 && !backdrop.spotlight_hovered.get()
                 && backdrop.target().is_none()
                 && !backdrop.settle.running()
@@ -169,6 +183,45 @@ impl Backdrop {
         });
     }
 
+    pub(super) fn following(&self) -> bool {
+        self.following.get()
+    }
+
+    pub(super) fn set_following(&self, following: bool) {
+        if self.following.replace(following) == following {
+            return;
+        }
+
+        self.chosen.set(false);
+        self.settle.stop();
+        self.settling_for.take();
+        self.hovered.take();
+        self.popup.take();
+        self.focused.take();
+        self.refresh();
+    }
+
+    pub(super) fn follow(self: &Rc<Self>, url: &str) {
+        self.chosen.set(true);
+        self.hovered.take();
+        self.popup.take();
+        self.focused.replace(url.to_owned());
+        self.settling_for.replace(Some(url.to_owned()));
+        if !url.is_empty() {
+            self.artwork.request(url, Kind::Banner);
+        }
+
+        let weak = Rc::downgrade(self);
+        let url = url.to_owned();
+
+        self.settle
+            .start(TimerMode::SingleShot, HOVER_SETTLE, move || {
+                if let Some(backdrop) = weak.upgrade() {
+                    backdrop.show(&url);
+                }
+            });
+    }
+
     pub(super) fn focus(self: &Rc<Self>, url: &str) {
         self.focused.replace(url.to_owned());
 
@@ -178,7 +231,7 @@ impl Backdrop {
     }
 
     fn target(&self) -> Option<String> {
-        if self.home.get() {
+        if self.home.get() && !self.following.get() {
             return None;
         }
 
@@ -221,6 +274,9 @@ impl Backdrop {
     }
 
     pub(super) fn refresh(&self) {
+        if self.chosen.get() && self.focused.borrow().is_empty() {
+            return;
+        }
         if self.target().is_none() && !self.settle.running() {
             let candidates = self.rotation_candidates();
 
@@ -262,7 +318,16 @@ impl Backdrop {
     }
 
     fn show(&self, url: &str) {
+        if self.following.get() {
+            self.focused.replace(url.to_owned());
+        }
         if *self.shown.borrow() == url {
+            if self.following.get() {
+                let image = self.artwork.get(url).unwrap_or_default();
+
+                self.published.take();
+                self.publish_spotlight(url, &image);
+            }
             return;
         }
 
@@ -277,7 +342,9 @@ impl Backdrop {
             if self.home.get()
                 && let Some(ui) = self.ui.upgrade()
             {
-                (self.draw)(&ui, Image::default());
+                if !self.following.get() {
+                    (self.draw)(&ui, Image::default());
+                }
                 self.publish_spotlight(url, &Image::default());
             }
         }
@@ -354,7 +421,9 @@ impl Backdrop {
             return;
         }
 
-        let mut subject = if url.is_empty() || (!self.home.get() && image.size().width == 0) {
+        let nothing_chosen = url.is_empty() && !self.following.get();
+
+        let mut subject = if nothing_chosen || (!self.home.get() && image.size().width == 0) {
             Slide::default()
         } else {
             (self.subject)(url)
@@ -365,6 +434,7 @@ impl Backdrop {
         self.published.replace(url.to_owned());
         data.set_item(subject);
     }
+
     pub(super) fn episode_subject(
         self: &Rc<Self>,
         ctx: &super::Context,
@@ -405,6 +475,7 @@ impl Backdrop {
             };
         }
         if let Some(key @ akaru_app::TitleKey::Server { .. }) = key
+            && !self.following.get()
             && self.requested_titles.borrow_mut().insert(key.clone())
         {
             let app = ctx.app.clone();

@@ -95,6 +95,7 @@ pub struct HomeController {
     shelves: Rc<DiffModel<HomeRail>>,
     aired: Rc<DiffModel<Episode>>,
     backdrop: Rc<Backdrop>,
+    followed: Cell<Option<i32>>,
     pending_scroll: Cell<Option<f32>>,
     libraries_task: RefCell<Option<tokio::task::AbortHandle>>,
     bindings: RefCell<Vec<Box<dyn Any>>>,
@@ -228,6 +229,7 @@ impl HomeController {
                     }
                 },
             ),
+            followed: Cell::new(None),
             pending_scroll: Cell::new(None),
             libraries_task: RefCell::new(None),
             bindings: RefCell::new(Vec::new()),
@@ -343,6 +345,22 @@ impl HomeController {
 
         let weak = Rc::downgrade(self);
 
+        data.on_follow(move |id| {
+            if let Some(controller) = weak.upgrade() {
+                controller.follow(id);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_focus_moved(move |row, index| {
+            if let Some(controller) = weak.upgrade() {
+                controller.follow_focus(row, index);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
         data.on_open_title(move |id| {
             if let Some(controller) = weak.upgrade() {
                 controller.open_title(id);
@@ -415,29 +433,117 @@ impl HomeController {
         wide.chain(posters).collect()
     }
 
+    fn episodes(&self) -> impl Iterator<Item = &Rc<DiffModel<Episode>>> {
+        std::iter::once(&self.resume).chain(self.rails.iter().map(|rail| &rail.wide))
+    }
+
+    fn follow_focus(&self, row: i32, index: i32) {
+        let row = focus::row(row);
+        let index = usize::try_from(index).unwrap_or_default();
+
+        if let Some(id) = self.id_in(row, index) {
+            self.follow(id);
+        }
+    }
+
+    fn follow(&self, id: i32) {
+        if !self.backdrop.following() {
+            return;
+        }
+
+        let protect = super::backdrop::protecting(&self.ctx);
+        let episode = self
+            .episodes()
+            .chain(std::iter::once(&self.aired))
+            .find_map(|model| {
+                model
+                    .rows()
+                    .iter()
+                    .find(|episode| episode.id == id)
+                    .map(|episode| {
+                        (!protect || !episode.unseen).then(|| episode.backdrop_url.clone())
+                    })
+            });
+        let url = match episode {
+            Some(url) => url,
+            None => self
+                .rails
+                .iter()
+                .chain(self.smart.rails.borrow().iter())
+                .chain(std::iter::once(&self.airing.rail))
+                .find_map(|rail| {
+                    rail.model
+                        .rows()
+                        .iter()
+                        .find(|poster| poster.id == id)
+                        .map(|poster| poster.banner_url.clone())
+                }),
+        };
+
+        if let Some(url) = url {
+            self.followed.set(Some(id));
+            self.backdrop.follow(&url);
+        }
+    }
+
     fn spotlight_subject(&self, url: &str) -> crate::Slide {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return crate::Slide::default();
         };
         let data = ui.global::<HomeData>();
         let protected = super::backdrop::protecting(&self.ctx);
-        let episode = std::iter::once(&self.resume)
-            .chain(self.rails.iter().map(|rail| &rail.wide))
-            .find_map(|model| {
-                model
-                    .rows()
-                    .iter()
-                    .find(|episode| episode.backdrop_url == url && !(protected && episode.unseen))
-                    .cloned()
-            });
-        let poster = self.rails.iter().find_map(|rail| {
-            rail.model
-                .rows()
-                .iter()
-                .find(|poster| poster.banner_url == url)
-                .cloned()
-        });
+        let followed = self.followed.get();
 
+        let episode_where = |chosen: &dyn Fn(i32) -> bool| {
+            self.episodes()
+                .chain(self.backdrop.following().then_some(&self.aired))
+                .find_map(|model| {
+                    model
+                        .rows()
+                        .iter()
+                        .find(|episode| {
+                            episode.backdrop_url == url
+                                && chosen(episode.id)
+                                && !(protected && episode.unseen)
+                        })
+                        .cloned()
+                })
+        };
+        let poster_where = |chosen: &dyn Fn(i32) -> bool| {
+            let smart = self.smart.rails.borrow();
+            let followable = self
+                .backdrop
+                .following()
+                .then(|| smart.iter().chain(std::iter::once(&self.airing.rail)));
+
+            self.rails
+                .iter()
+                .chain(followable.into_iter().flatten())
+                .find_map(|rail| {
+                    rail.model
+                        .rows()
+                        .iter()
+                        .find(|poster| poster.banner_url == url && chosen(poster.id))
+                        .cloned()
+                })
+        };
+
+        let is_followed = |id| followed == Some(id);
+        let mut episode = episode_where(&is_followed);
+        let mut poster = poster_where(&is_followed);
+
+        if episode.is_none() && poster.is_none() {
+            episode = episode_where(&|_| true);
+            poster = poster_where(&|_| true);
+        }
+
+        data.set_play_note(
+            episode
+                .as_ref()
+                .map(episode_note)
+                .unwrap_or_default()
+                .into(),
+        );
         if let Some(episode) = episode.as_ref() {
             data.set_play_id(episode.id);
             data.set_play_label(episode_action(episode).into());
@@ -1085,6 +1191,7 @@ impl HomeController {
             feature: featured.then(|| chrome(data.get_feature_row(), 2)),
             tools: (!self.no_sources).then(|| chrome(data.get_actions_row(), 1)),
             shelves,
+            lead: usize::try_from(data.get_lead_count()).unwrap_or_default(),
         }
     }
 
@@ -1145,7 +1252,11 @@ impl HomeController {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
-        let rows = (styles::shown(&ui).order)(self.stops(&ui));
+        let style = styles::shown(&ui);
+
+        let rows = (style.order)(self.stops(&ui));
+
+        self.backdrop.set_following(style.follows);
 
         let mut focus = self.focus.borrow_mut();
 
@@ -1163,13 +1274,15 @@ impl HomeController {
     }
 
     fn id_at(&self, focus: Focus) -> Option<i32> {
-        let index = focus::item_index(focus);
+        self.id_in(focus.row, focus::item_index(focus))
+    }
 
-        if focus.row == self.continue_row {
+    fn id_in(&self, row: RowId, index: usize) -> Option<i32> {
+        if row == self.continue_row {
             return self.resume.rows().get(index).map(|episode| episode.id);
         }
 
-        if focus.row == self.aired_row {
+        if row == self.aired_row {
             return self.aired.rows().get(index).map(|episode| episode.id);
         }
 
@@ -1177,7 +1290,7 @@ impl HomeController {
             .iter()
             .chain(self.smart.rails.borrow().iter())
             .chain(std::iter::once(&self.airing.rail))
-            .find(|rail| rail.row == focus.row)
+            .find(|rail| rail.row == row)
             .and_then(|rail| rail.id_at(index))
     }
 
@@ -1226,6 +1339,24 @@ fn shelf_changes(shown: &[HomeRail], next: Vec<HomeRail>) -> Vec<VectorDiff<Home
         }
     }
     changes
+}
+
+fn episode_note(episode: &Episode) -> String {
+    if episode.progress <= 0. {
+        return String::new();
+    }
+
+    let place = match (episode.season, episode.episode) {
+        (_, ..=0) => "",
+        (..=0, number) => &format!("E{number}"),
+        (season, number) => &format!("S{season} E{number}"),
+    };
+
+    ["Continue", place, episode.left.as_str()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 fn episode_action(episode: &Episode) -> String {

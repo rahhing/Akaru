@@ -4,7 +4,7 @@ import { PageLayout } from "../../components/page-layout.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { BackdropSpotlightData, HomeData } from "../../pages.slint";
 import { ShellLayout } from "../../settings-data.slint";
-import { HomeFrame, HomeGlow, HomeScroll, HomeShelves, ToolsButton } from "../../home/parts.slint";
+import { HomeFrame, HomeGlow, HomeScroll, HomeShelves, HomeTools } from "../../home/parts.slint";
 
 export component StyleHome inherits HomeFrame {
     property <length> hero-top: ShellLayout.page-top + 8px;
@@ -58,15 +58,9 @@ export component StyleHome inherits HomeFrame {
             pan-page(delta) => { page.pan(delta); }
         }
 
-        tools := ToolsButton {
+        tools := HomeTools {
             x: root.column-x + root.column-width - self.width;
             y: column.y - 4px;
-            visible: !HomeData.no-sources;
-            focused: root.content-row == HomeData.actions-row;
-            clicked => {
-                HomeData.action-index = 0;
-                HomeData.actions-open = !HomeData.actions-open;
-            }
         }
     }
 }
