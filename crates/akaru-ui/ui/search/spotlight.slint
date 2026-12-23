@@ -385,7 +385,8 @@ export component SpotlightOverlay inherits Rectangle {
         x: root.field-x;
         y: self.top - (1 - root.seen) * 18px;
         width: root.field-width;
-        height: min(self.room, self.wanted);
+        property <length> settled-height: min(self.room, self.wanted);
+        height: self.settled-height;
         border-radius: root.low ? Look.panel-corner : SearchLook.spotlight-corner;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.12);
@@ -401,6 +402,7 @@ export component SpotlightOverlay inherits Rectangle {
 
         animate height { duration: root.settled ? Motion.base : 0ms; easing: Tokens.ease-calm; }
 
+        changed wanted => { SpotlightData.scroll = max(SpotlightData.scroll, self.settled-height - self.wanted); }
         changed fitting => { SpotlightData.cover-room = self.fitting; }
         changed columns => { SpotlightData.columns = self.columns; }
         init => {
@@ -571,8 +573,8 @@ export component SpotlightOverlay inherits Rectangle {
 
         if top + SpotlightData.scroll < 8px {
             SpotlightData.scroll = min(0px, 8px - top);
-        } else if bottom + SpotlightData.scroll > panel.height {
-            SpotlightData.scroll = panel.height - bottom;
+        } else if bottom + SpotlightData.scroll > panel.settled-height {
+            SpotlightData.scroll = max(panel.settled-height - panel.wanted, panel.settled-height - bottom);
         }
     }
 
