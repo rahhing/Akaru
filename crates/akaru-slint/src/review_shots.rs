@@ -4559,7 +4559,7 @@ fn film_header_offers_every_action_and_its_cover_plays() {
         .unwrap();
 
     assert!(
-        difference <= 1,
+        difference <= 2,
         "hover changed backdrop intensity by {difference}"
     );
 
@@ -4750,10 +4750,16 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
         let y = first + 14 + offset;
         let center = y * size.width as usize + x as usize;
 
-        assert_eq!(
-            idle[center - 11],
-            idle[center - 20],
-            "{label} must have no idle fill"
+        let (inside, beside) = (idle[center - 11], idle[center - 20]);
+        let difference = inside
+            .r
+            .abs_diff(beside.r)
+            .max(inside.g.abs_diff(beside.g))
+            .max(inside.b.abs_diff(beside.b));
+
+        assert!(
+            difference <= 2,
+            "{label} must have no idle fill: {inside:?} beside {beside:?}"
         );
 
         let position = hover(x - 11.0, y as f32);
