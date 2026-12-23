@@ -9,6 +9,7 @@ export global Surfaces {
     out property <bool> boxed: Look.surface == SurfaceForm.glass || Look.surface == SurfaceForm.tile;
     out property <bool> ruled: Look.surface == SurfaceForm.glass || Look.surface == SurfaceForm.line;
     out property <length> inset: self.boxed ? 16px : 0px;
+    out property <length> gap: self.boxed ? 14px : 32px;
     out property <brush> fill: Look.surface == SurfaceForm.glass ? Theme.paper
         : Look.surface == SurfaceForm.tile ? Theme.ink.with-alpha(0.065) : transparent;
     out property <brush> edge: Look.surface == SurfaceForm.glass ? Theme.border : transparent;

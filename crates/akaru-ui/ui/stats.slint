@@ -418,9 +418,9 @@ export component StatsSection inherits VerticalLayout {
 
     for line in ceil(root.source.charts.length / root.chart-columns): HorizontalLayout {
         property <int> count: min(root.chart-columns, root.source.charts.length - line * root.chart-columns);
-        spacing: 14px;
+        spacing: Surfaces.gap;
         for col in count: ChartCard {
-            width: (root.width - 14px * (count - 1)) / count;
+            width: (root.width - Surfaces.gap * (count - 1)) / count;
             plot: root.source.charts[line * root.chart-columns + col];
             progress: root.source.overview && self.plot.kind == StatsPlotKind.ranking ? root.connected-progress : root.progress;
         }

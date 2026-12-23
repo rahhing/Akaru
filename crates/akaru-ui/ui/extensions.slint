@@ -261,7 +261,7 @@ component Card inherits Surface {
 component ExtensionGroup inherits VerticalLayout {
     in property <ExtensionGroupData> group;
     in property <int> columns: 3;
-    property <length> gap: Surfaces.boxed ? 14px : 32px;
+    property <length> gap: Surfaces.gap;
 
     spacing: root.group.title == "" ? 0px : 14px;
 

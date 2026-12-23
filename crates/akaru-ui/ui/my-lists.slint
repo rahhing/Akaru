@@ -1,3 +1,4 @@
+import { Surfaces } from "components/surface.slint";
 import { CountHeading } from "components/count-heading.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
@@ -446,6 +447,7 @@ export component MyListsPage inherits Rectangle {
                         current: MyListsData.tab;
                         selected(index) => { MyListsData.tab-selected(index); }
                     }
+                    if !Surfaces.boxed: Rectangle { width: 12px; }
                     SelectField {
                         cross-axis-self-alignment: center;
                         width: clamp(root.content-width * 0.16, 124px, 210px);
