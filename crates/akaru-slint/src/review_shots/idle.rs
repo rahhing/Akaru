@@ -12,6 +12,7 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, LibraryData, Motion, NavigationEdge, PageKind, ShellLayout,
+    styles,
 };
 
 #[path = "access.rs"]
@@ -100,6 +101,7 @@ fn window(size: PhysicalSize) -> (Pump, AppWindow, SlintContext) {
 
     window.set_size(size);
     ui.set_window_buttons(true);
+    styles::apply(&ui, styles::of("floating"));
     ui.global::<Motion>().set_live(true);
     ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
     ui.show().unwrap();
