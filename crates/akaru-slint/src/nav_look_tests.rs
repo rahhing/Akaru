@@ -319,6 +319,22 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
 
     assert_eq!(layout.get_navigation_look(), NavigationLook::Classic);
     assert_eq!(layout.get_navigation_transparency(), 65.0);
+
+    session.router.open(Page::Libraries);
+    pump.run_for(Duration::from_millis(200));
+
+    assert!(press("down"));
+    assert_eq!(state.get_section(), ids.get_libraries());
+    assert!(press("up"));
+    assert_eq!(state.get_row(), ids.get_libraries_inbox_row());
+    assert!(press("enter"));
+    assert!(matches!(session.router.current(), Page::MatchInbox(_)));
+
+    session
+        .router
+        .open(Page::Settings(akaru_app::SettingsTab::Appearance));
+    pump.run_for(Duration::from_millis(200));
+
     if let Some(output) = std::env::var_os("AKARU_NAV_QA").map(PathBuf::from) {
         save(
             &output.join("navigation-appearance.png"),
