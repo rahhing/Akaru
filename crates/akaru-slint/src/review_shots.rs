@@ -81,6 +81,8 @@ mod privacy;
 mod overlays;
 #[path = "review_shots/popups.rs"]
 mod popups;
+#[path = "review_shots/qa_start.rs"]
+mod qa_start;
 #[path = "review_shots/read_aloud.rs"]
 mod read_aloud_shots;
 #[path = "review_shots/reading.rs"]
