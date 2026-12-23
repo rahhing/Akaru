@@ -4,7 +4,7 @@ use crate::{BackdropForm, EpisodeForm, LiftForm, PlayerForm, SurfaceForm, TabFor
 pub(super) const STYLE: Style = Style {
     key: "stage",
     name: "Stage",
-    line: "One row in the middle, the rest waits",
+    line: "One row in the middle",
     preview: &[
         Block(0.0, 0.0, 100.0, 100.0, 0.07),
         Block(4.0, 32.0, 12.0, 40.0, 0.24),

@@ -154,7 +154,7 @@ export component StyleSheet inherits Rectangle {
     Rectangle {
         x: round((parent.width - self.width) / 2px) * 1px;
         y: round((parent.height - self.height) / 2px) * 1px + (1 - root.presence) * Motion.rise;
-        width: min(780px, root.width - 48px, (root.height - 48px - 98px - 3 * 46px - 28px) / 1.5 + 76px);
+        width: min(780px, root.width - 48px, max(320px, (root.height - 340px) * 2 + 76px));
         height: body.preferred-height;
         border-radius: Look.panel-corner;
         border-width: 1px;

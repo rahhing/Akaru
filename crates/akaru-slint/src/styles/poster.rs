@@ -4,7 +4,7 @@ use crate::{BackdropForm, ControlForm, PlayerForm, TabForm, navigation_look::TOP
 pub(super) const STYLE: Style = Style {
     key: "poster",
     name: "Poster",
-    line: "The cover beside the title, artwork behind",
+    line: "The cover beside the title",
     preview: &[
         Block(0.0, 0.0, 100.0, 62.0, 0.1),
         Block(6.0, 12.0, 17.0, 46.0, 0.5),

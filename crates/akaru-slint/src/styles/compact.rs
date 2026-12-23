@@ -10,7 +10,7 @@ use crate::{
 pub(super) const STYLE: Style = Style {
     key: "compact",
     name: "Compact",
-    line: "More on the screen, no large picture",
+    line: "More on the screen",
     preview: &[
         Block(5.0, 8.0, 9.0, 13.0, 0.42),
         Block(15.5, 11.0, 9.0, 2.5, 0.5),
