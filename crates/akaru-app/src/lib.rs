@@ -34,6 +34,7 @@ mod presence;
 mod reading;
 mod routes;
 mod search;
+mod search_memory;
 mod season_metadata;
 pub mod seerr;
 mod server_anime;
@@ -137,10 +138,15 @@ pub use presence::{PresenceMedia, PresencePreferences, PrivateMedia};
 pub use reading::*;
 pub use routes::*;
 pub use search::{
-    BrowseSearchHit, BrowseSearchPage, SearchError, SearchFailure, SearchGroup, SearchHit,
-    SearchResponse, SearchScope, SearchSource, SearchSourceError, SearchTitleError, TitleCharacter,
-    TitlePresentation,
+    ActiveFilter, AdultChoice, BrowseSearchHit, BrowseSearchPage, Country, FILTERS, FilterId,
+    FilterOption, FilterSpec, FilterView, HitIdentity, LibraryChoice, ListChoice, ReleaseFormat,
+    ReleaseSeason, ReleaseStatus, SearchArea, SearchConditions, SearchError, SearchFacets,
+    SearchFailure, SearchGroup, SearchHit, SearchResponse, SearchScope, SearchShelf, SearchSkip,
+    SearchSlot, SearchSort, SearchSource, SearchSourceError, SearchTitleError, SentencePart,
+    SlotAnswer, SourceMaterial, Span, SpanView, Stage, StageHit, StageShelf, TitleCharacter,
+    TitlePresentation, Wish, Wishes, arrange,
 };
+pub use search_memory::{SavedSearch, SearchMemory};
 pub use server_catalog::{
     ServerLibrary, ServerLibraryKind, ServerLibraryQuery, ServerLibrarySort, ServerSeason,
     ServerTitleView,

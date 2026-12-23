@@ -6,23 +6,23 @@ pub use selections::{
     AiringEpisode, AiringPage, BrowsePage, Character, CharacterConnection, CharacterCredit,
     CharacterRole, CoverImage, ExternalLink, FavouriteCharacters, FavouritePage, FavouriteStaff,
     FavouriteStudios, ListCardMedia, ListOptions, ListStatus, MediaComplete, MediaConnection,
-    MediaDetails, MediaFormat, MediaKind, MediaRelation, MediaSeason, MediaSort, MediaStatus,
-    MediaSummary, MediaTag, MediaTitle, MediaTitleInfo, NextAiringEpisode, PageInfo, PersonImage,
-    PersonName, Recommendation, RecommendationConnection, RelatedMedia, RelationConnection,
-    ReleaseDate, ScoreDistribution, ScoreFormat, Staff, StaffConnection, StaffCredit, StaffImage,
-    StaffName, Stats, StatusDistribution, StreamingEpisode, Studio, StudioConnection,
-    StudioDetails, StudioEdge, TitleRankType, Trailer, TypeOptions, UserAvatar,
+    MediaDetails, MediaFormat, MediaKind, MediaRelation, MediaSeason, MediaSort, MediaSource,
+    MediaStatus, MediaSummary, MediaTag, MediaTitle, MediaTitleInfo, NextAiringEpisode, PageInfo,
+    PersonImage, PersonName, Recommendation, RecommendationConnection, RelatedMedia,
+    RelationConnection, ReleaseDate, ScoreDistribution, ScoreFormat, Staff, StaffConnection,
+    StaffCredit, StaffImage, StaffName, Stats, StatusDistribution, StreamingEpisode, Studio,
+    StudioConnection, StudioDetails, StudioEdge, TitleRankType, Trailer, TypeOptions, UserAvatar,
     UserFormatStatistic, UserGenreStatistic, UserReleaseYearStatistic, UserScoreStatistic,
     UserStartYearStatistic, UserStatistics, UserStats, UserStatusStatistic, UserStudioStatistic,
     Viewer, WatchRelations,
 };
 pub(crate) use selections::{
     AiringQuery, AiringSort, AiringVariables, BaseById, BrowseQuery, BrowseVariables,
-    CollectionQuery, CollectionVariables, CompleteAnimeById, DeleteEntry, DeleteVariables,
-    DetailsById, EntryByMedia, EntryVariables, Facets, FavouriteVariables, FavouritesQuery,
-    FuzzyDateInput, GetViewer, ListCardsQuery, ListCardsVariables, ListEntryFields, PageForId,
-    Probe, SaveEntry, SaveVariables, StudioDetailsQuery, TitleInfoById, ToggleFavourite,
-    ToggleVariables, TrendingMangaQuery, ViewerStats, WatchRelationsById,
+    CollectionQuery, CollectionVariables, CompleteAnimeById, CountryCode, DeleteEntry,
+    DeleteVariables, DetailsById, EntryByMedia, EntryVariables, Facets, FavouriteVariables,
+    FavouritesQuery, FuzzyDateInput, FuzzyDateInt, GetViewer, ListCardsQuery, ListCardsVariables,
+    ListEntryFields, PageForId, Probe, SaveEntry, SaveVariables, StudioDetailsQuery, TitleInfoById,
+    ToggleFavourite, ToggleVariables, TrendingMangaQuery, ViewerStats, WatchRelationsById,
 };
 
 #[derive(cynic::QueryVariableLiterals, cynic::QueryVariables)]
@@ -74,6 +74,25 @@ mod selections {
         NotYetReleased,
         Cancelled,
         Hiatus,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, cynic::Enum)]
+    pub enum MediaSource {
+        Original,
+        Manga,
+        LightNovel,
+        VisualNovel,
+        VideoGame,
+        Other,
+        Novel,
+        Doujinshi,
+        Anime,
+        WebNovel,
+        LiveAction,
+        Game,
+        Comic,
+        MultimediaProject,
+        PictureBook,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq, cynic::Enum)]
@@ -171,6 +190,12 @@ mod selections {
 
     #[derive(Clone, Debug, cynic::Scalar)]
     pub(crate) struct Json(pub Value);
+
+    #[derive(Clone, Debug, cynic::Scalar)]
+    pub struct FuzzyDateInt(pub i32);
+
+    #[derive(Clone, Debug, cynic::Scalar)]
+    pub struct CountryCode(pub String);
 
     #[derive(Clone, Debug, PartialEq, Eq, cynic::QueryFragment)]
     pub struct MediaTitle {
@@ -739,6 +764,32 @@ mod selections {
         pub on_list: Option<bool>,
         #[cynic(skip_serializing_if = "Option::is_none")]
         pub sort: Option<Vec<MediaSort>>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub ids: Option<Vec<i32>>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub excluded_ids: Option<Vec<i32>>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub started_after: Option<FuzzyDateInt>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub started_before: Option<FuzzyDateInt>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub episodes_above: Option<i32>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub episodes_below: Option<i32>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub chapters_above: Option<i32>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub chapters_below: Option<i32>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub minutes_above: Option<i32>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub minutes_below: Option<i32>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub score_below: Option<i32>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub materials: Option<Vec<MediaSource>>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub countries: Option<Vec<CountryCode>>,
     }
 
     #[derive(Clone, Debug, cynic::QueryFragment)]
@@ -748,7 +799,12 @@ mod selections {
         #[arguments(type: $kind, search: $search, season: $season, seasonYear: $year,
             startDate_like: $start_date_like, format_in: $formats, status_in: $statuses, genre_in: $genres,
             genre_not_in: $excluded_genres, tag_in: $tags, tag_not_in: $excluded_tags,
-            minimumTagRank: $minimum_tag_rank, weightedScore_greater: $minimum_score_exclusive, isAdult: $is_adult, onList: $on_list, sort: $sort)]
+            minimumTagRank: $minimum_tag_rank, weightedScore_greater: $minimum_score_exclusive, isAdult: $is_adult, onList: $on_list, sort: $sort,
+            id_in: $ids, id_not_in: $excluded_ids, startDate_greater: $started_after, startDate_lesser: $started_before,
+            episodes_greater: $episodes_above, episodes_lesser: $episodes_below,
+            chapters_greater: $chapters_above, chapters_lesser: $chapters_below,
+            duration_greater: $minutes_above, duration_lesser: $minutes_below,
+            weightedScore_lesser: $score_below, source_in: $materials, countryOfOrigin_in: $countries)]
         #[cynic(flatten)]
         pub media: Vec<MediaSummary>,
     }
@@ -1254,13 +1310,17 @@ mod selections {
 #[test]
 fn public_title_selections_avoid_unsupported_inline_fragments() {
     use cynic::QueryBuilder;
+
     let operation = TitleInfoById::build(IdByMedia {
         id: 30001,
         kind: MediaKind::Manga,
     });
+
     assert!(operation.query.contains("description"));
     assert!(!operation.query.contains("..."));
+
     let operation = TrendingMangaQuery::build(());
+
     assert!(operation.query.contains("TRENDING_DESC"));
     assert!(operation.query.contains("isAdult: false"));
 }

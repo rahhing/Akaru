@@ -12,7 +12,7 @@ use std::sync::Arc;
 use akaru_secrets::{SecretId, SecretStore};
 use akaru_store::{ReadCache, Store, StoreError};
 use akaru_types::{AniListId, ProfileId, Timestamp};
-pub use api::{AiringFilter, BrowseFacets, BrowseFilter, Favourite, Page};
+pub use api::{AiringFilter, Bounds, BrowseFacets, BrowseFilter, Favourite, Page};
 pub use auth::{
     Account, AuthConfig, AuthError, AuthState, ImplicitGrant, LOOPBACK_PATH, LOOPBACK_PORT,
     LOOPBACK_URL, PIN_REDIRECT_URL, SignInReason,

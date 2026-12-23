@@ -1,15 +1,19 @@
 # Search
 
-The sidebar magnifier opens Search. With no title entered, AniList starts with the
-highest-rated anime or manga. Typing a title switches the default sort to best
-match; an explicitly selected sort remains in effect. AniList filters and Load
-more are provider-side, so they apply to the full catalog, not just loaded cards.
-The search reuses recently visited AniList pages during the current visit and
-loads artwork through Akaru's shared image cache as results enter view.
+The Search page, Spotlight and the advanced search are described in
+[6.6.8](6-interface-and-experience.md#668-search) and
+[6.5.15](6-interface-and-experience.md#6515-spotlight). This page lists who answers a search.
 
-Use the source selector to search a specific connected Plex, Jellyfin, or Emby
-server; choose Media servers to search them together. Server search is scoped to
-library titles, with format, release year, and genre filters on returned matches.
-The local library, installed extensions (by name), and Seerr requests (if
-configured) remain available. Manage sources opens the media server settings.
-Spotlight remains a separate quick launcher.
+| Source | Answers | Filters |
+|---|---|---|
+| Library | Titles on this device and synced servers, at once | All that the stored title data can check |
+| Media servers | A typed title, on every connected Plex, Jellyfin and Emby server | Checked on the found titles |
+| AniList anime and manga | A typed title, or any filter without one | All, sent with the request |
+| Music | A typed name, artists and albums of servers with music | Year |
+| Requests | A typed title, when Seerr is set up | Year and score |
+| Extensions | A typed name of an installed extension | None |
+
+Plex always mixes episodes into show results, so Akaru asks it for more until the page is full, the
+server has no more, or 768 results were read.
+
+AniList requests follow the profile's setting for adult titles.

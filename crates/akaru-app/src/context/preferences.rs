@@ -59,8 +59,8 @@ mod tests {
     use super::ProfilePreference;
     use crate::{
         BookSettings, CalendarPreferences, CardPreferences, HomePageLayout, MangaReaderSettings,
-        PlaybackPreferences, PresencePreferences, PrivateMedia, TodayLayout, TtsSettings,
-        autodl::Settings, link::LinkPreferences,
+        PlaybackPreferences, PresencePreferences, PrivateMedia, SearchMemory, TodayLayout,
+        TtsSettings, autodl::Settings, link::LinkPreferences,
     };
 
     fn table<P: ProfilePreference>() -> &'static str {
@@ -78,6 +78,7 @@ mod tests {
         assert_eq!(table::<PlaybackPreferences>(), "playback_preferences");
         assert_eq!(table::<PresencePreferences>(), "presence_preferences");
         assert_eq!(table::<PrivateMedia>(), "discord_private_media");
+        assert_eq!(table::<SearchMemory>(), "search_memory_v1");
         assert_eq!(table::<Settings>(), "autodl.settings");
         assert_eq!(table::<TodayLayout>(), "today_layout");
         assert_eq!(table::<TtsSettings>(), "tts_settings");
