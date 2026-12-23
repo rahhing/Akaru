@@ -1,0 +1,42 @@
+import { Tokens } from "../generated/tokens.slint";
+import { Motion } from "motion.slint";
+
+export component ScrollGlide inherits Rectangle {
+    in property <length> position;
+    callback moved(length);
+
+    property <bool> gliding;
+    property <length> destination;
+    property <length> travel: root.destination;
+    property <length> sent;
+
+    width: 0px;
+    height: 0px;
+
+    animate travel { duration: root.gliding ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+
+    function send() {
+        root.sent = root.travel;
+        root.moved(root.travel);
+        if root.travel == root.destination { root.gliding = false; }
+    }
+
+    public function to(target: length) {
+        if !Motion.on || target == root.position {
+            root.gliding = false;
+            root.destination = target;
+            root.moved(target);
+            return;
+        }
+        root.gliding = false;
+        root.destination = root.position;
+        root.sent = root.travel;
+        root.gliding = true;
+        root.destination = target;
+    }
+
+    changed travel => { if root.gliding { root.send(); } }
+    changed position => {
+        if root.gliding && abs(root.position - root.sent) > 1px { root.gliding = false; }
+    }
+}

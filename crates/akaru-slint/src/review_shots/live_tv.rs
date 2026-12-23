@@ -14,7 +14,7 @@ use crate::{LiveTvData, PageKind, VideoData, VideoMenuKind, pages::live_tv};
 const GUIDE_START: i64 = 1_799_971_200;
 const GUIDE_NOW: i64 = GUIDE_START + 20 * 3_600 + 1_260;
 
-fn live_channels() -> Vec<ChannelEntry> {
+pub(super) fn live_channels() -> Vec<ChannelEntry> {
     let server = ServerId::new("living-room");
 
     [
@@ -56,7 +56,10 @@ fn live_channels() -> Vec<ChannelEntry> {
     .collect()
 }
 
-fn live_programmes(channels: &[ChannelEntry]) -> Vec<DvrEntry<TvProgramme>> {
+pub(super) fn live_programmes(
+    guide_start: i64,
+    channels: &[ChannelEntry],
+) -> Vec<DvrEntry<TvProgramme>> {
     let shows = [
         ("Evening News", Some("Bay Area Tonight"), 3_600),
         ("The Harbour", Some("Coastline"), 1_800),
@@ -70,10 +73,10 @@ fn live_programmes(channels: &[ChannelEntry]) -> Vec<DvrEntry<TvProgramme>> {
     let mut programmes = Vec::new();
 
     for (row, entry) in channels.iter().enumerate() {
-        let mut start = GUIDE_START + 16 * 3_600 + (row as i64 % 3) * 900;
+        let mut start = guide_start + 16 * 3_600 + (row as i64 % 3) * 900;
         let mut index = row;
 
-        while start < GUIDE_START + 26 * 3_600 {
+        while start < guide_start + 26 * 3_600 {
             let (title, series, length) = shows[index % shows.len()];
 
             programmes.push(DvrEntry {
@@ -102,7 +105,7 @@ fn live_programmes(channels: &[ChannelEntry]) -> Vec<DvrEntry<TvProgramme>> {
 pub(super) fn review_live_tv(shots: &Shots) {
     let data = shots.ui.global::<LiveTvData>();
     let channels = live_channels();
-    let programmes = live_programmes(&channels);
+    let programmes = live_programmes(GUIDE_START, &channels);
 
     let guide = Guide::new(
         GuideRange {
@@ -128,7 +131,7 @@ pub(super) fn review_live_tv(shots: &Shots) {
     live_tv::paint_window(
         &data,
         &guide,
-        live_tv::viewport(offset, 0.0, 1_100.0, 640.0),
+        live_tv::viewport(offset, 0.0, shots.size.width as f32 - 320.0, 640.0),
         GUIDE_NOW,
         &logos,
     );
@@ -262,7 +265,7 @@ pub(super) fn review_live_tv(shots: &Shots) {
     data.set_tab(0);
     data.set_dialog_title("Evening News".into());
     data.set_dialog_detail(
-        "20:00–21:00\n\nStories from around the bay, live from the newsroom.".into(),
+        "20:00 to 21:00\n\nStories from around the bay, live from the newsroom.".into(),
     );
     data.set_dialog_airing("Record programme".into());
     data.set_dialog_series("Record series".into());

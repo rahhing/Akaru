@@ -1,12 +1,16 @@
 import { RailState, RailTouch, RailViewport } from "components/carousel.slint";
-import { ComboBox, ListView, ScrollView } from "std-widgets.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
 import { Icon } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
-import { TextField } from "components/field.slint";
-import { Modal } from "components/overlay.slint";
+import { SelectField, TextField } from "components/field.slint";
+import { Motion, SoftLight, Reveal } from "components/motion.slint";
+import { ScrollGlide } from "components/glide.slint";
+import { Segmented } from "components/tabs.slint";
+import { PageLayout } from "components/page-layout.slint";
+import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { FocusState, Ids } from "state.slint";
+import { FieldFocus, FocusState, Ids } from "state.slint";
 
 export struct TvChannelRow {
     index: int,
@@ -28,6 +32,7 @@ export struct TvGuideTile {
     subtitle: string,
     left: length,
     top: length,
+    channel: int,
     span: length,
     active: bool,
 }
@@ -42,6 +47,7 @@ export struct TvDvrRow {
     title: string,
     subtitle: string,
     group: string,
+    offset: length,
     state: string,
     action: string,
     playable: bool,
@@ -58,8 +64,21 @@ export struct TvOptionRow {
     selected: int,
 }
 
+export struct TvGuideFocus {
+    active: bool,
+    x: length,
+    y: length,
+    width: length,
+}
+
 export global LiveTvData {
+    in-out property <TvGuideFocus> guide-focus;
+    in-out property <length> glide-x;
+    in-out property <length> glide-y;
+    in-out property <int> glide-request;
     in-out property <int> tab;
+    in-out property <int> edit-index: -1;
+    callback shelf-visibility(bool);
     in-out property <bool> loading;
     in-out property <string> status;
     in-out property <string> banner-title;
@@ -115,7 +134,7 @@ component TwoLine {
     in property <string> title;
     in property <string> detail;
     in property <bool> dim;
-    in property <length> title-size: Tokens.text-sm;
+    in property <length> title-size: 15px;
 
     VerticalLayout {
         spacing: 3px;
@@ -132,7 +151,7 @@ component TwoLine {
         if root.detail != "": Text {
             text: root.detail;
             color: Theme.muted-highlight;
-            font-size: Tokens.text-xs;
+            font-size: 13px;
             overflow: elide;
         }
     }
@@ -158,7 +177,7 @@ component ChannelLogo inherits Rectangle {
     if !root.channel-data.has-logo: Text {
         text: root.channel-data.number;
         color: Theme.foreground;
-        font-size: 11px;
+        font-size: 12px;
         horizontal-alignment: center;
         vertical-alignment: center;
         overflow: elide;
@@ -176,7 +195,7 @@ component ChannelLogo inherits Rectangle {
 component Favourite inherits IconButton {
     in property <TvChannelRow> channel-data;
 
-    size: Tokens.button-xs;
+    size: 36px;
     icon: root.channel-data.favourite ? @image-url("assets/icons/star-solid.svg") : @image-url("assets/icons/star.svg");
     tip: root.channel-data.favourite ? "Remove favourite" : "Add favourite";
     clicked => { LiveTvData.favourite(root.channel-data.index); }
@@ -187,22 +206,28 @@ component NowCard inherits Rectangle {
     in property <RailState> rail;
     callback input(PointerEvent, length, length);
 
-    width: 240px;
-    height: 88px;
-    border-radius: Tokens.radius;
+    in property <bool> focused;
+    width: 252px;
+    height: 96px;
+    accessible-role: button;
+    accessible-label: root.channel-data.name + " " + root.channel-data.current;
+    accessible-action-default => { card-touch.activate(); }
+    transform-scale: card-touch.pressed ? Motion.press-scale : 1;
+    animate transform-scale, background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    border-radius: 12px;
     border-width: 1px;
-    border-color: Theme.border;
-    background: card-touch.hovered ? Theme.hover-from : Theme.paper-lighter;
+    border-color: root.focused ? Theme.ink : Theme.border;
+    background: Theme.ink.with-alpha(card-touch.hovered || root.focused ? 0.1 : 0.055);
     clip: true;
 
     VerticalLayout {
-        padding: 11px;
+        padding: 14px;
         spacing: 5px;
 
         Text {
             text: root.channel-data.name;
-            color: Theme.brand-text;
-            font-size: Tokens.text-xs;
+            color: Theme.ink.with-alpha(0.65);
+            font-size: 13px;
             font-weight: Tokens.weight-semibold;
             overflow: elide;
         }
@@ -214,15 +239,19 @@ component NowCard inherits Rectangle {
     }
 
     Rectangle {
-        y: parent.height - 3px;
+        x: 14px;
+        y: parent.height - 11px;
         height: 3px;
-        width: parent.width;
+        width: parent.width - 28px;
+        border-radius: 1.5px;
         background: Theme.subtle-highlight;
 
         Rectangle {
+            x: 0px;
             width: parent.width * root.channel-data.elapsed;
+            border-radius: 1.5px;
             height: parent.height;
-            background: Theme.brand-400;
+            background: Theme.ink;
         }
     }
 
@@ -240,15 +269,18 @@ component NowCard inherits Rectangle {
 }
 
 component TvGuide inherits Rectangle {
-    property <length> channel-width: min(200px, self.width * 0.32);
-    property <length> time-height: 36px;
-    property <length> row-height: 54px;
+    property <length> channel-width: min(210px, self.width * 0.32);
+    property <length> time-height: 40px;
+    property <length> row-height: 60px;
+    property <TvGuideFocus> target: LiveTvData.guide-focus;
+    property <bool> cell-focused: root.target.active && FocusState.row-in(Ids.live-tv) >= 10;
+    property <int> glide-request: LiveTvData.glide-request;
     property <length> scrollbar: 14px;
 
     clip: true;
     border-width: 1px;
     border-color: Theme.border;
-    border-radius: Tokens.radius;
+    border-radius: 16px;
     background: Theme.paper;
 
     scroll := ScrollView {
@@ -273,27 +305,55 @@ component TvGuide inherits Rectangle {
         }
 
         for cell in LiveTvData.visible-programmes: Rectangle {
-            x: cell.left - scroll.content-x + 1px;
-            y: cell.top - scroll.content-y + 1px;
-            width: max(0px, cell.span - 2px);
-            height: root.row-height - 2px;
-            border-radius: 5px;
+            x: cell.left - scroll.content-x + 2px;
+            y: cell.top - scroll.content-y + 2px;
+            width: max(0px, cell.span - 4px);
+            height: root.row-height - 4px;
+            border-radius: 10px;
             clip: true;
-            background: cell-touch.has-hover ? Theme.subtle-highlight : cell.active ? Theme.brand-400.with-alpha(0.15) : Theme.paper-lighter;
-            border-width: 1px;
-            border-color: cell.active ? Theme.brand-400.with-alpha(0.45) : Theme.border;
+            background: Theme.ink.with-alpha(cell-touch.has-hover ? 0.16 : cell.active ? 0.095 : 0.045);
+            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+            accessible-role: button;
+            accessible-label: cell.title + " " + cell.subtitle;
+            accessible-action-default => { LiveTvData.programme(cell.index); }
 
             TwoLine {
                 x: 9px;
                 width: max(0px, parent.width - 18px);
                 height: parent.height;
+                visible: parent.width >= 42px;
                 title: cell.title;
                 detail: cell.subtitle;
             }
 
             cell-touch := TouchArea {
+                mouse-cursor: pointer;
                 clicked => { LiveTvData.programme(cell.index); }
             }
+        }
+
+        SoftLight {
+            x: 0px;
+            y: 0px;
+            width: LiveTvData.guide-width;
+            height: LiveTvData.guide-height;
+            shown: root.cell-focused;
+            target-x: root.target.x;
+            target-y: root.target.y;
+            target-width: root.target.width;
+            target-height: root.row-height;
+        }
+
+        Rectangle {
+            x: root.target.x + 2px;
+            y: root.target.y + 2px;
+            width: max(0px, root.target.width - 4px);
+            height: root.row-height - 4px;
+            visible: root.cell-focused;
+            border-width: 1px;
+            border-color: Theme.ink.with-alpha(0.65);
+            border-radius: 10px;
+            animate x, y, width { duration: self.visible ? Motion.glide : 0ms; easing: Tokens.ease-glide; }
         }
 
         if LiveTvData.now-left >= 0px: Rectangle {
@@ -301,10 +361,23 @@ component TvGuide inherits Rectangle {
             y: -scroll.content-y;
             width: 2px;
             height: scroll.height - root.scrollbar;
-            background: Theme.brand-400;
+            background: Theme.media-accent;
         }
     }
 
+    glide-x := ScrollGlide {
+        position: scroll.content-x;
+        moved(offset) => { scroll.content-x = offset; }
+    }
+    glide-y := ScrollGlide {
+        position: scroll.content-y;
+        moved(offset) => { scroll.content-y = offset; }
+    }
+
+    changed glide-request => {
+        glide-x.to(LiveTvData.glide-x);
+        glide-y.to(LiveTvData.glide-y);
+    }
     changed width => { root.publish(); }
     changed height => { root.publish(); }
     init => { root.publish(); }
@@ -337,7 +410,7 @@ component TvGuide inherits Rectangle {
                 width: parent.width - 16px;
                 text: slot.title;
                 color: Theme.foreground;
-                font-size: Tokens.text-xs;
+                font-size: 13px;
                 vertical-alignment: center;
             }
         }
@@ -345,8 +418,16 @@ component TvGuide inherits Rectangle {
         if LiveTvData.now-left >= 0px: Rectangle {
             x: LiveTvData.now-left;
             width: 2px;
+            Rectangle {
+                x: -3px;
+                y: parent.height - 8px;
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: Theme.media-accent;
+            }
             height: parent.height;
-            background: Theme.brand-400;
+            background: Theme.media-accent;
         }
     }
 
@@ -362,7 +443,8 @@ component TvGuide inherits Rectangle {
             y: channel.offset;
             width: parent.width;
             height: root.row-height;
-            background: channel-touch.has-hover ? Theme.hover-from : Theme.paper;
+            background: channel-touch.has-hover || FocusState.is(Ids.live-tv, 10 + channel.index, 0) ? Theme.subtle-highlight : Theme.paper;
+            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
             border-width: 1px;
             border-color: Theme.border;
 
@@ -374,21 +456,27 @@ component TvGuide inherits Rectangle {
 
             Text {
                 x: 56px;
-                width: parent.width - 88px;
+                width: parent.width - 102px;
                 text: channel.name;
                 color: Theme.ink;
-                font-size: Tokens.text-xs;
+                font-size: 13px;
                 font-weight: Tokens.weight-semibold;
                 overflow: elide;
                 vertical-alignment: center;
             }
 
             channel-touch := TouchArea {
-                width: parent.width - 33px;
+                x: 0px;
+                width: parent.width - 42px;
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: "Watch " + channel.name;
+                accessible-action-default => { LiveTvData.tune(channel.index); }
                 clicked => { LiveTvData.tune(channel.index); }
             }
 
             Favourite {
+                focused: FocusState.is(Ids.live-tv, 10 + channel.index, 1);
                 x: parent.width - self.width - 5px;
                 y: (parent.height - self.height) / 2;
                 channel-data: channel;
@@ -409,7 +497,7 @@ component TvGuide inherits Rectangle {
             x: 12px;
             text: "Channel";
             color: Theme.foreground;
-            font-size: Tokens.text-xs;
+            font-size: 13px;
             font-weight: Tokens.weight-semibold;
             vertical-alignment: center;
         }
@@ -419,45 +507,66 @@ component TvGuide inherits Rectangle {
 component ChannelList inherits ListView {
     horizontal-scrollbar-policy: always-off;
 
-    for channel in LiveTvData.lineup: Rectangle {
-        height: 66px;
-        background: row-touch.has-hover ? Theme.hover-from : Theme.paper;
-        border-width: 1px;
-        border-color: Theme.border;
-        border-radius: Tokens.radius;
-
-        HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 22px;
-            spacing: 14px;
-
-            ChannelLogo {
-                y: (parent.height - self.height) / 2;
-                channel-data: channel;
-            }
-
-            TwoLine {
-                width: min(220px, parent.width * 0.25);
-                title: channel.name;
-                detail: channel.number == "" ? "" : "Channel " + channel.number;
-            }
-
-            TwoLine {
-                horizontal-stretch: 1;
-                min-width: 0px;
-                title: channel.current;
-                detail: channel.next != "" ? "Next  " + channel.next : "";
-            }
-
-            Favourite {
-                y: (parent.height - self.height) / 2;
-                channel-data: channel;
-            }
+    property <int> selected: FocusState.row-in(Ids.live-tv) - 10;
+    changed selected => {
+        if root.selected >= 0 {
+            let top = root.selected * 66px;
+            root.content-y = clamp(self.content-y, min(0px, self.height - top - 66px), -top);
         }
+    }
+    animate content-y { duration: FocusState.visible ? Motion.base : 0ms; easing: Tokens.ease-calm; }
 
-        row-touch := TouchArea {
-            width: parent.width - 62px;
-            clicked => { LiveTvData.tune(channel.index); }
+    for channel[index] in LiveTvData.lineup: Rectangle {
+        height: 66px;
+
+        Rectangle {
+            y: 0px;
+            height: 60px;
+            background: Theme.ink.with-alpha(row-touch.has-hover || root.selected == index ? 0.095 : 0.035);
+            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+            border-width: 1px;
+            border-color: Theme.border;
+            border-radius: 12px;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 22px;
+                spacing: 14px;
+
+                ChannelLogo {
+                    y: (parent.height - self.height) / 2;
+                    channel-data: channel;
+                }
+
+                TwoLine {
+                    width: min(220px, parent.width * 0.25);
+                    title: channel.name;
+                    detail: channel.number == "" ? "" : "Channel " + channel.number;
+                }
+
+                TwoLine {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    title: channel.current;
+                    detail: channel.next != "" ? "Next  " + channel.next : "";
+                }
+
+                Favourite {
+                    focused: FocusState.is(Ids.live-tv, 10 + index, 1);
+                    y: (parent.height - self.height) / 2;
+                    channel-data: channel;
+                }
+            }
+
+            row-touch := TouchArea {
+                x: 0px;
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: "Watch " + channel.name;
+                accessible-action-default => { LiveTvData.tune(channel.index); }
+                width: parent.width - 62px;
+                clicked => { LiveTvData.tune(channel.index); }
+            }
         }
     }
 }
@@ -467,6 +576,16 @@ component RecordingList inherits ListView {
     property <[TvDvrRow]> items: root.rules ? LiveTvData.rules : LiveTvData.recordings;
     horizontal-scrollbar-policy: always-off;
 
+    property <int> selected: FocusState.row-in(Ids.live-tv) - 10;
+    changed selected => {
+        if root.selected >= 0 && root.selected < root.items.length {
+            let entry = root.items[root.selected];
+            let bottom = entry.offset + (entry.group == "" ? 72px : 105px);
+            root.content-y = clamp(self.content-y, min(0px, self.height - bottom), -entry.offset);
+        }
+    }
+    animate content-y { duration: FocusState.visible ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+
     for row in root.items: VerticalLayout {
         spacing: 5px;
         padding-bottom: 5px;
@@ -474,6 +593,7 @@ component RecordingList inherits ListView {
         if row.group != "": Text {
             height: 28px;
             text: row.group;
+            overflow: elide;
             color: Theme.muted-highlight;
             font-size: Tokens.text-sm;
             font-weight: Tokens.weight-semibold;
@@ -484,8 +604,8 @@ component RecordingList inherits ListView {
             height: 67px;
             border-width: 1px;
             border-color: Theme.border;
-            border-radius: Tokens.radius;
-            background: Theme.paper;
+            border-radius: 12px;
+            background: Theme.ink.with-alpha(0.035);
 
             HorizontalLayout {
                 padding-left: 14px;
@@ -501,29 +621,35 @@ component RecordingList inherits ListView {
 
                 Text {
                     text: row.state;
-                    color: Theme.brand-text;
-                    font-size: Tokens.text-xs;
+                    color: Theme.ink.with-alpha(0.65);
+                    font-size: 13px;
                     vertical-alignment: center;
                 }
 
                 if row.playable: Button {
                     y: (parent.height - self.height) / 2;
                     text: "Play";
-                    size: Tokens.button-sm;
+                    focused: FocusState.is(Ids.live-tv, 10 + row.index, 0);
+                    size: 36px;
+                    rounded: true;
                     clicked => { LiveTvData.play-recording(row.index); }
                 }
 
                 if row.editable: Button {
                     y: (parent.height - self.height) / 2;
                     text: "Edit";
-                    size: Tokens.button-sm;
+                    focused: FocusState.is(Ids.live-tv, 10 + row.index, 0);
+                    size: 36px;
+                    rounded: true;
                     clicked => { LiveTvData.edit-rule(row.index); }
                 }
 
                 Button {
                     y: (parent.height - self.height) / 2;
                     text: row.action;
-                    size: Tokens.button-sm;
+                    focused: FocusState.is(Ids.live-tv, 10 + row.index, 1);
+                    size: 36px;
+                    rounded: true;
                     intent: ButtonIntent.gray-outline;
                     clicked => {
                         if root.rules { LiveTvData.delete-rule(row.index); }
@@ -535,138 +661,157 @@ component RecordingList inherits ListView {
     }
 }
 
+component TvHeading inherits Text {
+    font-size: 22px;
+    font-weight: Tokens.weight-semibold;
+    color: Theme.ink;
+    vertical-alignment: center;
+}
+
 export component LiveTvPage inherits Rectangle {
     background: Theme.background;
+    property <length> gutter: PageLayout.gutter(root.width);
+    property <bool> empty: LiveTvData.tab < 2 ? LiveTvData.lineup.length == 0
+        : LiveTvData.tab == 2 ? LiveTvData.recordings.length == 0 : LiveTvData.rules.length == 0;
+    property <bool> shelf-visible: LiveTvData.tab == 0 && LiveTvData.shelf.length > 0 && root.height - ShellLayout.page-top >= 680px;
+    init => { LiveTvData.shelf-visibility(root.shelf-visible); }
+    changed shelf-visible => { LiveTvData.shelf-visibility(root.shelf-visible); }
 
     VerticalLayout {
-        padding: 24px;
-        spacing: 12px;
-
-        Rectangle {
-            height: min(126px, root.height * 0.18);
-            border-radius: Tokens.radius-lg;
-            border-width: 1px;
-            border-color: Theme.border;
-            background: @linear-gradient(100deg, Theme.brand-400.with-alpha(0.22), Theme.paper-lighter 75%);
-            clip: true;
-
-            HorizontalLayout {
-                padding-left: 20px;
-                padding-right: 20px;
-                spacing: 14px;
-
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    min-width: 0px;
-                    alignment: center;
-                    spacing: 5px;
-
-                    Text {
-                        text: "Live TV";
-                        color: Theme.brand-text;
-                        font-size: Tokens.text-xs;
-                        font-weight: Tokens.weight-bold;
-                    }
-
-                    TwoLine {
-                        title: LiveTvData.banner-title == "" ? "Programme guide" : LiveTvData.banner-title;
-                        detail: LiveTvData.banner-detail;
-                        title-size: Tokens.text-xl;
-                    }
-                }
-
-                if LiveTvData.banner-channel >= 0: Button {
-                    y: (parent.height - self.height) / 2;
-                    text: "Watch live";
-                    has-icon: true;
-                    icon: @image-url("assets/icons/play.svg");
-                    intent: ButtonIntent.white;
-                    clicked => { LiveTvData.tune(LiveTvData.banner-channel); }
-                }
-            }
-        }
+        x: 0px;
+        y: 0px;
+        padding-left: root.gutter;
+        padding-right: root.gutter;
+        padding-top: ShellLayout.page-top + 16px;
+        padding-bottom: 20px;
+        spacing: 14px;
 
         HorizontalLayout {
-            spacing: 7px;
-            alignment: start;
-
-            for label[index] in ["Guide", "Channels", "Recordings", "Rules"]: Button {
-                text: label;
-                size: Tokens.button-sm;
-                intent: LiveTvData.tab == index ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
-                focused: FocusState.is(Ids.live-tv, 0, index);
-                clicked => { LiveTvData.select-tab(index); }
+            height: 40px;
+            spacing: 12px;
+            Text {
+                text: "Live TV";
+                color: Theme.ink;
+                font-size: 30px;
+                font-weight: Tokens.weight-bold;
+                vertical-alignment: center;
             }
-
             Rectangle { horizontal-stretch: 1; }
 
+            if LiveTvData.tab == 0 && LiveTvData.banner-channel >= 0: Text {
+                max-width: root.width * 0.38;
+                text: LiveTvData.banner-title + "  ·  " + LiveTvData.banner-detail;
+                color: Theme.muted-highlight;
+                font-size: 14px;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+
+            if LiveTvData.tab == 0 && LiveTvData.banner-channel >= 0: Button {
+                text: "Watch live";
+                has-icon: true;
+                icon: @image-url("assets/icons/play.svg");
+                size: 40px;
+                rounded: true;
+                intent: ButtonIntent.white;
+                focused: FocusState.is(Ids.live-tv, 0, 4);
+                clicked => { LiveTvData.tune(LiveTvData.banner-channel); }
+            }
             IconButton {
-                size: Tokens.button-sm;
+                size: 40px;
+                focused: FocusState.is(Ids.live-tv, 0, 5);
                 icon: @image-url("assets/icons/refresh.svg");
                 tip: "Refresh Live TV";
                 clicked => { LiveTvData.refresh(); }
             }
         }
 
+        Segmented {
+            items: ["Guide", "Channels", "Recordings", "Rules"];
+            outlined: false;
+            section-id: Ids.live-tv;
+            row-id: 0;
+            current: LiveTvData.tab;
+            selected(index) => { LiveTvData.select-tab(index); }
+        }
+
         if LiveTvData.status != "": Text {
             text: LiveTvData.status;
-            height: 25px;
+            height: 28px;
             color: Theme.muted-highlight;
-            font-size: Tokens.text-sm;
+            font-size: 14px;
             vertical-alignment: center;
             overflow: elide;
         }
 
-        if LiveTvData.tab == 0 && LiveTvData.shelf.length > 0 && root.height >= 660px: VerticalLayout {
-            spacing: 6px;
-            vertical-stretch: 0;
+        if LiveTvData.status != "" && !LiveTvData.loading && root.empty: HorizontalLayout {
+            alignment: start;
 
-            Text {
-                text: "What's On";
-                color: Theme.ink;
-                font-size: Tokens.text-lg;
-                font-weight: Tokens.weight-semibold;
+            Button {
+                text: "Check again";
+                size: 40px;
+                rounded: true;
+                clicked => { LiveTvData.refresh(); }
             }
+        }
 
-            shelf := RailViewport {
-                height: 88px;
-                horizontal-stretch: 1;
-                content-width: LiveTvData.shelf.length * 248px - 8px;
+        if root.shelf-visible: VerticalLayout {
+            spacing: 14px;
+            padding-top: 20px;
+            padding-bottom: 20px;
+            vertical-stretch: 0;
+            TvHeading { text: "On now"; }
 
-                for row[index] in LiveTvData.shelf: NowCard {
-                    x: index * 248px;
-                    channel-data: row;
-                    rail: shelf.interaction;
-                    input(event, x, y) => { shelf.input(event, x, y); }
+            Reveal {
+                height: 96px;
+                shelf := RailViewport {
+                    focused-index: FocusState.index-in(Ids.live-tv, 1);
+                    content-width: LiveTvData.shelf.length * 266px - 14px;
+                    card-width: 252px;
+                    pitch: 266px;
+                    for row[index] in LiveTvData.shelf: NowCard {
+                        x: index * 266px;
+                        focused: shelf.focused-index == index;
+                        channel-data: row;
+                        rail: shelf.interaction;
+                        input(event, x, y) => { shelf.input(event, x, y); }
+                    }
                 }
             }
         }
 
         if LiveTvData.tab == 0 && LiveTvData.lineup.length > 0: VerticalLayout {
-            spacing: 7px;
+            spacing: 14px;
             vertical-stretch: 1;
 
-            Flickable {
-                height: 34px;
-                content-width: choices.preferred-width;
-                content-height: self.height;
+            HorizontalLayout {
+                spacing: 10px;
+                height: 42px;
+                Button {
+                    text: "Now";
+                    y: 2px;
+                    size: 38px;
+                    rounded: true;
+                    focused: FocusState.is(Ids.live-tv, 2, 0);
+                    clicked => { LiveTvData.jump-now(); }
+                }
 
-                choices := HorizontalLayout {
-                    alignment: start;
-                    spacing: 5px;
+                dates := Flickable {
+                    horizontal-stretch: 1;
+                    content-width: choices.width;
+                    content-height: self.height;
+                    animate content-x { duration: Motion.base; easing: Tokens.ease-calm; }
 
-                    Button {
-                        text: "Now";
-                        size: Tokens.button-sm;
-                        intent: ButtonIntent.gray-outline;
-                        clicked => { LiveTvData.jump-now(); }
-                    }
-
-                    for label[index] in LiveTvData.days: Button {
-                        text: label;
-                        size: Tokens.button-sm;
-                        intent: LiveTvData.day == index ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
-                        clicked => { LiveTvData.jump-day(index); }
+                    choices := Segmented {
+                        items: LiveTvData.days;
+                        outlined: false;
+                        section-id: Ids.live-tv;
+                        row-id: 3;
+                        current: LiveTvData.day;
+                        selected(index) => { LiveTvData.jump-day(index); }
+                        reveal(left, width) => {
+                            dates.content-x = clamp(dates.content-x, min(0px, dates.width - left - width), -left);
+                        }
                     }
                 }
             }
@@ -674,6 +819,7 @@ export component LiveTvPage inherits Rectangle {
             TvGuide { vertical-stretch: 1; }
         }
 
+        if LiveTvData.tab == 0 && LiveTvData.lineup.length == 0: Rectangle { vertical-stretch: 1; }
         if LiveTvData.tab == 1: ChannelList { vertical-stretch: 1; }
         if LiveTvData.tab >= 2: RecordingList {
             vertical-stretch: 1;
@@ -682,118 +828,218 @@ export component LiveTvPage inherits Rectangle {
     }
 }
 
-export component LiveTvDialog inherits Modal {
-    title: LiveTvData.dialog-title;
-    closable: !LiveTvData.dialog-busy;
-    close => { LiveTvData.close-dialog(); }
+component RecordingSheet inherits Rectangle {
+    in property <float> presence;
+    in property <int> kind;
+    in property <length> parent-height;
+    property <bool> active: LiveTvData.dialog > 0 && !LiveTvData.dialog-busy;
+    background: Theme.paper.with-alpha(0.62);
+    backdrop-blur: root.presence * 28px;
+    opacity: root.presence;
+    transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
+    border-radius: 24px;
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.12);
+    drop-shadow-color: #00000066;
+    drop-shadow-blur: 40px;
+    drop-shadow-offset-y: 16px;
+    in property <length> parent-width;
+    width: min(548px, root.parent-width - 32px);
+    height: min(root.parent-height - 32px, body.preferred-height + 48px);
 
-    if LiveTvData.dialog-detail != "": Text {
-        text: LiveTvData.dialog-detail;
-        color: Theme.foreground;
-        font-size: Tokens.text-sm;
-        wrap: word-wrap;
-    }
+    TouchArea { enabled: LiveTvData.dialog > 0; }
 
-    if LiveTvData.dialog == 1 && (LiveTvData.dialog-airing != "" || LiveTvData.dialog-series != ""): HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
+    body := VerticalLayout {
+        x: 24px;
+        y: 24px;
+        width: parent.width - 48px;
+        height: parent.height - 48px;
+        spacing: 16px;
 
-        if LiveTvData.dialog-airing != "": Button {
-            text: LiveTvData.dialog-airing;
-            intent: !LiveTvData.editing-series ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
-            enabled: !LiveTvData.dialog-busy;
-            clicked => { LiveTvData.select-mode(false); }
+        HorizontalLayout {
+            spacing: 12px;
+            height: 40px;
+
+            TvHeading {
+                horizontal-stretch: 1;
+                text: LiveTvData.dialog-title;
+                overflow: elide;
+            }
+
+            IconButton {
+                size: 40px;
+                icon: @image-url("assets/icons/close.svg");
+                tip: "Close";
+                focused: FocusState.is(Ids.live-tv, 5, 0);
+                enabled: root.active;
+                clicked => { LiveTvData.close-dialog(); }
+            }
         }
 
-        if LiveTvData.dialog-series != "": Button {
-            text: LiveTvData.dialog-series;
-            intent: LiveTvData.editing-series ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
-            enabled: !LiveTvData.dialog-busy;
-            clicked => { LiveTvData.select-mode(true); }
-        }
-    }
-
-    if LiveTvData.options.length > 0: VerticalLayout {
-        spacing: 5px;
-
-        Text {
-            text: "RECORDING OPTIONS";
-            font-size: Tokens.text-xs;
-            font-weight: Tokens.weight-bold;
-            color: Theme.muted-highlight;
+        if LiveTvData.dialog-detail != "": ScrollView {
+            height: min(detail.preferred-height, LiveTvData.options.length > 0 ? 88px : 180px);
+            content-height: detail.preferred-height;
+            content-width: self.width;
+            detail := Text {
+                x: 0px;
+                width: parent.width - 14px;
+                text: LiveTvData.dialog-detail;
+                color: Theme.foreground;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
         }
 
-        ScrollView {
-            height: min(280px, LiveTvData.options.length * 45px);
-            horizontal-scrollbar-policy: always-off;
+        if root.kind == 1 && LiveTvData.dialog-airing != "" && LiveTvData.dialog-series != "": Segmented {
+            outlined: false;
+            items: [LiveTvData.dialog-airing, LiveTvData.dialog-series];
+            current: LiveTvData.editing-series ? 1 : 0;
+            section-id: Ids.live-tv;
+            row-id: 4;
+            selected(index) => { if root.active { LiveTvData.select-mode(index == 1); } }
+        }
 
-            VerticalLayout {
-                spacing: 4px;
-                padding-right: 15px;
+        if LiveTvData.options.length > 0: VerticalLayout {
+            spacing: 5px;
 
-                for option in LiveTvData.options: HorizontalLayout {
-                    height: 41px;
-                    spacing: 8px;
+            Text {
+                text: "Recording options";
+                font-size: 13px;
+                font-weight: Tokens.weight-bold;
+                color: Theme.muted-highlight;
+            }
 
-                    Text {
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                        text: option.label;
-                        color: Theme.foreground;
-                        font-size: Tokens.text-sm;
-                        vertical-alignment: center;
-                        overflow: elide;
+            ScrollView {
+                height: min(max(90px, root.parent-height - 416px), 280px, LiveTvData.options.length * 45px);
+                property <int> selected: FocusState.index-in(Ids.live-tv, 6);
+                changed selected => {
+                    if self.selected >= 0 {
+                        self.content-y = clamp(self.content-y, min(0px, self.height - (self.selected + 1) * 45px), -self.selected * 45px);
                     }
+                }
+                animate content-y { duration: Motion.quick; easing: Tokens.ease-calm; }
+                horizontal-scrollbar-policy: always-off;
 
-                    if option.kind == 0: Button {
-                        y: (parent.height - self.height) / 2;
-                        text: option.checked ? "On" : "Off";
-                        intent: option.checked ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
-                        enabled: !LiveTvData.dialog-busy;
-                        clicked => { LiveTvData.option-changed(option.index, option.checked ? "false" : "true"); }
-                    }
+                VerticalLayout {
+                    spacing: 4px;
+                    padding-right: 15px;
 
-                    if option.kind == 1: ComboBox {
-                        width: 146px;
-                        height: 32px;
-                        model: option.choices;
-                        current-index: option.selected;
-                        enabled: !LiveTvData.dialog-busy;
-                        selected => { LiveTvData.option-picked(option.index, self.current-index); }
-                    }
+                    for option in LiveTvData.options: HorizontalLayout {
+                        height: 41px;
+                        spacing: 8px;
 
-                    if option.kind == 2: TextField {
-                        width: 146px;
-                        text: option.text;
-                        edited(value) => { LiveTvData.option-changed(option.index, value); }
+                        Text {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            text: option.label;
+                            color: Theme.foreground;
+                            font-size: Tokens.text-sm;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        if option.kind == 0: Button {
+                            y: (parent.height - self.height) / 2;
+                            focused: FocusState.is(Ids.live-tv, 6, option.index);
+                            text: option.checked ? "On" : "Off";
+                            size: 36px;
+                            rounded: true;
+                            intent: option.checked ? ButtonIntent.white-subtle : ButtonIntent.gray-outline;
+                            enabled: root.active;
+                            clicked => { LiveTvData.option-changed(option.index, option.checked ? "false" : "true"); }
+                        }
+
+                        if option.kind == 1: Rectangle {
+                            width: 180px;
+                            height: 40px;
+                            border-width: 1px;
+                            border-radius: 12px;
+                            border-color: FocusState.is(Ids.live-tv, 6, option.index) ? Theme.ink : transparent;
+                            SelectField {
+                                model: option.choices;
+                                current-index: option.selected;
+                                enabled: root.active;
+                                selected(index) => { LiveTvData.option-picked(option.index, index); }
+                            }
+                        }
+
+                        if option.kind == 2: Rectangle {
+                            width: 180px;
+                            height: 40px;
+                            border-width: 1px;
+                            border-radius: 9px;
+                            border-color: FocusState.is(Ids.live-tv, 6, option.index) ? Theme.ink : transparent;
+                            TextField {
+                                focused: LiveTvData.edit-index == option.index;
+                                claimed => { LiveTvData.edit-index = option.index; }
+                                accepted => { LiveTvData.edit-index = -1; FieldFocus.editing = false; }
+                                text: option.text;
+                                edited(value) => { if root.active { LiveTvData.option-changed(option.index, value); } }
+                            }
+                        }
                     }
                 }
             }
         }
-    }
 
-    if LiveTvData.dialog-error != "": Text {
-        text: LiveTvData.dialog-error;
-        color: Theme.muted-highlight;
-        font-size: Tokens.text-sm;
-        wrap: word-wrap;
-    }
-
-    HorizontalLayout {
-        alignment: end;
-        spacing: 8px;
-
-        if LiveTvData.dialog-watch: Button {
-            text: "Watch live";
-            enabled: !LiveTvData.dialog-busy;
-            clicked => { LiveTvData.watch-selected(); }
+        if LiveTvData.dialog-error != "": Text {
+            text: LiveTvData.dialog-error;
+            max-height: 42px;
+            overflow: elide;
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-sm;
+            wrap: word-wrap;
         }
 
-        if LiveTvData.confirm-action != "": Button {
-            text: LiveTvData.dialog-busy ? "Working…" : LiveTvData.confirm-action;
-            intent: LiveTvData.dialog == 3 ? ButtonIntent.danger : ButtonIntent.white;
-            enabled: !LiveTvData.dialog-busy;
-            clicked => { LiveTvData.save(); }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+
+            if LiveTvData.dialog-watch: Button {
+                text: "Watch live";
+                size: 40px;
+                rounded: true;
+                focused: FocusState.is(Ids.live-tv, 7, 0);
+                enabled: root.active;
+                clicked => { LiveTvData.watch-selected(); }
+            }
+
+            if LiveTvData.confirm-action != "": Button {
+                text: LiveTvData.dialog-busy ? "Working…" : LiveTvData.confirm-action;
+                size: 40px;
+                rounded: true;
+                focused: FocusState.is(Ids.live-tv, 7, 1);
+                intent: root.kind == 3 ? ButtonIntent.danger : ButtonIntent.white;
+                enabled: root.active;
+                clicked => { LiveTvData.save(); }
+            }
+        }
+    }
+}
+
+export component LiveTvDialog inherits Rectangle {
+    property <bool> opened: LiveTvData.dialog > 0;
+    property <float> presence: root.opened ? 1 : 0;
+    property <int> current: LiveTvData.dialog;
+    property <int> kind;
+    init => { root.kind = root.current; }
+    changed current => { if root.opened { root.kind = root.current; } }
+    animate presence { duration: root.opened ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+
+    if root.presence > 0: Rectangle {
+        background: #000000.with-alpha(0.56 * root.presence);
+        TouchArea {
+            enabled: root.opened;
+            clicked => { LiveTvData.close-dialog(); }
+        }
+
+        RecordingSheet {
+            presence: root.presence;
+            kind: root.kind;
+            parent-height: root.height;
+            parent-width: root.width;
+            x: round((parent.width - self.width) / 2 / 1px) * 1px;
+            y: round((parent.height - self.height) / 2 / 1px) * 1px + (1 - root.presence) * Motion.rise;
         }
     }
 }

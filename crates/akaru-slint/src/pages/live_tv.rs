@@ -1,3 +1,5 @@
+mod focus_map;
+
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
@@ -14,7 +16,7 @@ use akaru_app::{
         RecordingRule, RecordingState, RecordingTemplate, TvProgramme, TvRecording, live_timestamp,
     },
 };
-use akaru_focus::{Flow, Focus, Row};
+use akaru_focus::{Focus, Target};
 use jiff::{Timestamp, ToSpan, tz::TimeZone};
 use slint::{
     ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode,
@@ -25,11 +27,12 @@ use tokio::task::AbortHandle;
 use crate::{
     AppWindow, Ids, LiveTvData, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel,
     focus::{self, Exit, PageFocus},
+    keys::Pressed,
     navigation::{Page, PlayRequest},
     pages::{Context, Controller, Saved},
 };
 
-const ROW_HEIGHT: f64 = 54.0;
+const ROW_HEIGHT: f64 = 60.0;
 const SLOT_WIDTH: f64 = 240.0;
 const SLOT_SECONDS: i64 = 1_800;
 const SHELF_START: i32 = 1_000_000;
@@ -40,6 +43,9 @@ pub struct LiveTvController {
     ctx: Rc<Context>,
     weak: Weak<Self>,
     focus: RefCell<PageFocus>,
+    dialog_focus: RefCell<PageFocus>,
+    shelf_shown: Cell<bool>,
+    guide_anchor: Cell<f32>,
     tab: Cell<LiveTvTab>,
     guide: RefCell<Option<Guide>>,
     dvr: RefCell<Option<DvrSnapshot>>,
@@ -104,6 +110,9 @@ impl LiveTvController {
                 focus::section(ids.get_live_tv()),
                 Exit::ToRail,
             )),
+            dialog_focus: RefCell::new(PageFocus::bare(focus::section(ids.get_live_tv()))),
+            shelf_shown: Cell::new(false),
+            guide_anchor: Cell::default(),
             tab: Cell::new(tab),
             guide: RefCell::default(),
             dvr: RefCell::default(),
@@ -134,25 +143,10 @@ impl LiveTvController {
         data.set_time_offset(0.0);
         data.set_channel_offset(0.0);
         data.set_dialog(0);
-        controller.focus.borrow_mut().set_rows(vec![Row::new(
-            focus::row(0),
-            Flow::Horizontal,
-            focus::indexed(4),
-        )]);
+        controller.prefer_tab(tab);
         controller.connect(ui);
         controller.select_tab(tab_index(tab));
         controller.start_guide();
-
-        let weak = Rc::downgrade(&controller);
-
-        controller
-            .timer
-            .start(TimerMode::Repeated, Duration::from_secs(30), move || {
-                if let Some(controller) = weak.upgrade() {
-                    controller.paint_channels();
-                    controller.paint_window();
-                }
-            });
 
         controller
     }
@@ -172,6 +166,11 @@ impl LiveTvController {
             }};
         }
 
+        callback!(on_shelf_visibility, |this, shown| {
+            if this.shelf_shown.replace(shown) != shown {
+                this.update_focus();
+            }
+        });
         callback!(on_select_tab, |this, index| this.select_tab(index));
         callback!(on_refresh, |this| this.refresh());
         callback!(on_jump_day, |this, day| this.jump_day(day));
@@ -181,8 +180,6 @@ impl LiveTvController {
 
             if this.viewport.replace(next) != next && !this.viewport_paint_pending.replace(true) {
                 let weak = this.weak.clone();
-                // Repeated rows can publish their initial geometry while Slint is laying
-                // them out. Rebuild the models after that layout pass has finished.
                 Timer::single_shot(Duration::ZERO, move || {
                     if let Some(this) = weak.upgrade() {
                         this.viewport_paint_pending.set(false);
@@ -232,6 +229,54 @@ impl LiveTvController {
         }
 
         self.paint_status();
+        self.update_focus();
+        self.schedule_clock();
+    }
+
+    fn schedule_clock(&self) {
+        self.timer.stop();
+        if !matches!(self.tab.get(), LiveTvTab::Guide | LiveTvTab::Channels) {
+            return;
+        }
+
+        let now = live_timestamp();
+        let guide = self.guide.borrow();
+        let Some(guide) = guide.as_ref() else { return };
+
+        let boundary = (0..guide.channels.len())
+            .filter_map(|index| {
+                let shows = guide.now_next(index, now);
+                shows
+                    .current
+                    .map(|p| p.value.airtime.end)
+                    .or_else(|| shows.next.map(|p| p.value.airtime.start))
+            })
+            .min();
+        let delay = match (self.tab.get(), boundary) {
+            (LiveTvTab::Guide, _)
+                if !self.now_cards.borrow().is_empty()
+                    || guide.range.contains(now) && !guide.channels.is_empty() =>
+            {
+                30
+            }
+            (_, Some(end)) => (end - now).max(1) as u64,
+            _ => return,
+        };
+        let weak = self.weak.clone();
+
+        self.timer.start(
+            TimerMode::SingleShot,
+            Duration::from_secs(delay),
+            move || {
+                if let Some(this) = weak.upgrade() {
+                    this.paint_channels();
+                    if this.tab.get() == LiveTvTab::Guide {
+                        this.paint_window();
+                    }
+                    this.schedule_clock();
+                }
+            },
+        );
     }
 
     fn refresh(&self) {
@@ -280,6 +325,7 @@ impl LiveTvController {
                         this.guide.replace(Some(guide));
                         this.paint_channels();
                         this.paint_window();
+                        this.schedule_clock();
                         this.paint_status();
                     }
                     Err(error) => this.load_error(&error),
@@ -287,6 +333,22 @@ impl LiveTvController {
             });
 
         self.load_guide.replace(Some(task));
+        self.paint_status();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn show_guide(&self, guide: Guide) {
+        if let Some(previous) = self.load_guide.borrow_mut().take() {
+            previous.abort();
+        }
+
+        let ui = self.ui().unwrap();
+        let data = ui.global::<LiveTvData>();
+
+        setup_guide(&data, &guide);
+        self.guide.replace(Some(guide));
+        self.paint_channels();
+        self.paint_window();
         self.paint_status();
     }
 
@@ -314,6 +376,7 @@ impl LiveTvController {
                         }
 
                         this.dvr.replace(Some(snapshot));
+                        this.update_focus();
                         this.paint_status();
                     }
                     Err(error) => this.load_error(&error),
@@ -400,6 +463,7 @@ impl LiveTvController {
             live_timestamp(),
             &self.logos.borrow(),
         ));
+        self.update_focus();
     }
 
     fn paint_window(&self) {
@@ -408,12 +472,14 @@ impl LiveTvController {
         let Some(guide) = guide.as_ref() else { return };
         let data = ui.global::<LiveTvData>();
         let viewport = self.viewport.get();
+
         if guide.channels.is_empty() || viewport.width <= 0.0 || viewport.height <= 0.0 {
             self.guide_cells.replace(Vec::new());
             data.set_visible_programmes(ModelRc::default());
             data.set_visible_channels(ModelRc::default());
             data.set_visible_times(ModelRc::default());
             data.set_now_left(-10.0);
+            self.update_focus();
             return;
         }
 
@@ -426,6 +492,7 @@ impl LiveTvController {
         );
 
         self.guide_cells.replace(cells);
+        self.update_focus();
 
         for index in rows {
             self.request_logo(&guide.channels[index]);
@@ -499,9 +566,9 @@ impl LiveTvController {
     fn jump(&self, guide: &Guide, instant: i64) {
         if let Some(ui) = self.ui() {
             let data = ui.global::<LiveTvData>();
-            let end = (data.get_guide_width() - self.viewport.get().width as f32).max(0.0);
+            let top = -data.get_channel_offset();
 
-            data.set_time_offset(-pixel_at(guide.range, instant).clamp(0.0, end));
+            self.glide(&ui, pixel_at(guide.range, instant), top);
         }
     }
 
@@ -572,13 +639,18 @@ impl LiveTvController {
                 .ok()
                 .and_then(|index| self.guide_cells.borrow().get(index).cloned())
         };
-        let (Some(entry), Some(ui)) = (entry, self.ui()) else {
-            return;
-        };
+
+        if let Some(entry) = entry {
+            self.open_programme(entry);
+        }
+    }
+
+    fn open_programme(&self, entry: DvrEntry<TvProgramme>) {
+        let Some(ui) = self.ui() else { return };
         let data = ui.global::<LiveTvData>();
         let programme = &entry.value;
         let time = format!(
-            "{}–{}",
+            "{} to {}",
             clock(programme.airtime.start),
             clock(programme.airtime.end)
         );
@@ -591,6 +663,7 @@ impl LiveTvController {
 
         self.open_dialog(&data, 1, &programme.title, &detail);
         data.set_dialog_watch(watch);
+        self.update_dialog_focus(&ui);
         self.dialog.replace(Some(Dialog::Programme {
             entry: entry.clone(),
             templates: Vec::new(),
@@ -682,6 +755,7 @@ impl LiveTvController {
             data.set_confirm_action("Schedule".into());
             data.set_dialog_error("".into());
             self.paint_options(&data);
+            self.update_dialog_focus(&ui);
         }
     }
 
@@ -734,6 +808,7 @@ impl LiveTvController {
             &recording.value.title,
         );
         data.set_confirm_action(action.into());
+        self.update_dialog_focus(&ui);
         self.dialog
             .replace(Some(Dialog::RemoveRecording(recording)));
     }
@@ -755,10 +830,12 @@ impl LiveTvController {
             }));
             self.paint_options(&data);
             data.set_confirm_action("Save changes".into());
+            self.update_dialog_focus(&ui);
         } else {
             self.open_dialog(&data, 3, "Delete recording rule?", &rule.value.title);
             self.dialog.replace(Some(Dialog::RemoveRule(rule)));
             data.set_confirm_action("Delete".into());
+            self.update_dialog_focus(&ui);
         }
     }
 
@@ -775,7 +852,12 @@ impl LiveTvController {
         data.set_dialog_busy(false);
         data.set_editing_series(false);
         data.set_options(ModelRc::default());
+        data.set_edit_index(-1);
         data.set_dialog(kind);
+
+        if let Some(ui) = self.ui() {
+            self.begin_dialog_focus(&ui);
+        }
     }
 
     fn close_dialog(&self) {
@@ -787,6 +869,8 @@ impl LiveTvController {
                     .set(self.dialog_generation.get().wrapping_add(1));
                 self.dialog.replace(None);
                 data.set_dialog(0);
+                data.set_edit_index(-1);
+                self.show_focus(&ui);
                 ui.invoke_reclaim_keys();
             }
         }
@@ -936,13 +1020,17 @@ impl Controller for LiveTvController {
         &self.focus
     }
 
-    fn activate(&self, _ui: &AppWindow, focus: Focus) -> bool {
+    fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
         if focus.section != self.focus.borrow().content() {
             return false;
         }
 
-        self.select_tab(focus::item_value(focus));
+        self.activate_focus(ui, focus);
         true
+    }
+
+    fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        self.page_key(ui, pressed)
     }
 
     fn current_page(&self, _ui: &AppWindow) -> Option<Page> {
@@ -955,6 +1043,12 @@ impl Controller for LiveTvController {
     }
 
     fn restore(&self, saved: Saved) {
+        if let Some(focus) = saved.focus {
+            self.focus
+                .borrow_mut()
+                .prefer(Target::item(focus.section, focus.row, focus.item));
+        }
+
         if let Some(ui) = self.ui()
             && saved.scroll < 0.0
         {
@@ -1114,7 +1208,7 @@ pub(crate) fn paint_channels(
     }));
     data.set_banner_detail(banner.map_or_else(SharedString::new, |row| {
         if row.programme >= 0 {
-            format!("On now on {}", row.name).into()
+            row.name.clone()
         } else if row.number.is_empty() {
             "".into()
         } else {
@@ -1184,6 +1278,7 @@ pub(crate) fn paint_window(
             subtitle: subtitle.into(),
             left: cell.x as f32,
             top: (cell.row as f64 * ROW_HEIGHT - viewport.y) as f32,
+            channel: cell.row as i32,
             span: cell.width as f32,
             active: value.airtime.contains(now),
         });
@@ -1259,6 +1354,7 @@ fn sort_dvr(snapshot: &mut DvrSnapshot) {
 
 pub(crate) fn paint_dvr(data: &LiveTvData<'_>, snapshot: &DvrSnapshot) {
     let mut previous = String::new();
+    let mut offset = 0.0;
 
     let recordings = snapshot
         .recordings
@@ -1272,7 +1368,7 @@ pub(crate) fn paint_dvr(data: &LiveTvData<'_>, snapshot: &DvrSnapshot) {
                 .series
                 .as_ref()
                 .map_or_else(|| kind.to_owned(), |series| format!("{kind} · {series}"));
-            let group_heading = if previous == group {
+            let group_heading: SharedString = if previous == group {
                 "".into()
             } else {
                 group.as_str().into()
@@ -1280,7 +1376,16 @@ pub(crate) fn paint_dvr(data: &LiveTvData<'_>, snapshot: &DvrSnapshot) {
 
             previous = group;
 
+            let top = offset;
+
+            offset += if group_heading.is_empty() {
+                72.0
+            } else {
+                105.0
+            };
+
             TvDvrRow {
+                offset: top,
                 index: index as i32,
                 title: row.title.as_str().into(),
                 subtitle: row.start.map_or_else(SharedString::new, |start| {
@@ -1305,6 +1410,7 @@ pub(crate) fn paint_dvr(data: &LiveTvData<'_>, snapshot: &DvrSnapshot) {
         .iter()
         .enumerate()
         .map(|(index, entry)| TvDvrRow {
+            offset: index as f32 * 72.0,
             index: index as i32,
             title: entry.value.title.as_str().into(),
             state: (if entry.value.mode == RecordingMode::Series {

@@ -928,7 +928,7 @@ export component AppWindow inherits Window {
             navigate(key) => { root.navigate(key); }
         }
 
-        if root.page == PageKind.live-tv && LiveTvData.dialog > 0: LiveTvDialog {
+        if root.page == PageKind.live-tv: LiveTvDialog {
             width: parent.width;
             height: parent.height;
         }

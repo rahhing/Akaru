@@ -160,6 +160,12 @@ impl PageFocus {
         self.navigator.focus()
     }
 
+    pub fn rows(&self) -> &[Row] {
+        self.navigator
+            .section(self.content)
+            .map_or(&[], |section| &section.rows)
+    }
+
     pub fn set_rows(&mut self, rows: impl IntoIterator<Item = Row>) -> bool {
         let mut section = rows
             .into_iter()
