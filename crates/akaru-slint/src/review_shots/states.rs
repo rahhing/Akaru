@@ -930,9 +930,17 @@ fn trying_again_reaches_the_failed_server_and_brings_the_page_back() {
 
     let shown = ui.global::<LibraryData>();
 
+    session.router.open(library.clone());
+    until(&pump, "the open library", || {
+        session.router.current() == library && shown.get_posters().row_count() == 1
+    });
+
     check(
         "library",
-        &|| session.router.open(library.clone()),
+        &|| {
+            shown.set_sort(1);
+            shown.invoke_sort_selected(1);
+        },
         &|| shown.get_notice(),
         &|| shown.get_posters().row_count() == 1,
     );
