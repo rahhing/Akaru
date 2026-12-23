@@ -902,8 +902,6 @@ impl ExtensionsController {
             let data = ui.global::<ExtensionsData>();
 
             data.set_modal("".into());
-            data.set_repository_url("".into());
-            data.set_repository_key("".into());
             ui.invoke_reclaim_keys();
         }
     }

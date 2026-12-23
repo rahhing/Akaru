@@ -1097,15 +1097,13 @@ component RepositoriesDialog inherits FrostedSheet {
 export component ExtensionsOverlay inherits Rectangle {
     property <bool> detail-shown: ExtensionsData.detail-open && ExtensionsData.modal == "";
     property <bool> modal-shown: ExtensionsData.modal != "";
-    property <string> held-modal: ExtensionsData.modal;
+    property <string> modal: ExtensionsData.modal;
+    property <string> held-modal;
     property <float> detail-presence: root.detail-shown ? 1 : 0;
     property <float> modal-presence: root.modal-shown ? 1 : 0;
 
-    changed modal-shown => {
-        if ExtensionsData.modal != "" {
-            root.held-modal = ExtensionsData.modal;
-        }
-    }
+    init => { root.held-modal = root.modal; }
+    changed modal => { if root.modal != "" { root.held-modal = root.modal; } }
 
     animate detail-presence {
         duration: root.detail-shown ? Motion.base : Motion.exit;
