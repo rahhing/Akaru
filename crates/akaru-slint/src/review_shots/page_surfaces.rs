@@ -1,24 +1,34 @@
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, path::Path, rc::Rc, sync::Arc, time::Duration};
 
-use akaru_app::BookSettings;
+use akaru_app::{App, BookSettings, MyListsTab};
+use akaru_focus::Target;
 use i_slint_core::accessibility::nearest_accessible_item;
 use slint::{
     ComponentHandle, LogicalPosition, ModelRc, VecModel,
     platform::{Key, WindowEvent},
     private_unstable_api::re_exports::{AccessibleStringProperty, WindowInner},
 };
+use tokio::runtime::Runtime;
 
 use super::{
-    Pump,
+    Pump, StoryboardStore,
     find::{all_labelled, click, click_labelled, labelled, middle},
     music_card, music_cards, profile, review_window,
 };
 use crate::{
     AppWindow, BookParagraphData, BookReaderData, BooksData, DownloadsData, LinkData,
     LinkDeviceRow, ListRow, ListSection, MangaReaderData, Motion, MusicData, MyListsData,
-    OnboardingData, PageKind, ProfilesData, SeerrData, SeerrRequestRow, SettingsData,
-    SettingsPanel, SignInData, SignInStep, StreamingData, TitleData,
-    pages::{book_reader::set_book_appearance, link::show_devices},
+    NoticeAct, NoticeKind, OnboardingData, PageKind, ProfilesData, SeerrData, SeerrRequestRow,
+    SettingsData, SettingsPanel, SignInData, SignInStep, StreamingData, TitleData,
+    artwork_store::ArtworkStore,
+    cards::Cards,
+    focus::{self, Step},
+    frames::Frames,
+    keys::Pressed,
+    pages::{
+        Context, Controller, book_reader::set_book_appearance, link::show_devices,
+        my_lists::MyListsController, notice,
+    },
     roam::Roam,
 };
 
@@ -37,6 +47,42 @@ fn press(ui: &AppWindow, key: Key) {
         .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
     ui.window()
         .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+}
+
+fn offline_context(ui: &AppWindow, runtime: &Runtime, root: &Path) -> Rc<Context> {
+    let app = Arc::new(App::synthetic().unwrap());
+
+    runtime.block_on(async {
+        let profile = app.create_profile("Fixture".into(), None).await.unwrap();
+
+        app.switch_profile(profile.id, None).await.unwrap();
+    });
+
+    let artwork = ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
+
+    Context::new(
+        ui,
+        app,
+        runtime.handle().clone(),
+        Cards::new(artwork, Frames::open(root.join("frames"))),
+        StoryboardStore::new(root.join("storyboards"), 0),
+        None,
+        true,
+    )
+}
+
+fn enter_on_the_notice(pump: &Pump, ui: &AppWindow, controller: &dyn Controller) {
+    let content = controller.focus().borrow().content();
+    let spot = Target::item(content, focus::row(notice::ROW), focus::key(0));
+    let enter = Pressed::plain(String::from(char::from(Key::Return)));
+
+    controller.focus().borrow_mut().focus_on(spot);
+
+    let step = controller.focus().borrow_mut().handle(ui, &enter);
+
+    assert_eq!(step, Step::Handled);
+
+    frames(pump, 2);
 }
 
 fn focused_label(ui: &AppWindow) -> Option<String> {
@@ -522,4 +568,29 @@ fn lists_stay_still_behind_their_open_panels() {
     wheel();
 
     assert_eq!(data.get_scroll(), scrolled);
+}
+
+#[test]
+fn enter_on_clear_filters_clears_them() {
+    let (pump, ui, _context) = review_window(1040, 760);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let context = offline_context(&ui, &runtime, directory.path());
+    let data = ui.global::<MyListsData>();
+
+    let controller = MyListsController::open(&context, &ui, MyListsTab::Anime).unwrap();
+    let no_match = notice::note(
+        NoticeKind::NoMatch,
+        "No titles match these filters",
+        "",
+        "Clear filters",
+        NoticeAct::Filters,
+    );
+
+    data.set_search("nothing is called this".into());
+    notice::offer(controller.focus(), &ui, &no_match);
+    enter_on_the_notice(&pump, &ui, &*controller);
+
+    assert_eq!(data.get_search(), "");
 }

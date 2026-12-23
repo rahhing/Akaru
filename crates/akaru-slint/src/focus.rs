@@ -1,8 +1,10 @@
+use std::time::Duration;
+
 use akaru_focus::{
     Boundary, Direction, Flow, Focus, Intent, Item, ItemKey, Navigator, Outcome, Row, RowId,
     Section, SectionId, Target,
 };
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Timer};
 
 use crate::{
     AppWindow, FocusState, Ids, NavigationEdge, Notice, Notices, ShellLayout,
@@ -293,7 +295,14 @@ impl PageFocus {
                     .focus()
                     .is_some_and(|focus| focus.row == row(notice::ROW)) =>
             {
-                ui.global::<Notices>().invoke_act(self.notice.act);
+                let ui = ui.as_weak();
+                let act = self.notice.act;
+
+                Timer::single_shot(Duration::ZERO, move || {
+                    if let Some(ui) = ui.upgrade() {
+                        ui.global::<Notices>().invoke_act(act);
+                    }
+                });
                 Step::Handled
             }
             Some(Intent::Activate) => self
