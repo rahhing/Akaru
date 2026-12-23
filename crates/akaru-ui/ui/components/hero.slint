@@ -133,12 +133,14 @@ export component FeatureAction inherits Rectangle {
     in property <length> size: 44px;
     in property <bool> primary;
     in property <bool> focused;
+    in property <bool> leads;
     in property <string> label;
     callback clicked();
     property <color> ink: root.on-page ? Theme.ink : #ffffff;
     property <bool> bare: Controls.plain && !root.primary;
+    property <length> lead: root.primary ? 46px : root.bare && root.leads ? 0px : 20px;
     height: root.size;
-    width: round(title.preferred-width / 1px) * 1px + (root.primary ? 66px : 40px);
+    width: round(title.preferred-width / 1px) * 1px + root.lead + 20px;
     border-radius: Controls.corner(root.size, true);
     border-width: root.primary || root.bare ? 0px : 1px;
     border-color: root.ink.with-alpha(0.14);
@@ -156,7 +158,7 @@ export component FeatureAction inherits Rectangle {
         tint: root.on-page ? Theme.background : #000000;
     }
     title := Text {
-        x: root.primary ? 46px : 20px;
+        x: root.lead;
         text: root.label;
         font-size: 15px;
         font-weight: Tokens.weight-semibold;
@@ -485,6 +487,7 @@ export component BackdropSpotlight inherits Rectangle {
                         padding-top: root.editorial ? 12px : 0px;
                         if root.editorial: FeatureAction {
                             label: root.preview-label;
+                            leads: true;
                             focused: root.preview-focused;
                             clicked => { root.preview(root.slide.id); }
                         }
