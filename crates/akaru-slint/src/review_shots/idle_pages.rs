@@ -106,7 +106,7 @@ pub(super) fn styles(shots: &Shots) {
     show_home(shots);
     feature(&shots.ui, &slides(1).iter().collect::<Vec<_>>(), 0);
     for style in crate::styles::STYLES {
-        shots.ui.global::<Styles>().set_key(style.key.into());
+        crate::styles::apply(&shots.ui, style);
         shots.take(style.key);
     }
 

@@ -55,7 +55,7 @@ fn pictures(width: u32, height: u32) {
             shots.take(&format!("{}-{state}.png", style.key));
         };
 
-        ui.global::<Styles>().set_key(style.key.into());
+        crate::styles::apply(ui, style);
         fill_home(ui);
         take("top");
 
@@ -177,7 +177,7 @@ fn reduced_motion_changes_the_style_without_an_animation() {
     shots.ui.global::<ShellLayout>().set_reduced_motion(true);
     rest(&shots);
     for style in STYLES {
-        shots.ui.global::<Styles>().set_key(style.key.into());
+        crate::styles::apply(&shots.ui, style);
         for _ in 0..4 {
             shots.advance(Duration::from_millis(16));
         }
@@ -202,7 +202,7 @@ fn a_new_style_asks_for_its_own_focus_rows() {
         .on_feature_changed(move || asks.set(asks.get() + 1));
     for style in &STYLES[1..] {
         asked.set(0);
-        shots.ui.global::<Styles>().set_key(style.key.into());
+        crate::styles::apply(&shots.ui, style);
         rest(&shots);
 
         assert!(asked.get() > 0, "{} kept the old rows", style.key);

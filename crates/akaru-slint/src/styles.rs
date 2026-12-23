@@ -2,7 +2,7 @@ use akaru_app::HomeSection;
 use akaru_focus::{Direction, Focus, Row, RowId};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use crate::{AppWindow, StyleOption, StylePreviewBlock, Styles};
+use crate::{AppWindow, StyleOption, StylePreviewBlock, StyleVoice, Styles};
 
 macro_rules! styles {
     ($($name:ident),+ $(,)?) => {
@@ -22,6 +22,8 @@ pub(crate) struct Style {
     pub line: &'static str,
     pub preview: &'static [Block],
     pub follows: bool,
+    pub title_form: &'static str,
+    pub voice: Voice,
     pub order: fn(Stops) -> Vec<Row>,
     pub step: fn(&[Row], Focus, Direction) -> Move,
 }
@@ -33,13 +35,36 @@ impl Style {
         line: "",
         preview: &[],
         follows: false,
+        title_form: "refined",
+        voice: Voice::PLAIN,
         order: Stops::stacked,
         step: |_, _, _| Move::Usual,
     };
 }
 
+pub(crate) struct Voice {
+    pub page_size: f32,
+    pub page_weight: i32,
+    pub section_size: f32,
+    pub section_weight: i32,
+    pub spacing: f32,
+    pub card_size: f32,
+}
+
+impl Voice {
+    const PLAIN: Self = Self {
+        page_size: 30.0,
+        page_weight: 700,
+        section_size: 22.0,
+        section_weight: 600,
+        spacing: 1.0,
+        card_size: 1.0,
+    };
+}
+
 pub(crate) struct Block(f32, f32, f32, f32, f32);
 
+#[allow(dead_code)]
 pub(crate) struct Stops {
     pub feature: Option<Row>,
     pub tools: Option<Row>,
@@ -47,6 +72,7 @@ pub(crate) struct Stops {
     pub lead: usize,
 }
 
+#[allow(dead_code)]
 pub(crate) struct Shelf {
     pub section: Option<HomeSection>,
     pub row: Row,
@@ -83,6 +109,19 @@ fn find<'a>(styles: &'a [Style], key: &str) -> &'a Style {
 
 pub(crate) fn shown(ui: &AppWindow) -> &'static Style {
     of(&ui.global::<Styles>().get_key())
+}
+
+pub(crate) fn apply(ui: &AppWindow, style: &Style) {
+    let chosen = ui.global::<Styles>();
+    let voice = ui.global::<StyleVoice>();
+
+    voice.set_page_size(style.voice.page_size);
+    voice.set_page_weight(style.voice.page_weight);
+    voice.set_section_size(style.voice.section_size);
+    voice.set_section_weight(style.voice.section_weight);
+    voice.set_spacing(style.voice.spacing);
+    chosen.set_title_form(style.title_form.into());
+    chosen.set_key(style.key.into());
 }
 
 pub(crate) fn by_name(name: &str) -> Option<&'static Style> {

@@ -1,3 +1,5 @@
+import { Tokens } from "generated/tokens.slint";
+
 export struct StylePreviewBlock {
     x: float,
     y: float,
@@ -17,7 +19,16 @@ export global Styles {
     out property <int> panel: 6;
     out property <int> columns: 3;
     in-out property <string> key;
+    in-out property <string> title-form: "refined";
     in-out property <[StyleOption]> options;
     in-out property <int> focused: -1;
     callback choose(string);
+}
+
+export global StyleVoice {
+    in-out property <length> page-size: 30px;
+    in-out property <int> page-weight: Tokens.weight-bold;
+    in-out property <length> section-size: 22px;
+    in-out property <int> section-weight: Tokens.weight-semibold;
+    in-out property <float> spacing: 1;
 }

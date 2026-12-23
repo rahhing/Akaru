@@ -13,5 +13,6 @@ pub(super) const STYLE: Style = Style {
         Block(88.0, 32.0, 12.0, 40.0, 0.24),
         Block(18.0, 80.0, 24.0, 5.0, 0.6),
     ],
+    title_form: "cinema",
     ..Style::PLAIN
 };

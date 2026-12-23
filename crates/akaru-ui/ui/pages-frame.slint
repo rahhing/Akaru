@@ -3,6 +3,7 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Motion } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
+import { StyleVoice } from "styles.slint";
 
 export component PageHeading inherits HorizontalLayout {
     in property <string> title;
@@ -19,8 +20,8 @@ export component PageHeading inherits HorizontalLayout {
             height: PageLayout.heading-height;
             text: root.title;
             color: Theme.ink;
-            font-size: 30px;
-            font-weight: Tokens.weight-bold;
+            font-size: StyleVoice.page-size;
+            font-weight: StyleVoice.page-weight;
             vertical-alignment: center;
             overflow: elide;
         }

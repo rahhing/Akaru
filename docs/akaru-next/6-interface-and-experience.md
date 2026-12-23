@@ -1298,6 +1298,104 @@ Playlists browses the connected servers' playlists.
 Playing a playlist starts its first item and replaces the remaining queue, with optional
 shuffle. Queue also exposes Play next and Add to queue.
 
+#### 6.6.1.1 Styles
+
+A style is a complete look: how Home is composed, how the navigation is drawn, which form the title
+page has and how large headings are. Colours stay with the theme. Floating is the default, and what
+the "As built: layout" notes above describe. People pick a style in Settings, Look and feel, or with
+"Change style" in the Home menu.
+
+Every style shows the same data. The person's order of sections, hidden sections, the Home menu with
+its panels, first steps, loading, empty and offline states come from the shared parts, and no style
+asks a server for more than Floating does. The chosen style is stored as its key. A key that no
+longer exists shows Floating, and the setting is kept until the person picks again.
+
+| File | Holds |
+|---|---|
+| `akaru-ui/ui/styles/<key>/home.slint` | `StyleHome`, the Home screen of the style |
+| `akaru-ui/ui/styles/<key>/navigation.slint` | `StyleNavigation`, if the style draws its own navigation. Without it the usual bar is shown |
+| `akaru-slint/src/styles/<name>.rs` | `STYLE`, the description of the style |
+| `akaru-slint/src/styles.rs` | The `styles![...]` list, in the order of the picker |
+| `akaru-ui/ui/home/parts.slint`, `feature.slint` | What the styles share: frame, scrolling page, shelves, Home menu, full picture, title block |
+
+`akaru-ui/build.rs` finds the folders and writes the components that show them. No other file names a
+style.
+
+**How to add a style**
+
+1. Create `akaru-ui/ui/styles/plain/home.slint`:
+
+   ```slint
+   import { HomeFrame, HomeScroll, HomeShelves, HomeTools } from "../../home/parts.slint";
+   import { ShellLayout } from "../../settings-data.slint";
+
+   export component StyleHome inherits HomeFrame {
+       tools-top: tools.y + page.content-y;
+
+       page := HomeScroll {
+           width: root.width;
+           height: root.height;
+           content-height: column.y + column.preferred-height + 40px + ShellLayout.bottom-overlay;
+
+           column := HomeShelves {
+               x: root.column-x;
+               y: ShellLayout.page-top + 16px;
+               width: root.column-width;
+               page-width: root.width;
+               reveal(top, height) => { page.reveal(column.y + top, height); }
+               pan-page(delta) => { page.pan(delta); }
+           }
+
+           tools := HomeTools {
+               x: root.column-x + root.column-width - self.width;
+               y: column.y - 4px;
+           }
+       }
+   }
+   ```
+
+2. Create `akaru-slint/src/styles/plain.rs`:
+
+   ```rust
+   use super::{Block, Stops, Style};
+
+   pub(super) const STYLE: Style = Style {
+       key: "plain",
+       name: "Plain",
+       line: "Only your shelves",
+       preview: &[
+           Block(6.0, 14.0, 88.0, 32.0, 0.3),
+           Block(6.0, 56.0, 88.0, 32.0, 0.3),
+       ],
+       order: |stops| {
+           Stops {
+               feature: None,
+               ..stops
+           }
+           .stacked()
+       },
+       ..Style::PLAIN
+   };
+   ```
+
+3. Add `plain` to the `styles![...]` list in `akaru-slint/src/styles.rs`.
+
+The folder is named like the key. A key with a hyphen (`big-type`) has a file with an underscore
+(`big_type.rs`). The tests walk every style in the list, so a new one is covered without writing tests.
+
+**How to remove a style**: delete its folder, its Rust file and its name in the list.
+
+**What a description can say.** Everything after the name, the line and the preview is optional.
+
+| Field | Meaning |
+|---|---|
+| `preview` | Blocks of the small drawing in the picker: x, y, width and height in percent, then brightness |
+| `order` | The rows in the order the arrow keys walk them. `Stops` has the feature, the Home menu, the shelves and `lead`, the number of titles the style shows as its lead (`HomeData.lead-count`) |
+| `step` | Where one key press goes when the rows do not lie below each other: `Usual`, `Stay` or `To` a row and item |
+| `follows` | The artwork follows the focused title or the one given to `HomeData.follow(id)`, after a pause of 140 ms. The last picture stays until the next one is there |
+| `title_form` | The form of the title page: `refined`, `cinema` or `type` |
+| `voice` | Size and weight of page and section headings, the distance between sections and the size of cards. Pages read it through `StyleVoice` in the shared headings and shelves |
+
 ### 6.6.2 Libraries and library pages
 
 Seanime has no counterpart.
@@ -1834,6 +1932,7 @@ Media servers and displays connection status for MyAnimeList, Trakt, Simkl and M
 - **Theme**: Akaru Dark (the default), the presets of [6.11.4](#6114-presets) including the light
   Paper, installed palette extensions, and Custom when a background colour is entered.
 - **Accent colour**: seven swatches, a six-digit hex value, or the theme's own accent.
+- **Style**: one of the styles of [6.6.1.1](#6611-styles).
 - **Previews**: each position and theme is a miniature of the app in its own colours, drawn with
   the current bar position: the bar, the accent, surfaces and cards. The selected option has the soft
   light and a check mark.

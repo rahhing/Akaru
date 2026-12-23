@@ -1,3 +1,5 @@
+import { StyleVoice } from "../styles.slint";
+
 export global PageLayout {
     out property <length> heading-top: 20px;
     out property <length> heading-height: 40px;
@@ -7,7 +9,7 @@ export global PageLayout {
     }
 
     public pure function shelf-gap(width: length) -> length {
-        return clamp(round(width * 0.019 / 1px) * 1px, 34px, 36px);
+        return round(clamp(width * 0.019, 34px, 36px) * StyleVoice.spacing / 1px) * 1px;
     }
 
     public pure function feature-end(viewport: length) -> length {
