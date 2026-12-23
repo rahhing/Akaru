@@ -39,6 +39,9 @@ export global PageArt {
     in-out property <length> carried-extent;
     in-out property <bool> carried-glowing;
     in-out property <bool> carried-dimmed;
+    in-out property <bool> home-pictured;
+    out property <bool> pictured: self.home-pictured
+        || (Look.artwork > 0 && !self.glowing && self.suitable(self.shown));
 
     public pure function suitable(art: image) -> bool {
         return art.height > 0 && art.width > art.height;
@@ -53,6 +56,7 @@ export global PageArt {
 
     public function clear() {
         self.shown = @image-url("");
+        self.home-pictured = false;
     }
 }
 

@@ -1,3 +1,4 @@
+import { PageArt } from "../components/banner.slint";
 import { Motion } from "../components/motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -5,12 +6,22 @@ import { PagePlace } from "../state.slint";
 
 export component TopFall inherits Rectangle {
     in property <float> solid: 0.58;
-    property <float> covered: PagePlace.at-top ? 0 : 1;
+    property <bool> on-picture: PageArt.pictured && PagePlace.at-top;
+    property <float> covered: !PagePlace.at-top ? 1 : root.on-picture ? 0.3 : 0;
+    property <float> reach: root.on-picture ? 1.9 : 1;
     property <float> near: 0.62 + root.covered * 0.38;
     property <float> middle: 0.38 + root.covered * 0.62;
+    property <float> even: root.solid / root.reach;
+    property <float> waning: root.even + (1 - root.even) * 0.4;
+    property <float> faint: root.even + (1 - root.even) * 0.72;
 
-    animate covered { duration: Motion.base; easing: Tokens.ease-calm; }
+    animate covered, reach { duration: Motion.base; easing: Tokens.ease-calm; }
 
     y: 0px;
-    background: @linear-gradient(180deg, Theme.background.with-alpha(root.near) 0%, Theme.background.with-alpha(root.middle) root.solid * 100%, Theme.background.with-alpha(0) 100%);
+
+    Rectangle {
+        y: 0px;
+        height: root.height * root.reach;
+        background: @linear-gradient(180deg, Theme.background.with-alpha(root.near) 0%, Theme.background.with-alpha(root.middle) root.even * 100%, Theme.background.with-alpha(root.middle * 0.5) root.waning * 100%, Theme.background.with-alpha(root.middle * 0.16) root.faint * 100%, Theme.background.with-alpha(0) 100%);
+    }
 }

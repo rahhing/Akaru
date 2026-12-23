@@ -825,7 +825,7 @@ export component AppWindow inherits Window {
         if root.window-buttons && root.standalone && ShellLayout.strip-height > 0px: WindowButtons {
             x: root.width - self.width;
             y: ShellLayout.strip-height / 2 - self.height / 2;
-            beside-bar: false;
+            framed: true;
             maximized: root.is-maximized;
             minimize => { root.minimize(); }
             toggle-maximize => { root.toggle-maximize(); }

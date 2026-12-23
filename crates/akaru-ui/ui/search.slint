@@ -11,7 +11,7 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Look } from "styles.slint";
 import { ShellLayout } from "settings-data.slint";
-import { FocusState, HoverCard, Ids } from "state.slint";
+import { FocusState, HoverCard, Ids, PagePlace } from "state.slint";
 import {
     SearchBest, SearchChip, SearchData, SearchFilterGroup, SearchMode, SearchMood, SearchRows,
     SearchShelfRow, SearchSide, SentenceWord
@@ -221,7 +221,11 @@ export component SearchPage inherits Rectangle {
         bottom-inset: root.bottom-space;
         content-height: max(self.visible-height, (SearchData.mode == SearchMode.idle ? idle.y + idle.preferred-height : body.y + body.preferred-height) + 28px + root.bottom-space);
 
-        changed content-y => { HoverCard.closing = true; }
+        init => { PagePlace.moved(self.content-y); }
+        changed content-y => {
+            HoverCard.closing = true;
+            PagePlace.moved(self.content-y);
+        }
 
         function pan(delta: length) {
             self.content-y = clamp(self.content-y + delta, min(0px, self.visible-height - self.content-height), 0px);

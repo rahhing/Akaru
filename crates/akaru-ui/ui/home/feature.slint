@@ -1,4 +1,5 @@
 import { CardPicture } from "../components/carousel.slint";
+import { PageArt } from "../components/banner.slint";
 import { FeatureAction, FeatureSurface, SlideFacts, SpotlightCopy, SpotlightMotion } from "../components/hero.slint";
 import { Motion } from "../components/motion.slint";
 import { FillPicture } from "../components/picture.slint";
@@ -32,8 +33,12 @@ export component HomePicture inherits Rectangle {
         root.shown = true;
     }
 
-    init => { root.turn(); }
+    init => {
+        root.turn();
+        PageArt.home-pictured = root.shown;
+    }
     changed source => { root.turn(); }
+    changed shown => { PageArt.home-pictured = root.shown; }
 
     Timer {
         interval: 1200ms;

@@ -1,5 +1,6 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
+import { PageArt } from "banner.slint";
 import { Motion } from "motion.slint";
 import { Controls } from "controls.slint";
 import { ShellLayout } from "../settings-data.slint";
@@ -67,7 +68,7 @@ export component TopBar inherits Rectangle {
 
 export component WindowButtons {
     in property <bool> maximized;
-    in property <bool> beside-bar: ShellLayout.floating-top || ShellLayout.styled;
+    in property <bool> framed;
     callback minimize();
     callback toggle-maximize();
     callback close();
@@ -75,8 +76,9 @@ export component WindowButtons {
     width: 122px;
     height: 36px;
 
-    property <bool> over-page: ShellLayout.styled && !ShellLayout.floating-top && !PagePlace.at-top;
-    property <float> plate: !root.beside-bar || root.over-page ? 1 : 0;
+    property <bool> under-solid-fall: ShellLayout.styled && ShellLayout.floating-top && !PagePlace.at-top;
+    property <bool> over-content: !root.under-solid-fall && (PageArt.pictured || !PagePlace.at-top);
+    property <float> plate: root.framed || root.over-content ? 1 : 0;
 
     animate plate { duration: Motion.base; easing: Tokens.ease-calm; }
 

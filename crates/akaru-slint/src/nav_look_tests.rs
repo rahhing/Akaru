@@ -1026,6 +1026,54 @@ fn window_buttons_share_the_middle_line_of_the_wide_top_bar() {
     check_window_button_line(1920, 1080);
 }
 
+#[test]
+fn window_buttons_stand_on_a_plate_only_over_a_picture() {
+    const INSIDE_THE_PLATE: usize = 118;
+    const BESIDE_THE_PLATE: usize = 130;
+    const CLEARLY_DARKER: u8 = 30;
+
+    let size = PhysicalSize::new(1024, 640);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+
+    let layout = ui.global::<ShellLayout>();
+    let mut bright = SharedPixelBuffer::<Rgba8Pixel>::new(1200, 520);
+
+    bright.make_mut_slice().fill(Rgba8Pixel {
+        r: 250,
+        g: 250,
+        b: 250,
+        a: 255,
+    });
+    layout.set_reduced_motion(true);
+    ui.global::<LibraryData>()
+        .set_banner(Image::from_rgba8(bright));
+
+    for edge in [NavigationEdge::Top, NavigationEdge::Left] {
+        layout.set_edge(edge);
+
+        let corner = |page| {
+            ui.set_page(page);
+            settle(&pump);
+
+            let line = layout.get_buttons_middle() as usize * size.width as usize;
+            let pixels = pump.pixels.borrow();
+
+            let light = |from_edge: usize| pixels[line + size.width as usize - from_edge].r;
+
+            (light(INSIDE_THE_PLATE), light(BESIDE_THE_PLATE))
+        };
+
+        let (plate, picture) = corner(PageKind::Library);
+        let (empty, page) = corner(PageKind::Downloads);
+
+        assert!(
+            plate + CLEARLY_DARKER < picture,
+            "{edge:?}: the plate is {plate}, the picture {picture}"
+        );
+        assert_eq!(empty, page, "{edge:?}: a plate stands on a plain page");
+    }
+}
+
 fn moving_window() -> (Pump, AppWindow, SlintContext) {
     let (pump, ui, context) = review_window(1024, 640);
 

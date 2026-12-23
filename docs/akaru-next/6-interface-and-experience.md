@@ -736,6 +736,12 @@ export component StyleNavigation inherits NavigationFrame {
 - **Room.** `room` says how much space the look takes at each edge. `ShellLayout` hands it to the
   pages, so no page knows which look is drawn. `buttons-middle` is the line of the window buttons,
   which the window draws itself.
+- The window buttons stand on a small plate with the surface of the bar whenever a picture lies behind
+  the top right corner (`PageArt.pictured`) or the page has scrolled under them. On a plain page they
+  have no plate. A component that paints its own picture up there, as `HomePicture` does, says so in
+  `PageArt.home-pictured`. A page that scrolls under the buttons reports it with `PagePlace.moved`.
+- A look whose tools stand directly on the page puts `TopFall` behind them. It reaches deeper by itself
+  while a picture is there.
 - **Menus.** `bar-x`, `bar-y`, `bar-width` and `bar-height` say where the bar is; the profile menu,
   toasts and the More menu attach to it.
 - **Narrow windows.** `fit` is how many places are drawn. The others move into More, for the pointer
