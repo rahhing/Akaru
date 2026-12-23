@@ -1470,7 +1470,9 @@ page.
 
 **As built.** The banner, the tabs with the source menu at the right, and then the shelves share one
 left edge. Genre chips sit between the first heading and its cards. Schedule has a 30 px page heading
-and 22 px day headings.
+and 22 px day headings. When a tab is chosen, the tabs glide from where they were to where the new
+tab puts them, and the new content fades in as they arrive. The schedule preview, Plex details and
+the request sheet share `TitleSummary`: the poster, one line of detail and the description.
 
 ### 6.6.4 Title page
 

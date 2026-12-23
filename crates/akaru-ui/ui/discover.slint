@@ -1,4 +1,5 @@
 import { CardPicture, RailPage, ShelfHeading } from "components/carousel.slint";
+import { Arrival } from "pages-frame.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
@@ -12,8 +13,8 @@ import { BackdropSpotlight } from "components/hero.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { EpisodeRail } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
-import { GenreChips, Segmented } from "components/tabs.slint";
 import { TitleSummary } from "components/title-summary.slint";
+import { GenreChips, Segmented } from "components/tabs.slint";
 import { SeerrData, SeerrRails } from "seerr.slint";
 import { PlexDiscoverData, PlexDiscoverPane } from "plex-discover.slint";
 import { TitleMenuPopup } from "metadata.slint";
@@ -129,7 +130,7 @@ component AiringCard inherits Rectangle {
     height: 100px;
     horizontal-stretch: 1;
     border-radius: Tokens.radius-lg;
-    background: root.focused ? Theme.subtle-highlight : touch.has-hover ? Theme.subtle : transparent;
+    background: Theme.ink.with-alpha(touch.pressed ? 0.13 : root.focused || touch.has-hover ? 0.10 : 0.045);
     animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
     accessible-role: button;
     accessible-label: root.entry.title + ", " + root.entry.time;
@@ -297,12 +298,27 @@ export component DiscoverPage inherits Rectangle {
         y: 0px;
         width: root.width;
         viewport-height: root.height;
-        visible: !root.schedule;
+        opacity: root.schedule ? 0 : 1;
+        visible: self.opacity > 0;
         scroll: -page.content-y;
         property <Slide> feature: root.plex ? PlexDiscoverData.featured[PlexDiscoverData.featured-index]
             : root.movies ? SeerrData.featured[SeerrData.featured-index] : root.active-slides[root.slide-index];
         source: self.feature.banner;
+
+        animate opacity { duration: Motion.enter; easing: Tokens.ease-calm; }
     }
+
+    entrance := Arrival {
+        changed progress => { if self.progress == 1 { root.gliding = false; } }
+    }
+    property <bool> gliding;
+    property <length> glide-start;
+    property <length> tabs-y: root.gliding
+        ? root.controls-y + (root.glide-start - page.content-y - root.controls-y) * (1 - entrance.progress)
+        : root.controls-y;
+    property <float> arrived: root.gliding ? max(0, entrance.progress * 2 - 1) : entrance.progress;
+    property <length> entrance-rise: (1 - root.arrived) * Motion.rise;
+
     property <bool> compact-controls: root.column-width < 660px;
     property <bool> plex-featured: PlexDiscoverData.featured.length > 0;
     property <bool> seerr-featured: SeerrData.featured.length > 0;
@@ -323,12 +339,22 @@ export component DiscoverPage inherits Rectangle {
         if self.schedule-preview { schedule-keys.focus(); }
         else if !self.schedule-menu { root.reclaim(); }
     }
-    changed tab => { HoverCard.open = false; root.source-menu = false; }
+    changed tab => {
+        HoverCard.open = false;
+        root.source-menu = false;
+        entrance.restart();
+    }
     init => { root.source-menu = false; }
+
+    function choose-tab(index: int) {
+        root.glide-start = root.controls-y + page.content-y;
+        root.gliding = Motion.on && index != root.tab;
+        root.tab-selected(index);
+    }
 
     function choose-source(index: int) {
         root.source-menu = false;
-        root.tab-selected(index);
+        root.choose-tab(index);
     }
 
     changed content-row => {
@@ -364,6 +390,7 @@ export component DiscoverPage inherits Rectangle {
             y: 0px;
             width: root.width;
             height: root.feature-end;
+            opacity: root.arrived;
             active: page.content-y > -0.7 * root.feature-end;
             editorial: true;
             top-inset: ShellLayout.page-top + 14px;
@@ -385,6 +412,7 @@ export component DiscoverPage inherits Rectangle {
             y: 0px;
             width: root.width;
             height: root.feature-end;
+            opacity: root.arrived;
             active: page.content-y > -0.7 * root.feature-end;
             editorial: true;
             top-inset: ShellLayout.page-top + 14px;
@@ -403,6 +431,7 @@ export component DiscoverPage inherits Rectangle {
             y: 0px;
             width: root.width;
             height: root.feature-end;
+            opacity: root.arrived;
             active: page.content-y > -0.7 * root.feature-end;
             editorial: true;
             top-inset: ShellLayout.page-top + 14px;
@@ -419,14 +448,15 @@ export component DiscoverPage inherits Rectangle {
             free-height: root.free-height;
             pan-page(delta) => { page.pan(delta); }
             x: root.column-x;
-            y: root.column-y;
+            y: root.column-y + root.entrance-rise;
+            opacity: root.arrived;
             width: root.column-width;
             viewport-top: page.absolute-position.y;
             viewport-height: page.height;
             shown: root.movies;
             visible: root.movies;
             reveal(top, height) => {
-                page.reveal(self.y + top, height);
+                page.reveal(root.column-y + top, height);
             }
         }
 
@@ -440,19 +470,21 @@ export component DiscoverPage inherits Rectangle {
             free-height: root.free-height;
             pan-page(delta) => { page.pan(delta); }
             x: root.column-x;
-            y: root.column-y;
+            y: root.column-y + root.entrance-rise;
+            opacity: root.arrived;
             width: root.column-width;
             height: self.preferred-height;
             visible: root.plex;
             shown: root.plex;
             viewport-top: page.absolute-position.y;
             viewport-height: page.height;
-            reveal(top, height) => { page.reveal(self.y + top, height); }
+            reveal(top, height) => { page.reveal(root.column-y + top, height); }
         }
 
         Reveal {
             x: root.column-x;
-            y: root.column-y;
+            y: root.column-y + root.entrance-rise;
+            opacity: root.arrived;
             width: root.column-width;
             height: column.preferred-height;
             visible: !root.movies && !root.plex && !root.schedule;
@@ -576,7 +608,8 @@ export component DiscoverPage inherits Rectangle {
 
         schedule-pane := VerticalLayout {
             x: root.column-x;
-            y: root.column-y;
+            y: root.column-y + root.entrance-rise;
+            opacity: root.arrived;
             width: root.column-width;
             visible: root.schedule;
             spacing: 22px;
@@ -653,28 +686,25 @@ export component DiscoverPage inherits Rectangle {
         Segmented {
             visible: !root.plex && !root.movies;
             x: root.column-x;
-            y: root.controls-y;
+            y: root.tabs-y;
             items: ["Anime", "Schedule", "Manga"];
             current: root.tab == 1 || root.tab == 2 ? root.tab : 0;
             glass: true;
             blur-enabled: !root.scrolling;
             section-id: Ids.content;
             row-id: Ids.tabs-row;
-            selected(index) => {
-                root.tab-selected(index);
-            }
+            selected(index) => { root.choose-tab(index); }
         }
 
         source-button := Button {
             x: root.compact-controls ? (root.width - self.width) / 2 : root.column-x + root.column-width - self.width;
-            y: root.controls-y + root.controls-extra;
+            y: root.tabs-y + root.controls-extra + (root.compact-controls ? 0px : 1px);
             text: root.plex ? "Plex Discover" : root.movies ? "Movies & TV" : "AniList";
             icon: @image-url("assets/icons/chevron-down.svg");
             has-icon: true;
             icon-after: true;
             accessible-description: "Choose a Discover source";
             size: Tokens.chip-height;
-            rounded: true;
             property <bool> source-focused: root.source-menu || FocusState.is(Ids.content, Ids.tabs-row, 3);
             glass: true;
             blur-enabled: !root.scrolling;
@@ -721,6 +751,7 @@ export component DiscoverPage inherits Rectangle {
         presence: entry-preview.amount;
         title: root.schedule-entry.title;
         panel-width: 640px;
+        dismiss-outside: true;
         close => { root.schedule-preview = false; }
         TitleSummary {
             cover: root.schedule-entry.thumbnail;
@@ -731,9 +762,7 @@ export component DiscoverPage inherits Rectangle {
         HorizontalLayout {
             alignment: end;
             Button {
-        dismiss-outside: true;
                 text: "Open title";
-                rounded: true;
                 intent: ButtonIntent.white;
                 clicked => {
                     root.schedule-preview = false;
