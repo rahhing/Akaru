@@ -1515,9 +1515,10 @@ The sorts and filters come from the server's `Browse` capability.
 
 **As built**
 
-Libraries shows its tiles as shared 16:9 cards (`WideCard`) with the name and "24 titles · Living room" below the
-picture. The number of columns follows the episode card width, and "Fix-it inbox" is at the right end
-of the heading.
+Libraries shows its tiles as shared 16:9 cards (`WideCard`) with the name and "24 titles · Living room"
+below the picture. The style's `card-size` sets how many stand side by side, and `EpisodeMetrics.columns`
+gives the arrow keys the same number. "Fix-it inbox" is at the right end of the heading. Both pages start
+at the top of the page in a style that shows no artwork.
 
 Server libraries and device shelves show the shared banner above the page. The backdrop rotates
 through artwork from the grid's current window and Continue Watching. Hovering or focusing a card

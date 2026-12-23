@@ -7,13 +7,13 @@ use slint::{
 use super::{
     Shots,
     browse::fill_discover,
-    find::{click_labelled, labelled},
+    find::{all_labelled, click_labelled, labelled},
     review_window,
 };
 use crate::{
     AutoDownloaderData, AutoField, AutoListRow, CalendarCellEntry, CalendarDayCell, ExtensionsData,
-    ListRow, ListSection, Motion, MyListsData, PageKind, ScheduleData, ShellLayout, StatsData,
-    StatsMetric, StatsSource, SurfaceForm,
+    LibrariesData, LibraryTile, ListRow, ListSection, Look, Motion, MyListsData, PageKind,
+    ScheduleData, ShellLayout, StatsData, StatsMetric, StatsSource, SurfaceForm,
     styles::{self, STYLES},
 };
 
@@ -401,5 +401,62 @@ fn a_day_with_a_picture_has_round_corners_in_every_style() {
 
         assert!(edge > 60, "{}: {edge}", style.name);
         assert!(corner < edge / 2, "{}: {corner} {edge}", style.name);
+    }
+}
+
+fn libraries(shots: &Shots) {
+    let data = shots.ui.global::<LibrariesData>();
+    let tiles: Vec<_> = (0..12)
+        .map(|key| LibraryTile {
+            key,
+            name: format!("Shelf {key}").into(),
+            ..Default::default()
+        })
+        .collect();
+
+    data.set_banner(Image::from_rgb8(SharedPixelBuffer::new(1920, 1080)));
+    data.set_tiles(ModelRc::from(tiles.as_slice()));
+    shots.ui.set_page(PageKind::Libraries);
+}
+
+#[test]
+fn libraries_start_at_the_top_in_every_style_without_artwork() {
+    let shots = window(true);
+
+    libraries(&shots);
+
+    for style in STYLES {
+        styles::apply(&shots.ui, style);
+        rest(&shots);
+
+        let shown = shots.ui.global::<Look>().get_artwork() > 0.0;
+        let first = labelled(&shots.ui, "Shelf 0").origin.y;
+
+        assert_eq!(first > 320.0, shown, "{}: {first}", style.name);
+    }
+}
+
+#[test]
+fn the_arrow_keys_know_how_many_library_cards_stand_side_by_side() {
+    let shots = window(true);
+
+    libraries(&shots);
+
+    for style in STYLES {
+        styles::apply(&shots.ui, style);
+        rest(&shots);
+
+        let top = labelled(&shots.ui, "Shelf 0").origin.y;
+        let beside = (0..12)
+            .flat_map(|key| all_labelled(&shots.ui, &format!("Shelf {key}")))
+            .filter(|card| card.origin.y == top)
+            .count();
+
+        assert_eq!(
+            shots.ui.get_library_tile_columns(),
+            beside as i32,
+            "{}",
+            style.name
+        );
     }
 }
