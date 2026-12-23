@@ -2,7 +2,7 @@ use slint::platform::Key;
 
 use super::*;
 use crate::{
-    FieldFocus, LinkData, MetadataData, NoticeData, PlaybackFailure, RewatchData, Router,
+    FieldFocus, LinkData, MetadataData, NavState, NoticeData, PlaybackFailure, RewatchData, Router,
     TitleMenu, TtsData, TtsPanel,
 };
 
@@ -97,11 +97,13 @@ fn with_router(check: impl FnOnce(&AppWindow, &Router)) {
 
     let handle = ui.as_weak();
 
-    ui.global::<TtsData>().on_dismiss(move || {
-        handle
-            .unwrap()
-            .global::<TtsData>()
-            .set_panel(TtsPanel::Closed);
+    ui.global::<TtsData>().on_command(move |command, _| {
+        if command == "close" {
+            handle
+                .unwrap()
+                .global::<TtsData>()
+                .set_panel(TtsPanel::Closed);
+        }
     });
 
     let handle = ui.as_weak();
