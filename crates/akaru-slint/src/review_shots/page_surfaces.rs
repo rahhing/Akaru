@@ -5,11 +5,11 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 use super::{
     Pump,
     find::{all_labelled, click, labelled, middle},
-    music_card, music_cards, review_window,
+    music_card, music_cards, profile, review_window,
 };
 use crate::{
-    AppWindow, MangaReaderData, Motion, MusicData, PageKind, SeerrData, SeerrRequestRow,
-    SettingsData, SettingsPanel,
+    AppWindow, MangaReaderData, Motion, MusicData, OnboardingData, PageKind, ProfilesData,
+    SeerrData, SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep,
 };
 
 const FRAME: Duration = Duration::from_millis(16);
@@ -143,4 +143,52 @@ fn failed_refresh_is_named_above_requests_already_listed() {
 
     assert!(!all_labelled(&ui, notice).is_empty());
     assert!(!all_labelled(&ui, "The Long Night").is_empty());
+}
+
+const LONG_NOTICE: &str = "That folder could not be added: the folder /home/me/Videos/Collection/\
+    Seasonal recordings from the living room/2026/Winter is on a disk that is not connected, or \
+    the account that runs akaru may not read it. Connect the disk and try once more.";
+
+fn notice_height(pump: &Pump, ui: &AppWindow) -> f32 {
+    frames(pump, 20);
+    labelled(ui, LONG_NOTICE).size.height
+}
+
+#[test]
+fn long_sign_in_errors_are_shown_whole() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<SignInData>();
+
+    data.set_backend("Jellyfin".into());
+    data.set_step(SignInStep::Server);
+    data.set_error(LONG_NOTICE.into());
+    ui.set_page(PageKind::SignIn);
+
+    assert!(notice_height(&pump, &ui) > 50.0);
+}
+
+#[test]
+fn long_setup_errors_are_shown_whole() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<OnboardingData>();
+
+    data.set_step(4);
+    data.set_notice(LONG_NOTICE.into());
+    ui.set_page(PageKind::Onboarding);
+
+    assert!(notice_height(&pump, &ui) > 50.0);
+}
+
+#[test]
+fn long_profile_errors_are_shown_whole() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<ProfilesData>();
+    let locked = profile(0, "Jordan", 0, true, false);
+
+    data.set_profiles(ModelRc::new(VecModel::from(vec![locked])));
+    data.set_unlocking(0);
+    data.set_notice(LONG_NOTICE.into());
+    ui.set_page(PageKind::Profiles);
+
+    assert!(notice_height(&pump, &ui) > 50.0);
 }

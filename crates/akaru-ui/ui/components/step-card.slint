@@ -171,10 +171,11 @@ export component StepHeading inherits VerticalLayout {
 export component StepMessage inherits Rectangle {
     in property <string> text;
     in property <color> tone: Hues.red-300;
+    in property <length> room: 36px;
 
-    height: 36px;
+    height: max(root.room, message.preferred-height);
 
-    Text {
+    message := Text {
         width: parent.width;
         height: parent.height;
         text: root.text;
