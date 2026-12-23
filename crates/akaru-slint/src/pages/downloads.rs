@@ -745,12 +745,7 @@ impl DownloadsController {
 
         let data = ui.global::<DownloadsData>();
         let offline = self.ctx.app.is_offline_mode();
-        let summary = format!(
-            "{} in the queue · {} saved · {} used",
-            queue_rows.len(),
-            saved_cards.len(),
-            crate::text::size(total_saved_bytes)
-        );
+        let summary = overview(queue_rows.len(), saved_cards.len(), total_saved_bytes);
         let storage_detail = if saved_cards.is_empty() {
             "Nothing saved offline yet".to_owned()
         } else {
@@ -1067,6 +1062,17 @@ fn trip_size(bytes: u64) -> String {
     }
 }
 
+fn overview(queued: usize, saved: usize, bytes: u64) -> String {
+    let queued = (queued > 0).then(|| format!("{queued} in the queue"));
+    let saved = (saved > 0).then(|| format!("{saved} saved · {} used", crate::text::size(bytes)));
+
+    [queued, saved]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1088,6 +1094,21 @@ mod tests {
             leaving: false,
             warning: false,
         }
+    }
+
+    #[test]
+    fn the_overview_leaves_out_what_there_is_none_of() {
+        let bytes = 4_800_000_000;
+
+        let used = crate::text::size(bytes);
+
+        assert_eq!(overview(0, 0, 0), "");
+        assert_eq!(overview(3, 0, 0), "3 in the queue");
+        assert_eq!(overview(0, 1, bytes), format!("1 saved · {used} used"));
+        assert_eq!(
+            overview(3, 1, bytes),
+            format!("3 in the queue · 1 saved · {used} used")
+        );
     }
 
     #[test]
