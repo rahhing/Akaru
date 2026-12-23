@@ -1,5 +1,4 @@
-import { EmptyState, NoticeKind } from "components/empty-state.slint";
-import { Surfaces } from "components/surface.slint";
+import { EmptyState, Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
 import { CountHeading } from "components/count-heading.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
@@ -11,7 +10,6 @@ import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Segmented } from "components/tabs.slint";
-import { EmptyState, Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
 import { FocusState, HoverCard, TitleMenu } from "state.slint";
 import { PosterCard, PosterMetrics } from "components/poster.slint";
 
@@ -452,7 +450,7 @@ export component MyListsPage inherits Rectangle {
                         current: MyListsData.tab;
                         selected(index) => { MyListsData.tab-selected(index); }
                     }
-                    if !Surfaces.boxed: Rectangle { width: 12px; }
+                    if tabs.trail > 0px: Rectangle { width: tabs.trail; }
                     SelectField {
                         cross-axis-self-alignment: center;
                         width: clamp(root.content-width * 0.16, 124px, 210px);

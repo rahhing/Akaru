@@ -69,6 +69,7 @@ export component Segmented inherits Rectangle {
     in property <bool> filled;
     in property <bool> held;
     in property <int> stop: -1;
+    out property <length> trail: TabLook.boxed ? 0px : 12px;
     property <length> flush: TabLook.boxed ? 0px : Tokens.segment-padding-x;
     property <length> part-height: root.size - 2px;
     in property <bool> enabled: true;
