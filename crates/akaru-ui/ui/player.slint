@@ -1,1133 +1,319 @@
-import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
-import { MenuRow, SeekSegment } from "data.slint";
-import { FocusState, Ids } from "state.slint";
-import { VideoFrostRect, VideoMenuKind } from "player/kinds.slint";
+import { VideoData } from "pages.slint";
 import { Icon } from "components/basics.slint";
 import { Motion } from "components/motion.slint";
-import { Presence } from "components/overlay.slint";
+import { CompactControls } from "player/compact.slint";
+import { EpisodeList } from "player/episode-list.slint";
+import { JumpRipple, PauseFlash, SeekPreview, StatusHint, Toast } from "player/hints.slint";
+import { VideoFrostRect, VideoMenuKind } from "player/kinds.slint";
+import { Panel, RowsMenu, TracksMenu } from "player/menus.slint";
+import { PillButton } from "player/parts.slint";
+import { PauseScreen } from "player/pause-screen.slint";
+import { PlayerStage } from "player/stage.slint";
+import { StyledControls } from "player/styles.slint";
+import { UpNextCard } from "player/up-next.slint";
+import { VolumeHint, VolumeTone } from "player/volume.slint";
 
-component ControlButton inherits Rectangle {
-    in property <string> label;
-    in property <image> icon;
-    in property <bool> focused;
-    in property <bool> enabled: true;
-    callback clicked();
-
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-enabled: root.enabled;
-    accessible-action-default => { if root.enabled { root.clicked(); } }
-    width: 44px;
-    height: 48px;
-    transform-scale: touch.pressed ? Motion.press-scale : 1;
-    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
-    opacity: root.enabled ? 1 : 0.4;
-
-    Rectangle {
-        width: 44px;
-        height: 44px;
-        border-radius: self.height / 2;
-        background: Overlay.light.with-alpha(root.focused ? 0.16 : touch.has-hover ? 0.10 : 0);
-        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-        border-width: root.focused ? 1px : 0px;
-        border-color: Overlay.light.with-alpha(0.4);
-    }
-
-    Icon {
-        source: root.icon;
-        size: 26px;
-        tint: touch.has-hover || root.focused ? Overlay.light : Overlay.light.with-alpha(0.9);
-        y: (parent.height - self.height) / 2;
-    }
-
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
-}
-
-component PlaybackButton inherits Rectangle {
-    in property <string> label;
-    in property <bool> primary;
-    in property <bool> focused;
-    callback clicked();
-
-    in property <bool> fluid: false;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-action-default => { root.clicked(); }
-    min-width: root.fluid ? 0px : caption.preferred-width + 28px;
-    height: 40px;
-    border-radius: self.height / 2;
-    transform-scale: touch.pressed ? Motion.press-scale : 1;
-    animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
-    border-width: root.focused ? 2px : 0px;
-    border-color: Theme.media-accent;
-    background: root.primary ? Overlay.light.with-alpha(touch.has-hover ? 1 : 0.88) : Overlay.light.with-alpha(touch.has-hover ? 0.2 : 0.1);
-
-    caption := Text {
-        text: root.label;
-        width: parent.width;
-        overflow: elide;
-        color: root.primary ? Overlay.dark : Overlay.light;
-        font-size: Tokens.text-sm;
-        font-weight: Tokens.weight-semibold;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
-struct UpNextContent {
-    episode: string,
-    title: string,
-    detail: string,
-    art: image,
-    countdown: int,
-    choose-source: bool,
-    skip: string,
-}
-
-component UpNextCard inherits Rectangle {
-    in property <bool> choose-source;
-    in property <string> episode;
-    in property <string> title;
-    in property <string> detail;
-    in property <image> art;
-    in property <int> countdown;
-    in property <string> skip;
-    in property <int> focused-key;
-    callback skip-marker();
-    callback play-next();
-    callback cancel-next();
-
-    property <bool> illustrated: root.art.width > 0 && root.art.height > 0 && root.width >= 344px;
-    property <bool> named: root.title != "" && root.title != root.episode;
-    property <length> art-width: root.illustrated ? (root.width >= 408px ? 144px : 112px) : 0px;
-    property <length> copy-x: root.illustrated ? root.art-width + 24px : 12px;
-    property <length> action-width: (root.width - 24px - (root.skip == "" ? 8px : 16px)) / (root.skip == "" ? 2 : 3);
-    height: root.illustrated || root.detail != "" || root.named ? 149px : 124px;
-    border-radius: 22px;
-    border-width: 1px;
-    border-color: Overlay.light.with-alpha(0.20);
-    background: Overlay.dark.with-alpha(0.76);
-
-    TouchArea { }
-    if root.illustrated: Rectangle {
-        x: 12px;
-        width: root.art-width;
-        height: self.width * 9 / 16;
-        y: 12px + (81px - self.height) / 2;
-        border-radius: Tokens.radius-md;
-        clip: true;
-        Image {
-            width: parent.width;
-            height: parent.height;
-            source: root.art;
-            image-fit: cover;
-        }
-    }
-
-    copy := Rectangle {
-        x: root.copy-x;
-        width: parent.width - self.x - 12px;
-        y: 12px;
-        height: root.height - 68px;
-        property <string> subtitle: root.named
-            ? root.episode + (root.detail != "" && root.detail != root.episode ? "  ·  " + root.detail : "")
-            : root.detail;
-        property <length> top: (self.height - (self.subtitle == "" ? 46px : 68px)) / 2;
-
-        Text {
-            x: 0px;
-            width: parent.width;
-            y: copy.top;
-            height: 18px;
-            text: root.countdown > 0 ? "Up next in " + root.countdown + "s" : "Up next";
-            font-size: Tokens.text-sm;
-            font-weight: Tokens.weight-semibold;
-            color: Overlay.light.with-alpha(0.8);
-            overflow: elide;
-        }
-
-        Text {
-            x: 0px;
-            width: parent.width;
-            y: copy.top + 22px;
-            height: 24px;
-            text: root.named ? root.title : root.episode;
-            font-size: Tokens.text-lg;
-            font-weight: Tokens.weight-semibold;
-            color: Overlay.light;
-            overflow: elide;
-        }
-
-        Text {
-            x: 0px;
-            width: parent.width;
-            y: copy.top + 50px;
-            height: 18px;
-            text: copy.subtitle;
-            font-size: Tokens.text-sm;
-            color: Overlay.light.with-alpha(0.72);
-            overflow: elide;
-        }
-    }
-
-    if root.skip != "": PlaybackButton {
-        x: 12px;
-        y: parent.height - 52px;
-        width: root.action-width;
-        fluid: true;
-        label: root.skip;
-        focused: root.focused-key == 9;
-        clicked => { root.skip-marker(); }
-    }
-    PlaybackButton {
-        x: 12px + (root.skip == "" ? 0px : root.action-width + 8px);
-        y: parent.height - 52px;
-        width: root.action-width;
-        fluid: true;
-        label: root.choose-source ? (root.action-width < 126px ? "Sources" : "Choose source") : "Play now";
-        primary: true;
-        focused: root.focused-key == 10;
-        clicked => { root.play-next(); }
-    }
-    PlaybackButton {
-        x: parent.width - self.width - 12px;
-        y: parent.height - 52px;
-        width: root.action-width;
-        fluid: true;
-        label: "Cancel";
-        focused: root.focused-key == 11;
-        clicked => { root.cancel-next(); }
-    }
-}
-
-component SeekTrack inherits Rectangle {
-    in property <bool> cue: false;
-    in property <float> start;
-    in property <float> end;
-    in property <float> progress;
-    in property <float> buffered;
-    in property <float> hover;
-
-    function fill(value: float) -> length {
-        return self.width * max(0, min(1, (value - root.start) / max(0.0001, root.end - root.start)));
-    }
-
-    border-radius: self.height / 2;
-    clip: true;
-    background: root.cue ? #e9b86bcc : Overlay.light.with-alpha(0.22);
-
-    Rectangle {
-        x: 0;
-        width: root.fill(root.buffered);
-        background: Overlay.light.with-alpha(0.18);
-    }
-
-    if root.hover >= 0: Rectangle {
-        x: 0;
-        width: root.fill(root.hover);
-        background: Overlay.light.with-alpha(0.32);
-    }
-
-    Rectangle {
-        x: 0;
-        width: root.fill(root.progress);
-        background: Theme.media-accent;
-    }
-}
-
-component SeekBar inherits Rectangle {
-    in property <[SeekSegment]> segments;
-    in property <float> progress;
-    in property <float> buffered;
-    in property <bool> focused;
-    out property <bool> scrubbing: touch.pressed;
-    out property <bool> hovering: touch.has-hover || touch.pressed;
-    out property <float> hover-fraction: self.hovering ? max(0, min(1, touch.mouse-x / root.width)) : -1;
-    property <float> shown: root.scrubbing ? root.hover-fraction : root.progress;
-    property <bool> raised: root.hovering || root.focused;
-    property <length> track: root.raised ? 6px : 4px;
-    callback seek(float);
-    callback hover(float);
-    callback left();
-
-    height: 36px;
-    accessible-role: slider;
-    accessible-label: "Seek";
-    accessible-value: root.shown * 100;
-    accessible-value-minimum: 0;
-    accessible-value-maximum: 100;
-    accessible-action-increment => { root.seek(min(1, root.shown + 0.01)); }
-    accessible-action-decrement => { root.seek(max(0, root.shown - 0.01)); }
-
-    if root.segments.length == 0: SeekTrack {
-        y: (root.height - self.height) / 2;
-        height: root.track;
-        start: 0;
-        end: 1;
-        progress: root.shown;
-        buffered: root.buffered;
-        hover: root.hover-fraction;
-
-        animate height { duration: Motion.quick; easing: Tokens.ease-calm; }
-    }
-
-    for segment[index] in root.segments: SeekTrack {
-        property <length> gap: index == 0 ? 0px : 3px;
-        property <bool> under: root.segments.length > 1 && root.hover-fraction >= segment.start && root.hover-fraction < segment.end;
-
-        x: segment.start * root.width + self.gap;
-        y: (root.height - self.height) / 2;
-        width: max(0px, (segment.end - segment.start) * root.width - self.gap);
-        height: self.under ? root.track + 4px : root.track;
-        cue: segment.cue;
-        start: segment.start;
-        end: segment.end;
-        progress: root.shown;
-        buffered: root.buffered;
-        hover: root.hover-fraction;
-
-        animate height { duration: Motion.quick; easing: Tokens.ease-calm; }
-    }
-
-    Rectangle {
-        x: root.shown * root.width - self.width / 2;
-        y: (root.height - self.height) / 2;
-        width: root.scrubbing ? 18px : root.raised ? 14px : 0px;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: Theme.media-accent;
-        drop-shadow-blur: 6px;
-        drop-shadow-color: Overlay.dark.with-alpha(0.5);
-
-        animate width { duration: Motion.quick; easing: Tokens.ease-calm; }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        changed mouse-x => {
-            if self.has-hover || self.pressed {
-                root.hover(max(0, min(1, self.mouse-x / root.width)));
-            }
-        }
-        changed has-hover => {
-            if self.has-hover {
-                root.hover(max(0, min(1, self.mouse-x / root.width)));
-            } else if !self.pressed {
-                root.left();
-            }
-        }
-        pointer-event(event) => {
-            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
-                root.hover(max(0, min(1, self.mouse-x / root.width)));
-            }
-            if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
-                root.seek(max(0, min(1, self.mouse-x / root.width)));
-                if !self.has-hover {
-                    root.left();
-                }
-            }
-        }
-    }
-}
-
-component PlayerMenu inherits Rectangle {
-    in property <[MenuRow]> rows;
-    in property <int> focused-index;
-    in property <bool> interactive;
-    in property <length> available;
-    callback picked(int);
-
-    width: 320px;
-    height: min(list.preferred-height, root.available, 424px);
-    border-radius: 20px;
-    border-color: Overlay.light.with-alpha(0.12);
-    border-width: 1px;
-    background: Overlay.dark.with-alpha(0.62);
-    drop-shadow-color: #00000066;
-    drop-shadow-offset-y: 10px;
-    drop-shadow-blur: 24px;
-    clip: true;
-
-    TouchArea { enabled: root.interactive; }
-
-    scroll := Flickable {
-        interactive: root.interactive;
-        content-width: self.width;
-        content-height: list.preferred-height;
-        property <int> selected: root.focused-index;
-        changed selected => {
-            if self.selected >= 0 {
-                let top = self.selected * 40px;
-                let visible = -self.content-y;
-                let offset = top < visible ? top : max(visible, top + 64px - self.height);
-                self.content-y = -clamp(offset, 0px, max(0px, self.content-height - self.height));
-            }
-        }
-        animate content-y { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-        list := VerticalLayout {
-            padding: 12px;
-            if root.rows.length == 0: Text {
-                height: 40px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                text: "No tracks available";
-                color: Overlay.light.with-alpha(0.75);
-                font-size: 14px;
-            }
-            for row[index] in root.rows: Rectangle {
-                height: row.heading ? 32px : 40px;
-                border-radius: 12px;
-                background: Overlay.light.with-alpha(!row.heading && (touch.has-hover || index == root.focused-index) ? 0.12 : 0);
-                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-                accessible-role: button;
-                accessible-label: row.label + " " + row.detail;
-                accessible-enabled: touch.enabled;
-                accessible-action-default => { if touch.enabled { root.picked(row.key); } }
-
-                HorizontalLayout {
-                    padding-left: 12px;
-                    padding-right: 12px;
-                    spacing: 8px;
-
-                    Text {
-                        horizontal-stretch: 1;
-                        text: row.label;
-                        color: Overlay.light.with-alpha(row.heading ? 0.68 : 1);
-                        font-size: row.heading ? 13px : 14px;
-                        font-weight: row.heading || row.selected ? Tokens.weight-semibold : Tokens.weight-regular;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-
-                    if row.detail != "": Text {
-                        max-width: 116px;
-                        text: row.detail;
-                        color: Overlay.light.with-alpha(0.75);
-                        font-size: 13px;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-
-                    if row.selected: Icon {
-                        y: (parent.height - self.height) / 2;
-                        source: @image-url("assets/icons/check.svg");
-                        tint: Overlay.light;
-                        size: 16px;
-                    }
-                }
-                touch := TouchArea {
-                    enabled: root.interactive && !row.heading;
-                    mouse-cursor: pointer;
-                    clicked => { root.picked(row.key); }
-                }
-            }
-        }
-    }
+struct VideoFrame {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    corner: length,
 }
 
 export component PlayerPage inherits Rectangle {
     in property <bool> embedded;
-    background: root.embedded ? Overlay.dark : transparent;
-    border-bottom-left-radius: root.embedded ? 23px : 0px;
-    border-bottom-right-radius: self.border-bottom-left-radius;
-    clip: root.embedded;
-    in property <string> series-title;
-    in property <string> episode-title;
-    in property <bool> paused;
-    in property <bool> muted;
-    in property <float> volume;
-    in property <float> progress;
-    in property <float> buffered;
-    in property <string> time-text;
-    in property <[SeekSegment]> segments;
-    in property <string> skip-label;
-    in property <string> diagnostics;
-    in property <string> up-next;
-    in property <string> next-title;
-    in property <bool> next-choose-source;
-    in property <string> next-detail;
-    in property <image> next-art;
-    in property <int> countdown;
-    in property <bool> can-advance;
-    in property <bool> live;
-    in property <bool> can-seek: true;
-    in property <bool> controls-visible: true;
-    in property <bool> flash-visible;
-    in property <bool> thumbnails-ready;
-    in property <image> preview-image;
-    in property <string> preview-time;
-    in property <string> preview-chapter;
-    in property <VideoMenuKind> menu;
-    in property <[MenuRow]> menu-rows;
-    in property <bool> fullscreen;
-    in property <string> status;
-    in property <image> still;
-    in property <string> toast;
-    in property <bool> pip-active;
-    in property <bool> compact;
-    callback back();
-    callback toggle-pause();
-    callback toggle-mute();
-    callback set-volume(float);
-    callback seek-to(float);
-    callback hover-at(float);
-    callback hover-ended();
-    callback open-menu(VideoMenuKind);
-    callback pick(int);
-    callback toggle-fullscreen();
-    callback toggle-pip();
     callback drag();
-    callback pointer-moved(length, length);
-    callback skip-marker();
-    callback play-next();
-    callback play-previous();
-    callback cancel-next();
-    callback frost-changed([VideoFrostRect]);
+    callback claim-keys();
 
-    property <[VideoFrostRect]> frost-regions: [
-        seek-preview.visible ? root.frost-rect(seek-preview.absolute-position, seek-preview.width, seek-preview.height, seek-preview.border-radius, seek-preview.opacity) : {},
-        diagnostics-panel.visible ? root.panel-frost(diagnostics-panel.x, diagnostics-panel.y, diagnostics-panel.width, diagnostics-panel.height, diagnostics-panel.border-radius) : {},
-        menu-panel.visible ? root.panel-frost(menu-panel.x, menu-panel.y, menu-panel.width, menu-panel.height, menu-panel.border-radius) : {},
-        next-panel.visible ? root.frost-rect(next-panel.absolute-position, next-panel.width, next-panel.height, next-panel.border-radius, next-panel.opacity) : {},
-        toast-panel.visible ? root.frost-rect(toast-panel.absolute-position, toast-panel.width, toast-panel.height, toast-panel.border-radius, toast-panel.opacity) : {},
-    ];
-
-    function frost-rect(position: Point, width: length, height: length, radius: length, strength: float) -> VideoFrostRect {
-        return { x: position.x, y: position.y, width: width, height: height, radius: radius, scale: 1px, strength: strength };
-    }
-
-    function panel-frost(x: length, y: length, width: length, height: length, radius: length) -> VideoFrostRect {
-        let scale = root.menu-scale;
-        let origin = root.absolute-position;
-        return root.frost-rect({ x: origin.x + x + width * (1 - scale) / 2, y: origin.y + y + height * (1 - scale) / 2 },
-            width * scale, height * scale, radius * scale, root.menu-presence);
-    }
-
-    changed frost-regions => {
-        root.frost-changed(root.frost-regions);
-    }
-
-    property <int> control-focus: FocusState.row-in(Ids.player) == Ids.player-controls-row ? FocusState.item : -1;
-    property <int> menu-focus: FocusState.index-in(Ids.player, Ids.player-menu-row);
-    property <bool> menu-open: root.menu != VideoMenuKind.none;
-    property <bool> settings-shown;
-    init => {
-        root.settings-shown = root.menu == VideoMenuKind.settings;
-        root.held-next = root.next;
-        root.held-skip = root.skip-label;
-        root.held-toast = root.toast;
-    }
-    changed menu => { if root.menu-open { root.settings-shown = root.menu == VideoMenuKind.settings; } }
-    property <float> menu-presence: root.menu-open ? 1 : 0;
-    property <float> menu-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.menu-presence;
-    property <bool> shown: root.controls-visible || root.menu-open;
+    property <bool> menu-open: VideoData.menu != VideoMenuKind.none;
+    property <bool> tracks-open: VideoData.menu == VideoMenuKind.subtitles || VideoData.menu == VideoMenuKind.audio;
+    property <bool> full: !VideoData.compact;
+    property <bool> shown: VideoData.controls-visible || root.menu-open || VideoData.episodes-open;
     property <float> presence: root.shown ? 1 : 0;
-    property <length> shift: (1 - root.presence) * Motion.lift;
-    property <bool> volume-open: volume-zone.has-hover || volume-touch.pressed || root.control-focus == 4;
-    property <float> volume-presence: root.volume-open ? 1 : 0;
-    property <length> zone: 112px;
-    property <length> menu-bottom: root.height - (root.can-seek ? 100px : 64px);
-    property <bool> next-open: root.up-next != "" && !root.menu-open && !root.compact
-        && (!seek-preview.wanted || seek-preview.x + seek-preview.width <= next-panel.x);
+    property <bool> rests: VideoData.resting && root.full && !root.embedded && !VideoData.episodes-open && !root.menu-open;
+    property <float> rest-presence: root.rests ? 1 : 0;
+    property <bool> skip-open: VideoData.skip-label != "" && VideoData.up-next == "" && !root.menu-open && root.full && !preview.visible;
+    property <float> skip-presence: root.skip-open ? 1 : 0;
+    property <bool> next-open: VideoData.up-next != "" && !root.menu-open && root.full;
     property <float> next-presence: root.next-open ? 1 : 0;
-    property <UpNextContent> next: {
-        episode: root.up-next,
-        title: root.next-title,
-        detail: root.next-detail,
-        art: root.next-art,
-        countdown: root.countdown,
-        choose-source: root.next-choose-source,
-        skip: root.skip-label,
-    };
-    property <UpNextContent> held-next;
-    property <UpNextContent> shown-next: root.up-next != "" ? root.next : root.held-next;
-    property <string> held-skip;
-    property <string> shown-skip: root.skip-label != "" ? root.skip-label : root.held-skip;
-    property <string> held-toast;
-
-    changed next => { if root.up-next != "" { root.held-next = root.next; } }
-    changed skip-label => { if root.skip-label != "" { root.held-skip = root.skip-label; } }
-    changed toast => { if root.toast != "" { root.held-toast = root.toast; } }
 
     animate presence { duration: root.shown ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
-    animate menu-presence { duration: root.menu-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
-    animate volume-presence { duration: root.volume-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    animate rest-presence { duration: root.rests ? Motion.enter : Motion.exit; easing: Tokens.ease-calm; }
+    animate skip-presence { duration: root.skip-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     animate next-presence { duration: root.next-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
 
-    Image {
-        visible: !root.pip-active;
-        width: parent.width;
-        height: parent.height;
-        source: root.still;
-        image-fit: contain;
+    property <length> margin: root.width < 1200px ? 16px : 28px;
+    property <length> list-width: min(root.width - 2 * root.margin, clamp(root.width * 0.25, root.width < 1200px ? 340px : 400px, 560px));
+    property <bool> shrinks: VideoData.episodes-open && VideoData.video-moves && root.full && !root.embedded && root.width >= 1100px;
+    property <float> shrink: root.shrinks ? 1 : 0;
+    property <length> free-width: root.width - 2 * root.margin - root.list-width - 32px;
+    property <length> free-height: root.height - 88px - PlayerStage.floor;
+    property <length> small-width: min(root.free-width, root.free-height * 16 / 9);
+    property <length> small-height: root.small-width * 9 / 16;
+    property <VideoFrame> frame: {
+        x: root.shrink * (root.margin + (root.free-width - root.small-width) / 2),
+        y: root.shrink * (88px + (root.free-height - root.small-height) / 2),
+        width: root.width + root.shrink * (root.small-width - root.width),
+        height: root.height + root.shrink * (root.small-height - root.height),
+        corner: root.shrink * 28px,
+    };
+    property <Point> page: root.absolute-position;
+    property <VideoFrame> placed-frame: {
+        x: root.page.x + root.frame.x,
+        y: root.page.y + root.frame.y,
+        width: root.frame.width,
+        height: root.frame.height,
+        corner: root.frame.corner,
+    };
+    property <length> right-edge: root.width - PlayerStage.side
+        - list.presence * (root.list-width + root.margin - PlayerStage.side + (root.shrinks ? 56px : 16px));
+    property <length> lowest: min(root.height - PlayerStage.floor, root.frame.y + root.frame.height - root.shrink * 20px);
+
+    animate shrink { duration: Motion.enter; easing: Tokens.ease-calm; }
+
+    property <bool> held: (PlayerStage.held && root.presence > 0) || tracks.held || rows.held || list.held;
+    property <bool> tight: root.width < 900px;
+    property <string> skip-words;
+    property <string> skip-label: VideoData.skip-label;
+    property <[VideoFrostRect]> frost-regions: [
+        PlayerStage.shown(PlayerStage.first),
+        PlayerStage.shown(PlayerStage.second),
+        PlayerStage.shown(PlayerStage.third),
+        PlayerStage.shown(PlayerStage.fourth),
+        PlayerStage.shown(PlayerStage.fifth),
+        preview.frost,
+        details.frost,
+        rows.frost,
+        tracks.frost,
+        next.frost,
+        toast.frost,
+        status.frost,
+        volume.frost,
+        list.frost,
+    ];
+
+    function place() {
+        VideoData.video-frame-changed(root.placed-frame.x, root.placed-frame.y, root.placed-frame.width, root.placed-frame.height, root.placed-frame.corner);
     }
+
+    init => {
+        VideoData.tight = root.tight;
+        VideoData.pointer-on-controls = false;
+        PlayerStage.seek-fraction = -1;
+        root.skip-words = VideoData.skip-label;
+        root.place();
+    }
+    changed skip-label => { if root.skip-label != "" { root.skip-words = root.skip-label; } }
+    changed tight => { VideoData.tight = root.tight; }
+    changed held => { VideoData.pointer-on-controls = root.held; }
+    changed placed-frame => { root.place(); }
+    changed frost-regions => {
+        VideoData.frost-regions = root.frost-regions;
+        VideoData.frost-changed(root.frost-regions);
+    }
+
+    background: root.embedded ? Overlay.dark : transparent;
 
     surface := TouchArea {
-        mouse-cursor: root.controls-visible ? MouseCursor.default : MouseCursor.none;
+        mouse-cursor: VideoData.controls-visible ? MouseCursor.default : MouseCursor.none;
         clicked => {
-            if root.menu-open { root.open-menu(VideoMenuKind.none); }
-            else { root.toggle-pause(); }
+            if root.menu-open {
+                VideoData.open-menu(VideoMenuKind.none);
+            } else {
+                root.claim-keys();
+                VideoData.toggle-pause();
+            }
         }
         double-clicked => {
-            if root.compact {
-                root.toggle-pip();
-            } else {
-                root.toggle-fullscreen();
-            }
+            if VideoData.compact { VideoData.toggle-pip(); }
+            else { VideoData.toggle-fullscreen(); }
         }
-        changed mouse-x => {
-            root.pointer-moved(self.mouse-x, self.mouse-y);
+        scroll-event(event) => {
+            if event.delta-y == 0 { return reject; }
+            VolumeTone.step(event.delta-y / 12px);
+            accept
         }
-        changed mouse-y => {
-            root.pointer-moved(self.mouse-x, self.mouse-y);
-        }
-    }
-
-    if root.pip-active: VerticalLayout {
-        alignment: center;
-        spacing: 12px;
-
-        HorizontalLayout {
-            alignment: center;
-
-            Icon {
-                source: @image-url("assets/icons/picture-in-picture.svg");
-                size: 56px;
-                tint: Overlay.light.with-alpha(0.6);
-            }
-        }
-
-        Text {
-            text: "Playing in Picture in Picture";
-            color: Overlay.light;
-            font-size: Tokens.text-lg;
-            font-weight: Tokens.weight-semibold;
-            horizontal-alignment: center;
-        }
-
-        Text {
-            text: "Use the picture-in-picture button to bring the video back here.";
-            color: Overlay.light.with-alpha(0.6);
-            font-size: Tokens.text-sm;
-            horizontal-alignment: center;
-        }
-    }
-
-    if root.status != "" && !root.pip-active: Text {
-        text: root.status;
-        color: Overlay.light.with-alpha(0.7);
-        font-size: Tokens.text-base;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        width: 96px;
-        height: 96px;
-        border-radius: self.width / 2;
-        background: Overlay.dark.with-alpha(0.6);
-        property <float> pulse: root.flash-visible ? 1 : 0;
-        visible: self.pulse > 0;
-        opacity: self.pulse;
-        transform-scale: Motion.on ? (root.flash-visible ? 0.91 + 0.09 * self.pulse : 1 + 0.08 * (1 - self.pulse)) : 1;
-        animate pulse { duration: root.flash-visible ? Motion.quick : Motion.exit; easing: Tokens.ease-calm; }
-
-        Icon {
-            source: root.paused ? @image-url("assets/icons/pause.svg") : @image-url("assets/icons/play.svg");
-            size: 44px;
-            tint: Overlay.light;
-        }
-    }
-
-    chrome := Rectangle {
-        visible: !root.compact && root.presence > 0;
-        opacity: root.presence;
+        changed mouse-x => { VideoData.pointer-moved(self.mouse-x, self.mouse-y); }
+        changed mouse-y => { VideoData.pointer-moved(self.mouse-x, self.mouse-y); }
 
         Rectangle {
-            visible: !root.embedded;
-            y: -root.shift;
-            height: 144px;
-            background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.6) 0%, transparent 100%);
+            visible: !VideoData.pip-active;
+            x: root.frame.x;
+            y: root.frame.y;
+            width: root.frame.width;
+            height: root.frame.height;
+            border-radius: root.frame.corner;
+            clip: root.shrink > 0;
+
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: VideoData.still;
+                image-fit: contain;
+            }
         }
 
-        HorizontalLayout {
-            x: 16px;
-            y: 16px - root.shift;
-            width: parent.width - 96px;
-            height: 56px;
-            visible: !root.embedded;
+        if VideoData.pip-active: VerticalLayout {
+            alignment: center;
             spacing: 12px;
 
-            VerticalLayout {
-                alignment: center;
-
-                ControlButton {
-                    label: "Back";
-                    icon: @image-url("assets/icons/arrow-left.svg");
-                    focused: root.control-focus == 0;
-                    clicked => {
-                        root.back();
-                    }
-                }
-            }
-
-            VerticalLayout {
-                alignment: center;
-                spacing: 2px;
-
-                Text {
-                    text: root.series-title;
-                    overflow: elide;
-                    color: Overlay.light.with-alpha(0.72);
-                    font-size: Tokens.text-sm;
-                }
-
-                Text {
-                    text: root.episode-title;
-                    overflow: elide;
-                    color: Overlay.light;
-                    font-size: Tokens.text-xl;
-                    font-weight: Tokens.weight-bold;
-                }
-            }
-        }
-
-        Rectangle {
-            y: parent.height - root.zone + root.shift;
-            height: root.zone;
-            background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.70) 0%, transparent 100%);
-
-            seek-bar := SeekBar {
-                visible: root.can-seek;
-                x: 24px;
-                y: root.zone - 54px - self.height;
-                width: parent.width - 48px;
-                segments: root.segments;
-                progress: root.progress;
-                buffered: root.buffered;
-                seek(fraction) => {
-                    root.seek-to(fraction);
-                }
-                hover(fraction) => {
-                    root.hover-at(fraction);
-                }
-                left => {
-                    root.hover-ended();
-                }
-            }
-
             HorizontalLayout {
-                x: 16px;
-                y: root.zone - 48px - 8px;
-                width: parent.width - 32px;
-                height: 48px;
-                spacing: 4px;
-
-                ControlButton {
-                    label: root.paused ? "Play" : "Pause";
-                    icon: root.paused ? @image-url("assets/icons/play.svg") : @image-url("assets/icons/pause.svg");
-                    focused: root.control-focus == 1;
-                    clicked => {
-                        root.toggle-pause();
-                    }
-                }
-
-                ControlButton {
-                    label: "Previous channel";
-                    icon: @image-url("assets/icons/skip-back.svg");
-                    focused: root.control-focus == 2;
-                    enabled: root.live;
-                    clicked => { root.play-previous(); }
-                }
-
-                ControlButton {
-                    label: root.live ? "Next channel" : "Next episode";
-                    icon: @image-url("assets/icons/skip-forward.svg");
-                    focused: root.control-focus == 3;
-                    enabled: root.can-advance;
-                    clicked => { root.play-next(); }
-                }
-
-                volume-zone := TouchArea {
-                    width: 44px + 104px * root.volume-presence;
-
-                    Rectangle {
-                        clip: true;
-
-                        ControlButton {
-                            label: root.muted ? "Unmute" : "Mute";
-                            x: 0;
-                            icon: root.muted || root.volume <= 0 ? @image-url("assets/icons/volume-off.svg") : @image-url("assets/icons/volume.svg");
-                            focused: root.control-focus == 4;
-                            clicked => {
-                                root.toggle-mute();
-                            }
-                        }
-
-                        slider := Rectangle {
-                            x: 52px;
-                            width: 96px;
-                            opacity: root.volume-presence;
-                            clip: true;
-
-                            Rectangle {
-                                y: (parent.height - self.height) / 2;
-                                height: 4px;
-                                border-radius: 2px;
-                                background: Overlay.light.with-alpha(0.2);
-
-                                Rectangle {
-                                    x: 0;
-                                    width: parent.width * (root.muted ? 0 : min(1, root.volume / 100));
-                                    border-radius: 2px;
-                                    background: Theme.media-accent;
-                                }
-                            }
-
-                            volume-touch := TouchArea {
-                                enabled: root.volume-open;
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.set-volume(max(0, min(1, self.mouse-x / slider.width)) * 100);
-                                }
-                                moved => {
-                                    if self.pressed {
-                                        root.set-volume(max(0, min(1, self.mouse-x / slider.width)) * 100);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Text {
-                    text: root.time-text;
-                    overflow: elide;
-                    color: Overlay.light;
-                    font-size: Tokens.text-sm;
-                    vertical-alignment: center;
-                }
-
-                Rectangle {
-                    horizontal-stretch: 1;
-                }
-
-                ControlButton {
-                    label: "Settings";
-                    icon: @image-url("assets/icons/settings.svg");
-                    focused: root.control-focus == 8;
-                    clicked => { root.open-menu(VideoMenuKind.settings); }
-                }
-
-                ControlButton {
-                    label: "Subtitles";
-                    icon: @image-url("assets/icons/captions.svg");
-                    focused: root.control-focus == 5;
-                    clicked => {
-                        root.open-menu(root.menu == VideoMenuKind.subtitles ? VideoMenuKind.none : VideoMenuKind.subtitles);
-                    }
-                }
-
-                ControlButton {
-                    label: "Audio";
-                    icon: @image-url("assets/icons/audio-lines.svg");
-                    focused: root.control-focus == 6;
-                    clicked => {
-                        root.open-menu(root.menu == VideoMenuKind.audio ? VideoMenuKind.none : VideoMenuKind.audio);
-                    }
-                }
-
-                ControlButton {
-                    label: root.pip-active ? "Restore video" : "Picture in picture";
-                    icon: root.pip-active ? @image-url("assets/icons/picture-in-picture-exit.svg") : @image-url("assets/icons/picture-in-picture.svg");
-                    focused: root.control-focus == 12;
-                    clicked => {
-                        root.toggle-pip();
-                    }
-                }
-
-                ControlButton {
-                    label: root.fullscreen ? "Exit full screen" : "Full screen";
-                    icon: root.fullscreen ? @image-url("assets/icons/minimize.svg") : @image-url("assets/icons/maximize.svg");
-                    focused: root.control-focus == 7;
-                    clicked => {
-                        root.toggle-fullscreen();
-                    }
-                }
-            }
-        }
-
-        seek-preview := Rectangle {
-            property <bool> wanted: chrome.visible && root.shown && !root.menu-open && seek-bar.visible && seek-bar.hovering && root.preview-time != "";
-            property <image> live-frame: root.thumbnails-ready ? root.preview-image : @image-url("");
-            property <image> held-frame;
-            property <image> frame: self.wanted ? self.live-frame : self.held-frame;
-            property <bool> framed: self.frame.width > 0;
-            property <float> ratio: self.framed ? self.frame.width / max(1, self.frame.height) : 16 / 9;
-            property <length> frame-height: min(180px, 256px / self.ratio);
-            property <length> frame-width: self.frame-height * self.ratio;
-            property <length> caption-height: root.preview-chapter != "" ? 44px : 28px;
-            property <length> live-anchor: 24px + seek-bar.width * max(0, seek-bar.hover-fraction);
-            property <length> held-anchor;
-            property <length> anchor-x: self.wanted ? self.live-anchor : self.held-anchor;
-
-            changed live-anchor => { if self.wanted { self.held-anchor = self.live-anchor; } }
-            changed live-frame => { if self.wanted { self.held-frame = self.live-frame; } }
-
-            opacity: self.wanted ? 1 : 0;
-            visible: self.opacity > 0;
-            animate opacity { duration: self.wanted ? Motion.quick : Motion.exit; easing: Tokens.ease-calm; }
-            x: max(8px, min(parent.width - self.width - 8px, self.anchor-x - self.width / 2));
-            property <bool> following;
-            property <length> arrival;
-            changed wanted => {
-                if self.wanted {
-                    self.arrival = self.x;
-                    self.held-anchor = self.live-anchor;
-                    self.held-frame = self.live-frame;
-                }
-                self.following = self.wanted;
-            }
-            animate x { duration: self.following ? Motion.quick : 0ms; easing: Tokens.ease-calm; }
-            y: parent.height - root.zone + seek-bar.y + root.shift - self.height;
-            width: self.framed ? self.frame-width + 8px : min(parent.width - 16px, max(72px, chapter.preferred-width + 24px, time.preferred-width + 24px));
-            height: (self.framed ? self.frame-height + 4px : 0px) + self.caption-height;
-            border-radius: Tokens.radius;
-            background: Overlay.dark.with-alpha(0.72);
-
-            if seek-preview.framed: Rectangle {
-                x: 4px;
-                y: 4px;
-                width: seek-preview.frame-width;
-                height: seek-preview.frame-height;
-                border-radius: Tokens.radius - 2px;
-                clip: true;
-                background: Overlay.dark;
-
-                Image {
-                    width: parent.width;
-                    height: parent.height;
-                    source: seek-preview.frame;
-                    image-fit: cover;
-                }
-            }
-
-            VerticalLayout {
-                y: parent.height - seek-preview.caption-height;
-                height: seek-preview.caption-height;
-                padding-left: 8px;
-                padding-right: 8px;
                 alignment: center;
-                spacing: root.preview-chapter != "" ? 1px : 0px;
 
-                chapter := Text {
-                    height: root.preview-chapter != "" ? self.preferred-height : 0px;
-                    text: root.preview-chapter;
-                    color: Overlay.light;
-                    font-size: Tokens.text-xs;
-                    font-weight: Tokens.weight-semibold;
-                    horizontal-alignment: center;
-                    overflow: elide;
-                }
-
-                time := Text {
-                    text: root.preview-time;
-                    color: root.preview-chapter != "" ? Overlay.light.with-alpha(0.75) : Overlay.light;
-                    font-size: Tokens.text-xs;
-                    font-weight: Tokens.weight-medium;
-                    horizontal-alignment: center;
-                }
-            }
-        }
-    }
-
-    diagnostics-panel := Rectangle {
-        visible: menu-panel.visible && root.settings-shown && root.diagnostics != "";
-        opacity: root.menu-presence;
-        transform-scale: root.menu-scale;
-        x: menu-panel.x;
-        y: menu-panel.y - self.height - 6px;
-        width: menu-panel.width;
-        height: diagnostic-text.preferred-height + 20px;
-        border-radius: min(20px, self.height / 2);
-        border-width: 1px;
-        border-color: Overlay.light.with-alpha(0.12);
-        background: Overlay.dark.with-alpha(0.62);
-
-        diagnostic-text := Text {
-            x: 12px;
-            y: 10px;
-            width: parent.width - 24px;
-            text: root.diagnostics;
-            color: Overlay.light.with-alpha(0.85);
-            font-size: Tokens.text-xs;
-            wrap: word-wrap;
-        }
-    }
-
-    menu-panel := PlayerMenu {
-        visible: root.menu-presence > 0 && !root.compact;
-        interactive: root.menu-open;
-        x: parent.width - self.width - 24px;
-        y: root.menu-bottom - self.height + (1 - root.menu-presence) * Motion.rise;
-        available: max(64px, root.menu-bottom - 16px - (diagnostics-panel.visible ? diagnostics-panel.height + 6px : 0px));
-        opacity: root.menu-presence;
-        transform-scale: root.menu-scale;
-        rows: root.menu-rows;
-        focused-index: root.menu-focus;
-        picked(key) => { if root.menu-open { root.pick(key); } }
-    }
-
-    skip := Presence {
-        open: root.skip-label != "" && root.up-next == "" && !root.menu-open && !root.compact && !seek-preview.wanted;
-    }
-    if skip.mounted: PlaybackButton {
-        x: parent.width - self.width - 24px;
-        y: parent.height - root.zone - self.height - 16px + (1 - skip.amount) * Motion.rise;
-        width: self.min-width;
-        opacity: skip.amount;
-        label: root.shown-skip;
-        primary: true;
-        focused: root.control-focus == 9;
-        clicked => { if skip.open { root.skip-marker(); } }
-    }
-
-    next-panel := UpNextCard {
-        visible: root.next-presence > 0;
-        x: parent.width - self.width - (parent.width >= 500px ? 24px : 8px);
-        y: max(4px, parent.height - root.zone - self.height - 16px) + (1 - root.next-presence) * Motion.rise;
-        opacity: root.next-presence;
-        width: max(0px, min(432px, parent.width - 16px));
-        episode: root.shown-next.episode;
-        title: root.shown-next.title;
-        choose-source: root.shown-next.choose-source;
-        detail: root.shown-next.detail;
-        art: root.shown-next.art;
-        countdown: root.shown-next.countdown;
-        skip: root.shown-next.skip;
-        focused-key: root.control-focus;
-        skip-marker => { if root.next-open { root.skip-marker(); } }
-        play-next => { if root.next-open { root.play-next(); } }
-        cancel-next => { if root.next-open { root.cancel-next(); } }
-    }
-
-    if root.compact: Rectangle {
-        visible: root.presence > 0;
-        opacity: root.presence;
-
-        Rectangle {
-            y: -root.shift;
-            height: 48px;
-            background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.55) 0%, transparent 100%);
-
-            TouchArea {
-                mouse-cursor: move;
-                pointer-event(event) => {
-                    if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
-                        root.drag();
-                    }
+                Icon {
+                    source: @image-url("assets/icons/picture-in-picture.svg");
+                    size: 56px;
+                    tint: Overlay.light.with-alpha(0.6);
                 }
             }
 
-            HorizontalLayout {
-                padding-left: 4px;
-                padding-right: 4px;
-                alignment: space-between;
+            Text {
+                text: "Playing in Picture in Picture";
+                color: Overlay.light;
+                font-size: Tokens.text-lg;
+                font-weight: Tokens.weight-semibold;
+                horizontal-alignment: center;
+            }
 
-                ControlButton {
-                    label: "Close";
-                    icon: @image-url("assets/icons/close.svg");
-                    clicked => {
-                        root.back();
-                    }
-                }
-
-                ControlButton {
-                    label: "Restore video";
-                    icon: @image-url("assets/icons/picture-in-picture-exit.svg");
-                    clicked => {
-                        root.toggle-pip();
-                    }
-                }
+            Text {
+                text: "Use the picture-in-picture button to bring the video back here.";
+                color: Overlay.light.with-alpha(0.6);
+                font-size: Tokens.text-sm;
+                horizontal-alignment: center;
             }
         }
 
-        Rectangle {
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            width: 52px;
-            height: 52px;
-            border-radius: self.width / 2;
-            background: Overlay.dark.with-alpha(0.5);
+        if root.rest-presence > 0: PauseScreen {
+            width: root.width;
+            height: root.height;
+            presence: root.rest-presence;
+            skip-room: root.skip-presence * 56px;
         }
 
-        ControlButton {
-            label: root.paused ? "Play" : "Pause";
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            icon: root.paused ? @image-url("assets/icons/play.svg") : @image-url("assets/icons/pause.svg");
-            clicked => {
-                root.toggle-pause();
+        status := StatusHint {
+            x: root.frame.x + (root.frame.width - self.width) / 2;
+            y: root.frame.y + (root.frame.height - self.height) / 2;
+            room: root.frame.width - 32px;
+        }
+
+        PauseFlash {
+            x: root.frame.x + (root.frame.width - self.width) / 2;
+            y: root.frame.y + (root.frame.height - self.height) / 2;
+        }
+
+        JumpRipple {
+            x: root.frame.x + root.frame.width * 0.2 - self.width / 2;
+            y: root.frame.y + (root.frame.height - self.height) / 2;
+        }
+
+        JumpRipple {
+            forward: true;
+            x: root.frame.x + root.frame.width * 0.8 - self.width / 2;
+            y: root.frame.y + (root.frame.height - self.height) / 2;
+        }
+
+        if root.full: StyledControls {
+            visible: root.presence > 0;
+            opacity: root.presence;
+            width: root.width;
+            height: root.height;
+            presence: root.presence;
+            bare: (1 - root.shrink) * (1 - root.rest-presence);
+            titled: 1 - root.rest-presence;
+            centre: root.frame.x + root.frame.width / 2;
+            embedded: root.embedded;
+        }
+
+        list := EpisodeList {
+            open: VideoData.episodes-open && root.full && !root.embedded;
+            x: root.width - root.margin - self.width + (1 - self.presence) * (Motion.on ? 48px : 0px);
+            y: 88px;
+            width: root.list-width;
+            height: max(120px, root.height - self.y - PlayerStage.floor);
+        }
+
+        preview := SeekPreview {
+            allowed: root.full && root.shown && !root.menu-open;
+            page: root.page;
+            page-width: root.width;
+        }
+
+        details := Panel {
+            open: VideoData.menu == VideoMenuKind.settings && VideoData.diagnostics != "" && root.full;
+            x: rows.x;
+            y: rows.y - self.height - 6px;
+            width: rows.width;
+            height: detail-text.preferred-height + 20px;
+            border-radius: min(20px, self.height / 2);
+
+            detail-text := Text {
+                x: 14px;
+                y: 10px;
+                width: parent.width - 28px;
+                text: VideoData.diagnostics;
+                color: Overlay.light.with-alpha(0.85);
+                font-size: Tokens.text-xs;
+                wrap: word-wrap;
             }
         }
 
-        small-skip := Presence {
-            open: root.skip-label != "" && root.controls-visible && root.width >= 300px && root.height >= 158px;
+        rows := RowsMenu {
+            open: root.menu-open && !root.tracks-open && root.full;
+            x: root.width - PlayerStage.side - self.width;
+            y: root.height - PlayerStage.floor - self.height + self.rise;
+            available: max(64px, root.height - PlayerStage.floor - 16px - (VideoData.diagnostics != "" ? details.height + 6px : 0px));
         }
-        if small-skip.mounted: PlaybackButton {
-            x: parent.width - self.width - 10px;
-            y: parent.height - self.height - 30px + (1 - small-skip.amount) * Motion.rise;
+
+        tracks := TracksMenu {
+            open: root.tracks-open && root.full;
+            room: root.width - 2 * root.margin;
+            x: root.width - max(PlayerStage.side, root.margin) - self.width;
+            y: root.height - PlayerStage.floor - self.height + self.rise;
+            available: root.height - PlayerStage.floor - 16px;
+        }
+
+        skip := PillButton {
+            visible: root.skip-presence > 0;
+            opacity: root.skip-presence;
+            x: root.right-edge - self.width + (1 - root.skip-presence) * (Motion.on ? 24px : 0px);
+            y: root.lowest - self.height - 6px;
             width: self.min-width;
-            opacity: small-skip.amount;
-            label: root.shown-skip;
+            label: root.skip-words;
             primary: true;
-            clicked => { if small-skip.open { root.skip-marker(); } }
+            focused: PlayerStage.control == 9;
+            clicked => { if root.skip-open { VideoData.skip-marker(); } }
         }
 
-        if root.can-seek: SeekBar {
-            x: 8px;
-            width: parent.width - 16px;
-            y: parent.height - self.height;
-            progress: root.progress;
-            buffered: root.buffered;
-            segments: root.segments;
-            seek(fraction) => { root.seek-to(fraction); }
+        next := UpNextCard {
+            visible: root.next-presence > 0 && VideoData.up-next != "";
+            presence: root.next-presence;
+            opacity: root.next-presence;
+            x: root.right-edge - self.width + (1 - root.next-presence) * (Motion.on ? 24px : 0px);
+            y: max(4px, root.lowest - self.height - 6px);
+            width: clamp(root.width - 32px, 0px, 432px);
         }
-    }
 
-    notice := Presence { open: root.toast != ""; }
+        if VideoData.compact: CompactControls {
+            visible: root.presence > 0;
+            opacity: root.presence;
+            width: root.width;
+            height: root.height;
+            presence: root.presence;
+            drag => { root.drag(); }
+        }
 
-    toast-panel := Rectangle {
-        visible: notice.mounted;
-        opacity: notice.amount;
-        x: (parent.width - self.width) / 2;
-        y: 32px - (1 - notice.amount) * Motion.rise;
-        width: toast-text.preferred-width + 32px;
-        height: 36px;
-        border-radius: Tokens.radius;
-        background: Overlay.dark.with-alpha(0.6);
+        volume := VolumeHint {
+            allowed: root.full && !(VolumeTone.open && root.shown);
+            x: root.frame.x + (root.frame.width - self.width) / 2;
+            y: root.shown ? PlayerStage.ceiling : 28px;
+        }
 
-        toast-text := Text {
-            text: root.toast != "" ? root.toast : root.held-toast;
-            color: Overlay.light;
-            font-size: Tokens.text-sm;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+        toast := Toast {
+            x: root.frame.x + (root.frame.width - self.width) / 2;
+            y: (root.shown && root.full ? PlayerStage.ceiling : 28px) + (volume.visible ? volume.height + 8px : 0px);
+            room: root.frame.width - 32px;
         }
     }
 }
