@@ -10,10 +10,8 @@ use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use tokio::time::Instant;
 
 use crate::{
-    AppWindow, NoticeData, NoticeRow, NoticeTone,
-    diff_model::sync_rows,
-    navigation::Page,
-    pages::{Context, title::capitalized},
+    AppWindow, NoticeData, NoticeRow, NoticeTone, diff_model::sync_rows, navigation::Page,
+    pages::Context,
 };
 
 #[cfg(test)]
@@ -93,7 +91,7 @@ impl History {
             pending: None,
             row: NoticeRow {
                 heading: "AniList needs a short pause".into(),
-                detail: "AniList asked akaru to slow down. What is already loaded still works."
+                detail: "AniList asked Akaru to slow down. What is already loaded still works."
                     .into(),
                 tone: NoticeTone::Warning,
                 unread: !read,
@@ -119,7 +117,7 @@ fn tidy(heading: &str) -> String {
     if keeps_its_case {
         shown.to_owned()
     } else {
-        capitalized(shown)
+        crate::text::sentence_start(shown)
     }
 }
 
@@ -399,7 +397,7 @@ impl Notifications {
     }
 
     fn suppressed(&self, heading: &str) -> bool {
-        heading == "AniList is receiving too many requests. Try again shortly."
+        heading == "AniList is busy. Try again in a minute."
             && (self
                 .rate
                 .get()
@@ -496,9 +494,9 @@ impl Notifications {
             let duration = rate.until - now;
             let seconds = duration.as_secs() + u64::from(duration.subsec_nanos() != 0);
             let countdown = if seconds < 60 {
-                format!("Cooldown ends in {seconds}s")
+                format!("Trying again in {seconds}s")
             } else {
-                format!("Cooldown ends in {}m {:02}s", seconds / 60, seconds % 60)
+                format!("Trying again in {}m {:02}s", seconds / 60, seconds % 60)
             };
 
             data.set_cooldown(countdown.into());
@@ -574,19 +572,19 @@ mod tests {
     #[test]
     fn notices_read_the_same_way_whatever_the_message_looked_like() {
         assert_eq!(
-            tidy("could not reach the server"),
-            "Could not reach the server"
+            tidy("couldn’t reach the server"),
+            "Couldn’t reach the server"
         );
         assert_eq!(
-            tidy("Could not pause music playback."),
-            "Could not pause music playback"
+            tidy("Couldn’t pause music playback."),
+            "Couldn’t pause the music."
         );
         assert_eq!(tidy("Loading…"), "Loading…");
         assert_eq!(
-            tidy("Could not save this shelf. Try again."),
-            "Could not save this shelf. Try again."
+            tidy("Couldn’t save this shelf. Try again."),
+            "Couldn’t save this shelf. Try again."
         );
-        assert_eq!(tidy("akaru is up to date."), "akaru is up to date");
+        assert_eq!(tidy("Akaru is up to date."), "Akaru is up to date");
     }
 
     #[test]
