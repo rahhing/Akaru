@@ -4,7 +4,7 @@ use slint::{ComponentHandle, PhysicalSize};
 
 use super::{Work, step};
 use crate::{
-    Motion, Options, PageKind,
+    AppWindow, Motion, Options, PageKind,
     navigation::Page,
     router::Video,
     screenshot::{Pump, setup},
@@ -96,7 +96,7 @@ fn pass_time(pump: &Pump, length: Duration) -> Work {
     })
 }
 
-fn load(pump: &Pump, ready: impl Fn() -> bool) {
+pub(super) fn load(pump: &Pump, ready: impl Fn() -> bool) {
     let started = std::time::Instant::now();
 
     while started.elapsed() < LOADING || !ready() {
@@ -140,7 +140,7 @@ pub(crate) fn in_its_own_process(test: &str) -> bool {
     alone
 }
 
-fn stays_idle(visits: Vec<Visit>) {
+pub(super) fn offline_session() -> (Pump, AppWindow, crate::Session) {
     let options = Options::parse(
         [
             "--offline".to_owned(),
@@ -156,6 +156,12 @@ fn stays_idle(visits: Vec<Visit>) {
 
     ui.global::<Motion>().set_live(true);
     session.router.start(Page::Home);
+
+    (pump, ui, session)
+}
+
+fn stays_idle(visits: Vec<Visit>) {
+    let (pump, ui, session) = offline_session();
 
     let mut restless = Vec::new();
 

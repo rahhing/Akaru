@@ -14,18 +14,22 @@ use crate::{
     AppWindow, BackdropSpotlightData, LibraryData, Motion, NavigationEdge, PageKind, ShellLayout,
 };
 
+#[path = "access.rs"]
+mod access;
 #[path = "cost.rs"]
 mod cost;
 #[path = "idle_dense.rs"]
 mod dense;
 #[path = "every_style.rs"]
 mod every_style;
-
-pub(super) use every_style::labels;
+#[path = "keyboard_session.rs"]
+mod keyboard;
 #[path = "idle_pages.rs"]
 mod pages;
 #[path = "idle_session.rs"]
 pub(super) mod session;
+
+pub(super) use every_style::labels;
 
 const SIZE: PhysicalSize = PhysicalSize {
     width: 1440,
@@ -175,7 +179,7 @@ fn watch(pump: &Pump, length: Duration) -> Work {
 }
 
 pub(super) fn records(shots: &Shots, state: &str) -> bool {
-    if every_style::sees(shots, state) {
+    if access::audits(shots, state) || every_style::sees(shots, state) {
         return true;
     }
 
