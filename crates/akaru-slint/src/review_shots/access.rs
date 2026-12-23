@@ -613,7 +613,12 @@ macro_rules! reachable_pages {
     };
 }
 
-const EXCEPTIONS: [Exception; 10] = [
+const EXCEPTIONS: [Exception; 11] = [
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < OfflineSwitch::root",
+        reason: Reason::SameActionOnAnotherControl,
+    },
     Exception {
         fault: Fault::NoFocusTarget,
         control: "WindowButton::touch",
