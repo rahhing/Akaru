@@ -1,7 +1,8 @@
+import { Feed } from "../../home/feed.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { StyleOpening } from "opening.slint";
-import { HomeFrame, HomeOpening, HomeScroll, HomeShelves, HomeTools } from "../../home/parts.slint";
-import { BackdropSpotlightData, HomeData } from "../../pages.slint";
+import { HomeFrame, HomeScroll, HomeShelves, HomeTools } from "../../home/parts.slint";
+import { HomeData } from "../../pages.slint";
 import { ShellLayout } from "../../settings-data.slint";
 
 export component StyleHome inherits HomeFrame {
@@ -14,6 +15,7 @@ export component StyleHome inherits HomeFrame {
     }
 
     page := HomeScroll {
+        content-y <=> root.scroll;
         x: 0px;
         y: 0px;
         width: root.width;
@@ -28,12 +30,12 @@ export component StyleHome inherits HomeFrame {
             if root.featured: StyleOpening {
                 viewport: root.height;
                 scroll: page.content-y;
-                active: !HomeOpening.feature.blocked && page.content-y > -self.feature-height * 0.7;
-                feature: HomeOpening.feature;
-                act => { HomeData.play(); }
-                open(id) => { HomeData.open-title(id); }
-                advance => { BackdropSpotlightData.advance(); }
-                choose(index) => { BackdropSpotlightData.choose(index); }
+                active: !Feed.scrolled-away && !root.feature.blocked && page.content-y > -self.feature-height * 0.7;
+                feature: root.feature;
+                act => { Feed.play(); }
+                open(id) => { Feed.open-title(id); }
+                advance => { Feed.advance(); }
+                choose(index) => { Feed.choose(index); }
             }
         }
 

@@ -1,3 +1,5 @@
+import { Feed } from "feed.slint";
+import { ReadingTools } from "reading-tools.slint";
 import { FocusRing, Icon } from "../components/basics.slint";
 import { ArtworkGlow } from "../components/banner.slint";
 import { Button, ButtonIntent } from "../components/buttons.slint";
@@ -6,14 +8,14 @@ import { Controls } from "../components/controls.slint";
 import { EpisodeRail, EpisodeRailSection } from "../components/episode.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { PageLayout } from "../components/page-layout.slint";
-import { PosterMetrics, PosterRail } from "../components/poster.slint";
+import { PosterCard, PosterRail } from "../components/poster.slint";
 import { Surface, Surfaces } from "../components/surface.slint";
 import { NoticeAct, Notices, RowNotice } from "../components/empty-state.slint";
 import { WaitingShelf } from "../components/waiting.slint";
 import { Feature, HomeRail } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { BackdropSpotlightData, HomeData } from "../pages.slint";
+import { HomeData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { Look } from "../styles.slint";
 import { FocusState, HoverCard, Ids, PageBackdrop, Tip } from "../state.slint";
@@ -84,15 +86,15 @@ export component FirstSteps inherits Surface {
     }
 }
 
-export component HomeTools inherits Rectangle {
-    property <bool> focused: FocusState.row-in(Ids.home) == HomeData.actions-row;
+component HomeMenuButton inherits Rectangle {
+    property <bool> focused: FocusState.row-in(Feed.section) == HomeData.actions-row;
 
     function toggle() {
         HomeData.action-index = 0;
         HomeData.actions-open = !HomeData.actions-open;
     }
 
-    visible: !HomeData.no-sources;
+    visible: !Feed.no-sources;
     width: 36px;
     height: 36px;
     border-radius: Controls.corner(self.height, true);
@@ -125,6 +127,16 @@ export component HomeTools inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.toggle(); }
     }
+}
+
+export component HomeTools inherits Rectangle {
+    accessible-role: groupbox;
+    accessible-label: "Shelf controls";
+    width: Feed.tools-width;
+    height: 36px;
+
+    if !Feed.reading: HomeMenuButton { }
+    if Feed.reading: ReadingTools { }
 }
 
 component ToolsMenu inherits Rectangle {
@@ -214,37 +226,28 @@ component ToolsMenu inherits Rectangle {
     }
 }
 
-export global HomeOpening {
-    out property <Feature> feature: {
-        item: BackdropSpotlightData.item,
-        banner: HomeData.banner,
-        previous: HomeData.previous-banner,
-        next: HomeData.next-banner,
-        action: HomeData.play-label,
-        note: HomeData.play-note,
-        count: BackdropSpotlightData.count,
-        index: BackdropSpotlightData.index,
-        section: Ids.home,
-        blocked: HomeData.actions-open || HomeData.panel != 0,
-    };
-}
-
 export component HomeFrame inherits Rectangle {
+    in-out property <length> scroll;
+    in property <Feature> feature: Feed.feature;
+    in property <[HomeRail]> rails: Feed.rails;
+    in property <int> section: Feed.section;
     in property <length> tools-right: root.column-x + root.column-width;
     in property <length> tools-top;
     in property <length> gutter: PageLayout.gutter(root.width);
-    out property <bool> featured: HomeData.backdrop-enabled && BackdropSpotlightData.item.title != "";
+    out property <bool> featured: Feed.enabled && root.feature.item.title != "";
     out property <length> column-x: root.gutter;
     out property <length> column-width: max(0px, root.width - 2 * root.column-x);
-    out property <int> content-row: FocusState.row-in(Ids.home);
+    out property <int> content-row: FocusState.row-in(root.section);
     out property <bool> top-focused: FocusState.in-top-bar;
-    property <int> content-index: FocusState.index-in(Ids.home, root.content-row);
+    property <int> content-index: FocusState.index-in(root.section, root.content-row);
     property <int> place: root.content-row < 0 ? -1 : root.content-row * 1000 + root.content-index;
-    property <float> tools-presence: HomeData.actions-open ? 1 : 0;
+    property <float> tools-presence: !Feed.reading && HomeData.actions-open ? 1 : 0;
 
-    init => { HomeData.arranged(); }
-    changed featured => { HomeData.feature-changed(); }
-    changed place => { if root.place >= 0 { HomeData.focus-moved(root.content-row, root.content-index); } }
+    init => { Feed.viewport = root.height; Feed.page-width = root.width; Feed.arranged(); }
+    changed width => { Feed.page-width = root.width; }
+    changed height => { Feed.viewport = root.height; }
+    changed featured => { Feed.feature-changed(); }
+    changed place => { if !Feed.reading && root.place >= 0 { HomeData.focus-moved(root.content-row, root.content-index); } }
 
     animate tools-presence { duration: HomeData.actions-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
 
@@ -264,7 +267,6 @@ export component HomeFrame inherits Rectangle {
 }
 
 export component HomeScroll inherits RailPage {
-    content-y <=> HomeData.scroll;
     content-width: root.width;
 
     changed content-y => {
@@ -280,11 +282,34 @@ export component ShelfRetry inherits Button {
 
     text: "Try again";
     rounded: true;
-    focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
+    focused: FocusState.index-in(Feed.section, root.rail.row) == 0;
     clicked => {
         if root.rail.kind == 2 { HomeData.retry-airing(); }
         else { Notices.act(NoticeAct.retry); }
     }
+}
+
+export component FeedPosters inherits PosterRail {
+    owner: Feed.owner;
+    progress-bars: Feed.reading;
+    show-date-icon: !Feed.reading;
+    lazy-art: Feed.novel;
+    viewport-height: Feed.viewport;
+    section-id: Feed.section;
+    need-art(index) => { Feed.need-art(self.posters[index].id); }
+    open(id) => { Feed.open-title(id); }
+    scrolled(row, offset) => { Feed.scrolled(row, offset); }
+}
+
+export component FeedPoster inherits PosterCard {
+    owner: Feed.owner;
+    list-badges: Feed.reading && (self.poster.progress > 0 || self.poster.progress-text != "");
+    property <bool> nearby: Feed.novel && self.absolute-position.y > -2 * self.height
+        && self.absolute-position.y < Feed.viewport + self.height
+        && self.absolute-position.x > -2 * self.width && self.absolute-position.x < Feed.page-width + self.width;
+    init => { if self.nearby { Feed.need-art(self.poster.id); } }
+    changed nearby => { if self.nearby { Feed.need-art(self.poster.id); } }
+    changed poster => { if self.nearby && self.poster.cover.width == 0 { Feed.need-art(self.poster.id); } }
 }
 
 export component HomeShelf inherits VerticalLayout {
@@ -299,10 +324,10 @@ export component HomeShelf inherits VerticalLayout {
         pan-page(delta) => { root.pan-page(delta); }
         rail: root.rail;
         heading-inset: root.heading-inset;
-        section-id: Ids.home;
+        section-id: Feed.section;
         viewport-width: root.viewport-width;
         open(id) => { HomeData.open-episode(id); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+        scrolled(row, offset) => { Feed.scrolled(row, offset); }
     }
 
     if root.rail.kind != 1: HorizontalLayout {
@@ -315,13 +340,10 @@ export component HomeShelf inherits VerticalLayout {
         }
     }
 
-    if (root.rail.kind == 0 || root.rail.kind == 3) && root.rail.posters.length > 0: PosterRail {
+    if (root.rail.kind == 0 || root.rail.kind == 3) && root.rail.posters.length > 0: FeedPosters {
         pan-page(delta) => { root.pan-page(delta); }
         posters: root.rail.posters;
-        section-id: Ids.home;
         row-id: root.rail.row;
-        open(id) => { HomeData.open-title(id); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
     }
 
     if root.rail.kind != 1 && root.rail.posters.length == 0 && root.rail.loading: WaitingShelf { }
@@ -330,7 +352,7 @@ export component HomeShelf inherits VerticalLayout {
         text: root.rail.empty;
         action: root.rail.failed ? "Try again" : "";
         warning: root.rail.failed;
-        focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
+        focused: FocusState.index-in(Feed.section, root.rail.row) == 0;
         pressed => {
             if root.rail.kind == 2 { HomeData.retry-airing(); }
             else { Notices.act(NoticeAct.retry); }
@@ -340,19 +362,19 @@ export component HomeShelf inherits VerticalLayout {
 
 export component HomeShelves inherits VerticalLayout {
     in property <length> page-width;
-    in property <length> heading-inset: HomeData.no-sources ? 0px : 48px;
+    in property <length> heading-inset: Feed.heading-inset;
     callback reveal(length, length);
     callback pan-page(length);
-    property <int> focused-row: FocusState.row-in(Ids.home);
+    property <int> focused-row: FocusState.row-in(Feed.section);
 
     spacing: PageLayout.shelf-gap(root.page-width);
     alignment: start;
 
-    if HomeData.no-sources: FirstSteps {
+    if Feed.no-sources: FirstSteps {
         add-source(kind) => { HomeData.add-source(kind); }
     }
 
-    for rail[index] in HomeData.rails: RevealedRow {
+    for rail[index] in Feed.rails: RevealedRow {
         current: root.focused-row != HomeData.feature-row && root.focused-row == rail.row;
         height: content.preferred-height;
         reveal(top, height) => { root.reveal(top, height); }
@@ -369,7 +391,7 @@ export component HomeShelves inherits VerticalLayout {
         }
     }
 
-    if !HomeData.managed-layout && HomeData.aired.length > 0: RevealedRow {
+    if !Feed.managed-layout && HomeData.aired.length > 0: RevealedRow {
         current: root.focused-row == Ids.home-aired-row;
         reveal(top, height) => { root.reveal(top, height); }
 
@@ -381,21 +403,22 @@ export component HomeShelves inherits VerticalLayout {
             EpisodeRail {
                 pan-page(delta) => { root.pan-page(delta); }
                 episodes: HomeData.aired;
-                section-id: Ids.home;
+                section-id: Feed.section;
                 row-id: Ids.home-aired-row;
                 viewport-width: root.width;
                 open(id) => { HomeData.open-episode(id); }
-                scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+                scrolled(row, offset) => { Feed.scrolled(row, offset); }
             }
         }
     }
 
-    if HomeData.status != "": RowNotice {
-        text: HomeData.status;
+    if Feed.status != "": RowNotice {
+        text: Feed.status;
         pressed => { Notices.act(NoticeAct.retry); }
     }
 }
 
 export component HomeGlow inherits ArtworkGlow {
-    source: HomeData.backdrop-enabled ? HomeData.banner : @image-url("");
+    include-cover: Feed.reading;
+    source: Feed.enabled ? Feed.artwork : @image-url("");
 }

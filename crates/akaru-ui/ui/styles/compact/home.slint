@@ -1,17 +1,18 @@
+import { Feed } from "../../home/feed.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
 import { RailViewport } from "../../components/carousel.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
-import { PosterMetrics, PosterRail } from "../../components/poster.slint";
+import { PosterMetrics } from "../../components/poster.slint";
 import { Episode, HomeRail } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { HomeData } from "../../pages.slint";
 import { ShellLayout } from "../../settings-data.slint";
-import { FocusState, Ids } from "../../state.slint";
+import { FocusState } from "../../state.slint";
 import { EpisodeFace, EpisodePicture, WatchedBar } from "../../home/episode-face.slint";
 import { ShelfLanes } from "../../home/lanes.slint";
-import { FirstSteps, HomeFrame, HomeScroll, RevealedRow, HomeTools, ShelfRetry } from "../../home/parts.slint";
+import { FeedPosters, FirstSteps, HomeFrame, HomeScroll, RevealedRow, HomeTools, ShelfRetry } from "../../home/parts.slint";
 
 global CompactMetrics {
     out property <length> gap: 12px;
@@ -174,20 +175,20 @@ component CompactTiles inherits Rectangle {
     callback pan-page(length);
 
     property <length> pitch: root.tile-width + root.gap;
-    property <int> focused-index: FocusState.index-in(Ids.home, root.row-id);
+    property <int> focused-index: FocusState.index-in(Feed.section, root.row-id);
 
     strip := RailViewport {
         arrows: true;
         width: root.width;
         height: root.height;
         content-width: max(0px, ceil(root.episodes.length / root.lanes) * root.pitch - root.gap);
-        section-id: Ids.home;
+        section-id: Feed.section;
         row-id: root.row-id;
         pitch: root.pitch;
         card-width: root.tile-width;
         focused-index: root.focused-index < 0 ? -1 : floor(root.focused-index / root.lanes);
         pan-page(delta) => { root.pan-page(delta); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+        scrolled(row, offset) => { Feed.scrolled(row, offset); }
 
         for episode[index] in root.episodes: CompactTile {
             x: round(floor(index / root.lanes) * root.pitch / 1px) * 1px;
@@ -204,6 +205,8 @@ component CompactTiles inherits Rectangle {
 }
 
 component CompactShelf inherits Rectangle {
+    accessible-role: groupbox;
+    accessible-label: "Featured titles";
     in property <HomeRail> rail;
     in property <bool> leading;
     in property <bool> near;
@@ -258,12 +261,11 @@ component CompactShelf inherits Rectangle {
         pan-page(delta) => { root.pan-page(delta); }
     }
 
-    if root.near && !root.wide && root.count > 0: PosterRail {
+    if root.near && !root.wide && root.count > 0: FeedPosters {
         x: 0px;
         y: root.body-top;
         width: root.width;
         posters: root.rail.posters;
-        section-id: Ids.home;
         row-id: root.rail.row;
         dense: true;
         detailed: root.detailed;
@@ -272,8 +274,6 @@ component CompactShelf inherits Rectangle {
         lane-gap: root.lane-gap;
         card-width: root.card-width;
         pan-page(delta) => { root.pan-page(delta); }
-        open(id) => { HomeData.open-title(id); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
     }
 
     if root.near && root.count == 0 && root.rail.loading: Rectangle {
@@ -321,6 +321,7 @@ export component StyleHome inherits HomeFrame {
     }
 
     page := HomeScroll {
+        content-y <=> root.scroll;
         x: 0px;
         y: 0px;
         width: root.width;
@@ -334,11 +335,11 @@ export component StyleHome inherits HomeFrame {
             spacing: 24px;
             alignment: start;
 
-            if HomeData.no-sources: FirstSteps {
+            if Feed.no-sources: FirstSteps {
                 add-source(kind) => { HomeData.add-source(kind); }
             }
 
-            for rail[index] in HomeData.rails: row := RevealedRow {
+            for rail[index] in root.rails: row := RevealedRow {
                 property <length> top: column.y + self.y + page.content-y;
 
                 current: root.content-row == rail.row;
@@ -355,14 +356,14 @@ export component StyleHome inherits HomeFrame {
                         rail: rail;
                         leading: index == 0;
                         near: row.top < page.height + self.height && row.top + self.height > -self.height;
-                        heading-inset: index == 0 && !HomeData.no-sources ? 48px : 0px;
+                        heading-inset: index == 0 ? Feed.heading-inset : 0px;
                         pan-page(delta) => { page.pan(delta); }
                     }
                 }
             }
 
-            if HomeData.status != "": Text {
-                text: HomeData.status;
+            if Feed.status != "": Text {
+                text: Feed.status;
                 color: Theme.muted;
                 font-size: Tokens.text-sm;
                 horizontal-alignment: center;

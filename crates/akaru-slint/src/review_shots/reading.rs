@@ -88,16 +88,21 @@ pub(super) fn show_manga(shots: &Shots) -> Vec<(crate::MangaRow, String)> {
 
         *pixel = Rgba8Pixel::new((x / 8) as u8, 41, 100 + (x / 10) as u8, 255);
     }
-    data.set_spotlight(crate::MangaSpotlight {
-        index: 0,
-        name: title.into(),
-        detail: "Chapter 7 · Reading · 2024 · 12 chapters".into(),
-        description:
-            "An apprentice mapmaker charts a route through islands that only appear after dark."
-                .into(),
-        cover: reading_art(90),
+    data.set_feature(crate::Feature {
+        item: crate::Slide {
+            title: title.into(),
+            episodes: "Chapter 7 of 12 · 2024".into(),
+            synopsis:
+                "An apprentice mapmaker charts a route through islands that only appear after dark."
+                    .into(),
+            cover: reading_art(90),
+            ..Default::default()
+        },
+        reading: true,
+        section: shots.ui.global::<Ids>().get_manga(),
+        action: "Continue · Chapter 7".into(),
         banner: Image::from_rgba8(banner),
-        from_list: true,
+        ..Default::default()
     });
 
     let rows = vec![
@@ -699,7 +704,20 @@ fn reading_gallery(width: u32, height: u32) {
     );
     novel.set_banner(super::still(126));
     novel.set_cover(cards[0].cover.clone());
-    novel.set_featured(0);
+    novel.set_feature(crate::Feature {
+        item: crate::Slide {
+            title: novel.get_title(),
+            episodes: novel.get_byline(),
+            synopsis: novel.get_description(),
+            cover: novel.get_cover(),
+            ..Default::default()
+        },
+        reading: true,
+        section: shots.ui.global::<Ids>().get_novels(),
+        action: "Continue · Chapter 8".into(),
+        banner: novel.get_banner(),
+        ..Default::default()
+    });
     novel.set_shelves(ModelRc::new(VecModel::from(vec![MangaShelf {
         title: "Continue reading".into(),
         entries: ModelRc::new(VecModel::from(cards)),

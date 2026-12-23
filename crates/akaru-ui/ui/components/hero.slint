@@ -133,15 +133,16 @@ export component FeatureAction inherits Rectangle {
     in property <length> size: 44px;
     in property <bool> primary;
     in property <bool> focused;
+    in property <bool> compact;
     in property <bool> leads;
     in property <bool> reading;
     in property <string> label;
     callback clicked();
     property <color> ink: root.on-page ? Theme.ink : #ffffff;
     property <bool> bare: Controls.plain && !root.primary;
-    property <length> lead: root.primary ? 46px : root.bare && root.leads ? 0px : 20px;
+    property <length> lead: root.compact ? (root.primary ? 30px : 8px) : root.primary ? 46px : root.bare && root.leads ? 0px : 20px;
     height: root.size;
-    width: round(title.preferred-width / 1px) * 1px + root.lead + 20px;
+    width: round(title.preferred-width / 1px) * 1px + root.lead + (root.compact ? 8px : 20px);
     border-radius: Controls.corner(root.size, true);
     border-width: root.primary || root.bare ? 0px : 1px;
     border-color: root.ink.with-alpha(0.14);
@@ -153,15 +154,15 @@ export component FeatureAction inherits Rectangle {
     accessible-action-default => { root.clicked(); }
 
     if root.primary: Icon {
-        x: 20px;
-        size: 18px;
+        x: root.compact ? 9px : 20px;
+        size: root.compact ? 15px : 18px;
         source: root.reading ? @image-url("../assets/icons/book-open.svg") : @image-url("../assets/icons/play.svg");
         tint: root.on-page ? Theme.background : #000000;
     }
     title := Text {
         x: root.lead;
         text: root.label;
-        font-size: 15px;
+        font-size: root.compact ? 13px : 15px;
         font-weight: Tokens.weight-semibold;
         color: !root.primary ? root.ink : root.on-page ? Theme.background : #000000;
         vertical-alignment: center;
@@ -207,6 +208,7 @@ export component FeaturePanel inherits Rectangle {
 }
 
 export component FeatureButtons inherits HorizontalLayout {
+    in property <bool> compact;
     in property <Feature> feature;
     in property <bool> on-page;
     in property <bool> enabled: true;
@@ -220,6 +222,7 @@ export component FeatureButtons inherits HorizontalLayout {
     spacing: 10px;
     if root.actionable: FeatureAction {
         size: root.size;
+        compact: root.compact;
         on-page: root.on-page;
         label: root.feature.action;
         primary: true;
@@ -229,6 +232,7 @@ export component FeatureButtons inherits HorizontalLayout {
     }
     FeatureAction {
         size: root.size;
+        compact: root.compact;
         on-page: root.on-page;
         label: "Details";
         primary: !root.actionable;
@@ -663,6 +667,8 @@ component FeatureCard inherits FeaturePanel {
 }
 
 export component HomeHero inherits FeaturePanel {
+    accessible-role: groupbox;
+    accessible-label: "Featured titles";
     property <bool> multiple: root.count > 1;
     property <length> inset: PageLayout.gutter(root.width);
     property <length> card-width: root.width - 2 * root.inset;

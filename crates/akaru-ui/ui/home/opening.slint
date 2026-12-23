@@ -2,7 +2,6 @@ import { FeaturePanel, HomeHero } from "../components/hero.slint";
 import { Reveal } from "../components/motion.slint";
 import { PageLayout } from "../components/page-layout.slint";
 import { ShellLayout } from "../settings-data.slint";
-import { HomeGlow } from "parts.slint";
 
 export component OpeningFrame inherits FeaturePanel {
     in property <length> viewport;
@@ -19,14 +18,6 @@ export component OpeningFrame inherits FeaturePanel {
 export component CarouselOpening inherits OpeningFrame {
     property <length> card-height: PageLayout.hero-height(root.column-width, root.viewport);
     height: root.top + root.card-height + 36px;
-
-    if root.feature.reading: HomeGlow {
-        x: -ShellLayout.left;
-        y: -root.scroll;
-        width: root.width + ShellLayout.left + ShellLayout.right;
-        height: min(root.viewport, root.top + root.card-height + 180px);
-        source: root.artwork;
-    }
 
     Reveal {
         x: 0px;

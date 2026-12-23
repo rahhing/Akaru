@@ -9,10 +9,10 @@ use slint::{ComponentHandle, Image, Model, ModelExt, ModelRc, SharedString, VecM
 use self::board::{Area, Form, Space, Tile, Wish};
 use super::{Block, Look, Move, Stops, Style};
 use crate::{
-    AppWindow, BackdropForm, BackdropSpotlightData, CaptionForm, ControlForm, HeadingForm,
-    HomeData, HomeRail, LiftForm, MosaicBoard, MosaicData, MosaicForm, MosaicPlace, MosaicReading,
-    MusicData, NavigationEdge, SectionForm, SurfaceForm, TabForm, artwork::Kind, focus,
-    navigation::Page, navigation_look, pages::Context,
+    AppWindow, BackdropForm, CaptionForm, ControlForm, Feed, HeadingForm, HomeData, HomeRail,
+    LiftForm, MosaicBoard, MosaicData, MosaicForm, MosaicPlace, MosaicReading, MusicData,
+    NavigationEdge, SectionForm, SurfaceForm, TabForm, artwork::Kind, focus, navigation::Page,
+    navigation_look, pages::Context,
 };
 
 pub(super) const STYLE: Style = Style {
@@ -270,7 +270,8 @@ fn chapter_line(progress: u32, chapters: Option<u32>) -> SharedString {
 fn arranged(ui: &AppWindow, space: Space) -> MosaicBoard {
     let home = ui.global::<HomeData>();
     let data = ui.global::<MosaicData>();
-    let rails = home.get_rails();
+    let feed = ui.global::<Feed>();
+    let rails = feed.get_rails();
 
     rails.model_tracker().track_row_count_changes();
 
@@ -279,15 +280,10 @@ fn arranged(ui: &AppWindow, space: Space) -> MosaicBoard {
         .map(|rail| (focus::row(rail.row), wish(&rail)))
         .collect();
     let extras = Extras {
-        feature: home.get_backdrop_enabled()
-            && !ui
-                .global::<BackdropSpotlightData>()
-                .get_item()
-                .title
-                .is_empty(),
-        week: data.get_week_total() > 0,
-        music: ui.global::<MusicData>().get_visible(),
-        reading: !data.get_reading().title.is_empty(),
+        feature: feed.get_enabled() && !feed.get_feature().item.title.is_empty(),
+        week: !feed.get_reading() && data.get_week_total() > 0,
+        music: !feed.get_reading() && ui.global::<MusicData>().get_visible(),
+        reading: !feed.get_reading() && !data.get_reading().title.is_empty(),
     };
     let wanted: Vec<_> = shelves.iter().map(|(_, wish)| *wish).collect();
 

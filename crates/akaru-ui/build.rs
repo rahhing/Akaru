@@ -16,8 +16,8 @@ const MOUNTS: [Mount; 2] = [
         file: "home.slint",
         component: "StyleHome",
         name: "StyleHomes",
-        interface: "",
-        wiring: "",
+        interface: "    in-out property <length> scroll;\n",
+        wiring: "        scroll <=> root.scroll;\n",
     },
     Mount {
         file: "navigation.slint",
@@ -62,7 +62,7 @@ fn mount_styles(styles: &Path, generated: &Path) -> io::Result<()> {
         .map(|entry| entry.map(|entry| entry.path()))
         .collect::<io::Result<Vec<_>>>()?;
 
-    folders.retain(|folder| folder.join("home.slint").is_file());
+    folders.retain(|folder| folder.is_dir());
     folders.sort();
 
     let keys = listed(folders.iter());
@@ -141,10 +141,13 @@ fn mounted(folders: &[PathBuf], mount: &Mount) -> String {
     let mut branches = String::new();
 
     for (index, folder) in folders.iter().enumerate() {
-        let path = folder.join(file);
+        let mut path = folder.join(file);
 
         if !path.is_file() {
-            continue;
+            if *file != "home.slint" {
+                continue;
+            }
+            path = folder.join("../../home/carousel-page.slint");
         }
 
         let path = path.to_string_lossy().replace('\\', "/");

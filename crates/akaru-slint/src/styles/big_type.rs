@@ -23,6 +23,7 @@ pub(super) const STYLE: Style = Style {
         menu: navigation_look::everything_else,
     }),
     follows: true,
+    words: true,
     order: words_first,
     look: Look {
         card_corner: 4.0,

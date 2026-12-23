@@ -1,0 +1,195 @@
+import { Notice } from "components/empty-state.slint";
+import { DownloadStatus, Feature, Poster, TitlePersonRow } from "data.slint";
+
+export struct MangaRow {
+    index: int,
+    label: string,
+    detail: string,
+    cover: image,
+    banner-url: string,
+    progress: float,
+    progress-text: string,
+    action: string,
+    heading: bool,
+    completed: bool,
+    downloadable: bool,
+}
+
+export struct MangaImage {
+    artwork: image,
+    width-ratio: float,
+    strip-offset: float,
+    strip-height: float,
+    loaded: bool,
+    failed: bool,
+}
+
+export struct MangaChapterRow {
+    index: int,
+    name: string,
+    number: string,
+    scanlator: string,
+    language: string,
+    read: bool,
+    page: int,
+    transfer: DownloadStatus,
+    selectable: bool,
+    selected: bool,
+}
+
+export struct MangaShelf {
+    title: string,
+    entries: [Poster],
+}
+
+export struct MangaSpotlight {
+    index: int,
+    name: string,
+    detail: string,
+    description: string,
+    cover: image,
+    banner: image,
+    from-list: bool,
+}
+
+export global MangaData {
+    in-out property <[MangaShelf]> shelves;
+    in-out property <Feature> feature;
+    callback choose-feature(int);
+    callback act();
+    in-out property <image> banner;
+    in-out property <length> scroll;
+    in-out property <bool> title-page;
+    in-out property <string> title;
+    in-out property <string> description;
+    in-out property <string> detail;
+    in-out property <image> cover;
+    in-out property <[MangaRow]> rows;
+    in-out property <[MangaRow]> matches;
+    in-out property <string> alt-title;
+    in-out property <int> read-count;
+    in-out property <int> available-count;
+    in-out property <string> progress-text;
+    in-out property <string> total-text;
+    in-out property <string> list-status;
+    in-out property <string> release;
+    in-out property <int> score;
+    in-out property <string> score-text;
+    in-out property <string> genre-line;
+    in-out property <string> rank-line;
+    in-out property <[TitlePersonRow]> characters;
+    in-out property <[MangaChapterRow]> chapter-rows;
+    in-out property <bool> show-unread;
+    in-out property <bool> show-downloaded;
+    in-out property <string> chapter-query;
+    in-out property <int> chapter-page;
+    in-out property <int> chapter-pages;
+    in-out property <int> chapter-total;
+    in-out property <int> selected-count;
+    in-out property <bool> page-selected;
+    in-out property <string> read-label;
+    in-out property <bool> chapters-loading;
+    in-out property <bool> refreshing;
+    in-out property <bool> source-menu;
+    in-out property <bool> match-open;
+    in-out property <string> match-query;
+    in-out property <string> match-status;
+    in-out property <bool> has-source;
+    in-out property <[string]> providers;
+    in-out property <[string]> languages;
+    in-out property <[string]> scanlators;
+    in-out property <int> provider-index;
+    in-out property <int> language-index;
+    in-out property <int> scanlator-index;
+    in-out property <string> query;
+    in-out property <string> status;
+    in-out property <Notice> notice;
+    in-out property <bool> descending;
+    in-out property <bool> can-read;
+    callback select(int);
+    callback download(int);
+    callback provider(int);
+    callback match-selected(int);
+    callback search(string);
+    callback filter(int, int);
+    callback sort();
+    callback start(bool);
+    callback books();
+    callback preview(int);
+    callback read-chapter(int);
+    callback toggle-chapter(int);
+    callback select-page(bool);
+    callback download-selected();
+    callback unread(bool);
+    callback downloaded(bool);
+    callback chapter-search(string);
+    callback chapter-page-to(int);
+    callback refresh();
+    callback manual-match();
+    callback close-match();
+    callback open-anilist();
+}
+
+export struct NovelSection {
+    index: int,
+    title: string,
+    cover: image,
+    total: int,
+    read: int,
+    started: bool,
+}
+
+export global NovelsData {
+    in-out property <Feature> feature;
+    callback choose-feature(int);
+    callback act();
+    callback preview(int);
+    in-out property <bool> entry;
+    in-out property <bool> editions;
+    in-out property <int> tab;
+    in-out property <string> query;
+    in-out property <[MangaShelf]> shelves;
+    in-out property <length> scroll;
+    in-out property <Notice> notice;
+    in-out property <string> title;
+    in-out property <string> byline;
+    in-out property <string> genres;
+    in-out property <string> description;
+    in-out property <image> cover;
+    in-out property <image> banner;
+    in-out property <[string]> groups;
+    in-out property <int> group;
+    in-out property <[NovelSection]> categories;
+    in-out property <[string]> parts;
+    in-out property <int> part;
+    in-out property <bool> picker-open;
+    in-out property <[int]> matches;
+    in-out property <int> highlight;
+    callback open-picker();
+    callback dismiss-picker();
+    callback accept-picker();
+    callback find-category(string);
+    callback choose-group(int);
+    callback choose-part(int);
+    in-out property <[string]> category-labels;
+    in-out property <int> read-count;
+    in-out property <int> available-count;
+    in-out property <int> category;
+    in-out property <bool> unread;
+    in-out property <string> filter;
+    in-out property <[MangaChapterRow]> chapters;
+    in-out property <[string]> states;
+    in-out property <int> page;
+    in-out property <int> pages;
+    in-out property <int> total;
+    in-out property <string> read-label;
+    callback browse(int, string);
+    callback select(int);
+    callback artwork(int);
+    callback choose(int);
+    callback search(string, bool);
+    callback paginate(int);
+    callback read(int);
+    callback download(int);
+    callback extensions();
+}

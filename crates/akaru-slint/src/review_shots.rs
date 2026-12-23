@@ -103,6 +103,8 @@ mod qa_start;
 mod read_aloud_shots;
 #[path = "review_shots/reading.rs"]
 mod reading_shots;
+#[path = "review_shots/reading_styles.rs"]
+mod reading_styles;
 #[path = "review_shots/search_shots.rs"]
 mod search_shots;
 #[path = "review_shots/season_pills.rs"]
@@ -357,8 +359,6 @@ fn library_shots(shots: &Shots) {
         "idle artwork is visible"
     );
 
-    // Exercise the backdrop transition without assuming a fixed poster hitbox.
-    // The scrolled-library integration test separately dispatches pointer events.
     let backdrop = shots.ui.global::<crate::PageBackdrop>();
     let second = snapshot[1].artwork.backdrop.as_deref().unwrap();
 
@@ -397,8 +397,6 @@ fn library_shots(shots: &Shots) {
     let mut focus = library.focus().borrow_mut();
 
     let section = focus.content();
-    // Continue Watching sits above the grid. Up from the tabs goes to the
-    // top menu, which also uses row zero but belongs to a different section.
     let grid = crate::focus::row(ids.get_library_grid_row());
 
     focus.focus_on(Target::row(section, grid)).unwrap();
@@ -516,8 +514,6 @@ fn review_navigation_transparency(shots: &Shots) {
 #[test]
 #[ignore = "renders interface screens for visual review into AKARU_REVIEW_SHOTS"]
 fn review_screens() {
-    // Library bindings enqueue updates through Slint's process-wide event proxy.
-    // Give this review its own process instead of sharing the proxy with other tests.
     const CHILD: &str = "AKARU_REVIEW_SCREENS_CHILD";
 
     if std::env::var_os(CHILD).is_none() {
@@ -2841,6 +2837,7 @@ pub(crate) fn review_window(width: u32, height: u32) -> (Pump, AppWindow, SlintC
 
     window.set_size(PhysicalSize::new(width, height));
     ui.set_window_buttons(true);
+    crate::styles::bind_feeds(&ui);
     crate::styles::apply(&ui, crate::styles::of("floating"));
     ui.show().unwrap();
 
@@ -3764,8 +3761,7 @@ fn notification_history_coalesces_cooldowns_and_keeps_dismissed_notices() {
     ui.set_page(PageKind::Home);
 
     let profiles = ui.global::<ProfilesData>();
-    // Finish loading the actual offline profile before simulating a switch.
-    // Otherwise an asynchronous refresh can overwrite the fake profile.
+
     pump.settle(|| profiles.get_current().current);
 
     assert!(
@@ -4290,8 +4286,6 @@ fn shared_hover_preview_action_spans_the_art_width() {
     pump.step();
     pump.run_for(Duration::from_millis(330));
 
-    // Sample the button near both ends, well away from its icon and label.
-    // The old left-aligned pill only lit the sample on the left.
     let pixels = pump.pixels.borrow();
     let filled = (300..430)
         .filter(|&y| {
@@ -4968,7 +4962,6 @@ fn review_title_episode_art() {
     shots.ui.global::<ShellLayout>().set_reduced_motion(true);
     shots.pump.run_for(Duration::from_millis(450));
 
-    // Center of Season 2 in this fixed 1440 × 900 fixture.
     let position = LogicalPosition::new(265.0, 356.0);
     let selected = Rc::new(std::cell::Cell::new(-1));
 
@@ -4993,8 +4986,6 @@ fn review_title_episode_art() {
 
     shots.take("detail-multiple-seasons.png");
 
-    // A long season selector must reveal keyboard focus without selecting it.
-    // The last segment should then be clickable inside the viewport.
     let mut series = data.get_header();
 
     series.seasons = ModelRc::new(VecModel::from(
@@ -5014,8 +5005,7 @@ fn review_title_episode_art() {
     focus.set_index(27);
     focus.set_visible(true);
     shots.take("detail-long-season-focus.png");
-    // Check both horizontal edges, away from the label. A faint fill alone
-    // must not pass as keyboard focus on this dark fixture.
+
     let pixels = shots.pump.pixels.borrow();
 
     for band in [334..342, 370..379] {
@@ -5077,12 +5067,17 @@ fn manga_spotlight_card_keeps_text_readable_and_ends_without_a_seam() {
         b: 255,
         a: 255,
     });
-    data.set_spotlight(crate::MangaSpotlight {
-        index: 1,
-        name: "A bright manga banner".into(),
-        description: "Manga spotlight text must not spill onto the shelves. "
-            .repeat(24)
-            .into(),
+    data.set_feature(crate::Feature {
+        item: crate::Slide {
+            id: 1,
+            title: "A bright manga banner".into(),
+            synopsis: "Manga spotlight text must not spill onto the shelves. "
+                .repeat(24)
+                .into(),
+            ..Default::default()
+        },
+        reading: true,
+        section: ui.global::<crate::Ids>().get_manga(),
         banner: Image::from_rgba8(banner),
         ..Default::default()
     });
@@ -5874,7 +5869,6 @@ fn libraries_spotlight_pairs_grid_posters_with_wide_tiles() {
     }
 
     assert!(spotlight.get_count() > 0);
-    // A pending poster must not be filled with the landscape and then ignored on arrival.
     assert_eq!(spotlight.get_item().cover.size().width, 0);
 
     let poster_width = |url: &str| {
@@ -6529,8 +6523,7 @@ fn review_library_backdrop_art(size: PhysicalSize) {
         painted,
         "the native renderer did not draw the Library backdrop"
     );
-    // Opt in only with the reported image; these are its
-    // foreground colors, not assumptions about arbitrary artwork.
+
     if std::env::var_os("AKARU_BACKDROP_QA_ASSERT_HEADROOM").is_some() {
         let (columns, rows, expected_start, min_pixels) = if size.width == 1024 {
             (490..650, 165, 58..125, 400)
@@ -7194,8 +7187,6 @@ fn a_hover_preview_stays_in_its_card_lane_and_leaves_the_row_below_visible() {
         "the overhang must stay within the gutter"
     );
 
-    // A horizontally scrolled shelf can start inside the shell viewport.
-    // The global popup may not paint or grab hits in the shelf gutter.
     hover.set_rail_left(315.0);
     hover.set_rail_width(155.0);
     pump.step();

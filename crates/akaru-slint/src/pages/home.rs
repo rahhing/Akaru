@@ -1351,35 +1351,6 @@ impl HomeController {
         }
     }
 
-    fn step(&self, ui: &AppWindow, direction: Direction) -> Option<bool> {
-        let style = styles::shown(ui);
-        let mut focus = self.focus.borrow_mut();
-
-        let current = focus
-            .focus()
-            .filter(|current| current.section == focus.content())?;
-
-        match (style.step)(focus.rows(), current, direction) {
-            Move::Usual => None,
-            Move::Stay => Some(true),
-            Move::Enter(row, index) => {
-                focus.enter(ui, row, index);
-                Some(true)
-            }
-            Move::Leave => {
-                focus.leave(ui, direction);
-                Some(true)
-            }
-            Move::To(row, index) => {
-                let target = Target::item(focus.content(), row, focus::key(index));
-
-                focus.focus_on(target);
-                focus.sync(ui);
-                Some(true)
-            }
-        }
-    }
-
     fn style_key(&self, ui: &AppWindow, intent: Intent) {
         let styles = ui.global::<Styles>();
         let count = styles::STYLES.len() as i32;
@@ -1556,7 +1527,40 @@ pub fn episode_action(episode: &Episode) -> String {
     }
 }
 
-fn shelf_lanes(ui: &AppWindow) -> Option<(RowId, NonZeroUsize)> {
+pub(super) fn step(
+    page: &RefCell<PageFocus>,
+    ui: &AppWindow,
+    direction: Direction,
+) -> Option<bool> {
+    let style = styles::shown(ui);
+    let mut focus = page.borrow_mut();
+
+    let current = focus
+        .focus()
+        .filter(|current| current.section == focus.content())?;
+
+    match (style.step)(focus.rows(), current, direction) {
+        Move::Usual => None,
+        Move::Stay => Some(true),
+        Move::Enter(row, index) => {
+            focus.enter(ui, row, index);
+            Some(true)
+        }
+        Move::Leave => {
+            focus.leave(ui, direction);
+            Some(true)
+        }
+        Move::To(row, index) => {
+            let target = Target::item(focus.content(), row, focus::key(index));
+
+            focus.focus_on(target);
+            focus.sync(ui);
+            Some(true)
+        }
+    }
+}
+
+pub(super) fn shelf_lanes(ui: &AppWindow) -> Option<(RowId, NonZeroUsize)> {
     let data = ui.global::<ShelfLanes>();
     let lanes = usize::try_from(data.get_count())
         .ok()
@@ -1655,7 +1659,7 @@ impl Controller for HomeController {
             return self.open_focused(ui).then_some(true);
         }
         if let Intent::Move(direction) = intent
-            && let Some(handled) = self.step(ui, direction)
+            && let Some(handled) = step(&self.focus, ui, direction)
         {
             return Some(handled);
         }

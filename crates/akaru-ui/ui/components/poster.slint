@@ -323,6 +323,7 @@ export component PosterRail inherits Rectangle {
     in property <int> skipped;
     in property <bool> focus-by-id;
     in property <bool> lazy-art;
+    in property <bool> progress-bars;
     in property <bool> dense;
     in property <bool> detailed: true;
     in property <length> gap: Look.grid-gap;
@@ -386,6 +387,7 @@ export component PosterRail inherits Rectangle {
             visible: index >= root.skipped;
             width: root.card-width;
             dense: root.dense;
+            list-badges: root.progress-bars && (poster.progress > 0 || poster.progress-text != "");
             detailed: root.detailed;
             property <length> y-in-view: self.absolute-position.y - root.viewport-top;
             property <length> x-in-rail: self.x + strip.content-x;

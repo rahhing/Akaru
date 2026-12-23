@@ -5,9 +5,9 @@ use akaru_focus::{Direction, Focus, Row, RowId};
 use slint::{ComponentHandle, Image, Model, ModelExt, ModelRc, VecModel};
 
 use crate::{
-    AppWindow, BackdropForm, CaptionForm, ControlForm, EpisodeForm, HeadingForm, HomeRail,
-    LiftForm, PlayerForm, SectionForm, StyleOption, StylePreviewBlock, Styles, SurfaceForm,
-    TabForm, TitleForm, navigation_look, pages::Context,
+    AppWindow, BackdropForm, CaptionForm, ControlForm, Episode, EpisodeForm, Feed, HeadingForm,
+    HomeRail, LiftForm, PlayerForm, SectionForm, StyleOption, StylePreviewBlock, Styles,
+    SurfaceForm, TabForm, TitleForm, navigation_look, pages::Context,
 };
 
 macro_rules! styles {
@@ -116,6 +116,7 @@ pub(crate) struct Style {
     pub line: &'static str,
     pub preview: &'static [Block],
     pub follows: bool,
+    pub words: bool,
     pub look: Look,
     pub navigation: Option<navigation_look::Look>,
     pub shows_day: bool,
@@ -135,6 +136,7 @@ impl Style {
         line: "",
         preview: &[],
         follows: false,
+        words: false,
         look: Look::FLOATING,
         navigation: None,
         shows_day: false,
@@ -163,7 +165,7 @@ pub(crate) struct Stops {
 
 pub(crate) struct DayRows {
     pub stops: Row,
-    pub week: Row,
+    pub week: Option<Row>,
     pub stacked: bool,
 }
 
@@ -216,6 +218,39 @@ pub(crate) fn shown(ui: &AppWindow) -> &'static Style {
     of(&ui.global::<Styles>().get_key())
 }
 
+pub(crate) fn bind_feeds(ui: &AppWindow) {
+    let feed = ui.global::<Feed>();
+
+    feed.on_as_rails(|shelves| {
+        shelves.model_tracker().track_row_count_changes();
+
+        let rails = (0..shelves.row_count())
+            .filter_map(|index| {
+                let shelf = shelves.row_data_tracked(index)?;
+                Some(HomeRail {
+                    row: index as i32 + 1,
+                    title: shelf.title,
+                    posters: shelf.entries,
+                    ..Default::default()
+                })
+            })
+            .collect::<Vec<_>>();
+        ModelRc::new(VecModel::from(rails))
+    });
+    feed.on_as_lead(|posters| {
+        ModelRc::new(posters.map(|poster| Episode {
+            id: poster.id,
+            series: poster.title,
+            title: poster.season,
+            badge: poster.action,
+            progress: poster.progress,
+            backdrop_url: poster.banner_url,
+            thumbnail: poster.cover,
+            ..Default::default()
+        }))
+    });
+}
+
 pub(crate) fn apply(ui: &AppWindow, style: &Style) {
     style.look.show(ui);
     ui.global::<Styles>().set_key(style.key.into());
@@ -226,6 +261,7 @@ pub(crate) fn by_name(name: &str) -> Option<&'static Style> {
 }
 
 pub(crate) fn offer(ui: &AppWindow) {
+    bind_feeds(ui);
     for style in STYLES {
         (style.prepare)(ui);
     }

@@ -1,6 +1,6 @@
 import { DownloadActions } from "components/download-button.slint";
-import { DownloadPhase, DownloadStatus } from "data.slint";
-export { DownloadActions, DownloadPhase, DownloadStatus }
+import { DownloadPhase, DownloadStatus, Feature } from "data.slint";
+export { DownloadActions, DownloadPhase, DownloadStatus, Feature }
 import { Notice, NoticeAct, NoticeKind, Notices } from "components/empty-state.slint";
 export { Notice, NoticeAct, NoticeKind, Notices }
 import { DiscordData } from "components/incognito.slint";
@@ -22,7 +22,7 @@ import { ArtworkAccent } from "components/artwork-accent.slint";
 export { ArtworkAccent }
 import { ArtworkGlow, BackdropFeatures, BackdropFrame, BackdropFraming, MediaBackdrop, PageArt } from "components/banner.slint";
 export { BackdropFeatures, BackdropFrame, BackdropFraming }
-import { MangaChapterRow, MangaData, MangaImage, MangaPage, MangaReaderData, MangaRow, MangaShelf, MangaSpotlight } from "reading.slint";
+import { MangaChapterRow, MangaData, MangaImage, MangaPage, MangaReaderData, MangaRow, MangaShelf } from "reading.slint";
 import { NovelPicker, NovelSection, NovelsData, NovelsPage } from "novels.slint";
 import { MangaEntryPage } from "manga-entry.slint";
 import { MangaReaderPage } from "manga-reader.slint";
@@ -40,6 +40,8 @@ import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, PagePla
 import { BrowseMemory } from "state.slint";
 import { SmartHome } from "home.slint";
 import { BackdropForm, CaptionForm, ControlForm, EpisodeForm, HeadingForm, LiftForm, Look, PlayerForm, SectionForm, StyleOption, StylePreviewBlock, Styles, SurfaceForm, TabForm, TitleForm } from "styles.slint";
+import { Feed } from "home/feed.slint";
+export { Feed }
 import { MountedStyles } from "mounted-styles.slint";
 export * from "style-data.slint";
 import { InboxChange, InboxPreview } from "match-inbox.slint";
@@ -92,7 +94,7 @@ export { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, Navi
 export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, SetupDestination, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, StatsData, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
 export { NovelSection, NovelsData }
-export { MangaChapterRow, MangaData, MangaImage, MangaReaderData, MangaRow, MangaShelf, MangaSpotlight }
+export { MangaChapterRow, MangaData, MangaImage, MangaReaderData, MangaRow, MangaShelf }
 export { BookParagraphData, BookReaderData, BookShelfRow, BooksData }
 export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryStorageRow, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, PagePlace, PlayerEpisode, PlayerStyle, Poster, SeekSegment, SignInData, SignInStep, Slide, BackdropSpotlightData, Theme, TitleData, TitleHeader, TitlePersonRow, Tip, TrackRow, VideoData, VideoMenuKind }
 
@@ -193,10 +195,12 @@ export component AppWindow inherits Window {
 
     property <string> shown-name: root.page-name(root.shown-page);
     init => {
+        Feed.page = root.shown-page;
         PagePlace.name = root.shown-name;
         PageLayout.window-width = root.width;
     }
     changed width => { PageLayout.window-width = self.width; }
+    changed shown-page => { Feed.page = root.shown-page; }
     changed shown-name => { PagePlace.name = root.shown-name; }
 
     pure function settings-page(page: PageKind) -> bool {
