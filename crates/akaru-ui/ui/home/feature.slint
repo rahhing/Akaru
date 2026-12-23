@@ -7,6 +7,7 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { BackdropSpotlightData, HomeData } from "../pages.slint";
 import { FocusState, Ids } from "../state.slint";
+import { Look } from "../styles.slint";
 
 export component HomePicture inherits Rectangle {
     in property <image> source;
@@ -124,7 +125,7 @@ export component HomeFeature inherits FeatureSurface {
             y: parent.height - self.height;
             width: root.cover-width;
             height: root.cover-height;
-            border-radius: 14px;
+            border-radius: Look.card-corner;
             clip: true;
             background: Theme.subtle;
             CardPicture { source: root.item.cover; }

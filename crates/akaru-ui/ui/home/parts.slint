@@ -2,6 +2,7 @@ import { FocusRing, Icon } from "../components/basics.slint";
 import { ArtworkGlow } from "../components/banner.slint";
 import { Button, ButtonIntent } from "../components/buttons.slint";
 import { RailPage, ShelfHeading } from "../components/carousel.slint";
+import { Controls } from "../components/controls.slint";
 import { EpisodeRail, EpisodeRailSection } from "../components/episode.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { PageLayout } from "../components/page-layout.slint";
@@ -36,7 +37,7 @@ export component WaitingShelf inherits Rectangle {
         y: 0px;
         width: root.card-width;
         height: PosterMetrics.body-height(root.card-width);
-        border-radius: Tokens.radius-lg;
+        border-radius: Look.card-corner;
         background: Theme.ink.with-alpha(0.05);
     }
 }
@@ -45,7 +46,7 @@ export component FirstSteps inherits Rectangle {
     callback add-source(int);
 
     height: content.preferred-height;
-    border-radius: 22px;
+    border-radius: Look.panel-corner;
     background: Theme.ink.with-alpha(0.05);
     border-width: 1px;
     border-color: Theme.ink.with-alpha(0.08);
@@ -109,7 +110,7 @@ export component HomeTools inherits Rectangle {
     visible: !HomeData.no-sources;
     width: 36px;
     height: 36px;
-    border-radius: min(18px, Look.control-corner);
+    border-radius: Controls.corner(self.height, true);
     background: Theme.ink.with-alpha(touch.has-hover || HomeData.actions-open ? 0.17 : 0.08);
     transform-scale: touch.pressed ? Motion.press-scale : 1;
     accessible-role: button;
@@ -131,7 +132,7 @@ export component HomeTools inherits Rectangle {
         y: -3px;
         width: parent.width + 6px;
         height: parent.height + 6px;
-        radius: min(18px, Look.control-corner);
+        radius: Controls.corner(36px, true);
         shown: root.focused;
     }
 
@@ -164,7 +165,7 @@ component ToolsMenu inherits Rectangle {
             : root.anchor-top + 44px - (1 - root.presence) * Motion.rise;
         width: 232px;
         height: list.preferred-height;
-        border-radius: 20px;
+        border-radius: Look.panel-corner;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.12);
         background: Theme.paper.with-alpha(0.62);
@@ -192,7 +193,7 @@ component ToolsMenu inherits Rectangle {
                 property <bool> focused: FocusState.visible && HomeData.action-index == index;
 
                 height: 42px;
-                border-radius: 13px;
+                border-radius: max(0px, Look.panel-corner - 8px);
                 background: Theme.ink.with-alpha(touch.pressed ? 0.14 : touch.has-hover || self.focused ? 0.09 : 0);
                 accessible-role: button;
                 accessible-label: entry.label;

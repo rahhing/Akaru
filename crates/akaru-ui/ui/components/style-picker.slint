@@ -3,13 +3,13 @@ import { Button } from "buttons.slint";
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { StyleOption, StylePreviewBlock, Styles } from "../styles.slint";
+import { Look, StyleOption, StylePreviewBlock, Styles } from "../styles.slint";
 
 export component StylePreview inherits Rectangle {
     in property <[StylePreviewBlock]> blocks;
 
     clip: true;
-    border-radius: 14px;
+    border-radius: Look.card-corner;
     background: #0b0c0f;
 
     for block in root.blocks: Rectangle {
@@ -50,7 +50,7 @@ export component StyleTile inherits Rectangle {
         height: picture.height;
         x: 0px;
         y: 0px;
-        border-radius: 14px;
+        border-radius: Look.card-corner;
         border-width: root.current ? 2px : 1px;
         border-color: Theme.ink.with-alpha(root.current ? 0.86 : touch.has-hover ? 0.3 : 0.12);
         animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -61,7 +61,7 @@ export component StyleTile inherits Rectangle {
         y: 0px;
         width: picture.width;
         height: picture.height;
-        radius: 14px;
+        radius: Look.card-corner;
         shown: root.focused;
     }
 
@@ -156,7 +156,7 @@ export component StyleSheet inherits Rectangle {
         y: round((parent.height - self.height) / 2px) * 1px + (1 - root.presence) * Motion.rise;
         width: min(780px, root.width - 48px, (root.height - 48px - 98px - 3 * 46px - 28px) / 1.5 + 76px);
         height: body.preferred-height;
-        border-radius: 24px;
+        border-radius: Look.panel-corner;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.12);
         background: Theme.paper.with-alpha(0.62);
