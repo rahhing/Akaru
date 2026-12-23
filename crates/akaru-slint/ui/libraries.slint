@@ -1,4 +1,5 @@
-import { RailPage } from "components/carousel.slint";
+import { CardPicture, RailPage } from "components/carousel.slint";
+import { Reveal } from "components/motion.slint";
 import { Button } from "components/buttons.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SettingsData, ShellLayout } from "settings-data.slint";
@@ -9,94 +10,81 @@ import { Tokens } from "generated/tokens.slint";
 import { HomeRail, LibraryTile, Poster } from "data.slint";
 import { StatsSection, StatsSource } from "stats.slint";
 import { FocusState, HoverCard, Ids, PageBackdrop, Tip } from "state.slint";
-import { FocusRing, SectionHeader } from "components/basics.slint";
+import { FocusRing, Icon, SectionHeader } from "components/basics.slint";
 import { MediaBackdrop } from "components/banner.slint";
-import { EpisodeRailSection } from "components/episode.slint";
+import { EpisodeMetrics, EpisodeRailSection } from "components/episode.slint";
 import { TextField } from "components/field.slint";
 import { GridMetrics, VirtualGrid } from "components/grid.slint";
-import { GenreChips, Segmented } from "components/tabs.slint";
+import { GenreChips } from "components/tabs.slint";
 
 component Tile inherits Rectangle {
     in property <LibraryTile> tile;
     in property <bool> focused;
     callback open(int);
 
-    height: self.width / Tokens.episode-aspect + 48px;
+    height: EpisodeMetrics.card-height(self.width);
+    accessible-role: button;
+    accessible-label: root.tile.name;
+    accessible-description: root.tile.detail;
+    accessible-action-default => { root.open(root.tile.key); }
 
     art := Rectangle {
-        y: 0;
-        height: parent.width / Tokens.episode-aspect;
+        y: 0px;
+        height: parent.width * 9 / 16;
         border-radius: Tokens.radius-lg;
         clip: true;
-        background: Theme.gray-900;
+        background: Theme.subtle-highlight;
 
-        Image {
-            property <float> zoom: touch.has-hover ? 1.02 : 1;
+        if root.tile.artwork.width == 0: Icon {
+            source: @image-url("assets/icons/libraries.svg");
+            size: 32px;
+            tint: Theme.ink.with-alpha(0.3);
+        }
 
-            width: parent.width * self.zoom;
-            height: parent.height * self.zoom;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+        CardPicture {
             source: root.tile.artwork;
-            image-fit: cover;
-
-            animate zoom { duration: Tokens.zoom; easing: ease-out; }
-        }
-
-        Rectangle {
-            y: parent.height * 0.3;
-            height: parent.height * 0.7;
-            background: @linear-gradient(0deg, Theme.background.with-alpha(0.8) 0%, transparent 100%);
-        }
-
-        Text {
-            x: 16px;
-            y: parent.height - self.height - 12px;
-            width: parent.width - 32px;
-            text: root.tile.name;
-            color: Theme.ink;
-            font-size: Tokens.text-2xl;
-            font-weight: Tokens.weight-semibold;
-            overflow: elide;
+            hovered: touch.has-hover;
+            pressed: touch.pressed;
         }
     }
 
     FocusRing {
-        x: art.x - self.spread;
-        y: art.y - self.spread;
-        width: art.width + 2 * self.spread;
-        height: art.height + 2 * self.spread;
+        y: 0px;
+        height: art.height;
         radius: Tokens.radius-lg;
+        spread: 0px;
         shown: root.focused;
     }
 
     VerticalLayout {
         y: art.height;
-        height: 48px;
-        padding-top: 8px;
+        height: EpisodeMetrics.caption-height;
+        padding-top: 9px;
         spacing: 2px;
 
         Text {
-            text: root.tile.detail;
-            color: Theme.foreground;
-            font-size: Tokens.text-base;
-            font-weight: Tokens.weight-medium;
+            height: 20px;
+            text: root.tile.name;
+            color: Theme.ink.with-alpha(0.94);
+            font-size: 15px;
+            font-weight: Tokens.weight-semibold;
             overflow: elide;
+            vertical-alignment: center;
         }
 
         Text {
-            text: root.tile.source;
-            color: Theme.muted;
-            font-size: Tokens.text-sm;
+            height: 17px;
+            text: root.tile.detail + (root.tile.detail != "" && root.tile.source != "" ? " · " : "") + root.tile.source;
+            color: Theme.ink.with-alpha(0.56);
+            font-size: 13px;
             overflow: elide;
+            vertical-alignment: center;
         }
     }
 
     touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => {
-            root.open(root.tile.key);
-        }
+        clicked => { root.open(root.tile.key); }
         changed has-hover => {
             if self.has-hover { PageBackdrop.hover(root.tile.artwork-url); }
             else { PageBackdrop.leave(); }
@@ -118,8 +106,9 @@ export component LibrariesPage inherits Rectangle {
     property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + 24px;
     property <length> column-x: PageLayout.gutter(root.width);
     property <length> column-width: max(0px, root.width - 2 * root.column-x);
-    out property <int> columns: PageLayout.columns(root.column-width, 230px, 16px, 5);
-    property <length> tile-width: (root.column-width - (root.columns - 1) * 16px) / root.columns;
+    out property <int> columns: EpisodeMetrics.per-view(root.column-width);
+    property <length> tile-width: EpisodeMetrics.width-for-rail(root.column-width);
+    property <length> tile-pitch: EpisodeMetrics.card-height(root.tile-width) + EpisodeMetrics.gap;
     property <int> focused-index: FocusState.index-in(Ids.libraries, Ids.libraries-tiles-row);
     property <string> focused-art: root.focused-index >= 0 && root.focused-index < root.tiles.length ? root.tiles[root.focused-index].artwork-url : "";
     changed focused-art => { root.focus-backdrop(self.focused-art); }
@@ -133,7 +122,11 @@ export component LibrariesPage inherits Rectangle {
         scroll: -page.content-y;
     }
 
-    page := Flickable {
+    page := RailPage {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
         content-y <=> root.scroll;
         changed content-y => { PageBackdrop.leave(); Tip.open = false; }
         content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
@@ -159,38 +152,53 @@ export component LibrariesPage inherits Rectangle {
             x: root.column-x;
             y: root.feature-end;
             width: root.column-width;
-            spacing: 16px;
+            spacing: PageLayout.shelf-gap(root.width);
             alignment: start;
 
-            HorizontalLayout {
-                spacing: 12px;
-                alignment: start;
+            Reveal {
+                order: 1;
+                height: shelf.preferred-height;
 
-                SectionHeader {
-                    text: root.heading;
-                    horizontal-stretch: 1;
-                    count: root.tiles.length == 1 ? "1 library" : "\{root.tiles.length} libraries";
-                }
-                Button { text: "Fix-it inbox"; glass: true; clicked => { root.open-library(-1); } }
-            }
+                shelf := VerticalLayout {
+                    spacing: 18px;
 
-            Rectangle {
-                height: ceil(root.tiles.length / root.columns) * (root.tile-width / Tokens.episode-aspect + 48px + 16px);
+                    HorizontalLayout {
+                        spacing: 12px;
 
-                for tile[index] in root.tiles: Tile {
-                    x: mod(index, root.columns) * (root.tile-width + 16px);
-                    y: floor(index / root.columns) * (root.tile-width / Tokens.episode-aspect + 48px + 16px);
-                    width: root.tile-width;
-                    tile: tile;
-                    focused: index == root.focused-index;
-                    open(key) => {
-                        root.open-library(key);
+                        SectionHeader {
+                            text: root.heading;
+                            horizontal-stretch: 1;
+                            count: root.tiles.length == 1 ? "1 library" : "\{root.tiles.length} libraries";
+                        }
+
+                        Button {
+                            text: "Fix-it inbox";
+                            rounded: true;
+                            clicked => { root.open-library(-1); }
+                        }
+                    }
+
+                    if root.tiles.length > 0: Rectangle {
+                        height: ceil(root.tiles.length / root.columns) * root.tile-pitch - EpisodeMetrics.gap;
+
+                        for tile[index] in root.tiles: Tile {
+                            x: mod(index, root.columns) * (root.tile-width + EpisodeMetrics.gap);
+                            y: floor(index / root.columns) * root.tile-pitch;
+                            width: root.tile-width;
+                            tile: tile;
+                            focused: index == root.focused-index;
+                            changed focused => { if self.focused { page.reveal(column.y + 54px + self.y, self.height); } }
+                            open(key) => { root.open-library(key); }
+                        }
                     }
                 }
             }
 
             if root.storage-status != "": Text {
-                text: root.storage-status; color: Theme.muted-highlight; wrap: word-wrap;
+                text: root.storage-status;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+                wrap: word-wrap;
             }
             if root.inventory-dashboard.name != "": StatsSection {
                 width: root.column-width;
@@ -209,7 +217,6 @@ export component LibraryPage inherits Rectangle {
     in property <HomeRail> continue-watching;
     in property <string> status;
     in property <bool> searchable;
-    in property <[string]> tabs;
     in property <[string]> sorts;
     in-out property <int> sort;
     in-out property <string> search;
@@ -236,25 +243,13 @@ export component LibraryPage inherits Rectangle {
         : root.focused-poster >= 0 && root.focused-poster < root.posters.length
             ? root.posters[root.focused-poster].banner-url
             : "";
-    property <int> tab;
-
-    function reveal(target-top: length, target-height: length) {
-        let top = target-top - 96px;
-        let bottom = target-top + target-height + 32px;
-        if top < -page.content-y {
-            page.content-y = -max(0px, top);
-        } else if bottom > -page.content-y + page.height - ShellLayout.bottom-overlay {
-            page.content-y = max(page.height - page.content-height, page.height - ShellLayout.bottom-overlay - bottom);
-        }
-    }
+    property <bool> roomy: root.column-width >= 760px;
 
     changed content-row => {
         if self.content-row == Ids.library-continue-row && resume.visible {
-            self.reveal(resume.y, resume.height);
-        } else if self.content-row == Ids.library-tabs-row {
-            self.reveal(tabs.y, tabs.height);
+            page.reveal(resume.y, resume.height);
         } else if self.content-row == Ids.library-sorts-row {
-            self.reveal(controls.y, controls.height);
+            page.reveal(controls.y, controls.height);
         }
     }
 
@@ -264,7 +259,7 @@ export component LibraryPage inherits Rectangle {
 
     changed top-focused => {
         if self.top-focused {
-            page.content-y = 0px;
+            page.glide-to(0px);
         }
     }
 
@@ -279,8 +274,12 @@ export component LibraryPage inherits Rectangle {
     }
 
     page := RailPage {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
         content-y <=> root.scroll;
-        content-height: grid.y + grid.height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
+        content-height: listing.y + listing.height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
         changed content-y => {
             HoverCard.open = false;
@@ -314,70 +313,56 @@ export component LibraryPage inherits Rectangle {
             count: root.count;
         }
 
-        tabs := Segmented {
+        controls := Rectangle {
             x: root.column-x;
-            y: heading.y + heading.height + 12px;
-            items: root.tabs;
-            current <=> root.tab;
-            glass: true;
-            section-id: Ids.library;
-            row-id: Ids.library-tabs-row;
+            y: heading.y + heading.height + 4px;
+            width: root.column-width;
+            height: root.roomy || !root.searchable ? sorts.height : sorts.height + 46px;
+
+            sorts := GenreChips {
+                x: -8px;
+                y: 0px;
+                width: parent.width + 8px - (root.roomy && root.searchable ? 300px : 0px);
+                genres: root.sorts;
+                current <=> root.sort;
+                section-id: Ids.library;
+                row-id: Ids.library-sorts-row;
+                focus-offset: 1;
+                chip-alignment: start;
+                selected(index) => { root.sort-selected(index); }
+            }
+
+            if root.searchable: TextField {
+                x: root.roomy ? parent.width - self.width : 0px;
+                y: root.roomy ? round((sorts.height - self.height) / 2px) * 1px : sorts.height - 6px;
+                width: root.roomy ? 280px : parent.width;
+                height: Tokens.button-lg;
+                placeholder: "Search this library";
+                icon: @image-url("assets/icons/search-field.svg");
+                has-icon: true;
+                text <=> root.search;
+                focused: FocusState.is(Ids.library, Ids.library-sorts-row, 0);
+                edited(text) => { root.search-edited(text); }
+                claimed => { root.field-claimed(0); }
+            }
         }
 
-        controls := VerticalLayout {
+        status := Text {
             x: root.column-x;
-            y: tabs.y + tabs.height + 12px;
+            y: controls.y + controls.height;
             width: root.column-width;
-            height: self.preferred-height;
-            spacing: 8px;
-
-            if root.status != "": Text {
-                text: root.status;
-                color: Theme.foreground;
-            }
-
-            HorizontalLayout {
-                spacing: 16px;
-                alignment: start;
-
-                if root.searchable: VerticalLayout {
-                    alignment: center;
-                    width: clamp(root.column-width * 0.33, 144px, 300px);
-
-                    TextField {
-                        placeholder: "Search";
-                        icon: @image-url("assets/icons/search-field.svg");
-                        has-icon: true;
-                        text <=> root.search;
-                        focused: FocusState.is(Ids.library, Ids.library-sorts-row, 0);
-                        edited(text) => {
-                            root.search-edited(text);
-                        }
-                        claimed => {
-                            root.field-claimed(0);
-                        }
-                    }
-                }
-
-                GenreChips {
-                    horizontal-stretch: 1;
-                    genres: root.sorts;
-                    current <=> root.sort;
-                    section-id: Ids.library;
-                    row-id: Ids.library-sorts-row;
-                    focus-offset: 1;
-                    chip-alignment: start;
-                    selected(index) => {
-                        root.sort-selected(index);
-                    }
-                }
-            }
+            height: root.status != "" ? 32px : 0px;
+            text: root.status;
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-sm;
+            overflow: elide;
+            vertical-alignment: center;
         }
 
         resume := EpisodeRailSection {
             pan-page(delta) => { page.pan(delta); }
             x: root.column-x;
-            y: controls.y + controls.preferred-height + 22px;
+            y: status.y + status.height + 6px;
             width: root.column-width;
             height: self.visible ? self.preferred-height : 0px;
             visible: root.continue-watching.episodes.length > 0;
@@ -389,24 +374,25 @@ export component LibraryPage inherits Rectangle {
             }
         }
 
-        grid := VirtualGrid {
+        listing := Reveal {
             x: root.column-x;
-            y: resume.y + resume.height + (resume.visible ? 18px : 0px);
+            y: resume.y + resume.height + (resume.visible ? PageLayout.shelf-gap(root.width) : 0px);
             width: root.column-width;
-            posters: root.posters;
-            columns: root.columns;
-            viewport-top: -page.content-y - self.y;
-            viewport-height: page.height;
-            section-id: Ids.library;
-            row-id: Ids.library-grid-row;
-            open(id) => {
-                root.open-title(id);
-            }
-            window-changed(first, last) => {
-                root.window-changed(first, last);
-            }
-            reveal(top, height) => {
-                root.reveal(grid.y + top, height);
+            height: grid.height;
+            order: 2;
+
+            grid := VirtualGrid {
+                y: 0px;
+                width: root.column-width;
+                posters: root.posters;
+                columns: root.columns;
+                viewport-top: -page.content-y - listing.y;
+                viewport-height: page.height;
+                section-id: Ids.library;
+                row-id: Ids.library-grid-row;
+                open(id) => { root.open-title(id); }
+                window-changed(first, last) => { root.window-changed(first, last); }
+                reveal(top, height) => { page.reveal(listing.y + top, height); }
             }
         }
     }

@@ -259,14 +259,12 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
 fn navigation_transparency_reveals_art_without_reframing_the_page() {
     let size = PhysicalSize::new(1024, 640);
     let (pump, ui, _context) = review_window(size.width, size.height);
-
-    ui.set_page(PageKind::Home);
+    ui.set_page(PageKind::Library);
     ui.set_rail_current(0);
     ui.window().dispatch_event(WindowEvent::PointerMoved {
         position: LogicalPosition::new(500.0, 360.0),
     });
-
-    let home = ui.global::<HomeData>();
+    let library = ui.global::<LibraryData>();
     let layout = ui.global::<ShellLayout>();
 
     layout.set_reduced_motion(true);
@@ -283,7 +281,7 @@ fn navigation_transparency_reveals_art_without_reframing_the_page() {
             a: 255,
         };
     }
-    home.set_banner(Image::from_rgba8(art));
+    library.set_banner(Image::from_rgba8(art));
 
     let px = |x: usize, y: usize| pump.pixels.borrow()[y * size.width as usize + x];
     let output = std::env::var_os("AKARU_NAV_QA").map(PathBuf::from);

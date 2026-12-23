@@ -93,7 +93,6 @@ pub struct LibraryController {
     focus: RefCell<PageFocus>,
     source: Source,
     continue_row: RowId,
-    tabs_row: RowId,
     sorts_row: RowId,
     grid_row: RowId,
     model: Rc<DiffModel<Poster>>,
@@ -154,6 +153,7 @@ impl LibraryController {
 
             let weak = me.clone();
             let subject_owner = me.clone();
+
             let backdrop = Backdrop::new(
                 ui,
                 ctx.cards.artwork.clone(),
@@ -181,7 +181,6 @@ impl LibraryController {
                 )),
                 source,
                 continue_row: focus::row(ids.get_library_continue_row()),
-                tabs_row: focus::row(ids.get_library_tabs_row()),
                 sorts_row: focus::row(ids.get_library_sorts_row()),
                 grid_row: focus::row(ids.get_library_grid_row()),
                 model,
@@ -203,17 +202,9 @@ impl LibraryController {
         });
 
         let searchable = controller.source.searchable();
-        let tabs = if searchable {
-            vec!["Library", "Collections", "Playlists", "Folders"]
-        } else {
-            vec!["Library"]
-        };
 
         data.set_name(controller.source.name().into());
         data.set_searchable(searchable);
-        data.set_tabs(ModelRc::new(VecModel::from(
-            tabs.into_iter().map(SharedString::from).collect::<Vec<_>>(),
-        )));
         data.set_sorts(ModelRc::new(VecModel::from(
             SORT_NAMES[..controller.source.sorts()]
                 .iter()
@@ -650,11 +641,6 @@ impl LibraryController {
         let columns = NonZeroUsize::new(self.columns.get()).unwrap_or(NonZeroUsize::MIN);
         let rows = [
             Row::new(
-                self.tabs_row,
-                Flow::Horizontal,
-                focus::indexed(if self.source.searchable() { 4 } else { 1 }),
-            ),
-            Row::new(
                 self.sorts_row,
                 Flow::Horizontal,
                 focus::keyed(
@@ -701,14 +687,6 @@ impl Controller for LibraryController {
             let id = self.resume.rows().get(index).map(|episode| episode.id);
 
             return id.is_some_and(|id| self.ctx.resume(id, &self.resume));
-        }
-
-        if focus.row == self.tabs_row {
-            if index > 0 {
-                self.ctx
-                    .toast("Collections, playlists and folders arrive with media server libraries");
-            }
-            return true;
         }
 
         if focus.row == self.sorts_row {

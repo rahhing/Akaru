@@ -3009,7 +3009,6 @@ fn review_metadata(shots: &Shots) {
 
     library.set_name("All titles".into());
     library.set_count(format!("{} titles", snapshot.len()).into());
-    library.set_tabs(strings(&["Library"]));
     library.set_sorts(strings(&["Catalog order", "Title", "Newest", "Score"]));
     library.set_banner(music_art(1, false));
     library.set_posters(ModelRc::new(VecModel::from(posters)));
@@ -5685,8 +5684,6 @@ fn library_continue_watching_matches_home_card_sizing_and_click() {
 
     library.on_open_episode(move |id| handler.set(id));
 
-    // Find the actual shelf vertically, then prove the same x coordinates
-    // target the same episodes despite each page's different toolbar.
     let click = |x, y| {
         clicked.set(0);
 
@@ -5914,9 +5911,7 @@ fn provider_discover_rails_use_shared_hover_and_dispatch_the_right_title() {
 fn the_shared_backdrop_crop_keeps_the_upper_artwork_visible() {
     let size = PhysicalSize::new(1440, 900);
     let (pump, ui, _context) = review_window(size.width, size.height);
-
-    ui.set_page(PageKind::Home);
-
+    ui.set_page(PageKind::Library);
     let mut art = SharedPixelBuffer::<Rgba8Pixel>::new(640, 420);
 
     let (rows, remainder) = art.make_mut_slice().as_chunks_mut::<640>();
@@ -5942,7 +5937,8 @@ fn the_shared_backdrop_crop_keeps_the_upper_artwork_visible() {
 
         line.fill(color);
     }
-    ui.global::<HomeData>().set_banner(Image::from_rgba8(art));
+    ui.global::<LibraryData>()
+        .set_banner(Image::from_rgba8(art));
     pump.run_for(Duration::from_millis(650));
 
     let pixels = pump.pixels.borrow();
@@ -6121,11 +6117,6 @@ fn check_shared_backdrop_spotlight(size: PhysicalSize) {
         Image::from_rgba8(pixels)
     };
     let calls = Rc::new(RefCell::new(Vec::new()));
-
-    ui.global::<HomeData>().on_open_title({
-        let calls = calls.clone();
-        move |id| calls.borrow_mut().push((PageKind::Home, id))
-    });
     ui.global::<crate::LibrariesData>().on_open_library({
         let calls = calls.clone();
         move |id| calls.borrow_mut().push((PageKind::Libraries, id))
@@ -6165,12 +6156,7 @@ fn check_shared_backdrop_spotlight(size: PhysicalSize) {
     ui.set_slides(ModelRc::from(&[slide][..]));
 
     let output = std::env::var_os("AKARU_BACKDROP_QA").map(PathBuf::from);
-    for page in [
-        PageKind::Home,
-        PageKind::Libraries,
-        PageKind::Library,
-        PageKind::Discover,
-    ] {
+    for page in [PageKind::Libraries, PageKind::Library, PageKind::Discover] {
         ui.set_page(page);
         pump.run_for(Duration::from_millis(120));
         if let Some(output) = &output {
@@ -6198,8 +6184,7 @@ fn check_shared_backdrop_spotlight(size: PhysicalSize) {
         let sample = pump.pixels.borrow()[y * size.width as usize + x];
 
         assert!(sample.b > sample.r.saturating_add(100), "cover in {page:?}");
-
-        if page == PageKind::Home && size.width == 1024 {
+        if page == PageKind::Libraries && size.width == 1024 {
             let frame = pump.pixels.borrow();
             let pixel = |x: usize, y: usize| frame[y * size.width as usize + x];
             let cover_end = (y..size.height as usize)
@@ -6216,11 +6201,10 @@ fn check_shared_backdrop_spotlight(size: PhysicalSize) {
                         p.r > 210 && p.g > 210 && p.b > 210
                     })
                 })
-                .expect("Home heading should be visible");
-
+                .expect("the Libraries heading should be visible");
             assert!(
                 heading_start > cover_end + 16,
-                "Home ({heading_start}) must clear the cover ({cover_end})"
+                "Libraries ({heading_start}) must clear the cover ({cover_end})"
             );
         }
         for event in [
@@ -6252,8 +6236,6 @@ fn seed_shared_backdrop_fixture(ui: &AppWindow, banner: &Image) {
             ..Default::default()
         }]))
     };
-
-    ui.global::<HomeData>().set_banner(banner.clone());
     ui.global::<crate::LibrariesData>()
         .set_banner(banner.clone());
     ui.global::<LibraryData>().set_banner(banner.clone());
@@ -6341,10 +6323,10 @@ fn page_backdrops_share_a_text_scrim_and_fade_into_the_screen() {
             .map(|y| px(1245, top + y))
             .to_vec();
         let mut baseline = baseline.borrow_mut();
-        if let Some(home) = baseline.as_ref() {
+        if let Some(first) = baseline.as_ref() {
             assert_eq!(
-                signature, *home,
-                "{name}: full-height backdrop must match Home"
+                signature, *first,
+                "{name}: full-height backdrop must match Libraries"
             );
         } else {
             *baseline = Some(signature);
@@ -6352,7 +6334,6 @@ fn page_backdrops_share_a_text_scrim_and_fade_into_the_screen() {
     };
 
     for (page, name) in [
-        (PageKind::Home, "home"),
         (PageKind::Libraries, "libraries"),
         (PageKind::Library, "library"),
         (PageKind::Title, "title"),
@@ -6373,8 +6354,6 @@ fn page_backdrops_share_a_text_scrim_and_fade_into_the_screen() {
     music.set_has_backdrop(true);
     music.set_visible(true);
     music.set_expanded(true);
-    // The full-window player may sit above or below the chrome. Its surface
-    // still uses the shared crop and must fade into uninterrupted black.
     pump.run_for(Duration::from_millis(160));
 
     assert!(pump.pixels.borrow()[185 * 1280 + 1245].r > 145);
@@ -6391,8 +6370,6 @@ fn page_backdrops_share_a_text_scrim_and_fade_into_the_screen() {
 
 #[test]
 fn shared_backdrop_keeps_a_high_subject_visible_across_pages() {
-    // At this ultrawide ratio a cover crop can erase the head even before
-    // the shelf overlaps the art. Use the real Rust callback on every page.
     let size = PhysicalSize::new(1920, 780);
     let (pump, ui, _context) = review_window(size.width, size.height);
 
@@ -6434,7 +6411,6 @@ fn shared_backdrop_keeps_a_high_subject_visible_across_pages() {
     };
 
     for (page, name) in [
-        (PageKind::Home, "home"),
         (PageKind::Libraries, "libraries"),
         (PageKind::Library, "library"),
         (PageKind::Title, "title"),
@@ -6463,10 +6439,9 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     let (pump, ui, _platform) = review_window(1280, 720);
 
     crate::smart_backdrop::bind(&ui);
-    ui.set_page(PageKind::Home);
+    ui.set_page(PageKind::Library);
     ui.global::<ShellLayout>().set_reduced_motion(false);
-
-    let home = ui.global::<HomeData>();
+    let library = ui.global::<LibraryData>();
     let solid = |r, g, b| {
         let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(720, 420);
 
@@ -6482,8 +6457,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
             pump.step();
         }
     };
-
-    home.set_banner(red.clone());
+    library.set_banner(red.clone());
     settle();
 
     let before = sample();
@@ -6492,8 +6466,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
 
     let reference = u16::from(before.r) + u16::from(before.b);
 
-    home.set_banner(blue);
-
+    library.set_banner(blue);
     let mut mixed = false;
 
     for _ in 0..52 {
@@ -6512,14 +6485,13 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     assert!(mixed, "the native renderer did not animate the crossfade");
     assert!(sample().b >= 120 && sample().r < 36);
 
-    home.set_banner(red.clone());
+    library.set_banner(red.clone());
     for _ in 0..4 {
         pump.step();
     }
 
     let outgoing = sample();
-
-    home.set_banner(green);
+    library.set_banner(green);
     for _ in 0..2 {
         pump.step();
 
@@ -6533,9 +6505,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
 
     assert!(sample().g >= 120 && sample().r < 36 && sample().b < 36);
 
-    // Interrupt again at a balanced mix. Neither visible source may
-    // disappear, and a superseded request should never reach the screen.
-    home.set_banner(red);
+    library.set_banner(red);
     for _ in 0..22 {
         pump.step();
     }
@@ -6543,14 +6513,13 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     let middle = sample();
 
     assert!(middle.r > 38 && middle.g > 38, "expected a mix: {middle:?}");
-
-    home.set_banner(solid(18, 32, 235));
+    library.set_banner(solid(18, 32, 235));
     for _ in 0..2 {
         pump.step();
 
         assert!(sample().b < 36, "flashed an interim banner: {:?}", sample());
     }
-    home.set_banner(solid(235, 235, 18));
+    library.set_banner(solid(235, 235, 18));
     for _ in 0..104 {
         pump.step();
 
@@ -6558,8 +6527,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     }
 
     assert!(sample().r >= 120 && sample().g >= 120);
-
-    home.set_banner(Image::default());
+    library.set_banner(Image::default());
     settle();
 
     assert!(sample().g < 24, "removing the source left stale artwork");
@@ -6605,7 +6573,6 @@ fn review_library_backdrop_art(size: PhysicalSize) {
 
     library.set_name("Movies".into());
     library.set_count("8".into());
-    library.set_tabs(ModelRc::from(&[slint::SharedString::from("Library")][..]));
     library.set_sorts(ModelRc::from(
         &["Catalog order".into(), "Title".into(), "Newest".into()][..],
     ));
@@ -7502,8 +7469,6 @@ fn review_browsing_layout() {
     library.set_count("24 titles".into());
     library.set_searchable(true);
     library.set_sorts(strings(&["Title", "Recently added", "Year"]));
-    library.set_tabs(strings(&["All titles", "Films", "Shows"]));
-
     let posters = names
         .iter()
         .enumerate()
