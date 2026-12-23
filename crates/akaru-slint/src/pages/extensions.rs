@@ -938,6 +938,7 @@ impl ExtensionsController {
         }
 
         data.set_busy(true);
+        data.set_can_retry(matches!(work, Work::Refresh));
         data.set_modal_notice("".into());
         data.set_detail_notice("".into());
 

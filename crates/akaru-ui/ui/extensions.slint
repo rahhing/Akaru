@@ -74,6 +74,7 @@ export global ExtensionsData {
     in-out property <int> update-count;
     in-out property <string> message;
     in-out property <bool> failed;
+    in-out property <bool> can-retry;
     in-out property <bool> busy;
     in-out property <bool> detail-open;
     in-out property <bool> focus-preferences;
@@ -283,6 +284,8 @@ component ExtensionGroup inherits VerticalLayout {
 
 export component ExtensionsPage inherits Rectangle {
     property <bool> filtered: ExtensionsData.search != "" || ExtensionsData.kind > 0;
+    property <bool> unloaded: ExtensionsData.failed && ExtensionsData.can-retry && ExtensionsData.tab == 1
+        && ExtensionsData.groups.length == 0 && !root.filtered;
 
     background: Theme.background;
 
@@ -393,13 +396,13 @@ export component ExtensionsPage inherits Rectangle {
                 }
             }
 
-            if ExtensionsData.message != "" && (ExtensionsData.groups.length > 0 || !ExtensionsData.failed): VerticalLayout {
+            if ExtensionsData.message != "" && !root.unloaded: VerticalLayout {
                 vertical-stretch: 0;
                 padding-top: 14px;
 
                 RowNotice {
                     text: ExtensionsData.message;
-                    action: ExtensionsData.failed ? "Try again" : "";
+                    action: ExtensionsData.failed && ExtensionsData.can-retry ? "Try again" : "";
                     warning: ExtensionsData.failed;
                     pressed => { ExtensionsData.refresh(); }
                 }
@@ -424,13 +427,13 @@ export component ExtensionsPage inherits Rectangle {
                 if ExtensionsData.groups.length == 0: EmptyState {
                     height: PageLayout.free(root.height, ShellLayout.page-top + 220px + ShellLayout.bottom-overlay);
                     icon: @image-url("assets/icons/extensions.svg");
-                    kind: root.filtered ? NoticeKind.no-match : ExtensionsData.tab == 1 && ExtensionsData.failed ? NoticeKind.failed : NoticeKind.empty;
+                    kind: root.filtered ? NoticeKind.no-match : root.unloaded ? NoticeKind.failed : NoticeKind.empty;
                     title: root.filtered ? "No extensions match"
-                        : ExtensionsData.tab == 0 ? "No extensions installed" : ExtensionsData.failed ? "Couldn’t load the extensions" : "No extensions to show";
+                        : ExtensionsData.tab == 0 ? "No extensions installed" : root.unloaded ? "Couldn’t load the extensions" : "No extensions to show";
                     help: root.filtered ? "Try another word or clear your filters."
                         : ExtensionsData.tab == 0 ? "Choose one under Browse, or install one from a folder."
-                        : ExtensionsData.failed ? "Check your internet connection, then try again." : "Refresh, or add a repository of your own.";
-                    action: root.filtered ? "Clear filters" : ExtensionsData.tab == 0 ? "Browse extensions" : ExtensionsData.failed ? "Try again" : "Refresh";
+                        : root.unloaded ? "Check your internet connection, then try again." : "Refresh, or add a repository of your own.";
+                    action: root.filtered ? "Clear filters" : ExtensionsData.tab == 0 ? "Browse extensions" : root.unloaded ? "Try again" : "Refresh";
                     action-enabled: root.filtered || ExtensionsData.tab == 0 || !ExtensionsData.busy;
                     pressed => {
                         if root.filtered { ExtensionsData.clear-filters(); }

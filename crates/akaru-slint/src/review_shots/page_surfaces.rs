@@ -22,10 +22,11 @@ use super::{
     music_card, music_cards, profile, review_window,
 };
 use crate::{
-    AppWindow, BookParagraphData, BookReaderData, BooksData, DownloadsData, LinkData,
-    LinkDeviceRow, ListRow, ListSection, LiveTvData, MangaData, MangaReaderData, Motion, MusicData,
-    MyListsData, NoticeAct, NoticeKind, OnboardingData, PageKind, ProfilesData, SeerrData,
-    SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep, StreamingData, TitleData,
+    AppWindow, BookParagraphData, BookReaderData, BooksData, DownloadsData, ExtensionsData,
+    LinkData, LinkDeviceRow, ListRow, ListSection, LiveTvData, MangaData, MangaReaderData, Motion,
+    MusicData, MyListsData, NoticeAct, NoticeKind, OnboardingData, PageKind, ProfilesData,
+    SeerrData, SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep, StreamingData,
+    TitleData,
     artwork_store::ArtworkStore,
     cards::Cards,
     focus::{self, Step},
@@ -691,4 +692,27 @@ fn a_live_tv_failure_stays_when_the_tab_changes() {
     data.invoke_select_tab(1);
 
     assert_eq!(data.get_notice(), notice::offline());
+}
+
+#[test]
+fn a_failed_first_extension_says_why() {
+    let (pump, ui, _context) = review_window(1040, 760);
+    let data = ui.global::<ExtensionsData>();
+    let reason = "This folder holds no extension";
+
+    ui.set_page(PageKind::Extensions);
+    data.set_tab(0);
+    data.set_failed(true);
+    data.set_message(reason.into());
+    frames(&pump, 10);
+
+    assert!(!all_labelled(&ui, reason).is_empty());
+    assert!(all_labelled(&ui, "Try again").is_empty());
+
+    data.set_tab(1);
+    data.set_can_retry(true);
+    frames(&pump, 10);
+
+    assert!(all_labelled(&ui, reason).is_empty());
+    assert!(!all_labelled(&ui, "Try again").is_empty());
 }
