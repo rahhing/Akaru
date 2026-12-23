@@ -50,7 +50,7 @@ import { HoverViewport } from "components/poster.slint";
 import { Button, Glass } from "components/buttons.slint";
 import { NoticeData, NoticeRow, NoticeTone, NotificationPanel, NotificationStack } from "components/notifications.slint";
 export { NoticeData, NoticeRow, NoticeTone, DiscoverControls, DiscoverShelfRow, DiscoverScheduleDay, DiscoverScheduleEntry }
-import { TopBar } from "components/top-bar.slint";
+import { TopBar, WindowButtons } from "components/top-bar.slint";
 import { AccountsData, AccountsPage, TrackerCard, TrackerMark, TokenSheet } from "accounts.slint";
 import { ListEdit, ListFilter, ListRow, ListSection, MyListsData, MyListsPage } from "my-lists.slint";
 import { StatsData, StatsMetric, StatsPage, StatsPlot, StatsPlotKind, StatsPoint, StatsSource } from "stats.slint";
@@ -768,12 +768,8 @@ export component AppWindow inherits Window {
             x: 0;
             y: 0;
             width: parent.width;
-            maximized: root.is-maximized;
-            window-buttons: root.window-buttons;
             drag => { root.drag(); }
-            minimize => { root.minimize(); }
             toggle-maximize => { root.toggle-maximize(); }
-            close => { root.close-window(); }
         }
 
         }
@@ -788,6 +784,15 @@ export component AppWindow inherits Window {
             open(key) => { root.navigate(key); }
             drag => { root.drag(); }
             toggle-maximize => { root.toggle-maximize(); }
+        }
+
+        if root.window-buttons && root.chrome && ShellLayout.strip-height > 0px: WindowButtons {
+            x: root.width - self.width;
+            y: ShellLayout.buttons-middle - self.height / 2;
+            maximized: root.is-maximized;
+            minimize => { root.minimize(); }
+            toggle-maximize => { root.toggle-maximize(); }
+            close => { root.close-window(); }
         }
 
         if root.page == PageKind.live-tv: LiveTvDialog {
@@ -820,9 +825,15 @@ export component AppWindow inherits Window {
             y: 0px;
             width: root.width;
             beside-bar: false;
-            maximized: root.is-maximized;
-            window-buttons: root.window-buttons;
             drag => { root.drag(); }
+            toggle-maximize => { root.toggle-maximize(); }
+        }
+
+        if root.window-buttons && root.standalone && ShellLayout.strip-height > 0px: WindowButtons {
+            x: root.width - self.width;
+            y: ShellLayout.strip-height / 2 - self.height / 2;
+            beside-bar: false;
+            maximized: root.is-maximized;
             minimize => { root.minimize(); }
             toggle-maximize => { root.toggle-maximize(); }
             close => { root.close-window(); }

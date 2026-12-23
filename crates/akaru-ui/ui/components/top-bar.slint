@@ -45,17 +45,11 @@ component WindowButton inherits Rectangle {
 }
 
 export component TopBar inherits Rectangle {
-    in property <bool> maximized;
-    in property <bool> window-buttons: true;
     in property <bool> beside-bar: ShellLayout.floating-top || ShellLayout.styled;
     callback drag();
-    callback minimize();
     callback toggle-maximize();
-    callback close();
 
-    property <length> buttons-middle: root.beside-bar ? ShellLayout.buttons-middle : ShellLayout.strip-height / 2;
-
-    height: root.beside-bar ? root.buttons-middle + 18px : ShellLayout.strip-height;
+    height: root.beside-bar ? ShellLayout.buttons-middle + 18px : ShellLayout.strip-height;
 
     TouchArea {
         pointer-event(event) => {
@@ -67,10 +61,20 @@ export component TopBar inherits Rectangle {
             root.toggle-maximize();
         }
     }
+}
 
-    if root.window-buttons && !root.beside-bar: Rectangle {
-        x: parent.width - self.width - 6px;
-        y: root.buttons-middle - self.height / 2;
+export component WindowButtons {
+    in property <bool> maximized;
+    in property <bool> beside-bar: ShellLayout.floating-top || ShellLayout.styled;
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+
+    width: 122px;
+    height: 36px;
+
+    if !root.beside-bar: Rectangle {
+        x: -2px;
         width: 118px;
         height: 36px;
         border-radius: self.height / 2;
@@ -81,51 +85,25 @@ export component TopBar inherits Rectangle {
     }
 
     HorizontalLayout {
-        y: root.buttons-middle - self.height / 2;
-        height: 36px;
-        alignment: end;
         padding-right: 8px;
 
-        if root.window-buttons: HorizontalLayout {
-            alignment: end;
-            spacing: 0;
+        WindowButton {
+            action-label: "Minimize";
+            glyph: "M 0 5.5 L 10 5.5";
+            clicked => { root.minimize(); }
+        }
 
-            VerticalLayout {
-                alignment: center;
+        WindowButton {
+            action-label: root.maximized ? "Restore" : "Maximize";
+            glyph: root.maximized ? "M 2 0 L 10 0 L 10 8 M 0 2 L 8 2 L 8 10 L 0 10 Z" : "M 0 0 L 10 0 L 10 10 L 0 10 Z";
+            clicked => { root.toggle-maximize(); }
+        }
 
-                WindowButton {
-                    action-label: "Minimize";
-                    glyph: "M 0 5.5 L 10 5.5";
-                    clicked => {
-                        root.minimize();
-                    }
-                }
-            }
-
-            VerticalLayout {
-                alignment: center;
-
-                WindowButton {
-                    action-label: root.maximized ? "Restore" : "Maximize";
-                    glyph: root.maximized ? "M 2 0 L 10 0 L 10 8 M 0 2 L 8 2 L 8 10 L 0 10 Z" : "M 0 0 L 10 0 L 10 10 L 0 10 Z";
-                    clicked => {
-                        root.toggle-maximize();
-                    }
-                }
-            }
-
-            VerticalLayout {
-                alignment: center;
-
-                WindowButton {
-                    action-label: "Close";
-                    glyph: "M 0 0 L 10 10 M 10 0 L 0 10";
-                    danger: true;
-                    clicked => {
-                        root.close();
-                    }
-                }
-            }
+        WindowButton {
+            action-label: "Close";
+            glyph: "M 0 0 L 10 10 M 10 0 L 0 10";
+            danger: true;
+            clicked => { root.close(); }
         }
     }
 }
