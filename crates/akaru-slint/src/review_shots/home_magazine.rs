@@ -1,5 +1,6 @@
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
+use akaru_app::settings::{NavigationPosition, ProfileSettings};
 use slint::{
     ComponentHandle, Image, ModelRc, PhysicalSize, VecModel,
     platform::{Key, WindowEvent},
@@ -14,7 +15,7 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, BrowseMemory, Episode, FocusState, HomeData, HomeRail, Ids,
-    Motion, NavigationEdge, PageKind, Poster, ShellLayout, Slide, Styles, navigation::Page,
+    Motion, PageKind, Poster, ShellLayout, Slide, Styles, appearance, navigation::Page,
     router::Video, screenshot::setup, styles,
 };
 
@@ -29,6 +30,9 @@ const ADDED: i32 = 5;
 const NEXT: i32 = 6;
 const TRENDING: i32 = 7;
 const MOVIES: i32 = 8;
+const LIBRARIES: i32 = 1;
+const SEARCH: i32 = 7;
+const SETTINGS: i32 = 22;
 const LONG_NAME: &str = "That Time I Got Reincarnated as a Lighthouse Keeper and Then Had to Look After the Whole Country";
 
 fn shelf(row: i32, title: &str, posters: Vec<Poster>) -> HomeRail {
@@ -60,9 +64,13 @@ fn full_home(ui: &AppWindow) {
     show_features(ui, slides());
 }
 
-fn dress(ui: &AppWindow) {
+fn dress(ui: &AppWindow, bar: NavigationPosition) {
+    let mut settings = ProfileSettings::default();
+
+    settings.appearance.style = STYLE.into();
+    settings.appearance.navigation_position = bar;
     styles::offer(ui);
-    ui.global::<Styles>().set_key(STYLE.into());
+    appearance::apply(ui, &settings, &[]);
     ui.global::<HomeData>().set_managed_layout(true);
     ui.set_page(PageKind::Home);
 }
@@ -70,9 +78,8 @@ fn dress(ui: &AppWindow) {
 fn stage() -> Shots {
     let (pump, ui, _context) = review_window(WINDOW.width, WINDOW.height);
 
+    dress(&ui, NavigationPosition::Style);
     ui.global::<Motion>().set_live(true);
-    ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
-    dress(&ui);
     full_home(&ui);
     pump.step();
     pump.step();
@@ -131,16 +138,16 @@ fn every_magazine_spread_opens_the_item_under_the_pointer() {
     home.on_open_episode(move |id| episodes.borrow_mut().push(("episode", id)));
     home.on_open_title(move |id| titles.borrow_mut().push(("title", id)));
 
-    click(&shots, 200., 780.);
-    click(&shots, 1200., 780.);
+    click(&shots, 200., 850.);
+    click(&shots, 1200., 850.);
 
     assert_eq!(opened.take(), [("episode", 1), ("episode", 2)]);
 
     home.set_scroll(-700.);
     shots.advance(Duration::from_secs(1));
-    click(&shots, 400., 535.);
-    click(&shots, 400., 630.);
-    click(&shots, 1000., 535.);
+    click(&shots, 400., 601.);
+    click(&shots, 400., 691.);
+    click(&shots, 1000., 601.);
 
     assert_eq!(opened.take(), [("title", 1), ("title", 2), ("title", 4)]);
 }
@@ -158,7 +165,7 @@ fn the_magazine_opening_turns_plays_and_opens_its_title() {
 
     assert_eq!(opened.take(), [1]);
 
-    click(&shots, 90., 554.);
+    click(&shots, 109., 635.);
 
     assert_eq!(spotlight.get_index(), 1);
 
@@ -178,6 +185,51 @@ fn the_magazine_opening_turns_plays_and_opens_its_title() {
     shots.advance(Duration::from_millis(16));
 
     assert!(!shots.ui.window().has_active_animations());
+}
+
+#[test]
+fn the_masthead_opens_its_sections_and_pins_while_scrolling() {
+    let shots = stage();
+    let shell = shots.ui.global::<ShellLayout>();
+    let visited = Rc::new(RefCell::new(Vec::new()));
+    let keys = visited.clone();
+
+    shots.ui.on_navigate(move |key| keys.borrow_mut().push(key));
+    click(&shots, 86., 137.);
+    click(&shots, 461., 137.);
+    click(&shots, 1311., 137.);
+
+    assert_eq!(visited.take(), [SEARCH, LIBRARIES, SETTINGS]);
+
+    shots.ui.global::<HomeData>().set_scroll(-700.);
+    shots.advance(Duration::from_secs(1));
+    click(&shots, 1254., 30.);
+
+    assert_eq!(visited.take(), [SETTINGS]);
+
+    let below_the_name = shell.get_page_top();
+
+    shots.ui.set_page(PageKind::Title);
+    for _ in 0..4 {
+        shots.advance(Duration::from_millis(400));
+    }
+
+    assert!(shell.get_page_top() < below_the_name);
+}
+
+#[test]
+fn a_bar_somebody_placed_replaces_the_masthead() {
+    let (pump, ui, _context) = review_window(WINDOW.width, WINDOW.height);
+
+    dress(&ui, NavigationPosition::Style);
+    pump.step();
+
+    assert_eq!(ui.global::<ShellLayout>().get_look(), STYLE);
+
+    dress(&ui, NavigationPosition::Bottom);
+    pump.step();
+
+    assert_eq!(ui.global::<ShellLayout>().get_look(), "");
 }
 
 #[test]
@@ -205,14 +257,13 @@ fn magazine_sections_far_below_wait_until_they_are_near() {
     let rows = built.clone();
     let home = ui.global::<Ids>().get_home();
 
-    ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
     ui.global::<BrowseMemory>().on_recall(move |section, row| {
         if section == home {
             rows.borrow_mut().push(row);
         }
         0.
     });
-    dress(&ui);
+    dress(&ui, NavigationPosition::Style);
     full_home(&ui);
     pump.step();
     pump.step();
@@ -368,8 +419,8 @@ fn keys_walk_a_magazine_home_as_it_looks() {
     session.router.leave();
 }
 
-fn magazine_shots(size: PhysicalSize, edge: NavigationEdge) {
-    let folder = format!("magazine-{}-{edge:?}", size.width).to_lowercase();
+fn magazine_shots(size: PhysicalSize, bar: NavigationPosition) {
+    let folder = format!("magazine-{}-{bar:?}", size.width).to_lowercase();
     let shots = motion_shots(&folder, size).unwrap();
     let ui = &shots.ui;
     let home = ui.global::<HomeData>();
@@ -377,8 +428,7 @@ fn magazine_shots(size: PhysicalSize, edge: NavigationEdge) {
     let screen = size.height as f32;
 
     crate::smart_backdrop::bind(ui);
-    ui.global::<ShellLayout>().set_edge(edge);
-    dress(ui);
+    dress(ui, bar);
     full_home(ui);
     settled(&shots, "top.png");
     for screens in 1..=3 {
@@ -491,29 +541,29 @@ fn magazine_shots(size: PhysicalSize, edge: NavigationEdge) {
 #[test]
 #[ignore = "renders the Magazine Home into AKARU_REVIEW_SHOTS"]
 fn review_magazine_small() {
-    magazine_shots(PhysicalSize::new(1024, 640), NavigationEdge::Top);
+    magazine_shots(PhysicalSize::new(1024, 640), NavigationPosition::Style);
 }
 
 #[test]
 #[ignore = "renders the Magazine Home into AKARU_REVIEW_SHOTS"]
 fn review_magazine_regular() {
-    magazine_shots(WINDOW, NavigationEdge::Top);
+    magazine_shots(WINDOW, NavigationPosition::Style);
 }
 
 #[test]
 #[ignore = "renders the Magazine Home into AKARU_REVIEW_SHOTS"]
 fn review_magazine_wide() {
-    magazine_shots(PhysicalSize::new(1920, 1080), NavigationEdge::Top);
+    magazine_shots(PhysicalSize::new(1920, 1080), NavigationPosition::Style);
 }
 
 #[test]
 #[ignore = "renders the Magazine Home into AKARU_REVIEW_SHOTS"]
 fn review_magazine_beside_a_left_bar() {
-    magazine_shots(PhysicalSize::new(1441, 900), NavigationEdge::Left);
+    magazine_shots(PhysicalSize::new(1441, 900), NavigationPosition::Left);
 }
 
 #[test]
 #[ignore = "renders the Magazine Home into AKARU_REVIEW_SHOTS"]
 fn review_magazine_huge() {
-    magazine_shots(PhysicalSize::new(3840, 2160), NavigationEdge::Top);
+    magazine_shots(PhysicalSize::new(3840, 2160), NavigationPosition::Style);
 }
