@@ -1,11 +1,13 @@
 import { Theme } from "generated/theme.slint";
-import { Hues, Overlay, Tokens } from "generated/tokens.slint";
+import { Hues, Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
-import { FocusRing, Icon, Waiting } from "components/basics.slint";
+import { Icon, Waiting } from "components/basics.slint";
 import { TextField } from "components/field.slint";
-import { Motion, SoftLight } from "components/motion.slint";
-import { Avatar, ProfileCard } from "profiles.slint";
+import { Motion } from "components/motion.slint";
 import { AkaruLogo } from "components/logo.slint";
+import { ChoiceRow, StepArea, StepCard, StepHeading, StepMessage } from "components/step-card.slint";
+import { Segmented } from "components/tabs.slint";
+import { AvatarPicker, ProfileCard } from "profiles.slint";
 
 export enum SetupDestination { home, discover, extensions, streaming }
 
@@ -34,128 +36,6 @@ export global OnboardingData {
     callback finish(SetupDestination);
 }
 
-component SetupButton inherits Button {
-    focused: keys.has-focus;
-
-    keys := FocusScope {
-        focus-on-click: false;
-        enabled: root.enabled;
-        key-pressed(event) => {
-            if event.text == Key.Space || event.text == Key.Return {
-                if !event.repeat { root.clicked(); }
-                return EventResult.accept;
-            }
-            return EventResult.reject;
-        }
-    }
-}
-
-component GuideTabs inherits Rectangle {
-    in property <[string]> items;
-    in-out property <int> current;
-    in property <bool> enabled: true;
-    callback selected(int);
-
-    property <length> pill-x;
-    property <length> pill-width;
-
-    height: 40px;
-    width: row.preferred-width;
-    border-radius: self.height / 2;
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.08);
-    background: Theme.ink.with-alpha(0.03);
-
-    SoftLight {
-        width: parent.width;
-        height: parent.height;
-        selection: root.current;
-        target-x: root.pill-x;
-        target-y: 1px;
-        target-width: root.pill-width;
-        target-height: root.height - 2px;
-    }
-
-    row := HorizontalLayout {
-        padding: 2px;
-        spacing: 0;
-
-        for label[index] in root.items: trigger := Rectangle {
-            property <bool> is-current: index == root.current;
-
-            function sync() {
-                if self.is-current {
-                    root.pill-x = self.x;
-                    root.pill-width = self.width;
-                }
-            }
-
-            init => { self.sync(); }
-            changed is-current => { self.sync(); }
-            changed x => { self.sync(); }
-            changed width => { self.sync(); }
-
-            width: text.preferred-width + 28px;
-            height: 36px;
-            border-radius: self.height / 2;
-            background: touch.pressed ? Theme.ink.with-alpha(0.13)
-                : keys.has-focus || (touch.has-hover && !self.is-current) ? Theme.ink.with-alpha(0.08) : transparent;
-
-            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-            accessible-role: button;
-            accessible-label: label;
-            accessible-action-default => {
-                if root.enabled {
-                    root.current = index;
-                    root.selected(index);
-                }
-            }
-
-            text := Text {
-                text: label;
-                font-size: Tokens.text-sm;
-                font-weight: trigger.is-current ? Tokens.weight-semibold : Tokens.weight-medium;
-                color: trigger.is-current || keys.has-focus ? Theme.ink : Theme.ink.with-alpha(touch.has-hover ? 0.9 : 0.6);
-                horizontal-alignment: center;
-                vertical-alignment: center;
-
-                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
-            }
-
-            FocusRing {
-                shown: keys.has-focus;
-                radius: trigger.border-radius;
-                spread: 0px;
-            }
-
-            keys := FocusScope {
-                focus-on-click: false;
-                enabled: root.enabled;
-                key-pressed(event) => {
-                    if event.text == Key.Space || event.text == Key.Return {
-                        if !event.repeat {
-                            root.current = index;
-                            root.selected(index);
-                        }
-                        return EventResult.accept;
-                    }
-                    return EventResult.reject;
-                }
-            }
-
-            touch := TouchArea {
-                enabled: root.enabled;
-                mouse-cursor: pointer;
-                clicked => {
-                    root.current = index;
-                    root.selected(index);
-                }
-            }
-        }
-    }
-}
-
 component StepDots inherits HorizontalLayout {
     in property <int> current;
 
@@ -169,99 +49,6 @@ component StepDots inherits HorizontalLayout {
         background: index <= root.current ? Theme.ink : Theme.ink.with-alpha(0.2);
 
         animate width, background { duration: Motion.base; easing: Tokens.ease-calm; }
-    }
-}
-
-component Choice inherits Rectangle {
-    in property <string> title;
-    in property <string> detail;
-    in property <image> icon;
-    in property <bool> done;
-    callback clicked();
-
-    height: 76px;
-    border-radius: 12px;
-    background: touch.has-hover ? Theme.ink.with-alpha(0.09) : Theme.ink.with-alpha(0.04);
-    border-width: 1px;
-    border-color: keys.has-focus ? Theme.ring : touch.has-hover ? Theme.ink.with-alpha(0.22) : Theme.ink.with-alpha(0.08);
-    transform-scale: touch.pressed ? Motion.press-scale : touch.has-hover ? 1.01 : 1;
-
-    animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-    accessible-role: button;
-    accessible-label: root.title;
-    accessible-action-default => { root.clicked(); }
-
-    keys := FocusScope {
-        key-pressed(event) => {
-            if event.text == Key.Space || event.text == Key.Return {
-                if !event.repeat { root.clicked(); }
-                return EventResult.accept;
-            }
-            return EventResult.reject;
-        }
-    }
-
-    HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
-        spacing: 16px;
-
-        VerticalLayout {
-            alignment: center;
-
-            Rectangle {
-                width: 44px;
-                height: 44px;
-                border-radius: 10px;
-                background: Theme.ink.with-alpha(0.08);
-
-                Icon {
-                    x: 11px;
-                    y: 11px;
-                    source: root.icon;
-                    size: 22px;
-                    tint: Theme.ink;
-                }
-            }
-        }
-
-        VerticalLayout {
-            alignment: center;
-            spacing: 3px;
-            horizontal-stretch: 1;
-
-            Text {
-                text: root.title;
-                color: Theme.ink;
-                font-size: 16px;
-                font-weight: Tokens.weight-semibold;
-            }
-
-            Text {
-                text: root.detail;
-                color: Theme.muted-highlight;
-                font-size: 13px;
-                overflow: elide;
-            }
-        }
-
-        VerticalLayout {
-            alignment: center;
-
-            Icon {
-                source: root.done ? @image-url("assets/icons/check.svg") : @image-url("assets/icons/chevron-right.svg");
-                size: 18px;
-                tint: root.done ? Hues.green-400 : Theme.muted;
-            }
-        }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
     }
 }
 
@@ -288,572 +75,421 @@ component Added inherits HorizontalLayout {
     }
 }
 
-component Heading inherits VerticalLayout {
-    in property <string> title;
-    in property <string> detail;
-
-    spacing: 10px;
-
-    Text {
-        text: root.title;
-        color: Theme.ink;
-        font-size: Tokens.text-3xl;
-        font-weight: Tokens.weight-bold;
-        letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
-        wrap: word-wrap;
-    }
-
-    Text {
-        text: root.detail;
-        color: Theme.muted-highlight;
-        font-size: 14px;
-        wrap: word-wrap;
-    }
-}
-
 export component OnboardingPage inherits Rectangle {
-    property <int> target-step: OnboardingData.step;
-    property <int> held-step;
-    property <int> shown-step: Motion.on ? root.held-step : OnboardingData.step;
-    property <bool> step-settled: true;
-    property <float> step-presence: root.step-settled ? 1 : 0;
-    property <int> step-dir: 1;
-    property <bool> skippable: (root.shown-step == 2 && OnboardingData.anilist != 2) || (root.shown-step == 3 && OnboardingData.servers.length == 0 && OnboardingData.folders.length == 0);
+    property <bool> skippable: (card.shown-step == 2 && OnboardingData.anilist != 2)
+        || (card.shown-step == 3 && OnboardingData.servers.length == 0 && OnboardingData.folders.length == 0);
 
-    init => {
-        root.held-step = root.target-step;
-    }
+    card := StepCard {
+        step: OnboardingData.step;
+        panel-width: 560px;
 
-    changed target-step => {
-        if !Motion.on || root.held-step == root.target-step {
-            root.held-step = root.target-step;
-            root.step-settled = true;
-        } else {
-            root.step-dir = root.target-step >= root.held-step ? 1 : -1;
-            root.step-settled = false;
+        if OnboardingData.step > 0: StepDots {
+            current: OnboardingData.step;
         }
-    }
 
-    animate step-presence {
-        duration: root.step-settled ? Motion.base : Motion.page-exit;
-        easing: Tokens.ease-calm;
-    }
+        StepArea {
+            presence: card.presence;
+            shift: card.shift;
 
-    Timer {
-        interval: Tokens.motion-page-exit;
-        running: !root.step-settled;
-        triggered => {
-            root.held-step = OnboardingData.step;
-            root.step-settled = true;
-        }
-    }
+            if card.shown-step == 0: VerticalLayout {
+                spacing: 24px;
 
-    background: Theme.background;
+                if !card.marked: HorizontalLayout {
+                    alignment: start;
 
-    TouchArea { }
-
-    Rectangle {
-        x: -parent.width * 0.2;
-        y: -parent.height * 0.4;
-        width: parent.width * 0.9;
-        height: parent.width * 0.9;
-        background: @radial-gradient(circle, Theme.brand-700.with-alpha(0.32) 0%, Theme.brand-900.with-alpha(0) 65%);
-    }
-
-    Rectangle {
-        x: parent.width * 0.45;
-        y: parent.height * 0.35;
-        width: parent.width * 0.8;
-        height: parent.width * 0.8;
-        background: @radial-gradient(circle, #be185d38 0%, #be185d00 60%);
-    }
-
-    card := Rectangle {
-        width: min(560px, parent.width - 48px) + (root.target-step - root.target-step) * 1px;
-        height: min(body.preferred-height, parent.height - 48px);
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        border-radius: 24px;
-        background: Theme.paper.with-alpha(0.62);
-        backdrop-blur: 28px;
-        border-width: 1px;
-        border-color: Theme.ink.with-alpha(0.12);
-        drop-shadow-blur: 48px;
-        drop-shadow-offset-y: 20px;
-        drop-shadow-color: #000000a6;
-        clip: true;
-
-        body := VerticalLayout {
-            padding: root.shown-step == 4 ? 32px : 36px;
-            spacing: root.shown-step == 4 ? 16px : 24px;
-
-            if root.target-step > 0: StepDots {
-                current: root.target-step;
-            }
-
-            Rectangle {
-                width: parent.width;
-                height: step-body.preferred-height;
-                clip: true;
-
-                step-body := VerticalLayout {
-                    x: root.step-settled
-                        ? (1 - root.step-presence) * root.step-dir * 24px
-                        : (root.step-presence - 1) * root.step-dir * 24px;
-                    width: parent.width;
-                    opacity: root.step-presence;
-
-                    if root.shown-step == 0: VerticalLayout {
-                        spacing: 24px;
-
-                        HorizontalLayout {
-                            alignment: start;
-
-                            AkaruLogo {
-                                width: 68px;
-                            }
-                        }
-
-                        Heading {
-                            title: "Welcome to akaru";
-                            detail: "Your anime, shows and movies in one place, from your media servers, your own folders and AniList. Let's get you ready to watch. It takes about a minute.";
-                        }
-
-                        VerticalLayout {
-                            spacing: 10px;
-
-                            Added {
-                                text: "A profile with your name and picture";
-                            }
-
-                            Added {
-                                text: "AniList kept in sync as you watch";
-                            }
-
-                            Added {
-                                text: "Plex, Jellyfin, Emby or a folder on this device";
-                            }
-                        }
-
-                        HorizontalLayout {
-                            alignment: end;
-
-                            SetupButton {
-                                text: "Get started";
-                                size: Tokens.button-lg;
-                                intent: ButtonIntent.white;
-                                clicked => {
-                                    OnboardingData.next();
-                                }
-                            }
-                        }
-                    }
-
-                    if root.shown-step == 1: VerticalLayout {
-                        spacing: 22px;
-
-                        Heading {
-                            title: "Make it yours";
-                            detail: "Choose a name and a picture. Each profile keeps its own servers, lists and settings.";
-                        }
-
-                        HorizontalLayout {
-                            spacing: 20px;
-
-                            Rectangle {
-                                width: 104px;
-                                height: 104px;
-                                transform-scale: avatar-touch.pressed ? Motion.press-scale : avatar-touch.has-hover ? 1.02 : 1;
-
-                                animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-                                Avatar {
-                                    profile: OnboardingData.profile;
-                                    size: 104px;
-                                }
-
-                                avatar-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    accessible-role: button;
-                                    accessible-label: "Choose picture";
-                                    accessible-action-default => { OnboardingData.choose-picture(); }
-                                    clicked => { OnboardingData.choose-picture(); }
-                                }
-
-                                Rectangle {
-                                    x: parent.width - self.width + 2px;
-                                    y: parent.height - self.height + 2px;
-                                    width: 34px;
-                                    height: 34px;
-                                    border-radius: 17px;
-                                    background: camera.has-hover ? Theme.gray-200 : Theme.ink;
-                                    border-width: 3px;
-                                    border-color: Theme.paper;
-
-                                    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-                                    Icon {
-                                        x: 9px;
-                                        y: 9px;
-                                        source: @image-url("assets/icons/camera.svg");
-                                        size: 16px;
-                                        tint: Theme.background;
-                                    }
-
-                                    camera := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => {
-                                            OnboardingData.choose-picture();
-                                        }
-                                    }
-                                }
-                            }
-
-                            VerticalLayout {
-                                alignment: center;
-                                spacing: 10px;
-                                horizontal-stretch: 1;
-
-                                TextField {
-                                    label: "Name";
-                                    placeholder: "What should akaru call you?";
-                                    focused: root.shown-step == 1;
-                                    text <=> OnboardingData.name;
-                                    accepted => {
-                                        OnboardingData.next();
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    alignment: start;
-
-                                    SetupButton {
-                                        text: "Choose picture";
-                                        size: Tokens.button-md;
-                                        enabled: !OnboardingData.busy;
-                                        clicked => {
-                                            OnboardingData.choose-picture();
-                                        }
-                                    }
-
-                                    if OnboardingData.profile.has-avatar: SetupButton {
-                                        text: "Remove";
-                                        size: Tokens.button-md;
-                                        intent: ButtonIntent.gray-outline;
-                                        clicked => {
-                                            OnboardingData.remove-picture();
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if root.shown-step == 2: VerticalLayout {
-                        spacing: 22px;
-
-                        Heading {
-                            title: "Connect AniList";
-                            detail: "akaru updates your AniList as you watch and uses it to suggest what to watch next. You can connect it later from Settings.";
-                        }
-
-                        if OnboardingData.anilist == 2: Rectangle {
-                            height: 64px;
-                            border-radius: 12px;
-                            background: Hues.green-900.with-alpha(0.5);
-                            border-width: 1px;
-                            border-color: Hues.green-700.with-alpha(0.6);
-
-                            HorizontalLayout {
-                                padding-left: 16px;
-                                padding-right: 16px;
-                                spacing: 12px;
-
-                                Icon {
-                                    source: @image-url("assets/icons/anilist.svg");
-                                    size: 22px;
-                                    tint: Theme.ink;
-                                    y: (parent.height - self.height) / 2;
-                                }
-
-                                Text {
-                                    text: OnboardingData.anilist-account == "" ? "AniList is connected" : "Connected as " + OnboardingData.anilist-account;
-                                    color: Theme.ink;
-                                    font-size: Tokens.text-base;
-                                    font-weight: Tokens.weight-medium;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                }
-
-                                Icon {
-                                    source: @image-url("assets/icons/check.svg");
-                                    size: 18px;
-                                    tint: Hues.green-400;
-                                    y: (parent.height - self.height) / 2;
-                                }
-                            }
-                        }
-
-                        if OnboardingData.anilist == 1: VerticalLayout {
-                            spacing: 12px;
-
-                            Waiting {
-                                active: true;
-                                status: "Approve akaru on the AniList page in your browser. akaru connects as soon as you do.";
-                            }
-
-                            HorizontalLayout {
-                                alignment: start;
-
-                                SetupButton {
-                                    text: "Cancel";
-                                    size: Tokens.button-md;
-                                    intent: ButtonIntent.gray-outline;
-                                    clicked => {
-                                        OnboardingData.cancel-login();
-                                    }
-                                }
-                            }
-                        }
-
-                        if OnboardingData.anilist == 0: HorizontalLayout {
-                            alignment: start;
-
-                            SetupButton {
-                                text: "Log in with AniList";
-                                size: Tokens.button-lg;
-                                has-icon: true;
-                                icon: @image-url("assets/icons/anilist.svg");
-                                intent: ButtonIntent.white;
-                                clicked => {
-                                    OnboardingData.log-in();
-                                }
-                            }
-                        }
-                    }
-
-                    if root.shown-step == 3: VerticalLayout {
-                        spacing: 18px;
-
-                        Heading {
-                            title: "Add your media";
-                            detail: "Connect a media server, point akaru at a folder, or skip this and start with AniList. You can add more any time.";
-                        }
-
-                        Choice {
-                            title: "Media server";
-                            detail: OnboardingData.servers.length > 0 ? "Add another Plex, Jellyfin or Emby server" : "Plex, Jellyfin or Emby";
-                            icon: @image-url("assets/icons/server.svg");
-                            done: OnboardingData.servers.length > 0;
-                            clicked => {
-                                OnboardingData.add-server();
-                            }
-                        }
-
-                        for server in OnboardingData.servers: Added {
-                            text: server;
-                        }
-
-                        VerticalLayout {
-                            spacing: 8px;
-
-                            Text {
-                                text: "Folder on this device";
-                                color: Theme.foreground;
-                                font-size: Tokens.text-sm;
-                                font-weight: Tokens.weight-semibold;
-                            }
-
-                            HorizontalLayout {
-                                spacing: 8px;
-
-                                TextField {
-                                    horizontal-stretch: 1;
-                                    placeholder: "/home/you/Anime";
-                                    has-icon: true;
-                                    icon: @image-url("assets/icons/folder.svg");
-                                    text <=> OnboardingData.folder;
-                                    accepted => {
-                                        OnboardingData.add-folder(OnboardingData.folder);
-                                    }
-                                }
-
-                                SetupButton {
-                                    text: "Browse…";
-                                    size: Tokens.button-lg;
-                                    clicked => {
-                                        OnboardingData.browse-folder();
-                                    }
-                                }
-
-                                SetupButton {
-                                    text: "Add";
-                                    size: Tokens.button-lg;
-                                    intent: ButtonIntent.white;
-                                    enabled: OnboardingData.folder != "" && !OnboardingData.busy;
-                                    clicked => {
-                                        OnboardingData.add-folder(OnboardingData.folder);
-                                    }
-                                }
-                            }
-
-                            for folder in OnboardingData.folders: Added {
-                                text: folder;
-                            }
-                        }
-                    }
-
-                    if root.shown-step == 4: VerticalLayout {
-                        spacing: 14px;
-
-                        Heading {
-                            title: "Where to start";
-                            detail: OnboardingData.servers.length > 0 || OnboardingData.folders.length > 0
-                                ? "Find your media in Libraries. Home keeps your next episodes and unfinished movies together."
-                                : "Explore titles in Discover. To add your own media later, open Settings and choose Media servers or Library.";
-                        }
-
-                        HorizontalLayout {
-                            alignment: start;
-
-                            GuideTabs {
-                                items: ["Navigation", "Online", "Torrent", "Debrid"];
-                                current <=> OnboardingData.guide;
-                                enabled: !OnboardingData.busy;
-                                selected(index) => { OnboardingData.guide = index; }
-                            }
-                        }
-
-                        Rectangle {
-                            background: Theme.ink.with-alpha(0.04);
-                            border-radius: 12px;
-                            border-width: 1px;
-                            border-color: Theme.ink.with-alpha(0.08);
-                            height: 184px;
-
-                            VerticalLayout {
-                                padding: 16px;
-                                spacing: 10px;
-
-                                Text {
-                                    text: OnboardingData.guide == 0 ? "Find your next watch"
-                                        : OnboardingData.guide == 1 ? "Stream from an online provider"
-                                        : OnboardingData.guide == 2 ? "Choose a torrent release"
-                                        : "Use a debrid account";
-                                    font-size: 16px;
-                                    font-weight: Tokens.weight-semibold;
-                                    color: Theme.ink;
-                                }
-
-                                Text {
-                                    vertical-stretch: 1;
-                                    wrap: word-wrap;
-                                    color: Theme.muted-highlight;
-                                    font-size: 14px;
-                                    text: OnboardingData.guide == 0
-                                        ? "Use Search for a specific title or Discover to browse. Open a title and select an episode. Check Schedule for upcoming releases and My Lists for your AniList progress."
-                                        : OnboardingData.guide == 1
-                                        ? "Install a trusted online provider in Extensions. On an AniList anime, open Playback sources → Online. Choose a provider and stream. Set a default in Settings → Streaming."
-                                        : OnboardingData.guide == 2
-                                        ? "Install a torrent provider in Extensions. On an AniList anime, open Playback sources → Torrent and choose a release. Peers may see your IP address and receive data from you."
-                                        : "Install a torrent provider in Extensions. In Settings → Streaming → Debrid, select Show settings and connect your account. On an AniList anime, open Playback sources → Debrid to stream through that service.";
-                                }
-
-                                HorizontalLayout {
-                                    alignment: start;
-                                    spacing: 8px;
-
-                                    SetupButton {
-                                        text: OnboardingData.guide == 0 ? "Open Discover" : "Open Extensions";
-                                        size: Tokens.button-md;
-                                        intent: ButtonIntent.primary-subtle;
-                                        enabled: !OnboardingData.busy;
-                                        clicked => {
-                                            OnboardingData.finish(OnboardingData.guide == 0 ? SetupDestination.discover : SetupDestination.extensions);
-                                        }
-                                    }
-
-                                    if OnboardingData.guide != 0: SetupButton {
-                                        text: "Streaming settings";
-                                        size: Tokens.button-md;
-                                        enabled: !OnboardingData.busy;
-                                        clicked => { OnboardingData.finish(SetupDestination.streaming); }
-                                    }
-                                }
-                            }
-                        }
-
-                        Text {
-                            text: OnboardingData.guide == 0
-                                ? "The other tabs explain optional playback sources."
-                                : "Only stream or share media you have permission to use.";
-                            color: Theme.muted-highlight;
-                            font-size: 13px;
-                            wrap: word-wrap;
-                        }
-                    }
+                    AkaruLogo { width: 56px; }
                 }
-            }
 
-            if root.shown-step > 0: VerticalLayout {
-                spacing: 8px;
+                StepHeading {
+                    title: "Welcome to akaru";
+                    detail: "Your anime, shows and movies in one place, from your media servers, your own folders and AniList. Let's get you ready to watch. It takes about a minute.";
+                }
 
-                Rectangle {
-                    height: 32px;
+                VerticalLayout {
+                    spacing: 10px;
 
-                    Text {
-                        width: parent.width;
-                        height: parent.height;
-                        text: OnboardingData.notice;
-                        color: Theme.brand-text;
-                        font-size: Tokens.text-sm;
-                        vertical-alignment: center;
-                        wrap: word-wrap;
-                        opacity: OnboardingData.notice != "" ? 1 : 0;
+                    Added {
+                        text: "A profile with your name and picture";
+                    }
 
-                        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+                    Added {
+                        text: "AniList kept in sync as you watch";
+                    }
+
+                    Added {
+                        text: "Plex, Jellyfin, Emby or a folder on this device";
                     }
                 }
 
                 HorizontalLayout {
-                    spacing: 8px;
+                    alignment: end;
 
-                    if root.shown-step > OnboardingData.first-step: SetupButton {
-                        text: "Back";
-                        enabled: !OnboardingData.busy;
+                    Button {
+                        keyboard: true;
+                        text: "Get started";
                         size: Tokens.button-lg;
-                        intent: ButtonIntent.gray-outline;
-                        clicked => {
-                            OnboardingData.back();
-                        }
-                    }
-
-                    Rectangle {
-                        horizontal-stretch: 1;
-                    }
-
-                    if root.skippable: SetupButton {
-                        text: "Skip for now";
-                        size: Tokens.button-lg;
-                        intent: ButtonIntent.gray-subtle;
+                        intent: ButtonIntent.white;
                         clicked => {
                             OnboardingData.next();
                         }
                     }
+                }
+            }
 
-                    if !root.skippable: SetupButton {
-                        text: root.shown-step == 4 ? "Go to Home" : "Continue";
-                        size: Tokens.button-lg;
-                        intent: ButtonIntent.white;
-                        enabled: !OnboardingData.busy && (root.shown-step != 1 || OnboardingData.name != "");
-                        clicked => {
-                            if root.shown-step == 4 {
-                                OnboardingData.finish(SetupDestination.home);
-                            } else {
+            if card.shown-step == 1: VerticalLayout {
+                spacing: 22px;
+
+                StepHeading {
+                    title: "Make it yours";
+                    detail: "Choose a name and a picture. Each profile keeps its own servers, lists and settings.";
+                }
+
+                HorizontalLayout {
+                    spacing: 20px;
+
+                    AvatarPicker {
+                        profile: OnboardingData.profile;
+                        size: 104px;
+                        enabled: !OnboardingData.busy;
+                        clicked => { OnboardingData.choose-picture(); }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        horizontal-stretch: 1;
+
+                        TextField {
+                            label: "Name";
+                            placeholder: "What should akaru call you?";
+                            focused: card.shown-step == 1;
+                            text <=> OnboardingData.name;
+                            accepted => {
                                 OnboardingData.next();
                             }
                         }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            Button {
+                                keyboard: true;
+                                text: "Choose picture";
+                                size: Tokens.button-md;
+                                enabled: !OnboardingData.busy;
+                                clicked => {
+                                    OnboardingData.choose-picture();
+                                }
+                            }
+
+                            if OnboardingData.profile.has-avatar: Button {
+                                keyboard: true;
+                                text: "Remove";
+                                size: Tokens.button-md;
+                                intent: ButtonIntent.gray-outline;
+                                clicked => {
+                                    OnboardingData.remove-picture();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if card.shown-step == 2: VerticalLayout {
+                spacing: 22px;
+
+                StepHeading {
+                    title: "Connect AniList";
+                    detail: "akaru updates your AniList as you watch and uses it to suggest what to watch next. You can connect it later from Settings.";
+                }
+
+                if OnboardingData.anilist == 2: Rectangle {
+                    height: 64px;
+                    border-radius: 12px;
+                    background: Theme.ink.with-alpha(0.04);
+                    border-width: 1px;
+                    border-color: Theme.ink.with-alpha(0.12);
+
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 12px;
+
+                        Icon {
+                            source: @image-url("assets/icons/anilist.svg");
+                            size: 22px;
+                            tint: Theme.ink;
+                            y: (parent.height - self.height) / 2;
+                        }
+
+                        Text {
+                            text: OnboardingData.anilist-account == "" ? "AniList is connected" : "Connected as " + OnboardingData.anilist-account;
+                            color: Theme.ink;
+                            font-size: Tokens.text-base;
+                            font-weight: Tokens.weight-medium;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+
+                        Icon {
+                            source: @image-url("assets/icons/check.svg");
+                            size: 18px;
+                            tint: Hues.green-400;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+                }
+
+                if OnboardingData.anilist == 1: VerticalLayout {
+                    spacing: 12px;
+
+                    Waiting {
+                        active: true;
+                        status: "Approve akaru on the AniList page in your browser. akaru connects as soon as you do.";
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+
+                        Button {
+                            keyboard: true;
+                            text: "Cancel";
+                            size: Tokens.button-md;
+                            intent: ButtonIntent.gray-outline;
+                            clicked => {
+                                OnboardingData.cancel-login();
+                            }
+                        }
+                    }
+                }
+
+                if OnboardingData.anilist == 0: HorizontalLayout {
+                    alignment: start;
+
+                    Button {
+                        keyboard: true;
+                        text: "Log in with AniList";
+                        size: Tokens.button-lg;
+                        has-icon: true;
+                        icon: @image-url("assets/icons/anilist.svg");
+                        intent: ButtonIntent.white;
+                        clicked => {
+                            OnboardingData.log-in();
+                        }
+                    }
+                }
+            }
+
+            if card.shown-step == 3: VerticalLayout {
+                spacing: 18px;
+
+                StepHeading {
+                    title: "Add your media";
+                    detail: "Connect a media server, point akaru at a folder, or skip this and start with AniList. You can add more any time.";
+                }
+
+                ChoiceRow {
+                    keyboard: true;
+                    title: "Media server";
+                    detail: OnboardingData.servers.length > 0 ? "Add another Plex, Jellyfin or Emby server" : "Plex, Jellyfin or Emby";
+                    mark: @image-url("assets/icons/server.svg");
+                    done: OnboardingData.servers.length > 0;
+                    clicked => {
+                        OnboardingData.add-server();
+                    }
+                }
+
+                if OnboardingData.servers.length > 0: VerticalLayout {
+                    for server in OnboardingData.servers: Added {
+                        text: server;
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 8px;
+
+                    Text {
+                        text: "Folder on this device";
+                        color: Theme.foreground;
+                        font-size: Tokens.text-sm;
+                        font-weight: Tokens.weight-semibold;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+
+                        TextField {
+                            horizontal-stretch: 1;
+                            placeholder: "/home/you/Anime";
+                            has-icon: true;
+                            icon: @image-url("assets/icons/folder.svg");
+                            text <=> OnboardingData.folder;
+                            accepted => {
+                                OnboardingData.add-folder(OnboardingData.folder);
+                            }
+                        }
+
+                        Button {
+                            keyboard: true;
+                            text: "Browse…";
+                            size: Tokens.button-lg;
+                            clicked => {
+                                OnboardingData.browse-folder();
+                            }
+                        }
+
+                        Button {
+                            keyboard: true;
+                            text: "Add";
+                            size: Tokens.button-lg;
+                            intent: ButtonIntent.white;
+                            enabled: OnboardingData.folder != "" && !OnboardingData.busy;
+                            clicked => {
+                                OnboardingData.add-folder(OnboardingData.folder);
+                            }
+                        }
+                    }
+
+                    if OnboardingData.folders.length > 0: VerticalLayout {
+                        for folder in OnboardingData.folders: Added {
+                            text: folder;
+                        }
+                    }
+                }
+            }
+
+            if card.shown-step == 4: VerticalLayout {
+                spacing: 14px;
+
+                StepHeading {
+                    title: "Where to start";
+                    detail: OnboardingData.servers.length > 0 || OnboardingData.folders.length > 0
+                        ? "Find your media in Libraries. Home keeps your next episodes and unfinished movies together."
+                        : "Explore titles in Discover. To add your own media later, open Settings and choose Media servers or Library.";
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+
+                    Segmented {
+                        keyboard: true;
+                        items: ["Navigation", "Online", "Torrent", "Debrid"];
+                        current <=> OnboardingData.guide;
+                        interactive: !OnboardingData.busy;
+                    }
+                }
+
+                Rectangle {
+                    background: Theme.ink.with-alpha(0.04);
+                    border-radius: 12px;
+                    border-width: 1px;
+                    border-color: Theme.ink.with-alpha(0.08);
+                    height: 184px;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+
+                        Text {
+                            text: OnboardingData.guide == 0 ? "Find your next watch"
+                                : OnboardingData.guide == 1 ? "Stream from an online provider"
+                                : OnboardingData.guide == 2 ? "Choose a torrent release"
+                                : "Use a debrid account";
+                            font-size: 16px;
+                            font-weight: Tokens.weight-semibold;
+                            color: Theme.ink;
+                        }
+
+                        Text {
+                            vertical-stretch: 1;
+                            wrap: word-wrap;
+                            color: Theme.muted-highlight;
+                            font-size: 14px;
+                            text: OnboardingData.guide == 0
+                                ? "Use Search for a specific title or Discover to browse. Open a title and select an episode. Check Schedule for upcoming releases and My Lists for your AniList progress."
+                                : OnboardingData.guide == 1
+                                ? "Install a trusted online provider in Extensions. On an AniList anime, open Playback sources → Online. Choose a provider and stream. Set a default in Settings → Streaming."
+                                : OnboardingData.guide == 2
+                                ? "Install a torrent provider in Extensions. On an AniList anime, open Playback sources → Torrent and choose a release. Peers may see your IP address and receive data from you."
+                                : "Install a torrent provider in Extensions. In Settings → Streaming → Debrid, select Show settings and connect your account. On an AniList anime, open Playback sources → Debrid to stream through that service.";
+                        }
+
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+
+                            Button {
+                                keyboard: true;
+                                text: OnboardingData.guide == 0 ? "Open Discover" : "Open Extensions";
+                                size: Tokens.button-md;
+                                intent: ButtonIntent.primary-subtle;
+                                enabled: !OnboardingData.busy;
+                                clicked => {
+                                    OnboardingData.finish(OnboardingData.guide == 0 ? SetupDestination.discover : SetupDestination.extensions);
+                                }
+                            }
+
+                            if OnboardingData.guide != 0: Button {
+                                keyboard: true;
+                                text: "Streaming settings";
+                                size: Tokens.button-md;
+                                enabled: !OnboardingData.busy;
+                                clicked => { OnboardingData.finish(SetupDestination.streaming); }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: OnboardingData.guide == 0
+                        ? "The other tabs explain optional playback sources."
+                        : "Only stream or share media you have permission to use.";
+                    color: Theme.muted-highlight;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if card.shown-step > 0 && OnboardingData.notice != "": StepMessage {
+            text: OnboardingData.notice;
+        }
+
+        if card.shown-step > 0: HorizontalLayout {
+            spacing: 8px;
+
+            if card.shown-step > OnboardingData.first-step: Button {
+                keyboard: true;
+                text: "Back";
+                enabled: !OnboardingData.busy;
+                size: Tokens.button-lg;
+                intent: ButtonIntent.gray-subtle;
+                clicked => { OnboardingData.back(); }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            if root.skippable: Button {
+                keyboard: true;
+                text: "Skip for now";
+                size: Tokens.button-lg;
+                intent: ButtonIntent.gray-subtle;
+                clicked => { OnboardingData.next(); }
+            }
+
+            if !root.skippable: Button {
+                keyboard: true;
+                text: card.shown-step == 4 ? "Go to Home" : "Continue";
+                size: Tokens.button-lg;
+                intent: ButtonIntent.white;
+                enabled: !OnboardingData.busy && (card.shown-step != 1 || OnboardingData.name != "");
+                clicked => {
+                    if card.shown-step == 4 {
+                        OnboardingData.finish(SetupDestination.home);
+                    } else {
+                        OnboardingData.next();
                     }
                 }
             }

@@ -466,7 +466,6 @@ export component AppWindow inherits Window {
             tabs: MatchInboxData.tabs;
             groups: MatchInboxData.groups;
             scan-rows: MatchInboxData.scan-rows;
-            roots: MatchInboxData.roots;
             selected: MatchInboxData.selected;
             search-focus: MatchInboxData.search-focus;
             status: MatchInboxData.status;
@@ -475,18 +474,13 @@ export component AppWindow inherits Window {
             scroll <=> MatchInboxData.scroll;
             search <=> MatchInboxData.search;
             target <=> MatchInboxData.target;
-            directory <=> MatchInboxData.directory;
             manage-roots <=> MatchInboxData.manage-roots;
-            confirm-remove <=> MatchInboxData.confirm-remove;
             select-tab(index) => { MatchInboxData.select-tab(index); }
             filter => { MatchInboxData.filter(); }
             toggle-file(group, file) => { MatchInboxData.toggle-file(group, file); }
             accept-guess(group, file, guess) => { MatchInboxData.accept-guess(group, file, guess); }
             decide(action) => { MatchInboxData.decide(action); }
             browse => { MatchInboxData.browse(); }
-            add-root(path) => { MatchInboxData.add-root(path); }
-            remove-root(index) => { MatchInboxData.remove-root(index); }
-            scan-root(index) => { MatchInboxData.scan-root(index); }
         }
 
         if root.shown-page == PageKind.title || root.trailer-sheet: TitlePage {
@@ -596,9 +590,10 @@ export component AppWindow inherits Window {
 
         if root.shown-page == PageKind.sign-in || (root.shown-page == PageKind.settings-server-sign-in && !SettingsData.searching): SignInPage {
             x: root.shown-page == PageKind.settings-server-sign-in ? SettingsLayout.content-x(parent.width) : 0px;
-            y: root.shown-page == PageKind.settings-server-sign-in ? ShellLayout.page-top : 0px;
+            y: root.shown-page == PageKind.settings-server-sign-in ? ShellLayout.page-top + 20px : 0px;
             width: root.shown-page == PageKind.settings-server-sign-in ? SettingsLayout.content-width(parent.width) : parent.width;
             height: parent.height - self.y;
+            embedded: root.shown-page == PageKind.settings-server-sign-in;
             step: SignInData.step;
             backend: SignInData.backend;
             quick-connect-offered: SignInData.quick-connect-offered;

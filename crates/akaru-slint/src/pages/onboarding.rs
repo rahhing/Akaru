@@ -5,7 +5,7 @@ use akaru_focus::Focus;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::task::AbortHandle;
 
-use super::{Context, Controller};
+use super::{Context, Controller, title::capitalized};
 use crate::{
     AppWindow, Ids, OnboardingData, SetupDestination,
     anilist_login::{self, LoginError},
@@ -13,7 +13,7 @@ use crate::{
     focus::{self, PageFocus},
     navigation::Page,
     picker,
-    profiles::{NEW_PROFILE, Profiles},
+    profiles::{NEW_PROFILE, Profiles, problem},
 };
 
 const WELCOME: i32 = 0;
@@ -51,7 +51,11 @@ impl OnboardingController {
         });
         let data = ui.global::<OnboardingData>();
         let active = ctx.app.active_profile();
-        let first_step = if controller.profiles.count() > 1 {
+
+        let first_step = if controller
+            .profiles
+            .has_others(active.as_ref().map(|profile| &profile.id))
+        {
             PROFILE
         } else {
             WELCOME
@@ -326,7 +330,11 @@ impl OnboardingController {
                 self.show_anilist(AniList::Disconnected, "");
                 self.with_data(|data| {
                     data.set_notice(
-                        format!("{error}. You can also connect AniList later in Settings.").into(),
+                        format!(
+                            "{} You can also connect AniList later in Settings.",
+                            error.advice()
+                        )
+                        .into(),
                     );
                 });
             }
@@ -342,7 +350,13 @@ impl OnboardingController {
                     Ok(Some(path)) => controller.add_folder(&path.display().to_string()),
                     Ok(None) => {}
                     Err(error) => controller.with_data(|data| {
-                        data.set_notice(format!("{error}. Type the folder's path instead.").into());
+                        data.set_notice(
+                            format!(
+                                "{}. Type where the folder is instead.",
+                                capitalized(&error.to_string())
+                            )
+                            .into(),
+                        );
                     }),
                 }
             }
@@ -378,8 +392,11 @@ impl OnboardingController {
                         controller.with_data(|data| data.set_folder(SharedString::new()));
                         controller.refresh();
                     }
-                    Err(error) => controller.with_data(|data| {
-                        data.set_notice(format!("That folder could not be added: {error}.").into());
+                    Err(_) => controller.with_data(|data| {
+                        data.set_notice(
+                            "That folder could not be added. Check that it exists and that akaru may open it."
+                                .into(),
+                        );
                     }),
                 }
             },
@@ -391,11 +408,13 @@ impl OnboardingController {
             return;
         };
         let data = ui.global::<OnboardingData>();
+
         if data.get_busy() || data.get_step() != DONE {
             return;
         }
 
         data.set_notice(SharedString::new());
+
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
 
@@ -416,7 +435,7 @@ impl OnboardingController {
                         controller.ctx.reset(completion_page(destination));
                     }
                     Err(error) => {
-                        controller.with_data(|data| data.set_notice(error.to_string().into()))
+                        controller.with_data(|data| data.set_notice(problem(&error).into()));
                     }
                 }
             },
@@ -470,9 +489,11 @@ mod tests {
             completion_page(SetupDestination::Extensions),
             Page::Extensions(ExtensionsTab::Marketplace)
         );
+
         let Page::Settings(tab) = completion_page(SetupDestination::Streaming) else {
             panic!("expected Streaming settings");
         };
+
         assert_eq!(settings::panel(tab), Some(SettingsPanel::Streaming));
     }
 }

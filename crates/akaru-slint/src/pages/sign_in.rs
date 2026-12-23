@@ -5,11 +5,13 @@ use std::{
     time::Duration,
 };
 
-use akaru_app::{App, MediaBrowserKind, MediaError, ServerSummary, SignInId, SignInState};
-use akaru_focus::{Flow, Focus, ItemKey, Row, RowId, Target};
+use akaru_app::{
+    App, MediaBrowserKind, MediaError, ServerError, ServerSummary, SignInId, SignInState,
+};
+use akaru_focus::{Flow, Focus, Row, RowId, Target};
 use slint::{ComponentHandle, SharedString, Timer, TimerMode};
 
-use super::{Context, Controller, title::capitalized};
+use super::{Context, Controller};
 use crate::{
     AppWindow, Ids, SignInData, SignInStep, browser,
     focus::{self, PageFocus},
@@ -148,7 +150,14 @@ impl SignInController {
                     vec![0, 1, 2, 3, 5]
                 }
             }
-            SignInStep::QuickConnect | SignInStep::Connected => vec![0],
+            SignInStep::QuickConnect => {
+                let failed = self
+                    .data(|data| !data.get_error().is_empty())
+                    .unwrap_or(false);
+
+                if failed { vec![1, 0] } else { vec![0] }
+            }
+            SignInStep::Connected => vec![0],
         }
     }
 
@@ -161,30 +170,26 @@ impl SignInController {
         data.set_step(step);
         data.set_error(SharedString::new());
         data.set_busy(false);
-        data.set_quick_connect_offered(matches!(self.backend.get(), Backend::MediaBrowser(_)));
+        data.set_quick_connect_offered(
+            self.backend.get() == Backend::MediaBrowser(MediaBrowserKind::Jellyfin),
+        );
 
-        let first = if step == SignInStep::Server {
-            0
-        } else {
-            self.keys(step)[0]
+        self.place(&ui, self.keys(step));
+        ui.invoke_reclaim_keys();
+    }
+
+    fn place(&self, ui: &AppWindow, keys: Vec<i32>) {
+        let Some(first) = keys.first().copied() else {
+            return;
         };
+
         let mut focus = self.focus.borrow_mut();
 
         let content = focus.content();
 
-        focus.set_rows([Row::new(
-            self.row,
-            Flow::Vertical,
-            focus::keyed(self.keys(step)),
-        )]);
-        focus.focus_on(Target::item(
-            content,
-            self.row,
-            ItemKey(u64::from(first.unsigned_abs())),
-        ));
-        focus.sync(&ui);
-        drop(focus);
-        ui.invoke_reclaim_keys();
+        focus.set_rows([Row::new(self.row, Flow::Vertical, focus::keyed(keys))]);
+        focus.focus_on(Target::item(content, self.row, focus::key_of(first)));
+        focus.sync(ui);
     }
 
     fn claim(&self, key: i32) {
@@ -195,11 +200,7 @@ impl SignInController {
 
         let content = focus.content();
 
-        focus.focus_on(Target::item(
-            content,
-            self.row,
-            ItemKey(u64::from(key.unsigned_abs())),
-        ));
+        focus.focus_on(Target::item(content, self.row, focus::key_of(key)));
         focus.sync(&ui);
     }
 
@@ -232,6 +233,7 @@ impl SignInController {
             (SignInStep::Plex, 2) => self.copy_plex_link(),
             (SignInStep::Server, 3) => self.submit(),
             (SignInStep::Server, 4) => self.start_quick_connect(),
+            (SignInStep::QuickConnect, 1) => self.start_quick_connect(),
             (SignInStep::QuickConnect, _) => {
                 self.cancel();
                 self.show(SignInStep::Server);
@@ -327,7 +329,7 @@ impl SignInController {
             data.set_code(SharedString::new());
             data.set_link(SharedString::new());
             data.set_error(SharedString::new());
-            data.set_status("Getting a sign-in link from plex.tv…".into());
+            data.set_status("Getting a sign-in link from Plex…".into());
         });
         self.request(
             |app| async move { Ok(app.start_plex_sign_in().await?) },
@@ -385,7 +387,7 @@ impl SignInController {
         self.show(SignInStep::QuickConnect);
         self.data(|data| {
             data.set_code(SharedString::new());
-            data.set_status("Requesting a code".into());
+            data.set_status("Asking the server for a code".into());
         });
         self.request(
             move |app| async move { Ok(app.start_quick_connect(vec![address], lan).await?) },
@@ -404,7 +406,7 @@ impl SignInController {
                 self.data(|data| {
                     data.set_code(code.into());
                     data.set_link(url.as_str().into());
-                    data.set_status("Waiting for you to allow Akaru on plex.tv".into());
+                    data.set_status("Waiting for you to allow akaru on Plex".into());
                 });
                 self.open_link(url);
                 self.watch(id);
@@ -424,8 +426,8 @@ impl SignInController {
                     .or(resources.first())
                     .map(|resource| resource.id.clone());
                 let Some(server) = chosen else {
-                    self.data(|data| data.set_status("This account has no servers yet".into()));
-                    return;
+                    return self
+                        .stop("This Plex account has no servers. Try again with another account.");
                 };
 
                 self.data(|data| data.set_status("Connecting to your server".into()));
@@ -438,14 +440,10 @@ impl SignInController {
                 );
             }
             SignInState::Connected { server } => self.connected(&server),
-            SignInState::Expired { .. } => {
-                self.pending.borrow_mut().take();
-                self.data(|data| {
-                    data.set_code(SharedString::new());
-                    data.set_link(SharedString::new());
-                    data.set_status("The sign-in link expired. Try again to get a new one.".into());
-                });
-            }
+            SignInState::Expired { .. } => self.stop(match self.step() {
+                SignInStep::QuickConnect => "This code has expired. Get a new one to continue.",
+                _ => "This sign-in link has expired. Try again to get a new one.",
+            }),
         }
     }
 
@@ -481,29 +479,25 @@ impl SignInController {
     }
 
     fn fail(&self, error: &SignInError) {
-        let text = match error {
-            SignInError::Media(MediaError::Server(akaru_app::ServerError::Status {
-                code: 401,
-            })) => "The server rejected the sign-in credentials.".into(),
-            SignInError::Media(MediaError::Server(akaru_app::ServerError::Status {
-                code: 403,
-            })) => "The server denied access to this account.".into(),
-            SignInError::Media(MediaError::Secret(_)) => {
-                "The desktop keyring could not store or read the server credentials.".into()
-            }
-            _ => capitalized(&error.to_string()),
+        self.stop(problem(error));
+    }
+
+    fn stop(&self, reason: &str) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
         };
+        let data = ui.global::<SignInData>();
+        let step = data.get_step();
 
-        self.data(|data| {
-            data.set_busy(false);
+        self.pending.borrow_mut().take();
+        data.set_busy(false);
+        data.set_error(reason.into());
 
-            if data.get_step() == SignInStep::Plex {
-                data.set_code(SharedString::new());
-                data.set_status(text.as_str().into());
-            }
-
-            data.set_error(text.as_str().into());
-        });
+        if matches!(step, SignInStep::Plex | SignInStep::QuickConnect) {
+            data.set_code(SharedString::new());
+            data.set_link(SharedString::new());
+            self.place(&ui, self.keys(step));
+        }
     }
 
     fn cancel(&self) {
@@ -517,6 +511,52 @@ impl SignInController {
             self.ctx
                 .spawn(async move { app.cancel_sign_in(id).await }, |_| {});
         }
+    }
+}
+
+fn problem(error: &SignInError) -> &'static str {
+    let server = match error {
+        SignInError::InvalidServerUrl => {
+            return "Enter the server address, starting with http:// or https://.";
+        }
+        SignInError::MissingUsername => return "Enter your username.",
+        SignInError::Media(MediaError::Secret(_)) => {
+            return "Your sign-in could not be saved. Unlock your system's password store and try again.";
+        }
+        SignInError::Media(MediaError::SignInExpired(_)) => {
+            return "This sign-in has expired. Try again to start a new one.";
+        }
+        SignInError::Media(MediaError::Server(server)) => server,
+        SignInError::Media(_) => return "Signing in did not work. Try again.",
+    };
+
+    match server {
+        ServerError::Status { code: 401 } => {
+            "That username or password is not right. Check both and try again."
+        }
+        ServerError::Status { code: 403 } => "This account is not allowed to use that server.",
+        ServerError::Status { code: 404 } | ServerError::InvalidPayload { .. } => {
+            "No media server answered at that address. Check it and try again."
+        }
+        ServerError::Status { .. } => "The server has a problem right now. Try again later.",
+        ServerError::Endpoint(_)
+        | ServerError::Timeout
+        | ServerError::Connect
+        | ServerError::Transport
+        | ServerError::NoEndpoint
+        | ServerError::MissingIdentity => {
+            "The server did not answer. Check the address and that the server is running."
+        }
+        ServerError::InvalidCertificate => {
+            "This server's security certificate is not trusted, so akaru did not connect."
+        }
+        ServerError::WrongDialect => {
+            "That address belongs to another kind of server. Go back and choose its kind."
+        }
+        ServerError::Unsupported { .. } => {
+            "This server does not offer Quick Connect. Use your password instead."
+        }
+        _ => "Signing in did not work. Try again.",
     }
 }
 
@@ -583,6 +623,18 @@ mod tests {
             validate_address("http://"),
             Err(SignInError::InvalidServerUrl)
         ));
+    }
+
+    #[test]
+    fn sign_in_problems_say_what_to_do_in_plain_words() {
+        let refused = SignInError::Media(MediaError::Server(ServerError::Status { code: 401 }));
+        let silent = SignInError::Media(MediaError::Server(ServerError::Connect));
+
+        assert!(problem(&refused).contains("username or password"));
+        assert!(problem(&silent).contains("did not answer"));
+        for error in [refused, silent, SignInError::MissingUsername] {
+            assert!(problem(&error).ends_with('.'));
+        }
     }
 
     #[test]
