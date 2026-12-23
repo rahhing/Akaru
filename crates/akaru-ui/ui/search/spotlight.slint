@@ -318,7 +318,7 @@ export component SpotlightOverlay inherits Rectangle {
                 height: parent.height;
                 size: root.low ? 16px : 20px;
                 weight: Tokens.weight-medium;
-                placeholder: SpotlightData.placeholder;
+                placeholder: self.width < 280px ? "Search" : SpotlightData.placeholder;
                 query <=> SpotlightData.query;
                 edited => { SpotlightData.edited(); }
                 submitted => { SpotlightData.submitted(); }

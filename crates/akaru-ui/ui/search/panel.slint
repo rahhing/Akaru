@@ -182,6 +182,7 @@ export component FilterSheet inherits Rectangle {
 
     if motion.mounted: Popout {
         sheet: true;
+        background: Theme.paper.with-alpha(0.92);
         presence: motion.amount;
         x: parent.width - self.width - 16px + self.rise;
         y: root.top;
