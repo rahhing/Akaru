@@ -14,11 +14,11 @@ use std::{
 use wgpu::{
     Adapter, Backends, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout,
     BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingResource, BindingType, Buffer,
-    BufferBinding, BufferBindingType, BufferDescriptor, BufferUsages, CommandEncoderDescriptor,
-    ComputePass, ComputePassDescriptor, ComputePipeline, ComputePipelineDescriptor, Device,
-    DeviceDescriptor, DeviceType, ErrorFilter, Instance, InstanceDescriptor, Limits, MapMode,
-    PipelineCompilationOptions, PipelineLayoutDescriptor, PollType, Queue, ShaderModuleDescriptor,
-    ShaderSource, ShaderStages,
+    BufferBinding, BufferBindingType, BufferDescriptor, BufferUsages, CommandEncoder,
+    CommandEncoderDescriptor, ComputePass, ComputePassDescriptor, ComputePipeline,
+    ComputePipelineDescriptor, Device, DeviceDescriptor, DeviceType, ErrorFilter, Instance,
+    InstanceDescriptor, Limits, MapMode, PipelineCompilationOptions, PipelineLayoutDescriptor,
+    PollType, Queue, ShaderModuleDescriptor, ShaderSource, ShaderStages, SubmissionIndex,
 };
 
 use self::codec::Codec;
@@ -43,6 +43,8 @@ pub(super) const BATCH: usize = 8;
 const STEP_BYTES: usize = 48;
 const STEP_STRIDE: usize = 256;
 const WAIT: Duration = Duration::from_secs(5);
+const BOOKS_PER_TURN: usize = 4;
+const PROMPT_TURNS: usize = 4;
 
 #[derive(Debug, thiserror::Error)]
 pub enum GpuError {
@@ -170,6 +172,45 @@ impl Step {
 
 fn float_bytes(values: &[f32]) -> Vec<u8> {
     values.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
+struct Turns<'a> {
+    card: &'a Card,
+    running: Option<SubmissionIndex>,
+}
+
+impl<'a> Turns<'a> {
+    fn new(card: &'a Card) -> Self {
+        Self {
+            card,
+            running: None,
+        }
+    }
+
+    fn compute(&mut self, work: impl FnOnce(&mut ComputePass<'_>)) -> Result<(), GpuError> {
+        self.submit(|encoder| {
+            work(&mut encoder.begin_compute_pass(&ComputePassDescriptor::default()));
+        })
+    }
+
+    fn submit(&mut self, work: impl FnOnce(&mut CommandEncoder)) -> Result<(), GpuError> {
+        let mut encoder = self
+            .card
+            .device
+            .create_command_encoder(&CommandEncoderDescriptor::default());
+
+        work(&mut encoder);
+
+        let next = self.card.queue.submit([encoder.finish()]);
+
+        if let Some(before) = self.running.replace(next) {
+            self.card.device.poll(PollType::Wait {
+                submission_index: Some(before),
+                timeout: Some(WAIT),
+            })?;
+        }
+        self.card.check()
+    }
 }
 
 fn capable(adapter: &Adapter, limits: &Limits) -> bool {
@@ -779,6 +820,22 @@ impl Gpu {
         pass.set_bind_group(1, &self.step_group, &[(step * STEP_STRIDE) as u32]);
     }
 
+    fn step(&self, pass: &mut ComputePass<'_>, index: usize, step: &Step) {
+        let stack = if step.book == 0 {
+            &self.talker
+        } else {
+            &self.predictor
+        };
+
+        self.at(pass, index);
+        for stage in stack.passes.iter().chain(&self.books[step.book as usize]) {
+            self.run(pass, stage, step.tokens);
+        }
+        if step.book as usize == GROUPS - 1 {
+            self.run(pass, &self.resume, 1);
+        }
+    }
+
     fn write_steps(&self, steps: &[Step]) {
         let mut bytes = vec![0; steps.len() * STEP_STRIDE];
 
@@ -815,20 +872,17 @@ impl Gpu {
                 seed: 0,
             }]);
 
-            let mut encoder = self
-                .card
-                .device
-                .create_command_encoder(&CommandEncoderDescriptor::default());
+            let passes = &self.talker.passes;
+            let mut turns = Turns::new(&self.card);
 
-            {
-                let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor::default());
-
-                self.at(&mut pass, 0);
-                for stage in &self.talker.passes {
-                    self.run(&mut pass, stage, PROMPT_PART as u32);
-                }
+            for part in passes.chunks(passes.len().div_ceil(PROMPT_TURNS)) {
+                turns.compute(|pass| {
+                    self.at(pass, 0);
+                    for stage in part {
+                        self.run(pass, stage, PROMPT_PART as u32);
+                    }
+                })?;
             }
-            self.card.queue.submit([encoder.finish()]);
         }
 
         self.card
@@ -929,41 +983,36 @@ impl Session<'_> {
         }
         gpu.write_steps(&steps);
 
-        let mut encoder = gpu
-            .card
-            .device
-            .create_command_encoder(&CommandEncoderDescriptor::default());
+        let mut turns = Turns::new(&gpu.card);
 
-        {
-            let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor::default());
+        for (index, frame) in steps.chunks_exact(GROUPS).enumerate() {
+            let (talk, books) = frame.split_at(1);
 
-            for (index, step) in steps.iter().enumerate() {
-                let stack = if step.book == 0 {
-                    &gpu.talker
-                } else {
-                    &gpu.predictor
-                };
+            for (turn, steps) in std::iter::once(talk)
+                .chain(books.chunks(BOOKS_PER_TURN))
+                .enumerate()
+            {
+                let start = index * GROUPS + turn.saturating_sub(1) * BOOKS_PER_TURN;
 
-                gpu.at(&mut pass, index);
-                for stage in stack.passes.iter().chain(&gpu.books[step.book as usize]) {
-                    gpu.run(&mut pass, stage, step.tokens);
-                }
-                if step.book as usize == GROUPS - 1 {
-                    gpu.run(&mut pass, &gpu.resume, 1);
-                }
+                turns.compute(|pass| {
+                    for (place, step) in steps.iter().enumerate() {
+                        gpu.step(pass, start + usize::from(turn > 0) + place, step);
+                    }
+                })?;
             }
         }
 
         let start = (first * GROUPS * 4) as u64;
 
-        encoder.copy_buffer_to_buffer(
-            &gpu.codes,
-            start,
-            &gpu.download,
-            start,
-            (count * GROUPS * 4) as u64,
-        );
-        gpu.card.queue.submit([encoder.finish()]);
+        turns.submit(|encoder| {
+            encoder.copy_buffer_to_buffer(
+                &gpu.codes,
+                start,
+                &gpu.download,
+                start,
+                (count * GROUPS * 4) as u64,
+            );
+        })?;
         gpu.read_codes(first, count)
     }
 }
