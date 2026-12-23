@@ -268,7 +268,7 @@ component EditorArtwork inherits Pane {
                 overflow: elide;
             }
             Text {
-                text: root.preview.width > 0 ? "Current selection" : "No preview";
+                text: root.preview.width > 0 ? "Chosen image" : "No preview";
                 color: Theme.muted-highlight;
                 font-size: Tokens.text-sm;
                 overflow: elide;
@@ -317,7 +317,7 @@ export component MetadataEditorSheet inherits Modal {
             Button {
                 interactive: root.active;
                 keyboard: true;
-                text: "Find metadata";
+                text: "Find details";
                 icon: @image-url("assets/icons/search.svg");
                 has-icon: true;
                 size: Tokens.button-md;
@@ -387,7 +387,7 @@ export component MetadataEditorSheet inherits Modal {
                 interactive: root.active;
                 width: (form.width - 12px) / 2;
                 label: "Genres";
-                placeholder: "Comma separated";
+                placeholder: "Separate with commas";
                 text <=> MetadataData.genres;
             }
         }
@@ -446,7 +446,7 @@ export component MetadataEditorSheet inherits Modal {
         if MetadataData.editor-resettable: Button {
             interactive: root.active;
             keyboard: true;
-            text: "Reset to original";
+            text: "Restore original details";
             intent: ButtonIntent.gray-outline;
             enabled: !MetadataData.busy;
             clicked => {
