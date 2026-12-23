@@ -345,6 +345,7 @@ pub struct Playback {
     pub method: PlayMethod,
     pub play_session: Option<String>,
     pub live_stream: Option<String>,
+    pub stream_offset: Option<Duration>,
     pub markers: Vec<PlaybackMarker>,
 }
 

@@ -225,18 +225,7 @@ impl MediaProfile {
             .parts
             .get(initial_part)
             .ok_or(ServerError::NoPlayableStream)?;
-        let mut stream_offset = first.offset;
-
-        if playback.method == PlayMethod::Transcode
-            && session.source.profile().backend != ServerBackend::Plex
-            && let Some(ticks) = first
-                .stream
-                .query_pairs()
-                .find(|(name, _)| name.eq_ignore_ascii_case("StartTimeTicks"))
-            && let Ok(ticks) = ticks.1.parse::<u64>()
-        {
-            stream_offset = Duration::from_nanos(ticks.saturating_mul(100));
-        }
+        let stream_offset = playback.stream_offset.unwrap_or(first.offset);
 
         let parts = version
             .parts

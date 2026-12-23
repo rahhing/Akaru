@@ -235,6 +235,7 @@ impl PlaybackInit for PlexClient {
             method: PlayMethod::DirectPlay,
             play_session: None,
             live_stream: None,
+            stream_offset: None,
             markers: markers(&item),
         };
 
