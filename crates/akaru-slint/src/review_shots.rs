@@ -1148,6 +1148,7 @@ fn review_rail_expansion(shots: &Shots) {
 
     let edge = layout.get_edge();
     let labels = layout.get_navigation_labels();
+
     layout.set_edge(crate::NavigationEdge::Left);
     layout.set_navigation_labels(crate::NavigationLabels::OnHover);
     shots.ui.window().dispatch_event(point(40.0, 300.0));
@@ -2254,8 +2255,18 @@ fn every_bar_position_insets_the_content_on_its_own_edge() {
 
         assert_eq!(occupied, expected, "{position:?}");
         assert_eq!(layout.get_top(), 0.0);
+
         ui.set_window_buttons(false);
-        assert_eq!(layout.get_page_top(), if position == NavigationPosition::Top { 84.0 } else { 0.0 });
+
+        assert_eq!(
+            layout.get_page_top(),
+            if position == NavigationPosition::Top {
+                84.0
+            } else {
+                0.0
+            }
+        );
+
         ui.set_window_buttons(true);
     }
 }
@@ -3360,8 +3371,7 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
 
     ui.set_trending(ModelRc::from(trending.as_slice()));
     shots.pump.step();
-    // Sample in the outer gutter; scrolling can legitimately move a
-    // bright card, label or control onto the old hero edge elsewhere.
+
     let gutter = options.width as usize - 5;
     let starting_brightness = pixel(gutter, 210).r;
     let mut saw_scroll = false;
@@ -3389,30 +3399,30 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
 
     shots.advance(Duration::from_millis(300));
 
-    click(248.0, 406.0);
+    click(168.0, 410.0);
 
     assert_eq!(session.router.current(), Page::Discover);
     assert_eq!(ui.get_tab(), 1);
 
-    click(329.0, 92.0);
+    click(249.0, 96.0);
 
     assert_eq!(session.router.current(), Page::Discover);
     assert_eq!(ui.get_tab(), 2);
 
-    click(163.0, 92.0);
+    click(83.0, 96.0);
 
     assert_eq!(ui.get_tab(), 0);
 
-    click(1348.0, 406.0);
-    click(1290.0, 486.0);
+    click(1348.0, 410.0);
+    click(1290.0, 490.0);
 
     assert_eq!(
         ui.get_tab(),
         ui.global::<crate::PlexDiscoverData>().get_tab_index()
     );
 
-    click(1355.0, 92.0);
-    click(1290.0, 139.0);
+    click(1355.0, 96.0);
+    click(1290.0, 143.0);
 
     assert_eq!(ui.get_tab(), 0);
 
@@ -3458,12 +3468,12 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
     let y = (345..850)
         .step_by(10)
         .find(|y| {
-            move_to(460.0, *y as f32);
+            move_to(380.0, *y as f32);
             hover.get_open() && hover.get_poster().id == 1
         })
         .expect("second library poster must be visible below the banner");
 
-    move_to(461.0, y as f32 + 3.0);
+    move_to(381.0, y as f32 + 3.0);
     shots.advance(Duration::from_millis(155));
     shots.advance(Duration::from_millis(950));
 
@@ -3511,7 +3521,7 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
         save(&PathBuf::from(path), &shots.pump, shots.size).unwrap();
     }
 
-    move_to(165.0, y as f32 + 13.0);
+    move_to(85.0, y as f32 + 13.0);
     shots.advance(Duration::from_millis(200));
 
     let restored = pixel(footer_x, tile_y + 26);
@@ -4409,6 +4419,19 @@ fn review_release_calendar() {
     });
 }
 
+fn first_episode_card(ui: &AppWindow, width: u32, columns: f32) -> (f32, f32) {
+    const GAP: f32 = 16.0;
+
+    let layout = ui.global::<ShellLayout>();
+    let content = ui.get_browsing_content_width();
+    let page = width as f32 - layout.get_left() - layout.get_right();
+
+    let start = layout.get_left() + (page - content) / 2.0;
+    let end = start + (content + GAP) / columns - GAP;
+
+    (start, end)
+}
+
 #[test]
 fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
     use slint::platform::PointerEventButton;
@@ -4499,8 +4522,7 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
         pump.step();
     };
 
-    let origin = layout.get_left() + 32.0;
-    let tail = origin + (size.width as f32 - layout.get_left() - layout.get_right() - 80.0) / 2.0;
+    let (origin, tail) = first_episode_card(&ui, size.width, 3.0);
     let tip = ui.global::<crate::Tip>();
     let action_at = |x: f32, label: &str| {
         let hits: Vec<_> = (170..900)
@@ -4529,7 +4551,7 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
     assert_eq!(source.get(), 42);
     assert_eq!(played.get(), -1, "controls should not also play the card");
 
-    click(LogicalPosition::new(origin + 235.0, download_at.y));
+    click(LogicalPosition::new(origin + 224.0, download_at.y));
 
     assert_eq!(
         played.get(),
@@ -4537,7 +4559,7 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
         "episode metadata should not start playback"
     );
 
-    let art = LogicalPosition::new(origin + 85.0, download_at.y);
+    let art = LogicalPosition::new(origin + 74.0, download_at.y);
 
     click(art);
 
@@ -5214,7 +5236,7 @@ fn manga_uses_a_dark_readable_scrim_and_fades_without_a_bottom_seam() {
         px(1240, 120) > 145,
         "the image should remain visible to the right"
     );
-    assert!(px(290, 130) < 120, "text area should get a dark scrim");
+    assert!(px(210, 134) < 120, "text area should get a dark scrim");
 
     for y in 625..634 {
         assert!(px(1170, y) < 12, "bright seam at y={y}");
@@ -5227,7 +5249,7 @@ fn manga_uses_a_dark_readable_scrim_and_fades_without_a_bottom_seam() {
         move |key| selected.set(key)
     });
 
-    let position = LogicalPosition::new(155.0, 270.0);
+    let position = LogicalPosition::new(75.0, 274.0);
 
     for event in [
         WindowEvent::PointerPressed {
@@ -5262,8 +5284,6 @@ fn manga_uses_a_dark_readable_scrim_and_fades_without_a_bottom_seam() {
         )
         .unwrap();
     }
-    // A scroll can carry controls across the former edge. Check for an
-    // isolated bright line in the gutter, not a particular fill color.
     for y in 625..634 {
         let nearby = px(1270, y - 2).max(px(1270, y + 2));
 
@@ -5897,7 +5917,9 @@ fn provider_discover_rails_use_shared_hover_and_dispatch_the_right_title() {
 fn the_shared_backdrop_crop_keeps_the_upper_artwork_visible() {
     let size = PhysicalSize::new(1440, 900);
     let (pump, ui, _context) = review_window(size.width, size.height);
+
     ui.set_page(PageKind::Library);
+
     let mut art = SharedPixelBuffer::<Rgba8Pixel>::new(640, 420);
 
     let (rows, remainder) = art.make_mut_slice().as_chunks_mut::<640>();
@@ -6103,6 +6125,7 @@ fn check_shared_backdrop_spotlight(size: PhysicalSize) {
         Image::from_rgba8(pixels)
     };
     let calls = Rc::new(RefCell::new(Vec::new()));
+
     ui.global::<crate::LibrariesData>().on_open_library({
         let calls = calls.clone();
         move |id| calls.borrow_mut().push((PageKind::Libraries, id))
@@ -6154,7 +6177,7 @@ fn check_shared_backdrop_spotlight(size: PhysicalSize) {
             .unwrap();
         }
 
-        let x = 155;
+        let x = 75;
         let y = {
             let pixels = pump.pixels.borrow();
             (110..420)
@@ -6170,24 +6193,26 @@ fn check_shared_backdrop_spotlight(size: PhysicalSize) {
         let sample = pump.pixels.borrow()[y * size.width as usize + x];
 
         assert!(sample.b > sample.r.saturating_add(100), "cover in {page:?}");
+
         if page == PageKind::Libraries && size.width == 1024 {
             let frame = pump.pixels.borrow();
             let pixel = |x: usize, y: usize| frame[y * size.width as usize + x];
             let cover_end = (y..size.height as usize)
                 .rfind(|&y| {
-                    let p = pixel(155, y);
+                    let p = pixel(x, y);
                     p.b > p.r.saturating_add(100)
                 })
                 .unwrap();
 
             let heading_start = ((cover_end + 1)..size.height as usize)
                 .find(|&y| {
-                    (112..198).any(|x| {
+                    (32..118).any(|x| {
                         let p = pixel(x, y);
                         p.r > 210 && p.g > 210 && p.b > 210
                     })
                 })
                 .expect("the Libraries heading should be visible");
+
             assert!(
                 heading_start > cover_end + 16,
                 "Libraries ({heading_start}) must clear the cover ({cover_end})"
@@ -6222,6 +6247,7 @@ fn seed_shared_backdrop_fixture(ui: &AppWindow, banner: &Image) {
             ..Default::default()
         }]))
     };
+
     ui.global::<crate::LibrariesData>()
         .set_banner(banner.clone());
     ui.global::<LibraryData>().set_banner(banner.clone());
@@ -6427,6 +6453,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     crate::smart_backdrop::bind(&ui);
     ui.set_page(PageKind::Library);
     ui.global::<ShellLayout>().set_reduced_motion(false);
+
     let library = ui.global::<LibraryData>();
     let solid = |r, g, b| {
         let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(720, 420);
@@ -6443,6 +6470,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
             pump.step();
         }
     };
+
     library.set_banner(red.clone());
     settle();
 
@@ -6453,6 +6481,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     let reference = u16::from(before.r) + u16::from(before.b);
 
     library.set_banner(blue);
+
     let mut mixed = false;
 
     for _ in 0..52 {
@@ -6477,6 +6506,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     }
 
     let outgoing = sample();
+
     library.set_banner(green);
     for _ in 0..2 {
         pump.step();
@@ -6499,6 +6529,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     let middle = sample();
 
     assert!(middle.r > 38 && middle.g > 38, "expected a mix: {middle:?}");
+
     library.set_banner(solid(18, 32, 235));
     for _ in 0..2 {
         pump.step();
@@ -6513,6 +6544,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     }
 
     assert!(sample().r >= 120 && sample().g >= 120);
+
     library.set_banner(Image::default());
     settle();
 
@@ -6838,10 +6870,9 @@ fn a_partly_scrolled_poster_crops_the_same_preview_without_reflow() {
 
     assert!(hover.get_open());
     assert!(
-        px(350, 45) < 70,
+        px(350, 76) < 70,
         "the preview image painted over navigation"
     );
-    // A clipped My Lists tile retains the banner's original vertical offset.
     assert_eq!(sample(350, 110, 110), body_before_crop);
     assert!(px(350, 402) < 12, "the popup must stop at the next row");
 
@@ -6856,7 +6887,6 @@ fn a_partly_scrolled_poster_crops_the_same_preview_without_reflow() {
 
     assert_eq!(&*picked.borrow(), &[21]);
 
-    // Hover a different card that's clipped at the bottom of the same view.
     let mut last = poster;
 
     last.id = 22;
@@ -7040,11 +7070,8 @@ fn discover_provider_trigger_has_the_same_outline_without_a_hero() {
     let controls = ui.global::<crate::DiscoverControls>();
     let edge_pixels = || {
         let pixels = pump.pixels.borrow();
-        // All three triggers are right-aligned, but have different widths.
-        // Look inside the identical right-hand curve, beyond text and
-        // chevron. Outside this edge, the renderer samples the page behind it.
-        (86..100)
-            .flat_map(|y| (1391..1396).map(move |x| (x, y)))
+        (90..104)
+            .flat_map(|y| (1388..1393).map(move |x| (x, y)))
             .map(|(x, y)| pixels[y * 1440 + x].r)
             .collect::<Vec<_>>()
     };
@@ -7068,7 +7095,7 @@ fn discover_provider_trigger_has_the_same_outline_without_a_hero() {
             baseline = Some(edge);
         }
 
-        let position = LogicalPosition::new(1360., 92.);
+        let position = LogicalPosition::new(1360., 96.);
 
         ui.window().dispatch_event(WindowEvent::PointerPressed {
             position,
@@ -7454,6 +7481,7 @@ fn review_browsing_layout() {
     library.set_count("24 titles".into());
     library.set_searchable(true);
     library.set_sorts(strings(&["Title", "Recently added", "Year"]));
+
     let posters = names
         .iter()
         .enumerate()
@@ -7473,7 +7501,11 @@ fn review_browsing_layout() {
         (PageKind::Home, "home", 0),
         (PageKind::Libraries, "libraries", 1),
         (PageKind::Library, "library", 1),
-        (PageKind::Discover, "discover", crate::navigation::RAIL_DISCOVER),
+        (
+            PageKind::Discover,
+            "discover",
+            crate::navigation::RAIL_DISCOVER,
+        ),
     ] {
         ui.set_page(page);
         ui.set_rail_current(item);

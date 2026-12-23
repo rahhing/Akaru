@@ -61,8 +61,9 @@ fn navigation_styles_have_distinct_chrome_and_still_navigate_on_every_edge() {
                     NavigationEdge::Bottom => y >= height - 60,
                 };
                 if in_rail {
-                    checksum = checksum.rotate_left(5)
-                        ^ ((px.r as u64) << 16 | (px.g as u64) << 8 | px.b as u64);
+                    checksum = checksum
+                        .wrapping_mul(1_099_511_628_211)
+                        .wrapping_add((px.r as u64) << 16 | (px.g as u64) << 8 | px.b as u64);
                 }
             }
 
@@ -731,7 +732,7 @@ fn scrolling_episode_content_really_paints_behind_the_bottom_navigation() {
         assert_eq!(layout.get_navigation_blend(), 0.0);
         assert_eq!(home.get_scroll(), scroll);
 
-        let solid = px(360, 610);
+        let solid = px(360, 628);
 
         assert!(
             solid.r < 80,

@@ -201,16 +201,16 @@ fn setup_browser_previous_and_next_choose_the_target_episode() {
             .dispatch_event(WindowEvent::PointerReleased { position, button });
         pump.step();
     };
-    click(363.);
+    click(323.);
     assert_eq!(browser.get_episode_number(), 6);
-    click(400.);
+    click(360.);
     assert_eq!(browser.get_episode_number(), 7);
     browser.set_episode_number(12);
     pump.step();
-    click(400.);
+    click(360.);
     assert_eq!(browser.get_episode_number(), 12);
     browser.set_episode_number(1);
     pump.step();
-    click(363.);
+    click(323.);
     assert_eq!(browser.get_episode_number(), 1);
 }
