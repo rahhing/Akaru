@@ -21,6 +21,7 @@ uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 notify = { version = "9.0.1", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+fast_image_resize = { version = "6.2.0", default-features = false, features = ["only_u8x4", "std"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system"] }
 akaru-app.workspace = true
 akaru-tts.workspace = true

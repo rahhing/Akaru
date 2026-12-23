@@ -8,7 +8,10 @@ use std::{
 };
 
 use akaru_net::{FetchError, FetchRequest, ScopedClient};
-use image::imageops::FilterType;
+use fast_image_resize::{
+    FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
+    images::{Image, ImageRef},
+};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use url::Url;
 
@@ -96,21 +99,30 @@ impl CardWidth {
             return None;
         }
 
-        let source =
-            image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(width, height, picture.as_bytes())?;
-        let small = image::imageops::resize(
-            &source,
-            (f64::from(width) * factor).round() as u32,
-            (f64::from(height) * factor).round() as u32,
-            FilterType::Triangle,
-        );
-
-        Some(SharedPixelBuffer::clone_from_slice(
-            small.as_raw(),
-            small.width(),
-            small.height(),
-        ))
+        resized(picture.as_bytes(), (width, height), factor)
     }
+}
+
+fn resized(
+    pixels: &[u8],
+    (width, height): (u32, u32),
+    factor: f64,
+) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    let side = |length: u32| (f64::from(length) * factor).round().max(1.0) as u32;
+    let mut small = SharedPixelBuffer::new(side(width), side(height));
+
+    let (columns, rows) = (small.width(), small.height());
+    let source = ImageRef::new(width, height, pixels, PixelType::U8x4).ok()?;
+
+    let mut target =
+        Image::from_slice_u8(columns, rows, small.make_mut_bytes(), PixelType::U8x4).ok()?;
+    let options = ResizeOptions::new()
+        .resize_alg(ResizeAlg::Convolution(FilterType::Bilinear))
+        .use_alpha(false);
+
+    Resizer::new().resize(&source, &mut target, &options).ok()?;
+
+    Some(small)
 }
 
 impl Kind {
@@ -371,13 +383,17 @@ pub(crate) fn decode(
     limits.max_alloc = Some(96 * 1024 * 1024);
     reader.limits(limits);
 
-    let image = reader.decode()?;
-    let image = if image.width() > max_width {
-        image.resize(max_width, u32::MAX, FilterType::Triangle)
-    } else {
-        image
-    };
-    let rgba = image.to_rgba8();
+    let rgba = reader.decode()?.into_rgba8();
+
+    if rgba.width() > max_width
+        && let Some(small) = resized(
+            rgba.as_raw(),
+            rgba.dimensions(),
+            f64::from(max_width) / f64::from(rgba.width()),
+        )
+    {
+        return Ok(small);
+    }
 
     Ok(SharedPixelBuffer::clone_from_slice(
         rgba.as_raw(),
@@ -463,6 +479,28 @@ mod tests {
         assert_eq!(shrunk(400, 800), Some((320, 640)));
         assert_eq!(shrunk(320, 480), None);
         assert_eq!(shrunk(200, 900), None);
+    }
+
+    #[test]
+    fn a_shrunk_picture_keeps_its_colours_in_place() {
+        const SIDE: u32 = 600;
+
+        let picture = image::RgbaImage::from_fn(SIDE, SIDE, |x, y| {
+            image::Rgba([(x * 255 / SIDE) as u8, (y * 255 / SIDE) as u8, 90, 255])
+        });
+        let wanted =
+            image::imageops::resize(&picture, 300, 300, image::imageops::FilterType::Triangle);
+
+        let small = super::resized(picture.as_raw(), (SIDE, SIDE), 0.5).unwrap();
+
+        assert_eq!((small.width(), small.height()), (300, 300));
+        assert!(
+            small
+                .as_bytes()
+                .iter()
+                .zip(wanted.as_raw())
+                .all(|(new, old)| new.abs_diff(*old) <= 1)
+        );
     }
 
     #[test]
