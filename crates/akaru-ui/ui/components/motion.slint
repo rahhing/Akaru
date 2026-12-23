@@ -18,6 +18,8 @@ export global Motion {
     out property <duration> page-enter: self.on ? Tokens.motion-page-enter : 0ms;
     out property <duration> arrival: self.page-changing ? self.page-enter : self.enter;
     out property <duration> glide: self.on ? Tokens.motion-glide : 0ms;
+    out property <duration> field: self.on ? Tokens.motion-field : 0ms;
+    out property <duration> spotlight: self.on ? Tokens.motion-spotlight : 0ms;
 
     out property <length> rise: self.on ? 10px : 0px;
     out property <length> lift: self.on ? 6px : 0px;
