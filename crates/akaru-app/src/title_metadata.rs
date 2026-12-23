@@ -4,14 +4,15 @@ use akaru_anilist::{BrowseFilter, MediaKind as AniListKind, Page};
 use akaru_metadata::{LookupEndpoints, LookupMatch, LookupProvider, TitleLookup};
 use akaru_net::{ClientProfile, ScopedClient};
 pub use akaru_servers::MetadataImageKind;
-use akaru_servers::{EditableMetadata, MatchQuery, MediaKind, ServerMatch, ServerSession};
+use akaru_servers::{
+    EditableMetadata, MatchQuery, MediaKind, MetadataEdit, ServerMatch, ServerSession,
+};
 use akaru_store::{Record, TableSpec};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    App, Card, MediaError, ProfileError, ProfilePreferenceError, ServerBackend, ServerItemId,
-    TitleKey,
+    App, Card, MediaError, ProfileError, ProfilePreferenceError, ServerItemId, TitleKey,
     catalog_graph::{cached_roots, identity},
     context::ProfilePreference,
     media::MediaProfile,
@@ -182,6 +183,12 @@ pub enum MetadataEditError {
     Unsupported(&'static str),
 }
 
+impl MetadataEditError {
+    fn server_only() -> Self {
+        Self::Unsupported(MatchProvider::Server.name())
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Lookups(Mutex<Option<Arc<TitleLookup>>>);
 
@@ -208,6 +215,15 @@ struct EditTarget {
     session: Arc<ServerSession>,
     item: ServerItemId,
     name: String,
+}
+
+impl EditTarget {
+    fn edit(&self) -> Result<&dyn MetadataEdit, MetadataEditError> {
+        self.session
+            .source
+            .metadata_edit()
+            .ok_or_else(MetadataEditError::server_only)
+    }
 }
 
 impl App {
@@ -307,11 +323,7 @@ impl App {
             let target = self
                 .edit_target(&editor.key)
                 .ok_or_else(|| MediaError::UnknownTitle(editor.key.clone()))?;
-            let edit = target
-                .session
-                .source
-                .metadata_edit()
-                .ok_or(MetadataEditError::Unsupported("Plex"))?;
+            let edit = target.edit()?;
             let after = server_metadata(before, &fields);
 
             edit.save_metadata(&target.item, before, &after)
@@ -355,12 +367,8 @@ impl App {
 
                 let target = self
                     .edit_target(key)
-                    .ok_or(MetadataEditError::Unsupported("Plex"))?;
-                let edit = target
-                    .session
-                    .source
-                    .metadata_edit()
-                    .ok_or(MetadataEditError::Unsupported("Plex"))?;
+                    .ok_or_else(MetadataEditError::server_only)?;
+                let edit = target.edit()?;
 
                 let found = edit
                     .matches(
@@ -425,12 +433,8 @@ impl App {
         if provider == MatchProvider::Server {
             let target = self
                 .edit_target(key)
-                .ok_or(MetadataEditError::Unsupported("Plex"))?;
-            let edit = target
-                .session
-                .source
-                .metadata_edit()
-                .ok_or(MetadataEditError::Unsupported("Plex"))?;
+                .ok_or_else(MetadataEditError::server_only)?;
+            let edit = target.edit()?;
             let images = edit
                 .artwork_options(&target.item, kind)
                 .await
@@ -450,7 +454,7 @@ impl App {
                         },
                         index + 1
                     ),
-                    detail: "Plex".into(),
+                    detail: provider.name().into(),
                     selected: image.selected,
                 })
                 .collect());
@@ -510,12 +514,8 @@ impl App {
         if let Some(choice) = &candidate.server {
             let target = self
                 .edit_target(&key)
-                .ok_or(MetadataEditError::Unsupported("Plex"))?;
-            let edit = target
-                .session
-                .source
-                .metadata_edit()
-                .ok_or(MetadataEditError::Unsupported("Plex"))?;
+                .ok_or_else(MetadataEditError::server_only)?;
+            let edit = target.edit()?;
 
             edit.apply_match(&target.item, choice)
                 .await
@@ -546,12 +546,8 @@ impl App {
 
         let target = self
             .edit_target(&key)
-            .ok_or(MetadataEditError::Unsupported("Plex"))?;
-        let edit = target
-            .session
-            .source
-            .metadata_edit()
-            .ok_or(MetadataEditError::Unsupported("Plex"))?;
+            .ok_or_else(MetadataEditError::server_only)?;
+        let edit = target.edit()?;
 
         edit.refresh_metadata(&target.item)
             .await
@@ -580,13 +576,15 @@ impl App {
             .into_iter()
             .find(|summary| summary.id == session.id)?;
 
-        (summary.backend == ServerBackend::Plex && session.source.metadata_edit().is_some()).then(
-            || EditTarget {
+        session
+            .source
+            .metadata_edit()
+            .is_some()
+            .then(|| EditTarget {
                 session,
                 item,
                 name: summary.name,
-            },
-        )
+            })
     }
 
     fn server_root(&self, profile: &MediaProfile, key: &TitleKey) -> Option<TitleKey> {
