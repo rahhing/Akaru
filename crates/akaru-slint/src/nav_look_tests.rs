@@ -391,7 +391,7 @@ fn a_badge_never_crosses_the_label_while_the_side_bar_widens() {
             .borrow()
             .iter()
             .enumerate()
-            .filter(|(_, px)| px.r > 60 && px.r > px.g * 2 && px.r > px.b * 2)
+            .filter(|(_, px)| px.r > 60 && px.r / 2 > px.g.max(px.b))
             .map(|(index, _)| index % size.width as usize)
             .filter(|x| *x < 212)
             .collect::<BTreeSet<_>>()
