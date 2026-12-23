@@ -1,4 +1,5 @@
 import { PageLayout } from "components/page-layout.slint";
+import { PageHeading } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
@@ -254,49 +255,29 @@ export component MatchInboxPage inherits Rectangle {
         padding-top: 28px;
         spacing: 18px;
 
-        HorizontalLayout {
-            spacing: 12px;
+        PageHeading {
+            vertical-stretch: 0;
+            title: "Match inbox";
+            subtitle: "Review unmatched files, inspect library scans and manage folders";
 
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 6px;
+            HorizontalLayout {
+                height: 40px;
+                spacing: 10px;
 
-                Text {
-                    text: "Match inbox";
-                    font-size: Tokens.text-3xl;
-                    font-weight: Tokens.weight-bold;
-                    letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
-                    color: Theme.ink;
+                Button {
+                    text: "Browse catalog";
+                    size: Tokens.button-lg;
+                    intent: ButtonIntent.gray-subtle;
+                    clicked => { root.browse(); }
                 }
 
-                Text {
-                    text: "Review unmatched files, inspect library scans and manage folders";
-                    color: Theme.muted-highlight;
-                    font-size: Tokens.text-sm;
-                }
-            }
-
-            VerticalLayout {
-                alignment: center;
-
-                HorizontalLayout {
-                    spacing: 10px;
-
-                    Button {
-                        text: "Browse catalog";
-                        size: Tokens.button-lg;
-                        intent: ButtonIntent.gray-subtle;
-                        clicked => { root.browse(); }
-                    }
-
-                    Button {
-                        text: root.manage-roots ? "Done" : "Library folders";
-                        size: Tokens.button-lg;
-                        intent: root.manage-roots ? ButtonIntent.white : ButtonIntent.gray-outline;
-                        clicked => {
-                            root.manage-roots = !root.manage-roots;
-                            root.confirm-remove = -1;
-                        }
+                Button {
+                    text: root.manage-roots ? "Done" : "Library folders";
+                    size: Tokens.button-lg;
+                    intent: root.manage-roots ? ButtonIntent.white : ButtonIntent.gray-outline;
+                    clicked => {
+                        root.manage-roots = !root.manage-roots;
+                        root.confirm-remove = -1;
                     }
                 }
             }

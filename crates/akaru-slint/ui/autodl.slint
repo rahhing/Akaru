@@ -1,4 +1,5 @@
 import { PageLayout } from "components/page-layout.slint";
+import { PageHeading } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -381,59 +382,81 @@ export component AutoDownloaderPage inherits Rectangle {
             padding-bottom: 48px + ShellLayout.bottom-overlay;
             spacing: 24px;
 
-            HorizontalLayout {
-                spacing: 12px;
+            if AutoDownloaderData.editor == 0: PageHeading {
+                vertical-stretch: 0;
+                title: "Auto Downloader";
+                subtitle: "Download new releases automatically with rules and scoring profiles";
 
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 6px;
+                HorizontalLayout {
+                    height: 40px;
+                    spacing: 10px;
 
-                    Text {
-                        text: "Auto Downloader";
-                        color: Theme.ink;
-                        font-size: Tokens.text-3xl;
-                        font-weight: Tokens.weight-bold;
-                        letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
+                    if AutoDownloaderData.tab == 0: Button {
+                        text: "New rule";
+                        size: Tokens.button-lg;
+                        has-icon: true;
+                        icon: @image-url("assets/icons/plus.svg");
+                        intent: ButtonIntent.white;
+                        clicked => { AutoDownloaderData.action("edit-rule", ""); }
                     }
 
-                    Text {
-                        text: "Download new releases automatically with rules and scoring profiles";
-                        color: Theme.muted-highlight;
-                        font-size: Tokens.text-sm;
+                    if AutoDownloaderData.tab == 1: Button {
+                        text: "New profile";
+                        size: Tokens.button-lg;
+                        has-icon: true;
+                        icon: @image-url("assets/icons/plus.svg");
+                        intent: ButtonIntent.white;
+                        clicked => { AutoDownloaderData.action("edit-profile", ""); }
+                    }
+
+                    if AutoDownloaderData.tab == 2: Button {
+                        text: AutoDownloaderData.busy ? "Checking…" : "Check now";
+                        size: Tokens.button-lg;
+                        intent: ButtonIntent.white;
+                        enabled: AutoDownloaderData.available && !AutoDownloaderData.busy;
+                        clicked => { AutoDownloaderData.action("check-now", ""); }
                     }
                 }
+            }
 
-                VerticalLayout {
-                    alignment: center;
+            if AutoDownloaderData.editor != 0: PageHeading {
+                vertical-stretch: 0;
+                title: AutoDownloaderData.editor-title;
+                subtitle: AutoDownloaderData.editor == 1 ? "Rule editor" : "Scoring profile editor";
 
-                    HorizontalLayout {
-                        spacing: 10px;
+                HorizontalLayout {
+                    height: 40px;
+                    spacing: 10px;
 
-                        if AutoDownloaderData.editor == 0 && AutoDownloaderData.tab == 0: Button {
-                            text: "New rule";
-                            size: Tokens.button-lg;
-                            has-icon: true;
-                            icon: @image-url("assets/icons/plus.svg");
-                            intent: ButtonIntent.white;
-                            clicked => { AutoDownloaderData.action("edit-rule", ""); }
-                        }
+                    if AutoDownloaderData.editing-existing: Button {
+                        text: "Delete";
+                        size: Tokens.button-lg;
+                        intent: ButtonIntent.gray-outline;
+                        enabled: !AutoDownloaderData.busy;
+                        clicked => { AutoDownloaderData.action("delete-editor", ""); }
+                    }
 
-                        if AutoDownloaderData.editor == 0 && AutoDownloaderData.tab == 1: Button {
-                            text: "New profile";
-                            size: Tokens.button-lg;
-                            has-icon: true;
-                            icon: @image-url("assets/icons/plus.svg");
-                            intent: ButtonIntent.white;
-                            clicked => { AutoDownloaderData.action("edit-profile", ""); }
-                        }
+                    Button {
+                        text: "Cancel";
+                        size: Tokens.button-lg;
+                        intent: ButtonIntent.gray-subtle;
+                        clicked => { AutoDownloaderData.action("close-editor", ""); }
+                    }
 
-                        if AutoDownloaderData.editor == 0 && AutoDownloaderData.tab == 2: Button {
-                            text: AutoDownloaderData.busy ? "Checking…" : "Check now";
-                            size: Tokens.button-lg;
-                            intent: ButtonIntent.white;
-                            enabled: AutoDownloaderData.available && !AutoDownloaderData.busy;
-                            clicked => { AutoDownloaderData.action("check-now", ""); }
-                        }
+                    if AutoDownloaderData.editor == 1: Button {
+                        text: AutoDownloaderData.busy ? "Running…" : "Run simulation";
+                        size: Tokens.button-lg;
+                        intent: ButtonIntent.primary-subtle;
+                        enabled: !AutoDownloaderData.busy;
+                        clicked => { AutoDownloaderData.action("simulate", ""); }
+                    }
+
+                    Button {
+                        text: "Save";
+                        size: Tokens.button-lg;
+                        intent: ButtonIntent.white;
+                        enabled: !AutoDownloaderData.busy;
+                        clicked => { AutoDownloaderData.action("save-editor", ""); }
                     }
                 }
             }
@@ -591,51 +614,6 @@ export component AutoDownloaderPage inherits Rectangle {
 
             if AutoDownloaderData.editor != 0: VerticalLayout {
                 spacing: 16px;
-
-                HorizontalLayout {
-                    spacing: 10px;
-
-                    Text {
-                        text: AutoDownloaderData.editor-title;
-                        color: Theme.ink;
-                        font-size: 22px;
-                        font-weight: Tokens.weight-semibold;
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-
-                    if AutoDownloaderData.editing-existing: Button {
-                        text: "Delete";
-                        size: Tokens.button-md;
-                        intent: ButtonIntent.gray-outline;
-                        enabled: !AutoDownloaderData.busy;
-                        clicked => { AutoDownloaderData.action("delete-editor", ""); }
-                    }
-
-                    Button {
-                        text: "Cancel";
-                        size: Tokens.button-md;
-                        intent: ButtonIntent.gray-subtle;
-                        clicked => { AutoDownloaderData.action("close-editor", ""); }
-                    }
-
-                    if AutoDownloaderData.editor == 1: Button {
-                        text: AutoDownloaderData.busy ? "Running…" : "Run simulation";
-                        size: Tokens.button-md;
-                        intent: ButtonIntent.primary-subtle;
-                        enabled: !AutoDownloaderData.busy;
-                        clicked => { AutoDownloaderData.action("simulate", ""); }
-                    }
-
-                    Button {
-                        text: "Save";
-                        size: Tokens.button-md;
-                        intent: ButtonIntent.white;
-                        enabled: !AutoDownloaderData.busy;
-                        clicked => { AutoDownloaderData.action("save-editor", ""); }
-                    }
-                }
 
                 if AutoDownloaderData.simulation-summary != "": VerticalLayout {
                     spacing: 10px;

@@ -1,4 +1,5 @@
 import { PageLayout } from "components/page-layout.slint";
+import { PageHeading } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -66,37 +67,16 @@ export component AccountsPage inherits Rectangle {
             spacing: 24px;
             alignment: start;
 
-            HorizontalLayout {
-                spacing: 12px;
+            PageHeading {
+                vertical-stretch: 0;
+                title: "Profiles & accounts";
+                subtitle: "Sync watch progress and connect external trackers";
 
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 6px;
-
-                    Text {
-                        text: "Profiles & accounts";
-                        color: Theme.ink;
-                        font-size: Tokens.text-3xl;
-                        font-weight: Tokens.weight-bold;
-                        letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
-                    }
-
-                    Text {
-                        text: "Sync watch progress and connect external trackers";
-                        color: Theme.muted-highlight;
-                        font-size: Tokens.text-sm;
-                    }
-                }
-
-                VerticalLayout {
-                    alignment: center;
-
-                    Button {
-                        text: "Media servers";
-                        size: Tokens.button-lg;
-                        intent: ButtonIntent.gray-outline;
-                        clicked => { AccountsData.open-servers(); }
-                    }
+                Button {
+                    text: "Media servers";
+                    size: Tokens.button-lg;
+                    intent: ButtonIntent.gray-outline;
+                    clicked => { AccountsData.open-servers(); }
                 }
             }
 

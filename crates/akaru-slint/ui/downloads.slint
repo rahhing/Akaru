@@ -1,4 +1,5 @@
 import { PageLayout } from "components/page-layout.slint";
+import { PageHeading } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -468,57 +469,36 @@ export component DownloadsPage inherits Rectangle {
             padding-bottom: 48px + ShellLayout.bottom-overlay;
             spacing: 24px;
 
-            HorizontalLayout {
-                spacing: 12px;
+            PageHeading {
+                vertical-stretch: 0;
+                title: "Downloads";
+                subtitle: DownloadsData.summary;
 
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: start;
-                    spacing: 6px;
+                HorizontalLayout {
+                    height: 40px;
+                    spacing: 10px;
 
-                    Text {
-                        text: "Downloads";
-                        color: Theme.ink;
-                        font-size: Tokens.text-3xl;
-                        font-weight: Tokens.weight-bold;
-                        letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
+                    OfflineSwitch {
+                        active: DownloadsData.offline-mode;
+                        toggled => { DownloadsData.toggle-offline(); }
                     }
 
-                    Text {
-                        text: DownloadsData.summary;
-                        color: Theme.muted-highlight;
-                        font-size: Tokens.text-sm;
+                    Button {
+                        text: DownloadsData.syncing ? "Syncing…" : "Sync now";
+                        icon: @image-url("assets/icons/refresh.svg");
+                        has-icon: true;
+                        size: Tokens.button-lg;
+                        intent: ButtonIntent.white;
+                        enabled: !DownloadsData.syncing;
+                        clicked => { DownloadsData.sync-now(); }
                     }
-                }
 
-                VerticalLayout {
-                    alignment: center;
-
-                    HorizontalLayout {
-                        spacing: 10px;
-
-                        OfflineSwitch {
-                            active: DownloadsData.offline-mode;
-                            toggled => { DownloadsData.toggle-offline(); }
-                        }
-
-                        Button {
-                            text: DownloadsData.syncing ? "Syncing…" : "Sync now";
-                            icon: @image-url("assets/icons/refresh.svg");
-                            has-icon: true;
-                            size: Tokens.button-lg;
-                            intent: ButtonIntent.white;
-                            enabled: !DownloadsData.syncing;
-                            clicked => { DownloadsData.sync-now(); }
-                        }
-
-                        IconButton {
-                            icon: @image-url("assets/icons/settings.svg");
-                            tip: "Download settings";
-                            size: Tokens.button-lg;
-                            intent: DownloadsData.settings-open ? ButtonIntent.primary-subtle : ButtonIntent.gray-subtle;
-                            clicked => { DownloadsData.toggle-settings(); }
-                        }
+                    IconButton {
+                        icon: @image-url("assets/icons/settings.svg");
+                        tip: "Download settings";
+                        size: Tokens.button-lg;
+                        intent: DownloadsData.settings-open ? ButtonIntent.primary-subtle : ButtonIntent.gray-subtle;
+                        clicked => { DownloadsData.toggle-settings(); }
                     }
                 }
             }

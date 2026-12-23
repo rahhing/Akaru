@@ -1,5 +1,6 @@
 import { ShellLayout } from "settings-data.slint";
 import { PageLayout } from "components/page-layout.slint";
+import { PageHeading } from "pages-frame.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
@@ -346,64 +347,44 @@ export component ExtensionsPage inherits Rectangle {
             padding-right: PageLayout.gutter(root.width);
             spacing: 18px;
 
-            HorizontalLayout {
-                spacing: 12px;
+            PageHeading {
+                vertical-stretch: 0;
+                title: "Extensions";
+                subtitle: ExtensionsData.update-count > 0
+                    ? (ExtensionsData.update-count == 1 ? "1 update available" : ExtensionsData.update-count + " updates available")
+                    : "Providers, sources and palettes";
 
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 6px;
+                HorizontalLayout {
+                    height: 40px;
+                    spacing: 10px;
 
-                    Text {
-                        text: "Extensions";
-                        color: Theme.ink;
-                        font-size: Tokens.text-3xl;
-                        font-weight: Tokens.weight-bold;
-                        letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
+                    if ExtensionsData.tab == 0 && ExtensionsData.update-count > 0: Button {
+                        text: "Update all (" + ExtensionsData.update-count + ")";
+                        size: Tokens.button-lg;
+                        enabled: !ExtensionsData.busy;
+                        intent: ButtonIntent.primary-subtle;
+                        focused: FocusState.is(Ids.extensions, 2, 1);
+                        clicked => { ExtensionsData.update-all(); }
                     }
 
-                    Text {
-                        text: ExtensionsData.update-count > 0
-                            ? (ExtensionsData.update-count == 1 ? "1 update available" : ExtensionsData.update-count + " updates available")
-                            : "Providers, sources and palettes";
-                        color: Theme.muted-highlight;
-                        font-size: Tokens.text-sm;
+                    Button {
+                        text: "Install from folder";
+                        size: Tokens.button-lg;
+                        intent: ButtonIntent.gray-subtle;
+                        enabled: !ExtensionsData.busy;
+                        focused: FocusState.is(Ids.extensions, 2, 4);
+                        clicked => { ExtensionsData.install-folder(); }
                     }
-                }
 
-                VerticalLayout {
-                    alignment: center;
-
-                    HorizontalLayout {
-                        spacing: 10px;
-
-                        if ExtensionsData.tab == 0 && ExtensionsData.update-count > 0: Button {
-                            text: "Update all (" + ExtensionsData.update-count + ")";
-                            size: Tokens.button-lg;
-                            enabled: !ExtensionsData.busy;
-                            intent: ButtonIntent.primary-subtle;
-                            focused: FocusState.is(Ids.extensions, 2, 1);
-                            clicked => { ExtensionsData.update-all(); }
-                        }
-
-                        Button {
-                            text: "Install from folder";
-                            size: Tokens.button-lg;
-                            intent: ButtonIntent.gray-subtle;
-                            enabled: !ExtensionsData.busy;
-                            focused: FocusState.is(Ids.extensions, 2, 4);
-                            clicked => { ExtensionsData.install-folder(); }
-                        }
-
-                        Button {
-                            text: "Add repository";
-                            size: Tokens.button-lg;
-                            has-icon: true;
-                            icon: @image-url("assets/icons/plus.svg");
-                            intent: ButtonIntent.white;
-                            enabled: !ExtensionsData.busy;
-                            focused: FocusState.is(Ids.extensions, 2, 2);
-                            clicked => { ExtensionsData.open-repositories(); }
-                        }
+                    Button {
+                        text: "Add repository";
+                        size: Tokens.button-lg;
+                        has-icon: true;
+                        icon: @image-url("assets/icons/plus.svg");
+                        intent: ButtonIntent.white;
+                        enabled: !ExtensionsData.busy;
+                        focused: FocusState.is(Ids.extensions, 2, 2);
+                        clicked => { ExtensionsData.open-repositories(); }
                     }
                 }
             }
