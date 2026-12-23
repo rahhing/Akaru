@@ -36,7 +36,7 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'unsafe-in
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoginError {
-    #[error("akaru could not listen for AniList's reply on port {port}")]
+    #[error("Akaru couldn’t listen for AniList’s reply on port {port}")]
     Listen {
         port: u16,
         #[source]
@@ -46,22 +46,22 @@ pub enum LoginError {
     Tracking(#[from] TrackingError),
     #[error(transparent)]
     Browser(#[from] BrowserError),
-    #[error("the browser could not be opened")]
+    #[error("your browser didn’t open")]
     BrowserTask(#[source] tokio::task::JoinError),
-    #[error("the AniList sign-in timed out")]
+    #[error("AniList didn’t answer in time. Try again")]
     Expired,
-    #[error("the AniList sign-in stopped")]
+    #[error("connecting AniList stopped. Try again")]
     Stopped,
 }
 
 impl LoginError {
     pub fn advice(&self) -> &'static str {
         match self {
-            Self::Listen { .. } => "akaru could not wait for AniList's answer.",
+            Self::Listen { .. } => "Akaru couldn’t wait for AniList’s answer.",
             Self::Tracking(error) => tracking_advice(error),
-            Self::Browser(_) | Self::BrowserTask(_) => "Your browser did not open.",
-            Self::Expired => "AniList did not answer in time. Try again.",
-            Self::Stopped => "The AniList login was stopped.",
+            Self::Browser(_) | Self::BrowserTask(_) => "Your browser didn’t open.",
+            Self::Expired => "AniList didn’t answer in time. Try again.",
+            Self::Stopped => "The AniList sign-in was stopped.",
         }
     }
 }
@@ -72,22 +72,22 @@ pub fn tracking_advice(error: &TrackingError) -> &'static str {
             AniListAuthError::TokenMissing
             | AniListAuthError::TokenType
             | AniListAuthError::TokenMalformed,
-        ) => "That is not an AniList token. Copy the whole token and paste it again.",
+        ) => "That isn’t an AniList token. Copy the whole token and paste it again.",
         TrackingError::AniListAuth(
             AniListAuthError::TokenExpired | AniListAuthError::GrantExpired,
-        ) => "That login has expired. Try again.",
+        ) => "That sign-in has expired. Try again.",
         TrackingError::AniListAuth(AniListAuthError::AuthorizationDenied) => {
-            "AniList was told not to allow akaru. Try again and choose Approve."
+            "AniList was told not to allow Akaru. Try again and choose Approve."
         }
         TrackingError::AniListAuth(AniListAuthError::ViewerRequest(_)) => {
-            "AniList did not accept the login. Check your connection and try again."
+            "AniList didn’t accept the sign-in. Check your connection and try again."
         }
         TrackingError::AniListAuth(AniListAuthError::Secrets(_)) => {
-            "Your login could not be saved. Unlock your system's password store and try again."
+            "Your sign-in couldn’t be saved. Unlock your system’s password store and try again."
         }
         TrackingError::ProfileRequired | TrackingError::Closed(_) => "Choose a profile first.",
-        TrackingError::Store(_) => "Your change could not be saved. Try again.",
-        _ => "AniList could not be reached. Try again.",
+        TrackingError::Store(_) => "Your change couldn’t be saved. Try again.",
+        _ => "AniList couldn’t be reached. Try again.",
     }
 }
 

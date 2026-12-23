@@ -108,7 +108,7 @@ pub(crate) fn bind(ctx: &Rc<Context>, ui: &AppWindow) {
 
         if prompt.run.resolve_rewatch(record).is_err() && prompt.run.rewatch_pending() && record {
             drop(queue);
-            ctx.toast("Couldn’t record this rewatch. Try again or skip.");
+            ctx.toast("Couldn’t save this rewatch. Try again or skip it.");
             return;
         }
         queue.pop_front();

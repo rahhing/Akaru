@@ -150,7 +150,7 @@ export component AccountsPage inherits Rectangle {
                     }
 
                     if !AccountsData.signed-in && AccountsData.flow != 1: Text {
-                        text: "Log in to sync your lists and watch progress with AniList. Until then, My lists stays on this device.";
+                        text: "Connect AniList to keep your lists and progress in sync. Until then, My lists stays on this device.";
                         color: Theme.foreground;
                         font-size: Tokens.text-sm;
                         wrap: word-wrap;
@@ -162,7 +162,7 @@ export component AccountsPage inherits Rectangle {
 
                         Button {
                             keyboard: true;
-                            text: "Log in with AniList";
+                            text: "Connect AniList";
                             has-icon: true;
                             icon: @image-url("assets/icons/anilist.svg");
                             size: Tokens.button-lg;
@@ -173,7 +173,7 @@ export component AccountsPage inherits Rectangle {
 
                         Button {
                             keyboard: true;
-                            text: "Use a token";
+                            text: "Paste a token instead";
                             size: Tokens.button-lg;
                             intent: ButtonIntent.gray-subtle;
                             enabled: !AccountsData.busy;
@@ -186,7 +186,7 @@ export component AccountsPage inherits Rectangle {
                         max-width: 560px;
 
                         Waiting {
-                            status: "Approve akaru on the AniList page in your browser. akaru connects as soon as you do.";
+                            status: "Allow Akaru on the AniList page in your browser. Akaru connects as soon as you do.";
                             active: true;
                         }
 
@@ -204,7 +204,7 @@ export component AccountsPage inherits Rectangle {
 
                             Button {
                                 keyboard: true;
-                                text: "Use a token";
+                                text: "Paste a token instead";
                                 size: Tokens.button-md;
                                 intent: ButtonIntent.gray-subtle;
                                 clicked => { AccountsData.use-token(); }
@@ -244,7 +244,7 @@ export component AccountsPage inherits Rectangle {
                     }
 
                     Checkbox {
-                        text: "Record rewatches automatically instead of asking";
+                        text: "Record rewatches without asking";
                         checked <=> AccountsData.automatic-rewatch;
                         toggled => { AccountsData.save-settings(); }
                     }
@@ -322,7 +322,7 @@ export component TokenSheet inherits Modal {
     close => { AccountsData.cancel(); }
 
     Text {
-        text: "Allow akaru on AniList, copy the token it shows you and paste it here.";
+        text: "Allow Akaru on AniList, copy the token it shows you and paste it here.";
         color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
         wrap: word-wrap;
@@ -363,7 +363,7 @@ export component TokenSheet inherits Modal {
         alignment: end;
 
         Button {
-            text: AccountsData.busy ? "Logging in…" : "Log in";
+            text: AccountsData.busy ? "Signing in…" : "Sign in";
             size: Tokens.button-lg;
             intent: ButtonIntent.white;
             interactive: root.active;

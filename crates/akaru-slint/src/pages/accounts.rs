@@ -173,7 +173,7 @@ impl AccountsController {
                 (format!("Connected as {}", account.name), true)
             }
             Ok(AniListAuthState::NeedsSignIn { account, .. }) => {
-                (format!("Log in again as {}", account.name), false)
+                (format!("Sign in again as {}", account.name), false)
             }
             Err(error) => (tracking_advice(&error).into(), false),
         };
@@ -236,7 +236,7 @@ impl AccountsController {
 
     fn log_in(self: &Rc<Self>) {
         if self.ctx.offline.get() {
-            self.fail("You are offline. Go online to log in.");
+            self.fail("You are offline. Go online to sign in.");
             return;
         }
 
@@ -290,7 +290,7 @@ impl AccountsController {
 
     fn get_token(self: &Rc<Self>) {
         if self.ctx.offline.get() {
-            self.fail("You are offline. Go online to log in.");
+            self.fail("You are offline. Go online to sign in.");
             return;
         }
 
@@ -314,7 +314,7 @@ impl AccountsController {
                             }
                         }
                         Ok(Err(_)) | Err(_) => {
-                            controller.fail("Your browser did not open. Try again.")
+                            controller.fail("Your browser didn’t open. Try again.")
                         }
                     }
                 }

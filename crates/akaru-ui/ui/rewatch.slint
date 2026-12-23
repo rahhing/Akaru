@@ -22,8 +22,8 @@ export component RewatchSheet inherits Modal {
         Text { text: RewatchData.label; color: Theme.ink; font-weight: Tokens.weight-semibold; wrap: word-wrap; }
         Text {
             text: RewatchData.online
-                ? "This title is already marked completed on AniList. Skipping leaves your AniList entry unchanged."
-                : "This title is already marked completed in your local list. Skipping leaves that entry unchanged.";
+                ? "This title is already completed on AniList. If you skip, your AniList entry stays as it is."
+                : "This title is already completed in your lists on this device. If you skip, that entry stays as it is.";
             color: Theme.muted-highlight;
             font-size: Tokens.text-sm;
             wrap: word-wrap;
