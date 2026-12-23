@@ -128,7 +128,7 @@ Sub-navigation uses Seanime's in-page tabs and overlays, never extra rail items.
 
 | Page | Tabs |
 |---|---|
-| Discover | Anime, Schedule, Manga; plus Movies & TV when the profile has a Seerr account |
+| Discover | Anime, Manga; plus Movies & TV when the profile has a Seerr account |
 | Title page | Library, Torrent streaming, Debrid streaming, Online streaming, plugin tabs; a season row when the title has server seasons |
 | Novels | Light novels, Web novels |
 | My lists | Anime, Manga, Stats; plus Movies & TV when Trakt or Simkl is linked |
@@ -789,7 +789,7 @@ container)
 - Triggers have 16 × 8 px padding.
 - The current trigger sits under a `subtle` pill that moves with `spring-pill`.
 - Used by:
-  - Discover's Anime | Schedule | Manga;
+  - Discover's Anime | Manga;
   - My lists;
   - Extensions;
   - every Akaru in-page tab set in [6.2.3](#623-inside-pages).
@@ -1659,15 +1659,14 @@ page.
 | Tab | Content |
 |---|---|
 | Anime | <ul><li>Trending now: genre chips over a poster rail.</li><li>Recently aired: episode cards.</li><li>Best this season</li><li>Best last season</li><li>You may have missed</li><li>Coming soon</li><li>Trending movies</li></ul> |
-| Schedule | <ul><li>14 days, each with a date heading ("Today" in `muted` for the current day).</li><li>Under each day, 1 to 4 columns of cards on `background` with 8 px padding.</li><li>Each card has an 80 px square image, the title, and "Ep N airing at 7:30 PM".</li></ul> |
 | Manga (3.1) | Trending manga, Trending manhwa, Trending manhua |
 | Movies & TV (Akaru) | <ul><li>Shown when the profile has a Seerr account.</li><li>Rails: Trending, Popular movies, Popular shows, Upcoming movies, Upcoming shows.</li><li>Cards carry "Available", "Requested", "Waiting for approval" or "N/M seasons" badges.</li><li>Arrow keys move through the rails; Enter opens the request sheet.</li></ul> |
 
 **As built.** The banner, the tabs with the source menu at the right, and then the shelves share one
-left edge. Genre chips sit between the first heading and its cards. Schedule has a 30 px page heading
-and 22 px day headings. When a tab is chosen, the tabs glide from where they were to where the new
-tab puts them, and the new content fades in as they arrive. The schedule preview, Plex details and
-the request sheet share `TitleSummary`: the poster, one line of detail and the description.
+left edge. Genre chips sit between the first heading and its cards. When a tab is chosen, the tabs
+glide from where they were to where the new tab puts them, and the new content fades in as they
+arrive. Seanime's Schedule tab has its own page here ([6.6.6](#666-schedule)). Plex details and the
+request sheet share `TitleSummary`: the poster, one line of detail and the description.
 
 ### 6.6.4 Title page
 
@@ -1847,6 +1846,9 @@ week in the single-column layout below 920 px. Today returns to the current date
 Each busy day shows the eight most popular releases in time order, plus any other followed
 shows. Show all expands the day in place. Previously aired releases put unwatched titles first.
 The countdown updates once a minute while the page is open.
+
+A right-click on any release opens the same menu as a poster: open it, play it, save it to My
+lists or hide it. A hidden release keeps its place and time, without its name and picture.
 
 ### 6.6.7 My lists
 

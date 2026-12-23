@@ -856,6 +856,17 @@ impl Controller for ScheduleController {
         &self.focus
     }
 
+    fn card_destination(&self, owner: i32, id: i32) -> Option<Page> {
+        if owner != 7 {
+            return None;
+        }
+
+        let feed = self.feed.borrow();
+        let release = feed.releases.get(usize::try_from(id).ok()?)?;
+
+        release.key.clone().map(Page::Title)
+    }
+
     fn title_preview(&self, id: akaru_app::AniListId) -> Option<akaru_app::Card> {
         let feed = self.feed.borrow();
         let entry = feed

@@ -415,6 +415,7 @@ impl MetadataUi {
                 4 => ui.global::<crate::PlexDiscoverData>().invoke_select(id),
                 5 => ui.global::<crate::SeerrData>().invoke_open_preview(id),
                 6 => ui.global::<crate::TitleData>().invoke_play_episode(id),
+                7 => ui.global::<crate::ScheduleData>().invoke_open_entry(id),
                 _ => ui.invoke_open_title(id),
             },
             PLAY => {

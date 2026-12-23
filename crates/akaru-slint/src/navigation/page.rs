@@ -89,6 +89,9 @@ impl Page {
             Route::Discover {
                 tab: akaru_app::DiscoverTab::Manga,
             } => Ok(Self::Manga),
+            Route::Discover {
+                tab: akaru_app::DiscoverTab::Schedule,
+            } => Ok(Self::Schedule),
             Route::Discover { .. } => Ok(Self::Discover),
             Route::Manga => Ok(Self::Manga),
             Route::Novels => Ok(Self::Novels),

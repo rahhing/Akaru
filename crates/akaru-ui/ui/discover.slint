@@ -1,7 +1,5 @@
-import { NotedHeading } from "components/noted-heading.slint";
-import { Row, Surface, Surfaces } from "components/surface.slint";
-import { Thumb } from "components/thumb.slint";
-import { CardPicture, RailPage, ShelfHeading } from "components/carousel.slint";
+import { Row, Surfaces } from "components/surface.slint";
+import { RailPage, ShelfHeading } from "components/carousel.slint";
 import { Arrival } from "pages-frame.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
@@ -17,37 +15,19 @@ import { BackdropSpotlight } from "components/hero.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { EpisodeRail } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
-import { TitleSummary } from "components/title-summary.slint";
 import { GenreChips, Segmented } from "components/tabs.slint";
 import { SeerrData, SeerrRails } from "seerr.slint";
 import { PlexDiscoverData, PlexDiscoverPane } from "plex-discover.slint";
-import { TitleMenuPopup } from "metadata.slint";
 import { EmptyState, Notice, NoticeKind, NoticeLine, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
-import { WaitingRows, WaitingShelf } from "components/waiting.slint";
+import { WaitingShelf } from "components/waiting.slint";
 import { WaitingEpisodes } from "components/waiting-episodes.slint";
-import { Modal, Popout, Presence } from "components/overlay.slint";
+import { Popout } from "components/overlay.slint";
 
 export struct DiscoverShelfRow {
     heading: string,
     cards: [Poster],
     row-id: int,
     has-manga-genres: bool,
-}
-
-export struct DiscoverScheduleEntry {
-    key: int,
-    id: int,
-    title: string,
-    time: string,
-    thumbnail: image,
-    synopsis: string,
-}
-
-export struct DiscoverScheduleDay {
-    heading: string,
-    today: bool,
-    first-row: int,
-    entries: [DiscoverScheduleEntry],
 }
 
 export global DiscoverControls {
@@ -59,10 +39,7 @@ export global DiscoverControls {
     in-out property <[string]> manga-genres;
     in-out property <int> manga-genre;
     callback manga-genre-selected(int);
-    in-out property <[DiscoverScheduleDay]> schedule-days;
     callback need-shelf-art(int);
-    callback schedule-size(int);
-    callback need-schedule-art(int);
 }
 
 component SourceChoice inherits Row {
@@ -124,62 +101,7 @@ component FilterRow inherits Rectangle {
     }
 }
 
-component AiringCard inherits Surface {
-    in property <DiscoverScheduleEntry> entry;
-    callback opened(int);
-    callback context(DiscoverScheduleEntry, length, length);
-
-    height: 100px;
-    horizontal-stretch: 1;
-    hovered: touch.has-hover;
-    pressed: touch.pressed;
-    accessible-role: button;
-    accessible-label: root.entry.title + ", " + root.entry.time;
-    accessible-action-default => { root.opened(root.entry.id); }
-
-    HorizontalLayout {
-        spacing: 12px;
-        padding: 8px;
-        padding-left: min(8px, Surfaces.inset);
-        Thumb {
-            width: self.height;
-            source: root.entry.thumbnail;
-        }
-        VerticalLayout {
-            alignment: center;
-            spacing: 6px;
-            Text {
-                height: min(self.preferred-height, 38px);
-                text: root.entry.title;
-                color: Theme.ink;
-                font-size: 15px;
-                font-weight: Tokens.weight-semibold;
-                wrap: word-wrap;
-                overflow: elide;
-            }
-            Text {
-                text: root.entry.time;
-                color: Theme.ink.with-alpha(0.56);
-                font-size: 13px;
-                overflow: elide;
-            }
-        }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.opened(root.entry.id); }
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                root.context(root.entry, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-            }
-        }
-    }
-}
-
 component DiscoverNotice inherits Rectangle {
-    in property <bool> schedule;
-
     if Notices.visible(DiscoverControls.notice): PageNotice {
         height: parent.height;
         icon: @image-url("assets/icons/discover.svg");
@@ -189,8 +111,8 @@ component DiscoverNotice inherits Rectangle {
 
     if !Notices.visible(DiscoverControls.notice): EmptyState {
         height: parent.height;
-        icon: root.schedule ? @image-url("assets/icons/schedule.svg") : @image-url("assets/icons/discover.svg");
-        title: root.schedule ? "No episodes are planned yet" : "Nothing to show here right now";
+        icon: @image-url("assets/icons/discover.svg");
+        title: "Nothing to show here right now";
         help: "New titles appear here as soon as AniList lists them.";
     }
 }
@@ -233,15 +155,8 @@ export component DiscoverPage inherits Rectangle {
     property <length> column-width: max(0px, root.width - root.column-x - PageLayout.gutter(root.width - root.content-x));
     property <int> content-row: FocusState.row-in(Ids.content);
     property <bool> top-focused: FocusState.in-top-bar;
-    property <bool> schedule: root.tab == 1;
-    property <bool> shelves: !root.movies && !root.plex && !root.schedule;
-    property <int> schedule-columns: clamp(floor(root.column-width / 290px), 1, 4);
-    property <bool> schedule-menu;
-    property <bool> schedule-preview;
-    property <DiscoverScheduleEntry> schedule-entry;
-    property <length> schedule-x;
-    property <length> schedule-y;
-    property <bool> manga: root.tab == 2;
+    property <bool> shelves: !root.movies && !root.plex;
+    property <bool> manga: root.tab == 1;
     property <[Slide]> active-slides: root.manga ? DiscoverControls.manga-slides : root.slides;
     property <[DiscoverShelfRow]> active-shelves: root.manga ? DiscoverControls.manga-shelves : DiscoverControls.anime-shelves;
     property <bool> movies: root.tab == SeerrData.discover-tab;
@@ -262,8 +177,7 @@ export component DiscoverPage inherits Rectangle {
         }
     }
     property <bool> scrolling;
-    property <bool> bare: root.schedule ? DiscoverControls.schedule-days.length == 0
-        : root.manga ? DiscoverControls.manga-shelves.length == 0
+    property <bool> bare: root.manga ? DiscoverControls.manga-shelves.length == 0
         : root.genres.length <= 1 && root.trending.length == 0 && root.aired.length == 0 && DiscoverControls.anime-shelves.length == 0;
     property <bool> waiting: root.plex ? PlexDiscoverData.notice.kind == NoticeKind.loading && PlexDiscoverData.rails.length == 0
         : root.movies ? SeerrData.rails-notice.kind == NoticeKind.loading && SeerrData.rails.length == 0
@@ -293,14 +207,10 @@ export component DiscoverPage inherits Rectangle {
         y: 0px;
         width: root.width;
         viewport-height: root.height;
-        opacity: root.schedule ? 0 : 1;
-        visible: self.opacity > 0;
         scroll: -page.content-y;
         property <Slide> feature: root.plex ? PlexDiscoverData.featured[PlexDiscoverData.featured-index]
             : root.movies ? SeerrData.featured[SeerrData.featured-index] : root.active-slides[root.slide-index];
         source: self.feature.banner;
-
-        animate opacity { duration: Motion.enter; easing: Tokens.ease-calm; }
     }
 
     entrance := Arrival {
@@ -317,23 +227,9 @@ export component DiscoverPage inherits Rectangle {
     property <bool> compact-controls: root.column-width < 660px;
     property <bool> plex-featured: PlexDiscoverData.featured.length > 0;
     property <bool> seerr-featured: SeerrData.featured.length > 0;
-    property <length> controls-y: root.schedule || !root.has-feature ? root.plain-controls-y : root.featured-controls-y;
+    property <length> controls-y: !root.has-feature ? root.plain-controls-y : root.featured-controls-y;
     property <length> controls-extra: root.compact-controls ? 44px : 0px;
 
-    changed schedule-columns => { if self.schedule { DiscoverControls.schedule-size(self.schedule-columns); } }
-    changed schedule => {
-        root.schedule-menu = false;
-        root.schedule-preview = false;
-        if self.schedule { DiscoverControls.schedule-size(self.schedule-columns); }
-    }
-    changed schedule-menu => {
-        if self.schedule-menu { schedule-keys.focus(); }
-        else if !self.schedule-preview { root.reclaim(); }
-    }
-    changed schedule-preview => {
-        if self.schedule-preview { schedule-keys.focus(); }
-        else if !self.schedule-menu { root.reclaim(); }
-    }
     changed tab => {
         HoverCard.open = false;
         root.source-menu = false;
@@ -367,12 +263,11 @@ export component DiscoverPage inherits Rectangle {
         height: root.height;
         content-y <=> BrowseMemory.discover-y;
         content-width: root.width;
-        content-height: (root.plex ? root.column-y + plex-pane.preferred-height : root.movies ? root.column-y + seerr.preferred-height : root.schedule ? root.column-y + schedule-pane.preferred-height : root.column-y + column.preferred-height) + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
+        content-height: (root.plex ? root.column-y + plex-pane.preferred-height : root.movies ? root.column-y + seerr.preferred-height : root.column-y + column.preferred-height) + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
         changed content-y => {
             HoverCard.open = false;
             Tip.open = false;
-            root.schedule-menu = false;
             root.source-menu = false;
             root.scrolling = true;
             settle.running = false;
@@ -380,7 +275,7 @@ export component DiscoverPage inherits Rectangle {
         }
 
         hero := BackdropSpotlight {
-            visible: !root.plex && !root.movies && !root.schedule && root.active-slides.length > 0;
+            visible: !root.plex && !root.movies && root.active-slides.length > 0;
             x: 0;
             y: 0px;
             width: root.width;
@@ -455,7 +350,7 @@ export component DiscoverPage inherits Rectangle {
             }
         }
 
-        if root.waiting && !root.schedule: WaitingFeature {
+        if root.waiting: WaitingFeature {
             x: root.column-x;
             y: root.controls-y - self.height - 44px;
             width: root.column-width;
@@ -558,7 +453,7 @@ export component DiscoverPage inherits Rectangle {
                 for shelf in root.active-shelves: VerticalLayout {
                     spacing: 14px;
                     property <length> top: self.absolute-position.y - page.absolute-position.y;
-                    property <bool> near-view: !root.movies && !root.plex && !root.schedule
+                    property <bool> near-view: root.shelves
                         && self.top + self.height > -180px && self.top < page.height + 300px;
                     property <bool> focused: root.content-row == shelf.row-id
                         || (shelf.has-manga-genres && root.content-row == Ids.chips-row);
@@ -601,73 +496,12 @@ export component DiscoverPage inherits Rectangle {
             }
         }
 
-        schedule-pane := VerticalLayout {
-            x: root.column-x;
-            y: root.column-y + root.entrance-rise;
-            opacity: root.arrived;
-            width: root.column-width;
-            visible: root.schedule;
-            spacing: 22px;
-            alignment: start;
-
-            if !root.bare || root.waiting: VerticalLayout {
-                spacing: 4px;
-                ShelfHeading { text: "Airing schedule"; }
-                Text {
-                    text: "New anime episodes, in your time zone";
-                    color: Theme.muted-highlight;
-                    font-size: Tokens.text-sm;
-                    wrap: word-wrap;
-                }
-            }
-
-            if root.waiting: WaitingRows { row-height: 100px; gap: 12px; }
-            if root.schedule && root.bare && !root.waiting: DiscoverNotice { height: root.free-height; schedule: true; }
-            if root.schedule && !root.bare && Notices.visible(DiscoverControls.notice): DiscoverRowNotice { }
-
-            if root.schedule: VerticalLayout {
-                spacing: PageLayout.shelf-gap(root.width);
-                for day[index] in DiscoverControls.schedule-days: VerticalLayout {
-                    spacing: 14px;
-                    property <length> top: self.absolute-position.y - page.absolute-position.y;
-                    property <bool> near-view: self.top + self.height > -160px && self.top < page.height + 240px;
-                    changed near-view => { if self.near-view { DiscoverControls.need-schedule-art(index); } }
-                    init => { if self.near-view { DiscoverControls.need-schedule-art(index); } }
-
-                    NotedHeading { text: day.heading; note: day.today ? "Today" : ""; }
-
-                    for line in ceil(day.entries.length / root.schedule-columns): HorizontalLayout {
-                        spacing: 12px;
-                        alignment: start;
-                        for cell in min(root.schedule-columns, day.entries.length - line * root.schedule-columns): AiringCard {
-                            entry: day.entries[line * root.schedule-columns + cell];
-                            width: (root.column-width - (root.schedule-columns - 1) * 12px) / root.schedule-columns;
-                            horizontal-stretch: 0;
-                            focused: FocusState.is(Ids.content, day.first-row + line, self.entry.key);
-                            changed focused => {
-                                if self.focused {
-                                    page.reveal(self.absolute-position.y - page.absolute-position.y - page.content-y, self.height);
-                                }
-                            }
-                            opened(id) => { root.open-title(id); }
-                            context(item, x, y) => {
-                                root.schedule-entry = item;
-                                root.schedule-x = x - root.absolute-position.x;
-                                root.schedule-y = y - root.absolute-position.y;
-                                root.schedule-menu = true;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         Segmented {
             visible: !root.plex && !root.movies;
             x: root.column-x;
             y: root.tabs-y;
-            items: ["Anime", "Schedule", "Manga"];
-            current: root.tab == 1 || root.tab == 2 ? root.tab : 0;
+            items: ["Anime", "Manga"];
+            current: root.manga ? 1 : 0;
             glass: true;
             blur-enabled: !root.scrolling;
             section-id: Ids.content;
@@ -690,64 +524,6 @@ export component DiscoverPage inherits Rectangle {
             intent: ButtonIntent.gray-outline;
             focused: self.source-focused;
             clicked => { root.source-menu = !root.source-menu; }
-        }
-    }
-
-    schedule-keys := FocusScope {
-        enabled: root.schedule-menu || root.schedule-preview;
-        key-pressed(event) => {
-            if event.text == Key.Escape || event.text == Key.Back {
-                root.schedule-menu = false;
-                root.schedule-preview = false;
-                return EventResult.accept;
-            }
-            return EventResult.reject;
-        }
-    }
-
-    entry-menu := Presence { open: root.schedule-menu; }
-    if entry-menu.mounted: TitleMenuPopup {
-        active: entry-menu.open;
-        presence: entry-menu.amount;
-        anchor-x: root.schedule-x;
-        anchor-y: root.schedule-y;
-        title: root.schedule-entry.title;
-        detail: root.schedule-entry.time;
-        items: [
-            { key: 0, label: "Preview", icon: 2, divider: false },
-            { key: 1, label: "Open title", icon: 0, divider: false },
-        ];
-        dismiss => { root.schedule-menu = false; }
-        picked(key) => {
-            if key == 0 { root.schedule-preview = true; }
-            else { root.open-title(root.schedule-entry.id); }
-        }
-    }
-
-    entry-preview := Presence { open: root.schedule-preview; }
-    if entry-preview.mounted: Modal {
-        active: entry-preview.open;
-        presence: entry-preview.amount;
-        title: root.schedule-entry.title;
-        panel-width: 640px;
-        dismiss-outside: true;
-        close => { root.schedule-preview = false; }
-        TitleSummary {
-            cover: root.schedule-entry.thumbnail;
-            detail: root.schedule-entry.time;
-            text: root.schedule-entry.synopsis;
-            compact: root.height < 760px;
-        }
-        HorizontalLayout {
-            alignment: end;
-            Button {
-                text: "Open title";
-                intent: ButtonIntent.white;
-                clicked => {
-                    root.schedule-preview = false;
-                    root.open-title(root.schedule-entry.id);
-                }
-            }
         }
     }
 

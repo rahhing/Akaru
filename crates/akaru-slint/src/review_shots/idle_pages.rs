@@ -193,9 +193,6 @@ pub(super) fn discover(shots: &Shots) {
     scroll(shots, 4000.0);
 
     shots.ui.set_tab(1);
-    shots.take("discover-schedule");
-
-    shots.ui.set_tab(2);
     shots.take("discover-manga");
 }
 

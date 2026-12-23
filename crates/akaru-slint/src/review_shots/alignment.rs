@@ -8,7 +8,7 @@ use slint::{
 use super::{
     Shots,
     browse::fill_discover,
-    find::{all_labelled, click_labelled, inside, labelled, starting_with},
+    find::{all_labelled, click_in_page, inside, labelled, starting_with},
     review_window,
     title_page::show_series,
 };
@@ -73,7 +73,7 @@ fn the_discover_source_sits_level_with_the_tabs() {
 
     assert_eq!(middle_y(&shots, "AniList"), middle_y(&shots, "Anime"));
 
-    click_labelled(&shots.pump, &shots.ui, "Schedule");
+    click_in_page(&shots.pump, &shots.ui, "Manga");
     rest(&shots);
 
     assert_eq!(middle_y(&shots, "AniList"), middle_y(&shots, "Anime"));
@@ -84,7 +84,7 @@ fn discover_tabs_glide_to_their_new_place_and_rest() {
     let shots = discover(false);
     let start = middle_y(&shots, "Anime");
 
-    click_labelled(&shots.pump, &shots.ui, "Schedule");
+    click_in_page(&shots.pump, &shots.ui, "Manga");
     shots.advance(Duration::from_millis(40));
 
     let moving = middle_y(&shots, "Anime");
@@ -106,7 +106,7 @@ fn discover_tabs_glide_to_their_new_place_and_rest() {
 fn discover_tabs_change_at_once_with_reduced_motion() {
     let shots = discover(true);
 
-    click_labelled(&shots.pump, &shots.ui, "Schedule");
+    click_in_page(&shots.pump, &shots.ui, "Manga");
     shots.advance(Duration::from_millis(16));
 
     let first = shots.pump.pixels.borrow().clone();

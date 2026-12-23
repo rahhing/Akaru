@@ -57,12 +57,12 @@ import { HoverViewport } from "components/poster.slint";
 import { Button, Glass } from "components/buttons.slint";
 import { Controls } from "components/controls.slint";
 import { NoticeData, NoticeRow, NoticeTone, NotificationPanel, NotificationStack } from "components/notifications.slint";
-export { NoticeData, NoticeRow, NoticeTone, DiscoverControls, DiscoverShelfRow, DiscoverScheduleDay, DiscoverScheduleEntry }
+export { NoticeData, NoticeRow, NoticeTone, DiscoverControls, DiscoverShelfRow }
 import { TopBar, WindowButtons } from "components/top-bar.slint";
 import { AccountsData, AccountsPage, TrackerCard, TrackerMark, TokenSheet } from "accounts.slint";
 import { ListEdit, ListFilter, ListRow, ListSection, MyListsData, MyListsPage } from "my-lists.slint";
 import { StatsData, StatsMetric, StatsPage, StatsPlot, StatsPlotKind, StatsPoint, StatsSource } from "stats.slint";
-import { DiscoverControls, DiscoverPage, DiscoverShelfRow, DiscoverScheduleDay, DiscoverScheduleEntry } from "discover.slint";
+import { DiscoverControls, DiscoverPage, DiscoverShelfRow } from "discover.slint";
 import { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard, PlexDiscoverDetails } from "plex-discover.slint";
 export { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard }
 import { HomePage } from "home.slint";
@@ -248,7 +248,7 @@ export component AppWindow inherits Window {
         if root.page-presence >= 1 { Motion.page-changing = false; }
     }
 
-    in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
+    in-out property <[string]> tabs: ["Anime", "Manga"];
     in property <[Slide]> slides;
     in property <[string]> genres;
     in property <[Poster]> trending;

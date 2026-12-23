@@ -99,16 +99,10 @@ fn channels(ui: &AppWindow) {
 }
 
 fn discover(ui: &AppWindow, tab: i32) {
-    ui.set_tabs(strings(&[
-        "Anime",
-        "Schedule",
-        "Manga",
-        "Movies & TV",
-        "Plex",
-    ]));
+    ui.set_tabs(strings(&["Anime", "Manga", "Movies & TV", "Plex"]));
     ui.set_tab(tab);
-    ui.global::<SeerrData>().set_discover_tab(3);
-    ui.global::<PlexDiscoverData>().set_tab_index(4);
+    ui.global::<SeerrData>().set_discover_tab(2);
+    ui.global::<PlexDiscoverData>().set_tab_index(3);
 }
 
 fn stages() -> Vec<Stage> {
@@ -138,7 +132,7 @@ fn stages() -> Vec<Stage> {
             page: PageKind::Discover,
             subject: "Movies and shows",
             show: |ui, notice| {
-                discover(ui, 3);
+                discover(ui, 2);
                 ui.global::<SeerrData>().set_connected(true);
                 ui.global::<SeerrData>().set_rails_notice(notice);
             },
@@ -157,7 +151,7 @@ fn stages() -> Vec<Stage> {
             page: PageKind::Discover,
             subject: "Plex",
             show: |ui, notice| {
-                discover(ui, 4);
+                discover(ui, 3);
                 ui.global::<PlexDiscoverData>().set_notice(notice);
             },
             fill: |ui| {

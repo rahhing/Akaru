@@ -1,6 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{HashMap, HashSet},
     rc::Rc,
     sync::{Arc, Weak},
     time::{Duration, Instant},
@@ -10,12 +10,11 @@ use akaru_app::SavedCardKey;
 use akaru_focus::{
     Flow, Intent, Item, ItemKey, Navigator, Outcome, Rect, Row, RowId, Section, SectionId, Target,
 };
-use jiff::{Timestamp as JiffTimestamp, ZonedDateTime, civil::Date, tz::TimeZone};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AppWindow, DiscoverControls, DiscoverScheduleDay, DiscoverScheduleEntry, Episode, FocusState,
-    HoverCard, Ids, Notice, Poster, SeerrData, Slide,
+    AppWindow, DiscoverControls, Episode, FocusState, HoverCard, Ids, Notice, Poster, SeerrData,
+    Slide,
     artwork::{Artwork, Job, Kind},
     catalog::{Aired, Catalog, Shelf, ShelfKind, Title, now_seconds},
     concealed::Concealed,
@@ -29,12 +28,13 @@ use crate::{
 const SLIDE_LIMIT: usize = 12;
 const MANGA_SLIDE_LIMIT: usize = 6;
 const EXTRA_ROW: u64 = 10;
-const SCHEDULE_ROW: u64 = 120;
-const SCHEDULE_DAY_ROWS: u64 = 256;
+const SOURCE_KEY: i32 = 3;
 const ART_RETRY: Duration = Duration::from_secs(60);
 const MAX_SEQUEL_SOURCES: usize = 24;
 const SEQUEL_CACHE_AGE: Duration = Duration::from_secs(4 * 60 * 60);
 const GENRE_LIMIT: usize = 14;
+pub(crate) const DISCOVER_TABS: [&str; 2] = ["Anime", "Manga"];
+pub(crate) const MANGA_TAB: i32 = 1;
 
 fn tab_notice(ui: &AppWindow) -> Notice {
     let plex = ui.global::<crate::PlexDiscoverData>();
@@ -67,11 +67,6 @@ struct DiscoverShelf {
     model: Rc<VecModel<Poster>>,
 }
 
-struct ScheduleDay {
-    first_row: RowId,
-    model: Rc<VecModel<DiscoverScheduleEntry>>,
-}
-
 pub struct Shell {
     ui: slint::Weak<AppWindow>,
     graph: Graph,
@@ -94,8 +89,6 @@ pub struct Shell {
     aired: Rc<VecModel<Episode>>,
     shelves: RefCell<Vec<DiscoverShelf>>,
     manga_slides: Rc<VecModel<Slide>>,
-    schedule: RefCell<Vec<ScheduleDay>>,
-    schedule_columns: Cell<usize>,
     jobs_failed: RefCell<HashMap<JobKey, Instant>>,
     discover_runtime: RefCell<Option<tokio::runtime::Handle>>,
     jobs_started: RefCell<HashSet<JobKey>>,
@@ -160,8 +153,6 @@ impl Shell {
             aired: Rc::new(VecModel::default()),
             shelves: RefCell::default(),
             manga_slides: Rc::new(VecModel::default()),
-            schedule: RefCell::default(),
-            schedule_columns: Cell::new(1),
             jobs_failed: RefCell::default(),
             discover_runtime: RefCell::default(),
             jobs_started: RefCell::default(),
@@ -201,29 +192,6 @@ impl Shell {
                     if row == (EXTRA_ROW + ShelfKind::PastSeason as u64) as i32 {
                         shell.load_recommendations();
                     }
-                }
-            });
-
-        let weak = Rc::downgrade(&shell);
-
-        ui.global::<DiscoverControls>()
-            .on_schedule_size(move |columns| {
-                if let Some(shell) = weak.upgrade() {
-                    let columns = columns.clamp(1, 4) as usize;
-                    if shell.schedule_columns.replace(columns) != columns {
-                        shell.refresh_content();
-                    }
-                }
-            });
-
-        let weak = Rc::downgrade(&shell);
-
-        ui.global::<DiscoverControls>()
-            .on_need_schedule_art(move |day| {
-                if let Some(shell) = weak.upgrade()
-                    && let Ok(day) = usize::try_from(day)
-                {
-                    shell.load_schedule_art(day);
                 }
             });
 
@@ -453,7 +421,7 @@ impl Shell {
     }
 
     pub fn restore_slide(&self, ui: &AppWindow, slide: i32) {
-        let slides = if ui.get_tab() == 2 {
+        let slides = if ui.get_tab() == MANGA_TAB {
             &self.manga_slides
         } else {
             &self.slides
@@ -660,7 +628,6 @@ impl Shell {
                 });
         }
 
-        self.install_schedule();
         self.select_genre(genre);
         self.warm_discover_tab();
     }
@@ -704,101 +671,11 @@ impl Shell {
 
     pub fn warm_discover_tab(self: &Rc<Self>) {
         let Some(ui) = self.ui.upgrade() else { return };
-        match ui.get_tab() {
-            1 => {
-                self.load_schedule_art(0);
-                self.load_schedule_art(1);
-            }
-            2 => {
-                self.load_shelf_art(-1);
-                self.load_shelf_art((EXTRA_ROW + ShelfKind::Manga as u64) as i32);
-            }
-            _ => {}
+
+        if ui.get_tab() == MANGA_TAB {
+            self.load_shelf_art(-1);
+            self.load_shelf_art((EXTRA_ROW + ShelfKind::Manga as u64) as i32);
         }
-    }
-
-    fn install_schedule(&self) {
-        let Some(ui) = self.ui.upgrade() else { return };
-        let timezone = TimeZone::system();
-        let now = JiffTimestamp::now();
-
-        let today = now.to_zoned_datetime(timezone.clone()).date();
-        let catalog = self.catalog.borrow();
-        let days = grouped_airings(&catalog.scheduled, now, &timezone);
-        let mut models = Vec::new();
-        let mut rows = Vec::new();
-
-        for (index, (date, entries)) in days.into_iter().enumerate() {
-            let first_row = RowId(SCHEDULE_ROW + index as u64 * SCHEDULE_DAY_ROWS);
-            let cards = entries
-                .into_iter()
-                .map(|(slot, entry, zoned)| {
-                    let id = entry.title.id;
-                    let image = self.image(id, Kind::Cover);
-
-                    let image = if image.size().width > 0 {
-                        image
-                    } else {
-                        self.image(id, Kind::Banner)
-                    };
-                    let time = format!("{:02}:{:02}", zoned.hour(), zoned.minute());
-                    let when = if zoned.timestamp() <= now {
-                        "aired at"
-                    } else {
-                        "airs at"
-                    };
-                    DiscoverScheduleEntry {
-                        key: slot as i32,
-                        id,
-                        title: entry.title.title.as_str().into(),
-                        time: format!("Episode {} {when} {time}", entry.episode).into(),
-                        thumbnail: image,
-                        synopsis: text::strip_markup(&entry.title.synopsis).into(),
-                    }
-                })
-                .collect::<Vec<_>>();
-            let model = Rc::new(VecModel::from(cards));
-
-            rows.push(DiscoverScheduleDay {
-                heading: date.strftime("%A, %b %-d").to_string().into(),
-                today: date == today,
-                first_row: first_row.0 as i32,
-                entries: ModelRc::from(model.clone()),
-            });
-            models.push(ScheduleDay { first_row, model });
-        }
-        drop(catalog);
-        *self.schedule.borrow_mut() = models;
-        ui.global::<DiscoverControls>()
-            .set_schedule_days(ModelRc::from(rows.as_slice()));
-    }
-
-    fn load_schedule_art(self: &Rc<Self>, day: usize) {
-        let schedule = self.schedule.borrow();
-        let Some(day) = schedule.get(day) else { return };
-        let catalog = self.catalog.borrow();
-
-        let jobs = day
-            .model
-            .iter()
-            .filter_map(|card| {
-                let entry = catalog.scheduled.get(usize::try_from(card.key).ok()?)?;
-                let (kind, url) = if let Some(cover) = &entry.title.cover {
-                    (Kind::Cover, cover.clone())
-                } else {
-                    (Kind::Banner, entry.title.banner.clone()?)
-                };
-                Some(Job {
-                    id: entry.title.id,
-                    kind,
-                    url,
-                })
-            })
-            .collect::<Vec<_>>();
-
-        drop(schedule);
-        drop(catalog);
-        self.queue_art(jobs);
     }
 
     fn load_shelf_art(self: &Rc<Self>, row: i32) {
@@ -954,21 +831,6 @@ impl Shell {
             }
         }
 
-        if kind == Kind::Cover || kind == Kind::Banner {
-            for day in self.schedule.borrow().iter() {
-                for row in 0..day.model.row_count() {
-                    let Some(mut card) = day.model.row_data(row).filter(|card| card.id == id)
-                    else {
-                        continue;
-                    };
-                    if kind == Kind::Cover || card.thumbnail.size().width == 0 {
-                        card.thumbnail = image.clone();
-                        day.model.set_row_data(row, card);
-                    }
-                }
-            }
-        }
-
         if kind == Kind::Banner || !has_banner {
             for row in 0..self.aired.row_count() {
                 let Some(mut episode) = self.aired.row_data(row).filter(|episode| episode.id == id)
@@ -1077,21 +939,6 @@ impl Shell {
             return true;
         }
 
-        if focus.section == graph.content && focus.row.0 >= SCHEDULE_ROW && ui.get_tab() == 1 {
-            let id = usize::try_from(key).ok().and_then(|slot| {
-                self.catalog
-                    .borrow()
-                    .scheduled
-                    .get(slot)
-                    .map(|entry| entry.title.id)
-            });
-
-            if let Some(id) = id {
-                ui.invoke_open_title(id);
-            }
-            return true;
-        }
-
         if focus.section == graph.content
             && let Some(rail) = graph.seerr_rail(focus.row)
         {
@@ -1101,7 +948,7 @@ impl Shell {
 
         match (focus.section, focus.row) {
             (section, row) if section == graph.content && row == graph.tabs_row => {
-                if key == 3 {
+                if key == SOURCE_KEY {
                     ui.global::<crate::DiscoverControls>()
                         .set_provider_open(true);
                 } else {
@@ -1109,7 +956,7 @@ impl Shell {
                 }
             }
             (section, row) if section == graph.content && row == graph.chips_row => {
-                if ui.get_tab() == 2 {
+                if ui.get_tab() == MANGA_TAB {
                     self.select_manga_genre(key);
                 } else {
                     ui.set_genre(key);
@@ -1303,14 +1150,14 @@ impl Shell {
         let provider_tab = (plex.get_tab_index() >= 0 && ui.get_tab() == plex.get_tab_index())
             || (seerr.get_discover_tab() >= 0 && ui.get_tab() == seerr.get_discover_tab());
         let visible_tabs = if provider_tab {
-            &[3][..]
+            &[SOURCE_KEY][..]
         } else {
-            &[0, 1, 2, 3][..]
+            &[0, MANGA_TAB, SOURCE_KEY][..]
         };
         let tabs = visible_tabs
             .iter()
             .copied()
-            .map(|index| Item::new(ItemKey(index)));
+            .map(|key| Item::new(ItemKey(key as u64)));
 
         if plex.get_tab_index() >= 0 && ui.get_tab() == plex.get_tab_index() {
             drop(offsets);
@@ -1369,34 +1216,7 @@ impl Shell {
             return;
         }
 
-        if ui.get_tab() == 1 {
-            let columns = self.schedule_columns.get();
-            let dates = self.schedule.borrow();
-            let mut rows = Vec::new();
-
-            for day in dates.iter() {
-                let cards = day.model.iter().collect::<Vec<_>>();
-                for (line, cards) in cards.chunks(columns).enumerate() {
-                    rows.push(Row::new(
-                        RowId(day.first_row.0 + line as u64),
-                        Flow::Horizontal,
-                        cards.iter().map(|card| Item::new(item_key(card.key))),
-                    ));
-                }
-            }
-
-            let preferred = dates.first().map_or(graph.tabs_row, |day| day.first_row);
-            let section = Section::new(graph.content)
-                .with_row(Row::new(graph.tabs_row, Flow::Horizontal, tabs))
-                .with_rows(rows);
-
-            drop(dates);
-            drop(offsets);
-            self.install_content(&ui, section, preferred);
-            return;
-        }
-
-        let manga_tab = ui.get_tab() == 2;
+        let manga_tab = ui.get_tab() == MANGA_TAB;
         let shelves = self.shelves.borrow();
 
         let shelf_rows = shelves
@@ -1632,7 +1452,7 @@ impl Shell {
         self.manga_slides.set_vec(manga_slides);
 
         if let Some(ui) = self.ui.upgrade() {
-            let shown = if ui.get_tab() == 2 {
+            let shown = if ui.get_tab() == MANGA_TAB {
                 &self.manga_slides
             } else {
                 &self.slides
@@ -1707,32 +1527,6 @@ impl Shell {
             backdrop_url: SharedString::new(),
         }
     }
-}
-
-fn grouped_airings<'a>(
-    airing: &'a [Aired],
-    now: JiffTimestamp,
-    timezone: &TimeZone,
-) -> BTreeMap<Date, Vec<(usize, &'a Aired, ZonedDateTime)>> {
-    let today = now.to_zoned_datetime(timezone.clone()).date();
-    let mut groups = BTreeMap::<_, Vec<_>>::new();
-
-    for (index, entry) in airing.iter().enumerate() {
-        let Ok(at) = JiffTimestamp::from_second(entry.aired_at) else {
-            continue;
-        };
-        let zoned = at.to_zoned_datetime(timezone.clone());
-        if zoned.date() >= today {
-            groups
-                .entry(zoned.date())
-                .or_default()
-                .push((index, entry, zoned));
-        }
-    }
-    for day in groups.values_mut() {
-        day.sort_by_key(|(_, entry, _)| entry.aired_at);
-    }
-    groups
 }
 
 fn index_kinds(catalog: &Catalog) -> HashMap<i32, akaru_app::AniListKind> {
@@ -1856,46 +1650,5 @@ mod tests {
     fn episode_keys_stay_unique_per_title_and_episode() {
         assert_ne!(episode_key(171_018, 3), episode_key(171_018, 4));
         assert_ne!(episode_key(171_018, 3), episode_key(171_019, 3));
-    }
-}
-
-#[cfg(test)]
-mod inline_schedule_tests {
-    use super::*;
-
-    #[test]
-    fn discover_airings_group_in_local_time_and_sort_across_dst() {
-        let format = |date: &str| date.parse::<JiffTimestamp>().unwrap();
-        let event = |date: &str| Aired {
-            title: Title::default(),
-            episode: 3,
-            aired_at: format(date).as_second(),
-        };
-        let rows = [
-            event("2026-03-08T10:30:00Z"),
-            event("2026-03-08T07:30:00Z"),
-            event("2026-03-08T08:15:00Z"),
-            event("2026-03-09T08:15:00Z"),
-        ];
-
-        let groups = grouped_airings(
-            &rows,
-            format("2026-03-08T19:00:00Z"),
-            &TimeZone::get("America/Los_Angeles").unwrap(),
-        );
-        let days = groups.into_iter().collect::<Vec<_>>();
-
-        assert_eq!(days.len(), 2);
-
-        let (first, events) = &days[0];
-
-        assert_eq!(first.to_string(), "2026-03-08");
-        assert_eq!(
-            events
-                .iter()
-                .map(|(index, _, when)| (*index, when.hour(), when.minute()))
-                .collect::<Vec<_>>(),
-            vec![(2, 0, 15), (0, 3, 30)]
-        );
     }
 }

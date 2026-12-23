@@ -1,5 +1,6 @@
 use std::ops::ControlFlow;
 
+use i_slint_core::graphics::euclid::{Point2D, Rect, Size2D};
 use slint::{
     ComponentHandle, LogicalPosition, SharedString,
     platform::{PointerEventButton, WindowEvent},
@@ -9,7 +10,7 @@ use slint::{
 };
 
 use super::super::Pump;
-use crate::AppWindow;
+use crate::{AppWindow, ShellLayout};
 
 fn frame(item: &ItemRc) -> LogicalRect {
     let geometry = item.geometry();
@@ -87,6 +88,23 @@ pub(super) fn click(pump: &Pump, ui: &AppWindow, position: LogicalPosition) {
         ui.window().dispatch_event(event);
         pump.step();
     }
+}
+
+pub(super) fn page_area(ui: &AppWindow) -> LogicalRect {
+    let layout = ui.global::<ShellLayout>();
+    let window = ui.window().size().to_logical(ui.window().scale_factor());
+
+    LogicalRect::from_untyped(&Rect::new(
+        Point2D::new(layout.get_left(), layout.get_top()),
+        Size2D::new(
+            window.width - layout.get_left() - layout.get_right(),
+            window.height - layout.get_top() - layout.get_bottom(),
+        ),
+    ))
+}
+
+pub(super) fn click_in_page(pump: &Pump, ui: &AppWindow, label: &str) {
+    click(pump, ui, middle(inside(ui, page_area(ui), label)));
 }
 
 pub(super) fn click_labelled(pump: &Pump, ui: &AppWindow, label: &str) {

@@ -7,6 +7,23 @@ import { Quiet } from "../components/quiet.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Look, HeadingForm, SurfaceForm } from "../styles.slint";
+import { HoverCard, TitleMenu } from "../state.slint";
+
+component ReleaseTouch inherits TouchArea {
+    in property <CalendarCellEntry> entry;
+    out property <int> owner: 7;
+    out property <bool> concealed: TitleMenu.hidden(root.owner, root.entry.id, root.entry.title, TitleMenu.revision);
+    out property <string> name: root.concealed ? "Hidden" : root.entry.title;
+    out property <image> artwork: root.concealed ? @image-url("") : root.entry.artwork;
+
+    mouse-cursor: pointer;
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+            HoverCard.open = false;
+            TitleMenu.quick(root.owner, root.entry.id, root.entry.title, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+    }
+}
 
 component ReleaseArt inherits Rectangle {
     in property <image> source;
@@ -122,7 +139,7 @@ export component NextCard inherits Rectangle {
     property <length> pad: root.tight ? 16px : 26px;
 
     accessible-role: button;
-    accessible-label: root.entry.title + ", " + root.entry.detail + ", " + root.countdown;
+    accessible-label: hit.name + ", " + root.entry.detail + ", " + root.countdown;
     accessible-description: root.entry.tag + (root.entry.marks == "" ? "" : " " + root.entry.marks);
     accessible-action-default => { root.open(); }
     border-radius: Look.panel-corner;
@@ -131,7 +148,7 @@ export component NextCard inherits Rectangle {
 
     ReleaseArt {
         border-radius: root.border-radius;
-        source: root.entry.artwork;
+        source: hit.artwork;
         hovered: hit.has-hover;
         pressed: hit.pressed;
     }
@@ -154,7 +171,7 @@ export component NextCard inherits Rectangle {
             overflow: elide;
         }
         Text {
-            text: root.entry.title;
+            text: hit.name;
             color: white;
             font-size: root.tight ? 24px : clamp(parent.width * 0.079 * Look.card-size, 27px, 44px);
             font-weight: 800;
@@ -167,7 +184,7 @@ export component NextCard inherits Rectangle {
     }
 
     FocusRing { shown: root.focused; spread: 0px; radius: root.border-radius; }
-    hit := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+    hit := ReleaseTouch { entry: root.entry; clicked => { root.open(); } }
 }
 
 export component DayButton inherits Rectangle {
@@ -252,7 +269,7 @@ export component ReleaseLine inherits Rectangle {
     border-radius: Look.row-corner;
     background: root.tile ? Surfaces.fill : transparent;
     accessible-role: button;
-    accessible-label: root.entry.title + ", " + root.entry.episode-label + (root.entry.time-label == "" ? "" : ", " + root.entry.time-label) + " " + root.entry.tag + " " + root.entry.marks;
+    accessible-label: hit.name + ", " + root.entry.episode-label + (root.entry.time-label == "" ? "" : ", " + root.entry.time-label) + " " + root.entry.tag + " " + root.entry.marks;
     accessible-action-default => { root.open(); }
 
     RowLight { hovered: hit.has-hover; pressed: hit.pressed; focused: root.focused; selected: root.selected; }
@@ -270,15 +287,15 @@ export component ReleaseLine inherits Rectangle {
             width: min(root.width * 0.26, round((root.height * 0.75) * 1.76 / 1px) * 1px);
             height: round(self.width / 1.76px) * 1px;
             cross-axis-self-alignment: center;
-            source: root.entry.artwork;
-            pictureless: root.entry.artwork-url == "";
+            source: hit.artwork;
+            pictureless: hit.concealed || root.entry.artwork-url == "";
         }
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: root.small ? 3px : 6px;
             Text {
-                text: root.entry.title;
+                text: hit.name;
                 color: Theme.ink;
                 font-size: root.small ? 16px : clamp(Look.section-size - 3px, 16px, 22px);
                 font-weight: 650;
@@ -311,7 +328,7 @@ export component ReleaseLine inherits Rectangle {
             cross-axis-self-alignment: center;
         }
     }
-    hit := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+    hit := ReleaseTouch { entry: root.entry; clicked => { root.open(); } }
 }
 
 export component AiredCard inherits Rectangle {
@@ -321,7 +338,7 @@ export component AiredCard inherits Rectangle {
     property <string> broadcast: root.entry.time-label + (root.entry.tag == "" ? "" : " · " + root.entry.tag);
     callback open();
     accessible-role: button;
-    accessible-label: root.entry.title + ", " + root.entry.detail;
+    accessible-label: hit.name + ", " + root.entry.detail;
     accessible-description: root.broadcast;
     accessible-action-default => { root.open(); }
 
@@ -331,7 +348,7 @@ export component AiredCard inherits Rectangle {
         clip: true;
         border-radius: Look.card-corner;
         background: Theme.subtle;
-        ReleaseArt { source: root.entry.artwork; pictureless: root.entry.artwork-url == ""; anchor: mod(root.entry.day, 2) == 0 ? 0.30 : 0.69; hovered: hit.has-hover; pressed: hit.pressed; }
+        ReleaseArt { source: hit.artwork; pictureless: hit.concealed || root.entry.artwork-url == ""; anchor: mod(root.entry.day, 2) == 0 ? 0.30 : 0.69; hovered: hit.has-hover; pressed: hit.pressed; }
         if root.entry.watched: Rectangle { background: #00000065; }
     }
     VerticalLayout {
@@ -340,7 +357,7 @@ export component AiredCard inherits Rectangle {
         alignment: center;
         spacing: 4px;
         Text {
-            text: root.entry.title;
+            text: hit.name;
             font-size: 15px;
             font-weight: 600;
             color: root.entry.watched ? Theme.muted-highlight : Theme.ink;
@@ -362,5 +379,5 @@ export component AiredCard inherits Rectangle {
         spread: 0px;
         radius: Look.card-corner;
     }
-    hit := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+    hit := ReleaseTouch { entry: root.entry; clicked => { root.open(); } }
 }

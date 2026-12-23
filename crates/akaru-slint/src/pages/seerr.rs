@@ -20,7 +20,7 @@ use crate::{
     SeerrSeason, Slide,
     artwork::Kind,
     pages::{Context, notice},
-    shell::Shell,
+    shell::{DISCOVER_TABS, Shell},
 };
 
 const FEEDS: [(Feed, &str); 5] = [
@@ -30,7 +30,6 @@ const FEEDS: [(Feed, &str); 5] = [
     (Feed::UpcomingMovies, "Upcoming movies"),
     (Feed::UpcomingShows, "Upcoming shows"),
 ];
-const DISCOVER_TABS: [&str; 3] = ["Anime", "Schedule", "Manga"];
 const MOVIES_TAB: &str = "Movies & TV";
 const TITLED_REQUESTS: usize = 12;
 const RAIL_STRIDE: i32 = 1024;

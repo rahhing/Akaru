@@ -20,6 +20,9 @@
   menu and seek preview, and volume up to 150 %. The part above 100 % is red.
 - Added the characters of an episode, a saved picture of the video and the
   playback details to the player, each with its own key and menu row.
+- Redesigned the Schedule page around an agenda and a month, with All anime,
+  Following and Popular, and removed the second schedule inside Discover. A
+  right-click on a release opens the same menu as a poster.
 - Drew one thin scroll bar for the whole app, which stands still with reduced
   motion.
 - Gave every page one shared state for loading, empty, offline and failed, with

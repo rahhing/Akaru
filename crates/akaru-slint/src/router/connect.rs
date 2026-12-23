@@ -13,6 +13,7 @@ use crate::{
     keys::Pressed,
     navigation::{Page, PlayRequest},
     pages::Command,
+    shell::MANGA_TAB,
 };
 
 impl Router {
@@ -266,7 +267,7 @@ impl Router {
 
         match index {
             0 => {}
-            1 | 2 => self.discover.warm_discover_tab(),
+            MANGA_TAB => self.discover.warm_discover_tab(),
             provider => self.plex_discover.selected(provider),
         }
 

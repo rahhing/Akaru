@@ -265,7 +265,7 @@ fn list_shots(size: PhysicalSize) {
     ui.set_page(PageKind::Discover);
     settled(&shots, "discover.png");
     ui.set_tab(1);
-    settled(&shots, "discover-schedule.png");
+    settled(&shots, "discover-manga.png");
 }
 
 #[test]

@@ -2083,9 +2083,9 @@ fn review_seerr(shots: &Shots) {
     shots.take("111-seerr-requests.png");
 
     ui.set_page(PageKind::Discover);
-    ui.set_tabs(strings(&["Anime", "Schedule", "Manga", "Movies & TV"]));
-    ui.set_tab(3);
-    seerr.set_discover_tab(3);
+    ui.set_tabs(strings(&["Anime", "Manga", "Movies & TV"]));
+    ui.set_tab(2);
+    seerr.set_discover_tab(2);
     seerr.set_rails(ModelRc::new(VecModel::from(seerr_rails())));
     shots.take("112-seerr-discover.png");
 
@@ -2281,10 +2281,10 @@ fn seerr_rails_take_the_discover_focus_on_the_movies_tab() {
     let sink = opened.clone();
 
     seerr.on_open_card(move |rail, card| sink.borrow_mut().push((rail, card)));
-    seerr.set_discover_tab(3);
+    seerr.set_discover_tab(2);
     seerr.set_rails(ModelRc::new(VecModel::from(seerr_rails())));
-    ui.set_tabs(strings(&["Anime", "Schedule", "Manga", "Movies & TV"]));
-    ui.set_tab(3);
+    ui.set_tabs(strings(&["Anime", "Manga", "Movies & TV"]));
+    ui.set_tab(2);
     shell.set_active(true);
     shell.refresh_discover();
 
@@ -3201,15 +3201,10 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
 
     shots.advance(Duration::from_millis(300));
 
-    click(168.0, 410.0);
+    find::click_in_page(&shots.pump, ui, "Manga");
 
     assert_eq!(session.router.current(), Page::Discover);
     assert_eq!(ui.get_tab(), 1);
-
-    click(249.0, 112.0);
-
-    assert_eq!(session.router.current(), Page::Discover);
-    assert_eq!(ui.get_tab(), 2);
 
     find::click_labelled(&shots.pump, ui, "Anime");
 
@@ -3614,8 +3609,8 @@ fn review_provider_dashboard() {
     let plex = ui.global::<crate::PlexDiscoverData>();
 
     ui.set_page(PageKind::Discover);
-    ui.set_tab(4);
-    plex.set_tab_index(4);
+    ui.set_tab(3);
+    plex.set_tab_index(3);
 
     let artwork = reading_art(150);
     let card = Poster {
@@ -3833,8 +3828,8 @@ fn discover_provider_menu_supports_arrow_keys_and_escape() {
     let (pump, ui, _context) = review_window(options.width, options.height);
 
     ui.set_page(PageKind::Discover);
-    ui.global::<crate::PlexDiscoverData>().set_tab_index(4);
-    ui.global::<crate::SeerrData>().set_discover_tab(3);
+    ui.global::<crate::PlexDiscoverData>().set_tab_index(3);
+    ui.global::<crate::SeerrData>().set_discover_tab(2);
 
     let controls = ui.global::<crate::DiscoverControls>();
     let selected = Rc::new(std::cell::Cell::new(-1));
@@ -3858,7 +3853,7 @@ fn discover_provider_menu_supports_arrow_keys_and_escape() {
     press(Key::DownArrow);
     press(Key::Return);
 
-    assert_eq!(selected.get(), 4);
+    assert_eq!(selected.get(), 3);
     assert!(!controls.get_provider_open());
 
     controls.set_provider_open(true);
@@ -3866,7 +3861,7 @@ fn discover_provider_menu_supports_arrow_keys_and_escape() {
     press(Key::UpArrow);
     press(Key::Return);
 
-    assert_eq!(selected.get(), 3);
+    assert_eq!(selected.get(), 2);
     assert!(!controls.get_provider_open());
 
     controls.set_provider_open(true);
@@ -3874,7 +3869,7 @@ fn discover_provider_menu_supports_arrow_keys_and_escape() {
     press(Key::Escape);
 
     assert!(!controls.get_provider_open());
-    assert_eq!(selected.get(), 3);
+    assert_eq!(selected.get(), 2);
 }
 
 #[test]
@@ -4703,6 +4698,60 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
 }
 
 #[test]
+fn a_right_click_on_a_release_opens_its_menu_and_a_hidden_release_loses_its_name() {
+    use slint::platform::PointerEventButton;
+
+    let (pump, ui, _context) = review_window(1440, 900);
+    let menu = ui.global::<crate::TitleMenu>();
+    let asked = Rc::new(RefCell::new(Vec::new()));
+
+    menu.on_quick({
+        let asked = asked.clone();
+        move |owner, id, title, _, _| asked.borrow_mut().push((owner, id, title.to_string()))
+    });
+    menu.on_hidden(|owner, id, _, revision| revision > 0 && owner == 7 && id == 51);
+    ui.set_page(PageKind::Schedule);
+
+    let calendar = ui.global::<crate::ScheduleData>();
+    let entry = |id: i32, title: &str| crate::CalendarCellEntry {
+        id,
+        title: title.into(),
+        episode_label: "Episode 5".into(),
+        time_label: "17:00".into(),
+        ..Default::default()
+    };
+
+    calendar.set_days(ModelRc::from(
+        [crate::CalendarDayCell::default()].as_slice(),
+    ));
+    calendar.set_agenda(ModelRc::from(
+        [entry(21, "First series"), entry(51, "Second series")].as_slice(),
+    ));
+    pump.run_for(Duration::from_millis(330));
+
+    let position = find::middle(find::starting_with(&ui, "Second series"));
+    let button = PointerEventButton::Right;
+
+    for event in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+    ] {
+        ui.window().dispatch_event(event);
+        pump.step();
+    }
+
+    assert_eq!(*asked.borrow(), [(7, 51, "Second series".to_owned())]);
+
+    menu.set_revision(1);
+    pump.step();
+
+    assert!(find::all_starting_with(&ui, "Second series").is_empty());
+    assert_eq!(find::all_starting_with(&ui, "Hidden, ").len(), 1);
+    assert_eq!(find::all_starting_with(&ui, "First series, ").len(), 1);
+}
+
+#[test]
 fn schedule_agenda_clicks_open_the_selected_show() {
     use slint::platform::PointerEventButton;
 
@@ -5062,7 +5111,7 @@ fn manga_spotlight_card_keeps_text_readable_and_ends_without_a_seam() {
 }
 
 #[test]
-fn discover_manga_and_inline_schedule_render_the_warmed_artwork() {
+fn discover_manga_renders_the_warmed_artwork() {
     let (pump, ui, _context) = review_window(1440, 900);
     let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
 
@@ -5098,7 +5147,7 @@ fn discover_manga_and_inline_schedule_render_the_warmed_artwork() {
 
     manga.titles[0].banner = Some("fixture://discover-manga-banner".into());
     session.shell.install_catalog(catalog);
-    ui.invoke_tab_selected(2);
+    ui.invoke_tab_selected(1);
     pump.step();
 
     let directory = tempfile::tempdir().unwrap();
@@ -5168,58 +5217,6 @@ fn discover_manga_and_inline_schedule_render_the_warmed_artwork() {
             "{} artwork was not published",
             rail.heading
         );
-    }
-
-    ui.invoke_tab_selected(1);
-    pump.step();
-
-    assert_eq!(session.router.current(), Page::Discover);
-    assert_eq!(ui.get_tab(), 1);
-
-    let first = discover
-        .get_schedule_days()
-        .row_data(0)
-        .expect("scheduled day");
-    let entry = first.entries.row_data(0).expect("scheduled airing");
-
-    assert_eq!(entry.id, anime_id);
-    assert!(entry.thumbnail.size().width > 0);
-    assert!(entry.time.contains("Episode"));
-
-    let opened = Rc::new(std::cell::Cell::new(-1));
-
-    ui.on_open_title({
-        let opened = opened.clone();
-        move |id| opened.set(id)
-    });
-
-    let position = LogicalPosition::new(175.0, 290.0);
-
-    for event in [
-        WindowEvent::PointerMoved { position },
-        WindowEvent::PointerPressed {
-            position,
-            button: slint::platform::PointerEventButton::Left,
-        },
-        WindowEvent::PointerReleased {
-            position,
-            button: slint::platform::PointerEventButton::Left,
-        },
-    ] {
-        ui.window().dispatch_event(event);
-    }
-    pump.step();
-
-    assert_eq!(opened.get(), anime_id, "schedule card opens its anime ID");
-    if std::env::var_os("AKARU_REVIEW_SHOTS").is_some() {
-        let shots = Shots {
-            pump,
-            ui,
-            output: PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").unwrap()),
-            size: PhysicalSize::new(1440, 900),
-        };
-
-        shots.take("discover-inline-schedule.png");
     }
 }
 
@@ -5652,8 +5649,8 @@ fn provider_discover_rails_use_shared_hover_and_dispatch_the_right_title() {
         ui.global::<SeerrData>(),
     );
 
-    plex.set_tab_index(4);
-    seerr.set_discover_tab(3);
+    plex.set_tab_index(3);
+    seerr.set_discover_tab(2);
 
     let card = |id, title: &str, action: &str| Poster {
         id,
@@ -5692,7 +5689,7 @@ fn provider_discover_rails_use_shared_hover_and_dispatch_the_right_title() {
     ui.set_page(PageKind::Discover);
 
     let hover = ui.global::<HoverCard>();
-    for (tab, owner, id, action) in [(4, 4, 71, "Details"), (3, 5, 1030, "Request")] {
+    for (tab, owner, id, action) in [(3, 4, 71, "Details"), (2, 5, 1030, "Request")] {
         ui.set_tab(tab);
         ui.window().dispatch_event(WindowEvent::PointerMoved {
             position: LogicalPosition::new(47.0, 500.0),
@@ -6085,12 +6082,12 @@ fn seed_shared_backdrop_fixture(ui: &AppWindow, banner: &Image) {
 
     let plex = ui.global::<crate::PlexDiscoverData>();
 
-    plex.set_tab_index(4);
+    plex.set_tab_index(3);
     plex.set_featured(slides());
 
     let movies = ui.global::<SeerrData>();
 
-    movies.set_discover_tab(3);
+    movies.set_discover_tab(2);
     movies.set_featured(slides());
 }
 
@@ -6191,7 +6188,7 @@ fn page_backdrops_share_a_text_scrim_and_fade_into_the_screen() {
         check(name);
     }
     ui.set_page(PageKind::Discover);
-    for (tab, name) in [(0, "anilist"), (4, "plex"), (3, "movies")] {
+    for (tab, name) in [(0, "anilist"), (3, "plex"), (2, "movies")] {
         ui.set_tab(tab);
         check(name);
     }
@@ -6268,7 +6265,7 @@ fn shared_backdrop_keeps_a_high_subject_visible_across_pages() {
         visible_head(name);
     }
     ui.set_page(PageKind::Discover);
-    for (tab, name) in [(0, "AniList"), (4, "Plex"), (3, "Movies")] {
+    for (tab, name) in [(0, "AniList"), (3, "Plex"), (2, "Movies")] {
         ui.set_tab(tab);
         visible_head(name);
     }
@@ -6828,7 +6825,7 @@ fn discover_manga_genres_filter_only_the_japanese_trending_shelf() {
 
     assert_eq!(ui.get_trending().row_data(0).unwrap().id, 2);
 
-    ui.invoke_tab_selected(2);
+    ui.invoke_tab_selected(1);
     pump.step();
 
     let options = discover.get_manga_genres().iter().collect::<Vec<_>>();
@@ -6887,7 +6884,7 @@ fn discover_manga_genres_filter_only_the_japanese_trending_shelf() {
     assert_eq!(ui.get_genre(), 2);
     assert_eq!(ui.get_trending().row_data(0).unwrap().id, 2);
 
-    ui.invoke_tab_selected(2);
+    ui.invoke_tab_selected(1);
 
     assert_eq!(discover.get_manga_genre(), 2);
 
@@ -6903,8 +6900,8 @@ fn discover_provider_trigger_has_the_same_outline_without_a_hero() {
     let (pump, ui, _context) = review_window(1440, 900);
 
     ui.set_page(PageKind::Discover);
-    ui.global::<crate::PlexDiscoverData>().set_tab_index(4);
-    ui.global::<SeerrData>().set_discover_tab(3);
+    ui.global::<crate::PlexDiscoverData>().set_tab_index(3);
+    ui.global::<SeerrData>().set_discover_tab(2);
 
     let controls = ui.global::<crate::DiscoverControls>();
     let layout = ui.global::<ShellLayout>();
@@ -6922,7 +6919,7 @@ fn discover_provider_trigger_has_the_same_outline_without_a_hero() {
     };
 
     let mut baseline = None;
-    for (tab, name) in [(2, "AniList"), (4, "Plex"), (3, "Seerr")] {
+    for (tab, name) in [(1, "AniList"), (3, "Plex"), (2, "Seerr")] {
         ui.set_tab(tab);
         ui.window().dispatch_event(WindowEvent::PointerExited);
         pump.run_for(Duration::from_millis(220));
