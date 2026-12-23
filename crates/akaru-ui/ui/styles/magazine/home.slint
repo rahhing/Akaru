@@ -103,9 +103,10 @@ global Sheet {
 component PageNumber inherits Rectangle {
     in property <int> number;
     in property <bool> current;
+    in property <length> room: 1000px;
     callback clicked();
 
-    width: max(26px, digits.preferred-width + 14px);
+    width: min(root.room, max(26px, digits.preferred-width + 14px));
     height: 36px;
     accessible-role: button;
     accessible-label: "Show title " + root.number;
@@ -148,6 +149,9 @@ component Opening inherits Rectangle {
     property <int> count: BackdropSpotlightData.count;
     property <int> index: BackdropSpotlightData.index;
     property <bool> multiple: root.count > 1;
+    property <length> number-room: root.picture-x;
+    property <int> numbers: clamp(floor(root.number-room / 22px), 1, max(1, root.count));
+    property <int> first-number: clamp(root.index - floor(root.numbers / 2), 0, max(0, root.count - root.numbers));
     property <image> last-banner;
     property <image> last-cover;
     property <image> old-banner;
@@ -317,10 +321,11 @@ component Opening inherits Rectangle {
         width: self.preferred-width;
         height: 36px;
 
-        for slot in root.count: PageNumber {
-            number: slot + 1;
-            current: slot == root.index;
-            clicked => { BackdropSpotlightData.choose(slot); }
+        for slot in root.numbers: PageNumber {
+            number: root.first-number + slot + 1;
+            current: root.first-number + slot == root.index;
+            room: root.number-room / root.numbers;
+            clicked => { BackdropSpotlightData.choose(root.first-number + slot); }
         }
     }
 }
