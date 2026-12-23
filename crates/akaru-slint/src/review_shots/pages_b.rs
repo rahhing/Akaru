@@ -95,11 +95,11 @@ fn populate_extensions(shots: &Shots) {
         name: "Archive Index".into(),
         author: "Archive contributors".into(),
         version: "2.4.0".into(),
-        kind: "Anime torrent".into(),
+        kind: "Anime torrents".into(),
         description:
             "Search seasonal releases and browse recent uploads from the community archive.".into(),
         icon_kind: 1,
-        trust: "Bundled".into(),
+        trust: "Comes with Akaru".into(),
         status: "Update available".into(),
         blocked: false,
         installed: true,
@@ -117,7 +117,7 @@ fn populate_extensions(shots: &Shots) {
         description: "Stream episodes with configurable audio and subtitle preferences.".into(),
         icon_kind: 2,
         trust: "Trusted".into(),
-        status: "Enabled".into(),
+        status: "On".into(),
         blocked: false,
         installed: true,
         ..Default::default()
@@ -130,7 +130,7 @@ fn populate_extensions(shots: &Shots) {
         kind: "Manga".into(),
         description: "Find chapters across community translations in multiple languages.".into(),
         icon_kind: 3,
-        trust: "Unverified".into(),
+        trust: "Not verified".into(),
         status: "Not working".into(),
         blocked: true,
         installed: true,
@@ -142,11 +142,11 @@ fn populate_extensions(shots: &Shots) {
         name: "After Dusk".into(),
         author: "Studio Meridian".into(),
         version: "1.0.0".into(),
-        kind: "Palettes".into(),
+        kind: "Themes".into(),
         description: "A slate palette with indigo accents and warmer interface text.".into(),
         icon_kind: 9,
-        trust: "Bundled".into(),
-        status: "Disabled".into(),
+        trust: "Comes with Akaru".into(),
+        status: "Off".into(),
         blocked: false,
         installed: true,
         ..Default::default()
@@ -170,7 +170,7 @@ fn populate_extensions(shots: &Shots) {
     data.set_language("English · Multi".into());
     data.set_permissions(ModelRc::new(VecModel::from(vec![
         ExtensionNote {
-            text: "Connect to public websites".into(),
+            text: "Connect to websites".into(),
             warning: false,
         },
         ExtensionNote {
@@ -238,7 +238,7 @@ fn populate_autodl(shots: &Shots) {
     data.set_profiles(ModelRc::new(VecModel::from(vec![AutoListRow {
         id: "1".into(),
         title: "Preferred 1080p".into(),
-        detail: "3 conditions · Minimum score 15 · 20 min delay".into(),
+        detail: "3 conditions · Minimum score 15 · Waits 20m".into(),
         ..Default::default()
     }])));
     data.set_queue(ModelRc::new(VecModel::from(vec![AutoListRow {
@@ -255,7 +255,7 @@ fn populate_autodl(shots: &Shots) {
     ])));
     data.set_episodes(ModelRc::new(VecModel::from(vec![
         field("episode-number", "Episode number or range", ""),
-        field("offset", "Add to release episode numbers", "-12"),
+        field("offset", "Add to the episode number", "-12"),
     ])));
     data.set_filters(ModelRc::new(VecModel::from(vec![
         field("groups", "Release groups", "North"),
@@ -263,7 +263,7 @@ fn populate_autodl(shots: &Shots) {
     ])));
     data.set_sources(ModelRc::new(VecModel::from(vec![field(
         "providers",
-        "Provider IDs",
+        "Sources",
         "rss:4",
     )])));
     data.set_settings(ModelRc::new(VecModel::from(vec![field(
@@ -273,7 +273,7 @@ fn populate_autodl(shots: &Shots) {
     )])));
     data.set_feed_form(ModelRc::new(VecModel::from(vec![
         field("feed-name", "Name", "North releases"),
-        field("feed-url", "Feed URL", "https://example.org/rss"),
+        field("feed-url", "Feed address", "https://example.org/rss"),
     ])));
 }
 
@@ -460,14 +460,14 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
         shots.strip("strip-sign-in-forward", 14);
     }
     settle(&shots);
-    sign_in.set_error("The server rejected the sign-in credentials.".into());
+    sign_in.set_error("Wrong username or password. Try again.".into());
     settle(&shots);
     shots.take("12-sign-in-error.png");
 
     sign_in.set_error("".into());
     sign_in.set_step(SignInStep::QuickConnect);
     sign_in.set_code("482913".into());
-    sign_in.set_status("Waiting for you to approve the code".into());
+    sign_in.set_status("Waiting for you to enter the code…".into());
     settle(&shots);
     shots.take("13-sign-in-code.png");
 

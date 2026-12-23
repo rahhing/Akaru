@@ -256,7 +256,7 @@ fn check_scene(width: u32, height: u32) {
     data.set_nodes(ModelRc::default());
     data.set_labels(ModelRc::default());
     data.set_focused(-1);
-    data.set_status("No related seasons, films or specials were found.".into());
+    data.set_status("No related seasons, movies or specials found.".into());
     data.set_open(true);
     frame("unavailable");
     press(Key::Return.into());

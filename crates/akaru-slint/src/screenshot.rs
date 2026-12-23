@@ -34,13 +34,13 @@ type Event = Box<dyn FnOnce() + Send>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CaptureError {
-    #[error("the software renderer could not be set up")]
+    #[error("the software renderer couldn’t be set up")]
     Platform(#[from] PlatformError),
     #[error("the Slint platform was already initialised")]
     PlatformTaken(#[from] slint::platform::SetPlatformError),
-    #[error("the screenshot could not be written")]
+    #[error("the screenshot couldn’t be written")]
     Save(#[from] image::ImageError),
-    #[error("the interface could not start")]
+    #[error("the interface couldn’t start")]
     Launch(#[source] Box<LaunchError>),
 }
 

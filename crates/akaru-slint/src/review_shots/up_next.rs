@@ -28,7 +28,7 @@ fn check_player(width: u32, height: u32) {
     video.set_skip_label("Skip credits".into());
     video.set_up_next("S01 E02".into());
     video.set_next_title("Second Signal · Across the quiet sea and beyond the horizon".into());
-    video.set_next_detail("Orbit of Ash · 24 min".into());
+    video.set_next_detail("Orbit of Ash · 24m".into());
     video.set_countdown(7);
 
     let actions = Rc::new(RefCell::new(Vec::new()));

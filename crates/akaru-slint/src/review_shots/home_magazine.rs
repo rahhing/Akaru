@@ -54,9 +54,9 @@ fn full_home(ui: &AppWindow) {
     show_rails(
         ui,
         vec![
-            rail(1, CONTINUE, "Continue Watching", episodes()),
-            shelf(ADDED, "Recently Added", posters(14)),
-            rail(1, NEXT, "Next Up", episodes()),
+            rail(1, CONTINUE, "Continue watching", episodes()),
+            shelf(ADDED, "Recently added", posters(14)),
+            rail(1, NEXT, "Next up", episodes()),
             shelf(TRENDING, "Trending", posters(12)),
             shelf(MOVIES, "Movies", posters(20)),
         ],
@@ -465,7 +465,7 @@ fn magazine_shots(size: PhysicalSize, bar: NavigationPosition) {
     show_rails(
         ui,
         vec![
-            waiting(ADDED, "Recently Added"),
+            waiting(ADDED, "Recently added"),
             waiting(TRENDING, "Trending"),
             waiting(MOVIES, "Movies"),
         ],
@@ -476,14 +476,14 @@ fn magazine_shots(size: PhysicalSize, bar: NavigationPosition) {
         vec![
             HomeRail {
                 kind: 1,
-                empty: "Start watching a title to pick up here.".into(),
-                ..waiting(CONTINUE, "Continue Watching")
+                empty: "Start watching something and it shows up here.".into(),
+                ..waiting(CONTINUE, "Continue watching")
             },
             HomeRail {
                 kind: 2,
                 loading: false,
                 empty: "Airing times are unavailable right now.".into(),
-                ..waiting(NEXT, "Airing Next")
+                ..waiting(NEXT, "Airing next")
             },
         ],
     );
@@ -497,7 +497,7 @@ fn magazine_shots(size: PhysicalSize, bar: NavigationPosition) {
     show_rails(
         ui,
         vec![
-            rail(1, CONTINUE, "Continue Watching", vec![long]),
+            rail(1, CONTINUE, "Continue watching", vec![long]),
             shelf(
                 ADDED,
                 LONG_NAME,

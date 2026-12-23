@@ -94,7 +94,7 @@ pub(super) fn feature(ui: &AppWindow, slides: &[Slide], index: usize) {
     let spotlight = ui.global::<BackdropSpotlightData>();
     let near = |step: usize| slides[(index + step) % slides.len()].banner.clone();
 
-    home.set_play_label(["Resume S1 E4", "Play", "Resume E9"][index % 3].into());
+    home.set_play_label(["Resume S1 E4", "Play", "Resume episode 9"][index % 3].into());
     home.set_banner(slides[index].banner.clone());
     spotlight.set_count(slides.len() as i32);
     spotlight.set_index(index as i32);
@@ -138,13 +138,13 @@ pub(super) fn fill_home(ui: &AppWindow) {
         rail(
             1,
             ids.get_home_continue_row(),
-            "Continue Watching",
+            "Continue watching",
             episodes(),
         ),
         HomeRail {
             kind: 3,
             row: 5,
-            title: "Recently Added".into(),
+            title: "Recently added".into(),
             posters: ModelRc::new(VecModel::from(posters(14))),
             ..Default::default()
         },

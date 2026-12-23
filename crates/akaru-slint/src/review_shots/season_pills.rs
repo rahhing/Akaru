@@ -47,7 +47,7 @@ fn check_season_pills(width: u32, height: u32) {
         banner: show_banner.clone(),
         playable: true,
         in_library: true,
-        play_label: "Play Episode 5".into(),
+        play_label: "Play episode 5".into(),
         seasons: strings(&["Season 1", "The Storm Gate", "Specials"]),
         season_items: ModelRc::new(VecModel::from(vec![
             SeasonPill {

@@ -1,10 +1,12 @@
 //! Native Home → Airing Next. Each child owns its Slint platform and disposable
 //! XDG cache. The test never opens a real profile or connects to a provider.
-use super::*;
+use std::{fs, path::Path, process::Command, time::SystemTime};
+
 use akaru_app::{AniListId, HomeSection, TitleKey, TodayRow};
 use serde_json::json;
 use slint::platform::PointerEventButton;
-use std::{fs, path::Path, process::Command, time::SystemTime};
+
+use super::*;
 
 const CHILD: &str = "AKARU_AIRING_REVIEW_CASE";
 const FIRST: u32 = 87_001;
@@ -157,7 +159,7 @@ fn native_home_schedule() {
     let populated = matches!(case.as_str(), "fresh" | "stale" | "startup");
     wait(&pump, "Home schedule", || {
         home.get_rails().row_data(0).is_some_and(|row| {
-            row.title == "Airing Next"
+            row.title == "Airing next"
                 && if populated {
                     row.posters.row_count() > 0
                 } else {
@@ -184,7 +186,9 @@ fn native_home_schedule() {
         .unwrap();
     }
     let row = rail();
-    assert_eq!(row.title, "Airing Next");
+
+    assert_eq!(row.title, "Airing next");
+
     if !populated {
         assert_eq!(row.posters.row_count(), 0);
         let message = row.empty.to_lowercase();
@@ -269,7 +273,7 @@ fn native_home_schedule() {
     assert!(
         home.get_rails()
             .iter()
-            .all(|rail| rail.title != "Airing Next")
+            .all(|rail| rail.title != "Airing next")
     );
     session.router.leave();
 }

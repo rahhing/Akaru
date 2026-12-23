@@ -163,14 +163,14 @@ fn review_stats_page() {
         .map(|index| StatsMetric {
             name: format!("Agents of the Four Seasons: Dance of Spring · Episode {index}").into(),
             count: "Dec 21 20:30".into(),
-            detail: "akaru · Plex".into(),
+            detail: "Akaru · Plex".into(),
             ..Default::default()
         })
         .collect::<Vec<_>>();
 
     data.set_local_ready(false);
     data.set_connected_ready(false);
-    data.set_history_status("Loading connected history…".into());
+    data.set_history_status("Loading history from your servers…".into());
     data.set_busy(true);
     shots.ui.set_page(PageKind::Stats);
     settled(&shots, "loading.png");

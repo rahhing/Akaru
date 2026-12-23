@@ -127,7 +127,7 @@ fn navigation_styles_have_distinct_chrome_and_still_navigate_on_every_edge() {
 
     data.set_panel(SettingsPanel::Appearance);
     data.set_heading("Appearance".into());
-    data.set_description("Personalize akaru.".into());
+    data.set_description("Personalize Akaru.".into());
     pump.run_for(Duration::from_millis(100));
     if let Some(output) = &output {
         save(

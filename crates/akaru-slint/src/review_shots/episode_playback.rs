@@ -9,10 +9,11 @@
 //! ```
 //! Only use the newly generated synthetic profile. Each viewport opens a fresh
 //! copy; the fixture contains no playable remote links or real account data.
-use super::*;
-use crate::{StreamingData, navigation::PlayRequest, router::Video};
 use akaru_app::{AniListId, ExtensionsTab, TitleKey};
 use slint::platform::Key;
+
+use super::*;
+use crate::{StreamingData, navigation::PlayRequest, router::Video};
 
 // The model bridge posts through Slint's process-wide event-loop proxy. A
 // thread-local review_window can't receive those updates, so give each real
@@ -523,8 +524,10 @@ fn signed_manga_provider(pump: &Pump, ui: &AppWindow) {
 // The matching app-unit-test fixture is created by create_signed_playback_review_profile.
 // Keep the signed, disposable DB immutable so both viewports start from the same state.
 fn signed_browser(width: u32, height: u32) {
-    use akaru_app::{App, MemorySecretStore, StartConfig};
     use std::sync::Arc;
+
+    use akaru_app::{App, MemorySecretStore, StartConfig};
+
     let seed = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").unwrap())
         .join("fixture-profile/synthetic.redb");
     let offline_dir = tempfile::tempdir().unwrap();
@@ -576,7 +579,9 @@ fn signed_browser(width: u32, height: u32) {
     wait_for(&pump, "installed provider options", || {
         !ext.get_settings_loading()
     });
-    assert_eq!(ext.get_provider_summary(), "Multiple languages");
+
+    assert_eq!(ext.get_provider_summary(), "Several languages");
+
     capture(&pump, "installed");
     ext.invoke_toggle();
     wait_for(&pump, "Archive disabled", || {
@@ -593,7 +598,8 @@ fn signed_browser(width: u32, height: u32) {
     wait_for(&pump, "Archive explicit review", || {
         ext.get_modal() == "consent"
     });
-    assert_eq!(ext.get_modal_action(), "Enable");
+
+    assert_eq!(ext.get_modal_action(), "Turn on");
     assert!(!ext.get_detail_enabled());
     capture(&pump, "consent");
     ext.invoke_approve();

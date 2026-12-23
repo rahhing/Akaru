@@ -39,13 +39,13 @@ fn airing(count: usize) -> HomeRail {
     let mut upcoming = posters(count);
 
     for (index, poster) in upcoming.iter_mut().enumerate() {
-        poster.status_label = format!("Ep. {}", index + 3).into();
+        poster.status_label = format!("Episode {}", index + 3).into();
         poster.format_line = ["Today, 18:30", "Tomorrow, 01:00", "Fri, 17:00"][index % 3].into();
     }
 
     HomeRail {
         row: AIRING,
-        title: "Airing Next".into(),
+        title: "Airing next".into(),
         posters: ModelRc::new(VecModel::from(upcoming)),
         ..Default::default()
     }
@@ -74,10 +74,10 @@ pub(super) fn show_everything(ui: &AppWindow) {
     show_rails(
         ui,
         vec![
-            rail(1, 1, "Continue Watching", episodes()),
+            rail(1, 1, "Continue watching", episodes()),
             airing(8),
-            rail(1, 2, "Next Up", later),
-            covers(3, "Recently Added", 14),
+            rail(1, 2, "Next up", later),
+            covers(3, "Recently added", 14),
             covers(4, "Trending", 14),
             covers(5, "Movies", 14),
             covers(6, "Shows", 9),
@@ -125,7 +125,7 @@ pub(super) fn at_rest(shots: &Shots) {
 
     show_rails(
         &shots.ui,
-        vec![waiting(1, "Recently Added"), waiting(AIRING, "Airing Next")],
+        vec![waiting(1, "Recently added"), waiting(AIRING, "Airing next")],
     );
     shots.take("mosaic-waiting");
 
@@ -305,7 +305,7 @@ fn the_mosaic_keeps_up_with_what_home_holds() {
     let again = page();
 
     home.set_backdrop_enabled(false);
-    show_rails(&board.shots.ui, vec![covers(3, "Recently Added", 1)]);
+    show_rails(&board.shots.ui, vec![covers(3, "Recently added", 1)]);
 
     let single = page();
 
@@ -439,9 +439,9 @@ fn review_home_mosaic() {
     show_rails(
         ui,
         vec![
-            waiting(1, "Continue Watching"),
-            waiting(AIRING, "Airing Next"),
-            waiting(3, "Recently Added"),
+            waiting(1, "Continue watching"),
+            waiting(AIRING, "Airing next"),
+            waiting(3, "Recently added"),
         ],
     );
     take("loading");

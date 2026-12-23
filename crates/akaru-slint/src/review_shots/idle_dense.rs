@@ -144,7 +144,7 @@ fn resume(count: usize) -> HomeRail {
     HomeRail {
         kind: 1,
         row: CONTINUE_ROW,
-        title: "Continue Watching".into(),
+        title: "Continue watching".into(),
         episodes: rows((0..count).map(episode)),
         ..Default::default()
     }
@@ -156,7 +156,7 @@ fn set_shelves(shots: &Shots, resumable: usize, posters_each: usize) {
     home.set_continue_watching(rows((0..resumable).map(episode)));
     home.set_rails(rows([
         resume(resumable),
-        shelf(RECENT_ROW, "Recently Added", posters(posters_each, 8)),
+        shelf(RECENT_ROW, "Recently added", posters(posters_each, 8)),
         shelf(4, "Anime", posters(posters_each, 1)),
         HomeRail {
             row: 5,

@@ -54,7 +54,7 @@ fn show_series(ui: &AppWindow, banner: Image) {
             label: format!("Episode {number}").into(),
             title: "Outer reef".into(),
             summary: "Fog settles around the lighthouse.".into(),
-            length: "24 min".into(),
+            length: "24m".into(),
             thumbnail: if number % 2 == 0 {
                 music_art(2, false)
             } else {

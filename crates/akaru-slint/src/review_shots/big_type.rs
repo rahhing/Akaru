@@ -99,11 +99,11 @@ fn fill(ui: &AppWindow, episodes: Vec<Episode>) -> Rc<RefCell<Vec<i32>>> {
     ui.global::<BackdropSpotlightData>().set_item(feature());
     home.set_continue_watching(ModelRc::new(VecModel::from(episodes.clone())));
     home.set_rails(ModelRc::new(VecModel::from(vec![
-        rail(1, row, "Continue Watching", episodes),
+        rail(1, row, "Continue watching", episodes),
         HomeRail {
             kind: 3,
             row: 5,
-            title: "Recently Added".into(),
+            title: "Recently added".into(),
             posters: ModelRc::new(VecModel::from(posters(14))),
             ..Default::default()
         },

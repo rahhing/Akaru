@@ -99,8 +99,8 @@ pub(super) fn review_manga(shots: &Shots) {
         section("Continue reading"),
         item(title, "Chapter 7 · Reading", 90),
         item("Letters from Meridian", "Chapter 14 · Reading", 170),
-        section("Local manga"),
-        item("Cloudline Dispatch", "Local library", 50),
+        section("On this device"),
+        item("Cloudline Dispatch", "On this device", 50),
         section("Trending manga"),
         item("The Brass Observatory", "AniList", 120),
     ];
@@ -170,7 +170,7 @@ pub(super) fn manga_entry(shots: &Shots, title: &str, cover: Image) {
         "English".into(),
     ])));
     data.set_scanlators(ModelRc::new(VecModel::from(vec![
-        "All scanlators".into(),
+        "All groups".into(),
         "Harbor Press".into(),
     ])));
     data.set_has_source(true);
@@ -625,7 +625,7 @@ pub(super) fn show_books(ui: &crate::AppWindow) {
     books.set_featured(1);
     books.set_rows(ModelRc::new(VecModel::from(
         std::iter::once(BookShelfRow {
-            title: "Local library".into(),
+            title: "On this device".into(),
             heading: true,
             ..Default::default()
         })

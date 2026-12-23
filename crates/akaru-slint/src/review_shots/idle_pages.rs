@@ -82,8 +82,8 @@ pub(super) fn show_home(shots: &Shots) {
     crate::pages::home::show_banner(&home, lockers());
     home.set_continue_watching(rows(episodes(8)));
     home.set_rails(rows([
-        rail(1, 1, "Continue Watching", episodes(8)),
-        rail(1, 2, "Next Up", episodes(8)),
+        rail(1, 1, "Continue watching", episodes(8)),
+        rail(1, 2, "Next up", episodes(8)),
     ]));
     home.set_aired(rows(episodes(6)));
 }
@@ -149,9 +149,9 @@ pub(super) fn show_library(shots: &Shots) {
     data.set_name("All titles".into());
     data.set_count("60 titles".into());
     data.set_searchable(true);
-    data.set_sorts(strings(&["Catalog order", "Title", "Newest", "Score"]));
+    data.set_sorts(strings(&["Library order", "Title", "Newest", "Score"]));
     data.set_banner(lockers());
-    data.set_continue_watching(rail(1, 0, "Continue Watching", episodes(6)));
+    data.set_continue_watching(rail(1, 0, "Continue watching", episodes(6)));
     data.set_posters(rows(posters(60)));
 }
 
@@ -292,7 +292,7 @@ pub(super) fn sign_in(shots: &Shots) {
     }
 
     data.set_code("482913".into());
-    data.set_status("Waiting for you to approve the code".into());
+    data.set_status("Waiting for you to enter the code…".into());
     data.set_step(SignInStep::QuickConnect);
     shots.take("sign-in-waiting");
 
@@ -386,13 +386,13 @@ pub(super) fn show_my_lists(shots: &Shots) {
     shots.ui.set_page(PageKind::MyLists);
     shots.ui.set_rail_current(5);
     data.set_source("AniList".into());
-    data.set_groups(strings(&["All lists", "Current", "Planning"]));
+    data.set_groups(strings(&["All lists", "In progress", "Planned"]));
     data.set_filters(rows((0..7).map(|_| ListFilter {
         options: strings(&["All", "One"]),
         selection: 0,
     })));
     data.set_sections(rows([ListSection {
-        name: "Current".into(),
+        name: "In progress".into(),
         entries: rows((0..60).map(|index| ListRow {
             index,
             name: format!("Title {index}").into(),

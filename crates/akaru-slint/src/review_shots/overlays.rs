@@ -213,9 +213,9 @@ fn render(width: u32, height: u32) {
     data.set_menu_detail("Plex · Living room".into());
     data.set_menu_items(ModelRc::new(VecModel::from(
         [
-            "Edit metadata",
+            "Edit details",
             "Fix match",
-            "Refresh metadata",
+            "Refresh details",
             "Mark as watched",
         ]
         .into_iter()
@@ -231,7 +231,7 @@ fn render(width: u32, height: u32) {
     menu.set_open(true);
     shots.overlay("title-menu");
     menu.set_open(false);
-    data.set_editor_heading("Edit metadata".into());
+    data.set_editor_heading("Edit details".into());
     data.set_editor_note("Changes apply to this copy in your library.".into());
     data.set_title("Orbit of Ash".into());
     data.set_year("2024".into());

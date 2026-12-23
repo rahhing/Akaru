@@ -82,7 +82,7 @@ impl Shelves {
             rail(
                 1,
                 ids.get_home_continue_row(),
-                "Continue Watching",
+                "Continue watching",
                 episodes.clone(),
             ),
             HomeRail {
@@ -91,7 +91,7 @@ impl Shelves {
                 posters: ModelRc::new(VecModel::from(posters)),
                 ..Default::default()
             },
-            rail(1, ids.get_home_aired_row(), "Aired Recently", episodes),
+            rail(1, ids.get_home_aired_row(), "Recently aired", episodes),
         ])));
         ui.set_page(PageKind::Home);
         ui.global::<BrowseMemory>().on_remember({

@@ -69,7 +69,7 @@ fn a_focused_hero_stays_in_view_while_a_shelf_has_nothing_to_focus() {
     let home = ui.global::<HomeData>();
     let mut shelves: Vec<_> = (1..12).map(|row| shelf(row, "Movies")).collect();
 
-    shelves.push(shelf(0, "Next Up"));
+    shelves.push(shelf(0, "Next up"));
     ui.global::<BackdropSpotlightData>().set_item(Slide {
         id: 1,
         title: "Glass Harbor".into(),

@@ -1041,7 +1041,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         settings
             .get_rows()
             .iter()
-            .any(|row| row.label == "Recently Added" && row.value == "Position 2")
+            .any(|row| row.label == "Recently added" && row.value == "Position 2")
     });
     session.router.open(Page::Home);
     wait_for(
@@ -1052,7 +1052,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
                 && home
                     .get_rails()
                     .row_data(1)
-                    .is_some_and(|row| row.title == "Recently Added")
+                    .is_some_and(|row| row.title == "Recently added")
                 && home
                     .get_rails()
                     .iter()
@@ -1251,7 +1251,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         recovery.get_visible() && recovery.get_alternative().contains("720p")
     });
 
-    assert_eq!(recovery.get_reason(), "This version can’t play");
+    assert_eq!(recovery.get_reason(), "This version won’t play");
     assert_eq!(session.router.current(), original);
     assert!(fixture.reports.lock().is_empty());
     assert!(
@@ -1626,7 +1626,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         );
         assert_eq!(
             Vec::<String>::try_from(metadata["xesam:artist"].clone()).unwrap(),
-            ["Fixture Series · S01E02"]
+            ["Fixture Series · S1 E2"]
         );
         assert!(artwork.starts_with("file://"));
         assert!(path.is_file());

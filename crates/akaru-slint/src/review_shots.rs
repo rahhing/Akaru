@@ -67,10 +67,10 @@ mod home_mosaic;
 mod idle;
 #[path = "review_shots/live_tv.rs"]
 mod live_tv_shots;
-#[path = "review_shots/mosaic_dock.rs"]
-mod mosaic_dock;
 #[path = "review_shots/media.rs"]
 mod media;
+#[path = "review_shots/mosaic_dock.rs"]
+mod mosaic_dock;
 #[path = "review_shots/motion.rs"]
 mod motion;
 #[path = "review_shots/overlay_order.rs"]
@@ -81,10 +81,10 @@ mod overlays;
 mod pages_a;
 #[path = "review_shots/pages_b.rs"]
 mod pages_b;
-#[path = "review_shots/player.rs"]
-mod player;
 #[path = "review_shots/places.rs"]
 mod places;
+#[path = "review_shots/player.rs"]
+mod player;
 #[path = "review_shots/player_continuation.rs"]
 mod player_continuation;
 #[path = "review_shots/popups.rs"]
@@ -564,7 +564,7 @@ fn review_screens() {
     data.set_busy(false);
     data.set_code(PLEX_CODE.into());
     data.set_link(PLEX_LINK.into());
-    data.set_status("Waiting for you to allow akaru on plex.tv".into());
+    data.set_status("Waiting for you to allow Akaru on plex.tv…".into());
     shots.take("03-plex-waiting.png");
 
     data.set_code("".into());
@@ -581,7 +581,7 @@ fn review_screens() {
 
     data.set_server_url("https://media.example.org".into());
     data.set_username("viewer".into());
-    data.set_error("The server rejected the sign-in credentials.".into());
+    data.set_error("Wrong username or password. Try again.".into());
     shots.take("06-jellyfin-error.png");
 
     data.set_error("".into());
@@ -592,7 +592,7 @@ fn review_screens() {
     data.set_backend("Jellyfin".into());
     data.set_step(SignInStep::QuickConnect);
     data.set_code("482913".into());
-    data.set_status("Waiting for you to approve the code".into());
+    data.set_status("Waiting for you to enter the code…".into());
     shots.take("08-quick-connect.png");
 
     data.set_step(SignInStep::Connected);
@@ -622,7 +622,7 @@ fn review_screens() {
         rail(
             1,
             1,
-            "Continue Watching",
+            "Continue watching",
             vec![
                 wide(1, "Planet Earth", 2, 4, "From Deserts to Grasslands", 0.42),
                 wide(2, "Inglourious Basterds", 0, 0, "2009", 0.7),
@@ -632,7 +632,7 @@ fn review_screens() {
         rail(
             1,
             2,
-            "Next Up",
+            "Next up",
             vec![
                 wide(4, "Mob Psycho 100", 3, 2, "Discord ~Splitting~", 0.0),
                 wide(5, "Bocchi the Rock!", 1, 6, "Flashing Before My Eyes", 0.0),
@@ -685,7 +685,7 @@ fn review_screens() {
         Poster {
             id: 10,
             title: "Heart of the Beast".into(),
-            format_line: "2026 - Movie".into(),
+            format_line: "2026 · Movie".into(),
             cover: still(120),
             has_banner: true,
             banner_url: "missing".into(),
@@ -841,11 +841,11 @@ fn review_extensions(shots: &Shots) {
         name: "Archive Index".into(),
         author: "Archive contributors".into(),
         version: "2.4.0".into(),
-        kind: "Anime torrent".into(),
+        kind: "Anime torrents".into(),
         description:
             "Search seasonal releases and browse recent uploads from the community archive.".into(),
         icon_kind: 1,
-        trust: "Bundled".into(),
+        trust: "Comes with Akaru".into(),
         status: "Update available".into(),
         blocked: false,
         installed: true,
@@ -863,7 +863,7 @@ fn review_extensions(shots: &Shots) {
         description: "Stream episodes with configurable audio and subtitle preferences.".into(),
         icon_kind: 2,
         trust: "Trusted".into(),
-        status: "Enabled".into(),
+        status: "On".into(),
         blocked: false,
         installed: true,
         ..Default::default()
@@ -876,7 +876,7 @@ fn review_extensions(shots: &Shots) {
         kind: "Manga".into(),
         description: "Find chapters across community translations in multiple languages.".into(),
         icon_kind: 3,
-        trust: "Unverified".into(),
+        trust: "Not verified".into(),
         status: "Not working".into(),
         blocked: true,
         installed: true,
@@ -888,11 +888,11 @@ fn review_extensions(shots: &Shots) {
         name: "After Dusk".into(),
         author: "Studio Meridian".into(),
         version: "1.0.0".into(),
-        kind: "Palettes".into(),
+        kind: "Themes".into(),
         description: "A slate palette with indigo accents and warmer interface text.".into(),
         icon_kind: 9,
-        trust: "Bundled".into(),
-        status: "Disabled".into(),
+        trust: "Comes with Akaru".into(),
+        status: "Off".into(),
         blocked: false,
         installed: true,
         ..Default::default()
@@ -916,9 +916,9 @@ fn review_extensions(shots: &Shots) {
 
     data.set_update_count(1);
     data.set_groups(ModelRc::new(VecModel::from(vec![
-        group("Needs permissions", vec![archive.clone()]),
+        group("Waiting for your permission", vec![archive.clone()]),
         group("Not working", vec![chapters.clone()]),
-        group("Disabled", vec![palette.clone()]),
+        group("Off", vec![palette.clone()]),
         group("Online streaming", vec![subtitles.clone()]),
     ])));
     shots.take("31-extensions-installed.png");
@@ -930,7 +930,7 @@ fn review_extensions(shots: &Shots) {
     data.set_detail_open(true);
     data.set_language("English · Multi".into());
     data.set_permissions(ModelRc::new(VecModel::from(vec![
-        note("Connect to public websites", false),
+        note("Connect to websites", false),
         note("Known domains · archive.example.org", false),
         note("Save data for this extension", false),
     ])));
@@ -970,8 +970,8 @@ fn review_extensions(shots: &Shots) {
         note("Added domain · cdn.example.org", false),
         note("Added sensitive permission · Access app settings", true),
         note("Removed domain · archive.example.org", false),
-        note("Requested by this version", false),
-        note("Connect to public websites", false),
+        note("This version can", false),
+        note("Connect to websites", false),
         note("Known domains · cdn.example.org", false),
         note("Sensitive · Access app settings", true),
     ])));
@@ -980,7 +980,7 @@ fn review_extensions(shots: &Shots) {
     data.set_modal("uninstall".into());
     data.set_modal_title("Uninstall Archive Index?".into());
     data.set_modal_subtitle(
-        "This removes the extension and its preferences from this profile.".into(),
+        "This removes the extension and its settings from this profile.".into(),
     );
     data.set_modal_action("Uninstall".into());
     data.set_consent_notes(ModelRc::default());
@@ -989,9 +989,9 @@ fn review_extensions(shots: &Shots) {
     data.set_modal("consent".into());
     data.set_modal_title("Enable After Dusk?".into());
     data.set_modal_subtitle("1.0.0 · Bundled".into());
-    data.set_modal_action("Enable".into());
+    data.set_modal_action("Turn on".into());
     data.set_consent_notes(ModelRc::new(VecModel::from(vec![note(
-        "No permissions declared",
+        "Asks for no permissions",
         false,
     )])));
     shots.take("35-extensions-enable-consent.png");
@@ -1006,7 +1006,7 @@ fn review_extensions(shots: &Shots) {
             card.installed = false;
             card.update = false;
             card.broken = false;
-            card.status = "Compatible".into();
+            card.status = "Works".into();
             card.blocked = false;
 
             card
@@ -1035,7 +1035,7 @@ fn review_extensions(shots: &Shots) {
     data.set_can_install(true);
     data.set_language("English".into());
     data.set_permissions(ModelRc::new(VecModel::from(vec![note(
-        "Connect to public websites",
+        "Connect to websites",
         false,
     )])));
     shots.take("38-extensions-marketplace-detail.png");
@@ -1045,10 +1045,10 @@ fn review_extensions(shots: &Shots) {
     data.set_modal_action("Install".into());
     data.set_consent_notes(ModelRc::new(VecModel::from(vec![
         note(
-            "The repository’s identity and publisher have not been verified.",
+            "Nobody has checked who made this extension. Install it only if you trust the source.",
             true,
         ),
-        note("Connect to public websites", false),
+        note("Connect to websites", false),
     ])));
     data.set_modal("consent".into());
     shots.take("39-extensions-install-consent.png");
@@ -1059,9 +1059,9 @@ fn review_extensions(shots: &Shots) {
     data.set_repositories(ModelRc::new(VecModel::from(vec![
         ExtensionRepositoryData {
             key: "bundled".into(),
-            name: "akaru default marketplace".into(),
-            address: "Included with akaru".into(),
-            trust: "Bundled".into(),
+            name: "Akaru default marketplace".into(),
+            address: "Included with Akaru".into(),
+            trust: "Comes with Akaru".into(),
             removable: false,
         },
         ExtensionRepositoryData {
@@ -1090,7 +1090,7 @@ fn review_player(shots: &Shots) {
         ("Video enhancement", "Off", false),
         ("Automatic skip", "On", false),
         ("Auto-play next episode", "On", false),
-        ("Remember tracks for series", "On", false),
+        ("Remember tracks for this show", "On", false),
         ("Chapters", "3", false),
     ]
     .map(|(label, detail, heading)| MenuRow {
@@ -1123,7 +1123,7 @@ fn review_player(shots: &Shots) {
         .unwrap();
 
     shaders.label = "Shaders".into();
-    shaders.detail = "Unavailable".into();
+    shaders.detail = "Unknown".into();
     video.set_menu_rows(ModelRc::new(VecModel::from(software_rows)));
     video.set_diagnostics("Software video".into());
     video.set_series_title("星降る夜 · 별이 빛나는 밤 🌙".into());
@@ -1526,8 +1526,8 @@ fn review_downloads(shots: &Shots) {
         "2 selected · estimated 2.4 GB of 5 GB · Video only, no extra files.".into(),
     );
     downloads.set_trip_items(ModelRc::new(VecModel::from(vec![
-        "Planet Earth · S01E03 · 1.1 GB".into(),
-        "Planet Earth · S01E04 · 1.3 GB".into(),
+        "Planet Earth · S1 E3 · 1.1 GB".into(),
+        "Planet Earth · S1 E4 · 1.3 GB".into(),
     ])));
     shots.take("29a-trip-mode.png");
     downloads.set_tab(4);
@@ -1728,7 +1728,7 @@ fn review_music(shots: &Shots) {
 
     data.set_paused(false);
     data.set_expanded(true);
-    data.set_lyric_status("Lyrics are unavailable for this track.".into());
+    data.set_lyric_status("No lyrics for this track.".into());
     shots.take("42-music-now-playing-no-lyrics.png");
 
     data.set_lyrics(ModelRc::new(VecModel::from(
@@ -1919,7 +1919,7 @@ fn review_streaming_title(shots: &Shots) {
             title: "Sample Library · Main server".into(),
             detail: "1080p".into(),
             action: "Play".into(),
-            secondary: "Play & prefer".into(),
+            secondary: "Play and use first".into(),
             download: "".into(),
             ..Default::default()
         },
@@ -1927,7 +1927,7 @@ fn review_streaming_title(shots: &Shots) {
             title: "Sample Library · Backup".into(),
             detail: "720p".into(),
             action: "Play".into(),
-            secondary: "Play & prefer".into(),
+            secondary: "Play and use first".into(),
             download: "".into(),
             ..Default::default()
         },
@@ -1946,7 +1946,7 @@ fn review_streaming_title(shots: &Shots) {
     data.set_rows(ModelRc::new(VecModel::from(vec![
         crate::StreamRow {
             title: "Skyline Festival – 06.mkv".into(),
-            detail: "1100.0 MiB".into(),
+            detail: "1.2 GB".into(),
             action: "Play".into(),
             secondary: "".into(),
             download: "Download torrent".into(),
@@ -1954,7 +1954,7 @@ fn review_streaming_title(shots: &Shots) {
         },
         crate::StreamRow {
             title: "Skyline Festival – 07.mkv".into(),
-            detail: "1240.0 MiB".into(),
+            detail: "1.3 GB".into(),
             action: "Play".into(),
             secondary: "".into(),
             download: "Download torrent".into(),
@@ -2065,7 +2065,7 @@ fn seerr_request(title: &str, detail: &str, status: &str, hue: u8) -> SeerrReque
         title: title.into(),
         detail: detail.into(),
         status: status.into(),
-        cancellable: status == "Pending approval",
+        cancellable: status == "Waiting for approval",
         poster: still(hue),
         poster_url: "".into(),
     }
@@ -2081,24 +2081,28 @@ fn seerr_season(label: &str, detail: &str, selectable: bool, selected: bool) -> 
 }
 
 fn seerr_rails() -> Vec<SeerrRail> {
-    [("Trending", 0), ("Popular films", 8), ("Popular shows", 16)]
-        .into_iter()
-        .map(|(title, offset)| {
-            let cards = (0..8)
-                .map(|index| {
-                    let number = offset + index;
-                    let badge = match number % 5 {
-                        0 => "Available",
-                        1 => "Requested",
-                        2 => "1/3 seasons",
-                        3 => "Pending approval",
-                        _ => "",
-                    };
-                    let subtitle = if number % 2 == 0 {
-                        "Film · 2025"
-                    } else {
-                        "Show · 2024"
-                    };
+    [
+        ("Trending", 0),
+        ("Popular movies", 8),
+        ("Popular shows", 16),
+    ]
+    .into_iter()
+    .map(|(title, offset)| {
+        let cards = (0..8)
+            .map(|index| {
+                let number = offset + index;
+                let badge = match number % 5 {
+                    0 => "Available",
+                    1 => "Requested",
+                    2 => "1 of 3 seasons",
+                    3 => "Waiting for approval",
+                    _ => "",
+                };
+                let subtitle = if number % 2 == 0 {
+                    "Film · 2025"
+                } else {
+                    "Show · 2024"
+                };
 
                     seerr_card(
                         number,
@@ -2126,7 +2130,7 @@ fn review_seerr(shots: &Shots) {
         seerr_request(
             "Skyline Festival",
             "Show · Season 2 · asked 2026-12-10",
-            "Pending approval",
+            "Waiting for approval",
             40,
         ),
         seerr_request(
@@ -2185,7 +2189,7 @@ fn review_seerr(shots: &Shots) {
         "A summer festival on a floating city brings three friends back together.".into(),
     );
     seerr.set_sheet_poster(still(40));
-    seerr.set_sheet_status("1/3 seasons".into());
+    seerr.set_sheet_status("1 of 3 seasons".into());
     seerr.set_sheet_requestable(true);
     seerr.set_sheet_pick_seasons(true);
     seerr.set_sheet_seasons(ModelRc::new(VecModel::from(seasons)));
@@ -2905,7 +2909,7 @@ fn review_metadata(shots: &Shots) {
 
     library.set_name("All titles".into());
     library.set_count(format!("{} titles", snapshot.len()).into());
-    library.set_sorts(strings(&["Catalog order", "Title", "Newest", "Score"]));
+    library.set_sorts(strings(&["Library order", "Title", "Newest", "Score"]));
     library.set_banner(music_art(1, false));
     library.set_posters(ModelRc::new(VecModel::from(posters)));
     ui.set_page(PageKind::Library);
@@ -2954,7 +2958,7 @@ fn review_metadata(shots: &Shots) {
     assert!(!data.get_editor_open());
 
     data.set_match_heading("Fix match".into());
-    data.set_match_note("Pick the right entry for Cowboy Bebop. Plex results rematch it on Living Room; other sources replace the details shown in akaru.".into());
+    data.set_match_note("Pick the right entry for Cowboy Bebop. Plex results rematch it on Living Room; other sources replace the details shown in Akaru.".into());
     data.set_providers(strings(&[
         "Plex",
         "AniList",
@@ -3028,7 +3032,7 @@ fn seed_lists(ui: &AppWindow) {
     let data = ui.global::<MyListsData>();
 
     data.set_source("AniList".into());
-    data.set_groups(strings(&["All lists", "Current", "Planning"]));
+    data.set_groups(strings(&["All lists", "In progress", "Planned"]));
 
     let filters = [
         ["All genres", "Action"],
@@ -3080,7 +3084,7 @@ fn seed_lists(ui: &AppWindow) {
 
     data.set_sections(ModelRc::from(
         &[ListSection {
-            name: "Current".into(),
+            name: "In progress".into(),
             entries: ModelRc::from(cards.as_slice()),
             ..Default::default()
         }][..],
@@ -3120,9 +3124,9 @@ fn review_native_redesign() {
             ("Shows", "172", "Episodes completed, including anime"),
             ("Movies", "34", "Movie plays completed"),
             ("Other video", "8", "Local and shared videos completed"),
-            ("In progress", "9", "Video resume points"),
-            ("Music", "92", "Tracks completed in akaru"),
-            ("Live TV", "12", "Channel viewing sessions"),
+            ("In progress", "9", "Videos you can continue"),
+            ("Music", "92", "Tracks completed in Akaru"),
+            ("Live TV", "12", "Times you watched a channel"),
             ("Manga", "57", "Chapters marked complete"),
             ("Books", "4", "Books finished in the reader"),
         ]
@@ -3151,7 +3155,10 @@ fn review_native_redesign() {
     let data = ui.global::<MetadataData>();
 
     data.set_match_heading("Choose a poster".into());
-    data.set_match_note("Pick an image from Plex when available, or search a free catalogue. Nothing is changed until you save.".into());
+    data.set_match_note(
+        "Choose an image from Plex, or search a free catalog. Nothing changes until you save."
+            .into(),
+    );
     data.set_artwork_mode(true);
     data.set_title_search(true);
     data.set_landscape(false);
@@ -3338,7 +3345,7 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
             })
             .into(),
             format_line: "2013 · Show".into(),
-            action: "Play Episode 1".into(),
+            action: "Play episode 1".into(),
             cover: red.clone(),
             has_banner: true,
             banner_url: (if id == 1 { blue_url } else { red_url }).into(),
@@ -3452,14 +3459,12 @@ fn stats_sections() -> [crate::StatsSource; 4] {
         recent: Vec::new(),
         provider: HistoryProvider::AniList,
         name: "AniList · Anime".into(),
-        scope:
-            "Lifetime account statistics from AniList, including list progress from other players."
-                .into(),
+        scope: "From your AniList account, including what you watched elsewhere.".into(),
         values: metrics(&[
             ("Anime started", "197"),
             ("Episodes watched", "1875"),
             ("Watch time", "32.3d"),
-            ("Mean score", "7.9"),
+            ("Average score", "7.9"),
             ("Started this year", "29"),
             ("Started last year", "83"),
         ]),
@@ -3467,14 +3472,14 @@ fn stats_sections() -> [crate::StatsSource; 4] {
             ("Most used score", "9.5 / 10 · 18 titles"),
             ("Completion", "34% · 66 of 197 started"),
             ("Top genre", "Action · 106 titles"),
-            ("Peak start year", "2025 · 83 titles"),
+            ("Busiest year", "2025 · 83 titles"),
         ]),
         contribution:
             "AniList-linked video watched in akaru: 3h 52m. This does not confirm sync to AniList."
                 .into(),
         charts: vec![
             chart(
-                "Score distribution",
+                "Your scores",
                 "Titles by score",
                 HistoryChartKind::Bars,
                 &[
@@ -3493,13 +3498,13 @@ fn stats_sections() -> [crate::StatsSource; 4] {
                 ],
             ),
             chart(
-                "List status",
+                "Your lists",
                 "Share of titles by current status",
                 HistoryChartKind::Ring,
                 &[
                     ("Watching", 82),
                     ("Completed", 66),
-                    ("Planning", 119),
+                    ("Planned", 119),
                     ("Paused", 9),
                     ("Dropped", 37),
                     ("Repeating", 3),
@@ -3513,7 +3518,7 @@ fn stats_sections() -> [crate::StatsSource; 4] {
                     ("TV", 156),
                     ("Movie", 24),
                     ("ONA", 10),
-                    ("TV Short", 3),
+                    ("TV short", 3),
                     ("OVA", 2),
                     ("Special", 2),
                 ],
@@ -3569,13 +3574,13 @@ fn stats_sections() -> [crate::StatsSource; 4] {
             ("Movie plays", "140"),
             ("Episode plays", "711"),
             ("Track plays", "63"),
-            ("Distinct media items", "610"),
+            ("Different titles", "610"),
         ]),
         insights: vec![],
-        contribution: "Watched in akaru from this server: 5h 04m".into(),
+        contribution: "Watched in Akaru from this server: 5h 04m".into(),
         charts: vec![
             chart(
-                "Media mix",
+                "What you watch",
                 "Share of plays recorded by this server",
                 HistoryChartKind::Ring,
                 &[("Movies", 140), ("Episodes", 711), ("Tracks", 63)],
@@ -4017,7 +4022,7 @@ fn my_lists_uses_native_hover_and_a_separate_context_menu() {
 
     data.set_groups(strings(&["All lists", "Reading"]));
     data.set_sections(model([ListSection {
-        name: "Current".into(),
+        name: "In progress".into(),
         entries: model((7..=8).map(|id| ListRow {
             index: id,
             name: if id == 7 {
@@ -4495,7 +4500,7 @@ fn film_header_offers_every_action_and_its_cover_plays() {
     data.set_source_rows(ModelRc::new(VecModel::from(vec![EpisodeSourceRow {
         name: "Home server".into(),
         quality: "1080p".into(),
-        place: "Local network".into(),
+        place: "Your network".into(),
         local: false,
     }])));
     data.set_source_drawer(true);
@@ -5513,7 +5518,7 @@ fn library_continue_watching_matches_home_card_sizing_and_click() {
     let home = ui.global::<HomeData>();
     let library = ui.global::<LibraryData>();
     let rail = HomeRail {
-        title: "Continue Watching".into(),
+        title: "Continue watching".into(),
         kind: 1,
         row: ids.get_home_continue_row(),
         episodes: ModelRc::new(VecModel::from(
@@ -6467,7 +6472,7 @@ fn review_library_backdrop_art(size: PhysicalSize) {
     library.set_name("Movies".into());
     library.set_count("8".into());
     library.set_sorts(ModelRc::from(
-        &["Catalog order".into(), "Title".into(), "Newest".into()][..],
+        &["Library order".into(), "Title".into(), "Newest".into()][..],
     ));
     library.set_posters(ModelRc::new(VecModel::from(
         (0..8)
@@ -6874,7 +6879,7 @@ fn discover_manga_genres_filter_only_the_japanese_trending_shelf() {
         options,
         ["All", "Adventure", "Comedy"].map(slint::SharedString::from)
     );
-    assert_eq!(ids("Trending Manga"), [50, 51]);
+    assert_eq!(ids("Trending manga"), [50, 51]);
     assert_eq!(discover.get_manga_genre(), 0);
 
     let manga = discover.get_manga_shelves().row_data(0).unwrap();
@@ -6892,9 +6897,9 @@ fn discover_manga_genres_filter_only_the_japanese_trending_shelf() {
     discover.invoke_manga_genre_selected(2);
 
     assert_eq!(discover.get_manga_genre(), 2);
-    assert_eq!(ids("Trending Manga"), [51]);
-    assert_eq!(ids("Trending Manhwa"), [60]);
-    assert_eq!(ids("Trending Manhua"), [70]);
+    assert_eq!(ids("Trending manga"), [51]);
+    assert_eq!(ids("Trending manhwa"), [60]);
+    assert_eq!(ids("Trending manhua"), [70]);
 
     let card = discover
         .get_manga_shelves()
@@ -6917,7 +6922,7 @@ fn discover_manga_genres_filter_only_the_japanese_trending_shelf() {
     session.shell.install_catalog(catalog);
 
     assert_eq!(discover.get_manga_genre(), 2);
-    assert_eq!(ids("Trending Manga"), [51]);
+    assert_eq!(ids("Trending manga"), [51]);
 
     ui.invoke_tab_selected(0);
 
@@ -6930,7 +6935,7 @@ fn discover_manga_genres_filter_only_the_japanese_trending_shelf() {
 
     discover.invoke_manga_genre_selected(0);
 
-    assert_eq!(ids("Trending Manga"), [50, 51]);
+    assert_eq!(ids("Trending manga"), [50, 51]);
 }
 
 #[test]
@@ -7306,12 +7311,12 @@ fn review_browsing_layout() {
     let resume = rail(
         1,
         ui.global::<Ids>().get_home_continue_row(),
-        "Continue Watching",
+        "Continue watching",
         episodes.clone(),
     );
 
     home.set_rails(ModelRc::from(
-        &[resume.clone(), rail(1, 21, "Next Up", episodes.clone())][..],
+        &[resume.clone(), rail(1, 21, "Next up", episodes.clone())][..],
     ));
     libraries.set_banner(scene.clone());
     libraries.set_heading("Your libraries".into());
@@ -7331,7 +7336,7 @@ fn review_browsing_layout() {
                 ][i]
                     .into(),
                 detail: format!("{} titles", (i + 1) * 24).into(),
-                source: "Local library".into(),
+                source: "On this device".into(),
                 artwork: art[i].clone(),
                 ..Default::default()
             })
@@ -7425,7 +7430,7 @@ fn review_smart_home() {
     assert!(
         home.get_panel_rows()
             .iter()
-            .all(|row| row.label.contains("On device"))
+            .all(|row| row.label.contains("This device"))
     );
 
     tools.invoke_adjust(5);
@@ -7437,7 +7442,7 @@ fn review_smart_home() {
     assert!(
         home.get_rails()
             .iter()
-            .any(|rail| rail.title.as_str() == "Ready offline" && rail.posters.row_count() > 0)
+            .any(|rail| rail.title.as_str() == "Saved offline" && rail.posters.row_count() > 0)
     );
 
     shots.take("smart-pinned.png");
@@ -7455,7 +7460,7 @@ fn review_smart_home() {
     assert!(
         first
             .iter()
-            .all(|label| label.contains(" min") && label.contains("On device"))
+            .all(|label| label.matches(" · ").count() == 2 && label.contains("This device"))
     );
     assert_eq!(
         first.iter().collect::<std::collections::HashSet<_>>().len(),
