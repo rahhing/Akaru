@@ -282,8 +282,9 @@ export component PosterRail inherits Rectangle {
 
     Timer {
         interval: Tokens.carousel-interval;
-        running: Motion.on && root.visible && root.auto-advance && root.positions > 1 && !root.hovered && root.focused-index < 0;
+        running: Motion.unattended && root.visible && root.auto-advance && root.positions > 1 && !root.hovered && root.focused-index < 0;
         triggered => {
+            Motion.moved-unattended();
             strip.scroll-to(-mod(root.position + 1, root.positions) * root.pitch);
         }
     }

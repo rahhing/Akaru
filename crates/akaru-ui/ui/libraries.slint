@@ -137,6 +137,7 @@ export component LibrariesPage inherits Rectangle {
             y: 0px;
             width: parent.width;
             height: PageLayout.feature-end(root.height);
+            active: root.scroll > -0.7 * self.height;
             top-inset: ShellLayout.page-top + 14px;
             item: BackdropSpotlightData.item;
             marks: BackdropSpotlightData.count;
@@ -293,6 +294,7 @@ export component LibraryPage inherits Rectangle {
             y: 0px;
             width: parent.width;
             height: PageLayout.feature-end(root.height);
+            active: root.scroll > -0.7 * self.height;
             top-inset: ShellLayout.page-top + 14px;
             item: BackdropSpotlightData.item;
             marks: BackdropSpotlightData.count;

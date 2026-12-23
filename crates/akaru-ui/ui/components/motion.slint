@@ -4,7 +4,10 @@ import { ShellLayout } from "../settings-data.slint";
 
 export global Motion {
     in-out property <bool> live;
+    in-out property <bool> seen: true;
     out property <bool> on: self.live && !ShellLayout.reduced-motion;
+    out property <bool> unattended: self.on && self.seen;
+    callback moved-unattended();
 
     out property <duration> quick: self.on ? Tokens.motion-quick : 0ms;
     out property <duration> base: self.on ? Tokens.motion-base : 0ms;

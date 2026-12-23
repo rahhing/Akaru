@@ -375,9 +375,12 @@ export component MangaPage inherits Rectangle {
 
     Timer {
         interval: 8000ms;
-        running: Motion.on && MangaData.can-cycle && !root.hovering && !HoverCard.open
+        running: Motion.unattended && MangaData.can-cycle && !root.hovering && !HoverCard.open
             && MangaData.scroll >= 0px && FocusState.row-in(Ids.manga) < 0;
-        triggered => { MangaData.cycle(); }
+        triggered => {
+            Motion.moved-unattended();
+            MangaData.cycle();
+        }
     }
 
     page := ScrollView {

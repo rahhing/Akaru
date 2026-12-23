@@ -748,6 +748,8 @@ Below 1024 px the title page banner also has a 70 % dim over the whole image.
 **Rotation**
 - Every 12 s, with a 900 ms dimmed swap.
 - Paused while hovered; restarted when a dash is clicked.
+- Paused while the hero is scrolled away and while the window is hidden, covered or minimised. This
+  holds for every banner, carousel and shelf that moves by itself.
 
 **Dashes**
 - Up to 12, under the top menu; hidden below 1024 px.

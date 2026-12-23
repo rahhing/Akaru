@@ -214,9 +214,10 @@ export component BackdropSpotlight inherits Rectangle {
 
     Timer {
         interval: root.is-carousel ? Tokens.hero-interval : 9000ms;
-        running: Motion.on && root.visible && root.active && root.dash-count > 1 && !root.hovered
+        running: Motion.unattended && root.visible && root.active && root.dash-count > 1 && !root.hovered
             && !root.preview-focused && !FocusState.visible && !HoverCard.open;
         triggered => {
+            Motion.moved-unattended();
             if root.is-carousel { root.go(mod(root.index + 1, root.dash-count)); }
             else { BackdropSpotlightData.advance(); }
         }
@@ -541,7 +542,7 @@ export component HomeHero inherits Rectangle {
         ? clamp(surface.mouse-x - surface.pressed-x, -root.pitch, root.pitch) : 0px;
     property <length> displacement: root.travel * root.pitch + root.drag;
     property <bool> hovered: surface.has-hover;
-    property <bool> paused: !root.active || !Motion.on || !root.multiple || root.hovered || FocusState.visible
+    property <bool> paused: !root.active || !Motion.unattended || !root.multiple || root.hovered || FocusState.visible
         || HoverCard.open || HomeData.actions-open || HomeData.panel != 0;
     animate position { duration: Motion.enter; easing: Tokens.ease-calm; }
     animate drag { duration: surface.pressed ? 0ms : Motion.enter; easing: Tokens.ease-calm; }
@@ -580,7 +581,10 @@ export component HomeHero inherits Rectangle {
     Timer {
         interval: 9000ms;
         running: !root.paused;
-        triggered => { BackdropSpotlightData.advance(); }
+        triggered => {
+            Motion.moved-unattended();
+            BackdropSpotlightData.advance();
+        }
     }
 
     wheel := Timer {
