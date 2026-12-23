@@ -33,9 +33,14 @@ struct State {
 impl StatsController {
     pub fn open(ctx: &Rc<Context>, ui: &AppWindow) -> Rc<Self> {
         let data = ui.global::<StatsData>();
+
+        data.set_local_ready(false);
+        data.set_connected_ready(false);
+        data.set_history_expanded(false);
         data.set_metrics(ModelRc::default());
         data.set_days(ModelRc::default());
         data.set_sections(ModelRc::default());
+
         let focus = PageFocus::with_chrome(
             ui,
             focus::section(ui.global::<Ids>().get_stats()),
@@ -49,6 +54,7 @@ impl StatsController {
             state: RefCell::default(),
         });
         let weak = Rc::downgrade(&controller);
+
         data.on_refresh(move || {
             if let Some(this) = weak.upgrade() {
                 this.refresh();
@@ -65,11 +71,12 @@ impl StatsController {
         };
         let state = self.state.borrow();
         let recent = recent_watches(state.local.as_ref(), &state.sources);
+
         ui.global::<StatsData>()
             .set_recent(ModelRc::from(recent.as_slice()));
+
         let mut sections = vec![overview(state.local.as_ref(), &state.sources)];
-        // Keep the cross-provider activity near the top, then group account
-        // details by source without requiring a second set of navigation tabs.
+
         for provider in [
             HistoryProvider::AniList,
             HistoryProvider::Plex,
@@ -94,7 +101,7 @@ impl StatsController {
         self.focus.borrow_mut().set_rows([Row::new(
             focus::row(0),
             Flow::Horizontal,
-            focus::indexed(1),
+            focus::indexed(if recent.len() > 4 { 2 } else { 1 }),
         )]);
         self.focus.borrow().sync(&ui);
     }
@@ -103,15 +110,19 @@ impl StatsController {
         if self.loading.replace(true) {
             return;
         }
+
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
         let data = ui.global::<StatsData>();
+
         data.set_busy(true);
         data.set_notice(SharedString::new());
         data.set_history_status("Loading connected history…".into());
+
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
+
         self.ctx.spawn(
             async move {
                 tokio::task::spawn_blocking(move || {
@@ -125,6 +136,8 @@ impl StatsController {
                     return;
                 };
                 let data = ui.global::<StatsData>();
+
+                data.set_local_ready(true);
                 match result {
                     Ok(Ok(stats)) => {
                         this.state.borrow_mut().local = Some(stats);
@@ -138,6 +151,7 @@ impl StatsController {
 
         let weak = Rc::downgrade(self);
         let app = self.ctx.app.clone();
+
         let task = self.ctx.spawn(
             async move { app.connected_history().await },
             move |result| {
@@ -145,10 +159,14 @@ impl StatsController {
                 let Some(ui) = this.ctx.ui.upgrade() else {
                     return;
                 };
+
                 this.loading.set(false);
                 this.connected.borrow_mut().take();
+
                 let data = ui.global::<StatsData>();
+
                 data.set_busy(false);
+                data.set_connected_ready(true);
                 match result {
                     Ok(sources) => {
                         let message = if this.ctx.app.is_offline_mode() {
@@ -158,6 +176,7 @@ impl StatsController {
                         } else {
                             ""
                         };
+
                         this.state.borrow_mut().sources = sources;
                         data.set_history_status(message.into());
                         this.rebuild();
@@ -168,6 +187,7 @@ impl StatsController {
                 }
             },
         );
+
         *self.connected.borrow_mut() = Some(task);
     }
 }
@@ -189,37 +209,64 @@ impl Controller for StatsController {
         if focus.section != self.focus.borrow().content() {
             return false;
         }
-        ui.global::<StatsData>().invoke_refresh();
+
+        let data = ui.global::<StatsData>();
+
+        match focus::item_index(focus) {
+            0 => data.invoke_refresh(),
+            1 => data.set_history_expanded(!data.get_history_expanded()),
+            _ => return false,
+        }
         true
     }
 }
 
+const SLICE_COLORS: [u32; 7] = [
+    0xffb5a2ff, 0xff69589c, 0xffede8ff, 0xff8274b5, 0xff4b416e, 0xffd0c4fb, 0xff9689cc,
+];
+
 pub(super) fn accent(provider: HistoryProvider) -> u32 {
-    match provider {
-        HistoryProvider::Akaru => 0xffb5a2ff,
-        HistoryProvider::AniList => 0xff8dbcf5,
-        HistoryProvider::Plex => 0xfff5bc63,
-        HistoryProvider::Jellyfin => 0xff50d6da,
-        HistoryProvider::Emby => 0xff84d99a,
-        HistoryProvider::Trakt => 0xfff58097,
-        HistoryProvider::Simkl => 0xffaebbfb,
-        HistoryProvider::Mal => 0xff8398f5,
-        HistoryProvider::Mdblist => 0xffed94d7,
-    }
+    SLICE_COLORS[match provider {
+        HistoryProvider::Plex => 1,
+        HistoryProvider::Jellyfin => 2,
+        HistoryProvider::Emby => 3,
+        _ => 0,
+    }]
 }
 
-const SLICE_COLORS: [u32; 7] = [
-    0xff8dbcf5, 0xff86dcb7, 0xffc7a2ef, 0xfff4bc67, 0xffed8797, 0xff74ced8, 0xffa4acbd,
-];
+fn numeric_value(value: &str) -> (f32, SharedString) {
+    if let Some((hours, minutes)) = value.split_once("h ")
+        && let Some(minutes) = minutes.strip_suffix('m')
+        && let (Ok(hours), Ok(minutes)) = (hours.parse::<u32>(), minutes.parse::<u32>())
+    {
+        return (hours as f32 * 60.0 + minutes as f32, "h".into());
+    }
+
+    let digits = value.trim_end_matches(['s', 'm', 'd', '%']);
+    let suffix = &value[digits.len()..];
+    let number = if digits.contains(',') {
+        digits.replace(',', "").parse::<f32>()
+    } else {
+        digits.parse::<f32>()
+    };
+    match number {
+        Ok(number) if number.is_finite() && number > 0.0 => (number, suffix.into()),
+        _ => (0.0, SharedString::default()),
+    }
+}
 
 pub(super) fn metric(
     name: impl Into<SharedString>,
     count: impl Into<SharedString>,
     detail: impl Into<SharedString>,
 ) -> StatsMetric {
+    let count = count.into();
+    let (magnitude, unit) = numeric_value(&count);
     StatsMetric {
         name: name.into(),
-        count: count.into(),
+        magnitude,
+        unit,
+        count,
         detail: detail.into(),
     }
 }
@@ -230,10 +277,9 @@ fn recent_watches(local: Option<&ActivityStats>, sources: &[ConnectedHistory]) -
         .iter()
         .map(|view| (view, "akaru".to_owned(), view.plays))
         .collect();
+
     for source in sources {
         for event in &source.recent {
-            // A server exposes only its latest view. Match a measured completion
-            // by server + item and close time, never by display name or runtime.
             if let Some((_, origin, count)) = rows
                 .iter_mut()
                 .take(own.len())
@@ -268,6 +314,7 @@ fn recent_watches(local: Option<&ActivityStats>, sources: &[ConnectedHistory]) -
 #[test]
 fn timeline_keeps_rewatches_and_does_not_infer_playback_from_titles() {
     use akaru_app::{ServerId, ServerItemId, TitleKey, WatchView};
+
     let event = |server: &str, at| WatchView {
         key: TitleKey::Server {
             server: ServerId::new(server),
@@ -295,9 +342,13 @@ fn timeline_keeps_rewatches_and_does_not_infer_playback_from_titles() {
         contribution: String::new(),
     };
     let mut different = source.clone();
+
     different.recent[0].episode = Some(akaru_app::EpisodeRef::Main { number: 2 });
+
     assert_eq!(recent_watches(Some(&local), &[different]).len(), 4);
+
     let rows = recent_watches(Some(&local), &[source]);
+
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0].detail.as_str(), "Plex");
     assert_eq!(rows[1].detail.as_str(), "akaru · Plex");
@@ -307,6 +358,7 @@ fn timeline_keeps_rewatches_and_does_not_infer_playback_from_titles() {
 fn amount(count: u64) -> String {
     let digits = count.to_string();
     let mut result = String::new();
+
     for (index, ch) in digits.chars().enumerate() {
         if index > 0 && (digits.len() - index).is_multiple_of(3) {
             result.push(',');
@@ -343,6 +395,7 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
     let watched = local.map_or(0, |stats| stats.usage.watched_ms);
     let listened = local.map_or(0, |stats| stats.usage.listened_ms);
     let mut plots = Vec::new();
+
     let values = [
         metric(
             "Watched in akaru",
@@ -368,7 +421,7 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
                     })
                     .len() as u64,
             ),
-            "Not added together",
+            "Reported separately",
         ),
         metric(
             "akaru completions",
@@ -377,10 +430,11 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
                     + u64::from(s.films_finished)
                     + u64::from(s.other_videos_finished)
             })),
-            "Videos recorded by this profile",
+            "Videos finished",
         ),
     ];
     let mut origins: Vec<(HistoryProvider, u64)> = Vec::new();
+
     for source in sources.iter().filter(|source| source.measured_watch_ms > 0) {
         if let Some((_, time)) = origins
             .iter_mut()
@@ -392,12 +446,14 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
         }
     }
     origins.sort_by_key(|(_, time)| std::cmp::Reverse(*time));
+
     let attributed = origins
         .iter()
         .map(|(_, time)| time)
         .copied()
         .fold(0_u64, u64::saturating_add);
     let rest = watched.saturating_sub(attributed);
+
     if rest > 0 {
         origins.push((HistoryProvider::Akaru, rest));
     }
@@ -421,6 +477,7 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
                 )
             })
             .collect::<Vec<_>>();
+
         plots.push(plot(
             "akaru watch time by origin",
             "Share of video time measured in akaru, not provider history.",
@@ -429,6 +486,7 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
             true,
         ));
     }
+
     let counts = sources
         .iter()
         .filter_map(|source| {
@@ -445,10 +503,11 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
                         "Episode count as reported by tracker".into()
                     },
                 },
-                accent(source.provider),
+                SLICE_COLORS[0],
             ))
         })
         .collect::<Vec<_>>();
+
     if !counts.is_empty() {
         plots.push(plot(
             "Episodes by source",
@@ -466,7 +525,8 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
     }
     StatsSource {
         name: "Overview".into(),
-        scope: "Your watch and reading activity, with each source kept separate.".into(),
+        overview: true,
+        scope: "".into(),
         color: Color::from_argb_encoded(accent(HistoryProvider::Akaru)),
         metrics: ModelRc::from(values.as_slice()),
         charts: ModelRc::from(plots.as_slice()),
@@ -478,6 +538,7 @@ pub(crate) fn local_dashboard(stats: Option<&ActivityStats>) -> StatsSource {
     let empty = ActivityStats::default();
     let stats = stats.unwrap_or(&empty);
     let number = |name, count, detail| metric(name, amount(u64::from(count)), detail);
+
     let metrics = [
         metric(
             "Watched in akaru",
@@ -531,6 +592,7 @@ pub(crate) fn local_dashboard(stats: Option<&ActivityStats>) -> StatsSource {
         )
     })
     .collect::<Vec<_>>();
+
     if !mix.is_empty() {
         charts.push(plot(
             "Video completion mix",
@@ -554,8 +616,10 @@ fn week(stats: &ActivityStats) -> Option<StatsPlot> {
     if stats.last_week.iter().all(|count| *count == 0) {
         return None;
     }
+
     let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     let today = Timestamp::now().unix_millis().div_euclid(86_400_000);
+
     let points = stats
         .last_week
         .into_iter()
@@ -578,7 +642,7 @@ fn week(stats: &ActivityStats) -> Option<StatsPlot> {
 }
 
 pub(crate) fn connected_dashboard(source: &ConnectedHistory) -> StatsSource {
-    let tone = accent(source.provider);
+    let tone = SLICE_COLORS[0];
     let metrics = source.values.iter().map(supplied).collect::<Vec<_>>();
     let insights = source.insights.iter().map(supplied).collect::<Vec<_>>();
     let charts = source
@@ -606,6 +670,8 @@ pub(crate) fn connected_dashboard(source: &ConnectedHistory) -> StatsSource {
         .collect::<Vec<_>>();
     StatsSource {
         name: source.name.as_str().into(),
+        connected: true,
+        overview: false,
         scope: source.scope.as_str().into(),
         color: Color::from_argb_encoded(tone),
         metrics: ModelRc::from(metrics.as_slice()),
@@ -633,6 +699,7 @@ pub(super) fn plot(
         .map(|(p, _)| p.count)
         .fold(0, u64::saturating_add);
     let ceil = axis_ceiling(max);
+
     let denominator = if kind == HistoryChartKind::Ring {
         total.max(1)
     } else if kind == HistoryChartKind::Ranking {
@@ -702,6 +769,7 @@ fn svg(data: &str) -> Image {
 
 fn ring_svg(points: &[(HistoryPoint, u32)], total: u64) -> String {
     use std::fmt::Write;
+
     let mut output = r#"<svg xmlns="http://www.w3.org/2000/svg" width="188" height="188" viewBox="0 0 188 188">"#.to_owned();
     let radius = 72.0;
     let circumference = 2.0 * std::f64::consts::PI * radius;
@@ -711,16 +779,19 @@ fn ring_svg(points: &[(HistoryPoint, u32)], total: u64) -> String {
         output,
         r##"<circle cx="94" cy="94" r="{radius}" fill="none" stroke="#262832" stroke-width="24"/>"##
     );
+
     for (point, tone) in points {
         if point.count == 0 || total == 0 {
             continue;
         }
+
         let arc = point.count as f64 / total as f64 * circumference;
         let gap = if has_multiple {
             2.0_f64.min(arc / 3.0)
         } else {
             0.0
         };
+
         let draw = arc - gap;
         let shift = -offset - gap / 2.0;
         let _ = write!(
@@ -729,6 +800,7 @@ fn ring_svg(points: &[(HistoryPoint, u32)], total: u64) -> String {
             tone & 0x00ff_ffff,
             circumference - draw
         );
+
         offset += arc;
     }
     output.push_str("</svg>");
@@ -737,6 +809,7 @@ fn ring_svg(points: &[(HistoryPoint, u32)], total: u64) -> String {
 
 fn line_svg(points: &[(HistoryPoint, u32)], max: u64) -> String {
     use std::fmt::Write;
+
     let tone = points
         .first()
         .map_or(accent(HistoryProvider::Akaru), |p| p.1)
@@ -744,6 +817,7 @@ fn line_svg(points: &[(HistoryPoint, u32)], max: u64) -> String {
     let count = points.len();
     let mut line = String::new();
     let mut poly = Vec::new();
+
     for (i, (point, _)) in points.iter().enumerate() {
         let x = if count == 1 {
             400.0
@@ -752,11 +826,14 @@ fn line_svg(points: &[(HistoryPoint, u32)], max: u64) -> String {
         };
         let y = 172.0 - 165.0 * point.count as f64 / max.max(1) as f64;
         let _ = write!(line, "{}{x:.2},{y:.2} ", if i == 0 { "M" } else { "L" });
+
         poly.push((x, y));
     }
+
     let mut output = format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="800" height="176" viewBox="0 0 800 176" preserveAspectRatio="none"><defs><linearGradient id="wash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#{tone:06x}" stop-opacity="0.22"/><stop offset="1" stop-color="#{tone:06x}" stop-opacity="0"/></linearGradient></defs>"##
     );
+
     if let (Some((first, _)), Some((last, _))) = (poly.first(), poly.last()) {
         let _ = write!(
             output,
@@ -782,6 +859,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn metric_animation_preserves_display_precision_and_duration_units() {
+        for (text, magnitude, unit) in [
+            ("12,345", 12345.0, ""),
+            ("32.3d", 32.3, "d"),
+            ("1h 04m", 64.0, "h"),
+            ("7.9", 7.9, ""),
+            ("33%", 33.0, "%"),
+            ("Action · 112 titles", 0.0, ""),
+            ("—", 0.0, ""),
+        ] {
+            let item = metric("Metric", text, "");
+
+            assert_eq!(item.count, text);
+            assert_eq!(item.magnitude, magnitude);
+            assert_eq!(item.unit, unit);
+        }
+    }
+
+    #[test]
     fn chart_scales_and_rings_keep_honest_denominators() {
         let points = [
             (HistoryPoint::new("Plex", 2), accent(HistoryProvider::Plex)),
@@ -791,7 +887,9 @@ mod tests {
             ),
         ];
         let plot = plot("Mix", "", HistoryChartKind::Ring, &points, false);
+
         use slint::Model;
+
         assert_eq!(plot.points.row_data(0).unwrap().share, "25.0%");
         assert_eq!(plot.points.row_data(1).unwrap().share, "75.0%");
         assert_ne!(

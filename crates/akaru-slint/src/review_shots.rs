@@ -63,6 +63,8 @@ mod media;
 mod motion;
 #[path = "review_shots/pages_b.rs"]
 mod pages_b;
+#[path = "review_shots/pages_a.rs"]
+mod pages_a;
 #[path = "review_shots/player_continuation.rs"]
 mod player_continuation;
 #[path = "review_shots/privacy.rs"]
@@ -3137,24 +3139,7 @@ fn review_metadata(shots: &Shots) {
     runtime.block_on(app.shutdown());
 }
 
-#[test]
-#[ignore = "renders Native My Lists, Stats, Schedule, and Metadata picker for visual review"]
-fn review_native_redesign() {
-    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
-
-    std::fs::create_dir_all(&output).unwrap();
-
-    let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1920x1080".to_owned());
-    let options = Options::parse(["--size".to_owned(), dimensions].into_iter()).unwrap();
-    let (pump, ui, _context) = review_window(options.width, options.height);
-
-    let shots = Shots {
-        pump,
-        ui,
-        output,
-        size: PhysicalSize::new(options.width, options.height),
-    };
-    let ui = &shots.ui;
+fn seed_lists(ui: &AppWindow) {
     let data = ui.global::<MyListsData>();
 
     data.set_source("AniList".into());
@@ -3218,9 +3203,26 @@ fn review_native_redesign() {
     ));
     ui.set_page(PageKind::MyLists);
     ui.set_rail_current(crate::navigation::RAIL_LISTS);
-    shots.take("my-lists.png");
+}
 
-    assert!(data.get_columns() >= 1);
+#[test]
+#[ignore = "renders Native My Lists, Stats, Schedule, and Metadata picker for visual review"]
+fn review_native_redesign() {
+    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
+    std::fs::create_dir_all(&output).unwrap();
+    let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1920x1080".to_owned());
+    let options = Options::parse(["--size".to_owned(), dimensions].into_iter()).unwrap();
+    let (pump, ui, _context) = review_window(options.width, options.height);
+    let shots = Shots {
+        pump,
+        ui,
+        output,
+        size: PhysicalSize::new(options.width, options.height),
+    };
+    let ui = &shots.ui;
+    seed_lists(ui);
+    shots.take("my-lists.png");
+    assert!(ui.global::<MyListsData>().get_columns() >= 1);
 
     let data = ui.global::<StatsData>();
 
@@ -3239,6 +3241,7 @@ fn review_native_redesign() {
             name: name.into(),
             count: count.into(),
             detail: detail.into(),
+            ..Default::default()
         })
         .as_slice(),
     ));
@@ -3535,32 +3538,11 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
     );
 }
 
-#[test]
-#[ignore = "renders the provider statistics dashboards for desktop review"]
-fn review_provider_dashboard() {
+fn stats_sections() -> [crate::StatsSource; 4] {
     use akaru_app::{
         ConnectedHistory, HistoryChart, HistoryChartKind, HistoryMetric, HistoryPoint,
         HistoryProvider,
     };
-
-    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
-
-    std::fs::create_dir_all(&output).unwrap();
-
-    let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1600x1080".into());
-    let options = Options::parse(["--size".to_owned(), dimensions].into_iter()).unwrap();
-    let (pump, ui, _context) = review_window(options.width, options.height);
-
-    let shots = Shots {
-        pump,
-        ui,
-        output,
-        size: PhysicalSize::new(options.width, options.height),
-    };
-    let ui = &shots.ui;
-
-    ui.set_page(PageKind::Stats);
-    ui.set_rail_current(crate::navigation::RAIL_STATS);
 
     let chart = |title, subtitle, kind, entries: &[(&str, u64)]| HistoryChart {
         title,
@@ -3723,7 +3705,6 @@ fn review_provider_dashboard() {
         episodes: Some(711),
         measured_watch_ms: 18_240_000,
     };
-    let data = ui.global::<StatsData>();
     let local = akaru_app::ActivityStats {
         episodes_finished: 12,
         films_finished: 5,
@@ -3734,13 +3715,33 @@ fn review_provider_dashboard() {
         },
         ..Default::default()
     };
-
-    let views = [
+    [
         crate::pages::stats::overview(Some(&local), &[ani.clone(), plex.clone()]),
         crate::pages::stats::local_dashboard(Some(&local)),
         crate::pages::stats::connected_dashboard(&ani),
         crate::pages::stats::connected_dashboard(&plex),
-    ];
+    ]
+}
+
+#[test]
+#[ignore = "renders the provider statistics dashboards for desktop review"]
+fn review_provider_dashboard() {
+    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
+    std::fs::create_dir_all(&output).unwrap();
+    let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1600x1080".into());
+    let options = Options::parse(["--size".to_owned(), dimensions].into_iter()).unwrap();
+    let (pump, ui, _context) = review_window(options.width, options.height);
+    let shots = Shots {
+        pump,
+        ui,
+        output,
+        size: PhysicalSize::new(options.width, options.height),
+    };
+    let ui = &shots.ui;
+    ui.set_page(PageKind::Stats);
+    ui.set_rail_current(crate::navigation::RAIL_STATS);
+    let data = ui.global::<StatsData>();
+    let views = stats_sections();
 
     data.set_sections(ModelRc::from(views.as_slice()));
     shots.take("stats-unified.png");
