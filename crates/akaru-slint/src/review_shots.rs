@@ -1136,10 +1136,12 @@ fn review_player(shots: &Shots) {
 
     shots.advance(Duration::from_millis(400));
     shots.advance(Duration::from_millis(400));
+    player::come_to_rest(&shots.pump);
 
     let menu = player::region(&shots.ui, player::ROWS);
     let diagnostics = player::region(&shots.ui, player::DETAILS);
 
+    assert!(player::shown(&menu) && player::shown(&diagnostics));
     assert_eq!(diagnostics.x, menu.x);
     assert_eq!(diagnostics.y + diagnostics.height + 6.0, menu.y);
     assert!(menu.x + menu.width <= shots.size.width as f32);
@@ -1150,13 +1152,7 @@ fn review_player(shots: &Shots) {
     }
 
     video.set_menu(VideoMenuKind::None);
-    shots.pump.step();
-    shots.advance(Duration::from_millis(400));
-    shots.advance(Duration::from_millis(400));
-
-    for _ in 0..4 {
-        shots.advance(Duration::from_millis(180));
-    }
+    player::come_to_rest(&shots.pump);
 
     assert!(!player::shown(&player::region(&shots.ui, player::ROWS)));
 }

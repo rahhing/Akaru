@@ -67,6 +67,10 @@ fn frames(pump: &Pump, count: usize) -> usize {
         .count()
 }
 
+pub(super) fn come_to_rest(pump: &Pump) {
+    frames(pump, 90);
+}
+
 fn list<T: Clone + 'static>(rows: impl IntoIterator<Item = T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(rows.into_iter().collect::<Vec<_>>()))
 }
@@ -359,6 +363,31 @@ fn each_style_blurs_only_the_glass_it_shows() {
         frames(&pump, 60);
 
         assert_eq!(glass(&ui), Vec::<usize>::new(), "{name}");
+    }
+}
+
+#[test]
+fn video_details_sit_right_above_the_settings_menu_in_every_style() {
+    let (pump, ui, _context) = opened(1440, 900);
+    let video = ui.global::<VideoData>();
+
+    for (style, name) in STYLES {
+        video.set_style(style);
+        video.set_menu(VideoMenuKind::Settings);
+        come_to_rest(&pump);
+
+        let menu = region(&ui, ROWS);
+        let details = region(&ui, DETAILS);
+
+        assert!(shown(&menu) && shown(&details), "{name}");
+        assert_eq!(details.x, menu.x, "{name}");
+        assert_eq!(details.y + details.height + 6.0, menu.y, "{name}");
+
+        video.set_menu(VideoMenuKind::None);
+        come_to_rest(&pump);
+
+        assert!(!shown(&region(&ui, ROWS)), "{name}");
+        assert!(!shown(&region(&ui, DETAILS)), "{name}");
     }
 }
 
