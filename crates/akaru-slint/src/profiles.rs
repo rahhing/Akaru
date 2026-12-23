@@ -621,8 +621,8 @@ impl Profiles {
 fn deletion_problem(error: &DeleteProfileError) -> String {
     match error {
         DeleteProfileError::Profile(error) => problem(error),
-        DeleteProfileError::Media(_) => {
-            "The servers of this profile couldn’t be signed out. Try again.".to_owned()
+        DeleteProfileError::Accounts(_) => {
+            "The accounts of this profile couldn’t be signed out. Try again.".to_owned()
         }
     }
 }

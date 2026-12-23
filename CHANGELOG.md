@@ -16,6 +16,8 @@
 - Added a "Media sources" section to Settings. It holds the debrid accounts and
   leads to the Marketplace for torrent trackers, streaming sites, manga, novels
   and catalogs, with that kind already chosen.
+- Deleting a profile now also removes its debrid keys, torrent app passwords,
+  Seerr sign-in and book catalog passwords from the device.
 - Gave the video player three looks, a new pause screen, episode list, track
   menu and seek preview, and volume up to 150 %. The part above 100 % is red.
 - Added the characters of an episode, a saved picture of the video and the

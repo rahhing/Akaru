@@ -41,6 +41,7 @@ mod server_anime;
 mod server_catalog;
 mod settings_transfer;
 mod shader_preferences;
+mod source_accounts;
 mod startup;
 pub mod streaming;
 mod title_metadata;
@@ -156,6 +157,7 @@ pub use server_catalog::{
     ServerTitleView,
 };
 pub use settings_transfer::SettingsTransferError;
+pub use source_accounts::SourceAccountsError;
 pub use startup::{StartupError, StartupOptions};
 pub use title_metadata::{
     MatchCandidate, MatchProvider, MetadataArtworkOption, MetadataEditError, MetadataEditor,
@@ -194,8 +196,8 @@ pub struct StartConfig {
 pub enum DeleteProfileError {
     #[error(transparent)]
     Profile(#[from] ProfileError),
-    #[error("the media servers of the profile could not be forgotten")]
-    Media(#[from] MediaError),
+    #[error("the accounts of the profile could not be forgotten")]
+    Accounts(#[from] SourceAccountsError),
 }
 
 pub struct App {
@@ -848,9 +850,7 @@ impl App {
             }
         }
 
-        if let Some(media) = &self.media {
-            media.forget_profile(&id)?;
-        }
+        self.forget_source_accounts(&id).await?;
 
         let deleted = self.scope.delete_profile().await?;
 

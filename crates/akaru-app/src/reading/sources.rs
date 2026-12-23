@@ -141,7 +141,17 @@ impl App {
         Ok(())
     }
 
-    fn write_opds_catalogs(
+    pub(crate) fn forget_opds_catalogs(&self, profile: &ProfileId) -> Result<(), ReadingError> {
+        if let Some(media) = &self.media {
+            for catalog in self.opds_catalogs()? {
+                media.secrets().delete(&opds_secret(profile, catalog.id)?)?;
+            }
+        }
+
+        self.write_opds_catalogs(profile, Vec::new())
+    }
+
+    pub(crate) fn write_opds_catalogs(
         &self,
         profile: &ProfileId,
         catalogs: Vec<OpdsCatalog>,
