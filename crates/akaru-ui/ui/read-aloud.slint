@@ -304,6 +304,7 @@ component Voices inherits VerticalLayout {
 
 component Pronunciation inherits VerticalLayout {
     property <bool> only-here: TtsData.has-novel;
+    property <length> field-width: (root.width - add-button.preferred-width - 16px) / 2;
     spacing: 8px;
     alignment: start;
     function add() {
@@ -311,14 +312,15 @@ component Pronunciation inherits VerticalLayout {
             TtsData.correct(written.text, spoken.text, root.only-here && TtsData.has-novel);
             written.text = "";
             spoken.text = "";
+            written.activate();
         }
     }
     Detail { text: "Write a name as it is printed, then spell it the way it should sound."; height: 20px; }
     HorizontalLayout {
         spacing: 8px;
-        written := TextField { horizontal-stretch: 1; placeholder: "Word or name"; accepted => { root.add(); } }
-        spoken := TextField { horizontal-stretch: 1; placeholder: "Say it as"; accepted => { root.add(); } }
-        Button {
+        written := TextField { width: root.field-width; placeholder: "Word or name"; accepted => { root.add(); } }
+        spoken := TextField { width: root.field-width; placeholder: "Say it as"; accepted => { root.add(); } }
+        add-button := Button {
             rounded: true;
             text: "Add";
             cross-axis-self-alignment: center;

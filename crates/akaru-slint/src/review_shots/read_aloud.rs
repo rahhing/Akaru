@@ -272,7 +272,7 @@ fn choose_a_model_expand_advanced_and_apply_a_highlight_colour() {
 }
 
 #[test]
-fn a_name_can_be_corrected_at_once_in_a_small_window() {
+fn names_are_corrected_one_after_the_other_in_a_small_window() {
     let (pump, ui, _context) = review_window(1024, 640);
     let data = ui.global::<TtsData>();
     let corrected = Rc::new(RefCell::new(Vec::new()));
@@ -312,14 +312,25 @@ fn a_name_can_be_corrected_at_once_in_a_small_window() {
     pump.pass(Duration::from_millis(900));
 
     click(300., 446.);
-    write("Vale");
-    click(620., 446.);
+    write("The Keepers of the Long Harbour Light");
+    click(500., 446.);
     write("Vahl");
+    write("\n");
+    write("Rem");
+    click(500., 446.);
+    write("Remm");
     write("\n");
 
     assert_eq!(
         *corrected.borrow(),
-        [("Vale".to_owned(), "Vahl".to_owned(), false)]
+        [
+            (
+                "The Keepers of the Long Harbour Light".to_owned(),
+                "Vahl".to_owned(),
+                false
+            ),
+            ("Rem".to_owned(), "Remm".to_owned(), false),
+        ]
     );
 }
 
