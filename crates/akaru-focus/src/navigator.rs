@@ -206,7 +206,7 @@ impl Navigator {
         let row = &section.rows[cursor.row_index];
         let origin = Origin {
             rect: row.items[cursor.item_index].rect,
-            column: cursor.item_index % row.columns(),
+            column: row.column_of(cursor.item_index),
         };
 
         if let Some(next) = row.step(cursor.item_index, direction) {
