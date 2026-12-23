@@ -762,6 +762,7 @@ component TransportButtons inherits HorizontalLayout {
 }
 
 component MiniPlayer inherits Rectangle {
+    in property <bool> playing: true;
     callback shift(length);
     callback drag-start();
     property <length> press-x;
@@ -864,6 +865,8 @@ component MiniPlayer inherits Rectangle {
         width: (parent.width - 40px) * MusicData.progress;
         background: Theme.ink;
     }
+
+    if !root.playing: TouchArea { }
 }
 
 component NowPlaying inherits Rectangle {
@@ -1124,6 +1127,8 @@ component NowPlaying inherits Rectangle {
             }
         }
     }
+
+    if !MusicData.expanded: TouchArea { }
 }
 
 export component MusicOverlay inherits Rectangle {
@@ -1139,6 +1144,7 @@ export component MusicOverlay inherits Rectangle {
     animate full { duration: MusicData.expanded ? Motion.enter : Motion.exit; easing: Tokens.ease-calm; }
 
     if root.dock > 0 && root.full < 1: MiniPlayer {
+        playing: root.playing;
         opacity: root.dock * (1 - root.full);
         transform-scale: 1 + (1 - Motion.panel-scale) * root.full;
         x: clamp(parent.width - ShellLayout.right - self.width - 24px + root.dock-offset, ShellLayout.left + 16px, parent.width - ShellLayout.right - self.width - 16px);

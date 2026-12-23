@@ -5,9 +5,9 @@ use slint::ComponentHandle;
 use super::{
     Pump,
     find::{click, labelled, middle},
-    review_window,
+    music_card, music_cards, review_window,
 };
-use crate::{MangaReaderData, PageKind};
+use crate::{AppWindow, MangaReaderData, Motion, MusicData, PageKind};
 
 const FRAME: Duration = Duration::from_millis(16);
 const SHEET_CONTROLS: usize = 14;
@@ -17,6 +17,19 @@ fn frames(pump: &Pump, count: usize) {
         pump.clock.set(pump.clock.get() + FRAME);
         pump.step();
     }
+}
+
+fn play_music(pump: &Pump, ui: &AppWindow) {
+    let data = ui.global::<MusicData>();
+    let songs = ["First", "Second", "Third"].map(|title| music_card(title, "", 1));
+
+    ui.global::<Motion>().set_live(true);
+    ui.set_page(PageKind::Music);
+    data.set_queue(music_cards(&songs));
+    data.set_current(songs[0].clone());
+    data.set_visible(true);
+    data.set_expanded(true);
+    frames(pump, 90);
 }
 
 #[test]
@@ -48,4 +61,45 @@ fn manga_page_bar_stays_when_the_bottom_bar_is_hidden() {
 
     assert_eq!(sought.get(), 2);
     assert!(!data.get_chrome());
+}
+
+#[test]
+fn closing_music_player_takes_no_clicks() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<MusicData>();
+    let calls = Rc::new(Cell::new(0));
+    let count = calls.clone();
+
+    data.on_control(move |_| count.set(count.get() + 1));
+    play_music(&pump, &ui);
+
+    let stop = middle(labelled(&ui, "Stop"));
+
+    click(&pump, &ui, stop);
+
+    assert_eq!(calls.get(), 1);
+
+    data.set_expanded(false);
+    frames(&pump, 1);
+    click(&pump, &ui, stop);
+
+    assert_eq!(calls.get(), 1);
+}
+
+#[test]
+fn stopped_mini_player_cannot_open_the_full_player() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<MusicData>();
+
+    play_music(&pump, &ui);
+    data.set_expanded(false);
+    frames(&pump, 60);
+
+    let open = middle(labelled(&ui, "Open now playing"));
+
+    data.set_visible(false);
+    frames(&pump, 1);
+    click(&pump, &ui, open);
+
+    assert!(!data.get_expanded());
 }
