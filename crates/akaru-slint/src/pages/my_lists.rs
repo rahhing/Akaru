@@ -1,6 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     rc::Rc,
     sync::Arc,
     time::Duration,
@@ -19,7 +19,7 @@ use slint::{
 use crate::{
     AppWindow, ListEdit, ListFilter, ListRow, ListSection, MyListsData,
     artwork::Kind,
-    diff_model::{Binding, DiffModel, bind},
+    diff_model::{Binding, DiffModel, RowChange, bind},
     focus::{self, Exit, PageFocus},
     navigation::Page,
     pages::{Context, Controller, Saved},
@@ -40,7 +40,7 @@ const FACET_LABELS: [&str; 6] = [
     "All formats",
     "All statuses",
     "All seasons",
-    "Timeless",
+    "Any year",
 ];
 const SORT_LABELS: [&str; 6] = [
     "Highest score",
@@ -53,6 +53,39 @@ const SORT_LABELS: [&str; 6] = [
 
 type Cards = Rc<VecModel<ListRow>>;
 type CoverSlots = BTreeMap<String, Vec<(Cards, usize)>>;
+
+struct GridPosition {
+    group: i32,
+    lines: i32,
+    slots: HashMap<i32, i32>,
+}
+
+fn grid_positions(
+    sections: &ModelRc<ListSection>,
+    columns: usize,
+) -> HashMap<SharedString, GridPosition> {
+    let mut lines = 0;
+    sections
+        .iter()
+        .enumerate()
+        .map(|(group, section)| {
+            let slots = section
+                .entries
+                .iter()
+                .enumerate()
+                .map(|(slot, entry)| (entry.media_id, slot as i32))
+                .collect();
+            let position = GridPosition {
+                group: group as i32,
+                lines,
+                slots,
+            };
+
+            lines += section.entries.row_count().div_ceil(columns) as i32;
+            (section.name, position)
+        })
+        .collect()
+}
 
 #[derive(Default)]
 struct Catalogue {
@@ -136,13 +169,14 @@ impl MyListsController {
         data.set_include_adult(false);
         data.set_catalogue_state(SharedString::new());
         data.set_editing(false);
+        data.set_filters_open(false);
         data.set_editor_anchored(false);
 
         let weak = Rc::downgrade(&controller);
 
-        controller.entries.observe(move |_| {
+        controller.entries.observe(move |changes| {
             if let Some(controller) = weak.upgrade() {
-                controller.render();
+                controller.render_changes(changes != [RowChange::Reset]);
                 controller.request_catalogue();
             }
         });
@@ -166,6 +200,7 @@ impl MyListsController {
                     return;
                 }
                 data.set_tab(tab);
+                data.set_scroll(0.0);
                 data.set_group(0);
                 *controller.facets.borrow_mut() = Default::default();
                 controller
@@ -188,6 +223,7 @@ impl MyListsController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_filter_selected(move |filter, value| {
             let Some(controller) = weak.upgrade() else {
                 return;
@@ -209,6 +245,7 @@ impl MyListsController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_adult_toggled(move |checked| {
             if let Some(controller) = weak.upgrade()
                 && let Some(ui) = controller.ctx.ui.upgrade()
@@ -219,6 +256,7 @@ impl MyListsController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_grid_resized(move |columns| {
             if let Some(controller) = weak.upgrade()
                 && let Some(ui) = controller.ctx.ui.upgrade()
@@ -229,6 +267,7 @@ impl MyListsController {
         });
 
         let weak = Rc::downgrade(self);
+
         data.on_request_cover(move |url| {
             if let Some(controller) = weak.upgrade()
                 && !controller.ctx.offline.get()
@@ -282,6 +321,22 @@ impl MyListsController {
                     AniListScope::Account => AniListScope::Local,
                 });
                 controller.reload();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_browse(move || {
+            if let Some(controller) = weak.upgrade()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                controller
+                    .ctx
+                    .open(if ui.global::<MyListsData>().get_tab() == 1 {
+                        Page::Manga
+                    } else {
+                        Page::Discover
+                    });
             }
         });
 
@@ -386,6 +441,7 @@ impl MyListsController {
             return;
         };
         let data = ui.global::<MyListsData>();
+
         if self.ctx.offline.get() {
             data.set_catalogue_state("Catalogue filters need an internet connection.".into());
             return;
@@ -397,6 +453,7 @@ impl MyListsController {
             AniListKind::Anime
         };
         let mut catalogue = self.catalogue.borrow_mut();
+
         if catalogue.task.is_some() {
             return;
         }
@@ -410,15 +467,20 @@ impl MyListsController {
                 *id != 0 && i32::try_from(*id).is_ok() && !catalogue.attempted.contains(id)
             })
             .collect::<BTreeSet<_>>();
+
         if ids.is_empty() {
             return;
         }
+
         let batch = ids.into_iter().take(40).collect::<Vec<_>>();
+
         catalogue.attempted.extend(&batch);
+
         let ids = batch.into_iter().map(AniListId::new).collect::<Vec<_>>();
         let weak = Rc::downgrade(self);
         let profile = self.profile.clone();
         let generation = self.catalogue_generation.get();
+
         data.set_catalogue_state("Loading catalogue filters…".into());
 
         catalogue.task = Some(self.ctx.spawn(
@@ -427,14 +489,17 @@ impl MyListsController {
                 let Some(controller) = weak.upgrade() else {
                     return;
                 };
+
                 if controller.catalogue_generation.get() != generation {
                     return;
                 }
+
                 let Some(ui) = controller.ctx.ui.upgrade() else {
                     return;
                 };
                 let data = ui.global::<MyListsData>();
                 let mut catalogue = controller.catalogue.borrow_mut();
+
                 catalogue.task.take();
 
                 match result {
@@ -456,6 +521,10 @@ impl MyListsController {
     }
 
     fn render(&self) {
+        self.render_changes(false);
+    }
+
+    fn render_changes(&self, changed: bool) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
@@ -473,6 +542,7 @@ impl MyListsController {
             .flat_map(|entry| &entry.custom_lists)
             .collect::<BTreeSet<_>>();
         let mut groups = vec![SharedString::from("All lists")];
+
         groups.extend(
             STATUS
                 .iter()
@@ -483,6 +553,7 @@ impl MyListsController {
                 .iter()
                 .map(|label| SharedString::from(label.as_str())),
         );
+
         let group = usize::try_from(data.get_group())
             .unwrap_or_default()
             .min(groups.len() - 1);
@@ -490,6 +561,7 @@ impl MyListsController {
         let selected = self.facets.borrow();
         let adult = data.get_include_adult();
         let mut facet_values: [BTreeSet<String>; 6] = Default::default();
+
         for entry in entries.iter() {
             if let Some(meta) = metadata(entry)
                 && (adult || meta.is_adult != Some(true))
@@ -501,6 +573,7 @@ impl MyListsController {
         }
 
         let mut options = self.facet_options.borrow_mut();
+
         for (index, values) in facet_values.into_iter().enumerate() {
             options[index] = if index == 5 {
                 values.into_iter().rev().collect()
@@ -508,19 +581,23 @@ impl MyListsController {
                 values.into_iter().collect()
             };
         }
+
         let filters = (0..7)
             .map(|filter| {
                 if let Some(index) = facet_index(filter) {
                     let mut values = options[index].clone();
+
                     if let Some(choice) = &selected[index]
                         && !values.contains(choice)
                     {
                         values.push(choice.clone());
                     }
+
                     let selection = selected[index]
                         .as_ref()
                         .and_then(|choice| values.iter().position(|name| name == choice))
                         .map_or(0, |index| index as i32 + 1);
+
                     options[index] = values.clone();
                     ListFilter {
                         options: ModelRc::from(
@@ -559,22 +636,35 @@ impl MyListsController {
             .collect::<Vec<_>>();
         let mut sections = Vec::new();
         let mut covers = CoverSlots::new();
+        let columns = data.get_columns().max(1) as usize;
+        let previous = (changed && ui.global::<crate::Motion>().get_on())
+            .then(|| grid_positions(&data.get_sections(), columns));
+        let mut lines = 0;
 
         let mut append = |label: &str, tone, mut entries: Vec<(usize, &AniListEntry)>| {
             if entries.is_empty() {
                 return;
             }
+
+            let previous_group = previous.as_ref().and_then(|groups| groups.get(label));
+
             entries.sort_by_cached_key(|(_, entry)| sort_key(entry, metadata(entry), sort));
+
             let rows = entries
                 .into_iter()
                 .map(|(index, entry)| {
                     let meta = metadata(entry);
                     let mut row = list_card(index, entry, meta, tone);
+
+                    row.previous_slot = previous_group
+                        .and_then(|group| group.slots.get(&row.media_id).copied())
+                        .unwrap_or(-1);
                     row.cover = self.ctx.cards.artwork.cached(&row.cover_url);
                     row
                 })
                 .collect::<Vec<_>>();
             let model = Rc::new(VecModel::from(rows));
+
             for (index, row) in model.iter().enumerate() {
                 if !row.cover_url.is_empty() {
                     covers
@@ -583,8 +673,15 @@ impl MyListsController {
                         .push((model.clone(), index));
                 }
             }
+
+            let group_shift = previous_group.map_or(0, |old| old.group - sections.len() as i32);
+            let line_shift = previous_group.map_or(0, |old| old.lines - lines);
+
+            lines += model.row_count().div_ceil(columns) as i32;
             sections.push(ListSection {
                 name: label.into(),
+                line_shift,
+                group_shift,
                 entries: ModelRc::from(model),
             });
         };
@@ -619,7 +716,13 @@ impl MyListsController {
         }
 
         let empty = sections.is_empty();
+
         *self.covers.borrow_mut() = covers;
+        data.set_has_entries(!entries.is_empty());
+        data.set_active_filters(selected.iter().flatten().count() as i32 + i32::from(adult));
+        if previous.is_some() {
+            data.set_move_revision(data.get_move_revision().wrapping_add(1));
+        }
         data.set_groups(ModelRc::from(groups.as_slice()));
         data.set_filters(ModelRc::from(filters.as_slice()));
         data.set_sections(ModelRc::from(sections.as_slice()));
@@ -628,9 +731,9 @@ impl MyListsController {
             data.set_notice(
                 if empty {
                     if entries.is_empty() {
-                        "There are no titles in this list yet."
+                        "You haven’t added any titles yet."
                     } else {
-                        "No titles match these filters. Try resetting them."
+                        "No titles match these filters."
                     }
                 } else {
                     ""
@@ -644,6 +747,7 @@ impl MyListsController {
         let data = ui.global::<MyListsData>();
         let columns = usize::try_from(data.get_columns().max(1)).unwrap_or(1);
         let sections = data.get_sections();
+
         let rows = std::iter::once(Row::new(focus::row(0), Flow::Horizontal, focus::indexed(2)))
             .chain(sections.iter().enumerate().flat_map(|(group, section)| {
                 let entries = section
@@ -663,6 +767,7 @@ impl MyListsController {
                     })
                     .collect::<Vec<_>>()
             }));
+
         self.focus.borrow_mut().set_rows(rows);
         self.focus.borrow().sync(ui);
     }
@@ -675,6 +780,7 @@ impl MyListsController {
         else {
             return;
         };
+
         self.ctx.open(match entry.key.kind {
             AniListKind::Anime => Page::Title(TitleKey::AniList(entry.key.id)),
             AniListKind::Manga => Page::MangaTitle(entry.key.id),
@@ -752,6 +858,7 @@ impl Controller for MyListsController {
         if owner != 1 {
             return None;
         }
+
         let entries = self.entries.rows();
         let entry = entries.get(usize::try_from(id).ok()?)?;
         Some(match entry.key.kind {
@@ -770,6 +877,7 @@ impl Controller for MyListsController {
         }
 
         let index = focus::item_value(focus);
+
         if focus.row == focus::row(0) {
             ui.global::<MyListsData>().invoke_tab_selected(index);
         } else {
@@ -808,6 +916,14 @@ impl Controller for MyListsController {
     }
 
     fn back(&self) -> bool {
+        if let Some(ui) = self.ctx.ui.upgrade()
+            && ui.global::<MyListsData>().get_filters_open()
+        {
+            ui.global::<MyListsData>().set_filters_open(false);
+            ui.invoke_reclaim_keys();
+            return true;
+        }
+
         if self.selected.get().is_none() {
             return false;
         }
@@ -817,7 +933,16 @@ impl Controller for MyListsController {
         true
     }
 
-    fn key(&self, _ui: &AppWindow, pressed: &crate::keys::Pressed) -> Option<bool> {
+    fn key(&self, ui: &AppWindow, pressed: &crate::keys::Pressed) -> Option<bool> {
+        if ui.global::<MyListsData>().get_filters_open() {
+            if matches!(
+                pressed.routed().intent,
+                Some(akaru_focus::Intent::Dismiss | akaru_focus::Intent::Back)
+            ) {
+                return Some(self.back());
+            }
+            return Some(true);
+        }
         if self.selected.get().is_some()
             && matches!(
                 pressed.routed().intent,
@@ -834,6 +959,7 @@ impl Controller for MyListsController {
             && focus.section == self.focus.borrow().content()
             && focus.row != focus::row(0)
         {
+            ui.global::<MyListsData>().set_editor_anchored(false);
             self.edit(focus::item_value(focus));
             return Some(true);
         }
@@ -917,7 +1043,9 @@ fn matches_facets(
     if !adult && meta.is_some_and(|meta| meta.is_adult == Some(true)) {
         return false;
     }
+
     let mut matched = facets.each_ref().map(Option::is_none);
+
     if let Some(meta) = meta {
         each_facet(meta, |index, value| {
             matched[index] |= facets[index].as_deref() == Some(value);
@@ -984,6 +1112,7 @@ fn list_card(
         .as_ref()
         .and_then(|media| media.cover_url.as_deref());
     let image = meta.and_then(|meta| meta.cover_image.as_ref());
+
     let cover_url = prefer_list_cover(
         image.and_then(|art| art.extra_large.as_deref()),
         image.and_then(|art| art.large.as_deref()),
@@ -1004,6 +1133,8 @@ fn list_card(
         .unwrap_or_default();
 
     ListRow {
+        media_id: entry.key.id.get() as i32,
+        previous_slot: -1,
         index: i32::try_from(index).unwrap_or(i32::MAX),
         name: name.into(),
         caption: caption.into(),
@@ -1116,8 +1247,39 @@ fn patch(draft: ListEdit) -> Result<AniListEntryPatch, EditError> {
 }
 
 #[cfg(test)]
-mod cover_tests {
-    use super::prefer_list_cover;
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_motion_uses_media_ids_and_preserves_partial_rows_across_groups() {
+        let section = |name: &str, ids: &[i32]| ListSection {
+            name: name.into(),
+            entries: ModelRc::from(
+                ids.iter()
+                    .map(|&media_id| ListRow {
+                        media_id,
+                        ..Default::default()
+                    })
+                    .collect::<Vec<_>>()
+                    .as_slice(),
+            ),
+            ..Default::default()
+        };
+        let model = ModelRc::from(
+            [
+                section("Current", &[5, 6, 8]),
+                section("Favorites", &[8, 6]),
+            ]
+            .as_slice(),
+        );
+        let positions = grid_positions(&model, 2);
+
+        assert_eq!(positions["Current"].slots[&8], 2);
+        assert_eq!(positions["Favorites"].slots[&8], 0);
+        assert_eq!(positions["Favorites"].lines, 2);
+        assert_eq!(positions["Favorites"].group, 1);
+        assert!(!positions["Current"].slots.contains_key(&7));
+    }
 
     #[test]
     fn large_art_replaces_cached_thumbnails_without_dropping_fallbacks() {

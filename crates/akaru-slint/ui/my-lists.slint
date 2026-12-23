@@ -1,17 +1,20 @@
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
-import { ScrollView } from "std-widgets.slint";
+import { Arrival, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
+import { Motion } from "components/motion.slint";
+import { CountBadge } from "components/nav-bar.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
-import { Icon } from "components/basics.slint";
 import { Segmented } from "components/tabs.slint";
 import { FocusState, HoverCard, TitleMenu } from "state.slint";
 import { PosterCard, PosterMetrics } from "components/poster.slint";
 
 export struct ListRow {
     index: int,
+    media-id: int,
+    previous-slot: int,
     name: string,
     caption: string,
     cover: image,
@@ -28,6 +31,8 @@ export struct ListRow {
 
 export struct ListSection {
     name: string,
+    group-shift: int,
+    line-shift: int,
     entries: [ListRow],
 }
 
@@ -50,6 +55,10 @@ export global MyListsData {
     in-out property <[ListSection]> sections;
     in-out property <[ListFilter]> filters;
     in-out property <bool> include-adult;
+    in-out property <bool> filters-open;
+    in-out property <bool> has-entries;
+    in-out property <int> active-filters;
+    in-out property <int> move-revision;
     in-out property <string> catalogue-state;
     in-out property <int> columns: 4;
     in-out property <length> scroll;
@@ -94,6 +103,7 @@ export global MyListsData {
     callback reset();
     callback toggle-source();
     callback open-accounts();
+    callback browse();
     callback edit-row(int);
     callback open-row(int);
     callback save(ListEdit);
@@ -101,19 +111,107 @@ export global MyListsData {
     callback close-editor();
 }
 
-component ListEditor inherits Rectangle {
-    in-out property <ListEdit> draft <=> MyListsData.edit;
+component FilterMenu inherits PagePanel {
+    width: 464px;
+    height: body.preferred-height;
+    menu: true;
+    accessible-label: "List filters";
 
-    border-radius: 12px;
-    background: Theme.popup;
-    border-color: Theme.gray-700;
-    border-width: 1px;
+    body := VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+
+        HorizontalLayout {
+            Text {
+                horizontal-stretch: 1;
+                text: "Filters";
+                font-size: 22px;
+                font-weight: Tokens.weight-semibold;
+                color: Theme.ink;
+                vertical-alignment: center;
+            }
+            IconButton {
+                size: 40px;
+                tip: "Close filters";
+                icon: @image-url("assets/icons/close.svg");
+                clicked => { MyListsData.filters-open = false; }
+            }
+        }
+
+        for line in 3: HorizontalLayout {
+            spacing: 12px;
+            for index in 2: SelectField {
+                property <int> filter-index: line == 0 ? index : line * 2 + index + 1;
+                property <ListFilter> filter: MyListsData.filters[self.filter-index];
+                model: self.filter.options;
+                current-index: self.filter.selection;
+                accessible-label: self.filter.options[0];
+                enabled: self.filter.options.length > 1;
+                has-icon: true;
+                icon: [
+                    @image-url("assets/icons/sparkles.svg"), @image-url("assets/icons/lists.svg"),
+                    @image-url("assets/icons/film.svg"), @image-url("assets/icons/signal-tower.svg"),
+                    @image-url("assets/icons/discover.svg"), @image-url("assets/icons/schedule.svg")
+                ][line * 2 + index];
+                selected(option) => { MyListsData.filter-selected(self.filter-index, option); }
+            }
+        }
+
+        HorizontalLayout {
+            height: 36px;
+            Text {
+                horizontal-stretch: 1;
+                text: "Include adult titles";
+                color: Theme.foreground;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+            ToggleSwitch {
+                label: "Include adult titles";
+                cross-axis-self-alignment: center;
+                checked: MyListsData.include-adult;
+                toggled => { MyListsData.adult-toggled(!self.checked); }
+            }
+        }
+
+        if MyListsData.catalogue-state != "": Text {
+            text: MyListsData.catalogue-state;
+            color: Theme.muted-highlight;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            Button {
+                text: "Reset all";
+                intent: ButtonIntent.gray-outline;
+                rounded: true;
+                size: 40px;
+                clicked => { MyListsData.reset(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: "Done";
+                intent: ButtonIntent.white;
+                rounded: true;
+                size: 40px;
+                clicked => { MyListsData.filters-open = false; }
+            }
+        }
+    }
+}
+
+component ListEditor inherits PagePanel {
+    in-out property <ListEdit> draft <=> MyListsData.edit;
+    in property <string> notice;
+    accessible-label: "Edit " + root.draft.title;
 
     VerticalLayout {
         padding: 24px;
         spacing: 16px;
 
         HorizontalLayout {
+            spacing: 12px;
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 6px;
@@ -125,14 +223,16 @@ component ListEditor inherits Rectangle {
                 Text {
                     text: root.draft.title;
                     color: Theme.ink;
-                    font-size: Tokens.text-xl;
+                    font-size: 22px;
                     font-weight: Tokens.weight-semibold;
                     overflow: elide;
                 }
             }
 
-            Button {
-                text: "Close";
+            IconButton {
+                size: 40px;
+                tip: "Close editor";
+                icon: @image-url("assets/icons/close.svg");
                 clicked => { MyListsData.close-editor(); }
             }
         }
@@ -141,6 +241,7 @@ component ListEditor inherits Rectangle {
             spacing: 8px;
             Text { text: "Status"; color: Theme.foreground; font-size: Tokens.text-sm; }
             SelectField {
+                accessible-label: "Status";
                 model: ["Current", "Repeating", "Planning", "Paused", "Completed", "Dropped"];
                 current-index: root.draft.status;
                 selected(index) => { root.draft.status = index; }
@@ -160,8 +261,8 @@ component ListEditor inherits Rectangle {
             TextField { label: "Completion date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.completed; }
         }
 
-        if MyListsData.notice != "": Text {
-            text: MyListsData.notice;
+        if root.notice != "": Text {
+            text: root.notice;
             color: Theme.brand-text;
             wrap: word-wrap;
             font-size: Tokens.text-sm;
@@ -171,12 +272,16 @@ component ListEditor inherits Rectangle {
             spacing: 8px;
             Button {
                 text: "Delete";
+                rounded: true;
+                size: 40px;
                 intent: ButtonIntent.gray-outline;
                 clicked => { MyListsData.delete-entry(); }
             }
             Rectangle { horizontal-stretch: 1; }
             Button {
                 text: "Save changes";
+                rounded: true;
+                size: 40px;
                 intent: ButtonIntent.white;
                 clicked => { MyListsData.save(root.draft); }
             }
@@ -236,6 +341,7 @@ component VirtualListGrid inherits Rectangle {
     in property <length> card-width;
     in property <length> gap;
     in property <int> row-offset;
+    in property <float> progress: 1;
     in property <length> viewport-top;
     in property <length> viewport-height;
     callback reveal(length, length);
@@ -255,16 +361,27 @@ component VirtualListGrid inherits Rectangle {
         }
     }
 
-    for slot in max(0, root.last - root.first): ListPoster {
-        property <int> index: root.first + slot;
-        property <int> line: floor(self.index / root.columns);
-        x: mod(self.index, root.columns) * (root.card-width + root.gap);
-        y: self.line * root.pitch;
-        width: root.card-width;
-        entry: root.entries[self.index];
-        nearby: true;
-        focused: FocusState.is(17, root.row-offset + self.line, self.entry.index);
-        reveal(y, height) => { root.reveal(y, height); }
+    in property <float> presence: 1;
+    Rectangle {
+        y: floor(root.first / root.columns) * root.pitch;
+        height: ceil(max(0, root.last - root.first) / root.columns) * root.pitch;
+        opacity: root.presence;
+        for slot in max(0, root.last - root.first): ListPoster {
+            property <int> index: root.first + slot;
+            property <int> line: floor(self.index / root.columns);
+            property <bool> added: self.entry.previous-slot < 0;
+            property <bool> wrapped: !self.added && floor(self.entry.previous-slot / root.columns) != self.line;
+            property <length> old-x: self.added || self.wrapped ? 0px
+                : (mod(self.entry.previous-slot, root.columns) - mod(self.index, root.columns)) * (root.card-width + root.gap);
+            x: mod(self.index, root.columns) * (root.card-width + root.gap) + self.old-x * (1 - root.progress);
+            y: floor(slot / root.columns) * root.pitch + (self.added || self.wrapped ? Motion.rise * (1 - root.progress) : 0px);
+            transform-scale: self.added || self.wrapped ? Motion.panel-scale + (1 - Motion.panel-scale) * root.progress : 1;
+            width: root.card-width;
+            entry: root.entries[self.index];
+            nearby: true;
+            focused: FocusState.is(17, root.row-offset + self.line, self.entry.index);
+            reveal(y, height) => { root.reveal(y, height); }
+        }
     }
 }
 
@@ -275,231 +392,279 @@ export component MyListsPage inherits Rectangle {
     property <length> content-width: max(0px, self.width - 2 * self.gutter);
     property <length> gap: 16px;
     property <int> columns: clamp(floor((root.content-width + root.gap) / PosterMetrics.scaled-width(222px)), root.content-width >= 340px ? 2 : 1, PosterMetrics.column-limit(8));
-    property <int> filter-columns: clamp(floor((root.content-width + 12px) / 174px), 1, 7);
     property <length> card-width: (root.content-width - (root.columns - 1) * root.gap) / root.columns;
+    property <int> tab: MyListsData.tab;
+    property <int> move-revision: MyListsData.move-revision;
+    property <float> editor-presence: MyListsData.editing ? 1 : 0;
+    property <float> filter-presence: MyListsData.filters-open ? 1 : 0;
+    property <string> current-notice: MyListsData.notice;
+    property <string> editor-notice;
+    property <bool> editing: MyListsData.editing;
+    property <bool> filtered: MyListsData.active-filters > 0 || MyListsData.search != "" || MyListsData.group != 0 || MyListsData.sort != 0;
 
-    init => {
+    animate editor-presence { duration: MyListsData.editing ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    animate filter-presence { duration: MyListsData.filters-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+
+    init => { root.resize(); }
+    changed columns => { root.resize(); }
+    function resize() {
         MyListsData.columns = self.columns;
         MyListsData.grid-resized(self.columns);
     }
-    changed columns => {
-        MyListsData.columns = self.columns;
-        MyListsData.grid-resized(self.columns);
-    }
 
-    function reveal(y: length, height: length) {
-        let offset = y - scroll.absolute-position.y;
-        if offset < 0px {
-            scroll.content-y = min(0px, scroll.content-y - offset + 8px);
-        } else if offset + height > scroll.height - ShellLayout.bottom-overlay {
-            scroll.content-y = max(scroll.height - scroll.content-height, scroll.content-y + scroll.height - ShellLayout.bottom-overlay - offset - height - 8px);
+    changed editing => {
+        if root.editing {
+            root.editor-notice = root.current-notice;
+            MyListsData.filters-open = false;
+            HoverCard.open = false;
         }
     }
+    changed current-notice => { if root.editing { root.editor-notice = root.current-notice; } }
+    changed move-revision => { movement.restart(); }
+    changed tab => {
+        tabs.current = root.tab;
+        arrival.restart();
+    }
 
-    scroll := ScrollView {
-        x: 0px;
+    movement := Arrival { }
+    arrival := Arrival { }
+
+    scroll := PageScroll {
         width: parent.width;
         y: ShellLayout.page-top;
         height: parent.height - self.y;
+        bottom-inset: ShellLayout.bottom-overlay;
         content-width: self.width;
         content-y <=> MyListsData.scroll;
-        changed content-y => { if HoverCard.owner == 1 { HoverCard.open = false; } MyListsData.menu-open = false; }
+        changed content-y => {
+            if HoverCard.owner == 1 { HoverCard.open = false; }
+            MyListsData.menu-open = false;
+        }
 
         VerticalLayout {
             width: scroll.width;
             padding-left: root.gutter;
             padding-right: root.gutter;
-            padding-top: 24px;
+            padding-top: 20px;
             padding-bottom: 48px + ShellLayout.bottom-overlay;
-            spacing: PageLayout.shelf-gap(root.width);
+            spacing: 34px;
             alignment: start;
 
-            Rectangle {
-                height: 42px;
-                Segmented {
-                    x: 0px;
-                    y: (parent.height - self.height) / 2;
-                    items: ["Anime", "Manga"];
-                    section-id: 17;
-                    row-id: 0;
-                    current: MyListsData.tab;
-                    selected(index) => {
-                        scroll.content-y = 0px;
-                        MyListsData.tab-selected(index);
+            VerticalLayout {
+                spacing: 24px;
+                PageHeading {
+                    title: "My lists";
+                    if TitleMenu.saved-count > 0: Button {
+                        text: "Saved";
+                        intent: ButtonIntent.gray-outline;
+                        size: 40px;
+                        rounded: true;
+                        clicked => {
+                            HoverCard.open = false;
+                            TitleMenu.show-saved(self.absolute-position.x, self.absolute-position.y + self.height);
+                        }
+                        CountBadge {
+                            text: TitleMenu.saved-count;
+                            quiet: true;
+                            x: parent.width - self.width + 4px;
+                            y: -4px;
+                        }
                     }
-                }
 
-                Button {
-                    x: parent.width - self.width;
-                    y: (parent.height - self.height) / 2;
-                    text: MyListsData.source;
-                    intent: ButtonIntent.gray-outline;
-                    rounded: true;
-                    clicked => {
-                        if MyListsData.account-linked {
-                            scroll.content-y = 0px;
-                            MyListsData.toggle-source();
-                        } else {
-                            MyListsData.open-accounts();
+                    Button {
+                        text: MyListsData.source;
+                        accessible-label: MyListsData.account-linked ? "Switch list source, current source " + self.text : "Connect AniList";
+                        intent: ButtonIntent.gray-outline;
+                        has-icon: true;
+                        icon: @image-url("assets/icons/server.svg");
+                        size: 40px;
+                        rounded: true;
+                        clicked => {
+                            if MyListsData.account-linked {
+                                scroll.content-y = 0px;
+                                MyListsData.toggle-source();
+                            } else { MyListsData.open-accounts(); }
                         }
                     }
                 }
-            }
 
-            if TitleMenu.saved-count > 0: HorizontalLayout {
-                alignment: start;
-                Button {
-                    text: "Saved (" + TitleMenu.saved-count + ")";
-                    intent: ButtonIntent.gray-outline;
-                    rounded: true;
-                    clicked => {
-                        HoverCard.open = false;
-                        TitleMenu.show-saved(self.absolute-position.x, self.absolute-position.y + self.height);
+                toolbar := HorizontalLayout {
+                    height: 42px;
+                    spacing: root.content-width >= 880px ? 12px : 8px;
+                    tabs := Segmented {
+                        items: ["Anime", "Manga"];
+                        section-id: 17;
+                        row-id: 0;
+                        outlined: false;
+                        accessible-role: tab-list;
+                        accessible-label: "Media type";
+                        current: MyListsData.tab;
+                        selected(index) => { MyListsData.tab-selected(index); }
                     }
-                }
-            }
-
-            VerticalLayout {
-                spacing: 12px;
-
-                HorizontalLayout {
-                    spacing: 12px;
                     SelectField {
-                        width: clamp(root.content-width * 0.18, 110px, 185px);
+                        width: clamp(root.content-width * 0.16, 124px, 210px);
+                        accessible-label: "List";
                         model: MyListsData.groups;
                         current-index: MyListsData.group;
                         selected(index) => { MyListsData.group-selected(index); }
                     }
                     TextField {
                         horizontal-stretch: 1;
-                        placeholder: "Search this list";
+                        placeholder: root.content-width >= 820px ? "Search this list" : "Search";
                         quiet: true;
                         has-icon: true;
                         icon: @image-url("assets/icons/search-field.svg");
                         text <=> MyListsData.search;
                         edited(value) => { MyListsData.search-edited(value); }
                     }
+                    SelectField {
+                        width: root.content-width >= 900px ? 198px : 170px;
+                        accessible-label: "Sort by";
+                        has-icon: root.content-width >= 900px;
+                        icon: @image-url("assets/icons/lists.svg");
+                        model: MyListsData.filters[2].options;
+                        current-index: MyListsData.sort;
+                        selected(index) => { MyListsData.filter-selected(2, index); }
+                    }
+                    Button {
+                        text: "Filters";
+                        size: 40px;
+                        rounded: true;
+                        has-icon: true;
+                        icon: @image-url("assets/icons/settings.svg");
+                        clicked => {
+                            HoverCard.open = false;
+                            MyListsData.filters-open = true;
+                        }
+                        if MyListsData.active-filters > 0: CountBadge {
+                            text: MyListsData.active-filters;
+                            quiet: true;
+                            x: parent.width - self.width + 4px;
+                            y: -4px;
+                        }
+                    }
                     IconButton {
-                        size: Tokens.button-lg;
+                        size: 40px;
+                        enabled: root.filtered;
                         tip: "Reset filters";
-                        icon: @image-url("assets/icons/trash.svg");
-                        intent: ButtonIntent.gray-subtle;
+                        icon: @image-url("assets/icons/refresh.svg");
+                        intent: ButtonIntent.gray-outline;
                         clicked => { MyListsData.reset(); }
                     }
                 }
-
-                for line in ceil(MyListsData.filters.length / root.filter-columns): HorizontalLayout {
-                    spacing: 16px;
-                    alignment: start;
-
-                    for column in min(root.filter-columns, MyListsData.filters.length - line * root.filter-columns): SelectField {
-                        property <int> filter-index: line * root.filter-columns + column;
-                        property <ListFilter> filter: MyListsData.filters[self.filter-index];
-                        width: (root.content-width - (root.filter-columns - 1) * 16px) / root.filter-columns;
-                        has-icon: true;
-                        icon: [
-                            @image-url("assets/icons/sparkles.svg"), @image-url("assets/icons/lists.svg"),
-                            @image-url("assets/icons/stats.svg"), @image-url("assets/icons/film.svg"),
-                            @image-url("assets/icons/signal-tower.svg"), @image-url("assets/icons/discover.svg"),
-                            @image-url("assets/icons/schedule.svg")
-                        ][self.filter-index];
-                        model: self.filter.options;
-                        current-index: self.filter.selection;
-                        enabled: self.filter.options.length > 1;
-                        selected(index) => { MyListsData.filter-selected(self.filter-index, index); }
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 14px;
-                    ToggleSwitch {
-                        label: "Include adult titles";
-                        checked: MyListsData.include-adult;
-                        toggled => { MyListsData.adult-toggled(!self.checked); }
-                    }
-                    Text {
-                        text: "Adult";
-                        color: Theme.muted-highlight;
-                        font-size: Tokens.text-sm;
-                        vertical-alignment: center;
-                    }
-                    if MyListsData.catalogue-state != "": Text {
-                        horizontal-stretch: 1;
-                        text: MyListsData.catalogue-state;
-                        color: Theme.muted;
-                        font-size: Tokens.text-sm;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                }
             }
 
-            if !MyListsData.editing && MyListsData.notice != "": Text {
-                text: MyListsData.notice;
-                color: Theme.muted-highlight;
-                font-size: Tokens.text-base;
-                wrap: word-wrap;
+            if !MyListsData.editing && root.current-notice != "": VerticalLayout {
+                alignment: center;
+                spacing: 14px;
+                padding-top: 28px;
+                Text {
+                    text: root.current-notice;
+                    color: Theme.muted-highlight;
+                    font-size: 15px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                if MyListsData.sections.length == 0: Button {
+                    cross-axis-self-alignment: center;
+                    text: MyListsData.has-entries ? "Clear filters" : root.tab == 1 ? "Browse manga" : "Discover anime";
+                    size: 40px;
+                    rounded: true;
+                    clicked => {
+                        if MyListsData.has-entries { MyListsData.reset(); }
+                        else { MyListsData.browse(); }
+                    }
+                }
             }
 
             VerticalLayout {
-                spacing: 32px;
-                padding-top: 14px;
+                spacing: 34px;
+                accessible-role: tab-panel;
+                accessible-label: root.tab == 1 ? "Manga" : "Anime";
 
-                for group[group-index] in MyListsData.sections: VerticalLayout {
-                    spacing: 16px;
+                for group[group-index] in MyListsData.sections: Rectangle {
+                    height: section.preferred-height;
+                    section := VerticalLayout {
+                        spacing: 14px;
+                        y: (1 - movement.progress) * (group.line-shift * (PosterMetrics.card-height(root.card-width) + root.gap)
+                            + group.group-shift * (76px - root.gap));
 
-                    HorizontalLayout {
-                        alignment: start;
-                        spacing: 16px;
-                        Text {
-                            text: group.name;
-                            font-size: 30px;
-                            font-weight: Tokens.weight-bold;
-                            color: Theme.ink;
-                            vertical-alignment: center;
+                        HorizontalLayout {
+                            height: 28px;
+                            spacing: 10px;
+                            alignment: start;
+                            Text {
+                                text: group.name;
+                                max-width: root.content-width - 90px;
+                                font-size: 22px;
+                                font-weight: Tokens.weight-semibold;
+                                color: Theme.ink;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            CountBadge {
+                                cross-axis-self-alignment: center;
+                                text: group.entries.length;
+                                quiet: true;
+                            }
                         }
-                        Text {
-                            text: group.entries.length;
-                            font-size: 28px;
-                            color: Theme.muted-highlight;
-                            vertical-alignment: center;
-                        }
-                    }
 
-                    VirtualListGrid {
-                        entries: group.entries;
-                        columns: root.columns;
-                        card-width: root.card-width;
-                        gap: root.gap;
-                        row-offset: 1 + group-index * 100000;
-                        viewport-top: scroll.absolute-position.y - self.absolute-position.y;
-                        viewport-height: scroll.height;
-                        reveal(y, height) => { root.reveal(y, height); }
+                        VirtualListGrid {
+                            entries: group.entries;
+                            columns: root.columns;
+                            card-width: root.card-width;
+                            gap: root.gap;
+                            progress: movement.progress;
+                            presence: arrival.progress;
+                            row-offset: 1 + group-index * 100000;
+                            viewport-top: scroll.absolute-position.y - self.absolute-position.y;
+                            viewport-height: scroll.height;
+                            reveal(y, height) => { scroll.reveal(y, height); }
+                        }
                     }
                 }
             }
         }
     }
 
-    if MyListsData.editing: Rectangle {
-        background: #000000a6;
-        x: 0px;
-        width: parent.width - self.x;
+    if root.filter-presence > 0: Rectangle {
         y: ShellLayout.page-top;
-        height: parent.height - self.y;
+        height: parent.height - self.y - ShellLayout.bottom-overlay;
+        TouchArea {
+            clicked => { MyListsData.filters-open = false; }
+        }
+
+        FilterMenu {
+            presence: root.filter-presence;
+            x: parent.width - self.width - root.gutter;
+            y: clamp(toolbar.absolute-position.y - parent.absolute-position.y + toolbar.height + 8px, 8px, max(8px, parent.height - self.height - 8px))
+                + (1 - root.filter-presence) * Motion.rise;
+        }
+
+        if !MyListsData.filters-open: TouchArea { }
+    }
+
+    if root.editor-presence > 0: Rectangle {
+        background: #000000.with-alpha(root.editor-presence * 0.52);
+        y: ShellLayout.page-top;
+        height: parent.height - self.y - ShellLayout.bottom-overlay;
 
         TouchArea {
             clicked => { MyListsData.close-editor(); }
         }
 
         ListEditor {
-            width: min(500px, parent.width - 32px);
+            presence: root.editor-presence;
+            notice: root.editor-notice;
+            width: min(520px, parent.width - 32px);
             height: self.preferred-height;
-            x: !MyListsData.editor-anchored ? (parent.width - self.width) / 2
+            x: !MyListsData.editor-anchored ? round((parent.width - self.width) / 2px) * 1px
                 : clamp(MyListsData.editor-x - parent.absolute-position.x + 12px, 12px, max(12px, parent.width - self.width - 12px));
-            y: !MyListsData.editor-anchored ? max(12px, (parent.height - self.height) / 2)
-                : clamp(MyListsData.editor-y - parent.absolute-position.y + 10px, 12px, max(12px, parent.height - self.height - 12px));
+            y: (!MyListsData.editor-anchored ? max(12px, round((parent.height - self.height) / 2px) * 1px)
+                : clamp(MyListsData.editor-y - parent.absolute-position.y + 10px, 12px, max(12px, parent.height - self.height - 12px)))
+                + (1 - root.editor-presence) * Motion.rise;
         }
+
+        if !MyListsData.editing: TouchArea { }
     }
 }

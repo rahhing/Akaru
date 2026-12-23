@@ -3174,6 +3174,7 @@ fn review_native_redesign() {
         &[ListSection {
             name: "Current".into(),
             entries: ModelRc::from(cards.as_slice()),
+            ..Default::default()
         }][..],
     ));
     ui.set_page(PageKind::MyLists);
@@ -4007,6 +4008,7 @@ fn my_lists_uses_native_hover_and_a_separate_context_menu() {
             score: "8.8".into(),
             ..Default::default()
         })),
+        ..Default::default()
     }]));
     ui.set_page(PageKind::MyLists);
     pump.step();
