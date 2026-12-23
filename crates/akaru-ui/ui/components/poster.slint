@@ -74,6 +74,34 @@ export component ConcealedCard inherits Rectangle {
     }
 }
 
+component ListBadges inherits Rectangle {
+    in property <Poster> poster;
+
+    property <length> edge: 9px;
+    property <length> counted: count.text == "" ? 0px : count.preferred-width + 8px;
+    property <length> free: root.width - 2 * root.edge - root.counted;
+
+    height: Tokens.badge-lg;
+
+    count := Text {
+        x: root.edge;
+        visible: self.preferred-width <= root.width - 2 * root.edge;
+        text: root.poster.progress-text;
+        color: #ffffff;
+        font-size: Tokens.text-sm;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+    }
+
+    rating := AudienceScore {
+        x: root.width - self.width - root.edge;
+        visible: root.poster.score > 0 && self.width <= root.free;
+        bare: self.full-width > root.free;
+        score: root.poster.score;
+        text: root.poster.score-text;
+    }
+}
+
 export component PosterCard inherits Rectangle {
     in property <Poster> poster;
     in property <bool> focused;
@@ -157,21 +185,9 @@ export component PosterCard inherits Rectangle {
                     background: ArtworkAccent.progress;
                 }
             }
-            if root.list-badges && root.poster.progress-text != "": Text {
-                x: 9px;
+            if root.list-badges: ListBadges {
                 y: parent.height - self.height - root.badge-inset;
-                height: Tokens.badge-lg;
-                vertical-alignment: center;
-                text: root.poster.progress-text;
-                color: #ffffff;
-                font-size: Tokens.text-sm;
-                font-weight: Tokens.weight-semibold;
-            }
-            if root.list-badges && root.poster.score > 0: AudienceScore {
-                x: parent.width - self.width - 8px;
-                y: parent.height - self.height - root.badge-inset;
-                score: root.poster.score;
-                text: root.poster.score-text;
+                poster: root.poster;
             }
 
             if root.captioned && root.over-picture: Rectangle {

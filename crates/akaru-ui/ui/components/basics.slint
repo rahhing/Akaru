@@ -123,28 +123,31 @@ export component SectionHeader inherits VerticalLayout {
 export component AudienceScore inherits Rectangle {
     in property <int> score;
     in property <string> text;
+    in property <bool> bare;
+    out property <length> bare-width: figure.preferred-width;
+    out property <length> full-width: figure.preferred-width + 18px + root.height;
 
     property <color> tone: root.score >= 82 ? Hue.indigo-300 : root.score >= 70 ? #57a181 : root.score >= 60 ? #a0b974 : root.score >= 40 ? #9d8741 : #b45d5d;
 
     height: Tokens.badge-lg;
-    width: row.preferred-width;
+    width: root.bare ? root.bare-width : root.full-width;
     border-radius: self.height / 2;
-    background: #00000033;
+    background: root.bare ? transparent : #00000033;
 
-    row := HorizontalLayout {
-        padding-left: root.height / 2;
-        padding-right: root.height / 2;
+    HorizontalLayout {
+        padding-left: root.bare ? 0px : root.height / 2;
+        padding-right: root.bare ? 0px : root.height / 2;
         spacing: 6px;
         alignment: center;
 
-        Icon {
+        if !root.bare: Icon {
             source: @image-url("../assets/icons/heart.svg");
             size: 12px;
             tint: root.tone;
             y: (parent.height - self.height) / 2;
         }
 
-        Text {
+        figure := Text {
             text: root.text;
             color: root.tone;
             font-size: Tokens.text-sm;
