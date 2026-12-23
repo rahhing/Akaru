@@ -39,6 +39,10 @@ const REGULAR: PhysicalSize = PhysicalSize {
     width: 1440,
     height: 900,
 };
+const VAST: PhysicalSize = PhysicalSize {
+    width: 2000,
+    height: 1125,
+};
 const COMPACT: PhysicalSize = PhysicalSize {
     width: 1024,
     height: 640,
@@ -695,4 +699,10 @@ fn every_style_sheets_regular() {
 #[ignore = "writes one contact sheet per style into AKARU_SHEETS"]
 fn every_style_sheets_compact() {
     sheets(COMPACT);
+}
+
+#[test]
+#[ignore = "writes one contact sheet per style into AKARU_SHEETS"]
+fn every_style_sheets_vast() {
+    sheets(VAST);
 }
