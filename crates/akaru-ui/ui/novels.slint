@@ -466,7 +466,7 @@ component NovelTable inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
             Text {
                 text: NovelsData.total == 1 ? "1 chapter" : NovelsData.total + " chapters";
-                color: Theme.muted-highlight;
+                color: Theme.ink.with-alpha(0.82);
                 vertical-alignment: center;
                 font-size: Tokens.text-sm;
             }

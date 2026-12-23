@@ -238,7 +238,7 @@ component ChapterTable inherits Rectangle {
             if MangaData.chapter-rows.length == 0: Text {
                 height: 72px;
                 text: MangaData.chapter-query != "" ? "No chapters match this search." : MangaData.show-downloaded ? "No chapters downloaded." : "No chapters yet.";
-                color: Theme.muted;
+                color: Theme.muted-highlight;
                 font-size: Tokens.text-sm;
                 horizontal-alignment: center;
                 vertical-alignment: center;

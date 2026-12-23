@@ -202,7 +202,7 @@ export component ChapterLine inherits Rectangle {
         if root.show-scanlator: Text {
             width: root.scanlator-width;
             text: root.chapter.scanlator;
-            color: Theme.muted;
+            color: Theme.muted-highlight;
             font-size: Tokens.text-sm;
             vertical-alignment: center;
             overflow: elide;
@@ -211,7 +211,7 @@ export component ChapterLine inherits Rectangle {
         if root.show-language: Text {
             width: root.language-width;
             text: root.chapter.language;
-            color: Theme.muted;
+            color: Theme.muted-highlight;
             font-size: Tokens.text-sm;
             vertical-alignment: center;
             overflow: elide;
@@ -335,7 +335,7 @@ export component ChapterPager inherits HorizontalLayout {
 
     Text {
         text: root.total == 1 ? "1 chapter" : root.total + " chapters";
-        color: Theme.muted;
+        color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
         vertical-alignment: center;
     }
