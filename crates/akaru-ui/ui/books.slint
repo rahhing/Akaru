@@ -7,10 +7,11 @@ import { ReadingSpotlight } from "reading.slint";
 import { Motion } from "components/motion.slint";
 import { ShellLayout } from "settings-data.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
+import { SelectField } from "components/field.slint";
 
 export struct BookShelfRow {
     index: int,
@@ -95,6 +96,11 @@ export component BooksPage inherits Rectangle {
     background: Theme.background;
 
     property <bool> linking: BooksData.link-book;
+    property <bool> adding: BooksData.add-catalog;
+    property <float> linking-presence: root.linking ? 1 : 0;
+    property <float> adding-presence: root.adding ? 1 : 0;
+    animate linking-presence { duration: root.linking ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    animate adding-presence { duration: root.adding ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     changed linking => { if self.linking { page.content-y = 0px; } }
 
     page := ScrollView {
@@ -131,12 +137,17 @@ export component BooksPage inherits Rectangle {
                 }
             }
 
-            if BooksData.add-catalog: Rectangle {
-                min-height: 120px;
+            if root.adding-presence > 0: Rectangle {
+                height: root.adding-presence * max(120px, catalog-form.preferred-height);
+                opacity: root.adding-presence;
+                clip: root.adding-presence < 1;
                 background: Theme.gray-900;
                 border-radius: 22px;
 
-                VerticalLayout {
+                catalog-form := VerticalLayout {
+                    width: parent.width;
+                    height: max(120px, self.preferred-height);
+                    y: 0px;
                     padding: 18px;
                     spacing: 8px;
                     HorizontalLayout {
@@ -161,12 +172,17 @@ export component BooksPage inherits Rectangle {
                 }
             }
 
-            if BooksData.link-book: Rectangle {
-                min-height: 128px;
+            if root.linking-presence > 0: Rectangle {
+                height: root.linking-presence * max(128px, match-form.preferred-height);
+                opacity: root.linking-presence;
+                clip: root.linking-presence < 1;
                 background: Theme.gray-900;
                 border-radius: 22px;
 
-                VerticalLayout {
+                match-form := VerticalLayout {
+                    width: parent.width;
+                    height: max(128px, self.preferred-height);
+                    y: 0px;
                     padding: 18px;
                     spacing: 8px;
                     HorizontalLayout {
@@ -181,13 +197,28 @@ export component BooksPage inherits Rectangle {
                     }
                     if BooksData.matches.length > 0: HorizontalLayout {
                         spacing: 8px;
-                        match := ComboBox { model: BooksData.matches; current-index: 0; horizontal-stretch: 2; }
-                        unit := ComboBox { model: ["Volume", "Chapter"]; current-index: 0; }
+                        property <int> match;
+                        property <int> unit;
+                        property <[string]> matches: BooksData.matches;
+                        changed matches => { self.match = 0; }
+                        SelectField {
+                            model: BooksData.matches;
+                            current-index: parent.match;
+                            size: Tokens.button-md;
+                            horizontal-stretch: 2;
+                            selected(index) => { parent.match = index; }
+                        }
+                        SelectField {
+                            model: ["Volume", "Chapter"];
+                            current-index: parent.unit;
+                            size: Tokens.button-md;
+                            selected(index) => { parent.unit = index; }
+                        }
                         number := LineEdit { placeholder-text: "Number"; input-type: InputType.number; text: "1"; }
                         Button {
                             text: "Save match";
                             enabled: number.text != "";
-                            clicked => { BooksData.match-save(match.current-index, unit.current-index == 0, number.text); }
+                            clicked => { BooksData.match-save(parent.match, parent.unit == 0, number.text); }
                         }
                     }
                 }
