@@ -708,3 +708,38 @@ fn resolution(value: &str) -> u32 {
             .unwrap_or_default(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use akaru_types::DebridProvider;
+
+    use super::debrid_secret;
+    use crate::ProfileId;
+
+    #[test]
+    fn every_debrid_key_keeps_its_secret_name() {
+        let profile = ProfileId::new("profile-1");
+        let names = [
+            DebridProvider::TorBox,
+            DebridProvider::RealDebrid,
+            DebridProvider::AllDebrid,
+            DebridProvider::Premiumize,
+        ]
+        .map(|provider| {
+            debrid_secret(&profile, provider)
+                .unwrap()
+                .as_str()
+                .to_owned()
+        });
+
+        assert_eq!(
+            names,
+            [
+                "streaming/profile-1/torbox",
+                "streaming/profile-1/real-debrid",
+                "streaming/profile-1/all-debrid",
+                "streaming/profile-1/premiumize",
+            ]
+        );
+    }
+}

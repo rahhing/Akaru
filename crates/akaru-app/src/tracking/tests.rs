@@ -34,11 +34,11 @@ use tokio::{
 use super::{Client, slot};
 use crate::{
     AniListId, AniListKind, AniListPlaybackOutcome, AniListScope, AniListStatus, App,
-    CatalogPlayback, EpisodeCard, EpisodeRef, MediaBrowserKind, MediaDuration, MediaError,
-    MediaIds, MediaTarget, MemorySecretStore, PlayOptions, PlaybackEvent, PlaybackIdentity,
-    PlaybackProgress, PlaybackSession, PlaybackSource, ScopeClosed, ServerItemId, StartConfig,
-    StartupOptions, Timestamp, TitleKey, TrackerService, TrackingError, TrackingPlayback,
-    TrackingProfile, media_tests::replay::Replay,
+    CatalogPlayback, EpisodeCard, EpisodeRef, HistoryProvider, MediaBrowserKind, MediaDuration,
+    MediaError, MediaIds, MediaTarget, MemorySecretStore, PlayOptions, PlaybackEvent,
+    PlaybackIdentity, PlaybackProgress, PlaybackSession, PlaybackSource, ScopeClosed, ServerItemId,
+    StartConfig, StartupOptions, Timestamp, TitleKey, TrackerService, TrackingError,
+    TrackingPlayback, TrackingProfile, media_tests::replay::Replay,
 };
 
 const SERIES: &str = "Fixture Anime";
@@ -1031,4 +1031,53 @@ async fn check_plex_second_cour(rewatch: bool, matching_episode_id: bool) {
     zip.finish();
     plex.finish();
     server.finish();
+}
+
+#[tokio::test]
+async fn connected_trackers_are_listed_by_name_in_the_shown_order() {
+    let directory = tempfile::tempdir().unwrap();
+    let app = start(directory.path()).await;
+    let profile = manual_tracking(&app).await;
+
+    for service in [
+        TrackerService::Mal,
+        TrackerService::Trakt,
+        TrackerService::Simkl,
+        TrackerService::Mdblist,
+    ] {
+        let mut config = ClientConfig::new(service);
+        let settings = profile.settings().unwrap().tracker(service).clone();
+        let account = TrackerAccount::new(profile.profile_id().clone(), "primary");
+
+        config.api_base = "http://127.0.0.1:9/".into();
+        config.client_id = "fixture-client".into();
+        config.simkl_v1_client_id = "fixture-client".into();
+
+        let client = TrackerClient::new(config, account, http(), profile.secrets.clone()).unwrap();
+
+        client
+            .install_tokens(OAuthTokens::new("fixture-token".into(), None, None).unwrap())
+            .unwrap();
+        profile.tracker_clients.lock()[slot(service)] = Some(Client { settings, client });
+    }
+
+    let rows = app
+        .connected_history()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.name, row.provider))
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        rows,
+        [
+            ("Trakt".to_owned(), HistoryProvider::Trakt),
+            ("SIMKL".to_owned(), HistoryProvider::Simkl),
+            ("MyAnimeList".to_owned(), HistoryProvider::Mal),
+            ("MDBList".to_owned(), HistoryProvider::Mdblist),
+        ]
+    );
+
+    app.shutdown().await;
 }

@@ -549,3 +549,56 @@ pub enum DownloadEvent {
     QueueResumed,
     OfflineModeChanged { offline: bool },
 }
+
+#[cfg(test)]
+mod tests {
+    use akaru_types::{DebridProvider, ServerBackend, ServerId};
+
+    use super::SourceKind;
+
+    fn server(backend: ServerBackend, name: &str) -> SourceKind {
+        SourceKind::MediaServer {
+            server_id: ServerId::new("server-1"),
+            backend,
+            server_name: name.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_server_without_a_name_is_shown_by_its_kind() {
+        let unnamed = [
+            ServerBackend::Plex,
+            ServerBackend::Jellyfin,
+            ServerBackend::Emby,
+        ]
+        .map(|backend| server(backend, "").display_name());
+        let named = server(ServerBackend::Plex, "Living room").display_name();
+
+        assert_eq!(unnamed, ["Plex", "Jellyfin", "Emby"]);
+        assert_eq!(named, "Living room");
+    }
+
+    #[test]
+    fn debrid_sources_keep_their_label_and_queue_key() {
+        let sources = [
+            DebridProvider::TorBox,
+            DebridProvider::RealDebrid,
+            DebridProvider::AllDebrid,
+            DebridProvider::Premiumize,
+        ]
+        .map(|provider| SourceKind::Debrid { provider });
+        let labels = sources.each_ref().map(SourceKind::display_name);
+        let keys = sources.each_ref().map(SourceKind::concurrency_key);
+
+        assert_eq!(labels, ["TorBox", "RealDebrid", "AllDebrid", "Premiumize"]);
+        assert_eq!(
+            keys,
+            [
+                "debrid:TorBox",
+                "debrid:RealDebrid",
+                "debrid:AllDebrid",
+                "debrid:Premiumize",
+            ]
+        );
+    }
+}

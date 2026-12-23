@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 
 use crate::{
-    App, CollectionStatus, ConnectionStatus, DomainEvent, ImageFit, ImageSize, LibraryId,
-    MediaAction, MediaBrowserKind, MediaDuration, MediaError, PlayMethod, PlayOptions,
+    App, CollectionStatus, ConnectionStatus, DomainEvent, HistoryProvider, ImageFit, ImageSize,
+    LibraryId, MediaAction, MediaBrowserKind, MediaDuration, MediaError, PlayMethod, PlayOptions,
     PlaybackEvent, PlaybackProgress, RailKind, ServerError, ServerId, ServerLibraryQuery,
     SignInState, StartConfig, TitleKey, TitleKind, VectorDiff, ViewUpdate, media::MediaOptions,
     media_tests::replay::Replay,
@@ -1399,4 +1399,65 @@ async fn movie_retry_checks_both_servers_again_and_uses_target_progress() {
 
     jelly.finish();
     emby.finish();
+}
+
+#[tokio::test]
+async fn connected_history_names_jellyfin_and_emby_after_the_server() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut jellyfin = recording(JELLYFIN_SIGN_IN);
+    let mut emby = recording(EMBY_SIGN_IN);
+
+    jellyfin.truncate(2);
+    emby.truncate(2);
+
+    let jellyfin = Replay::start(&serde_json::to_string(&jellyfin).unwrap());
+    let emby = Replay::start(&serde_json::to_string(&emby).unwrap());
+    let app = start(
+        directory.path(),
+        Arc::new(MemorySecretStore::default()),
+        MediaOptions::default(),
+    )
+    .await;
+    let mut expected = Vec::new();
+
+    for (kind, base, label, provider) in [
+        (
+            MediaBrowserKind::Jellyfin,
+            jellyfin.base.clone(),
+            "Jellyfin",
+            HistoryProvider::Jellyfin,
+        ),
+        (
+            MediaBrowserKind::Emby,
+            emby.base.join("/emby").unwrap(),
+            "Emby",
+            HistoryProvider::Emby,
+        ),
+    ] {
+        let server = app
+            .sign_in_with_password(
+                kind,
+                vec![base.into()],
+                "test-user".into(),
+                "test-password".into(),
+                true,
+            )
+            .await
+            .unwrap();
+
+        expected.push((format!("{} · {label}", server.name), provider));
+    }
+
+    let mut rows = app
+        .connected_history()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.name, row.provider))
+        .collect::<Vec<_>>();
+
+    rows.sort_by(|a, b| b.0.cmp(&a.0));
+    expected.sort_by(|a, b| b.0.cmp(&a.0));
+
+    assert_eq!(rows, expected);
 }

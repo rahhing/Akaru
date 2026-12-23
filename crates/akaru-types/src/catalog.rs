@@ -177,6 +177,26 @@ tagged_serde! {
 mod tests {
     use super::*;
 
+    const DEBRID_TAGS: [(DebridProvider, &str); 4] = [
+        (DebridProvider::TorBox, "torbox"),
+        (DebridProvider::RealDebrid, "real-debrid"),
+        (DebridProvider::AllDebrid, "all-debrid"),
+        (DebridProvider::Premiumize, "premiumize"),
+    ];
+
+    #[test]
+    fn every_debrid_provider_is_stored_by_its_tag() {
+        for (provider, tag) in DEBRID_TAGS {
+            let stored = postcard::to_allocvec(&provider).unwrap();
+
+            assert_eq!(postcard::from_bytes::<&str>(&stored), Ok(tag));
+            assert_eq!(
+                postcard::from_bytes::<DebridProvider>(&stored),
+                Ok(provider)
+            );
+        }
+    }
+
     #[test]
     fn catalog_variants_round_trip_with_string_tags() {
         let episode = EpisodeRef::Creditless {

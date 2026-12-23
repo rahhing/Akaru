@@ -289,3 +289,21 @@ pub(crate) fn iso_timestamp(value: &str) -> Option<Timestamp> {
 pub(crate) fn premium_active(expiry: Option<Timestamp>) -> bool {
     expiry.is_some_and(|timestamp| timestamp > Timestamp::from(SystemTime::now()))
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::ProviderKind;
+
+    #[test]
+    fn errors_and_labels_use_the_service_names() {
+        let names = [
+            ProviderKind::TorBox,
+            ProviderKind::RealDebrid,
+            ProviderKind::AllDebrid,
+            ProviderKind::Premiumize,
+        ]
+        .map(|provider| provider.to_string());
+
+        assert_eq!(names, ["TorBox", "Real-Debrid", "AllDebrid", "Premiumize"]);
+    }
+}

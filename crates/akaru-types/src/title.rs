@@ -76,6 +76,25 @@ impl FromStr for ServerBackend {
 mod tests {
     use super::*;
 
+    const BACKEND_TAGS: [(ServerBackend, &str); 3] = [
+        (ServerBackend::Plex, "plex"),
+        (ServerBackend::Jellyfin, "jellyfin"),
+        (ServerBackend::Emby, "emby"),
+    ];
+
+    #[test]
+    fn every_backend_tag_parses_back_and_is_the_stored_text() {
+        for (backend, tag) in BACKEND_TAGS {
+            let stored = postcard::to_allocvec(&backend).unwrap();
+
+            assert_eq!(backend.as_str(), tag);
+            assert_eq!(backend.to_string(), tag);
+            assert_eq!(tag.parse(), Ok(backend));
+            assert_eq!(postcard::from_bytes::<&str>(&stored), Ok(tag));
+            assert_eq!(postcard::from_bytes::<ServerBackend>(&stored), Ok(backend));
+        }
+    }
+
     #[test]
     fn unknown_backend_is_an_error() {
         let parsed = "kodi".parse::<ServerBackend>();

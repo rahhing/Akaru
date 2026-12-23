@@ -18,7 +18,7 @@ use url::Url;
 
 use super::{PLEX_SIGN_IN, Replay, key, recording, start};
 use crate::{
-    App, BingeCountdown, MediaDuration, NextAction, PlayOptions,
+    App, BingeCountdown, HistoryProvider, MediaDuration, NextAction, PlayOptions,
     PlaybackEvent::{self, *},
     PlaybackProgress, PlaybackSession, ServerId, SignInState,
     media::MediaOptions,
@@ -664,4 +664,15 @@ async fn offline_progress_is_superseded_when_online_reporting_recovers() {
     assert_eq!(pms.app.sync_now().await.unwrap().replayed_ops, 0);
 
     pms.check(1, 0, 100000);
+}
+
+#[tokio::test]
+async fn connected_history_names_plex_after_the_server() {
+    let pms = Pms::new(90).await;
+    let summary = pms.app.servers().unwrap().remove(0);
+    let rows = pms.app.connected_history().await.unwrap();
+
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].name, format!("{} · Plex", summary.name));
+    assert_eq!(rows[0].provider, HistoryProvider::Plex);
 }

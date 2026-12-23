@@ -1,14 +1,14 @@
-//! An offer is bound to the exact server item and profile which failed.
-//! Discovery reads metadata only; playback starts only on confirmation.
-use crate::{
-    App, MediaDuration, MediaError, PlayOptions, PlaybackSession, TitleKey, VersionId,
-    context::media_time, media::MediaProfile,
-};
-use akaru_servers::{AvailableEdition, Health, IdLinks, MediaKind, ServerSession};
-use akaru_types::{ServerBackend, TmdbKind};
 use std::{
     sync::{Arc, Weak},
     time::Duration,
+};
+
+use akaru_servers::{AvailableEdition, Health, IdLinks, MediaKind, ServerSession};
+use akaru_types::{ServerBackend, TmdbKind};
+
+use crate::{
+    App, MediaDuration, MediaError, PlayOptions, PlaybackSession, TitleKey, VersionId,
+    context::media_time, media::MediaProfile,
 };
 
 #[derive(Clone)]
@@ -56,6 +56,7 @@ async fn inspect(session: &ServerSession, key: &TitleKey) -> Option<Vec<Availabl
     let TitleKey::Server { server, item } = key else {
         return None;
     };
+
     if server != &session.id || session.health() != Health::Online {
         return None;
     }
@@ -119,6 +120,7 @@ impl CopyRetry {
     async fn movie_start(&self, proof: &MovieProof) -> Option<MediaDuration> {
         let origin = proof.origin.upgrade()?;
         let target = self.0.session.upgrade()?;
+
         let (a, b) = tokio::join!(inspect(&origin, &proof.key), inspect(&target, &self.0.key));
         let a = a?;
         let (ids, _) = a.first()?.movie.as_ref()?;
@@ -136,6 +138,7 @@ impl CopyRetry {
         if !self.is_current(app) {
             return Err(MediaError::ConnectionChanged);
         }
+
         let owner = self
             .0
             .owner
@@ -149,6 +152,7 @@ impl CopyRetry {
                 _ = cancel.cancelled() => None,
                 result = tokio::time::timeout(Duration::from_secs(5), self.movie_start(proof)) => result.ok().flatten(),
             };
+
             if !self.is_current(app) {
                 return Err(MediaError::ConnectionChanged);
             }
@@ -167,6 +171,7 @@ impl CopyRetry {
             .upgrade()
             .ok_or(MediaError::ConnectionChanged)?;
         let scope = owner.clone();
+
         let playback = scope
             .run(async move {
                 owner
@@ -174,6 +179,7 @@ impl CopyRetry {
                     .await
             })
             .await?;
+
         if !self.is_current(app)
             || playback.is_local_copy()
             || playback.source.version != self.0.version
@@ -200,8 +206,10 @@ impl App {
         if self.is_offline_mode() || failed.as_str().trim().is_empty() {
             return None;
         }
+
         let profile = self.media.as_ref()?.current_profile()?;
         let (session, item) = profile.target(key).ok()?;
+
         if profile.profile.cancellation().is_cancelled() {
             return None;
         }
@@ -225,9 +233,11 @@ impl App {
         {
             return None;
         }
+
         let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
         let provider = session.source.playback_init()?;
         let cancel = profile.profile.cancellation();
+
         let editions = tokio::select! {
             _ = cancel.cancelled() => return None,
             result = tokio::time::timeout(Duration::from_secs(5),provider.available_editions(&item)) => result.ok()?.ok()?,
@@ -241,6 +251,7 @@ impl App {
         });
         let Some((version, height)) = local else {
             let (origin_ids, _) = editions.first()?.movie.as_ref()?;
+
             if !current_movie(&profile, key, origin_ids) || session.health() != Health::Online {
                 return None;
             }
@@ -260,12 +271,16 @@ impl App {
                     .then(|| k.clone())
                 })
                 .collect();
+
             candidates.sort_unstable();
+
             let mut checked = 0;
+
             for candidate in candidates {
                 let Ok((target, _)) = profile.target(&candidate) else {
                     continue;
                 };
+
                 if target.health() != Health::Online {
                     continue;
                 }
@@ -276,6 +291,7 @@ impl App {
                 if profile.ensure_current(&session).is_err() || self.is_offline_mode() {
                     return None;
                 }
+
                 let observed = tokio::select! {
                     _ = cancel.cancelled() => return None,
                     result = tokio::time::timeout_at(deadline, inspect(&target,&candidate)) => result.ok()?,
@@ -291,6 +307,7 @@ impl App {
                 }) else {
                     continue;
                 };
+
                 let retry = CopyRetry(Arc::new(Offer {
                     owner: Arc::downgrade(&profile),
                     session: Arc::downgrade(&target),
@@ -306,10 +323,12 @@ impl App {
                         backend: target.source.profile().backend,
                     }),
                 }));
+
                 return retry.is_current(self).then_some(retry);
             }
             return None;
         };
+
         let retry = CopyRetry(Arc::new(Offer {
             owner: Arc::downgrade(&profile),
             session: Arc::downgrade(&session),
@@ -326,6 +345,7 @@ impl App {
 #[test]
 fn retry_requires_identical_typed_movie_ids_without_conflicts() {
     use akaru_types::{ImdbId, TmdbKey};
+
     let a = IdLinks {
         tmdb: Some(TmdbKey {
             kind: TmdbKind::Movie,
@@ -334,10 +354,15 @@ fn retry_requires_identical_typed_movie_ids_without_conflicts() {
         imdb: Some(ImdbId::new("tt123")),
         ..Default::default()
     };
+
     assert!(same_movie(&a, &a));
+
     let mut b = a.clone();
+
     b.imdb = Some(ImdbId::new("tt124"));
+
     assert!(!same_movie(&a, &b));
+
     b.imdb = None;
     for (kind, id) in [
         (TmdbKind::Tv, 42),
@@ -345,10 +370,55 @@ fn retry_requires_identical_typed_movie_ids_without_conflicts() {
         (TmdbKind::Movie, 43),
     ] {
         b.tmdb = Some(TmdbKey { kind, id });
+
         assert!(!same_movie(&a, &b));
         if id == 0 || kind == TmdbKind::Tv {
             assert!(!same_movie(&b, &b));
         }
     }
+
     assert!(!same_movie(&IdLinks::default(), &IdLinks::default()));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Weak};
+
+    use akaru_servers::IdLinks;
+    use akaru_types::{AniListId, ServerBackend, TitleKey, VersionId};
+
+    use super::{CopyRetry, MovieProof, Offer};
+
+    fn offer(movie: Option<ServerBackend>) -> CopyRetry {
+        let key = TitleKey::AniList(AniListId::new(1));
+
+        CopyRetry(Arc::new(Offer {
+            owner: Weak::new(),
+            session: Weak::new(),
+            key: key.clone(),
+            version: VersionId::new("hd"),
+            height: None,
+            start: None,
+            movie: movie.map(|backend| MovieProof {
+                origin: Weak::new(),
+                key,
+                origin_ids: IdLinks::default(),
+                target_ids: IdLinks::default(),
+                backend,
+            }),
+        }))
+    }
+
+    #[test]
+    fn a_copy_on_another_server_names_that_server_kind() {
+        let names = [
+            ServerBackend::Plex,
+            ServerBackend::Jellyfin,
+            ServerBackend::Emby,
+        ]
+        .map(|backend| offer(Some(backend)).other_provider());
+
+        assert_eq!(names, [Some("Plex"), Some("Jellyfin"), Some("Emby")]);
+        assert_eq!(offer(None).other_provider(), None);
+    }
 }
