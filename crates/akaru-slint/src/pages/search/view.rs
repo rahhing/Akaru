@@ -1,6 +1,6 @@
 use akaru_app::{
-    AniListSeason, Card, FILTERS, FilterView, SearchConditions, SearchFacets, SearchFailure,
-    SearchHit, SearchSkip, SearchSource, StageHit, TitleKind, Wish,
+    AniListSeason, App, Card, FILTERS, FilterView, SearchConditions, SearchFacets, SearchFailure,
+    SearchHit, SearchSkip, SearchSource, StageHit, TitleKey, TitleKind, Wish,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -8,6 +8,7 @@ use crate::{
     AppWindow, HomeData, Poster, SearchBest, SearchChip, SearchFilterGroup, SearchSide,
     SentenceWord,
     cards::{Cards, Fetch, kind_name, play_label},
+    navigation::Page,
     pages::{home::episode_action, seerr},
 };
 
@@ -133,6 +134,13 @@ pub fn start_label(ui: &AppWindow, cards: &Cards, card: &Card) -> String {
         .iter()
         .find(|episode| cards.key(episode.id).as_ref() == Some(&card.key))
         .map_or_else(|| "Play".to_owned(), |episode| episode_action(&episode))
+}
+
+pub fn start_page(app: &App, key: TitleKey, series: String) -> Page {
+    match app.server_copy(&key) {
+        Some(copy) => Page::resume(copy, Some(series)),
+        None => Page::title(key),
+    }
 }
 
 pub fn poster(cards: &Cards, hit: &StageHit, id: i32) -> Poster {

@@ -113,6 +113,19 @@ impl App {
             .unwrap_or_else(|| key.clone())
     }
 
+    pub fn server_copy(&self, key: &TitleKey) -> Option<TitleKey> {
+        if matches!(key, TitleKey::Server { .. }) {
+            return Some(key.clone());
+        }
+
+        let (_, profile) = self.media_profile().ok()?;
+
+        cached_roots(&profile)
+            .into_iter()
+            .find(|item| identity(item, &item.ids, self.local.mappings.as_deref()) == *key)
+            .map(|item| item.key)
+    }
+
     pub(crate) fn graph_cards(&self, query: &LibraryQuery) -> Vec<Card> {
         self.graph_cards_with_files(query, |_| {})
     }

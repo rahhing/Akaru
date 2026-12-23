@@ -6,7 +6,7 @@ use std::{
 
 use akaru_app::{
     DownloadsTab, ExtensionsTab, LiveTvTab, MyListsTab, SearchArea, SearchConditions, SearchHit,
-    SearchScope, SearchSlot, SettingsTab, StageHit, TitleKind, arrange, seerr::MediaKind,
+    SearchScope, SearchSlot, SettingsTab, StageHit, TitleKey, TitleKind, arrange, seerr::MediaKind,
 };
 use akaru_focus::Key;
 use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
@@ -93,6 +93,7 @@ impl Reach {
 #[derive(Clone)]
 enum Act {
     Open(Page),
+    Play(TitleKey, String),
     Request(MediaKind, u32),
     Complete(String),
     Repeat(String),
@@ -1058,13 +1059,13 @@ impl Spotlight {
                     (
                         format!("{} {title}", if resumes { "Resume" } else { "Play" }),
                         "play",
-                        Page::resume(card.key.clone(), Some(title)),
+                        Act::Play(card.key.clone(), title),
                         Some(Act::Open(page)),
                     )
                 } else if card.kind == TitleKind::Manga {
-                    (format!("Read {title}"), "read", page, None)
+                    (format!("Read {title}"), "read", Act::Open(page), None)
                 } else {
-                    (format!("Open {title}"), "details", page, None)
+                    (format!("Open {title}"), "details", Act::Open(page), None)
                 };
 
                 if hit.credit.is_none() {
@@ -1080,7 +1081,7 @@ impl Spotlight {
                     view,
                     label,
                     kind,
-                    open: Act::Open(open),
+                    open,
                     details,
                 })
             }
@@ -1159,6 +1160,10 @@ impl Spotlight {
             Act::Open(page) => {
                 self.leave_with(&asked);
                 self.ctx.open(page);
+            }
+            Act::Play(key, title) => {
+                self.leave_with(&asked);
+                self.ctx.open(view::start_page(&self.ctx.app, key, title));
             }
             Act::Request(kind, id) => {
                 self.leave_with(&asked);
