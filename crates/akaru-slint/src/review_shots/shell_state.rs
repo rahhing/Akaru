@@ -4,7 +4,8 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::{Pump, review_window};
 use crate::{
-    AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, PageKind, Slide,
+    AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData,
+    NavigationEdge, PageKind, Poster, ShellLayout, Slide,
 };
 
 const WIDTH: u32 = 1280;
@@ -58,4 +59,33 @@ fn a_focused_hero_stays_in_view_while_a_shelf_has_nothing_to_focus() {
     rest(&pump);
 
     assert_eq!(home.get_scroll(), 0.0);
+}
+
+#[test]
+fn moving_up_into_the_top_bar_brings_back_the_top_of_the_page() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+    let ids = ui.global::<Ids>();
+    let library = ui.global::<LibraryData>();
+
+    ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
+    library.set_posters(ModelRc::new(VecModel::from(
+        (0..90)
+            .map(|id| Poster {
+                id,
+                title: "Glass Harbor".into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_page(PageKind::Library);
+    rest(&pump);
+    library.set_scroll(-200.0);
+    rest(&pump);
+
+    assert_eq!(library.get_scroll(), -200.0);
+
+    point_at(&ui, ids.get_rail(), ids.get_rail_row());
+    rest(&pump);
+
+    assert_eq!(library.get_scroll(), 0.0);
 }

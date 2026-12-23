@@ -1207,7 +1207,7 @@ export component TitlePage inherits Rectangle {
         : root.active-tab == 4 ? details.preferred-height : 0px;
     property <length> keep-scroll;
     property <int> content-row: FocusState.row-in(Ids.title);
-    property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+    property <bool> top-focused: FocusState.in-top-bar;
     property <int> episode-focus: FocusState.index-in(Ids.title, Ids.title-episodes-row);
     property <int> trailer-focus: FocusState.index-in(Ids.title, Ids.title-trailers-row);
     property <int> panel-focus: FocusState.index-in(Ids.title, Ids.title-up-next-row);

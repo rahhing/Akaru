@@ -236,7 +236,7 @@ export component LibraryPage inherits Rectangle {
     property <length> column-x: PageLayout.gutter(root.width);
     property <length> column-width: max(0px, root.width - 2 * root.column-x);
     property <int> content-row: FocusState.row-in(Ids.library);
-    property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+    property <bool> top-focused: FocusState.in-top-bar;
     property <int> focused-episode: FocusState.index-in(Ids.library, Ids.library-continue-row);
     property <int> focused-poster: FocusState.index-in(Ids.library, Ids.library-grid-row);
     property <string> focused-backdrop: root.focused-episode >= 0 && root.focused-episode < root.continue-watching.episodes.length

@@ -234,7 +234,7 @@ export component HomeFrame inherits Rectangle {
     out property <length> column-x: PageLayout.gutter(root.width);
     out property <length> column-width: max(0px, root.width - 2 * root.column-x);
     out property <int> content-row: FocusState.row-in(Ids.home);
-    out property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+    out property <bool> top-focused: FocusState.in-top-bar;
     property <int> content-index: FocusState.index-in(Ids.home, root.content-row);
     property <int> place: root.content-row < 0 ? -1 : root.content-row * 1000 + root.content-index;
     property <float> tools-presence: HomeData.actions-open ? 1 : 0;

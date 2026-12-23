@@ -239,7 +239,7 @@ export component DiscoverPage inherits Rectangle {
     property <length> column-x: root.content-x + PageLayout.gutter(root.width - root.content-x);
     property <length> column-width: max(0px, root.width - root.column-x - PageLayout.gutter(root.width - root.content-x));
     property <int> content-row: FocusState.row-in(Ids.content);
-    property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+    property <bool> top-focused: FocusState.in-top-bar;
     property <bool> schedule: root.tab == 1;
     property <int> schedule-columns: clamp(floor(root.column-width / 290px), 1, 4);
     property <bool> schedule-menu;
