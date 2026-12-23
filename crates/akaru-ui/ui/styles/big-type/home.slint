@@ -78,6 +78,7 @@ component TitleWord inherits Rectangle {
     in property <Episode> episode;
     in property <length> word;
     in property <length> shift;
+    in property <length> aside;
     in property <bool> selected;
     in property <bool> focused;
     callback point();
@@ -91,7 +92,8 @@ component TitleWord inherits Rectangle {
     property <string> number: root.episode.episode <= 0 ? ""
         : root.episode.season > 0 ? "S\{root.episode.season} E\{root.episode.episode}" : "Episode \{root.episode.episode}";
     property <string> episode-title: root.hide-name || root.concealed || root.episode.title == root.name ? "" : root.episode.title;
-    property <bool> roomy: root.width >= 620px;
+    property <length> free: root.width - root.aside;
+    property <bool> roomy: root.free >= 620px;
     property <bool> actionable: !Feed.reading || (root.episode.badge != "" && root.episode.badge != "Details");
     property <float> unfolded: root.selected ? 1 : 0;
 
@@ -111,7 +113,7 @@ component TitleWord inherits Rectangle {
 
     WordText {
         y: root.shift;
-        width: WordMetrics.reach(parent.width) - self.x;
+        width: min(root.free, WordMetrics.reach(parent.width)) - self.x;
         height: root.line;
         word: root.word;
         text: root.name;
@@ -127,7 +129,7 @@ component TitleWord inherits Rectangle {
     if root.unfolded > 0: HorizontalLayout {
         x: 0px;
         y: root.shift + root.line + 8px - (1 - root.unfolded) * Motion.rise;
-        width: root.width;
+        width: root.free;
         height: 44px;
         alignment: start;
         opacity: root.unfolded;
@@ -152,7 +154,7 @@ component TitleWord inherits Rectangle {
             clicked => { Feed.open-title(root.episode.id); }
         }
 
-        if root.number != "" && root.width >= 420px: HorizontalLayout {
+        if root.number != "" && root.free >= 420px: HorizontalLayout {
             padding-left: 24px;
 
             FactText {
@@ -162,11 +164,11 @@ component TitleWord inherits Rectangle {
             }
         }
 
-        if root.episode-title != "" && root.roomy: HorizontalLayout {
+        if root.episode-title != "" && root.free >= 520px: HorizontalLayout {
             padding-left: root.number != "" ? 10px : 24px;
 
             FactText {
-                max-width: max(80px, root.width - 620px);
+                max-width: max(80px, root.free - (root.roomy ? 620px : 440px));
                 text: root.episode-title;
             }
         }
@@ -242,6 +244,7 @@ component TitleWords inherits Rectangle {
     accessible-label: "Featured titles";
     in property <[Episode]> episodes;
     in property <length> word;
+    in property <length> aside;
     in property <int> shown;
     in property <int> focused: -1;
     property <length> line: WordMetrics.line-height(root.word);
@@ -324,6 +327,7 @@ component TitleWords inherits Rectangle {
                 shift: glide - place;
                 episode: episode;
                 word: root.word;
+                aside: root.aside;
                 selected: slot == root.selected;
                 focused: slot == root.focused;
                 point => {
@@ -435,6 +439,7 @@ export component StyleHome inherits HomeFrame {
     property <bool> leading: root.listing || root.featured;
     property <length> word: WordMetrics.word-size(root.width, root.height);
     property <length> shelf-gap: PageLayout.shelf-gap(root.width);
+    property <length> cover-limit: round(root.column-width * 0.22 / 1px) * 1px;
     property <length> lead-top: ShellLayout.page-top + (root.leading ? WordMetrics.tools-room : round(clamp(root.height * 0.03, 8px, 44px) / 1px) * 1px);
     property <length> room: root.height - root.lead-top - WordMetrics.column-gap - WordMetrics.peek(root.height) - ShellLayout.bottom-overlay;
     property <int> listed: Feed.waiting ? 10 : Feed.lead.length;
@@ -497,7 +502,7 @@ export component StyleHome inherits HomeFrame {
             shown: Feed.portrait;
             source: root.feature.item.cover;
             available: root.lead-height - 24px;
-            limit: root.column-width * 0.22;
+            limit: root.cover-limit;
             x: root.column-x + root.column-width - self.width;
             y: root.lead-top + (root.lead-height - self.height) / 2;
         }
@@ -508,6 +513,7 @@ export component StyleHome inherits HomeFrame {
             width: root.column-width;
             episodes: Feed.lead;
             word: root.word;
+            aside: Feed.reading ? root.cover-limit + 32px : 0px;
             shown: root.shown;
             focused: root.lead-focus;
         }

@@ -285,6 +285,47 @@ fn home_manga_and_novels_match_in_every_style() {
 }
 
 #[test]
+fn a_long_title_in_big_type_ends_before_the_cover_beside_it() {
+    const TITLE: &str =
+        "The Quiet Year I Spent as a Lighthouse Keeper and Everything That Came After";
+
+    for (width, height) in [(880, 680), (1440, 900), (2000, 1125)] {
+        let (pump, ui, _context) = review_window(width, height);
+        let novels = ui.global::<NovelsData>();
+        let long = Poster {
+            title: TITLE.into(),
+            action: "Continue · Chapter 60".into(),
+            season: "Chapter 59 of 120".into(),
+            progress: 0.5,
+            ..browse::posters(1).remove(0)
+        };
+        let mut settings = ProfileSettings::default();
+
+        styles::offer(&ui);
+        ui.global::<Motion>().set_live(false);
+        settings.appearance.style = "big-type".into();
+        appearance::apply(&ui, &settings, &[]);
+        novels.set_shelves(rows(vec![MangaShelf {
+            title: "Continue reading".into(),
+            entries: rows(vec![long]),
+        }]));
+        ui.set_page(PageKind::Novels);
+        for _ in 0..5 {
+            pump.step();
+        }
+
+        let frame = labelled(&ui, "Featured titles");
+        let cover = frame.max_x() - frame.width() * 0.22;
+
+        for part in [TITLE, "Details", "Chapter 59 of 120"] {
+            let end = labelled(&ui, part).max_x();
+
+            assert!(end < cover, "{width}: {part} ends at {end} of {cover}");
+        }
+    }
+}
+
+#[test]
 fn the_labels_of_a_small_cover_never_touch() {
     let (pump, ui, _context) = review_window(1440, 900);
     let novels = ui.global::<NovelsData>();
