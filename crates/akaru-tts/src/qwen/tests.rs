@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use tokio::runtime::Builder;
 
 use super::{
-    language_name, load, passage, tempo,
+    Attempt, Fault, language_name, load, passage, tempo,
     text::{Tokenizer, check_reference},
 };
 use crate::{Accelerator, Language, ModelFile, ModelId, ModelSpec, SpeechRequest, TtsError, model};
@@ -226,4 +226,29 @@ fn passage_breaks_prefer_whole_sentences_then_words() {
     assert_eq!(passage(&words), "Two words ");
     assert_eq!(passage(&unbroken).chars().count(), 160);
     assert_eq!(passage(""), "");
+}
+
+#[test]
+fn words_that_are_already_playing_are_never_followed_by_a_cut() {
+    let fault = Some(Fault::HeldSound { seconds: 1.0 });
+    let mut waiting = Attempt {
+        samples: Vec::new(),
+        fault: None,
+        released: false,
+    };
+
+    assert!(waiting.accept(vec![0.1; 10], None));
+    assert!(!waiting.accept(vec![0.1; 20], fault));
+
+    let mut playing = Attempt {
+        samples: vec![0.1; 10],
+        fault: None,
+        released: true,
+    };
+
+    assert!(playing.accept(vec![0.1; 20], fault));
+    assert_eq!(playing.samples.len(), 20);
+    assert_eq!(playing.fault, None);
+    assert!(playing.accept(vec![0.1; 15], None));
+    assert_eq!(playing.samples.len(), 20);
 }
