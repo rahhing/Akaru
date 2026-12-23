@@ -212,7 +212,7 @@
     ]
   },
   "appearance": {
-    "navigation_position": "top",
+    "navigation_position": "style",
     "accent": null,
     "extension_theme": null,
     "continue_watching_card_size": "default",

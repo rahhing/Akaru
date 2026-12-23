@@ -212,7 +212,7 @@
     ]
   },
   "appearance": {
-    "navigation_position": "top",
+    "navigation_position": "style",
     "accent": [
       1,
       128,

@@ -68,7 +68,7 @@ fn version_two_records_keep_player_and_appearance_settings() {
     assert_eq!(
         upgraded.appearance,
         AppearanceSettings {
-            navigation_position: NavigationPosition::Top,
+            navigation_position: NavigationPosition::Style,
             ..old.appearance.into()
         }
     );
@@ -154,7 +154,7 @@ fn version_five_card_sizes_default_to_unchanged() {
     assert_eq!(
         upgraded.appearance,
         AppearanceSettings {
-            navigation_position: NavigationPosition::Top,
+            navigation_position: NavigationPosition::Style,
             ..old.appearance.into()
         }
     );
@@ -186,7 +186,7 @@ fn version_six_keeps_card_sizes_and_defaults_to_classic_navigation() {
     assert_eq!(
         upgraded.appearance,
         AppearanceSettings {
-            navigation_position: NavigationPosition::Top,
+            navigation_position: NavigationPosition::Style,
             navigation_transparency: 40,
             ..expected
         }
@@ -394,7 +394,7 @@ fn version_eight_keeps_navigation_transparency() {
     assert_eq!(
         upgraded.appearance,
         AppearanceSettings {
-            navigation_position: NavigationPosition::Top,
+            navigation_position: NavigationPosition::Style,
             ..old.appearance.into()
         }
     );
