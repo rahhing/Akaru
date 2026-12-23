@@ -1,4 +1,7 @@
 import { ArtworkAccent } from "artwork-accent.slint";
+import { PageHead, PageLayout } from "page-layout.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { PagePlace } from "../state.slint";
 import { Theme } from "../generated/theme.slint";
 import { Motion } from "motion.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
@@ -35,11 +38,14 @@ export component FocusRing inherits Rectangle {
 export component PageTitle inherits HorizontalLayout {
     in property <string> text;
     in property <string> count;
+    property <bool> reached: root.absolute-position.y + root.height > ShellLayout.page-top;
 
     spacing: 12px;
     alignment: start;
+    init => { PageHead.place(root.reached); }
+    changed reached => { PageHead.place(root.reached); }
 
-    Text {
+    if PageLayout.titled || root.text != PagePlace.name: Text {
         text: root.text;
         color: Theme.ink;
         font-size: Look.page-size;
