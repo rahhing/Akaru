@@ -44,13 +44,13 @@ impl Badge {
         match self {
             Self::Available4k => "Available in 4K".to_owned(),
             Self::Available => "Available".to_owned(),
-            Self::Seasons { available, total } => format!("{available}/{total} seasons"),
-            Self::Partial => "Partially available".to_owned(),
-            Self::PendingApproval => "Pending approval".to_owned(),
+            Self::Seasons { available, total } => format!("{available} of {total} seasons"),
+            Self::Partial => "Partly available".to_owned(),
+            Self::PendingApproval => "Waiting for approval".to_owned(),
             Self::RequestFailed => "Request failed".to_owned(),
-            Self::Processing => "Processing".to_owned(),
+            Self::Processing => "Being added".to_owned(),
             Self::Requested => "Requested".to_owned(),
-            Self::Requested4k => "Requested 4K".to_owned(),
+            Self::Requested4k => "Requested in 4K".to_owned(),
             Self::Declined => "Declined".to_owned(),
         }
     }

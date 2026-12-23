@@ -25,9 +25,9 @@ use crate::{
 
 const FEEDS: [(Feed, &str); 5] = [
     (Feed::Trending, "Trending"),
-    (Feed::PopularMovies, "Popular films"),
+    (Feed::PopularMovies, "Popular movies"),
     (Feed::PopularShows, "Popular shows"),
-    (Feed::UpcomingMovies, "Upcoming films"),
+    (Feed::UpcomingMovies, "Upcoming movies"),
     (Feed::UpcomingShows, "Upcoming shows"),
 ];
 const DISCOVER_TABS: [&str; 3] = ["Anime", "Schedule", "Manga"];
@@ -298,7 +298,7 @@ impl SeerrUi {
         };
         let message = if probe.methods.is_empty() {
             format!(
-                "{} ({product}) allows no sign-in Akaru can use.",
+                "Akaru can’t sign in to {} ({product}). Turn on Plex, Jellyfin, Emby or email sign-in there.",
                 probe.title
             )
         } else {
@@ -363,7 +363,7 @@ impl SeerrUi {
         let identity = identity.trim().to_owned();
 
         if method != SignInMethod::Plex && (identity.is_empty() || password.is_empty()) {
-            self.data(|data| data.set_message("Enter both fields to sign in.".into()));
+            self.data(|data| data.set_message("Fill in both fields to sign in.".into()));
             return;
         }
 
@@ -451,14 +451,14 @@ impl SeerrUi {
                 this.apply_account();
                 this.data(|data| {
                     data.set_methods(ModelRc::default());
-                    data.set_message("Disconnected. Akaru forgot this Seerr session.".into());
+                    data.set_message("Disconnected.".into());
                 });
             },
         );
     }
 
     fn fail(&self, error: &SeerrAppError) {
-        let text = sentence(&error.to_string());
+        let text = crate::text::explain(&error);
 
         self.data(|data| {
             data.set_working(false);
@@ -580,12 +580,12 @@ impl SeerrUi {
             (true, false) => {
                 let mut notice = notice::failed("Movies & TV");
 
-                notice.title = "Some rows could not be loaded".into();
+                notice.title = "Some rows couldn’t be loaded".into();
                 notice
             }
             (false, true) => notice::empty(
                 "Seerr has nothing to show right now",
-                "Popular films and shows appear here when Seerr lists them.",
+                "Popular movies and shows appear here when Seerr lists them.",
                 "Try again",
                 NoticeAct::Retry,
             ),
@@ -757,7 +757,7 @@ impl SeerrUi {
                 let request = &listed.request;
                 let poster = poster_url(listed.poster.as_deref());
                 let kind = match request.kind {
-                    MediaKind::Movie => "Film",
+                    MediaKind::Movie => "Movie",
                     MediaKind::Show => "Show",
                 };
                 let mut detail = vec![kind.to_owned()];
@@ -773,9 +773,9 @@ impl SeerrUi {
                 if let Some(date) = request
                     .created_at
                     .as_deref()
-                    .and_then(|date| date.get(..10))
+                    .and_then(|date| date.get(..10)?.parse::<jiff::civil::Date>().ok())
                 {
-                    detail.push(format!("asked {date}"));
+                    detail.push(format!("Asked {}", date.strftime("%b %-d, %Y")));
                 }
 
                 SeerrRequestRow {
@@ -878,7 +878,8 @@ impl SeerrUi {
 
     fn open(self: &Rc<Self>, kind: MediaKind, tmdb_id: u32, poster: Option<String>) {
         if self.state.borrow().account.is_none() {
-            self.ctx.toast("Connect Seerr in Settings → Requests first");
+            self.ctx
+                .toast("Connect Seerr first, in Settings under Requests.");
             return;
         }
 
@@ -934,7 +935,7 @@ impl SeerrUi {
                     Err(error) => {
                         this.data(|data| {
                             data.set_sheet_loading(false);
-                            data.set_sheet_message(sentence(&error.to_string()).into());
+                            data.set_sheet_message(crate::text::explain(&error).into());
                         });
                     }
                 }
@@ -1088,7 +1089,9 @@ impl SeerrUi {
             .map(|choice| SeerrSeason {
                 label: choice.name.clone().into(),
                 detail: match choice.coverage {
-                    Coverage::Requestable => format!("{} episodes", choice.episode_count),
+                    Coverage::Requestable => {
+                        crate::text::count(choice.episode_count as usize, "episode", "episodes")
+                    }
                     coverage => coverage_label(coverage).to_owned(),
                 }
                 .into(),
@@ -1126,8 +1129,8 @@ impl SeerrUi {
             String::new()
         } else {
             match sheet.kind {
-                MediaKind::Movie => "This Seerr account may not request films.".to_owned(),
-                MediaKind::Show => "This Seerr account may not request shows.".to_owned(),
+                MediaKind::Movie => "This account isn’t allowed to request movies.".to_owned(),
+                MediaKind::Show => "This account isn’t allowed to request shows.".to_owned(),
             }
         };
         let poster = poster_url(sheet.poster.as_deref());
@@ -1445,9 +1448,7 @@ impl SeerrUi {
                                     RequestStatus::Approved => {
                                         "Requested and approved. Your server will fetch it."
                                     }
-                                    _ => {
-                                        "Requested. It now waits for approval on the Seerr server."
-                                    }
+                                    _ => "Requested. Someone needs to approve it first.",
                                 }
                                 .into(),
                             );
@@ -1457,7 +1458,7 @@ impl SeerrUi {
                     }
                     Err(error) => {
                         this.data(|data| {
-                            data.set_sheet_message(sentence(&error.to_string()).into());
+                            data.set_sheet_message(crate::text::explain(&error).into());
                         });
                     }
                 }
@@ -1504,7 +1505,7 @@ pub(super) fn poster_url(path: Option<&str>) -> String {
 
 fn subtitle(kind: MediaKind, year: Option<u16>) -> String {
     let kind = match kind {
-        MediaKind::Movie => "Film",
+        MediaKind::Movie => "Movie",
         MediaKind::Show => "Show",
     };
 
@@ -1534,7 +1535,7 @@ fn request_status(request: &UserRequest) -> &'static str {
     }
 
     match request.status {
-        RequestStatus::Pending => "Pending approval",
+        RequestStatus::Pending => "Waiting for approval",
         RequestStatus::Approved => "Approved",
         RequestStatus::Declined => "Declined",
         RequestStatus::Failed => "Failed",
@@ -1580,10 +1581,10 @@ fn abilities(account: &SeerrAccount) -> String {
 
     let mut parts = vec![
         match (films, shows) {
-            (true, true) => "Can request films and shows",
-            (true, false) => "Can request films",
+            (true, true) => "Can request movies and shows",
+            (true, false) => "Can request movies",
             (false, true) => "Can request shows",
-            (false, false) => "Cannot make requests",
+            (false, false) => "Can’t make requests",
         }
         .to_owned(),
     ];
@@ -1593,38 +1594,23 @@ fn abilities(account: &SeerrAccount) -> String {
         account.can_request_4k(MediaKind::Show),
     ) {
         (true, true) => parts.push("4K".to_owned()),
-        (true, false) => parts.push("4K films".to_owned()),
+        (true, false) => parts.push("4K movies".to_owned()),
         (false, true) => parts.push("4K shows".to_owned()),
         (false, false) => {}
     }
 
     if account.advanced() {
-        parts.push("chooses server, quality and folder".to_owned());
+        parts.push("Can choose the server, quality and folder".to_owned());
     }
 
     parts.join(" · ")
-}
-
-fn sentence(text: &str) -> String {
-    let mut characters = text.chars();
-
-    let mut sentence = characters
-        .next()
-        .map(|first| first.to_uppercase().chain(characters).collect::<String>())
-        .unwrap_or_default();
-
-    if !sentence.ends_with('.') {
-        sentence.push('.');
-    }
-
-    sentence
 }
 
 #[cfg(test)]
 mod tests {
     use akaru_app::seerr::{Permissions, Product, SeerrAccount, SignInMethod};
 
-    use super::{abilities, seasons_text, sentence};
+    use super::{abilities, seasons_text};
 
     #[test]
     fn abilities_read_like_a_sentence() {
@@ -1643,13 +1629,9 @@ mod tests {
 
         assert_eq!(
             abilities(&account),
-            "Can request films and shows · 4K shows · chooses server, quality and folder"
+            "Can request movies and shows · 4K shows · Can choose the server, quality and folder"
         );
         assert_eq!(seasons_text(&[2]), "Season 2");
         assert_eq!(seasons_text(&[1, 3]), "Seasons 1, 3");
-        assert_eq!(
-            sentence("the server answered HTTP 500"),
-            "The server answered HTTP 500."
-        );
     }
 }

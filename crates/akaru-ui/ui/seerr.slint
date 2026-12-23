@@ -263,7 +263,7 @@ export component SeerrSettingsPanel inherits ScrollView {
                     }
 
                     if SeerrData.identity-label == "": Note {
-                        text: "Uses the Plex account you signed in with under Media servers.";
+                        text: "Uses the Plex account from Media servers.";
                     }
 
                     identity := TextField {
@@ -371,7 +371,7 @@ export component SeerrSettingsPanel inherits ScrollView {
                 }
 
                 if SeerrData.requests.length == 0 && !SeerrData.requests-loading: RowNotice {
-                    text: SeerrData.requests-failed ? "Your requests could not be loaded" : "Nothing requested yet. Find films and shows in Discover under Movies & TV.";
+                    text: SeerrData.requests-failed ? "Your requests couldn’t be loaded" : "Nothing requested yet. Find movies and shows in Discover under Movies & TV.";
                     action: SeerrData.requests-failed ? "Try again" : "";
                     warning: SeerrData.requests-failed;
                     pressed => { SeerrData.refresh-requests(); }
