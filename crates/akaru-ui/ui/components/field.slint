@@ -291,6 +291,17 @@ export component SelectPopup inherits Rectangle {
 
         TouchArea { enabled: SelectMenu.open; }
         Flickable {
+            property <bool> open: SelectMenu.open;
+            property <int> highlight: SelectMenu.highlight;
+
+            function follow() {
+                self.content-y = -clamp(self.highlight * 40px - (self.height - 40px), 0px, max(0px, self.content-height - self.height));
+            }
+
+            init => { self.follow(); }
+            changed highlight => { self.follow(); }
+            changed open => { if self.open { self.follow(); } }
+
             x: 8px;
             y: 8px;
             width: parent.width - 16px;
@@ -298,7 +309,6 @@ export component SelectPopup inherits Rectangle {
             interactive: SelectMenu.open;
             content-width: self.width;
             content-height: SelectMenu.options.length * 40px;
-            content-y: -clamp(SelectMenu.highlight * 40px - (self.height - 40px), 0px, max(0px, self.content-height - self.height));
 
             SoftLight {
                 selection: SelectMenu.highlight;

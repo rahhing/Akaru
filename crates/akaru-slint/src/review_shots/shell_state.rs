@@ -436,6 +436,28 @@ fn a_page_does_not_scroll_away_from_an_open_title_menu() {
 }
 
 #[test]
+fn arrow_keys_bring_the_highlighted_choice_back_into_view() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+
+    ui.set_page(PageKind::Settings);
+    rest(&pump);
+    drop_down(&pump, &ui);
+
+    let first = labelled(&ui, "Choice 0");
+    let second = labelled(&ui, "Choice 1");
+
+    wheel(&pump, &ui, middle(second));
+
+    assert!(labelled(&ui, "Choice 1").min_y() < first.min_y());
+
+    ui.global::<SelectMenu>()
+        .invoke_key(slint::SharedString::from(Key::DownArrow));
+    rest(&pump);
+
+    assert_eq!(labelled(&ui, "Choice 1").min_y(), second.min_y());
+}
+
+#[test]
 fn a_manga_page_does_not_turn_behind_the_reader_settings() {
     let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
     let reader = ui.global::<MangaReaderData>();
