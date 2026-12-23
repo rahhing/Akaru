@@ -6,6 +6,7 @@ import { Motion } from "components/motion.slint";
 import { FillPicture } from "components/picture.slint";
 import { Segmented } from "components/tabs.slint";
 import { Icon } from "components/basics.slint";
+import { ShellLayout } from "settings-data.slint";
 import { SourcePresentation, StreamingData } from "streaming.slint";
 import { TitleData } from "pages.slint";
 import { FieldFocus } from "state.slint";
@@ -205,11 +206,14 @@ export component SourceBrowser inherits Rectangle {
         clicked => { StreamingData.close-browser(); }
     }
 
+    property <length> free-top: ShellLayout.page-top;
+    property <length> free-height: root.height - root.free-top - ShellLayout.bottom-overlay - 16px;
+
     sheet := Rectangle {
         width: min(parent.width - 40px, root.compact ? 820px : clamp(parent.width * 0.86, 970px, 1440px));
-        height: min(parent.height - 44px, root.compact ? 370px : clamp(parent.height * 0.85, 550px, 820px));
+        height: min(root.free-height, root.compact ? 370px : clamp(parent.height * 0.85, 550px, 820px));
         x: round((parent.width - self.width) / 2px) * 1px;
-        y: round((parent.height - self.height) / 2px) * 1px + (1 - root.presence) * Motion.rise;
+        y: max(root.free-top, round((parent.height - self.height) / 2px) * 1px) + (1 - root.presence) * Motion.rise;
         opacity: root.presence;
         transform-scale: Motion.panel-scale + root.presence * (1 - Motion.panel-scale);
         background: Theme.paper.with-alpha(0.62);

@@ -1311,15 +1311,15 @@ export component TitlePage inherits Rectangle {
         y: 0px;
         width: min(root.width, hero.x + hero.text-end);
         height: backdrop.height;
-        background: Theme.background.with-alpha(0.54);
+        background: Theme.background.with-alpha(0.58);
     }
 
     Rectangle {
         x: text-shade.width;
         y: 0px;
-        width: 440px;
+        width: min(440px, max(0px, root.width - text-shade.width) * 0.85);
         height: backdrop.height;
-        background: @linear-gradient(90deg, Theme.background.with-alpha(0.54), Theme.background.with-alpha(0.42) 24%, Theme.background.with-alpha(0.16) 64%, transparent 100%);
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.58), Theme.background.with-alpha(0.45) 24%, Theme.background.with-alpha(0.16) 64%, transparent 100%);
     }
 
     glide := ScrollGlide {
