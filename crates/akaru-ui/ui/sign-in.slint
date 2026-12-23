@@ -170,10 +170,21 @@ export component SignInPage inherits Rectangle {
                 }
             }
 
-            if root.shows(SignInStep.server): VerticalLayout {
+            if root.shows(SignInStep.server): form := VerticalLayout {
+                property <bool> greeted;
+
+                Timer {
+                    interval: 1ms;
+                    running: !form.greeted;
+                    triggered => {
+                        form.greeted = true;
+                        address-field.activate();
+                    }
+                }
+
                 spacing: 14px;
 
-                TextField {
+                address-field := TextField {
                     label: "Server address";
                     placeholder: "https://media.example.org";
                     text <=> root.server-url;

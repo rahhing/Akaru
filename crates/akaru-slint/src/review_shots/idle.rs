@@ -299,13 +299,13 @@ idle_pages! {
     Discover => discover_is_idle, pages::discover, [allow("discover-anime", Moving::HeroSlide, ONE_HERO_SLIDE)];
     Title => title_is_idle, pages::title, [];
     Player => player_is_idle, super::review_player, [];
-    SignIn => sign_in_is_idle, pages::sign_in, [allow("sign-in-waiting", Moving::WaitingPulse, PULSE_BEATS)];
+    SignIn => sign_in_is_idle, pages::sign_in, [allow("sign-in-waiting", Moving::WaitingPulse, PULSE_BEATS), allow("sign-in-server", Moving::TextCaret, CARET_BLINKS)];
     MatchInbox => match_inbox_is_idle, pages::match_inbox, [];
     Accounts => accounts_is_idle, pages::accounts, [allow("accounts-waiting", Moving::WaitingPulse, PULSE_BEATS)];
     MyLists => my_lists_is_idle, pages::my_lists, [];
     Stats => stats_is_idle, pages::stats, [];
     Profiles => profiles_is_idle, pages::profiles, [allow("profiles-pin", Moving::TextCaret, CARET_BLINKS)];
-    Onboarding => onboarding_is_idle, pages::onboarding, [allow("onboarding-waiting", Moving::WaitingPulse, PULSE_BEATS)];
+    Onboarding => onboarding_is_idle, pages::onboarding, [allow("onboarding-waiting", Moving::WaitingPulse, PULSE_BEATS), allow("onboarding-1", Moving::TextCaret, CARET_BLINKS)];
     Schedule => schedule_is_idle, super::review_schedule, [];
     Downloads => downloads_is_idle, super::review_downloads, [];
     Extensions => extensions_is_idle, super::review_extensions, [];

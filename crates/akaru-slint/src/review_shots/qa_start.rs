@@ -402,3 +402,26 @@ fn unpairing_a_device_asks_first() {
 
     assert_eq!(*actions.borrow(), [("revoke".to_string(), 4)]);
 }
+
+#[test]
+fn a_new_person_can_type_a_name_and_an_address_without_clicking_first() {
+    let (pump, ui, _context) = review_window(SMALLEST.0, SMALLEST.1);
+    let onboarding = ui.global::<OnboardingData>();
+    let sign_in = ui.global::<SignInData>();
+
+    ui.set_page(PageKind::Onboarding);
+    onboarding.set_name("".into());
+    onboarding.set_step(1);
+    settle(&pump);
+    press(&pump, &ui, "H");
+
+    assert_eq!(onboarding.get_name(), "H");
+
+    ui.set_page(PageKind::SignIn);
+    sign_in.set_server_url("".into());
+    sign_in.set_step(SignInStep::Server);
+    settle(&pump);
+    press(&pump, &ui, "h");
+
+    assert_eq!(sign_in.get_server_url(), "h");
+}

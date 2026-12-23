@@ -192,7 +192,18 @@ export component OnboardingPage inherits Rectangle {
                 }
             }
 
-            if card.shown-step == 1: VerticalLayout {
+            if card.shown-step == 1: naming := VerticalLayout {
+                property <bool> greeted;
+
+                Timer {
+                    interval: 1ms;
+                    running: !naming.greeted;
+                    triggered => {
+                        naming.greeted = true;
+                        name-field.activate();
+                    }
+                }
+
                 spacing: 22px;
 
                 StepHeading {
@@ -215,10 +226,9 @@ export component OnboardingPage inherits Rectangle {
                         spacing: 10px;
                         horizontal-stretch: 1;
 
-                        TextField {
+                        name-field := TextField {
                             label: "Name";
                             placeholder: "What should Akaru call you?";
-                            focused: card.shown-step == 1;
                             text <=> OnboardingData.name;
                             accepted => {
                                 OnboardingData.next();
