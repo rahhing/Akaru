@@ -1,3 +1,4 @@
+mod contract;
 mod support;
 
 use std::{sync::Arc, time::Duration};
