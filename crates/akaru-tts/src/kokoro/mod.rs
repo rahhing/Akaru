@@ -21,7 +21,9 @@ use candle_nn::VarBuilder;
 
 pub(crate) use self::assets::{DICTIONARIES, FILES, MISAKI_REVISION, VOICES};
 use self::{alignment::Config, english::Lexicon};
-use crate::{ModelSpec, Script, SpeechChunk, SpeechRequest, Synthesizer, TtsError, WordTiming};
+use crate::{
+    ModelSpec, Script, SpeechChunk, SpeechRequest, Synthesizer, TtsError, WordTiming, delivery,
+};
 
 const SAMPLE_RATE: u32 = 24_000;
 const FRAMES_PER_SECOND: usize = 40;
@@ -190,6 +192,7 @@ impl Synthesizer for Kokoro {
                 })
             })
             .fold(Vec::new(), join_same_source);
+        delivery::trim_edges(&mut chunk);
 
         Ok(chunk)
     }

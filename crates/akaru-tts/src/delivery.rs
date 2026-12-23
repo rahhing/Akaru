@@ -1,6 +1,6 @@
 use std::{ops::Range, time::Duration};
 
-use crate::{Script, WordTiming};
+use crate::{Script, SpeechChunk, WordTiming};
 
 const QUIET_POWER: f32 = 1.6e-5;
 const FRAMES_PER_SECOND: usize = 100;
@@ -162,6 +162,28 @@ pub(crate) fn tidy(samples: &[f32], rate: u32, finished: bool) -> Vec<f32> {
         }
     }
     out
+}
+
+pub(crate) fn trim_edges(chunk: &mut SpeechChunk) {
+    let hop = hop(chunk.sample_rate);
+    let spans = spans(&loud(&chunk.samples, chunk.sample_rate));
+    let (Some(first), Some(last)) = (spans.first(), spans.last()) else {
+        return;
+    };
+
+    let start = first.start.saturating_sub(LEAD) * hop;
+    let end = ((last.end + TAIL) * hop).min(chunk.samples.len());
+    let time =
+        |samples: usize| Duration::from_secs_f64(samples as f64 / f64::from(chunk.sample_rate));
+
+    let (skipped, length) = (time(start), time(end - start));
+
+    for word in &mut chunk.words {
+        word.start = word.start.saturating_sub(skipped).min(length);
+        word.end = word.end.saturating_sub(skipped).min(length);
+    }
+    chunk.samples.truncate(end);
+    chunk.samples.drain(..start);
 }
 
 fn energy(samples: &[f32], span: &Range<usize>, hop: usize) -> f32 {
@@ -345,10 +367,10 @@ pub(crate) fn timings(
 
 #[cfg(test)]
 mod tests {
-    use std::f32::consts::TAU;
+    use std::{f32::consts::TAU, time::Duration};
 
-    use super::{Expected, Fault, fault, longest_held, tidy, timings};
-    use crate::Script;
+    use super::{Expected, Fault, fault, longest_held, tidy, timings, trim_edges};
+    use crate::{Script, SpeechChunk, WordTiming};
 
     const RATE: u32 = 24_000;
 
@@ -467,6 +489,28 @@ mod tests {
             ),
             Some(Fault::HeldSound { .. })
         ));
+    }
+
+    #[test]
+    fn silence_around_a_line_goes_and_its_words_move_along() {
+        let time = Duration::from_millis;
+        let mut chunk = SpeechChunk {
+            samples: [silence(0.5), talk(1.0), silence(0.6)].concat(),
+            sample_rate: RATE,
+            words: vec![WordTiming {
+                text: 0..4,
+                start: time(500),
+                end: time(2100),
+            }],
+        };
+
+        trim_edges(&mut chunk);
+
+        let seconds = chunk.samples.len() as f32 / RATE as f32;
+
+        assert!((seconds - 1.12).abs() < 0.03, "{seconds}");
+        assert_eq!(chunk.words[0].start, time(40));
+        assert!((chunk.words[0].end.as_secs_f32() - seconds).abs() < 1e-3);
     }
 
     #[test]
