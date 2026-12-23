@@ -165,9 +165,9 @@ fn reduced_motion_opens_and_closes_at_once_and_open_surfaces_rest() {
 
     assert!(pump.window.has_active_animations());
 
-    pump.clock.set(pump.clock.get() + Duration::from_secs(1));
-    pump.step();
-    pump.step();
+    for _ in 0..60 {
+        pump.step();
+    }
 
     assert!(!pump.window.has_active_animations());
 }
