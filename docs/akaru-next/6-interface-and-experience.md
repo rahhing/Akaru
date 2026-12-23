@@ -1716,7 +1716,8 @@ with a count. Manga says Reading and Rereading. The status of a title has no col
 **As built in Slint.** One toolbar holds the Anime and Manga tabs, the list, title search, sorting,
 Filters and reset. The other filters open in a blurred pop-out, and a badge counts the active ones.
 Entries are grouped by status and custom list in a windowed poster grid. When entries are added or
-removed, the visible cards glide to their new places. The source switch opens the profile's local
+removed, the visible cards glide to their new places. A cover shows how far a title is as a 4 px line
+along its lower edge. The source switch opens the profile's local
 list or cached AniList list when an account scope is available. The editor is a blurred pop-out that
 saves status, score, progress, dates and repeat count to the selected scope and supports removing
 entries. Account changes appear immediately and sync through the queue.
