@@ -81,6 +81,8 @@ mod smart_backdrop_review;
 mod source_browser;
 #[path = "review_shots/spoilers.rs"]
 mod spoilers;
+#[path = "review_shots/title_page.rs"]
+mod title_page;
 #[path = "review_shots/up_next.rs"]
 mod up_next;
 #[path = "review_shots/watch_order.rs"]
