@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     io::{Cursor, Write},
     path::{Path, PathBuf},
 };
@@ -516,9 +516,20 @@ impl App {
 
 impl ReadingProfile {
     pub async fn light_novel_list(&self) -> Result<Vec<crate::AniListEntry>, ReadingError> {
+        Ok(self
+            .light_novel_cards()
+            .await?
+            .into_iter()
+            .map(|(entry, _)| entry)
+            .collect())
+    }
+
+    pub async fn light_novel_cards(
+        &self,
+    ) -> Result<Vec<(crate::AniListEntry, crate::AniListCardMedia)>, ReadingError> {
         let entries = self.manga_list()?;
         let ids = entries.iter().map(|entry| entry.key.id).collect::<Vec<_>>();
-        let novels = self
+        let mut novels = self
             .profile
             .anilist_card_media(&ids, MediaKind::Manga)
             .await?
@@ -527,12 +538,12 @@ impl ReadingProfile {
                 item.format == Some(MediaFormat::Novel)
                     && (item.is_adult != Some(true) || self.profile.allows_adult_content())
             })
-            .map(|item| AniListId::new(item.id as u32))
-            .collect::<BTreeSet<_>>();
+            .map(|item| (AniListId::new(item.id as u32), item))
+            .collect::<BTreeMap<_, _>>();
 
         Ok(entries
             .into_iter()
-            .filter(|entry| novels.contains(&entry.key.id))
+            .filter_map(|entry| novels.remove(&entry.key.id).map(|media| (entry, media)))
             .collect())
     }
 
