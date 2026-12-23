@@ -10,6 +10,9 @@ const SMALLEST_CARD: f32 = 0.78;
 const PLAIN_HEIGHT: f32 = 304.0;
 const AGENDA_ROW: f32 = 64.0;
 const COVER_RHYTHM: [usize; 4] = [7, 5, 4, 7];
+const AROUND: f32 = 184.0;
+const LOWEST_LEAD: f32 = 340.0;
+const CARDS_BESIDE_LEAD: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Form {
@@ -68,6 +71,13 @@ struct Band {
     columns: Vec<(Column, f32, usize)>,
     height: f32,
     cost: f32,
+    tall: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shelves {
+    BesideLead,
+    InOwnRow,
 }
 
 impl Area {
@@ -160,10 +170,21 @@ impl Tile {
 }
 
 pub(super) fn arrange(wishes: &[Wish], space: Space) -> Vec<Tile> {
+    match roomy(wishes, space) {
+        Some(chosen) => placed(wishes, chosen),
+        None => arrange_waiting(wishes, space),
+    }
+}
+
+pub(super) fn arrange_waiting(wishes: &[Wish], space: Space) -> Vec<Tile> {
+    placed(wishes, bands(wishes, space, Shelves::BesideLead))
+}
+
+fn placed(wishes: &[Wish], chosen: Vec<(usize, Band)>) -> Vec<Tile> {
     let mut tiles = Vec::with_capacity(wishes.len());
     let mut top = 0.0;
 
-    for (start, band) in bands(wishes, space) {
+    for (start, band) in chosen {
         let mut left = 0.0;
 
         for (column, width, cards) in band.columns {
@@ -183,7 +204,27 @@ pub(super) fn arrange(wishes: &[Wish], space: Space) -> Vec<Tile> {
     tiles
 }
 
-fn bands(wishes: &[Wish], space: Space) -> Vec<(usize, Band)> {
+fn roomy(wishes: &[Wish], space: Space) -> Option<Vec<(usize, Band)>> {
+    let mut chosen = bands(wishes, space, Shelves::InOwnRow);
+
+    let height = chosen
+        .iter()
+        .map(|(_, band)| band.height + GAP)
+        .sum::<f32>();
+    let excess = height - GAP - (space.viewport - AROUND);
+
+    if excess > 0.0 {
+        let lead = chosen
+            .iter_mut()
+            .map(|(_, band)| band)
+            .find(|band| band.tall && band.height - excess >= LOWEST_LEAD)?;
+
+        lead.height = (lead.height - excess).floor();
+    }
+    Some(chosen)
+}
+
+fn bands(wishes: &[Wish], space: Space, shelves: Shelves) -> Vec<(usize, Band)> {
     let count = wishes.len();
     let ordinals = cover_ordinals(wishes);
     let mut best: Vec<Option<(f32, usize, Band)>> = (0..=count).map(|_| None).collect();
@@ -195,6 +236,7 @@ fn bands(wishes: &[Wish], space: Space) -> Vec<(usize, Band)> {
             columns: Vec::new(),
             height: 0.0,
             cost: 0.0,
+            tall: false,
         },
     ));
     for start in (0..count).rev() {
@@ -202,7 +244,8 @@ fn bands(wishes: &[Wish], space: Space) -> Vec<(usize, Band)> {
             let Some(rest) = best[end].as_ref().map(|(cost, _, _)| *cost) else {
                 continue;
             };
-            let Some(band) = band(&wishes[start..end], &ordinals[start..end], space) else {
+            let Some(band) = band(&wishes[start..end], &ordinals[start..end], space, shelves)
+            else {
                 continue;
             };
 
@@ -246,7 +289,7 @@ fn cover_ordinals(wishes: &[Wish]) -> Vec<usize> {
         .collect()
 }
 
-fn band(wishes: &[Wish], ordinals: &[usize], space: Space) -> Option<Band> {
+fn band(wishes: &[Wish], ordinals: &[usize], space: Space, shelves: Shelves) -> Option<Band> {
     let leads = wishes.iter().filter(|wish| wish.form.leads()).count();
 
     if leads > 1 {
@@ -256,6 +299,14 @@ fn band(wishes: &[Wish], ordinals: &[usize], space: Space) -> Option<Band> {
     let columns = columns(wishes, leads == 1);
     let room = space.width - GAP * (columns.len() - 1) as f32;
 
+    if leads == 1
+        && shelves == Shelves::InOwnRow
+        && wishes
+            .iter()
+            .any(|wish| wish.form == Form::Covers && wish.count > CARDS_BESIDE_LEAD)
+    {
+        return None;
+    }
     if leads == 1 {
         tall_band(wishes, columns, room, space)
     } else {
@@ -264,7 +315,7 @@ fn band(wishes: &[Wish], ordinals: &[usize], space: Space) -> Option<Band> {
 }
 
 fn tall_band(wishes: &[Wish], columns: Vec<Column>, room: f32, space: Space) -> Option<Band> {
-    let height = ((space.viewport * 0.425 / 2.0).round() * 2.0).clamp(340.0, 560.0);
+    let height = ((space.viewport * 0.425 / 2.0).round() * 2.0).clamp(LOWEST_LEAD, 560.0);
     let card = (height - PADDING - HEADING - CAPTION - FOOT) / CARD_RATIO;
     let alone = columns.len() == 1;
     let mut taken = 0.0;
@@ -273,7 +324,7 @@ fn tall_band(wishes: &[Wish], columns: Vec<Column>, room: f32, space: Space) -> 
 
     for column in &columns {
         let (width, cards) = if covers(*column, wishes) {
-            let cards = 2;
+            let cards = CARDS_BESIDE_LEAD;
 
             (
                 2.0 * PADDING - CARD_GAP + cards as f32 * (card + CARD_GAP),
@@ -308,6 +359,7 @@ fn tall_band(wishes: &[Wish], columns: Vec<Column>, room: f32, space: Space) -> 
         columns: placed,
         height,
         cost,
+        tall: true,
     })
 }
 
@@ -359,6 +411,7 @@ fn flat_band(
             columns: whole_pixels(widths, room),
             height: PLAIN_HEIGHT,
             cost,
+            tall: false,
         });
     }
 
@@ -408,6 +461,7 @@ fn flat_band(
         columns: whole_pixels(widths, room),
         height,
         cost,
+        tall: false,
     })
 }
 
@@ -777,5 +831,49 @@ mod tests {
             assert_eq!(tiles.len(), 1);
             assert_eq!(tiles[0].area.width, 942.0);
         }
+    }
+
+    #[test]
+    fn a_page_with_one_shelf_gives_it_a_row_of_its_own() {
+        let wishes = [
+            wish(Form::Feature { lead: true }, 12),
+            wish(Form::Covers, 12),
+        ];
+
+        for (width, viewport) in [(1360.0, 900.0), (1840.0, 1080.0), (1872.0, 1125.0)] {
+            let tiles = arrange(
+                &wishes,
+                Space {
+                    width,
+                    viewport,
+                    scale: 0.95,
+                },
+            );
+
+            assert_eq!(tiles[0].area.width, width);
+            assert_eq!(tiles[1].area.width, width);
+            assert!(tiles[1].cards >= 7, "{tiles:?}");
+            assert!(tiles[0].area.height >= LOWEST_LEAD, "{tiles:?}");
+            assert!(tiles[1].area.bottom() <= viewport - AROUND, "{tiles:?}");
+        }
+    }
+
+    #[test]
+    fn a_shelf_of_two_stays_beside_the_large_tile() {
+        let wishes = [
+            wish(Form::Feature { lead: true }, 12),
+            wish(Form::Covers, 2),
+        ];
+        let tiles = arrange(
+            &wishes,
+            Space {
+                width: 1872.0,
+                viewport: 1125.0,
+                scale: 0.95,
+            },
+        );
+
+        assert_eq!(tiles[1].area.y, 0.0);
+        assert_eq!(tiles[1].area.right(), 1872.0);
     }
 }

@@ -289,7 +289,11 @@ fn arranged(ui: &AppWindow, space: Space) -> MosaicBoard {
     let wanted: Vec<_> = shelves.iter().map(|(_, wish)| *wish).collect();
 
     let (sources, wishes): (Vec<_>, Vec<_>) = gather(&wanted, extras).into_iter().unzip();
-    let tiles = board::arrange(&wishes, space);
+    let tiles = if feed.get_waiting() {
+        board::arrange_waiting(&wishes, space)
+    } else {
+        board::arrange(&wishes, space)
+    };
 
     let row = |source: &Source| match source {
         Source::Shelf(index) => shelves[*index].0,

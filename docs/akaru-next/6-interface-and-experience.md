@@ -1587,6 +1587,8 @@ Home is one wall of tiles of different sizes, and the navigation is a dock of th
   the width, the window height and what each tile holds. It puts tiles into bands. In every band the
   widths fill the row and all columns end on the same line, so no number of sections and no window
   size leaves a hole. Slint only draws the places it gets back through `MosaicData.arrange`.
+  A shelf of more than two covers gets a row of its own when the whole wall then fits in the
+  window; otherwise the first shelf shows two of its covers beside the large tile.
 - **Order.** Shelves keep the order chosen in the Home settings. The first shelf with episodes is the
   large tile. Without one, the featured title is.
 - **Own tiles.** Three small tiles fill gaps beside the shelves: finished in the last 7 days, the
