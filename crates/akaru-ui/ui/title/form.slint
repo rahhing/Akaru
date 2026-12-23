@@ -51,6 +51,7 @@ export component TitleForm inherits Rectangle {
     property <bool> switching: TitleData.switching-season;
     property <int> section: ShownTitle.section;
     property <int> season: TitleData.season;
+    property <int> title: TitleData.header.id;
     property <int> cast-columns: clamp(floor((root.column-width + 16px) / 248px), 1, 5);
     property <int> trailer-count: TitleData.trailers.length + (TitleData.header.trailer-url == "" ? 0 : 1);
     property <length> pinned: max(0px, root.tabs-top - ShellLayout.page-top);
@@ -77,9 +78,13 @@ export component TitleForm inherits Rectangle {
         TitleForms.revision += 1;
     }
 
+    function report-section() {
+        if root.related-seen { ShownTitle.section-seen(); }
+    }
+
     init => {
         root.describe();
-        if root.related-seen { ShownTitle.section-seen(); }
+        root.report-section();
     }
     changed columns => { root.describe(); }
     changed cast-columns => { TitleData.layout-changed(); }
@@ -88,7 +93,8 @@ export component TitleForm inherits Rectangle {
         root.reset-view();
         TitleData.layout-changed();
     }
-    changed related-seen => { if root.related-seen { ShownTitle.section-seen(); } }
+    changed related-seen => { root.report-section(); }
+    changed title => { root.report-section(); }
     changed incoming => {
         if root.incoming >= 1 && !root.switching { TitleData.previous-episodes = []; }
     }

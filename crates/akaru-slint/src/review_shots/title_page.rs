@@ -18,7 +18,8 @@ use super::{
 };
 use crate::{
     AppWindow, EpisodeForm, EpisodeRow, FocusState, Ids, Look, Motion, PageKind, SeasonPill,
-    ShellLayout, StreamingData, TitleData, TitleForm, TitleForms, TitleHeader, WatchOrderData,
+    ShellLayout, ShownTitle, StreamingData, TitleData, TitleForm, TitleForms, TitleHeader,
+    WatchOrderData,
 };
 
 pub(super) const FORMS: [TitleForm; 3] = [TitleForm::Refined, TitleForm::Cinema, TitleForm::Type];
@@ -458,6 +459,28 @@ fn choosing_a_season_moves_its_episodes_back_to_the_one_to_watch() {
     settle(&pump);
 
     assert_eq!(first(), start);
+}
+
+#[test]
+fn every_title_looks_for_its_related_ones_when_they_are_in_view_at_once() {
+    let (pump, ui, _context) = title_with_cinema_form(2560, 1440);
+    let data = ui.global::<TitleData>();
+    let searches = Rc::new(Cell::new(0));
+    let count = searches.clone();
+
+    ui.global::<ShownTitle>()
+        .on_section_seen(move || count.set(count.get() + 1));
+    settle(&pump);
+
+    assert_eq!(searches.get(), 1);
+
+    data.set_header(TitleHeader {
+        id: 701,
+        ..data.get_header()
+    });
+    settle(&pump);
+
+    assert_eq!(searches.get(), 2);
 }
 
 #[test]
