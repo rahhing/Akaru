@@ -818,7 +818,7 @@ export component SettingsContent inherits Rectangle {
         root.scroll-offset = 0px;
         root.desired-y = 0px;
         root.seek-marked();
-        light.restart();
+        if SettingsData.highlight != "" { light.restart(); }
     }
     init => { root.seek-marked(); }
 
