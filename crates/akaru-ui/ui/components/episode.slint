@@ -18,6 +18,10 @@ export global EpisodeMetrics {
         return clamp(round((viewport-width + EpisodeMetrics.gap) / (322px + EpisodeMetrics.gap)), 1, 8);
     }
 
+    public pure function columns(width: length) -> int {
+        return clamp(round((width + self.gap) / (322px * Look.card-size + self.gap)), 1, 8);
+    }
+
     public pure function width-for-rail(width: length) -> length {
         let count = self.per-view(width);
         return max(0px, (width - (count - 1) * EpisodeMetrics.gap) / count);

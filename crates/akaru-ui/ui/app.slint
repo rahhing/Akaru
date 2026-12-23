@@ -266,7 +266,7 @@ export component AppWindow inherits Window {
     out property <length> browsing-content-width: max(0px, viewport.width - 2 * PageLayout.gutter(viewport.width));
     out property <length> browse-episode-size: EpisodeMetrics.width-for-rail(root.browsing-content-width);
     out property <length> browse-episode-pitch: root.browse-episode-size + EpisodeMetrics.gap;
-    out property <int> library-tile-columns: EpisodeMetrics.per-view(root.browsing-content-width);
+    out property <int> library-tile-columns: EpisodeMetrics.columns(root.browsing-content-width);
     changed library-tile-columns => { LibrariesData.grid-resized(self.library-tile-columns); }
 
     title: "akaru";
