@@ -1,15 +1,13 @@
-import { PageLayout } from "components/page-layout.slint";
-import { PageHeading, PageScroll } from "pages-frame.slint";
+import { PageBody, PageHeading, PageScroll } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
 import { Checkbox, Icon } from "components/basics.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { Motion } from "components/motion.slint";
 import { Modal, Presence } from "components/overlay.slint";
-import { ArtworkAccent } from "components/artwork-accent.slint";
 import { Segmented } from "components/tabs.slint";
 import { Ids } from "state.slint";
 
@@ -105,23 +103,22 @@ component Group inherits Rectangle {
     border-color: Theme.border;
 }
 
-component OfflineSwitch inherits Rectangle {
+component OfflineSwitch inherits Group {
     in property <bool> active;
     callback toggled();
 
     height: Tokens.button-lg;
-    width: layout.preferred-width;
+    width: line.preferred-width;
     border-radius: self.height / 2;
-    background: Theme.paper;
-    border-width: 1px;
-    border-color: Theme.border;
-    transform-scale: touch.pressed ? Motion.press-scale : 1;
 
-    animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
 
-    layout := HorizontalLayout {
+    line := HorizontalLayout {
         padding-left: 16px;
-        padding-right: 12px;
+        padding-right: 6px;
         spacing: 10px;
 
         Text {
@@ -135,35 +132,12 @@ component OfflineSwitch inherits Rectangle {
         VerticalLayout {
             alignment: center;
 
-            Rectangle {
-                width: 34px;
-                height: 20px;
-                border-radius: 10px;
-                background: root.active ? ArtworkAccent.progress : Theme.gray-700;
-
-                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-                Rectangle {
-                    x: root.active ? parent.width - self.width - 3px : 3px;
-                    y: (parent.height - self.height) / 2;
-                    width: 14px;
-                    height: 14px;
-                    border-radius: 7px;
-                    background: Theme.ink;
-
-                    animate x { duration: Motion.quick; easing: Tokens.ease-calm; }
-                }
+            ToggleSwitch {
+                label: "Offline mode";
+                checked: root.active;
+                toggled => { root.toggled(); }
             }
         }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        accessible-role: checkbox;
-        accessible-label: "Offline mode";
-        accessible-checked: root.active;
-        accessible-action-default => { root.toggled(); }
-        clicked => { root.toggled(); }
     }
 }
 
@@ -389,14 +363,10 @@ export component DownloadsPage inherits Rectangle {
         content-width: self.width;
         content-height: col.preferred-height;
 
-        col := VerticalLayout {
+        col := PageBody {
+            page-width: root.width;
             width: parent.width;
             height: self.preferred-height;
-            alignment: start;
-            padding-left: PageLayout.gutter(root.width);
-            padding-right: PageLayout.gutter(root.width);
-            padding-top: 20px;
-            padding-bottom: 48px + ShellLayout.bottom-overlay;
             spacing: 0px;
 
             PageHeading {

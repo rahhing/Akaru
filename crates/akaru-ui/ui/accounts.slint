@@ -1,5 +1,5 @@
 import { PageLayout } from "components/page-layout.slint";
-import { PageHeading, PageScroll } from "pages-frame.slint";
+import { PageBody, PageHeading, PageScroll } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
@@ -77,15 +77,13 @@ export component AccountsPage inherits Rectangle {
         content-width: self.width;
         content-height: col.preferred-height;
 
-        col := VerticalLayout {
+        col := PageBody {
+            page-width: root.width;
+            padding-left: root.embedded ? 32px : PageLayout.gutter(self.page-width);
+            padding-right: self.padding-left;
             width: parent.width;
             height: self.preferred-height;
-            padding-left: root.embedded ? 32px : PageLayout.gutter(root.width);
-            padding-right: root.embedded ? 32px : PageLayout.gutter(root.width);
-            padding-top: 20px;
-            padding-bottom: 48px + ShellLayout.bottom-overlay;
             spacing: 0px;
-            alignment: start;
 
             PageHeading {
                 vertical-stretch: 0;
