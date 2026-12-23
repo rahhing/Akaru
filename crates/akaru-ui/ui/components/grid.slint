@@ -1,9 +1,10 @@
 import { Poster } from "../data.slint";
 import { FocusState } from "../state.slint";
+import { Look } from "../styles.slint";
 import { PosterCard, PosterMetrics } from "poster.slint";
 
 export global GridMetrics {
-    out property <length> gap: 20px;
+    out property <length> gap: Look.grid-gap;
 
     public pure function columns(width: length) -> int {
         return max(1, round((width + self.gap) / (PosterMetrics.scaled-width(190px) + self.gap)));

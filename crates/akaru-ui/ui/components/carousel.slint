@@ -150,6 +150,17 @@ export component CardPicture inherits FillPicture {
     animate opacity { duration: root.source.width > 0 ? Motion.base : 0ms; easing: Tokens.ease-calm; }
 }
 
+export component CardLift inherits Rectangle {
+    in property <bool> hovered;
+    out property <length> rise: root.hovered && Motion.on && Look.lift == LiftForm.rise ? -4px : 0px;
+
+    border-radius: Look.card-corner;
+    border-width: Look.lift == LiftForm.ring ? 2px : 0px;
+    border-color: Theme.ink.with-alpha(0.7);
+    opacity: root.hovered ? 1 : 0;
+    animate opacity, rise { duration: Motion.quick; easing: Tokens.ease-calm; }
+}
+
 export component PlayHint inherits Rectangle {
     in property <bool> shown;
     width: 44px;

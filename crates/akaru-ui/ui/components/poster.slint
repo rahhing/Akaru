@@ -1,8 +1,8 @@
 import { Motion } from "motion.slint";
-import { CardPicture, PlayHint, RailState, RailTouch, RailViewport, ShelfHeading } from "carousel.slint";
+import { CardLift, CardPicture, PlayHint, RailState, RailTouch, RailViewport, ShelfHeading } from "carousel.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { ShellLayout } from "../settings-data.slint";
-import { Look } from "../styles.slint";
+import { CaptionForm, Look } from "../styles.slint";
 import { Button, ButtonIntent, IconButton } from "buttons.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
@@ -11,7 +11,7 @@ import { FocusState, HoverCard, Ids, PageBackdrop, TitleMenu } from "../state.sl
 import { AudienceScore, FocusRing, Icon } from "basics.slint";
 
 export global PosterMetrics {
-    out property <length> caption-height: 48px;
+    out property <length> caption-height: Look.caption == CaptionForm.hover ? 0px : Look.caption == CaptionForm.tight ? self.dense-caption(false) : 48px;
 
     public pure function scaled-width(width: length) -> length {
         return width * ShellLayout.media-card-scale * Look.card-size;
@@ -65,7 +65,7 @@ component StatusPill inherits Rectangle {
 
 export component ConcealedCard inherits Rectangle {
     background: Theme.subtle-highlight;
-    border-radius: Tokens.radius-lg;
+    border-radius: Look.card-corner;
     Text {
         text: "Hidden";
         color: Theme.muted;
@@ -80,7 +80,7 @@ export component PosterCard inherits Rectangle {
     in property <bool> popups: true;
     in property <bool> captioned: true;
     in property <bool> badged: true;
-    in property <length> radius: root.dense ? 10px : Tokens.radius-lg;
+    in property <length> radius: Look.card-corner;
     in property <length> preview-width: self.width;
     in property <length> preview-height: self.height;
     in property <bool> show-date-icon: true;
@@ -100,6 +100,8 @@ export component PosterCard inherits Rectangle {
     in property <bool> dense;
     in property <bool> detailed: true;
     callback pointer-preview(int);
+    property <bool> small: root.dense || Look.caption == CaptionForm.tight;
+    property <bool> over-picture: !root.dense && Look.caption == CaptionForm.hover;
     property <length> caption: root.dense ? PosterMetrics.dense-caption(root.detailed) : PosterMetrics.caption-height;
 
     width: PosterMetrics.scaled-width(190px);
@@ -109,6 +111,7 @@ export component PosterCard inherits Rectangle {
     out property <bool> concealed: TitleMenu.hidden(root.owner, root.poster.id, root.poster.title, TitleMenu.revision);
     if root.concealed: ConcealedCard { }
     if !root.concealed: Rectangle {
+        y: lift.rise;
         width: root.width;
         height: root.height;
         Rectangle {
@@ -163,6 +166,36 @@ export component PosterCard inherits Rectangle {
                 text: root.poster.score-text;
             }
 
+            if root.captioned && root.over-picture: Rectangle {
+                y: parent.height - self.height;
+                height: 58px;
+                background: #101016dc;
+                opacity: root.hovered || root.focused ? 1 : 0;
+                animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    alignment: center;
+                    spacing: 2px;
+
+                    Text {
+                        text: root.poster.title;
+                        color: #ffffff;
+                        font-size: Tokens.text-sm;
+                        font-weight: Tokens.weight-semibold;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: root.poster.format-line != "" ? root.poster.format-line : root.poster.season;
+                        color: #ffffffb0;
+                        font-size: Tokens.text-xs;
+                        overflow: elide;
+                    }
+                }
+            }
+
             if root.badged && root.poster.status-label != "": StatusPill {
                 x: 8px;
                 y: 8px;
@@ -175,6 +208,13 @@ export component PosterCard inherits Rectangle {
             }
         }
 
+        lift := CardLift {
+            y: 0px;
+            height: root.poster-height;
+            border-radius: root.radius;
+            hovered: root.hovered;
+        }
+
         FocusRing {
             y: 0px;
             height: root.poster-height;
@@ -183,27 +223,27 @@ export component PosterCard inherits Rectangle {
             shown: root.focused;
         }
 
-        if root.captioned: VerticalLayout {
+        if root.captioned && !root.over-picture: VerticalLayout {
             y: root.poster-height;
             height: root.caption;
-            padding-top: root.dense ? 7px : 9px;
+            padding-top: root.small ? 7px : 9px;
             spacing: 2px;
 
             Text {
-                height: root.dense ? 18px : 20px;
+                height: root.small ? 18px : 20px;
                 text: root.poster.title;
                 color: Theme.ink.with-alpha(0.94);
-                font-size: root.dense ? 13px : 15px;
+                font-size: root.small ? 13px : 15px;
                 font-weight: Tokens.weight-semibold;
                 overflow: elide;
                 vertical-alignment: center;
             }
 
-            if root.detailed: Text {
-                height: root.dense ? 16px : 17px;
+            if root.dense ? root.detailed : !root.small: Text {
+                height: root.small ? 16px : 17px;
                 text: root.show-date-icon && root.poster.format-line != "" ? root.poster.format-line : root.poster.season;
                 color: Theme.ink.with-alpha(0.56);
-                font-size: root.dense ? 12px : 13px;
+                font-size: root.small ? 12px : 13px;
                 vertical-alignment: center;
                 overflow: elide;
             }
@@ -276,7 +316,7 @@ export component PosterRail inherits Rectangle {
     in property <bool> lazy-art;
     in property <bool> dense;
     in property <bool> detailed: true;
-    in property <length> gap: 20px;
+    in property <length> gap: Look.grid-gap;
     in property <length> lane-gap: root.gap;
     in property <int> lanes: 1;
     in property <length> viewport-top;
@@ -426,7 +466,7 @@ export component HoverPopup inherits Rectangle {
     in property <float> presence: 1;
     background: Theme.paper.with-alpha(0.62);
     backdrop-blur: root.presence * 28px;
-    border-radius: 20px;
+    border-radius: Look.panel-corner;
     border-width: 1px;
     border-color: Theme.ink.with-alpha(0.12);
     clip: true;

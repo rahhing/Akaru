@@ -2,6 +2,7 @@ import { DownloadButton } from "download-button.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Motion, SoftLight } from "motion.slint";
+import { Look } from "../styles.slint";
 import { Icon } from "basics.slint";
 import { ButtonIntent, IconButton } from "buttons.slint";
 import { MangaChapterRow } from "../reading.slint";
@@ -107,8 +108,8 @@ export component ChapterLine inherits Rectangle {
 
     callback reveal(length);
     property <bool> started: !root.chapter.read && (root.chapter.page > 0 || root.reading-state == "In progress");
-    height: 56px;
-    border-radius: 12px;
+    height: max(40px, Look.row-height - 4px);
+    border-radius: Look.row-corner;
     background: Theme.ink.with-alpha(line-hit.has-hover || root.focused ? 0.09 : root.started ? 0.055 : 0);
     animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
     accessible-role: button;
@@ -128,7 +129,7 @@ export component ChapterLine inherits Rectangle {
     }
 
     if root.focused: Rectangle {
-        border-radius: Tokens.radius;
+        border-radius: Look.row-corner;
         border-width: 2px;
         border-color: Theme.ring;
     }

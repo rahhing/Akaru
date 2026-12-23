@@ -1,18 +1,18 @@
-import { CardPicture, PlayHint, RailState, RailTouch, RailViewport, ShelfHeading } from "carousel.slint";
+import { CardLift, CardPicture, PlayHint, RailState, RailTouch, RailViewport, ShelfHeading } from "carousel.slint";
 import { ConcealedCard } from "poster.slint";
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { Episode, HomeRail } from "../data.slint";
 import { SettingsData, ShellLayout } from "../settings-data.slint";
-import { Look } from "../styles.slint";
+import { CaptionForm, Look } from "../styles.slint";
 import { TitleData } from "../pages.slint";
 import { FocusState, PageBackdrop, TitleMenu } from "../state.slint";
 import { FocusRing, Icon } from "basics.slint";
 
 export global EpisodeMetrics {
-    out property <length> caption-height: 48px;
-    out property <length> gap: 20px;
+    out property <length> caption-height: Look.caption == CaptionForm.tight ? 44px : 48px;
+    out property <length> gap: Look.grid-gap;
 
     public pure function per-view(viewport-width: length) -> int {
         return clamp(round((viewport-width + EpisodeMetrics.gap) / (322px + EpisodeMetrics.gap)), 1, 8);
@@ -73,10 +73,10 @@ export component EpisodeCard inherits Rectangle {
     height: root.picture-height + root.caption-height;
 
     image := Rectangle {
-        y: 0;
+        y: lift.rise;
         width: parent.width;
         height: root.picture-height;
-        border-radius: Tokens.radius-lg;
+        border-radius: Look.card-corner;
         clip: true;
         background: Theme.subtle-highlight;
 
@@ -165,10 +165,16 @@ export component EpisodeCard inherits Rectangle {
         }
     }
 
+    lift := CardLift {
+        y: self.rise;
+        height: image.height;
+        hovered: root.hovered;
+    }
+
     FocusRing {
         y: 0px;
         height: image.height;
-        radius: Tokens.radius-lg;
+        radius: Look.card-corner;
         spread: 0px;
         shown: root.focused;
     }
@@ -179,7 +185,7 @@ export component EpisodeCard inherits Rectangle {
     out property <string> caption: root.number + (root.number != "" && root.detail != "" ? " · " : "") + root.detail;
 
     if root.caption-height > 0px: VerticalLayout {
-        y: image.height;
+        y: image.y + image.height;
         height: root.caption-height;
         padding-top: root.title-size * 0.6;
         spacing: 2px;
