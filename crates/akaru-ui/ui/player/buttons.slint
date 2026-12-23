@@ -66,7 +66,7 @@ export component NextButton inherits GlyphButton {
 
 export component EpisodesButton inherits GlyphButton {
     label: VideoData.episodes-open ? "Close the episode list" : "Episodes";
-    icon: @image-url("../assets/icons/lists.svg");
+    icon: @image-url("../assets/icons/episodes.svg");
     focused: PlayerStage.control == 15;
     lit: VideoData.episodes-open;
     clicked => { VideoData.toggle-episodes(); }
