@@ -25,7 +25,7 @@ use self::{
 #[cfg(test)]
 use crate::playback::Prepared;
 use crate::{
-    AppWindow, FocusState, HomeData, HoverCard, Ids, NavState, PagePlace, ProfilesData, SearchData,
+    AppWindow, FocusState, HomeData, HoverCard, Ids, PagePlace, ProfilesData, SearchData,
     focus::{self, Chrome},
     navigation::{History, Opens, Page, Place, PlayRequest, StreamTarget},
     pages::{
