@@ -82,10 +82,10 @@ impl Compact {
         let data = ui.global::<VideoData>();
 
         data.set_compact(false);
+        ui.window()
+            .set_size(slint::PhysicalSize::new(self.size.width, self.size.height));
         ui.window().with_winit_window(|window| {
             window.set_window_level(WindowLevel::Normal);
-
-            let _ = window.request_inner_size(self.size);
 
             if let Some(position) = self.position {
                 window.set_outer_position(position);
