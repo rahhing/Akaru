@@ -334,7 +334,7 @@ export component AppWindow inherits Window {
     }
 
     changed editing => {
-        if !self.editing && !keys.trapped && !FocusState.roaming {
+        if !self.editing && !keys.trapped && !FocusState.roaming && !FocusState.rests-on-a-control() {
             keys.focus();
         }
     }

@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     AppWindow, DownloadsData, ExtensionsData, FieldFocus, FocusState, MyListsData, PageKind,
-    navigation::Page, screenshot::Pump,
+    ShellLayout, navigation::Page, screenshot::Pump,
 };
 
 const MODULE: &str = "screenshot::review_shots::idle::keyboard";
@@ -239,4 +239,32 @@ fn a_text_field_keeps_its_keys() {
     press(&visiting, Key::Escape);
 
     assert!(!editing());
+}
+
+#[test]
+fn tab_leaves_a_text_field_for_the_next_control() {
+    if !runs_alone("tab_leaves_a_text_field_for_the_next_control") {
+        return;
+    }
+
+    let visiting = visit();
+
+    visiting.open(Page::Extensions(Default::default()), PageKind::Extensions);
+
+    let editing = || visiting.ui.global::<FieldFocus>().get_editing();
+
+    for _ in 0..CONTROLS {
+        if editing() {
+            break;
+        }
+        press(&visiting, Key::Tab);
+    }
+
+    let field = focused(&visiting.ui);
+
+    press(&visiting, Key::Tab);
+
+    assert!(!editing());
+    assert!(has_a_ring(&visiting.ui), "focus was lost after {field}");
+    assert_ne!(focused(&visiting.ui), field);
 }

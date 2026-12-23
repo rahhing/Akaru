@@ -215,6 +215,14 @@ impl Roam {
         });
 
         let weak = ui.as_weak();
+
+        state.on_rests_on_a_control(move || {
+            weak.upgrade()
+                .and_then(|ui| native(&ui))
+                .is_some_and(|item| item.downcast::<TextInput>().is_none() && stop(&item).is_some())
+        });
+
+        let weak = ui.as_weak();
         let roam = self.clone();
 
         state.on_step(move |right, down| {

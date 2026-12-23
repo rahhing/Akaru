@@ -19,6 +19,7 @@ export global FocusState {
     callback sheet-closed();
     callback settle();
     callback recover();
+    callback rests-on-a-control() -> bool;
 
     public function step-key(text: string) -> bool {
         if text == Key.LeftArrow { self.step(-1, 0); }
