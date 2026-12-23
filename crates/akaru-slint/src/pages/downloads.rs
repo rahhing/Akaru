@@ -10,8 +10,8 @@ use std::{
 };
 
 use akaru_app::{
-    DownloadFilter, DownloadJob, DownloadState, DownloadsTab, SyncRuleRecord, TitleKey, VectorDiff,
-    ViewUpdate, WaitReason, format_download_state,
+    DownloadError, DownloadFilter, DownloadJob, DownloadState, DownloadsTab, SyncRuleRecord,
+    TitleKey, VectorDiff, ViewUpdate, WaitReason, format_download_state,
 };
 use akaru_focus::{Flow, Focus, Row};
 use slint::{
@@ -21,6 +21,7 @@ use slint::{
 use crate::{
     AppWindow, DownloadQueueRow, DownloadsData, Ids, Motion, SavedDownloadCard, SyncRuleDraft,
     SyncRuleRow,
+    bind::{bind, bind_ui},
     diff_model::{DiffModel, sync_rows},
     focus::{self, Exit, PageFocus},
     navigation::Page,
@@ -149,50 +150,32 @@ impl DownloadsController {
         let data = ui.global::<DownloadsData>();
         let weak = Rc::downgrade(self);
 
-        data.on_tab_selected(move |tab| {
-            if let Some(controller) = weak.upgrade()
-                && let Some(ui) = controller.ctx.ui.upgrade()
-            {
-                ui.global::<DownloadsData>().set_tab(tab);
-                if tab == 4 {
-                    controller.connections(false);
-                }
-                controller.refresh();
-            }
+        bind_ui!(weak, data.on_tab_selected, |page, ui, tab| {
+            page.select_tab(&ui, tab)
         });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_check_connections(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.connections(true);
-            }
+        bind!(weak, data.on_check_connections, |page| {
+            page.connections(true)
         });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_reset_trip(move || {
-            if let Some(controller) = weak.upgrade()
-                && let Some(ui) = controller.ctx.ui.upgrade()
-            {
-                controller.reset_trip(&ui);
-            }
+        bind_ui!(weak, data.on_reset_trip, |page, ui| page.reset_trip(&ui));
+        bind!(weak, data.on_preview_trip, |page| page.preview_trip());
+        bind!(weak, data.on_start_trip, |page| page.start_trip());
+        bind_ui!(weak, data.on_toggle_settings, |page, ui| {
+            toggle_settings(&ui)
         });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_preview_trip(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.preview_trip();
-            }
+        bind!(weak, data.on_pause_job, |page, key| {
+            page.job_changed(page.ctx.app.pause_download(&key))
         });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_start_trip(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.start_trip();
-            }
+        bind!(weak, data.on_resume_job, |page, key| {
+            page.job_changed(page.ctx.app.resume_download(&key))
+        });
+        bind!(weak, data.on_cancel_job, |page, key| {
+            page.job_changed(page.ctx.app.cancel_download(&key))
+        });
+        bind_ui!(weak, data.on_close_rule_editor, |page, ui| {
+            ui.global::<DownloadsData>().set_editing_rule(false)
+        });
+        bind!(weak, data.on_browse_libraries, |page| {
+            page.ctx.open(Page::Libraries)
         });
 
         let weak = Rc::downgrade(self);
@@ -267,18 +250,6 @@ impl DownloadsController {
 
         let weak = Rc::downgrade(self);
 
-        data.on_toggle_settings(move || {
-            if let Some(controller) = weak.upgrade()
-                && let Some(ui) = controller.ctx.ui.upgrade()
-            {
-                let data = ui.global::<DownloadsData>();
-
-                data.set_settings_open(!data.get_settings_open());
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
         data.on_save_settings(move |path, global, host| {
             if let Some(controller) = weak.upgrade() {
                 let mut settings = controller.ctx.app.download_settings();
@@ -303,42 +274,6 @@ impl DownloadsController {
                     }
                     Err(error) => controller.notice(&error.to_string()),
                 }
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_pause_job(move |key| {
-            if let Some(controller) = weak.upgrade() {
-                if let Err(error) = controller.ctx.app.pause_download(key.as_str()) {
-                    controller.notice(&error.to_string());
-                }
-
-                controller.refresh();
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_resume_job(move |key| {
-            if let Some(controller) = weak.upgrade() {
-                if let Err(error) = controller.ctx.app.resume_download(key.as_str()) {
-                    controller.notice(&error.to_string());
-                }
-
-                controller.refresh();
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_cancel_job(move |key| {
-            if let Some(controller) = weak.upgrade() {
-                if let Err(error) = controller.ctx.app.cancel_download(key.as_str()) {
-                    controller.notice(&error.to_string());
-                }
-
-                controller.refresh();
             }
         });
 
@@ -421,16 +356,6 @@ impl DownloadsController {
 
         let weak = Rc::downgrade(self);
 
-        data.on_close_rule_editor(move || {
-            if let Some(controller) = weak.upgrade()
-                && let Some(ui) = controller.ctx.ui.upgrade()
-            {
-                ui.global::<DownloadsData>().set_editing_rule(false);
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
         data.on_save_rule(move |draft| {
             if let Some(controller) = weak.upgrade()
                 && let Some(ui) = controller.ctx.ui.upgrade()
@@ -467,14 +392,6 @@ impl DownloadsController {
 
         let weak = Rc::downgrade(self);
 
-        data.on_browse_libraries(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.ctx.open(Page::Libraries);
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
         data.on_delete_rule(move |id| {
             if let Some(controller) = weak.upgrade()
                 && let Some(ui) = controller.ctx.ui.upgrade()
@@ -491,6 +408,24 @@ impl DownloadsController {
                 controller.ctx.toast_success("Sync rule deleted");
             }
         });
+    }
+
+    fn select_tab(self: &Rc<Self>, ui: &AppWindow, tab: i32) {
+        ui.global::<DownloadsData>().set_tab(tab);
+
+        if tab == 4 {
+            self.connections(false);
+        }
+
+        self.refresh();
+    }
+
+    fn job_changed<T>(self: &Rc<Self>, result: Result<T, DownloadError>) {
+        if let Err(error) = result {
+            self.notice(&error.to_string());
+        }
+
+        self.refresh();
     }
 
     fn reset_trip(&self, ui: &AppWindow) {
@@ -1030,6 +965,12 @@ fn sync_queue_model(
     has_leaving
 }
 
+fn toggle_settings(ui: &AppWindow) {
+    let data = ui.global::<DownloadsData>();
+
+    data.set_settings_open(!data.get_settings_open());
+}
+
 fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
     let title = match &job.metadata.series_title {
         Some(series) => format!("{series} · {}", job.metadata.title),
@@ -1098,6 +1039,46 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
     }
 }
 
+fn saved_group_key(job: &DownloadJob) -> String {
+    if matches!(
+        job.metadata.media_kind,
+        akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
+    ) {
+        return job.global_key.clone();
+    }
+
+    job.metadata
+        .series_title
+        .clone()
+        .unwrap_or_else(|| job.global_key.clone())
+}
+
+fn format_bytes(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+
+    let value = bytes as f64;
+
+    if value >= GB {
+        format!("{:.1} GB", value / GB)
+    } else if value >= MB {
+        format!("{:.1} MB", value / MB)
+    } else if value >= KB {
+        format!("{:.0} KB", value / KB)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+fn trip_size(bytes: u64) -> String {
+    if bytes >= 1_000_000_000 {
+        format!("{:.2} GB", bytes as f64 / 1_000_000_000.0)
+    } else {
+        format!("{} MB", bytes.div_ceil(1_000_000))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1154,45 +1135,5 @@ mod tests {
         assert!(!model.row_data(0).unwrap().leaving);
         assert!(model.row_data(1).unwrap().leaving);
         assert_eq!(model.row_data(1).unwrap().progress, 1.0);
-    }
-}
-
-fn saved_group_key(job: &DownloadJob) -> String {
-    if matches!(
-        job.metadata.media_kind,
-        akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
-    ) {
-        return job.global_key.clone();
-    }
-
-    job.metadata
-        .series_title
-        .clone()
-        .unwrap_or_else(|| job.global_key.clone())
-}
-
-fn format_bytes(bytes: u64) -> String {
-    const KB: f64 = 1024.0;
-    const MB: f64 = KB * 1024.0;
-    const GB: f64 = MB * 1024.0;
-
-    let value = bytes as f64;
-
-    if value >= GB {
-        format!("{:.1} GB", value / GB)
-    } else if value >= MB {
-        format!("{:.1} MB", value / MB)
-    } else if value >= KB {
-        format!("{:.0} KB", value / KB)
-    } else {
-        format!("{bytes} B")
-    }
-}
-
-fn trip_size(bytes: u64) -> String {
-    if bytes >= 1_000_000_000 {
-        format!("{:.2} GB", bytes as f64 / 1_000_000_000.0)
-    } else {
-        format!("{} MB", bytes.div_ceil(1_000_000))
     }
 }

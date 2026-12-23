@@ -7,6 +7,7 @@ mod artwork_store;
 mod backdrop_analysis;
 mod backdrop_geometry;
 mod bench;
+mod bind;
 mod browser;
 mod cards;
 mod catalog;
