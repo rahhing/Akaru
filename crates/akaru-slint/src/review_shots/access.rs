@@ -615,7 +615,27 @@ macro_rules! reachable_pages {
     };
 }
 
-const EXCEPTIONS: [Exception; 12] = [
+const EXCEPTIONS: [Exception; 16] = [
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "Dash::touch",
+        reason: Reason::SameActionOnAnotherControl,
+    },
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "Button \"Open Feature",
+        reason: Reason::SameActionOnAnotherControl,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < Drawer::root",
+        reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < BookReaderPage::root",
+        reason: Reason::EscapeClosesIt,
+    },
     Exception {
         fault: Fault::NoFocusTarget,
         control: "ShelfArrow::touch",
