@@ -3,6 +3,7 @@ mod cache;
 mod dub;
 mod filter;
 mod model;
+mod popular;
 
 pub use anilist::AniListAiringSource;
 pub use cache::{CachedFeed, DEFAULT_FEED_TTL, FeedCache};
@@ -14,6 +15,7 @@ pub use model::{
     CalendarEntry, CalendarQuery, CalendarSource, CalendarSourceKind, ReleaseFilter, ReleaseFlags,
     ReleaseKind, SourceOutcome, TimeRange, TrackedTitle,
 };
+pub use popular::{PopularEndpoints, PopularKind, PopularRelease, PopularSchedule, PopularSource};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CalendarError {
@@ -30,6 +32,8 @@ pub enum CalendarError {
         url: String,
         source: serde_json::Error,
     },
+    #[error("invalid cached popular releases")]
+    PopularCache(#[source] serde_json::Error),
     #[error("invalid dub schedule JSON")]
     DubScheduleJson(#[source] serde_json::Error),
     #[error("invalid released dub episode JSON")]
