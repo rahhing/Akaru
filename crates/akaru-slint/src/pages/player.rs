@@ -946,8 +946,8 @@ impl PlayerController {
 
         let timeline = reporting.then(|| Timeline::new(ctx, &playback)).flatten();
         let part = playback.initial_part;
-        let series = playback.series.as_str().into();
-        let episode = playback.episode.as_str().into();
+
+        labels::publish_titles(&ui.global::<VideoData>(), &playback);
 
         let controller = Rc::new_cyclic(|me: &Weak<Self>| Self {
             entry_mode: WindowMode::capture(ui),
@@ -1019,8 +1019,6 @@ impl PlayerController {
             settings::PlayerStyle::Floating => PlayerStyle::Floating,
             settings::PlayerStyle::BigType => PlayerStyle::BigType,
         });
-        data.set_series_title(series);
-        data.set_episode_title(episode);
         data.set_resting(false);
         data.set_story(SharedString::new());
         data.set_episodes_open(false);
@@ -1542,8 +1540,7 @@ impl PlayerController {
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<VideoData>();
 
-            data.set_series_title(prepared.series.as_str().into());
-            data.set_episode_title(prepared.episode.as_str().into());
+            labels::publish_titles(&data, &prepared);
             publish_kind(&data, &prepared);
             data.set_skip_label("".into());
             up_next::clear(&data);
