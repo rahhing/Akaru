@@ -2,6 +2,7 @@ import { PageLayout } from "page-layout.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Slide } from "../data.slint";
+import { Controls } from "controls.slint";
 import { Motion } from "motion.slint";
 import { CardPicture, ShelfArrow } from "carousel.slint";
 import { FocusState, HoverCard, Ids } from "../state.slint";
@@ -131,12 +132,13 @@ export component FeatureAction inherits Rectangle {
     in property <string> label;
     callback clicked();
     property <color> ink: root.on-page ? Theme.ink : #ffffff;
+    property <bool> bare: Controls.plain && !root.primary;
     height: root.size;
     width: round(title.preferred-width / 1px) * 1px + (root.primary ? 66px : 40px);
-    border-radius: root.size / 2;
-    border-width: root.primary ? 0px : 1px;
+    border-radius: Controls.corner(root.size, true);
+    border-width: root.primary || root.bare ? 0px : 1px;
     border-color: root.ink.with-alpha(0.14);
-    background: root.primary ? (touch.has-hover ? root.ink.mix(#808080, 0.82) : root.ink) : root.ink.with-alpha(touch.has-hover ? 0.21 : 0.12);
+    background: root.bare ? transparent : root.primary ? (touch.has-hover ? root.ink.mix(#808080, 0.82) : root.ink) : root.ink.with-alpha(touch.has-hover ? 0.21 : 0.12);
     transform-scale: touch.pressed ? Motion.press-scale : 1;
     animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     accessible-role: button;
@@ -157,12 +159,22 @@ export component FeatureAction inherits Rectangle {
         color: !root.primary ? root.ink : root.on-page ? Theme.background : #000000;
         vertical-alignment: center;
     }
+    if root.bare: Rectangle {
+        x: title.x;
+        y: title.y + title.height / 2 + 13px;
+        width: title.width;
+        height: 2px;
+        background: root.ink.with-alpha(0.7);
+        opacity: touch.has-hover ? 1 : 0;
+
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
     FocusRing {
         x: -3px;
         y: -3px;
         width: root.width + 6px;
         height: root.height + 6px;
-        radius: root.size / 2;
+        radius: root.border-radius;
         shown: root.focused;
     }
     touch := TouchArea {
