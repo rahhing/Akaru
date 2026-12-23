@@ -374,7 +374,7 @@ pub(super) fn show_downloads(shots: &Shots) {
     data.set_saved(rows((0..6).map(|index| SavedDownloadCard {
         key: index.to_string().into(),
         title: format!("Title {index}").into(),
-        detail: "2 items offline".into(),
+        detail: "2 saved items".into(),
         size: "4.8 GB".into(),
         cover: still(120),
     })));

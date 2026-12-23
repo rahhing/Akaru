@@ -445,7 +445,7 @@ mod tests {
         let malformed = TrackingError::AniListAuth(AniListAuthError::TokenMalformed);
         let advice = LoginError::Tracking(malformed).advice();
 
-        assert!(advice.contains("not an AniList token"));
+        assert!(advice.contains("isn’t an AniList token"));
         assert!(advice.ends_with('.'));
     }
 

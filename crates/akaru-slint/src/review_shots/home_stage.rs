@@ -103,8 +103,8 @@ fn fill(ui: &AppWindow) {
     home.set_managed_layout(true);
     home.set_banner(picture("h2", lockers));
     home.set_rails(shelves(vec![
-        rail(1, 1, "Continue Watching", episodes()),
-        poster_shelf(2, "Recently Added", posters(14)),
+        rail(1, 1, "Continue watching", episodes()),
+        poster_shelf(2, "Recently added", posters(14)),
         poster_shelf(3, "Popular", posters(9)),
         HomeRail {
             row: 4,
@@ -374,10 +374,10 @@ fn turning_around_halfway_never_jumps() {
 
     home.set_backdrop_enabled(false);
     home.set_rails(shelves(vec![
-        rail(1, 1, "Continue Watching", episodes()),
+        rail(1, 1, "Continue watching", episodes()),
         poster_shelf(
             2,
-            "Recently Added",
+            "Recently added",
             posters(6)
                 .into_iter()
                 .map(|poster| Poster {

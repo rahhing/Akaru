@@ -935,7 +935,7 @@ fn review_extensions(shots: &Shots) {
     data.set_language("English · Multi".into());
     data.set_permissions(ModelRc::new(VecModel::from(vec![
         note("Connect to websites", false),
-        note("Known domains · archive.example.org", false),
+        note("Websites it uses · archive.example.org", false),
         note("Save data for this extension", false),
     ])));
     data.set_provider_summary("Smart search".into());
@@ -971,12 +971,12 @@ fn review_extensions(shots: &Shots) {
     data.set_modal_subtitle("2.4.0 → 2.5.0 · Bundled".into());
     data.set_modal_action("Update".into());
     data.set_consent_notes(ModelRc::new(VecModel::from(vec![
-        note("Added domain · cdn.example.org", false),
-        note("Added sensitive permission · Access app settings", true),
-        note("Removed domain · archive.example.org", false),
+        note("New website · cdn.example.org", false),
+        note("New sensitive permission · Access app settings", true),
+        note("No longer uses · archive.example.org", false),
         note("This version can", false),
         note("Connect to websites", false),
-        note("Known domains · cdn.example.org", false),
+        note("Websites it uses · cdn.example.org", false),
         note("Sensitive · Access app settings", true),
     ])));
     shots.take("33-extensions-update-consent.png");
@@ -1455,8 +1455,8 @@ fn review_downloads(shots: &Shots) {
 
     downloads.set_tab(0);
     downloads.set_offline_mode(false);
-    downloads.set_summary("3 queued · 2 saved · 4.8 GB used".into());
-    downloads.set_storage_detail("4.8 GB saved offline across 1 title".into());
+    downloads.set_summary("3 in the queue · 2 saved · 4.8 GB used".into());
+    downloads.set_storage_detail("4.8 GB saved offline in 1 title".into());
     downloads.set_download_path("/home/me/Downloads/akaru".into());
     downloads.set_queue(ModelRc::new(VecModel::from(vec![
         DownloadQueueRow {
@@ -1495,7 +1495,7 @@ fn review_downloads(shots: &Shots) {
             subtitle: "Mangafire · Original".into(),
             status: "Paused".into(),
             progress: 0.5,
-            progress_text: "50% · 12/24 files".into(),
+            progress_text: "50% · 12 of 24 files".into(),
             speed: "".into(),
             running: false,
             paused: true,
@@ -1508,7 +1508,7 @@ fn review_downloads(shots: &Shots) {
     downloads.set_saved(ModelRc::new(VecModel::from(vec![SavedDownloadCard {
         key: "Planet Earth".into(),
         title: "Planet Earth".into(),
-        detail: "2 items offline".into(),
+        detail: "2 saved items".into(),
         size: "4.8 GB".into(),
         cover: still(120),
     }])));
@@ -1523,7 +1523,7 @@ fn review_downloads(shots: &Shots) {
     downloads.set_trip_cap(1);
     downloads.set_trip_ready(true);
     downloads.set_trip_summary(
-        "2 selected · estimated 2.4 GB of 5 GB · Video only, no extra files.".into(),
+        "2 videos · about 2.4 GB of 5 GB · Video files only".into(),
     );
     downloads.set_trip_items(ModelRc::new(VecModel::from(vec![
         "Planet Earth · S1 E3 · 1.1 GB".into(),
@@ -2348,7 +2348,7 @@ fn review_search(shots: &Shots) {
     data.set_header(TitleHeader {
         title: "Life in Orbit".into(),
         kind: "Manga".into(),
-        format_line: "2020 - Manga · 28 chapters".into(),
+        format_line: "2020 · Manga · 28 chapters".into(),
         synopsis: "A young engineer chronicles everyday life aboard a station on the edge of the solar system.".into(),
         banner: still(145),
         cover: still(100),
@@ -2754,7 +2754,7 @@ fn review_link(shots: &Shots) {
 
     data.set_open(false);
     data.set_chat_open(true);
-    data.set_participant_label("2 participants".into());
+    data.set_participant_label("2 people".into());
     data.set_chat(ModelRc::new(VecModel::from(vec![
         LinkChatRow {
             sender: "Living room".into(),
@@ -2958,7 +2958,7 @@ fn review_metadata(shots: &Shots) {
     assert!(!data.get_editor_open());
 
     data.set_match_heading("Fix match".into());
-    data.set_match_note("Pick the right entry for Cowboy Bebop. Plex results rematch it on Living Room; other sources replace the details shown in Akaru.".into());
+    data.set_match_note("Choose the right match for Cowboy Bebop. A Plex result changes it on Living Room. Other sources change only what Akaru shows.".into());
     data.set_providers(strings(&[
         "Plex",
         "AniList",
@@ -3573,7 +3573,7 @@ fn stats_sections() -> [crate::StatsSource; 4] {
         recent: Vec::new(),
         provider: HistoryProvider::Plex,
         name: "Home · Plex".into(),
-        scope: "Played items still in this library.".into(),
+        scope: "Titles still in this library.".into(),
         values: metrics(&[
             ("Movie plays", "140"),
             ("Episode plays", "711"),

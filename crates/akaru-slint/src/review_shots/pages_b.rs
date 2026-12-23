@@ -22,8 +22,8 @@ fn populate_downloads(shots: &Shots) {
 
     data.set_tab(0);
     data.set_offline_mode(false);
-    data.set_summary("3 queued · 2 saved · 4.8 GB used".into());
-    data.set_storage_detail("4.8 GB saved offline across 1 title".into());
+    data.set_summary("3 in the queue · 2 saved · 4.8 GB used".into());
+    data.set_storage_detail("4.8 GB saved offline in 1 title".into());
     data.set_download_path("/home/me/Downloads/akaru".into());
     data.set_queue(ModelRc::new(VecModel::from(vec![
         DownloadQueueRow {
@@ -62,7 +62,7 @@ fn populate_downloads(shots: &Shots) {
             subtitle: "Mangafire · Original".into(),
             status: "Paused".into(),
             progress: 0.5,
-            progress_text: "50% · 12/24 files".into(),
+            progress_text: "50% · 12 of 24 files".into(),
             speed: "".into(),
             running: false,
             paused: true,
@@ -75,7 +75,7 @@ fn populate_downloads(shots: &Shots) {
     data.set_saved(ModelRc::new(VecModel::from(vec![SavedDownloadCard {
         key: "Planet Earth".into(),
         title: "Planet Earth".into(),
-        detail: "2 items offline".into(),
+        detail: "2 saved items".into(),
         size: "4.8 GB".into(),
         cover: still(120),
     }])));
@@ -174,7 +174,7 @@ fn populate_extensions(shots: &Shots) {
             warning: false,
         },
         ExtensionNote {
-            text: "Known domains · archive.example.org".into(),
+            text: "Websites it uses · archive.example.org".into(),
             warning: false,
         },
     ])));
@@ -354,7 +354,7 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
                 subtitle: "Mangafire · Original".into(),
                 status: "Downloading".into(),
                 progress: 0.85,
-                progress_text: "85% · 20/24 files".into(),
+                progress_text: "85% · 20 of 24 files".into(),
                 speed: "6.2 MB/s".into(),
                 running: true,
                 paused: false,

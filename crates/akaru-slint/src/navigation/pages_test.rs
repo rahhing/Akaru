@@ -244,7 +244,7 @@ fn links_to_missing_pages_say_so() {
     for (route, name) in refused {
         assert_eq!(
             Page::from_route(route).unwrap_err().to_string(),
-            format!("{name} is not part of this build yet")
+            format!("{name} isn’t part of this build yet")
         );
     }
 }
