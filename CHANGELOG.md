@@ -41,7 +41,8 @@
 - Stopped Search from offering pages that do not match the words, and a busy day
   in the Schedule from hiding fewer than four releases.
 - Gave the only shelf of a Mosaic page a row of its own instead of two covers
-  beside the large picture.
+  beside the large picture, and let that picture grow until the page fills the
+  window.
 - Moved Backup above the long list of shortcuts in Settings, folded the ten
   "Jump to %" shortcuts away, and show Bar style only for a bar on the left or
   right.

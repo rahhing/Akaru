@@ -12,6 +12,7 @@ const AGENDA_ROW: f32 = 64.0;
 const COVER_RHYTHM: [usize; 4] = [7, 5, 4, 7];
 const AROUND: f32 = 184.0;
 const LOWEST_LEAD: f32 = 340.0;
+const HIGHEST_LEAD: f32 = 680.0;
 const CARDS_BESIDE_LEAD: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +92,12 @@ impl Area {
 
     pub fn middle(&self) -> (f32, f32) {
         (self.x + self.width / 2.0, self.y + self.height / 2.0)
+    }
+}
+
+impl Band {
+    fn stretches(&self) -> bool {
+        self.tall && self.columns.iter().all(|(_, _, cards)| *cards == 0)
     }
 }
 
@@ -212,14 +219,19 @@ fn roomy(wishes: &[Wish], space: Space) -> Option<Vec<(usize, Band)>> {
         .map(|(_, band)| band.height + GAP)
         .sum::<f32>();
     let excess = height - GAP - (space.viewport - AROUND);
+    let lead = chosen
+        .iter_mut()
+        .map(|(_, band)| band)
+        .find(|band| band.stretches() && band.height - excess >= LOWEST_LEAD);
 
-    if excess > 0.0 {
-        let lead = chosen
-            .iter_mut()
-            .map(|(_, band)| band)
-            .find(|band| band.tall && band.height - excess >= LOWEST_LEAD)?;
+    match lead {
+        Some(lead) => {
+            let highest = lead.height.max(HIGHEST_LEAD);
 
-        lead.height = (lead.height - excess).floor();
+            lead.height = (lead.height - excess).floor().min(highest);
+        }
+        None if excess > 0.0 => return None,
+        None => {}
     }
     Some(chosen)
 }
@@ -855,6 +867,10 @@ mod tests {
             assert!(tiles[1].cards >= 7, "{tiles:?}");
             assert!(tiles[0].area.height >= LOWEST_LEAD, "{tiles:?}");
             assert!(tiles[1].area.bottom() <= viewport - AROUND, "{tiles:?}");
+            assert!(
+                tiles[1].area.bottom() > viewport - AROUND - 1.0,
+                "{tiles:?}"
+            );
         }
     }
 
@@ -875,5 +891,47 @@ mod tests {
 
         assert_eq!(tiles[1].area.y, 0.0);
         assert_eq!(tiles[1].area.right(), 1872.0);
+    }
+
+    #[test]
+    fn the_large_tile_never_changes_height_beside_covers() {
+        let wishes = [
+            wish(Form::Feature { lead: true }, 12),
+            wish(Form::Covers, 2),
+        ];
+        let heights = [900.0, 1125.0, 1440.0].map(|viewport| {
+            let space = Space {
+                width: 1872.0,
+                viewport,
+                scale: 0.95,
+            };
+
+            (
+                arrange(&wishes, space)[0].area.height,
+                arrange_waiting(&wishes, space)[0].area.height,
+            )
+        });
+
+        for (settled, waiting) in heights {
+            assert_eq!(settled, waiting);
+        }
+    }
+
+    #[test]
+    fn the_large_tile_stops_growing_in_a_very_tall_window() {
+        let wishes = [
+            wish(Form::Feature { lead: true }, 12),
+            wish(Form::Covers, 12),
+        ];
+        let tiles = arrange(
+            &wishes,
+            Space {
+                width: 1360.0,
+                viewport: 2560.0,
+                scale: 1.0,
+            },
+        );
+
+        assert_eq!(tiles[0].area.height, HIGHEST_LEAD);
     }
 }
