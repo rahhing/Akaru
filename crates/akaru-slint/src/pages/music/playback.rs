@@ -18,7 +18,7 @@ use tokio::{
 };
 
 use super::{
-    card,
+    card, player_key, player_navigation,
     transport::{self, Action, Command, View},
 };
 use crate::{
@@ -38,6 +38,7 @@ pub struct MusicPlayback {
     task: RefCell<Option<JoinHandle<()>>>,
     state: RefCell<Display>,
     pub tab: Cell<MusicTab>,
+    controls: RefCell<akaru_focus::Navigator>,
     presenting: Cell<bool>,
     mpris: RefCell<mpris::NowPlaying>,
 }
@@ -60,6 +61,14 @@ impl Display {
     }
 }
 
+fn shown_progress(position: Duration, duration: Option<Duration>) -> f32 {
+    duration
+        .filter(|duration| !duration.is_zero())
+        .map_or(0.0, |duration| {
+            (position.as_secs() as f32 / duration.as_secs_f32()).clamp(0.0, 1.0)
+        })
+}
+
 impl MusicPlayback {
     pub fn new(ctx: &Rc<Context>, ui: &AppWindow) -> Rc<Self> {
         let (send, view, task) = transport::start(ctx.app.clone(), &ctx.runtime);
@@ -75,6 +84,7 @@ impl MusicPlayback {
                 ..Display::default()
             }),
             tab: Cell::new(MusicTab::default()),
+            controls: RefCell::new(player_navigation()),
             presenting: Cell::new(false),
             mpris: RefCell::default(),
         });
@@ -119,28 +129,34 @@ impl MusicPlayback {
         self.mpris.borrow_mut().unpublish();
     }
 
+    pub(super) fn current_key(&self) -> Option<TitleKey> {
+        self.view
+            .borrow()
+            .borrow()
+            .track
+            .as_ref()
+            .map(|track| track.key.clone())
+    }
+
     pub fn key(&self, pressed: &Pressed) -> Option<bool> {
         let ui = self.ctx.ui.upgrade()?;
         let data = ui.global::<MusicData>();
 
-        if !data.get_expanded() || data.get_video() {
+        if !data.get_visible() || data.get_video() {
             return None;
         }
-
-        if matches!(
-            pressed.routed().intent,
-            Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss)
-        ) {
-            if data.get_queue_open() {
-                data.set_queue_open(false);
-            } else {
-                data.set_expanded(false);
-            }
-
+        if pressed.modifiers.control && pressed.text.eq_ignore_ascii_case("m") && !pressed.repeat {
+            data.set_queue_open(false);
+            data.set_expanded(!data.get_expanded());
             return Some(true);
+        }
+        if !data.get_expanded() {
+            return None;
         }
         if pressed.text.as_str() == " " && !pressed.repeat {
             self.send(Action::PlayPause);
+        } else if let Some(intent) = pressed.routed().intent {
+            player_key(&data, &mut self.controls.borrow_mut(), intent);
         }
 
         Some(true)
@@ -226,6 +242,10 @@ impl MusicPlayback {
         let data = ui.global::<MusicData>();
         let mut state = self.state.borrow_mut();
 
+        let playback_changed = data.get_visible() != view.track.is_some()
+            || data.get_can_next() != view.next
+            || (view.track.is_some() && view.token != state.token);
+
         if view.track.is_none() {
             state.cancel();
             data.set_expanded(false);
@@ -283,16 +303,13 @@ impl MusicPlayback {
         data.set_volume((view.volume / 100.0) as f32);
         data.set_elapsed(format_time(view.position).into());
         data.set_total(view.duration.map(format_time).unwrap_or_default().into());
-        data.set_progress(
-            view.duration
-                .filter(|duration| !duration.is_zero())
-                .map_or(0.0, |duration| {
-                    (view.position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0)
-                }),
-        );
+        data.set_progress(shown_progress(view.position, view.duration));
         data.set_lyric(lyric_index(state.lyrics.as_ref(), view.position));
 
         drop(state);
+        if playback_changed {
+            data.invoke_playback_changed();
+        }
 
         self.ctx
             .power
@@ -449,4 +466,25 @@ fn lyric_index(lyrics: Option<&Lyrics>, position: Duration) -> i32 {
         .and_then(|lyrics| lyrics.active_line(position))
         .and_then(|index| index.try_into().ok())
         .unwrap_or(-1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_moves_once_a_second_with_the_clock() {
+        let length = Some(Duration::from_secs(200));
+        let at = |millis| shown_progress(Duration::from_millis(millis), length);
+
+        assert_eq!(at(50_000), 0.25);
+        assert_eq!(at(50_000), at(50_920));
+        assert!(at(51_000) > at(50_920));
+        assert_eq!(at(400_000), 1.0);
+        assert_eq!(shown_progress(Duration::from_secs(4), None), 0.0);
+        assert_eq!(
+            shown_progress(Duration::from_secs(4), Some(Duration::ZERO)),
+            0.0
+        );
+    }
 }

@@ -10,14 +10,16 @@ use std::{
 };
 
 use akaru_app::{MusicDetail, MusicItem, MusicKind, MusicTab, TitleKey};
-use akaru_focus::{Flow, Focus, Row, RowId};
+use akaru_focus::{
+    Direction, Flow, Focus, Intent, Navigator, Row, RowId, Section, SectionId, Target,
+};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 use tokio::task::AbortHandle;
 
 pub use self::playback::MusicPlayback;
 use self::transport::Action;
 use crate::{
-    AppWindow, Ids, MusicAction, MusicCardData, MusicData, MusicMode,
+    AppWindow, Ids, MusicAction, MusicCardData, MusicControl, MusicData, MusicMode,
     artwork::Kind,
     focus::{self, Exit, PageFocus},
     navigation::Page,
@@ -30,6 +32,100 @@ const PLAYED: i32 = 2;
 const ADDED: i32 = 3;
 const CARDS: i32 = 4;
 const TRACKS: i32 = 5;
+const MINI: i32 = 6;
+const RETRY: i32 = 7;
+
+fn transport(data: &MusicData<'_>, index: usize) {
+    match index {
+        0 => data.invoke_control(MusicControl::Previous),
+        1 => data.invoke_control(MusicControl::PlayPause),
+        2 if data.get_can_next() => data.invoke_control(MusicControl::Next),
+        _ => {}
+    }
+}
+
+fn player_navigation() -> Navigator {
+    let section = SectionId(0);
+    let mut nav = Navigator::new();
+
+    nav.set_section(Section::new(section).with_rows([
+        Row::new(RowId(0), Flow::Horizontal, focus::keyed([0, 1])),
+        Row::new(RowId(1), Flow::Horizontal, focus::keyed([2])),
+        Row::new(RowId(2), Flow::Horizontal, focus::keyed([3, 4, 5])),
+        Row::new(RowId(3), Flow::Horizontal, focus::keyed([6, 7, 9])),
+        Row::new(RowId(4), Flow::Horizontal, focus::keyed([8])),
+    ]));
+    nav.focus_on(Target::item(section, RowId(2), focus::key(4)));
+    nav
+}
+
+fn player_key(data: &MusicData<'_>, nav: &mut Navigator, intent: Intent) {
+    if matches!(intent, Intent::Back | Intent::Dismiss) {
+        if data.get_queue_open() {
+            data.set_queue_open(false);
+            data.set_queue_focus(-1);
+        } else {
+            data.set_expanded(false);
+        }
+        return;
+    }
+    if data.get_queue_open() {
+        let count = data.get_queue().row_count() as i32;
+
+        if count == 0 {
+            return;
+        }
+
+        let selected = match data.get_queue_focus() {
+            -1 => data.get_queue_index(),
+            index => index,
+        }
+        .clamp(0, count - 1);
+
+        match intent {
+            Intent::Move(Direction::Up) => data.set_queue_focus((selected - 1).max(0)),
+            Intent::Move(Direction::Down) => data.set_queue_focus((selected + 1).min(count - 1)),
+            Intent::Activate => data.invoke_jump(selected),
+            _ => {}
+        }
+        return;
+    }
+
+    let Some(current) = nav.focus().map(focus::item_value) else {
+        return;
+    };
+
+    match intent {
+        Intent::Move(direction) => {
+            let delta = match direction {
+                Direction::Left => -0.05,
+                Direction::Right => 0.05,
+                _ => 0.0,
+            };
+            if current == 2 && delta != 0.0 {
+                if data.get_seekable() {
+                    data.invoke_seek((data.get_progress() + delta).clamp(0.0, 1.0));
+                }
+            } else if current == 8 && delta != 0.0 {
+                data.invoke_set_volume((data.get_volume() + delta).clamp(0.0, 1.0));
+            } else {
+                nav.navigate(direction);
+            }
+        }
+        Intent::Activate => match current {
+            0 => data.set_expanded(false),
+            1 => data.set_queue_open(true),
+            3..=5 => transport(data, (current - 3) as usize),
+            6 => data.invoke_control(MusicControl::Shuffle),
+            7 => data.invoke_control(MusicControl::Repeat),
+            9 => data.invoke_control(MusicControl::Stop),
+            _ => {}
+        },
+        Intent::Menu => data.set_queue_open(true),
+        _ => {}
+    }
+    data.set_player_focus(nav.focus().map_or(-1, focus::item_value));
+}
 
 #[derive(Default)]
 struct Shelf {
@@ -81,6 +177,7 @@ impl MusicController {
             Some(MusicKind::Playlist) => MusicMode::Playlist,
         };
 
+        data.set_playing_track(-1);
         data.set_mode(mode);
         data.set_header(MusicCardData::default());
         data.set_played(ModelRc::default());
@@ -89,6 +186,31 @@ impl MusicController {
         data.set_tracks(ModelRc::default());
         data.set_scroll(0.0);
         data.set_status("Loading music…".into());
+
+        {
+            let mut focus = ctrl.focus.borrow_mut();
+
+            let content = focus.content();
+
+            focus.prefer(Target::row(content, focus::row(BUTTONS)));
+        }
+
+        let weak = Rc::downgrade(&ctrl);
+
+        data.on_playback_changed(move || {
+            if let Some(ctrl) = weak.upgrade() {
+                ctrl.sync_playing();
+                ctrl.update_focus();
+            }
+        });
+
+        let weak = Rc::downgrade(&ctrl);
+
+        data.on_retry(move || {
+            if let Some(ctrl) = weak.upgrade() {
+                ctrl.ctx.reload();
+            }
+        });
 
         let weak = Rc::downgrade(&ctrl);
 
@@ -177,8 +299,8 @@ impl MusicController {
         self.playback.tab.set(tab);
         self.shelf(CARDS, Vec::new());
         self.shelf(TRACKS, Vec::new());
-        self.update_focus();
         self.status("Loading music…");
+        self.update_focus();
 
         if let Some(ui) = self.ctx.ui.upgrade() {
             let index = tabs()
@@ -218,7 +340,10 @@ impl MusicController {
                         ctrl.shelf(group, items);
                         ctrl.update_focus();
                     }
-                    Err(error) => ctrl.status(&error.to_string()),
+                    Err(error) => {
+                        ctrl.status(&error.to_string());
+                        ctrl.update_focus();
+                    }
                 }
             });
 
@@ -253,13 +378,30 @@ impl MusicController {
                         ctrl.shelf(TRACKS, tracks);
                         ctrl.update_focus();
                     }
-                    Err(error) => ctrl.status(&error.to_string()),
+                    Err(error) => {
+                        ctrl.status(&error.to_string());
+                        ctrl.update_focus();
+                    }
                 }
             },
         );
 
         self.jobs.borrow_mut().push(task);
         self.update_focus();
+    }
+
+    fn sync_playing(&self) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let index = self.playback.current_key().and_then(|key| {
+                self.shelves.borrow()[TRACKS as usize]
+                    .items
+                    .iter()
+                    .position(|track| track.key == key)
+            });
+
+            ui.global::<MusicData>()
+                .set_playing_track(index.map_or(-1, |i| i as i32));
+        }
     }
 
     fn status(&self, message: &str) {
@@ -341,7 +483,10 @@ impl MusicController {
                     self.request_art(group, index);
                 }
             }
-            TRACKS => data.set_tracks(ModelRc::from(model)),
+            TRACKS => {
+                data.set_tracks(ModelRc::from(model));
+                self.sync_playing();
+            }
             _ => {}
         }
     }
@@ -382,16 +527,40 @@ impl MusicController {
                     columns: self.columns.get(),
                 },
             ),
-            (TRACKS, Flow::Vertical),
+            (
+                TRACKS,
+                Flow::Grid {
+                    columns: NonZeroUsize::new(3).unwrap(),
+                },
+            ),
         ] {
             if matches!(group, PLAYED | ADDED) && self.playback.tab.get() != MusicTab::Artists {
                 continue;
             }
 
-            let count = shelves[group as usize].items.len();
+            let count = shelves[group as usize].items.len() * if group == TRACKS { 3 } else { 1 };
 
             if count > 0 {
                 rows.push(Row::new(RowId(group as u64), flow, focus::indexed(count)));
+            }
+        }
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let data = ui.global::<MusicData>();
+
+            if data.get_retry_visible() {
+                rows.push(Row::new(
+                    focus::row(RETRY),
+                    Flow::Horizontal,
+                    focus::indexed(1),
+                ));
+            }
+            if data.get_visible() {
+                rows.push(Row::new(
+                    focus::row(MINI),
+                    Flow::Horizontal,
+                    focus::indexed(if data.get_can_next() { 4 } else { 3 }),
+                ));
             }
         }
 
@@ -497,7 +666,23 @@ impl Controller for MusicController {
             return true;
         }
 
-        self.open_entry(group, index);
+        match group {
+            TRACKS => match index % 3 {
+                0 => self.open_entry(group, index / 3),
+                1 => self.action(MusicAction::PlayNext, Some(index / 3)),
+                _ => self.action(MusicAction::Add, Some(index / 3)),
+            },
+            MINI => {
+                let data = ui.global::<MusicData>();
+                if index == 0 {
+                    data.set_expanded(true);
+                } else {
+                    transport(&data, index - 1);
+                }
+            }
+            RETRY => self.ctx.reload(),
+            _ => self.open_entry(group, index),
+        }
         true
     }
 
@@ -534,11 +719,9 @@ impl Controller for MusicController {
 
     fn restore(&self, saved: Saved) {
         if let Some(focus) = saved.focus {
-            self.focus.borrow_mut().prefer(akaru_focus::Target::item(
-                focus.section,
-                focus.row,
-                focus.item,
-            ));
+            self.focus
+                .borrow_mut()
+                .prefer(Target::item(focus.section, focus.row, focus.item));
         }
         if let Some(ui) = self.ctx.ui.upgrade() {
             ui.global::<MusicData>().set_scroll(saved.scroll);
@@ -566,10 +749,10 @@ fn tabs() -> [MusicTab; 4] {
 
 fn empty(tab: MusicTab) -> &'static str {
     match tab {
-        MusicTab::Artists => "No artists found on your connected music libraries.",
-        MusicTab::Albums => "No albums found on your connected music libraries.",
+        MusicTab::Artists => "No artists found in your music libraries.",
+        MusicTab::Albums => "No albums found in your music libraries.",
         MusicTab::Playlists => "No music playlists found on your connected servers.",
-        MusicTab::Songs => "No songs found on your connected music libraries.",
+        MusicTab::Songs => "No songs found in your music libraries.",
     }
 }
 
@@ -593,5 +776,42 @@ fn card(item: &MusicItem, index: Option<usize>, image: Image) -> MusicCardData {
         image,
         position: position.unwrap_or_default().into(),
         duration: duration.unwrap_or_default().into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn now_playing_graph_reaches_transport_sliders_and_queue() {
+        let mut nav = player_navigation();
+
+        let mut visit = |steps: &[Direction]| {
+            for &step in steps {
+                nav.navigate(step);
+            }
+            focus::item_value(nav.focus().unwrap())
+        };
+
+        assert_eq!(visit(&[]), 4);
+        assert_eq!(visit(&[Direction::Up]), 2);
+        assert_eq!(visit(&[Direction::Up, Direction::Right]), 1);
+        assert_eq!(visit(&[Direction::Left]), 0);
+        assert_eq!(
+            visit(&[
+                Direction::Down,
+                Direction::Down,
+                Direction::Down,
+                Direction::Down
+            ]),
+            8
+        );
+        assert_eq!(
+            visit(&[Direction::Up, Direction::Right, Direction::Right]),
+            9
+        );
+        assert_eq!(visit(&[Direction::Left]), 7);
+        assert_eq!(visit(&[Direction::Left]), 6);
     }
 }
