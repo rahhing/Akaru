@@ -1,7 +1,7 @@
 import { RailState, RailTouch, RailViewport } from "components/carousel.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
-import { Icon } from "components/basics.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { FocusRing, Icon } from "components/basics.slint";
+import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Motion, SoftLight, Reveal } from "components/motion.slint";
 import { ScrollGlide } from "components/glide.slint";
@@ -922,7 +922,7 @@ component RecordingSheet inherits Rectangle {
 
                 VerticalLayout {
                     spacing: 4px;
-                    padding-right: 15px;
+                    padding-right: LiveTvData.options.length * 45px > parent.height ? 15px : 0px;
 
                     for option in LiveTvData.options: HorizontalLayout {
                         height: 41px;
@@ -938,15 +938,20 @@ component RecordingSheet inherits Rectangle {
                             overflow: elide;
                         }
 
-                        if option.kind == 0: Button {
-                            y: (parent.height - self.height) / 2;
-                            focused: FocusState.is(Ids.live-tv, 6, option.index);
-                            text: option.checked ? "On" : "Off";
-                            size: 36px;
-                            rounded: true;
-                            intent: option.checked ? ButtonIntent.white-subtle : ButtonIntent.gray-outline;
-                            enabled: root.active;
-                            clicked => { LiveTvData.option-changed(option.index, option.checked ? "false" : "true"); }
+                        if option.kind == 0: Rectangle {
+                            width: 48px;
+                            height: 28px;
+                            cross-axis-self-alignment: center;
+
+                            ToggleSwitch {
+                                y: (parent.height - self.height) / 2;
+                                label: option.label;
+                                checked: option.checked;
+                                enabled: root.active;
+                                toggled => { LiveTvData.option-changed(option.index, option.checked ? "false" : "true"); }
+                            }
+
+                            FocusRing { shown: FocusState.is(Ids.live-tv, 6, option.index); radius: 14px; }
                         }
 
                         if option.kind == 1: Rectangle {
@@ -968,7 +973,7 @@ component RecordingSheet inherits Rectangle {
                             width: 180px;
                             height: 40px;
                             border-width: 1px;
-                            border-radius: 9px;
+                            border-radius: 12px;
                             border-color: FocusState.is(Ids.live-tv, 6, option.index) ? Theme.ink : transparent;
                             TextField {
                                 focused: LiveTvData.edit-index == option.index;
