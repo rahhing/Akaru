@@ -44,7 +44,7 @@ pub fn bindings() -> impl Iterator<Item = Binding> {
     let globals = [
         (
             "history-back",
-            "History back",
+            "Go back",
             HistoryBack,
             if cfg!(target_os = "macos") {
                 Key::Character('[')
@@ -54,7 +54,7 @@ pub fn bindings() -> impl Iterator<Item = Binding> {
         ),
         (
             "history-forward",
-            "History forward",
+            "Go forward",
             HistoryForward,
             if cfg!(target_os = "macos") {
                 Key::Character(']')
@@ -76,7 +76,7 @@ pub fn bindings() -> impl Iterator<Item = Binding> {
     let spotlight = [
         (
             "spotlight",
-            "Spotlight",
+            "Open Spotlight",
             Spotlight,
             KeyChord {
                 key: Key::Character('j'),
@@ -89,7 +89,7 @@ pub fn bindings() -> impl Iterator<Item = Binding> {
         ),
         (
             "spotlight-alternate",
-            "Spotlight (alternate)",
+            "Open Spotlight (second key)",
             SpotlightAlternate,
             KeyChord::plain(Key::Character('q')),
         ),
@@ -113,31 +113,31 @@ pub fn bindings() -> impl Iterator<Item = Binding> {
             use PlayerAction::*;
 
             let label = match action {
-                TogglePause if default.key == Key::Enter => "Play / pause (alternate)",
-                TogglePause => "Play / pause",
+                TogglePause if default.key == Key::Enter => "Play or pause (second key)",
+                TogglePause => "Play or pause",
                 SeekBackwardShort => "Back 2 seconds",
                 SeekForwardShort => "Forward 2 seconds",
                 SeekBackwardLong => "Back 30 seconds",
-                SeekForwardLongOrSkip => "Forward 30 seconds or skip marker",
+                SeekForwardLongOrSkip => "Forward 30 seconds, or skip an intro or credits",
                 PreviousChapter => "Previous chapter",
                 NextChapter => "Next chapter",
                 VolumeUp => "Volume up",
                 VolumeDown => "Volume down",
-                VolumeBoostUp => "Volume boost up",
-                VolumeBoostDown => "Volume boost down",
+                VolumeBoostUp => "Raise the volume boost",
+                VolumeBoostDown => "Lower the volume boost",
                 ToggleMute => "Mute",
-                CycleSubtitle => "Cycle subtitle track",
-                CycleAudio => "Cycle audio track",
-                ToggleShader => "Toggle shader",
+                CycleSubtitle => "Next subtitle track",
+                CycleAudio => "Next audio track",
+                ToggleShader => "Turn the shader on or off",
                 PreviousEpisode => "Previous episode",
                 NextEpisode => "Next episode",
                 ToggleFullscreen => "Full screen",
                 TogglePictureInPicture => "Picture in picture",
                 SpeedDown => "Decrease speed",
                 SpeedUp => "Increase speed",
-                Screenshot => "Screenshot",
+                Screenshot => "Take a screenshot",
                 CharacterStrip => "Character strip",
-                Statistics => "Statistics",
+                Statistics => "Playback statistics",
                 SeekStart => "Jump to start",
                 SeekEnd => "Jump to end",
                 SeekPercent(_) => "Jump to percentage",
