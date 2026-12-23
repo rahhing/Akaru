@@ -318,6 +318,37 @@ fn resting_the_pointer_opens_a_card_that_stays_under_it() {
 }
 
 #[test]
+fn a_dragged_shelf_comes_to_rest_with_a_whole_card_open() {
+    let stage = Stage::moving();
+    let button = PointerEventButton::Left;
+    let at = |x| LogicalPosition::new(x, ROW);
+
+    stage.point(SECOND, ROW);
+    stage.rest();
+
+    assert_eq!(stage.followed.get(), 2);
+
+    stage.send(WindowEvent::PointerPressed {
+        position: at(SECOND),
+        button,
+    });
+    for step in 1..=27 {
+        stage.point(SECOND - step as f32 * 20.0, ROW);
+    }
+    stage.ticks(20);
+    stage.send(WindowEvent::PointerReleased {
+        position: at(FIRST),
+        button,
+    });
+    stage.rest();
+
+    let opened = stage.followed.get();
+
+    assert!(opened >= 3, "{opened} is cut off at the edge");
+    assert_eq!(stage.click(FIRST, ROW), opened);
+}
+
+#[test]
 fn the_wheel_and_the_waiting_shelf_change_one_shelf_at_a_time() {
     let stage = Stage::moving();
 

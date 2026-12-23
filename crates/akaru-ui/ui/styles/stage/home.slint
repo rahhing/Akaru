@@ -517,6 +517,7 @@ component StageShelf inherits Rectangle {
     property <int> leaving: -1;
     property <int> pointed: -1;
     property <float> head: root.chosen;
+    property <bool> sliding: strip.interaction.moving;
     property <length> closed-width: StageMetrics.closed-width(root.picture-height);
     property <length> open-width: StageMetrics.whole(min(root.width - 2 * root.gutter, root.episodes ? root.picture-height * 16 / 9
         : root.closed-width + clamp(root.picture-height * 1.09, 300px, 900px)));
@@ -555,6 +556,19 @@ component StageShelf inherits Rectangle {
         strip.glide-to(-root.chosen * root.pitch);
     }
 
+    function rest-on-a-whole-card() {
+        let offset = -strip.content-x;
+        let first = clamp(round(offset / root.pitch), 0, root.count - 1);
+        let last = clamp(floor((offset + root.width - root.open-width - 2 * root.gutter) / root.pitch + 0.01), first, root.count - 1);
+
+        if root.pointed < first || root.pointed > last { root.pointed = -1; }
+        if root.chosen >= first && root.chosen <= last { return; }
+
+        root.choose(root.pointed >= 0 ? root.pointed : clamp(root.chosen, first, last));
+        strip.reveal(root.chosen);
+        root.report(true);
+    }
+
     function page(direction: int) {
         FocusState.visible = false;
         root.bring(root.chosen + direction * root.beside);
@@ -569,6 +583,7 @@ component StageShelf inherits Rectangle {
     }
     changed current => { if root.current && !FocusState.visible { root.report(true); } }
     changed count => { root.report(false); }
+    changed sliding => { if !root.sliding && root.current && root.count > 0 && !FocusState.visible { root.rest-on-a-whole-card(); } }
     changed shown-title => { root.publish(); }
     changed focused-index => { if root.focused-index >= 0 { root.bring(root.focused-index); } }
 
