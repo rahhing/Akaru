@@ -119,25 +119,28 @@ fn holds(sources: &[Availability], key: &TitleKey) -> bool {
     })
 }
 
-fn plays(episode: &EpisodeCard, playing: &Playing) -> bool {
-    if let Some(key) = &playing.server
-        && holds(&episode.availability, key)
-    {
-        return true;
-    }
-
-    playing.title.as_ref().is_some_and(|(title, reference)| {
-        episode.title_key == *title && episode.reference == *reference
-    })
-}
-
-fn find(groups: &[Group], playing: &Playing) -> Option<Spot> {
+fn spot_of(groups: &[Group], wanted: impl Fn(&EpisodeCard) -> bool) -> Option<Spot> {
     groups.iter().enumerate().find_map(|(group, season)| {
         season
             .episodes
             .iter()
-            .position(|episode| plays(episode, playing))
+            .position(&wanted)
             .map(|index| Spot { group, index })
+    })
+}
+
+fn find(groups: &[Group], playing: &Playing) -> Option<Spot> {
+    let same_copy = playing
+        .server
+        .as_ref()
+        .and_then(|key| spot_of(groups, |episode| holds(&episode.availability, key)));
+
+    same_copy.or_else(|| {
+        let (title, reference) = playing.title.as_ref()?;
+
+        spot_of(groups, |episode| {
+            episode.title_key == *title && episode.reference == *reference
+        })
     })
 }
 
@@ -285,6 +288,13 @@ impl PlayerController {
             .inspect(|shelf| {
                 self.shelf.shelf.replace(Some(shelf.clone()));
             })
+    }
+
+    fn playing_spot(&self) -> Option<Spot> {
+        let playing = self.playing_item()?;
+        let shelf = self.known_shelf(&playing)?;
+
+        find(&shelf.groups(), &playing)
     }
 
     pub(super) fn ask_for_shelf(&self) {
@@ -553,10 +563,12 @@ impl PlayerController {
             return;
         };
 
-        if self
-            .playing_item()
-            .is_some_and(|playing| plays(&episode, &playing))
-        {
+        let chosen = Spot {
+            group: self.shelf.season.get(),
+            index,
+        };
+
+        if self.playing_spot() == Some(chosen) {
             self.close_episodes();
             return;
         }
@@ -790,6 +802,20 @@ mod tests {
         assert_eq!(
             find(&seasons(), &on_server("a2")),
             Some(Spot { group: 2, index: 1 })
+        );
+        assert_eq!(
+            find(&seasons(), &on_server("b1")),
+            Some(Spot { group: 1, index: 0 })
+        );
+    }
+
+    #[test]
+    fn an_unlisted_server_copy_is_found_by_its_title_and_number() {
+        let seasons = vec![group(Some(1), &["a1", "a2"])];
+
+        assert_eq!(
+            find(&seasons, &on_server("other copy")),
+            Some(Spot { group: 0, index: 0 })
         );
     }
 
