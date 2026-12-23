@@ -203,7 +203,7 @@ component Favourite inherits IconButton {
 
     size: 36px;
     icon: root.channel-data.favourite ? @image-url("assets/icons/star-solid.svg") : @image-url("assets/icons/star.svg");
-    tip: root.channel-data.favourite ? "Remove favourite" : "Add favourite";
+    tip: root.channel-data.favourite ? "Remove from favourites" : "Add to favourites";
     clicked => { LiveTvData.favourite(root.channel-data.index); }
 }
 
@@ -240,7 +240,7 @@ component NowCard inherits Surface {
 
         TwoLine {
             title: root.channel-data.current;
-            detail: root.channel-data.next != "" ? "Next  " + root.channel-data.next : "";
+            detail: root.channel-data.next != "" ? "Next · " + root.channel-data.next : "";
         }
     }
 
@@ -550,7 +550,7 @@ component ChannelList inherits ListView {
                     horizontal-stretch: 1;
                     min-width: 0px;
                     title: channel.current;
-                    detail: channel.next != "" ? "Next  " + channel.next : "";
+                    detail: channel.next != "" ? "Next · " + channel.next : "";
                 }
 
                 Favourite {
@@ -686,7 +686,7 @@ export component LiveTvPage inherits Rectangle {
 
             if LiveTvData.tab == 0 && LiveTvData.banner-channel >= 0: Text {
                 max-width: root.width * 0.38;
-                text: LiveTvData.banner-title + "  ·  " + LiveTvData.banner-detail;
+                text: LiveTvData.banner-title + " · " + LiveTvData.banner-detail;
                 color: Theme.muted-highlight;
                 font-size: 14px;
                 overflow: elide;
