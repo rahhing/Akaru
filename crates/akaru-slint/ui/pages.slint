@@ -3,17 +3,26 @@ import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxGroup
 import { VideoFrostRect, VideoMenuKind } from "player.slint";
 import { SignInStep } from "sign-in.slint";
 
-// Home and the library views share an artwork-selection controller; publish
-// its selected subject together with the image it actually displayed.
 export global BackdropSpotlightData {
     in-out property <Slide> item;
     in-out property <int> count;
     in-out property <int> index: -1;
     callback choose(int);
     callback hovering(bool);
+    callback advance();
 }
 
 export global HomeData {
+    out property <int> feature-row: 0;
+    out property <int> actions-row: 60000;
+    in-out property <bool> actions-open;
+    in-out property <int> action-index;
+    in-out property <image> previous-banner;
+    in-out property <image> next-banner;
+    in-out property <string> play-label: "Play";
+    in-out property <int> play-id;
+    callback play();
+    callback feature-changed();
     in-out property <bool> backdrop-enabled: true;
     in-out property <bool> managed-layout;
     in-out property <bool> no-sources;

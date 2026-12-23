@@ -10,9 +10,9 @@ use std::{
 
 use akaru_app::{
     HomeLibrary, HomePageLayout, HomeSection, HomeView, LocalLibraryError, QueueItem, RailKind,
-    ServerLibraryQuery, TitleKey, TodayRow,
+    ServerLibraryQuery, TitleKey, TodayRow, VectorDiff, ViewUpdate,
 };
-use akaru_focus::{Flow, Focus, Row, RowId, Target};
+use akaru_focus::{Direction, Flow, Focus, Intent, Row, RowId, Target};
 use futures_util::{StreamExt, stream};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
@@ -22,6 +22,7 @@ use crate::{
     cards::{Fetch, install_episode_art, install_poster_art},
     diff_model::{DiffModel, bind},
     focus::{self, Exit, PageFocus},
+    keys::Pressed,
     navigation::Page,
     picker::{self, PickerError},
 };
@@ -31,6 +32,7 @@ struct Rail {
     kind: Option<RailKind>,
     library: Option<HomeLibrary>,
     empty: RefCell<String>,
+    loading: Cell<bool>,
     title: String,
     model: Rc<DiffModel<Poster>>,
     wide: Rc<DiffModel<Episode>>,
@@ -39,6 +41,11 @@ struct Rail {
 impl Rail {
     fn is_wide(&self) -> bool {
         self.kind == Some(RailKind::OnDeck)
+    }
+
+    fn settle(&self, empty: &str) {
+        self.empty.replace(empty.to_owned());
+        self.loading.set(false);
     }
 
     fn len(&self) -> usize {
@@ -83,6 +90,7 @@ pub struct HomeController {
     panel_keys: RefCell<Vec<QueueItem>>,
     playlist: RefCell<Option<TitleKey>>,
     rails: Vec<Rail>,
+    shelves: Rc<DiffModel<HomeRail>>,
     aired: Rc<DiffModel<Episode>>,
     backdrop: Rc<Backdrop>,
     pending_scroll: Cell<Option<f32>>,
@@ -166,6 +174,7 @@ impl HomeController {
                     kind: Some(*kind),
                     library: None,
                     empty: RefCell::new(String::new()),
+                    loading: Cell::new(false),
                     title: title.clone(),
                     model: observed(me),
                     wide: observed(me),
@@ -189,11 +198,13 @@ impl HomeController {
                             library: Some(source.clone()),
                             title: name.clone(),
                             empty: RefCell::new("Loading this library…".to_owned()),
+                            loading: Cell::new(true),
                             model: observed(me),
                             wide: observed(me),
                         }),
                 )
                 .collect(),
+            shelves: DiffModel::new(),
             aired: observed(me),
             backdrop: Backdrop::new(
                 ui,
@@ -223,7 +234,8 @@ impl HomeController {
 
         let data = ui.global::<HomeData>();
 
-        controller.backdrop.connect(ui, banner_url);
+        controller.backdrop.connect_home(ui, banner_url);
+        data.set_actions_open(false);
         data.set_continue_watching(ModelRc::from(controller.resume.clone()));
         data.set_no_sources(no_sources);
         data.set_managed_layout(true);
@@ -267,6 +279,7 @@ impl HomeController {
         if let Ok(binding) = bind(&controller.aired, &view.aired_recently, move |episode| {
             let info = series.get(&episode.title_key);
             let mut row = cards.aired(&episode, info.map_or("", |(name, _, _)| name.as_str()));
+
             if let Some((_, watched, progress)) = info {
                 row.unseen &= !*watched
                     && !matches!(
@@ -299,6 +312,33 @@ impl HomeController {
 
     fn connect(self: &Rc<Self>, ui: &AppWindow) {
         let data = ui.global::<HomeData>();
+        let weak = Rc::downgrade(self);
+
+        data.on_play(move || {
+            if let Some(controller) = weak.upgrade()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                let id = ui.global::<HomeData>().get_play_id();
+                if let Some(key) = controller.ctx.cards.key(id) {
+                    let title = ui.global::<crate::BackdropSpotlightData>().get_item().title;
+
+                    controller
+                        .ctx
+                        .open(Page::resume(key, Some(title.to_string())));
+                } else {
+                    controller.open_title(id);
+                }
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_feature_changed(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.rebuild();
+            }
+        });
+
         let weak = Rc::downgrade(self);
 
         data.on_open_title(move |id| {
@@ -374,24 +414,46 @@ impl HomeController {
     }
 
     fn spotlight_subject(&self, url: &str) -> crate::Slide {
-        for rail in &self.rails {
-            if let Some(poster) = rail
-                .model
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return crate::Slide::default();
+        };
+        let data = ui.global::<HomeData>();
+        let protected = super::backdrop::protecting(&self.ctx);
+        let episode = std::iter::once(&self.resume)
+            .chain(self.rails.iter().map(|rail| &rail.wide))
+            .find_map(|model| {
+                model
+                    .rows()
+                    .iter()
+                    .find(|episode| episode.backdrop_url == url && !(protected && episode.unseen))
+                    .cloned()
+            });
+        let poster = self.rails.iter().find_map(|rail| {
+            rail.model
                 .rows()
                 .iter()
                 .find(|poster| poster.banner_url == url)
-            {
-                return super::backdrop::poster_subject(&self.ctx, poster);
-            }
+                .cloned()
+        });
+
+        if let Some(episode) = episode.as_ref() {
+            data.set_play_id(episode.id);
+            data.set_play_label(episode_action(episode).into());
+        } else if let Some(poster) = poster.as_ref() {
+            data.set_play_id(poster.id);
+            data.set_play_label(
+                if poster.progress > 0. && poster.action.starts_with("Resume") {
+                    poster.action.replace("Episode ", "E").into()
+                } else {
+                    "Play".into()
+                },
+            );
         }
-        for model in std::iter::once(&self.resume).chain(self.rails.iter().map(|rail| &rail.wide)) {
-            if let Some(episode) = model
-                .rows()
-                .iter()
-                .find(|episode| episode.backdrop_url == url)
-            {
-                return self.backdrop.episode_subject(&self.ctx, episode);
-            }
+        if let Some(poster) = poster {
+            return super::backdrop::poster_subject(&self.ctx, &poster);
+        }
+        if let Some(episode) = episode {
+            return self.backdrop.episode_subject(&self.ctx, &episode);
         }
         crate::Slide::default()
     }
@@ -458,7 +520,9 @@ impl HomeController {
 
     fn display_layout(&self, data: &HomeData<'_>) {
         let layout = self.layout.borrow();
+
         data.set_backdrop_enabled(layout.backdrop);
+
         let mut rows =
             layout
                 .items()
@@ -466,6 +530,7 @@ impl HomeController {
                 .filter(|item| item.visible)
                 .filter_map(|item| {
                     let section = &item.section;
+
                     if self.no_sources
                         && !matches!(
                             section,
@@ -476,6 +541,7 @@ impl HomeController {
                     {
                         return None;
                     }
+
                     let title: SharedString = section.label().into();
                     let missing = |empty: &str| HomeRail {
                         title: title.clone(),
@@ -524,6 +590,7 @@ impl HomeController {
             rows.first()
                 .is_some_and(|r| r.row as u64 == self.continue_row.0),
         );
+
         rows.splice(
             insert..insert,
             self.smart
@@ -532,15 +599,27 @@ impl HomeController {
                 .iter()
                 .map(|rail| self.poster_rail(rail, &rail.empty.borrow())),
         );
-        data.set_rails(ModelRc::new(VecModel::from(rows)));
+        self.show_shelves(data, rows);
+    }
+
+    fn show_shelves(&self, data: &HomeData<'_>, rows: Vec<HomeRail>) {
+        let shelves = ModelRc::from(self.shelves.clone());
+        let changes = shelf_changes(&self.shelves.rows(), rows);
+
+        self.shelves.apply(ViewUpdate::Diffs(changes));
+        if data.get_rails() != shelves {
+            data.set_rails(shelves);
+        }
     }
 
     fn load_libraries(self: &Rc<Self>) {
         let mut remote = Vec::new();
+
         for (index, rail) in self.rails.iter().enumerate() {
             let Some(source) = &rail.library else {
                 continue;
             };
+
             if !self.layout.borrow().items().iter().any(|item| item.visible
                 && matches!(&item.section, HomeSection::Library { source: pinned, .. } if source == pinned))
             {
@@ -553,16 +632,15 @@ impl HomeController {
                             page_size: Some(20),
                             ..shelf.query()
                         });
+
                         self.bind_library(rail, library);
                     } else {
-                        rail.empty
-                            .replace("This library is no longer available.".into());
+                        rail.settle("This library is no longer available.");
                     }
                 }
                 HomeLibrary::Server { server, library } => {
                     if self.ctx.offline.get() {
-                        rail.empty
-                            .replace("Connect to your server to show this library.".into());
+                        rail.settle("Connect to your server to show this library.");
                     } else {
                         remote.push((index, server.clone(), library.clone()));
                     }
@@ -575,6 +653,7 @@ impl HomeController {
 
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
+
         *self.libraries_task.borrow_mut() = Some(self.ctx.spawn(
             async move {
                 stream::iter(remote)
@@ -597,14 +676,12 @@ impl HomeController {
                 let Some(controller) = weak.upgrade() else {
                     return;
                 };
+
                 for (index, collection) in results {
                     let rail = &controller.rails[index];
                     match collection {
                         Ok(collection) => controller.bind_library(rail, collection),
-                        Err(_) => {
-                            rail.empty
-                                .replace("This library is unavailable right now.".into());
-                        }
+                        Err(_) => rail.settle("This library is unavailable right now."),
                     }
                 }
                 if let Some(ui) = controller.ctx.ui.upgrade() {
@@ -617,12 +694,13 @@ impl HomeController {
 
     fn bind_library(&self, rail: &Rail, collection: akaru_app::CollectionView) {
         let cards = self.ctx.cards.clone();
+
         if let Ok(binding) = bind(&rail.model, collection.view(), move |card| {
             cards.poster(&card, Fetch::Now)
         }) {
             self.bindings.borrow_mut().push(Box::new(binding));
         }
-        rail.empty.replace("No titles in this library yet.".into());
+        rail.settle("No titles in this library yet.");
     }
 
     fn poster_rail(&self, rail: &Rail, empty: &str) -> HomeRail {
@@ -631,6 +709,7 @@ impl HomeController {
             row: i32::try_from(rail.row.0).unwrap_or_default(),
             title: rail.title.as_str().into(),
             empty: empty.into(),
+            loading: rail.loading.get(),
             ..Default::default()
         };
 
@@ -989,10 +1068,41 @@ impl HomeController {
                         && matches!(item.section, HomeSection::Today(TodayRow::ContinueWatching))
                 }),
         );
+
         rows.splice(
             insert..insert,
             self.smart.rails.borrow().iter().map(focus_row),
         );
+
+        let data = ui.global::<HomeData>();
+
+        if !self.no_sources {
+            rows.insert(
+                0,
+                Row::new(
+                    focus::row(data.get_actions_row()),
+                    Flow::Horizontal,
+                    focus::indexed(1),
+                ),
+            );
+        }
+        if data.get_backdrop_enabled()
+            && !ui
+                .global::<crate::BackdropSpotlightData>()
+                .get_item()
+                .title
+                .is_empty()
+        {
+            rows.insert(
+                0,
+                Row::new(
+                    focus::row(data.get_feature_row()),
+                    Flow::Horizontal,
+                    focus::indexed(2),
+                ),
+            );
+        }
+
         let mut focus = self.focus.borrow_mut();
 
         if focus.set_rows(rows) {
@@ -1036,6 +1146,56 @@ impl HomeController {
     }
 }
 
+fn shelf_changes(shown: &[HomeRail], next: Vec<HomeRail>) -> Vec<VectorDiff<HomeRail>> {
+    let same =
+        |(left, right): &(&HomeRail, &HomeRail)| left.row == right.row && left.title == right.title;
+    let shared = shown.len().min(next.len());
+    let head = shown.iter().zip(&next).take_while(same).count();
+
+    let tail = shown
+        .iter()
+        .rev()
+        .zip(next.iter().rev())
+        .take(shared - head)
+        .take_while(same)
+        .count();
+    let removed = head..shown.len() - tail;
+    let inserted = head..next.len() - tail;
+
+    let mut changes = removed
+        .clone()
+        .rev()
+        .map(|index| VectorDiff::Remove { index })
+        .collect::<Vec<_>>();
+
+    for (index, value) in next.into_iter().enumerate() {
+        let previous = if index < inserted.end {
+            index
+        } else {
+            index - inserted.end + removed.end
+        };
+
+        if inserted.contains(&index) {
+            changes.push(VectorDiff::Insert { index, value });
+        } else if shown[previous] != value {
+            changes.push(VectorDiff::Set { index, value });
+        }
+    }
+    changes
+}
+
+fn episode_action(episode: &Episode) -> String {
+    if episode.progress <= 0. {
+        "Play".into()
+    } else if episode.episode <= 0 {
+        "Resume".into()
+    } else if episode.season <= 0 {
+        format!("Resume E{}", episode.episode)
+    } else {
+        format!("Resume S{} E{}", episode.season, episode.episode)
+    }
+}
+
 fn focus_row(rail: &Rail) -> Row {
     Row::new(rail.row, Flow::Horizontal, focus::indexed(rail.len()))
 }
@@ -1064,6 +1224,7 @@ fn observed<T: Clone + 'static>(me: &Weak<HomeController>) -> Rc<DiffModel<T>> {
 
         if structural && let Some(controller) = weak.upgrade() {
             controller.refresh_smart();
+            controller.backdrop.refresh();
             if let Some(ui) = controller.ctx.ui.upgrade() {
                 controller.display_layout(&ui.global::<HomeData>());
             }
@@ -1083,7 +1244,70 @@ impl Controller for HomeController {
         self.airing.preview(id)
     }
 
+    fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let home = ui.global::<HomeData>();
+        let intent = pressed.routed().intent?;
+
+        if home.get_actions_open() {
+            let index = home.get_action_index();
+
+            match intent {
+                Intent::Move(Direction::Up) => home.set_action_index((index + 4) % 5),
+                Intent::Move(Direction::Down) => home.set_action_index((index + 1) % 5),
+                Intent::Activate => {
+                    home.set_actions_open(false);
+                    home.invoke_open_panel([5, 4, 2, 3, 1][index as usize]);
+                }
+                Intent::Back | Intent::Dismiss | Intent::Menu => home.set_actions_open(false),
+                _ => {}
+            }
+            return Some(true);
+        }
+        if home.get_panel() != 0 && matches!(intent, Intent::Back | Intent::Dismiss) {
+            home.invoke_open_panel(home.get_panel());
+            return Some(true);
+        }
+
+        let state = ui.global::<crate::FocusState>();
+
+        if !state.get_visible()
+            || state.get_section() != ui.global::<Ids>().get_home()
+            || state.get_row() != home.get_feature_row()
+        {
+            return None;
+        }
+
+        let direction = match intent {
+            Intent::Move(Direction::Left) if state.get_index() == 0 => -1,
+            Intent::Move(Direction::Right) if state.get_index() == 1 => 1,
+            _ => return None,
+        };
+        let feature = ui.global::<crate::BackdropSpotlightData>();
+        let count = feature.get_count();
+
+        if count <= 1 {
+            return None;
+        }
+        feature.invoke_choose((feature.get_index() + direction).rem_euclid(count));
+        Some(true)
+    }
+
     fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
+        let home = ui.global::<HomeData>();
+
+        if focus.row == focus::row(home.get_feature_row()) {
+            if focus::item_index(focus) == 0 {
+                home.invoke_play();
+            } else {
+                self.open_title(ui.global::<crate::BackdropSpotlightData>().get_item().id);
+            }
+            return true;
+        }
+        if focus.row == focus::row(home.get_actions_row()) {
+            home.set_action_index(0);
+            home.set_actions_open(true);
+            return true;
+        }
         if focus.row == self.airing.rail.row && self.airing.retry.get() {
             ui.global::<HomeData>().invoke_retry_airing();
             return true;
@@ -1142,4 +1366,62 @@ impl Controller for HomeController {
 
 pub(crate) fn show_banner(data: &HomeData<'_>, image: Image) {
     data.set_banner(image);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shelf(row: i32, title: &str, empty: &str) -> HomeRail {
+        HomeRail {
+            row,
+            title: title.into(),
+            empty: empty.into(),
+            ..Default::default()
+        }
+    }
+
+    fn check(shown: Vec<HomeRail>, next: Vec<HomeRail>, changes: usize) {
+        let model = DiffModel::new();
+
+        model.apply(ViewUpdate::Snapshot(shown.into_iter().collect()));
+
+        let diffs = shelf_changes(&model.rows(), next.clone());
+
+        assert_eq!(diffs.len(), changes);
+
+        model.apply(ViewUpdate::Diffs(diffs));
+
+        assert!(model.rows().iter().eq(next.iter()));
+    }
+
+    #[test]
+    fn shelves_change_in_place() {
+        let shelves = || {
+            vec![
+                shelf(1, "Continue Watching", ""),
+                shelf(2, "Movies", ""),
+                shelf(3, "Airing Next", ""),
+            ]
+        };
+        let without_movies = vec![
+            shelf(1, "Continue Watching", ""),
+            shelf(3, "Airing Next", ""),
+        ];
+        let mut refreshed = shelves();
+
+        refreshed[1].empty = "Nothing here yet.".into();
+
+        let mut renamed = shelves();
+
+        renamed[1].title = "Films".into();
+
+        check(shelves(), shelves(), 0);
+        check(shelves(), refreshed, 1);
+        check(shelves(), without_movies.clone(), 1);
+        check(without_movies, shelves(), 1);
+        check(shelves(), renamed, 2);
+        check(Vec::new(), shelves(), 3);
+        check(shelves(), Vec::new(), 3);
+    }
 }

@@ -133,9 +133,11 @@ impl Cards {
     pub fn library_tile_artwork(&self, card: &Card) -> (String, bool) {
         let card = self.shown(card);
         let banner = self.art(&card, card.artwork.backdrop.as_deref(), Kind::Banner);
+
         if !banner.is_empty() {
             return (banner, true);
         }
+
         let poster = self.art(&card, card.artwork.poster.as_deref(), Kind::Cover);
         (poster, false)
     }
@@ -552,7 +554,7 @@ fn format_line(card: &Card) -> String {
     if card.year == 0 {
         kind_name(card.kind).to_owned()
     } else {
-        format!("{} - {}", card.year, kind_name(card.kind))
+        format!("{} · {}", card.year, kind_name(card.kind))
     }
 }
 

@@ -12,7 +12,6 @@ use crate::{
     artwork_store::ArtworkStore,
 };
 
-const ROTATION: Duration = Duration::from_secs(9);
 const HOVER_SETTLE: Duration = Duration::from_millis(140);
 const LEAVE_SETTLE: Duration = Duration::from_millis(700);
 
@@ -30,7 +29,8 @@ pub(super) struct Backdrop {
     popup: RefCell<String>,
     focused: RefCell<String>,
     rotation: Cell<usize>,
-    rotate: Timer,
+    home: Cell<bool>,
+    neighbors: RefCell<[String; 2]>,
     settle: Timer,
     settling_for: RefCell<Option<String>>,
     requested_titles: RefCell<HashSet<akaru_app::TitleKey>>,
@@ -60,12 +60,19 @@ impl Backdrop {
             popup: RefCell::default(),
             focused: RefCell::default(),
             rotation: Cell::default(),
-            rotate: Timer::default(),
+            home: Cell::default(),
+            neighbors: RefCell::default(),
             settle: Timer::default(),
             settling_for: RefCell::default(),
             requested_titles: RefCell::default(),
             resolved_titles: RefCell::default(),
         })
+    }
+
+    pub(super) fn connect_home(self: &Rc<Self>, ui: &AppWindow, initial: String) {
+        self.home.set(true);
+        self.update_neighbors(ui, &[], 0);
+        self.connect(ui, initial);
     }
 
     pub(super) fn connect(self: &Rc<Self>, ui: &AppWindow, initial: String) {
@@ -74,11 +81,13 @@ impl Backdrop {
         (self.draw)(ui, self.artwork.image(&initial, Kind::Banner));
 
         let spotlight = ui.global::<BackdropSpotlightData>();
+
         spotlight.set_item(Slide::default());
         spotlight.set_count(0);
         spotlight.set_index(-1);
 
         let weak = Rc::downgrade(self);
+
         spotlight.on_choose(move |index| {
             let Some(backdrop) = weak.upgrade() else {
                 return;
@@ -91,10 +100,11 @@ impl Backdrop {
                 backdrop.rotation.set(index);
                 backdrop.settle.stop();
                 backdrop.show(url);
-                backdrop.rotate.restart();
             }
         });
+
         let weak = Rc::downgrade(self);
+
         spotlight.on_hovering(move |hovered| {
             if let Some(backdrop) = weak.upgrade() {
                 backdrop.spotlight_hovered.set(hovered);
@@ -103,6 +113,7 @@ impl Backdrop {
 
         let backdrop = ui.global::<PageBackdrop>();
         let reset = Rc::downgrade(self);
+
         backdrop.on_reset_spoilers(move || {
             if let Some(backdrop) = reset.upgrade() {
                 backdrop.settle.stop();
@@ -114,6 +125,7 @@ impl Backdrop {
                 backdrop.show_rotation();
             }
         });
+
         let weak = Rc::downgrade(self);
 
         backdrop.on_hover(move |url| {
@@ -133,6 +145,7 @@ impl Backdrop {
         });
 
         let weak = Rc::downgrade(self);
+
         backdrop.on_popup(move |url| {
             if let Some(backdrop) = weak.upgrade() {
                 backdrop.popup.replace(url.to_string());
@@ -142,7 +155,7 @@ impl Backdrop {
 
         let weak = Rc::downgrade(self);
 
-        self.rotate.start(TimerMode::Repeated, ROTATION, move || {
+        spotlight.on_advance(move || {
             if let Some(backdrop) = weak.upgrade()
                 && !backdrop.spotlight_hovered.get()
                 && backdrop.target().is_none()
@@ -165,6 +178,10 @@ impl Backdrop {
     }
 
     fn target(&self) -> Option<String> {
+        if self.home.get() {
+            return None;
+        }
+
         let hovered = self.hovered.borrow();
         let popup = self.popup.borrow();
         let focused = self.focused.borrow();
@@ -177,10 +194,12 @@ impl Backdrop {
 
     fn settle_target(self: &Rc<Self>) {
         let target = self.target();
+
         if self.settle.running() && *self.settling_for.borrow() == target {
             return;
         }
         self.settling_for.replace(target.clone());
+
         let weak = Rc::downgrade(self);
 
         if let Some(url) = target {
@@ -195,7 +214,6 @@ impl Backdrop {
             self.settle
                 .start(TimerMode::SingleShot, LEAVE_SETTLE, move || {
                     if let Some(backdrop) = weak.upgrade() {
-                        backdrop.rotate.restart();
                         backdrop.show_rotation();
                     }
                 });
@@ -211,6 +229,8 @@ impl Backdrop {
                 self.show_candidates(&candidates);
             } else if let Some(image) = self.artwork.get(&shown) {
                 self.publish_spotlight(&shown, &image);
+            } else if self.home.get() {
+                self.publish_spotlight(&shown, &Image::default());
             }
         }
     }
@@ -254,10 +274,51 @@ impl Backdrop {
             self.artwork(url, &image);
         } else {
             self.artwork.request(url, Kind::Banner);
+            if self.home.get()
+                && let Some(ui) = self.ui.upgrade()
+            {
+                (self.draw)(&ui, Image::default());
+                self.publish_spotlight(url, &Image::default());
+            }
         }
     }
 
+    fn update_neighbors(&self, ui: &AppWindow, candidates: &[String], index: usize) {
+        if !self.home.get() {
+            return;
+        }
+
+        let count = candidates.len();
+        let urls = if count > 1 {
+            [
+                candidates[(index + count - 1) % count].clone(),
+                candidates[(index + 1) % count].clone(),
+            ]
+        } else {
+            Default::default()
+        };
+        let data = ui.global::<crate::HomeData>();
+
+        data.set_previous_banner(self.artwork.image(&urls[0], Kind::Banner));
+        data.set_next_banner(self.artwork.image(&urls[1], Kind::Banner));
+        self.neighbors.replace(urls);
+    }
+
     pub(super) fn artwork(&self, url: &str, image: &Image) {
+        if self.home.get()
+            && !url.is_empty()
+            && let Some(ui) = self.ui.upgrade()
+        {
+            let neighbors = self.neighbors.borrow();
+            let data = ui.global::<crate::HomeData>();
+
+            if neighbors[0] == url {
+                data.set_previous_banner(image.clone());
+            }
+            if neighbors[1] == url {
+                data.set_next_banner(image.clone());
+            }
+        }
         if *self.shown.borrow() == url
             && let Some(ui) = self.ui.upgrade()
         {
@@ -281,22 +342,26 @@ impl Backdrop {
         let Some(ui) = self.ui.upgrade() else { return };
         let data = ui.global::<BackdropSpotlightData>();
         let candidates = self.rotation_candidates();
+        let index = candidates.iter().position(|candidate| candidate == url);
+
         data.set_count(candidates.len() as i32);
-        data.set_index(
-            candidates
-                .iter()
-                .position(|candidate| candidate == url)
-                .map_or(-1, |index| index as i32),
-        );
-        if *self.published.borrow() == url && data.get_item().cover.size().width > 0 {
+        data.set_index(index.map_or(-1, |i| i as i32));
+        self.update_neighbors(&ui, &candidates, index.unwrap_or(self.rotation.get()));
+        if *self.published.borrow() == url
+            && data.get_item().cover.size().width > 0
+            && data.get_item().banner == *image
+        {
             return;
         }
-        let mut subject = if url.is_empty() || image.size().width == 0 {
+
+        let mut subject = if url.is_empty() || (!self.home.get() && image.size().width == 0) {
             Slide::default()
         } else {
             (self.subject)(url)
         };
-        subject.has_banner = !subject.title.is_empty();
+
+        subject.has_banner = image.size().width > 0;
+        subject.banner = image.clone();
         self.published.replace(url.to_owned());
         data.set_item(subject);
     }
@@ -308,6 +373,7 @@ impl Backdrop {
         if episode.unseen && protecting(ctx) {
             return Slide::default();
         }
+
         let key = ctx.cards.key(episode.id);
         let details = key.as_ref().and_then(|key| {
             self.resolved_titles
@@ -322,8 +388,10 @@ impl Backdrop {
                     ctx.app.title(key).map(|view| (view.card, view.overview))
                 })
         });
+
         if let Some((card, overview)) = details {
             let header = ctx.cards.header(&card, &overview);
+
             return Slide {
                 id: header.id,
                 title: header.title,
@@ -343,12 +411,14 @@ impl Backdrop {
             let lookup = key.clone();
             let weak = Rc::downgrade(self);
             let banner = episode.backdrop_url.to_string();
+
             ctx.spawn(
                 async move { app.load_spotlight_title(lookup).await },
                 move |details| {
                     let (Some(backdrop), Some(details)) = (weak.upgrade(), details) else {
                         return;
                     };
+
                     backdrop.resolved_titles.borrow_mut().insert(key, details);
                     if *backdrop.shown.borrow() == banner
                         && let Some(image) = backdrop.artwork.get(&banner)
@@ -359,7 +429,6 @@ impl Backdrop {
                 },
             );
         }
-        // Never put an episode still or episode title in the show's portrait panel.
         Slide {
             id: episode.id,
             title: episode.series.clone(),

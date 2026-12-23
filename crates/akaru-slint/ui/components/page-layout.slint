@@ -11,6 +11,10 @@ export global PageLayout {
         return clamp(viewport * 0.43, 320px, 465px);
     }
 
+    public pure function hero-height(card: length, viewport: length) -> length {
+        return round(clamp(min(card * 0.272, viewport * 0.446), 256px, 620px) / 1px) * 1px;
+    }
+
     public pure function columns(width: length, target: length, gap: length, limit: int) -> int {
         return clamp(floor((width + gap) / (target + gap)), 1, limit);
     }

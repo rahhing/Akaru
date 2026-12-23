@@ -54,6 +54,7 @@ impl State {
                 kind: None,
                 library: None,
                 empty: RefCell::new("Loading upcoming episodes…".into()),
+                loading: Cell::new(true),
                 title: TodayRow::AiringNext.label().into(),
                 model: DiffModel::new(),
                 wide: DiffModel::new(),
@@ -340,6 +341,7 @@ impl HomeController {
             .retry
             .set(upcoming.is_empty() && !available && !loading && !offline);
         self.airing.rail.empty.replace(empty.into());
+        self.airing.rail.loading.set(loading && upcoming.is_empty());
 
         let zone = TimeZone::system();
         let discover = self.airing.discover.upgrade();
