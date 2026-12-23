@@ -2,7 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
-import { SelectField, TextField } from "components/field.slint";
+import { SelectField, TextField, ValueSlider } from "components/field.slint";
 import { Modal, Presence } from "components/overlay.slint";
 import { Icon } from "components/basics.slint";
 import { ColorPicker } from "components/color-picker.slint";
@@ -636,71 +636,30 @@ component AmountControl inherits Rectangle {
     property <int> value: root.pending >= 0 ? root.pending : root.setting.selected;
     property <length> track: root.width - amount.width - 34px;
 
-    accessible-role: slider;
-    accessible-label: root.setting.label;
-    accessible-value: amount.text;
-    accessible-value-minimum: 0;
-    accessible-value-maximum: root.last;
-    accessible-action-increment => { root.commit(root.value + 1); }
-    accessible-action-decrement => { root.commit(root.value - 1); }
     height: 36px;
 
-    function update() {
-        root.pending = clamp(round((hit.mouse-x - 10px) * root.last / root.track), 0, root.last);
-        if root.transparency { ShellLayout.navigation-transparency = root.pending; }
-    }
-
-    function commit(value: int) {
-        SettingsData.change(root.setting.id, root.setting.options[clamp(value, 0, root.last)]);
-        root.pending = -1;
-    }
-
-    Rectangle {
-        x: 10px;
-        y: 16px;
-        width: root.track;
-        height: 4px;
-        background: Theme.ink.with-alpha(0.16);
-        border-radius: 2px;
-        Rectangle {
-            x: 0px;
-            width: knob.x;
-            height: parent.height;
-            background: Theme.ink.with-alpha(0.8);
-            border-radius: 2px;
-        }
-    }
-
-    knob := Rectangle {
-        x: round(root.track * root.value / root.last / 1px) * 1px;
-        y: 8px;
-        width: 20px;
-        height: 20px;
-        border-radius: 10px;
-        background: Theme.ink;
-        drop-shadow-blur: 6px;
-        drop-shadow-offset-y: 1px;
-        drop-shadow-color: #0006;
-        transform-scale: hit.pressed ? Motion.press-scale : 1;
-        animate x { duration: hit.pressed ? 0ms : Motion.base; easing: Tokens.ease-calm; }
-        animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
-    }
-
-    hit := TouchArea {
+    ValueSlider {
         x: 0px;
         width: root.track + 20px;
-        height: parent.height;
-        enabled: !SettingsData.working;
-        mouse-cursor: pointer;
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { root.update(); }
-            if event.kind == PointerEventKind.up && root.pending >= 0 { root.commit(root.pending); }
-            if event.kind == PointerEventKind.cancel {
-                root.pending = -1;
-                if root.transparency { ShellLayout.navigation-transparency = root.value; }
-            }
+        value: root.setting.selected;
+        maximum: root.last;
+        interactive: !SettingsData.working;
+        keyboard: false;
+        accessible-label: root.setting.label;
+        accessible-value: amount.text;
+
+        changed(value) => {
+            root.pending = value;
+            if root.transparency { ShellLayout.navigation-transparency = value; }
         }
-        moved => { if self.pressed { root.update(); } }
+        released(value) => {
+            SettingsData.change(root.setting.id, root.setting.options[value]);
+            root.pending = -1;
+        }
+        cancelled => {
+            root.pending = -1;
+            if root.transparency { ShellLayout.navigation-transparency = root.setting.selected; }
+        }
     }
 
     amount := Text {
