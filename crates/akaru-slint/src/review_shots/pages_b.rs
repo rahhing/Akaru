@@ -12,7 +12,7 @@ use crate::{
 };
 
 fn settle(shots: &Shots) {
-    for _ in 0..18 {
+    for _ in 0..35 {
         shots.advance(Duration::from_millis(40));
     }
 }
@@ -401,16 +401,14 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
     shots.ui.global::<ExtensionsData>().set_detail_open(true);
     if animate {
         shots.strip("strip-extensions-sheet-open", 12);
-    } else {
-        settle(&shots);
     }
+    settle(&shots);
     shots.take("05-extensions-sheet.png");
     shots.ui.global::<ExtensionsData>().set_detail_open(false);
     if animate {
         shots.strip("strip-extensions-sheet-close", 5);
-    } else {
-        settle(&shots);
     }
+    settle(&shots);
 
     populate_autodl(&shots);
     shots.ui.set_page(PageKind::AutoDownloader);
@@ -464,9 +462,8 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
     sign_in.set_step(SignInStep::Server);
     if animate {
         shots.strip("strip-sign-in-forward", 14);
-    } else {
-        settle(&shots);
     }
+    settle(&shots);
     sign_in.set_error("The server rejected the sign-in credentials.".into());
     settle(&shots);
     shots.take("12-sign-in-error.png");
@@ -490,9 +487,8 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
     onboarding.set_step(1);
     if animate {
         shots.strip("strip-onboarding-forward", 14);
-    } else {
-        settle(&shots);
     }
+    settle(&shots);
     shots.take("15-onboarding-1.png");
 
     onboarding.set_step(4);
@@ -517,9 +513,8 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
     profiles.set_notice("Wrong PIN. Try again.".into());
     if animate {
         shots.strip("strip-profiles-pin", 12);
-    } else {
-        settle(&shots);
     }
+    settle(&shots);
     shots.take("18-profiles-pin.png");
 
     shots

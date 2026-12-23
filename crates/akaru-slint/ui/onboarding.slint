@@ -367,6 +367,7 @@ export component OnboardingPage inherits Rectangle {
     card := Rectangle {
         width: min(560px, parent.width - 48px);
         height: min(body.preferred-height, parent.height - 48px);
+        min-width: root.target-step * 0px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         border-radius: 24px;
@@ -383,8 +384,8 @@ export component OnboardingPage inherits Rectangle {
             padding: root.shown-step == 4 ? 32px : 36px;
             spacing: root.shown-step == 4 ? 16px : 24px;
 
-            if OnboardingData.step > 0: StepDots {
-                current: OnboardingData.step;
+            if root.target-step > 0: StepDots {
+                current: root.target-step;
             }
 
             Rectangle {
