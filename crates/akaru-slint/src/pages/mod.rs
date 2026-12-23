@@ -158,6 +158,7 @@ pub struct Context {
     pub rewatch: crate::rewatch::State,
     read_aloud: read_aloud::State,
     pub video_fit: Cell<akaru_player::VideoFit>,
+    pub(crate) shelf: RefCell<Option<Rc<player::Shelf>>>,
     #[cfg(all(test, target_os = "linux"))]
     pub test_mpris_bus: RefCell<Option<zbus::Address>>,
     navigate: RefCell<Option<Navigate>>,
@@ -189,6 +190,7 @@ impl Context {
             rewatch: Default::default(),
             read_aloud: Default::default(),
             video_fit: Cell::default(),
+            shelf: RefCell::default(),
             runtime,
             #[cfg(all(test, target_os = "linux"))]
             test_mpris_bus: RefCell::default(),

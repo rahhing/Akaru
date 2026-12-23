@@ -26,7 +26,7 @@ pub(super) fn is_watched(card: &Card, episode: &EpisodeRef) -> bool {
     }
 }
 
-pub(super) fn watched_episode(app: &App, card: &Card, episode: &EpisodeCard) -> bool {
+pub(crate) fn watched_episode(app: &App, card: &Card, episode: &EpisodeCard) -> bool {
     server_episode_key(episode)
         .as_ref()
         .and_then(|key| app.server_item_watched(key))

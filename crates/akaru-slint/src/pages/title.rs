@@ -17,13 +17,15 @@ use akaru_app::{
 };
 use akaru_focus::{Flow, Focus, Row, RowId, Target};
 pub use episodes::episode_columns;
-use episodes::{episode_key, is_watched, place_label, set_copies, watched_episode};
+pub(crate) use episodes::watched_episode;
+use episodes::{episode_key, is_watched, place_label, set_copies};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use super::{
     Context, Controller, Saved,
     downloads::live::{LiveDownloads, Transfer},
     logical_width,
+    player::Shelf,
 };
 use crate::{
     ActionItem, AppWindow, DownloadPhase, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, Ids,
@@ -201,6 +203,11 @@ impl TitleController {
         let key = view.card.key.clone();
         let ids = ui.global::<Ids>();
         let card = view.card.clone();
+
+        ctx.shelf.replace(
+            (card.kind != TitleKind::Manga)
+                .then(|| Rc::new(Shelf::new(&view, &view.episodes, &seasons))),
+        );
 
         let mut header = ctx.cards.header(&card, &view.overview);
 
@@ -2465,7 +2472,7 @@ fn next_season(seasons: &[SeasonWatch]) -> Option<usize> {
         .or(next)
 }
 
-fn season_index<'a>(
+pub(crate) fn season_index<'a>(
     seasons: impl Iterator<Item = (&'a TitleKey, Option<u32>)>,
     saved: Option<&TitleKey>,
 ) -> usize {

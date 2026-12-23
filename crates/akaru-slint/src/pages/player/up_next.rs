@@ -1,11 +1,9 @@
-//! Only the resolved item owns this preview. Never borrow the playing video's
-//! still or a frame indexed by a series-level title key.
 use std::{rc::Rc, time::Duration};
 
-use akaru_app::{Availability, EpisodeRef, TitleKey};
+use akaru_app::{Availability, EpisodeCard, EpisodeRef, TitleKey};
 use slint::{Image, SharedString};
 
-use super::{Binge, NextItem, PlayerController};
+use super::{Binge, NextItem, PlayerController, shelf::Secrets};
 use crate::{VideoData, artwork::Kind};
 
 #[derive(Default)]
@@ -14,20 +12,52 @@ pub(super) struct Card {
     pub title: SharedString,
     pub detail: SharedString,
     pub art: Image,
+    number: SharedString,
     unseen: bool,
     numbered: bool,
 }
 
 impl Card {
-    // Apply on every publication, including late artwork and a live profile toggle.
-    // The unredacted fields remain local to the resolved next item.
-    pub(super) fn publish(&self, data: &VideoData<'_>, settings: &crate::SettingsData<'_>) {
-        let hidden = self.unseen && settings.get_hide_spoiler_titles();
+    pub(super) fn for_episode(
+        episode: &EpisodeCard,
+        series: &str,
+        season: Option<u32>,
+        art: Image,
+        unseen: bool,
+    ) -> Self {
+        let number = match episode.reference {
+            EpisodeRef::Main { number } => Some(number),
+            _ => None,
+        };
+        let mut card = labels(
+            &episode.title,
+            series,
+            season,
+            number,
+            episode.duration.map(Duration::from),
+        );
+
+        card.art = art;
+        card.unseen = unseen;
+        card
+    }
+
+    pub(super) fn publish(&self, data: &VideoData<'_>, secrets: Secrets) {
+        let hidden = self.unseen && secrets.titles;
         let episode = if hidden && !self.numbered {
             "Next episode".into()
         } else {
             self.episode.clone()
         };
+
+        if data.get_up_next() != episode {
+            data.set_up_next(episode);
+        }
+        self.publish_details(data, secrets);
+    }
+
+    pub(super) fn publish_details(&self, data: &VideoData<'_>, secrets: Secrets) {
+        let hidden = self.unseen && secrets.titles;
         let title = if hidden {
             SharedString::default()
         } else {
@@ -38,13 +68,14 @@ impl Card {
         } else {
             self.detail.clone()
         };
-        let art = if self.unseen && settings.get_hide_spoiler_thumbnails() {
+        let art = if self.unseen && secrets.thumbnails {
             Image::default()
         } else {
             self.art.clone()
         };
-        if data.get_up_next() != episode {
-            data.set_up_next(episode);
+
+        if data.get_next_number() != self.number {
+            data.set_next_number(self.number.clone());
         }
         if data.get_next_title() != title {
             data.set_next_title(title);
@@ -95,6 +126,11 @@ fn labels(
         title: title.into(),
         detail: detail.join(" · ").into(),
         art: Image::default(),
+        number: match (season, number) {
+            (Some(season), Some(number)) => format!("S{season} E{number}").into(),
+            (None, Some(number)) => format!("E{number}").into(),
+            _ => SharedString::default(),
+        },
         numbered: number.is_some(),
         unseen: false,
     }
@@ -102,6 +138,7 @@ fn labels(
 
 pub(super) fn clear(data: &VideoData<'_>) {
     data.set_up_next("".into());
+    data.set_next_number("".into());
     data.set_next_title("".into());
     data.set_next_detail("".into());
     data.set_next_art(Image::default());
@@ -111,8 +148,6 @@ pub(super) fn clear(data: &VideoData<'_>) {
 
 impl Binge {
     pub(super) fn invalidate(&mut self) {
-        // Aborting a Tokio task cannot revoke a completion already queued
-        // for the UI thread. A token also covers repeated plays of one URI.
         self.ticket = Rc::new(());
         self.card = None;
         self.ready = None;
@@ -281,6 +316,7 @@ mod tests {
         assert_eq!(card.episode.as_str(), "Episode 20");
         assert_eq!(card.title.as_str(), "One more day");
         assert_eq!(card.detail.as_str(), "Season 2 · 24m");
+        assert_eq!(card.number.as_str(), "S2 E20");
 
         let generic = labels("Episode 20", "Series", None, Some(20), None);
         assert!(generic.title.is_empty());

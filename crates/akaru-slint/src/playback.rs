@@ -155,17 +155,20 @@ impl StreamItem {
     }
 
     pub fn next_episode(&self) -> Option<Self> {
-        let episode = self.next_card()?;
+        self.next_card().map(|episode| self.for_episode(episode))
+    }
+
+    pub fn for_episode(&self, episode: &EpisodeCard) -> Self {
         let mut target = self.target.clone();
 
         target.episode = episode.reference.clone();
-        Some(Self {
+        Self {
             episode: episode.clone(),
             series: self.series.clone(),
             target,
             mode: self.mode.clone(),
             episodes: self.episodes.clone(),
-        })
+        }
     }
 
     pub async fn prepare(self, app: &App) -> Result<Prepared, PlayError> {

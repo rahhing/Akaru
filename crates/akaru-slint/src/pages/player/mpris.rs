@@ -67,7 +67,7 @@ impl NowPlaying {
             .is_some_and(|metadata| metadata.id == *id)
     }
 
-    fn can_go_previous(&self) -> bool {
+    pub(super) fn can_go_previous(&self) -> bool {
         self.back_task.is_none() && (!self.history.is_empty() || self.previous.is_some())
     }
 }
@@ -338,7 +338,7 @@ impl PlayerController {
         }
     }
 
-    fn play_previous(&self) {
+    pub(super) fn play_previous(&self) {
         if self.step_live_channel(-1) {
             return;
         }
