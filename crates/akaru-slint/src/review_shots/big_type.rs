@@ -1,5 +1,6 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+use std::{cell::RefCell, ops::Range, path::PathBuf, rc::Rc, time::Duration};
 
+use akaru_app::ProfileSettings;
 use slint::{
     ComponentHandle, Image, LogicalPosition, ModelRc, PhysicalSize, Rgb8Pixel, Rgba8Pixel,
     SharedPixelBuffer, VecModel, Weak,
@@ -14,8 +15,8 @@ use super::{
     rail, review_window, still, wide,
 };
 use crate::{
-    AppWindow, BackdropSpotlightData, Episode, FocusState, HomeData, HomeRail, Ids, Motion,
-    NavState, Navigation, NavigationEdge, PageKind, ShellLayout, Slide, styles,
+    AppWindow, BackdropSpotlightData, Episode, FocusState, HomeData, HomeRail, Ids, LibrariesData,
+    Motion, NavState, Navigation, NavigationEdge, PageKind, ShellLayout, Slide, appearance, styles,
 };
 
 const REGULAR: PhysicalSize = PhysicalSize::new(1440, 900);
@@ -418,12 +419,12 @@ fn a_long_title_ends_before_the_edge_of_the_page() {
     assert!(!(990..1024).any(edge), "the title runs into the margin");
 }
 
-fn white() -> Image {
+fn flat(brightness: u8) -> Image {
     let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(480, 270);
 
     pixels
         .make_mut_slice()
-        .fill(Rgba8Pixel::new(255, 255, 255, 255));
+        .fill(Rgba8Pixel::new(brightness, brightness, brightness, 255));
 
     Image::from_rgba8(pixels)
 }
@@ -442,36 +443,101 @@ fn luminance(pixel: &Rgb8Pixel) -> f32 {
     0.2126 * linear(pixel.r) + 0.7152 * linear(pixel.g) + 0.0722 * linear(pixel.b)
 }
 
-#[test]
-fn an_unselected_title_stays_readable_over_a_white_picture() {
+fn contrast(shots: &Shots, columns: Range<usize>, lines: Range<usize>) -> f32 {
+    let pixels = shots.pump.pixels.borrow();
+    let width = shots.size.width as usize;
+
+    let (dark, light) = lines
+        .flat_map(|y| columns.clone().map(move |x| y * width + x))
+        .map(|at| luminance(&pixels[at]))
+        .fold((1.0_f32, 0.0_f32), |(dark, light), value| {
+            (dark.min(value), light.max(value))
+        });
+
+    (light + 0.05) / (dark + 0.05)
+}
+
+fn assert_second_title_readable(shots: &Shots) {
+    for from in (70..1000).step_by(90) {
+        let reached = contrast(shots, from..from + 90, 290..350);
+
+        assert!(reached >= 3.0, "only {reached:.2} at {from}");
+    }
+}
+
+fn long_words() -> Vec<Episode> {
     let mut titles: Vec<Episode> = words(6).into_iter().rev().collect();
 
     titles[1].series = titles[0].series.clone();
+    titles
+}
 
-    let (shots, _) = stage(REGULAR, titles);
+fn wear_paper(shots: &Shots) {
+    let mut settings = ProfileSettings::default();
 
-    shots.ui.global::<HomeData>().set_banner(white());
+    settings.appearance.style = "big-type".into();
+    appearance::choose_theme(&mut settings, "paper", &[]);
+    appearance::apply(&shots.ui, &settings, &[]);
+}
+
+#[test]
+fn an_unselected_title_stays_readable_over_a_white_picture() {
+    let (shots, _) = stage(REGULAR, long_words());
+
+    shots.ui.global::<HomeData>().set_banner(flat(255));
+    rest(&shots);
+
+    assert_second_title_readable(&shots);
+}
+
+#[test]
+fn an_unselected_title_stays_readable_on_paper_over_any_picture() {
+    let (shots, _) = stage(REGULAR, long_words());
+
+    wear_paper(&shots);
+
+    for brightness in [0, 255] {
+        shots.ui.global::<HomeData>().set_banner(flat(brightness));
+        rest(&shots);
+
+        assert_second_title_readable(&shots);
+    }
+}
+
+#[test]
+fn the_word_under_a_spotlight_is_dark_on_paper() {
+    let (shots, _) = stage(REGULAR, words(3));
+
+    wear_paper(&shots);
+    shots.ui.set_page(PageKind::Libraries);
+    rest(&shots);
+
+    let word = labelled(&shots.ui, "Browse library");
+    let columns = word.origin.x as usize..(word.origin.x + word.size.width) as usize;
+    let lines = word.origin.y as usize..(word.origin.y + word.size.height) as usize;
+
+    let reached = contrast(&shots, columns, lines);
+
+    assert!(reached >= 4.5, "only {reached:.2}");
+}
+
+#[test]
+fn the_picture_behind_the_libraries_fades_without_an_edge() {
+    let (shots, _) = stage(REGULAR, words(3));
+
+    shots.ui.global::<LibrariesData>().set_banner(flat(255));
+    shots.ui.set_page(PageKind::Libraries);
     rest(&shots);
 
     let pixels = shots.pump.pixels.borrow();
     let width = REGULAR.width as usize;
-    let contrast = |from: usize| {
-        let lights = (from..from + 90).flat_map(|x| {
-            let pixels = &pixels;
 
-            (290..350).map(move |y| luminance(&pixels[y * width + x]))
-        });
-        let (dark, light) = lights.fold((1.0_f32, 0.0_f32), |(dark, light), value| {
-            (dark.min(value), light.max(value))
-        });
+    let shades: Vec<u8> = (100..890).map(|y| pixels[y * width + 10].g).collect();
 
-        (light + 0.05) / (dark + 0.05)
-    };
+    assert!(shades.iter().any(|&shade| shade > 20), "no picture");
 
-    for from in (70..1000).step_by(90) {
-        let reached = contrast(from);
-
-        assert!(reached >= 3.0, "only {reached:.2} at {from}");
+    for (line, pair) in shades.windows(2).enumerate() {
+        assert!(pair[0].abs_diff(pair[1]) <= 8, "{pair:?} at {}", line + 100);
     }
 }
 

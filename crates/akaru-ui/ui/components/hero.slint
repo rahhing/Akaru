@@ -486,6 +486,7 @@ export component BackdropSpotlight inherits Rectangle {
                         alignment: start;
                         padding-top: root.editorial ? 12px : 0px;
                         if root.editorial: FeatureAction {
+                            on-page: true;
                             label: root.preview-label;
                             leads: true;
                             focused: root.preview-focused;
