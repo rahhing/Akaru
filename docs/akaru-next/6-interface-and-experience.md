@@ -2402,6 +2402,25 @@ resolved item at the credits marker when that marker falls after the prefetch po
 final 30 seconds from 80% onward. Auto-play is off by default. When enabled, the offer starts a
 cancellable ten-second countdown that pauses with playback or buffering.
 
+**As built: what stays and what rests.** The controls hide one second after the last movement, key
+or button. The timer starts again instead of hiding while the film is paused, the pointer is on a
+control, a menu or the episode list is open, or keyboard focus shows. The pause screen comes after
+1.5 s of an untouched pause, and only over a film or an episode: not over live TV, trailers, music
+or picture in picture, and not while a menu, the list or the pointer covers the controls. Play, any
+key and any pointer movement on a control end it at once.
+
+**As built: the episode list.** It uses the seasons the title page has already loaded. When the
+player was opened from somewhere else, it asks once for the title, at the first need. Choosing an
+episode follows the rules of "next": a streamed episode is searched the same way, and a library
+episode opens from the same server or folder as the one playing when that place has it. Spoiler
+protection hides titles and pictures of episodes that are neither watched nor playing. L opens and
+closes the list.
+
+**As built: loudness.** The volume runs to 150 %. A held key or a turning wheel stops at 100, and
+only a new press or a short pause goes on from there. The volume and the mute state last
+until the app closes, as before. How the sound is made louder is in
+[2.12](2-core-subsystems.md#212-mpv-integration).
+
 ### 6.7.3 Special playback
 
 - **Watch together:** the chat panel of [6.6.16](#6616-akaru-link-profiles-and-first-run), plus a
@@ -2485,11 +2504,12 @@ else is Seanime's.
 | A / D | Seek 30 s (D skips an opening or ending while inside one) |
 | Q / E | Previous, next chapter |
 | ↑ / ↓ | Volume ±5 % |
-| Shift+↑ / Shift+↓ | Volume boost |
+| Shift+↑ / Shift+↓ | Volume, the same steps |
 | M | Mute |
 | J / K | Cycle subtitle, audio track |
 | G | Toggle shaders |
 | B / N | Previous, next episode |
+| L | Episode list |
 | F | Full screen |
 | P | Picture in picture |
 | [ / ] | Speed ±0.1 |
@@ -3020,6 +3040,12 @@ from the server bookmark. Offline titles open the clip supplied with `--clip` or
   player page is current. Outside the player the underlay is hidden
   (`GlUnderlayPresenter::set_visible(false)`), so a stale frame never shows behind other pages.
 - **Window.** The window background switches to the `Overlay.dark` token on the player page.
+- **Parts.** `pages/player.rs` owns the session and the page. Each rule that needs no window has
+  its own small file below it, with its tests: `controls.rs` (which buttons a look has, in walking
+  order), `rest.rs` (when a pause rests), `loud_stop.rs` (the stop at 100 %), `clock.rs` (times and
+  the time it ends), `languages.rs` and `sound_and_text.rs` (track names and tuning) and `shelf.rs`
+  (the episode list). `player_test.rs` drives a real, silent mpv through the pointer, the keyboard
+  and every look.
 - **Chrome.** The chrome follows [6.7.2](#672-controls):
   - back, the series and episode title;
   - play and pause, previous and next, volume, and the time;
