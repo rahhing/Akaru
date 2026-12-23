@@ -1556,8 +1556,11 @@ The sorts and filters come from the server's `Browse` capability.
 
 Libraries shows its tiles as shared 16:9 cards (`WideCard`) with the name and "24 titles · Living room"
 below the picture. The style's `card-size` sets how many stand side by side, and `EpisodeMetrics.columns`
-gives the arrow keys the same number. "Fix-it inbox" is at the right end of the heading. Both pages start
-at the top of the page in a style that shows no artwork.
+gives the arrow keys the same number. Rows of cards stand at least 20 px apart. "Match inbox" is at the
+right end of the heading. Both pages start at the top of the page in a style that shows no artwork.
+
+The two lines under a library and under an episode take their sizes and their height from
+`EpisodeMetrics`: 15 and 13 px in 48 px, or 14 and 12 px in 46 px where `Look.caption` is `tight`.
 
 Server libraries and device shelves show the shared banner above the page. The backdrop rotates
 through artwork from the grid's current window and Continue watching. Hovering or focusing a card
@@ -1929,7 +1932,8 @@ light in track lists and in the queue.
 Dedicated downloads and offline management page (`Route::Downloads`, `ui/downloads.slint`, `src/pages/downloads.rs`) backed by `akaru-downloads` ([part 2, section 2.9](2-core-subsystems.md#29-downloads-and-offline)).
 
 **Header**
-- Summary line (`N queued · M saved · X used`).
+- Summary line (`N in the queue · M saved · X used`). It leaves out what there is none of, and an
+  empty page has no summary line.
 - The offline mode switch, the shared `ToggleSwitch` with its name beside it, toggling `App::set_offline_mode`.
 - `"Sync now"`, triggering push-before-pull progress replay and sync rule evaluation with toast feedback.
 - A settings sheet, the shared `Modal`, for custom download folder, global concurrency, and per-host concurrency.
