@@ -1,3 +1,4 @@
+use akaru_core::DomainEvent;
 use akaru_store::{Record, StoreError, TableSpec};
 
 use crate::{App, ProfileError, ProfileId};
@@ -42,9 +43,12 @@ impl App {
         }
 
         let store = self.scope.store();
+        let owner = expected.clone();
 
-        tokio::task::spawn_blocking(move || store.save(&P::TABLE, profile.id.as_str(), &value))
+        tokio::task::spawn_blocking(move || store.save(&P::TABLE, owner.as_str(), &value))
             .await??;
+        self.scope
+            .emit(DomainEvent::SettingsChanged { profile: expected });
 
         Ok(())
     }

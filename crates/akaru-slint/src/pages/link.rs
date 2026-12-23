@@ -7,7 +7,7 @@ use std::{
 };
 
 use akaru_app::{
-    ProfileId,
+    DomainEvent, ProfileId,
     link::{
         ChatMessage, EndpointId, LibraryPage, Link, LinkAppError, LinkError, PARTY_TICK, PairQr,
         PairStatus, PairedDevice, Pairing, PartySnapshot, Peer, RemoteCommand, SharedFile,
@@ -17,7 +17,10 @@ use akaru_app::{
 use slint::{
     ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel,
 };
-use tokio::task::{AbortHandle, JoinHandle, JoinSet};
+use tokio::{
+    sync::broadcast::error::RecvError,
+    task::{AbortHandle, JoinHandle, JoinSet},
+};
 
 use crate::{
     AppWindow, FieldFocus, LinkChatRow, LinkData, LinkDeviceRow, LinkFileRow, LinkPanel,
@@ -101,15 +104,59 @@ impl LinkUi {
         });
 
         let weak = Rc::downgrade(&link);
+        let mut events = ctx.app.subscribe_events();
 
-        link.timer.start(TimerMode::Repeated, PARTY_TICK, move || {
+        let _listener = slint::spawn_local(async move {
+            loop {
+                match events.recv().await {
+                    Ok(
+                        DomainEvent::SettingsChanged { .. }
+                        | DomainEvent::ProfileSwitched { .. }
+                        | DomainEvent::ProfileDeleted { .. },
+                    )
+                    | Err(RecvError::Lagged(_)) => {}
+                    Ok(_) => continue,
+                    Err(RecvError::Closed) => break,
+                }
+
+                let Some(link) = weak.upgrade() else { break };
+
+                link.sync();
+            }
+        });
+
+        link.sync();
+
+        link
+    }
+
+    fn watch(&self, enabled: bool) {
+        if enabled == self.timer.running() {
+            return;
+        }
+        if !enabled {
+            self.timer.stop();
+            return;
+        }
+
+        let weak = self.me.clone();
+
+        self.timer.start(TimerMode::Repeated, PARTY_TICK, move || {
             if let Some(link) = weak.upgrade() {
                 link.tick();
             }
         });
-        link.sync();
+    }
 
-        link
+    fn connected(&self) -> bool {
+        let state = self.state.borrow();
+        let active = self.ctx.app.active_link();
+
+        state
+            .link
+            .as_ref()
+            .zip(active.as_ref())
+            .is_some_and(|(shown, active)| Arc::ptr_eq(shown, active))
     }
 
     pub fn sync(&self) {
@@ -134,6 +181,7 @@ impl LinkUi {
         }
 
         ui.global::<LinkData>().set_enabled(enabled);
+        self.watch(enabled);
 
         if !enabled {
             return;
@@ -272,7 +320,9 @@ impl LinkUi {
     }
 
     fn tick(&self) {
-        self.sync();
+        if !self.connected() {
+            self.sync();
+        }
 
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;

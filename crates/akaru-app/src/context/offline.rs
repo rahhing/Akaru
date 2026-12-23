@@ -1,3 +1,5 @@
+use akaru_core::DomainEvent;
+
 use crate::{App, DownloadError};
 
 impl App {
@@ -10,6 +12,11 @@ impl App {
 
         if offline {
             self.link.suspend(&self.scope.runtime());
+        }
+        if let Some(profile) = self.active_profile() {
+            self.scope.emit(DomainEvent::SettingsChanged {
+                profile: profile.id,
+            });
         }
 
         Ok(())
