@@ -1,9 +1,10 @@
 import { Feed } from "../../home/feed.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
-import { CardPicture, RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
+import { RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
 import { EpisodeCard, EpisodeMetrics, EpisodeRail } from "../../components/episode.slint";
 import { FeatureAction, FeatureButtons, FeatureCover, FeaturePanel, SlideFacts, SpotlightCopy, SpotlightMotion } from "../../components/hero.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
+import { TurningPicture } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
 import { Episode, HomeRail, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
@@ -144,18 +145,6 @@ component PageNumber inherits Rectangle {
     }
 }
 
-component OpeningPicture inherits Rectangle {
-    in property <image> source;
-    in property <image> cover;
-
-    CardPicture {
-        width: parent.width;
-        height: parent.height;
-        source: root.source.width > 0 ? root.source : root.cover;
-        focus-y: 0.3;
-    }
-}
-
 export component Opening inherits FeaturePanel {
     accessible-role: groupbox;
     accessible-label: "Featured titles";
@@ -163,14 +152,6 @@ export component Opening inherits FeaturePanel {
     property <length> number-room: root.picture-x;
     property <int> numbers: clamp(floor(root.number-room / 22px), 1, max(1, root.count));
     property <int> first-number: clamp(root.index - floor(root.numbers / 2), 0, max(0, root.count - root.numbers));
-    property <image> last-banner;
-    property <image> last-cover;
-    property <image> old-banner;
-    property <image> old-cover;
-    property <int> last-id: -1;
-    property <float> turns;
-    property <float> turned: root.turns;
-    property <float> leaving: clamp(root.turns - root.turned, 0, 1);
     property <bool> paused: !root.active || !Motion.unattended || !root.multiple || surface.has-hover || FocusState.visible
         || HoverCard.open || root.feature.blocked;
     property <length> picture-x: round(root.width * 0.319 / 1px) * 1px;
@@ -183,25 +164,6 @@ export component Opening inherits FeaturePanel {
     property <length> foot: root.multiple ? 44px : root.top;
     property <length> story-room: root.height - root.foot - root.top - title.text-height - root.gap - (root.facts == "" ? 0px : 28px) - 72px;
     property <length> copy-height: title.text-height + root.gap + body.preferred-height;
-
-    animate turned { duration: Motion.enter; easing: Tokens.ease-calm; }
-
-    init => { root.keep(); }
-    changed item => {
-        if root.last-id != root.item.id && root.last-id >= 0 {
-            root.old-banner = root.last-banner;
-            root.old-cover = root.last-cover;
-            root.turns += 1;
-        }
-        root.keep();
-    }
-    changed banner => { root.keep(); }
-
-    function keep() {
-        root.last-id = root.item.id;
-        root.last-banner = root.banner;
-        root.last-cover = root.item.cover;
-    }
 
     function turn(direction: int) {
         if root.multiple {
@@ -249,23 +211,17 @@ export component Opening inherits FeaturePanel {
             clip: true;
             background: Theme.ink.with-alpha(0.05);
 
-            OpeningPicture {
-                opacity: root.dimming;
-                source: root.banner;
-                cover: root.item.cover;
+            TurningPicture {
+                source: root.banner.width > 0 ? root.banner : root.item.cover;
+                dimmed: root.portrait;
             }
 
-            if root.portrait: FeatureCover {
+            FeatureCover {
+                shown: root.portrait;
                 x: round((parent.width * 0.65 - self.width / 2) / 1px) * 1px;
                 source: root.item.cover;
                 available: root.height - 44px;
                 limit: parent.width * 0.47;
-            }
-
-            if root.leaving > 0: OpeningPicture {
-                opacity: root.leaving;
-                source: root.old-banner;
-                cover: root.old-cover;
             }
 
             Rectangle {

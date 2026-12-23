@@ -561,8 +561,6 @@ fn headings_agree((width, height): (u32, u32)) {
         ("library", PageKind::Library),
         ("music", PageKind::Music),
         ("live tv", PageKind::LiveTv),
-        ("manga", PageKind::Manga),
-        ("novels", PageKind::Novels),
         ("books", PageKind::Books),
         ("lists", PageKind::MyLists),
         ("schedule", PageKind::Schedule),

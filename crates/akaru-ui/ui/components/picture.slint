@@ -1,3 +1,7 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Motion } from "motion.slint";
+
 export component FillPicture inherits Rectangle {
     in property <image> source;
     in property <float> focus-y: 0.28;
@@ -15,5 +19,63 @@ export component FillPicture inherits Rectangle {
         height: root.taller-than-frame ? root.width * root.source.height / max(1, root.source.width) : parent.height;
         source: root.source;
         image-fit: cover;
+    }
+}
+
+export component TurningPicture inherits Rectangle {
+    in property <image> source;
+    in property <float> focus-y: 0.3;
+    in property <bool> dimmed;
+    in property <color> shade: Theme.background;
+    in property <duration> lingers: 1200ms;
+    out property <bool> shown;
+    property <image> even;
+    property <image> odd;
+    property <bool> showing-odd;
+    property <float> mix: root.showing-odd ? 1 : 0;
+    property <float> strength: root.shown ? 1 : 0;
+    property <float> shading: root.dimmed ? 0.67 : 0;
+
+    clip: true;
+
+    animate mix, strength, shading { duration: Motion.enter; easing: Tokens.ease-calm; }
+
+    function turn() {
+        if root.source.width == 0 {
+            if root.lingers == 0ms { root.shown = false; }
+            return;
+        }
+        if !root.shown {
+            if root.showing-odd { root.odd = root.source; } else { root.even = root.source; }
+        } else {
+            if root.showing-odd { root.even = root.source; } else { root.odd = root.source; }
+            root.showing-odd = !root.showing-odd;
+        }
+        root.shown = true;
+    }
+
+    init => { root.turn(); }
+    changed source => { root.turn(); }
+
+    Timer {
+        interval: root.lingers;
+        running: root.source.width == 0 && root.shown;
+        triggered => { root.shown = false; }
+    }
+
+    if root.strength > 0 && root.mix < 1: FillPicture {
+        source: root.even;
+        focus-y: root.focus-y;
+        opacity: root.strength;
+    }
+
+    if root.strength > 0 && root.mix > 0: FillPicture {
+        source: root.odd;
+        focus-y: root.focus-y;
+        opacity: root.mix * root.strength;
+    }
+
+    if root.shading > 0: Rectangle {
+        background: root.shade.with-alpha(root.shading);
     }
 }

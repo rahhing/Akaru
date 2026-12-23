@@ -5,7 +5,7 @@ import { Button } from "../../components/buttons.slint";
 import { RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
-import { FillPicture } from "../../components/picture.slint";
+import { FillPicture, TurningPicture } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
 import { Episode, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
@@ -238,6 +238,7 @@ component ResumePanel inherits Rectangle {
     in property <bool> hide-art;
     in property <bool> hovered;
     in property <bool> pressed;
+    in property <bool> turning;
     in property <bool> portrait;
     in property <string> heading;
     in property <string> caption;
@@ -245,23 +246,27 @@ component ResumePanel inherits Rectangle {
 
     clip: true;
 
-    EpisodePicture {
+    if root.turning: TurningPicture {
+        source: root.source;
+        dimmed: root.portrait;
+        shade: Theme.paper;
+    }
+
+    if !root.turning: EpisodePicture {
         width: root.width;
         height: root.height;
         source: root.source;
-        opacity: root.portrait ? 0.3 : 1;
         hidden: root.hide-art;
         hovered: root.hovered;
         pressed: root.pressed;
-
-        animate opacity { duration: Motion.enter; easing: Tokens.ease-calm; }
     }
 
     Rectangle {
         background: @linear-gradient(0deg, #000000e6 0%, #000000a6 66%, #00000000 100%);
     }
 
-    if root.portrait: FeatureCover {
+    if root.turning: FeatureCover {
+        shown: root.portrait;
         available: max(72px, root.height - 164px);
         limit: root.width * 0.4;
         source: root.source;
@@ -426,7 +431,8 @@ component ResumeStage inherits Rectangle {
         background: Theme.paper;
         ResumePanel {
             source: Feed.artwork;
-            portrait: Feed.feature.banner.width == 0;
+            turning: true;
+            portrait: Feed.portrait;
             heading: Feed.feature.item.title;
             caption: Feed.feature.item.episodes;
         }

@@ -5,7 +5,7 @@ import { Button, ButtonIntent } from "../../components/buttons.slint";
 import { CardPicture, RailTouch, RailViewport, ShelfArrow } from "../../components/carousel.slint";
 import { ScrollGlide } from "../../components/glide.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
-import { FillPicture } from "../../components/picture.slint";
+import { TurningPicture } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
 import { Episode, HomeRail, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
@@ -94,37 +94,13 @@ component TileHeading inherits Rectangle {
     }
 }
 
-component FadingPicture inherits Rectangle {
-    in property <image> source;
-    in property <float> focus-y: 0.28;
+component FadingPicture inherits TurningPicture {
     in property <bool> hovered;
-    property <image> even;
-    property <image> odd;
-    property <bool> showing-odd;
-    property <float> mix: root.showing-odd ? 1 : 0;
 
-    clip: true;
+    lingers: 0ms;
     transform-scale: root.hovered && Motion.on ? 1.015 : 1;
 
-    animate mix { duration: Motion.base; easing: Tokens.ease-calm; }
     animate transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
-
-    init => { root.even = root.source; }
-    changed source => {
-        if root.showing-odd { root.even = root.source; } else { root.odd = root.source; }
-        root.showing-odd = !root.showing-odd;
-    }
-
-    if root.mix < 1: FillPicture {
-        source: root.even;
-        focus-y: root.focus-y;
-    }
-
-    if root.mix > 0: FillPicture {
-        source: root.odd;
-        focus-y: root.focus-y;
-        opacity: root.mix;
-    }
 }
 
 component ProgressLine inherits Rectangle {
@@ -480,7 +456,7 @@ component FeatureTile inherits Rectangle {
 
     FadingPicture {
         source: Feed.artwork.width > 0 ? Feed.artwork : Feed.feature.item.cover;
-        opacity: Feed.reading && Feed.feature.banner.width == 0 ? 0.32 : 1;
+        dimmed: Feed.portrait;
         focus-y: 0.3;
         hovered: surface.has-hover;
     }
@@ -499,7 +475,8 @@ component FeatureTile inherits Rectangle {
         background: @linear-gradient(180deg, #00000066 0%, transparent 100%);
     }
 
-    if Feed.reading && Feed.feature.banner.width == 0: FeatureCover {
+    FeatureCover {
+        shown: Feed.portrait;
         source: Feed.feature.item.cover;
         available: max(80px, root.height - 140px);
         limit: root.width * 0.28;

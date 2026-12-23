@@ -2,59 +2,15 @@ import { CardPicture } from "../components/carousel.slint";
 import { PageArt } from "../components/banner.slint";
 import { FeatureButtons, FeatureSurface, SlideFacts, SpotlightCopy, SpotlightMotion } from "../components/hero.slint";
 import { Motion } from "../components/motion.slint";
-import { FillPicture } from "../components/picture.slint";
+import { TurningPicture } from "../components/picture.slint";
 import { Feature, Slide } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Look } from "../styles.slint";
 
-export component HomePicture inherits Rectangle {
-    in property <image> source;
-    in property <float> focus-y: 0.3;
-    property <image> even;
-    property <image> odd;
-    property <bool> showing-odd;
-    property <bool> shown;
-    property <float> mix: root.showing-odd ? 1 : 0;
-    property <float> strength: root.shown ? 1 : 0;
-
-    animate mix, strength { duration: Motion.enter; easing: Tokens.ease-calm; }
-
-    function turn() {
-        if root.source.width == 0 { return; }
-        if !root.shown {
-            if root.showing-odd { root.odd = root.source; } else { root.even = root.source; }
-        } else {
-            if root.showing-odd { root.even = root.source; } else { root.odd = root.source; }
-            root.showing-odd = !root.showing-odd;
-        }
-        root.shown = true;
-    }
-
-    init => {
-        root.turn();
-        PageArt.home-pictured = root.shown;
-    }
-    changed source => { root.turn(); }
-    changed shown => { PageArt.home-pictured = root.shown; }
-
-    Timer {
-        interval: 1200ms;
-        running: root.source.width == 0 && root.shown;
-        triggered => { root.shown = false; }
-    }
-
-    if root.strength > 0 && root.mix < 1: FillPicture {
-        source: root.even;
-        focus-y: root.focus-y;
-        opacity: (root.mix > 0 ? 1 : 1 - root.mix) * root.strength;
-    }
-
-    if root.strength > 0 && root.mix > 0: FillPicture {
-        source: root.odd;
-        focus-y: root.focus-y;
-        opacity: root.mix * root.strength;
-    }
+export component HomePicture inherits TurningPicture {
+    init => { PageArt.home-pictured = self.shown; }
+    changed shown => { PageArt.home-pictured = self.shown; }
 }
 
 export component FeatureMarks inherits Rectangle {

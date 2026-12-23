@@ -19,8 +19,9 @@ export component StyleOpening inherits OpeningFrame {
         width: root.width + ShellLayout.left + ShellLayout.right;
         height: root.viewport;
 
-        HomePicture { source: root.artwork; opacity: root.dimming; }
-        if root.portrait: FeatureCover {
+        HomePicture { source: root.artwork; dimmed: root.portrait; }
+        FeatureCover {
+            shown: root.portrait;
             source: root.item.cover;
             available: root.feature-height;
             limit: root.width * 0.26;

@@ -25,6 +25,7 @@ export global Feed {
     out property <[Episode]> lead: !self.reading ? HomeData.continue-watching
         : self.shelves.length > 0 ? self.as-lead(self.shelves[0].entries) : [];
     out property <Feature> feature: self.novel ? NovelsData.feature : self.reading ? MangaData.feature : self.home;
+    out property <bool> portrait: self.reading && self.feature.banner.width == 0 && self.feature.item.cover.width > 0;
     out property <image> artwork: self.reading && self.feature.banner.width == 0 ? self.feature.item.cover : self.feature.banner;
     in-out property <length> viewport;
     in-out property <length> page-width;

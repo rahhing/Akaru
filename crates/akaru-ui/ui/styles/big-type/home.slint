@@ -464,7 +464,8 @@ export component StyleHome inherits HomeFrame {
         height: root.height;
         content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
-        if Feed.reading && root.feature.banner.width == 0: FeatureCover {
+        FeatureCover {
+            shown: Feed.portrait;
             source: root.feature.item.cover;
             available: root.lead-height - 24px;
             limit: root.column-width * 0.22;

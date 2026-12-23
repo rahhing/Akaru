@@ -6,6 +6,7 @@ import { Feature, Slide } from "../data.slint";
 import { Controls } from "controls.slint";
 import { Motion } from "motion.slint";
 import { CardPicture, ShelfArrow } from "carousel.slint";
+import { TurningPicture } from "picture.slint";
 import { FocusState, HoverCard } from "../state.slint";
 import { BackdropSpotlightData } from "../pages.slint";
 import { AudienceScore, FocusRing, Icon, PillButton } from "basics.slint";
@@ -200,15 +201,12 @@ export component FeaturePanel inherits Rectangle {
     out property <Slide> item: root.feature.item;
     out property <image> banner: root.feature.banner;
     out property <bool> portrait: root.feature.reading && root.banner.width == 0 && root.item.cover.width > 0;
-    out property <float> dimming: root.portrait ? 0.34 : 1;
     out property <int> index: root.feature.index;
     out property <int> count: root.feature.count;
     callback open(int);
     callback act();
     callback choose(int);
     callback advance();
-
-    animate dimming { duration: Motion.enter; easing: Tokens.ease-calm; }
 
     @children
 }
@@ -252,19 +250,43 @@ export component FeatureCover inherits Rectangle {
     in property <image> source;
     in property <length> available;
     in property <length> limit: 10000px;
-    property <float> ratio: root.source.width / max(1, root.source.height);
+    in property <bool> shown: true;
+    in property <bool> slides;
+    in property <bool> waits: true;
+    property <image> held;
     property <bool> placed;
+    property <bool> patient;
+    property <image> pictured: root.slides ? root.source : root.held;
+    property <float> presence: root.placed && root.shown ? 1 : 0;
+    property <float> ratio: root.pictured.width / max(1, root.pictured.height);
+
     width: round(min(root.limit, root.available * root.ratio) / 1px) * 1px;
     height: round(root.width / max(0.01, root.ratio) / 1px) * 1px;
     clip: true;
     border-radius: Look.card-corner;
-    opacity: root.placed ? 1 : 0;
+    opacity: root.presence;
 
-    init => { root.placed = true; }
+    animate presence {
+        duration: !root.patient ? 0ms : root.shown ? Motion.base : Motion.exit;
+        delay: root.patient && root.shown && Motion.on ? 350ms : 0ms;
+        easing: Tokens.ease-calm;
+    }
+    animate ratio { duration: root.slides || root.presence == 0 ? 0ms : Motion.enter; easing: Tokens.ease-calm; }
 
-    animate opacity { duration: Motion.base; delay: Motion.on ? 350ms : 0ms; easing: Tokens.ease-calm; }
+    function hold() {
+        if root.shown && root.source.width > 0 { root.held = root.source; }
+    }
 
-    CardPicture { source: root.source; }
+    init => {
+        root.hold();
+        root.patient = root.waits;
+        root.placed = true;
+    }
+    changed source => { root.hold(); }
+    changed shown => { root.hold(); }
+
+    if root.slides: CardPicture { source: root.source; }
+    if !root.slides: TurningPicture { source: root.held; }
 }
 
 export component FeatureSurface inherits TouchArea {
@@ -599,9 +621,15 @@ component FeatureCard inherits FeaturePanel {
     background: #16171a;
     opacity: 0.45 + 0.55 * root.prominence;
 
+    if root.feature.reading: CardPicture {
+        source: root.item.cover;
+        focus-y: 0.3;
+
+        Rectangle { background: #16171a.with-alpha(0.67); }
+    }
+
     CardPicture {
-        source: root.portrait ? root.item.cover : root.banner;
-        opacity: root.dimming;
+        source: root.banner;
         focus-y: 0.3;
     }
 
@@ -619,6 +647,8 @@ component FeatureCard inherits FeaturePanel {
             source: root.item.cover;
             available: root.height - 80px;
             limit: root.width * 0.27;
+            slides: true;
+            waits: root.prominence >= 1;
         }
 
         if root.home-cover: Rectangle {
