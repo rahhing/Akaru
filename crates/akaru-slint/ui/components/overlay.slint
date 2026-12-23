@@ -1,8 +1,92 @@
 import { Theme } from "../generated/theme.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
-import { ShellLayout } from "../settings-data.slint";
 import { MenuRow } from "../data.slint";
-import { Glass, IconButton } from "buttons.slint";
+import { IconButton } from "buttons.slint";
+import { Motion } from "motion.slint";
+
+export component Presence inherits Rectangle {
+    in property <bool> open;
+    out property <float> amount: root.ready && root.open ? 1 : 0;
+    out property <bool> mounted: root.amount > 0 || root.open;
+    property <bool> ready;
+    callback closed();
+
+    width: 0px;
+    height: 0px;
+    init => { if root.amount == 0 { root.ready = true; } }
+    animate amount { duration: root.open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    changed mounted => { if !root.mounted { root.closed(); } }
+}
+
+export component Popout inherits Rectangle {
+    in property <float> presence: 1;
+    in property <bool> sheet;
+    out property <length> rise: (1 - root.presence) * Motion.rise;
+
+    background: Theme.paper.with-alpha(0.62);
+    backdrop-blur: root.presence * 28px;
+    border-radius: root.sheet ? 24px : 20px;
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.12);
+    drop-shadow-blur: 48px;
+    drop-shadow-offset-y: 18px;
+    drop-shadow-color: #000000a6;
+    opacity: root.presence;
+    transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
+
+    @children
+}
+
+export component SheetFocus inherits FocusScope {
+    in property <bool> active: true;
+    callback dismiss();
+    property <bool> reverse;
+
+    enabled: root.active;
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    init => { if root.active { first.focus(); } }
+    changed active => { if root.active { first.focus(); } }
+    capture-key-pressed(event) => {
+        if root.active && (event.text == Key.Escape || event.text == Key.Back) {
+            if !event.repeat { root.dismiss(); }
+            return accept;
+        }
+        if event.text == Key.Tab { root.reverse = event.modifiers.shift; }
+        return reject;
+    }
+    key-pressed(event) => {
+        return root.active && event.text != Key.Tab ? EventResult.accept : EventResult.reject;
+    }
+
+    first := FocusScope {
+        enabled: root.active;
+        focus-on-click: false;
+        changed has-focus => { if self.has-focus && root.reverse { last.focus(); } }
+        key-pressed(event) => {
+            if event.text == Key.Tab && event.modifiers.shift {
+                last.focus();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    @children
+
+    last := FocusScope {
+        enabled: root.active;
+        focus-on-click: false;
+        changed has-focus => { if self.has-focus && !root.reverse { first.focus(); } }
+        key-pressed(event) => {
+            if event.text == Key.Tab && !event.modifiers.shift {
+                first.focus();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
 
 export component Modal inherits Rectangle {
     in property <string> title;
@@ -10,65 +94,76 @@ export component Modal inherits Rectangle {
     in property <length> panel-width: 512px;
     in property <bool> closable: true;
     in property <bool> dismiss-outside;
-    in property <float> backdrop-opacity: 0.66;
+    in property <float> backdrop-opacity: 0.58;
+    in property <bool> active: true;
+    in property <bool> trapped;
+    in property <float> presence: arrival.amount;
     callback close();
 
-    property <bool> shown;
-
-    background: Overlay.dark.with-alpha(root.backdrop-opacity);
+    arrival := Presence { open: root.active; }
+    background: Overlay.dark.with-alpha(root.presence * root.backdrop-opacity);
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    accessible-enabled: root.active;
 
     TouchArea {
+        enabled: root.active;
         clicked => { if root.closable && root.dismiss-outside { root.close(); } }
     }
 
-    init => {
-        self.shown = true;
-    }
-
-    panel := Rectangle {
+    panel := Popout {
+        sheet: true;
+        presence: root.presence;
         x: (parent.width - self.width) / 2;
-        y: max(24px, (parent.height - self.height) / 2);
+        y: (parent.height - self.height) / 2 + self.rise;
         width: min(root.panel-width, parent.width - 32px);
-        height: body.preferred-height;
-        background: Glass.live ? Theme.popup.with-alpha(0.94) : Theme.popup;
-        backdrop-blur: Glass.blur;
-        border-radius: Tokens.radius-xl;
+        height: min(root.height - 32px, body.preferred-height);
         border-width: root.outlined ? 1px : 0px;
-        border-color: Theme.border;
-        drop-shadow-blur: 25px;
-        drop-shadow-offset-y: 20px;
-        drop-shadow-color: Overlay.dark.with-alpha(0.25);
-        opacity: root.shown || ShellLayout.reduced-motion ? 1 : 0;
-        transform-scale: root.shown || ShellLayout.reduced-motion ? 1 : 0.98;
-        clip: true;
+        TouchArea { enabled: root.active; }
 
-        animate opacity, transform-scale { duration: ShellLayout.reduced-motion ? 0ms : Tokens.modal; }
+        SheetFocus {
+            active: root.active && root.trapped;
+            dismiss => { if root.closable { root.close(); } }
 
-        if root.dismiss-outside: TouchArea { }
+            Flickable {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+                content-width: self.width;
+                content-height: body.preferred-height - 2px;
+                interactive: root.active && self.content-height > self.height;
+                mouse-drag-pan-enabled: false;
 
-        body := VerticalLayout {
-            padding: 24px;
-            spacing: 16px;
+                body := VerticalLayout {
+                    width: parent.width;
+                    padding: 23px;
+                    spacing: 16px;
 
-            Text {
-                text: root.title;
-                color: Theme.ink;
-                font-size: Tokens.text-xl;
-                font-weight: Tokens.weight-semibold;
-                wrap: word-wrap;
+                    HorizontalLayout {
+                        padding-right: root.closable ? 40px : 0px;
+                        Text {
+                            text: root.title;
+                            color: Theme.ink;
+                            font-size: 22px;
+                            font-weight: Tokens.weight-semibold;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    @children
+                }
             }
 
-            @children
-        }
-
-        if root.closable: IconButton {
-            x: parent.width - self.width - 16px;
-            y: 16px;
-            size: Tokens.button-sm;
-            icon: @image-url("../assets/icons/close.svg");
-            tip: "Close";
-            clicked => {
-                root.close();
+            if root.closable: IconButton {
+                x: parent.width - self.width - 16px;
+                y: 16px;
+                size: Tokens.button-md;
+                interactive: root.active;
+                keyboard: root.trapped;
+                icon: @image-url("../assets/icons/close.svg");
+                tip: "Close";
+                clicked => { root.close(); }
             }
         }
     }
@@ -77,54 +172,46 @@ export component Modal inherits Rectangle {
 export component Drawer inherits Rectangle {
     in property <string> title;
     in property <length> panel-width: 448px;
+    in property <bool> active: true;
+    in property <float> presence: arrival.amount;
     callback close();
 
-    property <bool> shown;
-    property <length> inset: root.width >= 1024px ? 10px : 0px;
-    background: Overlay.dark.with-alpha(root.shown ? 0.8 : 0);
-
-    animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.drawer; }
-
-    init => {
-        self.shown = true;
-    }
+    arrival := Presence { open: root.active; }
+    property <length> inset: 12px;
+    background: Overlay.dark.with-alpha(root.presence * 0.58);
 
     TouchArea {
-        clicked => {
-            root.close();
-        }
+        enabled: root.active;
+        clicked => { root.close(); }
     }
 
-    panel := Rectangle {
+    panel := Popout {
+        sheet: true;
+        presence: root.presence;
         width: min(root.panel-width, root.width - 2 * root.inset);
         height: root.height - 2 * root.inset;
-        x: root.shown ? root.width - self.width - root.inset : root.width;
-        y: root.inset;
-        background: Glass.live ? Theme.popup.with-alpha(0.94) : Theme.popup;
-        backdrop-blur: Glass.blur;
-        border-radius: root.inset > 0 ? Tokens.radius-lg : 0;
-        border-width: 1px;
-        border-color: Theme.border;
-        drop-shadow-blur: 25px;
-        drop-shadow-offset-y: 20px;
-        drop-shadow-color: Overlay.dark.with-alpha(0.25);
+        x: root.width - self.width - root.inset + self.rise;
+        y: root.inset + self.rise;
         clip: true;
+        accessible-role: groupbox;
+        accessible-label: root.title;
 
-        animate x { duration: ShellLayout.reduced-motion ? 0ms : Tokens.drawer; easing: ease-out-quint; }
-
-        TouchArea { }
+        TouchArea { enabled: root.active; }
 
         VerticalLayout {
             padding: 24px;
             spacing: 16px;
             alignment: start;
 
-            Text {
-                text: root.title;
-                color: Theme.ink;
-                font-size: Tokens.text-xl;
-                font-weight: Tokens.weight-semibold;
-                wrap: word-wrap;
+            HorizontalLayout {
+                padding-right: 40px;
+                Text {
+                    text: root.title;
+                    color: Theme.ink;
+                    font-size: 22px;
+                    font-weight: Tokens.weight-semibold;
+                    wrap: word-wrap;
+                }
             }
 
             @children
@@ -133,12 +220,11 @@ export component Drawer inherits Rectangle {
         IconButton {
             x: parent.width - self.width - 16px;
             y: 16px;
-            size: Tokens.button-sm;
+            interactive: root.active;
+            size: Tokens.button-md;
             icon: @image-url("../assets/icons/close.svg");
             tip: "Close";
-            clicked => {
-                root.close();
-            }
+            clicked => { root.close(); }
         }
     }
 }
@@ -163,6 +249,8 @@ export component VideoMenu inherits Rectangle {
             height: row.heading ? 32px : 40px;
             border-radius: Tokens.radius;
             background: !row.heading && (touch.has-hover || index == root.focused-index) ? Overlay.light.with-alpha(0.1) : transparent;
+
+            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
             HorizontalLayout {
                 padding-left: 12px;

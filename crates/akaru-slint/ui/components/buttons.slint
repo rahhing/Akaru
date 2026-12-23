@@ -1,7 +1,8 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Overlay, Tokens } from "../generated/tokens.slint";
-import { ShellLayout } from "../settings-data.slint";
+import { Motion } from "motion.slint";
 import { Tip } from "../state.slint";
+import { ArtworkAccent } from "artwork-accent.slint";
 import { Icon } from "basics.slint";
 
 export enum ButtonIntent { white, white-subtle, gray-basic, gray-subtle, gray-outline, primary-subtle, danger }
@@ -73,10 +74,10 @@ export component ButtonRing inherits Rectangle {
 
     border-radius: self.radius + 3px;
     border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.4);
+    border-color: ArtworkAccent.focus.with-alpha(0.72);
     opacity: self.shown ? 1 : 0;
 
-    animate opacity { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+    animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
 }
 
 export global Glass {
@@ -85,7 +86,6 @@ export global Glass {
     out property <color> tint: self.live ? Theme.background.with-alpha(0.28) : Theme.background.with-alpha(0.85);
 }
 
-// Keep the backdrop, tint, and interaction layers identical on both button shapes.
 component ButtonGlass inherits Rectangle {
     in property <ButtonIntent> intent;
     in property <bool> hovered;
@@ -101,7 +101,7 @@ component ButtonGlass inherits Rectangle {
         border-width: 1px;
         border-color: Theme.gray-400.with-alpha(root.hovered ? 0.3 : 0.16);
 
-        animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.press; easing: Tokens.ease-press; }
+        animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 }
 
@@ -114,6 +114,9 @@ export component Button inherits Rectangle {
     in property <brush> label-color: ButtonLook.ink(root.intent);
     in property <length> size: Tokens.button-md;
     in property <bool> focused;
+    in property <bool> interactive: true;
+    in property <bool> keyboard;
+    property <bool> tabbed;
     in property <bool> enabled: true;
     in property <bool> rounded;
     in property <length> padding-x: -1px;
@@ -126,14 +129,14 @@ export component Button inherits Rectangle {
 
     height: root.size;
     width: row.preferred-width;
-    border-radius: root.rounded ? self.height / 2 : Tokens.radius + 1px;
+    border-radius: root.rounded ? self.height / 2 : 12px;
     background: root.glass ? transparent : ButtonLook.fill(root.intent, root.hovered, touch.pressed && root.enabled);
     border-width: root.intent == ButtonIntent.gray-outline ? 1px : 0px;
     border-color: Theme.ink.with-alpha(root.hovered ? 0.25 : 0.13);
     opacity: root.enabled ? 1 : 0.5;
-    transform-scale: !ShellLayout.reduced-motion && touch.pressed && root.enabled ? 0.985 : 1;
+    transform-scale: touch.pressed && root.enabled ? Motion.press-scale : 1;
 
-    animate background, transform-scale { duration: ShellLayout.reduced-motion ? 0ms : Tokens.press; easing: Tokens.ease-press; }
+    animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     if root.glass: ButtonGlass {
         border-radius: root.border-radius;
@@ -160,8 +163,9 @@ export component Button inherits Rectangle {
             text: root.text;
             color: root.label-color;
             font-size: ButtonLook.font(root.size);
-            font-weight: Tokens.weight-medium;
+            font-weight: Tokens.weight-semibold;
             vertical-alignment: center;
+            overflow: elide;
         }
         if root.has-icon && root.icon-after: Icon {
             source: root.icon;
@@ -176,17 +180,30 @@ export component Button inherits Rectangle {
         y: -3px;
         width: parent.width + 6px;
         height: parent.height + 6px;
-        shown: root.focused;
+        shown: root.focused || root.tabbed;
         radius: root.border-radius;
+    }
+
+    if root.keyboard: FocusScope {
+        enabled: root.enabled && root.interactive;
+        focus-on-click: false;
+        changed has-focus => { root.tabbed = self.has-focus; }
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                if !event.repeat { root.clicked(); }
+                return accept;
+            }
+            return reject;
+        }
     }
 
     accessible-role: button;
     accessible-label: root.text;
-    accessible-enabled: root.enabled;
-    accessible-action-default => { if root.enabled { root.clicked(); } }
+    accessible-enabled: root.enabled && root.interactive;
+    accessible-action-default => { if root.enabled && root.interactive { root.clicked(); } }
 
     touch := TouchArea {
-        enabled: root.enabled;
+        enabled: root.enabled && root.interactive;
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
@@ -202,6 +219,9 @@ export component IconButton inherits Rectangle {
     in property <ButtonIntent> intent: ButtonIntent.gray-subtle;
     in property <length> size: Tokens.button-lg;
     in property <bool> focused;
+    in property <bool> interactive: true;
+    in property <bool> keyboard;
+    property <bool> tabbed;
     in property <bool> enabled: true;
     in property <bool> glass;
     in property <bool> blur-enabled: true;
@@ -217,9 +237,9 @@ export component IconButton inherits Rectangle {
     border-width: root.intent == ButtonIntent.gray-outline ? 1px : 0px;
     border-color: Theme.ink.with-alpha(root.hovered ? 0.25 : 0.13);
     opacity: root.enabled ? 1 : 0.5;
-    transform-scale: !ShellLayout.reduced-motion && touch.pressed && root.enabled ? 0.97 : 1;
+    transform-scale: touch.pressed && root.enabled ? Motion.press-scale : 1;
 
-    animate background, transform-scale { duration: ShellLayout.reduced-motion ? 0ms : Tokens.press; easing: Tokens.ease-press; }
+    animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     if root.glass: ButtonGlass {
         border-radius: root.border-radius;
@@ -240,25 +260,39 @@ export component IconButton inherits Rectangle {
         y: -3px;
         width: parent.width + 6px;
         height: parent.height + 6px;
-        shown: root.focused;
+        shown: root.focused || root.tabbed;
         radius: root.height / 2;
+    }
+
+    if root.keyboard: FocusScope {
+        enabled: root.enabled && root.interactive;
+        focus-on-click: false;
+        changed has-focus => { root.tabbed = self.has-focus; }
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                if !event.repeat { root.clicked(); }
+                return accept;
+            }
+            return reject;
+        }
     }
 
     accessible-role: button;
     accessible-label: root.tip;
-    accessible-enabled: root.enabled;
-    accessible-action-default => { if root.enabled { root.clicked(); } }
+    accessible-enabled: root.enabled && root.interactive;
+    accessible-action-default => { if root.enabled && root.interactive { root.clicked(); } }
 
     touch := TouchArea {
-        enabled: root.enabled;
+        enabled: root.enabled && root.interactive;
         mouse-cursor: pointer;
         clicked => {
             if root.enabled {
+                Tip.open = false;
                 root.clicked();
             }
         }
         changed has-hover => {
-            if self.has-hover && root.tip != "" {
+            if root.interactive && self.has-hover && root.tip != "" {
                 Tip.text = root.tip;
                 Tip.side = 0;
                 Tip.x = root.absolute-position.x + root.width + 8px;
@@ -336,33 +370,43 @@ export component ToggleSwitch inherits Rectangle {
     in property <bool> enabled: true;
     callback toggled();
 
+    in property <bool> interactive: true;
     width: 48px;
-    height: 28px;
-    border-radius: self.height / 2;
-    border-width: 1px;
-    border-color: keys.has-focus ? Theme.ring : Theme.ink.with-alpha(touch.has-hover ? 0.24 : 0.12);
-    background: root.checked ? Theme.brand-600 : Theme.subtle;
+    height: 36px;
     opacity: root.enabled ? 1 : 0.5;
-    animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : 140ms; }
 
     Rectangle {
-        width: 20px;
-        height: 20px;
-        border-radius: 10px;
-        x: root.checked ? parent.width - self.width - 4px : 4px;
-        y: 4px;
-        background: root.checked ? Theme.background : Theme.muted-highlight;
-        animate x, background { duration: ShellLayout.reduced-motion ? 0ms : 150ms; easing: ease-out; }
+        height: 28px;
+        border-radius: self.height / 2;
+        border-width: 1px;
+        border-color: keys.has-focus ? Theme.ring : Theme.ink.with-alpha(touch.has-hover ? 0.24 : 0.12);
+        background: root.checked ? ArtworkAccent.progress : Theme.ink.with-alpha(touch.has-hover ? 0.2 : 0.13);
+        transform-scale: touch.pressed ? Motion.press-scale : 1;
+        animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            x: root.checked ? parent.width - self.width - 3px : 3px;
+            y: 3px;
+            background: root.checked && ArtworkAccent.progress.red + ArtworkAccent.progress.green * 2 + ArtworkAccent.progress.blue > 840 ? #181818 : #ffffff;
+            drop-shadow-color: #00000052;
+            drop-shadow-blur: 5px;
+            drop-shadow-offset-y: 1px;
+            animate x { duration: Motion.base; easing: Tokens.ease-calm; }
+            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
     }
 
     accessible-role: checkbox;
     accessible-label: root.label;
     accessible-checked: root.checked;
-    accessible-enabled: root.enabled;
-    accessible-action-default => { if root.enabled { root.toggled(); } }
+    accessible-enabled: root.enabled && root.interactive;
+    accessible-action-default => { if root.enabled && root.interactive { root.toggled(); } }
 
     keys := FocusScope {
-        enabled: root.enabled;
+        enabled: root.enabled && root.interactive;
         key-pressed(event) => {
             if event.text == Key.Space || event.text == Key.Return {
                 root.toggled();
@@ -373,7 +417,7 @@ export component ToggleSwitch inherits Rectangle {
     }
 
     touch := TouchArea {
-        enabled: root.enabled;
+        enabled: root.enabled && root.interactive;
         mouse-cursor: pointer;
         clicked => { keys.focus(); root.toggled(); }
     }

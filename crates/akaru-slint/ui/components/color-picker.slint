@@ -1,9 +1,13 @@
+import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Button, ButtonIntent } from "buttons.slint";
 
 component Knob inherits Rectangle {
     in property <color> fill;
+    in property <bool> pressed;
+    transform-scale: root.pressed ? Motion.press-scale : 1;
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     width: 18px;
     height: 18px;
@@ -84,9 +88,10 @@ export component ColorPicker inherits Rectangle {
                     x: root.saturation * parent.width - self.width / 2;
                     y: (1 - root.value) * parent.height - self.height / 2;
                     fill: root.current;
+                    pressed: plane-touch.pressed;
                 }
 
-                TouchArea {
+                plane-touch := TouchArea {
                     mouse-cursor: crosshair;
                     pointer-event(event) => {
                         if event.kind == PointerEventKind.down {
@@ -113,9 +118,11 @@ export component ColorPicker inherits Rectangle {
                     x: root.hue / 360 * parent.width - self.width / 2;
                     y: (parent.height - self.height) / 2;
                     fill: hsv(root.hue, 1, 1);
+                    pressed: hue-touch.pressed;
                 }
 
-                TouchArea {
+                hue-touch := TouchArea {
+                    height: 36px;
                     mouse-cursor: pointer;
                     pointer-event(event) => {
                         if event.kind == PointerEventKind.down {

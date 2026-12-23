@@ -1,7 +1,7 @@
 import { DownloadPhase, DownloadStatus } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
-import { ShellLayout } from "../settings-data.slint";
+import { Motion } from "motion.slint";
 import { ButtonIntent, IconButton } from "buttons.slint";
 
 export global DownloadActions {
@@ -22,11 +22,11 @@ export component DownloadButton inherits Rectangle {
     private property <bool> running: status.phase == DownloadPhase.running;
     private property <bool> paused: status.phase == DownloadPhase.paused;
 
-    width: Tokens.button-sm;
-    height: Tokens.button-sm;
+    width: Tokens.button-md;
+    height: Tokens.button-md;
 
     IconButton {
-        size: Tokens.button-sm;
+        size: Tokens.button-md;
         intent: ButtonIntent.gray-basic;
         enabled: root.enabled;
         focused: root.focused;
@@ -59,7 +59,7 @@ export component DownloadButton inherits Rectangle {
 
     if (root.running || root.paused) && root.status.fraction > 0: Path {
         private property <float> progress: clamp(root.status.fraction, 0, 0.9999);
-        animate progress { duration: ShellLayout.reduced-motion ? 0ms : 120ms; easing: ease-out; }
+        animate progress { duration: Motion.quick; easing: Tokens.ease-calm; }
         width: 100%;
         height: 100%;
         viewbox-width: 32;

@@ -1,6 +1,6 @@
 import { ArtworkAccent } from "artwork-accent.slint";
 import { Theme } from "../generated/theme.slint";
-import { ShellLayout } from "../settings-data.slint";
+import { Motion } from "motion.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 
 global Hue {
@@ -27,7 +27,7 @@ export component FocusRing inherits Rectangle {
     border-color: ArtworkAccent.focus;
     opacity: self.shown ? 1 : 0;
 
-    animate opacity { duration: Tokens.fade-fast; }
+    animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
 }
 
 export component SectionHeader inherits HorizontalLayout {
@@ -102,8 +102,8 @@ export component PillButton inherits Rectangle {
     background: root.outline ? (touch.has-hover ? Theme.subtle : transparent) : (touch.has-hover ? #ffffff1f : #ffffff14);
     border-width: root.outline ? 1px : 0px;
     border-color: Theme.ink.with-alpha(touch.has-hover ? 0.25 : 0.12);
-    transform-scale: ShellLayout.reduced-motion ? 1 : touch.pressed ? 0.97 : 1;
-    animate background, border-color, transform-scale { duration: ShellLayout.reduced-motion ? 0ms : Tokens.press; easing: Tokens.ease-press; }
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
@@ -141,7 +141,8 @@ export component Checkbox inherits Rectangle {
     in property <bool> enabled: true;
     callback toggled();
 
-    height: max(22px, label.preferred-height);
+    in property <bool> interactive: true;
+    height: max(36px, label.preferred-height);
     opacity: root.enabled ? 1 : 0.5;
 
     HorizontalLayout {
@@ -156,16 +157,20 @@ export component Checkbox inherits Rectangle {
                 height: 22px;
                 border-width: 1px;
                 border-radius: 6px;
-                border-color: root.checked ? Theme.brand-text : Theme.gray-600;
-                background: root.checked ? Theme.brand-700 : Theme.gray-900;
+                border-color: keys.has-focus ? Theme.ring : root.checked ? ArtworkAccent.progress : Theme.ink.with-alpha(touch.has-hover ? 0.4 : 0.22);
+                transform-scale: touch.pressed ? Motion.press-scale : 1;
+                background: root.checked ? ArtworkAccent.progress : Theme.subtle;
 
-                animate background, border-color { duration: Tokens.fade-fast; }
+                animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-                if root.checked: Image {
+                Image {
+                    opacity: root.checked ? 1 : 0;
+                    transform-scale: root.checked || !Motion.on ? 1 : 0.65;
+                    animate opacity, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
                     width: 14px;
                     height: 14px;
                     source: @image-url("../assets/icons/check.svg");
-                    colorize: Theme.ink;
+                    colorize: Theme.background;
                 }
             }
         }
@@ -179,13 +184,34 @@ export component Checkbox inherits Rectangle {
         }
     }
 
-    TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => {
+    function toggle() {
+        if root.enabled && root.interactive {
             root.checked = !root.checked;
             root.toggled();
         }
+    }
+
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled && root.interactive;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggle(); }
+
+    keys := FocusScope {
+        enabled: root.enabled && root.interactive;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == Key.Space {
+                if !event.repeat { root.toggle(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled && root.interactive;
+        mouse-cursor: pointer;
+        clicked => { keys.focus(); root.toggle(); }
     }
 }
 
@@ -213,7 +239,7 @@ export component Waiting inherits Rectangle {
                 height: 10px;
                 border-radius: 5px;
                 background: root.failed ? Hues.red-400 : root.active ? Theme.brand-400 : Theme.muted;
-                opacity: root.active ? 0.45 + 0.55 * abs(sin(animation-tick() / 1.4s * 180deg)) : 1;
+                opacity: root.active && Motion.on ? 0.45 + 0.55 * abs(sin(animation-tick() / 1.4s * 180deg)) : 1;
             }
         }
 
