@@ -1,6 +1,3 @@
-#[path = "../../../fixtures/servers/replay.rs"]
-mod replay;
-
 use std::time::Duration;
 
 use akaru_plex::{PlexAuth, PlexClient, PlexEndpoint, PlexPinStatus, connection_candidates};
@@ -10,10 +7,9 @@ use akaru_servers::{
     PageRequest, PlayMethod, PlaybackInit, PlaybackReport, PlaybackRequest, PlaybackState,
     PlaybackUpdate, Search, SearchQuery, ServerError, ServerHttp, Source, Token, WatchState,
 };
+use akaru_testkit::Replay;
 use akaru_types::{ServerId, ServerItemId};
 use url::Url;
-
-use crate::replay::Replay;
 
 #[tokio::test]
 async fn timeline_stops_cleanly_and_scrobble_is_explicit() {

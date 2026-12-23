@@ -58,7 +58,7 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
+akaru-testkit.workspace = true
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 minisign = { version = "0.11.0", default-features = false }
 tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }
-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

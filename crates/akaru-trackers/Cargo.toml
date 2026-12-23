@@ -22,10 +22,11 @@ tokio = { version = "1.54.1", default-features = false, features = ["rt", "sync"
 url = { version = "2.5.9", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+akaru-testkit.workspace = true
 httpdate = { version = "1.0.3", default-features = false }
 tempfile = { version = "3.27.0", default-features = false }
 tokio = {
     version = "1.54.1",
     default-features = false,
-    features = ["macros", "net", "io-util", "test-util"]
+    features = ["macros", "test-util"]
 }

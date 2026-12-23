@@ -1,6 +1,3 @@
-#[path = "../../../fixtures/servers/replay.rs"]
-mod replay;
-
 use std::{
     io::Cursor,
     path::{Path, PathBuf},
@@ -16,6 +13,7 @@ use akaru_app::{
     App, LibraryId, MediaBrowserKind, MemorySecretStore, MusicKind, PlayOptions, ServerItemId,
     StartConfig, TitleKey,
 };
+use akaru_testkit::Replay;
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -769,7 +767,7 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
         json!({"method":"GET", "path":"/LiveTv/Programs", "status":404, "response":{}}),
     ]);
 
-    let replay = replay::Replay::start(&serde_json::to_string(&fixtures).unwrap());
+    let replay = Replay::start(&serde_json::to_string(&fixtures).unwrap());
     let app = runtime.block_on(async {
         let app = App::start(
             StartConfig {
@@ -929,7 +927,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
 
     make_clip(&clip);
 
-    let foreign = replay::Replay::start("[]");
+    let foreign = Replay::start("[]");
     let mut playback: Vec<Value> = serde_json::from_str(EMBY_PLAYBACK).unwrap();
 
     playback[4]["response"]["MediaSources"] = json!([{

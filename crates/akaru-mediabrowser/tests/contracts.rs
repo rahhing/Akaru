@@ -1,6 +1,3 @@
-#[path = "../../../fixtures/servers/replay.rs"]
-mod replay;
-
 use std::time::Duration;
 
 use akaru_mediabrowser::{
@@ -12,9 +9,8 @@ use akaru_servers::{
     PlaybackReport, PlaybackRequest, PlaybackState, PlaybackUpdate, Search, SearchQuery,
     ServerError, ServerHttp, Token, WatchState,
 };
+use akaru_testkit::Replay;
 use akaru_types::{ImdbId, LibraryId, ServerId, ServerItemId, TvdbId, VersionId};
-
-use crate::replay::Replay;
 
 #[tokio::test]
 async fn item_absence_and_playback_failure_are_distinct() {

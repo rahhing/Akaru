@@ -60,7 +60,7 @@ rfd = { version = "0.18.0", default-features = false }
 zbus = { version = "6.6.0", default-features = false, features = ["proxy"] }
 
 [dev-dependencies]
-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+akaru-testkit.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = {

@@ -1,0 +1,13 @@
+[package]
+name = "akaru-testkit"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+parking_lot.workspace = true
+serde_json = { workspace = true, default-features = false, features = ["std"] }
+tokio = { version = "1.54.1", default-features = false, features = ["io-util", "net", "rt"] }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+url = { version = "2.5.9", default-features = false, features = ["std"] }

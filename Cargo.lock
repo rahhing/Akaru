@@ -239,6 +239,7 @@ dependencies = [
  "akaru-seerr",
  "akaru-servers",
  "akaru-store",
+ "akaru-testkit",
  "akaru-torrent",
  "akaru-trackers",
  "akaru-tts",
@@ -261,7 +262,6 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
- "tungstenite",
  "url",
  "uuid",
  "zeroize",
@@ -423,6 +423,7 @@ dependencies = [
  "aes",
  "akaru-html",
  "akaru-net",
+ "akaru-testkit",
  "base64 0.23.1",
  "boa_engine",
  "boa_gc",
@@ -449,6 +450,7 @@ dependencies = [
  "akaru-ext-runtime",
  "akaru-net",
  "akaru-parse",
+ "akaru-testkit",
  "base64 0.23.1",
  "hex",
  "oxc",
@@ -622,6 +624,7 @@ name = "akaru-mediabrowser"
 version = "3.0.0-dev.1"
 dependencies = [
  "akaru-servers",
+ "akaru-testkit",
  "akaru-types",
  "async-trait",
  "futures-util",
@@ -630,7 +633,6 @@ dependencies = [
  "serde_json",
  "time",
  "tokio",
- "tungstenite",
  "url",
 ]
 
@@ -705,6 +707,7 @@ name = "akaru-plex"
 version = "3.0.0-dev.1"
 dependencies = [
  "akaru-servers",
+ "akaru-testkit",
  "akaru-types",
  "async-trait",
  "futures-util",
@@ -712,7 +715,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "tungstenite",
  "url",
  "uuid",
 ]
@@ -786,6 +788,7 @@ dependencies = [
  "akaru-net",
  "akaru-player",
  "akaru-present",
+ "akaru-testkit",
  "akaru-theme",
  "akaru-tts",
  "akaru-ui",
@@ -818,7 +821,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "tungstenite",
  "unicode-segmentation",
  "url",
  "uuid",
@@ -836,6 +838,17 @@ dependencies = [
  "serde",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "akaru-testkit"
+version = "3.0.0-dev.1"
+dependencies = [
+ "parking_lot 0.13.0",
+ "serde_json",
+ "tokio",
+ "tungstenite",
+ "url",
 ]
 
 [[package]]
@@ -870,6 +883,7 @@ dependencies = [
  "akaru-net",
  "akaru-secrets",
  "akaru-store",
+ "akaru-testkit",
  "akaru-types",
  "futures-util",
  "getrandom 0.4.4",
