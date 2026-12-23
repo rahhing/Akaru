@@ -1,12 +1,12 @@
 use akaru_app::{TtsDevice, TtsModelView, TtsRuntime, TtsSettings};
-use akaru_tts::{Fit, HardwareProfile, InstallState, RequirementCheck, RequirementKind};
+use akaru_tts::{Fit, HardwareProfile, InstallState, ModelId, RequirementCheck, RequirementKind};
 use slint::{Color, ModelRc, SharedString, VecModel};
 
-use crate::{StatsPlot, StatsPlotKind, StatsPoint, TtsData, TtsModelRow, TtsVoiceRow};
+use crate::{StatsPlot, StatsPlotKind, StatsPoint, TtsData, TtsModelRow, TtsVoiceRow, text::size};
 
 const GIB: u64 = 1 << 30;
 
-fn size(bytes: u64) -> String {
+fn memory(bytes: u64) -> String {
     if bytes >= GIB {
         format!("{:.1} GB", bytes as f64 / GIB as f64)
     } else {
@@ -42,15 +42,16 @@ fn chart(
     let max = recommended.max(available).max(1) as f32;
     let format = |amount: u64| match kind {
         RequirementKind::Threads => amount.to_string(),
-        _ => size(amount),
+        RequirementKind::Disk => size(amount),
+        RequirementKind::Memory | RequirementKind::GpuMemory => memory(amount),
     };
     let subtitle = match check {
-        None => "Not required".to_owned(),
-        Some(_) if kind == RequirementKind::GpuMemory => "Optional acceleration".to_owned(),
-        Some(c) => format!("Minimum of {}", format(c.minimum)),
+        None => "Not needed".to_owned(),
+        Some(_) if kind == RequirementKind::GpuMemory => "Optional, makes it faster".to_owned(),
+        Some(c) => format!("At least {}", format(c.minimum)),
     };
 
-    let point = |label: &str, value, color| StatsPoint {
+    let point = |label: &str, value, shade| StatsPoint {
         label: label.into(),
         value: if check.is_none() && value == 0 {
             "—".into()
@@ -58,18 +59,18 @@ fn chart(
             format(value).into()
         },
         fraction: value as f32 / max,
-        color,
+        shade,
         ..Default::default()
     };
     let points = vec![
         point(
             if kind == RequirementKind::Disk {
-                "Required"
+                "Needed"
             } else {
                 "Recommended"
             },
             recommended,
-            Color::from_rgb_u8(148, 135, 250),
+            0.42,
         ),
         point(
             if kind == RequirementKind::Disk {
@@ -78,7 +79,7 @@ fn chart(
                 "This computer"
             },
             available,
-            Color::from_rgb_u8(52, 184, 155),
+            0.88,
         ),
     ];
     StatsPlot {
@@ -107,7 +108,7 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
     let mut issue = "";
 
     if bytes == 0 || spec.voices.is_empty() {
-        issue = "This model is unavailable in this build.";
+        issue = "This model doesn’t work in this version of Akaru.";
     } else if let Some(check) = view.checks.iter().find(|check| {
         check.fit() == Fit::Unsupported
             && !(check.kind == RequirementKind::Disk && view.state == InstallState::Installed)
@@ -115,7 +116,7 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
         issue = match check.kind {
             RequirementKind::Memory => "Not enough memory. Try a smaller model.",
             RequirementKind::Threads => "Too few processor threads. Try a smaller model.",
-            RequirementKind::Disk => "Free up disk space to download this model.",
+            RequirementKind::Disk => "Not enough free space. Free some up to download this model.",
             RequirementKind::GpuMemory => "Not enough graphics memory.",
         };
     }
@@ -129,7 +130,7 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
                 .into_iter()
                 .filter(|value| !value.is_empty())
                 .collect::<Vec<_>>()
-                .join("  ·  ")
+                .join(" · ")
                 .into(),
         })
         .collect();
@@ -145,7 +146,7 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
     let details = if bytes == 0 {
         spec.license.to_owned()
     } else {
-        format!("{}  ·  {}", size(bytes), spec.license)
+        format!("{} · {}", size(bytes), spec.license)
     };
 
     let mut row = TtsModelRow {
@@ -169,10 +170,19 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
                 issue.into()
             }
         }
-        InstallState::Installed => row.status = format!("Installed  ·  {}", size(bytes)).into(),
+        InstallState::Installed => row.status = format!("Installed · {}", size(bytes)).into(),
         InstallState::Partial { downloaded, total } => progress(&mut row, downloaded, total, false),
     }
     row
+}
+
+pub(crate) fn recommended(models: &[TtsModelView]) -> usize {
+    let place = |id: ModelId| models.iter().position(|model| model.spec.id == id);
+
+    place(ModelId::Qwen3Tts06b)
+        .filter(|&index| models[index].fit == Fit::Comfortable)
+        .or_else(|| place(ModelId::Kokoro82m))
+        .unwrap_or(0)
 }
 
 pub(crate) fn runtime(runtime: &TtsRuntime) -> &'static str {
@@ -188,7 +198,7 @@ pub(crate) fn progress(row: &mut TtsModelRow, done: u64, total: u64, running: bo
     row.partial = !running;
     row.progress = (done as f32 / total.max(1) as f32).min(1.0);
     row.status = format!(
-        "{}  ·  {} of {}  ·  {:.0}%",
+        "{} · {} of {} · {:.0}%",
         if running { "Downloading" } else { "Paused" },
         size(done),
         size(total),
@@ -222,5 +232,50 @@ pub(crate) fn preferences(data: &TtsData<'_>, settings: &TtsSettings) {
     data.set_custom(settings.highlight_color.is_some());
     if let Some(rgb) = settings.highlight_color {
         data.set_chosen(Color::from_argb_encoded(rgb | 0xff000000));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use akaru_app::TtsModelView;
+    use akaru_tts::{Gpu, HardwareProfile, InstallState, ModelId, assess, catalog};
+
+    use super::recommended;
+
+    #[test]
+    fn the_natural_voice_is_recommended_only_where_it_runs_well() {
+        let mut hardware = HardwareProfile {
+            memory_total: 32 << 30,
+            threads: 16,
+            disk_free: 64 << 30,
+            gpus: vec![Gpu {
+                name: "Graphics".into(),
+                memory: Some(16 << 30),
+            }],
+            ..Default::default()
+        };
+        let choice = |hardware: &HardwareProfile| {
+            let models = catalog()
+                .iter()
+                .map(|spec| {
+                    let (fit, checks) = assess(spec, hardware);
+
+                    TtsModelView {
+                        spec,
+                        state: InstallState::Missing,
+                        fit,
+                        checks,
+                    }
+                })
+                .collect::<Vec<_>>();
+
+            models[recommended(&models)].spec.id
+        };
+
+        assert_eq!(choice(&hardware), ModelId::Qwen3Tts06b);
+
+        hardware.gpus.clear();
+
+        assert_eq!(choice(&hardware), ModelId::Kokoro82m);
     }
 }

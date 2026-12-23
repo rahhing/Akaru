@@ -1,5 +1,5 @@
 use akaru_app::SettingsTab;
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::{AppWindow, SettingCard, SettingControl, SettingRow, SettingsData, SettingsPanel};
 
@@ -134,7 +134,7 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
         SettingsPanel::Servers => ("Media servers", "Connect a server to browse its libraries."),
         SettingsPanel::Requests => (
             "Requests",
-            "Ask your server for films and shows through Overseerr or Jellyseerr.",
+            "Ask your server for movies and shows through Overseerr or Jellyseerr.",
         ),
         _ => (
             match section(panel) {
@@ -154,19 +154,20 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
     }
 }
 
-fn introduction(title: &str) -> &'static str {
+pub(super) fn introduction(title: &str) -> &'static str {
     match title {
-        "Theme" => "See how each theme looks with your colours.",
+        "Theme" => "Choose the colours.",
         "Navigation" => "Choose where the bar goes and how it looks.",
-        "Cards and motion" => "Set card sizes and choose how the app moves.",
-        "Layout" => "Choose what appears above your shelves.",
+        "Style" => "Changes how the whole app looks. Your shelves and settings stay the same.",
+        "Cards and motion" => "Set card sizes, hide spoilers and choose how the app moves.",
+        "Layout" => "Choose how Home looks.",
         "Home sections" => "Drag a handle or use the arrows to change the order.",
         "Pin libraries" => "Add a row of posters from a library.",
         "Reset" => "Start again with the original Home layout.",
         "Folders" => "Akaru watches these folders for new files.",
         "Media servers" => "Connect a server or request something to watch.",
         "Live TV" => "Watch channels and record shows with a compatible server.",
-        "Episode playback" => "Choose which parts to skip when markers are available.",
+        "Episode playback" => "Skip parts of an episode when their times are known.",
         "Video output" => "Change how the player draws video.",
         "Read aloud" => "Choose a voice for books and novels.",
         "Manga" => "Set the default page layout and reading direction.",
@@ -176,10 +177,10 @@ fn introduction(title: &str) -> &'static str {
         "Debrid" => "Connect a service that can fetch files for you.",
         "Providers" => "Add more sources for online streams and torrents.",
         "Downloads" => "These settings apply to every profile on this device.",
-        "Auto Downloader" => "Find new releases that match your rules.",
+        "Auto downloader" => "Find new releases that match your rules.",
         "Profiles and trackers" => "Choose where to keep your watch and reading history.",
         "Discord" => "Choose what friends see on your Discord profile.",
-        "akaru Link" => "Pair devices to share a library or watch together.",
+        "Akaru Link" => "Pair devices to share a library or watch together.",
         "Backup" => "Move this profile’s settings, theme and shortcuts to another device.",
         "Shortcuts" => "Choose a shortcut and press the new keys, or Escape to cancel.",
         "Everywhere" => "Use these shortcuts throughout the app.",
@@ -246,107 +247,6 @@ pub(crate) fn present(ui: &AppWindow, panel: SettingsPanel, rows: Vec<SettingRow
     data.set_section_index(place(panel));
     data.set_rows(ModelRc::new(VecModel::from(rows)));
     data.set_cards(ModelRc::new(VecModel::from(cards)));
-}
-
-fn keywords(id: &str) -> &'static str {
-    match id {
-        "appearance.theme" | "appearance.themes" => {
-            "appearance dark light oled default palette preset midnight ember paper"
-        }
-        "appearance.accent" => "accent color colour artwork swatch highlight",
-        "appearance.background" => "background custom hex color colour",
-        "navigation.position" => "position sidebar side rail dock top left right bottom",
-        "navigation.labels" => "labels expand keep expanded sidebar names icons on hover room",
-        "appearance.navigation-transparency" => "background glass solid transparent opacity blur",
-        "appearance.hide-spoilers" => "spoiler protection reveal thumbnail title description",
-        "motion.reduce" => "animation accessibility reduce motion transitions fades",
-        "home.backdrop" => "banner hero featured background artwork",
-        "home.libraries" => "pin library shelf poster",
-        "open.accounts" => {
-            "anilist myanimelist mal trakt simkl mdblist tracking tracker rewatch sign in log in login token sync"
-        }
-        "open.servers" => "plex jellyfin emby sign in log in login server",
-        "open.requests" => "overseerr jellyseerr seerr requests server sign in",
-        "live-tv.enabled" => "tv guide channels tuner dvr recordings",
-        "read-aloud" => "tts text to speech narration voices",
-        "binge.next" => "autoplay binge",
-        "player.opengl" => "graphics renderer hardware acceleration",
-        "player.details" => "renderer diagnostics advanced output",
-        "streaming.dub" => "language dubbing dubbed audio",
-        "streaming.client" => "qbittorrent transmission",
-        "downloads.free" => "disk reserve storage minimum space",
-        "downloads.concurrency" | "downloads.per-server" => "speed concurrent limits",
-        "discord" => "rich presence status privacy activity",
-        "link.remote" => "companion remote control",
-        "transfer.export" | "transfer.import" => "restore backup json",
-        id if id.starts_with("home.section:") => {
-            "layout order reorder visibility show hide shelves"
-        }
-        id if id.starts_with("shortcut:") => "keyboard key binding shortcut hotkey",
-        _ => "",
-    }
-}
-
-pub(super) fn results(
-    catalog: &[(SettingsPanel, Vec<SettingRow>)],
-    query: &str,
-) -> Vec<SettingRow> {
-    let mut results = Vec::new();
-
-    for (panel, rows) in catalog {
-        let name = heading(*panel).0;
-        let mut group = "";
-        let mut first = true;
-
-        for row in rows {
-            if !row.section.is_empty() {
-                group = &row.section;
-            }
-
-            let mut searchable = format!(
-                "{name} {group} {} {} {} {} {} {} {}",
-                introduction(group),
-                row.label,
-                row.detail,
-                row.value,
-                row.action,
-                row.id,
-                keywords(&row.id)
-            );
-
-            for option in row.options.iter() {
-                searchable.push(' ');
-                searchable.push_str(&option);
-            }
-
-            let searchable = searchable.to_lowercase();
-
-            if !query
-                .split_whitespace()
-                .all(|word| searchable.contains(word))
-            {
-                continue;
-            }
-
-            let mut result = row.clone();
-
-            result.kind = SettingControl::Result;
-            result.panel = *panel;
-            result.section = if first { name.into() } else { "".into() };
-            result.detail = if group == name || group.is_empty() {
-                name.into()
-            } else {
-                format!("{name}  ·  {group}").into()
-            };
-            if row.kind == SettingControl::Disclosure {
-                result.label = format!("{group} options").into();
-            }
-            first = false;
-            results.push(result);
-        }
-    }
-
-    results
 }
 
 #[cfg(test)]

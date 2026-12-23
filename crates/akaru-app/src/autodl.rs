@@ -17,7 +17,7 @@ use akaru_core::{ProfileError, ScopeClosed};
 use akaru_library::LibraryError;
 use akaru_net::FetchError;
 use akaru_secrets::{SecretError, SecretId, SecretValue};
-use akaru_store::StoreError;
+use akaru_store::{StoreError, TableSpec};
 use akaru_types::{ProfileId, Timestamp, TitleKey};
 use parking_lot::Mutex;
 use tokio::sync::broadcast;
@@ -26,11 +26,16 @@ use uuid::Uuid;
 
 use crate::{
     App, DownloadError, LocalLibraryError, ProfilePreferenceError,
+    context::ProfilePreference,
     extensions::ExtensionError,
     streaming::{StreamingError, StreamingSource},
 };
 
 const TICK: Duration = Duration::from_secs(30);
+
+impl ProfilePreference for Settings {
+    const TABLE: TableSpec<&'static str, Self> = SETTINGS;
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum AutoDownloadError {
@@ -38,45 +43,45 @@ pub enum AutoDownloadError {
     Profile(#[from] ProfileError),
     #[error(transparent)]
     Preference(#[from] ProfilePreferenceError),
-    #[error("the active profile changed")]
+    #[error("you switched profile, so this stopped")]
     ProfileChanged,
     #[error(transparent)]
     Storage(#[from] StoreError),
-    #[error("the Auto Downloader credential could not be accessed")]
+    #[error("couldn’t read the saved password. Unlock your keyring and try again")]
     Secret(#[from] SecretError),
-    #[error("enter an HTTP or HTTPS RSS URL")]
+    #[error("enter an RSS address starting with http:// or https://")]
     FeedUrl,
-    #[error("enter an AniList title ID and title name")]
+    #[error("enter an AniList number and a title")]
     RuleTitle,
-    #[error("episode range ends at {last} before it starts at {first}")]
+    #[error("the last episode can’t be lower than the first")]
     RuleRange { first: u32, last: u32 },
-    #[error("the maximum size of {max} bytes is below the minimum of {min} bytes")]
+    #[error("the largest size can’t be smaller than the smallest size")]
     RuleSize { min: u64, max: u64 },
-    #[error("the selected scoring profile was not found")]
+    #[error("that scoring profile no longer exists. Choose another one")]
     UnknownScoringProfile,
-    #[error("remove the scoring profile from its rules before deleting it")]
+    #[error("some rules still use this scoring profile. Change them before you delete it")]
     ProfileInUse,
-    #[error("the queue item was not found")]
+    #[error("that download is no longer in the queue")]
     UnknownItem,
     #[error(transparent)]
     Queue(#[from] InvalidTransition),
-    #[error("enable a torrent provider or add an RSS feed")]
+    #[error("turn on a torrent provider or add an RSS feed first")]
     SourcesRequired,
-    #[error("none of the selected inputs returned results")]
+    #[error("none of the sources answered. Check your connection and try again")]
     SourcesFailed,
-    #[error("add a folder in Settings → Local Library")]
+    #[error("add a folder in Settings → Library and servers first")]
     RootRequired,
-    #[error("the configured library folder was not found")]
+    #[error("the chosen library folder is gone. Choose another one")]
     UnknownRoot,
-    #[error("Auto Downloader is unavailable in offline mode")]
+    #[error("turn off offline mode to use Auto downloader")]
     Offline,
     #[error(transparent)]
     Root(#[from] LocalLibraryError),
-    #[error("the completed file could not be fingerprinted")]
+    #[error("couldn’t check the finished file")]
     Fingerprint(#[source] std::io::Error),
     #[error(transparent)]
     Library(#[from] LibraryError),
-    #[error("the Auto Downloader HTTP client could not be initialized")]
+    #[error("Auto downloader couldn’t start. Restart Akaru")]
     Network(#[source] FetchError),
     #[error(transparent)]
     Extension(#[from] ExtensionError),
@@ -86,9 +91,9 @@ pub enum AutoDownloadError {
     Download(#[from] DownloadError),
     #[error(transparent)]
     DownloadsEngine(#[from] akaru_downloads::DownloadEngineError),
-    #[error("the scoring profile needs a name")]
+    #[error("enter a name for the scoring profile")]
     ProfileName,
-    #[error("the RSS feed needs a name")]
+    #[error("enter a name for the RSS feed")]
     FeedName,
 }
 
@@ -157,7 +162,7 @@ impl App {
         let store = self.scope.store();
 
         let records = Repository::new(&store, &profile);
-        let settings = self.read_profile_preference(&SETTINGS)?;
+        let settings: Settings = self.preference()?;
         let mut providers: Vec<_> = self
             .streaming_providers(StreamingSource::Torrent)?
             .into_iter()
@@ -354,7 +359,7 @@ impl App {
 
         self.autodl_ensure(&owner)?;
 
-        settings.feeds = self.read_profile_preference(&SETTINGS)?.feeds;
+        settings.feeds = self.preference::<Settings>()?.feeds;
 
         if settings.library_root.is_some() {
             self.autodl_destination(&settings)?;
@@ -391,7 +396,7 @@ impl App {
         self.autodl_ensure(&owner)?;
 
         let id = new_id();
-        let mut settings = self.read_profile_preference(&SETTINGS)?;
+        let mut settings: Settings = self.preference()?;
         let key = feed_secret(&owner, id)?;
 
         self.streaming
@@ -419,7 +424,7 @@ impl App {
 
         self.autodl_ensure(&owner)?;
 
-        let mut settings = self.read_profile_preference(&SETTINGS)?;
+        let mut settings: Settings = self.preference()?;
 
         settings.feeds.retain(|feed| feed.id != id);
         self.store_autodl_settings(&owner, &settings)?;
@@ -475,11 +480,9 @@ impl App {
         owner: &ProfileId,
         settings: &Settings,
     ) -> Result<(), AutoDownloadError> {
-        let store = self.scope.store();
-        let write = store.write()?;
-
-        write.open(&SETTINGS)?.insert(owner.as_str(), settings)?;
-        write.commit()?;
+        self.scope
+            .store()
+            .save(&Settings::TABLE, owner.as_str(), settings)?;
 
         self.autodl
             .previous
@@ -638,7 +641,7 @@ impl App {
 
         let store = self.scope.store();
         let records = Repository::new(&store, owner);
-        let current: Settings = self.read_profile_preference(&SETTINGS)?;
+        let current: Settings = self.preference()?;
 
         if &current != settings || !records.configuration()?.rules.contains(rule) {
             return Ok(());
@@ -706,6 +709,12 @@ impl App {
         self.autodl_event(owner, Some(&item), kind);
 
         Ok(())
+    }
+
+    pub(crate) fn auto_download_inputs_changed(&self) {
+        if let Some(profile) = self.active_profile() {
+            self.autodl_event(&profile.id, None, AutoDownloadEventKind::Changed);
+        }
     }
 
     fn autodl_event(

@@ -25,7 +25,7 @@ pub enum Update {
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
-    #[error("the connection to AniList could not be prepared")]
+    #[error("the connection to AniList couldn’t be prepared")]
     Client(#[from] akaru_net::FetchError),
     #[error(transparent)]
     Catalog(#[from] CatalogError),

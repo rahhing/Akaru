@@ -239,6 +239,7 @@ dependencies = [
  "akaru-seerr",
  "akaru-servers",
  "akaru-store",
+ "akaru-testkit",
  "akaru-torrent",
  "akaru-trackers",
  "akaru-tts",
@@ -261,7 +262,6 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
- "tungstenite",
  "url",
  "uuid",
  "zeroize",
@@ -341,6 +341,7 @@ dependencies = [
  "akaru-net",
  "akaru-parse",
  "akaru-secrets",
+ "akaru-testkit",
  "akaru-types",
  "async-trait",
  "fastrand",
@@ -423,6 +424,7 @@ dependencies = [
  "aes",
  "akaru-html",
  "akaru-net",
+ "akaru-testkit",
  "base64 0.23.1",
  "boa_engine",
  "boa_gc",
@@ -449,6 +451,7 @@ dependencies = [
  "akaru-ext-runtime",
  "akaru-net",
  "akaru-parse",
+ "akaru-testkit",
  "base64 0.23.1",
  "hex",
  "oxc",
@@ -622,6 +625,7 @@ name = "akaru-mediabrowser"
 version = "3.0.0-dev.1"
 dependencies = [
  "akaru-servers",
+ "akaru-testkit",
  "akaru-types",
  "async-trait",
  "futures-util",
@@ -630,7 +634,6 @@ dependencies = [
  "serde_json",
  "time",
  "tokio",
- "tungstenite",
  "url",
 ]
 
@@ -705,6 +708,7 @@ name = "akaru-plex"
 version = "3.0.0-dev.1"
 dependencies = [
  "akaru-servers",
+ "akaru-testkit",
  "akaru-types",
  "async-trait",
  "futures-util",
@@ -712,7 +716,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "tungstenite",
  "url",
  "uuid",
 ]
@@ -786,6 +789,7 @@ dependencies = [
  "akaru-net",
  "akaru-player",
  "akaru-present",
+ "akaru-testkit",
  "akaru-theme",
  "akaru-tts",
  "akaru-ui",
@@ -797,6 +801,7 @@ dependencies = [
  "i-slint-core",
  "image",
  "jiff 1.1.1",
+ "notify",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-av-foundation",
@@ -817,7 +822,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "tungstenite",
  "unicode-segmentation",
  "url",
  "uuid",
@@ -835,6 +839,19 @@ dependencies = [
  "serde",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "akaru-testkit"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-servers",
+ "akaru-types",
+ "parking_lot 0.13.0",
+ "serde_json",
+ "tokio",
+ "tungstenite",
+ "url",
 ]
 
 [[package]]
@@ -869,6 +886,7 @@ dependencies = [
  "akaru-net",
  "akaru-secrets",
  "akaru-store",
+ "akaru-testkit",
  "akaru-types",
  "futures-util",
  "getrandom 0.4.4",
@@ -7257,9 +7275,9 @@ dependencies = [
 
 [[package]]
 name = "notify"
-version = "9.0.0"
+version = "9.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5482d5bd11b91a337521980e5d52fe115bdccfb4c217099daaf0abd69159dc4e"
+checksum = "e881f5cf1b314c98756a76a7e169f7108228ab74654c749b1c7bcf9127ce257f"
 dependencies = [
  "bitflags 2.13.2",
  "inotify",
@@ -7271,7 +7289,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-services",
  "walkdir",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "xxhash-rust",
 ]
 

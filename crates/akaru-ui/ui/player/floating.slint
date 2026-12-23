@@ -1,0 +1,162 @@
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { VideoData } from "../pages.slint";
+import { ControlsLayout } from "layout.slint";
+import { BackButton, EpisodesButton, FullscreenButton, JumpButton, NextButton, PictureButton, PlayButton, PreviousButton, SettingsButton, SubtitlesButton } from "buttons.slint";
+import { Glass, LiveMark, SeekLine, TimeText } from "parts.slint";
+import { VolumeStrip } from "volume.slint";
+
+export component FloatingControls inherits ControlsLayout {
+    property <length> bottom: root.height < 760px ? 20px : 32px;
+    property <length> panel-width: min(root.width - 32px, clamp(root.width * 0.625, 860px, 1400px));
+
+    side: round((root.width - root.panel-width) / 2px) * 1px;
+    floor: root.bottom + panel.height + 14px;
+    holding: back.held || panel.held;
+
+    Rectangle {
+        y: 0px;
+        height: 160px;
+        opacity: root.bare;
+        visible: !root.embedded;
+        background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.5) 0%, transparent 100%);
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: parent.height * 0.3;
+        opacity: root.bare;
+        background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.55) 0%, transparent 100%);
+    }
+
+    back := Glass {
+        slot: 1;
+        visible: !root.embedded;
+        presence: root.embedded ? 0 : root.presence;
+        x: 28px;
+        y: 26px - root.lift;
+        width: 46px;
+        height: 46px;
+
+        BackButton { glyph: 20px; }
+    }
+
+    VerticalLayout {
+        visible: !root.embedded && root.titled > 0;
+        opacity: root.titled;
+        x: 90px;
+        y: 26px - root.lift;
+        width: max(0px, parent.width - 240px);
+        height: 46px;
+        alignment: center;
+        spacing: 2px;
+
+        Text {
+            text: VideoData.episode-title;
+            overflow: elide;
+            color: Overlay.light;
+            font-size: 19px;
+            font-weight: Tokens.weight-bold;
+        }
+
+        if VideoData.series-title != "": Text {
+            text: VideoData.series-title;
+            overflow: elide;
+            color: Overlay.light.with-alpha(0.72);
+            font-size: 14px;
+        }
+    }
+
+    panel := Glass {
+        property <length> line: VideoData.can-seek ? 40px : 0px;
+        slot: 2;
+        presence: root.presence;
+        x: root.side;
+        y: root.height - root.bottom - self.height + root.lift;
+        width: root.panel-width;
+        height: VideoData.can-seek ? 122px : 82px;
+        border-radius: 34px;
+
+        if VideoData.can-seek: HorizontalLayout {
+            x: 26px;
+            y: 9px;
+            width: parent.width - 52px;
+            height: 40px;
+            spacing: 16px;
+
+            if VideoData.live: LiveMark { max-width: self.preferred-width; }
+            if !VideoData.live: TimeText { text: VideoData.time-elapsed; }
+
+            SeekLine { horizontal-stretch: 1; }
+
+            if !VideoData.live: TimeText {
+                text: VideoData.time-left;
+                horizontal-alignment: right;
+            }
+        }
+
+        volume := VolumeStrip {
+            x: 14px;
+            y: middle.y + 6px;
+        }
+
+        if !VideoData.can-seek: LiveMark {
+            x: 68px + volume.unfolded;
+            y: middle.y;
+            width: max(0px, middle.x - self.x - 12px);
+            height: 58px;
+            alignment: start;
+        }
+
+        middle := HorizontalLayout {
+            x: round((parent.width - self.width) / 2px) * 1px;
+            y: 12px + panel.line;
+            width: self.preferred-width;
+            height: 58px;
+            spacing: 10px;
+
+            if !root.embedded: VerticalLayout {
+                alignment: center;
+                width: 46px;
+
+                if VideoData.can-go-back: PreviousButton { }
+            }
+
+            if VideoData.can-seek && !VideoData.tight: VerticalLayout {
+                alignment: center;
+
+                JumpButton { }
+            }
+
+            PlayButton {
+                size: 58px;
+                solid: true;
+            }
+
+            if VideoData.can-seek && !VideoData.tight: VerticalLayout {
+                alignment: center;
+
+                JumpButton { forward: true; }
+            }
+
+            if !root.embedded: VerticalLayout {
+                alignment: center;
+
+                NextButton { }
+            }
+        }
+
+        HorizontalLayout {
+            x: parent.width - self.width - 14px;
+            y: middle.y + 6px;
+            width: self.preferred-width;
+            height: 46px;
+            spacing: 4px;
+
+            if VideoData.episodes-available: EpisodesButton { }
+            SubtitlesButton { }
+            SettingsButton { }
+            if !VideoData.tight: PictureButton { }
+            FullscreenButton { }
+        }
+    }
+}

@@ -1,0 +1,142 @@
+import { SoftLight } from "../../components/motion.slint";
+import { PageLayout } from "../../components/page-layout.slint";
+import { Theme } from "../../generated/theme.slint";
+import { NavigationFrame } from "../../navigation/frame.slint";
+import { Navigation } from "../../navigation/model.slint";
+import { NavigationProfile, NavigationSign, NavigationWords, WindowHandle } from "../../navigation/parts.slint";
+import { ShellLayout } from "../../settings-data.slint";
+import { PagePlace } from "../../state.slint";
+
+global Masthead {
+    out property <length> line: 50px;
+    out property <length> stop: 38px;
+    out property <length> pinned-top: 5px;
+    out property <length> pinned: self.line + 2 * self.pinned-top;
+    out property <length> window-buttons: ShellLayout.window-buttons ? 126px : 0px;
+
+    public pure function name-size(viewport: length) -> length {
+        return round(clamp(viewport * 0.076, 46px, 68px) / 1px) * 1px;
+    }
+
+    public pure function name-height(viewport: length) -> length {
+        return round(self.name-size(viewport) * 1.65 / 1px) * 1px;
+    }
+
+    public pure function word-padding(window: length) -> length {
+        return window >= 1240px ? 14px : window >= 1100px ? 10px : 7px;
+    }
+}
+
+export component StyleNavigation inherits NavigationFrame {
+    property <length> gutter: PageLayout.gutter(root.width);
+    property <bool> named: PagePlace.name != "";
+    property <length> name-height: root.named ? Masthead.name-height(root.height) : Masthead.pinned-top;
+    property <length> travel: root.name-height - Masthead.pinned-top;
+    property <float> pinned: root.named ? clamp(PagePlace.travelled / root.travel, 0, 1) : 1;
+    property <length> left-edge: max(root.gutter, root.pinned * (ShellLayout.titlebar-leading + 8px));
+    property <length> right-edge: root.width - max(root.gutter, root.pinned * (Masthead.window-buttons + 8px));
+
+    room: {
+        top: root.named ? root.name-height + Masthead.line + 20px : Masthead.pinned + 8px,
+        buttons-middle: Masthead.pinned / 2,
+    };
+    bar-x: root.left-edge;
+    bar-y: root.name-height - root.pinned * root.travel;
+    bar-width: root.right-edge - root.left-edge;
+    bar-height: Masthead.line;
+    fit: words.fit;
+
+    if root.pinned > 0: Rectangle {
+        y: 0px;
+        height: Masthead.pinned;
+        background: Theme.background.with-alpha(root.pinned);
+    }
+
+    if root.named && root.pinned < 1: Text {
+        x: max(root.gutter, Masthead.window-buttons, ShellLayout.titlebar-leading) + 8px;
+        y: root.bar-y - root.name-height;
+        width: parent.width - 2 * self.x;
+        height: root.name-height - 4px;
+        text: PagePlace.name;
+        color: Theme.ink;
+        opacity: 1 - root.pinned;
+        font-size: Masthead.name-size(root.height);
+        font-weight: 800;
+        letter-spacing: -0.045 * self.font-size;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    WindowHandle {
+        y: 0px;
+        width: parent.width - Masthead.window-buttons;
+        height: root.bar-y + root.bar-height;
+        drag => { root.drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+
+    Rectangle {
+        x: root.gutter;
+        y: root.bar-y;
+        width: parent.width - 2 * root.gutter;
+        height: 1px;
+        background: Theme.ink.with-alpha(0.24 * (1 - root.pinned));
+    }
+
+    Rectangle {
+        x: root.gutter * (1 - root.pinned);
+        y: root.bar-y + root.bar-height - 1px + root.pinned * Masthead.pinned-top;
+        width: parent.width - 2 * self.x;
+        height: 1px;
+        background: Theme.ink.with-alpha(0.24 - 0.1 * root.pinned);
+    }
+
+    line := Rectangle {
+        y: root.bar-y + (root.bar-height - self.height) / 2;
+        height: Masthead.stop;
+
+        search := NavigationSign {
+            x: root.left-edge - 10px;
+            item: Navigation.search;
+            current: self.item.key == Navigation.current;
+            chosen(key) => { root.open(key); }
+        }
+
+        SoftLight {
+            width: parent.width;
+            height: parent.height;
+            selection: Navigation.current;
+            shown: words.lit;
+            target-x: words.x + words.light-x;
+            target-y: 0px;
+            target-width: words.light-width;
+            target-height: parent.height;
+        }
+
+        words := NavigationWords {
+            property <length> from: search.x + search.width + 4px;
+
+            x: round(clamp((parent.width - self.width) / 2, self.from, max(self.from, signs.x - 4px - self.width)) / 1px) * 1px;
+            room: signs.x - 4px - self.from;
+            font-size: 15px;
+            side-padding: Masthead.word-padding(root.width);
+            spacing: 0px;
+            chosen(key) => { root.open(key); }
+        }
+
+        signs := HorizontalLayout {
+            x: root.right-edge - self.width + 4px;
+            width: self.preferred-width;
+            height: parent.height;
+
+            for index in [1, 2, 3]: NavigationSign {
+                item: Navigation.tools[index];
+                current: self.item.key == Navigation.current;
+                chosen(key) => { root.open(key); }
+            }
+
+            NavigationProfile { size: 30px; }
+        }
+    }
+}

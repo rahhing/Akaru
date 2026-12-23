@@ -1,0 +1,506 @@
+import { FillPicture } from "../components/picture.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { SeasonPill } from "../data.slint";
+import { FocusState, Ids } from "../state.slint";
+import { TitleData } from "../pages.slint";
+import { FocusRing, Icon } from "../components/basics.slint";
+import { Controls } from "../components/controls.slint";
+import { Motion } from "../components/motion.slint";
+import { TabLight } from "../components/tabs.slint";
+import { Look, SurfaceForm, TabForm } from "../styles.slint";
+import { TitleForms, ShownTitle } from "model.slint";
+
+export global TitleMetrics {
+    public pure function cover-width(width: length) -> length {
+        return clamp(width * 0.12, 144px, 208px);
+    }
+
+    public pure function title-size(width: length) -> length {
+        return width >= 1536px ? 41.6px : width >= 1024px ? 32px : Tokens.text-2xl;
+    }
+
+    public pure function episode-columns(width: length) -> int {
+        return width >= 1200px ? 2 : 1;
+    }
+
+    out property <bool> tiled: Look.surface == SurfaceForm.tile;
+    out property <length> row: 124px;
+    out property <length> gap: self.tiled ? Look.grid-gap : 20px;
+    out property <length> pitch: self.row + (self.tiled ? self.gap : 8px);
+}
+
+export global TabStyle {
+    out property <bool> line: Look.tabs == TabForm.line;
+    out property <bool> word: Look.tabs == TabForm.word;
+    out property <bool> tile: Look.tabs == TabForm.tile;
+    out property <bool> open: self.line || self.word;
+}
+
+export component ScrollGlide inherits Rectangle {
+    in property <length> position;
+    callback moved(length);
+    property <bool> active;
+    property <length> from;
+    property <length> to;
+    property <int> trips;
+    property <float> departed;
+    property <float> travelled: root.trips;
+
+    width: 0px;
+    height: 0px;
+
+    animate travelled { duration: Motion.base; easing: Tokens.ease-calm; }
+
+    changed travelled => {
+        if self.active {
+            self.moved(self.from + (self.to - self.from) * clamp((self.travelled - self.departed) / max(0.001, self.trips - self.departed), 0, 1));
+            if self.travelled >= self.trips { self.active = false; }
+        }
+    }
+
+    public function go(target: length) {
+        if !Motion.on {
+            self.active = false;
+            self.moved(target);
+        } else if target != (self.active ? self.to : self.position) {
+            self.from = self.position;
+            self.to = target;
+            self.departed = self.travelled;
+            self.trips += 1;
+            self.active = true;
+        }
+    }
+
+    public function stop() { self.active = false; }
+}
+
+export component SeasonStrip inherits Flickable {
+    in property <[SeasonPill]> items;
+    in property <[string]> labels;
+    in-out property <int> current;
+    callback selected(int);
+
+    out property <length> overhang: TabStyle.open ? 10px : 0px;
+    property <bool> rich: root.items.length > 1;
+    property <length> light-x;
+    property <length> light-width;
+    property <length> target-x;
+    property <length> target-width;
+
+    height: 64px;
+    content-width: max(self.width, pills.preferred-width);
+    content-height: self.height;
+    interactive: self.content-width > self.width;
+    mouse-drag-pan-enabled: self.interactive;
+
+    changed width => { self.reveal(); }
+
+    function reveal() {
+        if self.width <= 0px || self.target-width <= 0px { return; }
+        let left = self.target-x - 2px;
+        let right = self.target-x + self.target-width + 2px;
+        let next = clamp(self.content-x, self.width - right, -left);
+        glide.go(clamp(next, self.width - self.content-width, 0px));
+    }
+
+    glide := ScrollGlide {
+        position: root.content-x;
+        moved(place) => { root.content-x = place; }
+    }
+
+    TabLight {
+        x: 0;
+        y: 0;
+        width: root.content-width;
+        height: root.height;
+        inset: root.overhang;
+        selection: root.current;
+        target-x: root.light-x;
+        target-y: 2px;
+        target-width: root.light-width;
+        target-height: 60px;
+    }
+
+    pills := HorizontalLayout {
+        x: 0;
+        y: 0;
+        height: root.height;
+        width: self.preferred-width;
+        padding: 2px;
+        spacing: TabStyle.open ? 8px : 10px;
+        alignment: start;
+
+        for index in root.rich ? root.items.length : root.labels.length: trigger := Rectangle {
+            property <SeasonPill> item: root.rich ? root.items[index] : {};
+            property <string> label: root.rich ? self.item.label : root.labels[index];
+            property <bool> active: index == root.current;
+            property <bool> focused: FocusState.is(Ids.title, Ids.title-seasons-row, index);
+
+            function sync() {
+                if self.active {
+                    root.light-x = self.x;
+                    root.light-width = self.width;
+                }
+                if self.focused || (self.active && FocusState.index-in(Ids.title, Ids.title-seasons-row) < 0) {
+                    root.target-x = self.x;
+                    root.target-width = self.width;
+                    root.reveal();
+                }
+            }
+
+            init => { self.sync(); }
+            changed focused => { self.sync(); }
+            changed active => { self.sync(); }
+            changed x => { self.sync(); }
+            changed width => { self.sync(); }
+
+            height: 60px;
+            width: row.preferred-width;
+            border-radius: Controls.corner(self.height, false);
+            border-width: TabStyle.open ? 0px : 1px;
+            border-color: Theme.ink.with-alpha(touch.has-hover ? 0.13 : 0.07);
+            background: Theme.ink.with-alpha(TabStyle.open ? 0 : touch.has-hover ? 0.08 : 0.04);
+            transform-scale: touch.pressed ? Motion.press-scale : 1;
+            animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+            accessible-role: AccessibleRole.tab;
+            accessible-label: self.label + (self.item.detail != "" ? ", " + self.item.detail : "");
+            accessible-item-selected: self.active;
+            accessible-item-selectable: true;
+            accessible-item-index: index;
+            accessible-action-default => { touch.clicked(); }
+
+            row := HorizontalLayout {
+                padding-left: TabStyle.open ? root.overhang : root.rich ? 7px : 18px;
+                padding-right: TabStyle.open ? root.overhang : 18px;
+                spacing: 11px;
+
+                if root.rich: Rectangle {
+                    width: 34px;
+                    height: 46px;
+                    border-radius: min(9px, Look.card-corner);
+                    clip: true;
+                    background: Theme.subtle-highlight;
+                    cross-axis-self-alignment: center;
+                    if trigger.item.cover.width == 0: Text {
+                        text: trigger.item.badge;
+                        font-size: 13px;
+                        font-weight: Tokens.weight-semibold;
+                        color: Theme.foreground;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    FillPicture {
+                        width: parent.width;
+                        height: parent.height;
+                        source: trigger.item.cover;
+                        opacity: self.source.width > 0 ? 1 : 0;
+                        animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: trigger.label;
+                        max-width: 190px;
+                        font-size: 14.5px;
+                        font-weight: Tokens.weight-semibold;
+                        color: Theme.ink.with-alpha(trigger.active || trigger.focused ? 1 : touch.has-hover ? 0.9 : TabStyle.word ? 0.46 : 0.63);
+                        overflow: elide;
+                        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+                    }
+                    if trigger.item.detail != "": Text {
+                        text: trigger.item.detail;
+                        max-width: 190px;
+                        font-size: 12px;
+                        color: Theme.muted-highlight;
+                        overflow: elide;
+                    }
+                }
+            }
+            FocusRing { shown: trigger.focused; radius: trigger.border-radius; spread: 0px; }
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.current = index;
+                    root.selected(index);
+                }
+            }
+        }
+    }
+
+    accessible-role: tab-list;
+    accessible-label: "Seasons";
+}
+
+export component TitleTabs inherits Rectangle {
+    property <int> selected: ShownTitle.section;
+    in property <length> size: 16px;
+    in property <int> weight: Tokens.weight-semibold;
+    in property <length> gap: 26px;
+    callback chosen();
+    in property <float> rest: TabStyle.word ? 0.46 : 0.6;
+    in property <bool> bare;
+    property <length> light-x;
+    property <length> light-width;
+    height: 48px;
+    visible: root.selected >= 0;
+    accessible-role: tab-list;
+    accessible-label: "Title sections";
+
+    if !root.bare && !TabStyle.word: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+    if !root.bare || TabStyle.line: TabLight {
+        inset: 12px;
+        selection: root.selected;
+        target-x: root.light-x - 12px;
+        target-width: root.light-width + 24px;
+        target-y: 1px;
+        target-height: root.height - (TabStyle.line ? 1px : 2px);
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        padding-left: TabStyle.tile ? 12px : 0px;
+        for label[index] in ["Episodes", "Related", "Characters", "Trailers", "Details"]: tab := Rectangle {
+            property <bool> active: index == root.selected;
+            property <bool> focused: FocusState.is(Ids.title, Ids.title-tabs-row, index);
+            visible: TitleData.enabled-tabs[index] && !(index == 0 && TitleForms.apart);
+            width: self.visible ? caption.preferred-width + root.gap : 0px;
+            function choose() {
+                TitleData.tab = index;
+                TitleData.select-tab(index);
+                root.chosen();
+            }
+            function place() {
+                if self.active {
+                    root.light-x = self.x;
+                    root.light-width = caption.preferred-width;
+                }
+            }
+            init => { self.place(); }
+            changed active => { self.place(); }
+            changed x => { self.place(); }
+            changed width => { self.place(); }
+
+            accessible-role: AccessibleRole.tab;
+            accessible-label: label;
+            accessible-item-selected: self.active;
+            accessible-item-selectable: true;
+            accessible-action-default => { tab.choose(); }
+
+            caption := Text {
+                x: 0;
+                width: self.preferred-width;
+                height: parent.height;
+                text: label;
+                font-size: root.size;
+                letter-spacing: root.bare ? root.size * -0.04 : 0px;
+                font-weight: root.weight;
+                color: Theme.ink.with-alpha(tab.active || tab.focused ? 1 : touch.has-hover ? 0.88 : root.rest);
+                vertical-alignment: center;
+                transform-scale: touch.pressed ? Motion.press-scale : 1;
+                animate color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+            }
+            FocusRing {
+                x: -10px;
+                width: caption.preferred-width + 20px;
+                height: max(38px, parent.height - 10px);
+                shown: tab.focused;
+                radius: Controls.corner(self.height, false);
+            }
+            touch := TouchArea {
+                x: -10px;
+                width: caption.preferred-width + 20px;
+                mouse-cursor: pointer;
+                clicked => { tab.choose(); }
+            }
+        }
+    }
+}
+
+export component SeasonLine inherits Flickable {
+    in property <bool> bare;
+    in property <length> size: TabStyle.word ? 16px : 14.5px;
+    callback selected(int);
+
+    property <bool> open: root.bare || TabStyle.open;
+    out property <length> overhang: root.open ? 12px : 0px;
+    property <[string]> labels: TitleData.header.seasons;
+    property <length> light-x;
+    property <length> light-width;
+    property <length> target-x;
+    property <length> target-width;
+
+    height: root.bare ? 36px : 44px;
+    preferred-width: words.preferred-width;
+    content-width: max(self.width, words.preferred-width);
+    content-height: self.height;
+    interactive: self.content-width > self.width;
+    mouse-drag-pan-enabled: self.interactive;
+    accessible-role: tab-list;
+    accessible-label: "Seasons";
+
+    changed width => { self.reveal(); }
+
+    function reveal() {
+        if self.width <= 0px || self.target-width <= 0px { return; }
+        let next = clamp(self.content-x, self.width - self.target-x - self.target-width - 4px, 4px - self.target-x);
+        glide.go(clamp(next, self.width - self.content-width, 0px));
+    }
+
+    glide := ScrollGlide {
+        position: root.content-x;
+        moved(place) => { root.content-x = place; }
+    }
+
+    if !root.bare || TabStyle.line: TabLight {
+        x: 0;
+        y: 0;
+        width: root.content-width;
+        height: root.height;
+        inset: root.overhang;
+        selection: TitleData.season;
+        target-x: root.light-x;
+        target-y: TabStyle.line ? 0px : 4px;
+        target-width: root.light-width;
+        target-height: root.height - 2 * self.target-y;
+    }
+
+    words := HorizontalLayout {
+        x: 0;
+        y: 0;
+        height: root.height;
+        width: self.preferred-width;
+        padding-left: root.open ? 0px : 4px;
+        padding-right: root.open ? 0px : 4px;
+        spacing: root.open ? 4px : 2px;
+        alignment: start;
+
+        for label[index] in root.labels: word := Rectangle {
+            property <SeasonPill> item: TitleData.header.season-items.length > index ? TitleData.header.season-items[index] : {};
+            property <bool> pictured: !root.bare && self.item.cover.width > 0;
+            property <bool> active: index == TitleData.season;
+            property <bool> focused: FocusState.is(Ids.title, Ids.title-seasons-row, index);
+
+            function sync() {
+                if self.active {
+                    root.light-x = self.x;
+                    root.light-width = self.width;
+                }
+                if self.focused || (self.active && FocusState.index-in(Ids.title, Ids.title-seasons-row) < 0) {
+                    root.target-x = self.x;
+                    root.target-width = self.width;
+                    root.reveal();
+                }
+            }
+
+            init => { self.sync(); }
+            changed focused => { self.sync(); }
+            changed active => { self.sync(); }
+            changed x => { self.sync(); }
+            changed width => { self.sync(); }
+
+            width: caption.x + caption.width + (root.open ? root.overhang : 16px);
+            transform-scale: touch.pressed ? Motion.press-scale : 1;
+            animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+            accessible-role: AccessibleRole.tab;
+            accessible-label: label + (self.item.detail != "" ? ", " + self.item.detail : "");
+            accessible-item-selected: self.active;
+            accessible-item-selectable: true;
+            accessible-item-index: index;
+            accessible-action-default => { touch.clicked(); }
+
+            if word.pictured: FillPicture {
+                x: root.open ? root.overhang : 5px;
+                y: (parent.height - self.height) / 2;
+                width: 24px;
+                height: 32px;
+                corner: min(7px, Look.card-corner);
+                source: word.item.cover;
+            }
+            caption := Text {
+                x: (root.open ? root.overhang : word.pictured ? 5px : 16px) + (word.pictured ? 33px : 0px);
+                width: min(260px, self.preferred-width);
+                height: parent.height;
+                text: label;
+                font-size: root.size;
+                font-weight: Tokens.weight-semibold;
+                color: Theme.ink.with-alpha(word.active || word.focused ? 1 : touch.has-hover ? 0.88 : root.bare ? 0.5 : TabStyle.word ? 0.46 : 0.63);
+                vertical-alignment: center;
+                overflow: elide;
+                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+            }
+            FocusRing {
+                height: 36px;
+                shown: word.focused;
+                radius: Controls.corner(self.height, !(root.open && word.pictured));
+                spread: 0px;
+            }
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.selected(index); }
+            }
+        }
+    }
+}
+
+export component SourceButton inherits Rectangle {
+    property <int> place: ShownTitle.selectable ? TitleData.header.seasons.length : 5;
+    property <bool> focused: FocusState.is(Ids.title, ShownTitle.selectable ? Ids.title-seasons-row : Ids.title-tabs-row, root.place);
+    property <bool> drawer: TitleData.source-drawer;
+    in property <bool> bare;
+    in property <bool> plated;
+    callback clicked();
+
+    changed drawer => {
+        if root.drawer {
+            ShownTitle.source-bottom = root.absolute-position.y + root.height;
+            if root.focused { ShownTitle.anchored = true; }
+        }
+    }
+    clicked => { ShownTitle.choose-source(); }
+
+    visible: ShownTitle.has-source;
+    height: 36px;
+    width: min(292px, name.preferred-width + 82px);
+    border-radius: Controls.corner(self.height, true);
+    background: root.plated ? Theme.background.with-alpha(touch.has-hover ? 0.72 : 0.5)
+        : Theme.ink.with-alpha(touch.has-hover ? 0.19 : root.bare ? 0 : 0.115);
+    border-color: Theme.ink.with-alpha(0.10);
+    border-width: root.bare ? 0px : 1px;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    accessible-role: button;
+    accessible-label: "Choose source, " + ShownTitle.source-label;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        x: 14px;
+        y: 11px;
+        size: 14px;
+        source: @image-url("../assets/icons/server.svg");
+        tint: Theme.ink;
+    }
+    name := Text {
+        x: 36px;
+        width: parent.width - 72px;
+        text: ShownTitle.source-label;
+        font-size: 13px;
+        font-weight: Tokens.weight-semibold;
+        color: Theme.ink;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Icon {
+        x: parent.width - 28px;
+        y: 11px;
+        source: @image-url("../assets/icons/chevron-down.svg");
+        size: 14px;
+        tint: Theme.ink;
+    }
+    FocusRing { shown: root.focused; radius: root.border-radius; spread: 0px; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

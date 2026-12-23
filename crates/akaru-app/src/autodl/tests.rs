@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use akaru_autodl::{QueueState, Repository, Target, Ticket};
+use akaru_core::DomainEvent;
 use akaru_secrets::{SecretId, SecretStore, SecretValue};
 use akaru_types::{EpisodeRef, Timestamp, TitleKey};
 use axum::{
@@ -95,6 +96,63 @@ async fn subscriptions_and_preferences_stay_in_their_profile() {
             .get(&feed_secret(&original, id).unwrap())
             .unwrap()
             .is_none()
+    );
+
+    app.shutdown().await;
+}
+
+#[tokio::test]
+async fn changes_the_downloader_badge_depends_on_are_announced() {
+    let directory = tempfile::tempdir().unwrap();
+    let library = directory.path().join("library");
+
+    std::fs::create_dir(&library).unwrap();
+
+    let app = App::start_with_downloads(
+        StartConfig {
+            database_path: directory.path().join("store.redb"),
+            synthetic_catalog: false,
+        },
+        Arc::new(MemorySecretStore::default()),
+        Some(directory.path().join("downloads")),
+        akaru_net::AddressPolicy::AllowPrivate,
+    )
+    .await
+    .unwrap();
+    let owner = app.active_profile().unwrap().id;
+    let mut downloader = app.subscribe_auto_downloads();
+    let mut domain = app.subscribe_events();
+
+    let (root, _) = app.add_library_root(library).await.unwrap();
+    let added = downloader.try_recv().unwrap();
+
+    app.remove_library_root(root.id).await.unwrap();
+
+    let removed = downloader.try_recv().unwrap();
+
+    assert_eq!(added.profile, owner);
+    assert_eq!(added.kind, AutoDownloadEventKind::Changed);
+    assert_eq!(removed.kind, AutoDownloadEventKind::Changed);
+    assert!(downloader.try_recv().is_err());
+
+    app.set_offline_mode(true).unwrap();
+
+    assert_eq!(
+        domain.try_recv().unwrap(),
+        DomainEvent::SettingsChanged {
+            profile: owner.clone()
+        }
+    );
+
+    app.set_offline_mode(false).unwrap();
+    domain.try_recv().unwrap();
+    app.set_link_preferences(owner.clone(), crate::link::LinkPreferences::default())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        domain.try_recv().unwrap(),
+        DomainEvent::SettingsChanged { profile: owner }
     );
 
     app.shutdown().await;

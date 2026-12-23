@@ -12,10 +12,11 @@ use std::{
 };
 
 use crate::{
-    command::{CommandPlan, LocalUpdate, MpvOp, PlayerCommand, compile},
+    command::{CommandPlan, LocalUpdate, MpvOp, PlayerCommand, amplify, compile},
     completion::{Completer, Completion, completion_pair},
     error::{MpvErrorCode, PlayerError},
     events::{LogSeverity, PlayerEvent, PlayerListener},
+    loudness::FULL_VOLUME,
     media::{LoadMode, MediaSource},
     mpv::{EndFileReason, MpvEvent, MpvHandle, NodeValue, PropertyValue, ProtocolStream},
     policy::{
@@ -371,6 +372,10 @@ impl EventLoop {
                 self.changes
                     .insert(SnapshotChanges::MARKERS | SnapshotChanges::CHAPTERS);
             }
+            Some(LocalUpdate::Loudness(percent)) => {
+                self.working.set_amplified(percent);
+                self.changes.insert(SnapshotChanges::VOLUME);
+            }
             None => {}
         }
 
@@ -485,6 +490,11 @@ impl EventLoop {
         let Some(op) = self.pending.remove(&userdata) else {
             return;
         };
+
+        if op.label == "af" && !op.tolerate_failure && MpvErrorCode::check(error).is_err() {
+            self.drop_amplifier();
+        }
+
         let Some(group) = self.groups.get_mut(&op.group) else {
             return;
         };
@@ -587,12 +597,31 @@ impl EventLoop {
             }
             MpvEvent::Idle => {}
             MpvEvent::VideoReconfig => self.emit(PlayerEvent::VideoReconfigured),
-            MpvEvent::AudioReconfig => {}
+            MpvEvent::AudioReconfig => self.keep_amplified(),
             MpvEvent::Seek => self.emit(PlayerEvent::Seeked),
             MpvEvent::PlaybackRestart => self.emit(PlayerEvent::PlaybackRestarted),
             MpvEvent::QueueOverflow => self.emit(PlayerEvent::EventQueueOverflowed),
         }
         false
+    }
+
+    fn keep_amplified(&mut self) {
+        if let Some(percent) = self.working.amplified {
+            self.submit(
+                CommandPlan {
+                    ops: vec![amplify(percent)],
+                    local: None,
+                },
+                GroupDone::Internal,
+            );
+        }
+    }
+
+    fn drop_amplifier(&mut self) {
+        self.working.amplifier_missing = true;
+        self.working.set_amplified(None);
+        self.working.volume = FULL_VOLUME;
+        self.changes.insert(SnapshotChanges::VOLUME);
     }
 
     fn property_changed(&mut self, userdata: u64, value: &NodeValue) {

@@ -1,0 +1,698 @@
+# A new profile
+
+## Look and feel
+
+appearance.style | Style | Style |  | Styles | false | Floating | 0 | 0 | Floating, Poster, Cinema, Big type, Mosaic, Stage, Magazine, Compact, Today |  |  | home navigation look layout design floating poster cinema mosaic stage magazine compact today
+appearance.theme | Theme | Theme | Choose a theme for this profile. | Themes | false |  | 0 | 0 |  |  |  | appearance dark mode light mode oled default palette preset midnight ember paper skin
+appearance.accent |  | Accent | Use the artwork colours or choose your own. | Accents | false |  | 0 | 0 |  |  |  | accent color colour artwork swatch highlight
+more:theme |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+navigation.position | Navigation | Bar position | Let the style decide, or place the bar on any edge. | Position | false |  | 0 | 0 |  |  |  | position sidebar side rail dock menu bar navigation top left right bottom
+navigation.labels |  | Names in the bar | Automatic shows names when there is room, or when you point at a side bar. Always keeps a side bar open. | Choice | false | Automatic | 1 | 0 | Icons only, Automatic, Always |  |  | labels text expand keep expanded sidebar side menu names icons only on hover room
+appearance.navigation-transparency |  | Bar transparency | 0% is solid. | Amount | false | 40 | 40 | 0 | 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100 |  |  | background glass solid transparent transparency opacity opaque blur
+appearance.navigation-style |  | Bar style | Changes a bar on the left or right. | Choice | false | Classic | 0 | 0 | Classic, Floating |  |  | sidebar dock floating look shape
+appearance.continue-card-size | Cards and motion | Continue Watching cards | Wide cards on Home and in your library. | Choice | false | Default | 1 | 0 | Compact, Default, Large |  |  | resume episode thumbnail size bigger smaller larger
+appearance.media-card-size |  | Media cards | Posters on shelves and in grids. | Choice | false | Default | 1 | 0 | Compact, Default, Large |  |  | poster posters cover covers size bigger smaller larger grid
+appearance.hide-spoilers |  | Hide spoilers | Cover unwatched episode details until you reveal them. | Toggle | false |  | 0 | 0 |  |  |  | spoiler spoilers protection reveal thumbnail title description blur
+motion.reduce |  | Animations |  | Choice | false | Full | 0 | 0 | Full, Reduced |  |  | animation animations accessibility reduce reduced motion transitions fades effects
+
+## Home
+
+home.backdrop | Layout | Featured backdrop | Show a large picture and a featured title. | Toggle | true |  | 0 | 0 |  |  |  | banner hero featured background artwork wallpaper
+open.appearance |  | Card sizes and colours | Change how cards look on Home and in your library. | Button | false |  | 0 | 0 |  |  | Look and feel | poster size theme
+home.section:0 | Home sections | Continue watching |  | HomeItem | true | Position 1 | 0 | 0 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:1 |  | Next up |  | HomeItem | true | Position 2 | 0 | 1 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:2 |  | Recently added |  | HomeItem | true | Position 3 | 0 | 2 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:3 |  | Airing next |  | HomeItem | true | Position 4 | 0 | 3 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:4 |  | Trending |  | HomeItem | true | Position 5 | 0 | 4 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:5 |  | New this season |  | HomeItem | true | Position 6 | 0 | 5 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:6 |  | Movies |  | HomeItem | true | Position 7 | 0 | 6 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:7 |  | Recently aired |  | HomeItem | true | Position 8 | 0 | 7 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.libraries | Pin libraries | Libraries on Home | Turn a library on to add it, then move it under Home sections. | Information | false |  | 0 | 0 |  |  |  | pin library shelf poster
+home.pin:0 |  | All titles | On this device | Toggle | false |  | 0 | 0 |  |  |  | 
+home.pin:1 |  | Anime | On this device | Toggle | false |  | 0 | 0 |  |  |  | 
+home.pin:2 |  | Shows | On this device | Toggle | false |  | 0 | 0 |  |  |  | 
+home.pin:3 |  | Movies | On this device | Toggle | false |  | 0 | 0 |  |  |  | 
+home.refresh |  | Find libraries again | Check your servers for new libraries. | Button | false |  | 0 | 0 |  |  | Refresh | 
+home.reset | Reset | Restore default Home | Removes pinned libraries and restores the original order. | Button | false |  | 0 | 0 |  |  | Reset layout | reset default original
+
+## Library and servers
+
+library.remove:0 | Folders | /films | Scanned for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Remove | 
+library.add |  | Add a folder | Scan a folder for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Add folder | local files media library scan movies
+open.inbox |  | Unmatched files | Review files Akaru could not identify. | Button | false |  | 0 | 0 |  |  | Open match inbox | match inbox wrong missing unknown
+open.servers | Media servers | Plex, Jellyfin and Emby | Sign in to a server to browse its libraries. | Button | false |  | 0 | 0 |  |  | Connect | plex jellyfin emby sign in log in login password server account
+open.requests |  | Requests | Ask for movies and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
+live-tv.enabled | Live TV | Show Live TV | Adds Live TV to the menu for this profile. | Toggle | false |  | 0 | 0 |  |  |  | tv guide channels tuner dvr recordings iptv
+
+## Playback
+
+player.style | Player look | Controls | How the buttons are laid out over the video. | Choice | false | Match the style | 0 | 0 | Match the style, Islands, Floating, Big type |  |  | player look layout buttons islands floating big type
+player.pause-screen |  | Pause screen | Show the story and the next episode when you pause. | Toggle | true |  | 0 | 0 |  |  |  | pause story next episode information
+binge.intro | Episode playback | Skip intros |  | Toggle | false |  | 0 | 0 |  |  |  | auto skip opening op
+binge.recap |  | Skip recaps |  | Toggle | false |  | 0 | 0 |  |  |  | auto skip previously
+binge.credits |  | Skip credits |  | Toggle | false |  | 0 | 0 |  |  |  | auto skip outro ending ed
+binge.next |  | Play the next episode automatically |  | Toggle | false |  | 0 | 0 |  |  |  | autoplay auto play binge
+more:video | Video output | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+
+## Reading
+
+read-aloud | Read aloud | Voices and highlighting | Download voices and choose how words are highlighted. | Button | false |  | 0 | 0 |  |  | Manage | tts text to speech narration voices audiobook
+manga.mode | Manga | Reading mode |  | Choice | false | Long strip | 0 | 0 | Long strip, Single page, Double page |  |  | webtoon scroll paged single double
+manga.fit |  | Page fit |  | Choice | false | Whole page | 0 | 0 | Whole page, Full width, Fill screen, Actual size |  |  | contain cover overflow larger edge width whole
+manga.rtl |  | Read right to left | For single and double pages. | Toggle | false |  | 0 | 0 |  |  |  | rtl direction
+more:manga |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+books.mode | Books | Reading mode |  | Choice | false | Pages | 0 | 0 | Pages, Scroll |  |  | scroll paged paginated pages
+books.theme |  | Page theme |  | Choice | false | Dark | 0 | 0 | Dark, Sepia, Light |  |  | dark light sepia colour color night
+books.size |  | Font size |  | Amount | false | 22 | 5 | 0 | 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48 |  |  | text size font bigger smaller larger
+more:books |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+
+## Streaming and downloads
+
+streaming.show-online | Online streaming | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+streaming.show-torrents | Torrent streaming | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+streaming.show-debrid | Debrid | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+streaming.extensions | Providers | Provider extensions | Install torrent or online streaming providers. | Button | false |  | 0 | 0 |  |  | Open Extensions | plugins addons add-ons marketplace sources
+downloads.folder | Downloads | Download folder | Akaru’s own downloads folder | Button | false |  | 0 | 0 |  |  | Change | location path directory save
+downloads.concurrency |  | Simultaneous downloads |  | Amount | false | 3 | 2 | 0 | 1, 2, 3, 4, 5, 6 |  |  | speed concurrent limits parallel
+more:downloads |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+autodl.enabled | Auto downloader | Check for new episodes | Looks more often after a show you follow airs. | Toggle | false |  | 0 | 0 |  |  |  | automatic rss auto download
+autodl.target |  | Send downloads to |  | Choice | false | Built-in | 0 | 0 | Built-in, qBittorrent, Transmission, Debrid |  |  | 
+open.autodl |  | RSS feeds and folders | Choose where to look for releases and save files. | Button | false |  | 0 | 0 |  |  | Manage | 
+
+## Accounts and sharing
+
+open.accounts | Profiles and trackers | Profiles and accounts | Connect AniList or check your other trackers. | Button | false |  | 0 | 0 |  |  | Manage | anilist myanimelist mal trakt simkl mdblist tracking tracker rewatch sign in log in login log out password token sync profile account
+discord | Discord | Share what I watch | Friends see the title, episode and time. | Toggle | false |  | 0 | 0 |  |  |  | rich presence status privacy activity
+link.enabled | Akaru Link | Use Akaru Link | Adds Akaru Link to the menu. | Toggle | false |  | 0 | 0 |  |  |  | pair phone devices share watch together
+
+## Shortcuts and backup
+
+shortcuts.reset | Shortcuts | Restore the default shortcuts | Removes every change you made on this profile. | Button | false |  | 0 | 0 |  |  | Reset all | default keyboard keys key bindings hotkeys
+shortcut:history-back | Everywhere | Go back |  | Button | false |  | 0 | 0 |  |  | Alt+Left | keyboard key binding shortcut hotkey
+shortcut:history-forward |  | Go forward |  | Button | false |  | 0 | 0 |  |  | Alt+Right | keyboard key binding shortcut hotkey
+shortcut:spotlight |  | Open Spotlight |  | Button | false |  | 0 | 0 |  |  | Ctrl+J | keyboard key binding shortcut hotkey
+shortcut:spotlight-alternate |  | Open Spotlight (second key) |  | Button | false |  | 0 | 0 |  |  | Q | keyboard key binding shortcut hotkey
+shortcut:spotlight-search |  | Search in Spotlight |  | Button | false |  | 0 | 0 |  |  | S | keyboard key binding shortcut hotkey
+shortcut:advanced-search |  | Open advanced search |  | Button | false |  | 0 | 0 |  |  | Ctrl+E | keyboard key binding shortcut hotkey
+shortcut:player.TogglePause | Player | Play or pause |  | Button | false |  | 0 | 0 |  |  | Space | keyboard key binding shortcut hotkey
+shortcut:player.TogglePause.Enter |  | Play or pause (second key) |  | Button | false |  | 0 | 0 |  |  | Enter | keyboard key binding shortcut hotkey
+shortcut:player.SeekBackwardShort |  | Back 2 seconds |  | Button | false |  | 0 | 0 |  |  | Left | keyboard key binding shortcut hotkey
+shortcut:player.SeekForwardShort |  | Forward 2 seconds |  | Button | false |  | 0 | 0 |  |  | Right | keyboard key binding shortcut hotkey
+shortcut:player.SeekBackwardLong |  | Back 30 seconds |  | Button | false |  | 0 | 0 |  |  | A | keyboard key binding shortcut hotkey
+shortcut:player.SeekForwardLongOrSkip |  | Forward 30 seconds, or skip an intro or credits |  | Button | false |  | 0 | 0 |  |  | D | keyboard key binding shortcut hotkey
+shortcut:player.PreviousChapter |  | Previous chapter |  | Button | false |  | 0 | 0 |  |  | Q | keyboard key binding shortcut hotkey
+shortcut:player.NextChapter |  | Next chapter |  | Button | false |  | 0 | 0 |  |  | E | keyboard key binding shortcut hotkey
+shortcut:player.VolumeUp |  | Volume up |  | Button | false |  | 0 | 0 |  |  | Up | keyboard key binding shortcut hotkey
+shortcut:player.VolumeDown |  | Volume down |  | Button | false |  | 0 | 0 |  |  | Down | keyboard key binding shortcut hotkey
+shortcut:player.VolumeBoostUp |  | Volume up (second key) |  | Button | false |  | 0 | 0 |  |  | Shift+Up | keyboard key binding shortcut hotkey
+shortcut:player.VolumeBoostDown |  | Volume down (second key) |  | Button | false |  | 0 | 0 |  |  | Shift+Down | keyboard key binding shortcut hotkey
+shortcut:player.ToggleMute |  | Mute |  | Button | false |  | 0 | 0 |  |  | M | keyboard key binding shortcut hotkey
+shortcut:player.CycleSubtitle |  | Next subtitle track |  | Button | false |  | 0 | 0 |  |  | J | keyboard key binding shortcut hotkey
+shortcut:player.CycleAudio |  | Next audio track |  | Button | false |  | 0 | 0 |  |  | K | keyboard key binding shortcut hotkey
+shortcut:player.ToggleShader |  | Turn the shader on or off |  | Button | false |  | 0 | 0 |  |  | G | keyboard key binding shortcut hotkey
+shortcut:player.PreviousEpisode |  | Previous episode |  | Button | false |  | 0 | 0 |  |  | B | keyboard key binding shortcut hotkey
+shortcut:player.NextEpisode |  | Next episode |  | Button | false |  | 0 | 0 |  |  | N | keyboard key binding shortcut hotkey
+shortcut:player.ToggleFullscreen |  | Full screen |  | Button | false |  | 0 | 0 |  |  | F | keyboard key binding shortcut hotkey
+shortcut:player.TogglePictureInPicture |  | Picture in picture |  | Button | false |  | 0 | 0 |  |  | P | keyboard key binding shortcut hotkey
+shortcut:player.SpeedDown |  | Decrease speed |  | Button | false |  | 0 | 0 |  |  | [ | keyboard key binding shortcut hotkey
+shortcut:player.SpeedUp |  | Increase speed |  | Button | false |  | 0 | 0 |  |  | ] | keyboard key binding shortcut hotkey
+shortcut:player.Screenshot |  | Take a screenshot | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | I | keyboard key binding shortcut hotkey
+shortcut:player.CharacterStrip |  | Character strip | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | H | keyboard key binding shortcut hotkey
+shortcut:player.Statistics |  | Playback statistics | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | Z | keyboard key binding shortcut hotkey
+shortcut:player.SeekStart |  | Jump to start |  | Button | false |  | 0 | 0 |  |  | Home | keyboard key binding shortcut hotkey
+shortcut:player.SeekEnd |  | Jump to end |  | Button | false |  | 0 | 0 |  |  | End | keyboard key binding shortcut hotkey
+shortcut:player.FrameBackStep |  | Previous frame |  | Button | false |  | 0 | 0 |  |  | , | keyboard key binding shortcut hotkey
+shortcut:player.FrameStep |  | Next frame |  | Button | false |  | 0 | 0 |  |  | . | keyboard key binding shortcut hotkey
+shortcut:player.Escape |  | Close player |  | Button | false |  | 0 | 0 |  |  | Escape | keyboard key binding shortcut hotkey
+shortcut:player.ToggleEpisodes |  | Episode list |  | Button | false |  | 0 | 0 |  |  | L | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.0 |  | Jump to 0% |  | Button | false |  | 0 | 0 |  |  | 0 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.10 |  | Jump to 10% |  | Button | false |  | 0 | 0 |  |  | 1 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.20 |  | Jump to 20% |  | Button | false |  | 0 | 0 |  |  | 2 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.30 |  | Jump to 30% |  | Button | false |  | 0 | 0 |  |  | 3 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.40 |  | Jump to 40% |  | Button | false |  | 0 | 0 |  |  | 4 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.50 |  | Jump to 50% |  | Button | false |  | 0 | 0 |  |  | 5 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.60 |  | Jump to 60% |  | Button | false |  | 0 | 0 |  |  | 6 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.70 |  | Jump to 70% |  | Button | false |  | 0 | 0 |  |  | 7 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.80 |  | Jump to 80% |  | Button | false |  | 0 | 0 |  |  | 8 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.90 |  | Jump to 90% |  | Button | false |  | 0 | 0 |  |  | 9 | keyboard key binding shortcut hotkey
+transfer.export | Backup | Export settings | Saves look, playback, streaming and shortcut settings. Home, reading, sharing and downloads are not included. | Button | false |  | 0 | 0 |  |  | Export… | backup save move json
+transfer.import |  | Import settings | Replaces those settings on this profile with the ones in a file. | Button | false |  | 0 | 0 |  |  | Import… | restore backup load move json
+
+## About
+
+about.version | Akaru | Version | the version | Information | false |  | 0 | 0 |  |  |  | 
+license:Anime4K | Third-party licenses | Anime4K |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Anime4K AutoDownscalePre |  | Anime4K AutoDownscalePre |  | Button | false |  | 0 | 0 |  |  | View | 
+license:ArtCNN |  | ArtCNN |  | Button | false |  | 0 | 0 |  |  | View | 
+license:NVIDIA Image Scaling |  | NVIDIA Image Scaling |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Inter |  | Inter |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Lucide |  | Lucide |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Feather |  | Feather |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Boxicons |  | Boxicons |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Ionicons |  | Ionicons |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Material Design Icons |  | Material Design Icons |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Remix Icon |  | Remix Icon |  | Button | false |  | 0 | 0 |  |  | View | 
+
+# A new profile with every option open
+
+## Look and feel
+
+appearance.style | Style | Style |  | Styles | false | Floating | 0 | 0 | Floating, Poster, Cinema, Big type, Mosaic, Stage, Magazine, Compact, Today |  |  | home navigation look layout design floating poster cinema mosaic stage magazine compact today
+appearance.theme | Theme | Theme | Choose a theme for this profile. | Themes | false |  | 0 | 0 |  |  |  | appearance dark mode light mode oled default palette preset midnight ember paper skin
+appearance.accent |  | Accent | Use the artwork colours or choose your own. | Accents | false |  | 0 | 0 |  |  |  | accent color colour artwork swatch highlight
+more:theme |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+appearance.themes |  | More themes | All installed themes and palettes. | Themes | false |  | 0 | 0 |  | more:theme |  | appearance dark mode light mode oled default palette preset midnight ember paper skin
+appearance.custom-accent |  | Custom accent | Choose a colour or enter its hex code. | CustomColour | false |  | 0 | 0 |  | more:theme |  | color hex picker
+appearance.background |  | Custom background | Choose a colour to create a theme. | CustomColour | false |  | 0 | 0 |  | more:theme |  | background custom hex color colour picker
+navigation.position | Navigation | Bar position | Let the style decide, or place the bar on any edge. | Position | false |  | 0 | 0 |  |  |  | position sidebar side rail dock menu bar navigation top left right bottom
+navigation.labels |  | Names in the bar | Automatic shows names when there is room, or when you point at a side bar. Always keeps a side bar open. | Choice | false | Automatic | 1 | 0 | Icons only, Automatic, Always |  |  | labels text expand keep expanded sidebar side menu names icons only on hover room
+appearance.navigation-transparency |  | Bar transparency | 0% is solid. | Amount | false | 40 | 40 | 0 | 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100 |  |  | background glass solid transparent transparency opacity opaque blur
+appearance.navigation-style |  | Bar style | Changes a bar on the left or right. | Choice | false | Classic | 0 | 0 | Classic, Floating |  |  | sidebar dock floating look shape
+appearance.continue-card-size | Cards and motion | Continue Watching cards | Wide cards on Home and in your library. | Choice | false | Default | 1 | 0 | Compact, Default, Large |  |  | resume episode thumbnail size bigger smaller larger
+appearance.media-card-size |  | Media cards | Posters on shelves and in grids. | Choice | false | Default | 1 | 0 | Compact, Default, Large |  |  | poster posters cover covers size bigger smaller larger grid
+appearance.hide-spoilers |  | Hide spoilers | Cover unwatched episode details until you reveal them. | Toggle | false |  | 0 | 0 |  |  |  | spoiler spoilers protection reveal thumbnail title description blur
+motion.reduce |  | Animations |  | Choice | false | Full | 0 | 0 | Full, Reduced |  |  | animation animations accessibility reduce reduced motion transitions fades effects
+
+## Home
+
+home.backdrop | Layout | Featured backdrop | Show a large picture and a featured title. | Toggle | true |  | 0 | 0 |  |  |  | banner hero featured background artwork wallpaper
+open.appearance |  | Card sizes and colours | Change how cards look on Home and in your library. | Button | false |  | 0 | 0 |  |  | Look and feel | poster size theme
+home.section:0 | Home sections | Continue watching |  | HomeItem | true | Position 1 | 0 | 0 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:1 |  | Next up |  | HomeItem | true | Position 2 | 0 | 1 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:2 |  | Recently added |  | HomeItem | true | Position 3 | 0 | 2 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:3 |  | Airing next |  | HomeItem | true | Position 4 | 0 | 3 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:4 |  | Trending |  | HomeItem | true | Position 5 | 0 | 4 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:5 |  | New this season |  | HomeItem | true | Position 6 | 0 | 5 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:6 |  | Movies |  | HomeItem | true | Position 7 | 0 | 6 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:7 |  | Recently aired |  | HomeItem | true | Position 8 | 0 | 7 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.libraries | Pin libraries | Libraries on Home | Turn a library on to add it, then move it under Home sections. | Information | false |  | 0 | 0 |  |  |  | pin library shelf poster
+home.pin:0 |  | All titles | On this device | Toggle | false |  | 0 | 0 |  |  |  | 
+home.pin:1 |  | Anime | On this device | Toggle | false |  | 0 | 0 |  |  |  | 
+home.pin:2 |  | Shows | On this device | Toggle | false |  | 0 | 0 |  |  |  | 
+home.pin:3 |  | Movies | On this device | Toggle | false |  | 0 | 0 |  |  |  | 
+home.refresh |  | Find libraries again | Check your servers for new libraries. | Button | false |  | 0 | 0 |  |  | Refresh | 
+home.reset | Reset | Restore default Home | Removes pinned libraries and restores the original order. | Button | false |  | 0 | 0 |  |  | Reset layout | reset default original
+
+## Library and servers
+
+library.remove:0 | Folders | /films | Scanned for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Remove | 
+library.add |  | Add a folder | Scan a folder for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Add folder | local files media library scan movies
+open.inbox |  | Unmatched files | Review files Akaru could not identify. | Button | false |  | 0 | 0 |  |  | Open match inbox | match inbox wrong missing unknown
+open.servers | Media servers | Plex, Jellyfin and Emby | Sign in to a server to browse its libraries. | Button | false |  | 0 | 0 |  |  | Connect | plex jellyfin emby sign in log in login password server account
+open.requests |  | Requests | Ask for movies and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
+live-tv.enabled | Live TV | Show Live TV | Adds Live TV to the menu for this profile. | Toggle | true |  | 0 | 0 |  |  |  | tv guide channels tuner dvr recordings iptv
+live-tv.servers |  | Media servers | Connect a server that has Live TV set up. | Button | false |  | 0 | 0 |  | live-tv.enabled | Manage servers | 
+live-tv.guide |  | Programme guide | Browse channels, recordings and rules. | Button | false |  | 0 | 0 |  | live-tv.enabled | Open Live TV | tv guide epg channels recordings
+
+## Playback
+
+player.style | Player look | Controls | How the buttons are laid out over the video. | Choice | false | Match the style | 0 | 0 | Match the style, Islands, Floating, Big type |  |  | player look layout buttons islands floating big type
+player.pause-screen |  | Pause screen | Show the story and the next episode when you pause. | Toggle | true |  | 0 | 0 |  |  |  | pause story next episode information
+binge.intro | Episode playback | Skip intros |  | Toggle | false |  | 0 | 0 |  |  |  | auto skip opening op
+binge.recap |  | Skip recaps |  | Toggle | false |  | 0 | 0 |  |  |  | auto skip previously
+binge.credits |  | Skip credits |  | Toggle | false |  | 0 | 0 |  |  |  | auto skip outro ending ed
+binge.next |  | Play the next episode automatically |  | Toggle | false |  | 0 | 0 |  |  |  | autoplay auto play binge
+more:video | Video output | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+player.opengl |  | Use OpenGL for video | Try this if videos stay black or stutter. Restart Akaru to use it. | Toggle | false |  | 0 | 0 |  | more:video |  | graphics renderer hardware acceleration gpu black screen stutter flicker problem
+player.details |  | Show technical video details | Adds them above the settings menu in the player. | Toggle | false |  | 0 | 0 |  | more:video |  | renderer diagnostics advanced output codec technical
+
+## Reading
+
+read-aloud | Read aloud | Voices and highlighting | Download voices and choose how words are highlighted. | Button | false |  | 0 | 0 |  |  | Manage | tts text to speech narration voices audiobook
+manga.mode | Manga | Reading mode |  | Choice | false | Long strip | 0 | 0 | Long strip, Single page, Double page |  |  | webtoon scroll paged single double
+manga.fit |  | Page fit |  | Choice | false | Whole page | 0 | 0 | Whole page, Full width, Fill screen, Actual size |  |  | contain cover overflow larger edge width whole
+manga.rtl |  | Read right to left | For single and double pages. | Toggle | false |  | 0 | 0 |  |  |  | rtl direction
+more:manga |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+manga.stretch |  | Stretch pages | For a long strip. | Toggle | false |  | 0 | 0 |  | more:manga |  | 
+manga.gap |  | Show page gaps |  | Toggle | true |  | 0 | 0 |  | more:manga |  | 
+manga.gap-shadow |  | Shadow between pages | Shown when page gaps are on. | Toggle | true |  | 0 | 0 |  | more:manga |  | 
+manga.progress |  | Show the page progress bar |  | Toggle | false |  | 0 | 0 |  | more:manga |  | 
+manga.offset |  | Show the cover on its own | For double pages. | Toggle | false |  | 0 | 0 |  | more:manga |  | cover double page offset
+manga.zoom |  | Zoom |  | Amount | false | 100% | 5 | 0 | 50%, 60%, 70%, 80%, 90%, 100%, 110%, 120%, 130%, 140%, 150%, 160%, 170%, 180%, 190%, 200%, 210%, 220%, 230%, 240%, 250%, 260%, 270%, 280%, 290%, 300% | more:manga |  | 
+books.mode | Books | Reading mode |  | Choice | false | Pages | 0 | 0 | Pages, Scroll |  |  | scroll paged paginated pages
+books.theme |  | Page theme |  | Choice | false | Dark | 0 | 0 | Dark, Sepia, Light |  |  | dark light sepia colour color night
+books.size |  | Font size |  | Amount | false | 22 | 5 | 0 | 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48 |  |  | text size font bigger smaller larger
+more:books |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+books.line |  | Line height |  | Amount | false | 150% | 5 | 0 | 100%, 110%, 120%, 130%, 140%, 150%, 160%, 170%, 180%, 190%, 200%, 210%, 220% | more:books |  | line spacing text
+books.margins |  | Margins |  | Amount | false | 40 | 2 | 0 | 12, 24, 40, 56, 72, 96 | more:books |  | 
+books.width |  | Text width |  | Amount | false | 720 | 3 | 0 | 300, 480, 640, 720, 880, 1000, 1200 | more:books |  | 
+
+## Streaming and downloads
+
+streaming.show-online | Online streaming | More options |  | Disclosure | true |  | 0 | 0 |  |  |  | 
+streaming.online-provider |  | Preferred online provider | Install a provider first. | Button | false |  | 0 | 0 |  | streaming.show-online | Install | source
+streaming.dub |  | Prefer dubbed episodes | Choose dubbed streams when starting a title. | Toggle | false |  | 0 | 0 |  | streaming.show-online |  | language dubbing dub dubbed audio english
+streaming.show-torrents | Torrent streaming | More options |  | Disclosure | true |  | 0 | 0 |  |  |  | 
+streaming.torrent-provider |  | Preferred torrent provider | Install a provider first. | Button | false |  | 0 | 0 |  | streaming.show-torrents | Install | source torrent
+streaming.resolution |  | Preferred resolution | Try matching releases first. | Choice | false | Any | 0 | 0 | Any, 720p, 1080p, 2160p | streaming.show-torrents |  | video picture quality resolution 4k uhd hd full hd 720p 1080p
+streaming.auto |  | Choose releases automatically | Play the best match for each episode. | Toggle | true |  | 0 | 0 |  | streaming.show-torrents |  | torrent automatic manual pick
+streaming.client |  | Download app | Used when you download a torrent to keep. | Choice | false | Built-in | 0 | 0 | Built-in, qBittorrent, Transmission | streaming.show-torrents |  | torrent client qbittorrent transmission
+streaming.show-debrid | Debrid | More options |  | Disclosure | true |  | 0 | 0 |  |  |  | 
+streaming.active-debrid |  | Active account |  | Choice | false |  | 0 | 0 | TorBox, Real-Debrid, AllDebrid, Premiumize | streaming.show-debrid |  | debrid
+streaming.account:0 |  | TorBox | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
+streaming.account:1 |  | Real-Debrid | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
+streaming.account:2 |  | AllDebrid | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
+streaming.account:3 |  | Premiumize | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
+streaming.extensions | Providers | Provider extensions | Install torrent or online streaming providers. | Button | false |  | 0 | 0 |  |  | Open Extensions | plugins addons add-ons marketplace sources
+downloads.folder | Downloads | Download folder | Akaru’s own downloads folder | Button | false |  | 0 | 0 |  |  | Change | location path directory save
+downloads.concurrency |  | Simultaneous downloads |  | Amount | false | 3 | 2 | 0 | 1, 2, 3, 4, 5, 6 |  |  | speed concurrent limits parallel
+more:downloads |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+downloads.per-server |  | Downloads per media server | Plex always uses one at a time. | Amount | false | 2 | 1 | 0 | 1, 2, 3, 4 | more:downloads |  | speed concurrent limits parallel
+downloads.free |  | Keep free space | Downloads pause when less than this is left. | Amount | false | 64 MB | 0 | 0 | 64 MB, 1 GB, 5 GB, 10 GB, 20 GB, 50 GB | more:downloads |  | disk disc reserve storage minimum space full
+autodl.enabled | Auto downloader | Check for new episodes | Looks more often after a show you follow airs. | Toggle | false |  | 0 | 0 |  |  |  | automatic rss auto download
+autodl.target |  | Send downloads to |  | Choice | false | Built-in | 0 | 0 | Built-in, qBittorrent, Transmission, Debrid |  |  | 
+open.autodl |  | RSS feeds and folders | Choose where to look for releases and save files. | Button | false |  | 0 | 0 |  |  | Manage | 
+
+## Accounts and sharing
+
+open.accounts | Profiles and trackers | Profiles and accounts | Connect AniList or check your other trackers. | Button | false |  | 0 | 0 |  |  | Manage | anilist myanimelist mal trakt simkl mdblist tracking tracker rewatch sign in log in login log out password token sync profile account
+discord | Discord | Share what I watch | Friends see the title, episode and time. | Toggle | true |  | 0 | 0 |  |  |  | rich presence status privacy activity
+discord.cover-art |  | Show cover art | Use the Akaru icon when no cover is available. | Toggle | true |  | 0 | 0 |  | discord |  | rich presence poster picture
+discord.reading |  | Share what I read | Friends see the title and your progress. | Toggle | true |  | 0 | 0 |  | discord |  | rich presence manga book
+link.enabled | Akaru Link | Use Akaru Link | Adds Akaru Link to the menu. | Toggle | true |  | 0 | 0 |  |  |  | pair phone devices share watch together
+link.library |  | Shared folder | Paired devices can browse and play files from this folder. | Choice | false | None | 0 | 0 | None, films | link.enabled |  | share files folder
+link.remote |  | Allow remote control | Allow paired devices you approve to play and pause this device. | Toggle | false |  | 0 | 0 |  | link.enabled |  | companion remote control phone
+link.open |  | Paired devices | See your devices and what they may do. | Button | false |  | 0 | 0 |  | link.enabled | Open Akaru Link | pair phone devices
+
+## Shortcuts and backup
+
+shortcuts.reset | Shortcuts | Restore the default shortcuts | Removes every change you made on this profile. | Button | false |  | 0 | 0 |  |  | Reset all | default keyboard keys key bindings hotkeys
+shortcut:history-back | Everywhere | Go back |  | Button | false |  | 0 | 0 |  |  | Alt+Left | keyboard key binding shortcut hotkey
+shortcut:history-forward |  | Go forward |  | Button | false |  | 0 | 0 |  |  | Alt+Right | keyboard key binding shortcut hotkey
+shortcut:spotlight |  | Open Spotlight |  | Button | false |  | 0 | 0 |  |  | Ctrl+J | keyboard key binding shortcut hotkey
+shortcut:spotlight-alternate |  | Open Spotlight (second key) |  | Button | false |  | 0 | 0 |  |  | Q | keyboard key binding shortcut hotkey
+shortcut:spotlight-search |  | Search in Spotlight |  | Button | false |  | 0 | 0 |  |  | S | keyboard key binding shortcut hotkey
+shortcut:advanced-search |  | Open advanced search |  | Button | false |  | 0 | 0 |  |  | Ctrl+E | keyboard key binding shortcut hotkey
+shortcut:player.TogglePause | Player | Play or pause |  | Button | false |  | 0 | 0 |  |  | Space | keyboard key binding shortcut hotkey
+shortcut:player.TogglePause.Enter |  | Play or pause (second key) |  | Button | false |  | 0 | 0 |  |  | Enter | keyboard key binding shortcut hotkey
+shortcut:player.SeekBackwardShort |  | Back 2 seconds |  | Button | false |  | 0 | 0 |  |  | Left | keyboard key binding shortcut hotkey
+shortcut:player.SeekForwardShort |  | Forward 2 seconds |  | Button | false |  | 0 | 0 |  |  | Right | keyboard key binding shortcut hotkey
+shortcut:player.SeekBackwardLong |  | Back 30 seconds |  | Button | false |  | 0 | 0 |  |  | A | keyboard key binding shortcut hotkey
+shortcut:player.SeekForwardLongOrSkip |  | Forward 30 seconds, or skip an intro or credits |  | Button | false |  | 0 | 0 |  |  | D | keyboard key binding shortcut hotkey
+shortcut:player.PreviousChapter |  | Previous chapter |  | Button | false |  | 0 | 0 |  |  | Q | keyboard key binding shortcut hotkey
+shortcut:player.NextChapter |  | Next chapter |  | Button | false |  | 0 | 0 |  |  | E | keyboard key binding shortcut hotkey
+shortcut:player.VolumeUp |  | Volume up |  | Button | false |  | 0 | 0 |  |  | Up | keyboard key binding shortcut hotkey
+shortcut:player.VolumeDown |  | Volume down |  | Button | false |  | 0 | 0 |  |  | Down | keyboard key binding shortcut hotkey
+shortcut:player.VolumeBoostUp |  | Volume up (second key) |  | Button | false |  | 0 | 0 |  |  | Shift+Up | keyboard key binding shortcut hotkey
+shortcut:player.VolumeBoostDown |  | Volume down (second key) |  | Button | false |  | 0 | 0 |  |  | Shift+Down | keyboard key binding shortcut hotkey
+shortcut:player.ToggleMute |  | Mute |  | Button | false |  | 0 | 0 |  |  | M | keyboard key binding shortcut hotkey
+shortcut:player.CycleSubtitle |  | Next subtitle track |  | Button | false |  | 0 | 0 |  |  | J | keyboard key binding shortcut hotkey
+shortcut:player.CycleAudio |  | Next audio track |  | Button | false |  | 0 | 0 |  |  | K | keyboard key binding shortcut hotkey
+shortcut:player.ToggleShader |  | Turn the shader on or off |  | Button | false |  | 0 | 0 |  |  | G | keyboard key binding shortcut hotkey
+shortcut:player.PreviousEpisode |  | Previous episode |  | Button | false |  | 0 | 0 |  |  | B | keyboard key binding shortcut hotkey
+shortcut:player.NextEpisode |  | Next episode |  | Button | false |  | 0 | 0 |  |  | N | keyboard key binding shortcut hotkey
+shortcut:player.ToggleFullscreen |  | Full screen |  | Button | false |  | 0 | 0 |  |  | F | keyboard key binding shortcut hotkey
+shortcut:player.TogglePictureInPicture |  | Picture in picture |  | Button | false |  | 0 | 0 |  |  | P | keyboard key binding shortcut hotkey
+shortcut:player.SpeedDown |  | Decrease speed |  | Button | false |  | 0 | 0 |  |  | [ | keyboard key binding shortcut hotkey
+shortcut:player.SpeedUp |  | Increase speed |  | Button | false |  | 0 | 0 |  |  | ] | keyboard key binding shortcut hotkey
+shortcut:player.Screenshot |  | Take a screenshot | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | I | keyboard key binding shortcut hotkey
+shortcut:player.CharacterStrip |  | Character strip | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | H | keyboard key binding shortcut hotkey
+shortcut:player.Statistics |  | Playback statistics | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | Z | keyboard key binding shortcut hotkey
+shortcut:player.SeekStart |  | Jump to start |  | Button | false |  | 0 | 0 |  |  | Home | keyboard key binding shortcut hotkey
+shortcut:player.SeekEnd |  | Jump to end |  | Button | false |  | 0 | 0 |  |  | End | keyboard key binding shortcut hotkey
+shortcut:player.FrameBackStep |  | Previous frame |  | Button | false |  | 0 | 0 |  |  | , | keyboard key binding shortcut hotkey
+shortcut:player.FrameStep |  | Next frame |  | Button | false |  | 0 | 0 |  |  | . | keyboard key binding shortcut hotkey
+shortcut:player.Escape |  | Close player |  | Button | false |  | 0 | 0 |  |  | Escape | keyboard key binding shortcut hotkey
+shortcut:player.ToggleEpisodes |  | Episode list |  | Button | false |  | 0 | 0 |  |  | L | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.0 |  | Jump to 0% |  | Button | false |  | 0 | 0 |  |  | 0 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.10 |  | Jump to 10% |  | Button | false |  | 0 | 0 |  |  | 1 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.20 |  | Jump to 20% |  | Button | false |  | 0 | 0 |  |  | 2 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.30 |  | Jump to 30% |  | Button | false |  | 0 | 0 |  |  | 3 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.40 |  | Jump to 40% |  | Button | false |  | 0 | 0 |  |  | 4 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.50 |  | Jump to 50% |  | Button | false |  | 0 | 0 |  |  | 5 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.60 |  | Jump to 60% |  | Button | false |  | 0 | 0 |  |  | 6 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.70 |  | Jump to 70% |  | Button | false |  | 0 | 0 |  |  | 7 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.80 |  | Jump to 80% |  | Button | false |  | 0 | 0 |  |  | 8 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.90 |  | Jump to 90% |  | Button | false |  | 0 | 0 |  |  | 9 | keyboard key binding shortcut hotkey
+transfer.export | Backup | Export settings | Saves look, playback, streaming and shortcut settings. Home, reading, sharing and downloads are not included. | Button | false |  | 0 | 0 |  |  | Export… | backup save move json
+transfer.import |  | Import settings | Replaces those settings on this profile with the ones in a file. | Button | false |  | 0 | 0 |  |  | Import… | restore backup load move json
+
+## About
+
+about.version | Akaru | Version | the version | Information | false |  | 0 | 0 |  |  |  | 
+license:Anime4K | Third-party licenses | Anime4K |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Anime4K AutoDownscalePre |  | Anime4K AutoDownscalePre |  | Button | false |  | 0 | 0 |  |  | View | 
+license:ArtCNN |  | ArtCNN |  | Button | false |  | 0 | 0 |  |  | View | 
+license:NVIDIA Image Scaling |  | NVIDIA Image Scaling |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Inter |  | Inter |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Lucide |  | Lucide |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Feather |  | Feather |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Boxicons |  | Boxicons |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Ionicons |  | Ionicons |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Material Design Icons |  | Material Design Icons |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Remix Icon |  | Remix Icon |  | Button | false |  | 0 | 0 |  |  | View | 
+
+# Every setting changed
+
+## Look and feel
+
+appearance.style | Style | Style |  | Styles | false | Today | 8 | 0 | Floating, Poster, Cinema, Big type, Mosaic, Stage, Magazine, Compact, Today |  |  | home navigation look layout design floating poster cinema mosaic stage magazine compact today
+appearance.theme | Theme | Theme | Choose a theme for this profile. | Themes | false |  | 0 | 0 |  |  |  | appearance dark mode light mode oled default palette preset midnight ember paper skin
+appearance.accent |  | Accent | Use the artwork colours or choose your own. | Accents | false |  | 0 | 0 |  |  |  | accent color colour artwork swatch highlight
+more:theme |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+navigation.position | Navigation | Bar position | Let the style decide, or place the bar on any edge. | Position | false |  | 0 | 0 |  |  |  | position sidebar side rail dock menu bar navigation top left right bottom
+navigation.labels |  | Names in the bar | Automatic shows names when there is room, or when you point at a side bar. Always keeps a side bar open. | Choice | false | Always | 2 | 0 | Icons only, Automatic, Always |  |  | labels text expand keep expanded sidebar side menu names icons only on hover room
+appearance.navigation-transparency |  | Bar transparency | 0% is solid. | Amount | false | 100 | 100 | 0 | 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100 |  |  | background glass solid transparent transparency opacity opaque blur
+appearance.navigation-style |  | Bar style | Changes a bar on the left or right. | Choice | false | Floating | 1 | 0 | Classic, Floating |  |  | sidebar dock floating look shape
+appearance.continue-card-size | Cards and motion | Continue Watching cards | Wide cards on Home and in your library. | Choice | false | Large | 2 | 0 | Compact, Default, Large |  |  | resume episode thumbnail size bigger smaller larger
+appearance.media-card-size |  | Media cards | Posters on shelves and in grids. | Choice | false | Large | 2 | 0 | Compact, Default, Large |  |  | poster posters cover covers size bigger smaller larger grid
+appearance.hide-spoilers |  | Hide spoilers | Cover unwatched episode details until you reveal them. | Toggle | true |  | 0 | 0 |  |  |  | spoiler spoilers protection reveal thumbnail title description blur
+motion.reduce |  | Animations |  | Choice | false | Reduced | 1 | 0 | Full, Reduced |  |  | animation animations accessibility reduce reduced motion transitions fades effects
+
+## Home
+
+home.backdrop | Layout | Featured backdrop | Show a large picture and a featured title. | Toggle | false |  | 0 | 0 |  |  |  | banner hero featured background artwork wallpaper
+open.appearance |  | Card sizes and colours | Change how cards look on Home and in your library. | Button | false |  | 0 | 0 |  |  | Look and feel | poster size theme
+home.section:0 | Home sections | Continue watching |  | HomeItem | true | Position 1 | 0 | 0 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:1 |  | Next up |  | HomeItem | false | Hidden | 0 | 1 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:2 |  | Recently added |  | HomeItem | true | Position 3 | 0 | 2 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:3 |  | Airing next |  | HomeItem | true | Position 4 | 0 | 3 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:4 |  | Trending |  | HomeItem | true | Position 5 | 0 | 4 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:5 |  | New this season |  | HomeItem | true | Position 6 | 0 | 5 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:6 |  | Movies |  | HomeItem | true | Position 7 | 0 | 6 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:7 |  | Recently aired |  | HomeItem | true | Position 8 | 0 | 7 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:8 |  | All titles |  | HomeItem | true | Position 9 | 0 | 8 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:9 |  | Anime |  | HomeItem | true | Position 10 | 0 | 9 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:10 |  | Shows |  | HomeItem | true | Position 11 | 0 | 10 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:11 |  | Movies |  | HomeItem | true | Position 12 | 0 | 11 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.libraries | Pin libraries | Libraries on Home | Turn a library on to add it, then move it under Home sections. | Information | false |  | 0 | 0 |  |  |  | pin library shelf poster
+home.pin:0 |  | All titles | On this device | Toggle | true |  | 0 | 0 |  |  |  | 
+home.pin:1 |  | Anime | On this device | Toggle | true |  | 0 | 0 |  |  |  | 
+home.pin:2 |  | Shows | On this device | Toggle | true |  | 0 | 0 |  |  |  | 
+home.pin:3 |  | Movies | On this device | Toggle | true |  | 0 | 0 |  |  |  | 
+home.refresh |  | Find libraries again | Check your servers for new libraries. | Button | false |  | 0 | 0 |  |  | Refresh | 
+home.reset | Reset | Restore default Home | Removes pinned libraries and restores the original order. | Button | false |  | 0 | 0 |  |  | Reset layout | reset default original
+
+## Library and servers
+
+library.remove:0 | Folders | /films | Scanned for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Remove | 
+library.add |  | Add a folder | Scan a folder for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Add folder | local files media library scan movies
+open.inbox |  | Unmatched files | Review files Akaru could not identify. | Button | false |  | 0 | 0 |  |  | Open match inbox | match inbox wrong missing unknown
+open.servers | Media servers | Plex, Jellyfin and Emby | Sign in to a server to browse its libraries. | Button | false |  | 0 | 0 |  |  | Connect | plex jellyfin emby sign in log in login password server account
+open.requests |  | Requests | Ask for movies and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
+live-tv.enabled | Live TV | Show Live TV | Adds Live TV to the menu for this profile. | Toggle | false |  | 0 | 0 |  |  |  | tv guide channels tuner dvr recordings iptv
+
+## Playback
+
+player.style | Player look | Controls | How the buttons are laid out over the video. | Choice | false | Big type | 3 | 0 | Match the style, Islands, Floating, Big type |  |  | player look layout buttons islands floating big type
+player.pause-screen |  | Pause screen | Show the story and the next episode when you pause. | Toggle | false |  | 0 | 0 |  |  |  | pause story next episode information
+binge.intro | Episode playback | Skip intros |  | Toggle | true |  | 0 | 0 |  |  |  | auto skip opening op
+binge.recap |  | Skip recaps |  | Toggle | true |  | 0 | 0 |  |  |  | auto skip previously
+binge.credits |  | Skip credits |  | Toggle | true |  | 0 | 0 |  |  |  | auto skip outro ending ed
+binge.next |  | Play the next episode automatically |  | Toggle | true |  | 0 | 0 |  |  |  | autoplay auto play binge
+more:video | Video output | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+
+## Reading
+
+read-aloud | Read aloud | Voices and highlighting | Download voices and choose how words are highlighted. | Button | false |  | 0 | 0 |  |  | Manage | tts text to speech narration voices audiobook
+manga.mode | Manga | Reading mode |  | Choice | false | Double page | 2 | 0 | Long strip, Single page, Double page |  |  | webtoon scroll paged single double
+manga.fit |  | Page fit |  | Choice | false | Actual size | 3 | 0 | Whole page, Full width, Fill screen, Actual size |  |  | contain cover overflow larger edge width whole
+manga.rtl |  | Read right to left | For single and double pages. | Toggle | true |  | 0 | 0 |  |  |  | rtl direction
+more:manga |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+books.mode | Books | Reading mode |  | Choice | false | Scroll | 1 | 0 | Pages, Scroll |  |  | scroll paged paginated pages
+books.theme |  | Page theme |  | Choice | false | Light | 2 | 0 | Dark, Sepia, Light |  |  | dark light sepia colour color night
+books.size |  | Font size |  | Amount | false | 48 | 18 | 0 | 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48 |  |  | text size font bigger smaller larger
+more:books |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+
+## Streaming and downloads
+
+streaming.show-online | Online streaming | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+streaming.show-torrents | Torrent streaming | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+streaming.show-debrid | Debrid | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+streaming.extensions | Providers | Provider extensions | Install torrent or online streaming providers. | Button | false |  | 0 | 0 |  |  | Open Extensions | plugins addons add-ons marketplace sources
+downloads.folder | Downloads | Download folder | /downloads | Button | false |  | 0 | 0 |  |  | Change | location path directory save
+downloads.folder-reset |  | Use the default folder |  | Button | false |  | 0 | 0 |  |  | Reset | 
+downloads.concurrency |  | Simultaneous downloads |  | Amount | false | 6 | 5 | 0 | 1, 2, 3, 4, 5, 6 |  |  | speed concurrent limits parallel
+more:downloads |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+autodl.enabled | Auto downloader | Check for new episodes | Looks more often after a show you follow airs. | Toggle | true |  | 0 | 0 |  |  |  | automatic rss auto download
+autodl.target |  | Send downloads to |  | Choice | false | Debrid | 3 | 0 | Built-in, qBittorrent, Transmission, Debrid |  |  | 
+open.autodl |  | RSS feeds and folders | Choose where to look for releases and save files. | Button | false |  | 0 | 0 |  |  | Manage | 
+
+## Accounts and sharing
+
+open.accounts | Profiles and trackers | Profiles and accounts | Connect AniList or check your other trackers. | Button | false |  | 0 | 0 |  |  | Manage | anilist myanimelist mal trakt simkl mdblist tracking tracker rewatch sign in log in login log out password token sync profile account
+discord | Discord | Share what I watch | Friends see the title, episode and time. | Toggle | false |  | 0 | 0 |  |  |  | rich presence status privacy activity
+link.enabled | Akaru Link | Use Akaru Link | Adds Akaru Link to the menu. | Toggle | false |  | 0 | 0 |  |  |  | pair phone devices share watch together
+
+## Shortcuts and backup
+
+shortcuts.reset | Shortcuts | Restore the default shortcuts | Removes every change you made on this profile. | Button | false |  | 0 | 0 |  |  | Reset all | default keyboard keys key bindings hotkeys
+shortcut:history-back | Everywhere | Go back |  | Button | false |  | 0 | 0 |  |  | Alt+Left | keyboard key binding shortcut hotkey
+shortcut:history-forward |  | Go forward |  | Button | false |  | 0 | 0 |  |  | Alt+Right | keyboard key binding shortcut hotkey
+shortcut:spotlight |  | Open Spotlight |  | Button | false |  | 0 | 0 |  |  | Ctrl+J | keyboard key binding shortcut hotkey
+shortcut:spotlight-alternate |  | Open Spotlight (second key) |  | Button | false |  | 0 | 0 |  |  | Q | keyboard key binding shortcut hotkey
+shortcut:spotlight-search |  | Search in Spotlight |  | Button | false |  | 0 | 0 |  |  | S | keyboard key binding shortcut hotkey
+shortcut:advanced-search |  | Open advanced search |  | Button | false |  | 0 | 0 |  |  | Ctrl+E | keyboard key binding shortcut hotkey
+shortcut:player.TogglePause | Player | Play or pause |  | Button | false |  | 0 | 0 |  |  | Space | keyboard key binding shortcut hotkey
+shortcut:player.TogglePause.Enter |  | Play or pause (second key) |  | Button | false |  | 0 | 0 |  |  | Enter | keyboard key binding shortcut hotkey
+shortcut:player.SeekBackwardShort |  | Back 2 seconds |  | Button | false |  | 0 | 0 |  |  | Left | keyboard key binding shortcut hotkey
+shortcut:player.SeekForwardShort |  | Forward 2 seconds |  | Button | false |  | 0 | 0 |  |  | Right | keyboard key binding shortcut hotkey
+shortcut:player.SeekBackwardLong |  | Back 30 seconds |  | Button | false |  | 0 | 0 |  |  | A | keyboard key binding shortcut hotkey
+shortcut:player.SeekForwardLongOrSkip |  | Forward 30 seconds, or skip an intro or credits |  | Button | false |  | 0 | 0 |  |  | D | keyboard key binding shortcut hotkey
+shortcut:player.PreviousChapter |  | Previous chapter |  | Button | false |  | 0 | 0 |  |  | Q | keyboard key binding shortcut hotkey
+shortcut:player.NextChapter |  | Next chapter |  | Button | false |  | 0 | 0 |  |  | E | keyboard key binding shortcut hotkey
+shortcut:player.VolumeUp |  | Volume up |  | Button | false |  | 0 | 0 |  |  | Up | keyboard key binding shortcut hotkey
+shortcut:player.VolumeDown |  | Volume down |  | Button | false |  | 0 | 0 |  |  | Down | keyboard key binding shortcut hotkey
+shortcut:player.VolumeBoostUp |  | Volume up (second key) |  | Button | false |  | 0 | 0 |  |  | Shift+Up | keyboard key binding shortcut hotkey
+shortcut:player.VolumeBoostDown |  | Volume down (second key) |  | Button | false |  | 0 | 0 |  |  | Shift+Down | keyboard key binding shortcut hotkey
+shortcut:player.ToggleMute |  | Mute |  | Button | false |  | 0 | 0 |  |  | M | keyboard key binding shortcut hotkey
+shortcut:player.CycleSubtitle |  | Next subtitle track |  | Button | false |  | 0 | 0 |  |  | J | keyboard key binding shortcut hotkey
+shortcut:player.CycleAudio |  | Next audio track |  | Button | false |  | 0 | 0 |  |  | K | keyboard key binding shortcut hotkey
+shortcut:player.ToggleShader |  | Turn the shader on or off |  | Button | false |  | 0 | 0 |  |  | G | keyboard key binding shortcut hotkey
+shortcut:player.PreviousEpisode |  | Previous episode |  | Button | false |  | 0 | 0 |  |  | B | keyboard key binding shortcut hotkey
+shortcut:player.NextEpisode |  | Next episode |  | Button | false |  | 0 | 0 |  |  | N | keyboard key binding shortcut hotkey
+shortcut:player.ToggleFullscreen |  | Full screen |  | Button | false |  | 0 | 0 |  |  | F | keyboard key binding shortcut hotkey
+shortcut:player.TogglePictureInPicture |  | Picture in picture |  | Button | false |  | 0 | 0 |  |  | P | keyboard key binding shortcut hotkey
+shortcut:player.SpeedDown |  | Decrease speed |  | Button | false |  | 0 | 0 |  |  | [ | keyboard key binding shortcut hotkey
+shortcut:player.SpeedUp |  | Increase speed |  | Button | false |  | 0 | 0 |  |  | ] | keyboard key binding shortcut hotkey
+shortcut:player.Screenshot |  | Take a screenshot | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | I | keyboard key binding shortcut hotkey
+shortcut:player.CharacterStrip |  | Character strip | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | H | keyboard key binding shortcut hotkey
+shortcut:player.Statistics |  | Playback statistics | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | Z | keyboard key binding shortcut hotkey
+shortcut:player.SeekStart |  | Jump to start |  | Button | false |  | 0 | 0 |  |  | Home | keyboard key binding shortcut hotkey
+shortcut:player.SeekEnd |  | Jump to end |  | Button | false |  | 0 | 0 |  |  | End | keyboard key binding shortcut hotkey
+shortcut:player.FrameBackStep |  | Previous frame |  | Button | false |  | 0 | 0 |  |  | , | keyboard key binding shortcut hotkey
+shortcut:player.FrameStep |  | Next frame |  | Button | false |  | 0 | 0 |  |  | . | keyboard key binding shortcut hotkey
+shortcut:player.Escape |  | Close player |  | Button | false |  | 0 | 0 |  |  | Escape | keyboard key binding shortcut hotkey
+shortcut:player.ToggleEpisodes |  | Episode list |  | Button | false |  | 0 | 0 |  |  | L | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.0 |  | Jump to 0% |  | Button | false |  | 0 | 0 |  |  | 0 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.10 |  | Jump to 10% |  | Button | false |  | 0 | 0 |  |  | 1 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.20 |  | Jump to 20% |  | Button | false |  | 0 | 0 |  |  | 2 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.30 |  | Jump to 30% |  | Button | false |  | 0 | 0 |  |  | 3 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.40 |  | Jump to 40% |  | Button | false |  | 0 | 0 |  |  | 4 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.50 |  | Jump to 50% |  | Button | false |  | 0 | 0 |  |  | 5 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.60 |  | Jump to 60% |  | Button | false |  | 0 | 0 |  |  | 6 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.70 |  | Jump to 70% |  | Button | false |  | 0 | 0 |  |  | 7 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.80 |  | Jump to 80% |  | Button | false |  | 0 | 0 |  |  | 8 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.90 |  | Jump to 90% |  | Button | false |  | 0 | 0 |  |  | 9 | keyboard key binding shortcut hotkey
+transfer.export | Backup | Export settings | Saves look, playback, streaming and shortcut settings. Home, reading, sharing and downloads are not included. | Button | false |  | 0 | 0 |  |  | Export… | backup save move json
+transfer.import |  | Import settings | Replaces those settings on this profile with the ones in a file. | Button | false |  | 0 | 0 |  |  | Import… | restore backup load move json
+
+## About
+
+about.version | Akaru | Version | the version | Information | false |  | 0 | 0 |  |  |  | 
+license:Anime4K | Third-party licenses | Anime4K |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Anime4K AutoDownscalePre |  | Anime4K AutoDownscalePre |  | Button | false |  | 0 | 0 |  |  | View | 
+license:ArtCNN |  | ArtCNN |  | Button | false |  | 0 | 0 |  |  | View | 
+license:NVIDIA Image Scaling |  | NVIDIA Image Scaling |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Inter |  | Inter |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Lucide |  | Lucide |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Feather |  | Feather |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Boxicons |  | Boxicons |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Ionicons |  | Ionicons |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Material Design Icons |  | Material Design Icons |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Remix Icon |  | Remix Icon |  | Button | false |  | 0 | 0 |  |  | View | 
+
+# Every setting changed with every option open
+
+## Look and feel
+
+appearance.style | Style | Style |  | Styles | false | Today | 8 | 0 | Floating, Poster, Cinema, Big type, Mosaic, Stage, Magazine, Compact, Today |  |  | home navigation look layout design floating poster cinema mosaic stage magazine compact today
+appearance.theme | Theme | Theme | Choose a theme for this profile. | Themes | false |  | 0 | 0 |  |  |  | appearance dark mode light mode oled default palette preset midnight ember paper skin
+appearance.accent |  | Accent | Use the artwork colours or choose your own. | Accents | false |  | 0 | 0 |  |  |  | accent color colour artwork swatch highlight
+more:theme |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+appearance.themes |  | More themes | All installed themes and palettes. | Themes | false |  | 0 | 0 |  | more:theme |  | appearance dark mode light mode oled default palette preset midnight ember paper skin
+appearance.custom-accent |  | Custom accent | Choose a colour or enter its hex code. | CustomColour | false |  | 0 | 0 |  | more:theme |  | color hex picker
+appearance.background |  | Custom background | Choose a colour to create a theme. | CustomColour | false |  | 0 | 0 |  | more:theme |  | background custom hex color colour picker
+navigation.position | Navigation | Bar position | Let the style decide, or place the bar on any edge. | Position | false |  | 0 | 0 |  |  |  | position sidebar side rail dock menu bar navigation top left right bottom
+navigation.labels |  | Names in the bar | Automatic shows names when there is room, or when you point at a side bar. Always keeps a side bar open. | Choice | false | Always | 2 | 0 | Icons only, Automatic, Always |  |  | labels text expand keep expanded sidebar side menu names icons only on hover room
+appearance.navigation-transparency |  | Bar transparency | 0% is solid. | Amount | false | 100 | 100 | 0 | 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100 |  |  | background glass solid transparent transparency opacity opaque blur
+appearance.navigation-style |  | Bar style | Changes a bar on the left or right. | Choice | false | Floating | 1 | 0 | Classic, Floating |  |  | sidebar dock floating look shape
+appearance.continue-card-size | Cards and motion | Continue Watching cards | Wide cards on Home and in your library. | Choice | false | Large | 2 | 0 | Compact, Default, Large |  |  | resume episode thumbnail size bigger smaller larger
+appearance.media-card-size |  | Media cards | Posters on shelves and in grids. | Choice | false | Large | 2 | 0 | Compact, Default, Large |  |  | poster posters cover covers size bigger smaller larger grid
+appearance.hide-spoilers |  | Hide spoilers | Cover unwatched episode details until you reveal them. | Toggle | true |  | 0 | 0 |  |  |  | spoiler spoilers protection reveal thumbnail title description blur
+motion.reduce |  | Animations |  | Choice | false | Reduced | 1 | 0 | Full, Reduced |  |  | animation animations accessibility reduce reduced motion transitions fades effects
+
+## Home
+
+home.backdrop | Layout | Featured backdrop | Show a large picture and a featured title. | Toggle | false |  | 0 | 0 |  |  |  | banner hero featured background artwork wallpaper
+open.appearance |  | Card sizes and colours | Change how cards look on Home and in your library. | Button | false |  | 0 | 0 |  |  | Look and feel | poster size theme
+home.section:0 | Home sections | Continue watching |  | HomeItem | true | Position 1 | 0 | 0 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:1 |  | Next up |  | HomeItem | false | Hidden | 0 | 1 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:2 |  | Recently added |  | HomeItem | true | Position 3 | 0 | 2 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:3 |  | Airing next |  | HomeItem | true | Position 4 | 0 | 3 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:4 |  | Trending |  | HomeItem | true | Position 5 | 0 | 4 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:5 |  | New this season |  | HomeItem | true | Position 6 | 0 | 5 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:6 |  | Movies |  | HomeItem | true | Position 7 | 0 | 6 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:7 |  | Recently aired |  | HomeItem | true | Position 8 | 0 | 7 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:8 |  | All titles |  | HomeItem | true | Position 9 | 0 | 8 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:9 |  | Anime |  | HomeItem | true | Position 10 | 0 | 9 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:10 |  | Shows |  | HomeItem | true | Position 11 | 0 | 10 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.section:11 |  | Movies |  | HomeItem | true | Position 12 | 0 | 11 |  |  |  | home layout order reorder visibility show hide shelves rows
+home.libraries | Pin libraries | Libraries on Home | Turn a library on to add it, then move it under Home sections. | Information | false |  | 0 | 0 |  |  |  | pin library shelf poster
+home.pin:0 |  | All titles | On this device | Toggle | true |  | 0 | 0 |  |  |  | 
+home.pin:1 |  | Anime | On this device | Toggle | true |  | 0 | 0 |  |  |  | 
+home.pin:2 |  | Shows | On this device | Toggle | true |  | 0 | 0 |  |  |  | 
+home.pin:3 |  | Movies | On this device | Toggle | true |  | 0 | 0 |  |  |  | 
+home.refresh |  | Find libraries again | Check your servers for new libraries. | Button | false |  | 0 | 0 |  |  | Refresh | 
+home.reset | Reset | Restore default Home | Removes pinned libraries and restores the original order. | Button | false |  | 0 | 0 |  |  | Reset layout | reset default original
+
+## Library and servers
+
+library.remove:0 | Folders | /films | Scanned for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Remove | 
+library.add |  | Add a folder | Scan a folder for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Add folder | local files media library scan movies
+open.inbox |  | Unmatched files | Review files Akaru could not identify. | Button | false |  | 0 | 0 |  |  | Open match inbox | match inbox wrong missing unknown
+open.servers | Media servers | Plex, Jellyfin and Emby | Sign in to a server to browse its libraries. | Button | false |  | 0 | 0 |  |  | Connect | plex jellyfin emby sign in log in login password server account
+open.requests |  | Requests | Ask for movies and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
+live-tv.enabled | Live TV | Show Live TV | Adds Live TV to the menu for this profile. | Toggle | true |  | 0 | 0 |  |  |  | tv guide channels tuner dvr recordings iptv
+live-tv.servers |  | Media servers | Connect a server that has Live TV set up. | Button | false |  | 0 | 0 |  | live-tv.enabled | Manage servers | 
+live-tv.guide |  | Programme guide | Browse channels, recordings and rules. | Button | false |  | 0 | 0 |  | live-tv.enabled | Open Live TV | tv guide epg channels recordings
+
+## Playback
+
+player.style | Player look | Controls | How the buttons are laid out over the video. | Choice | false | Big type | 3 | 0 | Match the style, Islands, Floating, Big type |  |  | player look layout buttons islands floating big type
+player.pause-screen |  | Pause screen | Show the story and the next episode when you pause. | Toggle | false |  | 0 | 0 |  |  |  | pause story next episode information
+binge.intro | Episode playback | Skip intros |  | Toggle | true |  | 0 | 0 |  |  |  | auto skip opening op
+binge.recap |  | Skip recaps |  | Toggle | true |  | 0 | 0 |  |  |  | auto skip previously
+binge.credits |  | Skip credits |  | Toggle | true |  | 0 | 0 |  |  |  | auto skip outro ending ed
+binge.next |  | Play the next episode automatically |  | Toggle | true |  | 0 | 0 |  |  |  | autoplay auto play binge
+more:video | Video output | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+player.opengl |  | Use OpenGL for video | Try this if videos stay black or stutter. Restart Akaru to use it. | Toggle | true |  | 0 | 0 |  | more:video |  | graphics renderer hardware acceleration gpu black screen stutter flicker problem
+player.details |  | Show technical video details | Adds them above the settings menu in the player. | Toggle | true |  | 0 | 0 |  | more:video |  | renderer diagnostics advanced output codec technical
+
+## Reading
+
+read-aloud | Read aloud | Voices and highlighting | Download voices and choose how words are highlighted. | Button | false |  | 0 | 0 |  |  | Manage | tts text to speech narration voices audiobook
+manga.mode | Manga | Reading mode |  | Choice | false | Double page | 2 | 0 | Long strip, Single page, Double page |  |  | webtoon scroll paged single double
+manga.fit |  | Page fit |  | Choice | false | Actual size | 3 | 0 | Whole page, Full width, Fill screen, Actual size |  |  | contain cover overflow larger edge width whole
+manga.rtl |  | Read right to left | For single and double pages. | Toggle | true |  | 0 | 0 |  |  |  | rtl direction
+more:manga |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+manga.stretch |  | Stretch pages | For a long strip. | Toggle | true |  | 0 | 0 |  | more:manga |  | 
+manga.gap |  | Show page gaps |  | Toggle | false |  | 0 | 0 |  | more:manga |  | 
+manga.gap-shadow |  | Shadow between pages | Shown when page gaps are on. | Toggle | false |  | 0 | 0 |  | more:manga |  | 
+manga.progress |  | Show the page progress bar |  | Toggle | true |  | 0 | 0 |  | more:manga |  | 
+manga.offset |  | Show the cover on its own | For double pages. | Toggle | true |  | 0 | 0 |  | more:manga |  | cover double page offset
+manga.zoom |  | Zoom |  | Amount | false | 300% | 25 | 0 | 50%, 60%, 70%, 80%, 90%, 100%, 110%, 120%, 130%, 140%, 150%, 160%, 170%, 180%, 190%, 200%, 210%, 220%, 230%, 240%, 250%, 260%, 270%, 280%, 290%, 300% | more:manga |  | 
+books.mode | Books | Reading mode |  | Choice | false | Scroll | 1 | 0 | Pages, Scroll |  |  | scroll paged paginated pages
+books.theme |  | Page theme |  | Choice | false | Light | 2 | 0 | Dark, Sepia, Light |  |  | dark light sepia colour color night
+books.size |  | Font size |  | Amount | false | 48 | 18 | 0 | 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48 |  |  | text size font bigger smaller larger
+more:books |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+books.line |  | Line height |  | Amount | false | 220% | 12 | 0 | 100%, 110%, 120%, 130%, 140%, 150%, 160%, 170%, 180%, 190%, 200%, 210%, 220% | more:books |  | line spacing text
+books.margins |  | Margins |  | Amount | false | 96 | 5 | 0 | 12, 24, 40, 56, 72, 96 | more:books |  | 
+books.width |  | Text width |  | Amount | false | 1200 | 6 | 0 | 300, 480, 640, 720, 880, 1000, 1200 | more:books |  | 
+
+## Streaming and downloads
+
+streaming.show-online | Online streaming | More options |  | Disclosure | true |  | 0 | 0 |  |  |  | 
+streaming.online-provider |  | Preferred online provider | Install a provider first. | Button | false |  | 0 | 0 |  | streaming.show-online | Install | source
+streaming.dub |  | Prefer dubbed episodes | Choose dubbed streams when starting a title. | Toggle | true |  | 0 | 0 |  | streaming.show-online |  | language dubbing dub dubbed audio english
+streaming.show-torrents | Torrent streaming | More options |  | Disclosure | true |  | 0 | 0 |  |  |  | 
+streaming.torrent-provider |  | Preferred torrent provider | Install a provider first. | Button | false |  | 0 | 0 |  | streaming.show-torrents | Install | source torrent
+streaming.resolution |  | Preferred resolution | Try matching releases first. | Choice | false | 2160p | 3 | 0 | Any, 720p, 1080p, 2160p | streaming.show-torrents |  | video picture quality resolution 4k uhd hd full hd 720p 1080p
+streaming.auto |  | Choose releases automatically | Play the best match for each episode. | Toggle | false |  | 0 | 0 |  | streaming.show-torrents |  | torrent automatic manual pick
+streaming.client |  | Download app | Used when you download a torrent to keep. | Choice | false | Transmission | 2 | 0 | Built-in, qBittorrent, Transmission | streaming.show-torrents |  | torrent client qbittorrent transmission
+streaming.edit-client |  | Transmission | Set the address, username and password. | Button | false |  | 0 | 0 |  | streaming.show-torrents | Configure | torrent client password login
+streaming.show-debrid | Debrid | More options |  | Disclosure | true |  | 0 | 0 |  |  |  | 
+streaming.active-debrid |  | Active account |  | Choice | false | Premiumize | 3 | 0 | TorBox, Real-Debrid, AllDebrid, Premiumize | streaming.show-debrid |  | debrid
+streaming.account:0 |  | TorBox | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
+streaming.account:1 |  | Real-Debrid | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
+streaming.account:2 |  | AllDebrid | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
+streaming.account:3 |  | Premiumize | Active account | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
+streaming.extensions | Providers | Provider extensions | Install torrent or online streaming providers. | Button | false |  | 0 | 0 |  |  | Open Extensions | plugins addons add-ons marketplace sources
+downloads.folder | Downloads | Download folder | /downloads | Button | false |  | 0 | 0 |  |  | Change | location path directory save
+downloads.folder-reset |  | Use the default folder |  | Button | false |  | 0 | 0 |  |  | Reset | 
+downloads.concurrency |  | Simultaneous downloads |  | Amount | false | 6 | 5 | 0 | 1, 2, 3, 4, 5, 6 |  |  | speed concurrent limits parallel
+more:downloads |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+downloads.per-server |  | Downloads per media server | Plex always uses one at a time. | Amount | false | 4 | 3 | 0 | 1, 2, 3, 4 | more:downloads |  | speed concurrent limits parallel
+downloads.free |  | Keep free space | Downloads pause when less than this is left. | Amount | false | 50 GB | 5 | 0 | 64 MB, 1 GB, 5 GB, 10 GB, 20 GB, 50 GB | more:downloads |  | disk disc reserve storage minimum space full
+autodl.enabled | Auto downloader | Check for new episodes | Looks more often after a show you follow airs. | Toggle | true |  | 0 | 0 |  |  |  | automatic rss auto download
+autodl.target |  | Send downloads to |  | Choice | false | Debrid | 3 | 0 | Built-in, qBittorrent, Transmission, Debrid |  |  | 
+open.autodl |  | RSS feeds and folders | Choose where to look for releases and save files. | Button | false |  | 0 | 0 |  |  | Manage | 
+
+## Accounts and sharing
+
+open.accounts | Profiles and trackers | Profiles and accounts | Connect AniList or check your other trackers. | Button | false |  | 0 | 0 |  |  | Manage | anilist myanimelist mal trakt simkl mdblist tracking tracker rewatch sign in log in login log out password token sync profile account
+discord | Discord | Share what I watch | Friends see the title, episode and time. | Toggle | true |  | 0 | 0 |  |  |  | rich presence status privacy activity
+discord.cover-art |  | Show cover art | Use the Akaru icon when no cover is available. | Toggle | false |  | 0 | 0 |  | discord |  | rich presence poster picture
+discord.reading |  | Share what I read | Friends see the title and your progress. | Toggle | false |  | 0 | 0 |  | discord |  | rich presence manga book
+link.enabled | Akaru Link | Use Akaru Link | Adds Akaru Link to the menu. | Toggle | true |  | 0 | 0 |  |  |  | pair phone devices share watch together
+link.library |  | Shared folder | Paired devices can browse and play files from this folder. | Choice | false | films | 1 | 0 | None, films | link.enabled |  | share files folder
+link.remote |  | Allow remote control | Allow paired devices you approve to play and pause this device. | Toggle | true |  | 0 | 0 |  | link.enabled |  | companion remote control phone
+link.open |  | Paired devices | See your devices and what they may do. | Button | false |  | 0 | 0 |  | link.enabled | Open Akaru Link | pair phone devices
+
+## Shortcuts and backup
+
+shortcuts.reset | Shortcuts | Restore the default shortcuts | Removes every change you made on this profile. | Button | false |  | 0 | 0 |  |  | Reset all | default keyboard keys key bindings hotkeys
+shortcut:history-back | Everywhere | Go back |  | Button | false |  | 0 | 0 |  |  | Alt+Left | keyboard key binding shortcut hotkey
+shortcut:history-forward |  | Go forward |  | Button | false |  | 0 | 0 |  |  | Alt+Right | keyboard key binding shortcut hotkey
+shortcut:spotlight |  | Open Spotlight |  | Button | false |  | 0 | 0 |  |  | Ctrl+J | keyboard key binding shortcut hotkey
+shortcut:spotlight-alternate |  | Open Spotlight (second key) |  | Button | false |  | 0 | 0 |  |  | Q | keyboard key binding shortcut hotkey
+shortcut:spotlight-search |  | Search in Spotlight |  | Button | false |  | 0 | 0 |  |  | S | keyboard key binding shortcut hotkey
+shortcut:advanced-search |  | Open advanced search |  | Button | false |  | 0 | 0 |  |  | Ctrl+E | keyboard key binding shortcut hotkey
+shortcut:player.TogglePause | Player | Play or pause |  | Button | false |  | 0 | 0 |  |  | Space | keyboard key binding shortcut hotkey
+shortcut:player.TogglePause.Enter |  | Play or pause (second key) |  | Button | false |  | 0 | 0 |  |  | Enter | keyboard key binding shortcut hotkey
+shortcut:player.SeekBackwardShort |  | Back 2 seconds |  | Button | false |  | 0 | 0 |  |  | Left | keyboard key binding shortcut hotkey
+shortcut:player.SeekForwardShort |  | Forward 2 seconds |  | Button | false |  | 0 | 0 |  |  | Right | keyboard key binding shortcut hotkey
+shortcut:player.SeekBackwardLong |  | Back 30 seconds |  | Button | false |  | 0 | 0 |  |  | A | keyboard key binding shortcut hotkey
+shortcut:player.SeekForwardLongOrSkip |  | Forward 30 seconds, or skip an intro or credits |  | Button | false |  | 0 | 0 |  |  | D | keyboard key binding shortcut hotkey
+shortcut:player.PreviousChapter |  | Previous chapter |  | Button | false |  | 0 | 0 |  |  | Q | keyboard key binding shortcut hotkey
+shortcut:player.NextChapter |  | Next chapter |  | Button | false |  | 0 | 0 |  |  | E | keyboard key binding shortcut hotkey
+shortcut:player.VolumeUp |  | Volume up |  | Button | false |  | 0 | 0 |  |  | Up | keyboard key binding shortcut hotkey
+shortcut:player.VolumeDown |  | Volume down |  | Button | false |  | 0 | 0 |  |  | Down | keyboard key binding shortcut hotkey
+shortcut:player.VolumeBoostUp |  | Volume up (second key) |  | Button | false |  | 0 | 0 |  |  | Shift+Up | keyboard key binding shortcut hotkey
+shortcut:player.VolumeBoostDown |  | Volume down (second key) |  | Button | false |  | 0 | 0 |  |  | Shift+Down | keyboard key binding shortcut hotkey
+shortcut:player.ToggleMute |  | Mute |  | Button | false |  | 0 | 0 |  |  | M | keyboard key binding shortcut hotkey
+shortcut:player.CycleSubtitle |  | Next subtitle track |  | Button | false |  | 0 | 0 |  |  | J | keyboard key binding shortcut hotkey
+shortcut:player.CycleAudio |  | Next audio track |  | Button | false |  | 0 | 0 |  |  | K | keyboard key binding shortcut hotkey
+shortcut:player.ToggleShader |  | Turn the shader on or off |  | Button | false |  | 0 | 0 |  |  | G | keyboard key binding shortcut hotkey
+shortcut:player.PreviousEpisode |  | Previous episode |  | Button | false |  | 0 | 0 |  |  | B | keyboard key binding shortcut hotkey
+shortcut:player.NextEpisode |  | Next episode |  | Button | false |  | 0 | 0 |  |  | N | keyboard key binding shortcut hotkey
+shortcut:player.ToggleFullscreen |  | Full screen |  | Button | false |  | 0 | 0 |  |  | F | keyboard key binding shortcut hotkey
+shortcut:player.TogglePictureInPicture |  | Picture in picture |  | Button | false |  | 0 | 0 |  |  | P | keyboard key binding shortcut hotkey
+shortcut:player.SpeedDown |  | Decrease speed |  | Button | false |  | 0 | 0 |  |  | [ | keyboard key binding shortcut hotkey
+shortcut:player.SpeedUp |  | Increase speed |  | Button | false |  | 0 | 0 |  |  | ] | keyboard key binding shortcut hotkey
+shortcut:player.Screenshot |  | Take a screenshot | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | I | keyboard key binding shortcut hotkey
+shortcut:player.CharacterStrip |  | Character strip | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | H | keyboard key binding shortcut hotkey
+shortcut:player.Statistics |  | Playback statistics | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | Z | keyboard key binding shortcut hotkey
+shortcut:player.SeekStart |  | Jump to start |  | Button | false |  | 0 | 0 |  |  | Home | keyboard key binding shortcut hotkey
+shortcut:player.SeekEnd |  | Jump to end |  | Button | false |  | 0 | 0 |  |  | End | keyboard key binding shortcut hotkey
+shortcut:player.FrameBackStep |  | Previous frame |  | Button | false |  | 0 | 0 |  |  | , | keyboard key binding shortcut hotkey
+shortcut:player.FrameStep |  | Next frame |  | Button | false |  | 0 | 0 |  |  | . | keyboard key binding shortcut hotkey
+shortcut:player.Escape |  | Close player |  | Button | false |  | 0 | 0 |  |  | Escape | keyboard key binding shortcut hotkey
+shortcut:player.ToggleEpisodes |  | Episode list |  | Button | false |  | 0 | 0 |  |  | L | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.0 |  | Jump to 0% |  | Button | false |  | 0 | 0 |  |  | 0 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.10 |  | Jump to 10% |  | Button | false |  | 0 | 0 |  |  | 1 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.20 |  | Jump to 20% |  | Button | false |  | 0 | 0 |  |  | 2 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.30 |  | Jump to 30% |  | Button | false |  | 0 | 0 |  |  | 3 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.40 |  | Jump to 40% |  | Button | false |  | 0 | 0 |  |  | 4 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.50 |  | Jump to 50% |  | Button | false |  | 0 | 0 |  |  | 5 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.60 |  | Jump to 60% |  | Button | false |  | 0 | 0 |  |  | 6 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.70 |  | Jump to 70% |  | Button | false |  | 0 | 0 |  |  | 7 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.80 |  | Jump to 80% |  | Button | false |  | 0 | 0 |  |  | 8 | keyboard key binding shortcut hotkey
+shortcut:player.SeekPercent.90 |  | Jump to 90% |  | Button | false |  | 0 | 0 |  |  | 9 | keyboard key binding shortcut hotkey
+transfer.export | Backup | Export settings | Saves look, playback, streaming and shortcut settings. Home, reading, sharing and downloads are not included. | Button | false |  | 0 | 0 |  |  | Export… | backup save move json
+transfer.import |  | Import settings | Replaces those settings on this profile with the ones in a file. | Button | false |  | 0 | 0 |  |  | Import… | restore backup load move json
+
+## About
+
+about.version | Akaru | Version | the version | Information | false |  | 0 | 0 |  |  |  | 
+license:Anime4K | Third-party licenses | Anime4K |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Anime4K AutoDownscalePre |  | Anime4K AutoDownscalePre |  | Button | false |  | 0 | 0 |  |  | View | 
+license:ArtCNN |  | ArtCNN |  | Button | false |  | 0 | 0 |  |  | View | 
+license:NVIDIA Image Scaling |  | NVIDIA Image Scaling |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Inter |  | Inter |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Lucide |  | Lucide |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Feather |  | Feather |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Boxicons |  | Boxicons |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Ionicons |  | Ionicons |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Material Design Icons |  | Material Design Icons |  | Button | false |  | 0 | 0 |  |  | View | 
+license:Remix Icon |  | Remix Icon |  | Button | false |  | 0 | 0 |  |  | View | 

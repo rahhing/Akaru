@@ -8,7 +8,19 @@ export struct NavigationStyleOption {
     detail: string,
 }
 
+export struct NavigationRoom {
+    left: length,
+    right: length,
+    top: length,
+    bottom: length,
+    buttons-middle: length,
+}
+
 export global ShellLayout {
+    in-out property <bool> match-style: true;
+    in-out property <string> look;
+    in-out property <NavigationRoom> room;
+    out property <bool> styled: self.look != "";
     in-out property <NavigationEdge> edge: NavigationEdge.top;
     in-out property <NavigationLabels> navigation-labels: NavigationLabels.on-hover;
     in-out property <NavigationLook> navigation-look;
@@ -28,14 +40,16 @@ export global ShellLayout {
     in-out property <bool> window-buttons: true;
     out property <length> strip-height: self.window-buttons ? 48px : self.titlebar-inset;
     out property <length> bar-middle: 43px;
-    out property <length> page-top: self.floating-top ? 84px : self.strip-height;
+    out property <length> page-top: self.styled ? self.room.top : self.floating-top ? 84px : self.strip-height;
+    out property <length> buttons-middle: self.styled && self.room.buttons-middle > 0px ? self.room.buttons-middle
+        : !self.styled && self.floating-top ? self.bar-middle : self.strip-height / 2;
     out property <length> bar-height: 60px;
     out property <length> rail-width: 72px;
     out property <length> expanded-width: 212px;
-    out property <length> left: self.edge == NavigationEdge.left ? (self.pinned-navigation ? self.expanded-width : self.rail-width) : 0px;
-    out property <length> right: self.edge == NavigationEdge.right ? (self.pinned-navigation ? self.expanded-width : self.rail-width) : 0px;
+    out property <length> left: self.styled ? self.room.left : self.edge == NavigationEdge.left ? (self.pinned-navigation ? self.expanded-width : self.rail-width) : 0px;
+    out property <length> right: self.styled ? self.room.right : self.edge == NavigationEdge.right ? (self.pinned-navigation ? self.expanded-width : self.rail-width) : 0px;
     out property <length> top: 0px;
-    out property <length> bottom: self.edge == NavigationEdge.bottom ? self.bar-height : 0px;
+    out property <length> bottom: self.styled ? self.room.bottom : self.edge == NavigationEdge.bottom ? self.bar-height : 0px;
 }
 
 export enum SettingsPanel { app, appearance, accounts, servers, library, player, downloads, shortcuts, transfer, about, streaming, live-tv, requests, auto-downloader, link, reading, home, sharing, torrent-client, torrent-provider, torrents, remote }
@@ -67,7 +81,7 @@ export struct AccentOption {
 }
 
 export enum SettingControl {
-    information, toggle, choice, amount, button, disclosure, home-item, themes, accents, position, custom-colour, result
+    information, styles, toggle, choice, amount, button, disclosure, home-item, themes, accents, position, custom-colour, result
 }
 
 export struct SettingCard {
@@ -93,6 +107,9 @@ export struct SettingRow {
     slot: int,
     panel: SettingsPanel,
     disclosure: string,
+    belongs-to: string,
+    words: string,
+    width: length,
     action: string,
 }
 
@@ -115,6 +132,7 @@ export global SettingsData {
     in-out property <int> revision;
     in-out property <string> highlight;
     in-out property <int> focus-search;
+    in-out property <string> opening;
     in-out property <int> folding;
     callback settled();
     callback move-home(int, int);
@@ -150,6 +168,7 @@ export global SettingsData {
     callback select(SettingsPanel);
     callback select-theme(string);
     callback select-edge(NavigationEdge);
+    callback select-style-navigation();
     callback select-accent(string);
     callback select-background(string);
     callback change(string, string);

@@ -36,7 +36,7 @@ const EVENT_BATCH: Duration = Duration::from_millis(50);
 
 #[derive(Debug, thiserror::Error)]
 pub enum LocalLibraryError {
-    #[error("select a profile to access the local library")]
+    #[error("choose a profile first")]
     ProfileRequired,
     #[error(transparent)]
     Closed(#[from] ScopeClosed),
@@ -48,17 +48,17 @@ pub enum LocalLibraryError {
     Library(#[from] LibraryError),
     #[error(transparent)]
     Metadata(#[from] MetadataError),
-    #[error("scan failed for local library root {root}")]
+    #[error("couldn’t scan this folder. Check that its drive is connected")]
     Scan {
         root: LibraryRootId,
         #[source]
         error: Arc<LibraryError>,
     },
-    #[error("local library root {0} was not found")]
+    #[error("this folder is no longer in your library")]
     UnknownRoot(LibraryRootId),
-    #[error("local file {0} was not found in this profile")]
+    #[error("this file is no longer in your library")]
     UnknownFile(LocalFileId),
-    #[error("local file {0} is unavailable")]
+    #[error("the file is no longer there. Check that its drive is connected")]
     UnavailableFile(LocalFileId),
 }
 
@@ -339,23 +339,15 @@ impl LocalProfile {
     }
 
     fn read(&self) -> Result<LibraryProfileRecord, StoreError> {
-        let read = self.store.read()?;
-
-        Ok(read
-            .open_if_exists(&PROFILES)?
-            .map(|table| table.get(self.profile.profile().id.as_str()))
-            .transpose()?
-            .flatten()
+        Ok(self
+            .store
+            .load(&PROFILES, self.profile.profile().id.as_str())?
             .unwrap_or_default())
     }
 
     fn write(&self, record: &LibraryProfileRecord) -> Result<(), StoreError> {
-        let write = self.store.write()?;
-
-        write
-            .open(&PROFILES)?
-            .insert(self.profile.profile().id.as_str(), record)?;
-        write.commit()
+        self.store
+            .save(&PROFILES, self.profile.profile().id.as_str(), record)
     }
 
     fn roots(&self) -> Result<Vec<LibraryRoot>, LocalLibraryError> {
@@ -635,6 +627,7 @@ impl LocalProfile {
                 if !record.hidden.contains(&file.id) {
                     inventory.observe(&file, &root.directory);
                 }
+
                 let target = if record.hidden.contains(&file.id) {
                     &mut hidden
                 } else if file.state == FileState::Ignored {
@@ -818,15 +811,23 @@ impl App {
         &self,
         directory: PathBuf,
     ) -> Result<(LibraryRoot, ScanSummary), LocalLibraryError> {
-        self.local_profile()?
+        let added = self
+            .local_profile()?
             .run(move |profile| profile.add(directory))
-            .await
+            .await?;
+
+        self.auto_download_inputs_changed();
+
+        Ok(added)
     }
 
     pub async fn remove_library_root(&self, root: LibraryRootId) -> Result<(), LocalLibraryError> {
         self.local_profile()?
             .run(move |profile| profile.remove(root))
-            .await
+            .await?;
+        self.auto_download_inputs_changed();
+
+        Ok(())
     }
 
     pub async fn scan_library_root(

@@ -80,7 +80,7 @@ fn check(scene: Scene, width: u32, height: u32) {
     let resume = rail(
         1,
         ui.global::<Ids>().get_library_continue_row(),
-        "Continue Watching",
+        "Continue watching",
         vec![wide(1, "Example", 1, 1, "Part One", 0.4)],
     );
 
@@ -217,7 +217,7 @@ fn review_local_artwork(size: PhysicalSize) {
     library.set_continue_watching(rail(
         1,
         ui.global::<Ids>().get_library_continue_row(),
-        "Continue Watching",
+        "Continue watching",
         vec![wide(1, &title, 1, 1, "Example episode", 0.4)],
     ));
     pump.run_for(Duration::from_millis(650));

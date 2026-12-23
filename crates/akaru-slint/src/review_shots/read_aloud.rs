@@ -1,4 +1,4 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use akaru_app::{
     App, Book, BookPosition, BookSettings, BookTheme, ProfileSettings, TtsModelView, TtsSettings,
@@ -54,11 +54,11 @@ fn fixture(ui: &AppWindow) {
                 &hardware,
             );
             let voices: Vec<_> = [
-                ("Willow", "English  ·  American  ·  Female"),
-                ("Cedar", "English  ·  British  ·  Male"),
-                ("Birch", "English  ·  Australian  ·  Female"),
-                ("Juniper", "French  ·  France  ·  Female"),
-                ("Cypress", "Spanish  ·  Spain  ·  Male"),
+                ("Willow", "English · American · Female"),
+                ("Cedar", "English · British · Male"),
+                ("Birch", "English · Australian · Female"),
+                ("Juniper", "French · France · Female"),
+                ("Cypress", "Spanish · Spain · Male"),
             ]
             .into_iter()
             .map(|(name, detail)| TtsVoiceRow {
@@ -68,7 +68,7 @@ fn fixture(ui: &AppWindow) {
             .collect();
             let size = ["336 MB", "1.5 GB", "4.2 GB"][index];
 
-            row.details = format!("{size}  ·  {}", spec.license).into();
+            row.details = format!("{size} · {}", spec.license).into();
             row.status = "Not downloaded".into();
             row.issue = if index == 2 {
                 "Not enough memory. Try a smaller model."
@@ -173,7 +173,7 @@ fn review_read_aloud() {
     data.set_reader(true);
     row.installed = true;
     row.downloading = false;
-    row.status = "Installed  ·  1.5 GB".into();
+    row.status = "Installed · 1.5 GB".into();
     rows.set_row_data(1, row);
     data.set_active(1);
     data.set_voice(0);
@@ -269,6 +269,69 @@ fn choose_a_model_expand_advanced_and_apply_a_highlight_colour() {
 
     assert!(!data.get_picker());
     assert_eq!(chosen.borrow().len(), 7);
+}
+
+#[test]
+fn names_are_corrected_one_after_the_other_in_a_small_window() {
+    let (pump, ui, _context) = review_window(1024, 640);
+    let data = ui.global::<TtsData>();
+    let corrected = Rc::new(RefCell::new(Vec::new()));
+    let output = corrected.clone();
+
+    let click = |x, y| {
+        let position = LogicalPosition::new(x, y);
+        let button = PointerEventButton::Left;
+
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            ui.window().dispatch_event(event);
+        }
+        pump.step();
+    };
+    let write = |text: &str| {
+        for letter in text.chars() {
+            let text = letter.to_string();
+
+            ui.window()
+                .dispatch_event(WindowEvent::KeyPressed { text: text.into() });
+        }
+        pump.step();
+    };
+
+    data.on_correct(move |written, spoken, novel| {
+        output
+            .borrow_mut()
+            .push((written.to_string(), spoken.to_string(), novel));
+    });
+    fixture(&ui);
+    settings(&ui);
+    data.set_pronouncing(true);
+    pump.pass(Duration::from_millis(900));
+
+    click(300., 446.);
+    write("The Keepers of the Long Harbour Light");
+    click(500., 446.);
+    write("Vahl");
+    write("\n");
+    write("Rem");
+    click(500., 446.);
+    write("Remm");
+    write("\n");
+
+    assert_eq!(
+        *corrected.borrow(),
+        [
+            (
+                "The Keepers of the Long Harbour Light".to_owned(),
+                "Vahl".to_owned(),
+                false
+            ),
+            ("Rem".to_owned(), "Remm".to_owned(), false),
+        ]
+    );
 }
 
 fn choose_sentence(width: u32, height: u32, scroll: bool) {
@@ -476,7 +539,7 @@ pub(super) fn reading_motion(shots: &Shots) {
     let mut row = rows.row_data(1).unwrap();
 
     row.installed = true;
-    row.status = "Installed  ·  1.5 GB".into();
+    row.status = "Installed · 1.5 GB".into();
     rows.set_row_data(1, row);
     data.set_active(1);
     data.set_voice(0);

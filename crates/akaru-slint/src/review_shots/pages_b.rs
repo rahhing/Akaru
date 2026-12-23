@@ -1,14 +1,14 @@
 use std::time::Duration;
 
-use slint::{Color, ComponentHandle, ModelRc, PhysicalSize, VecModel};
+use slint::{ComponentHandle, ModelRc, PhysicalSize, VecModel};
 
 use super::{Shots, motion::motion_shots, profile, still, trackers};
 use crate::{
     AccountsData, AutoDownloaderData, AutoField, AutoListRow, AutoRuleRow, DownloadQueueRow,
     DownloadsData, ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData,
-    ExtensionsData, InboxFileRow, InboxGroupRow, InboxPreview, InboxRootRow, InboxSuggestion,
-    MatchInboxData, NavigationEdge, OnboardingData, PageKind, ProfilesData, SavedDownloadCard,
-    ShellLayout, SignInData, SignInStep, SyncRuleRow,
+    ExtensionsData, InboxChange, InboxFileRow, InboxGroupRow, InboxPreview, InboxRootRow,
+    InboxSuggestion, MatchInboxData, NavigationEdge, OnboardingData, PageKind, ProfilesData,
+    SavedDownloadCard, ShellLayout, SignInData, SignInStep, SyncRuleRow,
 };
 
 fn settle(shots: &Shots) {
@@ -22,8 +22,8 @@ fn populate_downloads(shots: &Shots) {
 
     data.set_tab(0);
     data.set_offline_mode(false);
-    data.set_summary("3 queued · 2 saved · 4.8 GB used".into());
-    data.set_storage_detail("4.8 GB saved offline across 1 title".into());
+    data.set_summary("3 in the queue · 2 saved · 4.8 GB used".into());
+    data.set_storage_detail("4.8 GB saved offline in 1 title".into());
     data.set_download_path("/home/me/Downloads/akaru".into());
     data.set_queue(ModelRc::new(VecModel::from(vec![
         DownloadQueueRow {
@@ -32,14 +32,14 @@ fn populate_downloads(shots: &Shots) {
             subtitle: "Living Room (Plex) · 1080p".into(),
             status: "Downloading".into(),
             progress: 0.64,
-            progress_text: "64% · 1.4 GB / 2.2 GB".into(),
+            progress_text: "64% · 1.4 GB of 2.2 GB".into(),
             speed: "18.4 MB/s".into(),
             running: true,
             paused: false,
             failed: false,
             waiting: false,
             leaving: false,
-            tone: Color::from_argb_u8(255, 117, 188, 160),
+            warning: false,
         },
         DownloadQueueRow {
             key: "plex:living-room:205".into(),
@@ -54,7 +54,7 @@ fn populate_downloads(shots: &Shots) {
             failed: false,
             waiting: true,
             leaving: false,
-            tone: Color::from_argb_u8(255, 221, 170, 109),
+            warning: false,
         },
         DownloadQueueRow {
             key: "manga:seanime:ch12".into(),
@@ -62,20 +62,20 @@ fn populate_downloads(shots: &Shots) {
             subtitle: "Mangafire · Original".into(),
             status: "Paused".into(),
             progress: 0.5,
-            progress_text: "50% · 12/24 files".into(),
+            progress_text: "50% · 12 of 24 files".into(),
             speed: "".into(),
             running: false,
             paused: true,
             failed: false,
             waiting: false,
             leaving: false,
-            tone: Color::from_argb_u8(255, 151, 165, 188),
+            warning: false,
         },
     ])));
     data.set_saved(ModelRc::new(VecModel::from(vec![SavedDownloadCard {
         key: "Planet Earth".into(),
         title: "Planet Earth".into(),
-        detail: "2 items offline".into(),
+        detail: "2 saved items".into(),
         size: "4.8 GB".into(),
         cover: still(120),
     }])));
@@ -89,25 +89,19 @@ fn populate_downloads(shots: &Shots) {
 
 fn populate_extensions(shots: &Shots) {
     let data = shots.ui.global::<ExtensionsData>();
-    let lavender = Color::from_argb_encoded(0xffc7c2ff);
-    let green = Color::from_argb_encoded(0xff8adab0);
-    let amber = Color::from_argb_encoded(0xfffcd34d);
-    let orange = Color::from_argb_encoded(0xffebad7d);
-    let gray = Color::from_argb_encoded(0xffb7b7bf);
 
     let archive = ExtensionCardData {
         key: 0,
         name: "Archive Index".into(),
         author: "Archive contributors".into(),
         version: "2.4.0".into(),
-        kind: "Anime torrent".into(),
+        kind: "Anime torrents".into(),
         description:
             "Search seasonal releases and browse recent uploads from the community archive.".into(),
         icon_kind: 1,
-        trust: "Bundled".into(),
-        trust_tone: lavender,
+        trust: "Comes with Akaru".into(),
         status: "Update available".into(),
-        status_tone: green,
+        blocked: false,
         installed: true,
         update: true,
         docs: true,
@@ -123,9 +117,8 @@ fn populate_extensions(shots: &Shots) {
         description: "Stream episodes with configurable audio and subtitle preferences.".into(),
         icon_kind: 2,
         trust: "Trusted".into(),
-        trust_tone: Color::from_argb_encoded(0xffb8cdea),
-        status: "Enabled".into(),
-        status_tone: green,
+        status: "On".into(),
+        blocked: false,
         installed: true,
         ..Default::default()
     };
@@ -137,10 +130,9 @@ fn populate_extensions(shots: &Shots) {
         kind: "Manga".into(),
         description: "Find chapters across community translations in multiple languages.".into(),
         icon_kind: 3,
-        trust: "Unverified".into(),
-        trust_tone: amber,
-        status: "Invalid".into(),
-        status_tone: orange,
+        trust: "Not verified".into(),
+        status: "Not working".into(),
+        blocked: true,
         installed: true,
         broken: true,
         ..Default::default()
@@ -150,13 +142,12 @@ fn populate_extensions(shots: &Shots) {
         name: "After Dusk".into(),
         author: "Studio Meridian".into(),
         version: "1.0.0".into(),
-        kind: "Palettes".into(),
+        kind: "Themes".into(),
         description: "A slate palette with indigo accents and warmer interface text.".into(),
         icon_kind: 9,
-        trust: "Bundled".into(),
-        trust_tone: lavender,
-        status: "Disabled".into(),
-        status_tone: gray,
+        trust: "Comes with Akaru".into(),
+        status: "Off".into(),
+        blocked: false,
         installed: true,
         ..Default::default()
     };
@@ -179,12 +170,12 @@ fn populate_extensions(shots: &Shots) {
     data.set_language("English · Multi".into());
     data.set_permissions(ModelRc::new(VecModel::from(vec![
         ExtensionNote {
-            text: "Connect to public websites".into(),
-            tone: gray,
+            text: "Connect to websites".into(),
+            warning: false,
         },
         ExtensionNote {
-            text: "Known domains · archive.example.org".into(),
-            tone: gray,
+            text: "Websites it uses · archive.example.org".into(),
+            warning: false,
         },
     ])));
     data.set_provider_summary("Smart search".into());
@@ -247,7 +238,7 @@ fn populate_autodl(shots: &Shots) {
     data.set_profiles(ModelRc::new(VecModel::from(vec![AutoListRow {
         id: "1".into(),
         title: "Preferred 1080p".into(),
-        detail: "3 conditions · Minimum score 15 · 20 min delay".into(),
+        detail: "3 conditions · Minimum score 15 · Waits 20m".into(),
         ..Default::default()
     }])));
     data.set_queue(ModelRc::new(VecModel::from(vec![AutoListRow {
@@ -259,26 +250,30 @@ fn populate_autodl(shots: &Shots) {
         retry: false,
     }])));
     data.set_identity(ModelRc::new(VecModel::from(vec![
-        field("anilist", "AniList ID", "9851"),
+        field("anilist", "AniList number", "9851"),
         field("name", "Title", "Glass Harbor"),
     ])));
     data.set_episodes(ModelRc::new(VecModel::from(vec![
         field("episode-number", "Episode number or range", ""),
-        field("offset", "Add to release episode numbers", "-12"),
+        field("offset", "Add to the episode number", "-12"),
     ])));
     data.set_filters(ModelRc::new(VecModel::from(vec![
         field("groups", "Release groups", "North"),
         field("resolutions", "Resolutions", "1080"),
     ])));
-    data.set_sources(ModelRc::new(VecModel::from(vec![
-        field("providers", "Provider IDs", "rss:4"),
-    ])));
-    data.set_settings(ModelRc::new(VecModel::from(vec![
-        field("client-directory", "External client path", "/shared/anime"),
-    ])));
+    data.set_sources(ModelRc::new(VecModel::from(vec![field(
+        "providers",
+        "Sources",
+        "rss:4",
+    )])));
+    data.set_settings(ModelRc::new(VecModel::from(vec![field(
+        "client-directory",
+        "External client path",
+        "/shared/anime",
+    )])));
     data.set_feed_form(ModelRc::new(VecModel::from(vec![
         field("feed-name", "Name", "North releases"),
-        field("feed-url", "Feed URL", "https://example.org/rss"),
+        field("feed-url", "Feed address", "https://example.org/rss"),
     ])));
 }
 
@@ -351,7 +346,7 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
                 failed: false,
                 waiting: false,
                 leaving: false,
-                tone: Color::from_argb_u8(255, 117, 188, 160),
+                warning: false,
             },
             DownloadQueueRow {
                 key: "b".into(),
@@ -359,14 +354,14 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
                 subtitle: "Mangafire · Original".into(),
                 status: "Downloading".into(),
                 progress: 0.85,
-                progress_text: "85% · 20/24 files".into(),
+                progress_text: "85% · 20 of 24 files".into(),
                 speed: "6.2 MB/s".into(),
                 running: true,
                 paused: false,
                 failed: false,
                 waiting: false,
                 leaving: false,
-                tone: Color::from_argb_u8(255, 117, 188, 160),
+                warning: false,
             },
         ]));
 
@@ -378,7 +373,7 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
         settle(&shots);
         if let Some(mut row0) = slint::Model::row_data(&*model, 0) {
             row0.progress = 0.78;
-            row0.progress_text = "78% · 1.7 GB / 2.2 GB".into();
+            row0.progress_text = "78% · 1.7 GB of 2.2 GB".into();
             slint::Model::set_row_data(&*model, 0, row0);
         }
         if let Some(mut row1) = slint::Model::row_data(&*model, 1) {
@@ -432,9 +427,10 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
     shots
         .ui
         .global::<InboxPreview>()
-        .set_changes(ModelRc::new(VecModel::from(vec![
-            "Frieren - 01 (1080p).mkv\n→ Match to AniList 154587".into(),
-        ])));
+        .set_changes(ModelRc::new(VecModel::from(vec![InboxChange {
+            file: "Frieren - 01 (1080p).mkv".into(),
+            effect: "Will be matched to AniList 154587".into(),
+        }])));
     settle(&shots);
     shots.take("09-match-inbox-preview.png");
     shots
@@ -444,7 +440,7 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
 
     let accounts = shots.ui.global::<AccountsData>();
 
-    accounts.set_account_state("Local lists active".into());
+    accounts.set_account_state("Not connected".into());
     accounts.set_trackers(trackers());
     shots.ui.set_page(PageKind::Accounts);
     settle(&shots);
@@ -464,14 +460,14 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
         shots.strip("strip-sign-in-forward", 14);
     }
     settle(&shots);
-    sign_in.set_error("The server rejected the sign-in credentials.".into());
+    sign_in.set_error("Wrong username or password. Try again.".into());
     settle(&shots);
     shots.take("12-sign-in-error.png");
 
     sign_in.set_error("".into());
     sign_in.set_step(SignInStep::QuickConnect);
     sign_in.set_code("482913".into());
-    sign_in.set_status("Waiting for you to approve the code".into());
+    sign_in.set_status("Waiting for you to enter the code…".into());
     settle(&shots);
     shots.take("13-sign-in-code.png");
 
@@ -491,9 +487,9 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
     settle(&shots);
     shots.take("15-onboarding-1.png");
 
-    onboarding.set_step(4);
+    onboarding.set_step(5);
     settle(&shots);
-    shots.take("16-onboarding-4.png");
+    shots.take("16-onboarding-5.png");
 
     let profiles = shots.ui.global::<ProfilesData>();
     let everyone = vec![
@@ -509,7 +505,6 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
     shots.take("17-profiles.png");
 
     profiles.set_unlocking(1);
-    profiles.set_unlocking_name("Sam".into());
     profiles.set_notice("Wrong PIN. Try again.".into());
     if animate {
         shots.strip("strip-profiles-pin", 12);

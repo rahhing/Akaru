@@ -1,11 +1,7 @@
-#[path = "../../../fixtures/servers/replay.rs"]
-mod replay;
-
 use akaru_plex::PlexClient;
 use akaru_servers::{ClientIdentity, Endpoint, PreviewIndex, ServerHttp, Source, Token};
+use akaru_testkit::Replay;
 use akaru_types::{ServerId, ServerItemId, VersionId};
-
-use crate::replay::Replay;
 
 const BIF_START: [u8; 12] = [137, 66, 73, 70, 13, 10, 26, 10, 0, 0, 0, 0];
 

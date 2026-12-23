@@ -1,16 +1,14 @@
 use std::{path::PathBuf, time::Duration};
 
 use slint::{
-    ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, VecModel, platform::WindowEvent,
+    ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, platform::WindowEvent,
 };
 
 use super::{
-    Shots, motion::motion_shots, music_art, review_schedule, review_window, seed_lists,
-    stats_sections, strings,
+    Shots, motion::motion_shots, review_schedule, review_window, seed_lists, stats_sections,
 };
 use crate::{
-    ListEdit, MyListsData, PageKind, Poster, ScheduleData, SearchCard, SearchData, SearchFacet,
-    ShellLayout, StatsData, StatsMetric, StatsSource,
+    ListEdit, MyListsData, PageKind, ScheduleData, ShellLayout, StatsData, StatsMetric, StatsSource,
 };
 
 const SIZES: [(u32, u32); 3] = [(1024, 640), (1440, 900), (1920, 1080)];
@@ -55,72 +53,6 @@ fn wheel(shots: &Shots, distance: f32) {
             delta_x: 0.0,
             delta_y: -distance,
         });
-}
-
-fn search_cards(count: usize) -> ModelRc<SearchCard> {
-    ModelRc::new(VecModel::from(
-        (0..count)
-            .map(|index| SearchCard {
-                row: index as i32,
-                poster: Poster {
-                    id: index as i32,
-                    title: [
-                        "Orbit of Ash",
-                        "Agents of the Four Seasons: Dance of Spring",
-                        "Paper Planets",
-                    ][index % 3]
-                        .into(),
-                    season: "Spring 2025".into(),
-                    cover: music_art(index % 6, false),
-                    ..Default::default()
-                },
-            })
-            .collect::<Vec<_>>(),
-    ))
-}
-
-#[test]
-#[ignore = "renders the search page into AKARU_REVIEW_SHOTS"]
-fn review_search_page() {
-    let shots = shots("search");
-    let search = shots.ui.global::<SearchData>();
-    let facets = [
-        ("sort", "Best match", "Highest score", 0),
-        ("genre", "All genres", "Science fiction", 1),
-        ("tag", "All tags", "Space", 0),
-        ("format", "All formats", "TV", 1),
-        ("release", "All statuses", "Finished", 0),
-        ("season", "All seasons", "Spring", 0),
-        ("year", "Any year", "2025", 0),
-        ("score", "Any score", "8 and up", 0),
-    ]
-    .map(|(icon, empty, choice, selection)| SearchFacet {
-        icon: icon.into(),
-        options: strings(&[empty, choice]),
-        selection,
-    });
-
-    search.set_heading("Search".into());
-    search.set_sources(strings(&["All sources", "AniList anime"]));
-    search.set_source(1);
-    search.set_facets(ModelRc::from(facets.as_slice()));
-    search.set_active_filters(2);
-    search.set_ani_filters(true);
-    search.set_status("Enter a title to search your sources.".into());
-    shots.ui.set_page(PageKind::Search);
-    settled(&shots, "empty.png");
-
-    search.set_query("orbit".into());
-    search.set_status("Searching…".into());
-    search.set_busy(true);
-    settled(&shots, "loading.png");
-
-    search.set_busy(false);
-    search.set_status("40 results".into());
-    search.set_cards(search_cards(40));
-    search.set_result_revision(search.get_result_revision() + 1);
-    shots.strip("arrive", 12);
-    settled(&shots, "results.png");
 }
 
 #[test]
@@ -218,7 +150,13 @@ fn review_lists_page() {
     settled(&shots, "after-removal.png");
 
     data.set_sections(ModelRc::default());
-    data.set_notice("No titles match these filters.".into());
+    data.set_page_notice(crate::pages::notice::note(
+        crate::NoticeKind::NoMatch,
+        "No titles match these filters",
+        "Clear the filters to see the whole list.",
+        "Clear filters",
+        crate::NoticeAct::Filters,
+    ));
     settled(&shots, "empty.png");
 }
 
@@ -231,14 +169,13 @@ fn review_stats_page() {
         .map(|index| StatsMetric {
             name: format!("Agents of the Four Seasons: Dance of Spring · Episode {index}").into(),
             count: "Dec 21 20:30".into(),
-            detail: "akaru · Plex".into(),
+            detail: "Akaru · Plex".into(),
             ..Default::default()
         })
         .collect::<Vec<_>>();
 
     data.set_local_ready(false);
     data.set_connected_ready(false);
-    data.set_history_status("Loading connected history…".into());
     data.set_busy(true);
     shots.ui.set_page(PageKind::Stats);
     settled(&shots, "loading.png");
@@ -246,7 +183,6 @@ fn review_stats_page() {
     data.set_sections(ModelRc::from(stats_sections().as_slice()));
     data.set_recent(ModelRc::from(recent.as_slice()));
     data.set_busy(false);
-    data.set_history_status("".into());
     data.set_local_ready(true);
     data.set_connected_ready(true);
     shots.strip("arrive", 13);

@@ -1,0 +1,126 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { EpisodeRow } from "../data.slint";
+import { Look } from "../styles.slint";
+import { Icon } from "../components/basics.slint";
+import { Motion } from "../components/motion.slint";
+import { Surfaces } from "../components/surface.slint";
+import { EpisodeBase } from "episodes.slint";
+
+export global TableMetrics {
+    out property <length> row: max(38px, Look.row-height);
+    out property <length> inset: 12px;
+    out property <length> number: 40px;
+    out property <length> date: 116px;
+    out property <length> length: 84px;
+    out property <length> controls: 112px;
+}
+
+component Cell inherits Text {
+    height: TableMetrics.row;
+    font-size: 13px;
+    font-weight: Tokens.weight-medium;
+    color: Theme.ink.with-alpha(0.56);
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component TableRow inherits EpisodeBase {
+    property <bool> partial: root.item.progress > 0 && !root.item.watched;
+    property <length> length-x: root.controls-x - TableMetrics.length - 8px;
+    property <length> date-x: root.length-x - TableMetrics.date;
+    property <length> name-x: TableMetrics.inset + TableMetrics.number;
+    property <length> name-end: (root.item.date != "" ? root.date-x : root.length-x) - 16px;
+
+    border-radius: Look.row-corner;
+    background: Theme.ink.with-alpha(root.hot ? 0.10 : root.current ? 0.072 : 0);
+    controls-x: self.width - TableMetrics.controls - 2px;
+    controls-y: (self.height - 36px) / 2;
+    controls-across: true;
+    reveal-right: root.name-end;
+    reveal-y: (self.height - 36px) / 2;
+
+    if Surfaces.ruled: Rectangle {
+        x: TableMetrics.inset;
+        y: parent.height - 1px;
+        width: parent.width - 2 * TableMetrics.inset;
+        height: 1px;
+        background: Surfaces.rule;
+    }
+    Cell {
+        x: TableMetrics.inset;
+        width: TableMetrics.number - 8px;
+        text: root.item.number > 0 ? root.item.number : "";
+    }
+    Cell {
+        x: root.name-x;
+        width: max(0px, root.name-end - self.x - (root.protected-episode ? 76px : 0px));
+        text: root.name;
+        font-size: 14px;
+        font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
+        color: Theme.ink.with-alpha(root.hot || root.current ? 1 : root.item.watched ? 0.56 : 0.9);
+    }
+    Cell {
+        x: root.date-x;
+        width: TableMetrics.date - 12px;
+        text: root.item.date;
+        horizontal-alignment: right;
+    }
+    Cell {
+        x: root.length-x;
+        width: TableMetrics.length;
+        text: root.item.length;
+        horizontal-alignment: right;
+    }
+    Rectangle {
+        x: root.controls-x;
+        width: 74px;
+        opacity: root.hot ? 0 : 1;
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+        if root.item.watched: Icon {
+            x: parent.width - self.width - 10px;
+            source: @image-url("../assets/icons/check.svg");
+            size: 16px;
+            tint: Theme.ink.with-alpha(0.55);
+        }
+        if root.partial: Rectangle {
+            x: parent.width - self.width - 10px;
+            width: 48px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: Theme.ink.with-alpha(0.24);
+
+            Rectangle {
+                x: 0px;
+                width: parent.width * clamp(root.item.progress, 0, 1);
+                border-radius: parent.border-radius;
+                background: Theme.ink;
+            }
+        }
+    }
+}
+
+export component EpisodeTable inherits Rectangle {
+    in property <[EpisodeRow]> rows;
+    in property <length> offset;
+    in property <bool> leaving;
+    property <int> first: max(0, floor(root.offset / TableMetrics.row) - 1);
+    property <int> slots: min(root.rows.length, ceil(root.height / TableMetrics.row) + 2);
+
+    for slot in root.slots: holder := Rectangle {
+        property <int> index: root.first + mod(mod(slot - root.first, root.slots) + root.slots, root.slots);
+        x: 0px;
+        y: self.index * TableMetrics.row - root.offset;
+        width: root.width;
+        height: TableMetrics.row;
+
+        if holder.index < root.rows.length: TableRow {
+            width: parent.width;
+            height: parent.height;
+            item: root.rows[holder.index];
+            index: holder.index;
+            leaving: root.leaving;
+        }
+    }
+}

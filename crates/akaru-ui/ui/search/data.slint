@@ -1,0 +1,156 @@
+import { Poster } from "../data.slint";
+
+export struct SearchChip {
+    id: int,
+    label: string,
+    icon: string,
+    state: int,
+}
+
+export struct SearchShelfRow {
+    row: int,
+    heading: string,
+    posters: [Poster],
+}
+
+export struct SearchSide {
+    id: int,
+    title: string,
+    detail: string,
+    action: string,
+    cover-url: string,
+    cover: image,
+}
+
+export struct SearchBest {
+    id: int,
+    title: string,
+    eyebrow: string,
+    detail: string,
+    action: string,
+    reading: bool,
+    wide-url: string,
+    wide: image,
+    cover-url: string,
+    cover: image,
+}
+
+export struct SearchMood {
+    label: string,
+    art-url: string,
+    art: image,
+}
+
+export struct SearchFilterGroup {
+    id: int,
+    heading: string,
+    summary: string,
+    shown: bool,
+    searchable: bool,
+    span: bool,
+    options: [SearchChip],
+    least: int,
+    most: int,
+    step: int,
+    low: int,
+    high: int,
+}
+
+export struct SentenceWord {
+    text: string,
+    filter: int,
+    active: int,
+}
+
+export enum SearchMode { idle, stage, grid }
+
+export global SearchData {
+    in-out property <string> query;
+    in-out property <SearchMode> mode;
+    in-out property <bool> advanced;
+    in-out property <[SearchChip]> areas;
+    in-out property <int> area;
+    in-out property <[SearchChip]> active;
+    in-out property <[string]> recents;
+    in-out property <[string]> saved;
+    in-out property <[SearchMood]> moods;
+    in-out property <bool> has-best;
+    in-out property <SearchBest> best;
+    in-out property <[SearchSide]> sides;
+    in-out property <[SearchShelfRow]> shelves;
+    in-out property <[Poster]> cards;
+    in-out property <string> area-heading;
+    in-out property <[string]> sorts;
+    in-out property <int> sort;
+    in-out property <[SearchFilterGroup]> filters;
+    in-out property <bool> filters-open;
+    in-out property <string> tag-query;
+    in-out property <[SentenceWord]> sentence;
+    in-out property <string> completion;
+    in-out property <string> total;
+    in-out property <string> notice;
+    in-out property <bool> busy;
+    in-out property <bool> dimmed;
+    in-out property <bool> has-more;
+    in-out property <bool> naming;
+    in-out property <string> save-name;
+    in-out property <string> empty-title;
+    in-out property <string> empty-help;
+    in-out property <string> empty-action;
+    in-out property <bool> empty-offline;
+    in-out property <length> scroll;
+    in-out property <int> result-revision;
+    in-out property <int> columns: 1;
+    in-out property <bool> field-active;
+    in-out property <int> refocus;
+    in-out property <int> jump: -1;
+    in-out property <int> grabbed: -1;
+    in-out property <string> field-key: "S";
+    in-out property <string> advanced-key: "Ctrl E";
+
+    callback edited();
+    callback submitted();
+    callback area-picked(int);
+    callback open-row(int);
+    callback play-row(int);
+    callback open-shelf(int);
+    callback recent-picked(int);
+    callback recent-removed(int);
+    callback recents-cleared();
+    callback saved-picked(int);
+    callback saved-removed(int);
+    callback mood-picked(int);
+    callback filter-picked(int, int);
+    callback filter-stretched(int, int, int);
+    callback filter-nudged(bool);
+    callback active-removed(int);
+    callback reset();
+    callback sorted(int);
+    callback tag-edited();
+    callback word-picked(int);
+    callback advance(bool);
+    callback name-search();
+    callback save-search();
+    callback empty-acted();
+    callback more();
+    callback need-shelf-art(int, int);
+    callback visible-cards(int, int);
+}
+
+export global SearchRows {
+    out property <int> field: 1;
+    out property <int> areas: 2;
+    out property <int> active: 3;
+    out property <int> saved: 4;
+    out property <int> recent: 5;
+    out property <int> moods: 6;
+    out property <int> best: 7;
+    out property <int> sides: 8;
+    out property <int> grid: 9;
+    out property <int> empty: 10;
+    out property <int> words: 11;
+    out property <int> top: 12;
+    out property <int> toolbar: 13;
+    out property <int> shelves: 20;
+    out property <int> filters: 100;
+}

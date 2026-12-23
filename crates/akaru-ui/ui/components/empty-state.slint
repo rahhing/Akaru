@@ -4,9 +4,11 @@ import { FocusState } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Button, ButtonIntent } from "buttons.slint";
 import { Reveal } from "motion.slint";
+import { RowRule, Surfaces } from "surface.slint";
+import { Look } from "../styles.slint";
 
 export enum NoticeKind { none, loading, empty, no-match, failed, offline, setup }
-export enum NoticeAct { none, retry, downloads, servers, accounts, extensions, libraries, discover, settings }
+export enum NoticeAct { none, retry, downloads, servers, accounts, extensions, libraries, discover, manga, settings, filters }
 
 export struct Notice {
     kind: NoticeKind,
@@ -50,12 +52,12 @@ export component EmptyState inherits Reveal {
         alignment: center;
 
         Rectangle {
-            height: 64px;
+            height: Surfaces.boxed ? 64px : 32px;
 
             Rectangle {
                 width: 64px;
-                border-radius: 32px;
-                background: Theme.ink.with-alpha(0.06);
+                border-radius: min(self.height / 2, max(Look.control-corner, Look.panel-corner));
+                background: Surfaces.boxed ? Theme.ink.with-alpha(0.06) : transparent;
 
                 Icon {
                     size: 28px;
@@ -73,8 +75,8 @@ export component EmptyState inherits Reveal {
         Text {
             text: root.title;
             color: Theme.ink;
-            font-size: 20px;
-            font-weight: Tokens.weight-semibold;
+            font-size: clamp(Look.section-size - 2px, 17px, 28px);
+            font-weight: Look.section-weight;
             horizontal-alignment: center;
             wrap: word-wrap;
         }
@@ -131,12 +133,14 @@ export component RowNotice inherits Reveal {
     height: 52px;
 
     Rectangle {
-        border-radius: 14px;
-        background: Theme.ink.with-alpha(0.04);
+        border-radius: min(14px, Look.panel-corner);
+        background: Surfaces.boxed ? Theme.ink.with-alpha(0.04) : transparent;
+
+        if !Surfaces.boxed: RowRule { }
 
         HorizontalLayout {
-            padding-left: 16px;
-            padding-right: 8px;
+            padding-left: Surfaces.inset;
+            padding-right: Surfaces.boxed ? 8px : 0px;
             spacing: 12px;
 
             if root.warning: Icon {
@@ -166,4 +170,15 @@ export component RowNotice inherits Reveal {
             }
         }
     }
+}
+
+export component NoticeLine inherits RowNotice {
+    in property <Notice> notice;
+    in property <int> section-id: -1;
+
+    text: root.notice.title;
+    action: root.notice.action;
+    warning: root.notice.kind == NoticeKind.failed || root.notice.kind == NoticeKind.offline;
+    focused: root.section-id >= 0 && FocusState.is(root.section-id, Notices.row, 0);
+    pressed => { Notices.act(root.notice.act); }
 }

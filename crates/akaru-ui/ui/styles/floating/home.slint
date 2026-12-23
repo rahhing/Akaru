@@ -1,0 +1,66 @@
+import { HomeHero } from "../../components/hero.slint";
+import { Reveal } from "../../components/motion.slint";
+import { PageLayout } from "../../components/page-layout.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { BackdropSpotlightData, HomeData } from "../../pages.slint";
+import { ShellLayout } from "../../settings-data.slint";
+import { HomeFrame, HomeGlow, HomeScroll, HomeShelves, HomeTools } from "../../home/parts.slint";
+
+export component StyleHome inherits HomeFrame {
+    property <length> hero-top: ShellLayout.page-top + 8px;
+    property <length> hero-height: PageLayout.hero-height(root.column-width, root.height);
+
+    tools-top: tools.y + page.content-y;
+
+    changed top-focused => { if root.top-focused { page.glide-to(0px); } }
+    changed content-row => {
+        if root.content-row == HomeData.feature-row { page.glide-to(0px); }
+        else if root.content-row == HomeData.actions-row { page.reveal(column.y, tools.height); }
+    }
+
+    HomeGlow {
+        x: -ShellLayout.left;
+        y: 0px;
+        width: root.width + ShellLayout.left + ShellLayout.right;
+        height: min(root.height, root.hero-top + root.hero-height + 180px);
+    }
+
+    page := HomeScroll {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
+
+        if root.featured: Reveal {
+            x: 0px;
+            y: root.hero-top;
+            width: root.width;
+            height: root.hero-height;
+
+            HomeHero {
+                item: BackdropSpotlightData.item;
+                banner: HomeData.banner;
+                count: BackdropSpotlightData.count;
+                index: BackdropSpotlightData.index;
+                active: page.content-y > -(root.hero-height * 0.7);
+                open(id) => { HomeData.open-title(id); }
+                choose(index) => { BackdropSpotlightData.choose(index); }
+            }
+        }
+
+        column := HomeShelves {
+            x: root.column-x;
+            y: root.featured ? root.hero-top + root.hero-height + 36px : root.hero-top + 8px;
+            width: root.column-width;
+            page-width: root.width;
+            reveal(top, height) => { page.reveal(column.y + top, height); }
+            pan-page(delta) => { page.pan(delta); }
+        }
+
+        tools := HomeTools {
+            x: root.column-x + root.column-width - self.width;
+            y: column.y - 4px;
+        }
+    }
+}

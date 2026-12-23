@@ -10,10 +10,15 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use url::{Url, form_urlencoded};
 
-use crate::{DebridError, ProviderKind, ResponseIssue, TorrentId, rate::RateLimit};
+use crate::{
+    DebridError, ProviderKind, ResponseIssue, TorrentId,
+    rate::RateLimit,
+    rules::{Code, Refusal, Reply, Rules},
+};
 
 pub(crate) struct Http {
     pub(crate) provider: ProviderKind,
+    rules: &'static Rules,
     client: ScopedClient,
     secrets: Arc<dyn SecretStore>,
     secret_id: SecretId,
@@ -29,13 +34,16 @@ impl Http {
         secret_id: SecretId,
         base: Url,
     ) -> Self {
+        let rules = Rules::of(provider);
+
         Self {
             provider,
+            rules,
             client,
             secrets,
             secret_id,
             base,
-            limit: RateLimit::new(provider),
+            limit: RateLimit::new(rules.windows),
         }
     }
 
@@ -64,7 +72,11 @@ impl Http {
         path: &[&str],
         query: &[(&str, &str)],
     ) -> Result<T, DebridError> {
-        self.request("GET", path, query, None).await
+        self.request(Request {
+            query,
+            ..Request::new("GET", path)
+        })
+        .await
     }
 
     pub(crate) async fn post<T: DeserializeOwned>(
@@ -72,36 +84,42 @@ impl Http {
         path: &[&str],
         body: Body,
     ) -> Result<T, DebridError> {
-        self.request("POST", path, &[], Some(body)).await
+        self.request(Request {
+            body: Some(body),
+            ..Request::new("POST", path)
+        })
+        .await
     }
 
     pub(crate) async fn request<T: DeserializeOwned>(
         &self,
-        method: &str,
-        path: &[&str],
-        query: &[(&str, &str)],
-        body: Option<Body>,
+        request: Request<'_>,
     ) -> Result<T, DebridError> {
-        let (_, payload) = self.exchange(method, path, query, body).await?;
+        let (_, payload) = self.exchange(request).await?;
 
         serde_json::from_value(payload).map_err(|_| self.invalid(ResponseIssue::UnexpectedData))
     }
 
     pub(crate) async fn post_status(&self, path: &[&str], body: Body) -> Result<u16, DebridError> {
-        let (status, _) = self.exchange("POST", path, &[], Some(body)).await?;
+        let request = Request {
+            body: Some(body),
+            ..Request::new("POST", path)
+        };
+        let (status, _) = self.exchange(request).await?;
 
         Ok(status)
     }
 
-    async fn exchange(
-        &self,
-        method: &str,
-        path: &[&str],
-        query: &[(&str, &str)],
-        body: Option<Body>,
-    ) -> Result<(u16, Value), DebridError> {
+    async fn exchange(&self, request: Request<'_>) -> Result<(u16, Value), DebridError> {
         let provider = self.provider;
-        let creating = provider == ProviderKind::TorBox && path == ["torrents", "createtorrent"];
+        let Request {
+            method,
+            path,
+            query,
+            body,
+            key: placement,
+            creating,
+        } = request;
 
         self.limit.acquire(creating).await;
 
@@ -135,10 +153,13 @@ impl Http {
 
         let mut headers = vec![("accept".into(), "application/json".into())];
 
-        if provider == ProviderKind::TorBox && path == ["torrents", "requestdl"] {
-            url.query_pairs_mut().append_pair("token", key);
-        } else {
-            headers.push(("authorization".into(), format!("Bearer {key}")));
+        match placement {
+            KeyPlacement::Header => {
+                headers.push(("authorization".into(), format!("Bearer {key}")));
+            }
+            KeyPlacement::Query(name) => {
+                url.query_pairs_mut().append_pair(name, key);
+            }
         }
 
         let response = self
@@ -167,7 +188,7 @@ impl Http {
         response: &FetchResponse,
         creating: bool,
     ) -> Result<Value, DebridError> {
-        let mut payload = if response.body.is_empty() {
+        let payload = if response.body.is_empty() {
             Ok(Value::Null)
         } else {
             serde_json::from_slice::<Value>(&response.body)
@@ -175,26 +196,15 @@ impl Http {
 
         let retry_after = retry_after(response);
         let document = payload.as_ref().unwrap_or(&Value::Null);
-        let code = match self.provider {
-            ProviderKind::TorBox => document["error"].as_str().map(Code::Text),
-            ProviderKind::RealDebrid => document["error_code"].as_i64().map(Code::Number),
-            ProviderKind::AllDebrid => document["error"]["code"].as_str().map(Code::Text),
-            ProviderKind::Premiumize => document["code"].as_str().map(Code::Text),
-        };
-        let success = match self.provider {
-            ProviderKind::TorBox => document["success"].as_bool(),
-            ProviderKind::RealDebrid => Some(response.is_success()),
-            ProviderKind::AllDebrid | ProviderKind::Premiumize => {
-                match document["status"].as_str() {
-                    Some("success") => Some(true),
-                    Some("error") => Some(false),
-                    _ => None,
-                }
-            }
-        };
+        let Reply { success, code } = (self.rules.read)(response, document);
 
         if !response.is_success() || success == Some(false) {
-            let error = service_error(self.provider, response.status, code, retry_after);
+            let refusal = Refusal {
+                status: response.status,
+                code,
+                retry_after,
+            };
+            let error = refusal.error(self.provider);
 
             if let DebridError::RateLimited { retry_after, .. } = error {
                 self.limit
@@ -204,154 +214,51 @@ impl Http {
             return Err(error);
         }
 
-        let payload = payload
-            .as_mut()
-            .map_err(|_| self.invalid(ResponseIssue::InvalidJson))?;
+        let payload = payload.map_err(|_| self.invalid(ResponseIssue::InvalidJson))?;
 
         if success != Some(true) {
             return Err(self.invalid(ResponseIssue::UnexpectedData));
         }
 
-        Ok(match self.provider {
-            ProviderKind::TorBox | ProviderKind::AllDebrid => payload["data"].take(),
-            ProviderKind::RealDebrid | ProviderKind::Premiumize => payload.take(),
-        })
+        Ok((self.rules.data)(payload))
     }
 
     pub(crate) fn item_error(&self, code: &str) -> DebridError {
-        service_error(self.provider, 200, Some(Code::Text(code)), None)
+        let refusal = Refusal {
+            status: 200,
+            code: Some(Code::Text(code)),
+            retry_after: None,
+        };
+
+        refusal.error(self.provider)
     }
 }
 
-enum Code<'a> {
-    Number(i64),
-    Text(&'a str),
+pub(crate) struct Request<'a> {
+    pub(crate) method: &'a str,
+    pub(crate) path: &'a [&'a str],
+    pub(crate) query: &'a [(&'a str, &'a str)],
+    pub(crate) body: Option<Body>,
+    pub(crate) key: KeyPlacement,
+    pub(crate) creating: bool,
 }
 
-fn service_error(
-    provider: ProviderKind,
-    status: u16,
-    code: Option<Code<'_>>,
-    retry_after: Option<Duration>,
-) -> DebridError {
-    use Code::{Number, Text};
-    use DebridError::{
-        Authentication, DuplicateTransfer, NotCached, NotFound, PermissionDenied, ProviderOutage,
-        Quota, RateLimited, Redirect, Rejected, UnsupportedFile,
-    };
-
-    match (provider, code) {
-        (ProviderKind::TorBox, Some(Text("NO_AUTH" | "BAD_TOKEN" | "AUTH_ERROR")))
-        | (ProviderKind::RealDebrid, Some(Number(8 | 10..=13)))
-        | (ProviderKind::AllDebrid, Some(Text("AUTH_MISSING_APIKEY" | "AUTH_BAD_APIKEY")))
-        | (ProviderKind::Premiumize, Some(Text("authentication_failed"))) => {
-            Authentication { provider }
+impl<'a> Request<'a> {
+    pub(crate) fn new(method: &'a str, path: &'a [&'a str]) -> Self {
+        Self {
+            method,
+            path,
+            query: &[],
+            body: None,
+            key: KeyPlacement::Header,
+            creating: false,
         }
-
-        (ProviderKind::RealDebrid, Some(Number(9 | 14 | 15 | 20 | 22)))
-        | (
-            ProviderKind::AllDebrid,
-            Some(Text("AUTH_BLOCKED" | "AUTH_USER_BANNED" | "MAGNET_MUST_BE_PREMIUM")),
-        )
-        | (ProviderKind::Premiumize, Some(Text("permission_denied"))) => {
-            PermissionDenied { provider }
-        }
-
-        (
-            ProviderKind::TorBox,
-            Some(Text(
-                "MONTHLY_LIMIT"
-                | "COOLDOWN_LIMIT"
-                | "ACTIVE_LIMIT"
-                | "DOWNLOAD_TOO_LARGE"
-                | "DOWNLOAD_LIMIT_REACHED"
-                | "DAILY_BANDWIDTH_LIMIT_EXCEEDED"
-                | "AIRLOCK_LIMIT_REACHED",
-            )),
-        )
-        | (ProviderKind::RealDebrid, Some(Number(18 | 21 | 23 | 29 | 36)))
-        | (
-            ProviderKind::AllDebrid,
-            Some(Text(
-                "LINK_TOO_MANY_DOWNLOADS"
-                | "LINK_HOST_LIMIT_REACHED"
-                | "FREE_TRIAL_LIMIT_REACHED"
-                | "MAGNET_TOO_MANY_ACTIVE"
-                | "MAGNET_TOO_MANY"
-                | "MAGNET_TOO_LARGE",
-            )),
-        )
-        | (
-            ProviderKind::Premiumize,
-            Some(Text("service_limit_reached" | "account_limit_reached")),
-        ) => Quota { provider },
-
-        (ProviderKind::TorBox, Some(Text("DOWNLOAD_NOT_CACHED"))) => NotCached { provider },
-
-        (ProviderKind::TorBox, Some(Text("BOZO_TORRENT" | "BOZO_FILE" | "UNSUPPORTED_SITE")))
-        | (ProviderKind::RealDebrid, Some(Number(16 | 26 | 28 | 30 | 35)))
-        | (
-            ProviderKind::AllDebrid,
-            Some(Text("MAGNET_INVALID_FILE" | "LINK_NOT_SUPPORTED" | "LINK_HOST_NOT_SUPPORTED")),
-        )
-        | (ProviderKind::Premiumize, Some(Text("service_unsupported"))) => {
-            UnsupportedFile { provider }
-        }
-
-        (ProviderKind::TorBox, Some(Text("ITEM_NOT_FOUND")))
-        | (ProviderKind::RealDebrid, Some(Number(7 | 24)))
-        | (ProviderKind::AllDebrid, Some(Text("MAGNET_INVALID_ID" | "LINK_DOWN")))
-        | (ProviderKind::Premiumize, Some(Text("not_found"))) => NotFound { provider },
-
-        (ProviderKind::TorBox, Some(Text("DUPLICATE_ITEM")))
-        | (ProviderKind::RealDebrid, Some(Number(33))) => DuplicateTransfer { provider },
-
-        (ProviderKind::TorBox, Some(Text("RATE_LIMIT_EXCEEDED")))
-        | (ProviderKind::RealDebrid, Some(Number(5 | 34)))
-        | (ProviderKind::Premiumize, Some(Text("rate_limit_reached"))) => RateLimited {
-            provider,
-            retry_after,
-        },
-
-        (ProviderKind::RealDebrid, Some(Number(-1 | 6 | 17 | 19 | 25)))
-        | (
-            ProviderKind::AllDebrid,
-            Some(Text(
-                "MAGNET_NO_SERVER"
-                | "LINK_HOST_UNAVAILABLE"
-                | "LINK_TEMPORARY_UNAVAILABLE"
-                | "LINK_HOST_FULL",
-            )),
-        )
-        | (
-            ProviderKind::Premiumize,
-            Some(Text("service_down" | "transient_error" | "link_generation_failed")),
-        ) => ProviderOutage {
-            provider,
-            retry_after,
-        },
-
-        _ => match status {
-            301 | 302 | 303 | 307 | 308 => Redirect { provider },
-            401 => Authentication { provider },
-            402 => Quota { provider },
-            403 => PermissionDenied { provider },
-            404 => NotFound { provider },
-            429 => RateLimited {
-                provider,
-                retry_after,
-            },
-            503 if provider == ProviderKind::AllDebrid && retry_after.is_some() => RateLimited {
-                provider,
-                retry_after,
-            },
-            500..=599 => ProviderOutage {
-                provider,
-                retry_after,
-            },
-            _ => Rejected { provider, status },
-        },
     }
+}
+
+pub(crate) enum KeyPlacement {
+    Header,
+    Query(&'static str),
 }
 
 fn retry_after(response: &FetchResponse) -> Option<Duration> {

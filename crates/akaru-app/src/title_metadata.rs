@@ -4,20 +4,21 @@ use akaru_anilist::{BrowseFilter, MediaKind as AniListKind, Page};
 use akaru_metadata::{LookupEndpoints, LookupMatch, LookupProvider, TitleLookup};
 use akaru_net::{ClientProfile, ScopedClient};
 pub use akaru_servers::MetadataImageKind;
-use akaru_servers::{EditableMetadata, MatchQuery, MediaKind, ServerMatch, ServerSession};
+use akaru_servers::{
+    EditableMetadata, MatchQuery, MediaKind, MetadataEdit, ServerMatch, ServerSession,
+};
 use akaru_store::{Record, TableSpec};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    App, Card, MediaError, ProfileError, ProfilePreferenceError, ServerBackend, ServerItemId,
-    TitleKey,
+    App, Card, MediaError, ProfileError, ProfilePreferenceError, ServerItemId, TitleKey,
     catalog_graph::{cached_roots, identity},
+    context::ProfilePreference,
     media::MediaProfile,
     tracking::TrackingError,
 };
 
-const OVERRIDES: TableSpec<&str, TitleOverrides> = TableSpec::new("title_metadata_overrides");
 const RESULTS: u8 = 12;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -72,6 +73,10 @@ struct TitleOverrides {
 }
 
 impl Record for TitleOverrides {}
+
+impl ProfilePreference for TitleOverrides {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("title_metadata_overrides");
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MetadataFields {
@@ -172,10 +177,16 @@ pub enum MetadataEditError {
     Tracking(#[from] TrackingError),
     #[error(transparent)]
     AniList(#[from] akaru_anilist::Error),
-    #[error("could not start the metadata client")]
+    #[error("couldn’t look up details. Restart Akaru")]
     Network(#[from] akaru_net::FetchError),
-    #[error("{0} matches are only available for titles on that server")]
+    #[error("{0} matches only work for titles on that server")]
     Unsupported(&'static str),
+}
+
+impl MetadataEditError {
+    fn server_only() -> Self {
+        Self::Unsupported(MatchProvider::Server.name())
+    }
 }
 
 #[derive(Default)]
@@ -206,12 +217,21 @@ struct EditTarget {
     name: String,
 }
 
+impl EditTarget {
+    fn edit(&self) -> Result<&dyn MetadataEdit, MetadataEditError> {
+        self.session
+            .source
+            .metadata_edit()
+            .ok_or_else(MetadataEditError::server_only)
+    }
+}
+
 impl App {
     pub fn title_overrides(
         &self,
     ) -> Result<HashMap<TitleKey, MetadataOverride>, MetadataEditError> {
         Ok(self
-            .read_profile_preference(&OVERRIDES)?
+            .preference::<TitleOverrides>()?
             .entries
             .into_iter()
             .collect())
@@ -303,11 +323,7 @@ impl App {
             let target = self
                 .edit_target(&editor.key)
                 .ok_or_else(|| MediaError::UnknownTitle(editor.key.clone()))?;
-            let edit = target
-                .session
-                .source
-                .metadata_edit()
-                .ok_or(MetadataEditError::Unsupported("Plex"))?;
+            let edit = target.edit()?;
             let after = server_metadata(before, &fields);
 
             edit.save_metadata(&target.item, before, &after)
@@ -351,12 +367,8 @@ impl App {
 
                 let target = self
                     .edit_target(key)
-                    .ok_or(MetadataEditError::Unsupported("Plex"))?;
-                let edit = target
-                    .session
-                    .source
-                    .metadata_edit()
-                    .ok_or(MetadataEditError::Unsupported("Plex"))?;
+                    .ok_or_else(MetadataEditError::server_only)?;
+                let edit = target.edit()?;
 
                 let found = edit
                     .matches(
@@ -421,12 +433,8 @@ impl App {
         if provider == MatchProvider::Server {
             let target = self
                 .edit_target(key)
-                .ok_or(MetadataEditError::Unsupported("Plex"))?;
-            let edit = target
-                .session
-                .source
-                .metadata_edit()
-                .ok_or(MetadataEditError::Unsupported("Plex"))?;
+                .ok_or_else(MetadataEditError::server_only)?;
+            let edit = target.edit()?;
             let images = edit
                 .artwork_options(&target.item, kind)
                 .await
@@ -446,7 +454,7 @@ impl App {
                         },
                         index + 1
                     ),
-                    detail: "Plex".into(),
+                    detail: provider.name().into(),
                     selected: image.selected,
                 })
                 .collect());
@@ -506,12 +514,8 @@ impl App {
         if let Some(choice) = &candidate.server {
             let target = self
                 .edit_target(&key)
-                .ok_or(MetadataEditError::Unsupported("Plex"))?;
-            let edit = target
-                .session
-                .source
-                .metadata_edit()
-                .ok_or(MetadataEditError::Unsupported("Plex"))?;
+                .ok_or_else(MetadataEditError::server_only)?;
+            let edit = target.edit()?;
 
             edit.apply_match(&target.item, choice)
                 .await
@@ -542,12 +546,8 @@ impl App {
 
         let target = self
             .edit_target(&key)
-            .ok_or(MetadataEditError::Unsupported("Plex"))?;
-        let edit = target
-            .session
-            .source
-            .metadata_edit()
-            .ok_or(MetadataEditError::Unsupported("Plex"))?;
+            .ok_or_else(MetadataEditError::server_only)?;
+        let edit = target.edit()?;
 
         edit.refresh_metadata(&target.item)
             .await
@@ -576,13 +576,15 @@ impl App {
             .into_iter()
             .find(|summary| summary.id == session.id)?;
 
-        (summary.backend == ServerBackend::Plex && session.source.metadata_edit().is_some()).then(
-            || EditTarget {
+        session
+            .source
+            .metadata_edit()
+            .is_some()
+            .then(|| EditTarget {
                 session,
                 item,
                 name: summary.name,
-            },
-        )
+            })
     }
 
     fn server_root(&self, profile: &MediaProfile, key: &TitleKey) -> Option<TitleKey> {
@@ -619,7 +621,7 @@ impl App {
     ) -> Result<(), MetadataEditError> {
         let profile = self.active_profile().ok_or(ProfileError::NoActiveProfile)?;
         let keys = self.override_keys(key);
-        let mut saved = self.read_profile_preference(&OVERRIDES)?;
+        let mut saved: TitleOverrides = self.preference()?;
 
         saved.entries.retain(|(entry, _)| !keys.contains(entry));
 
@@ -629,8 +631,7 @@ impl App {
                 .extend(keys.into_iter().map(|key| (key, value.clone())));
         }
 
-        self.write_profile_preference(profile.id, OVERRIDES, saved)
-            .await?;
+        self.set_preference(profile.id, saved).await?;
 
         Ok(())
     }
@@ -914,14 +915,12 @@ mod tests {
             )],
         };
         let store = akaru_store::Store::in_memory().unwrap();
-        let write = store.write().unwrap();
 
-        write.open(&OVERRIDES).unwrap().insert("p", &saved).unwrap();
-        write.commit().unwrap();
+        store.save(&TitleOverrides::TABLE, "p", &saved).unwrap();
 
-        let read = store.read().unwrap();
-        let loaded = read.open(&OVERRIDES).unwrap().get("p").unwrap();
+        let loaded = store.load(&TitleOverrides::TABLE, "p").unwrap();
 
+        assert_eq!(TitleOverrides::TABLE.name(), "title_metadata_overrides");
         assert_eq!(loaded, Some(saved));
     }
 }

@@ -7,7 +7,7 @@ use std::{
 };
 
 use akaru_app::{
-    ProfileId,
+    DomainEvent, ProfileId,
     link::{
         ChatMessage, EndpointId, LibraryPage, Link, LinkAppError, LinkError, PARTY_TICK, PairQr,
         PairStatus, PairedDevice, Pairing, PartySnapshot, Peer, RemoteCommand, SharedFile,
@@ -15,12 +15,17 @@ use akaru_app::{
     },
 };
 use slint::{
-    ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel,
+    ComponentHandle, Image, Model, ModelRc, Rgb8Pixel, SharedPixelBuffer, Timer, TimerMode,
+    VecModel,
 };
-use tokio::task::{AbortHandle, JoinHandle, JoinSet};
+use tokio::{
+    sync::broadcast::error::RecvError,
+    task::{AbortHandle, JoinHandle, JoinSet},
+};
 
 use crate::{
     AppWindow, FieldFocus, LinkChatRow, LinkData, LinkDeviceRow, LinkFileRow, LinkPanel,
+    diff_model::sync_rows,
     navigation::{Page, PlayRequest},
     pages::Context,
     router::Router,
@@ -48,6 +53,7 @@ struct State {
     pairing: Option<Pairing>,
     joining: Option<JoinHandle<Result<PairedDevice, LinkError>>>,
     devices: Vec<PairedDevice>,
+    listed: Vec<EndpointId>,
     presence: HashMap<EndpointId, Presence>,
     library_peer: Option<EndpointId>,
     files: Vec<SharedFile>,
@@ -101,15 +107,59 @@ impl LinkUi {
         });
 
         let weak = Rc::downgrade(&link);
+        let mut events = ctx.app.subscribe_events();
 
-        link.timer.start(TimerMode::Repeated, PARTY_TICK, move || {
+        let _listener = slint::spawn_local(async move {
+            loop {
+                match events.recv().await {
+                    Ok(
+                        DomainEvent::SettingsChanged { .. }
+                        | DomainEvent::ProfileSwitched { .. }
+                        | DomainEvent::ProfileDeleted { .. },
+                    )
+                    | Err(RecvError::Lagged(_)) => {}
+                    Ok(_) => continue,
+                    Err(RecvError::Closed) => break,
+                }
+
+                let Some(link) = weak.upgrade() else { break };
+
+                link.sync();
+            }
+        });
+
+        link.sync();
+
+        link
+    }
+
+    fn watch(&self, enabled: bool) {
+        if enabled == self.timer.running() {
+            return;
+        }
+        if !enabled {
+            self.timer.stop();
+            return;
+        }
+
+        let weak = self.me.clone();
+
+        self.timer.start(TimerMode::Repeated, PARTY_TICK, move || {
             if let Some(link) = weak.upgrade() {
                 link.tick();
             }
         });
-        link.sync();
+    }
 
-        link
+    fn connected(&self) -> bool {
+        let state = self.state.borrow();
+        let active = self.ctx.app.active_link();
+
+        state
+            .link
+            .as_ref()
+            .zip(active.as_ref())
+            .is_some_and(|(shown, active)| Arc::ptr_eq(shown, active))
     }
 
     pub fn sync(&self) {
@@ -134,6 +184,7 @@ impl LinkUi {
         }
 
         ui.global::<LinkData>().set_enabled(enabled);
+        self.watch(enabled);
 
         if !enabled {
             return;
@@ -165,7 +216,7 @@ impl LinkUi {
                 };
 
                 if let Err(error) = result {
-                    link.status(&error.to_string());
+                    link.status(&crate::text::explain(&error));
                 }
             });
     }
@@ -272,7 +323,9 @@ impl LinkUi {
     }
 
     fn tick(&self) {
-        self.sync();
+        if !self.connected() {
+            self.sync();
+        }
 
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
@@ -362,8 +415,11 @@ impl LinkUi {
     }
 
     fn render_devices(&self, ui: &AppWindow, link: &Link) {
-        let state = self.state.borrow();
+        let mut state = self.state.borrow_mut();
         let data = ui.global::<LinkData>();
+        let listed: Vec<_> = state.devices.iter().map(PairedDevice::id).collect();
+
+        let same_devices = state.listed == listed;
         let rows: Vec<_> = state
             .devices
             .iter()
@@ -372,8 +428,11 @@ impl LinkUi {
             .collect();
         let online = rows.iter().filter(|row| row.online).count() as i32;
 
+        state.listed = listed;
+        drop(state);
+
         data.set_connected(online);
-        data.set_devices(model(rows));
+        show_devices(&data, rows, same_devices);
 
         if link.party().is_none() && data.get_hosting() {
             data.set_hosting(false);
@@ -444,7 +503,7 @@ impl LinkUi {
         }
 
         let Some(link) = self.state.borrow().link.clone() else {
-            self.status("Akaru Link is starting.");
+            self.status("Akaru Link is starting…");
             return;
         };
         let index = usize::try_from(index).unwrap_or(usize::MAX);
@@ -507,7 +566,7 @@ impl LinkUi {
 
         match edit(link, &device) {
             Ok(()) => self.status(""),
-            Err(error) => self.status(&error.to_string()),
+            Err(error) => self.status(&crate::text::explain(&error)),
         }
     }
 
@@ -525,7 +584,7 @@ impl LinkUi {
                 data.set_panel(LinkPanel::Invite);
                 data.set_status("".into());
             }
-            Err(error) => self.status(&error.to_string()),
+            Err(error) => self.status(&crate::text::explain(&error)),
         }
     }
 
@@ -543,7 +602,7 @@ impl LinkUi {
                 data.set_join_address("".into());
                 data.set_status("".into());
             }
-            Err(error) => self.status(&error.to_string()),
+            Err(error) => self.status(&crate::text::explain(&error)),
         }
     }
 
@@ -556,7 +615,7 @@ impl LinkUi {
             .map(|pairing| pairing.confirm(accept));
 
         if let Some(Err(error)) = result {
-            self.status(&error.to_string());
+            self.status(&crate::text::explain(&error));
         }
     }
 
@@ -604,9 +663,9 @@ impl LinkUi {
             }
             PairStatus::Paired(device) => format!("Paired with {}.", device.name),
             PairStatus::Declined => "Pairing declined.".to_owned(),
-            PairStatus::Expired => "The pairing invite expired.".to_owned(),
+            PairStatus::Expired => "The invite expired. Create a new one.".to_owned(),
             PairStatus::Failed => {
-                "Pairing failed. Check the code or create a new invite.".to_owned()
+                "Pairing failed. Check the code, or create a new invite.".to_owned()
             }
         };
 
@@ -688,7 +747,7 @@ impl LinkUi {
                         ));
                         data.set_status("".into());
                     }
-                    Err(error) => controller.status(&error.to_string()),
+                    Err(error) => controller.status(&crate::text::explain(&error)),
                 }
             },
         );
@@ -707,7 +766,7 @@ impl LinkUi {
 
         if host && peer.is_none() {
             if let Err(error) = self.ctx.app.link_local_file(&file) {
-                self.status(&error.to_string());
+                self.status(&crate::text::explain(&error));
                 return;
             }
 
@@ -722,7 +781,7 @@ impl LinkUi {
                         party: snapshot.id,
                     }));
                 }
-                Err(error) => self.status(&error.to_string()),
+                Err(error) => self.status(&crate::text::explain(&error)),
             }
         } else {
             let request = if let Some(peer) = peer {
@@ -735,7 +794,7 @@ impl LinkUi {
                 match self.ctx.app.link_local_file(&file) {
                     Ok(path) => PlayRequest::Local(path),
                     Err(error) => {
-                        self.status(&error.to_string());
+                        self.status(&crate::text::explain(&error));
                         return;
                     }
                 }
@@ -776,7 +835,7 @@ impl LinkUi {
                             party: Some(snapshot.id),
                         }));
                     }
-                    Err(error) => controller.status(&error.to_string()),
+                    Err(error) => controller.status(&crate::text::explain(&error)),
                 }
             });
     }
@@ -792,9 +851,9 @@ impl LinkUi {
         let mut state = self.state.borrow_mut();
         let participants = snapshot.participant_count;
         let label = if participants == 1 {
-            "1 participant".to_owned()
+            "1 person".to_owned()
         } else {
-            format!("{participants} participants")
+            format!("{participants} people")
         };
 
         state.party = Some(ActiveParty {
@@ -894,7 +953,7 @@ impl LinkUi {
                     }
                     _ => {
                         controller.leave_party(&ui);
-                        controller.status("Disconnected from the watch party.");
+                        controller.status("The watch party ended or the connection was lost.");
                     }
                 }
             },
@@ -980,14 +1039,14 @@ impl LinkUi {
                                 data.set_chat_input("".into());
                             }
                         }
-                        Err(error) => controller.status(&error.to_string()),
+                        Err(error) => controller.status(&crate::text::explain(&error)),
                     }
                 },
             );
         } else {
             match link.party_chat(&message) {
                 Ok(()) => data.set_chat_input("".into()),
-                Err(error) => self.status(&error.to_string()),
+                Err(error) => self.status(&crate::text::explain(&error)),
             }
         }
     }
@@ -1001,7 +1060,7 @@ impl LinkUi {
         self.ctx
             .spawn(async move { peer.remote(command).await }, move |result| {
                 if let (Some(controller), Err(error)) = (weak.upgrade(), result) {
-                    controller.status(&error.to_string());
+                    controller.status(&crate::text::explain(&error));
                 }
             });
     }
@@ -1060,6 +1119,15 @@ fn key_tail(id: EndpointId) -> String {
         .collect()
 }
 
+pub(crate) fn show_devices(data: &LinkData<'_>, rows: Vec<LinkDeviceRow>, same_devices: bool) {
+    let shown = data.get_devices();
+
+    match shown.as_any().downcast_ref::<VecModel<LinkDeviceRow>>() {
+        Some(shown) if same_devices => sync_rows(shown, &rows),
+        _ => data.set_devices(model(rows)),
+    }
+}
+
 fn device_row(index: usize, device: &PairedDevice, presence: Option<&Presence>) -> LinkDeviceRow {
     let connection = if presence.is_some() {
         "Connected"
@@ -1087,7 +1155,7 @@ fn file_row((index, file): (usize, &SharedFile)) -> LinkFileRow {
     LinkFileRow {
         index: index as i32,
         name: file.name.as_str().into(),
-        size: format!("{:.1} MB", file.size as f64 / 1_000_000.0).into(),
+        size: crate::text::size(file.size).into(),
     }
 }
 

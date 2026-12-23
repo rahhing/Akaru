@@ -1,0 +1,260 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { EpisodeRow } from "../data.slint";
+import { TitleData } from "../pages.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { Surfaces } from "../components/surface.slint";
+import { Reveal } from "../components/motion.slint";
+import { EpisodeForm, Look } from "../styles.slint";
+import { EpisodeBase, EpisodeStill } from "episodes.slint";
+import { TitleForm } from "form.slint";
+import { TitleActions, TitleCover, TitleFacts, TitleProgress, TitleStory } from "header.slint";
+import { ShownTitle } from "model.slint";
+import { EpisodeTable, TableMetrics } from "table.slint";
+import { SeasonStrip, SourceButton, TitleMetrics, TitleTabs } from "parts.slint";
+
+component RefinedHeader inherits Rectangle {
+    in property <bool> compact;
+    out property <length> text-end: ceil((copy.x + copy.width) / 1px) * 1px;
+    property <length> title-size: root.compact ? 34px : 42px;
+
+    height: max(cover.height, actions.y + actions.height + (progress.known ? 48px : 0px));
+
+    cover := TitleCover {
+        x: 0;
+        y: 0;
+        width: root.compact ? 164px : 216px;
+        height: root.compact ? 238px : 314px;
+    }
+
+    copy := Rectangle {
+        x: cover.width + (root.compact ? 24px : 32px);
+        y: root.compact ? 0px : 6px;
+        width: min(680px, root.width - self.x);
+
+        heading := Text {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: min(self.preferred-height, ceil(root.title-size / 1px * 2.45) * 1px);
+            text: TitleData.header.title;
+            color: Theme.ink;
+            font-size: root.title-size;
+            font-weight: Tokens.weight-bold;
+            letter-spacing: -0.03 * self.font-size;
+            wrap: word-wrap;
+            overflow: elide;
+            vertical-alignment: top;
+        }
+
+        facts := TitleFacts {
+            x: 0px;
+            y: heading.height + (root.compact ? 8px : 12px);
+            width: parent.width;
+        }
+
+        story := TitleStory {
+            x: 0;
+            y: facts.y + facts.height + (root.compact ? 10px : 14px);
+            width: parent.width;
+            leading: root.compact ? 1.16 : 1.31;
+        }
+
+        actions := TitleActions {
+            x: 0px;
+            y: story.y + story.height + (root.compact ? 15px : 22px);
+            width: parent.width;
+        }
+
+        progress := TitleProgress {
+            x: 0px;
+            y: actions.y + actions.height + (root.compact ? 14px : 20px);
+            width: min(360px, parent.width);
+        }
+    }
+}
+
+component EpisodeTile inherits EpisodeBase {
+    height: TitleMetrics.row;
+    border-radius: TitleMetrics.tiled ? Look.card-corner : Look.row-corner;
+    background: root.hot ? Theme.ink.with-alpha(TitleMetrics.tiled ? 0.14 : 0.10)
+        : root.current ? Theme.ink.with-alpha(TitleMetrics.tiled ? 0.11 : 0.072)
+        : TitleMetrics.tiled ? Surfaces.fill : transparent;
+    controls-x: self.width - (TitleMetrics.tiled ? 44px : 38px);
+    reveal-right: words.x + words.width;
+    reveal-y: words.y;
+
+    still := EpisodeStill {
+        x: 12px;
+        y: 12px;
+        width: 178px;
+        height: 100px;
+        corner: min(TitleMetrics.tiled ? 8px : 10px, Look.card-corner);
+        item: root.item;
+        hidden: root.hide-art;
+        hot: root.hot;
+        playable: root.playable;
+    }
+
+    words := Rectangle {
+        x: still.x + still.width + 16px;
+        y: 20px;
+        width: parent.width - self.x - 60px;
+        height: 84px;
+        clip: true;
+        Text {
+            y: 0px;
+            width: parent.width - (root.protected-episode ? 66px : 0px);
+            x: 0;
+            height: 18px;
+            text: root.identity + (root.timing != "" ? " · " + root.timing : "");
+            color: Theme.ink.with-alpha(0.56);
+            font-size: 13px;
+            font-weight: Tokens.weight-medium;
+            overflow: elide;
+        }
+        Text {
+            y: 21px;
+            x: 0;
+            width: parent.width - (root.protected-episode ? 66px : 0px);
+            height: 21px;
+            text: root.name;
+            color: Theme.ink;
+            font-size: 15.5px;
+            font-weight: Tokens.weight-semibold;
+            overflow: elide;
+        }
+        if !root.hide-summary && root.item.summary != "": Text {
+            y: 46px;
+            width: parent.width;
+            height: 38px;
+            text: root.item.summary;
+            color: Theme.ink.with-alpha(0.59);
+            font-size: 13.5px;
+            line-height-factor: 1.13;
+            vertical-alignment: top;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+        if !root.hide-name && root.item.summary == "" && root.item.file != "": Text {
+            y: 46px;
+            height: 20px;
+            width: parent.width;
+            text: root.item.file;
+            color: Theme.muted-highlight;
+            font-size: 13px;
+            overflow: elide;
+        }
+    }
+}
+
+component EpisodeGrid inherits Rectangle {
+    in property <[EpisodeRow]> rows;
+    in property <int> columns;
+    in property <length> offset;
+    in property <bool> leaving;
+    property <length> card-width: (self.width - (self.columns - 1) * TitleMetrics.gap) / self.columns;
+    property <int> first: max(0, floor(self.offset / TitleMetrics.pitch) - 1) * self.columns;
+    property <int> slots: min(self.rows.length, (ceil(self.height / TitleMetrics.pitch) + 2) * self.columns);
+
+    for slot in root.slots: holder := Rectangle {
+        property <int> index: root.first + mod(mod(slot - root.first, root.slots) + root.slots, root.slots);
+        x: mod(self.index, root.columns) * (root.card-width + TitleMetrics.gap);
+        y: floor(self.index / root.columns) * TitleMetrics.pitch - root.offset;
+        width: root.card-width;
+        height: TitleMetrics.row;
+        if holder.index < root.rows.length: EpisodeTile {
+            width: parent.width;
+            item: root.rows[holder.index];
+            index: holder.index;
+            leaving: root.leaving;
+        }
+    }
+}
+
+export component RefinedForm inherits TitleForm {
+    property <bool> tabled: Look.episodes == EpisodeForm.table;
+    property <length> pitch: root.tabled ? TableMetrics.row : TitleMetrics.pitch;
+    property <length> bleed: root.tabled ? TableMetrics.inset : TitleMetrics.tiled ? 0px : 12px;
+
+    columns: root.tabled ? 1 : TitleMetrics.episode-columns(root.width);
+    picture-height: header.y + (root.compact ? 394px : 492px);
+    shade-end: header.x + header.text-end;
+    seasons-top: header.y + header.height + (root.compact ? 18px : root.height >= 1000px ? 52px : 34px);
+    seasons-height: ShownTitle.selectable ? 64px : 0px;
+    tabs-top: root.seasons-top + root.seasons-height + (ShownTitle.selectable ? 14px : 0px);
+    tabs-height: 48px;
+    body-top: root.tabs-top + root.tabs-height + 16px;
+    episodes-height: ceil(TitleData.episodes.length / root.columns) * root.pitch;
+    episode-span: root.tabled ? TableMetrics.row : TitleMetrics.row;
+    episode-top(index) => { root.body-top + floor(index / root.columns) * root.pitch }
+
+    header := RefinedHeader {
+        x: root.gutter;
+        y: ShellLayout.page-top + (root.compact ? 12px : root.height >= 1000px ? 44px : 26px);
+        width: root.column-width;
+        compact: root.compact;
+    }
+
+    if ShownTitle.selectable: SeasonStrip {
+        x: root.gutter - 2px - self.overhang;
+        y: root.seasons-top;
+        width: root.column-width + 2px + self.overhang - (source.visible ? source.width + 16px : 0px);
+        visible: self.opacity > 0;
+        opacity: root.clear-of-bar;
+        items: TitleData.header.season-items;
+        labels: TitleData.header.seasons;
+        current <=> TitleData.season;
+        selected(index) => {
+            TitleData.tab = 0;
+            TitleData.select-season(index);
+        }
+    }
+
+    if ShownTitle.section == 0: Rectangle {
+        x: root.gutter - root.bleed;
+        y: root.panel-y;
+        width: root.column-width + 2 * root.bleed;
+        height: root.panel-height;
+        clip: true;
+
+        Reveal {
+            if root.tabled && root.fading && root.incoming < 1: EpisodeTable {
+                rows: TitleData.previous-episodes;
+                leaving: true;
+                opacity: 1 - root.incoming;
+            }
+            if root.tabled: EpisodeTable {
+                rows: TitleData.episodes;
+                offset: root.panel-offset;
+                opacity: root.incoming;
+            }
+            if !root.tabled && root.fading && root.incoming < 1: EpisodeGrid {
+                columns: root.columns;
+                rows: TitleData.previous-episodes;
+                leaving: true;
+                opacity: 1 - root.incoming;
+            }
+            if !root.tabled: EpisodeGrid {
+                columns: root.columns;
+                rows: TitleData.episodes;
+                offset: root.panel-offset;
+                opacity: root.incoming;
+            }
+        }
+    }
+
+    TitleTabs {
+        x: root.gutter;
+        y: root.tabs-y;
+        width: root.column-width;
+    }
+
+    source := SourceButton {
+        x: root.gutter + root.column-width - self.width;
+        y: ShownTitle.selectable ? root.seasons-top + (root.seasons-height - self.height) / 2
+            : root.tabs-y + (root.tabs-height - self.height) / 2;
+        visible: ShownTitle.has-source && self.opacity > 0;
+        opacity: ShownTitle.selectable ? root.clear-of-bar : 1;
+    }
+}

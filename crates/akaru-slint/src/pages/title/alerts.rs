@@ -1,5 +1,6 @@
-use super::*;
 use akaru_app::{AvailabilityAlert, LibraryId, ServerId};
+
+use super::*;
 const AUDIO: [&str; 7] = ["", "en", "ja", "sv", "es", "fr", "de"];
 const HEIGHT: [u32; 4] = [0, 720, 1080, 2160];
 
@@ -69,7 +70,7 @@ impl TitleController {
         );
         data.set_alert_library(0);
         data.set_alert_libraries(ModelRc::new(VecModel::from(vec![SharedString::from(
-            "Any server library",
+            "Any library",
         )])));
         data.set_alert_busy(true);
         data.set_alert_open(true);
@@ -109,13 +110,14 @@ impl TitleController {
                 if let Some(id) = &wanted
                     && !rows.iter().any(|(key, _)| key == id)
                 {
-                    rows.push((id.clone(), "Saved library · unavailable".into()));
+                    rows.push((id.clone(), "Saved library · Not available".into()));
                 }
                 let selected = rows
                     .iter()
                     .position(|(key, _)| Some(key) == wanted.as_ref())
                     .map_or(0, |i| i + 1);
-                let mut names = vec![SharedString::from("Any server library")];
+                let mut names = vec![SharedString::from("Any library")];
+
                 names.extend(
                     rows.iter()
                         .map(|(_, name)| SharedString::from(name.as_str())),
@@ -177,15 +179,15 @@ impl TitleController {
                 data.set_alert_on(enabled);
                 data.set_alert_open(false);
                 self.ctx.toast_success(if enabled {
-                    "Availability alert saved"
+                    "Alert saved"
                 } else {
                     "Alert removed"
                 });
             }
             Ok(false) => self
                 .ctx
-                .toast("Check your saved alerts. You can follow up to 32 titles."),
-            Err(_) => self.ctx.toast("Could not save this availability alert."),
+                .toast("You can have up to 32 alerts. Remove one, then try again."),
+            Err(_) => self.ctx.toast("Couldn’t save the alert. Try again."),
         }
     }
 }

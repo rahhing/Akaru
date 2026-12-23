@@ -1,3 +1,7 @@
+import { EmptyState, NoticeKind } from "components/empty-state.slint";
+import { Row, Surfaces, Tag } from "components/surface.slint";
+import { Thumb } from "components/thumb.slint";
+import { WaitingRows } from "components/waiting.slint";
 import { DownloadButton } from "components/download-button.slint";
 import { ListView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -5,7 +9,6 @@ import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { SelectField } from "components/field.slint";
 import { Motion, Reveal } from "components/motion.slint";
-import { FillPicture } from "components/picture.slint";
 import { Segmented } from "components/tabs.slint";
 import { SourcePresentation, StreamingData, StreamRow, ReleaseFacts } from "streaming.slint";
 
@@ -30,7 +33,7 @@ component ResultHeader inherits HorizontalLayout {
     }
 
     if SourcePresentation.releases && ((StreamingData.tab == 2 && StreamingData.auto-select) || (StreamingData.tab == 3 && StreamingData.cached-debrid)): Button {
-        text: StreamingData.tab == 3 ? "Check & play" : "Quick play";
+        text: StreamingData.tab == 3 ? "Check and play" : "Quick play";
         icon: @image-url("assets/icons/play.svg");
         has-icon: true;
         size: Tokens.button-md;
@@ -43,7 +46,6 @@ component ResultHeader inherits HorizontalLayout {
         items: root.sorts;
         section-id: -1;
         row-id: -1;
-        outlined: false;
         current: StreamingData.release-sort;
         cross-axis-self-alignment: center;
         selected(index) => { if !StreamingData.busy { StreamingData.sort-releases(index); } }
@@ -54,6 +56,7 @@ component ResultHeader inherits HorizontalLayout {
         SelectField {
             width: 154px;
             size: Tokens.button-md;
+            accessible-label: "Sort by";
             model: root.sorts;
             current-index: StreamingData.release-sort;
             enabled: !StreamingData.busy;
@@ -62,7 +65,7 @@ component ResultHeader inherits HorizontalLayout {
         if StreamingData.release-sort != 0: Button {
             text: root.direction;
             size: Tokens.button-md;
-            accessible-label: StreamingData.sort-descending ? "Sort ascending" : "Sort descending";
+            accessible-label: StreamingData.sort-descending ? "Lowest first" : "Highest first";
             enabled: !StreamingData.busy;
             clicked => { StreamingData.sort-releases(StreamingData.release-sort); }
         }
@@ -78,14 +81,11 @@ component ResultHeader inherits HorizontalLayout {
     }
 }
 
-component ReleaseThumbnail inherits Rectangle {
+component ReleaseThumbnail inherits Thumb {
     in property <ReleaseFacts> facts;
     width: 106px;
-    border-radius: Tokens.radius;
-    clip: true;
-    background: Theme.subtle;
+    source: SourcePresentation.artwork;
 
-    FillPicture { source: SourcePresentation.artwork; }
     Rectangle {
         background: @linear-gradient(0deg, #000000cc, #00000070 100%);
     }
@@ -111,7 +111,8 @@ component ReleaseThumbnail inherits Rectangle {
     }
 }
 
-component SourceResult inherits Rectangle {
+component SourceResult inherits Row {
+    separate: true;
     in property <StreamRow> stream;
     in property <int> index;
 
@@ -120,11 +121,11 @@ component SourceResult inherits Rectangle {
     property <bool> has-facts: SourcePresentation.releases && root.index < StreamingData.release-facts.length;
     property <ReleaseFacts> facts: root.has-facts ? StreamingData.release-facts[root.index] : {};
     property <bool> show-art: root.has-facts && root.width >= 590px && SourcePresentation.artwork.width > 0;
-    property <string> label: !SourcePresentation.releases || root.index >= StreamingData.release-labels.length
+    property <string> short-name: !SourcePresentation.releases || root.index >= StreamingData.release-labels.length
         ? "" : StreamingData.release-labels[root.index];
     property <string> name: !SourcePresentation.hide-names || StreamingData.tab == 1 ? root.stream.title
         : StreamingData.file-picker ? "File " + (root.index + 1) : "Release " + (root.index + 1);
-    property <string> heading: root.label != "" ? root.label : root.name;
+    property <string> heading: root.short-name != "" ? root.short-name : root.name;
     property <string> format: join(join(join(root.show-art ? "" : root.facts.resolution, root.facts.codec), root.facts.audio), root.facts.subtitles);
     property <string> source: root.show-art || root.facts.group == root.facts.provider
         ? root.facts.provider : join(root.facts.provider, root.facts.group);
@@ -133,14 +134,12 @@ component SourceResult inherits Rectangle {
         : root.stream.detail;
 
     pure function join(a: string, b: string) -> string {
-        return a == "" ? b : b == "" ? a : a + "  ·  " + b;
+        return a == "" ? b : b == "" ? a : a + " · " + b;
     }
 
-    border-radius: Tokens.radius-lg;
-    border-width: 1px;
-    border-color: root.current ? Theme.ring.with-alpha(0.85) : Theme.ink.with-alpha(hit.has-hover ? 0.18 : 0.09);
-    background: Theme.ink.with-alpha(root.current || hit.has-hover ? 0.055 : 0.016);
-    animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    hovered: hit.has-hover || root.current;
+    pressed: hit.pressed;
+    focused: root.current;
 
     accessible-role: list-item;
     accessible-label: root.heading + " " + root.format + " " + root.details;
@@ -153,6 +152,8 @@ component SourceResult inherits Rectangle {
 
     HorizontalLayout {
         padding: 10px;
+        padding-left: min(10px, Surfaces.inset);
+        padding-right: self.padding-left;
         spacing: 12px;
         if root.show-art: ReleaseThumbnail { facts: root.facts; }
 
@@ -174,24 +175,13 @@ component SourceResult inherits Rectangle {
                     font-weight: Tokens.weight-semibold;
                     vertical-alignment: center;
                 }
-                if root.has-facts && root.facts.best: Rectangle {
-                    width: ceil((pick.preferred-width + 16px) / 1px) * 1px;
-                    height: 20px;
-                    border-radius: 10px;
-                    background: Theme.ink.with-alpha(0.14);
+                if root.has-facts && root.facts.best: Tag {
                     cross-axis-self-alignment: center;
-                    pick := Text {
-                        text: "Top pick";
-                        color: Theme.ink;
-                        font-size: 12px;
-                        font-weight: Tokens.weight-semibold;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
+                    text: "Top pick";
                 }
             }
 
-            if root.label != "" && !SourcePresentation.hide-names: Text {
+            if root.short-name != "" && !SourcePresentation.hide-names: Text {
                 text: root.name;
                 min-width: 0px;
                 color: Theme.muted-highlight;
@@ -250,6 +240,7 @@ component SourceResult inherits Rectangle {
 component ResultList inherits ListView {
     horizontal-scrollbar-policy: always-off;
     vertical-stretch: 1;
+    in property <length> light-room;
     property <int> selected: StreamingData.focused-result;
     property <int> ordering: StreamingData.release-sort * (StreamingData.sort-descending ? 1 : -1);
     changed ordering => { self.content-y = 0px; }
@@ -263,8 +254,8 @@ component ResultList inherits ListView {
     for row[index] in StreamingData.rows: Rectangle {
         height: SourcePresentation.releases ? 116px : 96px;
         SourceResult {
-            x: 0px;
-            width: parent.width - 6px;
+            x: root.light-room;
+            width: parent.width - 6px - 2 * root.light-room;
             height: parent.height - 8px;
             stream: row;
             index: index;
@@ -288,76 +279,33 @@ component WaitingResults inherits VerticalLayout {
     Rectangle {
         vertical-stretch: 1;
         clip: true;
-        for index in 6: Rectangle {
+        WaitingRows {
             x: 0px;
-            y: index * 116px;
+            y: 0px;
             width: parent.width - 6px;
-            height: 108px;
-            border-radius: Tokens.radius-lg;
-            background: Theme.ink.with-alpha(0.035);
-            opacity: 1 - index * 0.16;
-
-            Rectangle {
-                x: 10px;
-                y: 10px;
-                width: 106px;
-                height: 88px;
-                border-radius: Tokens.radius;
-                background: Theme.ink.with-alpha(0.055);
-            }
-            for share[line] in [0.42, 0.56, 0.3]: Rectangle {
-                x: 130px;
-                y: 25px + line * 22px;
-                width: (parent.width - 150px) * share;
-                height: 12px;
-                border-radius: 6px;
-                background: Theme.ink.with-alpha(0.055);
-            }
+            count: 6;
+            row-height: 108px;
         }
     }
 }
 
-component EmptyResults inherits VerticalLayout {
-    alignment: center;
-    spacing: 12px;
-
-    Text {
-        text: StreamingData.needs-account ? "Connect your account"
-            : StreamingData.needs-provider ? "Add a provider"
-            : StreamingData.file-picker ? "No files available" : "No results";
-        color: Theme.ink;
-        font-weight: Tokens.weight-semibold;
-        font-size: Tokens.text-lg;
-        horizontal-alignment: center;
-    }
-    if StreamingData.message != "": Text {
-        text: StreamingData.message;
-        color: Theme.muted-highlight;
-        font-size: Tokens.text-sm;
-        horizontal-alignment: center;
-        wrap: word-wrap;
-        overflow: elide;
-        max-height: 100px;
-    }
-
-    HorizontalLayout {
-        alignment: center;
-        spacing: 8px;
-        if StreamingData.needs-provider: Button {
-            text: "Open Extensions";
-            intent: ButtonIntent.white;
-            clicked => { StreamingData.extensions(); }
-        }
-        if StreamingData.needs-account: Button {
-            text: "Streaming settings";
-            intent: ButtonIntent.gray-outline;
-            clicked => { StreamingData.settings(); }
-        }
-        if !SourcePresentation.setup && !StreamingData.file-picker: Button {
-            text: "Try again";
-            icon: @image-url("assets/icons/refresh.svg");
-            has-icon: true;
-            clicked => { StreamingData.search(); }
+component EmptyResults inherits EmptyState {
+    kind: SourcePresentation.setup || StreamingData.file-picker ? NoticeKind.empty : NoticeKind.no-match;
+    icon: @image-url("assets/icons/extensions.svg");
+    title: StreamingData.needs-account ? "Connect your account"
+        : StreamingData.needs-provider ? "Add a provider"
+        : StreamingData.file-picker ? "No files" : "No results";
+    help: StreamingData.message;
+    action: StreamingData.needs-account ? "Streaming settings"
+        : StreamingData.needs-provider ? "Open Extensions"
+        : StreamingData.file-picker ? "" : "Try again";
+    pressed => {
+        if StreamingData.needs-account {
+            StreamingData.settings();
+        } else if StreamingData.needs-provider {
+            StreamingData.extensions();
+        } else {
+            StreamingData.search();
         }
     }
 }
@@ -386,6 +334,11 @@ export component SourceResults inherits VerticalLayout {
     }
     if StreamingData.rows.length > 0: Reveal {
         vertical-stretch: 1;
-        ResultList { width: parent.width; height: parent.height; }
+        ResultList {
+            x: -self.light-room;
+            width: parent.width + 2 * self.light-room;
+            height: parent.height;
+            light-room: Surfaces.boxed ? 0px : 10px;
+        }
     }
 }

@@ -1,4 +1,5 @@
 import { Poster } from "data.slint";
+import { ShellLayout } from "settings-data.slint";
 
 export global FocusState {
     in-out property <bool> visible;
@@ -6,24 +7,60 @@ export global FocusState {
     in-out property <int> row: -1;
     in-out property <int> item: -1;
     in-out property <int> index: -1;
+    out property <bool> in-top-bar: ShellLayout.floating-top && self.row-in(Ids.rail) >= 0;
+    in-out property <bool> everywhere;
+    in-out property <bool> roaming;
+    in-out property <bool> tabbing;
+    in-out property <int> sheets;
+    in-out property <bool> cursor;
+    out property <bool> native: self.roaming || self.tabbing || self.sheets > 0;
+    callback step(int, int);
+    callback sheet-opened();
+    callback sheet-closed();
+    callback settle();
+    callback recover();
+    callback rests-on-a-control() -> bool;
+
+    public function step-key(text: string) -> bool {
+        if text == Key.LeftArrow { self.step(-1, 0); }
+        else if text == Key.RightArrow { self.step(1, 0); }
+        else if text == Key.UpArrow { self.step(0, -1); }
+        else if text == Key.DownArrow { self.step(0, 1); }
+        else { return false; }
+        return true;
+    }
 
     public pure function is(section: int, row: int, item: int) -> bool {
-        return self.visible && self.section == section && self.row == row && self.item == item;
+        return self.visible && (self.everywhere || (self.section == section && self.row == row && self.item == item));
     }
 
     public pure function index-in(section: int, row: int) -> int {
-        return self.visible && self.section == section && self.row == row ? self.index : -1;
+        return self.visible && (self.everywhere || (self.section == section && self.row == row)) ? self.index : -1;
     }
 
     public pure function row-in(section: int) -> int {
-        return self.visible && self.section == section ? self.row : -1;
+        return self.visible && (self.everywhere || self.section == section) ? self.row : -1;
+    }
+}
+
+export global PagePlace {
+    out property <bool> at-top: true;
+    out property <length> travelled;
+    in-out property <string> name;
+    out property <int> returns;
+
+    public function return-to-top() { self.returns += 1; }
+
+    public function moved(position: length) {
+        let top = position > -24px;
+        self.travelled = clamp(0px - position, 0px, 160px);
+        if top != self.at-top { self.at-top = top; }
     }
 }
 
 export global Ids {
     out property <int> rail: 1;
     out property <int> content: 2;
-    out property <int> top: 3;
     out property <int> rail-row: 0;
     out property <int> more: 37;
     out property <int> avatar: 38;
@@ -55,6 +92,7 @@ export global Ids {
     out property <int> home-continue-row: 1;
     out property <int> home-rail-row: 2;
     out property <int> home-aired-row: 40;
+    out property <int> libraries-inbox-row: 0;
     out property <int> libraries-tiles-row: 1;
     out property <int> library-continue-row: 0;
     out property <int> library-sorts-row: 2;
@@ -109,6 +147,7 @@ export global HoverCard {
     in-out property <bool> editable;
     in-out property <bool> date-icon;
     callback load-banner(string);
+    callback load-cover(string);
     property <string> backdrop-target: self.open && self.owner == 0 ? self.poster.banner-url : "";
 
     changed backdrop-target => { PageBackdrop.popup(self.backdrop-target); }
@@ -169,6 +208,9 @@ export global HoverCard {
         self.open = true;
         if poster.has-banner && poster.banner.width == 0 && poster.banner-url != "" {
             self.load-banner(poster.banner-url);
+        }
+        if !poster.has-banner && poster.cover-url != "" {
+            self.load-cover(poster.cover-url);
         }
     }
 }

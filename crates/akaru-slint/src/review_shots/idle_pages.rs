@@ -1,22 +1,29 @@
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, VecModel, platform::WindowEvent};
 
 use super::super::{
-    Shots, lockers, music_art, pictured, profile, rail, reading_shots::reading_art, still, strings,
+    Shots,
+    browse::feature,
+    lockers, music_art, pictured, profile, rail,
+    reading_shots::reading_art,
+    search_shots::show_found,
+    still, strings,
+    title_page::{FORMS, choose_form},
     trackers, wide,
 };
 use crate::{
-    AccountsData, ActionItem, DownloadQueueRow, DownloadsData, Episode, EpisodeRow, HomeData,
-    HoverCard, InboxFileRow, InboxGroupRow, InboxRootRow, InboxSuggestion, LibrariesData,
-    LibraryData, LibraryTile, ListFilter, ListRow, ListSection, MangaChapterRow, MangaImage,
-    MangaReaderData, MangaShelf, MatchInboxData, MyListsData, NavState, NoticeData, NoticeRow,
-    NovelSection, NovelsData, OnboardingData, PageKind, PlaybackFailure, Poster, ProfilesData,
-    RewatchData, SavedDownloadCard, SettingsData, SignInData, SignInStep, Slide, SpotlightData,
-    StatsData, StatsDay, StatsMetric, Tip, TitleData, TitleHeader, TitleMenu, TitlePersonRow,
+    AccountsData, ActionItem, BackdropSpotlightData, DownloadQueueRow, DownloadsData, Episode,
+    EpisodeRow, HomeData, HoverCard, InboxFileRow, InboxGroupRow, InboxRootRow, InboxSuggestion,
+    LibrariesData, LibraryData, LibraryTile, ListFilter, ListRow, ListSection, Look,
+    MangaChapterRow, MangaImage, MangaReaderData, MangaShelf, MatchInboxData, MyListsData,
+    NavState, NoticeData, NoticeRow, NovelSection, NovelsData, OnboardingData, PageKind,
+    PlaybackFailure, Poster, ProfilesData, RewatchData, SavedDownloadCard, SettingsData,
+    SignInData, SignInStep, Slide, SpotlightData, StatsData, StatsMetric, Styles, Tip, TitleData,
+    TitleHeader, TitleMenu, TitlePersonRow,
 };
 
 const PICTURES: usize = 6;
 
-fn rows<T: Clone + 'static>(rows: impl IntoIterator<Item = T>) -> ModelRc<T> {
+pub(super) fn rows<T: Clone + 'static>(rows: impl IntoIterator<Item = T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(rows.into_iter().collect::<Vec<_>>()))
 }
 
@@ -25,7 +32,7 @@ fn posters(count: usize) -> Vec<Poster> {
         .map(|index| Poster {
             id: i32::try_from(index).unwrap(),
             title: format!("Title {index}").into(),
-            format_line: "2024 - Anime".into(),
+            format_line: "2024 · Anime".into(),
             cover: music_art(index % PICTURES, false),
             score: 82,
             score_text: "82%".into(),
@@ -61,6 +68,13 @@ fn slides(count: i32) -> ModelRc<Slide> {
     }))
 }
 
+pub(super) fn show_featured(shots: &Shots) {
+    let featured = shots.ui.global::<BackdropSpotlightData>();
+
+    featured.set_item(slides(1).row_data(0).unwrap());
+    featured.set_count(3);
+}
+
 pub(super) fn show_home(shots: &Shots) {
     let home = shots.ui.global::<HomeData>();
 
@@ -69,8 +83,8 @@ pub(super) fn show_home(shots: &Shots) {
     crate::pages::home::show_banner(&home, lockers());
     home.set_continue_watching(rows(episodes(8)));
     home.set_rails(rows([
-        rail(1, 1, "Continue Watching", episodes(8)),
-        rail(1, 2, "Next Up", episodes(8)),
+        rail(1, 1, "Continue watching", episodes(8)),
+        rail(1, 2, "Next up", episodes(8)),
     ]));
     home.set_aired(rows(episodes(6)));
 }
@@ -90,6 +104,24 @@ pub(super) fn home(shots: &Shots) {
     home.set_continue_watching(ModelRc::default());
     home.set_aired(ModelRc::default());
     shots.take("home-empty");
+}
+
+pub(super) fn styles(shots: &Shots) {
+    let home = shots.ui.global::<HomeData>();
+
+    show_home(shots);
+    feature(&shots.ui, &slides(1).iter().collect::<Vec<_>>(), 0);
+    for style in crate::styles::STYLES {
+        crate::styles::apply(&shots.ui, style);
+        shots.take(style.key);
+    }
+
+    home.set_actions_open(true);
+    shots.take("style-menu");
+    home.set_actions_open(false);
+
+    home.set_panel(shots.ui.global::<Styles>().get_panel());
+    shots.take("style-picker");
 }
 
 pub(super) fn libraries(shots: &Shots) {
@@ -118,9 +150,9 @@ pub(super) fn show_library(shots: &Shots) {
     data.set_name("All titles".into());
     data.set_count("60 titles".into());
     data.set_searchable(true);
-    data.set_sorts(strings(&["Catalog order", "Title", "Newest", "Score"]));
+    data.set_sorts(strings(&["Library order", "Title", "Newest", "Score"]));
     data.set_banner(lockers());
-    data.set_continue_watching(rail(1, 0, "Continue Watching", episodes(6)));
+    data.set_continue_watching(rail(1, 0, "Continue watching", episodes(6)));
     data.set_posters(rows(posters(60)));
 }
 
@@ -157,7 +189,7 @@ pub(super) fn discover(shots: &Shots) {
     shots.take("discover-anime");
 
     scroll(shots, -4000.0);
-    shots.take("discover-anime-scrolled-away");
+    shots.take("discover-scrolled-away");
     scroll(shots, 4000.0);
 
     shots.ui.set_tab(1);
@@ -175,7 +207,7 @@ pub(super) fn show_title(shots: &Shots) {
         id: 11,
         title: "Orbit of Ash".into(),
         kind: "show".into(),
-        format_line: "2024 - Anime".into(),
+        format_line: "2024 · Anime".into(),
         synopsis: "A crew charts a route through islands that only appear after dark.".into(),
         cover: music_art(0, false),
         banner: lockers(),
@@ -218,13 +250,21 @@ pub(super) fn show_title(shots: &Shots) {
 
 pub(super) fn title(shots: &Shots) {
     let title = shots.ui.global::<TitleData>();
+    let styled = shots.ui.global::<Look>().get_title_form();
+    let show = |name: &str| {
+        shots.take(name);
+        title.set_scroll(-700.0);
+        shots.take(&format!("{name}-scrolled"));
+        title.set_scroll(0.0);
+    };
 
     show_title(shots);
-    shots.take("title");
-
-    title.set_scroll(-700.0);
-    shots.take("title-scrolled");
-    title.set_scroll(0.0);
+    show("title");
+    for form in FORMS {
+        choose_form(&shots.ui, form);
+        show(&format!("title-{form:?}"));
+    }
+    choose_form(&shots.ui, styled);
 
     title.set_source_drawer(true);
     shots.take("title-sources");
@@ -253,7 +293,7 @@ pub(super) fn sign_in(shots: &Shots) {
     }
 
     data.set_code("482913".into());
-    data.set_status("Waiting for you to approve the code".into());
+    data.set_status("Waiting for you to enter the code…".into());
     data.set_step(SignInStep::QuickConnect);
     shots.take("sign-in-waiting");
 
@@ -305,7 +345,7 @@ pub(super) fn accounts(shots: &Shots) {
     let data = shots.ui.global::<AccountsData>();
 
     shots.ui.set_page(PageKind::Accounts);
-    data.set_account_state("Local lists on this device".into());
+    data.set_account_state("Not connected".into());
     data.set_trackers(trackers());
 
     data.set_flow(2);
@@ -335,7 +375,7 @@ pub(super) fn show_downloads(shots: &Shots) {
     data.set_saved(rows((0..6).map(|index| SavedDownloadCard {
         key: index.to_string().into(),
         title: format!("Title {index}").into(),
-        detail: "2 items offline".into(),
+        detail: "2 saved items".into(),
         size: "4.8 GB".into(),
         cover: still(120),
     })));
@@ -347,13 +387,13 @@ pub(super) fn show_my_lists(shots: &Shots) {
     shots.ui.set_page(PageKind::MyLists);
     shots.ui.set_rail_current(5);
     data.set_source("AniList".into());
-    data.set_groups(strings(&["All lists", "Current", "Planning"]));
+    data.set_groups(strings(&["All lists", "In progress", "Planned"]));
     data.set_filters(rows((0..7).map(|_| ListFilter {
         options: strings(&["All", "One"]),
         selection: 0,
     })));
     data.set_sections(rows([ListSection {
-        name: "Current".into(),
+        name: "In progress".into(),
         entries: rows((0..60).map(|index| ListRow {
             index,
             name: format!("Title {index}").into(),
@@ -390,14 +430,9 @@ pub(super) fn stats(shots: &Shots) {
     data.set_metrics(rows((0..8).map(|index| StatsMetric {
         name: format!("Metric {index}").into(),
         count: "172".into(),
-        detail: "Episodes completed".into(),
+        detail: "Finished episodes".into(),
         magnitude: 172.0,
         unit: "".into(),
-    })));
-    data.set_days(rows((0..7).map(|index| StatsDay {
-        label: "Mon".into(),
-        count: index.to_string().into(),
-        fraction: index as f32 / 8.0,
     })));
     shots.take("stats");
 }
@@ -410,7 +445,6 @@ pub(super) fn profiles(shots: &Shots) {
     shots.take("profiles");
 
     data.set_unlocking(1);
-    data.set_unlocking_name("Sam".into());
     shots.take("profiles-pin");
     data.set_unlocking(-1);
 }
@@ -435,12 +469,12 @@ pub(super) fn onboarding(shots: &Shots) {
     data.set_name("Jordan".into());
     shots.ui.set_page(PageKind::Onboarding);
 
-    for step in 0..5 {
+    for step in 0..6 {
         data.set_step(step);
         shots.take(&format!("onboarding-{step}"));
     }
 
-    data.set_step(2);
+    data.set_step(3);
     data.set_anilist(1);
     shots.take("onboarding-waiting");
     data.set_anilist(0);
@@ -459,6 +493,7 @@ pub(super) fn manga_reader(shots: &Shots) {
         width_ratio: 2.0 / 3.0,
         strip_offset: f32::from(page) * 1.5,
         strip_height: 1.5,
+        ..Default::default()
     });
 
     shots.ui.set_page(PageKind::MangaReader);
@@ -522,10 +557,8 @@ pub(super) fn books(shots: &Shots) {
 }
 
 pub(super) fn show_spotlight(shots: &Shots) {
-    let data = shots.ui.global::<SpotlightData>();
-
-    data.set_query("orbit".into());
-    data.set_open(true);
+    show_found(shots);
+    shots.ui.global::<SpotlightData>().set_open(true);
 }
 
 pub(super) fn show_notices(shots: &Shots) -> ModelRc<NoticeRow> {
@@ -608,7 +641,7 @@ pub(super) fn pop_outs(shots: &Shots) {
     ui.global::<TitleMenu>().set_open(false);
 
     ui.global::<PlaybackFailure>()
-        .set_reason("The file could not be opened.".into());
+        .set_reason("The file couldn’t be opened.".into());
     ui.global::<PlaybackFailure>().set_visible(true);
     shots.take("playback-failure");
     ui.global::<PlaybackFailure>().set_visible(false);

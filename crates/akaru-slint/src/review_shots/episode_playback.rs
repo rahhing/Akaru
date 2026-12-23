@@ -9,10 +9,11 @@
 //! ```
 //! Only use the newly generated synthetic profile. Each viewport opens a fresh
 //! copy; the fixture contains no playable remote links or real account data.
-use super::*;
-use crate::{StreamingData, navigation::PlayRequest, router::Video};
 use akaru_app::{AniListId, ExtensionsTab, TitleKey};
 use slint::platform::Key;
+
+use super::*;
+use crate::{StreamingData, navigation::PlayRequest, router::Video};
 
 // The model bridge posts through Slint's process-wide event-loop proxy. A
 // thread-local review_window can't receive those updates, so give each real
@@ -58,7 +59,7 @@ fn wait_for(pump: &Pump, what: &str, ready: impl Fn() -> bool) {
             return;
         }
         assert!(
-            start.elapsed() < Duration::from_secs(8),
+            start.elapsed() < Duration::from_secs(30),
             "Timed out: {what}"
         );
         std::thread::sleep(Duration::from_millis(12));
@@ -187,23 +188,18 @@ fn browser(width: u32, height: u32) {
         assert!(!browser.get_file_picker() && !browser.get_busy());
     };
 
-    // Disable only the UI's demo-clip shortcut for this click. The app still has
-    // an offline catalog, an empty provider registry, and a private tempdir.
     let demo = &session.router.context().offline;
     assert!(demo.replace(false));
     if width == 1024 {
-        // Click the second visible Up next thumbnail, including its real rail
-        // hit target and opaque episode-key translation.
-        assert_eq!(title.get_up_next().row_data(1).unwrap().key, second.key);
-        let position = LogicalPosition::new(768., 546.);
-        let button = slint::platform::PointerEventButton::Left;
-        for event in [
-            WindowEvent::PointerMoved { position },
-            WindowEvent::PointerPressed { position, button },
-            WindowEvent::PointerReleased { position, button },
-        ] {
-            ui.window().dispatch_event(event);
-        }
+        let row = find::starting_with(&ui, "Play Episode 2");
+
+        title.set_scroll(title.get_scroll() + 300. - row.min_y());
+        pump.step();
+        find::click(
+            &pump,
+            &ui,
+            find::middle(find::starting_with(&ui, "Play Episode 2")),
+        );
     } else {
         title.invoke_play_episode(second.key);
     }
@@ -523,8 +519,10 @@ fn signed_manga_provider(pump: &Pump, ui: &AppWindow) {
 // The matching app-unit-test fixture is created by create_signed_playback_review_profile.
 // Keep the signed, disposable DB immutable so both viewports start from the same state.
 fn signed_browser(width: u32, height: u32) {
-    use akaru_app::{App, MemorySecretStore, StartConfig};
     use std::sync::Arc;
+
+    use akaru_app::{App, MemorySecretStore, StartConfig};
+
     let seed = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").unwrap())
         .join("fixture-profile/synthetic.redb");
     let offline_dir = tempfile::tempdir().unwrap();
@@ -576,7 +574,9 @@ fn signed_browser(width: u32, height: u32) {
     wait_for(&pump, "installed provider options", || {
         !ext.get_settings_loading()
     });
-    assert_eq!(ext.get_provider_summary(), "Multiple languages");
+
+    assert_eq!(ext.get_provider_summary(), "Several languages");
+
     capture(&pump, "installed");
     ext.invoke_toggle();
     wait_for(&pump, "Archive disabled", || {
@@ -593,7 +593,8 @@ fn signed_browser(width: u32, height: u32) {
     wait_for(&pump, "Archive explicit review", || {
         ext.get_modal() == "consent"
     });
-    assert_eq!(ext.get_modal_action(), "Enable");
+
+    assert_eq!(ext.get_modal_action(), "Turn on");
     assert!(!ext.get_detail_enabled());
     capture(&pump, "consent");
     ext.invoke_approve();

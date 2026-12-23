@@ -2,10 +2,9 @@ use akaru_store::{Record, TableSpec};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-use crate::{AniListId, App, ProfileId, ProfilePreferenceError, TitleKey};
-
-// Profile-local, not an AniList edit. Never persist Slint registry or row IDs.
-const CARDS: TableSpec<&str, CardPreferences> = TableSpec::new("card_preferences_v1");
+use crate::{
+    AniListId, App, ProfileId, ProfilePreferenceError, TitleKey, context::ProfilePreference,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum SavedCardKey {
@@ -21,9 +20,13 @@ pub struct CardPreferences {
 
 impl Record for CardPreferences {}
 
+impl ProfilePreference for CardPreferences {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("card_preferences_v1");
+}
+
 impl App {
     pub fn card_preferences(&self) -> Result<CardPreferences, ProfilePreferenceError> {
-        self.read_profile_preference(&CARDS)
+        self.preference()
     }
 
     pub async fn set_card_preferences(
@@ -31,7 +34,7 @@ impl App {
         profile: ProfileId,
         value: CardPreferences,
     ) -> Result<(), ProfilePreferenceError> {
-        self.write_profile_preference(profile, CARDS, value).await
+        self.set_preference(profile, value).await
     }
 }
 

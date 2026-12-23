@@ -13,9 +13,9 @@ use akaru_app::{
 use akaru_focus::{Flow, Focus, ItemKey, Row, RowId, Target};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
-use super::{Context, Controller, Saved, backdrop::Backdrop, libraries::Shelf};
+use super::{Context, Controller, Saved, backdrop::Backdrop, libraries::Shelf, notice};
 use crate::{
-    AppWindow, Episode, HomeRail, Ids, LibraryData, Poster,
+    AppWindow, Episode, HomeRail, Ids, LibraryData, Notice, NoticeAct, NoticeKind, Poster,
     artwork::Kind,
     cards::{Fetch, install_episode_art},
     diff_model::{Binding, DiffModel, RowChange, bind},
@@ -29,7 +29,7 @@ const SORTS: [LibrarySort; 4] = [
     LibrarySort::Newest,
     LibrarySort::Score,
 ];
-const SORT_NAMES: [&str; 4] = ["Catalog order", "Title", "Newest", "Score"];
+const SORT_NAMES: [&str; 4] = ["Library order", "Title", "Newest", "Score"];
 
 pub enum Source {
     Offline(Shelf),
@@ -105,11 +105,23 @@ pub struct LibraryController {
     query_task: RefCell<Option<tokio::task::AbortHandle>>,
     resume_task: RefCell<Option<tokio::task::AbortHandle>>,
     generation: Cell<u64>,
+    query_failed: Cell<bool>,
     window: Cell<Window>,
     columns: Cell<usize>,
+    cover: Cell<Kind>,
     pictured: RefCell<BTreeSet<usize>>,
     backdrop: Rc<Backdrop>,
     pending_scroll: Cell<Option<f32>>,
+}
+
+fn ui_search(ctx: &Context) -> bool {
+    ctx.ui
+        .upgrade()
+        .is_some_and(|ui| !ui.global::<LibraryData>().get_search().is_empty())
+}
+
+fn cover_kind(ui: &AppWindow) -> Kind {
+    Kind::for_card(u32::try_from(ui.get_library_cover_pixels()).unwrap_or_default())
 }
 
 impl LibraryController {
@@ -193,8 +205,10 @@ impl LibraryController {
                 query_task: RefCell::new(None),
                 resume_task: RefCell::new(None),
                 generation: Cell::new(0),
+                query_failed: Cell::new(false),
                 window: Cell::new(Window::default()),
                 columns: Cell::new(usize::try_from(data.get_columns()).unwrap_or(1).max(1)),
+                cover: Cell::new(cover_kind(ui)),
                 pictured: RefCell::new(BTreeSet::new()),
                 backdrop,
                 pending_scroll: Cell::new(None),
@@ -212,7 +226,7 @@ impl LibraryController {
                 .map(SharedString::from)
                 .collect::<Vec<_>>(),
         )));
-        data.set_status(SharedString::new());
+        data.set_notice(Notice::default());
         controller.backdrop.connect(ui, String::new());
         data.set_sort(0);
         data.set_search(SharedString::new());
@@ -221,7 +235,7 @@ impl LibraryController {
         data.set_continue_watching(HomeRail {
             kind: 1,
             row: ids.get_library_continue_row(),
-            title: "Continue Watching".into(),
+            title: "Continue watching".into(),
             episodes: ModelRc::from(controller.resume.clone()),
             ..Default::default()
         });
@@ -274,6 +288,14 @@ impl LibraryController {
         data.on_window_changed(move |first, last| {
             if let Some(controller) = weak.upgrade() {
                 controller.window_changed(first, last);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_covers_resized(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.covers_resized();
             }
         });
 
@@ -381,7 +403,8 @@ impl LibraryController {
                 }
 
                 self.generation.set(generation);
-                data.set_status("Loading".into());
+                self.query_failed.set(false);
+                self.notify(notice::loading());
 
                 let task = self.ctx.spawn(
                     async move { app.server_library(library.server, library.id, query).await },
@@ -392,7 +415,10 @@ impl LibraryController {
                         {
                             match result {
                                 Ok(collection) => controller.bind_collection(collection),
-                                Err(error) => controller.status(&error.to_string()),
+                                Err(error) => {
+                                    controller.query_failed.set(true);
+                                    controller.notify(notice::failure("This library", &error));
+                                }
                             }
                         }
                     },
@@ -403,9 +429,10 @@ impl LibraryController {
         }
     }
 
-    fn status(&self, status: &str) {
+    fn notify(&self, notice: Notice) {
         if let Some(ui) = self.ctx.ui.upgrade() {
-            ui.global::<LibraryData>().set_status(status.into());
+            ui.global::<LibraryData>().set_notice(notice.clone());
+            notice::offer(&self.focus, &ui, &notice);
         }
     }
 
@@ -416,7 +443,12 @@ impl LibraryController {
         self.paging.borrow_mut().take();
         self.pictured.borrow_mut().clear();
         *self.binding.borrow_mut() = bind(&self.model, collection.view(), move |card| {
-            cards.poster(&card, Fetch::Later)
+            let mut poster = cards.poster(&card, Fetch::Later);
+
+            if poster.cover.size().width == 0 {
+                poster.cover = cards.artwork.card_stand_in(&poster.cover_url);
+            }
+            poster
         })
         .ok();
 
@@ -475,13 +507,28 @@ impl LibraryController {
             .and_then(|status| status.snapshot().front().cloned());
 
         let message = match status {
-            Some(CollectionStatus::Failed(_)) => "Could not load more titles. Scroll to retry.",
-            Some(CollectionStatus::Loading) => "Loading more titles",
-            _ if collection.view().snapshot().is_empty() => "This library is empty",
-            _ => "",
+            Some(CollectionStatus::Failed(_)) => Notice {
+                title: "More titles couldn’t be loaded".into(),
+                ..notice::failed("This library")
+            },
+            Some(CollectionStatus::Loading) => notice::loading(),
+            _ if !collection.view().snapshot().is_empty() => Notice::default(),
+            _ if ui_search(&self.ctx) => notice::note(
+                NoticeKind::NoMatch,
+                "No titles match your search",
+                "Try another word.",
+                "",
+                NoticeAct::None,
+            ),
+            _ => notice::empty(
+                "This library is empty",
+                "Titles appear here after they are added to the library.",
+                "Try again",
+                NoticeAct::Retry,
+            ),
         };
 
-        self.status(message);
+        self.notify(message);
         if let Some(ui) = self.ctx.ui.upgrade() {
             let count = collection
                 .total_count()
@@ -511,7 +558,7 @@ impl LibraryController {
     fn open_title(&self, id: i32) {
         match self.ctx.cards.key(id) {
             Some(key) => self.ctx.open(Page::title(key)),
-            None => self.ctx.toast("This title is not in the catalog"),
+            None => self.ctx.toast("Couldn’t find this title"),
         }
     }
 
@@ -549,6 +596,18 @@ impl LibraryController {
         }
     }
 
+    fn covers_resized(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let cover = cover_kind(&ui);
+
+        if self.cover.replace(cover) != cover {
+            self.pictured.borrow_mut().clear();
+            self.picture();
+        }
+    }
+
     fn picture(&self) {
         let columns = self.columns.get();
         let len = self.model.len();
@@ -557,6 +616,7 @@ impl LibraryController {
         let fetch = window.fetch(columns, len);
         let keep = window.keep(columns, len);
         let artwork = &self.ctx.cards.artwork;
+        let cover = self.cover.get();
         let mut pictured = self.pictured.borrow_mut();
 
         let released: Vec<usize> = pictured
@@ -575,6 +635,11 @@ impl LibraryController {
         });
 
         let wanted: Vec<usize> = fetch.filter(|row| !pictured.contains(row)).collect();
+
+        if !wanted.is_empty() {
+            artwork.prefer_new_requests();
+        }
+
         let mut ready = Vec::new();
 
         for row in wanted {
@@ -587,9 +652,9 @@ impl LibraryController {
                 continue;
             };
 
-            match artwork.get(&url) {
+            match artwork.picture(&url, cover) {
                 Some(image) => ready.push((row, image)),
-                None => artwork.request(&url, Kind::Cover),
+                None => artwork.request(&url, cover),
             }
         }
 
@@ -676,6 +741,16 @@ impl LibraryController {
 }
 
 impl Controller for LibraryController {
+    fn retry(&self) -> bool {
+        let repeats_the_query = self.query_failed.take();
+
+        if repeats_the_query {
+            self.requery();
+        }
+
+        repeats_the_query
+    }
+
     fn focus(&self) -> &RefCell<PageFocus> {
         &self.focus
     }
@@ -719,13 +794,14 @@ impl Controller for LibraryController {
 
     fn artwork(&self, url: &str, image: &Image) {
         let keep = self.window.get().keep(self.columns.get(), self.model.len());
+        let cover = self.cover.get();
         let mut pictured = self.pictured.borrow_mut();
+
         let matching: Vec<usize> = keep
             .filter(|row| {
-                self.model
-                    .rows()
-                    .get(*row)
-                    .is_some_and(|poster| poster.cover_url == url)
+                self.model.rows().get(*row).is_some_and(|poster| {
+                    poster.cover_url == url || cover.key(&poster.cover_url) == url
+                })
             })
             .collect();
 

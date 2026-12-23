@@ -1,15 +1,17 @@
+import { Surface, Surfaces } from "components/surface.slint";
+import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
-import { Arrival, PageHeading, PageScroll } from "pages-frame.slint";
+import { Arrival, PageBody, PageHeading, PageScroll } from "pages-frame.slint";
 import { Motion } from "components/motion.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { FocusState, Ids } from "state.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { WaitingRows } from "components/waiting.slint";
 
 export struct StatsMetric { name: string, count: string, detail: string, magnitude: float, unit: string }
-export struct StatsDay { label: string, count: string, fraction: float }
-export struct StatsSelector { label: string, color: color }
 
 export enum StatsPlotKind { bars, ring, line, ranking }
 export struct StatsPoint {
@@ -18,7 +20,7 @@ export struct StatsPoint {
     detail: string,
     share: string,
     fraction: float,
-    color: color,
+    shade: float,
 }
 export struct StatsPlot {
     title: string,
@@ -34,7 +36,6 @@ export struct StatsSource {
     connected: bool,
     overview: bool,
     scope: string,
-    color: color,
     metrics: [StatsMetric],
     insights: [StatsMetric],
     charts: [StatsPlot],
@@ -45,21 +46,16 @@ export global StatsData {
     in-out property <[StatsMetric]> recent;
     in-out property <[StatsSource]> sections;
     in-out property <[StatsMetric]> metrics;
-    in-out property <[StatsDay]> days;
-    in-out property <[StatsSelector]> selectors;
-    in-out property <int> selected;
-    in-out property <StatsSource> dashboard;
-    in-out property <string> history-status;
-    in-out property <string> notice;
+    in-out property <Notice> history-notice;
+    in-out property <Notice> notice;
     in-out property <bool> busy;
     in-out property <bool> local-ready: true;
     in-out property <bool> connected-ready: true;
     in-out property <bool> history-expanded;
     callback refresh();
-    callback select(int);
 }
 
-component MetricCard inherits Rectangle {
+component MetricCard inherits Surface {
     in property <StatsMetric> metric;
     in property <float> progress: 1;
     in property <bool> compact;
@@ -69,17 +65,13 @@ component MetricCard inherits Rectangle {
         : (root.metric.magnitude == round(root.metric.magnitude) ? root.minutes : round(root.metric.magnitude * root.progress * 10) / 10) + root.metric.unit;
 
     min-height: root.compact ? 50px + min(40px, value.preferred-height) : root.metric.detail == "" ? 86px : 94px + min(34px, detail.preferred-height);
-    background: Theme.ink.with-alpha(0.055);
-    border-radius: 12px;
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.06);
     accessible-role: groupbox;
     accessible-label: root.metric.name + ", " + root.metric.count;
 
     Text {
-        x: 16px;
+        x: Surfaces.inset;
         y: 14px;
-        width: parent.width - 32px;
+        width: parent.width - 2 * Surfaces.inset;
         height: 18px;
         text: root.metric.name;
         color: Theme.muted-highlight;
@@ -89,9 +81,9 @@ component MetricCard inherits Rectangle {
     }
 
     value := Text {
-        x: 16px;
+        x: Surfaces.inset;
         y: 36px;
-        width: parent.width - 32px;
+        width: parent.width - 2 * Surfaces.inset;
         height: root.compact ? 40px : 36px;
         text: root.display;
         color: Theme.ink;
@@ -104,9 +96,9 @@ component MetricCard inherits Rectangle {
 
     detail := Text {
         visible: root.metric.detail != "" && !root.compact;
-        x: 16px;
+        x: Surfaces.inset;
         y: 78px;
-        width: parent.width - 32px;
+        width: parent.width - 2 * Surfaces.inset;
         height: 34px;
         text: root.metric.detail;
         color: Theme.muted-highlight;
@@ -140,7 +132,7 @@ component PointLegend inherits HorizontalLayout {
     height: 22px;
     Rectangle {
         width: 9px; height: 9px; y: (parent.height - self.height) / 2;
-        border-radius: 5px; background: point.color;
+        border-radius: 5px; background: Theme.brand-text.with-alpha(root.point.shade);
     }
     Text {
         text: point.label;
@@ -151,7 +143,7 @@ component PointLegend inherits HorizontalLayout {
         horizontal-stretch: 1;
     }
     Text {
-        text: point.share == "" ? point.value : point.value + "  ·  " + point.share;
+        text: point.share == "" ? point.value : point.value + " · " + point.share;
         color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
         vertical-alignment: center;
@@ -179,7 +171,7 @@ component RankRow inherits VerticalLayout {
             height: parent.height;
             width: parent.width * root.point.fraction;
             border-radius: 3px;
-            background: root.point.color;
+            background: Theme.brand-text.with-alpha(root.point.shade);
         }
     }
     if root.point.detail != "": Text { text: root.point.detail; color: Theme.muted; font-size: Tokens.text-xs; overflow: elide; }
@@ -226,6 +218,7 @@ component AxesPlot inherits Rectangle {
             Image {
                 x: -parent.x;
                 source: root.plot.graphic;
+                colorize: Theme.brand-text;
                 width: parent.width;
                 height: parent.height;
                 image-fit: fill;
@@ -251,7 +244,7 @@ component AxesPlot inherits Rectangle {
                 Rectangle {
                     y: parent.height * (1 - root.progress);
                     border-radius: 4px;
-                    background: hover.has-hover ? point.color : point.color.with-alpha(0.82);
+                    background: Theme.brand-text.with-alpha(point.shade * (hover.has-hover ? 1 : 0.82));
                     animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
                 }
             }
@@ -268,13 +261,19 @@ component AxesPlot inherits Rectangle {
                 overflow: elide;
             }
 
-            if hover.has-hover: Rectangle {
-                y: 4px;
+            property <float> hint-presence: hover.has-hover ? 1 : 0;
+            animate hint-presence { duration: hover.has-hover ? Motion.quick : Motion.exit; easing: Tokens.ease-calm; }
+            if self.hint-presence > 0: Rectangle {
+                opacity: parent.hint-presence;
+                backdrop-blur: parent.hint-presence * 28px;
+                y: 4px + (1 - parent.hint-presence) * Motion.lift;
                 x: clamp(parent.anchor - self.width / 2, -parent.x, root.width - root.axis-width - parent.x - self.width);
                 width: hint.preferred-width + 16px;
                 height: 26px;
                 border-radius: 5px;
-                background: Theme.popup;
+                background: Theme.paper.with-alpha(0.62);
+                border-width: 1px;
+                border-color: Theme.ink.with-alpha(0.12);
                 hint := Text {
                     text: point.value;
                     color: Theme.ink;
@@ -289,17 +288,15 @@ component AxesPlot inherits Rectangle {
     }
 }
 
-export component ChartCard inherits Rectangle {
+export component ChartCard inherits Surface {
     in property <float> progress: 1;
     in property <bool> comparison;
     in property <StatsPlot> plot;
     property <int> rank-cols: self.width >= 580px && root.plot.points.length > 5 ? 2 : 1;
     min-height: root.comparison ? 192px : body.preferred-height;
-    background: Theme.ink.with-alpha(0.045);
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.07);
-    border-radius: root.comparison ? 12px : 22px;
+    panel: !root.comparison;
     property <length> inset: root.comparison ? 14px : 20px;
+    property <length> side: Surfaces.boxed ? root.inset : 0px;
 
     body := VerticalLayout {
         x: 0px;
@@ -307,6 +304,8 @@ export component ChartCard inherits Rectangle {
         width: root.width;
         height: root.height;
         padding: root.inset;
+        padding-left: root.side;
+        padding-right: root.side;
         spacing: root.comparison ? 10px : 14px;
         alignment: start;
         ChartTitle { plot: root.plot; }
@@ -316,6 +315,7 @@ export component ChartCard inherits Rectangle {
                 width: min(174px, root.width * 0.43); height: 172px;
                 Image {
                     source: root.plot.graphic;
+                    colorize: Theme.brand-text;
                     width: parent.width;
                     height: parent.height;
                     opacity: root.progress;
@@ -343,7 +343,7 @@ export component ChartCard inherits Rectangle {
                 spacing: 19px;
                 alignment: start;
                 for column in min(root.rank-cols, root.plot.points.length - row * root.rank-cols): RankRow {
-                    width: (root.width - 2 * root.inset - (root.rank-cols - 1) * 19px) / root.rank-cols;
+                    width: (root.width - 2 * root.side - (root.rank-cols - 1) * 19px) / root.rank-cols;
                     progress: root.progress;
                     point: root.plot.points[row * root.rank-cols + column];
                     place: row * root.rank-cols + column;
@@ -373,13 +373,7 @@ export component StatsSection inherits VerticalLayout {
 
     if root.heading: VerticalLayout {
         spacing: 4px;
-        Text {
-            text: root.source.name;
-            color: Theme.ink;
-            font-size: 22px;
-            font-weight: Tokens.weight-semibold;
-            overflow: elide;
-        }
+        ShelfHeading { text: root.source.name; }
         if root.source.scope != "": Text {
             text: root.source.scope;
             color: Theme.muted-highlight;
@@ -426,9 +420,9 @@ export component StatsSection inherits VerticalLayout {
 
     for line in ceil(root.source.charts.length / root.chart-columns): HorizontalLayout {
         property <int> count: min(root.chart-columns, root.source.charts.length - line * root.chart-columns);
-        spacing: 14px;
+        spacing: Surfaces.gap;
         for col in count: ChartCard {
-            width: (root.width - 14px * (count - 1)) / count;
+            width: (root.width - Surfaces.gap * (count - 1)) / count;
             plot: root.source.charts[line * root.chart-columns + col];
             progress: root.source.overview && self.plot.kind == StatsPlotKind.ranking ? root.connected-progress : root.progress;
         }
@@ -436,6 +430,7 @@ export component StatsSection inherits VerticalLayout {
 }
 
 export component StatsPage inherits Rectangle {
+    property <bool> bare: StatsData.sections.length == 0 && StatsData.metrics.length == 0 && StatsData.recent.length == 0;
     property <length> inset: PageLayout.gutter(root.width);
     property <length> inner-width: max(0px, self.width - 2 * self.inset);
     property <bool> local-ready: StatsData.local-ready;
@@ -458,18 +453,11 @@ export component StatsPage inherits Rectangle {
         content-width: self.width;
         bottom-inset: ShellLayout.bottom-overlay;
 
-        VerticalLayout {
+        PageBody {
             width: parent.width;
-            alignment: start;
-            padding-left: root.inset;
-            padding-right: root.inset;
-            padding-top: 20px;
-            padding-bottom: 40px + ShellLayout.bottom-overlay;
-            spacing: 34px;
 
             PageHeading {
                 title: "Stats";
-                subtitle: StatsData.notice != "" ? StatsData.notice : StatsData.history-status;
 
                 Button {
                     text: StatsData.busy ? "Updating…" : "Refresh";
@@ -477,7 +465,6 @@ export component StatsPage inherits Rectangle {
                     has-icon: true;
                     intent: ButtonIntent.gray-outline;
                     size: 40px;
-                    rounded: true;
                     enabled: !StatsData.busy;
                     focused: FocusState.is(Ids.stats, 0, 0);
                     changed focused => { if self.focused { scroll.reveal(self.absolute-position.y, self.height); } }
@@ -485,10 +472,33 @@ export component StatsPage inherits Rectangle {
                 }
             }
 
+            if root.bare && Notices.visible(StatsData.notice): PageNotice {
+                height: PageLayout.free(root.height, ShellLayout.page-top + PageLayout.heading-top + PageLayout.heading-height + 82px + ShellLayout.bottom-overlay);
+                icon: @image-url("assets/icons/stats.svg");
+                notice: StatsData.notice;
+                section-id: Ids.stats;
+            }
+
+            if !root.bare && Notices.visible(StatsData.notice): NoticeLine {
+                notice: StatsData.notice;
+                section-id: Ids.stats;
+            }
+
+            if Notices.visible(StatsData.history-notice) && !Notices.visible(StatsData.notice): NoticeLine {
+                notice: StatsData.history-notice;
+                section-id: Ids.stats;
+            }
+
+            if StatsData.sections.length == 0 && StatsData.metrics.length == 0 && StatsData.busy: WaitingRows {
+                count: 3;
+                row-height: 150px;
+                gap: 16px;
+            }
+
             if StatsData.sections.length == 0 && StatsData.metrics.length > 0: StatsSection {
                 width: root.inner-width;
                 progress: local.progress;
-                source: {name: "akaru", metrics: StatsData.metrics};
+                source: {name: "Akaru", metrics: StatsData.metrics};
             }
             if StatsData.sections.length > 0 && StatsData.sections[0].overview: StatsSection {
                 width: root.inner-width;
@@ -499,18 +509,19 @@ export component StatsPage inherits Rectangle {
 
             if StatsData.recent.length > 0: VerticalLayout {
                 spacing: 14px;
-                HorizontalLayout {
-                    Text {
+                Rectangle {
+                    height: max(36px, history.height);
+
+                    history := ShelfHeading {
+                        y: (parent.height - self.height) / 2;
+                        width: parent.width;
                         text: "Watch history";
-                        color: Theme.ink;
-                        font-size: 22px;
-                        font-weight: Tokens.weight-semibold;
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
                     }
+
                     if StatsData.recent.length > 4: Button {
+                        x: parent.width - self.width;
+                        y: history.y + history.text-middle - self.height / 2;
                         text: StatsData.history-expanded ? "Show less" : "Show more";
-                        rounded: true;
                         size: 36px;
                         intent: ButtonIntent.gray-subtle;
                         focused: FocusState.is(Ids.stats, 0, 1);
@@ -519,16 +530,16 @@ export component StatsPage inherits Rectangle {
                     }
                 }
                 Text {
-                    text: "Completions in akaru and recent plays reported by each server, in UTC.";
+                    text: "What you finished here and the latest plays from your servers.";
                     color: Theme.muted-highlight;
                     font-size: 14px;
                     wrap: word-wrap;
                 }
                 for i in min(StatsData.recent.length, StatsData.history-expanded ? 48 : 4): HorizontalLayout {
                     spacing: 12px;
-                    Text { text: StatsData.recent[i].name; color: Theme.ink; overflow: elide; horizontal-stretch: 1; font-size: 15px; }
-                    Text { text: StatsData.recent[i].detail; color: Theme.foreground; overflow: elide; width: root.inner-width * 0.32; font-size: 14px; }
-                    Text { text: StatsData.recent[i].count; color: Theme.muted-highlight; font-size: 14px; }
+                    Text { text: StatsData.recent[i].name; color: Theme.ink; overflow: elide; horizontal-stretch: 1; font-size: 15px; vertical-alignment: center; }
+                    Text { text: StatsData.recent[i].detail; color: Theme.foreground; overflow: elide; width: root.inner-width * 0.3; font-size: 14px; vertical-alignment: center; }
+                    Text { text: StatsData.recent[i].count; color: Theme.muted-highlight; overflow: elide; width: 124px; font-size: 14px; horizontal-alignment: right; vertical-alignment: center; }
                 }
             }
 

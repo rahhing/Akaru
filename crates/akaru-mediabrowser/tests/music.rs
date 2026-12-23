@@ -1,14 +1,10 @@
-#[path = "../../../fixtures/servers/replay.rs"]
-mod replay;
-
 use akaru_mediabrowser::{Dialect, MediaBrowserClient};
 use akaru_servers::{
     BrowseQuery, ClientIdentity, Endpoint, MediaKind, PageRequest, PlayMethod, PlaybackRequest,
     ServerHttp, Source, Token,
 };
+use akaru_testkit::Replay;
 use akaru_types::{ServerId, ServerItemId};
-
-use crate::replay::Replay;
 
 #[tokio::test]
 async fn browses_tag_linked_music_and_loads_a_jellyfin_mix_and_lyrics() {

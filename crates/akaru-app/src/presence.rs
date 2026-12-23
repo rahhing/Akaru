@@ -5,10 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     App, EpisodeRef, MangaMatch, PlaybackSession, ProfileId, ProfilePreferenceError, TitleKey,
-    context::title_scope,
+    context::{ProfilePreference, title_scope},
 };
-
-const PRESENCE: TableSpec<&str, PresencePreferences> = TableSpec::new("presence_preferences");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PresencePreferences {
@@ -68,7 +66,9 @@ impl Record for PresencePreferences {
     }
 }
 
-const PRIVATE_MEDIA: TableSpec<&str, PrivateMedia> = TableSpec::new("discord_private_media");
+impl ProfilePreference for PresencePreferences {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("presence_preferences");
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 enum MediaKey {
@@ -141,6 +141,10 @@ impl Record for PrivateMedia {
     const VERSION: u16 = 1;
 }
 
+impl ProfilePreference for PrivateMedia {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("discord_private_media");
+}
+
 impl PrivateMedia {
     pub fn contains(&self, media: &PresenceMedia) -> bool {
         self.0.iter().any(|entry| entry.overlaps(media))
@@ -157,7 +161,7 @@ impl PrivateMedia {
 
 impl App {
     pub fn private_media(&self) -> Result<PrivateMedia, ProfilePreferenceError> {
-        self.read_profile_preference(&PRIVATE_MEDIA)
+        self.preference()
     }
 
     pub async fn set_private_media(
@@ -165,8 +169,7 @@ impl App {
         profile: ProfileId,
         media: PrivateMedia,
     ) -> Result<(), ProfilePreferenceError> {
-        self.write_profile_preference(profile, PRIVATE_MEDIA, media)
-            .await
+        self.set_preference(profile, media).await
     }
 
     pub fn title_presence(
@@ -207,7 +210,7 @@ impl App {
     }
 
     pub fn presence_preferences(&self) -> Result<PresencePreferences, ProfilePreferenceError> {
-        self.read_profile_preference(&PRESENCE)
+        self.preference()
     }
 
     pub async fn set_presence_preferences(
@@ -215,8 +218,7 @@ impl App {
         profile: ProfileId,
         preferences: PresencePreferences,
     ) -> Result<(), ProfilePreferenceError> {
-        self.write_profile_preference(profile, PRESENCE, preferences)
-            .await
+        self.set_preference(profile, preferences).await
     }
 }
 
@@ -224,13 +226,144 @@ impl App {
 mod tests {
     use std::sync::Arc;
 
-    use akaru_store::Record;
+    use akaru_store::{Record, RecordError, Store, TableSpec};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error, ser::SerializeTuple};
 
     use super::{PresenceMedia, PresencePreferences, PrivateMedia};
     use crate::{
-        AniListId, App, BookFormat, BookItem, BookSource, MangaMatch, MemorySecretStore,
-        ProfilePreferenceError, StartConfig,
+        AniListId, App, BookFormat, BookItem, BookSource, ConnectionStatus, MangaMatch,
+        MemorySecretStore, ProfilePreferenceError, ServerBackend, ServerId, ServerSummary,
+        StartConfig, TrackerSettings, TrackingSettings, anilist::RewatchMode,
     };
+
+    const RECORDED_TRACKING: &[u8] = b"\x06client\x0apin-client\x5c\x01\
+        \x0amal-client\x07mal-old\x13https://mal.invalid\x00\
+        \x0ctrakt-client\x09trakt-old\x15https://trakt.invalid\x01\
+        \x0csimkl-client\x09simkl-old\x15https://simkl.invalid\x00\
+        \x0emdblist-client\x0bmdblist-old\x17https://mdblist.invalid\x01";
+    const RECORDED_SERVER: &[u8] = b"\x08server-1\x08jellyfin\x0dStored server\
+        \x01\x0610.9.1\x01\x06user-1\x01\x13http://127.0.0.1:1/\x01\
+        \x16server/stored/server-1";
+
+    struct RecordedServer;
+
+    impl Serialize for RecordedServer {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            let mut bytes = serializer.serialize_tuple(RECORDED_SERVER.len())?;
+
+            for byte in RECORDED_SERVER {
+                bytes.serialize_element(byte)?;
+            }
+
+            bytes.end()
+        }
+    }
+
+    impl<'de> Deserialize<'de> for RecordedServer {
+        fn deserialize<D: Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
+            Err(D::Error::custom("recorded bytes are only written"))
+        }
+    }
+
+    impl Record for RecordedServer {}
+
+    #[test]
+    fn recorded_presence_preferences_from_every_version_still_load() {
+        let first = PresencePreferences::upgrade(1, &[1]).unwrap();
+        let second = PresencePreferences::upgrade(2, &[1, 0]).unwrap();
+        let third: PresencePreferences = RecordError::decode(&[1, 0, 0]).unwrap();
+        let customised = PresencePreferences {
+            discord: true,
+            reading: false,
+            cover_art: false,
+        };
+
+        assert_eq!(PresencePreferences::VERSION, 3);
+        assert_eq!(
+            first,
+            PresencePreferences {
+                discord: true,
+                ..Default::default()
+            }
+        );
+        assert_eq!(
+            second,
+            PresencePreferences {
+                cover_art: true,
+                ..customised
+            }
+        );
+        assert_eq!(third, customised);
+    }
+
+    #[test]
+    fn recorded_tracking_settings_still_load() {
+        let tracker = |name: &str, playback_enabled| TrackerSettings {
+            client_id: format!("{name}-client"),
+            simkl_v1_client_id: format!("{name}-old"),
+            trakt_relay_url: format!("https://{name}.invalid"),
+            playback_enabled,
+        };
+        let loaded: TrackingSettings = RecordError::decode(RECORDED_TRACKING).unwrap();
+
+        assert_eq!(TrackingSettings::VERSION, 1);
+        assert_eq!(
+            loaded,
+            TrackingSettings {
+                anilist_client_id: "client".into(),
+                anilist_pin_client_id: "pin-client".into(),
+                watch_threshold_percent: 92,
+                anilist_rewatch: RewatchMode::Automatic,
+                mal: tracker("mal", false),
+                trakt: tracker("trakt", true),
+                simkl: tracker("simkl", false),
+                mdblist: tracker("mdblist", true),
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn recorded_media_servers_are_still_restored() {
+        let directory = tempfile::tempdir().unwrap();
+        let config = StartConfig {
+            database_path: directory.path().join("servers.redb"),
+            synthetic_catalog: false,
+        };
+        let secrets = Arc::new(MemorySecretStore::default());
+
+        let app = App::start(config.clone(), secrets.clone()).await.unwrap();
+        let profile = app.active_profile().unwrap().id;
+
+        app.shutdown().await;
+        drop(app);
+
+        let store = Store::open(&config.database_path).unwrap();
+        let servers: TableSpec<&str, RecordedServer> = TableSpec::new("server_profiles");
+        let write = store.write().unwrap();
+
+        write
+            .open(&servers)
+            .unwrap()
+            .insert(format!("{profile}/server-1").as_str(), &RecordedServer)
+            .unwrap();
+        write.commit().unwrap();
+        drop(store);
+
+        let app = App::start(config, secrets).await.unwrap();
+
+        assert_eq!(
+            app.restore_servers().await.unwrap(),
+            [ServerSummary {
+                id: ServerId::new("server-1"),
+                name: "Stored server".into(),
+                backend: ServerBackend::Jellyfin,
+                version: Some("10.9.1".into()),
+                status: ConnectionStatus::CredentialsUnavailable,
+            }]
+        );
+
+        app.shutdown().await;
+    }
 
     #[test]
     fn reading_keys_distinguish_providers_and_share_links_and_saved_books() {

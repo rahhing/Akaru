@@ -1,4 +1,6 @@
 import { Motion } from "motion.slint";
+import { Look } from "../styles.slint";
+import { RowRule, Surfaces } from "surface.slint";
 import { Popout, Presence, SheetFocus } from "overlay.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
@@ -40,17 +42,22 @@ component NoticeCard inherits Rectangle {
         : root.notice.tone == NoticeTone.success ? (root.dark ? Hues.green-300 : Hues.green-700)
         : root.notice.tone == NoticeTone.error ? (root.dark ? Hues.red-300 : Hues.red-700)
         : (root.dark ? Hues.blue-300 : Hues.blue-700);
-    property <string> status: root.notice.tone != NoticeTone.warning ? "" : root.notice.id == NoticeData.active-id ? NoticeData.cooldown : "Cooldown ended";
+    property <string> status: root.notice.tone != NoticeTone.warning ? "" : root.notice.id == NoticeData.active-id ? NoticeData.cooldown : "AniList is available again";
     property <bool> single-line: root.notice.detail == "" && root.status == "" && !root.notice.link;
     height: row.preferred-height;
 
-    background: root.floating ? transparent
-        : (root.notice.id == NoticeData.active-id ? root.accent.with-alpha(0.08) : Theme.subtle);
-    border-radius: 12px;
+    in property <bool> last;
+    property <bool> boxed: root.floating || Surfaces.boxed;
+    background: root.floating || !Surfaces.boxed ? transparent : Theme.subtle;
+    border-radius: Look.row-corner;
     if root.floating: TouchArea { enabled: root.active; }
+
+    if !root.boxed && !root.last: RowRule { }
 
     row := HorizontalLayout {
         padding: 12px;
+        padding-left: root.boxed ? 12px : 0px;
+        padding-right: root.boxed ? 12px : 0px;
         spacing: 10px;
         Icon {
             width: 18px;
@@ -86,6 +93,7 @@ component NoticeCard inherits Rectangle {
                 font-weight: Tokens.weight-medium;
             }
             if root.notice.link: HorizontalLayout {
+                padding-top: 5px;
                 alignment: start;
                 Button {
                     interactive: root.active;
@@ -181,6 +189,7 @@ export component NotificationPanel inherits Popout {
         dismiss => { NoticeData.open = false; }
 
         main := VerticalLayout {
+            height: parent.height;
             padding: 16px;
             spacing: 12px;
             HorizontalLayout {
@@ -198,7 +207,7 @@ export component NotificationPanel inherits Popout {
                     interactive: root.active;
                     keyboard: true;
                     size: Tokens.button-md;
-                    text: "Clear";
+                    text: "Clear all";
                     intent: ButtonIntent.gray-basic;
                     clicked => { NoticeData.clear(); }
                 }
@@ -214,11 +223,11 @@ export component NotificationPanel inherits Popout {
             }
 
             if NoticeData.cooldown != "" && NoticeData.active-id == 0: NoticeCard {
-                notice: { id: 0, heading: "AniList rate limit reached", tone: NoticeTone.warning };
+                notice: { id: 0, heading: "AniList needs a short pause", tone: NoticeTone.warning };
             }
 
             if NoticeData.history.length == 0 && NoticeData.cooldown == "": Text {
-                text: "You’re all caught up. New alerts appear here.";
+                text: "No notifications yet";
                 height: 58px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -228,12 +237,15 @@ export component NotificationPanel inherits Popout {
 
             if NoticeData.history.length > 0: Flickable {
                 interactive: root.active;
-                height: min(max(0px, root.available-height - 80px), list.preferred-height);
+                min-height: 0px;
+                preferred-height: list.preferred-height;
+                vertical-stretch: 1;
                 content-height: list.preferred-height;
                 list := VerticalLayout {
                     width: parent.width;
                     spacing: 8px;
-                    for notice in NoticeData.history: NoticeCard {
+                    for notice[index] in NoticeData.history: NoticeCard {
+                        last: index == NoticeData.history.length - 1;
                         active: root.active;
                         notice: notice;
                     }

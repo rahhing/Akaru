@@ -1,0 +1,313 @@
+import { Icon } from "../../components/basics.slint";
+import { AkaruLogo } from "../../components/logo.slint";
+import { Motion } from "../../components/motion.slint";
+import { NavItem } from "../../data.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { ProfilesData } from "../../profiles.slint";
+import { NavigationLabels, SettingsData, ShellLayout } from "../../settings-data.slint";
+import { FocusState, Ids } from "../../state.slint";
+import { NavigationFrame } from "../../navigation/frame.slint";
+import { Navigation } from "../../navigation/model.slint";
+import { NavigationProfile, NavigationTarget, TipSide, WindowHandle } from "../../navigation/parts.slint";
+
+global SideMetrics {
+    out property <length> narrow: 52px;
+    out property <length> wide: 192px;
+    out property <length> padding: 8px;
+    out property <length> row: 32px;
+    out property <length> step: 34px;
+}
+
+global SideNames {
+    in-out property <bool> always;
+
+    public function hide() {
+        self.always = ShellLayout.navigation-labels == NavigationLabels.always;
+        SettingsData.change("navigation.labels", "Icons only");
+    }
+
+    public function show() {
+        SettingsData.change("navigation.labels", self.always ? "Always" : "On hover");
+    }
+}
+
+component SideLink inherits NavigationTarget {
+    in property <bool> narrow;
+
+    named: !root.narrow;
+    tip-side: TipSide.right;
+    height: SideMetrics.row;
+    border-radius: 6px;
+    background: Theme.ink.with-alpha(root.current || root.focused ? 0.1 : root.hovered ? 0.055 : 0);
+
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Icon {
+        x: root.narrow ? (root.width - self.width) / 2 : 10px;
+        source: root.item.icon;
+        size: 16px;
+        tint: root.ink;
+    }
+
+    if !root.narrow: Text {
+        x: 37px;
+        width: max(0px, root.width - self.x - (root.item.badge == "" ? 8px : 18px + 8px * root.item.badge.character-count));
+        height: parent.height;
+        text: root.item.label;
+        color: root.ink;
+        font-size: 13px;
+        font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+
+    if !root.narrow && root.item.badge != "": Text {
+        x: root.width - self.width - 10px;
+        height: parent.height;
+        text: root.item.badge;
+        color: Theme.ink.with-alpha(0.8);
+        font-size: 12px;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+    }
+
+    if root.narrow && root.item.badge != "": Rectangle {
+        x: root.width / 2 + 5px;
+        y: 6px;
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.ink;
+    }
+}
+
+component SideRow inherits Rectangle {
+    in property <NavItem> item;
+    in property <bool> narrow;
+    in property <bool> current: root.item.key == Navigation.current;
+    out property <bool> focused: link.focused;
+    callback chosen(int);
+
+    height: root.item.hidden ? 0px : SideMetrics.step;
+
+    link := SideLink {
+        x: 0px;
+        y: 1px;
+        width: parent.width;
+        item: root.item;
+        narrow: root.narrow;
+        current: root.current;
+        chosen(key) => { root.chosen(key); }
+    }
+}
+
+component SideRule inherits Rectangle {
+    height: 13px;
+
+    Rectangle {
+        x: 2px;
+        width: parent.width - 4px;
+        height: 1px;
+        background: Theme.ink.with-alpha(0.08);
+    }
+}
+
+export component StyleNavigation inherits NavigationFrame {
+    property <bool> cramped: root.width < 1000px;
+    property <bool> narrow: root.cramped || ShellLayout.navigation-labels == NavigationLabels.icons-only;
+    property <bool> tall: root.height - ShellLayout.titlebar-inset >= 800px;
+    property <bool> short: root.height - ShellLayout.titlebar-inset < 580px;
+    property <[NavItem]> tools: [Navigation.downloads, Navigation.notifications, Navigation.settings];
+    property <length> column: root.narrow ? SideMetrics.narrow : SideMetrics.wide;
+    property <length> inner: root.column - 2 * SideMetrics.padding;
+    property <length> top: ShellLayout.titlebar-inset + 10px;
+
+    function follow(y: length) {
+        if places.content-y + y < 0px { places.content-y = min(0px, -y); }
+        else if places.content-y + y + SideMetrics.step > places.height {
+            places.content-y = max(places.height - places.content-height, places.height - y - SideMetrics.step);
+        }
+    }
+
+    room: { left: root.column, right: 0px, top: ShellLayout.strip-height, bottom: 0px, buttons-middle: 0px };
+    bar-width: root.column;
+    bar-height: root.height;
+
+    Rectangle {
+        x: root.column;
+        y: 0px;
+        width: root.width - root.column;
+        height: ShellLayout.strip-height;
+        background: Theme.background;
+    }
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.column;
+        height: root.height;
+        background: Theme.paper;
+
+        WindowHandle {
+            width: parent.width;
+            height: parent.height;
+            drag => { root.drag(); }
+            toggle-maximize => { root.toggle-maximize(); }
+        }
+
+        Rectangle {
+            x: parent.width - 1px;
+            y: 0px;
+            width: 1px;
+            height: parent.height;
+            background: Theme.ink.with-alpha(0.08);
+        }
+
+        AkaruLogo {
+            x: root.narrow ? (parent.width - self.width) / 2 : 14px;
+            y: root.top + 5px;
+            width: 26px;
+        }
+
+        if !root.cramped && !root.narrow: collapse := Rectangle {
+            x: parent.width - self.width - 8px;
+            y: root.top + 4px;
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            background: Theme.ink.with-alpha(fold.has-hover ? 0.055 : 0);
+            accessible-role: button;
+            accessible-label: "Show icons only";
+            accessible-action-default => { SideNames.hide(); }
+
+            Icon {
+                source: @image-url("../../assets/icons/chevron-left.svg");
+                size: 16px;
+                tint: Theme.ink.with-alpha(fold.has-hover ? 0.92 : 0.45);
+            }
+
+            fold := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { SideNames.hide(); }
+            }
+        }
+
+        head := VerticalLayout {
+            x: SideMetrics.padding;
+            y: root.top + 42px;
+            width: root.inner;
+
+            SideRow {
+                item: Navigation.search;
+                narrow: root.narrow;
+                chosen(key) => { root.open(key); }
+            }
+
+            SideRule { }
+        }
+
+        places := Flickable {
+            x: SideMetrics.padding;
+            y: head.y + head.preferred-height;
+            width: root.inner;
+            height: max(SideMetrics.step, foot.y - self.y);
+            content-width: self.width;
+            content-height: list.preferred-height;
+            interactive: self.content-height > self.height;
+
+            list := VerticalLayout {
+                width: parent.width;
+                alignment: start;
+
+                for item in Navigation.places: SideRow {
+                    item: item;
+                    narrow: root.narrow;
+                    chosen(key) => { root.open(key); }
+                    changed focused => { if self.focused { root.follow(self.y); } }
+                }
+
+                for index in root.tall ? Navigation.others.length : 0: SideRow {
+                    item: Navigation.others[index];
+                    narrow: root.narrow;
+                    chosen(key) => { root.open(key); }
+                    changed focused => { if self.focused { root.follow(self.y); } }
+                }
+
+                if !root.tall: SideRow {
+                    item: Navigation.more;
+                    narrow: root.narrow;
+                    current: Navigation.in-others;
+                    changed focused => { if self.focused { root.follow(self.y); } }
+                }
+
+                for index in root.short ? root.tools.length : 0: SideRow {
+                    item: root.tools[index];
+                    narrow: root.narrow;
+                    chosen(key) => { root.open(key); }
+                    changed focused => { if self.focused { root.follow(self.y); } }
+                }
+            }
+        }
+
+        foot := VerticalLayout {
+            x: SideMetrics.padding;
+            y: root.height - self.preferred-height - 8px;
+            width: root.inner;
+
+            for index in root.short ? 0 : root.tools.length: SideRow {
+                item: root.tools[index];
+                narrow: root.narrow;
+                chosen(key) => { root.open(key); }
+            }
+
+            if !root.cramped && root.narrow && !root.short: Rectangle {
+                height: SideMetrics.step;
+                accessible-role: button;
+                accessible-label: "Show names";
+                accessible-action-default => { SideNames.show(); }
+
+                Rectangle {
+                    y: 1px;
+                    height: SideMetrics.row;
+                    border-radius: 6px;
+                    background: Theme.ink.with-alpha(unfold.has-hover ? 0.055 : 0);
+
+                    Icon {
+                        source: @image-url("../../assets/icons/chevron-right.svg");
+                        size: 16px;
+                        tint: Theme.ink.with-alpha(unfold.has-hover ? 0.92 : 0.45);
+                    }
+                }
+
+                unfold := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { SideNames.show(); }
+                }
+            }
+
+            SideRule { }
+
+            Rectangle {
+                height: 36px;
+
+                NavigationProfile {
+                    x: root.narrow ? (parent.width - self.width) / 2 : 2px;
+                    size: 26px;
+                }
+
+                if !root.narrow: Text {
+                    x: 42px;
+                    width: parent.width - self.x - 6px;
+                    height: parent.height;
+                    text: ProfilesData.current.name;
+                    color: Theme.ink.with-alpha(0.86);
+                    font-size: 13px;
+                    font-weight: Tokens.weight-semibold;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

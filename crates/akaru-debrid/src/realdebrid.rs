@@ -4,16 +4,58 @@ use serde::{Deserialize, de::IgnoredAny};
 use crate::{
     AccountStatus, AddMode, CacheStatus, DebridError, DebridProvider, FileId, InfoHash, MediaLink,
     ProviderKind, Torrent, TorrentFile, TorrentId, TorrentSource, TorrentState,
-    http::{Body, Http},
+    http::{Body, Http, Request},
     model::iso_timestamp,
+    rate::MINUTE,
+    rules::{Code, Failure, Refusal, Reply, Rules},
 };
 
-pub(crate) struct RealDebrid(pub(crate) Http);
+pub(crate) const RULES: Rules = Rules {
+    base: "https://api.real-debrid.com/rest/1.0",
+    windows: &[(250, MINUTE)],
+    open: |http| Box::new(RealDebrid(http)),
+    valid_id: |id| {
+        !id.is_empty()
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    },
+    read: |response, document| Reply {
+        success: Some(response.is_success()),
+        code: document["error_code"].as_i64().map(Code::Number),
+    },
+    data: |document| document,
+    classify,
+};
+
+fn classify(refusal: &Refusal<'_>) -> Option<Failure> {
+    let Some(Code::Number(code)) = refusal.code else {
+        return None;
+    };
+
+    Some(match code {
+        8 | 10..=13 => Failure::Authentication,
+        9 | 14 | 15 | 20 | 22 => Failure::PermissionDenied,
+        18 | 21 | 23 | 29 | 36 => Failure::Quota,
+        16 | 26 | 28 | 30 | 35 => Failure::UnsupportedFile,
+        7 | 24 => Failure::NotFound,
+        33 => Failure::DuplicateTransfer,
+        5 | 34 => Failure::RateLimited,
+        -1 | 6 | 17 | 19 | 25 => Failure::ProviderOutage,
+        _ => return None,
+    })
+}
+
+pub(crate) struct RealDebrid(Http);
 
 #[async_trait]
 impl DebridProvider for RealDebrid {
     fn kind(&self) -> ProviderKind {
         ProviderKind::RealDebrid
+    }
+
+    fn selects_every_video(&self) -> bool {
+        true
     }
 
     async fn account_status(&self) -> Result<AccountStatus, DebridError> {
@@ -35,7 +77,7 @@ impl DebridProvider for RealDebrid {
         source: TorrentSource<'_>,
         mode: AddMode,
     ) -> Result<TorrentId, DebridError> {
-        source.validate(self.kind(), mode)?;
+        source.validate(self, mode)?;
 
         let response: Created = match source {
             TorrentSource::Magnet(magnet) => {
@@ -45,12 +87,10 @@ impl DebridProvider for RealDebrid {
             }
             TorrentSource::File(bytes) => {
                 self.0
-                    .request(
-                        "PUT",
-                        &["torrents", "addTorrent"],
-                        &[],
-                        Some(Body::raw("application/x-bittorrent", bytes.to_vec())),
-                    )
+                    .request(Request {
+                        body: Some(Body::raw("application/x-bittorrent", bytes.to_vec())),
+                        ..Request::new("PUT", &["torrents", "addTorrent"])
+                    })
                     .await?
             }
         };
@@ -201,7 +241,7 @@ impl DebridProvider for RealDebrid {
         let value = id.for_provider(self.kind())?;
 
         self.0
-            .request::<IgnoredAny>("DELETE", &["torrents", "delete", value], &[], None)
+            .request::<IgnoredAny>(Request::new("DELETE", &["torrents", "delete", value]))
             .await?;
         Ok(())
     }

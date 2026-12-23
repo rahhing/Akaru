@@ -1,0 +1,243 @@
+import { Theme } from "../generated/theme.slint";
+import { Hues, Tokens } from "../generated/tokens.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { Icon } from "basics.slint";
+import { AkaruLogo } from "logo.slint";
+import { Motion } from "motion.slint";
+import { Popout } from "overlay.slint";
+import { MarkBox, PressPane } from "pane.slint";
+import { Surfaces } from "surface.slint";
+import { Look } from "../styles.slint";
+
+export component StepTitle inherits Text {
+    in property <length> most: 44px;
+
+    color: Theme.ink;
+    font-size: clamp(Look.page-size, 24px, root.most);
+    font-weight: Look.page-weight;
+    letter-spacing: min(Tokens.tracking-tight, Look.page-tracking) * self.font-size;
+    wrap: word-wrap;
+}
+
+export component StepCard inherits Rectangle {
+    in property <int> step;
+    in property <bool> embedded;
+    in property <length> panel-width: 520px;
+    out property <int> shown-step: Motion.on ? root.held-step : root.step;
+    out property <float> presence: root.settled ? 1 : 0;
+    out property <length> shift: (root.settled ? 1 - root.presence : root.presence - 1) * root.direction * 20px;
+    out property <length> panel-x: panel.x;
+    out property <length> panel-y: panel.y;
+    out property <length> panel-height: panel.height;
+
+    property <int> held-step;
+    property <bool> settled: true;
+    property <int> direction: 1;
+    property <bool> placed;
+    property <float> arrival: root.placed ? 1 : 0;
+
+    property <length> top-edge: root.embedded ? 0px : max(24px, ShellLayout.strip-height);
+    property <length> room: root.height - root.top-edge - 24px;
+    property <length> wanted-height: min(body.preferred-height, root.room);
+    out property <bool> marked: !root.embedded && root.height >= 840px;
+    property <bool> mark-fits: (root.height - root.wanted-height) / 2 - root.top-edge >= mark.height + 28px;
+
+    init => {
+        root.held-step = root.step;
+        if root.arrival < 1 { root.placed = true; }
+    }
+
+    changed step => {
+        if !Motion.on || root.held-step == root.step {
+            root.held-step = root.step;
+            root.settled = true;
+        } else {
+            root.direction = root.step >= root.held-step ? 1 : -1;
+            root.settled = false;
+        }
+    }
+
+    animate presence {
+        duration: root.settled ? Motion.base : Motion.page-exit;
+        easing: Tokens.ease-calm;
+    }
+
+    animate arrival { duration: Motion.enter; easing: Tokens.ease-calm; }
+
+    Timer {
+        interval: Tokens.motion-page-exit;
+        running: !root.settled;
+        triggered => {
+            root.held-step = root.step;
+            root.settled = true;
+        }
+    }
+
+    if !root.embedded: Rectangle {
+        background: Theme.background;
+
+        TouchArea { }
+    }
+
+    mark := AkaruLogo {
+        width: 72px;
+        x: (parent.width - self.width) / 2;
+        y: panel.y - self.height - 28px;
+        opacity: root.marked && root.mark-fits ? 0.72 * root.arrival : 0;
+
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    panel := Popout {
+        sheet: true;
+        presence: root.arrival;
+        background: Surfaces.boxed ? Theme.paper.with-alpha(0.62) : transparent;
+        backdrop-blur: Surfaces.boxed ? self.presence * 28px : 0px;
+        border-width: Surfaces.boxed ? 1px : 0px;
+        drop-shadow-color: Surfaces.boxed ? #000000a6 : transparent;
+        x: (parent.width - self.width) / 2;
+        y: root.embedded ? self.rise
+            : max(root.top-edge, min((root.height - self.height) / 2, root.height - self.height - 24px)) + self.rise;
+        width: min(root.panel-width, parent.width - (root.embedded ? 0px : 48px));
+        height: root.wanted-height;
+
+        animate width, height { duration: root.arrival < 1 ? 0ms : Motion.base; easing: Tokens.ease-calm; }
+
+        TouchArea { }
+
+        body := VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding: 28px;
+            spacing: 20px;
+
+            @children
+        }
+    }
+}
+
+export component StepArea inherits Rectangle {
+    in property <float> presence: 1;
+    in property <length> shift;
+
+    preferred-height: content.preferred-height - 2 * root.bleed;
+    min-height: min(self.preferred-height, 120px);
+    vertical-stretch: 1;
+
+    property <length> bleed: 8px;
+    property <length> side-bleed: 27px;
+
+    Flickable {
+        x: -root.side-bleed;
+        y: -root.bleed;
+        width: root.width + 2 * root.side-bleed;
+        height: root.height + 2 * root.bleed;
+        content-width: self.width;
+        content-height: content.preferred-height;
+        interactive: self.content-height > self.height + 0.5px;
+        mouse-drag-pan-enabled: false;
+
+        content := VerticalLayout {
+            x: root.shift;
+            width: parent.width;
+            height: self.preferred-height;
+            padding-top: root.bleed;
+            padding-bottom: root.bleed;
+            padding-left: root.side-bleed;
+            padding-right: root.side-bleed;
+            opacity: root.presence;
+
+            @children
+        }
+    }
+}
+
+export component StepHeading inherits VerticalLayout {
+    in property <string> title;
+    in property <string> detail;
+
+    spacing: 10px;
+
+    StepTitle { text: root.title; }
+
+    if root.detail != "": Text {
+        text: root.detail;
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
+    }
+}
+
+export component StepMessage inherits Rectangle {
+    in property <string> text;
+    in property <color> tone: Hues.red-300;
+    in property <length> room: 36px;
+
+    height: max(root.room, message.preferred-height);
+
+    message := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: root.tone;
+        font-size: Tokens.text-sm;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        overflow: elide;
+        opacity: root.text != "" ? 1 : 0;
+
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+}
+
+export component ChoiceRow inherits PressPane {
+    in property <string> title;
+    in property <image> mark;
+    in property <bool> brand;
+    in property <bool> done;
+
+    name: root.title;
+    height: 76px;
+
+    HorizontalLayout {
+        padding-left: root.inset;
+        padding-right: root.inset;
+        spacing: 16px;
+
+        MarkBox {
+            y: (parent.height - self.height) / 2;
+            mark: root.mark;
+            brand: root.brand;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+
+            Text {
+                text: root.title;
+                color: Theme.ink;
+                font-size: Tokens.text-base;
+                font-weight: Tokens.weight-semibold;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.detail;
+                color: Theme.muted-highlight;
+                font-size: 13px;
+                overflow: elide;
+            }
+        }
+
+        Icon {
+            y: (parent.height - self.height) / 2;
+            source: root.done ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/chevron-right.svg");
+            size: 18px;
+            tint: root.done ? Hues.green-400 : root.lit ? Theme.ink : Theme.muted;
+
+            animate colorize { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+    }
+}

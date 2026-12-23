@@ -18,7 +18,7 @@ use akaru_player::{
 use wayland_client::EventQueue;
 
 use crate::{
-    frost::{FrostFrame, FrostPass, FrostRegion},
+    frost::{FrostFrame, FrostPass, FrostRegion, VideoFrame},
     subsurface::{
         Geometry, Shared, SubsurfaceError,
         egl::EglWindow,
@@ -89,10 +89,12 @@ pub(super) fn run(
         gl,
         frost: FrostPass::default(),
         frost_regions: None,
+        video_frame: None,
         geometry: None,
         mapped: false,
         color: OutputColor::default(),
         first_submission: None,
+        submitted: 0,
     };
     let qh = queue.handle();
 
@@ -199,10 +201,12 @@ struct Worker {
     gl: Rc<glow::Context>,
     frost: FrostPass,
     frost_regions: Option<Arc<[FrostRegion]>>,
+    video_frame: Option<VideoFrame>,
     geometry: Option<Geometry>,
     mapped: bool,
     color: OutputColor,
     first_submission: Option<Instant>,
+    submitted: u64,
 }
 
 impl Worker {
@@ -226,6 +230,7 @@ impl Worker {
             (None, None) => false,
             _ => true,
         };
+        let moved = self.video_frame != control.video_frame;
         let has_update = render.update().new_frame;
 
         let Some(geometry) = control.geometry else {
@@ -235,6 +240,7 @@ impl Worker {
             }
             self.geometry = None;
             self.frost_regions = None;
+            self.video_frame = None;
             return skip_if_updated(render, has_update);
         };
 
@@ -244,6 +250,7 @@ impl Worker {
         if !(has_update
             || geometry_changed
             || frost_changed
+            || moved
             || !self.mapped
             || self.color.needs_commit)
         {
@@ -273,7 +280,7 @@ impl Worker {
             )
             .map_err(SubsurfaceError::RenderFrame)?;
 
-        if let Some(regions) = &control.frost_regions {
+        if control.frost_regions.is_some() || control.video_frame.is_some() {
             self.frost.draw(
                 &self.gl,
                 FrostFrame {
@@ -282,7 +289,8 @@ impl Worker {
                     origin: geometry.pixel_origin.map(|edge| edge as f32),
                     format: egl.format() as u32,
                 },
-                regions,
+                control.video_frame,
+                control.frost_regions.as_deref().unwrap_or_default(),
             );
         }
 
@@ -291,8 +299,10 @@ impl Worker {
         {
             color.apply(desired.and(state.color.hdr_description.as_ref()));
         }
-        if new_frame {
-            surface.request_feedback(queue);
+        self.submitted += u64::from(new_frame);
+
+        if self.submitted > 0 {
+            surface.request_feedback(queue, self.submitted);
         }
 
         egl.swap()?;
@@ -301,6 +311,7 @@ impl Worker {
         self.mapped = true;
         self.geometry = Some(geometry);
         self.frost_regions = control.frost_regions;
+        self.video_frame = control.video_frame;
         self.color.needs_commit = false;
 
         let mut status = shared.status.lock();
@@ -311,6 +322,7 @@ impl Worker {
         }
         status.statistics.slowest_render = status.statistics.slowest_render.max(started.elapsed());
         status.hdr_output = desired.is_some();
+        status.fixed_picture = self.frost.failed();
         Ok(())
     }
 }

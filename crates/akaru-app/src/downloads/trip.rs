@@ -1,12 +1,19 @@
-//! A one-shot, size-bounded batch. Planning never changes the queue.
 use std::{
     collections::BTreeSet,
+    sync::{Arc, Weak},
     time::{Duration, Instant},
 };
 
-use akaru_servers::{Health, HubKind};
+use akaru_downloads::{
+    DownloadItemMetadata, DownloadState, EnqueueOutcome, EnqueueRequest, Payload,
+};
+use akaru_servers::{Health, HubKind, MediaKind, PageRequest};
 
-use super::*;
+use super::{
+    DownloadError,
+    server_items::{episode_ref_for_item, prepare_server_item},
+};
+use crate::{App, media::MediaProfile};
 
 pub struct Plan {
     profile: Weak<MediaProfile>,
@@ -228,8 +235,6 @@ impl App {
                     && profile.profile.profile().id == *owner.profile_id()
             })
         {
-            // A status page must not start a sign-in/restore or mutate session health.
-            // One shared deadline keeps a slow server from hiding the other results.
             let deadline = tokio::time::Instant::now() + Duration::from_secs(12);
             let checks = profile.summaries().into_iter().map(|server| {
                 let profile = &profile;
@@ -240,7 +245,7 @@ impl App {
                     {
                         if let Ok(session) = profile.session(&server.id) {
                             if tokio::time::Instant::now() >= deadline {
-                                "Not checked · time limit reached"
+                                "Not checked in time"
                             } else {
                                 let probe_deadline =
                                     tokio::time::Instant::now() + Duration::from_secs(5);
@@ -251,20 +256,16 @@ impl App {
                                 if profile.ensure_current(&session).is_err()
                                     || self.is_offline_mode()
                                 {
-                                    "Connection changed · check again"
+                                    "The connection changed. Check again"
                                 } else {
                                     match result {
-                                        Ok(Some(Health::Online)) => "Reachable",
-                                        Ok(Some(Health::Unauthorized)) => {
-                                            "Sign in again in Accounts"
-                                        }
-                                        Ok(Some(Health::Forbidden)) => {
-                                            "Access denied · check permissions"
-                                        }
+                                        Ok(Some(Health::Online)) => "Online",
+                                        Ok(Some(Health::Unauthorized)) => "Sign in again",
+                                        Ok(Some(Health::Forbidden)) => "Your account has no access",
                                         Ok(Some(Health::Connecting)) => "Connecting",
                                         Ok(None) => status(server.status),
                                         Err(_) => timeout_label(probe_deadline, deadline),
-                                        _ => "Unreachable · check the server or network",
+                                        _ => "Doesn’t answer. Check that it is running",
                                     }
                                 }
                             }
@@ -287,16 +288,16 @@ impl App {
             }
         }
         if lines.is_empty() {
-            lines.push("No server sessions loaded · open Accounts to connect".into());
+            lines.push("No media servers connected".into());
         }
         let signed_in = owner.anilist_state().ok();
         lines.push(format!(
             "AniList · {}",
             match signed_in {
-                Some(crate::AniListAuthState::SignedIn { .. }) => "Signed in · network not checked",
-                Some(crate::AniListAuthState::NeedsSignIn { .. }) => "Sign in again in Accounts",
-                Some(crate::AniListAuthState::Local) => "Local lists only",
-                None => "Sign-in status unavailable",
+                Some(crate::AniListAuthState::SignedIn { .. }) => "Connected",
+                Some(crate::AniListAuthState::NeedsSignIn { .. }) => "Sign in again",
+                Some(crate::AniListAuthState::Local) => "Lists are kept on this device",
+                None => "Couldn’t check",
             }
         ));
         if let Ok(jobs) = self.downloads() {
@@ -311,9 +312,12 @@ impl App {
                     })
                 })
                 .count();
-            lines.push(format!(
-                "{ready} saved items found on this device · open Saved to browse"
-            ));
+
+            lines.push(match ready {
+                0 => "This device · Nothing saved yet".to_owned(),
+                1 => "This device · 1 saved file".to_owned(),
+                _ => format!("This device · {ready} saved files"),
+            });
         }
         if owner.check_open().is_err() {
             return Vec::new();
@@ -326,7 +330,7 @@ async fn ordered_checks<F: Future<Output = String>>(
     checks: impl Iterator<Item = F>,
 ) -> Vec<String> {
     use futures_util::{StreamExt, stream::FuturesUnordered};
-    // Fill slots on completion; a slow first server must not delay later checks.
+
     let mut pending = FuturesUnordered::new();
     let mut rows = Vec::new();
     for (index, check) in checks.enumerate() {
@@ -346,20 +350,20 @@ async fn ordered_checks<F: Future<Output = String>>(
 
 fn timeout_label(probe: tokio::time::Instant, shared: tokio::time::Instant) -> &'static str {
     if shared < probe {
-        "Check incomplete · time limit reached"
+        "Not checked in time"
     } else {
-        "Check timed out · try again"
+        "Didn’t answer in time. Try again"
     }
 }
 
 fn status(state: crate::ConnectionStatus) -> &'static str {
     use crate::ConnectionStatus::*;
     match state {
-        Online => "Last known online",
-        Offline => "Last known offline",
-        Unauthorized => "Sign in again in Accounts",
-        Forbidden => "Access denied · check permissions",
-        CredentialsUnavailable => "Unlock credentials or sign in again",
+        Online => "Online last time",
+        Offline => "Offline last time",
+        Unauthorized => "Sign in again",
+        Forbidden => "Your account has no access",
+        CredentialsUnavailable => "Unlock your keyring or sign in again",
     }
 }
 
@@ -396,8 +400,9 @@ mod tests {
     fn clipped_probe_is_not_reported_as_unreachable() {
         let now = tokio::time::Instant::now();
         let later = now + Duration::from_secs(1);
-        assert!(timeout_label(later, now).contains("time limit"));
-        assert!(timeout_label(now, later).contains("timed out"));
+
+        assert!(timeout_label(later, now).contains("Not checked"));
+        assert!(timeout_label(now, later).contains("Didn’t answer"));
     }
     #[test]
     fn trip_caps_are_inclusive_without_overflow_or_zero_size() {

@@ -4,21 +4,21 @@ use akaru_store::{Record, TableSpec};
 use serde::{Deserialize, Serialize};
 
 use super::{App, StreamingEpisode, StreamingError, StreamingSource, TorrentQuery, TorrentRelease};
-use crate::AniListId;
-
-// Keep pins out of the positional, serialized TitleStreamingSettings record: existing
-// profiles and clients must be able to read it without a settings migration.
-const PINS: TableSpec<&str, ProviderPins> = TableSpec::new("title_torrent_providers_v1");
+use crate::{AniListId, context::ProfilePreference};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct ProviderPins(BTreeMap<u32, Vec<String>>);
 
 impl Record for ProviderPins {}
 
+impl ProfilePreference for ProviderPins {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("title_torrent_providers_v1");
+}
+
 impl App {
     /// Stable extension IDs: primary first, then any explicitly selected additional providers.
     pub fn title_torrent_providers(&self, id: AniListId) -> Result<Vec<String>, StreamingError> {
-        let mut pins: ProviderPins = self.read_profile_preference(&PINS)?;
+        let mut pins: ProviderPins = self.preference()?;
         Ok(pins.0.remove(&id.get()).unwrap_or_default())
     }
 
@@ -32,7 +32,7 @@ impl App {
         if self.streaming_profile()? != profile {
             return Err(StreamingError::ProfileChanged);
         }
-        let mut pins: ProviderPins = self.read_profile_preference(&PINS)?;
+        let mut pins: ProviderPins = self.preference()?;
         if ids.is_empty() {
             pins.0.remove(&id.get());
         } else {
@@ -47,7 +47,7 @@ impl App {
             ids.retain(|id| seen.insert(id.clone()));
             pins.0.insert(id.get(), ids);
         }
-        self.write_profile_preference(profile, PINS, pins).await?;
+        self.set_preference(profile, pins).await?;
         Ok(())
     }
 
@@ -85,5 +85,16 @@ impl App {
             .await?;
         releases.retain(|release| release.automatic_candidate(episode, debrid));
         Ok(releases)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ProviderPins;
+    use crate::context::ProfilePreference;
+
+    #[test]
+    fn the_pin_table_keeps_its_stored_name() {
+        assert_eq!(ProviderPins::TABLE.name(), "title_torrent_providers_v1");
     }
 }

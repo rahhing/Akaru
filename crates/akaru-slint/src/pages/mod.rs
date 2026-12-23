@@ -27,6 +27,7 @@ pub mod schedule;
 pub mod search;
 pub mod seerr;
 pub mod settings;
+mod shelves;
 pub mod sign_in;
 pub mod spotlight;
 pub mod stats;
@@ -119,6 +120,10 @@ pub trait Controller {
         false
     }
 
+    fn retry(&self) -> bool {
+        false
+    }
+
     fn leave(&self) {}
 
     fn current_page(&self, _ui: &AppWindow) -> Option<Page> {
@@ -149,6 +154,7 @@ pub struct Context {
     pub runtime: Handle,
     pub cards: Rc<Cards>,
     pub(crate) library_covers: RefCell<libraries::LibraryCoverCache>,
+    left_catalog: RefCell<Option<books::CatalogPage>>,
     pub storyboards: Arc<StoryboardStore>,
     pub clip: Option<PathBuf>,
     pub offline: Cell<bool>,
@@ -158,6 +164,7 @@ pub struct Context {
     pub rewatch: crate::rewatch::State,
     read_aloud: read_aloud::State,
     pub video_fit: Cell<akaru_player::VideoFit>,
+    pub(crate) shelf: RefCell<Option<Rc<player::Shelf>>>,
     #[cfg(all(test, target_os = "linux"))]
     pub test_mpris_bus: RefCell<Option<zbus::Address>>,
     navigate: RefCell<Option<Navigate>>,
@@ -180,6 +187,7 @@ impl Context {
             app,
             cards,
             library_covers: RefCell::default(),
+            left_catalog: RefCell::default(),
             storyboards,
             clip,
             offline: Cell::new(offline),
@@ -189,6 +197,7 @@ impl Context {
             rewatch: Default::default(),
             read_aloud: Default::default(),
             video_fit: Cell::default(),
+            shelf: RefCell::default(),
             runtime,
             #[cfg(all(test, target_os = "linux"))]
             test_mpris_bus: RefCell::default(),

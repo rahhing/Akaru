@@ -12,7 +12,7 @@ use slint::{
     private_unstable_api::re_exports::SlintContext,
 };
 
-use super::{Pump, rail, reading_art, review_window, save, wide};
+use super::{Pump, find, rail, reading_art, review_window, save, wide};
 use crate::{
     AppWindow, BrowseMemory, FocusState, HomeData, HomeRail, HoverCard, Ids, PageKind, Poster,
     ShellLayout,
@@ -82,7 +82,7 @@ impl Shelves {
             rail(
                 1,
                 ids.get_home_continue_row(),
-                "Continue Watching",
+                "Continue watching",
                 episodes.clone(),
             ),
             HomeRail {
@@ -91,7 +91,7 @@ impl Shelves {
                 posters: ModelRc::new(VecModel::from(posters)),
                 ..Default::default()
             },
-            rail(1, ids.get_home_aired_row(), "Aired Recently", episodes),
+            rail(1, ids.get_home_aired_row(), "Recently aired", episodes),
         ])));
         ui.set_page(PageKind::Home);
         ui.global::<BrowseMemory>().on_remember({
@@ -121,6 +121,15 @@ impl Shelves {
             offsets,
             opened,
         }
+    }
+
+    fn card(&self, title: &str, y: f32) -> f32 {
+        find::all_starting_with(&self.ui, title)
+            .into_iter()
+            .find(|card| (card.min_y()..card.max_y()).contains(&y))
+            .unwrap()
+            .center()
+            .x
     }
 
     fn send(&self, event: WindowEvent) {
@@ -212,20 +221,22 @@ fn quick_drags_track_immediately_and_lock_the_axis() {
 fn short_pulls_do_not_open_cards_but_clicks_do() {
     let s = Shelves::new(1440, 900);
     for y in [EPISODES, POSTERS] {
-        s.press(490., y);
-        s.move_to(483., y);
-        s.release(483., y);
+        let card = s.card("Night Train", y);
+
+        s.press(card, y);
+        s.move_to(card - 7., y);
+        s.release(card - 7., y);
 
         assert_eq!(s.opened.get(), 0);
 
-        s.press(490., y);
-        s.move_to(491., y + 2.);
-        s.release(491., y + 2.);
+        s.press(card, y);
+        s.move_to(card + 1., y + 2.);
+        s.release(card + 1., y + 2.);
 
         assert_eq!(s.opened.replace(0), 2);
 
-        s.press(490., y);
-        s.release(467., y);
+        s.press(card, y);
+        s.release(card - 23., y);
 
         assert_eq!(s.opened.get(), 0);
     }
@@ -238,23 +249,24 @@ fn preview_yields_to_drag_and_returns_over_the_new_poster() {
     s.ui.global::<crate::Motion>().set_live(true);
 
     let hover = s.ui.global::<HoverCard>();
+    let card = s.card("Night Train", POSTERS);
 
-    s.press(490., POSTERS);
+    s.press(card, POSTERS);
 
     assert!(hover.get_open());
     assert_eq!(hover.get_poster().id, 2);
 
-    s.move_to(481., POSTERS);
+    s.move_to(card - 9., POSTERS);
 
     assert!(!hover.get_open());
 
     s.check_x(POSTERS, -5.);
-    s.move_to(224., POSTERS);
+    s.move_to(card - 266., POSTERS);
 
     assert!(!hover.get_open());
 
     s.check_x(POSTERS, -262.);
-    s.release(224., POSTERS);
+    s.release(card - 266., POSTERS);
 
     let released = s.x(POSTERS);
 
@@ -269,10 +281,11 @@ fn preview_yields_to_drag_and_returns_over_the_new_poster() {
 
     assert!((-520.0..-262.).contains(&settled));
     assert!(
-        !hover.get_open() || (hover.get_x()..hover.get_x() + hover.get_width()).contains(&224.)
+        !hover.get_open()
+            || (hover.get_x()..hover.get_x() + hover.get_width()).contains(&(card - 266.))
     );
 
-    s.move_to(490., POSTERS);
+    s.move_to(card, POSTERS);
 
     assert!(hover.get_open());
     assert!(hover.get_poster().id >= 3);
@@ -284,29 +297,36 @@ fn dragging_a_preview_action_or_a_gap_never_plays_a_title() {
     let s = Shelves::new(1440, 900);
     let hover = s.ui.global::<HoverCard>();
     let action_y = 650.;
+    let card = s.card("Night Train", POSTERS);
 
     s.ui.global::<ShellLayout>().set_reduced_motion(true);
-    s.press(490., action_y);
+    s.press(card, action_y);
 
     assert!(hover.get_open());
 
-    s.move_to(390., action_y);
-    s.release(390., action_y);
+    s.move_to(card - 100., action_y);
+    s.release(card - 100., action_y);
     s.check_x(POSTERS, -96.);
 
     assert_eq!(s.opened.get(), 0);
 
     s.advance(200);
-    s.press(238., POSTERS);
-    s.move_to(184., POSTERS);
-    s.release(184., POSTERS);
+
+    let gap = (s.card("Lost Signal", POSTERS) + s.card("Night Train", POSTERS)) / 2.;
+
+    s.press(gap, POSTERS);
+    s.move_to(gap - 54., POSTERS);
+    s.release(gap - 54., POSTERS);
     s.check_x(POSTERS, -146.);
 
     assert_eq!(s.opened.get(), 0);
 
     s.advance(200);
-    s.press(340., action_y);
-    s.release(340., action_y);
+
+    let card = s.card("Night Train", POSTERS);
+
+    s.press(card, action_y);
+    s.release(card, action_y);
 
     assert_eq!(s.opened.get(), 2);
 }
@@ -624,7 +644,7 @@ fn a_portrait_only_hover_preview_fills_the_frame_and_uses_the_available_height()
         Poster {
             id: 1,
             title: "Glass Harbor".into(),
-            action: "View title".into(),
+            action: "Details".into(),
             format_line: "Tomorrow at 18:00".into(),
             cover: Image::from_rgba8(art),
             ..Default::default()

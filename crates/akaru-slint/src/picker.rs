@@ -6,10 +6,10 @@ use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 #[derive(Debug, thiserror::Error)]
 pub enum PickerError {
     #[cfg(target_os = "linux")]
-    #[error("the file chooser is unavailable")]
+    #[error("couldn’t open the file window. Try again")]
     Portal(#[from] ashpd::Error),
     #[cfg(target_os = "linux")]
-    #[error("the chosen location {0} is not a local file")]
+    #[error("choose something on this device")]
     NotLocal(String),
 }
 

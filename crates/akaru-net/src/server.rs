@@ -115,21 +115,21 @@ impl VerifiedEndpoint {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum EndpointError {
-    #[error("invalid media server URL")]
+    #[error("this address doesn’t work. Check it and try again")]
     InvalidUrl,
-    #[error("cleartext credentials require LAN HTTP authorization")]
+    #[error("this server is on the internet, so its address must start with https://")]
     Cleartext,
-    #[error("the endpoint has a different server identity")]
+    #[error("this address belongs to a different server")]
     IdentityMismatch,
     #[error("credential target has a different origin")]
     WrongOrigin,
     #[error("credential target has a different server path prefix")]
     WrongScope,
-    #[error("redirect changes host or downgrades HTTPS")]
+    #[error("this address leads to another server. Check it")]
     UnsafeRedirect,
-    #[error("redirect has an invalid or missing location")]
+    #[error("this address leads nowhere. Check it")]
     InvalidLocation,
-    #[error("redirect limit exceeded")]
+    #[error("this address keeps leading elsewhere. Check it")]
     RedirectLimit,
 }
 

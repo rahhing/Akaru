@@ -1,11 +1,14 @@
+import { EmptyState, Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { CountHeading } from "components/count-heading.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
-import { Arrival, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
+import { Arrival, PageBody, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
 import { Motion } from "components/motion.slint";
 import { CountBadge } from "components/nav-bar.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
+import { Controls } from "components/controls.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Segmented } from "components/tabs.slint";
 import { FocusState, HoverCard, TitleMenu } from "state.slint";
@@ -26,7 +29,6 @@ export struct ListRow {
     alt-title: string,
     banner-url: string,
     progress: float,
-    tone: color,
 }
 
 export struct ListSection {
@@ -70,6 +72,7 @@ export global MyListsData {
     in-out property <string> source;
     in-out property <string> summary;
     in-out property <string> notice;
+    in-out property <Notice> page-notice;
     in-out property <bool> account-linked;
     in-out property <bool> editing;
     in-out property <bool> menu-open;
@@ -103,7 +106,6 @@ export global MyListsData {
     callback reset();
     callback toggle-source();
     callback open-accounts();
-    callback browse();
     callback edit-row(int);
     callback open-row(int);
     callback save(ListEdit);
@@ -113,30 +115,13 @@ export global MyListsData {
 
 component FilterMenu inherits PagePanel {
     width: 464px;
-    height: body.preferred-height;
     menu: true;
-    accessible-label: "List filters";
+    title: "Filters";
+    trapped: MyListsData.filters-open;
+    close => { MyListsData.filters-open = false; }
 
-    body := VerticalLayout {
-        padding: 20px;
+    VerticalLayout {
         spacing: 14px;
-
-        HorizontalLayout {
-            Text {
-                horizontal-stretch: 1;
-                text: "Filters";
-                font-size: 22px;
-                font-weight: Tokens.weight-semibold;
-                color: Theme.ink;
-                vertical-alignment: center;
-            }
-            IconButton {
-                size: 40px;
-                tip: "Close filters";
-                icon: @image-url("assets/icons/close.svg");
-                clicked => { MyListsData.filters-open = false; }
-            }
-        }
 
         for line in 3: HorizontalLayout {
             spacing: 12px;
@@ -162,13 +147,13 @@ component FilterMenu inherits PagePanel {
             height: 36px;
             Text {
                 horizontal-stretch: 1;
-                text: "Include adult titles";
+                text: "Show adult titles";
                 color: Theme.foreground;
                 font-size: 14px;
                 vertical-alignment: center;
             }
             ToggleSwitch {
-                label: "Include adult titles";
+                label: "Show adult titles";
                 cross-axis-self-alignment: center;
                 checked: MyListsData.include-adult;
                 toggled => { MyListsData.adult-toggled(!self.checked); }
@@ -184,9 +169,8 @@ component FilterMenu inherits PagePanel {
 
         HorizontalLayout {
             Button {
-                text: "Reset all";
+                text: "Clear filters";
                 intent: ButtonIntent.gray-outline;
-                rounded: true;
                 size: 40px;
                 clicked => { MyListsData.reset(); }
             }
@@ -194,7 +178,6 @@ component FilterMenu inherits PagePanel {
             Button {
                 text: "Done";
                 intent: ButtonIntent.white;
-                rounded: true;
                 size: 40px;
                 clicked => { MyListsData.filters-open = false; }
             }
@@ -205,45 +188,22 @@ component FilterMenu inherits PagePanel {
 component ListEditor inherits PagePanel {
     in-out property <ListEdit> draft <=> MyListsData.edit;
     in property <string> notice;
-    accessible-label: "Edit " + root.draft.title;
+    property <bool> manga: MyListsData.tab == 1;
+    title: root.draft.title;
+    caption: "Edit list entry";
+    trapped: MyListsData.editing;
+    close => { MyListsData.close-editor(); }
 
     VerticalLayout {
-        padding: 24px;
         spacing: 16px;
-
-        HorizontalLayout {
-            spacing: 12px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 6px;
-                Text {
-                    text: "Edit list entry";
-                    color: Theme.muted-highlight;
-                    font-size: Tokens.text-sm;
-                }
-                Text {
-                    text: root.draft.title;
-                    color: Theme.ink;
-                    font-size: 22px;
-                    font-weight: Tokens.weight-semibold;
-                    overflow: elide;
-                }
-            }
-
-            IconButton {
-                size: 40px;
-                tip: "Close editor";
-                icon: @image-url("assets/icons/close.svg");
-                clicked => { MyListsData.close-editor(); }
-            }
-        }
 
         VerticalLayout {
             spacing: 8px;
             Text { text: "Status"; color: Theme.foreground; font-size: Tokens.text-sm; }
             SelectField {
                 accessible-label: "Status";
-                model: ["Current", "Repeating", "Planning", "Paused", "Completed", "Dropped"];
+                model: root.manga ? ["Reading", "Rereading", "Planned", "Paused", "Completed", "Dropped"]
+                    : ["Watching", "Rewatching", "Planned", "Paused", "Completed", "Dropped"];
                 current-index: root.draft.status;
                 selected(index) => { root.draft.status = index; }
             }
@@ -251,15 +211,15 @@ component ListEditor inherits PagePanel {
 
         HorizontalLayout {
             spacing: 12px;
-            TextField { width: (root.width - 72px) / 3; label: "Progress"; text <=> root.draft.progress; }
-            TextField { width: (root.width - 72px) / 3; label: "Score / 100"; text <=> root.draft.score; }
-            TextField { width: (root.width - 72px) / 3; label: "Rewatches"; text <=> root.draft.repeat; }
+            TextField { width: (root.width - 64px) / 3; label: root.manga ? "Chapters read" : "Episodes watched"; text <=> root.draft.progress; }
+            TextField { width: (root.width - 64px) / 3; label: "Score out of 100"; text <=> root.draft.score; }
+            TextField { width: (root.width - 64px) / 3; label: root.manga ? "Times reread" : "Times rewatched"; text <=> root.draft.repeat; }
         }
 
         HorizontalLayout {
             spacing: 12px;
-            TextField { width: (root.width - 60px) / 2; label: "Start date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.started; }
-            TextField { width: (root.width - 60px) / 2; label: "Completion date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.completed; }
+            TextField { width: (root.width - 52px) / 2; label: "Start date"; placeholder: "2026-12-31"; text <=> root.draft.started; }
+            TextField { width: (root.width - 52px) / 2; label: "Finish date"; placeholder: "2026-12-31"; text <=> root.draft.completed; }
         }
 
         if root.notice != "": Text {
@@ -273,7 +233,6 @@ component ListEditor inherits PagePanel {
             spacing: 8px;
             Button {
                 text: "Delete";
-                rounded: true;
                 size: 40px;
                 intent: ButtonIntent.gray-outline;
                 clicked => { MyListsData.delete-entry(); }
@@ -281,7 +240,6 @@ component ListEditor inherits PagePanel {
             Rectangle { horizontal-stretch: 1; }
             Button {
                 text: "Save changes";
-                rounded: true;
                 size: 40px;
                 intent: ButtonIntent.white;
                 clicked => { MyListsData.save(root.draft); }
@@ -299,7 +257,6 @@ component ListPoster inherits PosterCard {
     preview-editable: true;
     preview-date-icon: true;
     list-badges: true;
-    progress-color: root.entry.tone;
     show-empty-icon: true;
     empty-icon: MyListsData.tab == 1 ? @image-url("assets/icons/book-open.svg") : @image-url("assets/icons/film.svg");
     poster: {
@@ -315,7 +272,7 @@ component ListPoster inherits PosterCard {
         progress-text: root.entry.show-progress ? root.entry.detail : "",
         score: root.entry.score-value,
         score-text: root.entry.score,
-        action: MyListsData.tab == 1 ? "View manga" : "View anime",
+        action: "Details",
     };
     open(id) => { MyListsData.open-row(id); }
     menu(id, title, x, y) => { MyListsData.show-menu(id, title, x, y); }
@@ -442,24 +399,17 @@ export component MyListsPage inherits Rectangle {
             MyListsData.menu-open = false;
         }
 
-        VerticalLayout {
+        PageBody {
             width: scroll.width;
-            padding-left: root.gutter;
-            padding-right: root.gutter;
-            padding-top: 20px;
-            padding-bottom: 48px + ShellLayout.bottom-overlay;
-            spacing: 34px;
-            alignment: start;
 
             VerticalLayout {
-                spacing: 24px;
+                spacing: PageLayout.heading-gap;
                 PageHeading {
                     title: "My lists";
                     if TitleMenu.saved-count > 0: Button {
                         text: "Saved";
                         intent: ButtonIntent.gray-outline;
                         size: 40px;
-                        rounded: true;
                         clicked => {
                             HoverCard.open = false;
                             TitleMenu.show-saved(self.absolute-position.x, self.absolute-position.y + self.height);
@@ -468,18 +418,17 @@ export component MyListsPage inherits Rectangle {
                             text: TitleMenu.saved-count;
                             quiet: true;
                             x: parent.width - self.width + 4px;
-                            y: -4px;
+                            y: Controls.plain ? -8px : -4px;
                         }
                     }
 
                     Button {
                         text: MyListsData.source;
-                        accessible-label: MyListsData.account-linked ? "Switch list source, current source " + self.text : "Connect AniList";
+                        accessible-label: MyListsData.account-linked ? "Switch lists, now showing " + self.text : "Connect AniList";
                         intent: ButtonIntent.gray-outline;
                         has-icon: true;
                         icon: @image-url("assets/icons/server.svg");
                         size: 40px;
-                        rounded: true;
                         clicked => {
                             if MyListsData.account-linked {
                                 scroll.content-y = 0px;
@@ -496,12 +445,12 @@ export component MyListsPage inherits Rectangle {
                         items: ["Anime", "Manga"];
                         section-id: 17;
                         row-id: 0;
-                        outlined: false;
                         accessible-role: tab-list;
                         accessible-label: "Media type";
                         current: MyListsData.tab;
                         selected(index) => { MyListsData.tab-selected(index); }
                     }
+                    if tabs.trail > 0px: Rectangle { width: tabs.trail; }
                     SelectField {
                         cross-axis-self-alignment: center;
                         width: clamp(root.content-width * 0.16, 124px, 210px);
@@ -534,9 +483,8 @@ export component MyListsPage inherits Rectangle {
                         cross-axis-self-alignment: center;
                         text: "Filters";
                         size: 40px;
-                        rounded: true;
                         has-icon: true;
-                        icon: @image-url("assets/icons/settings.svg");
+                        icon: @image-url("assets/icons/sliders-horizontal.svg");
                         clicked => {
                             HoverCard.open = false;
                             MyListsData.filters-open = true;
@@ -552,39 +500,39 @@ export component MyListsPage inherits Rectangle {
                         cross-axis-self-alignment: center;
                         size: 40px;
                         enabled: root.filtered;
-                        tip: "Reset filters";
-                        icon: @image-url("assets/icons/refresh.svg");
+                        tip: "Clear filters";
+                        icon: @image-url("assets/icons/close.svg");
                         intent: ButtonIntent.gray-outline;
                         clicked => { MyListsData.reset(); }
                     }
                 }
             }
 
-            if !MyListsData.editing && root.current-notice != "": VerticalLayout {
-                alignment: center;
-                spacing: 14px;
-                padding-top: 28px;
-                Text {
-                    text: root.current-notice;
-                    color: Theme.muted-highlight;
-                    font-size: 15px;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
-                }
-                if MyListsData.sections.length == 0: Button {
-                    cross-axis-self-alignment: center;
-                    text: MyListsData.has-entries ? "Clear filters" : root.tab == 1 ? "Browse manga" : "Discover anime";
-                    size: 40px;
-                    rounded: true;
-                    clicked => {
-                        if MyListsData.has-entries { MyListsData.reset(); }
-                        else { MyListsData.browse(); }
-                    }
-                }
+            if MyListsData.sections.length == 0 && Notices.visible(MyListsData.page-notice): EmptyState {
+                height: PageLayout.free(scroll.height, PageLayout.heading-top + 82px + PageLayout.heading-gap + 34px + 48px + ShellLayout.bottom-overlay);
+                icon: @image-url("assets/icons/lists.svg");
+                kind: MyListsData.page-notice.kind;
+                title: MyListsData.page-notice.title;
+                help: MyListsData.page-notice.help;
+                action: MyListsData.page-notice.action;
+                focused: FocusState.is(17, Notices.row, 0);
+                pressed => { Notices.act(MyListsData.page-notice.act); }
+            }
+
+            if MyListsData.sections.length > 0 && Notices.visible(MyListsData.page-notice): NoticeLine {
+                notice: MyListsData.page-notice;
+                section-id: 17;
+            }
+
+            if !MyListsData.editing && root.current-notice != "" && MyListsData.sections.length > 0: Text {
+                text: root.current-notice;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+                wrap: word-wrap;
             }
 
             VerticalLayout {
-                spacing: 34px;
+                spacing: PageLayout.shelf-gap(root.width);
                 accessible-role: tab-panel;
                 accessible-label: root.tab == 1 ? "Manga" : "Anime";
 
@@ -595,24 +543,9 @@ export component MyListsPage inherits Rectangle {
                         y: (1 - movement.progress) * (group.line-shift * (PosterMetrics.card-height(root.card-width) + root.gap)
                             + group.group-shift * (76px - root.gap));
 
-                        HorizontalLayout {
-                            height: 28px;
-                            spacing: 10px;
-                            alignment: start;
-                            Text {
-                                text: group.name;
-                                max-width: root.content-width - 90px;
-                                font-size: 22px;
-                                font-weight: Tokens.weight-semibold;
-                                color: Theme.ink;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                            CountBadge {
-                                cross-axis-self-alignment: center;
-                                text: group.entries.length;
-                                quiet: true;
-                            }
+                        CountHeading {
+                            text: group.name;
+                            count: group.entries.length;
                         }
 
                         VirtualListGrid {
@@ -638,6 +571,7 @@ export component MyListsPage inherits Rectangle {
         height: parent.height - self.y - ShellLayout.bottom-overlay;
         TouchArea {
             clicked => { MyListsData.filters-open = false; }
+            scroll-event => { accept }
         }
 
         FilterMenu {
@@ -657,13 +591,13 @@ export component MyListsPage inherits Rectangle {
 
         TouchArea {
             clicked => { MyListsData.close-editor(); }
+            scroll-event => { accept }
         }
 
         ListEditor {
             presence: root.editor-presence;
             notice: root.editor-notice;
             width: min(520px, parent.width - 32px);
-            height: self.preferred-height;
             x: !MyListsData.editor-anchored ? round((parent.width - self.width) / 2px) * 1px
                 : clamp(MyListsData.editor-x - parent.absolute-position.x + 12px, 12px, max(12px, parent.width - self.width - 12px));
             y: (!MyListsData.editor-anchored ? max(12px, round((parent.height - self.height) / 2px) * 1px)

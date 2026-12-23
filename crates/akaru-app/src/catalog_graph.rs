@@ -72,13 +72,13 @@ pub enum CatalogError {
     Media(#[from] MediaError),
     #[error(transparent)]
     Local(#[from] LocalLibraryError),
-    #[error("title {0:?} was not found in the catalog")]
+    #[error("this title is no longer available")]
     UnknownTitle(TitleKey),
-    #[error("no playable copy of this episode is available")]
+    #[error("there is nothing to play for this episode")]
     NoCopy,
-    #[error("the selected copy does not belong to this episode")]
+    #[error("that copy belongs to another episode. Choose a source again")]
     UnknownCopy(Availability),
-    #[error("could not open local media file {path:?}")]
+    #[error("couldn’t open the file. Check that its drive is connected")]
     OpenFile {
         path: PathBuf,
         #[source]
@@ -111,6 +111,32 @@ impl App {
                 Some(identity(item, &item.ids, self.local.mappings.as_deref()))
             })
             .unwrap_or_else(|| key.clone())
+    }
+
+    pub fn server_show(&self, episode: &TitleKey) -> Option<TitleKey> {
+        let TitleKey::Server { server, .. } = episode else {
+            return None;
+        };
+        let (_, profile) = self.media_profile().ok()?;
+        let show = profile.items.read().get(episode)?.series.clone()?;
+
+        Some(TitleKey::Server {
+            server: server.clone(),
+            item: show,
+        })
+    }
+
+    pub fn server_copy(&self, key: &TitleKey) -> Option<TitleKey> {
+        if matches!(key, TitleKey::Server { .. }) {
+            return Some(key.clone());
+        }
+
+        let (_, profile) = self.media_profile().ok()?;
+
+        cached_roots(&profile)
+            .into_iter()
+            .find(|item| identity(item, &item.ids, self.local.mappings.as_deref()) == *key)
+            .map(|item| item.key)
     }
 
     pub(crate) fn graph_cards(&self, query: &LibraryQuery) -> Vec<Card> {

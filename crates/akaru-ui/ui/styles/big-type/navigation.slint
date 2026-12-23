@@ -1,0 +1,344 @@
+import { FocusRing, Icon } from "../../components/basics.slint";
+import { CountBadge } from "../../components/nav-bar.slint";
+import { Motion } from "../../components/motion.slint";
+import { PageHead, PageLayout } from "../../components/page-layout.slint";
+import { NavItem } from "../../data.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { HomePicture } from "../../home/feature.slint";
+import { TopFall } from "../../home/top-fall.slint";
+import { LibrariesData, HomeData } from "../../pages.slint";
+import { MusicData } from "../../music.slint";
+import { NovelsData } from "../../novels.slint";
+import { MangaData } from "../../reading.slint";
+import { ShellLayout } from "../../settings-data.slint";
+import { Look } from "../../styles.slint";
+import { Ids, PagePlace } from "../../state.slint";
+import { Avatar } from "../../profiles.slint";
+import { NavigationFrame } from "../../navigation/frame.slint";
+import { Navigation, NavState } from "../../navigation/model.slint";
+import { NavigationProfile, NavigationSheet, NavigationTarget, NavigationTools, WindowHandle } from "../../navigation/parts.slint";
+import { LeadPicture, WordInk } from "words.slint";
+
+component PageWord inherits NavigationTarget {
+    in property <length> room;
+    property <length> size: 28px;
+
+    named: true;
+    property <string> place: PagePlace.name != "" ? PagePlace.name : Navigation.current-link.label;
+    item: { key: Ids.more, label: PageHead.in-view && !NavState.more-open ? "Menu" : root.place, badge: Navigation.more.badge, quiet: Navigation.more.quiet };
+    current: true;
+    width: name.width + 40px;
+    height: 44px;
+    border-width: 0px;
+
+    FocusRing {
+        x: -10px;
+        width: parent.width + 14px;
+        radius: Look.control-corner;
+        shown: root.focused;
+    }
+
+    name := Text {
+        x: 0px;
+        width: min(ceil(self.preferred-width / 1px) * 1px + 2px, max(40px, root.room - 40px));
+        text: root.item.label;
+        color: Theme.ink;
+        font-size: root.size;
+        font-weight: 800;
+        letter-spacing: -0.04 * root.size;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+
+    Icon {
+        x: name.width + 8px;
+        y: round((parent.height - self.height) / 2px) * 1px + 2px;
+        size: 18px;
+        source: NavState.more-open ? @image-url("../../assets/icons/close.svg") : @image-url("../../assets/icons/chevron-down.svg");
+        tint: Theme.ink.with-alpha(root.hovered || root.focused || NavState.more-open ? 1 : 0.6);
+
+        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    if root.item.badge != "" && !NavState.more-open: CountBadge {
+        x: name.width + 32px;
+        y: 4px;
+        text: root.item.badge;
+        quiet: root.item.quiet;
+    }
+}
+
+component MenuWord inherits Rectangle {
+    in property <NavItem> item;
+    in property <length> size;
+    in property <int> weight: 800;
+    in property <bool> signed;
+    in property <bool> portrait;
+    callback chosen(int);
+    callback reached(length, length);
+
+    property <bool> pointed: NavState.more-focus == root.item.key;
+    property <float> light: root.pointed ? 1 : root.signed ? WordInk.sign : WordInk.place;
+    property <length> name-x: root.signed ? round(root.size * 1.8 / 1px) * 1px : -0.045 * root.size;
+
+    animate light { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    function tell() {
+        if root.pointed { root.reached(root.absolute-position.y, root.height); }
+    }
+
+    changed pointed => { root.tell(); }
+
+    width: root.name-x + name.width + (count.visible ? count.width + 14px : 0px);
+    accessible-role: button;
+    accessible-label: root.item.label;
+    accessible-description: root.item.badge;
+    accessible-action-default => { root.chosen(root.item.key); }
+
+    if root.portrait: Avatar {
+        x: 0px;
+        profile: Navigation.profile;
+        size: round(root.size * 1.36 / 1px) * 1px;
+    }
+
+    if root.signed && !root.portrait: Icon {
+        x: 0px;
+        source: root.item.icon;
+        size: root.size;
+        tint: Theme.ink.with-alpha(root.light);
+    }
+
+    name := Text {
+        x: root.name-x;
+        width: ceil(self.preferred-width / 1px) * 1px + 2px;
+        text: root.item.label;
+        color: Theme.ink.with-alpha(root.light);
+        font-size: root.size;
+        font-weight: root.weight;
+        letter-spacing: (root.signed ? -0.025 : -0.045) * root.size;
+        vertical-alignment: center;
+    }
+
+    count := Text {
+        x: root.name-x + name.width + 12px;
+        visible: self.text != "";
+        text: root.item.badge;
+        color: Theme.ink.with-alpha(0.5);
+        font-size: max(15px, root.size * 0.3);
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+    }
+
+    TouchArea {
+        enabled: NavState.more-open;
+        mouse-cursor: pointer;
+        changed has-hover => { if self.has-hover { NavState.more-focus = root.item.key; } }
+        clicked => { root.chosen(root.item.key); }
+    }
+}
+
+component PlacesMenu inherits NavigationSheet {
+    in property <length> gutter;
+    in property <length> top;
+    callback chosen(int);
+
+    property <bool> stacked: root.width < 760px;
+    property <length> room: root.height - root.top - 28px;
+    property <length> player: MusicData.visible && !MusicData.video ? 96px : 0px;
+    property <int> words: Navigation.places.length + 1 + (Navigation.live-channels.hidden ? 0 : 1);
+    property <int> signs: Navigation.tools.length + 4 + (Navigation.auto-downloader.hidden ? 0 : 1) + (Navigation.link-devices.hidden ? 0 : 1);
+    property <length> word-line: floor(clamp(min(root.room / root.words, root.width * 0.075), 34px, 150px) / 1px) * 1px;
+    property <length> sign-line: floor(clamp((root.room - root.player) / root.signs, 34px, max(48px, root.word-line * 0.5)) / 1px) * 1px;
+    property <length> sign-size: clamp(round(root.sign-line * 0.46 / 1px) * 1px, 18px, 34px);
+    property <length> words-height: root.words * root.word-line;
+    property <length> signs-height: root.signs * root.sign-line;
+    property <int> place: NavState.more-focus;
+    property <image> home-picture: LeadPicture.veiled ? @image-url("") : HomeData.banner;
+    property <image> own-picture: root.place == Navigation.libraries.key ? LibrariesData.banner
+        : root.place == Navigation.discover.key ? HomeData.next-banner
+        : root.place == Navigation.schedule.key ? HomeData.previous-banner
+        : root.place == Navigation.manga.key ? MangaData.banner
+        : root.place == Navigation.novels.key ? NovelsData.banner
+        : root.place == Navigation.music.key ? MusicData.backdrop : root.home-picture;
+    property <image> picture: root.own-picture.width > 0 ? root.own-picture : root.home-picture;
+
+    function show(word-top: length, word-height: length) {
+        let top = word-top - list.absolute-position.y;
+
+        if top < 0px { list.content-y = min(0px, list.content-y - top); }
+        else if top + word-height > list.height {
+            list.content-y = max(list.height - list.content-height, list.content-y - (top + word-height - list.height));
+        }
+    }
+
+    init => { NavState.more-focus = Navigation.current; }
+
+    if HomeData.backdrop-enabled && root.picture.width > 0: Rectangle {
+        clip: true;
+        background: Theme.background;
+
+        HomePicture { source: root.picture; }
+
+        Rectangle { background: Theme.background.with-alpha(0.72); }
+    }
+
+    list := Flickable {
+        y: root.top;
+        width: root.width;
+        height: root.height - root.top;
+        interactive: self.content-height > self.height;
+        content-width: self.width;
+        content-height: max(self.height, (root.stacked ? root.words-height + 20px + root.signs-height + root.player : max(root.words-height, root.signs-height + root.player)) + 28px);
+
+        TouchArea {
+            width: list.content-width;
+            height: list.content-height;
+            enabled: NavState.more-open;
+            clicked => { NavState.more-open = false; }
+        }
+
+        VerticalLayout {
+            x: root.gutter;
+            y: 0px;
+            height: root.words-height;
+            alignment: start;
+
+            for item in Navigation.places: HorizontalLayout {
+                alignment: start;
+
+                MenuWord {
+                    height: root.word-line;
+                    item: item;
+                    size: round(root.word-line / 1.17 / 1px) * 1px;
+                    chosen(key) => { root.chosen(key); }
+                    reached(top, height) => { root.show(top, height); }
+                }
+            }
+
+            for item in [Navigation.stats, Navigation.live-channels]: HorizontalLayout {
+                alignment: start;
+
+                if !item.hidden: MenuWord {
+                    height: root.word-line;
+                    item: item;
+                    size: round(root.word-line / 1.17 / 1px) * 1px;
+                    chosen(key) => { root.chosen(key); }
+                    reached(top, height) => { root.show(top, height); }
+                }
+            }
+        }
+
+        VerticalLayout {
+            x: root.stacked ? root.gutter : root.width - root.gutter - 260px;
+            y: root.stacked ? root.words-height + 20px : max(0px, list.height - 28px - root.player - root.signs-height);
+            height: root.signs-height;
+            alignment: start;
+
+            for item in [Navigation.extensions, Navigation.match-inbox, Navigation.auto-downloader, Navigation.link-devices, Navigation.refresh]: HorizontalLayout {
+                alignment: start;
+
+                if !item.hidden: MenuWord {
+                    height: root.sign-line;
+                    item: item;
+                    size: root.sign-size;
+                    weight: Tokens.weight-bold;
+                    signed: true;
+                    chosen(key) => { root.chosen(key); }
+                    reached(top, height) => { root.show(top, height); }
+                }
+            }
+
+            for item in Navigation.tools: HorizontalLayout {
+                alignment: start;
+
+                MenuWord {
+                    height: root.sign-line;
+                    item: item;
+                    size: root.sign-size;
+                    weight: Tokens.weight-bold;
+                    signed: true;
+                    chosen(key) => { root.chosen(key); }
+                    reached(top, height) => { root.show(top, height); }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+
+                MenuWord {
+                    height: root.sign-line;
+                    item: { key: Ids.avatar, label: Navigation.profile.name == "" ? "Profile" : Navigation.profile.name };
+                    size: root.sign-size;
+                    weight: Tokens.weight-bold;
+                    signed: true;
+                    portrait: true;
+                    chosen(key) => { root.chosen(key); }
+                    reached(top, height) => { root.show(top, height); }
+                }
+            }
+        }
+    }
+}
+
+export component StyleNavigation inherits NavigationFrame {
+    property <length> gutter: PageLayout.gutter(root.width);
+    property <length> middle: 43px;
+    property <length> end: ShellLayout.window-buttons ? max(root.gutter, 146px) : root.gutter;
+
+    room: { top: 84px, buttons-middle: root.middle };
+    bar-x: tools.x;
+    bar-width: tools.width;
+    bar-y: root.middle - 19px;
+    bar-height: 38px;
+    fit: 0;
+    own-menu: true;
+    aside-from: root.width < 760px ? -1 : Navigation.extensions.key;
+    tools-in-menu: root.width < 560px;
+
+    if root.menu-presence == 0: TopFall {
+        height: 88px;
+        solid: 0.76;
+    }
+
+    WindowHandle {
+        x: 0px;
+        y: 0px;
+        width: root.width - (ShellLayout.window-buttons ? 134px : 0px);
+        height: 84px;
+        drag => { root.drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+
+    if root.menu-presence > 0: PlacesMenu {
+        width: root.width;
+        height: root.height;
+        presence: root.menu-presence;
+        gutter: root.gutter;
+        top: 108px;
+        chosen(key) => {
+            NavState.more-open = false;
+            root.open(key);
+        }
+    }
+
+    PageWord {
+        x: root.gutter;
+        y: root.middle - self.height / 2;
+        room: tools.x - root.gutter - 12px;
+    }
+
+    tools := HorizontalLayout {
+        x: root.width - root.end - self.width;
+        y: root.middle - 19px;
+        width: self.preferred-width;
+        height: 38px;
+        spacing: 2px;
+        visible: root.menu-presence < 1;
+        opacity: 1 - root.menu-presence;
+
+        if !root.tools-in-menu: NavigationTools { chosen(key) => { root.open(key); } }
+
+        NavigationProfile { }
+    }
+}

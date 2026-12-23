@@ -126,7 +126,7 @@ pub struct OverlayColor {
     pub color: Rgb,
 }
 
-pub const OVERLAY_COLORS: [OverlayColor; 3] = [
+pub const OVERLAY_COLORS: [OverlayColor; 6] = [
     OverlayColor {
         name: "light",
         color: Rgb::WHITE,
@@ -138,6 +138,18 @@ pub const OVERLAY_COLORS: [OverlayColor; 3] = [
     OverlayColor {
         name: "fade",
         color: Rgb::hex(0x0c0c0c),
+    },
+    OverlayColor {
+        name: "loud",
+        color: Rgb::hex(0xe0444a),
+    },
+    OverlayColor {
+        name: "loudest",
+        color: Rgb::hex(0xd5383e),
+    },
+    OverlayColor {
+        name: "muted",
+        color: Rgb::hex(0x96989e),
     },
 ];
 

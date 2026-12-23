@@ -240,7 +240,7 @@ fn release_numeric_sorts_keep_unknowns_last_and_preserve_original_row_indices() 
     assert_eq!(order(TorrentSort::Size, false), [4, 0, 3, 2, 1]);
     assert_eq!(order(TorrentSort::Resolution, false), [2, 0, 3, 4, 1]);
     assert_eq!(order(TorrentSort::Resolution, true), [3, 4, 0, 2, 1]);
-    assert_eq!(rows[0].date, "2024-12-01");
+    assert_eq!(rows[0].date, "Dec 1, 2024");
     assert_eq!(rows[0].size_bytes, Some(1_610_612_736));
     assert_eq!(rows[1].size, "");
 }
@@ -297,7 +297,7 @@ fn release_normalization_only_shows_evidenced_badges_and_keeps_distinct_releases
     filter_and_rank(&mut releases, &key);
     assert_eq!(releases.len(), 2);
     assert_eq!(releases[0].episode, Some(2));
-    assert_eq!(releases[0].size, "2.0 GiB");
+    assert_eq!(releases[0].size, "2.1 GB");
     assert_eq!(releases[0].codec, "HEVC");
     assert_eq!(releases[0].audio, "Dual audio");
     assert_eq!(releases[0].subtitles, "Multi subs");

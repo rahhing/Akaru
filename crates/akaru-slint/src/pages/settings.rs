@@ -6,13 +6,12 @@ use std::{
 };
 
 use akaru_app::{
-    BookMode, BookSettings, BookTheme, ConnectionStatus, DebridProvider, EngineSettings,
-    HomeLibrary, HomePageLayout, LibraryRoot, MangaFit, MangaMode, MangaReaderSettings,
-    PlaybackPreferences, PresencePreferences, ProfileId, ProfileSettings, SettingsTab,
+    BookSettings, ConnectionStatus, DebridProvider, EngineSettings, HomeLibrary, HomePageLayout,
+    LibraryRoot, MangaReaderSettings, PlaybackPreferences, PresencePreferences, ProfileId,
+    ProfileSettings, SettingsTab,
     extensions::InstalledPalette,
-    link::LinkPreferences,
-    settings::{BingeSettings, CardSize, MotionPreference},
-    streaming::{StreamingSettings, StreamingSource, TorrentClient, TorrentClientEndpoint},
+    settings::NavigationPosition,
+    streaming::{StreamingSource, TorrentClient, TorrentClientEndpoint},
 };
 use futures_util::{StreamExt, stream};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -26,28 +25,45 @@ use crate::{
     pages::Context,
     picker,
     shortcuts::{self, Action, Binding, GlobalAction, ShortcutError},
+    styles,
 };
 
+mod autodl;
 mod controller;
+mod downloads;
 #[cfg(test)]
 mod inventory;
 mod layout;
+mod look;
+mod playback;
+mod reading;
+#[cfg(test)]
+pub(crate) mod record;
+mod search;
 mod sections;
+mod sharing;
+mod streaming;
+mod table;
 
+pub(crate) use autodl::auto_download_rows;
 pub use controller::SettingsController;
-pub(crate) use layout::appearance_rows;
-use layout::{home_choices, home_rows, stored_label};
-use sections::{SECTION_ORDER, anchor, results, section};
+pub(crate) use downloads::download_rows;
+use layout::{home_choices, home_rows};
+pub(crate) use look::appearance_rows;
+use playback::playback;
+pub(crate) use playback::player_rows;
+pub(crate) use reading::reading_rows;
+use search::results;
+use sections::{SECTION_ORDER, anchor, section};
 pub(crate) use sections::{heading, present};
 pub use sections::{panel, parse_tab, tab};
+pub(crate) use sharing::{app_rows, link_rows};
+use streaming::client_label;
+pub(crate) use streaming::streaming_rows;
+use table::{Described, Setting, find};
 
+const MORE: &str = "more:";
 const EXPORT_NAME: &str = "akaru-settings.json";
-const MEBIBYTE: u64 = 1024 * 1024;
-const GIBIBYTE: u64 = 1024 * MEBIBYTE;
-const FREE_SPACE_CHOICES_GIB: [u64; 5] = [1, 5, 10, 20, 50];
-const CONCURRENCY_CHOICES: [usize; 6] = [1, 2, 3, 4, 5, 6];
-const SERVER_CONCURRENCY_CHOICES: [usize; 4] = [1, 2, 3, 4];
-
 const LICENSES: [(&str, &str); 11] = [
     (
         "Anime4K",
@@ -209,6 +225,10 @@ impl SettingsHub {
     }
 
     pub fn global(&self, pressed: &Pressed) -> Option<GlobalAction> {
+        if let Some(action) = pressed.mouse_history() {
+            return Some(action);
+        }
+
         let chord = pressed.chord()?;
         let state = self.state.borrow();
 
@@ -247,6 +267,7 @@ impl SettingsHub {
         };
 
         self.stop_recording(ui);
+        self.refresh_stored();
         data.set_panel(panel);
         data.set_streaming_login(false);
         data.set_streaming_api_key("".into());
@@ -260,13 +281,8 @@ impl SettingsHub {
             SettingsPanel::Home => self.refresh_home_libraries(),
             SettingsPanel::Library | SettingsPanel::Sharing => self.refresh_roots(),
             SettingsPanel::Reading => self.refresh_reading(),
-            SettingsPanel::Streaming => {
-                if self.state.borrow().streaming_sections[2] {
-                    self.refresh_debrid_accounts();
-                }
-                if let Ok(settings) = self.ctx.app.settings() {
-                    self.state.borrow_mut().settings.streaming = settings.streaming;
-                }
+            SettingsPanel::Streaming if self.state.borrow().streaming_sections[2] => {
+                self.refresh_debrid_accounts();
             }
             _ => {}
         }
@@ -276,8 +292,30 @@ impl SettingsHub {
         data.set_heading(heading.into());
         data.set_description(description.into());
         self.render(ui);
-        data.set_highlight(target.into());
+        data.set_highlight(self.reachable(ui, panel, &target));
         data.set_revision(data.get_revision().wrapping_add(1));
+        if let Some(controller) = self.controller.borrow().upgrade() {
+            controller.arrive(ui);
+        }
+    }
+
+    fn reachable(&self, ui: &AppWindow, panel: SettingsPanel, target: &str) -> SharedString {
+        let shown = ui
+            .global::<SettingsData>()
+            .get_rows()
+            .iter()
+            .any(|row| row.id == target);
+
+        if shown {
+            return target.into();
+        }
+
+        self.rows_for(&self.state.borrow(), section(panel), true)
+            .into_iter()
+            .find(|row| row.id == target)
+            .map(|row| row.belongs_to)
+            .filter(|parent| !parent.is_empty() && !parent.starts_with(MORE))
+            .unwrap_or_else(|| target.into())
     }
 
     fn select(self: &Rc<Self>, ui: &AppWindow, panel: SettingsPanel, target: &str) {
@@ -436,15 +474,28 @@ impl SettingsHub {
 
         let weak = Rc::downgrade(self);
 
-        data.on_select_edge(move |edge| {
+        styles::offer(ui);
+        ui.global::<crate::Styles>().on_choose(move |key| {
             if let Some(hub) = weak.upgrade()
                 && let Some(ui) = hub.ctx.ui.upgrade()
             {
-                let position = appearance::position(edge);
+                hub.choose_style(&ui, styles::of(&key));
+            }
+        });
 
-                hub.update(&ui, move |settings| {
-                    settings.appearance.navigation_position = position;
-                });
+        let weak = Rc::downgrade(self);
+
+        data.on_select_edge(move |edge| {
+            if let Some(hub) = weak.upgrade() {
+                hub.place_navigation(appearance::position(edge));
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_select_style_navigation(move || {
+            if let Some(hub) = weak.upgrade() {
+                hub.place_navigation(NavigationPosition::Style);
             }
         });
 
@@ -527,6 +578,16 @@ impl SettingsHub {
         });
     }
 
+    fn place_navigation(&self, position: NavigationPosition) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+
+        self.update(&ui, move |settings| {
+            settings.appearance.navigation_position = position;
+        });
+    }
+
     fn select_accent(&self, ui: &AppWindow, text: &str) {
         if text.is_empty() {
             self.update(ui, |settings| settings.appearance.accent = None);
@@ -540,6 +601,12 @@ impl SettingsHub {
 
         self.update(ui, move |settings| {
             settings.appearance.accent = Some(accent)
+        });
+    }
+
+    fn choose_style(&self, ui: &AppWindow, style: &'static styles::Style) {
+        self.update(ui, |settings| {
+            settings.appearance.style = style.key.to_owned()
         });
     }
 
@@ -639,6 +706,27 @@ impl SettingsHub {
         if changed {
             self.state.borrow_mut().palettes = palettes;
             self.apply(ui);
+        }
+    }
+
+    fn refresh_stored(&self) {
+        let saving = self
+            .write
+            .borrow()
+            .as_ref()
+            .is_some_and(|write| !write.is_finished());
+
+        if saving {
+            return;
+        }
+
+        let mut state = self.state.borrow_mut();
+
+        if let Ok(settings) = self.ctx.app.settings() {
+            state.settings = settings;
+        }
+        if let Ok(playback) = self.ctx.app.playback_preferences() {
+            state.playback = playback;
         }
     }
 
@@ -855,6 +943,9 @@ impl SettingsHub {
                         hub.render(&ui);
                     } else {
                         hub.message(&ui, "");
+                        if ui.get_page() == crate::PageKind::Home {
+                            hub.ctx.reload();
+                        }
                     }
                 }
             },
@@ -898,9 +989,7 @@ impl SettingsHub {
                 state.home = self.ctx.app.home_page_layout().unwrap_or_default();
                 state.home_slots.clear();
             }
-            if let Ok(settings) = self.ctx.app.settings() {
-                self.state.borrow_mut().settings.streaming = settings.streaming;
-            }
+            self.refresh_stored();
 
             let catalog = {
                 let state = self.state.borrow();
@@ -968,16 +1057,17 @@ impl SettingsHub {
         let mut rows = match section(panel) {
             SettingsPanel::Appearance => appearance_rows(&state.settings),
             SettingsPanel::Home => home_rows(state),
-            SettingsPanel::Player => player_rows(
-                &binge(state),
-                force_opengl(state),
-                state.settings.player.show_video_details,
-            ),
+            SettingsPanel::Player => {
+                let (binge, settings) = playback(state);
+
+                player_rows(&binge, &settings)
+            }
             SettingsPanel::Library => {
-                let mut rows = library_rows(&state.roots);
+                let connected = app.servers().is_ok_and(|servers| !servers.is_empty());
+                let mut rows = library_rows(&state.roots, connected);
 
                 rows.extend(live_tv_rows(
-                    app.live_tv_enabled() || held("live-tv.enabled"),
+                    all || app.live_tv_enabled() || held("live-tv.enabled"),
                 ));
                 rows
             }
@@ -997,6 +1087,7 @@ impl SettingsHub {
                     &app.auto_download_snapshot()
                         .map(|snapshot| snapshot.settings)
                         .unwrap_or_default(),
+                    &state.settings.streaming,
                 ));
                 rows
             }
@@ -1004,8 +1095,8 @@ impl SettingsHub {
                 let mut presence = state.presence;
                 let mut link = app.link_preferences().unwrap_or_default();
 
-                presence.discord |= held("discord");
-                link.enabled |= held("link.enabled");
+                presence.discord |= all || held("discord");
+                link.enabled |= all || held("link.enabled");
 
                 let mut rows = app_rows(presence);
 
@@ -1073,6 +1164,39 @@ impl SettingsHub {
         }
     }
 
+    fn change_table(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) -> bool {
+        self.change_playback(ui, id, value)
+            || self.change_look(ui, id, value)
+            || self.change_reading(ui, id, value)
+            || self.change_downloads(ui, id, value)
+            || self.change_auto_downloads(id, value)
+            || self.change_streaming(ui, id, value)
+            || self.change_sharing(ui, id, value)
+    }
+
+    fn change_profile<S>(
+        &self,
+        ui: &AppWindow,
+        table: &'static [Setting<S>],
+        id: &str,
+        value: &str,
+        part: fn(&mut ProfileSettings) -> &mut S,
+    ) -> bool {
+        let Some(setting) = find(table, id) else {
+            return false;
+        };
+        let mut trial = self.state.borrow().settings.clone();
+
+        if setting.write(part(&mut trial), value) {
+            let value = value.to_owned();
+
+            self.update(ui, move |settings| {
+                setting.write(part(settings), &value);
+            });
+        }
+        true
+    }
+
     fn change(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
         if id.starts_with("home.") {
             self.change_home(ui, id, value);
@@ -1087,96 +1211,17 @@ impl SettingsHub {
             self.render(ui);
             return;
         }
-        if id == "live-tv.enabled" {
-            self.change_live_tv(ui, value == "true");
+        if self.change_table(ui, id, value) {
             return;
         }
-        if matches!(id, "autodl.enabled" | "autodl.target") {
-            let app = self.ctx.app.clone();
-            let Some(owner) = app.active_profile().map(|profile| profile.id) else {
-                return;
-            };
-            let Ok(snapshot) = app.auto_download_snapshot() else {
-                return;
-            };
-            let mut settings = snapshot.settings;
-            let weak = Rc::downgrade(self);
-
-            if id == "autodl.enabled" {
-                settings.enabled = value == "true";
-            } else {
-                settings.target = super::autodl::target(value);
-            }
-
-            self.ctx.spawn(
-                async move { app.set_auto_download_settings(owner, settings).await },
-                move |result| {
-                    if let Some(hub) = weak.upgrade()
-                        && let Some(ui) = hub.ctx.ui.upgrade()
-                    {
-                        let message = result
-                            .err()
-                            .map_or_else(String::new, |error| error.to_string());
-
-                        hub.message(&ui, &message);
-                        hub.render(&ui);
-                    }
-                },
-            );
-
+        if id == "live-tv.enabled" {
+            self.change_live_tv(ui, value == "true");
             return;
         }
 
         let on = value == "true";
 
         match id {
-            "appearance.hide-spoilers" => self.update(ui, move |settings| {
-                settings.interface.content.hide_spoilers = on;
-            }),
-            "appearance.navigation-transparency" => {
-                if let Ok(value) = value.parse::<u8>()
-                    && value <= 100
-                {
-                    self.update(ui, move |settings| {
-                        settings.appearance.navigation_transparency = value
-                    });
-                }
-            }
-            "appearance.navigation-style" => {
-                if let Some((style, _, _)) = appearance::NAVIGATION_STYLES
-                    .into_iter()
-                    .find(|(_, label, _)| *label == value)
-                {
-                    self.update(ui, move |settings| {
-                        settings.appearance.navigation_style = style
-                    });
-                }
-            }
-            "appearance.continue-card-size" | "appearance.media-card-size" => {
-                let size = match value {
-                    "Compact" => CardSize::Compact,
-                    "Default" => CardSize::Default,
-                    "Large" => CardSize::Large,
-                    _ => return,
-                };
-                let resume = id == "appearance.continue-card-size";
-
-                self.update(ui, move |settings| {
-                    if resume {
-                        settings.appearance.continue_watching_card_size = size;
-                    } else {
-                        settings.appearance.media_card_size = size;
-                    }
-                });
-            }
-            "link.enabled" | "link.library" | "link.remote" => self.change_link(ui, id, value),
-            "navigation.labels" => {
-                let value = stored_label(value).to_owned();
-
-                self.update(ui, move |settings| {
-                    settings.interface.navigation.set_label_choice(&value);
-                });
-            }
             "navigation.expand" | "navigation.keep-expanded" => {
                 let expand = id == "navigation.expand";
 
@@ -1191,139 +1236,18 @@ impl SettingsHub {
                     });
                 });
             }
-            "motion.reduce" => {
-                let reduced = on || value == "Reduced";
-
-                self.update(ui, move |settings| {
-                    settings.interface.accessibility.motion = if reduced {
-                        MotionPreference::Reduce
-                    } else {
-                        MotionPreference::System
-                    };
-                });
-            }
             "read-aloud" => ui
                 .global::<crate::TtsData>()
                 .invoke_command("manage".into(), 0),
-            "discord" => {
-                self.fold(ui, id, on);
-                self.set_presence(ui, |preferences| preferences.discord = on);
+            "streaming.active-debrid" => self.choose_debrid(ui, value),
+            "streaming.online-provider" => {
+                self.choose_provider(ui, StreamingSource::Online, value);
             }
-            "discord.cover-art" => self.set_presence(ui, |preferences| preferences.cover_art = on),
-            "discord.reading" => self.set_presence(ui, |preferences| preferences.reading = on),
-            id if id.starts_with("manga.") => self.change_manga(ui, id, value),
-            id if id.starts_with("books.") => self.change_books(ui, id, value),
-            "player.opengl" => self.update(ui, move |settings| {
-                settings.player.force_opengl = Some(on);
-            }),
-            "player.details" => self.update(ui, move |settings| {
-                settings.player.show_video_details = on;
-            }),
-            "binge.intro" | "binge.recap" | "binge.credits" | "binge.next" => {
-                let mut next = binge(&self.state.borrow());
-
-                match id {
-                    "binge.intro" => next.auto_skip_intro = on,
-                    "binge.recap" => next.auto_skip_recap = on,
-                    "binge.credits" => next.auto_skip_credits = on,
-                    _ => next.auto_play_next = on,
-                }
-
-                self.update(ui, move |settings| settings.player.binge = Some(next));
-            }
-            "streaming.active-debrid" => {
-                let connected = self.state.borrow().debrid_keys.unwrap_or_default();
-                if let Some((_, (account, _))) = DEBRID_ACCOUNTS
-                    .into_iter()
-                    .enumerate()
-                    .find(|(index, (_, label))| *label == value && connected[*index])
-                {
-                    self.update(ui, move |settings| {
-                        settings.streaming.debrid = Some(account)
-                    });
-                }
-            }
-            "streaming.client" => {
-                let client = match value {
-                    "qBittorrent" => TorrentClient::QBittorrent,
-                    "Transmission" => TorrentClient::Transmission,
-                    _ => TorrentClient::BuiltIn,
-                };
-
-                self.update(ui, move |settings| {
-                    settings.streaming.torrent_client = client
-                });
-            }
-            "streaming.dub" => self.update(ui, move |settings| settings.streaming.dub = on),
-            "streaming.auto" => self.update(ui, move |settings| {
-                settings.streaming.manual_torrent_selection = !on
-            }),
-            "streaming.resolution" => {
-                let value = if value == "Any" {
-                    String::new()
-                } else {
-                    value.to_owned()
-                };
-
-                self.update(ui, move |settings| {
-                    settings.streaming.torrent_resolution.clone_from(&value)
-                });
-            }
-            "streaming.online-provider" | "streaming.torrent-provider" => {
-                let source = if id == "streaming.online-provider" {
-                    StreamingSource::Online
-                } else {
-                    StreamingSource::Torrent
-                };
-                let provider = self
-                    .ctx
-                    .app
-                    .streaming_providers(source)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .find(|provider| provider_label(&provider.name, &provider.id) == value)
-                    .map(|provider| provider.id)
-                    .unwrap_or_default();
-
-                self.update(ui, move |settings| match source {
-                    StreamingSource::Online => {
-                        settings.streaming.online_provider.clone_from(&provider)
-                    }
-                    _ => settings.streaming.torrent_provider.clone_from(&provider),
-                });
-            }
-            "downloads.concurrency" | "downloads.per-server" | "downloads.free" => {
-                self.change_downloads(ui, id, value);
+            "streaming.torrent-provider" => {
+                self.choose_provider(ui, StreamingSource::Torrent, value);
             }
             _ => {}
         }
-    }
-
-    fn set_presence(&self, ui: &AppWindow, change: impl FnOnce(&mut PresencePreferences)) {
-        let (preferences, profile) = {
-            let mut state = self.state.borrow_mut();
-
-            change(&mut state.presence);
-            (state.presence, state.profile.clone())
-        };
-
-        self.ctx.configure_presence(ui, preferences);
-        self.render(ui);
-
-        let Some(profile) = profile else {
-            return;
-        };
-        let app = self.ctx.app.clone();
-        let window = self.ctx.ui.clone();
-
-        self.ctx.runtime.spawn(async move {
-            if let Err(error) = app.set_presence_preferences(profile, preferences).await {
-                let text = format!("Could not save the Discord setting: {error}");
-                let _ = window.upgrade_in_event_loop(move |ui| {
-                    ui.global::<SettingsData>().set_message(text.into());
-                });
-            }
-        });
     }
 
     fn edit_torrent_client(&self, ui: &AppWindow) {
@@ -1632,202 +1556,6 @@ impl SettingsHub {
         );
     }
 
-    fn change_link(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
-        if ui.global::<SettingsData>().get_working() {
-            return;
-        }
-
-        let Some(profile) = self.ctx.app.active_profile() else {
-            return;
-        };
-        let Ok(mut preferences) = self.ctx.app.link_preferences() else {
-            return;
-        };
-
-        match id {
-            "link.enabled" => preferences.enabled = value == "true",
-            "link.remote" => preferences.companion_remote = value == "true",
-            "link.library" => {
-                preferences.shared_root = self
-                    .state
-                    .borrow()
-                    .roots
-                    .iter()
-                    .find(|root| root.directory.to_string_lossy() == value)
-                    .map(|root| root.id.clone());
-            }
-            _ => return,
-        }
-
-        let app = self.ctx.app.clone();
-        let weak = Rc::downgrade(self);
-        let toggled = id == "link.enabled";
-
-        self.working(ui, true, "");
-        self.ctx.spawn(
-            async move { app.set_link_preferences(profile.id, preferences).await },
-            move |result| {
-                let Some(hub) = weak.upgrade() else {
-                    return;
-                };
-                let Some(ui) = hub.ctx.ui.upgrade() else {
-                    return;
-                };
-                let message = result
-                    .err()
-                    .map(|error| error.to_string())
-                    .unwrap_or_default();
-
-                hub.working(&ui, false, &message);
-                if toggled {
-                    let enabled = hub
-                        .ctx
-                        .app
-                        .link_preferences()
-                        .is_ok_and(|preferences| preferences.enabled);
-
-                    hub.fold(&ui, "link.enabled", enabled);
-                }
-                hub.render(&ui);
-            },
-        );
-    }
-
-    fn change_manga(&self, ui: &AppWindow, id: &str, value: &str) {
-        let app = self.ctx.app.clone();
-        let Some(profile) = app.active_profile() else {
-            return;
-        };
-        let mut settings = self.state.borrow().manga;
-
-        match id {
-            "manga.mode" => {
-                settings.mode = match value {
-                    "Single page" => MangaMode::Single,
-                    "Double page" => MangaMode::Double,
-                    _ => MangaMode::Strip,
-                }
-            }
-            "manga.fit" => {
-                settings.fit = match value {
-                    "Fit larger edge" => MangaFit::Larger,
-                    "Cover" => MangaFit::Cover,
-                    "True size" => MangaFit::TrueSize,
-                    _ => MangaFit::Contain,
-                }
-            }
-            "manga.rtl" => settings.rtl = value == "true",
-            "manga.stretch" => settings.stretch = value == "true",
-            "manga.gap" => settings.gap = value == "true",
-            "manga.gap-shadow" => settings.gap_shadow = value == "true",
-            "manga.progress" => settings.progress_bar = value == "true",
-            "manga.offset" => settings.offset = value == "true",
-            "manga.zoom" => settings.zoom = value.trim_end_matches('%').parse().unwrap_or(100),
-            _ => return,
-        }
-
-        self.state.borrow_mut().manga = settings;
-        self.render(ui);
-
-        let window = self.ctx.ui.clone();
-        let previous = self.write.borrow_mut().take();
-        let task = self.ctx.runtime.spawn(async move {
-            if let Some(previous) = previous {
-                let _ = previous.await;
-            }
-            if let Err(error) = app.set_manga_reader_settings(profile.id, settings).await {
-                let _ = window.upgrade_in_event_loop(move |ui| {
-                    ui.global::<SettingsData>()
-                        .set_message(error.to_string().into());
-                });
-            }
-        });
-
-        *self.write.borrow_mut() = Some(task);
-    }
-
-    fn change_books(&self, ui: &AppWindow, id: &str, value: &str) {
-        let app = self.ctx.app.clone();
-        let Some(profile) = app.active_profile() else {
-            return;
-        };
-        let mut settings = self.state.borrow().books;
-        let amount = value.trim_end_matches('%').parse::<u16>();
-
-        match id {
-            "books.mode" => {
-                settings.mode = if value == "Scroll" {
-                    BookMode::Scroll
-                } else {
-                    BookMode::Paginated
-                }
-            }
-            "books.theme" => {
-                settings.theme = match value {
-                    "Sepia" => BookTheme::Sepia,
-                    "Light" => BookTheme::Light,
-                    _ => BookTheme::Dark,
-                }
-            }
-            "books.size" => settings.font_size = amount.unwrap_or(settings.font_size),
-            "books.line" => settings.line_height = amount.unwrap_or(settings.line_height),
-            "books.margins" => settings.margins = amount.unwrap_or(settings.margins),
-            "books.width" => settings.width = amount.unwrap_or(settings.width),
-            _ => return,
-        }
-
-        self.state.borrow_mut().books = settings;
-        self.render(ui);
-
-        let window = self.ctx.ui.clone();
-        let previous = self.write.borrow_mut().take();
-        let task = self.ctx.runtime.spawn(async move {
-            if let Some(previous) = previous {
-                let _ = previous.await;
-            }
-            if let Err(error) = app.set_book_settings(profile.id, settings).await {
-                let _ = window.upgrade_in_event_loop(move |ui| {
-                    ui.global::<SettingsData>()
-                        .set_message(error.to_string().into());
-                });
-            }
-        });
-
-        *self.write.borrow_mut() = Some(task);
-    }
-
-    fn change_downloads(&self, ui: &AppWindow, id: &str, value: &str) {
-        let mut settings = self.ctx.app.download_settings();
-
-        match id {
-            "downloads.concurrency" => {
-                let Ok(number) = value.parse::<usize>() else {
-                    return;
-                };
-
-                settings.global_concurrency = number;
-            }
-            "downloads.per-server" => {
-                let Ok(number) = value.parse::<usize>() else {
-                    return;
-                };
-
-                settings.server_concurrency = number;
-                settings.plex_concurrency = settings.plex_concurrency.min(number);
-            }
-            "downloads.free" => {
-                let Some(bytes) = parse_free_space(value) else {
-                    return;
-                };
-
-                settings.min_free_bytes = bytes;
-            }
-            _ => return,
-        }
-
-        self.save_downloads(ui, settings);
-    }
-
     fn save_downloads(&self, ui: &AppWindow, settings: EngineSettings) {
         if let Err(error) = self.ctx.app.set_download_settings(settings) {
             self.message(ui, &format!("Could not save download settings: {error}"));
@@ -1908,6 +1636,7 @@ impl SettingsHub {
             "open.accounts" => self
                 .ctx
                 .open(Page::Settings(SettingsTab::ProfilesAndAccounts)),
+            "link.library" => self.ctx.open(Page::Settings(SettingsTab::LocalLibrary)),
             "open.requests" => self.ctx.open(Page::Settings(SettingsTab::Requests)),
             "open.servers" => self.ctx.open(Page::Settings(SettingsTab::MediaServers)),
             "read-aloud" => ui
@@ -1931,9 +1660,10 @@ impl SettingsHub {
             "link.open" => ui
                 .global::<crate::LinkData>()
                 .invoke_action("open".into(), 0),
-            "streaming.extensions" => self
-                .ctx
-                .open(Page::Extensions(akaru_app::ExtensionsTab::Marketplace)),
+            "streaming.extensions" | "streaming.online-provider" | "streaming.torrent-provider" => {
+                self.ctx
+                    .open(Page::Extensions(akaru_app::ExtensionsTab::Marketplace))
+            }
             "open.appearance" => self.ctx.open(Page::Settings(SettingsTab::Appearance)),
             "open.autodl" => self
                 .ctx
@@ -2189,23 +1919,6 @@ fn move_section(state: &mut State, from: usize, to: usize, show: bool) -> bool {
     true
 }
 
-fn binge(state: &State) -> BingeSettings {
-    state.settings.player.binge.unwrap_or(BingeSettings {
-        auto_skip_intro: state.playback.auto_skip_intro,
-        auto_skip_recap: state.playback.auto_skip_recap,
-        auto_skip_credits: state.playback.auto_skip_credits,
-        auto_play_next: state.playback.auto_play_next,
-    })
-}
-
-fn force_opengl(state: &State) -> bool {
-    state
-        .settings
-        .player
-        .force_opengl
-        .unwrap_or(state.playback.force_opengl)
-}
-
 fn row(id: &str, section: &str, label: &str, detail: &str) -> SettingRow {
     SettingRow {
         id: id.into(),
@@ -2238,28 +1951,12 @@ fn choice(
         .iter()
         .position(|option| option == value.as_str())
         .unwrap_or_default();
-    let amount = matches!(
-        id,
-        "appearance.navigation-transparency"
-            | "books.size"
-            | "books.line"
-            | "books.margins"
-            | "books.width"
-            | "manga.zoom"
-            | "downloads.concurrency"
-            | "downloads.per-server"
-            | "downloads.free"
-    );
 
     SettingRow {
         selected: selected as i32,
         value: value.into(),
         options: ModelRc::new(VecModel::from(options)),
-        kind: if amount {
-            SettingControl::Amount
-        } else {
-            SettingControl::Choice
-        },
+        kind: SettingControl::Choice,
         ..row(id, section, label, detail)
     }
 }
@@ -2272,54 +1969,12 @@ fn button(id: &str, section: &str, label: &str, detail: &str, action: &str) -> S
     }
 }
 
-pub(crate) fn auto_download_rows(settings: &akaru_app::autodl::Settings) -> Vec<SettingRow> {
-    vec![
-        toggle(
-            "autodl.enabled",
-            "Auto Downloader",
-            "Check for new episodes",
-            "Check more often after a tracked show airs.",
-            settings.enabled,
-        ),
-        choice(
-            "autodl.target",
-            "",
-            "Send downloads to",
-            "Use the accounts you connected above.",
-            super::autodl::target_label(settings.target).to_owned(),
-            super::autodl::TARGETS
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-        ),
-        button(
-            "open.autodl",
-            "",
-            "RSS feeds and folders",
-            "Choose where to look for releases and save files.",
-            "Manage",
-        ),
-    ]
-}
-
 const DEBRID_ACCOUNTS: [(DebridProvider, &str); 4] = [
     (DebridProvider::TorBox, "TorBox"),
     (DebridProvider::RealDebrid, "Real-Debrid"),
     (DebridProvider::AllDebrid, "AllDebrid"),
     (DebridProvider::Premiumize, "Premiumize"),
 ];
-
-fn client_label(client: TorrentClient) -> &'static str {
-    match client {
-        TorrentClient::BuiltIn => "Built-in",
-        TorrentClient::QBittorrent => "qBittorrent",
-        TorrentClient::Transmission => "Transmission",
-    }
-}
-
-fn provider_label(name: &str, id: &str) -> String {
-    format!("{name} · {id}")
-}
 
 const STREAMING_GROUPS: [(&str, &str); 3] = [
     ("streaming.show-online", "Online streaming"),
@@ -2328,16 +1983,7 @@ const STREAMING_GROUPS: [(&str, &str); 3] = [
 ];
 
 fn is_group(id: &str) -> bool {
-    id.starts_with("more:") || STREAMING_GROUPS.iter().any(|(key, _)| *key == id)
-}
-
-fn parent(id: &str) -> Option<&'static str> {
-    Some(match id {
-        "discord.cover-art" | "discord.reading" => "discord",
-        "live-tv.servers" | "live-tv.guide" => "live-tv.enabled",
-        "link.open" => "link.enabled",
-        _ => return None,
-    })
+    id.starts_with(MORE) || STREAMING_GROUPS.iter().any(|(key, _)| *key == id)
 }
 
 fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
@@ -2351,21 +1997,12 @@ fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
             visible = true;
         }
 
-        let extra = match row.id.as_str() {
-            "appearance.themes" => Some("more:theme"),
-            "player.opengl" => Some("more:video"),
-            "manga.stretch" => Some("more:manga"),
-            "books.line" => Some("more:books"),
-            "downloads.per-server" => Some("more:downloads"),
-            _ => None,
-        };
+        if row.belongs_to.starts_with(MORE) {
+            let open = expanded.contains(&row.belongs_to.as_str());
 
-        if let Some(id) = extra {
-            let open = expanded.contains(&id);
-
-            arranged.push(disclosure(id, &row.section, open));
+            arranged.push(disclosure(&row.belongs_to, &row.section, open));
+            group = row.belongs_to.clone();
             row.section = SharedString::new();
-            group = id.into();
             visible = open;
         }
         if row.kind == SettingControl::Disclosure {
@@ -2373,7 +2010,11 @@ fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
             visible = row.checked;
             arranged.push(row);
         } else if all || visible {
-            row.disclosure = parent(&row.id).map_or_else(|| group.clone(), Into::into);
+            row.disclosure = if row.belongs_to.is_empty() {
+                group.clone()
+            } else {
+                row.belongs_to.clone()
+            };
             arranged.push(row);
         }
     }
@@ -2389,13 +2030,16 @@ fn disclosure(id: &str, section: &str, open: bool) -> SettingRow {
 }
 
 fn live_tv_rows(enabled: bool) -> Vec<SettingRow> {
-    let mut rows = vec![toggle(
-        "live-tv.enabled",
-        "Live TV",
-        "Show Live TV",
-        "Add Live TV to the bar for this profile.",
-        enabled,
-    )];
+    let mut rows = vec![
+        toggle(
+            "live-tv.enabled",
+            "Live TV",
+            "Show Live TV",
+            "Adds Live TV to the menu for this profile.",
+            enabled,
+        )
+        .words("tv guide channels tuner dvr recordings iptv"),
+    ];
 
     if enabled {
         rows.extend([
@@ -2403,426 +2047,25 @@ fn live_tv_rows(enabled: bool) -> Vec<SettingRow> {
                 "live-tv.servers",
                 "",
                 "Media servers",
-                "Add a server with Live TV configured.",
+                "Connect a server that has Live TV set up.",
                 "Manage servers",
-            ),
+            )
+            .belongs_to("live-tv.enabled"),
             button(
                 "live-tv.guide",
                 "",
                 "Programme guide",
-                "Browse channels, recordings, and rules.",
+                "Browse channels, recordings and rules.",
                 "Open Live TV",
-            ),
+            )
+            .belongs_to("live-tv.enabled")
+            .words("tv guide epg channels recordings"),
         ]);
     }
     rows
 }
 
-pub(crate) fn streaming_rows(
-    app: &akaru_app::App,
-    settings: &StreamingSettings,
-    visible: [bool; 3],
-    keys: Option<[bool; 4]>,
-) -> Vec<SettingRow> {
-    let provider = |source, selected: &str, id, label, section| {
-        let mut options = vec!["Any provider".to_owned()];
-
-        let mut value = options[0].clone();
-
-        for provider in app.streaming_providers(source).unwrap_or_default() {
-            let option = provider_label(&provider.name, &provider.id);
-
-            if provider.id == selected {
-                value.clone_from(&option);
-            }
-
-            options.push(option);
-        }
-
-        choice(id, section, label, "", value, options)
-    };
-    let expand = |index: usize| {
-        let (key, name) = STREAMING_GROUPS[index];
-        disclosure(key, name, visible[index])
-    };
-    let mut rows = vec![expand(0)];
-
-    if visible[0] {
-        rows.extend([
-            provider(
-                StreamingSource::Online,
-                &settings.online_provider,
-                "streaming.online-provider",
-                "Preferred online provider",
-                "",
-            ),
-            toggle(
-                "streaming.dub",
-                "",
-                "Prefer dubbed episodes",
-                "Choose dubbed streams when starting a title.",
-                settings.dub,
-            ),
-        ]);
-    }
-    rows.push(expand(1));
-    if visible[1] {
-        rows.extend([
-            provider(
-                StreamingSource::Torrent,
-                &settings.torrent_provider,
-                "streaming.torrent-provider",
-                "Preferred torrent provider",
-                "",
-            ),
-            choice(
-                "streaming.resolution",
-                "",
-                "Preferred resolution",
-                "Try matching releases first.",
-                if settings.torrent_resolution.is_empty() {
-                    "Any".to_owned()
-                } else {
-                    settings.torrent_resolution.clone()
-                },
-                ["Any", "720p", "1080p", "2160p"]
-                    .map(str::to_owned)
-                    .to_vec(),
-            ),
-            toggle(
-                "streaming.auto",
-                "",
-                "Choose releases automatically",
-                "Play the best match for each episode.",
-                !settings.manual_torrent_selection,
-            ),
-            choice(
-                "streaming.client",
-                "",
-                "Download app",
-                "",
-                client_label(settings.torrent_client).to_owned(),
-                [
-                    TorrentClient::BuiltIn,
-                    TorrentClient::QBittorrent,
-                    TorrentClient::Transmission,
-                ]
-                .map(|client| client_label(client).to_owned())
-                .to_vec(),
-            ),
-        ]);
-        if settings.torrent_client != TorrentClient::BuiltIn {
-            rows.push(button(
-                "streaming.edit-client",
-                "",
-                client_label(settings.torrent_client),
-                "Set the address, username and password.",
-                "Configure",
-            ));
-        }
-    }
-
-    rows.push(expand(2));
-    if visible[2] {
-        let accounts = DEBRID_ACCOUNTS
-            .into_iter()
-            .zip(keys.unwrap_or_default())
-            .filter_map(|(account, connected)| connected.then_some(account))
-            .collect::<Vec<_>>();
-        let choose_account = accounts.len() > 1;
-
-        if choose_account {
-            let active = accounts
-                .iter()
-                .find(|(account, _)| settings.debrid == Some(*account))
-                .map_or("", |(_, label)| *label);
-            let options = accounts
-                .into_iter()
-                .map(|(_, label)| label.to_owned())
-                .collect();
-
-            rows.push(choice(
-                "streaming.active-debrid",
-                "",
-                "Active account",
-                "",
-                active.to_owned(),
-                options,
-            ));
-        }
-
-        rows.extend(
-            DEBRID_ACCOUNTS
-                .into_iter()
-                .enumerate()
-                .map(|(index, (account, label))| {
-                    let Some(keys) = keys else {
-                        return row(
-                            &format!("streaming.account:{index}"),
-                            "",
-                            label,
-                            "Checking account…",
-                        );
-                    };
-                    let connected = keys[index];
-                    let detail = if settings.debrid == Some(account) && connected {
-                        "Active account"
-                    } else if connected {
-                        "Connected"
-                    } else {
-                        ""
-                    };
-
-                    button(
-                        &format!("streaming.account:{index}"),
-                        "",
-                        label,
-                        detail,
-                        if connected { "Disconnect" } else { "Connect" },
-                    )
-                }),
-        );
-    }
-
-    rows.push(button(
-        "streaming.extensions",
-        "Providers",
-        "Provider extensions",
-        "Install torrent or online streaming providers.",
-        "Open Extensions",
-    ));
-    rows
-}
-
-pub(crate) fn app_rows(presence: PresencePreferences) -> Vec<SettingRow> {
-    let mut rows = vec![
-        button(
-            "open.accounts",
-            "Profiles and trackers",
-            "Profiles and accounts",
-            "Connect AniList or check your other trackers.",
-            "Manage",
-        ),
-        toggle(
-            "discord",
-            "Discord",
-            "Share what I watch",
-            "Show the title, episode and time in all running Discord apps.",
-            presence.discord,
-        ),
-    ];
-
-    if presence.discord {
-        rows.push(toggle(
-            "discord.cover-art",
-            "",
-            "Show cover art",
-            "Use the Akaru icon when no cover is available.",
-            presence.cover_art,
-        ));
-        rows.push(toggle(
-            "discord.reading",
-            "",
-            "Share what I read",
-            "Show the title, progress, narration and an AniList link when available.",
-            presence.reading,
-        ));
-    }
-
-    rows
-}
-
-pub(crate) fn reading_rows(manga: MangaReaderSettings, book: BookSettings) -> Vec<SettingRow> {
-    let mut rows = vec![button(
-        "read-aloud",
-        "Read aloud",
-        "Voices and highlighting",
-        "Download voices and choose how words are highlighted.",
-        "Manage",
-    )];
-
-    rows.extend(manga_rows(manga));
-    rows.extend(book_rows(book));
-    rows
-}
-
-fn manga_rows(settings: MangaReaderSettings) -> Vec<SettingRow> {
-    let modes = ["Long strip", "Single page", "Double page"];
-    let fits = ["Contain", "Fit larger edge", "Cover", "True size"];
-
-    vec![
-        choice(
-            "manga.mode",
-            "Manga",
-            "Reading mode",
-            "",
-            modes[settings.mode as usize].into(),
-            modes.map(String::from).to_vec(),
-        ),
-        choice(
-            "manga.fit",
-            "",
-            "Page fit",
-            "",
-            fits[settings.fit as usize].into(),
-            fits.map(String::from).to_vec(),
-        ),
-        toggle("manga.rtl", "", "Read right to left", "", settings.rtl),
-        toggle("manga.stretch", "", "Stretch pages", "", settings.stretch),
-        toggle("manga.gap", "", "Show page gaps", "", settings.gap),
-        toggle(
-            "manga.gap-shadow",
-            "",
-            "Shadow between pages",
-            "",
-            settings.gap_shadow,
-        ),
-        toggle(
-            "manga.progress",
-            "",
-            "Show the page progress bar",
-            "",
-            settings.progress_bar,
-        ),
-        toggle(
-            "manga.offset",
-            "",
-            "Show the cover on its own",
-            "",
-            settings.offset,
-        ),
-        choice(
-            "manga.zoom",
-            "",
-            "Zoom",
-            "",
-            format!("{}%", settings.zoom),
-            (50..=300)
-                .step_by(10)
-                .map(|zoom| format!("{zoom}%"))
-                .collect(),
-        ),
-    ]
-}
-
-fn book_rows(settings: BookSettings) -> Vec<SettingRow> {
-    let themes = ["Dark", "Sepia", "Light"];
-    let modes = ["Paginated", "Scroll"];
-    let numeric = |id, label, amount: u16, values: Vec<u16>, suffix| {
-        let mut choices = values;
-
-        if !choices.contains(&amount) {
-            choices.push(amount);
-            choices.sort_unstable();
-        }
-
-        choice(
-            id,
-            "",
-            label,
-            "",
-            format!("{amount}{suffix}"),
-            choices
-                .into_iter()
-                .map(|value| format!("{value}{suffix}"))
-                .collect(),
-        )
-    };
-
-    vec![
-        choice(
-            "books.mode",
-            "Books",
-            "Reading mode",
-            "",
-            modes[settings.mode as usize].into(),
-            modes.map(String::from).to_vec(),
-        ),
-        choice(
-            "books.theme",
-            "",
-            "Page theme",
-            "",
-            themes[settings.theme as usize].into(),
-            themes.map(String::from).to_vec(),
-        ),
-        numeric(
-            "books.size",
-            "Font size",
-            settings.font_size,
-            (12..=48).step_by(2).collect(),
-            "",
-        ),
-        numeric(
-            "books.line",
-            "Line height",
-            settings.line_height,
-            (100..=220).step_by(10).collect(),
-            "%",
-        ),
-        numeric(
-            "books.margins",
-            "Margins",
-            settings.margins,
-            vec![12, 24, 40, 56, 72, 96],
-            "",
-        ),
-        numeric(
-            "books.width",
-            "Text width",
-            settings.width,
-            vec![300, 480, 640, 720, 880, 1000, 1200],
-            "",
-        ),
-    ]
-}
-
-pub(crate) fn player_rows(
-    binge: &BingeSettings,
-    force_opengl: bool,
-    show_video_details: bool,
-) -> Vec<SettingRow> {
-    vec![
-        toggle(
-            "binge.intro",
-            "Episode playback",
-            "Skip intros",
-            "",
-            binge.auto_skip_intro,
-        ),
-        toggle("binge.recap", "", "Skip recaps", "", binge.auto_skip_recap),
-        toggle(
-            "binge.credits",
-            "",
-            "Skip credits",
-            "",
-            binge.auto_skip_credits,
-        ),
-        toggle(
-            "binge.next",
-            "",
-            "Play the next episode automatically",
-            "",
-            binge.auto_play_next,
-        ),
-        toggle(
-            "player.opengl",
-            "Video output",
-            "Force OpenGL output",
-            "Try this if the next video stays black or stutters.",
-            force_opengl,
-        ),
-        toggle(
-            "player.details",
-            "",
-            "Show video output details",
-            "Show how video is drawn in the player settings.",
-            show_video_details,
-        ),
-    ]
-}
-
-fn library_rows(roots: &[LibraryRoot]) -> Vec<SettingRow> {
+fn library_rows(roots: &[LibraryRoot], connected: bool) -> Vec<SettingRow> {
     let mut rows: Vec<SettingRow> = roots
         .iter()
         .enumerate()
@@ -2831,138 +2074,68 @@ fn library_rows(roots: &[LibraryRoot]) -> Vec<SettingRow> {
                 &format!("library.remove:{index}"),
                 if index == 0 { "Folders" } else { "" },
                 &root.directory.display().to_string(),
-                "Scanned for films, shows, anime and music.",
+                "Scanned for movies, shows, anime and music.",
                 "Remove",
             )
         })
         .collect();
 
-    rows.push(button(
-        "library.add",
-        if roots.is_empty() { "Folders" } else { "" },
-        "Add a folder",
-        "Scan a folder for films, shows, anime and music.",
-        "Add folder",
-    ));
-    rows.push(button(
-        "open.inbox",
-        "",
-        "Unmatched files",
-        "Review files Akaru could not identify.",
-        "Open match inbox",
-    ));
+    rows.push(
+        button(
+            "library.add",
+            if roots.is_empty() { "Folders" } else { "" },
+            "Add a folder",
+            "Scan a folder for movies, shows, anime and music.",
+            "Add folder",
+        )
+        .words("local files media library scan movies"),
+    );
+    rows.push(
+        button(
+            "open.inbox",
+            "",
+            "Unmatched files",
+            "Review files Akaru could not identify.",
+            "Open match inbox",
+        )
+        .words("match inbox wrong missing unknown"),
+    );
     rows.extend([
         button(
             "open.servers",
             "Media servers",
             "Plex, Jellyfin and Emby",
-            "Sign in to a server to browse its libraries.",
-            "Connect",
-        ),
+            if connected {
+                "Add a server or sign out of one."
+            } else {
+                "Sign in to a server to browse its libraries."
+            },
+            if connected { "Manage" } else { "Connect" },
+        )
+        .words("plex jellyfin emby sign in log in login password server account"),
         button(
             "open.requests",
             "",
             "Requests",
-            "Ask for films and shows through Overseerr or Jellyseerr.",
+            "Ask for movies and shows through Overseerr or Jellyseerr.",
             "Manage",
-        ),
+        )
+        .words("overseerr jellyseerr seerr requests server sign in"),
     ]);
     rows
 }
 
-fn free_space_label(bytes: u64) -> String {
-    if bytes >= GIBIBYTE && bytes.is_multiple_of(GIBIBYTE) {
-        format!("{} GiB", bytes / GIBIBYTE)
-    } else if bytes >= MEBIBYTE && bytes.is_multiple_of(MEBIBYTE) {
-        format!("{} MiB", bytes / MEBIBYTE)
-    } else {
-        format!("{bytes} B")
-    }
-}
-
-fn parse_free_space(label: &str) -> Option<u64> {
-    let (number, unit) = label.split_once(' ')?;
-    let scale = match unit {
-        "GiB" => GIBIBYTE,
-        "MiB" => MEBIBYTE,
-        "B" => 1,
-        _ => return None,
-    };
-    number.parse::<u64>().ok()?.checked_mul(scale)
-}
-
-pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
-    let folder = settings.custom_root.as_ref().map_or_else(
-        || "akaru's downloads folder".to_owned(),
-        |root| root.display().to_string(),
-    );
-    let mut rows = vec![button(
-        "downloads.folder",
-        "Downloads",
-        "Download folder",
-        &folder,
-        "Change",
-    )];
-
-    if settings.custom_root.is_some() {
-        rows.push(button(
-            "downloads.folder-reset",
-            "",
-            "Use the default folder",
-            "",
-            "Reset",
-        ));
-    }
-
-    rows.push(choice(
-        "downloads.concurrency",
-        "",
-        "Simultaneous downloads",
-        "Limit how many downloads run at once.",
-        settings.global_concurrency.to_string(),
-        CONCURRENCY_CHOICES
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-    ));
-    rows.push(choice(
-        "downloads.per-server",
-        "",
-        "Per media server",
-        "Keeps a single server from being overloaded.",
-        settings.server_concurrency.to_string(),
-        SERVER_CONCURRENCY_CHOICES
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-    ));
-
-    let default_reserve = EngineSettings::default().min_free_bytes;
-    let mut reserves = vec![default_reserve, settings.min_free_bytes];
-
-    reserves.extend(FREE_SPACE_CHOICES_GIB.map(|size| size * GIBIBYTE));
-    reserves.sort_unstable();
-    reserves.dedup();
-
-    rows.push(choice(
-        "downloads.free",
-        "",
-        "Keep free space",
-        "Downloads pause before the disk drops below this.",
-        free_space_label(settings.min_free_bytes),
-        reserves.into_iter().map(free_space_label).collect(),
-    ));
-    rows
-}
-
 pub(crate) fn shortcut_rows(bindings: &[Binding], settings: &ProfileSettings) -> Vec<SettingRow> {
-    let mut rows = vec![button(
-        "shortcuts.reset",
-        "Shortcuts",
-        "Restore the default shortcuts",
-        "Removes every change you made on this profile.",
-        "Reset all",
-    )];
+    let mut rows = vec![
+        button(
+            "shortcuts.reset",
+            "Shortcuts",
+            "Restore the default shortcuts",
+            "Removes every change you made on this profile.",
+            "Reset all",
+        )
+        .words("default keyboard keys key bindings hotkeys"),
+    ];
     let mut section = "";
 
     for binding in bindings {
@@ -2973,13 +2146,20 @@ pub(crate) fn shortcut_rows(bindings: &[Binding], settings: &ProfileSettings) ->
         let heading = if group == section { "" } else { group };
 
         section = group;
-        rows.push(button(
-            &format!("shortcut:{}", binding.id),
-            heading,
-            &binding.label,
-            "",
-            &shortcuts::display(binding.chord(&settings.shortcuts)),
-        ));
+        rows.push(
+            button(
+                &format!("shortcut:{}", binding.id),
+                heading,
+                &binding.label,
+                if binding.action.works() {
+                    ""
+                } else {
+                    "This key does nothing yet."
+                },
+                &shortcuts::display(binding.chord(&settings.shortcuts)),
+            )
+            .words("keyboard key binding shortcut hotkey"),
+        );
     }
 
     rows
@@ -2991,16 +2171,18 @@ pub(crate) fn transfer_rows() -> Vec<SettingRow> {
             "transfer.export",
             "Backup",
             "Export settings",
-            "Saves this profile's settings, theme and shortcuts to a file.",
+            "Saves look, playback, streaming and shortcut settings. Home, reading, sharing and downloads are not included.",
             "Export…",
-        ),
+        )
+        .words("backup save move json"),
         button(
             "transfer.import",
             "",
             "Import settings",
-            "Replaces this profile's settings with the ones in a file.",
+            "Replaces those settings on this profile with the ones in a file.",
             "Import…",
-        ),
+        )
+        .words("restore backup load move json"),
     ]
 }
 
@@ -3027,136 +2209,4 @@ pub(crate) fn about_rows() -> Vec<SettingRow> {
     }
 
     rows
-}
-
-pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) -> Vec<SettingRow> {
-    let selected = roots
-        .iter()
-        .find(|root| Some(&root.id) == preferences.shared_root.as_ref())
-        .map_or_else(
-            || "None".to_owned(),
-            |root| root.directory.to_string_lossy().into_owned(),
-        );
-    let options = std::iter::once("None".to_owned())
-        .chain(
-            roots
-                .iter()
-                .map(|root| root.directory.to_string_lossy().into_owned()),
-        )
-        .collect();
-
-    let mut rows = vec![
-        toggle(
-            "link.enabled",
-            "akaru Link",
-            "Enable akaru Link",
-            "Show akaru Link in the navigation bar.",
-            preferences.enabled,
-        ),
-        choice(
-            "link.library",
-            "",
-            "Shared local library",
-            "Paired devices can browse and play files from this folder.",
-            selected,
-            options,
-        ),
-        toggle(
-            "link.remote",
-            "",
-            "Allow remote control",
-            "Allow paired devices you approve to play and pause this device.",
-            preferences.companion_remote,
-        ),
-    ];
-
-    if preferences.enabled {
-        rows.push(button(
-            "link.open",
-            "",
-            "Paired devices",
-            "Review devices and their remote permissions.",
-            "Open akaru Link",
-        ));
-    }
-
-    rows
-}
-
-#[cfg(test)]
-mod tests {
-    use akaru_app::{EngineSettings, PresencePreferences, ProfileSettings};
-    use slint::Model;
-
-    use super::{GIBIBYTE, MEBIBYTE, app_rows, download_rows, parse_free_space};
-
-    #[test]
-    fn download_disk_reserve_shows_and_preserves_exact_values() {
-        let defaults = EngineSettings::default();
-
-        for (bytes, label) in [
-            (defaults.min_free_bytes, "64 MiB"),
-            (3 * GIBIBYTE, "3 GiB"),
-            (7 * MEBIBYTE + 1, "7340033 B"),
-            (0, "0 B"),
-        ] {
-            let settings = EngineSettings {
-                min_free_bytes: bytes,
-                ..defaults.clone()
-            };
-            let row = download_rows(&settings)
-                .into_iter()
-                .find(|row| row.id == "downloads.free")
-                .unwrap();
-
-            assert_eq!(row.value.as_str(), label);
-            assert!(row.options.iter().any(|option| option == row.value));
-            assert_eq!(parse_free_space(label), Some(bytes));
-        }
-
-        assert_eq!(parse_free_space("18446744073709551615 GiB"), None);
-        assert_eq!(parse_free_space("1 invalid"), None);
-    }
-
-    #[test]
-    fn discord_cover_setting_follows_the_profile_and_requires_sharing() {
-        let mut preferences = PresencePreferences::default();
-        let cover = |preferences| {
-            app_rows(preferences)
-                .into_iter()
-                .find(|row| row.id == "discord.cover-art")
-                .map(|row| row.checked)
-        };
-
-        assert_eq!(cover(preferences), None);
-
-        preferences.discord = true;
-
-        assert_eq!(cover(preferences), Some(true));
-
-        preferences.cover_art = false;
-
-        assert_eq!(cover(preferences), Some(false));
-    }
-
-    #[test]
-    fn label_choices_reflect_the_saved_navigation_setting() {
-        let mut settings = ProfileSettings::default();
-
-        for (choice, name) in [
-            ("Icons only", "Icons only"),
-            ("On hover", "Automatic"),
-            ("Always", "Always"),
-        ] {
-            settings.interface.navigation.set_label_choice(choice);
-
-            let row = super::appearance_rows(&settings)
-                .into_iter()
-                .find(|row| row.id == "navigation.labels")
-                .unwrap();
-
-            assert_eq!(row.value, name);
-            assert_eq!(super::stored_label(name), choice);
-        }
-    }
 }

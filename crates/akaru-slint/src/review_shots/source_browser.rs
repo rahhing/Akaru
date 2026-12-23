@@ -28,7 +28,15 @@ pub(super) fn set_releases(ui: &AppWindow, tab: i32) {
         let codec = if index % 3 == 0 { "HEVC" } else { "H.264" };
         let details = if batch { "01–12" } else { "07" };
         let seeders = 240 - index * 16;
-        labels.push(if batch { "Batch release" } else { "Episode 7" }.into());
+
+        labels.push(
+            if batch {
+                "Several episodes"
+            } else {
+                "Episode 7"
+            }
+            .into(),
+        );
         facts.push(ReleaseFacts {
             provider: "Sample Library".into(),
             group: group.into(),
@@ -41,10 +49,10 @@ pub(super) fn set_releases(ui: &AppWindow, tab: i32) {
             .into(),
             subtitles: "Multi subs".into(),
             resolution: "1080p".into(),
-            size: if batch { "12.6 GiB" } else { "1.2 GiB" }.into(),
+            size: if batch { "13.5 GB" } else { "1.3 GB" }.into(),
             date: format!("{} days ago", index + 2).into(),
             seeders: if seeders == 0 {
-                "No reported seeds".into()
+                "No seeders".into()
             } else {
                 format!("{seeders} seeders").into()
             },
@@ -54,15 +62,15 @@ pub(super) fn set_releases(ui: &AppWindow, tab: i32) {
         });
         rows.push(StreamRow {
             title: format!("[{group}] Skyline Festival – {details} (1080p) [{codec}]").into(),
-            action: if tab == 3 { "Check & play" } else { "Play" }.into(),
+            action: if tab == 3 { "Check and play" } else { "Play" }.into(),
             secondary: if tab == 3 {
-                "Add & play"
+                "Add and play"
             } else {
-                "Download via debrid"
+                "Download with debrid"
             }
             .into(),
             download: if tab == 3 {
-                "Download via debrid"
+                "Download with debrid"
             } else {
                 "Download torrent"
             }

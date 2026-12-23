@@ -1,8 +1,10 @@
+mod contract;
 mod support;
 
 use std::{sync::Arc, time::Duration};
 
 use akaru_secrets::MemorySecretStore;
+use akaru_testkit::{Response, Server};
 use akaru_trackers::{
     ClientConfig, DevicePoll, EpisodeHistoryTracker, HistoryEntry, HistoryTracker, ListPatch,
     ListStatus, MalProgress, MalTracker, MediaIds, MediaTarget, OAuthTokens, PlaybackState,
@@ -13,7 +15,7 @@ use akaru_types::{ImdbId, MalId, Timestamp, TmdbKey, TmdbKind, TvdbId};
 use serde_json::json;
 use tokio::time::{Instant, advance};
 
-use crate::support::{Response, Server, account, http};
+use crate::support::{TrackerServer, account, http};
 
 const STAMP: Timestamp = Timestamp::from_unix_millis(1_700_000_000_123);
 const ISO_STAMP: &str = "2023-11-14T22:13:20.123Z";

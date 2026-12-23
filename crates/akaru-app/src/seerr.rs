@@ -94,31 +94,31 @@ pub struct RequestOptions {
 
 #[derive(Debug, thiserror::Error)]
 pub enum SeerrAppError {
-    #[error("select a profile first")]
+    #[error("choose a profile first")]
     NoActiveProfile,
-    #[error("the active profile changed")]
+    #[error("the profile changed. Try again")]
     ProfileChanged(ProfileId),
-    #[error("Seerr is not connected for this profile")]
+    #[error("connect Seerr first, in Settings under Requests")]
     NotConnected,
-    #[error("sign in to a Plex server in Akaru first, then connect Seerr with Plex")]
+    #[error("sign in to Plex under Media servers first")]
     PlexNotSignedIn,
-    #[error("this Seerr server does not offer {0:?} sign-in")]
+    #[error("this server doesn’t offer that sign-in. Choose another")]
     MethodUnavailable(SignInMethod),
-    #[error("the stored Seerr address {0:?} is not a URL")]
+    #[error("the saved Seerr address can’t be used. Connect Seerr again")]
     StoredAddress(String),
     #[error(transparent)]
     Seerr(#[from] SeerrError),
-    #[error("the Seerr account could not be stored")]
+    #[error("couldn’t save your Seerr account. Try again")]
     Store(#[from] StoreError),
-    #[error("the Seerr session could not be kept in the keyring")]
+    #[error("couldn’t save your Seerr sign-in. Unlock your system’s password store and try again")]
     Secret(#[from] SecretError),
-    #[error("the Seerr session in the keyring is unreadable")]
+    #[error("your saved Seerr sign-in can’t be read. Connect Seerr again")]
     Vault(#[source] serde_json::Error),
-    #[error("the Plex sign-in could not be read")]
+    #[error("couldn’t read your Plex sign-in. Sign in to Plex again")]
     Media(#[from] MediaError),
-    #[error("the HTTP client could not be built")]
+    #[error("couldn’t connect to Seerr. Restart Akaru")]
     Client(#[source] FetchError),
-    #[error("the Seerr worker stopped")]
+    #[error("something went wrong with Seerr. Try again")]
     Worker(#[from] tokio::task::JoinError),
 }
 
@@ -166,13 +166,7 @@ impl SeerrHub {
     }
 
     fn account(&self, profile: &ProfileId) -> Result<Option<SeerrAccount>, StoreError> {
-        let read = self.store.read()?;
-
-        Ok(read
-            .open_if_exists(&ACCOUNTS)?
-            .map(|table| table.get(profile.as_str()))
-            .transpose()?
-            .flatten())
+        self.store.load(&ACCOUNTS, profile.as_str())
     }
 
     fn secret(profile: &ProfileId) -> Result<SecretId, SecretError> {
@@ -197,11 +191,7 @@ impl SeerrHub {
         self.secrets
             .set(&Self::secret(profile)?, &SecretValue::new(encoded))?;
 
-        let write = self.store.write()?;
-
-        write.open(&ACCOUNTS)?.insert(profile.as_str(), account)?;
-        write.commit()?;
-        Ok(())
+        Ok(self.store.save(&ACCOUNTS, profile.as_str(), account)?)
     }
 
     fn forget(&self, profile: &ProfileId) -> Result<(), SeerrAppError> {

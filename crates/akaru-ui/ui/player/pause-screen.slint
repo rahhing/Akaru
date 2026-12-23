@@ -1,0 +1,135 @@
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { VideoData } from "../pages.slint";
+import { FillPicture } from "../components/picture.slint";
+import { Motion } from "../components/motion.slint";
+import { PlayerStage } from "stage.slint";
+
+export component PauseScreen inherits Rectangle {
+    in property <float> presence;
+    in property <length> skip-room;
+    property <length> side: root.width < 1200px ? 28px : 52px;
+    property <length> card-width: clamp(root.width * 0.177, 210px, 460px);
+    property <bool> upcoming: VideoData.next-title != "" && VideoData.up-next == "" && !VideoData.live;
+    property <length> base: clamp(min(root.width * 0.054, root.height * 0.096), 44px, 150px);
+    property <length> headline: VideoData.episode-title.character-count > 34 ? root.base * 0.52
+        : VideoData.episode-title.character-count > 18 ? root.base * 0.74 : root.base;
+    property <length> reading: root.width < 1200px ? 16px : 19px;
+    property <length> rise: (1 - root.presence) * Motion.rise;
+    property <length> lowest: root.height - PlayerStage.floor;
+
+    function facts() -> string {
+        let series = VideoData.series-title;
+        let left = VideoData.remaining == "" ? "" : (series == "" ? "" : "  ·  ") + VideoData.remaining;
+        let end = VideoData.ends-at == "" ? "" : (series + left == "" ? "" : "  ·  ") + "ends at " + VideoData.ends-at;
+        return series + left + end;
+    }
+
+    opacity: root.presence;
+    background: @linear-gradient(90deg, Overlay.dark.with-alpha(0.93) 0%, Overlay.dark.with-alpha(0.66) 45%, Overlay.dark.with-alpha(0.34) 100%);
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: parent.height * 0.4;
+        background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.7) 0%, transparent 100%);
+    }
+
+    words := VerticalLayout {
+        property <length> centred: root.height * 0.41 - self.height / 2;
+        x: root.side;
+        y: clamp(self.centred, min(84px, PlayerStage.ceiling), max(84px, root.lowest - self.height - 12px)) + root.rise;
+        width: min(900px, root.width - 2 * root.side - (root.upcoming ? root.card-width + 32px : 0px));
+        height: self.preferred-height;
+        spacing: 0px;
+
+        Text {
+            height: 30px;
+            text: "Paused";
+            color: Overlay.light.with-alpha(0.63);
+            font-size: root.reading - 1px;
+            font-weight: Tokens.weight-semibold;
+        }
+
+        Text {
+            height: min(self.preferred-height, root.headline * 2.5);
+            text: VideoData.episode-title;
+            wrap: word-wrap;
+            overflow: elide;
+            color: Overlay.light;
+            font-size: root.headline;
+            font-weight: 800;
+            letter-spacing: root.headline * -0.045;
+        }
+
+        Text {
+            height: root.reading * 2.4;
+            text: root.facts();
+            overflow: elide;
+            color: Overlay.light.with-alpha(0.8);
+            font-size: root.reading;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+        }
+
+        if VideoData.story != "": HorizontalLayout {
+            padding-top: 4px;
+            alignment: start;
+
+            Text {
+                width: min(720px, words.width);
+                height: min(self.preferred-height, root.reading * (root.height < 760px ? 3.8 : 6.3));
+                text: VideoData.story;
+                wrap: word-wrap;
+                overflow: elide;
+                color: Overlay.light.with-alpha(0.68);
+                font-size: root.reading;
+            }
+        }
+    }
+
+    if root.upcoming: VerticalLayout {
+        x: root.width - root.side - self.width;
+        y: root.lowest - self.height - 6px - root.skip-room + root.rise;
+        width: root.card-width;
+        height: self.preferred-height;
+        spacing: 10px;
+
+        Text {
+            text: "Next";
+            color: Overlay.light.with-alpha(0.63);
+            font-size: 15px;
+            font-weight: Tokens.weight-semibold;
+        }
+
+        Rectangle {
+            height: root.card-width * 9 / 16;
+            border-radius: PlayerStage.picture-corner * 1.4;
+            clip: true;
+            background: Overlay.light.with-alpha(0.08);
+            accessible-role: button;
+            accessible-label: "Play the next episode, " + VideoData.next-title;
+            accessible-action-default => { VideoData.play-next(); }
+
+            FillPicture {
+                width: parent.width;
+                height: parent.height;
+                source: VideoData.next-art;
+                transform-scale: Motion.on && next.has-hover ? 1.02 : 1;
+                animate transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
+            }
+
+            next := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { VideoData.play-next(); }
+            }
+        }
+
+        Text {
+            text: VideoData.next-number == "" || VideoData.next-number == VideoData.next-title ? VideoData.next-title
+                : VideoData.next-number + "  ·  " + VideoData.next-title;
+            overflow: elide;
+            color: Overlay.light;
+            font-size: root.width < 1200px ? 15px : 18px;
+            font-weight: Tokens.weight-bold;
+        }
+    }
+}

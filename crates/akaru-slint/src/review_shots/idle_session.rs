@@ -4,7 +4,7 @@ use slint::{ComponentHandle, PhysicalSize};
 
 use super::{Work, step};
 use crate::{
-    Motion, Options, PageKind,
+    AppWindow, Motion, Options, PageKind,
     navigation::Page,
     router::Video,
     screenshot::{Pump, setup},
@@ -96,7 +96,7 @@ fn pass_time(pump: &Pump, length: Duration) -> Work {
     })
 }
 
-fn load(pump: &Pump, ready: impl Fn() -> bool) {
+pub(super) fn load(pump: &Pump, ready: impl Fn() -> bool) {
     let started = std::time::Instant::now();
 
     while started.elapsed() < LOADING || !ready() {
@@ -108,12 +108,16 @@ fn load(pump: &Pump, ready: impl Fn() -> bool) {
 }
 
 fn runs_alone(test: &str) -> bool {
+    in_its_own_process(&format!("{MODULE}::{test}"))
+}
+
+pub(crate) fn in_its_own_process(test: &str) -> bool {
     let alone = std::env::var_os(CHILD).is_some();
 
     if !alone {
         let folder = tempfile::tempdir().unwrap();
         let output = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", &format!("{MODULE}::{test}"), "--nocapture"])
+            .args(["--exact", test, "--nocapture"])
             .env(CHILD, "1")
             .env("HOME", folder.path())
             .env("XDG_RUNTIME_DIR", folder.path())
@@ -136,7 +140,7 @@ fn runs_alone(test: &str) -> bool {
     alone
 }
 
-fn stays_idle(visits: Vec<Visit>) {
+pub(super) fn offline_session() -> (Pump, AppWindow, crate::Session) {
     let options = Options::parse(
         [
             "--offline".to_owned(),
@@ -152,6 +156,12 @@ fn stays_idle(visits: Vec<Visit>) {
 
     ui.global::<Motion>().set_live(true);
     session.router.start(Page::Home);
+
+    (pump, ui, session)
+}
+
+fn stays_idle(visits: Vec<Visit>) {
+    let (pump, ui, session) = offline_session();
 
     let mut restless = Vec::new();
 

@@ -1,14 +1,10 @@
-#[path = "../../../fixtures/servers/replay.rs"]
-mod replay;
-
 use akaru_mediabrowser::{Dialect, MediaBrowserClient};
 use akaru_servers::{
     ClientIdentity, Endpoint, GuideRange, RecordingMode, RecordingOptionValue, RecordingState,
     ServerError, ServerHttp, Source, Token, TvProgramme,
 };
+use akaru_testkit::Replay;
 use akaru_types::{ServerId, ServerItemId};
-
-use crate::replay::Replay;
 
 async fn client(replay: &Replay) -> MediaBrowserClient {
     MediaBrowserClient::connect(

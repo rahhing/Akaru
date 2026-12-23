@@ -1,0 +1,224 @@
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { VideoData } from "../pages.slint";
+import { Icon } from "../components/basics.slint";
+import { FillPicture } from "../components/picture.slint";
+import { Motion } from "../components/motion.slint";
+import { VideoFrostRect } from "kinds.slint";
+import { PlayerStage } from "stage.slint";
+
+export component HintGlass inherits Rectangle {
+    in property <float> presence: 1;
+    property <Point> origin: root.absolute-position;
+    out property <VideoFrostRect> frost: root.visible && root.presence > 0
+        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence }
+        : {};
+
+    opacity: root.presence;
+    border-radius: self.height / 2;
+    border-width: 1px;
+    border-color: Overlay.light.with-alpha(0.13);
+    background: PlayerStage.glass;
+    backdrop-blur: root.presence * PlayerStage.blur;
+}
+
+export component PauseFlash inherits Rectangle {
+    property <float> pulse: VideoData.flash-visible ? 1 : 0;
+
+    width: 96px;
+    height: 96px;
+    border-radius: 48px;
+    background: Overlay.dark.with-alpha(0.55);
+    visible: self.pulse > 0;
+    opacity: self.pulse;
+    transform-scale: !Motion.on ? 1 : VideoData.flash-visible ? 0.88 + 0.12 * self.pulse : 1 + 0.08 * (1 - self.pulse);
+    animate pulse { duration: VideoData.flash-visible ? Motion.quick : Motion.exit; easing: Tokens.ease-calm; }
+
+    Icon {
+        source: VideoData.paused ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg");
+        size: 44px;
+        tint: Overlay.light;
+    }
+}
+
+export component JumpRipple inherits Rectangle {
+    in property <bool> forward;
+    property <int> count: VideoData.jump-count;
+    property <bool> lit;
+    property <float> pulse: root.lit ? 1 : 0;
+    property <int> seconds: abs(VideoData.jump-amount);
+
+    changed count => {
+        if Motion.on && (VideoData.jump-amount > 0) == root.forward {
+            root.lit = true;
+            fade.restart();
+        } else { root.lit = false; }
+    }
+
+    fade := Timer {
+        interval: 420ms;
+        running: root.lit;
+        triggered => { root.lit = false; }
+    }
+
+    animate pulse { duration: root.lit ? Motion.quick : Motion.base; easing: Tokens.ease-calm; }
+    width: 124px;
+    height: 124px;
+    visible: self.pulse > 0;
+    opacity: self.pulse;
+
+    Rectangle {
+        width: 124px;
+        height: 124px;
+        border-radius: 62px;
+        background: Overlay.dark.with-alpha(0.42);
+        border-width: 1px;
+        border-color: Overlay.light.with-alpha(0.22);
+        transform-scale: root.lit ? 0.7 + 0.3 * root.pulse : 1 + 0.15 * (1 - root.pulse);
+    }
+
+    Icon {
+        source: root.forward ? @image-url("../assets/icons/jump-forward.svg") : @image-url("../assets/icons/jump-back.svg");
+        size: 64px;
+        tint: Overlay.light;
+        transform-rotation: (root.forward ? -1 : 1) * (1 - root.pulse) * (root.lit ? 60deg : 0deg);
+    }
+
+    Text {
+        y: (parent.height - self.height) / 2 + 2px;
+        text: root.seconds;
+        color: Overlay.light;
+        font-size: 20px;
+        font-weight: Tokens.weight-bold;
+    }
+}
+
+component Message inherits HintGlass {
+    in property <string> text;
+    in property <bool> open: root.text != "";
+    in property <length> room;
+    in property <length> side: 18px;
+    in property <length> letters: Tokens.text-sm;
+    in property <float> ink: 1;
+    property <string> kept;
+    property <float> fade: root.open ? 1 : 0;
+
+    init => { root.kept = root.text; }
+    changed text => { if root.text != "" { root.kept = root.text; } }
+
+    animate fade { duration: root.open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    presence: root.fade;
+    visible: root.fade > 0;
+    width: min(words.preferred-width + 2 * root.side, max(0px, root.room));
+
+    words := Text {
+        x: root.side;
+        width: parent.width - 2 * root.side;
+        height: parent.height;
+        text: root.text != "" ? root.text : root.kept;
+        overflow: elide;
+        color: Overlay.light.with-alpha(root.ink);
+        font-size: root.letters;
+        font-weight: Tokens.weight-medium;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component Toast inherits Message {
+    text: VideoData.toast;
+    height: 40px;
+}
+
+export component StatusHint inherits Message {
+    text: VideoData.status;
+    open: VideoData.status != "" && !VideoData.pip-active;
+    height: 44px;
+    side: 20px;
+    letters: 15px;
+    ink: 0.88;
+}
+
+export component SeekPreview inherits Rectangle {
+    in property <bool> allowed;
+    in property <Point> page;
+    in property <length> page-width;
+    out property <VideoFrostRect> frost: root.visible ? caption.frost : {};
+    property <bool> framed: VideoData.thumbnails-ready && VideoData.preview-image.width > 0;
+    property <float> ratio: root.framed ? VideoData.preview-image.width / max(1, VideoData.preview-image.height) : 16 / 9;
+    property <length> frame-height: min(180px, 268px / root.ratio);
+    property <length> frame-width: ceil(root.frame-height * root.ratio / 1px) * 1px;
+    property <length> anchor: PlayerStage.seek-x - root.page.x + PlayerStage.seek-width * max(0, PlayerStage.seek-fraction);
+    property <bool> following;
+    property <length> arrival;
+
+    changed visible => {
+        if self.visible { self.arrival = self.x; }
+        self.following = self.visible;
+    }
+
+    animate x { duration: root.following ? Motion.quick : 0ms; easing: Tokens.ease-calm; }
+    visible: root.allowed && PlayerStage.seek-fraction >= 0 && VideoData.preview-time != "";
+    x: clamp(root.anchor - self.width / 2, 12px, max(12px, root.page-width - self.width - 12px));
+    y: PlayerStage.seek-y - root.page.y - self.height + (root.framed ? -14px : -8px);
+    width: max(root.framed ? root.frame-width : 0px, caption.width);
+    height: caption.height + (root.framed ? root.frame-height + 8px : 0px);
+
+    if root.framed: Rectangle {
+        y: 0px;
+        width: root.frame-width;
+        height: root.frame-height;
+        border-radius: 16px;
+        background: Overlay.dark;
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: Overlay.dark.with-alpha(0.6);
+
+        Rectangle {
+            border-radius: 16px;
+            clip: true;
+
+            FillPicture {
+                width: parent.width;
+                height: parent.height;
+                source: VideoData.preview-image;
+            }
+        }
+
+        Rectangle {
+            border-radius: 16px;
+            border-width: 1px;
+            border-color: Overlay.light.with-alpha(0.18);
+        }
+    }
+
+    caption := HintGlass {
+        y: parent.height - self.height;
+        width: ceil(words.preferred-width / 2px) * 2px;
+        height: 28px;
+
+        words := HorizontalLayout {
+            height: parent.height;
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 5px;
+
+            Text {
+                text: VideoData.preview-time;
+                color: Overlay.light;
+                font-size: 14px;
+                font-weight: Tokens.weight-bold;
+                vertical-alignment: center;
+            }
+
+            if VideoData.preview-chapter != "": Text {
+                max-width: 220px;
+                text: "·  " + VideoData.preview-chapter;
+                overflow: elide;
+                color: Overlay.light.with-alpha(0.75);
+                font-size: 14px;
+                font-weight: Tokens.weight-medium;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

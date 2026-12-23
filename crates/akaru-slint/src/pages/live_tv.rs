@@ -25,14 +25,14 @@ use slint::{
 use tokio::task::AbortHandle;
 
 use crate::{
-    AppWindow, Ids, LiveTvData, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel,
+    AppWindow, Ids, LiveTvData, Notice, NoticeAct, NoticeKind, TvChannelRow, TvDvrRow, TvGuideTile,
+    TvOptionRow, TvTimeLabel,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::{Page, PlayRequest},
-    pages::{Context, Controller, Saved},
+    pages::{Context, Controller, Saved, notice},
 };
 
-const ROW_HEIGHT: f64 = 60.0;
 const SLOT_WIDTH: f64 = 240.0;
 const SLOT_SECONDS: i64 = 1_800;
 const SHELF_START: i32 = 1_000_000;
@@ -59,6 +59,8 @@ pub struct LiveTvController {
     dialog_generation: Cell<u64>,
     load_guide: RefCell<Option<AbortHandle>>,
     load_dvr: RefCell<Option<AbortHandle>>,
+    guide_failure: RefCell<Option<Notice>>,
+    dvr_failure: RefCell<Option<Notice>>,
     timer: Timer,
 }
 
@@ -99,6 +101,78 @@ impl Dialog {
     }
 }
 
+fn load_failure(error: &LiveTvError) -> Notice {
+    if matches!(error, LiveTvError::Offline) {
+        notice::offline()
+    } else {
+        notice::failure("Live TV", error)
+    }
+}
+
+fn guide_notice(guide: &Guide) -> Notice {
+    for failure in &guide.failures {
+        notice::report("Live TV channels", &failure.error);
+    }
+
+    match (guide.failures.is_empty(), guide.channels.is_empty()) {
+        (true, false) => Notice::default(),
+        (false, false) => Notice {
+            title: "Some channels couldn’t be loaded".into(),
+            ..notice::failed("Live TV")
+        },
+        (false, true) => Notice {
+            help: "Check that your media server is on and that Live TV is set up there.".into(),
+            ..notice::failed("Live TV")
+        },
+        (true, true) => notice::note(
+            NoticeKind::Setup,
+            "No channels yet",
+            "Set up Live TV on Plex, Jellyfin or Emby and your channels appear here.",
+            "Open media servers",
+            NoticeAct::Servers,
+        ),
+    }
+}
+
+fn dvr_notice(dvr: &DvrSnapshot, tab: LiveTvTab) -> Notice {
+    let rules = tab == LiveTvTab::Rules;
+    let bare = if rules {
+        dvr.rules.is_empty()
+    } else {
+        dvr.recordings.is_empty()
+    };
+    let subject = if rules {
+        "Your recording rules"
+    } else {
+        "Your recordings"
+    };
+
+    for failure in &dvr.failures {
+        notice::report(subject, &failure.error);
+    }
+
+    match (dvr.failures.is_empty(), bare) {
+        (true, false) => Notice::default(),
+        (false, false) => Notice {
+            title: "Some recordings couldn’t be loaded".into(),
+            ..notice::failed(subject)
+        },
+        (false, true) => notice::failed(subject),
+        (true, true) if rules => notice::empty(
+            "No recording rules yet",
+            "Record a show from the guide and its rule appears here.",
+            "",
+            NoticeAct::None,
+        ),
+        (true, true) => notice::empty(
+            "No recordings yet",
+            "Pick a programme in the guide to record it.",
+            "",
+            NoticeAct::None,
+        ),
+    }
+}
+
 impl LiveTvController {
     pub fn open(ctx: &Rc<Context>, ui: &AppWindow, tab: LiveTvTab) -> Rc<Self> {
         let ids = ui.global::<Ids>();
@@ -116,7 +190,13 @@ impl LiveTvController {
             tab: Cell::new(tab),
             guide: RefCell::default(),
             dvr: RefCell::default(),
-            viewport: Cell::new(viewport(0.0, 0.0, 0.0, 0.0)),
+            viewport: Cell::new(viewport(
+                ui.global::<LiveTvData>().get_guide_row(),
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            )),
             viewport_paint_pending: Cell::default(),
             guide_cells: RefCell::default(),
             now_cards: RefCell::default(),
@@ -126,6 +206,8 @@ impl LiveTvController {
             dialog_generation: Cell::default(),
             load_guide: RefCell::default(),
             load_dvr: RefCell::default(),
+            guide_failure: RefCell::default(),
+            dvr_failure: RefCell::default(),
             timer: Timer::default(),
         });
         let data = ui.global::<LiveTvData>();
@@ -176,7 +258,16 @@ impl LiveTvController {
         callback!(on_jump_day, |this, day| this.jump_day(day));
         callback!(on_jump_now, |this| this.jump_now());
         callback!(on_viewport, |this, x, y, width, height| {
-            let next = viewport(x, y, width, height);
+            let Some(ui) = this.ui() else {
+                return;
+            };
+            let next = viewport(
+                ui.global::<LiveTvData>().get_guide_row(),
+                x,
+                y,
+                width,
+                height,
+            );
 
             if this.viewport.replace(next) != next && !this.viewport_paint_pending.replace(true) {
                 let weak = this.weak.clone();
@@ -328,11 +419,15 @@ impl LiveTvController {
                         this.schedule_clock();
                         this.paint_status();
                     }
-                    Err(error) => this.load_error(&error),
+                    Err(error) => {
+                        this.guide_failure.replace(Some(load_failure(&error)));
+                        this.paint_status();
+                    }
                 }
             });
 
         self.load_guide.replace(Some(task));
+        self.guide_failure.take();
         self.paint_status();
     }
 
@@ -384,21 +479,16 @@ impl LiveTvController {
                         this.update_focus();
                         this.paint_status();
                     }
-                    Err(error) => this.load_error(&error),
+                    Err(error) => {
+                        this.dvr_failure.replace(Some(load_failure(&error)));
+                        this.paint_status();
+                    }
                 }
             });
 
         self.load_dvr.replace(Some(task));
+        self.dvr_failure.take();
         self.paint_status();
-    }
-
-    fn load_error(&self, error: &LiveTvError) {
-        if let Some(ui) = self.ui() {
-            let data = ui.global::<LiveTvData>();
-
-            data.set_loading(false);
-            data.set_status(crate::pages::title::capitalized(&error.to_string()).into());
-        }
     }
 
     fn paint_status(&self) {
@@ -409,51 +499,27 @@ impl LiveTvController {
         let tab = self.tab.get();
         let (loading, message) = if matches!(tab, LiveTvTab::Guide | LiveTvTab::Channels) {
             let loading = self.load_guide.borrow().is_some();
-            let message = if loading && guide.is_none() {
-                "Loading channels and guide…".into()
-            } else if let Some(guide) = guide.as_ref() {
-                if let Some(failure) = guide.failures.first() {
-                    if guide.channels.is_empty() {
-                        format!(
-                            "No channels loaded. Check Live TV setup on your media server. · {}",
-                            failure.error
-                        )
-                    } else {
-                        format!("Some guide data is unavailable · {}", failure.error)
-                    }
-                } else if guide.channels.is_empty() {
-                    "No channels found on connected media servers.".into()
-                } else {
-                    String::new()
-                }
-            } else {
-                String::new()
+            let message = match (self.guide_failure.borrow().clone(), guide.as_ref()) {
+                (Some(failure), _) => failure,
+                (None, None) => notice::loading(),
+                (None, Some(guide)) => guide_notice(guide),
             };
 
             (loading, message)
         } else {
             let loading = self.load_dvr.borrow().is_some();
-            let message = if loading && dvr.is_none() {
-                "Loading recordings…".into()
-            } else if let Some(dvr) = dvr.as_ref() {
-                if let Some(failure) = dvr.failures.first() {
-                    format!("Some DVR data is unavailable · {}", failure.error)
-                } else if tab == LiveTvTab::Recordings && dvr.recordings.is_empty() {
-                    "No scheduled or saved recordings.".into()
-                } else if tab == LiveTvTab::Rules && dvr.rules.is_empty() {
-                    "No recording rules.".into()
-                } else {
-                    String::new()
-                }
-            } else {
-                String::new()
+            let message = match (self.dvr_failure.borrow().clone(), dvr.as_ref()) {
+                (Some(failure), _) => failure,
+                (None, None) => notice::loading(),
+                (None, Some(dvr)) => dvr_notice(dvr, tab),
             };
 
             (loading, message)
         };
 
         data.set_loading(loading);
-        data.set_status(message.into());
+        data.set_notice(message);
+        self.update_focus();
     }
 
     fn paint_channels(&self) {
@@ -627,7 +693,7 @@ impl LiveTvController {
                         this.paint_channels();
                         this.paint_window();
                     }
-                    Err(error) => this.ctx.toast(&error.to_string()),
+                    Err(error) => this.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         );
@@ -709,12 +775,12 @@ impl LiveTvController {
                             .any(|option| option.mode == RecordingMode::Series);
 
                         data.set_dialog_airing(if airing {
-                            "Record programme".into()
+                            "This programme".into()
                         } else {
                             "".into()
                         });
                         data.set_dialog_series(if series {
-                            "Record series".into()
+                            "Every episode".into()
                         } else {
                             "".into()
                         });
@@ -729,11 +795,11 @@ impl LiveTvController {
                             this.select_mode(!airing);
                         } else {
                             data.set_dialog_error(
-                                "The server did not offer recording options.".into(),
+                                "This server can’t record this programme.".into(),
                             );
                         }
                     }
-                    Err(error) => data.set_dialog_error(error.to_string().into()),
+                    Err(error) => data.set_dialog_error(crate::text::explain(&error).into()),
                 }
             },
         );
@@ -757,7 +823,7 @@ impl LiveTvController {
             let data = ui.global::<LiveTvData>();
 
             data.set_editing_series(series);
-            data.set_confirm_action("Schedule".into());
+            data.set_confirm_action("Record".into());
             data.set_dialog_error("".into());
             self.paint_options(&data);
             self.update_dialog_focus(&ui);
@@ -1012,7 +1078,7 @@ impl LiveTvController {
                     }
                     Err(error) => {
                         this.dialog.replace(Some(dialog));
-                        data.set_dialog_error(error.to_string().into());
+                        data.set_dialog_error(crate::text::explain(&error).into());
                     }
                 }
             },
@@ -1128,7 +1194,7 @@ fn week_range() -> GuideRange {
     GuideRange { start, end }
 }
 
-pub(crate) fn viewport(x: f32, y: f32, width: f32, height: f32) -> GuideViewport {
+pub(crate) fn viewport(row_height: f32, x: f32, y: f32, width: f32, height: f32) -> GuideViewport {
     let finite_nonnegative = |value: f32| {
         if value.is_finite() {
             f64::from(value.max(0.0))
@@ -1141,7 +1207,7 @@ pub(crate) fn viewport(x: f32, y: f32, width: f32, height: f32) -> GuideViewport
         y: finite_nonnegative(y),
         width: finite_nonnegative(width),
         height: finite_nonnegative(height),
-        row_height: ROW_HEIGHT,
+        row_height: f64::from(row_height.max(1.0)),
         half_hour_width: SLOT_WIDTH,
     }
 }
@@ -1153,12 +1219,11 @@ fn pixel_at(range: GuideRange, time: i64) -> f32 {
 pub(crate) fn setup_guide(data: &LiveTvData<'_>, guide: &Guide) {
     let days = (0..GUIDE_DAYS)
         .filter_map(|day| day_start(guide.range.start, day))
-        .map(|start| zoned(start).strftime("%a %d").to_string().into())
+        .map(|start| zoned(start).strftime("%a %-d").to_string().into())
         .collect();
 
     data.set_days(model(days));
     data.set_guide_width(pixel_at(guide.range, guide.range.end));
-    data.set_guide_height((guide.channels.len() as f64 * ROW_HEIGHT) as f32);
 }
 
 pub(crate) fn paint_channels(
@@ -1181,7 +1246,7 @@ pub(crate) fn paint_channels(
         let mut row = channel_row(channel, index, logos);
 
         row.current = now_next.current.map_or_else(
-            || "No programme information".into(),
+            || "No programme details".into(),
             |entry| entry.value.title.as_str().into(),
         );
         row.next = now_next
@@ -1260,7 +1325,7 @@ pub(crate) fn paint_window(
         .map(|index| {
             let mut row = channel_row(&guide.channels[index], index, logos);
 
-            row.offset = (index as f64 * ROW_HEIGHT - viewport.y) as f32;
+            row.offset = (index as f64 * viewport.row_height - viewport.y) as f32;
             row
         })
         .collect();
@@ -1282,7 +1347,7 @@ pub(crate) fn paint_window(
             title: title.into(),
             subtitle: subtitle.into(),
             left: cell.x as f32,
-            top: (cell.row as f64 * ROW_HEIGHT - viewport.y) as f32,
+            top: (cell.row as f64 * viewport.row_height - viewport.y) as f32,
             channel: cell.row as i32,
             span: cell.width as f32,
             active: value.airtime.contains(now),
@@ -1359,7 +1424,7 @@ fn sort_dvr(snapshot: &mut DvrSnapshot) {
 
 pub(crate) fn paint_dvr(data: &LiveTvData<'_>, snapshot: &DvrSnapshot) {
     let mut previous = String::new();
-    let mut offset = 0.0;
+    let mut headings = 0;
 
     let recordings = snapshot
         .recordings
@@ -1381,20 +1446,19 @@ pub(crate) fn paint_dvr(data: &LiveTvData<'_>, snapshot: &DvrSnapshot) {
 
             previous = group;
 
-            let top = offset;
+            let above = headings;
 
-            offset += if group_heading.is_empty() {
-                72.0
-            } else {
-                105.0
-            };
+            headings += i32::from(!group_heading.is_empty());
 
             TvDvrRow {
-                offset: top,
+                headings: above,
                 index: index as i32,
                 title: row.title.as_str().into(),
                 subtitle: row.start.map_or_else(SharedString::new, |start| {
-                    zoned(start).strftime("%a %d %b · %H:%M").to_string().into()
+                    zoned(start)
+                        .strftime("%a, %b %-d · %H:%M")
+                        .to_string()
+                        .into()
                 }),
                 group: group_heading,
                 state: match row.state {
@@ -1415,13 +1479,12 @@ pub(crate) fn paint_dvr(data: &LiveTvData<'_>, snapshot: &DvrSnapshot) {
         .iter()
         .enumerate()
         .map(|(index, entry)| TvDvrRow {
-            offset: index as f32 * 72.0,
             index: index as i32,
             title: entry.value.title.as_str().into(),
             state: (if entry.value.mode == RecordingMode::Series {
-                "Series"
+                "Every episode"
             } else {
-                "Programme"
+                "One programme"
             })
             .into(),
             action: "Delete".into(),

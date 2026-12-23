@@ -17,47 +17,49 @@ pub enum ResponseIssue {
 
 #[derive(Debug, thiserror::Error)]
 pub enum DebridError {
-    #[error("could not load the {provider} credential")]
+    #[error(
+        "couldn’t read your {provider} sign-in. Unlock your system’s password store and try again"
+    )]
     SecretStore {
         provider: ProviderKind,
         #[source]
         source: SecretError,
     },
-    #[error("no credential is configured for {provider}")]
+    #[error("connect {provider} in Streaming settings first")]
     MissingCredential { provider: ProviderKind },
-    #[error("the {provider} credential is malformed")]
+    #[error("the saved {provider} key can’t be used. Connect it again")]
     InvalidCredential { provider: ProviderKind },
-    #[error("{provider} rejected the credential")]
+    #[error("{provider} didn’t accept your key. Connect it again")]
     Authentication { provider: ProviderKind },
-    #[error("{provider} denied the request")]
+    #[error("{provider} doesn’t allow this for your account")]
     PermissionDenied { provider: ProviderKind },
-    #[error("{provider} account quota reached")]
+    #[error("you have reached your {provider} limit. Try again later")]
     Quota { provider: ProviderKind },
-    #[error("{provider} rate limit reached")]
+    #[error("{provider} is busy. Try again in a minute")]
     RateLimited {
         provider: ProviderKind,
         retry_after: Option<Duration>,
     },
-    #[error("{provider} is unavailable")]
+    #[error("{provider} isn’t available right now. Try again later")]
     ProviderOutage {
         provider: ProviderKind,
         retry_after: Option<Duration>,
     },
-    #[error("{provider} does not have the requested content cached")]
+    #[error("{provider} doesn’t have this release ready. Choose another")]
     NotCached { provider: ProviderKind },
     #[error("{provider} does not support cached-only submission")]
     CachedOnlyUnsupported { provider: ProviderKind },
-    #[error("{provider} does not support this file")]
+    #[error("{provider} can’t use this file. Choose another")]
     UnsupportedFile { provider: ProviderKind },
-    #[error("{provider} could not find the requested resource")]
+    #[error("{provider} no longer has this release")]
     NotFound { provider: ProviderKind },
     #[error("{provider} reported a duplicate transfer")]
     DuplicateTransfer { provider: ProviderKind },
-    #[error("{provider} rejected the request with HTTP {status}")]
+    #[error("{provider} didn’t accept the request. Try again")]
     Rejected { provider: ProviderKind, status: u16 },
-    #[error("request to {provider} timed out")]
+    #[error("{provider} took too long to answer. Try again")]
     RequestTimeout { provider: ProviderKind },
-    #[error("network request to {provider} failed")]
+    #[error("couldn’t reach {provider}. Check your connection and try again")]
     Network { provider: ProviderKind },
     #[error("{provider} attempted to redirect the API request")]
     Redirect { provider: ProviderKind },
@@ -82,7 +84,7 @@ pub enum DebridError {
         expected: ProviderKind,
         actual: ProviderKind,
     },
-    #[error("the magnet URI is invalid")]
+    #[error("this release’s link doesn’t work. Choose another")]
     InvalidMagnet,
     #[error("file selection is empty")]
     EmptySelection,
@@ -96,8 +98,8 @@ pub enum DebridError {
     SelectionRequired { id: TorrentId },
     #[error("{id:?} is not ready")]
     NotReady { id: TorrentId },
-    #[error("{id:?} failed")]
+    #[error("the download failed at your debrid service. Choose another release")]
     TransferFailed { id: TorrentId },
-    #[error("timed out waiting for {goal:?} in {id:?}")]
+    #[error("your debrid service is taking too long. Try again later")]
     PollTimeout { id: TorrentId, goal: WaitFor },
 }

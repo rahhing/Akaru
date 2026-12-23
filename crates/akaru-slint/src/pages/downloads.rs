@@ -10,18 +10,17 @@ use std::{
 };
 
 use akaru_app::{
-    DownloadFilter, DownloadJob, DownloadState, DownloadsTab, SyncRuleRecord, TitleKey, VectorDiff,
-    ViewUpdate, WaitReason, format_download_state,
+    DownloadError, DownloadFilter, DownloadJob, DownloadState, DownloadsTab, SyncRuleRecord,
+    TitleKey, VectorDiff, ViewUpdate, WaitReason, format_download_state,
 };
-use akaru_focus::{Flow, Focus, Row};
-use slint::{
-    Color, ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
-};
+use akaru_focus::Focus;
+use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::{
     AppWindow, DownloadQueueRow, DownloadsData, Ids, Motion, SavedDownloadCard, SyncRuleDraft,
     SyncRuleRow,
-    diff_model::DiffModel,
+    bind::{bind, bind_ui},
+    diff_model::{DiffModel, sync_rows},
     focus::{self, Exit, PageFocus},
     navigation::Page,
     pages::{Context, Controller},
@@ -86,7 +85,7 @@ impl DownloadsController {
 
         let controller = Rc::new(Self {
             ctx: ctx.clone(),
-            focus: RefCell::new(PageFocus::with_chrome(
+            focus: RefCell::new(PageFocus::roaming(
                 ui,
                 focus::section(ids.get_downloads()),
                 Exit::ToRail,
@@ -140,7 +139,6 @@ impl DownloadsController {
         controller.connect(ui);
         controller.refresh();
         controller.subscribe_events();
-        controller.rebuild();
 
         controller
     }
@@ -149,50 +147,32 @@ impl DownloadsController {
         let data = ui.global::<DownloadsData>();
         let weak = Rc::downgrade(self);
 
-        data.on_tab_selected(move |tab| {
-            if let Some(controller) = weak.upgrade()
-                && let Some(ui) = controller.ctx.ui.upgrade()
-            {
-                ui.global::<DownloadsData>().set_tab(tab);
-                if tab == 4 {
-                    controller.connections(false);
-                }
-                controller.refresh();
-            }
+        bind_ui!(weak, data.on_tab_selected, |page, ui, tab| {
+            page.select_tab(&ui, tab)
         });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_check_connections(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.connections(true);
-            }
+        bind!(weak, data.on_check_connections, |page| {
+            page.connections(true)
         });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_reset_trip(move || {
-            if let Some(controller) = weak.upgrade()
-                && let Some(ui) = controller.ctx.ui.upgrade()
-            {
-                controller.reset_trip(&ui);
-            }
+        bind_ui!(weak, data.on_reset_trip, |page, ui| page.reset_trip(&ui));
+        bind!(weak, data.on_preview_trip, |page| page.preview_trip());
+        bind!(weak, data.on_start_trip, |page| page.start_trip());
+        bind_ui!(weak, data.on_toggle_settings, |page, ui| {
+            toggle_settings(&ui)
         });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_preview_trip(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.preview_trip();
-            }
+        bind!(weak, data.on_pause_job, |page, key| {
+            page.job_changed(page.ctx.app.pause_download(&key))
         });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_start_trip(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.start_trip();
-            }
+        bind!(weak, data.on_resume_job, |page, key| {
+            page.job_changed(page.ctx.app.resume_download(&key))
+        });
+        bind!(weak, data.on_cancel_job, |page, key| {
+            page.job_changed(page.ctx.app.cancel_download(&key))
+        });
+        bind_ui!(weak, data.on_close_rule_editor, |page, ui| {
+            ui.global::<DownloadsData>().set_editing_rule(false)
+        });
+        bind!(weak, data.on_browse_libraries, |page| {
+            page.ctx.open(Page::Libraries)
         });
 
         let weak = Rc::downgrade(self);
@@ -219,12 +199,12 @@ impl DownloadsController {
 
                         controller.refresh();
                         controller.ctx.toast(if next {
-                            "Offline mode enabled"
+                            "Offline mode is on"
                         } else {
-                            "Offline mode disabled"
+                            "Offline mode is off"
                         });
                     }
-                    Err(error) => controller.notice(&error.to_string()),
+                    Err(error) => controller.notice(&crate::text::explain(&error)),
                 }
             }
         });
@@ -254,26 +234,15 @@ impl DownloadsController {
                         match result {
                             Ok(report) => {
                                 controller.refresh();
+
                                 controller.ctx.toast(&format!(
-                                    "Synced {} progress updates · {} rules evaluated",
-                                    report.replayed_ops, report.rules.evaluated
+                                    "Checked {}",
+                                    crate::text::count(report.rules.evaluated, "rule", "rules")
                                 ));
                             }
-                            Err(error) => controller.notice(&error.to_string()),
+                            Err(error) => controller.notice(&crate::text::explain(&error)),
                         }
                     });
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_toggle_settings(move || {
-            if let Some(controller) = weak.upgrade()
-                && let Some(ui) = controller.ctx.ui.upgrade()
-            {
-                let data = ui.global::<DownloadsData>();
-
-                data.set_settings_open(!data.get_settings_open());
             }
         });
 
@@ -301,44 +270,8 @@ impl DownloadsController {
                         controller.notice("");
                         controller.ctx.toast_success("Download settings saved");
                     }
-                    Err(error) => controller.notice(&error.to_string()),
+                    Err(error) => controller.notice(&crate::text::explain(&error)),
                 }
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_pause_job(move |key| {
-            if let Some(controller) = weak.upgrade() {
-                if let Err(error) = controller.ctx.app.pause_download(key.as_str()) {
-                    controller.notice(&error.to_string());
-                }
-
-                controller.refresh();
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_resume_job(move |key| {
-            if let Some(controller) = weak.upgrade() {
-                if let Err(error) = controller.ctx.app.resume_download(key.as_str()) {
-                    controller.notice(&error.to_string());
-                }
-
-                controller.refresh();
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_cancel_job(move |key| {
-            if let Some(controller) = weak.upgrade() {
-                if let Err(error) = controller.ctx.app.cancel_download(key.as_str()) {
-                    controller.notice(&error.to_string());
-                }
-
-                controller.refresh();
             }
         });
 
@@ -384,7 +317,7 @@ impl DownloadsController {
                 }
 
                 controller.refresh();
-                controller.ctx.toast("Removed offline copy");
+                controller.ctx.toast("Saved copy deleted");
             }
         });
 
@@ -421,16 +354,6 @@ impl DownloadsController {
 
         let weak = Rc::downgrade(self);
 
-        data.on_close_rule_editor(move || {
-            if let Some(controller) = weak.upgrade()
-                && let Some(ui) = controller.ctx.ui.upgrade()
-            {
-                ui.global::<DownloadsData>().set_editing_rule(false);
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
         data.on_save_rule(move |draft| {
             if let Some(controller) = weak.upgrade()
                 && let Some(ui) = controller.ctx.ui.upgrade()
@@ -454,22 +377,14 @@ impl DownloadsController {
                     rule.enabled = draft.enabled;
 
                     if let Err(error) = controller.ctx.app.upsert_sync_rule(rule) {
-                        controller.notice(&error.to_string());
+                        controller.notice(&crate::text::explain(&error));
                         return;
                     }
 
                     ui.global::<DownloadsData>().set_editing_rule(false);
                     controller.refresh();
-                    controller.ctx.toast_success("Sync rule updated");
+                    controller.ctx.toast_success("Rule saved");
                 }
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_browse_libraries(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.ctx.open(Page::Libraries);
             }
         });
 
@@ -482,15 +397,33 @@ impl DownloadsController {
                 let rule_id = u64::try_from(id).unwrap_or(0);
 
                 if let Err(error) = controller.ctx.app.delete_sync_rule(rule_id) {
-                    controller.notice(&error.to_string());
+                    controller.notice(&crate::text::explain(&error));
                     return;
                 }
 
                 ui.global::<DownloadsData>().set_editing_rule(false);
                 controller.refresh();
-                controller.ctx.toast_success("Sync rule deleted");
+                controller.ctx.toast_success("Rule deleted");
             }
         });
+    }
+
+    fn select_tab(self: &Rc<Self>, ui: &AppWindow, tab: i32) {
+        ui.global::<DownloadsData>().set_tab(tab);
+
+        if tab == 4 {
+            self.connections(false);
+        }
+
+        self.refresh();
+    }
+
+    fn job_changed<T>(self: &Rc<Self>, result: Result<T, DownloadError>) {
+        if let Err(error) = result {
+            self.notice(&crate::text::explain(&error));
+        }
+
+        self.refresh();
     }
 
     fn reset_trip(&self, ui: &AppWindow) {
@@ -500,7 +433,10 @@ impl DownloadsController {
 
         data.set_trip_items(ModelRc::default());
         data.set_trip_ready(false);
-        data.set_trip_summary("Preview sizes first. Nothing downloads until you confirm.".into());
+        data.set_trip_summary(
+            "You see the episodes and their sizes first. Nothing downloads until you say so."
+                .into(),
+        );
     }
 
     fn preview_trip(self: &Rc<Self>) {
@@ -514,7 +450,7 @@ impl DownloadsController {
         }
         self.reset_trip(&ui);
         data.set_trip_busy(true);
-        data.set_trip_summary("Checking available episodes and file sizes…".into());
+        data.set_trip_summary("Looking for episodes that fit…".into());
 
         let count = match data.get_trip_count() {
             1 => 3,
@@ -547,21 +483,21 @@ impl DownloadsController {
             let plan = match result {
                 Ok(Ok(plan)) if plan.bytes() > 0 => plan,
                 Ok(Ok(_)) => {
-                    data.set_trip_summary("No new episodes fit. Try a larger limit or check Connections. Servers must provide video sizes.".into());
+                    data.set_trip_summary("No new episodes fit. Choose a larger limit, or check your servers under Connections.".into());
                     return;
                 }
                 _ => {
-                    data.set_trip_summary("Couldn’t check your episodes. Check Connections and try again.".into());
+                    data.set_trip_summary("Couldn’t look for episodes. Check your servers under Connections and try again.".into());
                     return;
                 }
             };
             let rows: Vec<SharedString> = plan.episodes().map(|(item,bytes)| {
                 let series = item.series_title.as_deref().unwrap_or(&item.title);
-                format!("{} · {series} · S{:02} E{:02} · {}", trip_size(bytes),
+                format!("{} · {series} · S{} E{} · {}", crate::text::size(bytes),
                     item.season.unwrap_or_default(), item.episode.unwrap_or_default(), item.title).into()
             }).collect();
 
-            data.set_trip_summary(format!("{} selected · estimated {} of {gb} GB · Video only, no extra files.", rows.len(), trip_size(plan.bytes())).into());
+            data.set_trip_summary(format!("{} · about {} of {gb} GB · Video files only", crate::text::count(rows.len(), "episode", "episodes"), crate::text::size(plan.bytes())).into());
             data.set_trip_items(ModelRc::new(VecModel::from(rows)));
             *controller.trip.borrow_mut() = Some(plan);
             data.set_trip_ready(true);
@@ -606,11 +542,12 @@ impl DownloadsController {
                 data.set_trip_busy(false);
                 data.set_trip_items(ModelRc::default());
                 data.set_trip_summary(match result {
-                    Ok(Ok(added)) => {
-                        format!("Added {added} of {count} episodes. Check Queue for progress.")
-                            .into()
-                    }
-                    _ => "Couldn’t add this trip. Preview it again before starting.".into(),
+                    Ok(Ok(added)) => format!(
+                        "Added {added} of {}. Follow them under Queue.",
+                        crate::text::count(count, "episode", "episodes")
+                    )
+                    .into(),
+                    _ => "Couldn’t add these episodes. Show them again and retry.".into(),
                 });
                 controller.refresh();
             },
@@ -646,7 +583,9 @@ impl DownloadsController {
                     app.connection_report(check),
                 )
                 .await
-                .unwrap_or_else(|_| vec!["The connection check timed out. Try again.".to_string()])
+                .unwrap_or_else(|_| {
+                    vec!["The servers didn’t answer in time. Try again.".to_string()]
+                })
             },
             move |lines| {
                 if let Some(controller) = weak.upgrade()
@@ -753,9 +692,9 @@ impl DownloadsController {
                     .metadata
                     .quality_label
                     .clone()
-                    .unwrap_or_else(|| "Offline".to_owned())
+                    .unwrap_or_else(|| "Saved".to_owned())
             } else {
-                format!("{} items offline", items.len())
+                format!("{} saved items", items.len())
             };
 
             if let Some(title_key) = &first.canonical_title {
@@ -766,7 +705,7 @@ impl DownloadsController {
                 key: group_key.into(),
                 title: title.into(),
                 detail: detail.into(),
-                size: format_bytes(bytes).into(),
+                size: crate::text::size(bytes).into(),
                 cover: Image::default(),
             });
         }
@@ -780,13 +719,13 @@ impl DownloadsController {
                     format!("Keep {}", rule.episode_count)
                 };
                 let filter_text = match rule.download_filter {
-                    DownloadFilter::Unwatched => "unwatched",
+                    DownloadFilter::Unwatched => "unwatched episodes",
                     DownloadFilter::All => "episodes",
                 };
                 let specials_text = if rule.include_specials {
                     "with specials"
                 } else {
-                    "no specials"
+                    "without specials"
                 };
 
                 SyncRuleRow {
@@ -803,18 +742,13 @@ impl DownloadsController {
 
         let data = ui.global::<DownloadsData>();
         let offline = self.ctx.app.is_offline_mode();
-        let summary = format!(
-            "{} queued · {} saved · {} used",
-            queue_rows.len(),
-            saved_cards.len(),
-            format_bytes(total_saved_bytes)
-        );
+        let summary = overview(queue_rows.len(), saved_cards.len(), total_saved_bytes);
         let storage_detail = if saved_cards.is_empty() {
-            "No offline files saved yet".to_owned()
+            "Nothing saved offline yet".to_owned()
         } else {
             format!(
-                "{} saved offline across {} {}",
-                format_bytes(total_saved_bytes),
+                "{} saved offline in {} {}",
+                crate::text::size(total_saved_bytes),
                 saved_cards.len(),
                 if saved_cards.len() == 1 {
                     "title"
@@ -846,8 +780,8 @@ impl DownloadsController {
             self.schedule_leaving_cleanup();
         }
 
-        sync_vec_model(&self.saved_model, &saved_cards);
-        sync_vec_model(&self.rules_model, &rule_rows);
+        sync_rows(&self.saved_model, &saved_cards);
+        sync_rows(&self.rules_model, &rule_rows);
     }
 
     fn schedule_leaving_cleanup(self: &Rc<Self>) {
@@ -885,18 +819,6 @@ impl DownloadsController {
             ui.global::<DownloadsData>().set_notice(text.into());
         }
     }
-
-    fn rebuild(&self) {
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
-        };
-        let rows = [Row::new(focus::row(0), Flow::Horizontal, focus::indexed(5))];
-        let mut focus = self.focus.borrow_mut();
-
-        if focus.set_rows(rows) {
-            focus.sync(&ui);
-        }
-    }
 }
 
 impl Controller for DownloadsController {
@@ -904,14 +826,7 @@ impl Controller for DownloadsController {
         &self.focus
     }
 
-    fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
-        if focus.row == focus::row(0)
-            && let Ok(tab) = i32::try_from(focus.item.0)
-        {
-            ui.global::<DownloadsData>().invoke_tab_selected(tab);
-            return true;
-        }
-
+    fn activate(&self, _ui: &AppWindow, _focus: Focus) -> bool {
         false
     }
 
@@ -927,22 +842,6 @@ impl Controller for DownloadsController {
         }
         if let Some(handle) = self.listener.borrow_mut().take() {
             handle.abort();
-        }
-    }
-}
-
-fn sync_vec_model<T: Clone + PartialEq + 'static>(model: &VecModel<T>, target: &[T]) {
-    while model.row_count() > target.len() {
-        model.remove(model.row_count() - 1);
-    }
-
-    for (index, item) in target.iter().enumerate() {
-        if let Some(existing) = model.row_data(index) {
-            if &existing != item {
-                model.set_row_data(index, item.clone());
-            }
-        } else {
-            model.push(item.clone());
         }
     }
 }
@@ -980,15 +879,14 @@ fn sync_queue_model(
                 leaving.failed = false;
                 leaving.waiting = false;
                 leaving.leaving = true;
-                leaving.tone = Color::from_argb_u8(255, 117, 188, 160);
                 rows[index] = leaving.clone();
                 diffs.push(VectorDiff::Set {
                     index,
                     value: leaving,
                 });
+                has_leaving = true;
             }
 
-            has_leaving = true;
             index += 1;
         } else {
             rows.remove(index);
@@ -1046,6 +944,12 @@ fn sync_queue_model(
     has_leaving
 }
 
+fn toggle_settings(ui: &AppWindow) {
+    let data = ui.global::<DownloadsData>();
+
+    data.set_settings_open(!data.get_settings_open());
+}
+
 fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
     let title = match &job.metadata.series_title {
         Some(series) => format!("{series} · {}", job.metadata.title),
@@ -1063,17 +967,23 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
     let pct = (progress * 100.0).round() as u32;
     let progress_text = match (job.progress.total_units, job.progress.total_bytes) {
         (Some(units), _) if units > 1 => {
-            format!("{pct}% · {}/{} files", job.progress.completed_units, units)
+            format!(
+                "{pct}% · {} of {} files",
+                job.progress.completed_units, units
+            )
         }
         (_, Some(total)) if total > 0 => format!(
-            "{pct}% · {} / {}",
-            format_bytes(job.progress.downloaded_bytes),
-            format_bytes(total)
+            "{pct}% · {} of {}",
+            crate::text::size(job.progress.downloaded_bytes),
+            crate::text::size(total)
         ),
-        _ => format!("{pct}% · {}", format_bytes(job.progress.downloaded_bytes)),
+        _ => format!(
+            "{pct}% · {}",
+            crate::text::size(job.progress.downloaded_bytes)
+        ),
     };
     let speed = if job.progress.speed_bytes_per_sec > 0 {
-        format!("{}/s", format_bytes(job.progress.speed_bytes_per_sec))
+        format!("{}/s", crate::text::size(job.progress.speed_bytes_per_sec))
     } else {
         String::new()
     };
@@ -1084,18 +994,13 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
         job.state,
         DownloadState::Queued | DownloadState::Waiting { .. }
     );
-    let tone = match &job.state {
-        DownloadState::Running => Color::from_argb_u8(255, 117, 188, 160),
-        DownloadState::Waiting {
-            reason: WaitReason::DiskFull { .. },
-        }
-        | DownloadState::Failed { .. } => Color::from_argb_u8(255, 211, 133, 138),
-        DownloadState::Waiting { .. } | DownloadState::Queued => {
-            Color::from_argb_u8(255, 221, 170, 109)
-        }
-        DownloadState::Paused => Color::from_argb_u8(255, 151, 165, 188),
-        DownloadState::Completed => Color::from_argb_u8(255, 117, 188, 160),
-    };
+    let warning = failed
+        || matches!(
+            job.state,
+            DownloadState::Waiting {
+                reason: WaitReason::DiskFull { .. }
+            }
+        );
 
     DownloadQueueRow {
         key: job.global_key.as_str().into(),
@@ -1110,12 +1015,39 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
         failed,
         waiting,
         leaving: false,
-        tone,
+        warning,
     }
+}
+
+fn saved_group_key(job: &DownloadJob) -> String {
+    if matches!(
+        job.metadata.media_kind,
+        akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
+    ) {
+        return job.global_key.clone();
+    }
+
+    job.metadata
+        .series_title
+        .clone()
+        .unwrap_or_else(|| job.global_key.clone())
+}
+
+fn overview(queued: usize, saved: usize, bytes: u64) -> String {
+    let queued = (queued > 0).then(|| format!("{queued} in the queue"));
+    let saved = (saved > 0).then(|| format!("{saved} saved · {} used", crate::text::size(bytes)));
+
+    [queued, saved]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 #[cfg(test)]
 mod tests {
+    use slint::Model;
+
     use super::*;
     use crate::diff_model::RowChange;
 
@@ -1133,8 +1065,23 @@ mod tests {
             failed: false,
             waiting: false,
             leaving: false,
-            tone: Color::from_argb_u8(255, 117, 188, 160),
+            warning: false,
         }
+    }
+
+    #[test]
+    fn the_overview_leaves_out_what_there_is_none_of() {
+        let bytes = 4_800_000_000;
+
+        let used = crate::text::size(bytes);
+
+        assert_eq!(overview(0, 0, 0), "");
+        assert_eq!(overview(3, 0, 0), "3 in the queue");
+        assert_eq!(overview(0, 1, bytes), format!("1 saved · {used} used"));
+        assert_eq!(
+            overview(3, 1, bytes),
+            format!("3 in the queue · 1 saved · {used} used")
+        );
     }
 
     #[test]
@@ -1170,45 +1117,12 @@ mod tests {
         assert!(!model.row_data(0).unwrap().leaving);
         assert!(model.row_data(1).unwrap().leaving);
         assert_eq!(model.row_data(1).unwrap().progress, 1.0);
-    }
-}
 
-fn saved_group_key(job: &DownloadJob) -> String {
-    if matches!(
-        job.metadata.media_kind,
-        akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
-    ) {
-        return job.global_key.clone();
-    }
+        let later = vec![sample_row("a", 0.55)];
 
-    job.metadata
-        .series_title
-        .clone()
-        .unwrap_or_else(|| job.global_key.clone())
-}
+        let has_leaving = sync_queue_model(&model, &later, &completed, true);
 
-fn format_bytes(bytes: u64) -> String {
-    const KB: f64 = 1024.0;
-    const MB: f64 = KB * 1024.0;
-    const GB: f64 = MB * 1024.0;
-
-    let value = bytes as f64;
-
-    if value >= GB {
-        format!("{:.1} GB", value / GB)
-    } else if value >= MB {
-        format!("{:.1} MB", value / MB)
-    } else if value >= KB {
-        format!("{:.0} KB", value / KB)
-    } else {
-        format!("{bytes} B")
-    }
-}
-
-fn trip_size(bytes: u64) -> String {
-    if bytes >= 1_000_000_000 {
-        format!("{:.2} GB", bytes as f64 / 1_000_000_000.0)
-    } else {
-        format!("{} MB", bytes.div_ceil(1_000_000))
+        assert!(!has_leaving);
+        assert!(model.row_data(1).unwrap().leaving);
     }
 }

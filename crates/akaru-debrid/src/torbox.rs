@@ -6,18 +6,60 @@ use serde_json::json;
 
 use crate::{
     AccountStatus, AddMode, CacheStatus, CachedFile, DebridError, DebridProvider, FileId, InfoHash,
-    MediaLink, ProviderKind, ResponseIssue, Torrent, TorrentFile, TorrentId, TorrentSource,
-    TorrentState,
-    http::{Body, Http, Part},
+    MediaLink, ProviderKind, ResponseIssue, TORBOX_API, Torrent, TorrentFile, TorrentId,
+    TorrentSource, TorrentState,
+    http::{Body, Http, KeyPlacement, Part, Request},
     model::iso_timestamp,
+    rate::MINUTE,
+    rules::{Code, Failure, Refusal, Reply, Rules, numeric, wrapped},
 };
 
-pub(crate) struct TorBox(pub(crate) Http);
+pub(crate) const RULES: Rules = Rules {
+    base: TORBOX_API,
+    windows: &[(300, MINUTE)],
+    open: |http| Box::new(TorBox(http)),
+    valid_id: numeric,
+    read: |_, document| Reply {
+        success: document["success"].as_bool(),
+        code: document["error"].as_str().map(Code::Text),
+    },
+    data: wrapped,
+    classify,
+};
+
+fn classify(refusal: &Refusal<'_>) -> Option<Failure> {
+    let Some(Code::Text(code)) = refusal.code else {
+        return None;
+    };
+
+    Some(match code {
+        "NO_AUTH" | "BAD_TOKEN" | "AUTH_ERROR" => Failure::Authentication,
+        "MONTHLY_LIMIT"
+        | "COOLDOWN_LIMIT"
+        | "ACTIVE_LIMIT"
+        | "DOWNLOAD_TOO_LARGE"
+        | "DOWNLOAD_LIMIT_REACHED"
+        | "DAILY_BANDWIDTH_LIMIT_EXCEEDED"
+        | "AIRLOCK_LIMIT_REACHED" => Failure::Quota,
+        "DOWNLOAD_NOT_CACHED" => Failure::NotCached,
+        "BOZO_TORRENT" | "BOZO_FILE" | "UNSUPPORTED_SITE" => Failure::UnsupportedFile,
+        "ITEM_NOT_FOUND" => Failure::NotFound,
+        "DUPLICATE_ITEM" => Failure::DuplicateTransfer,
+        "RATE_LIMIT_EXCEEDED" => Failure::RateLimited,
+        _ => return None,
+    })
+}
+
+pub(crate) struct TorBox(Http);
 
 #[async_trait]
 impl DebridProvider for TorBox {
     fn kind(&self) -> ProviderKind {
         ProviderKind::TorBox
+    }
+
+    fn adds_only_cached(&self) -> bool {
+        true
     }
 
     async fn account_status(&self) -> Result<AccountStatus, DebridError> {
@@ -90,7 +132,7 @@ impl DebridProvider for TorBox {
         source: TorrentSource<'_>,
         mode: AddMode,
     ) -> Result<TorrentId, DebridError> {
-        source.validate(self.kind(), mode)?;
+        source.validate(self, mode)?;
 
         let mut parts = vec![match source {
             TorrentSource::Magnet(magnet) => Part::Field("magnet", magnet),
@@ -103,7 +145,11 @@ impl DebridProvider for TorBox {
 
         let response: Created = self
             .0
-            .post(&["torrents", "createtorrent"], Body::multipart(&parts))
+            .request(Request {
+                body: Some(Body::multipart(&parts)),
+                creating: true,
+                ..Request::new("POST", &["torrents", "createtorrent"])
+            })
             .await?;
 
         self.0.torrent_id(response.torrent_id.to_string())
@@ -177,15 +223,16 @@ impl DebridProvider for TorBox {
 
         let response: String = self
             .0
-            .get(
-                &["torrents", "requestdl"],
-                &[
+            .request(Request {
+                query: &[
                     ("torrent_id", value),
                     ("file_id", file.as_str()),
                     ("redirect", "false"),
                     ("append_name", "true"),
                 ],
-            )
+                key: KeyPlacement::Query("token"),
+                ..Request::new("GET", &["torrents", "requestdl"])
+            })
             .await?;
         let link = MediaLink::new(self.kind(), &response)?;
 

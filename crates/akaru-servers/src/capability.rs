@@ -218,6 +218,10 @@ pub trait DownloadResolve: Send + Sync {
     ) -> ServerResult<Vec<MediaPart>>;
 }
 
+pub trait Books: Send + Sync {
+    fn book_url(&self, item: &ServerItemId) -> ServerResult<Url>;
+}
+
 #[async_trait]
 pub trait LiveTv: Send + Sync {
     async fn channels(&self) -> ServerResult<Vec<TvChannel>>;
@@ -291,6 +295,11 @@ macro_rules! capabilities {
             fn stream_headers(&self, _url: &Url) -> ServerResult<Vec<(String, String)>> {
                 Err(ServerError::Unsupported { feature: "authenticated streams" })
             }
+            fn playback_headers(
+                &self, url: &Url, _play_session: Option<&str>,
+            ) -> ServerResult<Vec<(String, String)>> {
+                self.stream_headers(url)
+            }
             async fn fetch_artwork(
                 &self, _path: &str, _width: u32, _height: u32, _cover: bool,
             ) -> ServerResult<FetchResponse> {
@@ -314,6 +323,7 @@ capabilities!(
     playback_init => PlaybackInit,
     playback_report => PlaybackReport,
     download_resolve => DownloadResolve,
+    books => Books,
     external_ids => ExternalIds,
     live_tv => LiveTv,
     dvr => Dvr,

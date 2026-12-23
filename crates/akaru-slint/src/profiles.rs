@@ -1,6 +1,8 @@
 use std::{cell::RefCell, io::Cursor, path::Path, rc::Rc};
 
-use akaru_app::{MAX_AVATAR_BYTES, Profile, ProfileError, ProfileId, ProfilePin};
+use akaru_app::{
+    DeleteProfileError, MAX_AVATAR_BYTES, Profile, ProfileError, ProfileId, ProfilePin,
+};
 use image::{ImageFormat, imageops::FilterType};
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
@@ -19,13 +21,13 @@ const AVATAR_HUES: u32 = 6;
 pub enum PictureError {
     #[error(transparent)]
     Picker(#[from] PickerError),
-    #[error("the picture could not be read")]
+    #[error("couldn’t open the picture. Choose another")]
     Read(#[source] std::io::Error),
-    #[error("the picture is not a PNG, JPEG or WebP image")]
+    #[error("this isn’t a PNG, JPEG or WebP picture. Choose another")]
     Decode(#[source] image::ImageError),
-    #[error("the picture could not be prepared")]
+    #[error("couldn’t use this picture. Choose another")]
     Encode(#[source] image::ImageError),
-    #[error("the prepared picture is larger than {MAX_AVATAR_BYTES} bytes")]
+    #[error("this picture is too large. Choose a smaller one")]
     TooLarge,
     #[error(transparent)]
     Profile(#[from] ProfileError),
@@ -47,6 +49,30 @@ impl Profiles {
             pictures: RefCell::new(Vec::new()),
         });
         let data = ui.global::<ProfilesData>();
+
+        let weak = Rc::downgrade(&profiles);
+
+        data.on_pick(move |index| {
+            if let Some(profiles) = weak.upgrade() {
+                profiles.pick(index);
+            }
+        });
+
+        let weak = Rc::downgrade(&profiles);
+
+        data.on_cancel_pin(move || {
+            if let Some(profiles) = weak.upgrade() {
+                profiles.cancel_pin();
+            }
+        });
+
+        let weak = Rc::downgrade(&profiles);
+
+        data.on_leave_picker(move || {
+            if let Some(profiles) = weak.upgrade() {
+                profiles.ctx.back();
+            }
+        });
 
         let weak = Rc::downgrade(&profiles);
 
@@ -84,15 +110,15 @@ impl Profiles {
 
         data.on_manage(move || {
             if let Some(profiles) = weak.upgrade() {
-                profiles.ctx.open(Page::Profiles);
+                profiles.open_picker();
             }
         });
 
         let weak = Rc::downgrade(&profiles);
 
-        data.on_save_name(move |name| {
+        data.on_finish_editing(move |name| {
             if let Some(profiles) = weak.upgrade() {
-                profiles.rename(name.to_string());
+                profiles.finish_editing(name.to_string());
             }
         });
 
@@ -146,9 +172,7 @@ impl Profiles {
                 if let Some(ui) = weak.upgrade() {
                     let data = ui.global::<ProfilesData>();
 
-                    data.set_editor_open(false);
-                    data.set_confirm_delete(false);
-                    data.set_notice("".into());
+                    close_editor(&data);
                 }
             }
         });
@@ -157,8 +181,11 @@ impl Profiles {
         profiles
     }
 
-    pub fn count(&self) -> usize {
-        self.listed.borrow().len()
+    pub fn has_others(&self, active: Option<&ProfileId>) -> bool {
+        self.listed
+            .borrow()
+            .iter()
+            .any(|profile| Some(&profile.id) != active)
     }
 
     pub fn refresh(self: &Rc<Self>) {
@@ -184,7 +211,7 @@ impl Profiles {
                 if let Some(profiles) = weak.upgrade() {
                     match result {
                         Ok((listed, pictures)) => profiles.show(listed, pictures),
-                        Err(error) => profiles.ctx.toast(&error.to_string()),
+                        Err(error) => profiles.ctx.toast(&problem(&error)),
                     }
                 }
             },
@@ -254,8 +281,19 @@ impl Profiles {
     }
 
     fn notice(&self, text: &str) {
+        self.say(text, false);
+    }
+
+    fn fail(&self, text: &str) {
+        self.say(text, true);
+    }
+
+    fn say(&self, text: &str, failed: bool) {
         if let Some(ui) = self.data() {
-            ui.global::<ProfilesData>().set_notice(text.into());
+            let data = ui.global::<ProfilesData>();
+
+            data.set_notice_failed(failed);
+            data.set_notice(text.into());
             ui.global::<OnboardingData>().set_notice(text.into());
         }
     }
@@ -264,6 +302,47 @@ impl Profiles {
         if let Some(ui) = self.data() {
             ui.global::<ProfilesData>().set_busy(busy);
             ui.global::<OnboardingData>().set_busy(busy);
+        }
+    }
+
+    pub fn pick(self: &Rc<Self>, index: i32) {
+        match self.profile(index) {
+            Some(profile) if profile.pin_required => self.ask_for_pin(index),
+            Some(_) => self.switch_to(index),
+            None => self.add_profile(),
+        }
+    }
+
+    fn ask_for_pin(&self, key: i32) {
+        if let Some(ui) = self.data() {
+            let data = ui.global::<ProfilesData>();
+
+            data.set_pin("".into());
+            data.set_notice("".into());
+            data.set_unlocking(key);
+        }
+    }
+
+    pub fn cancel_pin(&self) -> bool {
+        self.data().is_some_and(|ui| {
+            let data = ui.global::<ProfilesData>();
+            let asking = data.get_unlocking() >= 0;
+
+            data.set_unlocking(-1);
+            data.set_pin("".into());
+            data.set_notice("".into());
+            asking
+        })
+    }
+
+    fn open_picker(&self) {
+        self.allow_leaving(true);
+        self.ctx.open(Page::Profiles);
+    }
+
+    fn allow_leaving(&self, allowed: bool) {
+        if let Some(ui) = self.data() {
+            ui.global::<ProfilesData>().set_can_leave(allowed);
         }
     }
 
@@ -278,16 +357,8 @@ impl Profiles {
         }
 
         if profile.pin_required {
-            if let Some(ui) = self.data() {
-                let data = ui.global::<ProfilesData>();
-
-                data.set_pin("".into());
-                data.set_notice("".into());
-                data.set_unlocking_name(profile.display_name.as_str().into());
-                data.set_unlocking(key);
-            }
-
-            self.ctx.open(Page::Profiles);
+            self.ask_for_pin(key);
+            self.open_picker();
             return;
         }
 
@@ -316,13 +387,13 @@ impl Profiles {
 
                 match result {
                     Ok(profile) => profiles.entered(&profile),
-                    Err(ProfileError::IncorrectPin(_)) => {
-                        profiles.notice("That PIN is not right. Try again.");
+                    Err(error) => {
+                        if let Some(ui) = profiles.data() {
+                            ui.global::<ProfilesData>().set_pin("".into());
+                        }
+
+                        profiles.fail(&problem(&error));
                     }
-                    Err(ProfileError::PinFormat) => {
-                        profiles.notice("A PIN has four digits.");
-                    }
-                    Err(error) => profiles.notice(&error.to_string()),
                 }
             },
         ));
@@ -332,11 +403,11 @@ impl Profiles {
         if let Some(ui) = self.data() {
             let data = ui.global::<ProfilesData>();
 
-            data.set_unlocking(-1);
-            data.set_pin("".into());
-            data.set_notice("".into());
             data.set_menu_open(false);
         }
+
+        self.cancel_pin();
+        self.allow_leaving(false);
 
         self.refresh();
         self.ctx.reset(if profile.set_up {
@@ -366,7 +437,7 @@ impl Profiles {
 
                 match result {
                     Ok(profile) => profiles.entered(&profile),
-                    Err(error) => profiles.ctx.toast(&error.to_string()),
+                    Err(error) => profiles.ctx.toast(&problem(&error)),
                 }
             },
         ));
@@ -391,18 +462,25 @@ impl Profiles {
         data.set_editor_open(true);
     }
 
-    pub fn rename(self: &Rc<Self>, name: String) {
+    fn finish_editing(self: &Rc<Self>, name: String) {
         let unchanged = self
             .ctx
             .app
             .active_profile()
             .is_some_and(|profile| profile.display_name == name.trim());
 
-        if unchanged {
-            return;
-        }
+        let ui = self.ctx.ui.clone();
+        let close = move || {
+            if let Some(ui) = ui.upgrade() {
+                close_editor(&ui.global::<ProfilesData>());
+            }
+        };
 
-        self.change(move |app| async move { app.rename_profile(name).await }, "");
+        if unchanged {
+            close();
+        } else {
+            self.rename_then(name, close);
+        }
     }
 
     pub fn rename_then(self: &Rc<Self>, name: String, then: impl FnOnce() + 'static) {
@@ -425,8 +503,7 @@ impl Profiles {
                         profiles.refresh();
                         then();
                     }
-                    Err(ProfileError::EmptyName) => profiles.notice("Enter a name first."),
-                    Err(error) => profiles.notice(&error.to_string()),
+                    Err(error) => profiles.fail(&problem(&error)),
                 }
             },
         ));
@@ -453,9 +530,7 @@ impl Profiles {
                     profiles.notice(done);
                     profiles.refresh();
                 }
-                Err(ProfileError::EmptyName) => profiles.notice("A profile needs a name."),
-                Err(ProfileError::PinFormat) => profiles.notice("A PIN has four digits."),
-                Err(error) => profiles.notice(&error.to_string()),
+                Err(error) => profiles.fail(&problem(&error)),
             }
         }));
     }
@@ -484,7 +559,7 @@ impl Profiles {
                 match result {
                     Ok(Some(_)) => profiles.refresh(),
                     Ok(None) => {}
-                    Err(error) => profiles.notice(&format!("{error}.")),
+                    Err(error) => profiles.fail(&crate::text::explain(&error)),
                 }
             },
         ));
@@ -496,7 +571,7 @@ impl Profiles {
 
     fn save_pin(self: &Rc<Self>, pin: &str) {
         if pin.len() != 4 || !pin.bytes().all(|byte| byte.is_ascii_digit()) {
-            self.notice("A PIN has four digits.");
+            self.fail(&problem(&ProfileError::PinFormat));
             return;
         }
 
@@ -529,19 +604,50 @@ impl Profiles {
                     match result {
                         Ok(_) => {
                             if let Some(ui) = profiles.data() {
-                                let data = ui.global::<ProfilesData>();
-
-                                data.set_editor_open(false);
-                                data.set_confirm_delete(false);
+                                close_editor(&ui.global::<ProfilesData>());
                             }
 
+                            profiles.allow_leaving(false);
                             profiles.refresh();
                             profiles.ctx.reset(Page::Profiles);
                         }
-                        Err(error) => profiles.notice(&error.to_string()),
+                        Err(error) => profiles.fail(&deletion_problem(&error)),
                     }
                 }),
         );
+    }
+}
+
+fn deletion_problem(error: &DeleteProfileError) -> String {
+    match error {
+        DeleteProfileError::Profile(error) => problem(error),
+        DeleteProfileError::Media(_) => {
+            "The servers of this profile couldn’t be signed out. Try again.".to_owned()
+        }
+    }
+}
+
+fn close_editor(data: &ProfilesData<'_>) {
+    data.set_editor_open(false);
+    data.set_confirm_delete(false);
+    data.set_notice("".into());
+}
+
+pub fn problem(error: &ProfileError) -> String {
+    match error {
+        ProfileError::EmptyName => "Enter a name first.".to_owned(),
+        ProfileError::PinFormat => "A PIN has four digits.".to_owned(),
+        ProfileError::IncorrectPin(_) => "That PIN isn’t right. Try again.".to_owned(),
+        ProfileError::AvatarTooLarge { .. } => {
+            "That picture is too large. Choose a smaller one.".to_owned()
+        }
+        ProfileError::LastProfile => {
+            "Akaru needs at least one profile, so this one can’t be deleted.".to_owned()
+        }
+        ProfileError::Secret(_) | ProfileError::MissingVerifier(_) => {
+            "Your system’s password store didn’t answer. Unlock it and try again.".to_owned()
+        }
+        _ => "That didn’t work. Close Akaru, open it again and retry.".to_owned(),
     }
 }
 

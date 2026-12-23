@@ -74,7 +74,7 @@ pub enum StreamingError {
     FilesMissing,
     #[error("streaming is unavailable in offline mode")]
     Offline,
-    #[error("the active profile changed")]
+    #[error("you switched profile, so this stopped")]
     ProfileChanged,
     #[error("this episode has no AniList mapping")]
     NoAnimeMapping,
@@ -100,13 +100,13 @@ pub enum StreamingError {
     TorrentClientUrl,
     #[error("configure the selected torrent client in Streaming settings")]
     TorrentClientMissing,
-    #[error("the torrent client rejected the credentials")]
+    #[error("the torrent app didn’t accept the username or password")]
     TorrentClientAuthentication,
-    #[error("the torrent client returned HTTP {0}")]
+    #[error("the torrent app answered with an error. Try again")]
     TorrentClientHttp(u16),
     #[error("the torrent client rejected the torrent")]
     TorrentClientSubmission,
-    #[error("the torrent client response could not be decoded")]
+    #[error("couldn’t read the torrent app’s answer. Check its address")]
     TorrentClientResponse(#[source] serde_json::Error),
     #[error("Transmission did not supply a session ID")]
     TransmissionSession,

@@ -1,0 +1,13 @@
+import { Theme } from "../../generated/theme.slint";
+
+export global WordInk {
+    property <bool> dark: Theme.ink.to-hsv().value < 0.5;
+
+    out property <float> title: self.dark ? 0.56 : 0.44;
+    out property <float> place: self.dark ? 0.58 : 0.46;
+    out property <float> sign: self.dark ? 0.76 : 0.64;
+}
+
+export global LeadPicture {
+    in-out property <bool> veiled;
+}

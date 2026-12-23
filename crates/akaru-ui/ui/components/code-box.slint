@@ -1,0 +1,38 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Look } from "../styles.slint";
+import { Pane } from "pane.slint";
+
+export component CodeText inherits Text {
+    in property <bool> tight;
+    property <bool> long: root.text.character-count > 10;
+
+    color: Theme.ink;
+    font-size: root.long ? 24px : root.tight ? 32px : 44px;
+    font-weight: Look.page-weight;
+    letter-spacing: root.long || root.tight ? 2px : 12px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component CodeBox inherits Pane {
+    in property <string> code;
+
+    height: 92px;
+    clip: true;
+
+    if root.code == "": Text {
+        text: "Getting a code…";
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if root.code != "": CodeText {
+        x: 16px;
+        width: parent.width - 32px;
+        text: root.code;
+        horizontal-alignment: center;
+    }
+}

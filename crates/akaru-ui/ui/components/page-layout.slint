@@ -1,13 +1,38 @@
+import { HeadingForm, Look } from "../styles.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { PageKind } from "../state.slint";
+
+export global PageHead {
+    in-out property <PageKind> page: PageKind.discover;
+    in-out property <PageKind> owner;
+    in-out property <bool> reached;
+    out property <bool> in-view: self.reached && self.owner == self.page;
+
+    public function place(reached: bool) {
+        self.owner = self.page;
+        self.reached = reached;
+    }
+}
+
 export global PageLayout {
+    in-out property <length> window-width: 1440px;
     out property <length> heading-top: 20px;
-    out property <length> heading-height: 40px;
+    out property <length> heading-size: min(Look.page-size, max(30px, round(self.window-width * 0.1 / 1px) * 1px));
+    out property <length> heading-height: max(40px, round(self.heading-size * 1.14 / 1px) * 1px);
+    out property <length> tools-drop: round((self.heading-height - 40px) / 2px) * 1px;
+    out property <bool> titled: Look.heading != HeadingForm.masthead || ShellLayout.look == "";
+    out property <length> heading-gap: 20px;
+
+    public pure function free(viewport: length, used: length) -> length {
+        return max(240px, viewport - used);
+    }
 
     public pure function gutter(width: length) -> length {
-        return clamp(round(width * 0.04 / 1px) * 1px, 36px, 104px);
+        return max(16px, round(clamp(round(width * 0.04 / 1px) * 1px, 36px, 104px) * Look.page-margin / 1px) * 1px);
     }
 
     public pure function shelf-gap(width: length) -> length {
-        return clamp(round(width * 0.019 / 1px) * 1px, 34px, 36px);
+        return round(clamp(round(width * 0.019 / 1px) * 1px, 34px, 36px) * Look.spacing / 1px) * 1px;
     }
 
     public pure function feature-end(viewport: length) -> length {

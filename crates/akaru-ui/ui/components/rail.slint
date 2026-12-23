@@ -6,7 +6,8 @@ import { FocusState, Ids, Tip } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Avatar, ProfilesData } from "../profiles.slint";
 import { AkaruLogo } from "logo.slint";
-import { CountBadge, NavState } from "nav-bar.slint";
+import { CountBadge } from "nav-bar.slint";
+import { NavState } from "../navigation/model.slint";
 import { Motion, SoftLight } from "motion.slint";
 
 component RailItem inherits Rectangle {
@@ -21,10 +22,6 @@ component RailItem inherits Rectangle {
     property <color> ink: root.current ? Theme.ink
         : root.focused || touch.has-hover ? Theme.ink.with-alpha(0.92) : Theme.ink.with-alpha(0.6);
 
-    pure function mix(from: float, to: float, amount: float) -> float {
-        return from + (to - from) * amount;
-    }
-
     function report() {
         if root.current { root.placed(root.y); }
         if root.item.key == Ids.more { NavState.side-anchor = root.y + root.height / 2; }
@@ -37,6 +34,10 @@ component RailItem inherits Rectangle {
     accessible-role: button;
     accessible-label: root.item.label;
     accessible-description: root.item.badge;
+    accessible-item-selectable: root.item.key != Ids.more;
+    accessible-item-selected: root.current;
+    accessible-expandable: root.item.key == Ids.more;
+    accessible-expanded: root.item.key == Ids.more && NavState.more-open;
     accessible-action-default => { root.activated(root.item.key); }
 
     x: 14px;
@@ -70,8 +71,9 @@ component RailItem inherits Rectangle {
     }
 
     if root.item.badge != "": CountBadge {
-        x: round((mix(min(29px, 56px - self.width) / 1px, (parent.width - self.width - 10px) / 1px, root.reveal))) * 1px;
-        y: round(mix(-2, (parent.height - self.height) / 2px, root.reveal)) * 1px;
+        x: root.reveal < 0.5 ? min(29px, 56px - self.width) : parent.width - self.width - 10px;
+        y: root.reveal < 0.5 ? -2px : round((parent.height - self.height) / 2px) * 1px;
+        opacity: clamp(root.reveal < 0.5 ? 1 - 4 * root.reveal : (root.reveal - 0.6) / 0.4, 0, 1);
         text: root.item.badge;
         quiet: root.item.quiet;
     }
@@ -108,6 +110,7 @@ export component Rail inherits Rectangle {
     callback toggle-maximize();
 
     property <bool> right: root.edge == NavigationEdge.right;
+    property <bool> under-window-buttons: root.right && ShellLayout.window-buttons && !ShellLayout.pinned-navigation;
     property <length> inset-top: root.right ? 0px : ShellLayout.titlebar-inset;
     property <bool> open;
     property <int> hovered-items;
@@ -175,32 +178,33 @@ export component Rail inherits Rectangle {
         double-clicked => { root.toggle-maximize(); }
 
         AkaruLogo {
+            visible: !root.under-window-buttons;
             x: (ShellLayout.rail-width - self.width) / 2;
             y: 17px + root.inset-top;
             width: 36px;
         }
 
-        for item[index] in root.top-items: RailItem {
+        for index in root.top-items.length: RailItem {
             width: root.width - 28px;
-            visible: !item.hidden;
+            visible: !self.item.hidden;
             y: root.start + (index - root.hidden-before(root.top-items, index)) * root.step;
             height: root.item-height;
             reveal: root.reveal;
-            item: item;
-            current: !item.hidden && item.key == root.current;
+            item: root.top-items[index];
+            current: !self.item.hidden && self.item.key == root.current;
             changed hovered => { root.hovered-items += self.hovered ? 1 : -1; }
             placed(y) => { root.light-y = y; }
             activated(key) => { root.navigate(key); }
         }
 
-        for item[index] in root.bottom-items: RailItem {
+        for index in root.bottom-items.length: RailItem {
             width: root.width - 28px;
-            visible: !item.hidden;
+            visible: !self.item.hidden;
             y: root.end - (root.bottom-count - index + root.hidden-before(root.bottom-items, index)) * root.step;
             height: root.item-height;
             reveal: root.reveal;
-            item: item;
-            current: !item.hidden && item.key == root.current;
+            item: root.bottom-items[index];
+            current: !self.item.hidden && self.item.key == root.current;
             changed hovered => { root.hovered-items += self.hovered ? 1 : -1; }
             placed(y) => { root.light-y = y; }
             activated(key) => { root.navigate(key); }
@@ -226,6 +230,8 @@ export component Rail inherits Rectangle {
                 mouse-cursor: MouseCursor.pointer;
                 accessible-role: button;
                 accessible-label: ProfilesData.current.name == "" ? "Profile" : ProfilesData.current.name;
+                accessible-expandable: true;
+                accessible-expanded: ProfilesData.menu-open;
                 accessible-action-default => { ProfilesData.menu-open = !ProfilesData.menu-open; }
                 clicked => {
                     ProfilesData.menu-open = !ProfilesData.menu-open;

@@ -501,7 +501,7 @@ impl Shell {
         let mut notice = notice::failure("Discover", error);
 
         if !self.discover_empty() {
-            notice.title = "New titles could not be loaded. These were saved earlier.".into();
+            notice.title = "New titles couldn’t be loaded. These were saved earlier.".into();
         }
         self.set_notice(notice);
     }
@@ -509,7 +509,7 @@ impl Shell {
     pub fn discover_outdated(&self) {
         let mut notice = notice::failed("Discover");
 
-        notice.title = "New titles could not be loaded. These were saved earlier.".into();
+        notice.title = "New titles couldn’t be loaded. These were saved earlier.".into();
         self.set_notice(notice);
     }
 
@@ -529,6 +529,10 @@ impl Shell {
             catalog.schedule_available,
             catalog.upcoming(now),
         )
+    }
+
+    pub(crate) fn public_releases_since(&self, start: i64) -> Vec<Aired> {
+        self.catalog.borrow().releases_since(start)
     }
 
     pub fn install_catalog(self: &Rc<Self>, mut catalog: Catalog) {
@@ -684,8 +688,8 @@ impl Shell {
             ui.global::<DiscoverControls>()
                 .set_notice(if self.discover_empty() {
                     notice::empty(
-                        "Nothing to discover right now",
-                        "AniList did not send any titles. Try again in a moment.",
+                        "Nothing to show right now",
+                        "AniList didn’t send any titles. Try again in a moment.",
                         "Try again",
                         crate::NoticeAct::Retry,
                     )
@@ -952,7 +956,7 @@ impl Shell {
             match kind {
                 Kind::Cover => poster.cover = image.clone(),
                 Kind::Banner => poster.banner = image.clone(),
-                Kind::Square => {}
+                Kind::Still | Kind::Square | Kind::Card(_) => {}
             }
 
             self.trending.set_row_data(row, poster);
@@ -968,7 +972,7 @@ impl Shell {
                 match kind {
                     Kind::Cover => poster.cover = image.clone(),
                     Kind::Banner => poster.banner = image.clone(),
-                    Kind::Square => continue,
+                    Kind::Still | Kind::Square | Kind::Card(_) => continue,
                 }
                 shelf.model.set_row_data(row, poster);
             }
@@ -982,7 +986,7 @@ impl Shell {
                 match kind {
                     Kind::Cover => slide.cover = image.clone(),
                     Kind::Banner => slide.banner = image.clone(),
-                    Kind::Square => continue,
+                    Kind::Still | Kind::Square | Kind::Card(_) => continue,
                 }
                 slides.set_row_data(row, slide);
             }
@@ -1023,7 +1027,7 @@ impl Shell {
                 match kind {
                     Kind::Cover => poster.cover = image,
                     Kind::Banner => poster.banner = image,
-                    Kind::Square => {}
+                    Kind::Still | Kind::Square | Kind::Card(_) => {}
                 }
 
                 hover.set_poster(poster);
@@ -1326,7 +1330,9 @@ impl Shell {
         };
         let offsets = self.offsets.borrow();
         let offset = |row: RowId| offsets.get(&row).copied().unwrap_or_default();
-        let poster_width = 190.0 * ui.global::<crate::ShellLayout>().get_media_card_scale();
+        let poster_width = 190.0
+            * ui.global::<crate::ShellLayout>().get_media_card_scale()
+            * ui.global::<crate::Look>().get_card_size();
         let poster_pitch = poster_width + 20.;
         let poster_body = poster_width * 1.45;
         let seerr = ui.global::<SeerrData>();
@@ -1660,7 +1666,7 @@ impl Shell {
                 .into(),
             length: title
                 .duration
-                .map(|minutes| format!("{minutes}m"))
+                .map(|minutes| text::length(minutes.into()))
                 .unwrap_or_default()
                 .into(),
             badge: text::ago(now - aired.aired_at).into(),

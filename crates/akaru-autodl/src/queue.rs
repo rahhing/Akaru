@@ -63,21 +63,21 @@ pub enum Ticket {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, thiserror::Error, Serialize)]
 pub enum Failure {
-    #[error("Torrent source is unavailable")]
+    #[error("The torrent source didn’t answer")]
     Source,
-    #[error("Could not read the torrent metadata")]
+    #[error("Couldn’t read the torrent")]
     Metadata,
-    #[error("No video could be matched to the rule")]
+    #[error("No video in it matches the rule")]
     NoFiles,
-    #[error("Configure the selected client or debrid account in Streaming settings")]
+    #[error("Set up the torrent app or debrid account in Settings → Streaming and downloads")]
     ClientConfiguration,
-    #[error("The torrent client could not be reached or rejected the request")]
+    #[error("The torrent app didn’t accept the download. Check that it is running")]
     Client,
-    #[error("The torrent client reported a failed transfer")]
+    #[error("The torrent app couldn’t finish the download")]
     Transfer,
-    #[error("The download in Akaru failed or was removed")]
+    #[error("The download failed or was removed")]
     Download,
-    #[error("The completed files were unavailable in the selected library folder")]
+    #[error("The finished files are missing from the library folder")]
     Library,
 }
 
@@ -93,7 +93,7 @@ pub enum Transition {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum InvalidTransition {
-    #[error("the action is unavailable for the current queue item state")]
+    #[error("this can’t be done while the download is in this state")]
     State {
         state: QueueState,
         action: Transition,

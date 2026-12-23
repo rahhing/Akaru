@@ -216,37 +216,39 @@ fn pin_secret(id: &ProfileId) -> Result<SecretId, SecretError> {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProfileError {
-    #[error("profile name is blank")]
+    #[error("a profile needs a name")]
     EmptyName,
-    #[error("profile {0} does not exist")]
+    #[error("this profile no longer exists")]
     NotFound(ProfileId),
-    #[error("a profile must be selected")]
+    #[error("choose a profile first")]
     NoActiveProfile,
-    #[error("the only profile cannot be deleted")]
+    #[error("you can’t delete your only profile")]
     LastProfile,
-    #[error("a profile picture of {size} bytes is larger than {MAX_AVATAR_BYTES} bytes")]
+    #[error("this picture is too large. Choose a smaller one")]
     AvatarTooLarge { size: usize },
-    #[error("profile {0} is no longer active")]
+    #[error("the profile changed. Try again")]
     InactiveProfile(ProfileId),
-    #[error("profile {0} requires a PIN")]
+    #[error("this profile needs its PIN")]
     PinRequired(ProfileId),
-    #[error("a PIN must have four ASCII digits")]
+    #[error("a PIN has four digits")]
     PinFormat,
-    #[error("PIN is incorrect for profile {0}")]
+    #[error("wrong PIN. Try again")]
     IncorrectPin(ProfileId),
-    #[error("verifier for profile {0} is missing from the secret store")]
+    #[error(
+        "the PIN of this profile can’t be found. Unlock your system’s password store and try again"
+    )]
     MissingVerifier(ProfileId),
-    #[error("stored PIN verifier is not UTF-8")]
+    #[error("the saved PIN can’t be read")]
     VerifierEncoding(#[source] std::str::Utf8Error),
-    #[error("could not parse stored PIN verifier")]
+    #[error("the saved PIN can’t be read")]
     VerifierFormat(#[source] argon2::password_hash::phc::Error),
-    #[error("could not hash PIN")]
+    #[error("couldn’t save the PIN. Try again")]
     HashPin(#[source] PasswordError),
-    #[error("could not verify PIN")]
+    #[error("couldn’t check the PIN. Try again")]
     VerifyPin(#[source] PasswordError),
-    #[error("profile storage operation failed")]
+    #[error("couldn’t save or load the profile. Try again")]
     Store(#[from] StoreError),
-    #[error("profile secret operation failed")]
+    #[error("couldn’t save or read the PIN. Unlock your system’s password store and try again")]
     Secret(#[from] SecretError),
     #[error("profile creation failed and the verifier could not be deleted")]
     DeleteUncommittedVerifier {
@@ -260,7 +262,7 @@ pub enum ProfileError {
     Settings(#[from] SettingsError),
     #[error(transparent)]
     Closed(#[from] ScopeClosed),
-    #[error("profile task failed")]
+    #[error("something went wrong with the profile. Try again")]
     Task(#[from] JoinError),
 }
 

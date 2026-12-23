@@ -4,6 +4,7 @@ use arc_swap::ArcSwap;
 
 use crate::{
     display::DynamicRange,
+    loudness::{FULL_VOLUME, VOLUME_LIMIT},
     markers::{Chapter, Marker, SeekSegment, parse_chapters, seek_segments},
     mpv::NodeValue,
     tracks::{Track, TrackId, TrackKind, parse_track_list},
@@ -119,9 +120,13 @@ pub struct PlayerSnapshot {
     pub seekable: bool,
     pub end_reached: bool,
     pub volume: f64,
+    pub(crate) amplified: Option<f64>,
+    pub(crate) passthrough: bool,
+    pub(crate) amplifier_missing: bool,
     pub muted: bool,
     pub speed: f64,
     pub subtitle_delay: f64,
+    pub subtitle_scale: f64,
     pub audio_delay: f64,
     pub tracks: Arc<[Track]>,
     pub chapters: Arc<[Chapter]>,
@@ -161,10 +166,14 @@ impl PlayerSnapshot {
             seeking: false,
             seekable: false,
             end_reached: false,
-            volume: 100.0,
+            volume: FULL_VOLUME,
+            amplified: None,
+            passthrough: false,
+            amplifier_missing: false,
             muted: false,
             speed: 1.0,
             subtitle_delay: 0.0,
+            subtitle_scale: 1.0,
             audio_delay: 0.0,
             tracks: Arc::from(Vec::new()),
             chapters: Arc::from(Vec::new()),
@@ -175,6 +184,22 @@ impl PlayerSnapshot {
             audio_output: None,
             hardware_decoder: None,
             statistics: PlaybackStatistics::default(),
+        }
+    }
+
+    pub fn volume_limit(&self) -> f64 {
+        if self.passthrough || self.amplifier_missing {
+            FULL_VOLUME
+        } else {
+            VOLUME_LIMIT
+        }
+    }
+
+    pub(crate) fn set_amplified(&mut self, percent: Option<f64>) {
+        self.amplified = percent;
+
+        if let Some(percent) = percent {
+            self.volume = percent.min(self.volume_limit());
         }
     }
 
@@ -242,10 +267,12 @@ pub(crate) enum ObservedProperty {
     AudioBitrate,
     Metadata,
     Seekable,
+    AudioFormat,
+    SubScale,
 }
 
 impl ObservedProperty {
-    pub(crate) const ALL: [Self; 32] = [
+    pub(crate) const ALL: [Self; 34] = [
         Self::Pause,
         Self::TimePos,
         Self::Duration,
@@ -278,6 +305,8 @@ impl ObservedProperty {
         Self::AudioBitrate,
         Self::Metadata,
         Self::Seekable,
+        Self::AudioFormat,
+        Self::SubScale,
     ];
 
     pub(crate) const USERDATA_BASE: u64 = 1 << 62;
@@ -316,6 +345,8 @@ impl ObservedProperty {
             Self::AudioBitrate => "audio-bitrate",
             Self::Metadata => "metadata",
             Self::Seekable => "seekable",
+            Self::AudioFormat => "audio-params/format",
+            Self::SubScale => "sub-scale",
         }
     }
 
@@ -448,8 +479,21 @@ pub(crate) fn fold_property(
             SnapshotChanges::empty()
         }
         ObservedProperty::Volume => {
-            snapshot.volume = value.as_f64().unwrap_or(snapshot.volume);
+            if snapshot.amplified.is_none() {
+                snapshot.volume = value.as_f64().unwrap_or(snapshot.volume);
+            }
             SnapshotChanges::VOLUME
+        }
+        ObservedProperty::AudioFormat => {
+            snapshot.passthrough = value
+                .as_str()
+                .is_some_and(|format| format.starts_with("spdif"));
+            snapshot.set_amplified(snapshot.amplified);
+            SnapshotChanges::VOLUME
+        }
+        ObservedProperty::SubScale => {
+            snapshot.subtitle_scale = value.as_f64().unwrap_or(1.0);
+            SnapshotChanges::DELAYS
         }
         ObservedProperty::Mute => {
             snapshot.muted = value.as_bool().unwrap_or(false);
@@ -641,8 +685,10 @@ mod tests {
                 ObservedProperty::Duration,
                 &NodeValue::Double(time),
             );
+
             assert_eq!(snapshot.duration, None);
         }
+
         assert_eq!(clamped, Duration::ZERO);
         assert_eq!(snapshot.duration, None);
     }

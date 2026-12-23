@@ -26,6 +26,8 @@ use crate::{
     presence::{NowReading, ReadingContext, ReadingKind, unix_now},
 };
 
+const PAGE_RATIO: f32 = 0.69;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReaderRequest {
     pub title: String,
@@ -139,7 +141,7 @@ impl MangaReader {
                 };
 
                 if let Err(error) = result {
-                    let text = error.to_string();
+                    let text = crate::text::explain(&error);
 
                     let _notice = weak_ui.upgrade_in_event_loop(move |ui| {
                         if ui.get_page() == crate::PageKind::MangaReader {
@@ -285,6 +287,8 @@ impl MangaReader {
         data.set_chapter(chapter_label(&chapter).into());
         data.set_chapter_number(chapter_number(&chapter).into());
         data.set_provider(chapter_provider(&chapter).into());
+        data.set_chapter_index(index as i32);
+        data.set_problem("".into());
         data.set_status("Loading chapter…".into());
         data.set_has_previous(index > 0);
         data.set_has_next(index + 1 < self.request.chapters.len());
@@ -332,7 +336,10 @@ impl MangaReader {
                         reader.prefetch();
                         reader.prefetch_next();
                     }
-                    Err(error) => data.set_status(error.to_string().into()),
+                    Err(error) => {
+                        data.set_status("".into());
+                        data.set_problem(crate::text::explain(&error).into());
+                    }
                 }
             },
         );
@@ -388,7 +395,11 @@ impl MangaReader {
         order.sort_by_key(|index| (index.abs_diff(page), *index));
 
         for index in order {
-            if self.page_images.borrow().contains_key(&index)
+            if self
+                .page_images
+                .borrow()
+                .get(&index)
+                .is_some_and(|image| image.loaded)
                 || self.pending.borrow().contains_key(&index)
             {
                 continue;
@@ -440,7 +451,7 @@ impl MangaReader {
                                 .ratios
                                 .borrow_mut()
                                 .insert(index, width_ratio)
-                                .unwrap_or(0.69);
+                                .unwrap_or(PAGE_RATIO);
                             let delta =
                                 strip_adjustment(index, reader.page.get(), previous, width_ratio);
 
@@ -468,10 +479,23 @@ impl MangaReader {
                                 }
                             }
                         }
-                        Err(error) if index == reader.page.get() => {
-                            data.set_status(error.to_string().into())
+                        Err(_) => {
+                            reader.page_images.borrow_mut().insert(
+                                index,
+                                MangaImage {
+                                    failed: true,
+                                    ..blank_page()
+                                },
+                            );
+                            if image_affects_view(
+                                index,
+                                reader.page.get(),
+                                reader.chapter_pages.borrow().len(),
+                                reader.settings.get(),
+                            ) {
+                                reader.render(&data);
+                            }
                         }
-                        Err(_) => {}
                     }
                 },
             );
@@ -489,7 +513,7 @@ impl MangaReader {
 
         images.retain(|index, _| index.abs_diff(page) <= 10);
 
-        let page_at = |index| images.get(&index).cloned().unwrap_or_default();
+        let page_at = |index| images.get(&index).cloned().unwrap_or_else(blank_page);
 
         data.set_page(page as i32);
         data.set_page_count(total as i32);
@@ -518,7 +542,7 @@ impl MangaReader {
 
         let pages: Vec<_> = visible_pages(page, total, settings)
             .map(|index| {
-                let ratio = ratios.get(&index).copied().unwrap_or(0.69);
+                let ratio = ratios.get(&index).copied().unwrap_or(PAGE_RATIO);
                 let strip_height = ratio.clamp(0.05, 8.0).recip();
                 let page = MangaImage {
                     strip_offset: offset,
@@ -570,6 +594,19 @@ impl MangaReader {
 
         self.prefetch();
         self.record(spread_end(page, total, self.settings.get()) == total);
+    }
+
+    fn retry(&self, data: &MangaReaderData<'_>) {
+        if self.chapter_pages.borrow().is_empty() {
+            self.load_chapter(self.index.get(), true);
+            return;
+        }
+
+        self.page_images
+            .borrow_mut()
+            .retain(|_, image| image.loaded);
+        self.render(data);
+        self.prefetch();
     }
 
     fn share_presence(&self) {
@@ -675,6 +712,7 @@ impl MangaReader {
                 self.record(true);
                 self.change_chapter(1);
             }
+            "retry" => self.retry(&data),
             "b" => {
                 data.set_preview(-1);
                 data.set_menu(0);
@@ -831,6 +869,13 @@ impl Controller for MangaReader {
     }
 }
 
+fn blank_page() -> MangaImage {
+    MangaImage {
+        width_ratio: PAGE_RATIO,
+        ..MangaImage::default()
+    }
+}
+
 fn update_pages(current: &ModelRc<MangaImage>, pages: &[MangaImage]) -> bool {
     if current.row_count() != pages.len() {
         return false;
@@ -869,7 +914,7 @@ fn chapter_provider(chapter: &MangaChapter) -> String {
     match &chapter.source {
         MangaSource::Provider { provider, .. } => provider.clone(),
         MangaSource::Saved(_) => "Downloaded".to_owned(),
-        MangaSource::Local(_) | MangaSource::Book(_) => "Local library".to_owned(),
+        MangaSource::Local(_) | MangaSource::Book(_) => "On this device".to_owned(),
     }
 }
 
@@ -884,7 +929,7 @@ fn page_label(page: usize, total: usize, settings: MangaReaderSettings) -> Strin
         .max(first);
 
     if last > first {
-        format!("{}-{}", first + 1, last + 1)
+        format!("{}–{}", first + 1, last + 1)
     } else {
         (first + 1).to_string()
     }
@@ -1065,8 +1110,8 @@ mod tests {
         };
         let strip = MangaReaderSettings::default();
 
-        assert_eq!(page_label(2, 30, double), "3-4");
-        assert_eq!(page_label(3, 30, double), "3-4");
+        assert_eq!(page_label(2, 30, double), "3–4");
+        assert_eq!(page_label(3, 30, double), "3–4");
         assert_eq!(page_label(29, 29, double), "29");
         assert_eq!(page_label(4, 30, strip), "5");
         assert_eq!(page_label(0, 0, strip), "");

@@ -23,20 +23,6 @@ pub struct WatchView {
     pub plays: u64,
 }
 
-impl WatchView {
-    pub fn date_label(&self) -> Option<String> {
-        let d = time::OffsetDateTime::from_unix_timestamp(self.at).ok()?;
-        Some(format!(
-            "{}-{:02}-{:02}  {:02}:{:02}",
-            d.year(),
-            u8::from(d.month()),
-            d.day(),
-            d.hour(),
-            d.minute()
-        ))
-    }
-}
-
 const DAY_MS: i64 = 86_400_000;
 const VIEWING: TableSpec<(&str, &str, u8), PlayedTime> = TableSpec::new("activity_playback_time");
 
@@ -226,10 +212,14 @@ fn snapshot(
     now: Timestamp,
 ) -> Result<ActivityStats, StoreError> {
     let today = day(now);
-    let mut stats = ActivityStats::default();
-    if let Some(table) = store.read()?.open_if_exists(&RECENT)? {
-        stats.recent = table.get(profile.as_str())?.unwrap_or_default().0;
-    }
+    let mut stats = ActivityStats {
+        recent: store
+            .load(&RECENT, profile.as_str())?
+            .unwrap_or_default()
+            .0,
+        ..ActivityStats::default()
+    };
+
     let mut titles = BTreeSet::new();
     stats.videos_in_progress = continuity::activity(store, profile, |title, episode, at| {
         titles.insert(title.clone());

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use akaru_app::{App, LibraryRootId};
+use akaru_app::{App, LibraryRootId, link::LinkPreferences, streaming::StreamingSettings};
 
 use super::*;
 
@@ -102,6 +102,9 @@ const NEW_CONTROLS: &[&str] = &[
     "appearance.accent",
     "appearance.custom-accent",
     "appearance.background",
+    "appearance.style",
+    "player.style",
+    "player.pause-screen",
     "navigation.labels",
     "navigation.position",
     "open.accounts",
@@ -143,13 +146,13 @@ fn inventory() -> Vec<SettingRow> {
     for mut group in [
         appearance_rows(&state.settings),
         home_rows(&state),
-        library_rows(&roots),
+        library_rows(&roots, false),
         live_tv_rows(true),
-        player_rows(&binge(&state), false, false),
+        player_rows(&Default::default(), &state.settings),
         reading_rows(state.manga, state.books),
         streaming_rows(&app, &streaming, [true; 3], Some([true; 4])),
         download_rows(&downloads),
-        auto_download_rows(&Default::default()),
+        auto_download_rows(&Default::default(), &streaming),
         app_rows(presence),
         link_rows(&link, &roots),
         shortcut_rows(&bindings, &state.settings),
@@ -217,6 +220,32 @@ fn settings_inventory_keeps_every_id_except_the_three_retired_bar_switches() {
 }
 
 #[test]
+fn every_choice_has_room_for_its_longest_name() {
+    const LETTER: f32 = 7.0;
+    const EDGES: f32 = 20.0;
+    const USUAL: f32 = 92.0;
+    const SIDE_BY_SIDE: usize = 4;
+
+    let choices = inventory().into_iter().filter(|row| {
+        row.kind == SettingControl::Choice && row.options.row_count() <= SIDE_BY_SIDE
+    });
+
+    for row in choices {
+        let space = if row.width > 0.0 {
+            row.width / row.options.row_count() as f32
+        } else {
+            USUAL
+        };
+
+        for option in row.options.iter() {
+            let needed = option.chars().count() as f32 * LETTER + EDGES;
+
+            assert!(needed <= space, "{}: {option} has {space}", row.id);
+        }
+    }
+}
+
+#[test]
 fn search_can_find_a_sentence_keyword_or_choice_inside_closed_options() {
     let mut rows = reading_rows(Default::default(), Default::default());
 
@@ -229,6 +258,7 @@ fn search_can_find_a_sentence_keyword_or_choice_inside_closed_options() {
         ("download voices", "read-aloud"),
         ("manga zoom", "manga.zoom"),
         ("larger edge", "manga.fit"),
+        ("fit width", "manga.fit"),
         ("sepia", "books.theme"),
         ("books width", "books.width"),
     ] {

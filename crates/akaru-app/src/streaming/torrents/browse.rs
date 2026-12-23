@@ -5,13 +5,13 @@ use std::cmp::Ordering;
 use akaru_ext_seanime::types::AnimeTorrent;
 use akaru_parse::habari::Metadata;
 use time::{
-    OffsetDateTime,
+    Date, OffsetDateTime,
     format_description::well_known::{Rfc2822, Rfc3339},
 };
 
 use super::{StreamingEpisode, StreamingError, StreamingProvider, TorrentQuery, TorrentRelease};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Copy)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TorrentSort {
     #[default]
     Recommended,
@@ -273,26 +273,21 @@ fn formatted_bytes(label: &str) -> Option<u64> {
 
 pub(super) fn release_size(torrent: &AnimeTorrent) -> (String, Option<u64>) {
     let label = torrent.formatted_size.trim();
-    let from_label = formatted_bytes(label);
     let bytes = u64::try_from(torrent.size)
         .ok()
         .filter(|n| *n > 0)
-        .or(from_label);
-    let Some(size) = bytes else {
-        return (String::new(), None);
-    };
-    let label = if from_label.is_some() {
-        label.to_owned()
-    } else if size >= 1 << 30 {
-        format!("{:.1} GiB", size as f64 / (1_u64 << 30) as f64)
-    } else if size >= 1 << 20 {
-        format!("{:.1} MiB", size as f64 / (1_u64 << 20) as f64)
-    } else if size >= 1 << 10 {
-        format!("{:.1} KiB", size as f64 / 1024.0)
-    } else {
-        format!("{size} B")
-    };
-    (label, Some(size))
+        .or_else(|| formatted_bytes(label));
+
+    bytes.map_or_else(
+        || (String::new(), None),
+        |size| (crate::size_text(size), Some(size)),
+    )
+}
+
+fn day_text(date: Date) -> String {
+    let month: String = date.month().to_string().chars().take(3).collect();
+
+    format!("{month} {}, {}", date.day(), date.year())
 }
 
 pub(super) fn release_date(date: &str) -> (String, Option<i64>) {
@@ -316,7 +311,7 @@ pub(super) fn release_date(date: &str) -> (String, Option<i64>) {
             .ok(),
     };
     match timestamp {
-        Some(instant) => (instant.date().to_string(), Some(instant.unix_timestamp())),
+        Some(instant) => (day_text(instant.date()), Some(instant.unix_timestamp())),
         None => (date.to_owned(), None),
     }
 }

@@ -1,0 +1,10 @@
+import { ControlForm, Look } from "../styles.slint";
+
+export global Controls {
+    out property <bool> plain: Look.control == ControlForm.plain;
+
+    public pure function corner(height: length, round: bool) -> length {
+        return Look.control-corner < 100px ? min(Look.control-corner, height / 2)
+            : round ? height / 2 : min(12px, height / 2);
+    }
+}

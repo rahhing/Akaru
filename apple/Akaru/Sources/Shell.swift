@@ -64,9 +64,9 @@ struct Shell: View {
                     topItems: [SectionID.home.item, SectionID.libraries.item, SectionID.search.item],
                     bottomItems: [SectionID.settings.item], currentKey: section.rawValue,
                     look: settings.appearance.navigationStyle == .floating ? .floating : .classic,
-                    isOpaque: opaque || contrast == .increased || settings.interface.navigation.disableSidebarTransparency,
+                    isOpaque: opaque || contrast == .increased,
                     transparency: Double(settings.appearance.navigationTransparency) / 100,
-                    blurEnabled: settings.appearance.navigationBlur,
+                    blurEnabled: true,
                     profileName: profile.displayName, profileInitial: String(profile.displayName.prefix(1)),
                     onNavigate: { section = SectionID(rawValue: $0) ?? .home },
                     onProfileTap: { session.showProfiles = true }

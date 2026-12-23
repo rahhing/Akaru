@@ -292,6 +292,7 @@ impl PlexClient {
             match query.kind {
                 Some(MediaKind::Movie) => "movies",
                 Some(MediaKind::Series) => "tv",
+                Some(MediaKind::Artist | MediaKind::Album | MediaKind::Track) => "music",
                 _ => "movies,tv",
             }
         };

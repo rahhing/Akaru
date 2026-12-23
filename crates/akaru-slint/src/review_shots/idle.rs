@@ -10,14 +10,27 @@ use super::{
     super::{CapturePlatform, FRAME, Pump},
     Shots,
 };
-use crate::{AppWindow, Motion, NavigationEdge, PageKind, ShellLayout};
+use crate::{
+    AppWindow, BackdropSpotlightData, LibraryData, Motion, NavigationEdge, PageKind, ShellLayout,
+    styles,
+};
 
+#[path = "access.rs"]
+mod access;
 #[path = "cost.rs"]
 mod cost;
+#[path = "idle_dense.rs"]
+mod dense;
+#[path = "every_style.rs"]
+mod every_style;
+#[path = "keyboard_session.rs"]
+mod keyboard;
 #[path = "idle_pages.rs"]
 mod pages;
 #[path = "idle_session.rs"]
-mod session;
+pub(super) mod session;
+
+pub(super) use every_style::labels;
 
 const SIZE: PhysicalSize = PhysicalSize {
     width: 1440,
@@ -30,7 +43,7 @@ const WATCHED_FOR: Duration = Duration::from_secs(13);
 const ONE_HERO_SLIDE: usize = 135;
 const TWO_SHELF_STEPS: usize = 70;
 const CARET_BLINKS: usize = 27;
-const EVERY_FRAME: usize = 820;
+const PULSE_BEATS: usize = 85;
 
 thread_local! {
     static READINGS: RefCell<Option<Vec<Reading>>> = const { RefCell::new(None) };
@@ -88,6 +101,7 @@ fn window(size: PhysicalSize) -> (Pump, AppWindow, SlintContext) {
 
     window.set_size(size);
     ui.set_window_buttons(true);
+    styles::apply(&ui, styles::of("floating"));
     ui.global::<Motion>().set_live(true);
     ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
     ui.show().unwrap();
@@ -167,6 +181,10 @@ fn watch(pump: &Pump, length: Duration) -> Work {
 }
 
 pub(super) fn records(shots: &Shots, state: &str) -> bool {
+    if access::audits(shots, state) || every_style::sees(shots, state) {
+        return true;
+    }
+
     let recording = READINGS.with_borrow(Option::is_some);
 
     if recording {
@@ -283,19 +301,19 @@ idle_pages! {
     Discover => discover_is_idle, pages::discover, [allow("discover-anime", Moving::HeroSlide, ONE_HERO_SLIDE)];
     Title => title_is_idle, pages::title, [];
     Player => player_is_idle, super::review_player, [];
-    SignIn => sign_in_is_idle, pages::sign_in, [allow("sign-in-waiting", Moving::WaitingPulse, EVERY_FRAME)];
+    SignIn => sign_in_is_idle, pages::sign_in, [allow("sign-in-waiting", Moving::WaitingPulse, PULSE_BEATS), allow("sign-in-server", Moving::TextCaret, CARET_BLINKS)];
     MatchInbox => match_inbox_is_idle, pages::match_inbox, [];
-    Accounts => accounts_is_idle, pages::accounts, [allow("accounts-waiting", Moving::WaitingPulse, EVERY_FRAME)];
+    Accounts => accounts_is_idle, pages::accounts, [allow("accounts-waiting", Moving::WaitingPulse, PULSE_BEATS)];
     MyLists => my_lists_is_idle, pages::my_lists, [];
     Stats => stats_is_idle, pages::stats, [];
-    Profiles => profiles_is_idle, pages::profiles, [];
-    Onboarding => onboarding_is_idle, pages::onboarding, [allow("onboarding-waiting", Moving::WaitingPulse, EVERY_FRAME)];
+    Profiles => profiles_is_idle, pages::profiles, [allow("profiles-pin", Moving::TextCaret, CARET_BLINKS)];
+    Onboarding => onboarding_is_idle, pages::onboarding, [allow("onboarding-waiting", Moving::WaitingPulse, PULSE_BEATS), allow("onboarding-1", Moving::TextCaret, CARET_BLINKS)];
     Schedule => schedule_is_idle, super::review_schedule, [];
     Downloads => downloads_is_idle, super::review_downloads, [];
     Extensions => extensions_is_idle, super::review_extensions, [];
     Music => music_is_idle, super::review_music, [];
     Settings => settings_is_idle, super::review_settings, [];
-    SettingsServerSignIn => settings_server_sign_in_is_idle, pages::settings_server_sign_in, [];
+    SettingsServerSignIn => settings_server_sign_in_is_idle, pages::settings_server_sign_in, [allow("settings-server-sign-in", Moving::TextCaret, CARET_BLINKS)];
     Search => search_is_idle, super::review_search, [allow("7", Moving::TextCaret, CARET_BLINKS)];
     LiveTv => live_tv_is_idle, super::review_live_tv, [];
     AutoDownloader => auto_downloader_is_idle, super::review_auto_downloader, [];
@@ -308,11 +326,21 @@ idle_pages! {
 }
 
 #[test]
+fn every_style_is_idle() {
+    stays_idle(&[], pages::styles);
+}
+
+#[test]
 fn menus_and_sheets_are_idle() {
     stays_idle(
         &[allow("spotlight", Moving::TextCaret, CARET_BLINKS)],
         pages::pop_outs,
     );
+}
+
+#[test]
+fn mosaic_home_is_idle() {
+    stays_idle(&[], super::home_mosaic::at_rest);
 }
 
 #[test]
@@ -336,6 +364,83 @@ fn requests_are_idle() {
         ],
         super::review_seerr,
     );
+}
+
+#[test]
+fn a_hero_and_the_pulse_rest_while_nobody_sees_them() {
+    let readings = readings(|shots| {
+        let motion = shots.ui.global::<Motion>();
+        let sign_in = shots.ui.global::<crate::SignInData>();
+
+        pages::show_discover(shots);
+        shots.take("hero");
+        motion.set_seen(false);
+        shots.take("hero unseen");
+        motion.set_seen(true);
+        shots.take("hero seen again");
+
+        sign_in.set_step(crate::SignInStep::QuickConnect);
+        sign_in.set_code("1".into());
+        shots.ui.set_page(PageKind::SignIn);
+        shots.take("pulse");
+        motion.set_seen(false);
+        shots.take("pulse unseen");
+        motion.set_seen(true);
+
+        shots.ui.global::<ShellLayout>().set_reduced_motion(true);
+        shots.take("pulse without motion");
+        pages::show_discover(shots);
+        shots.take("hero without motion");
+    });
+    let redraws = |state: &str| {
+        readings
+            .iter()
+            .find(|reading| reading.state == state)
+            .map(|reading| reading.idle.redraws)
+            .unwrap()
+    };
+
+    assert!(redraws("hero") > 0, "{readings:?}");
+    assert_eq!(redraws("hero unseen"), 0, "{readings:?}");
+    assert!(redraws("hero seen again") > 0, "{readings:?}");
+
+    assert!(redraws("pulse") > 0, "{readings:?}");
+    assert_eq!(redraws("pulse unseen"), 0, "{readings:?}");
+    assert_eq!(redraws("pulse without motion"), 0, "{readings:?}");
+    assert_eq!(redraws("hero without motion"), 0, "{readings:?}");
+}
+
+#[test]
+fn the_featured_title_waits_while_its_page_is_scrolled_down() {
+    let advances = Rc::new(std::cell::Cell::new(0));
+    let counted = advances.clone();
+    let taken = |shots: &Shots, state: &str| {
+        advances.set(0);
+        shots.take(state);
+        advances.get()
+    };
+
+    readings(|shots| {
+        let library = shots.ui.global::<LibraryData>();
+
+        pages::show_featured(shots);
+        shots
+            .ui
+            .global::<BackdropSpotlightData>()
+            .on_advance(move || counted.set(counted.get() + 1));
+
+        pages::show_library(shots);
+
+        assert!(taken(shots, "library on top") > 0);
+
+        library.set_scroll(-900.0);
+
+        assert_eq!(taken(shots, "library scrolled"), 0);
+
+        library.set_scroll(0.0);
+
+        assert!(taken(shots, "library on top again") > 0);
+    });
 }
 
 #[test]

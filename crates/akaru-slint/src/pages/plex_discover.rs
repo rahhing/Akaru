@@ -109,12 +109,15 @@ impl PlexDiscoverUi {
             let Some(ui) = this.ctx.ui.upgrade() else {
                 return;
             };
-            let Some(card) = usize::try_from(id)
+            let Some(mut card) = usize::try_from(id)
                 .ok()
                 .and_then(|index| this.details.borrow().get(index).cloned())
             else {
                 return;
             };
+
+            card.poster = this.poster(id);
+
             let data = ui.global::<PlexDiscoverData>();
 
             data.set_selected(card);
@@ -135,7 +138,7 @@ impl PlexDiscoverUi {
 
             if let Some(link) = this.links.borrow().get(index) {
                 if let Err(error) = browser::open(link) {
-                    this.ctx.toast(&error.to_string());
+                    this.ctx.toast(&crate::text::explain(&error));
                 } else {
                     data.set_details_open(false);
                 }
@@ -190,7 +193,7 @@ impl PlexDiscoverUi {
         let offline = self.ctx.offline.get();
 
         if refresh && offline {
-            self.notify(&data, notice::offline("Plex Discover"));
+            self.notify(&data, notice::offline());
             return;
         }
 
@@ -238,12 +241,12 @@ impl PlexDiscoverUi {
 
                         this.load_art(epoch, artwork);
                     }
-                    Ok(Ok(None)) if offline => this.notify(&data, notice::offline("Plex Discover")),
+                    Ok(Ok(None)) if offline => this.notify(&data, notice::offline()),
                     Ok(Ok(None)) => this.notify(
                         &data,
                         notice::note(
                             NoticeKind::Setup,
-                            "Plex is not connected",
+                            "Plex isn’t connected",
                             "Sign in to Plex to see what is popular there.",
                             "Open media servers",
                             NoticeAct::Servers,
@@ -255,7 +258,7 @@ impl PlexDiscoverUi {
                             notice::note(
                                 NoticeKind::Setup,
                                 "Plex needs you to sign in again",
-                                "Your Plex account did not accept the saved sign-in.",
+                                "Your Plex account didn’t accept the saved sign-in.",
                                 "Open media servers",
                                 NoticeAct::Servers,
                             ),
@@ -393,7 +396,7 @@ impl PlexDiscoverUi {
             if rails.is_empty() {
                 notice::empty(
                     "Plex has nothing to show right now",
-                    "New films and shows appear here when Plex lists them.",
+                    "New movies and shows appear here when Plex lists them.",
                     "Try again",
                     NoticeAct::Retry,
                 )
@@ -402,6 +405,16 @@ impl PlexDiscoverUi {
             },
         );
         artwork
+    }
+
+    fn poster(&self, id: i32) -> Image {
+        self.rows
+            .borrow()
+            .iter()
+            .flat_map(|row| row.iter())
+            .find(|poster| poster.id == id)
+            .map(|poster| poster.cover)
+            .unwrap_or_default()
     }
 
     fn clear_art(&self) {

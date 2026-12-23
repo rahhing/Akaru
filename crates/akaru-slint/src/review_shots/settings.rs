@@ -8,7 +8,12 @@ use slint::{
 };
 use tokio::runtime::Runtime;
 
-use super::{Pump, motion::motion_shots, review_window};
+use super::{
+    Pump,
+    find::{labelled, middle},
+    motion::motion_shots,
+    review_window,
+};
 use crate::{
     AppWindow, FocusState, Motion, NavigationEdge, NavigationLabels, PageKind, SettingControl,
     SettingRow, SettingsData, SettingsPanel, ShellLayout,
@@ -23,10 +28,10 @@ use crate::{
     },
 };
 
-const HOME_FIRST_ROW: f32 = 400.;
 const FOLD_FRAMES: usize = 45;
+const HANDLE_BEFORE_TEXT: f32 = 22.;
 
-fn fixture(
+pub(super) fn fixture(
     ui: &AppWindow,
     runtime: &Runtime,
     directory: &std::path::Path,
@@ -227,7 +232,7 @@ fn content_right(width: u32) -> f32 {
     width - ((width - 1488.) / 2.).max(48.)
 }
 
-fn dropdown_row() -> SettingRow {
+pub(super) fn dropdown_row() -> SettingRow {
     let providers = [
         "Any provider",
         "Nyaa · nyaa",
@@ -350,7 +355,7 @@ fn settings_home_controls_follow_a_moved_section_and_preserve_hidden_state() {
 
     let controller = SettingsController::open(&ui, &hub);
     let focus = ui.global::<FocusState>();
-    let name = data.get_rows().row_data(1).unwrap().label;
+    let name = data.get_rows().row_data(2).unwrap().label;
 
     focus.set_visible(true);
     controller.focus().borrow().sync(&ui);
@@ -361,22 +366,23 @@ fn settings_home_controls_follow_a_moved_section_and_preserve_hidden_state() {
     assert_eq!(controller.key(&ui, &right), Some(true));
 
     controller.focus().borrow_mut().handle(&ui, &down);
+    controller.focus().borrow_mut().handle(&ui, &down);
     controller.focus().borrow_mut().handle(&ui, &right);
 
     let item = controller.focus().borrow().focus().unwrap();
 
-    assert_eq!(focus.get_row(), 2);
+    assert_eq!(focus.get_row(), 3);
     assert_eq!(focus.get_item(), 1);
 
     data.invoke_change("home.section:0".into(), "false".into());
 
     assert!(controller.activate(&ui, item));
-    assert_eq!(focus.get_row(), 3);
+    assert_eq!(focus.get_row(), 4);
 
     data.invoke_move_home(1, 3);
 
-    assert_eq!(focus.get_row(), 5);
-    assert_eq!(data.get_rows().row_data(4).unwrap().label, name);
+    assert_eq!(focus.get_row(), 6);
+    assert_eq!(data.get_rows().row_data(5).unwrap().label, name);
 
     pump.run_for(Duration::from_millis(500));
 
@@ -384,6 +390,58 @@ fn settings_home_controls_follow_a_moved_section_and_preserve_hidden_state() {
 
     assert_eq!(saved.items()[3].section.label(), name.as_str());
     assert!(!saved.items()[3].visible);
+}
+
+#[test]
+fn moving_onto_a_list_of_choices_starts_at_the_saved_one() {
+    let (_pump, ui, _context) = review_window(1024, 640);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let (hub, _app) = fixture(&ui, &runtime, directory.path());
+    let focus = ui.global::<FocusState>();
+    let choice = |id: &str, selected| SettingRow {
+        id: id.into(),
+        kind: SettingControl::Choice,
+        options: ModelRc::new(VecModel::from(
+            ["Automatic", "Amber", "Birch", "Cedar"]
+                .map(SharedString::from)
+                .to_vec(),
+        )),
+        selected,
+        ..Default::default()
+    };
+
+    present(
+        &ui,
+        SettingsPanel::Streaming,
+        vec![choice("first", 3), choice("second", 2)],
+    );
+
+    let controller = SettingsController::open(&ui, &hub);
+    let press = |key| {
+        let pressed = Pressed::plain(char::from(key).to_string());
+
+        if controller.key(&ui, &pressed) != Some(true) {
+            controller.focus().borrow_mut().handle(&ui, &pressed);
+        }
+    };
+
+    focus.set_visible(true);
+    controller.focus().borrow().sync(&ui);
+    press(slint::platform::Key::RightArrow);
+
+    assert_eq!((focus.get_row(), focus.get_item()), (1, 3));
+
+    press(slint::platform::Key::DownArrow);
+
+    assert_eq!((focus.get_row(), focus.get_item()), (2, 2));
+
+    press(slint::platform::Key::RightArrow);
+    press(slint::platform::Key::UpArrow);
+    press(slint::platform::Key::DownArrow);
+
+    assert_eq!((focus.get_row(), focus.get_item()), (2, 2));
 }
 
 #[test]
@@ -423,6 +481,37 @@ fn settings_motion_and_navigation_choices_apply_to_the_same_profile() {
 
     assert_eq!(saved.appearance.navigation_transparency, 0);
     assert_eq!(saved.interface.navigation.label_choice(), "Icons only");
+}
+
+#[test]
+fn the_compact_side_bar_gives_back_the_names_it_had_before_it_was_folded() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let (_hub, _app) = fixture(&ui, &runtime, directory.path());
+    let data = ui.global::<SettingsData>();
+    let layout = ui.global::<ShellLayout>();
+    let press = |label| {
+        pump.run_for(Duration::from_millis(500));
+        click(&pump, &ui, middle(labelled(&ui, label)));
+    };
+
+    data.invoke_change("appearance.style".into(), "Compact".into());
+
+    for (choice, names) in [
+        ("Always", NavigationLabels::Always),
+        ("On hover", NavigationLabels::OnHover),
+    ] {
+        data.invoke_change("navigation.labels".into(), choice.into());
+        press("Show icons only");
+
+        assert_eq!(layout.get_navigation_labels(), NavigationLabels::IconsOnly);
+
+        press("Show names");
+
+        assert_eq!(layout.get_navigation_labels(), names);
+    }
 }
 
 #[test]
@@ -514,11 +603,15 @@ fn dragging_a_home_handle_moves_the_section_where_it_is_dropped() {
     hub.show(&ui, SettingsPanel::Home);
     pump.step();
 
-    let name = data.get_rows().row_data(1).unwrap().label;
+    let name = data.get_rows().row_data(2).unwrap().label;
     let button = PointerEventButton::Left;
-    let at = |y| LogicalPosition::new(content_right(1440) - 980., y);
-    let start = at(HOME_FIRST_ROW);
-    let end = at(HOME_FIRST_ROW + 120.);
+    let text = labelled(&ui, &name);
+    let handle = text.min_x() - HANDLE_BEFORE_TEXT;
+    let row = middle(text).y;
+    let at = |y| LogicalPosition::new(handle, y);
+
+    let start = at(row);
+    let end = at(row + 120.);
 
     pointer(&ui, &pump, WindowEvent::PointerMoved { position: start });
     pointer(
@@ -530,12 +623,12 @@ fn dragging_a_home_handle_moves_the_section_where_it_is_dropped() {
         },
     );
     for step in 1..=6 {
-        let position = at(HOME_FIRST_ROW + step as f32 * 20.);
+        let position = at(row + step as f32 * 20.);
 
         pointer(&ui, &pump, WindowEvent::PointerMoved { position });
     }
 
-    assert_eq!(data.get_rows().row_data(1).unwrap().label, name);
+    assert_eq!(data.get_rows().row_data(2).unwrap().label, name);
 
     pointer(
         &ui,
@@ -547,7 +640,7 @@ fn dragging_a_home_handle_moves_the_section_where_it_is_dropped() {
     );
     pump.run_for(Duration::from_millis(500));
 
-    assert_eq!(data.get_rows().row_data(3).unwrap().label, name);
+    assert_eq!(data.get_rows().row_data(4).unwrap().label, name);
     assert_eq!(
         app.home_page_layout().unwrap().items()[2].section.label(),
         name.as_str()

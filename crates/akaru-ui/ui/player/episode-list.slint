@@ -1,0 +1,331 @@
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { FocusState, Ids } from "../state.slint";
+import { PlayerEpisode, VideoData } from "../pages.slint";
+import { Icon } from "../components/basics.slint";
+import { FillPicture } from "../components/picture.slint";
+import { Motion, SoftLight } from "../components/motion.slint";
+import { VideoFrostRect } from "kinds.slint";
+import { GlyphButton } from "parts.slint";
+import { Panel } from "menus.slint";
+import { PlayerStage } from "stage.slint";
+
+component EpisodeEntry inherits Rectangle {
+    in property <PlayerEpisode> episode;
+    in property <bool> focused;
+    in property <bool> interactive;
+    in property <length> art-width;
+
+    accessible-role: button;
+    accessible-label: root.episode.number + ", " + root.episode.title + (root.episode.current ? ", playing now" : root.episode.watched ? ", watched" : "");
+    accessible-enabled: root.interactive;
+    accessible-action-default => { if root.interactive { VideoData.play-episode(root.episode.key); } }
+
+    Rectangle {
+        border-radius: PlayerStage.panel-corner;
+        background: Overlay.light.with-alpha(touch.has-hover && !root.episode.current ? 0.07 : 0);
+        border-width: root.focused ? 1px : 0px;
+        border-color: Overlay.light.with-alpha(0.5);
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    frame := Rectangle {
+        x: 12px;
+        width: root.art-width;
+        height: root.art-width * 9 / 16;
+        border-radius: PlayerStage.picture-corner;
+        clip: true;
+        background: Overlay.light.with-alpha(0.08);
+
+        if !root.episode.hidden && root.episode.art.width > 0: FillPicture {
+            width: parent.width;
+            height: parent.height;
+            source: root.episode.art;
+            opacity: root.episode.watched && !root.episode.current ? 0.55 : 1;
+        }
+
+        if root.episode.hidden || root.episode.art.width == 0: Icon {
+            source: @image-url("../assets/icons/film.svg");
+            size: 24px;
+            tint: Overlay.light.with-alpha(0.35);
+        }
+
+        if touch.has-hover && !root.episode.current: Rectangle {
+            background: Overlay.dark.with-alpha(0.4);
+
+            Icon {
+                source: @image-url("../assets/icons/play.svg");
+                size: 24px;
+                tint: Overlay.light;
+            }
+        }
+
+        if root.episode.progress > 0 || root.episode.watched: Rectangle {
+            x: 10px;
+            y: parent.height - 13px;
+            width: parent.width - 20px;
+            height: 4px;
+            border-radius: 2px;
+            clip: true;
+            background: Overlay.light.with-alpha(0.35);
+
+            Rectangle {
+                x: 0px;
+                width: parent.width * (root.episode.watched && !root.episode.current ? 1 : clamp(root.episode.progress, 0, 1));
+                background: Overlay.light;
+            }
+        }
+    }
+
+    VerticalLayout {
+        x: frame.x + frame.width + 16px;
+        width: parent.width - self.x - 14px;
+        alignment: center;
+        spacing: 3px;
+
+        Text {
+            text: root.episode.number + (root.episode.detail == "" ? "" : "  ·  " + root.episode.detail);
+            overflow: elide;
+            color: Overlay.light.with-alpha(0.6);
+            font-size: 13px;
+        }
+
+        Text {
+            height: min(self.preferred-height, 40px);
+            text: root.episode.title;
+            wrap: word-wrap;
+            overflow: elide;
+            color: Overlay.light;
+            font-size: 16px;
+            font-weight: Tokens.weight-semibold;
+        }
+
+        if root.episode.current: Text {
+            text: "Playing now";
+            color: Overlay.light;
+            font-size: 13px;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.interactive;
+        mouse-cursor: pointer;
+        clicked => { VideoData.play-episode(root.episode.key); }
+    }
+}
+
+export component EpisodeList inherits Rectangle {
+    in property <bool> open;
+    out property <float> presence: root.open ? 1 : 0;
+    out property <bool> held: root.open && blocker.has-hover;
+    property <Point> origin: root.absolute-position;
+    out property <VideoFrostRect> frost: root.presence > 0
+        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence }
+        : {};
+    property <int> season-focus: FocusState.index-in(Ids.player, Ids.player-seasons-row);
+    property <int> episode-focus: FocusState.index-in(Ids.player, Ids.player-episodes-row);
+    property <bool> choosing;
+    property <bool> seasons-open: root.open && VideoData.seasons.length > 1 && (root.choosing || root.season-focus >= 0);
+    property <length> art-width: root.width < 440px ? 136px : 176px;
+    property <length> pitch: root.art-width * 9 / 16 + 24px;
+    property <length> offset;
+    property <length> drawn-offset: root.offset;
+    property <length> furthest: max(0px, VideoData.episodes.length * root.pitch - view.height);
+
+    function centre(index: int) {
+        root.offset = clamp(max(0, index) * root.pitch - (view.height - root.pitch) / 2, 0px, root.furthest);
+    }
+
+    function reveal(index: int) {
+        let top = index * root.pitch;
+        if top < root.offset { root.offset = clamp(top, 0px, root.furthest); }
+        else if top + root.pitch > root.offset + view.height {
+            root.offset = clamp(top + root.pitch - view.height, 0px, root.furthest);
+        }
+    }
+
+    init => { root.centre(VideoData.current-episode); }
+    changed open => {
+        root.choosing = false;
+        if root.open { root.centre(VideoData.current-episode); }
+    }
+    changed episode-focus => { if root.episode-focus >= 0 { root.reveal(root.episode-focus); } }
+    changed furthest => { root.offset = clamp(root.offset, 0px, root.furthest); }
+
+    animate presence { duration: root.open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    animate drawn-offset { duration: root.presence < 1 ? 0ms : Motion.quick; easing: Tokens.ease-calm; }
+    visible: root.presence > 0;
+    opacity: root.presence;
+    border-radius: PlayerStage.panel-corner * 1.4;
+    border-width: 1px;
+    border-color: Overlay.light.with-alpha(0.13);
+    background: PlayerStage.glass;
+    backdrop-blur: root.presence * PlayerStage.blur;
+    drop-shadow-color: Overlay.dark.with-alpha(0.5);
+    drop-shadow-offset-y: 14px;
+    drop-shadow-blur: 40px;
+
+    blocker := TouchArea {
+        scroll-event(event) => {
+            root.offset = clamp(root.offset - event.delta-y, 0px, root.furthest);
+            accept
+        }
+
+        heading := TouchArea {
+            x: 14px;
+            y: 14px;
+            width: min(parent.width - 76px, heading-row.preferred-width);
+            height: 40px;
+            enabled: root.open && VideoData.seasons.length > 1;
+            mouse-cursor: self.enabled ? pointer : default;
+            accessible-role: button;
+            accessible-label: "Season, " + (VideoData.season >= 0 && VideoData.season < VideoData.seasons.length ? VideoData.seasons[VideoData.season] : "Episodes");
+            accessible-expandable: true;
+            accessible-expanded: root.seasons-open;
+            accessible-action-default => { if self.enabled { root.choosing = !root.choosing; } }
+            clicked => { root.choosing = !root.choosing; }
+
+            heading-row := HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+
+                Text {
+                    text: VideoData.season >= 0 && VideoData.season < VideoData.seasons.length ? VideoData.seasons[VideoData.season] : "Episodes";
+                    overflow: elide;
+                    color: Overlay.light;
+                    font-size: 22px;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
+                }
+
+                if VideoData.seasons.length > 1: VerticalLayout {
+                    alignment: center;
+
+                    Icon {
+                        source: @image-url("../assets/icons/chevron-down.svg");
+                        size: 18px;
+                        tint: Overlay.light;
+                        transform-rotation: root.seasons-open ? 180deg : 0deg;
+                        animate transform-rotation { duration: Motion.base; easing: Tokens.ease-calm; }
+                    }
+                }
+            }
+        }
+
+        GlyphButton {
+            x: parent.width - self.width - 14px;
+            y: 14px;
+            size: 40px;
+            glyph: 18px;
+            label: "Close the episode list";
+            icon: @image-url("../assets/icons/close.svg");
+            enabled: root.open;
+            clicked => { VideoData.toggle-episodes(); }
+        }
+
+        view := Rectangle {
+            property <int> first: max(0, floor(root.drawn-offset / root.pitch));
+            property <int> count: min(VideoData.episodes.length - self.first, ceil(self.height / root.pitch) + 1);
+            x: 14px;
+            y: 62px;
+            width: parent.width - 28px;
+            height: max(0px, parent.height - 76px);
+            clip: true;
+
+            if VideoData.episodes.length == 0: Text {
+                text: "No other episodes here";
+                color: Overlay.light.with-alpha(0.7);
+                font-size: 15px;
+            }
+
+            SoftLight {
+                y: -root.drawn-offset;
+                width: parent.width;
+                height: parent.height;
+                selection: VideoData.current-episode;
+                shown: VideoData.current-episode >= 0;
+                target-x: 4px;
+                target-y: max(0, VideoData.current-episode) * root.pitch + 4px;
+                target-width: VideoData.current-episode >= 0 ? parent.width - 8px : 0px;
+                target-height: root.pitch - 8px;
+            }
+
+            for slot in max(0, view.count): EpisodeEntry {
+                property <int> index: view.first + slot;
+                y: self.index * root.pitch - root.drawn-offset;
+                width: parent.width;
+                height: root.pitch;
+                art-width: root.art-width;
+                episode: VideoData.episodes[self.index];
+                focused: root.episode-focus == self.index;
+                interactive: root.open && !root.seasons-open;
+            }
+        }
+
+        menu := Panel {
+            open: root.seasons-open;
+            x: 14px;
+            y: 58px + self.rise;
+            width: min(280px, parent.width - 28px);
+            height: min(VideoData.seasons.length * 42px + 20px, parent.height - 72px);
+            background: #16161a.with-alpha(0.97);
+            clip: true;
+
+            season-scroll := Flickable {
+                property <int> selected: root.season-focus;
+                interactive: root.seasons-open;
+                content-width: self.width;
+                content-height: VideoData.seasons.length * 42px + 20px;
+
+                changed selected => {
+                    if self.selected >= 0 {
+                        self.content-y = -clamp(self.selected * 42px - self.height / 2, 0px, max(0px, self.content-height - self.height));
+                    }
+                }
+
+                for season[index] in VideoData.seasons: Rectangle {
+                    x: 10px;
+                    y: 10px + index * 42px;
+                    width: parent.width - 20px;
+                    height: 42px;
+                    border-radius: PlayerStage.row-corner;
+                    background: Overlay.light.with-alpha(season-touch.has-hover || index == root.season-focus ? 0.12 : 0);
+                    border-width: index == root.season-focus ? 1px : 0px;
+                    border-color: Overlay.light.with-alpha(0.4);
+                    accessible-role: button;
+                    accessible-label: season;
+                    accessible-action-default => { season-touch.choose(); }
+
+                    Text {
+                        x: 12px;
+                        width: parent.width - 48px;
+                        height: parent.height;
+                        text: season;
+                        overflow: elide;
+                        color: Overlay.light.with-alpha(index == VideoData.season ? 1 : 0.8);
+                        font-size: 15px;
+                        font-weight: index == VideoData.season ? Tokens.weight-semibold : Tokens.weight-regular;
+                        vertical-alignment: center;
+                    }
+
+                    if index == VideoData.season: Icon {
+                        x: parent.width - self.width - 12px;
+                        source: @image-url("../assets/icons/check.svg");
+                        size: 16px;
+                        tint: Overlay.light;
+                    }
+
+                    season-touch := TouchArea {
+                        function choose() {
+                            root.choosing = false;
+                            VideoData.choose-season(index);
+                        }
+                        enabled: root.seasons-open;
+                        mouse-cursor: pointer;
+                        clicked => { self.choose(); }
+                    }
+                }
+            }
+        }
+    }
+}

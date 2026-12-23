@@ -129,6 +129,10 @@ impl<K: Key, R> TableSpec<K, R> {
             record: PhantomData,
         }
     }
+
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
 }
 
 pub struct Store(Database);
@@ -150,6 +154,29 @@ impl Store {
 
     pub fn write(&self) -> Result<WriteTransaction, StoreError> {
         Ok(WriteTransaction(self.0.begin_write()?))
+    }
+
+    pub fn load<'k, K: Key, R: Record>(
+        &self,
+        spec: &TableSpec<K, R>,
+        key: impl Borrow<K::SelfType<'k>>,
+    ) -> Result<Option<R>, StoreError> {
+        match self.read()?.open_if_exists(spec)? {
+            Some(table) => table.get(key),
+            None => Ok(None),
+        }
+    }
+
+    pub fn save<'k, K: Key, R: Record>(
+        &self,
+        spec: &TableSpec<K, R>,
+        key: impl Borrow<K::SelfType<'k>>,
+        record: &R,
+    ) -> Result<(), StoreError> {
+        let write = self.write()?;
+
+        write.open(spec)?.insert(key, record)?;
+        write.commit()
     }
 }
 

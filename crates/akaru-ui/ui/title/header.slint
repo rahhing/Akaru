@@ -1,0 +1,270 @@
+import { FillPicture } from "../components/picture.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { DownloadPhase } from "../data.slint";
+import { FocusState, Ids, Tip, TitleMenu } from "../state.slint";
+import { TitleData } from "../pages.slint";
+import { Icon } from "../components/basics.slint";
+import { Button, ButtonIntent, IconButton } from "../components/buttons.slint";
+import { DownloadButton } from "../components/download-button.slint";
+import { DiscordData, IncognitoButton } from "../components/incognito.slint";
+import { Motion } from "../components/motion.slint";
+import { Look } from "../styles.slint";
+import { ShownTitle } from "model.slint";
+
+component Fact inherits Text {
+    font-weight: Tokens.weight-medium;
+    color: Theme.ink.with-alpha(0.74);
+    vertical-alignment: center;
+}
+
+export component TitleCover inherits Rectangle {
+    border-radius: Look.card-corner;
+    clip: true;
+    background: Theme.gray-900;
+    drop-shadow-blur: 30px;
+    drop-shadow-offset-y: 14px;
+    drop-shadow-color: #0008;
+    if TitleData.header.cover.width == 0: Icon {
+        source: @image-url("../assets/icons/film.svg");
+        size: 32px;
+        tint: Theme.muted;
+    }
+    FillPicture {
+        source: TitleData.header.cover;
+        opacity: self.source.width > 0 ? 1 : 0;
+        transform-scale: touch.pressed ? Motion.press-scale : touch.has-hover && Motion.on ? 1.02 : 1;
+        animate opacity, transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+    if TitleData.film && ShownTitle.movie.watched: Rectangle {
+        background: #3e3e3e.with-alpha(touch.has-hover ? 0.04 : 0.22);
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        enabled: TitleData.film && ShownTitle.has-source;
+        clicked => { TitleData.play(); }
+    }
+}
+
+export component TitleWords inherits Rectangle {
+    in property <length> size;
+    property <length> drawn: max(root.size * 0.5, min(root.size, root.size * (root.width * 1.8) / max(1px, measure.preferred-width)));
+    out property <length> extent: min(root.width, words.x + words.preferred-width);
+    height: words.height;
+
+    measure := Text {
+        visible: false;
+        text: TitleData.header.title;
+        font-size: root.size;
+        font-weight: 800;
+        letter-spacing: root.size * -0.045;
+    }
+    words := Text {
+        x: -0.05 * root.drawn;
+        y: 0px;
+        width: parent.width - self.x;
+        height: min(self.preferred-height, ceil((self.font-metrics.ascent - self.font-metrics.descent) / 1px * 2.05) * 1px);
+        text: TitleData.header.title;
+        color: Theme.ink;
+        font-size: root.drawn;
+        font-weight: 800;
+        letter-spacing: root.drawn * -0.045;
+        wrap: word-wrap;
+        overflow: elide;
+        vertical-alignment: top;
+    }
+}
+
+export component TitleFacts inherits HorizontalLayout {
+    in property <length> size: 14px;
+
+    height: ceil(root.size * 1.28 / 1px) * 1px;
+    alignment: start;
+    spacing: 12px;
+
+    if TitleData.header.score > 0: Fact {
+        text: TitleData.header.score-text;
+        font-size: root.size;
+        color: Theme.ink;
+    }
+    Fact {
+        text: TitleData.header.format-line != "" ? TitleData.header.format-line : TitleData.header.kind;
+        font-size: root.size;
+    }
+    if ShownTitle.total != "" || (TitleData.film && ShownTitle.movie.length != ""): Fact {
+        text: TitleData.film ? ShownTitle.movie.length : ShownTitle.total + (ShownTitle.total == "1" ? " episode" : " episodes");
+        font-size: root.size;
+    }
+    if TitleData.header.genres.length > 0: Fact {
+        text: TitleData.header.genres[0] + (TitleData.header.genres.length > 1 ? ", " + TitleData.header.genres[1] : "")
+            + (TitleData.header.genres.length > 2 ? ", " + TitleData.header.genres[2] : "");
+        min-width: 0px;
+        font-size: root.size;
+        overflow: elide;
+    }
+}
+
+export component TitleStory inherits Rectangle {
+    in property <int> lines: 3;
+    in property <length> size: 15px;
+    in property <float> leading: 1.31;
+    out property <length> reveal: TitleData.expanded ? max(0px, summary.preferred-height - self.collapsed) : 0px;
+    property <length> collapsed: ceil((summary.font-metrics.ascent - summary.font-metrics.descent) / 1px * root.lines * root.leading) * 1px;
+    property <bool> lengthy: summary.preferred-height > self.collapsed + 2px;
+
+    height: ShownTitle.synopsis == "" ? 0px : min(self.collapsed, summary.preferred-height) + self.reveal;
+    animate reveal { duration: Motion.base; easing: Tokens.ease-calm; }
+    init => { TitleData.can-expand = self.lengthy; }
+    changed lengthy => { TitleData.can-expand = self.lengthy; }
+
+    Rectangle {
+        width: parent.width;
+        clip: true;
+        summary := Text {
+            x: 0;
+            y: 0;
+            width: parent.width - 58px;
+            height: max(root.collapsed, self.preferred-height);
+            text: ShownTitle.synopsis;
+            color: Theme.ink.with-alpha(0.84);
+            font-size: root.size;
+            line-height-factor: root.leading;
+            wrap: word-wrap;
+            vertical-alignment: top;
+        }
+    }
+
+    if root.lengthy: Button {
+        x: parent.width - self.width;
+        y: parent.height - self.height + 5px;
+        size: 36px;
+        text: TitleData.expanded ? "Less" : "More";
+        padding-x: 9px;
+        intent: ButtonIntent.gray-basic;
+        focused: FocusState.is(Ids.title, Ids.title-actions-row, 36);
+        clicked => { TitleData.expanded = !TitleData.expanded; }
+    }
+}
+
+export component TitleActions inherits HorizontalLayout {
+    in property <length> size: 44px;
+    in property <bool> brief;
+    property <bool> saved: TitleData.saved(TitleData.header.id, TitleMenu.revision);
+    property <int> more-requests: TitleData.more-requests;
+    property <length> glyph: round(root.size * 0.41 / 1px) * 1px;
+
+    changed more-requests => { more.clicked(); }
+    height: root.size;
+    spacing: 10px;
+    alignment: start;
+
+    if ShownTitle.has-source: Button {
+        z: 1;
+        size: root.size;
+        text: ShownTitle.play-label;
+        rounded: true;
+        padding-x: round(root.size * 0.455 / 1px) * 1px;
+        intent: ButtonIntent.white;
+        icon: @image-url("../assets/icons/play.svg");
+        has-icon: true;
+        focused: FocusState.is(Ids.title, Ids.title-actions-row, 0);
+        clicked => { TitleData.play(); }
+    }
+    if !root.brief && ShownTitle.download && (!TitleData.film || ShownTitle.movie.transfer.phase == DownloadPhase.idle): Button {
+        size: root.size;
+        text: "Download";
+        padding-x: 20px;
+        rounded: true;
+        glass: true;
+        icon: @image-url("../assets/icons/downloads.svg");
+        has-icon: true;
+        focused: FocusState.is(Ids.title, Ids.title-actions-row, 4);
+        clicked => { ShownTitle.save-video(); }
+    }
+    if root.brief && ShownTitle.download && (!TitleData.film || ShownTitle.movie.transfer.phase == DownloadPhase.idle): IconButton {
+        size: root.size;
+        icon-size: root.glyph;
+        glass: true;
+        icon: @image-url("../assets/icons/downloads.svg");
+        tip: "Download";
+        focused: FocusState.is(Ids.title, Ids.title-actions-row, 4);
+        clicked => {
+            Tip.open = false;
+            ShownTitle.save-video();
+        }
+    }
+    if TitleData.film && ShownTitle.movie.transfer.phase != DownloadPhase.idle: DownloadButton {
+        cross-axis-self-alignment: center;
+        status: ShownTitle.movie.transfer;
+        focused: FocusState.is(Ids.title, Ids.title-actions-row, 4);
+        clicked => { ShownTitle.save-video(); }
+    }
+    IconButton {
+        size: root.size;
+        icon-size: root.glyph;
+        glass: true;
+        icon: root.saved ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/plus.svg");
+        tip: root.saved ? "Remove from My lists" : "Save to My lists";
+        focused: FocusState.is(Ids.title, Ids.title-actions-row, 3);
+        clicked => { TitleData.toggle-saved(); }
+    }
+    if DiscordData.enabled: IncognitoButton {
+        size: root.size;
+        icon-size: root.glyph;
+        glass: !DiscordData.hidden;
+        clicked => { DiscordData.toggle(); }
+        focused: FocusState.is(Ids.title, Ids.title-actions-row, 35);
+    }
+    more := IconButton {
+        size: root.size;
+        icon-size: root.glyph;
+        glass: true;
+        icon: @image-url("../assets/icons/ellipsis.svg");
+        tip: "More actions";
+        focused: FocusState.is(Ids.title, Ids.title-actions-row, 37);
+        clicked => {
+            Tip.open = false;
+            TitleMenu.request(TitleData.header.id, TitleData.header.title, self.absolute-position.x, self.absolute-position.y + self.height + 6px);
+        }
+    }
+}
+
+export component TitleProgress inherits Rectangle {
+    in property <bool> inline;
+    out property <bool> known: (ShownTitle.total != "" && ShownTitle.watched != "")
+        || (TitleData.film && (ShownTitle.movie.progress > 0 || ShownTitle.movie.watched || TitleData.header.watched));
+    property <float> fraction: TitleData.film ? (ShownTitle.movie.watched || TitleData.header.watched ? 1 : ShownTitle.movie.progress)
+        : ShownTitle.watched.to-float() / max(1, ShownTitle.total.to-float());
+
+    visible: root.known;
+    height: 30px;
+
+    line := Rectangle {
+        x: 0px;
+        y: root.inline ? (parent.height - self.height) / 2 : 0px;
+        width: root.inline ? min(150px, parent.width / 2) : parent.width;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.ink.with-alpha(root.inline ? 0.28 : 0.18);
+        Rectangle {
+            x: 0;
+            width: parent.width * clamp(root.fraction, 0, 1);
+            border-radius: 2px;
+            background: Theme.ink;
+        }
+    }
+    Text {
+        x: root.inline ? line.width + 14px : 0px;
+        y: root.inline ? 0px : 12px;
+        height: root.inline ? parent.height : 18px;
+        width: parent.width - self.x;
+        text: TitleData.film ? (root.fraction >= 1 ? "Watched" : TitleData.header.next-line)
+            : ShownTitle.watched + " of " + ShownTitle.total + " watched";
+        color: Theme.ink.with-alpha(root.inline ? 0.77 : 0.58);
+        font-size: root.inline ? 15px : 13px;
+        font-weight: root.inline ? Tokens.weight-medium : Tokens.weight-regular;
+        vertical-alignment: root.inline ? center : top;
+        overflow: elide;
+    }
+}

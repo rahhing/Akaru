@@ -17,7 +17,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::{
     AppWindow, DownloadPhase, DownloadStatus, HoverCard, Ids, MangaChapterRow, MangaData, MangaRow,
-    MangaShelf, MangaSpotlight, Poster, TitlePersonRow,
+    MangaSpotlight, Notice, NoticeAct, NoticeKind, Poster, TitlePersonRow,
     artwork::Kind,
     browser,
     focus::{self, Exit, PageFocus},
@@ -26,6 +26,8 @@ use crate::{
         Context, Controller,
         downloads::live::{self, LiveDownloads},
         manga_reader::ReaderRequest,
+        notice,
+        shelves::{Shelf, refresh},
     },
 };
 
@@ -97,6 +99,7 @@ pub struct MangaController {
     title: RefCell<Option<MangaTitle>>,
     entries: Vec<AniListEntry>,
     trending: RefCell<Vec<MangaTitle>>,
+    trending_state: RefCell<Notice>,
     local: RefCell<Vec<LocalReadingItem>>,
     items: RefCell<Vec<Item>>,
     providers: RefCell<Vec<ReadingProvider>>,
@@ -147,6 +150,7 @@ impl MangaController {
             entries,
             title: RefCell::default(),
             trending: RefCell::default(),
+            trending_state: RefCell::default(),
             local: RefCell::default(),
             items: RefCell::default(),
             providers: RefCell::default(),
@@ -192,6 +196,7 @@ impl MangaController {
         data.set_cover(Image::default());
         data.set_query("".into());
         data.set_status("".into());
+        data.set_notice(Notice::default());
         data.set_rows(ModelRc::default());
         data.set_shelves(ModelRc::default());
         data.set_banner(Image::default());
@@ -543,7 +548,7 @@ impl MangaController {
                         match title {
                             Ok(title) => this.set_title(title),
                             Err(error) if this.title.borrow().is_none() => {
-                                this.status(&error.to_string())
+                                this.notify(notice::failure("This manga", &error));
                             }
                             Err(_) => {}
                         }
@@ -554,9 +559,15 @@ impl MangaController {
                 },
             );
         } else {
-            self.render_home();
+            let offline = self.ctx.offline.get();
 
-            if !self.ctx.offline.get() {
+            self.trending_is(if offline {
+                notice::offline()
+            } else {
+                notice::loading()
+            });
+
+            if !offline {
                 let profile = self.profile.clone();
                 let weak = Rc::downgrade(self);
 
@@ -568,12 +579,11 @@ impl MangaController {
                         match trending {
                             Ok(trending) => {
                                 *this.trending.borrow_mut() = trending;
-                                this.render_home();
+                                this.trending_is(Notice::default());
                             }
-                            Err(_) if this.entries.is_empty() && this.local.borrow().is_empty() => {
-                                this.status("Trending manga is temporarily unavailable.");
+                            Err(error) => {
+                                this.trending_is(notice::failure("Manga", &error));
                             }
-                            Err(_) => {}
                         }
                     },
                 );
@@ -586,11 +596,12 @@ impl MangaController {
             return;
         };
         let data = ui.global::<MangaData>();
-        let chapters = title
-            .total
-            .map_or_else(|| "Manga".to_owned(), |total| format!("{total} chapters"));
+        let chapters = title.total.map_or_else(
+            || "Manga".to_owned(),
+            |total| crate::text::count(total as usize, "chapter", "chapters"),
+        );
         let detail = if title.year > 0 {
-            format!("{chapters}  ·  {}", title.year)
+            format!("{chapters} · {}", title.year)
         } else {
             chapters
         };
@@ -651,7 +662,7 @@ impl MangaController {
                 .into(),
         );
         data.set_genre_line(details.genres.join(", ").into());
-        data.set_rank_line(details.rankings.join("  ·  ").into());
+        data.set_rank_line(details.rankings.join(" · ").into());
         if !details.characters.is_empty() || self.portraits.borrow().is_empty() {
             let portraits: Vec<String> = details
                 .characters
@@ -718,9 +729,7 @@ impl MangaController {
             self.load_chapters(saved);
         } else if self.providers.borrow().is_empty() {
             if self.title.borrow().is_some() {
-                self.status(
-                    "No manga source available. Install a manga source extension to load chapters.",
-                );
+                self.status("No manga source yet. Install one in Extensions to see chapters.");
             }
         } else {
             self.search(data.get_query().to_string(), true);
@@ -797,13 +806,13 @@ impl MangaController {
                         }
 
                         let notice = if results.is_empty() {
-                            "No matches found on this source."
+                            "No matches at this source."
                         } else {
                             "Choose the matching title."
                         };
 
                         if automatic {
-                            this.status(&format!("{notice} Use Manual match to pick one."));
+                            this.status(&format!("{notice} Choose Fix match to pick one."));
                         } else {
                             data.set_match_status(notice.into());
                         }
@@ -825,8 +834,10 @@ impl MangaController {
                         )));
                         *this.matches.borrow_mut() = results;
                     }
-                    Err(error) if automatic => this.status(&error.to_string()),
-                    Err(error) => data.set_match_status(error.to_string().into()),
+                    Err(error) if automatic => {
+                        this.notify(notice::failure("The chapters", &error));
+                    }
+                    Err(error) => data.set_match_status(crate::text::explain(&error).into()),
                 }
             },
         );
@@ -852,7 +863,7 @@ impl MangaController {
         if let Some(id) = self.id
             && let Err(error) = self.profile.save_manga_match(id, &matched)
         {
-            self.ctx.toast(&error.to_string());
+            self.ctx.toast(&crate::text::explain(&error));
         }
 
         self.load_chapters(matched);
@@ -889,17 +900,22 @@ impl MangaController {
                 match chapters {
                     Ok(chapters) => {
                         this.status(if chapters.is_empty() {
-                            "No chapters found. Try another source or use Manual match."
+                            "No chapters found. Try another source or choose Fix match."
                         } else {
                             ""
                         });
                         *this.chapters.borrow_mut() = chapters;
                         this.rebuild_chapters();
                     }
-                    Err(error) => this.status(&error.to_string()),
+                    Err(error) => this.notify(notice::failure("The chapters", &error)),
                 }
             },
         );
+    }
+
+    pub(crate) fn trending_is(&self, state: Notice) {
+        *self.trending_state.borrow_mut() = state;
+        self.render_home();
     }
 
     fn render_home(&self) {
@@ -940,7 +956,7 @@ impl MangaController {
                     &mut rows,
                     &mut items,
                     item,
-                    &format!("Page {} · Local library", position.page + 1),
+                    &format!("Page {} · On this device", position.page + 1),
                 );
             }
 
@@ -950,10 +966,10 @@ impl MangaController {
         }
 
         if !local.is_empty() {
-            heading(&mut rows, "Local manga");
+            heading(&mut rows, "On this device");
 
             for item in local.iter() {
-                local_row(&mut rows, &mut items, item, "Local library");
+                local_row(&mut rows, &mut items, item, "On this device");
             }
         }
 
@@ -999,11 +1015,22 @@ impl MangaController {
             }
         }
 
-        if rows.is_empty() {
-            self.status("Add a library folder or manga to your AniList list to get started.");
-        } else {
-            self.status("");
-        }
+        let state = self.trending_state.borrow().clone();
+
+        self.notify(match (rows.is_empty(), state.kind) {
+            (true, NoticeKind::None) => notice::empty(
+                "No manga here yet",
+                "Add a library folder, or add manga to your AniList list.",
+                "Open settings",
+                NoticeAct::Settings,
+            ),
+            (true, _) => state,
+            (false, NoticeKind::Failed) => Notice {
+                title: "Trending manga couldn’t be loaded".into(),
+                ..state
+            },
+            (false, _) => Notice::default(),
+        });
 
         *self.items.borrow_mut() = items;
         self.set_rows(rows);
@@ -1212,7 +1239,7 @@ impl MangaController {
         data.set_available_count(chapters.len() as i32);
         data.set_has_source(!chapters.is_empty() || self.current_match.borrow().is_some());
         data.set_languages(choice_model("All languages", &languages));
-        data.set_scanlators(choice_model("All scanlators", &scanlators));
+        data.set_scanlators(choice_model("All groups", &scanlators));
         data.set_can_read(!chapters.is_empty());
         data.set_chapter_rows(ModelRc::new(VecModel::from(models)));
 
@@ -1335,7 +1362,7 @@ impl MangaController {
                         ctx.toast(&notice);
                     }
                 }
-                _ => ctx.toast("Could not open AniList"),
+                _ => ctx.toast("Couldn’t open AniList. Try again."),
             },
         );
     }
@@ -1536,16 +1563,16 @@ impl MangaController {
                 context.push(title.year.to_string());
             }
             if let Some(chapters) = title.total {
-                context.push(format!("{chapters} chapters"));
+                context.push(crate::text::count(chapters as usize, "chapter", "chapters"));
             }
             if let Some(volumes) = title.volumes {
-                context.push(format!("{volumes} volumes"));
+                context.push(crate::text::count(volumes as usize, "volume", "volumes"));
             }
             if !context.is_empty() {
                 if !detail.is_empty() {
                     context.insert(0, detail);
                 }
-                detail = context.join("  ·  ");
+                detail = context.join(" · ");
             }
             description = crate::text::strip_markup(&title.description);
             if !title.banner.is_empty() && title.banner != title.cover {
@@ -1711,7 +1738,7 @@ impl MangaController {
                     .await;
 
                     if let Err(error) = result {
-                        failed.push((key, error.to_string()));
+                        failed.push((key, crate::text::explain(&error)));
                     }
                 }
 
@@ -1744,6 +1771,14 @@ impl MangaController {
     fn status(&self, status: &str) {
         if let Some(ui) = self.ctx.ui.upgrade() {
             ui.global::<MangaData>().set_status(status.into());
+        }
+        self.notify(Notice::default());
+    }
+
+    fn notify(&self, notice: Notice) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<MangaData>().set_notice(notice.clone());
+            notice::offer(&self.focus, &ui, &notice);
         }
     }
 }
@@ -1891,11 +1926,10 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows) {
     for (row, url) in rows {
         if row.heading {
             if !entries.is_empty() {
-                shelves.push(MangaShelf {
+                shelves.push(Shelf {
                     title: name,
-                    entries: ModelRc::from(entries.as_slice()),
+                    cards: std::mem::take(&mut entries),
                 });
-                entries.clear();
             }
             name = row.label.clone();
         } else {
@@ -1908,23 +1942,23 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows) {
                 cover_url: url.as_str().into(),
                 banner_url: row.banner_url.clone(),
                 has_banner: !row.banner_url.is_empty(),
-                action: "View manga".into(),
+                action: "Details".into(),
                 ..Poster::default()
             });
         }
     }
     if !entries.is_empty() {
-        shelves.push(MangaShelf {
+        shelves.push(Shelf {
             title: name,
-            entries: ModelRc::from(entries.as_slice()),
+            cards: entries,
         });
     }
-    data.set_shelves(ModelRc::from(shelves.as_slice()));
+    refresh(data.get_shelves(), shelves, |model| data.set_shelves(model));
 }
 
 pub(super) fn chapter_label(chapter: &MangaChapter) -> String {
     match (chapter.number.is_empty(), chapter.title.is_empty()) {
-        (false, false) => format!("Chapter {}  ·  {}", chapter.number, chapter.title),
+        (false, false) => format!("Chapter {} · {}", chapter.number, chapter.title),
         (false, true) => format!("Chapter {}", chapter.number),
         (true, false) => chapter.title.clone(),
         (true, true) => "Chapter".into(),
@@ -2128,7 +2162,7 @@ fn list_row(rows: &mut VisibleRows, items: &mut Vec<Item>, entry: &AniListEntry)
         .unwrap_or_default();
     let label = entry_name(entry);
     let detail = format!(
-        "Chapter {}  ·  {}",
+        "Chapter {} · {}",
         entry.progress,
         reading_status(entry.status)
     );

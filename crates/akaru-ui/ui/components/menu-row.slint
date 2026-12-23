@@ -1,0 +1,58 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Icon } from "basics.slint";
+import { Motion } from "motion.slint";
+import { Look } from "../styles.slint";
+
+export component MenuRow inherits Rectangle {
+    in property <string> text;
+    in property <bool> focused;
+    in property <bool> active: true;
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    property <bool> lit: touch.has-hover || root.focused;
+    callback clicked();
+
+    height: clamp(Look.row-height * 0.7, 36px, 46px);
+    border-radius: Look.row-corner;
+    background: Theme.ink.with-alpha(touch.pressed ? 0.12 : root.lit ? 0.08 : 0);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.active;
+    accessible-action-default => { if root.active { root.clicked(); } }
+
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    HorizontalLayout {
+        padding-left: root.has-icon ? 10px : 5px;
+        padding-right: 10px;
+        spacing: root.has-icon ? 12px : 7px;
+
+        if root.has-icon: Icon {
+            source: root.icon;
+            size: 16px;
+            tint: root.lit ? Theme.ink : Theme.muted-highlight;
+            y: (parent.height - self.height) / 2;
+        }
+
+        @children
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: Theme.ink.with-alpha(root.lit ? 1 : 0.8);
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+            overflow: elide;
+
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.active;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

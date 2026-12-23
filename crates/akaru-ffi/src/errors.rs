@@ -77,7 +77,7 @@ pub enum ProfileError {
     InterfaceZoom { percent: u8 },
     #[error("subtitle scale {percent}% is outside 50–200%")]
     SubtitleScale { percent: u8 },
-    #[error("volume {percent}% is outside 0–100%")]
+    #[error("volume {percent}% is outside 0–150%")]
     Volume { percent: u8 },
     #[error("playback speed {percent}% is outside 25–300%")]
     PlaybackSpeed { percent: u16 },

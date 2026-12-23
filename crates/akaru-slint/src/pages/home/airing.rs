@@ -1,8 +1,11 @@
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use akaru_app::{
-    AniListId, CalendarSnapshot, Card, ProfileId, ReleaseFilter, ReleaseKind, TimeRange, Timestamp,
-    ViewUpdate, merge_and_filter,
+    AniListId, CalendarSnapshot, Card, ProfileId, ReleaseFilter, ReleaseKind,
+    ResolvedCalendarEntry, TimeRange, Timestamp, ViewUpdate, merge_and_filter,
 };
 use jiff::{Timestamp as Instant, ToSpan, ZonedDateTime, tz::TimeZone};
 use slint::{Timer, TimerMode};
@@ -38,12 +41,52 @@ struct Schedule {
 }
 
 #[derive(Clone, Debug)]
-struct Release {
+pub(super) struct Release {
     anilist: Option<AniListId>,
-    card: Card,
-    episode: u32,
-    time: i64,
-    kind: ReleaseKind,
+    pub(super) card: Card,
+    pub(super) episode: u32,
+    pub(super) time: i64,
+    pub(super) kind: ReleaseKind,
+    pub(super) watched: bool,
+}
+
+impl Release {
+    fn tracked(item: &ResolvedCalendarEntry) -> Option<Self> {
+        let entry = &item.entry;
+        let key = entry.title_key.clone()?;
+
+        Some(Self {
+            anilist: entry.anilist_id,
+            card: schedule::release_card(entry, key),
+            episode: entry.episode_number,
+            time: entry.air_time.unix_millis(),
+            kind: entry.release_kind,
+            watched: item.watched,
+        })
+    }
+
+    fn public(row: Aired) -> Option<Self> {
+        let time = row.aired_at.checked_mul(1000)?;
+
+        if row.episode == 0
+            || row.title.id <= 0
+            || row.title.title.trim().is_empty()
+            || matches!(row.title.format.as_deref(), Some("MOVIE" | "TV_SHORT"))
+        {
+            return None;
+        }
+
+        let id = AniListId::new(row.title.id as u32);
+
+        Some(Self {
+            anilist: Some(id),
+            card: crate::router::anilist_preview(row.title, id).0,
+            episode: row.episode,
+            time,
+            kind: ReleaseKind::Sub,
+            watched: false,
+        })
+    }
 }
 
 impl State {
@@ -55,6 +98,7 @@ impl State {
                 library: None,
                 empty: RefCell::new("Loading upcoming episodes…".into()),
                 loading: Cell::new(true),
+                failed: Cell::new(false),
                 title: TodayRow::AiringNext.label().into(),
                 model: DiffModel::new(),
                 wide: DiffModel::new(),
@@ -95,81 +139,110 @@ fn range(now: &ZonedDateTime) -> TimeRange {
     )
 }
 
-fn releases(schedule: &Schedule, public: Vec<Aired>, now: &ZonedDateTime) -> Vec<Release> {
-    let now_ms = now.timestamp().as_millisecond();
-    let window = range(now);
-
-    let valid = |time| time > now_ms && time < window.end.unix_millis();
+fn tracked_releases(schedule: &Schedule, wanted: impl Fn(i64, bool) -> bool) -> Vec<Release> {
     let eligible = schedule.tracked.entries.iter().filter(|item| {
         let entry = &item.entry;
         item.resolvable
-            && !item.watched
             && !entry.delayed
             && !entry.is_movie
             && entry.episode_number > 0
             && !entry.title.trim().is_empty()
             && entry.title_key.is_some()
-            && valid(entry.air_time.unix_millis())
+            && wanted(entry.air_time.unix_millis(), item.watched)
     });
-    let tracked = merge_and_filter(eligible, |item| &item.entry, None, schedule.filter);
-    let mut seen = HashSet::new();
 
-    if !tracked.is_empty() || schedule.filter == ReleaseFilter::DubOnly {
-        return tracked
-            .into_iter()
-            .filter_map(|item| {
-                let entry = &item.entry;
-                let key = entry.title_key.clone()?;
-                seen.insert(key.clone()).then(|| Release {
-                    anilist: entry.anilist_id,
-                    card: schedule::release_card(entry, key),
-                    episode: entry.episode_number,
-                    time: entry.air_time.unix_millis(),
-                    kind: entry.release_kind,
-                })
-            })
-            .take(LIMIT)
-            .collect();
-    }
+    merge_and_filter(eligible, |item| &item.entry, None, schedule.filter)
+        .into_iter()
+        .filter_map(Release::tracked)
+        .collect()
+}
 
-    let excluded: HashSet<_> = schedule
+fn public_releases(
+    schedule: &Schedule,
+    mut public: Vec<Aired>,
+    wanted: impl Fn(i64, bool) -> bool,
+) -> Vec<Release> {
+    let known: HashMap<_, _> = schedule
         .tracked
         .entries
         .iter()
         .filter(|item| item.watched || item.entry.delayed)
-        .filter_map(|item| Some((item.entry.anilist_id?, item.entry.episode_number)))
+        .filter_map(|item| Some(((item.entry.anilist_id?, item.entry.episode_number), item)))
         .collect();
-    let mut public = public;
 
     public.sort_by_key(|row| (row.aired_at, row.title.id, row.episode));
     public
         .into_iter()
-        .filter_map(|row| {
-            let time = row.aired_at.checked_mul(1000)?;
+        .filter_map(Release::public)
+        .filter_map(|release| {
+            let item = release
+                .anilist
+                .and_then(|id| known.get(&(id, release.episode)));
 
-            if !valid(time)
-                || row.episode == 0
-                || row.title.id <= 0
-                || row.title.title.trim().is_empty()
-                || matches!(row.title.format.as_deref(), Some("MOVIE" | "TV_SHORT"))
-            {
+            if item.is_some_and(|item| item.entry.delayed) {
                 return None;
             }
 
-            let id = AniListId::new(row.title.id as u32);
+            let watched = item.is_some();
 
-            if excluded.contains(&(id, row.episode)) {
-                return None;
-            }
-            seen.insert(TitleKey::AniList(id)).then(|| Release {
-                anilist: Some(id),
-                card: crate::router::anilist_preview(row.title, id).0,
-                episode: row.episode,
-                time,
-                kind: ReleaseKind::Sub,
-            })
+            wanted(release.time, watched).then_some(Release { watched, ..release })
         })
+        .collect()
+}
+
+fn follows_own_titles(schedule: &Schedule, now: &ZonedDateTime) -> bool {
+    schedule.filter == ReleaseFilter::DubOnly
+        || !tracked_releases(schedule, upcoming_unwatched(now)).is_empty()
+}
+
+fn upcoming_unwatched(now: &ZonedDateTime) -> impl Fn(i64, bool) -> bool + Copy + use<> {
+    let now_ms = now.timestamp().as_millisecond();
+    let end = range(now).end.unix_millis();
+
+    move |time, watched| time > now_ms && time < end && !watched
+}
+
+fn releases(schedule: &Schedule, public: Vec<Aired>, now: &ZonedDateTime) -> Vec<Release> {
+    let wanted = upcoming_unwatched(now);
+    let mut seen = HashSet::new();
+
+    let rows = if follows_own_titles(schedule, now) {
+        tracked_releases(schedule, wanted)
+    } else {
+        public_releases(schedule, public, wanted)
+    };
+
+    rows.into_iter()
+        .filter(|release| seen.insert(release.card.key.clone()))
         .take(LIMIT)
+        .collect()
+}
+
+fn releases_from_today(
+    schedule: &Schedule,
+    public: impl FnOnce(i64) -> Vec<Aired>,
+    now: &ZonedDateTime,
+) -> Vec<Release> {
+    let window = range(now);
+    let (start, end) = (window.start.unix_millis(), window.end.unix_millis());
+
+    let wanted = move |time, _| time >= start && time < end;
+    let mut seen = HashSet::new();
+
+    let rows = if follows_own_titles(schedule, now) {
+        tracked_releases(schedule, wanted)
+    } else {
+        public_releases(schedule, public(start / 1000), wanted)
+    };
+
+    rows.into_iter()
+        .filter(|release| {
+            seen.insert((
+                release.card.key.clone(),
+                release.episode,
+                release.kind == ReleaseKind::Dub,
+            ))
+        })
         .collect()
 }
 
@@ -182,7 +255,7 @@ impl HomeController {
         }
     }
 
-    fn airing_active(&self) -> bool {
+    pub(super) fn airing_active(&self) -> bool {
         !self.airing.left.get()
             && self.ctx.app.active_profile().map(|p| p.id) == self.airing.profile
             && self.layout.borrow().items().iter().any(|item| {
@@ -286,7 +359,7 @@ impl HomeController {
         self.render_airing();
     }
 
-    fn render_airing(self: &Rc<Self>) {
+    pub(super) fn render_airing(self: &Rc<Self>) {
         if !self.airing_active() {
             return;
         }
@@ -325,26 +398,57 @@ impl HomeController {
         let loading = self.airing.pending.borrow().is_some() || (loading && !available);
         let upcoming = releases(schedule, public, &now);
 
+        let from_today = if self.shows_day() {
+            releases_from_today(
+                schedule,
+                |start| {
+                    if offline {
+                        schedule
+                            .saved
+                            .as_ref()
+                            .map(|saved| saved.releases_since(start))
+                            .unwrap_or_default()
+                    } else {
+                        self.airing
+                            .discover
+                            .upgrade()
+                            .map(|discover| discover.public_releases_since(start))
+                            .unwrap_or_default()
+                    }
+                },
+                &now,
+            )
+        } else {
+            Vec::new()
+        };
+
         let empty = if !upcoming.is_empty() {
             ""
         } else if loading {
             "Loading upcoming episodes…"
         } else if available {
-            "No upcoming episodes are scheduled."
+            "No upcoming episodes."
         } else if offline {
-            "You’re offline. Connect to check upcoming episodes."
+            "You’re offline. Connect to see upcoming episodes."
         } else {
-            "Couldn’t load the airing schedule."
+            "Couldn’t load the schedule."
         };
 
         self.airing
             .retry
             .set(upcoming.is_empty() && !available && !loading && !offline);
+        self.airing.rail.failed.set(self.airing.retry.get());
         self.airing.rail.empty.replace(empty.into());
         self.airing.rail.loading.set(loading && upcoming.is_empty());
 
         let zone = TimeZone::system();
         let discover = self.airing.discover.upgrade();
+
+        let fetch = if offline || self.shows_day() {
+            Fetch::Later
+        } else {
+            Fetch::Now
+        };
 
         let posters = upcoming
             .iter()
@@ -352,10 +456,7 @@ impl HomeController {
                 let when = Instant::from_millisecond(row.time)
                     .ok()?
                     .to_zoned_datetime(zone.clone());
-                let mut poster = self
-                    .ctx
-                    .cards
-                    .poster(&row.card, if offline { Fetch::Later } else { Fetch::Now });
+                let mut poster = self.ctx.cards.poster(&row.card, fetch);
 
                 if poster.banner.size().width == 0
                     && let Some(id) = row.anilist
@@ -373,10 +474,10 @@ impl HomeController {
                     ""
                 };
 
-                poster.status_label = format!("Ep. {}{suffix}", row.episode).into();
+                poster.status_label = format!("Episode {}{suffix}", row.episode).into();
                 poster.season = label.as_str().into();
                 poster.format_line = label.into();
-                poster.action = "View title".into();
+                poster.action = "Details".into();
                 Some(poster)
             })
             .collect();
@@ -410,9 +511,20 @@ impl HomeController {
                 },
             );
         }
-        self.airing
-            .previews
-            .replace(upcoming.into_iter().map(|row| row.card).collect());
+        self.airing.previews.replace(
+            upcoming
+                .iter()
+                .chain(&from_today)
+                .map(|row| row.card.clone())
+                .collect(),
+        );
+        if self.shows_day() {
+            self.show_day(
+                from_today,
+                &now,
+                if offline { Fetch::Later } else { Fetch::Now },
+            );
+        }
         self.display_layout(&ui.global::<HomeData>());
         self.rebuild();
     }
@@ -420,7 +532,7 @@ impl HomeController {
 
 #[cfg(test)]
 mod tests {
-    use akaru_app::{CalendarEntry, CalendarSourceKind, ResolvedCalendarEntry};
+    use akaru_app::{CalendarEntry, CalendarSourceKind};
 
     use super::*;
 
@@ -542,5 +654,58 @@ mod tests {
         snapshot.filter = ReleaseFilter::DubOnly;
 
         assert!(releases(&snapshot, other, &now).is_empty());
+    }
+
+    #[test]
+    fn the_day_keeps_what_already_aired_and_what_was_watched() {
+        let midnight = ZonedDateTime::now().start_of_day().unwrap();
+        let now = midnight.checked_add(12.hours()).unwrap();
+        let at = midnight.timestamp().as_second();
+        let hour = 3600;
+
+        let mut snapshot = fixture(vec![
+            tracked(1, 4, at + 2 * hour, ReleaseKind::Sub),
+            tracked(1, 5, at + 14 * hour, ReleaseKind::Sub),
+            tracked(1, 6, at + 7 * 24 * hour, ReleaseKind::Sub),
+            tracked(2, 9, at - hour, ReleaseKind::Sub),
+            tracked(3, 2, at + 3 * hour, ReleaseKind::Sub),
+        ]);
+
+        snapshot.tracked.entries[0].watched = true;
+        snapshot.tracked.entries[4].entry.delayed = true;
+
+        let day = releases_from_today(&snapshot, |_| panic!("the own schedule is enough"), &now);
+
+        assert_eq!(day.iter().map(|r| r.episode).collect::<Vec<_>>(), [4, 5, 6]);
+        assert_eq!(
+            day.iter().map(|r| r.watched).collect::<Vec<_>>(),
+            [true, false, false]
+        );
+    }
+
+    #[test]
+    fn the_day_falls_back_to_the_same_source_as_airing_next() {
+        let midnight = ZonedDateTime::now().start_of_day().unwrap();
+        let now = midnight.checked_add(12.hours()).unwrap();
+        let at = midnight.timestamp().as_second();
+        let hour = 3600;
+
+        let mut snapshot = fixture(vec![tracked(1, 4, at + 2 * hour, ReleaseKind::Sub)]);
+
+        snapshot.tracked.entries[0].watched = true;
+
+        let rows = |_| {
+            vec![
+                public(1, 4, at + 2 * hour),
+                public(2, 7, at + 3 * hour),
+                public(2, 7, at + 3 * hour),
+                public(2, 8, at + 20 * hour),
+            ]
+        };
+        let day = releases_from_today(&snapshot, rows, &now);
+
+        assert_eq!(day.iter().map(|r| r.episode).collect::<Vec<_>>(), [4, 7, 8]);
+        assert!(day[0].watched && !day[1].watched);
+        assert_eq!(releases(&snapshot, rows(0), &now).len(), 1);
     }
 }

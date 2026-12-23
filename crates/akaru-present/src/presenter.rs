@@ -13,7 +13,7 @@ use slint::{ComponentHandle, Image, PlatformError, winit_030::WinitWindowAccesso
 use crate::subsurface::{SubsurfaceError, WaylandFeedback, WaylandSubsurfacePresenter};
 use crate::{
     FrameCapture, FrostRegion, GlUnderlayPresenter, PresentationPath, PresenterStatistics,
-    UnderlayError, software::SoftwarePresenter,
+    UnderlayError, VideoFrame, software::SoftwarePresenter,
 };
 
 pub(crate) type ReadyHook = Box<dyn FnOnce()>;
@@ -224,6 +224,24 @@ impl DesktopPresenter {
             Self::Wayland(presenter) => presenter.set_frost_regions(regions),
             Self::OpenGl { presenter, .. } => presenter.set_frost_regions(regions),
             Self::Software(_) => {}
+        }
+    }
+
+    pub fn set_video_frame(&self, frame: Option<VideoFrame>) {
+        match self {
+            #[cfg(target_os = "linux")]
+            Self::Wayland(presenter) => presenter.set_video_frame(frame),
+            Self::OpenGl { presenter, .. } => presenter.set_video_frame(frame),
+            Self::Software(_) => {}
+        }
+    }
+
+    pub fn moves_video(&self) -> bool {
+        match self {
+            #[cfg(target_os = "linux")]
+            Self::Wayland(presenter) => presenter.moves_video(),
+            Self::OpenGl { presenter, .. } => presenter.moves_video(),
+            Self::Software(_) => true,
         }
     }
 

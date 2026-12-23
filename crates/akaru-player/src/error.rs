@@ -38,9 +38,9 @@ impl fmt::Display for MpvErrorCode {
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlayerError {
-    #[error("mpv_create returned no handle")]
+    #[error("the player couldn’t start. Restart Akaru")]
     CreateFailed,
-    #[error("mpv_initialize failed: {0}")]
+    #[error("the player couldn’t start. Restart Akaru")]
     InitializeFailed(MpvErrorCode),
     #[error("mpv rejected option {name}: {code}")]
     OptionRejected { name: String, code: MpvErrorCode },
@@ -57,13 +57,13 @@ pub enum PlayerError {
     CommandFailed { command: String, code: MpvErrorCode },
     #[error("writing property {name} failed: {code}")]
     PropertyWriteFailed { name: String, code: MpvErrorCode },
-    #[error("the session was condemned after a write hung for {waited_ms} ms")]
+    #[error("the player stopped answering. Open the title again")]
     SessionCondemned { waited_ms: u64 },
-    #[error("the session is closed")]
+    #[error("the player has closed. Open the title again")]
     SessionClosed,
-    #[error("timed out waiting for the player")]
+    #[error("the player took too long to answer. Try again")]
     Timeout,
-    #[error("spawning the player thread failed: {0}")]
+    #[error("the player couldn’t start. Restart Akaru")]
     ThreadSpawn(io::Error),
     #[error("no chapter follows the current position")]
     NoNextChapter,

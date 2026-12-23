@@ -2,25 +2,38 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Motion } from "components/motion.slint";
-import { PageLayout } from "components/page-layout.slint";
+import { PageHead, PageLayout } from "components/page-layout.slint";
+import { IconButton } from "components/buttons.slint";
+import { ShelfHeading } from "components/carousel.slint";
+import { Popout, SheetFocus } from "components/overlay.slint";
+import { ShellLayout } from "settings-data.slint";
+import { PagePlace } from "state.slint";
+import { Look } from "styles.slint";
 
 export component PageHeading inherits HorizontalLayout {
     in property <string> title;
     in property <string> subtitle;
+    property <bool> named: PageLayout.titled || root.title != PagePlace.name;
+    property <bool> reached: root.absolute-position.y + root.height > ShellLayout.page-top;
 
     spacing: 12px;
+    init => { PageHead.place(root.reached); }
+    changed reached => { PageHead.place(root.reached); }
 
     VerticalLayout {
         horizontal-stretch: 1;
-        spacing: 4px;
+        spacing: root.named ? 4px : 0px;
+        alignment: root.named ? stretch : center;
 
         Text {
             accessible-id: "page-heading";
-            height: PageLayout.heading-height;
+            height: root.named ? PageLayout.heading-height : 0px;
             text: root.title;
             color: Theme.ink;
-            font-size: 30px;
-            font-weight: Tokens.weight-bold;
+            font-size: PageLayout.heading-size;
+            visible: root.named;
+            font-weight: Look.page-weight;
+            letter-spacing: Look.page-tracking * PageLayout.heading-size;
             vertical-alignment: center;
             overflow: elide;
         }
@@ -33,7 +46,17 @@ export component PageHeading inherits HorizontalLayout {
         }
     }
 
-    @children
+    VerticalLayout {
+        horizontal-stretch: 0;
+        padding-top: PageLayout.tools-drop;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: root.spacing;
+
+            @children
+        }
+    }
 }
 
 export component Arrival inherits Rectangle {
@@ -49,12 +72,25 @@ export component Arrival inherits Rectangle {
     }
 }
 
+export component PageBody inherits VerticalLayout {
+    in property <length> page-width: self.width;
+
+    padding-left: PageLayout.gutter(root.page-width);
+    padding-right: PageLayout.gutter(root.page-width);
+    padding-top: PageLayout.heading-top;
+    padding-bottom: 48px + ShellLayout.bottom-overlay;
+    spacing: PageLayout.shelf-gap(root.page-width);
+    alignment: start;
+}
+
 export component PageScroll inherits ScrollView {
     in property <length> bottom-inset;
     property <length> start;
     property <length> target;
     property <length> last;
     property <bool> moving;
+    property <int> returns: PagePlace.returns;
+    changed returns => { root.travel-to(0px); }
 
     transition := Arrival {
         changed progress => {
@@ -73,8 +109,12 @@ export component PageScroll inherits ScrollView {
         let space = root.visible-height - root.bottom-inset;
         let delta = top < 8px || height > space - 16px ? 8px - top
             : min(0px, space - top - height - 8px);
+        root.travel-to(root.content-y + delta);
+    }
+
+    function travel-to(position: length) {
         root.start = root.content-y;
-        root.target = clamp(root.start + delta, min(0px, root.visible-height - root.content-height), 0px);
+        root.target = clamp(position, min(0px, root.visible-height - root.content-height), 0px);
         root.moving = Motion.on && root.start != root.target;
         if root.moving {
             root.last = root.start;
@@ -85,21 +125,63 @@ export component PageScroll inherits ScrollView {
     }
 }
 
-export component PagePanel inherits Rectangle {
-    in property <float> presence;
+export component SheetTitle inherits Text {
+    color: Theme.ink;
+    font-size: clamp(Look.section-size, 18px, 28px);
+    font-weight: Look.section-weight;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component PagePanel inherits Popout {
+    in property <string> title;
+    in property <string> caption;
     in property <bool> menu;
-    opacity: root.presence;
-    transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
-    border-radius: root.menu ? 20px : 24px;
-    background: Theme.paper.with-alpha(0.62);
-    backdrop-blur: root.presence * 28px;
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.12);
-    drop-shadow-blur: 28px;
-    drop-shadow-offset-y: 10px;
-    drop-shadow-color: #00000066;
+    in property <bool> trapped;
+    callback close();
+
+    sheet: !root.menu;
+    height: body.preferred-height;
     accessible-role: groupbox;
+    accessible-label: root.title;
 
     TouchArea { }
-    @children
+
+    SheetFocus {
+        active: root.trapped;
+        dismiss => { root.close(); }
+
+        body := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 12px;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 4px;
+
+                    if root.caption != "": Text {
+                        text: root.caption;
+                        color: Theme.muted-highlight;
+                        font-size: Tokens.text-sm;
+                    }
+
+                    SheetTitle { text: root.title; }
+                }
+
+                IconButton {
+                    cross-axis-self-alignment: center;
+                    size: 40px;
+                    icon: @image-url("assets/icons/close.svg");
+                    tip: "Close";
+                    clicked => { root.close(); }
+                }
+            }
+
+            @children
+        }
+    }
 }

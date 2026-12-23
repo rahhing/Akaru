@@ -249,37 +249,37 @@ pub enum DeepLink {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum RouteError {
-    #[error("invalid deep link URL")]
+    #[error("this link doesn’t work")]
     InvalidUrl(#[from] url::ParseError),
-    #[error("unknown Auto Downloader tab")]
+    #[error("this link leads to a page that doesn’t exist")]
     AutoDownloaderTab,
-    #[error("expected the akaru URL scheme")]
+    #[error("this isn’t an Akaru link")]
     Scheme,
-    #[error("unknown Akaru deep link host")]
+    #[error("this link leads to a page that doesn’t exist")]
     Host,
-    #[error("deep link query is not UTF-8")]
+    #[error("this link doesn’t work")]
     QueryEncoding(#[source] std::str::Utf8Error),
-    #[error("unknown play mode")]
+    #[error("this link doesn’t work")]
     PlayMode,
-    #[error("invalid launcher content ID")]
+    #[error("this link doesn’t work")]
     ContentId,
-    #[error("server items require both a server and item ID")]
+    #[error("this link is incomplete")]
     IncompleteServerItem,
-    #[error("catalog links require a movie or show type")]
+    #[error("this link is incomplete")]
     CatalogKind,
-    #[error("catalog links require at least one catalog ID")]
+    #[error("this link is incomplete")]
     MissingCatalogId,
-    #[error("invalid TMDB ID")]
+    #[error("this link doesn’t lead to a title")]
     TmdbId,
-    #[error("invalid TVDB ID")]
+    #[error("this link doesn’t lead to a title")]
     TvdbId,
-    #[error("invalid IMDb ID")]
+    #[error("this link doesn’t lead to a title")]
     ImdbId,
-    #[error("invalid Plex GUID hash")]
+    #[error("this link doesn’t lead to a title")]
     PlexHash,
-    #[error("live links require a channel")]
+    #[error("this link doesn’t lead to a channel")]
     MissingChannel,
-    #[error("unknown live start position")]
+    #[error("this link doesn’t work")]
     LiveStart,
 }
 

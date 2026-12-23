@@ -84,6 +84,43 @@ fn old_rows_upgrade_and_explicit_migration_is_idempotent() -> Result<(), StoreEr
 }
 
 #[test]
+fn one_row_is_saved_and_loaded_without_creating_missing_tables() -> Result<(), StoreError> {
+    let store = Store::in_memory()?;
+    let row = Row {
+        name: "Title".into(),
+        duration_ms: 90,
+    };
+
+    let missing_table = store.load(&CURRENT, 1)?;
+    let still_missing = store.read()?.open_if_exists(&CURRENT)?.is_none();
+
+    assert_eq!(missing_table, None);
+    assert!(still_missing);
+
+    store.save(&CURRENT, 1, &row)?;
+
+    let saved = store.load(&CURRENT, 1)?;
+    let missing_row = store.load(&CURRENT, 2)?;
+    let newer_than_schema = store.load(&LEGACY, 1);
+
+    assert_eq!(CURRENT.name(), "migration");
+    assert_eq!(saved, Some(row));
+    assert_eq!(missing_row, None);
+    assert!(matches!(
+        newer_than_schema,
+        Err(StoreError::Record {
+            table: "migration",
+            source: RecordError::UnsupportedVersion {
+                found: 2,
+                current: 1
+            }
+        })
+    ));
+
+    Ok(())
+}
+
+#[test]
 fn dropping_a_write_rolls_back() -> Result<(), StoreError> {
     let store = Store::in_memory()?;
     let initial = store.write()?;

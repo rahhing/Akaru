@@ -1,13 +1,11 @@
 mod plex_watch;
 
-#[path = "../../../fixtures/servers/replay.rs"]
-pub(super) mod replay;
-
 use std::{path::Path, sync::Arc, time::Duration};
 
 use akaru_ids::{CatalogId, Dataset, Entry};
 use akaru_secrets::MemorySecretStore;
 use akaru_servers::Endpoint;
+pub(super) use akaru_testkit as replay;
 use serde_json::{Value, json};
 use tokio::time::timeout;
 

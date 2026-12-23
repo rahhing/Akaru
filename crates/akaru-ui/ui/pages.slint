@@ -1,7 +1,8 @@
+import { Notice } from "components/empty-state.slint";
 import { WatchOrderData } from "watch-order.slint";
 import { StatsSource } from "stats.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxGroupRow, InboxRootRow, InboxScanRow, LibraryTile, MenuRow, Poster, SeekSegment, Slide, TitleHeader, TitlePersonRow } from "data.slint";
-import { VideoFrostRect, VideoMenuKind } from "player.slint";
+import { VideoFrostRect, VideoMenuKind } from "player/kinds.slint";
 import { SignInStep } from "sign-in.slint";
 
 export global BackdropSpotlightData {
@@ -21,9 +22,24 @@ export global HomeData {
     in-out property <image> previous-banner;
     in-out property <image> next-banner;
     in-out property <string> play-label: "Play";
+    in-out property <string> play-note;
     in-out property <int> play-id;
     callback play();
     callback feature-changed();
+    in-out property <int> lead-count;
+    in-out property <int> lead-first;
+    in-out property <int> lead-visit;
+    in-out property <bool> lead-continue;
+    callback turn-lead();
+    callback focus-moved(int, int);
+    callback follow(int);
+    callback resting-on(int, int, bool);
+
+    public pure function plays(poster: Poster) -> bool {
+        return poster.id == self.play-id && poster.id == BackdropSpotlightData.item.id
+            && poster.action != "" && poster.action != "Read" && poster.action != "Details";
+    }
+
     in-out property <bool> backdrop-enabled: true;
     in-out property <bool> managed-layout;
     in-out property <bool> no-sources;
@@ -43,6 +59,7 @@ export global HomeData {
     callback panel-action(int, int);
     callback schedule-updated();
     callback retry-airing();
+    callback arranged();
     callback open-title(int);
     callback open-library(int);
     callback open-episode(int);
@@ -63,7 +80,7 @@ export struct LibraryStorageRow {
 export global LibrariesData {
     in-out property <[LibraryStorageRow]> storage;
     in-out property <StatsSource> inventory-dashboard;
-    in-out property <string> storage-status;
+    in-out property <Notice> notice;
     callback focus-backdrop(string);
     in-out property <string> heading;
     in-out property <image> banner;
@@ -76,7 +93,7 @@ export global LibrariesData {
 export global LibraryData {
     in-out property <string> name;
     in-out property <string> count;
-    in-out property <string> status;
+    in-out property <Notice> notice;
     in-out property <bool> searchable;
     in-out property <[string]> sorts;
     in-out property <image> banner;
@@ -86,6 +103,7 @@ export global LibraryData {
     in-out property <string> search;
     in-out property <length> scroll;
     in-out property <int> columns: 5;
+    callback covers-resized();
     callback open-title(int);
     callback open-episode(int);
     callback focus-backdrop(string);
@@ -197,6 +215,7 @@ export global VideoData {
     in-out property <bool> paused;
     in-out property <bool> muted;
     in-out property <float> volume: 100;
+    in-out property <float> volume-limit: 100;
     in-out property <float> progress;
     in-out property <float> buffered;
     in-out property <string> time-text;
@@ -233,6 +252,7 @@ export global VideoData {
     in-out property <string> time-elapsed;
     in-out property <string> time-total;
     in-out property <string> time-left;
+    in-out property <string> remaining;
     in-out property <[TrackRow]> audio-tracks;
     in-out property <[TrackRow]> subtitle-tracks;
     in-out property <string> subtitle-size;
@@ -248,12 +268,18 @@ export global VideoData {
     in-out property <string> next-number;
     in-out property <bool> pointer-on-controls;
     in-out property <bool> tight;
+    in-out property <bool> can-go-back;
+    in-out property <int> jump-count;
+    in-out property <int> jump-amount;
+    in-out property <int> current-episode: -1;
+    in-out property <bool> video-moves: true;
     callback pick-audio(int);
     callback pick-subtitle(int);
     callback change-subtitle-size(int);
     callback change-subtitle-delay(int);
     callback change-audio-delay(int);
     callback jump(int);
+    callback nudge-volume(float);
     callback toggle-episodes();
     callback choose-season(int);
     callback play-episode(string);
@@ -307,11 +333,12 @@ export global MatchInboxData {
     in-out property <length> scroll;
     in-out property <bool> search-focus;
     in-out property <bool> manage-roots;
-    in-out property <int> confirm-remove;
+    in-out property <int> confirm-remove: -1;
     in-out property <string> search;
     in-out property <string> target;
     in-out property <string> directory;
     in-out property <string> status;
+    in-out property <bool> status-failed;
     callback select-tab(int);
     callback filter();
     callback toggle-file(int, int);
@@ -320,6 +347,7 @@ export global MatchInboxData {
     callback browse();
     callback refresh();
     callback add-root(string);
+    callback browse-root();
     callback remove-root(int);
     callback scan-root(int);
 }

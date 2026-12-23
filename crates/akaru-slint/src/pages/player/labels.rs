@@ -1,7 +1,7 @@
 use akaru_app::{EpisodeRef, SeriesEpisode};
 use akaru_player::{PlayerSnapshot, tracks::TrackKind};
 
-use crate::pages::player::Prepared;
+use crate::{VideoData, pages::player::Prepared};
 
 pub(super) fn audio(playback: &Prepared, snapshot: &PlayerSnapshot) -> bool {
     if let Some(remote) = &playback.remote {
@@ -70,7 +70,7 @@ pub(super) fn track_labels(
     };
     let series = episode.series.as_deref().unwrap_or(&playback.series);
     let number = match (episode.season, episode.number) {
-        (Some(season), Some(number)) => Some(format!("S{season:02}E{number:02}")),
+        (Some(season), Some(number)) => Some(format!("S{season} E{number}")),
         (None, Some(number)) => Some(format!("Episode {number}")),
         _ => None,
     };
@@ -82,10 +82,35 @@ pub(super) fn track_labels(
     (title, Some(artist), Some(series.to_owned()))
 }
 
-pub(super) fn playback_title(playback: &Prepared) -> &str {
-    if playback.episode.is_empty() {
-        &playback.series
+fn titles<'a>(series: &'a str, episode: &'a str) -> (&'a str, &'a str) {
+    if episode.is_empty() {
+        (series, "")
     } else {
-        &playback.episode
+        (episode, series)
+    }
+}
+
+pub(super) fn publish_titles(data: &VideoData<'_>, playback: &Prepared) {
+    let (title, series) = titles(&playback.series, &playback.episode);
+
+    data.set_series_title(series.into());
+    data.set_episode_title(title.into());
+}
+
+pub(super) fn playback_title(playback: &Prepared) -> &str {
+    titles(&playback.series, &playback.episode).0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_film_shows_its_own_name_and_an_episode_the_name_of_its_series() {
+        assert_eq!(titles("Orbit of Ash", ""), ("Orbit of Ash", ""));
+        assert_eq!(
+            titles("Orbit of Ash", "Second Signal"),
+            ("Second Signal", "Orbit of Ash")
+        );
     }
 }

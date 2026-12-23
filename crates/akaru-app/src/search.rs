@@ -21,6 +21,25 @@ use crate::{
     seerr::{MediaKind as RequestKind, MediaSummary as RequestSummary, SeerrAppError},
 };
 
+mod conditions;
+mod filters;
+mod stage;
+#[cfg(test)]
+mod stage_tests;
+
+pub use conditions::{
+    AdultChoice, Country, LibraryChoice, ListChoice, ReleaseFormat, ReleaseSeason, ReleaseStatus,
+    SearchArea, SearchConditions, SearchSort, SourceMaterial, Span, Wish, Wishes,
+};
+pub use filters::{
+    ActiveFilter, FILTERS, FilterId, FilterOption, FilterSpec, FilterView, SearchFacets,
+    SentencePart, SpanView,
+};
+pub use stage::{
+    HitIdentity, SearchShelf, SearchSkip, SearchSlot, SlotAnswer, Stage, StageHit, StageShelf,
+    arrange,
+};
+
 const LIMIT: u8 = 48;
 const SOURCE_TIMEOUT: Duration = Duration::from_secs(8);
 

@@ -1,0 +1,16 @@
+export global WallClock {
+    in-out property <string> date;
+    in-out property <string> time;
+    in-out property <duration> wait: 60s;
+    callback read();
+}
+
+export component WallClockHand inherits Rectangle {
+    init => { WallClock.read(); }
+
+    Timer {
+        interval: WallClock.wait;
+        running: true;
+        triggered => { WallClock.read(); }
+    }
+}

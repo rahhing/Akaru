@@ -1,0 +1,81 @@
+import { Overlay } from "../generated/tokens.slint";
+import { VideoData } from "../pages.slint";
+import { Motion } from "../components/motion.slint";
+import { GlyphButton, PillButton, PlayGlyph, SeekLine } from "parts.slint";
+
+export component CompactControls inherits Rectangle {
+    in property <float> presence;
+    property <length> lift: (1 - root.presence) * Motion.lift;
+    callback drag();
+
+    Rectangle {
+        y: -root.lift;
+        height: 52px;
+        background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.55) 0%, transparent 100%);
+
+        TouchArea {
+            mouse-cursor: move;
+            pointer-event(event) => {
+                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                    root.drag();
+                }
+            }
+        }
+
+        GlyphButton {
+            x: 4px;
+            y: 4px;
+            size: 44px;
+            label: "Close";
+            icon: @image-url("../assets/icons/close.svg");
+            clicked => { VideoData.back(); }
+        }
+
+        GlyphButton {
+            x: parent.width - self.width - 4px;
+            y: 4px;
+            size: 44px;
+            label: "Restore video";
+            icon: @image-url("../assets/icons/picture-in-picture-exit.svg");
+            clicked => { VideoData.toggle-pip(); }
+        }
+    }
+
+    if VideoData.can-seek: Rectangle {
+        y: parent.height - self.height + root.lift;
+        height: 52px;
+        background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.55) 0%, transparent 100%);
+    }
+
+    Rectangle {
+        width: 56px;
+        height: 56px;
+        border-radius: 28px;
+        background: Overlay.dark.with-alpha(0.55);
+
+        GlyphButton {
+            size: 56px;
+            label: VideoData.paused ? "Play" : "Pause";
+            clicked => { VideoData.toggle-pause(); }
+
+            PlayGlyph { }
+        }
+    }
+
+    if VideoData.skip-label != "" && root.width >= 300px && root.height >= 158px: PillButton {
+        x: parent.width - self.width - 10px;
+        y: parent.height - self.height - 34px;
+        width: self.min-width;
+        label: VideoData.skip-label;
+        primary: true;
+        clicked => { VideoData.skip-marker(); }
+    }
+
+    if VideoData.can-seek: SeekLine {
+        x: 12px;
+        y: parent.height - self.height + root.lift;
+        width: parent.width - 24px;
+        previews: false;
+        rest: 4px;
+    }
+}

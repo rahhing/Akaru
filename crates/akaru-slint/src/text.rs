@@ -1,3 +1,7 @@
+use std::error::Error;
+
+pub use akaru_app::{count_text as count, size_text as size};
+
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
@@ -79,7 +83,7 @@ pub fn season_line(season: Option<&str>, year: Option<i32>) -> String {
 pub fn format_name(format: &str) -> String {
     match format {
         "TV" | "OVA" | "ONA" => format.to_owned(),
-        "TV_SHORT" => "TV Short".to_owned(),
+        "TV_SHORT" => "TV short".to_owned(),
         other => capitalize(other),
     }
 }
@@ -88,7 +92,7 @@ pub fn format_line(season: Option<&str>, year: Option<i32>, format: Option<&str>
     let season = season_line(season, year);
 
     match format.map(format_name) {
-        Some(format) if !season.is_empty() => format!("{season} - {format}"),
+        Some(format) if !season.is_empty() => format!("{season} · {format}"),
         Some(format) => format,
         None => season,
     }
@@ -128,6 +132,41 @@ pub fn ago(seconds: i64) -> String {
         seconds if seconds >= HOUR => format!("{}h ago", seconds / HOUR),
         seconds => format!("{}m ago", (seconds / MINUTE).max(1)),
     }
+}
+
+pub fn length(minutes: u64) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, minutes) => format!("{minutes}m"),
+        (hours, 0) => format!("{hours}h"),
+        (hours, minutes) => format!("{hours}h {minutes}m"),
+    }
+}
+
+pub fn sentence_start(text: &str) -> String {
+    let mut characters = text.trim().chars();
+
+    characters
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .chain(characters)
+        .collect()
+}
+
+pub fn sentence(text: &str) -> String {
+    let mut sentence = sentence_start(text);
+
+    if !sentence.is_empty() && !sentence.ends_with(['.', '?', '!', '…', ':']) {
+        sentence.push('.');
+    }
+
+    sentence
+}
+
+pub fn explain(error: &(impl Error + ?Sized)) -> String {
+    tracing::warn!(?error, "error shown to the user");
+
+    sentence(&error.to_string())
 }
 
 fn counted(value: i64, unit: &str) -> String {
@@ -170,7 +209,7 @@ mod tests {
         assert_eq!(season_line(Some("FALL"), Some(2025)), "Fall 2025");
         assert_eq!(
             format_line(Some("WINTER"), Some(2026), Some("TV_SHORT")),
-            "Winter 2026 - TV Short"
+            "Winter 2026 · TV short"
         );
         assert_eq!(format_line(None, None, Some("MOVIE")), "Movie");
     }
@@ -193,6 +232,31 @@ mod tests {
         assert_eq!(until(10), "1 minute");
         assert_eq!(ago(5 * HOUR + 59 * MINUTE), "5h ago");
         assert_eq!(ago(2 * DAY), "2d ago");
+    }
+
+    #[test]
+    fn counts_use_one_word_for_one_and_another_for_the_rest() {
+        assert_eq!(count(0, "library", "libraries"), "0 libraries");
+        assert_eq!(count(1, "library", "libraries"), "1 library");
+        assert_eq!(count(2, "library", "libraries"), "2 libraries");
+    }
+
+    #[test]
+    fn lengths_leave_out_what_is_zero() {
+        assert_eq!(length(0), "0m");
+        assert_eq!(length(24), "24m");
+        assert_eq!(length(60), "1h");
+        assert_eq!(length(108), "1h 48m");
+    }
+
+    #[test]
+    fn errors_read_as_whole_sentences() {
+        let error = std::io::Error::other("the folder is gone. Choose another one");
+
+        assert_eq!(explain(&error), "The folder is gone. Choose another one.");
+        assert_eq!(sentence("Still loading…"), "Still loading…");
+        assert_eq!(sentence("Try again."), "Try again.");
+        assert_eq!(sentence(""), "");
     }
 
     #[test]

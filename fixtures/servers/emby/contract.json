@@ -1,0 +1,6 @@
+[
+  {"method":"GET","path":"/System/Info/Public","headers":{"x-emby-token":null},"response":{"Id":"emby-server","Version":"4.9.5"}},
+  {"method":"GET","path":"/Users/viewer/Views","headers":{"x-emby-token":"test-token"},"response":{"Items":[{"Id":"movies","Name":"Movies","CollectionType":"movies"},{"Id":"series","Name":"Series","CollectionType":"tvshows"}]}},
+  {"method":"GET","path":"/Users/viewer/Items/absent","headers":{"x-emby-token":"test-token"},"status":404},
+  {"method":"GET","path":"/Users/viewer/Items/forbidden","headers":{"x-emby-token":"test-token"},"status":403}
+]

@@ -14,11 +14,13 @@ export { RewatchData }
 import { Motion } from "components/motion.slint";
 import { Popout, Presence } from "components/overlay.slint";
 import { SelectMenu, SelectPopup } from "components/field.slint";
-import { NavBar, NavMoreMenu, NavState } from "components/nav-bar.slint";
-export { Motion, NavState }
+export { SelectMenu }
+import { Navigation, NavState } from "navigation/model.slint";
+import { NavigationHost } from "navigation/host.slint";
+export { Motion, Navigation, NavState }
 import { ArtworkAccent } from "components/artwork-accent.slint";
 export { ArtworkAccent }
-import { BackdropFeatures, BackdropFrame, BackdropFraming } from "components/banner.slint";
+import { ArtworkGlow, BackdropFeatures, BackdropFrame, BackdropFraming, MediaBackdrop, PageArt } from "components/banner.slint";
 export { BackdropFeatures, BackdropFrame, BackdropFraming }
 import { MangaChapterRow, MangaData, MangaImage, MangaPage, MangaReaderData, MangaRow, MangaShelf, MangaSpotlight } from "reading.slint";
 import { NovelPicker, NovelSection, NovelsData, NovelsPage } from "novels.slint";
@@ -34,34 +36,45 @@ import "assets/fonts/Inter-ExtraBold.ttf";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibraryTile, MenuRow, NavItem, Poster, SeekSegment, Slide, TitleHeader, TitlePersonRow } from "data.slint";
-import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, Tip, TitleMenu } from "state.slint";
+import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, PagePlace, Tip, TitleMenu } from "state.slint";
 import { BrowseMemory } from "state.slint";
 import { SmartHome } from "home.slint";
-import { InboxPreview } from "match-inbox.slint";
-export { BrowseMemory, SmartHome, InboxPreview }
+import { BackdropForm, CaptionForm, ControlForm, EpisodeForm, HeadingForm, LiftForm, Look, PlayerForm, SectionForm, StyleOption, StylePreviewBlock, Styles, SurfaceForm, TabForm, TitleForm } from "styles.slint";
+import { MountedStyles } from "mounted-styles.slint";
+export * from "style-data.slint";
+import { InboxChange, InboxPreview } from "match-inbox.slint";
+import { WallClock } from "components/wall-clock.slint";
+import { DayPlan, DayStop, WeekDay } from "home/day.slint";
+import { ShelfLanes } from "home/lanes.slint";
+export { BrowseMemory, DayPlan, DayStop, InboxChange, InboxPreview, MountedStyles, ShelfLanes, SmartHome, WallClock, WeekDay }
+export { BackdropForm, CaptionForm, ControlForm, EpisodeForm, HeadingForm, LiftForm, Look, PlayerForm, SectionForm, StyleOption, StylePreviewBlock, Styles, SurfaceForm, TabForm, TitleForm }
 import { WatchOrderData, WatchOrderNode, WatchOrderLabel, WatchOrderPanel } from "watch-order.slint";
 export { WatchOrderData, WatchOrderNode, WatchOrderLabel }
 import { HoverViewport } from "components/poster.slint";
 import { Button, Glass } from "components/buttons.slint";
+import { Controls } from "components/controls.slint";
 import { NoticeData, NoticeRow, NoticeTone, NotificationPanel, NotificationStack } from "components/notifications.slint";
 export { NoticeData, NoticeRow, NoticeTone, DiscoverControls, DiscoverShelfRow, DiscoverScheduleDay, DiscoverScheduleEntry }
-import { Rail } from "components/rail.slint";
-import { TopBar } from "components/top-bar.slint";
-import { AccountsData, AccountsPage, TrackerCard, TrackerMark } from "accounts.slint";
+import { TopBar, WindowButtons } from "components/top-bar.slint";
+import { AccountsData, AccountsPage, TrackerCard, TrackerMark, TokenSheet } from "accounts.slint";
 import { ListEdit, ListFilter, ListRow, ListSection, MyListsData, MyListsPage } from "my-lists.slint";
-import { StatsData, StatsDay, StatsMetric, StatsPage, StatsPlot, StatsPlotKind, StatsPoint, StatsSelector, StatsSource } from "stats.slint";
+import { StatsData, StatsMetric, StatsPage, StatsPlot, StatsPlotKind, StatsPoint, StatsSource } from "stats.slint";
 import { DiscoverControls, DiscoverPage, DiscoverShelfRow, DiscoverScheduleDay, DiscoverScheduleEntry } from "discover.slint";
 import { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard, PlexDiscoverDetails } from "plex-discover.slint";
 export { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard }
 import { HomePage } from "home.slint";
-import { PageLayout } from "components/page-layout.slint";
+import { PageHead, PageLayout } from "components/page-layout.slint";
 import { EpisodeMetrics } from "components/episode.slint";
+import { GridMetrics } from "components/grid.slint";
 import { LibrariesPage, LibraryPage } from "libraries.slint";
 import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, BackdropSpotlightData, PlayerEpisode, PlayerStyle, TitleData, TrackRow, VideoData } from "pages.slint";
-import { PlayerPage, VideoMenuKind } from "player.slint";
+import { PlayerPage } from "player.slint";
+import { VideoMenuKind } from "player/kinds.slint";
+import { PlayerStage } from "player/stage.slint";
 import { SignInPage, SignInStep } from "sign-in.slint";
-import { MatchInboxPage } from "match-inbox.slint";
-import { TitlePage } from "title.slint";
+import { InboxSheets, MatchInboxPage } from "match-inbox.slint";
+import { TitleForms, TitlePage, ShownTitle } from "title.slint";
+export { TitleForms, ShownTitle }
 import { ProfileCard, ProfileEditor, ProfileMenu, ProfilePickerPage, ProfilesData } from "profiles.slint";
 import { DownloadQueueRow, DownloadsData, DownloadsPage, SavedDownloadCard, SyncRuleDraft, SyncRuleRow } from "downloads.slint";
 import { OnboardingData, OnboardingPage, SetupDestination } from "onboarding.slint";
@@ -76,21 +89,21 @@ import { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, Navi
 import { SettingsContent, SettingsLayout, SettingsSheets, SettingsSidebar } from "settings.slint";
 
 export { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, NavigationLook, NavigationStyleOption, SettingCard, SettingControl, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
-export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, SetupDestination, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, StatsData, StatsDay, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSelector, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
+export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, SetupDestination, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, StatsData, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
 export { NovelSection, NovelsData }
 export { MangaChapterRow, MangaData, MangaImage, MangaReaderData, MangaRow, MangaShelf, MangaSpotlight }
 export { BookParagraphData, BookReaderData, BookShelfRow, BooksData }
-export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryStorageRow, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, PlayerEpisode, PlayerStyle, Poster, SeekSegment, SignInData, SignInStep, Slide, BackdropSpotlightData, Theme, TitleData, TitleHeader, TitlePersonRow, Tip, TrackRow, VideoData, VideoMenuKind }
+export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryStorageRow, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, PagePlace, PlayerEpisode, PlayerStyle, Poster, SeekSegment, SignInData, SignInStep, Slide, BackdropSpotlightData, Theme, TitleData, TitleHeader, TitlePersonRow, Tip, TrackRow, VideoData, VideoMenuKind }
 
 import { ReleaseFacts, StreamRow, StreamingData } from "streaming.slint";
 
 export { ReleaseFacts, StreamRow, StreamingData }
 
-import { SearchData, SearchPage, SearchRow, SpotlightData, SpotlightOverlay } from "search.slint";
+import { SearchBest, SearchChip, SearchData, SearchFilterGroup, SearchMode, SearchMood, SearchPage, SearchShelfRow, SearchSide, SentenceWord, SpotlightCover, SpotlightData, SpotlightGroup, SpotlightOverlay, SpotlightPresence, SpotlightRow } from "search.slint";
 import { LiveTvData, LiveTvDialog, LiveTvPage, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel } from "live-tv.slint";
 
-export { SearchData, SearchRow, SpotlightData }
+export { SearchBest, SearchChip, SearchData, SearchFilterGroup, SearchMode, SearchMood, SearchShelfRow, SearchSide, SentenceWord, SpotlightCover, SpotlightData, SpotlightGroup, SpotlightRow }
 export { LiveTvData, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel }
 
 import { SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SeerrSheet } from "seerr.slint";
@@ -109,79 +122,36 @@ import { MatchRow, MatchSheet, MetadataData, MetadataEditorSheet, TitleMenuItem,
 export { MatchRow, MetadataData, TitleMenu, TitleMenuItem }
 
 export component AppWindow inherits Window {
-    in property <bool> live-tv-enabled;
-    property <bool> horizontal: ShellLayout.floating-top || ShellLayout.edge == NavigationEdge.bottom;
+    in-out property <bool> live-tv-enabled <=> Navigation.live-tv;
+    in-out property <int> rail-current <=> Navigation.page;
+    property <bool> horizontal: ShellLayout.edge == NavigationEdge.top || ShellLayout.edge == NavigationEdge.bottom;
     property <bool> compact-nav: root.horizontal || root.height - ShellLayout.titlebar-inset < 800px;
-    property <NavItem> more-item: { key: Ids.more, label: "More", icon: @image-url("assets/icons/ellipsis.svg"), badge: root.badge(root.more-count), quiet: root.update-count == 0 };
-    pure function badge(count: int) -> string {
-        return count > 99 ? "99+" : count > 0 ? "" + count : "";
-    }
-
-    property <int> more-count: root.update-count > 0 ? root.update-count : LinkData.enabled ? LinkData.connected : 0;
     out property <[NavItem]> rail-top: root.compact-nav ? [
-        root.bar-places[0], root.bar-places[1], root.bar-places[2], root.bar-places[3],
-        root.bar-places[4], root.bar-places[5], root.bar-places[6], root.bar-places[7], root.more-item
+        Navigation.home, Navigation.libraries, Navigation.discover, Navigation.schedule, Navigation.manga,
+        Navigation.novels, Navigation.music, Navigation.lists, Navigation.more
     ] : [
-        { key: 0, label: "Home", icon: @image-url("assets/icons/home.svg") },
-        { key: 1, label: "Libraries", icon: @image-url("assets/icons/libraries.svg") },
-        { key: 2, label: "Live TV", icon: @image-url("assets/icons/live-tv.svg"), hidden: !root.live-tv-enabled },
-        { key: 3, label: "Music", icon: @image-url("assets/icons/music.svg") },
-        { key: 4, label: "Schedule", icon: @image-url("assets/icons/schedule.svg") },
-        { key: 9, label: "Manga", icon: @image-url("assets/icons/book-open.svg") },
-        { key: 10, label: "Novels", icon: @image-url("assets/icons/novels.svg") },
-        { key: 5, label: "My lists", icon: @image-url("assets/icons/lists.svg") },
-        { key: 35, label: "Stats", icon: @image-url("assets/icons/stats.svg") },
-        { key: 6, label: "Discover", icon: @image-url("assets/icons/discover.svg") },
-        { key: 7, label: "Search", icon: @image-url("assets/icons/search.svg") },
-        { key: 8, label: "Refresh", icon: @image-url("assets/icons/refresh.svg") },
+        Navigation.home, Navigation.libraries, Navigation.live-channels, Navigation.music, Navigation.schedule, Navigation.manga,
+        Navigation.novels, Navigation.lists, Navigation.stats, Navigation.discover, Navigation.search,
+        { key: 8, label: "Refresh this page", icon: Navigation.refresh.icon }
     ];
+    out property <[NavItem]> rail-bottom: root.compact-nav ? Navigation.tools : [
+        Navigation.extensions, Navigation.downloads,
+        { key: 23, label: "Match inbox", icon: Navigation.match-inbox.icon },
+        Navigation.notifications, Navigation.settings,
+        { key: 31, label: "Auto downloader", icon: Navigation.auto-downloader.icon, badge: Navigation.auto-downloader.badge, hidden: Navigation.auto-downloader.hidden },
+        Navigation.link-devices
+    ];
+    out property <[NavItem]> bar-more: Navigation.others;
     property <int> notice-profile: ProfilesData.current.key;
     changed notice-profile => { NoticeData.scope-changed(); RewatchData.scope-changed(); }
 
-    out property <[NavItem]> rail-bottom: root.compact-nav ? root.bar-tools : [
-        { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: root.badge(ExtensionsData.update-count) },
-        { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg"), badge: root.badge(NavState.downloads), quiet: true },
-        { key: 23, label: "Match Inbox", icon: @image-url("assets/icons/circle-check.svg") },
-        { key: 36, label: "Notifications", icon: @image-url("assets/icons/bell.svg"), badge: root.badge(NoticeData.unread), quiet: true },
-        { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
-        { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: root.badge(AutoDownloaderData.pending), hidden: !AutoDownloaderData.available },
-        { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: root.badge(LinkData.connected), quiet: true, hidden: !LinkData.enabled },
-    ];
-    property <int> update-count: ExtensionsData.update-count + (AutoDownloaderData.available ? AutoDownloaderData.pending : 0);
-    property <[NavItem]> bar-places: [
-        { key: 0, label: "Home", icon: @image-url("assets/icons/home.svg") },
-        { key: 1, label: "Libraries", icon: @image-url("assets/icons/libraries.svg") },
-        { key: 6, label: "Discover", icon: @image-url("assets/icons/discover.svg") },
-        { key: 4, label: "Schedule", icon: @image-url("assets/icons/schedule.svg") },
-        { key: 9, label: "Manga", icon: @image-url("assets/icons/book-open.svg") },
-        { key: 10, label: "Novels", icon: @image-url("assets/icons/novels.svg") },
-        { key: 3, label: "Music", icon: @image-url("assets/icons/music.svg") },
-        { key: 5, label: "My lists", icon: @image-url("assets/icons/lists.svg") },
-    ];
-    out property <[NavItem]> bar-more: [
-        { key: 35, label: "Stats", icon: @image-url("assets/icons/stats.svg") },
-        { key: 2, label: "Live TV", icon: @image-url("assets/icons/live-tv.svg"), hidden: !root.live-tv-enabled },
-        { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: root.badge(ExtensionsData.update-count) },
-        { key: 23, label: "Match inbox", icon: @image-url("assets/icons/circle-check.svg") },
-        { key: 31, label: "Auto downloader", icon: @image-url("assets/icons/rss.svg"), badge: root.badge(AutoDownloaderData.pending), hidden: !AutoDownloaderData.available },
-        { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: root.badge(LinkData.connected), quiet: true, hidden: !LinkData.enabled },
-        { key: 8, label: "Refresh this page", icon: @image-url("assets/icons/refresh.svg") },
-    ];
-    property <[NavItem]> bar-tools: [
-        { key: 7, label: "Search", icon: @image-url("assets/icons/search.svg") },
-        { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg"), badge: root.badge(NavState.downloads), quiet: true },
-        { key: 36, label: "Notifications", icon: @image-url("assets/icons/bell.svg"), badge: root.badge(NoticeData.unread), quiet: true },
-        { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
-    ];
-    property <int> navigation-current: NoticeData.open ? 36 : LinkData.open ? 34 : root.rail-current;
-    property <int> visible-current: root.compact-nav && root.more-current ? Ids.more : root.navigation-current;
     property <NavigationEdge> edge: ShellLayout.edge;
-    property <int> visible-links: (root.compact-nav ? 1 : 0) + (root.live-tv-enabled ? 2 : 0)
-        + (AutoDownloaderData.available ? 4 : 0) + (LinkData.enabled ? 8 : 0);
+    property <string> look: ShellLayout.look;
+    property <int> visible-links: (root.compact-nav ? 1 : 0) + Navigation.visible-links;
     callback navigation-changed();
     changed edge => { NavState.more-open = false; Tip.open = false; root.navigation-changed(); }
+    changed look => { NavState.more-open = false; Tip.open = false; root.navigation-changed(); }
     changed visible-links => { NavState.more-open = false; root.navigation-changed(); }
-    property <bool> more-current: root.navigation-current == 35 || root.navigation-current == 2 || root.navigation-current == 20 || root.navigation-current == 23 || root.navigation-current == 31 || root.navigation-current == 34;
     property <bool> menu-visible: NavState.more-open;
     property <bool> menu-open: NavState.more-open || ProfilesData.menu-open || NoticeData.open || TitleMenu.open;
     out property <bool> tip-shown: Tip.open && !root.menu-open;
@@ -195,18 +165,39 @@ export component AppWindow inherits Window {
             NavState.more-focus = -1;
         }
     }
-    property <float> more-presence: NavState.more-open && root.chrome ? 1 : 0;
-
-    animate more-presence { duration: NavState.more-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
-
     property <PageKind> held-page: root.page;
     property <PageKind> shown-page: Motion.on ? root.held-page : root.page;
     in property <int> page-visit;
     property <bool> page-settled: true;
     property <bool> page-swapped;
     out property <float> page-presence: root.page-settled ? 1 : 0;
+    property <bool> page-still: root.page-settled && root.page-presence >= 1;
+    property <float> carried-weight: root.page-settled ? clamp(2 * (1 - root.page-presence), 0, 1) : 1;
 
-    animate page-presence { duration: root.page-settled ? Motion.base : root.page-swapped ? 0ms : Motion.page-exit; easing: Tokens.ease-calm; }
+    changed page-still => {
+        Motion.page-changing = !root.page-still;
+        if root.page-still { PageArt.carried = @image-url(""); }
+    }
+
+    animate page-presence { duration: root.page-settled ? Motion.page-enter : root.page-swapped ? 0ms : Motion.page-exit; easing: Tokens.ease-calm; }
+
+    pure function page-name(page: PageKind) -> string {
+        return page == PageKind.home ? "Home" : page == PageKind.libraries ? "Libraries" : page == PageKind.discover ? "Discover"
+            : page == PageKind.schedule ? "Schedule" : page == PageKind.my-lists ? "My lists" : page == PageKind.stats ? "Stats"
+            : page == PageKind.manga ? "Manga" : page == PageKind.novels ? "Novels" : page == PageKind.books ? "Books"
+            : page == PageKind.music ? "Music" : page == PageKind.live-tv ? "Live TV" : page == PageKind.search ? "Search"
+            : page == PageKind.downloads ? "Downloads" : page == PageKind.extensions ? "Extensions"
+            : page == PageKind.auto-downloader ? "Auto downloader" : page == PageKind.match-inbox ? "Match inbox"
+            : page == PageKind.accounts ? "Profiles & accounts" : root.settings-page(page) ? "Settings" : "";
+    }
+
+    property <string> shown-name: root.page-name(root.shown-page);
+    init => {
+        PagePlace.name = root.shown-name;
+        PageLayout.window-width = root.width;
+    }
+    changed width => { PageLayout.window-width = self.width; }
+    changed shown-name => { PagePlace.name = root.shown-name; }
 
     pure function settings-page(page: PageKind) -> bool {
         return page == PageKind.settings || page == PageKind.settings-server-sign-in;
@@ -217,6 +208,8 @@ export component AppWindow inherits Window {
     }
 
     function enter-again() {
+        PageArt.carry();
+        Motion.page-changing = true;
         root.page-swapped = true;
         root.page-settled = false;
         if root.page-presence < 1 { root.page-settled = true; }
@@ -232,11 +225,22 @@ export component AppWindow inherits Window {
         root.page-swapped = false;
         if !Motion.on || root.page == PageKind.player || root.held-page == PageKind.player || root.held-page == root.page
             || (root.settings-page(root.page) && root.settings-page(root.held-page)) {
-            root.held-page = root.page;
-            root.page-settled = true;
+            root.swap-page();
         } else {
+            PageArt.carry();
+            Motion.page-changing = true;
             root.page-settled = false;
         }
+    }
+
+    function swap-page() {
+        if root.held-page != root.page {
+            PageArt.clear();
+            PagePlace.moved(0px);
+        }
+        root.held-page = root.page;
+        root.page-settled = true;
+        if root.page-presence >= 1 { Motion.page-changing = false; }
     }
 
     in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
@@ -248,11 +252,10 @@ export component AppWindow inherits Window {
     in-out property <bool> window-buttons <=> ShellLayout.window-buttons;
     in property <bool> native-frame;
     in-out property <bool> route-loading;
-    in-out property <int> rail-current: 0;
     in-out property <int> slide-index;
     in-out property <int> tab;
     in-out property <int> genre;
-    in-out property <PageKind> page: PageKind.discover;
+    in-out property <PageKind> page <=> PageHead.page;
     callback key(string, bool, bool, bool, bool, bool) -> bool;
     callback spotlight-shortcut(string, bool, bool, bool, bool, bool) -> bool;
     callback navigate(int);
@@ -269,8 +272,12 @@ export component AppWindow inherits Window {
     out property <length> browsing-content-width: max(0px, viewport.width - 2 * PageLayout.gutter(viewport.width));
     out property <length> browse-episode-size: EpisodeMetrics.width-for-rail(root.browsing-content-width);
     out property <length> browse-episode-pitch: root.browse-episode-size + EpisodeMetrics.gap;
-    out property <int> library-tile-columns: EpisodeMetrics.per-view(root.browsing-content-width);
+    out property <int> library-tile-columns: EpisodeMetrics.columns(root.browsing-content-width);
     changed library-tile-columns => { LibrariesData.grid-resized(self.library-tile-columns); }
+    property <length> library-card-width: GridMetrics.card-width(root.browsing-content-width, GridMetrics.columns(root.browsing-content-width));
+    property <physical-length> library-cover-width: max(root.library-card-width, Tokens.hero-cover-width) * Motion.card-zoom;
+    out property <int> library-cover-pixels: ceil(root.library-cover-width / 1phx);
+    changed library-cover-pixels => { LibraryData.covers-resized(); }
 
     title: "akaru";
     icon: @image-url("../../../assets/akaru.svg");
@@ -293,6 +300,10 @@ export component AppWindow inherits Window {
     property <bool> editing: FieldFocus.editing;
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
     out property <bool> chrome: root.framed-page(root.page);
+    property <bool> standalone: root.page == PageKind.sign-in || root.page == PageKind.profiles || root.page == PageKind.onboarding;
+    property <float> bar-presence: root.page == PageKind.search && SearchData.advanced ? 0 : 1;
+    animate bar-presence { duration: Motion.field; easing: Tokens.ease-calm; }
+    property <bool> bar-searches: root.chrome && !ShellLayout.styled && ShellLayout.floating-top && root.bar-presence > 0;
     property <bool> framed: root.framed-page(root.shown-page);
     changed page => {
         root.show-page();
@@ -309,10 +320,7 @@ export component AppWindow inherits Window {
     Timer {
         interval: Tokens.motion-page-exit;
         running: !root.page-settled;
-        triggered => {
-            root.held-page = root.page;
-            root.page-settled = true;
-        }
+        triggered => { root.swap-page(); }
     }
 
     changed chrome => {
@@ -332,18 +340,21 @@ export component AppWindow inherits Window {
     }
 
     changed editing => {
-        if !self.editing && !keys.trapped {
+        if !self.editing && !keys.trapped && !FocusState.roaming && !FocusState.rests-on-a-control() {
             keys.focus();
         }
     }
 
     keys := FocusScope {
-        property <bool> trapped: profile-menu.open || editor.open || (root.page == PageKind.settings && SettingsData.license != "") || request.open
+        property <bool> trapped: profile-menu.open || editor.open || token.open || (root.page == PageKind.match-inbox && (MatchInboxData.manage-roots || InboxPreview.changes.length > 0)) || (root.page == PageKind.profiles && ProfilesData.unlocking >= 0) || (root.page == PageKind.settings && SettingsData.license != "") || request.open
             || plex.open || link.open || chat.open || title-menu.open || list-menu.open
             || metadata.open || matching.open || order.open || notifications.open;
 
         changed trapped => {
-            if !self.trapped && !SpotlightData.open { root.reclaim-keys(); }
+            if !self.trapped && !SpotlightData.open {
+                FieldFocus.editing = false;
+                FocusState.settle();
+            }
             Tip.open = false;
         }
         capture-key-pressed(event) => {
@@ -357,6 +368,10 @@ export component AppWindow inherits Window {
             }
             if MyListsData.menu-open && event.text == Key.Escape {
                 root.dismiss-list-menu();
+                return EventResult.accept;
+            }
+            if NoticeData.open && event.modifiers.alt && (event.text == "n" || event.text == "N") {
+                root.key(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta);
                 return EventResult.accept;
             }
             if keys.trapped && !SpotlightData.open { return reject; }
@@ -394,6 +409,28 @@ export component AppWindow inherits Window {
             width: root.width - self.x - (root.framed ? ShellLayout.right : 0px);
             height: root.height - self.y - (root.framed ? ShellLayout.bottom - (keys.under-bottom-nav ? ShellLayout.bottom-overlay : 0px) : 0px);
 
+        if root.page-presence < 1 && PageArt.suitable(PageArt.carried) && !PageArt.carried-glowing: MediaBackdrop {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: PageArt.carried-extent;
+            viewport-height: parent.height;
+            source: PageArt.carried;
+            carried: true;
+            scroll: PageArt.carried-dimmed ? 101px : 0px;
+            opacity: root.carried-weight;
+        }
+
+        if root.page-presence < 1 && PageArt.suitable(PageArt.carried) && PageArt.carried-glowing: ArtworkGlow {
+            x: -ShellLayout.left;
+            y: 0px;
+            width: parent.width + ShellLayout.left + ShellLayout.right;
+            height: PageArt.carried-extent;
+            source: PageArt.carried;
+            carried: true;
+            opacity: root.carried-weight;
+        }
+
         pages := Rectangle {
             y: root.page-settled ? (1 - root.page-presence) * Motion.rise : (root.page-presence - 1) * Motion.lift;
             width: parent.width;
@@ -403,33 +440,6 @@ export component AppWindow inherits Window {
         if root.shown-page == PageKind.home: HomePage {
             width: parent.width;
             height: parent.height;
-            banner: HomeData.banner;
-            backdrop-enabled: HomeData.backdrop-enabled;
-            managed-layout: HomeData.managed-layout;
-            continue-watching: HomeData.continue-watching;
-            rails: HomeData.rails;
-            aired: HomeData.aired;
-            status: HomeData.status;
-            no-sources: HomeData.no-sources;
-            add-source(kind) => { HomeData.add-source(kind); }
-            panel: HomeData.panel;
-            panel-busy: HomeData.panel-busy;
-            panel-rows: HomeData.panel-rows;
-            panel-status: HomeData.panel-status;
-            playlist-title: HomeData.playlist-title;
-            open-panel(panel) => { HomeData.open-panel(panel); }
-            panel-action(row, action) => { HomeData.panel-action(row, action); }
-            open-library(row) => { HomeData.open-library(row); }
-            scroll <=> HomeData.scroll;
-            open-title(id) => {
-                HomeData.open-title(id);
-            }
-            open-episode(id) => {
-                HomeData.open-episode(id);
-            }
-            scrolled(row, offset) => {
-                HomeData.scrolled(row, offset);
-            }
         }
 
         if root.shown-page == PageKind.libraries: LibrariesPage {
@@ -439,7 +449,6 @@ export component AppWindow inherits Window {
             banner: LibrariesData.banner;
             tiles: LibrariesData.tiles;
             inventory-dashboard: LibrariesData.inventory-dashboard;
-            storage-status: LibrariesData.storage-status;
             focus-backdrop(url) => { LibrariesData.focus-backdrop(url); }
             scroll <=> LibrariesData.scroll;
             open-library(key) => {
@@ -452,7 +461,6 @@ export component AppWindow inherits Window {
             height: parent.height;
             name: LibraryData.name;
             count: LibraryData.count;
-            status: LibraryData.status;
             searchable: LibraryData.searchable;
             sorts: LibraryData.sorts;
             banner: LibraryData.banner;
@@ -496,68 +504,26 @@ export component AppWindow inherits Window {
             tabs: MatchInboxData.tabs;
             groups: MatchInboxData.groups;
             scan-rows: MatchInboxData.scan-rows;
-            roots: MatchInboxData.roots;
             selected: MatchInboxData.selected;
             search-focus: MatchInboxData.search-focus;
             status: MatchInboxData.status;
+            status-failed: MatchInboxData.status-failed;
             tab <=> MatchInboxData.tab;
             scroll <=> MatchInboxData.scroll;
             search <=> MatchInboxData.search;
             target <=> MatchInboxData.target;
-            directory <=> MatchInboxData.directory;
             manage-roots <=> MatchInboxData.manage-roots;
-            confirm-remove <=> MatchInboxData.confirm-remove;
             select-tab(index) => { MatchInboxData.select-tab(index); }
             filter => { MatchInboxData.filter(); }
             toggle-file(group, file) => { MatchInboxData.toggle-file(group, file); }
             accept-guess(group, file, guess) => { MatchInboxData.accept-guess(group, file, guess); }
             decide(action) => { MatchInboxData.decide(action); }
             browse => { MatchInboxData.browse(); }
-            add-root(path) => { MatchInboxData.add-root(path); }
-            remove-root(index) => { MatchInboxData.remove-root(index); }
-            scan-root(index) => { MatchInboxData.scan-root(index); }
         }
 
         if root.shown-page == PageKind.title || root.trailer-sheet: TitlePage {
             width: parent.width;
             height: parent.height;
-            header: TitleData.header;
-            characters: TitleData.characters;
-            actions: TitleData.actions;
-            up-next: TitleData.up-next;
-            revisit: TitleData.revisit;
-            episodes: TitleData.episodes;
-            episode-info-open <=> TitleData.episode-info-open;
-            episode-info <=> TitleData.episode-info;
-            source-drawer: TitleData.source-drawer;
-            source-episode: TitleData.source-episode;
-            source-rows: TitleData.source-rows;
-            source-index: TitleData.source-index;
-            play-from(key) => { TitleData.play-from(key); }
-            download-episode(key) => { TitleData.download-episode(key); }
-            download-season() => { TitleData.download-season(); }
-            choose-copy(index, pinned) => { TitleData.choose-copy(index, pinned); }
-            close-sources => { TitleData.close-sources(); }
-            season <=> TitleData.season;
-            select-season(index) => {
-                TitleData.select-season(index);
-            }
-            scroll <=> TitleData.scroll;
-            play => {
-                TitleData.play();
-            }
-            act(key) => {
-                TitleData.act(key);
-            }
-            play-episode(key) => {
-                TitleData.play-episode(key);
-            }
-            scrolled(row, offset) => {
-                TitleData.scrolled(row, offset);
-            }
-            trailer => {
-                TitleData.trailer();
-            }
         }
 
         trailer := Presence { open: root.trailer-sheet; }
@@ -572,12 +538,21 @@ export component AppWindow inherits Window {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2 + self.rise;
                 TouchArea { enabled: trailer.open; }
-                if !trailer.open: Image {
+                if !trailer.open: Rectangle {
                     y: 56px;
                     height: root.trailer-height;
                     width: parent.width;
-                    source: VideoData.still;
-                    image-fit: contain;
+                    border-bottom-left-radius: 23px;
+                    border-bottom-right-radius: 23px;
+                    clip: true;
+                    background: Overlay.dark;
+
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: VideoData.still;
+                        image-fit: contain;
+                    }
                 }
                 Text {
                     x: 18px;
@@ -585,7 +560,7 @@ export component AppWindow inherits Window {
                     height: 56px;
                     y: 0px;
                     vertical-alignment: center;
-                    text: "Trailer  ·  " + TitleData.header.title;
+                    text: "Trailer · " + TitleData.header.title;
                     overflow: elide;
                     color: Theme.foreground;
                     font-size: Tokens.text-base;
@@ -608,103 +583,18 @@ export component AppWindow inherits Window {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2 + (root.trailer-sheet ? 28px + (1 - trailer.amount) * Motion.rise : 0px);
             embedded: root.trailer-sheet;
-            series-title: VideoData.series-title;
-            episode-title: VideoData.episode-title;
-            paused: VideoData.paused;
-            muted: VideoData.muted;
-            volume: VideoData.volume;
-            progress: VideoData.progress;
-            buffered: VideoData.buffered;
-            time-text: VideoData.time-text;
-            segments: VideoData.segments;
-            skip-label: VideoData.skip-label;
-            diagnostics: VideoData.diagnostics;
-            up-next: VideoData.up-next;
-            next-title: VideoData.next-title;
-            next-choose-source: VideoData.next-choose-source;
-            next-detail: VideoData.next-detail;
-            next-art: VideoData.next-art;
-            countdown: VideoData.countdown;
-            can-advance: VideoData.can-advance;
-            live: VideoData.live;
-            can-seek: VideoData.can-seek;
-            controls-visible: VideoData.controls-visible;
-            flash-visible: VideoData.flash-visible;
-            thumbnails-ready: VideoData.thumbnails-ready;
-            preview-image: VideoData.preview-image;
-            preview-time: VideoData.preview-time;
-            preview-chapter: VideoData.preview-chapter;
-            menu: VideoData.menu;
-            menu-rows: VideoData.menu-rows;
-            fullscreen: VideoData.fullscreen;
-            status: VideoData.status;
-            still: VideoData.still;
-            toast: VideoData.toast;
-            pip-active: VideoData.pip-active;
-            compact: VideoData.compact;
-            back => {
-                VideoData.back();
-            }
-            toggle-pause => {
-                keys.focus();
-                VideoData.toggle-pause();
-            }
-            toggle-mute => {
-                VideoData.toggle-mute();
-            }
-            set-volume(volume) => {
-                VideoData.set-volume(volume);
-            }
-            seek-to(fraction) => {
-                VideoData.seek-to(fraction);
-            }
-            hover-at(fraction) => {
-                VideoData.hover-at(fraction);
-            }
-            hover-ended => {
-                VideoData.hover-ended();
-            }
-            open-menu(kind) => {
-                VideoData.open-menu(kind);
-            }
-            pick(key) => {
-                VideoData.pick(key);
-            }
-            toggle-fullscreen => {
-                VideoData.toggle-fullscreen();
-            }
-            toggle-pip => {
-                VideoData.toggle-pip();
-            }
-            drag => {
-                root.drag();
-            }
-            pointer-moved(x, y) => {
-                VideoData.pointer-moved(x, y);
-            }
-            skip-marker => {
-                VideoData.skip-marker();
-            }
-            play-next => {
-                VideoData.play-next();
-            }
-            play-previous => {
-                VideoData.play-previous();
-            }
-            cancel-next => {
-                VideoData.cancel-next();
-            }
-            frost-changed(regions) => {
-                VideoData.frost-regions = regions;
-                VideoData.frost-changed(regions);
-            }
+            opacity: root.trailer-sheet ? trailer.amount : 1;
+            transform-scale: root.trailer-sheet ? Motion.panel-scale + (1 - Motion.panel-scale) * trailer.amount : 1;
+            drag => { root.drag(); }
+            claim-keys => { keys.focus(); }
         }
 
         if root.shown-page == PageKind.sign-in || (root.shown-page == PageKind.settings-server-sign-in && !SettingsData.searching): SignInPage {
             x: root.shown-page == PageKind.settings-server-sign-in ? SettingsLayout.content-x(parent.width) : 0px;
-            y: root.shown-page == PageKind.settings-server-sign-in ? ShellLayout.page-top : 0px;
+            y: root.shown-page == PageKind.settings-server-sign-in ? ShellLayout.page-top + 20px : 0px;
             width: root.shown-page == PageKind.settings-server-sign-in ? SettingsLayout.content-width(parent.width) : parent.width;
             height: parent.height - self.y;
+            embedded: root.shown-page == PageKind.settings-server-sign-in;
             step: SignInData.step;
             backend: SignInData.backend;
             quick-connect-offered: SignInData.quick-connect-offered;
@@ -866,6 +756,8 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
+        TouchArea { enabled: !root.page-settled; }
+
         }
 
         TopBar {
@@ -873,59 +765,33 @@ export component AppWindow inherits Window {
             x: 0;
             y: 0;
             width: parent.width;
-            maximized: root.is-maximized;
-            window-buttons: root.window-buttons;
             drag => { root.drag(); }
+            toggle-maximize => { root.toggle-maximize(); }
+        }
+
+        }
+
+        NavigationHost {
+            width: root.width;
+            height: root.height;
+            visible: root.bar-presence > 0;
+            opacity: root.bar-presence * (root.bar-searches ? 1 - clamp(spotlight.amount * 2.4, 0, 1) : 1);
+            shown: root.chrome;
+            compact: root.compact-nav;
+            lead: root.rail-top;
+            trail: root.rail-bottom;
+            open(key) => { root.navigate(key); }
+            drag => { root.drag(); }
+            toggle-maximize => { root.toggle-maximize(); }
+        }
+
+        if root.window-buttons && root.chrome && ShellLayout.strip-height > 0px: WindowButtons {
+            x: root.width - self.width;
+            y: ShellLayout.buttons-middle - self.height / 2;
+            maximized: root.is-maximized;
             minimize => { root.minimize(); }
             toggle-maximize => { root.toggle-maximize(); }
             close => { root.close-window(); }
-        }
-
-        }
-
-        if root.chrome && root.horizontal: NavBar {
-            y: ShellLayout.floating-top ? ShellLayout.bar-middle - self.height / 2 : root.height - self.height - 6px;
-            window-width: root.width;
-            trailing-clearance: root.window-buttons && ShellLayout.floating-top ? 134px : 12px;
-            places: root.bar-places;
-            tools: root.bar-tools;
-            current: root.navigation-current;
-            more-current: root.more-current;
-            more-item: root.more-item;
-            navigate(key) => { root.navigate(key); }
-            drag => { root.drag(); }
-            toggle-maximize => { root.toggle-maximize(); }
-        }
-
-        if root.chrome && !root.horizontal: Rail {
-            x: ShellLayout.edge == NavigationEdge.right ? root.width - self.width : 0px;
-            y: 0px;
-            width: self.target-width;
-
-            animate width {
-                duration: self.expanded ? Motion.base : Motion.exit;
-                easing: Tokens.ease-calm;
-            }
-            height: root.height;
-            edge: ShellLayout.edge;
-            top-items: root.rail-top;
-            bottom-items: root.rail-bottom;
-            current: root.visible-current;
-            navigate(key) => {
-                if key == Ids.more { NavState.more-open = !NavState.more-open; }
-                else { root.navigate(key); }
-            }
-            drag => { root.drag(); }
-            toggle-maximize => { root.toggle-maximize(); }
-        }
-
-        if root.more-presence > 0: NavMoreMenu {
-            width: root.width;
-            height: root.height;
-            items: root.bar-more;
-            current: root.navigation-current;
-            presence: root.more-presence;
-            navigate(key) => { root.navigate(key); }
         }
 
         if root.page == PageKind.live-tv: LiveTvDialog {
@@ -953,7 +819,26 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        if !root.chrome && ShellLayout.titlebar-inset > 0: TouchArea {
+        if root.standalone && ShellLayout.strip-height > 0px: TopBar {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            beside-bar: false;
+            drag => { root.drag(); }
+            toggle-maximize => { root.toggle-maximize(); }
+        }
+
+        if root.window-buttons && root.standalone && ShellLayout.strip-height > 0px: WindowButtons {
+            x: root.width - self.width;
+            y: ShellLayout.strip-height / 2 - self.height / 2;
+            framed: true;
+            maximized: root.is-maximized;
+            minimize => { root.minimize(); }
+            toggle-maximize => { root.toggle-maximize(); }
+            close => { root.close-window(); }
+        }
+
+        if !root.chrome && !root.standalone && ShellLayout.titlebar-inset > 0: TouchArea {
             y: 0px;
             width: root.width;
             height: ShellLayout.titlebar-inset;
@@ -977,6 +862,12 @@ export component AppWindow inherits Window {
             anchor-bottom: root.height - 12px - ShellLayout.bottom;
             below: ShellLayout.edge == NavigationEdge.top;
             anchor-top: NavState.bar-bottom + 12px;
+            dismiss => { root.key(Key.Escape, false, false, false, false, false); }
+        }
+
+        if root.page == PageKind.match-inbox: InboxSheets {
+            width: root.width;
+            height: root.height;
         }
 
         if root.page == PageKind.settings: SettingsSheets {
@@ -997,6 +888,15 @@ export component AppWindow inherits Window {
         if editor.mounted: ProfileEditor {
             active: editor.open;
             presence: editor.amount;
+            trapped: true;
+            width: root.width;
+            height: root.height;
+        }
+
+        token := Presence { open: AccountsData.flow == 2; }
+        if token.mounted: TokenSheet {
+            active: token.open;
+            presence: token.amount;
             trapped: true;
             width: root.width;
             height: root.height;
@@ -1065,9 +965,12 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        if !LinkData.chat-open && !LinkData.open && LinkData.party != "": LinkChatTrigger {
+        chat-trigger := Presence { open: !LinkData.chat-open && !LinkData.open && LinkData.party != ""; }
+        if chat-trigger.mounted: LinkChatTrigger {
+            interactive: chat-trigger.open;
+            opacity: chat-trigger.amount;
             x: ShellLayout.left + 16px;
-            y: root.height - root.link-chat-bottom - self.height - 16px;
+            y: root.height - root.link-chat-bottom - self.height - 16px + (1 - chat-trigger.amount) * Motion.rise;
         }
 
         chat := Presence { open: LinkData.chat-open && !LinkData.open && LinkData.party != ""; }
@@ -1094,7 +997,10 @@ export component AppWindow inherits Window {
             height: root.height - ShellLayout.top - ShellLayout.bottom;
         }
 
-        if SpotlightData.open: SpotlightOverlay {
+        spotlight := SpotlightPresence { open: SpotlightData.open; }
+        if spotlight.mounted: SpotlightOverlay {
+            presence: spotlight.amount;
+            from-bar: root.bar-searches;
             width: root.width;
             height: root.height;
         }
@@ -1172,7 +1078,7 @@ export component AppWindow inherits Window {
             presence: notifications.amount;
             width: min(390px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             available-height: min(450px, max(0px, root.height - ShellLayout.top - ShellLayout.bottom - 34px));
-            x: root.horizontal ? max(16px, NavState.bar-end - self.width) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
+            x: root.horizontal ? clamp(NavState.bar-end - self.width, 16px, root.width - self.width - 12px) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
             y: (ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px) + self.rise;
         }
 
@@ -1200,7 +1106,7 @@ export component AppWindow inherits Window {
             y: clamp(Tip.y + (Tip.side == 2 ? 0px : Tip.side == 3 ? -self.height : -self.height / 2), 4px, root.height - self.height - 4px) + self.rise;
             width: min(root.width - 8px, tip-text.preferred-width + 24px);
             height: 36px;
-            border-radius: self.height / 2;
+            border-radius: Controls.corner(self.height, true);
             animate x, y { duration: Motion.quick; easing: Tokens.ease-calm; }
 
             tip-text := Text {
@@ -1233,7 +1139,7 @@ export component AppWindow inherits Window {
         if loading.mounted: Popout {
             presence: loading.amount;
             x: parent.width - self.width - 24px - (root.chrome ? ShellLayout.right : 0px);
-            y: parent.height - self.height - 24px - (root.chrome ? ShellLayout.bottom : 0px) + self.rise;
+            y: parent.height - self.height - (root.page == PageKind.player && !VideoData.compact ? PlayerStage.floor : 24px + (root.chrome ? ShellLayout.bottom : 0px)) + self.rise;
             width: route-status.preferred-width + 32px;
             height: 40px;
 
@@ -1241,7 +1147,7 @@ export component AppWindow inherits Window {
                 x: 16px;
                 vertical-alignment: center;
                 height: parent.height;
-                text: "Loading";
+                text: "Loading…";
                 font-weight: Tokens.weight-medium;
                 color: Theme.ink;
             }

@@ -34,6 +34,7 @@ mod presence;
 mod reading;
 mod routes;
 mod search;
+mod search_memory;
 mod season_metadata;
 pub mod seerr;
 mod server_anime;
@@ -49,6 +50,7 @@ mod tracking;
 mod trailers;
 mod tts;
 pub use trailers::Trailer;
+mod units;
 mod views;
 mod watch_order;
 use std::{path::PathBuf, sync::Arc};
@@ -137,10 +139,15 @@ pub use presence::{PresenceMedia, PresencePreferences, PrivateMedia};
 pub use reading::*;
 pub use routes::*;
 pub use search::{
-    BrowseSearchHit, BrowseSearchPage, SearchError, SearchFailure, SearchGroup, SearchHit,
-    SearchResponse, SearchScope, SearchSource, SearchSourceError, SearchTitleError, TitleCharacter,
-    TitlePresentation,
+    ActiveFilter, AdultChoice, BrowseSearchHit, BrowseSearchPage, Country, FILTERS, FilterId,
+    FilterOption, FilterSpec, FilterView, HitIdentity, LibraryChoice, ListChoice, ReleaseFormat,
+    ReleaseSeason, ReleaseStatus, SearchArea, SearchConditions, SearchError, SearchFacets,
+    SearchFailure, SearchGroup, SearchHit, SearchResponse, SearchScope, SearchShelf, SearchSkip,
+    SearchSlot, SearchSort, SearchSource, SearchSourceError, SearchTitleError, SentencePart,
+    SlotAnswer, SourceMaterial, Span, SpanView, Stage, StageHit, StageShelf, TitleCharacter,
+    TitlePresentation, Wish, Wishes, arrange,
 };
+pub use search_memory::{SavedSearch, SearchMemory};
 pub use server_catalog::{
     ServerLibrary, ServerLibraryKind, ServerLibraryQuery, ServerLibrarySort, ServerSeason,
     ServerTitleView,
@@ -152,8 +159,8 @@ pub use title_metadata::{
     MetadataFields, MetadataImageKind, MetadataMenu, MetadataOverride, MetadataTarget,
 };
 pub use today::{
-    HomeLibrary, HomePageLayout, HomeSection, HomeSectionItem, PlaybackPreferences,
-    ShelfPick, SmartShelf, TodayItem, TodayLayout, TodayRow,
+    HomeLibrary, HomePageLayout, HomeSection, HomeSectionItem, PlaybackPreferences, ShelfPick,
+    SmartShelf, TodayItem, TodayLayout, TodayRow,
 };
 pub use tracking::{
     DeviceAuthorization, DevicePoll, MalAuthorization, MalListEntry, MalListPatch, MalListStatus,
@@ -164,6 +171,7 @@ pub use tts::{
     SpeechPlayback, SpeechStream, SpeechWav, TtsAdvanced, TtsDevice, TtsModelView,
     TtsPronunciations, TtsRuntime, TtsServiceError, TtsSettings,
 };
+pub use units::{count_text, size_text};
 pub use views::{Subscription, Vector, VectorDiff, View, ViewSubscription, ViewUpdate};
 pub use watch_order::{LibrarySpan, ListProgress, WatchEntry, WatchOrder, WatchState};
 
@@ -210,6 +218,16 @@ pub struct App {
     tts: tts::ReadAloud,
 }
 
+struct Foundation {
+    scope: AppScope,
+    secrets: Arc<dyn SecretStore>,
+    local: LocalLibrary,
+    downloads: Arc<DownloadEngine>,
+    tracking: Arc<tracking::TrackingHub>,
+    media: Option<Arc<Media>>,
+    synthetic: bool,
+}
+
 impl App {
     pub async fn start(
         config: StartConfig,
@@ -225,12 +243,7 @@ impl App {
         address_policy: akaru_net::AddressPolicy,
     ) -> Result<Self, StartError> {
         let scope = AppScope::open(config.database_path.clone(), secrets.clone()).await?;
-        let local = LocalLibrary::new(
-            scope.store(),
-            MetadataPipeline::new(scope.store(), DEFAULT_TTL),
-            None,
-            Vec::new(),
-        );
+        let local = empty_local_library(&scope);
 
         Self::from_scope_with_downloads(
             scope,
@@ -249,12 +262,7 @@ impl App {
         options: MediaOptions,
     ) -> Result<Self, StartError> {
         let scope = AppScope::open(config.database_path.clone(), secrets.clone()).await?;
-        let local = LocalLibrary::new(
-            scope.store(),
-            MetadataPipeline::new(scope.store(), DEFAULT_TTL),
-            None,
-            Vec::new(),
-        );
+        let local = empty_local_library(&scope);
 
         Self::from_scope(scope, config, secrets, options, local)
     }
@@ -303,26 +311,10 @@ impl App {
 
         *tracking.index.write() = local.mappings.clone();
 
-        let downloads = Arc::new(
-            DownloadEngine::open(
-                scope.store(),
-                scope.runtime(),
-                downloads_root,
-                address_policy,
-            )
-            .map_err(download_start_error)?,
-        );
-
-        downloads::spawn_event_bridge(&downloads, &scope);
-
-        let extensions = extensions::ExtensionStore::new(scope.store(), secrets.clone());
-        let streaming = streaming::StreamingState::new(secrets.clone());
-        let seerr = Arc::new(seerr::SeerrHub::new(scope.store(), secrets.clone()));
-        let link = link::LinkHub::new(secrets.clone());
-        let reading = reading::Reading::new();
+        let downloads = open_downloads(&scope, downloads_root, address_policy)?;
         let media = Media::new(
             scope.store(),
-            secrets,
+            secrets.clone(),
             config.database_path,
             options,
             scope.event_sink(),
@@ -344,28 +336,15 @@ impl App {
 
         let _profile = media.activate(profile);
 
-        Ok(Self {
+        Ok(Self::assemble(Foundation {
             scope,
+            secrets,
             local,
             downloads,
-            diagnostics: None,
-            bridge_import: None,
-            metadata_online: false,
-            catalog: Catalog::new(config.synthetic_catalog),
-            media: Some(media),
             tracking,
-            synthetic_catalog: config.synthetic_catalog,
-            profile_switch: tokio::sync::Mutex::new(()),
-            play_queues: binge::PlayQueues::default(),
-            streaming,
-            extensions,
-            seerr,
-            autodl: autodl::AutoDownloader::default(),
-            link,
-            reading,
-            lookups: title_metadata::Lookups::default(),
-            tts: tts::ReadAloud::default(),
-        })
+            media: Some(media),
+            synthetic: config.synthetic_catalog,
+        }))
     }
 
     pub fn synthetic() -> Result<Self, StartError> {
@@ -373,52 +352,63 @@ impl App {
         let scope = AppScope::in_memory(secrets.clone())?;
         let downloads_root = std::env::temp_dir().join("akaru-synthetic-downloads");
 
-        let downloads = Arc::new(
-            DownloadEngine::open(
-                scope.store(),
-                scope.runtime(),
-                Some(downloads_root),
-                akaru_net::AddressPolicy::AllowPrivate,
-            )
-            .map_err(download_start_error)?,
-        );
-
-        downloads::spawn_event_bridge(&downloads, &scope);
-
-        let extensions = extensions::ExtensionStore::new(scope.store(), secrets.clone());
-        let streaming = streaming::StreamingState::new(secrets.clone());
-        let seerr = Arc::new(seerr::SeerrHub::new(scope.store(), secrets.clone()));
-        let link = link::LinkHub::new(secrets.clone());
-        let tracking = Arc::new(tracking::TrackingHub::new(scope.store(), secrets, true));
-        let local = LocalLibrary::new(
+        let downloads = open_downloads(
+            &scope,
+            Some(downloads_root),
+            akaru_net::AddressPolicy::AllowPrivate,
+        )?;
+        let tracking = Arc::new(tracking::TrackingHub::new(
             scope.store(),
-            MetadataPipeline::new(scope.store(), DEFAULT_TTL),
-            None,
-            Vec::new(),
-        );
+            secrets.clone(),
+            true,
+        ));
+        let local = empty_local_library(&scope);
 
-        Ok(Self {
+        Ok(Self::assemble(Foundation {
             scope,
+            secrets,
+            local,
+            downloads,
+            tracking,
+            media: None,
+            synthetic: true,
+        }))
+    }
+
+    fn assemble(foundation: Foundation) -> Self {
+        let Foundation {
+            scope,
+            secrets,
+            local,
+            downloads,
+            tracking,
+            media,
+            synthetic,
+        } = foundation;
+        let store = scope.store();
+
+        Self {
             local,
             downloads,
             diagnostics: None,
             bridge_import: None,
             metadata_online: false,
-            catalog: Catalog::new(true),
-            media: None,
-            tracking,
-            synthetic_catalog: true,
+            catalog: Catalog::new(synthetic),
+            media,
+            synthetic_catalog: synthetic,
             profile_switch: tokio::sync::Mutex::new(()),
+            tracking,
             play_queues: binge::PlayQueues::default(),
-            streaming,
-            extensions,
-            seerr,
+            streaming: streaming::StreamingState::new(secrets.clone()),
+            extensions: extensions::ExtensionStore::new(store.clone(), secrets.clone()),
+            seerr: Arc::new(seerr::SeerrHub::new(store, secrets.clone())),
             autodl: autodl::AutoDownloader::default(),
-            link,
+            link: link::LinkHub::new(secrets),
             reading: reading::Reading::new(),
             lookups: title_metadata::Lookups::default(),
             tts: tts::ReadAloud::default(),
-        })
+            scope,
+        }
     }
 
     pub fn home(&self) -> HomeView {
@@ -455,18 +445,18 @@ impl App {
         let rails = [
             (
                 RailKind::ContinueWatching,
-                "Continue Watching",
+                "Continue watching",
                 continue_watching.clone(),
             ),
-            (RailKind::Trending, "Trending Right Now", trending.clone()),
+            (RailKind::Trending, "Trending now", trending.clone()),
             (
                 RailKind::NewThisSeason,
-                "Top of the Season",
+                "Best this season",
                 self.collection(self.catalog.rail(RailKind::NewThisSeason), 24, &profile),
             ),
             (
                 RailKind::Movies,
-                "Trending Movies",
+                "Trending movies",
                 self.collection(self.catalog.rail(RailKind::Movies), 24, &profile),
             ),
         ]
@@ -749,17 +739,7 @@ impl App {
             && server_card.is_none()
             && matches!(key, TitleKey::Server { .. })
         {
-            self.download_title(key.clone())
-                .await
-                .map_err(|err| match err {
-                    DownloadError::Media(media) => ActionError::Media(media),
-                    DownloadError::Profile(profile) => ActionError::Profile(profile),
-                    DownloadError::ProfileRequired => ActionUnavailable::ProfileRequired.into(),
-                    DownloadError::Synthetic | DownloadError::NotDownloadable => {
-                        ActionUnavailable::NoSource.into()
-                    }
-                    _ => ActionUnavailable::ServiceUnavailable.into(),
-                })?;
+            self.download_title(key.clone()).await?;
 
             return Ok(ActionOutcome::DownloadQueued { key: key.clone() });
         }
@@ -793,17 +773,7 @@ impl App {
             MediaAction::MarkWatched { key } => self.mark_watched(key, true).await,
             MediaAction::MarkUnwatched { key } => self.mark_watched(key, false).await,
             MediaAction::Download { key } => {
-                self.download_title(key.clone())
-                    .await
-                    .map_err(|err| match err {
-                        DownloadError::Media(media) => ActionError::Media(media),
-                        DownloadError::Profile(profile) => ActionError::Profile(profile),
-                        DownloadError::ProfileRequired => ActionUnavailable::ProfileRequired.into(),
-                        DownloadError::Synthetic | DownloadError::NotDownloadable => {
-                            ActionUnavailable::NoSource.into()
-                        }
-                        _ => ActionUnavailable::ServiceUnavailable.into(),
-                    })?;
+                self.download_title(key.clone()).await?;
 
                 Ok(ActionOutcome::DownloadQueued { key })
             }
@@ -950,6 +920,30 @@ impl App {
         self.scope.shutdown().await;
         self.local.stop();
     }
+}
+
+fn empty_local_library(scope: &AppScope) -> LocalLibrary {
+    LocalLibrary::new(
+        scope.store(),
+        MetadataPipeline::new(scope.store(), DEFAULT_TTL),
+        None,
+        Vec::new(),
+    )
+}
+
+fn open_downloads(
+    scope: &AppScope,
+    root: Option<PathBuf>,
+    address_policy: akaru_net::AddressPolicy,
+) -> Result<Arc<DownloadEngine>, StartError> {
+    let downloads = Arc::new(
+        DownloadEngine::open(scope.store(), scope.runtime(), root, address_policy)
+            .map_err(download_start_error)?,
+    );
+
+    downloads::spawn_event_bridge(&downloads, scope);
+
+    Ok(downloads)
 }
 
 fn download_start_error(error: DownloadEngineError) -> StartError {

@@ -35,20 +35,20 @@ pub enum LibraryError {
     RelativePath(#[from] InvalidRelativePath),
     #[error("could not encode an index key")]
     IndexKey(#[from] postcard::Error),
-    #[error("library root {0:?} must be absolute")]
+    #[error("enter the full path of the folder, such as /home/you/Anime")]
     RelativeRoot(PathBuf),
     #[error("library root ID {root} already refers to {directory:?}")]
     RootBinding {
         root: LibraryRootId,
         directory: PathBuf,
     },
-    #[error("library root {0:?} is not a directory")]
+    #[error("this isn’t a folder. Check that it exists and its drive is connected")]
     NotDirectory(PathBuf),
-    #[error("could not read directory tree")]
+    #[error("couldn’t read this folder. Check that its drive is connected")]
     Walk(#[source] Box<ignore::Error>),
     #[error("walk returned a path outside the library root: {0:?}")]
     OutsideRoot(PathBuf),
-    #[error("could not inspect {path:?}")]
+    #[error("couldn’t read a file in this folder")]
     Inspect {
         path: PathBuf,
         #[source]
@@ -60,29 +60,29 @@ pub enum LibraryError {
         #[source]
         source: io::Error,
     },
-    #[error("could not start the filesystem watch worker")]
+    #[error("couldn’t watch this folder for new files")]
     WatchWorker(#[source] io::Error),
     #[error("watch intervals must be greater than zero")]
     WatchInterval,
     #[error("library sequence {0} exhausted")]
     Sequence(&'static str),
-    #[error("unknown local file {0}")]
+    #[error("this file is no longer in your library")]
     UnknownFile(LocalFileId),
-    #[error("library root has a pending organize journal {0:?}")]
+    #[error("files in this folder are still being moved. Try again later")]
     MovePending(JournalId),
-    #[error("local file {0} is missing")]
+    #[error("the file is no longer there. Check that its drive is connected")]
     MissingFile(LocalFileId),
-    #[error("candidate {title:?} is not in the Match Inbox entry for {file}")]
+    #[error("this suggestion is no longer available. Choose another")]
     UnknownReviewCandidate {
         title: Box<TitleKey>,
         file: LocalFileId,
     },
-    #[error("could not resolve episodes for {file}: {reason:?}")]
+    #[error("couldn’t find the episode for this file. Choose another match")]
     ReviewEpisode {
         file: LocalFileId,
         reason: ReviewReason,
     },
-    #[error("local file {0} has no match to lock")]
+    #[error("this file has no match to lock")]
     LockUnmatched(LocalFileId),
     #[error("duplicate rule ID {0:?}")]
     DuplicateRule(MatchRuleId),

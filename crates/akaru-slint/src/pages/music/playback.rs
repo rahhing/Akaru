@@ -6,14 +6,13 @@ use std::{
 };
 
 use akaru_app::{
-    CachedImage, ImageFit, ImageSize, Lyrics, MusicItem, MusicTab, ProfileId, RepeatMode, TitleKey,
+    CachedImage, DomainEvent, ImageFit, ImageSize, Lyrics, MusicItem, MusicTab, ProfileId,
+    RepeatMode, TitleKey,
 };
 use akaru_discord::ActivityKind;
-use slint::{
-    ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel,
-};
+use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use tokio::{
-    sync::watch,
+    sync::{broadcast, watch},
     task::{AbortHandle, JoinHandle},
 };
 
@@ -34,7 +33,7 @@ pub struct MusicPlayback {
     ctx: Rc<Context>,
     send: tokio::sync::mpsc::UnboundedSender<Command>,
     view: RefCell<watch::Receiver<View>>,
-    timer: Timer,
+    watching: RefCell<Option<slint::JoinHandle<()>>>,
     task: RefCell<Option<JoinHandle<()>>>,
     state: RefCell<Display>,
     pub tab: Cell<MusicTab>,
@@ -77,7 +76,7 @@ impl MusicPlayback {
             ctx: ctx.clone(),
             send,
             view: RefCell::new(view),
-            timer: Timer::default(),
+            watching: RefCell::default(),
             task: RefCell::new(Some(task)),
             state: RefCell::new(Display {
                 profile: ctx.app.active_profile().map(|profile| profile.id),
@@ -122,7 +121,10 @@ impl MusicPlayback {
             self.ctx.track_reporter(task);
         }
 
-        self.timer.stop();
+        if let Some(watching) = self.watching.borrow_mut().take() {
+            watching.abort();
+        }
+
         self.state.borrow_mut().cancel();
         self.ctx.power.music(false);
 
@@ -208,13 +210,20 @@ impl MusicPlayback {
         });
 
         let weak = Rc::downgrade(self);
+        let mut views = self.view.borrow().clone();
+        let mut events = self.ctx.app.subscribe_events();
 
-        self.timer
-            .start(TimerMode::Repeated, Duration::from_millis(100), move || {
-                if let Some(player) = weak.upgrade() {
-                    player.refresh();
-                }
-            });
+        let watching = slint::spawn_local(async move {
+            while music_stirred(&mut views, &mut events).await {
+                let Some(player) = weak.upgrade() else {
+                    break;
+                };
+
+                player.refresh();
+            }
+        });
+
+        *self.watching.borrow_mut() = watching.ok();
     }
 
     fn refresh(self: &Rc<Self>) {
@@ -273,7 +282,7 @@ impl MusicPlayback {
                 view.tracks
                     .iter()
                     .enumerate()
-                    .map(|(index, track)| card(track, Some(index), Image::default()))
+                    .map(|(index, track)| card(track, Some(index + 1), Image::default()))
                     .collect::<Vec<_>>(),
             )));
         }
@@ -375,10 +384,8 @@ impl MusicPlayback {
                         data.set_lyric(lyric_index(Some(&lyrics), position));
                         player.state.borrow_mut().lyrics = Some(lyrics);
                     }
-                    Ok(None) => {
-                        data.set_lyric_status("Lyrics are unavailable for this track.".into())
-                    }
-                    Err(_) => data.set_lyric_status("Could not load lyrics.".into()),
+                    Ok(None) => data.set_lyric_status("No lyrics for this track.".into()),
+                    Err(_) => data.set_lyric_status("Couldn’t load the lyrics.".into()),
                 }
             });
         let mut details = vec![lyrics];
@@ -458,6 +465,23 @@ impl MusicPlayback {
 impl Drop for MusicPlayback {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+async fn music_stirred(
+    views: &mut watch::Receiver<View>,
+    events: &mut broadcast::Receiver<DomainEvent>,
+) -> bool {
+    loop {
+        tokio::select! {
+            changed = views.changed() => return changed.is_ok(),
+            event = events.recv() => match event {
+                Ok(DomainEvent::ProfileSwitched { .. } | DomainEvent::ProfileDeleted { .. })
+                | Err(broadcast::error::RecvError::Lagged(_)) => return true,
+                Ok(_) => {}
+                Err(broadcast::error::RecvError::Closed) => return false,
+            },
+        }
     }
 }
 

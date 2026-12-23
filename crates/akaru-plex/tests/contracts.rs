@@ -1,6 +1,3 @@
-#[path = "../../../fixtures/servers/replay.rs"]
-mod replay;
-
 use std::time::Duration;
 
 use akaru_plex::{PlexAuth, PlexClient, PlexEndpoint, PlexPinStatus, connection_candidates};
@@ -10,10 +7,12 @@ use akaru_servers::{
     PageRequest, PlayMethod, PlaybackInit, PlaybackReport, PlaybackRequest, PlaybackState,
     PlaybackUpdate, Search, SearchQuery, ServerError, ServerHttp, Source, Token, WatchState,
 };
+use akaru_testkit::{
+    Replay,
+    contract::{SourceSample, check_source},
+};
 use akaru_types::{ServerId, ServerItemId};
 use url::Url;
-
-use crate::replay::Replay;
 
 #[tokio::test]
 async fn timeline_stops_cleanly_and_scrobble_is_explicit() {
@@ -76,6 +75,41 @@ async fn failover_checks_identity_before_tokens_and_only_promotes_success() {
     active.finish();
     foreign.finish();
     valid.finish();
+}
+
+#[tokio::test]
+async fn failover_keeps_the_published_order_even_when_https_comes_later() {
+    let active = Replay::start(include_str!("../../../fixtures/servers/plex/primary.json"));
+    let plain = Replay::start(include_str!("../../../fixtures/servers/plex/failover.json"));
+    let unused = Replay::start("[]");
+    let secure = Url::parse(&unused.base.as_str().replacen("http", "https", 1)).unwrap();
+
+    let client = PlexClient::connect(
+        ServerHttp::new().unwrap(),
+        ClientIdentity::generate(),
+        ServerId::new("plex-server"),
+        vec![
+            Endpoint::lan_http(active.base.clone()),
+            Endpoint::lan_http(plain.base.clone()),
+            Endpoint::new(secure),
+        ],
+        Token::new("test-token"),
+    )
+    .await
+    .unwrap();
+
+    assert!(
+        client
+            .item(&ServerItemId::new("42"))
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(client.endpoint(), plain.base);
+
+    active.finish();
+    plain.finish();
+    unused.finish();
 }
 
 #[tokio::test]
@@ -518,6 +552,15 @@ async fn download_resolve_returns_direct_parts_and_auth_headers_for_plex() {
             .any(|(name, value)| name == "X-Plex-Token" && value == "test-token")
     );
 
+    let session = ("X-Plex-Session-Identifier".to_owned(), "play".to_owned());
+    let plain = client.playback_headers(&parts[0].stream, None).unwrap();
+    let playing = client
+        .playback_headers(&parts[0].stream, Some("play"))
+        .unwrap();
+
+    assert_eq!(plain, headers);
+    assert_eq!(playing, [headers, vec![session]].concat());
+
     replay.finish();
 }
 
@@ -664,6 +707,21 @@ async fn provider_pages_show_children_and_keeps_only_public_season_art() {
     assert_eq!(third.year, Some(2024));
     assert_eq!(third.air_date.as_deref(), Some("2024-01-02"));
     assert_eq!(third.episode_count, Some(12));
+
+    replay.finish();
+}
+
+#[tokio::test]
+async fn plex_meets_the_media_server_contract() {
+    let replay = Replay::start(include_str!("../../../fixtures/servers/plex/contract.json"));
+    let client = plex(&replay).await;
+    let sample = SourceSample {
+        libraries: 2,
+        missing: ServerItemId::new("absent"),
+        refused: ServerItemId::new("forbidden"),
+    };
+
+    check_source(&client, &sample).await;
 
     replay.finish();
 }
