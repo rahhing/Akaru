@@ -1,6 +1,8 @@
 use std::{path::PathBuf, time::Duration};
 
-use slint::{ComponentHandle, ModelRc, PhysicalSize, SharedString};
+use slint::{
+    ComponentHandle, Image, ModelRc, PhysicalSize, Rgb8Pixel, SharedPixelBuffer, SharedString,
+};
 
 use super::{
     Shots,
@@ -321,5 +323,83 @@ fn rows_of_the_rule_queue_never_overlap_in_any_style() {
 
         assert_eq!(first.origin.x, second.origin.x, "{}", style.name);
         assert!(second.origin.y - first.origin.y >= 70.0, "{}", style.name);
+    }
+}
+
+fn pixel(shots: &Shots, x: f32, y: f32) -> Rgb8Pixel {
+    shots.pump.pixels.borrow()[y as usize * shots.pump.width + x as usize]
+}
+
+fn red_picture() -> Image {
+    let mut buffer = SharedPixelBuffer::<Rgb8Pixel>::new(32, 32);
+
+    buffer
+        .make_mut_slice()
+        .fill(Rgb8Pixel { r: 255, g: 0, b: 0 });
+    Image::from_rgb8(buffer)
+}
+
+#[test]
+fn a_cover_shows_its_progress_along_its_lower_edge() {
+    let shots = window(true);
+    let entries = ModelRc::from(
+        [ListRow {
+            name: "Glass Harbor".into(),
+            previous_slot: -1,
+            progress: 0.5,
+            ..Default::default()
+        }]
+        .as_slice(),
+    );
+
+    shots.ui.global::<MyListsData>().set_sections(ModelRc::from(
+        [ListSection {
+            name: "Watching right now".into(),
+            entries,
+            ..Default::default()
+        }]
+        .as_slice(),
+    ));
+    shots.ui.set_page(PageKind::MyLists);
+    rest(&shots);
+
+    let cover = labelled(&shots.ui, "Glass Harbor");
+    let done = cover.origin.x + cover.width() * 0.3;
+    let left = cover.origin.x + cover.width() * 0.7;
+
+    let rows = (0..cover.height() as usize)
+        .map(|row| cover.origin.y + row as f32)
+        .filter(|&y| pixel(&shots, done, y).r > 180 && pixel(&shots, left, y).r < 90)
+        .collect::<Vec<_>>();
+
+    assert_eq!(rows.len(), 4, "{rows:?}");
+    assert!(rows[0] > cover.center().y, "{rows:?} {cover:?}");
+}
+
+#[test]
+fn a_day_with_a_picture_has_round_corners_in_every_style() {
+    let shots = window(true);
+    let data = shots.ui.global::<ScheduleData>();
+    let day = CalendarDayCell {
+        date_label: "Dec 1".into(),
+        in_month: true,
+        bg: red_picture(),
+        ..Default::default()
+    };
+
+    data.set_show_still_images(true);
+    data.set_days(ModelRc::from([day].as_slice()));
+    shots.ui.set_page(PageKind::Schedule);
+
+    for style in STYLES {
+        styles::apply(&shots.ui, style);
+        rest(&shots);
+
+        let tile = labelled(&shots.ui, "Dec 1, 0 releases");
+        let corner = pixel(&shots, tile.origin.x, tile.origin.y).r;
+        let edge = pixel(&shots, tile.center().x, tile.origin.y + 1.0).r;
+
+        assert!(edge > 60, "{}: {edge}", style.name);
+        assert!(corner < edge / 2, "{}: {corner} {edge}", style.name);
     }
 }

@@ -108,6 +108,7 @@ export component PosterCard inherits Rectangle {
     height: PosterMetrics.body-height(self.width) + (root.captioned ? root.caption : 0px);
 
     property <length> poster-height: PosterMetrics.body-height(root.width);
+    property <length> badge-inset: root.poster.progress > 0 ? 8px + Tokens.progress-strip : 8px;
     out property <bool> concealed: TitleMenu.hidden(root.owner, root.poster.id, root.poster.title, TitleMenu.revision);
     if root.concealed: ConcealedCard { }
     if !root.concealed: Rectangle {
@@ -145,15 +146,21 @@ export component PosterCard inherits Rectangle {
             }
 
             if root.list-badges && root.poster.progress > 0: Rectangle {
-                x: 0px;
-                y: 0px;
-                width: parent.width * root.poster.progress;
-                height: 3px;
-                background: Theme.brand-text;
+                y: parent.height - self.height;
+                height: Tokens.progress-strip;
+                background: #ffffff26;
+
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * min(1, root.poster.progress);
+                    background: ArtworkAccent.progress;
+                }
             }
             if root.list-badges && root.poster.progress-text != "": Text {
                 x: 9px;
-                y: parent.height - self.height - 8px;
+                y: parent.height - self.height - root.badge-inset;
+                height: Tokens.badge-lg;
+                vertical-alignment: center;
                 text: root.poster.progress-text;
                 color: #ffffff;
                 font-size: Tokens.text-sm;
@@ -161,7 +168,7 @@ export component PosterCard inherits Rectangle {
             }
             if root.list-badges && root.poster.score > 0: AudienceScore {
                 x: parent.width - self.width - 8px;
-                y: parent.height - self.height - 8px;
+                y: parent.height - self.height - root.badge-inset;
                 score: root.poster.score;
                 text: root.poster.score-text;
             }

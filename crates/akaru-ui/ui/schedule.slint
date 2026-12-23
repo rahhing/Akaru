@@ -1,3 +1,4 @@
+import { Look } from "styles.slint";
 import { CountHeading } from "components/count-heading.slint";
 import { Row, RowRule, Surface, Surfaces, Tag } from "components/surface.slint";
 import { Thumb } from "components/thumb.slint";
@@ -178,6 +179,7 @@ component CalendarDayTile inherits Surface {
         ? clamp(floor((self.height - 62px) / 39px), 1, 4) : self.line-capacity;
     property <bool> has-image: root.show-stills && root.preview.width > 0;
     height: 160px;
+    border-radius: root.has-image || Surfaces.boxed ? Look.card-corner : 0px;
     clip: true;
     hovered: touch.has-hover || root.day.is-today;
     accessible-role: button;
@@ -262,7 +264,7 @@ component CalendarDayTile inherits Surface {
         }
     }
 
-    if !Surfaces.boxed: RowRule { inset: 0px; }
+    if !Surfaces.boxed && !root.has-image: RowRule { inset: 0px; }
 
     if root.day.is-today: Rectangle {
         border-width: 1px;
@@ -402,6 +404,7 @@ component FeatureRelease inherits Surface {
     callback open(int);
 
     height: clamp(self.width * 0.49, 142px, 235px);
+    border-radius: Look.card-corner;
     clip: true;
     hovered: hit.has-hover;
     transform-scale: hit.pressed ? Motion.press-scale : 1;
