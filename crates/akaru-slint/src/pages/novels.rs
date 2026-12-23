@@ -592,7 +592,7 @@ impl NovelsController {
         let message = if self.pending.get() > 0 && rows.is_empty() {
             "Loading novels…".to_owned()
         } else if !self.errors.borrow().is_empty() {
-            self.errors.borrow().join("  ·  ")
+            self.errors.borrow().join(" · ")
         } else if !rows.is_empty() {
             String::new()
         } else if data.get_editions() {

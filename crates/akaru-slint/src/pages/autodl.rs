@@ -224,7 +224,7 @@ impl AutoDownloaderController {
                         .iter()
                         .map(|(id, name)| format!("{name} ({id})"))
                         .collect::<Vec<_>>()
-                        .join("  ·  ")
+                        .join(" · ")
                         .into(),
                 );
 
@@ -964,7 +964,7 @@ pub(crate) fn rule_row(rule: &Rule, cover: Image) -> AutoRuleRow {
     AutoRuleRow {
         id: rule.id.to_string().into(),
         title: rule.name.clone().into(),
-        detail: detail.join("  ·  ").into(),
+        detail: detail.join(" · ").into(),
         cover,
         enabled: rule.enabled,
     }
@@ -1034,7 +1034,7 @@ pub(crate) fn show_simulation(data: &AutoDownloaderData, results: &[Decision]) {
         AutoListRow {
             title: decision.release.name.clone().into(),
             detail: format!(
-                "{}   ·   {}",
+                "{} · {}",
                 decision.release.provider,
                 match decision.release.seeders {
                     None => "Seeders unknown".to_owned(),

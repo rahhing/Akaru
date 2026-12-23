@@ -130,7 +130,7 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
                 .into_iter()
                 .filter(|value| !value.is_empty())
                 .collect::<Vec<_>>()
-                .join("  ·  ")
+                .join(" · ")
                 .into(),
         })
         .collect();
@@ -146,7 +146,7 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
     let details = if bytes == 0 {
         spec.license.to_owned()
     } else {
-        format!("{}  ·  {}", size(bytes), spec.license)
+        format!("{} · {}", size(bytes), spec.license)
     };
 
     let mut row = TtsModelRow {
@@ -170,7 +170,7 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
                 issue.into()
             }
         }
-        InstallState::Installed => row.status = format!("Installed  ·  {}", size(bytes)).into(),
+        InstallState::Installed => row.status = format!("Installed · {}", size(bytes)).into(),
         InstallState::Partial { downloaded, total } => progress(&mut row, downloaded, total, false),
     }
     row
@@ -181,7 +181,7 @@ pub(crate) fn progress(row: &mut TtsModelRow, done: u64, total: u64, running: bo
     row.partial = !running;
     row.progress = (done as f32 / total.max(1) as f32).min(1.0);
     row.status = format!(
-        "{}  ·  {} of {}  ·  {:.0}%",
+        "{} · {} of {} · {:.0}%",
         if running { "Downloading" } else { "Paused" },
         size(done),
         size(total),

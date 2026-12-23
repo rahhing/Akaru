@@ -51,7 +51,7 @@ fn detail(entry: &WatchEntry, library_only: bool) -> String {
     if !entry.release.is_empty() {
         parts.push(entry.release.clone());
     }
-    parts.join("  ·  ")
+    parts.join(" · ")
 }
 
 fn status(entry: &WatchEntry) -> String {
@@ -91,7 +91,7 @@ fn summary(order: &WatchOrder) -> String {
         parts.push(plural(extras, "extra", "extras"));
     }
     parts.push(format!("{watched} of {main} watched"));
-    parts.join("  ·  ")
+    parts.join(" · ")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

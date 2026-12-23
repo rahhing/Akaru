@@ -591,7 +591,7 @@ impl MangaController {
             |total| crate::text::count(total as usize, "chapter", "chapters"),
         );
         let detail = if title.year > 0 {
-            format!("{chapters}  ·  {}", title.year)
+            format!("{chapters} · {}", title.year)
         } else {
             chapters
         };
@@ -652,7 +652,7 @@ impl MangaController {
                 .into(),
         );
         data.set_genre_line(details.genres.join(", ").into());
-        data.set_rank_line(details.rankings.join("  ·  ").into());
+        data.set_rank_line(details.rankings.join(" · ").into());
         if !details.characters.is_empty() || self.portraits.borrow().is_empty() {
             let portraits: Vec<String> = details
                 .characters
@@ -1544,7 +1544,7 @@ impl MangaController {
                 if !detail.is_empty() {
                     context.insert(0, detail);
                 }
-                detail = context.join("  ·  ");
+                detail = context.join(" · ");
             }
             description = crate::text::strip_markup(&title.description);
             if !title.banner.is_empty() && title.banner != title.cover {
@@ -1923,7 +1923,7 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows) {
 
 pub(super) fn chapter_label(chapter: &MangaChapter) -> String {
     match (chapter.number.is_empty(), chapter.title.is_empty()) {
-        (false, false) => format!("Chapter {}  ·  {}", chapter.number, chapter.title),
+        (false, false) => format!("Chapter {} · {}", chapter.number, chapter.title),
         (false, true) => format!("Chapter {}", chapter.number),
         (true, false) => chapter.title.clone(),
         (true, true) => "Chapter".into(),
@@ -2127,7 +2127,7 @@ fn list_row(rows: &mut VisibleRows, items: &mut Vec<Item>, entry: &AniListEntry)
         .unwrap_or_default();
     let label = entry_name(entry);
     let detail = format!(
-        "Chapter {}  ·  {}",
+        "Chapter {} · {}",
         entry.progress,
         reading_status(entry.status)
     );

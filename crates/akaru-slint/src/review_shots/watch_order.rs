@@ -161,7 +161,7 @@ fn check_scene(width: u32, height: u32) {
 
     assert!(next.next && !first.next);
     assert_eq!(next.status, "8 of 12 watched");
-    assert_eq!(next.detail, "TV  ·  12 episodes  ·  Fall 2015");
+    assert_eq!(next.detail, "TV · 12 episodes · Fall 2015");
     assert_eq!(first.status, "Watched");
     assert_eq!(extra.status, "Completed");
     assert_eq!(rows.row_data(4).unwrap().status, "Not in your library");

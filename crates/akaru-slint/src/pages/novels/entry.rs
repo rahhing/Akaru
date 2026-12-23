@@ -402,12 +402,12 @@ impl NovelsController {
                             .filter(|s| !s.is_empty())
                             .map(String::as_str)
                             .collect::<Vec<_>>()
-                            .join("   ·   ");
+                            .join(" · ");
 
                         data.set_message("".into());
                         data.set_title(novel.title.as_str().into());
                         data.set_byline(byline.into());
-                        data.set_genres(novel.genres.join("   ·   ").into());
+                        data.set_genres(novel.genres.join(" · ").into());
                         data.set_groups(model(
                             entry
                                 .categories
@@ -746,7 +746,7 @@ impl NovelsController {
         data.set_title(title.title.into());
         data.set_byline(title.details.release.unwrap_or_default().into());
         data.set_description(text::strip_markup(&title.description).into());
-        data.set_genres(title.details.genres.join("   ·   ").into());
+        data.set_genres(title.details.genres.join(" · ").into());
         self.set_images(
             ImageSource::new("", &title.cover),
             ImageSource::new("", &title.banner),

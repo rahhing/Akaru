@@ -632,7 +632,7 @@ pub(super) fn show_books(ui: &crate::AppWindow) {
         .chain(BOOKS.iter().enumerate().map(|(index, title)| BookShelfRow {
             index: index as i32 + 1,
             title: (*title).into(),
-            detail: "EPUB  ·  Lighthouse Editions".into(),
+            detail: "EPUB · Lighthouse Editions".into(),
             book: true,
             linkable: true,
             ..Default::default()
@@ -684,7 +684,7 @@ fn reading_gallery(width: u32, height: u32) {
     ui.set_page(PageKind::Novels);
     ui.set_rail_current(Page::Novels.rail_key());
     novel.set_title(BOOKS[0].into());
-    novel.set_byline("Lighthouse Editions  ·  Adventure  ·  Fantasy".into());
+    novel.set_byline("Lighthouse Editions · Adventure · Fantasy".into());
     novel.set_description(
         "A young cartographer follows an unfinished map to the edge of the sea.".into(),
     );

@@ -965,7 +965,7 @@ impl TitleController {
                         let name = if name.is_empty() { "Trailer" } else { &name };
                         match clip.duration.map(|time| time.as_secs()) {
                             Some(seconds) if seconds > 0 => {
-                                format!("{name}  ·  {}:{:02}", seconds / 60, seconds % 60).into()
+                                format!("{name} · {}:{:02}", seconds / 60, seconds % 60).into()
                             }
                             _ => SharedString::from(name),
                         }
