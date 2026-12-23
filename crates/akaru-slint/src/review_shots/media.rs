@@ -168,10 +168,14 @@ fn guide_keyboard_focus_stays_in_view_and_returns_after_a_sheet() {
     };
     let in_view = || {
         let spot = data.get_guide_focus();
-        let left = spot.x + data.get_time_offset();
-        let top = spot.y + data.get_channel_offset();
+        let view = controller.guide_viewport();
+        let (x, y) = (view.x as f32, view.y as f32);
+        let (width, height) = (view.width as f32, view.height as f32);
 
-        spot.active && left > -1.0 && left < 1_200.0 && top > -1.0 && top < 700.0
+        let shown = (spot.x + spot.width).min(x + width) - spot.x.max(x);
+        let whole_row = spot.y > y - 1.0 && spot.y + 60.0 < y + height + 1.0;
+
+        spot.active && shown > spot.width.min(60.0) - 1.0 && whole_row
     };
 
     go(Key::Tab, 1);
@@ -203,12 +207,23 @@ fn guide_keyboard_focus_stays_in_view_and_returns_after_a_sheet() {
     assert_eq!(data.get_guide_focus().y, 12.0 * 60.0);
     assert!(in_view());
 
-    go(Key::UpArrow, 12);
+    press(&ui, &controller, Key::DownArrow);
+    frames(&pump, 1, |_| {});
+    press(&ui, &controller, Key::LeftArrow);
+    settle();
 
-    assert_eq!(data.get_guide_focus().y, 0.0);
-    assert!((data.get_guide_focus().x - later.x).abs() < 600.0);
+    assert_eq!(data.get_guide_focus().y, 13.0 * 60.0);
+    assert!(in_view());
+
+    let below = data.get_guide_focus();
+
+    go(Key::UpArrow, 13);
 
     let chosen = data.get_guide_focus();
+
+    assert_eq!(chosen.y, 0.0);
+    assert!(chosen.x < below.x + below.width && below.x < chosen.x + chosen.width);
+    assert!(in_view());
 
     press(&ui, &controller, Key::Return);
 
