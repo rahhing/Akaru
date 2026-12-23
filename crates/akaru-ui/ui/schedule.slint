@@ -168,11 +168,26 @@ component DayEntryLine inherits Row {
     }
 }
 
+component PictureRing inherits Rectangle {
+    in property <bool> shown;
+
+    FocusRing {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        radius: max(0px, Look.card-corner - 2px);
+        spread: 0px;
+        shown: root.shown;
+    }
+}
+
 component CalendarDayTile inherits Surface {
     in property <CalendarDayCell> day;
     in property <int> index;
     in property <bool> show-stills;
     in property <bool> show-watched;
+    in property <bool> chosen;
     callback open(int);
 
     property <int> active-entry: -1;
@@ -185,7 +200,7 @@ component CalendarDayTile inherits Surface {
     height: 160px;
     border-radius: root.has-image || Surfaces.boxed ? Look.card-corner : 0px;
     clip: true;
-    hovered: touch.has-hover || root.day.is-today;
+    hovered: touch.has-hover || root.day.is-today || root.chosen;
     accessible-role: button;
     accessible-label: root.day.date-label + ", " + root.day.entry-count + (root.day.entry-count == 1 ? " release" : " releases");
     accessible-action-default => { root.open(root.index); }
@@ -276,15 +291,7 @@ component CalendarDayTile inherits Surface {
         border-color: Theme.ink.with-alpha(0.40);
     }
 
-    FocusRing {
-        x: 2px;
-        y: 2px;
-        width: parent.width - 4px;
-        height: parent.height - 4px;
-        radius: 10px;
-        spread: 0px;
-        shown: root.focused;
-    }
+    PictureRing { shown: root.chosen; }
 }
 
 component UpcomingCard inherits Row {
@@ -405,12 +412,13 @@ component UpcomingCard inherits Row {
 
 component FeatureRelease inherits Surface {
     in property <CalendarCellEntry> entry;
+    in property <bool> chosen;
     callback open(int);
 
     height: clamp(self.width * 0.49, 142px, 235px);
     border-radius: Look.card-corner;
     clip: true;
-    hovered: hit.has-hover;
+    hovered: hit.has-hover || root.chosen;
     transform-scale: hit.pressed ? Motion.press-scale : 1;
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     accessible-role: button;
@@ -472,6 +480,8 @@ component FeatureRelease inherits Surface {
         mouse-cursor: pointer;
         clicked => { root.open(root.entry.id); }
     }
+
+    PictureRing { shown: root.chosen; }
 }
 
 component SettingsPopover inherits PagePanel {
@@ -804,9 +814,9 @@ export component SchedulePage inherits Rectangle {
                                         index: cell-index;
                                         show-stills: ScheduleData.show-still-images;
                                         show-watched: ScheduleData.show-watched-marks;
-                                        focused: !ScheduleData.day-modal-open && !ScheduleData.settings-open && FocusState.is(Ids.schedule, root.calendar-row-base + row, col);
-                                        changed focused => {
-                                            if self.focused {
+                                        chosen: !ScheduleData.day-modal-open && !ScheduleData.settings-open && FocusState.is(Ids.schedule, root.calendar-row-base + row, col);
+                                        changed chosen => {
+                                            if self.chosen {
                                                 page.reveal(self.absolute-position.y, self.height);
                                             }
                                         }
@@ -921,7 +931,7 @@ export component SchedulePage inherits Rectangle {
                         }
                         if !root.compact: FeatureRelease {
                             entry: item;
-                            focused: focus-here;
+                            chosen: focus-here;
                             open(id) => { ScheduleData.open-entry(id); }
                         }
                     }
@@ -979,7 +989,7 @@ export component SchedulePage inherits Rectangle {
                             }
                             if !root.compact: FeatureRelease {
                                 entry: item;
-                                focused: focus-here;
+                                chosen: focus-here;
                                 open(id) => { ScheduleData.open-entry(id); }
                             }
                         }

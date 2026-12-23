@@ -14,9 +14,9 @@ use super::{
 };
 use crate::{
     AutoDownloaderData, AutoField, AutoListRow, CalendarCellEntry, CalendarDayCell, Episode,
-    EpisodeForm, EpisodeRow, ExtensionsData, HomeRail, LibrariesData, LibraryData, LibraryTile,
-    ListRow, ListSection, Look, Motion, MyListsData, PageKind, ScheduleData, ShellLayout,
-    StatsData, StatsMetric, StatsSource, SurfaceForm, TabForm, TitleData, TitleForm,
+    EpisodeForm, EpisodeRow, ExtensionsData, FocusState, HomeRail, LibrariesData, LibraryData,
+    LibraryTile, ListRow, ListSection, Look, Motion, MyListsData, PageKind, ScheduleData,
+    ShellLayout, StatsData, StatsMetric, StatsSource, SurfaceForm, TabForm, TitleData, TitleForm,
     WatchOrderData,
     styles::{self, STYLES},
 };
@@ -378,6 +378,39 @@ fn a_cover_shows_its_progress_along_its_lower_edge() {
 
     assert_eq!(rows.len(), 4, "{rows:?}");
     assert!(rows[0] > cover.center().y, "{rows:?} {cover:?}");
+}
+
+#[test]
+fn a_release_with_a_picture_shows_where_the_keyboard_is() {
+    let shots = sized(PhysicalSize::new(1440, 2100), true);
+    let focus = shots.ui.global::<FocusState>();
+    let release = CalendarCellEntry {
+        id: 1,
+        title: "Glass Harbor".into(),
+        episode_label: "Episode 3".into(),
+        time_label: "20:30".into(),
+        resolvable: true,
+        feature: red_picture(),
+        ..Default::default()
+    };
+
+    shots
+        .ui
+        .global::<ScheduleData>()
+        .set_recent(ModelRc::from([release].as_slice()));
+    shots.ui.set_page(PageKind::Schedule);
+    rest(&shots);
+
+    let card = labelled(&shots.ui, "Glass Harbor, Episode 3, 20:30");
+    let edge = || pixel(&shots, card.origin.x + 3.0, card.center().y).g;
+
+    assert!(edge() < 60, "{}", edge());
+
+    focus.set_everywhere(true);
+    focus.set_visible(true);
+    rest(&shots);
+
+    assert!(edge() > 180, "{}", edge());
 }
 
 #[test]
