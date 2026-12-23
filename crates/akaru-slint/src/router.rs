@@ -25,7 +25,7 @@ use self::{
 #[cfg(test)]
 use crate::playback::Prepared;
 use crate::{
-    AppWindow, FocusState, HomeData, HoverCard, Ids, PagePlace, ProfilesData, SearchData,
+    AppWindow, FocusState, HoverCard, Ids, PagePlace, ProfilesData, SearchData,
     focus::{self, Chrome},
     navigation::{History, Opens, Page, Place, PlayRequest, StreamTarget},
     pages::{
@@ -387,15 +387,18 @@ impl Router {
                             router.opens_without_its_server(requested_page)
                         };
 
-                        if let Some(page) = opened.clone() {
-                            router.finish_navigation(history, saved, page, Content::Immediate);
-                        }
+                        let told_by_page = opened == Some(Page::Home);
 
-                        match (opened, router.ctx.ui.upgrade()) {
-                            (Some(Page::Home), Some(ui)) => {
-                                ui.global::<HomeData>().set_status(reason.into());
-                            }
-                            _ => router.ctx.toast(&reason),
+                        if let Some(page) = opened {
+                            router.finish_navigation(
+                                history,
+                                saved,
+                                page,
+                                Content::Unanswered(reason.clone()),
+                            );
+                        }
+                        if !told_by_page {
+                            router.ctx.toast(&reason);
                         }
                     }
                 }

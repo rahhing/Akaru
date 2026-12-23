@@ -63,6 +63,7 @@ pub(super) enum PageError {
 
 pub(super) enum Content {
     Immediate,
+    Unanswered(String),
     Home(Box<HomeView>),
     Libraries(Vec<ServerLibrary>),
     Library(ServerLibrary, CollectionView),
@@ -79,7 +80,9 @@ impl Router {
         season: Option<&TitleKey>,
     ) -> Result<Option<Rc<dyn Controller>>, String> {
         let controller: Rc<dyn Controller> = match (page, content) {
-            (_, Content::Home(view)) => HomeController::open(&self.ctx, ui, *view, &self.discover),
+            (_, Content::Home(view)) => {
+                HomeController::open(&self.ctx, ui, *view, None, &self.discover)
+            }
             (_, Content::Libraries(libraries)) => {
                 LibrariesController::open(&self.ctx, ui, Some(libraries))
             }
@@ -111,7 +114,11 @@ impl Router {
                     .map_err(|error| crate::text::explain(&error))?
             }
             (Page::Discover, _) => return Ok(None),
-            (Page::Home, _) => {
+            (Page::Home, content) => {
+                let failure = match content {
+                    Content::Unanswered(reason) => Some(reason),
+                    _ => None,
+                };
                 let view = if self.ctx.offline.get() {
                     self.ctx.app.home()
                 } else {
@@ -121,7 +128,7 @@ impl Router {
                     view
                 };
 
-                HomeController::open(&self.ctx, ui, view, &self.discover)
+                HomeController::open(&self.ctx, ui, view, failure, &self.discover)
             }
             (Page::Libraries, _) => LibrariesController::open(&self.ctx, ui, None),
             (Page::Library { library, .. }, _) => {
@@ -212,7 +219,7 @@ impl Router {
             }
             (
                 Page::Player(_) | Page::ServerTitle(_) | Page::FirstLibrary(_),
-                Content::Immediate,
+                Content::Immediate | Content::Unanswered(_),
             ) => return Err(crate::text::explain(&PageError::NoTitle)),
         };
 

@@ -128,6 +128,7 @@ impl HomeController {
         ctx: &Rc<Context>,
         ui: &AppWindow,
         view: HomeView,
+        failure: Option<String>,
         discover: &Rc<crate::shell::Shell>,
     ) -> Rc<Self> {
         let ids = ui.global::<Ids>();
@@ -269,9 +270,9 @@ impl HomeController {
         data.set_no_sources(no_sources);
         data.set_managed_layout(true);
         data.set_panel(0);
+        data.set_status(failure.unwrap_or_default().into());
         controller.display_layout(&data);
         data.set_aired(ModelRc::from(controller.aired.clone()));
-        data.set_status(SharedString::new());
         data.set_scroll(0.0);
         data.set_lead_first(0);
 
@@ -678,8 +679,19 @@ impl HomeController {
         self.rails.iter().find(|rail| rail.kind == Some(kind))
     }
 
+    fn holds_nothing(&self, section: &HomeSection) -> bool {
+        match section {
+            HomeSection::Today(TodayRow::ContinueWatching) => self.resume.is_empty(),
+            HomeSection::Today(TodayRow::NextUp | TodayRow::RecentlyAdded) => self
+                .rail_for(section)
+                .is_none_or(|rail| rail.model.is_empty() && rail.wide.is_empty()),
+            _ => false,
+        }
+    }
+
     fn display_layout(&self, data: &HomeData<'_>) {
         let layout = self.layout.borrow();
+        let unanswered = !data.get_status().is_empty();
 
         data.set_backdrop_enabled(layout.backdrop);
         data.set_lead_continue(
@@ -695,6 +707,7 @@ impl HomeController {
                 .items()
                 .iter()
                 .filter(|item| item.visible)
+                .filter(|item| !(unanswered && self.holds_nothing(&item.section)))
                 .filter_map(|item| {
                     let section = &item.section;
 

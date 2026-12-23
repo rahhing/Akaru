@@ -950,6 +950,22 @@ fn trying_again_reaches_the_failed_server_and_brings_the_page_back() {
         });
 
         assert_eq!(session.router.current(), page);
+
+        if page == Page::Home {
+            let home = ui.global::<HomeData>();
+            let claims: Vec<_> = home
+                .get_rails()
+                .iter()
+                .map(|rail| rail.empty)
+                .filter(|empty| empty.contains("your servers") || empty.contains("Start watching"))
+                .collect();
+
+            assert!(!home.get_status().is_empty());
+            assert!(
+                claims.is_empty(),
+                "Home claims {claims:?} without an answer"
+            );
+        }
     }
 
     session.router.leave();
