@@ -165,6 +165,7 @@ mod tests {
         for profile in [&older, &current, &emby] {
             assert!(profile.supports(ServerFeature::WatchMarkOnStop));
             assert!(!profile.supports(ServerFeature::ServerDecidesWatched));
+            assert!(!profile.supports(ServerFeature::GlobalContinueWatching));
         }
 
         assert!(older.supports(ServerFeature::ScopedUserRoutes));

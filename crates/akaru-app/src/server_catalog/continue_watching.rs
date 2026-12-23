@@ -4,15 +4,14 @@ use std::{
 };
 
 use akaru_ids::Index;
-use akaru_servers::{Hub, HubKind, Item, MediaKind};
+use akaru_servers::{Hub, HubKind, Item, MediaKind, ServerFeature};
 use akaru_types::IdLinks;
 use futures_util::{StreamExt, stream};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use super::{home::HUB_LIMIT, items::item_title_kind, library::all_children};
 use crate::{
-    Card, CollectionView, LibraryId, MediaError, ServerBackend, ServerId, ServerItemId, TitleKey,
-    TitleKind,
+    Card, CollectionView, LibraryId, MediaError, ServerId, ServerItemId, TitleKey, TitleKind,
     catalog_graph::{identity, shelf_title_kind},
     context::capability,
     media::{Media, MediaProfile},
@@ -176,7 +175,7 @@ impl MediaProfile {
             .ok_or_else(|| capability(&session, "library hubs"))?;
         let mut hubs = source.hubs(Some(&library), HUB_LIMIT).await?;
 
-        let use_global = session.source.profile().backend == ServerBackend::Plex
+        let use_global = session.supports(ServerFeature::GlobalContinueWatching)
             && !hubs.iter().any(|hub| hub.kind == HubKind::ContinueWatching);
 
         if use_global {
