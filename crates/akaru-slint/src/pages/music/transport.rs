@@ -14,7 +14,7 @@ use tokio::{
     runtime::Handle,
     sync::{mpsc, watch},
     task::{AbortHandle, JoinHandle},
-    time::{self, MissedTickBehavior},
+    time::{self, Instant},
 };
 
 use crate::playback::{self, PlayError, Prepared, Timeline};
@@ -23,6 +23,10 @@ use crate::playback::{self, PlayError, Prepared, Timeline};
 const MUSIC_AUDIO_OUTPUT: AudioOutput = AudioOutput::Auto;
 #[cfg(test)]
 const MUSIC_AUDIO_OUTPUT: AudioOutput = AudioOutput::Null;
+
+const PLAYING_LOOK: Duration = Duration::from_millis(100);
+const RESTING_LOOK: Duration = Duration::from_secs(1);
+const SETTLES_WITHIN: Duration = Duration::from_millis(1500);
 
 #[derive(Clone, Debug)]
 pub enum Action {
@@ -271,7 +275,10 @@ impl Transport {
     }
 
     fn update_queue(&mut self) {
-        self.view.tracks = Arc::new(self.queue.items().cloned().collect());
+        if !self.queue.items().eq(self.view.tracks.iter()) {
+            self.view.tracks = Arc::new(self.queue.items().cloned().collect());
+        }
+
         self.view.current = self.queue.current_index();
         self.view.next = self.queue.next_index(true).is_some();
         self.view.shuffled = self.queue.shuffled();
@@ -817,6 +824,14 @@ impl Transport {
         self.view.seekable = snapshot.seekable;
     }
 
+    fn next_look(&self, since_stirred: Duration) -> Option<Duration> {
+        look_after(
+            self.session.is_some() && !(self.view.stopped && self.timeline.is_none()),
+            self.view.paused,
+            since_stirred,
+        )
+    }
+
     fn finish_timeline(&mut self, eof: bool) {
         if let Some(mut timeline) = self.timeline.take() {
             timeline.finish(eof);
@@ -843,6 +858,23 @@ impl Transport {
         self.view.paused = true;
         self.view.seekable = false;
         self.view.stopped = false;
+    }
+}
+
+fn look_after(open: bool, paused: bool, since_stirred: Duration) -> Option<Duration> {
+    let settling = since_stirred < SETTLES_WITHIN;
+
+    open.then_some(if settling || !paused {
+        PLAYING_LOOK
+    } else {
+        RESTING_LOOK
+    })
+}
+
+async fn wait_for_look(looked: Instant, step: Option<Duration>) {
+    match step {
+        Some(step) => time::sleep_until(looked + step).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -879,32 +911,11 @@ pub fn start(
     let mut transport = Transport::new(app, runtime.clone(), player_events, replies);
 
     let task = runtime.spawn(async move {
-        let mut tick = time::interval(Duration::from_millis(80));
+        let mut looked = Instant::now();
 
-        tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let mut stirred = looked;
 
         loop {
-            tokio::select! {
-                command = commands.recv() => match command {
-                    Some(Command::Action(action)) => transport.action(action).await,
-                    Some(Command::Video(active, ack)) => {
-                        transport.video(active).await;
-
-                        if let Some(ack) = ack {
-                            let _ = ack.send(());
-                        }
-                    }
-                    Some(Command::Shutdown) | None => break,
-                },
-                Some((number, event)) = events.recv() => {
-                    if transport.session_number == number {
-                        transport.event(event).await;
-                    }
-                }
-                Some(response) = results.recv() => transport.response(response).await,
-                _ = tick.tick() => transport.observe(),
-            }
-
             views.send_if_modified(|view| {
                 if *view == transport.view {
                     return false;
@@ -913,6 +924,40 @@ pub fn start(
                 *view = transport.view.clone();
                 true
             });
+
+            let step = transport.next_look(stirred.elapsed());
+
+            tokio::select! {
+                command = commands.recv() => {
+                    match command {
+                        Some(Command::Action(action)) => transport.action(action).await,
+                        Some(Command::Video(active, ack)) => {
+                            transport.video(active).await;
+
+                            if let Some(ack) = ack {
+                                let _ = ack.send(());
+                            }
+                        }
+                        Some(Command::Shutdown) | None => break,
+                    }
+
+                    stirred = Instant::now();
+                }
+                Some((number, event)) = events.recv() => {
+                    if transport.session_number == number {
+                        transport.event(event).await;
+                        stirred = Instant::now();
+                    }
+                }
+                Some(response) = results.recv() => {
+                    transport.response(response).await;
+                    stirred = Instant::now();
+                }
+                () = wait_for_look(looked, step) => {
+                    transport.observe();
+                    looked = Instant::now();
+                }
+            }
         }
 
         transport.stop().await;
@@ -923,4 +968,23 @@ pub fn start(
     });
 
     (send, receive, task)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::{PLAYING_LOOK, RESTING_LOOK, SETTLES_WITHIN, look_after};
+
+    #[test]
+    fn the_player_is_only_watched_while_something_can_change() {
+        let just_now = Duration::ZERO;
+
+        assert_eq!(look_after(false, true, just_now), None);
+        assert_eq!(look_after(false, false, just_now), None);
+
+        assert_eq!(look_after(true, false, SETTLES_WITHIN), Some(PLAYING_LOOK));
+        assert_eq!(look_after(true, true, just_now), Some(PLAYING_LOOK));
+        assert_eq!(look_after(true, true, SETTLES_WITHIN), Some(RESTING_LOOK));
+    }
 }
