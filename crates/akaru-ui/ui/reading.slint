@@ -332,7 +332,7 @@ export component ReadingShelf inherits Reveal {
     property <int> section: root.novel ? Ids.novels : Ids.manga;
     property <bool> focused: FocusState.row-in(root.section) == root.row-id;
     changed focused => { if self.focused { root.reveal(); } }
-    height: 28px + 14px + posters.height - Tokens.poster-top;
+    height: 28px + 14px + posters.height;
 
     Text {
         y: 0px;
@@ -347,7 +347,7 @@ export component ReadingShelf inherits Reveal {
     }
 
     posters := PosterRail {
-        y: 42px - Tokens.poster-top;
+        y: 42px;
         width: root.width;
         card-width: PosterMetrics.scaled-width(clamp(root.width / 7, 152px, 190px));
         posters: root.shelf.entries;
