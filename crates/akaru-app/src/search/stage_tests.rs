@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use akaru_anilist::{MediaKind as AniListKind, MediaSort};
+use akaru_secrets::MemorySecretStore;
 
 use super::{
     conditions::{
@@ -9,7 +12,10 @@ use super::{
     normalize, rank,
     stage::{HitIdentity, SearchShelf, SearchSlot, Stage, StageHit, arrange, title_stage_hit},
 };
-use crate::{AniListId, ArtworkSet, Availability, Card, LocalFileId, TitleKey, TitleKind};
+use crate::{
+    AniListId, App, ArtworkSet, Availability, Card, LocalFileId, StartConfig, TitleKey, TitleKind,
+    media::MediaOptions,
+};
 
 struct Title {
     id: u32,
@@ -373,6 +379,42 @@ fn filters_reach_the_request_or_stop_a_source_that_cannot_answer() {
         conditions.unanswered(SearchSlot::Library),
         Some("Episode length in minutes")
     );
+}
+
+#[tokio::test]
+async fn a_chosen_format_only_asks_the_catalogs_that_have_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let app = App::start_internal(
+        StartConfig {
+            database_path: directory.path().join("akaru.redb"),
+            synthetic_catalog: false,
+        },
+        Arc::new(MemorySecretStore::default()),
+        MediaOptions::default(),
+    )
+    .await
+    .unwrap();
+
+    let asked = |formats: &[ReleaseFormat]| {
+        let conditions = SearchConditions {
+            formats: formats.to_vec(),
+            ..Default::default()
+        };
+
+        app.search_slots(&conditions)
+    };
+
+    let everything = asked(&[]);
+    let series = asked(&[ReleaseFormat::Tv]);
+    let comics = asked(&[ReleaseFormat::Manga]);
+    let both = asked(&[ReleaseFormat::Tv, ReleaseFormat::Manga]);
+
+    assert!(everything.contains(&SearchSlot::Anime) && everything.contains(&SearchSlot::Manga));
+    assert!(series.contains(&SearchSlot::Anime) && !series.contains(&SearchSlot::Manga));
+    assert!(comics.contains(&SearchSlot::Manga) && !comics.contains(&SearchSlot::Anime));
+    assert!(both.contains(&SearchSlot::Anime) && both.contains(&SearchSlot::Manga));
+
+    app.shutdown().await;
 }
 
 #[test]

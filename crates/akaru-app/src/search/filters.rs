@@ -1004,6 +1004,14 @@ impl SearchConditions {
             .map(|spec| spec.heading)
     }
 
+    pub(super) fn has_formats_of(&self, kind: AniListKind) -> bool {
+        let chosen = &self.formats;
+
+        chosen.is_empty()
+            || !FORMATTED.contains(&self.area)
+            || chosen.iter().any(|format| format_kind(*format) == kind)
+    }
+
     pub(super) fn browse(&self, kind: AniListKind, adult: bool) -> BrowseFilter {
         let mut filter = BrowseFilter {
             kind,

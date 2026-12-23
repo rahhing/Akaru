@@ -561,6 +561,7 @@ impl App {
             }
             SearchSlot::Anime => {
                 remote
+                    && conditions.has_formats_of(AniListKind::Anime)
                     && matches!(
                         area,
                         SearchArea::Everything | SearchArea::Anime | SearchArea::Films
@@ -568,6 +569,7 @@ impl App {
             }
             SearchSlot::Manga => {
                 remote
+                    && conditions.has_formats_of(AniListKind::Manga)
                     && !owned
                     && matches!(
                         area,
