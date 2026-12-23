@@ -2440,6 +2440,22 @@ else is Seanime's.
 | ← / → in a focused rail | Previous, next position |
 | Ctrl or ⌘ with = / − / 0 | Interface zoom ([6.11](#611-interface-settings)) |
 
+**Reaching every control on the desktop**
+- Arrows move through a page's own rows (cards, shelves, settings). The bar is part of that graph.
+- Tab and Shift+Tab walk every button, field, tab and switch in reading order, also those that have
+  no place in the graph. Arrows then move to the nearest control in that direction. Going past the
+  edge, or Escape, hands the keyboard back to the rows.
+- Tool pages (Downloads, Auto downloader, Match inbox, Statistics, Accounts) have no rows. There the
+  arrows always move between controls and scroll the page where nothing is left to reach.
+- An open sheet takes the focus, keeps Tab and the arrows inside, closes with Escape and returns the
+  focus to the control that opened it. No key reaches the page behind it. A sheet built around one
+  list, such as the source browser, gives the arrows to the list until Tab moves to a control.
+- When the focused control disappears, the nearest one takes over.
+- In a reader, Tab shows the bottom bar and walks its buttons.
+- New controls use the shared parts (`Button`, `IconButton`, `PressArea`, `SheetFocus`), which bring
+  their own keys and ring. `review_shots/access.rs` opens every page, menu and sheet and fails when
+  something clickable has no name, no role or no way to focus it.
+
 **Player**, Seanime's defaults (`features/video-core/video-core.atoms.ts`):
 
 | Keys | Action |
