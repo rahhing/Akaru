@@ -258,6 +258,7 @@ component FormField inherits VerticalLayout {
         }
 
         SelectField {
+            accessible-label: root.field.label;
             model: root.field.choices;
             current-index: root.field.selected;
             selected(index) => { AutoDownloaderData.field(root.field.id, root.field.choices[index]); }

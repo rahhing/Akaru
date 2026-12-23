@@ -46,6 +46,10 @@ export component NavigationTarget inherits Rectangle {
     accessible-role: button;
     accessible-label: root.item.label;
     accessible-description: root.item.badge;
+    accessible-item-selectable: root.item.key != Ids.more;
+    accessible-item-selected: root.current;
+    accessible-expandable: root.item.key == Ids.more;
+    accessible-expanded: root.item.key == Ids.more && NavState.more-open;
     accessible-action-default => { root.choose(); }
 
     visible: !root.item.hidden;
@@ -227,6 +231,8 @@ export component NavigationProfile inherits Rectangle {
     transform-scale: touch.pressed ? Motion.press-scale : 1;
     accessible-role: button;
     accessible-label: ProfilesData.current.name == "" ? "Profile" : ProfilesData.current.name;
+    accessible-expandable: true;
+    accessible-expanded: ProfilesData.menu-open;
     accessible-action-default => { root.toggle(); }
 
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }

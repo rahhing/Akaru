@@ -202,6 +202,7 @@ export component BooksPage inherits Rectangle {
                         property <[string]> matches: BooksData.matches;
                         changed matches => { self.match = 0; }
                         SelectField {
+                            accessible-label: "Match";
                             model: BooksData.matches;
                             current-index: parent.match;
                             size: Tokens.button-md;
@@ -209,6 +210,7 @@ export component BooksPage inherits Rectangle {
                             selected(index) => { parent.match = index; }
                         }
                         SelectField {
+                            accessible-label: "Kind of number";
                             model: ["Volume", "Chapter"];
                             current-index: parent.unit;
                             size: Tokens.button-md;

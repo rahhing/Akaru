@@ -38,6 +38,10 @@ component RailItem inherits Rectangle {
     accessible-role: button;
     accessible-label: root.item.label;
     accessible-description: root.item.badge;
+    accessible-item-selectable: root.item.key != Ids.more;
+    accessible-item-selected: root.current;
+    accessible-expandable: root.item.key == Ids.more;
+    accessible-expanded: root.item.key == Ids.more && NavState.more-open;
     accessible-action-default => { root.activated(root.item.key); }
 
     x: 14px;
@@ -227,6 +231,8 @@ export component Rail inherits Rectangle {
                 mouse-cursor: MouseCursor.pointer;
                 accessible-role: button;
                 accessible-label: ProfilesData.current.name == "" ? "Profile" : ProfilesData.current.name;
+                accessible-expandable: true;
+                accessible-expanded: ProfilesData.menu-open;
                 accessible-action-default => { ProfilesData.menu-open = !ProfilesData.menu-open; }
                 clicked => {
                     ProfilesData.menu-open = !ProfilesData.menu-open;

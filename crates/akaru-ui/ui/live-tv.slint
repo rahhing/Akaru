@@ -956,6 +956,7 @@ component RecordingSheet inherits Rectangle {
                             border-radius: 12px;
                             border-color: FocusState.is(Ids.live-tv, 6, option.index) ? Theme.ink : transparent;
                             SelectField {
+                                accessible-label: option.label;
                                 model: option.choices;
                                 current-index: option.selected;
                                 enabled: root.active;

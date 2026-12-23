@@ -294,6 +294,8 @@ export component SelectPopup inherits Rectangle {
                 accessible-role: button;
                 accessible-label: option;
                 accessible-enabled: SelectMenu.open;
+                accessible-item-selectable: true;
+                accessible-item-selected: option == SelectMenu.current;
                 accessible-action-default => { SelectMenu.choose(index); }
                 option-hit := TouchArea {
                     enabled: SelectMenu.open;

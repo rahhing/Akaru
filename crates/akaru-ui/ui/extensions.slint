@@ -427,6 +427,7 @@ export component ExtensionsPage inherits Rectangle {
                 SelectField {
                     width: 176px;
                     horizontal-stretch: 0;
+                    accessible-label: "Kind";
                     model: ["All kinds", "Anime torrent", "Online streaming", "Manga", "Catalog sources", "Metadata providers", "Trackers", "Release feeds", "Plugins", "Palettes", "Novels", "Other"];
                     current-index: ExtensionsData.kind;
                     selected(index) => { ExtensionsData.kind-selected(index); }
@@ -628,6 +629,7 @@ component Preference inherits Rectangle {
 
         if root.item.kind == 2: SelectField {
             enabled: root.active && !ExtensionsData.busy;
+            accessible-label: root.item.label;
             model: root.item.options;
             current-index: root.item.selected;
             selected(index) => {

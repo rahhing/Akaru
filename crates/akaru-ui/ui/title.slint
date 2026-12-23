@@ -1555,6 +1555,7 @@ export component TitlePage inherits Rectangle {
             color: Theme.foreground; font-size: Tokens.text-sm; wrap: word-wrap;
         }
         SelectField {
+            accessible-label: "Library";
             model: TitleData.alert-libraries;
             current-index: TitleData.alert-library;
             enabled: !TitleData.alert-busy;
@@ -1563,11 +1564,13 @@ export component TitlePage inherits Rectangle {
         HorizontalLayout {
             spacing: 10px;
             SelectField {
+                accessible-label: "Audio";
                 model: ["Any audio", "English", "Japanese", "Swedish", "Spanish", "French", "German"];
                 current-index: TitleData.alert-audio;
                 selected(i) => { TitleData.alert-audio = i; }
             }
             SelectField {
+                accessible-label: "Resolution";
                 model: ["Any resolution", "720p or higher", "1080p or higher", "2160p or higher"];
                 current-index: TitleData.alert-height;
                 selected(i) => { TitleData.alert-height = i; }

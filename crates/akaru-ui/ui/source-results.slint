@@ -54,6 +54,7 @@ component ResultHeader inherits HorizontalLayout {
         SelectField {
             width: 154px;
             size: Tokens.button-md;
+            accessible-label: "Sort by";
             model: root.sorts;
             current-index: StreamingData.release-sort;
             enabled: !StreamingData.busy;

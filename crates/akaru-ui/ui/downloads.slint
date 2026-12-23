@@ -262,6 +262,7 @@ component RuleEditorSheet inherits DownloadSheet {
             }
 
             SelectField {
+                accessible-label: "Mode";
                 model: ["Unwatched", "All episodes"];
                 current-index: root.draft.filter-index;
                 selected(index) => { root.draft.filter-index = index; }
@@ -562,6 +563,7 @@ export component DownloadsPage inherits Rectangle {
                     SelectField {
                         width: 208px;
                         enabled: !DownloadsData.trip-busy;
+                        accessible-label: "Episodes for the trip";
                         model: ["Up to 2 episodes", "Up to 3 episodes", "Up to 5 episodes"];
                         current-index: DownloadsData.trip-count;
                         selected(index) => {
@@ -573,6 +575,7 @@ export component DownloadsPage inherits Rectangle {
                     SelectField {
                         width: 146px;
                         enabled: !DownloadsData.trip-busy;
+                        accessible-label: "Space for the trip";
                         model: ["2 GB limit", "5 GB limit", "10 GB limit", "20 GB limit"];
                         current-index: DownloadsData.trip-cap;
                         selected(index) => {

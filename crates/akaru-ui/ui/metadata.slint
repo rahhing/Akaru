@@ -765,6 +765,7 @@ export component MatchSheet inherits Modal {
 
     if root.width < 760px || MetadataData.providers.length > 5: SelectField {
         interactive: root.active;
+        accessible-label: "Provider";
         model: MetadataData.providers;
         current-index: MetadataData.provider;
         selected(index) => { MetadataData.choose-provider(index); }

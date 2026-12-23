@@ -147,12 +147,14 @@ component ReleaseOptions inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 SelectField {
+                    accessible-label: "Release type";
                     model: ["All releases", "Episodes", "Batches"];
                     size: Tokens.button-md;
                     current-index: StreamingData.batch-filter;
                     selected(i) => { StreamingData.batch-filter = i; StreamingData.refine(); }
                 }
                 SelectField {
+                    accessible-label: "Quality";
                     model: ["Quality", "480p", "720p", "1080p", "1440p", "2160p"];
                     size: Tokens.button-md;
                     current-index: StreamingData.resolution == "480p" ? 1 : StreamingData.resolution == "720p" ? 2
@@ -254,6 +256,7 @@ export component SourceOptions inherits VerticalLayout {
     if StreamingData.providers.length > 1: SelectField {
         has-icon: true;
         icon: @image-url("assets/icons/extensions.svg");
+        accessible-label: "Source";
         model: StreamingData.providers;
         current-index: StreamingData.provider-index;
         size: Tokens.button-md;
