@@ -21,7 +21,7 @@ use slint::{Timer, TimerMode};
 #[cfg(target_os = "macos")]
 use crate::capture::FrameCapture;
 use crate::{
-    frost::{FrostFrame, FrostPass, FrostRegion},
+    frost::{FrostFrame, FrostPass, FrostRegion, VideoFrame},
     host::{PresentationPath, PresenterStatistics},
     presenter::{FrameHook, ReadyHook, redraw_callback},
 };
@@ -355,6 +355,7 @@ struct UnderlayState {
     gl: Option<Rc<glow::Context>>,
     frost: FrostPass,
     frost_regions: Option<Arc<[FrostRegion]>>,
+    video_frame: Option<VideoFrame>,
     statistics: PresenterStatistics,
     redraw_requests: Arc<AtomicU64>,
     ready_hooks: Vec<ReadyHook>,
@@ -443,7 +444,8 @@ impl UnderlayState {
         };
 
         let started = Instant::now();
-        let saved = unsafe { SavedGlState::capture(gl, self.frost_regions.is_some()) };
+        let reworked = self.frost_regions.is_some() || self.video_frame.is_some();
+        let saved = unsafe { SavedGlState::capture(gl, reworked) };
         let target = GlTarget {
             framebuffer: saved.draw_framebuffer,
             width: saved.viewport[2],
@@ -457,9 +459,7 @@ impl UnderlayState {
                 .is_some_and(|frame| !frame.redraw && !frame.repeat);
         let result = render.render(target);
 
-        if result.is_ok()
-            && let Some(regions) = &self.frost_regions
-        {
+        if result.is_ok() && reworked {
             self.frost.draw(
                 gl,
                 FrostFrame {
@@ -468,7 +468,8 @@ impl UnderlayState {
                     origin: [0.0, 0.0],
                     format: glow::RGBA8,
                 },
-                regions,
+                self.video_frame,
+                self.frost_regions.as_deref().unwrap_or_default(),
             );
         }
 
@@ -646,6 +647,7 @@ impl GlUnderlayPresenter {
             gl: None,
             frost: FrostPass::default(),
             frost_regions: None,
+            video_frame: None,
             statistics: PresenterStatistics::default(),
             redraw_requests: Arc::new(AtomicU64::new(0)),
             ready_hooks: Vec::new(),
@@ -802,6 +804,7 @@ impl GlUnderlayPresenter {
         state.hidden = !visible;
         if !visible {
             state.frost_regions = None;
+            state.video_frame = None;
         }
         (state.redraw)();
     }
@@ -813,6 +816,19 @@ impl GlUnderlayPresenter {
             state.frost_regions = regions;
             (state.redraw)();
         }
+    }
+
+    pub(crate) fn set_video_frame(&self, frame: Option<VideoFrame>) {
+        let mut state = self.state.borrow_mut();
+
+        if state.video_frame != frame {
+            state.video_frame = frame;
+            (state.redraw)();
+        }
+    }
+
+    pub(crate) fn moves_video(&self) -> bool {
+        !self.state.borrow().frost.failed()
     }
 
     pub fn is_visible(&self) -> bool {

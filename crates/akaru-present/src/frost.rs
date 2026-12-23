@@ -11,6 +11,9 @@ const FEWEST_PASSES: u32 = 2;
 const MOST_PASSES: u32 = 8;
 const REACH_IN_SIGMAS: f32 = 3.0;
 const TARGET_STEP: i32 = 64;
+const SURROUND_DOWNSAMPLE: i32 = 8;
+const SURROUND_PASSES: u32 = 5;
+const SURROUND_LIGHT: f32 = 0.34;
 
 const VERTEX: &str = r#"
 void main() {
@@ -31,6 +34,7 @@ uniform vec2 axis;
 uniform vec4 panel;
 uniform float radius;
 uniform float strength;
+uniform vec4 picture;
 
 out vec4 color;
 
@@ -40,6 +44,17 @@ vec4 sample_at(sampler2D image, vec2 pixel, vec4 dimensions) {
 
 vec4 tap(vec2 pixel) {
     return sample_at(source, pixel, extent);
+}
+
+float inside_panel() {
+    vec2 center = (panel.xy + panel.zw) * 0.5;
+    vec2 half_size = (panel.zw - panel.xy) * 0.5;
+    vec2 edge = abs(gl_FragCoord.xy - center) - half_size + radius;
+    return clamp(0.5 + radius - length(max(edge, 0.0)) - min(max(edge.x, edge.y), 0.0), 0.0, 1.0);
+}
+
+float grain() {
+    return (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
 }
 
 void main() {
@@ -59,20 +74,18 @@ void main() {
         color = tap(pixel) * 0.227027
               + (tap(pixel + near_tap) + tap(pixel - near_tap)) * 0.316216
               + (tap(pixel + far_tap) + tap(pixel - far_tap)) * 0.070270;
+    } else if (stage == 3) {
+        vec2 spot = picture.xy + (gl_FragCoord.xy - panel.xy) * picture.zw;
+        vec3 surround = clamp(tap(pixel).rgb * strength + grain(), 0.0, 1.0);
+        color = mix(vec4(surround, 1.0), sample_at(original, spot, original_extent), inside_panel());
     } else {
-        vec2 center = (panel.xy + panel.zw) * 0.5;
-        vec2 half_size = (panel.zw - panel.xy) * 0.5;
-        vec2 edge = abs(gl_FragCoord.xy - center) - half_size + radius;
-        float coverage = clamp(0.5 + radius - length(max(edge, 0.0))
-                               - min(max(edge.x, edge.y), 0.0), 0.0, 1.0);
+        float coverage = inside_panel() * strength;
         if (coverage <= 0.0) {
             discard;
         }
         color = tap(pixel);
         float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
-        float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-        color.rgb = clamp(mix(vec3(luma), color.rgb, 1.25) + grain / 255.0, 0.0, 1.0);
-        coverage *= strength;
+        color.rgb = clamp(mix(vec3(luma), color.rgb, 1.25) + grain(), 0.0, 1.0);
         if (coverage < 1.0) {
             vec4 unblurred = sample_at(original, gl_FragCoord.xy - origin, original_extent);
             color = mix(unblurred, color, coverage);
@@ -92,6 +105,15 @@ pub struct FrostRegion {
     pub strength: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VideoFrame {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub radius: f32,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct FrostFrame {
     pub(crate) framebuffer: Option<glow::NativeFramebuffer>,
@@ -100,7 +122,7 @@ pub(crate) struct FrostFrame {
     pub(crate) format: u32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Rect {
     left: i32,
     bottom: i32,
@@ -155,14 +177,14 @@ impl Sample {
             top: (top.ceil() as i32).clamp(0, height),
         };
 
-        if bounds.right <= bounds.left || bounds.top <= bounds.bottom {
+        if bounds.right <= bounds.left || bounds.top <= bounds.bottom || region.strength <= 0.0 {
             return None;
         }
 
         Some(Self {
             panel: [left, bottom, right, top],
             radius: region.radius.min(region.width.min(region.height) * 0.5),
-            strength: region.strength.clamp(0.0, 1.0),
+            strength: region.strength.min(1.0),
             downsample,
             passes,
             bounds,
@@ -179,6 +201,63 @@ impl Sample {
         self.crop
             .size()
             .map(|edge| (edge + self.downsample - 1) / self.downsample)
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct Placement {
+    panel: [f32; 4],
+    radius: f32,
+    source: [f32; 2],
+    source_per_pixel: f32,
+}
+
+impl Placement {
+    fn new(video: VideoFrame, frame: FrostFrame) -> Option<Self> {
+        if video.width < 1.0 || video.height < 1.0 {
+            return None;
+        }
+
+        let [width, height] = frame.size.map(|edge| edge as f32);
+        let source_per_pixel = (width / video.width).min(height / video.height);
+        let left = video.x - frame.origin[0];
+        let top = height - (video.y - frame.origin[1]);
+
+        Some(Self {
+            panel: [left, top - video.height, left + video.width, top],
+            radius: video.radius.min(video.width.min(video.height) * 0.5),
+            source: [
+                (width - video.width * source_per_pixel) * 0.5,
+                (height - video.height * source_per_pixel) * 0.5,
+            ],
+            source_per_pixel,
+        })
+    }
+
+    fn surround(&self, frame: FrostFrame) -> Sample {
+        let [right, top] = frame.size;
+        let whole = Rect {
+            left: 0,
+            bottom: 0,
+            right,
+            top,
+        };
+
+        Sample {
+            panel: self.panel,
+            radius: self.radius,
+            strength: SURROUND_LIGHT,
+            downsample: SURROUND_DOWNSAMPLE,
+            passes: SURROUND_PASSES,
+            bounds: whole,
+            crop: whole,
+        }
+    }
+
+    fn stretch(&self) -> [f32; 2] {
+        let [left, bottom, right, top] = self.panel;
+
+        [right - left, top - bottom].map(|edge| edge * self.source_per_pixel)
     }
 }
 
@@ -323,6 +402,7 @@ struct Pipeline {
     panel: Option<glow::NativeUniformLocation>,
     radius: Option<glow::NativeUniformLocation>,
     strength: Option<glow::NativeUniformLocation>,
+    picture: Option<glow::NativeUniformLocation>,
 }
 
 impl Pipeline {
@@ -372,6 +452,7 @@ impl Pipeline {
             panel: location("panel"),
             radius: location("radius"),
             strength: location("strength"),
+            picture: location("picture"),
         })
     }
 
@@ -489,6 +570,59 @@ impl Pipeline {
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
         }
     }
+
+    fn place(
+        &self,
+        capture: &Target,
+        reduced: &Target,
+        placement: &Placement,
+        surround: &Sample,
+        frame: FrostFrame,
+    ) {
+        let gl = &self.gl;
+        let [width, height] = frame.size;
+        let [reduced_width, reduced_height] = surround.reduced_size();
+        let [stretch_x, stretch_y] = placement.stretch();
+        let [source_x, source_y] = placement.source;
+
+        let source_per_window = [stretch_x / width as f32, stretch_y / height as f32];
+
+        unsafe {
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, frame.framebuffer);
+            gl.viewport(0, 0, width, height);
+            gl.active_texture(glow::TEXTURE1);
+            gl.bind_texture(glow::TEXTURE_2D, Some(capture.texture));
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(reduced.texture));
+            gl.uniform_1_i32(self.stage.as_ref(), 3);
+            gl.uniform_4_f32_slice(
+                self.extent.as_ref(),
+                &reduced.extent([reduced_width, reduced_height]),
+            );
+            gl.uniform_4_f32_slice(self.original_extent.as_ref(), &capture.extent(frame.size));
+            gl.uniform_4_f32_slice(self.panel.as_ref(), &placement.panel);
+            gl.uniform_1_f32(self.radius.as_ref(), placement.radius);
+            gl.uniform_1_f32(self.strength.as_ref(), surround.strength);
+            gl.uniform_4_f32(
+                self.picture.as_ref(),
+                source_x,
+                source_y,
+                placement.source_per_pixel,
+                placement.source_per_pixel,
+            );
+            gl.uniform_2_f32(
+                self.origin.as_ref(),
+                -source_x / source_per_window[0],
+                -source_y / source_per_window[1],
+            );
+            gl.uniform_2_f32(
+                self.pixel_scale.as_ref(),
+                source_per_window[0] * reduced_width as f32 / width as f32,
+                source_per_window[1] * reduced_height as f32 / height as f32,
+            );
+            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+        }
+    }
 }
 
 impl Drop for Pipeline {
@@ -521,20 +655,8 @@ impl VideoFrost {
         })
     }
 
-    fn draw(&mut self, frame: FrostFrame, regions: &[FrostRegion]) -> Result<(), FrostError> {
-        self.samples.clear();
-        self.samples.extend(
-            regions
-                .iter()
-                .filter_map(|&region| Sample::new(region, frame)),
-        );
-
+    fn begin(&self, frame: FrostFrame) {
         let gl = &self.pipeline.gl;
-        let check_copy = self.checked_source != Some(frame);
-
-        if self.samples.is_empty() {
-            return Ok(());
-        }
 
         unsafe {
             for capability in [
@@ -549,51 +671,121 @@ impl VideoFrost {
             gl.active_texture(glow::TEXTURE0);
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, frame.framebuffer);
         }
+    }
 
-        for (index, sample) in self.samples.iter().enumerate() {
-            if index == self.captures.len() {
-                self.captures.push(Target::new(gl)?);
-            }
+    fn copy(&mut self, index: usize, crop: Rect, frame: FrostFrame) -> Result<(), FrostError> {
+        let gl = &self.pipeline.gl;
 
-            let capture = &mut self.captures[index];
-            let [width, height] = sample.crop.size();
-
-            capture.reserve([width, height], frame.format)?;
-            self.reduced.reserve(sample.reduced_size(), frame.format)?;
-            self.scratch.reserve(sample.reduced_size(), frame.format)?;
-
-            unsafe {
-                gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(capture.framebuffer));
-                gl.blit_framebuffer(
-                    sample.crop.left,
-                    sample.crop.bottom,
-                    sample.crop.right,
-                    sample.crop.top,
-                    0,
-                    0,
-                    width,
-                    height,
-                    glow::COLOR_BUFFER_BIT,
-                    glow::NEAREST,
-                );
-            }
+        if index == self.captures.len() {
+            self.captures.push(Target::new(gl)?);
         }
-        if check_copy {
-            let error = unsafe { gl.get_error() };
 
-            if error != glow::NO_ERROR {
-                return Err(FrostError::CopyFrame(error));
-            }
+        let capture = &mut self.captures[index];
+        let [width, height] = crop.size();
 
-            self.checked_source = Some(frame);
+        capture.reserve([width, height], frame.format)?;
+
+        unsafe {
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(capture.framebuffer));
+            gl.blit_framebuffer(
+                crop.left,
+                crop.bottom,
+                crop.right,
+                crop.top,
+                0,
+                0,
+                width,
+                height,
+                glow::COLOR_BUFFER_BIT,
+                glow::NEAREST,
+            );
         }
+
+        Ok(())
+    }
+
+    fn check_copy(&mut self, frame: FrostFrame) -> Result<(), FrostError> {
+        if self.checked_source == Some(frame) {
+            return Ok(());
+        }
+
+        let error = unsafe { self.pipeline.gl.get_error() };
+
+        if error != glow::NO_ERROR {
+            return Err(FrostError::CopyFrame(error));
+        }
+
+        self.checked_source = Some(frame);
+        Ok(())
+    }
+
+    fn reserve_blur(&mut self, sample: &Sample, format: u32) -> Result<(), FrostError> {
+        self.reduced.reserve(sample.reduced_size(), format)?;
+        self.scratch.reserve(sample.reduced_size(), format)
+    }
+
+    fn use_program(&self) {
+        let gl = &self.pipeline.gl;
 
         unsafe {
             gl.use_program(Some(self.pipeline.program));
             gl.bind_vertex_array(Some(self.pipeline.vertices));
         }
+    }
 
-        for (sample, capture) in self.samples.iter().zip(&self.captures) {
+    fn place(&mut self, frame: FrostFrame, video: VideoFrame) -> Result<(), FrostError> {
+        let Some(placement) = Placement::new(video, frame) else {
+            return Ok(());
+        };
+        let surround = placement.surround(frame);
+
+        self.begin(frame);
+        self.reserve_blur(&surround, frame.format)?;
+        self.copy(0, surround.crop, frame)?;
+        self.check_copy(frame)?;
+        self.use_program();
+
+        let capture = &self.captures[0];
+
+        self.pipeline
+            .filter(capture, &self.reduced, &self.scratch, &surround);
+        self.pipeline
+            .place(capture, &self.reduced, &placement, &surround, frame);
+        Ok(())
+    }
+
+    fn draw(&mut self, frame: FrostFrame, regions: &[FrostRegion]) -> Result<(), FrostError> {
+        let mut samples = std::mem::take(&mut self.samples);
+
+        samples.clear();
+        samples.extend(
+            regions
+                .iter()
+                .filter_map(|&region| Sample::new(region, frame)),
+        );
+
+        let drawn = self.frost(frame, &samples);
+
+        self.samples = samples;
+        drawn
+    }
+
+    fn frost(&mut self, frame: FrostFrame, samples: &[Sample]) -> Result<(), FrostError> {
+        if samples.is_empty() {
+            return Ok(());
+        }
+
+        self.begin(frame);
+
+        for (index, sample) in samples.iter().enumerate() {
+            self.reserve_blur(sample, frame.format)?;
+            self.copy(index, sample.crop, frame)?;
+        }
+
+        self.check_copy(frame)?;
+        self.use_program();
+
+        for (sample, capture) in samples.iter().zip(&self.captures) {
             self.pipeline
                 .filter(capture, &self.reduced, &self.scratch, sample);
             self.pipeline
@@ -610,13 +802,18 @@ pub(crate) struct FrostPass {
 }
 
 impl FrostPass {
+    pub(crate) fn failed(&self) -> bool {
+        self.blur.as_ref().is_some_and(Result::is_err)
+    }
+
     pub(crate) fn draw(
         &mut self,
         gl: &Rc<glow::Context>,
         frame: FrostFrame,
+        video: Option<VideoFrame>,
         regions: &[FrostRegion],
     ) {
-        if regions.is_empty()
+        if (regions.is_empty() && video.is_none())
             || frame.size.iter().any(|&edge| edge <= 0)
             || self.blur.as_ref().is_some_and(Result::is_err)
         {
@@ -626,7 +823,9 @@ impl FrostPass {
         unsafe { gl.active_texture(glow::TEXTURE0) };
 
         let result = match self.blur.get_or_insert_with(|| VideoFrost::new(gl)) {
-            Ok(blur) => blur.draw(frame, regions),
+            Ok(blur) => video
+                .map_or(Ok(()), |video| blur.place(frame, video))
+                .and_then(|()| blur.draw(frame, regions)),
             Err(FrostError::UnsupportedContext) => return,
             Err(_) => Ok(()),
         };
@@ -645,5 +844,73 @@ impl FrostPass {
             gl.bind_framebuffer(glow::FRAMEBUFFER, frame.framebuffer);
             gl.viewport(0, 0, frame.size[0], frame.size[1]);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FrostFrame, FrostRegion, Placement, Sample, VideoFrame};
+
+    const WINDOW: FrostFrame = FrostFrame {
+        framebuffer: None,
+        size: [1440, 900],
+        origin: [0.0; 2],
+        format: glow::RGBA8,
+    };
+
+    fn video(x: f32, y: f32, width: f32, height: f32) -> VideoFrame {
+        VideoFrame {
+            x,
+            y,
+            width,
+            height,
+            radius: 18.0,
+        }
+    }
+
+    fn region(strength: f32) -> FrostRegion {
+        FrostRegion {
+            x: 100.0,
+            y: 700.0,
+            width: 400.0,
+            height: 80.0,
+            radius: 20.0,
+            scale: 1.0,
+            strength,
+        }
+    }
+
+    #[test]
+    fn a_wide_frame_leaves_out_the_black_bars_of_a_taller_window() {
+        let placement = Placement::new(video(40.0, 200.0, 960.0, 540.0), WINDOW).unwrap();
+
+        assert_eq!(placement.panel, [40.0, 160.0, 1000.0, 700.0]);
+        assert_eq!(placement.source_per_pixel, 1.5);
+        assert_eq!(placement.source, [0.0, 45.0]);
+        assert_eq!(placement.stretch(), [1440.0, 810.0]);
+    }
+
+    #[test]
+    fn the_whole_window_is_drawn_where_it_was() {
+        let placement = Placement::new(video(0.0, 0.0, 1440.0, 900.0), WINDOW).unwrap();
+
+        assert_eq!(placement.panel, [0.0, 0.0, 1440.0, 900.0]);
+        assert_eq!(placement.source, [0.0, 0.0]);
+        assert_eq!(placement.source_per_pixel, 1.0);
+    }
+
+    #[test]
+    fn a_frame_without_a_size_is_not_placed() {
+        assert_eq!(Placement::new(video(0.0, 0.0, 0.0, 540.0), WINDOW), None);
+        assert_eq!(Placement::new(video(0.0, 0.0, 960.0, 0.0), WINDOW), None);
+    }
+
+    #[test]
+    fn a_fading_piece_carries_its_strength_and_an_invisible_one_costs_nothing() {
+        let half = Sample::new(region(0.5), WINDOW).unwrap();
+
+        assert_eq!(half.strength, 0.5);
+        assert!(Sample::new(region(0.0), WINDOW).is_none());
+        assert_eq!(Sample::new(region(1.4), WINDOW).unwrap().strength, 1.0);
     }
 }

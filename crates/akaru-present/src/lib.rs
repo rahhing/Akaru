@@ -11,7 +11,7 @@ pub mod wayland;
 
 pub use crate::{
     capture::{FrameCapture, fit_frame},
-    frost::FrostRegion,
+    frost::{FrostRegion, VideoFrame},
     host::{
         DisplayModeError, DisplayModeHost, OverlayInsets, PictureInPictureHost, PresentationPath,
         PresenterStatistics, VideoHost, run_restore_plan,
