@@ -519,7 +519,7 @@ export component DownloadsPage inherits Rectangle {
                 if DownloadsData.queue.length == 0: Nothing {
                     height: root.free-height;
                     title: "Nothing is downloading";
-                    help: "Download movies, episodes or chapters from their page to watch or read them offline.";
+                    help: "Download a title from its page to watch or read it offline.";
                     action: "Browse libraries";
                     pressed => { DownloadsData.browse-libraries(); }
                 }
@@ -808,7 +808,7 @@ export component DownloadsPage inherits Rectangle {
                 if DownloadsData.rules.length == 0: Nothing {
                     height: root.free-height;
                     title: "No download rules yet";
-                    help: "Turn on automatic downloads for a show and Akaru keeps the next episodes saved.";
+                    help: "Turn on automatic downloads on the page of a show.";
                     action: "Browse libraries";
                     pressed => { DownloadsData.browse-libraries(); }
                 }

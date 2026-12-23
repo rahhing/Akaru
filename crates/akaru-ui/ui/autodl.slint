@@ -414,7 +414,7 @@ export component AutoDownloaderPage inherits Rectangle {
                     height: root.free-height;
                     icon: @image-url("assets/icons/rss.svg");
                     title: "No rules yet";
-                    help: AutoDownloaderData.available ? "Choose a title and which releases to download." : "Choose a library folder and a place to look for releases in Settings first.";
+                    help: AutoDownloaderData.available ? "Choose a title and which releases to download." : "Choose a library folder and a release source in Settings first.";
                     action: AutoDownloaderData.available ? "New rule" : "Open settings";
                     pressed => {
                         if AutoDownloaderData.available {
