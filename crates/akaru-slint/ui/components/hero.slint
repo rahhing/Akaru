@@ -256,7 +256,16 @@ export component BackdropSpotlight inherits Rectangle {
             swapping: root.swapping;
             fade-in: root.fade-in;
 
-            meta-touch := TouchArea { }
+            meta-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.open(root.slide.id); }
+            }
+
+            if !root.has-cover: Rectangle {
+                accessible-role: button;
+                accessible-label: "Open " + root.slide.title;
+                accessible-action-default => { root.open(root.slide.id); }
+            }
 
             body := HorizontalLayout {
                 alignment: start;
