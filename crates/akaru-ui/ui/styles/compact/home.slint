@@ -314,7 +314,6 @@ component CompactShelf inherits Rectangle {
 
 export component StyleHome inherits HomeFrame {
     tools-top: tools.y + page.content-y;
-    gutter: clamp(round(root.width * 0.0135 / 1px) * 1px, 16px, 32px);
 
     changed top-focused => { if root.top-focused { page.glide-to(0px); } }
     changed content-row => {
