@@ -231,7 +231,7 @@ fn content_right(width: u32) -> f32 {
     width - ((width - 1488.) / 2.).max(48.)
 }
 
-fn dropdown_row() -> SettingRow {
+pub(super) fn dropdown_row() -> SettingRow {
     let providers = [
         "Any provider",
         "Nyaa · nyaa",

@@ -4,8 +4,17 @@ use akaru_app::settings::BingeSettings;
 use slint::{ComponentHandle, Model, SharedString};
 use tokio::runtime::Runtime;
 
-use super::{Pump, review_window, settings_shots::fixture};
-use crate::{SettingRow, SettingsData, SettingsPanel};
+use super::{
+    Pump, review_window,
+    settings_shots::{dropdown_row, fixture},
+};
+use crate::{
+    AppWindow, FieldFocus, FocusState, SettingRow, SettingsData, SettingsPanel, focus,
+    pages::{
+        Controller,
+        settings::{SettingsController, present},
+    },
+};
 
 fn rows(data: &SettingsData<'_>) -> Vec<SettingRow> {
     data.get_rows().iter().collect()
@@ -199,4 +208,66 @@ fn link_options_wait_for_the_link_switch() {
     pump.run_for(Duration::from_millis(300));
 
     assert_eq!(shown(), options.len());
+}
+
+fn press(ui: &AppWindow, controller: &SettingsController, id: &str, item: usize) {
+    let row = rows(&ui.global::<SettingsData>())
+        .iter()
+        .position(|row| row.id == id)
+        .unwrap();
+    let target = {
+        let focus = controller.focus().borrow();
+
+        akaru_focus::Focus {
+            row: focus::row(row as i32 + 1),
+            item: focus::key(item),
+            ..focus.focus().unwrap()
+        }
+    };
+
+    assert!(controller.activate(ui, target));
+}
+
+#[test]
+fn colour_fields_and_long_lists_open_without_a_pointer() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let (hub, app) = fixture(&ui, &runtime, directory.path());
+    let data = ui.global::<SettingsData>();
+
+    data.invoke_change("more:theme".into(), "true".into());
+    pump.run_for(Duration::from_millis(100));
+
+    let controller = SettingsController::open(&ui, &hub);
+
+    ui.global::<FocusState>().set_visible(true);
+    controller.focus().borrow().sync(&ui);
+    press(&ui, &controller, "appearance.custom-accent", 0);
+    pump.step();
+
+    assert!(ui.global::<FieldFocus>().get_editing());
+    assert_eq!(data.get_opening(), "");
+
+    data.set_accent_input("#336699".into());
+    press(&ui, &controller, "appearance.custom-accent", 1);
+    pump.run_for(Duration::from_millis(200));
+
+    assert_eq!(
+        app.settings().unwrap().appearance.accent,
+        Some(akaru_app::settings::Rgb(0x33, 0x66, 0x99))
+    );
+
+    press(&ui, &controller, "appearance.custom-accent", 2);
+
+    assert!(data.get_accent_picker_open());
+
+    present(&ui, SettingsPanel::Streaming, vec![dropdown_row()]);
+    controller.rebuild(&ui);
+    pump.step();
+    press(&ui, &controller, "streaming.torrent-provider", 0);
+    pump.step();
+
+    assert_eq!(data.get_opening(), "");
 }

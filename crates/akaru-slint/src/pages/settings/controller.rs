@@ -25,12 +25,31 @@ fn row_index(focus: Focus) -> Option<usize> {
     (focus.row.0 as usize).checked_sub(1)
 }
 
+const SEGMENT_LIMIT: usize = 4;
+const FINE_STEPS: usize = 40;
+const COARSE_STEP: usize = 5;
+
+fn opens_list(row: &SettingRow) -> bool {
+    row.options.row_count() > SEGMENT_LIMIT
+}
+
+fn stepped(selected: usize, count: usize, forward: bool) -> usize {
+    let step = if count > FINE_STEPS { COARSE_STEP } else { 1 };
+
+    if forward {
+        ((selected / step + 1) * step).min(count.saturating_sub(1))
+    } else {
+        selected.div_ceil(step).saturating_sub(1) * step
+    }
+}
+
 fn focus_count(data: &SettingsData<'_>, row: &SettingRow) -> usize {
     match row.kind {
         SettingControl::Information => 0,
+        SettingControl::Choice if opens_list(row) => 1,
         SettingControl::Choice => row.options.row_count(),
         SettingControl::Amount => 2,
-        SettingControl::HomeItem => 3,
+        SettingControl::HomeItem | SettingControl::CustomColour => 3,
         SettingControl::Position => 5,
         SettingControl::Accents => data.get_accents().row_count() + 1,
         SettingControl::Themes => {
@@ -85,7 +104,7 @@ impl SettingsController {
         controller
     }
 
-    pub(super) fn rebuild(&self, ui: &AppWindow) {
+    pub(crate) fn rebuild(&self, ui: &AppWindow) {
         let data = ui.global::<SettingsData>();
         let links = Row::new(
             focus::row(0),
@@ -136,13 +155,14 @@ impl SettingsController {
                 self.hub
                     .change(ui, &row.id, if row.checked { "false" } else { "true" });
             }
+            SettingControl::Choice if opens_list(&row) => data.set_opening(row.id),
             SettingControl::Choice | SettingControl::Amount => {
                 let index = if row.kind == SettingControl::Amount {
-                    row.selected as usize + item * 2
+                    stepped(row.selected as usize, row.options.row_count(), item == 1)
                 } else {
-                    item + 1
+                    item
                 };
-                if let Some(value) = index.checked_sub(1).and_then(|i| row.options.row_data(i)) {
+                if let Some(value) = row.options.row_data(index) {
                     self.hub.change(ui, &row.id, &value);
                 }
             }
@@ -200,10 +220,16 @@ impl SettingsController {
                 }
             }
             SettingControl::CustomColour => {
-                if row.id == "appearance.background" {
-                    data.set_background_picker_open(!data.get_background_picker_open());
-                } else {
-                    data.set_accent_picker_open(!data.get_accent_picker_open());
+                let background = row.id == "appearance.background";
+
+                match (item, background) {
+                    (0, _) => data.set_opening(row.id),
+                    (1, true) => data.invoke_select_background(data.get_background_input()),
+                    (1, false) => data.invoke_select_accent(data.get_accent_input()),
+                    (_, true) => {
+                        data.set_background_picker_open(!data.get_background_picker_open());
+                    }
+                    (_, false) => data.set_accent_picker_open(!data.get_accent_picker_open()),
                 }
             }
             SettingControl::Result => self.hub.jump(ui, row),
@@ -328,6 +354,36 @@ impl Controller for SettingsController {
         read_aloud::leave(&self.hub.ctx);
         if let Some(ui) = self.hub.ctx.ui.upgrade() {
             self.hub.stop_recording(&ui);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stepped;
+
+    #[test]
+    fn long_sliders_move_in_steps_that_land_on_round_values() {
+        for (selected, forward, expected) in [
+            (40, true, 45),
+            (40, false, 35),
+            (43, true, 45),
+            (43, false, 40),
+            (2, false, 0),
+            (0, false, 0),
+            (98, true, 100),
+            (100, true, 100),
+        ] {
+            assert_eq!(stepped(selected, 101, forward), expected);
+        }
+    }
+
+    #[test]
+    fn short_sliders_move_one_choice_and_stop_at_the_ends() {
+        for (selected, forward, expected) in
+            [(0, false, 0), (0, true, 1), (3, false, 2), (5, true, 5)]
+        {
+            assert_eq!(stepped(selected, 6, forward), expected);
         }
     }
 }

@@ -483,6 +483,8 @@ component Swatches inherits Rectangle {
 }
 
 component HexField inherits Rectangle {
+    in property <bool> focused;
+    public function edit() { input.focus(); }
     in property <string> label;
     in property <string> placeholder;
     in-out property <string> text;
@@ -492,7 +494,7 @@ component HexField inherits Rectangle {
     height: 36px;
     border-radius: 18px;
     border-width: 1px;
-    border-color: Theme.ink.with-alpha(input.has-focus ? 0.33 : 0.10);
+    border-color: Theme.ink.with-alpha(root.focused ? 0.55 : input.has-focus ? 0.33 : 0.10);
     background: Theme.ink.with-alpha(0.055);
     animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
@@ -522,7 +524,9 @@ component HexField inherits Rectangle {
 
 component CustomColour inherits Rectangle {
     in property <bool> accent;
-    in property <bool> focused;
+    in property <string> name;
+    in property <int> focused-item: -1;
+    property <string> opening: SettingsData.opening;
     property <bool> expanded: root.accent ? SettingsData.accent-picker-open : SettingsData.background-picker-open;
     height: 36px;
     function apply() {
@@ -534,12 +538,28 @@ component CustomColour inherits Rectangle {
         spacing: 8px;
         if root.accent: HexField {
             label: "Accent colour";
+            focused: root.focused-item == 0;
+            property <string> opening: root.opening;
+            changed opening => {
+                if self.opening == root.name {
+                    SettingsData.opening = "";
+                    self.edit();
+                }
+            }
             placeholder: "#6152df";
             text <=> SettingsData.accent-input;
             accepted => { root.apply(); }
         }
         if !root.accent: HexField {
             label: "Background colour";
+            focused: root.focused-item == 0;
+            property <string> opening: root.opening;
+            changed opening => {
+                if self.opening == root.name {
+                    SettingsData.opening = "";
+                    self.edit();
+                }
+            }
             placeholder: "#101014";
             text <=> SettingsData.background-input;
             accepted => { root.apply(); }
@@ -547,12 +567,13 @@ component CustomColour inherits Rectangle {
         TextButton {
             text: "Apply";
             label: root.accent ? "Apply accent" : "Apply background";
+            focused: root.focused-item == 1;
             activated => { root.apply(); }
         }
         TextButton {
             width: 110px;
             text: root.expanded ? "Hide picker" : "Pick colour";
-            focused: root.focused;
+            focused: root.focused-item == 2;
             activated => {
                 if root.accent { SettingsData.accent-picker-open = !SettingsData.accent-picker-open; }
                 else { SettingsData.background-picker-open = !SettingsData.background-picker-open; }
@@ -754,7 +775,7 @@ component HomeItem inherits Rectangle {
         }
 
         Switch {
-            x: parent.width - self.width;
+            x: parent.width - self.width + 2px;
             y: 12px;
             current: root.setting.checked;
             label: "Show " + root.setting.label;
@@ -861,17 +882,17 @@ component PreferenceRow inherits Rectangle {
     }
 
     if root.more: ActionTarget {
-        x: 0px;
+        x: -10px;
         y: 5px;
         height: 40px;
-        width: parent.width;
+        width: parent.width + 20px;
         label: root.index == 0 ? "Options" : "More options";
         accessible-expandable: true;
         accessible-expanded: root.setting.checked;
         focused: root.focused-item >= 0;
         activated => { SettingsData.change(root.setting.id, root.setting.checked ? "false" : "true"); }
         Text {
-            x: 0px;
+            x: 10px;
             height: parent.height;
             vertical-alignment: center;
             text: root.index == 0 ? (root.setting.checked ? "Hide options" : "Show options")
@@ -881,7 +902,7 @@ component PreferenceRow inherits Rectangle {
             font-weight: Tokens.weight-medium;
         }
         Icon {
-            x: parent.width - 22px;
+            x: parent.width - 32px;
             y: 11px;
             size: 18px;
             tint: Theme.ink.with-alpha(0.7);
@@ -893,7 +914,7 @@ component PreferenceRow inherits Rectangle {
 
     labels := Rectangle {
         visible: !root.gallery && !root.more && root.kind != SettingControl.home-item;
-        x: root.result ? 6px : 0px;
+        x: 0px;
         y: root.stacked ? 13px : SettingsLayout.center(root.regular-height - root.label-height);
         width: max(1px, root.width - self.x - (root.stacked ? 0px : root.control-width + 20px));
         height: root.label-height;
@@ -916,12 +937,14 @@ component PreferenceRow inherits Rectangle {
     }
 
     if root.result: ActionTarget {
+        x: -10px;
+        width: parent.width + 20px;
         label: root.setting.label + ", " + root.setting.detail;
         focused: root.focused-item >= 0;
         activated => { SettingsData.action(root.setting.id); }
 
         Icon {
-            x: parent.width - 24px;
+            x: parent.width - 32px;
             y: SettingsLayout.center(parent.height - self.height);
             source: @image-url("assets/icons/chevron-right.svg");
             size: 18px;
@@ -943,6 +966,7 @@ component PreferenceRow inherits Rectangle {
         height: root.control-height;
 
         if root.kind == SettingControl.toggle: Switch {
+            x: parent.width - self.width + 2px;
             current: root.setting.checked;
             label: root.setting.label;
             enabled: !SettingsData.working;
@@ -970,12 +994,23 @@ component PreferenceRow inherits Rectangle {
             width: parent.width;
             size: 36px;
             model: root.setting.options;
-            current-index: root.focused-item >= 0 ? root.focused-item : root.setting.selected;
+            current-index: root.setting.selected;
             enabled: !SettingsData.working;
             accessible-label: root.setting.label;
+            property <string> opening: SettingsData.opening;
+            changed opening => {
+                if self.opening == root.setting.id {
+                    SettingsData.opening = "";
+                    self.open();
+                }
+            }
             selected(i) => { SettingsData.change(root.setting.id, root.setting.options[i]); }
         }
-        if root.custom: CustomColour { accent: root.accent; focused: root.focused-item >= 0; }
+        if root.custom: CustomColour {
+            accent: root.accent;
+            name: root.setting.id;
+            focused-item: root.focused-item;
+        }
     }
 
     if root.sizes && (root.width > 640px || (root.stacked && root.width - controls.width > 100px)): Rectangle {
@@ -1308,7 +1343,7 @@ component AccountSheet inherits Modal {
 
         SettingsDescription {
             text: SettingsData.streaming-link-code == ""
-                ? "Sign in on the " + SettingsData.streaming-account-label + " website to link it to akaru. You won't need to copy an API key."
+                ? "Sign in on the " + SettingsData.streaming-account-label + " website to link it to Akaru. You won't need to copy an API key."
                 : "Approve this code on " + SettingsData.streaming-account-label + ". If the page didn't open, go to " + SettingsData.streaming-link-address + " and enter it there.";
         }
 
