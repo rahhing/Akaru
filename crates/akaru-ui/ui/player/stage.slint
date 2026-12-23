@@ -1,5 +1,6 @@
 import { FocusState, Ids } from "../state.slint";
 import { PlayerStyle, VideoData } from "../pages.slint";
+import { Glass } from "../components/buttons.slint";
 import { VideoFrostRect } from "kinds.slint";
 
 export struct GlassPiece {
@@ -8,6 +9,8 @@ export struct GlassPiece {
 }
 
 export global PlayerStage {
+    out property <color> glass: #0e0e11.with-alpha(0.66);
+    out property <length> blur: VideoData.still.width > 0 && Glass.live ? Glass.blur : 0px;
     in-out property <length> side: 28px;
     in-out property <length> floor: 104px;
     in-out property <length> ceiling: 84px;

@@ -17,7 +17,8 @@ export component HintGlass inherits Rectangle {
     border-radius: self.height / 2;
     border-width: 1px;
     border-color: Overlay.light.with-alpha(0.13);
-    background: #0e0e11.with-alpha(0.66);
+    background: PlayerStage.glass;
+    backdrop-blur: root.presence * PlayerStage.blur;
 }
 
 export component PauseFlash inherits Rectangle {

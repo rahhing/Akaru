@@ -6,6 +6,7 @@ import { Icon } from "../components/basics.slint";
 import { Motion, SoftLight } from "../components/motion.slint";
 import { VideoFrostRect, VideoMenuKind } from "kinds.slint";
 import { GlyphButton } from "parts.slint";
+import { PlayerStage } from "stage.slint";
 
 export component Panel inherits Rectangle {
     in property <bool> open;
@@ -33,7 +34,8 @@ export component Panel inherits Rectangle {
     border-radius: 20px;
     border-width: 1px;
     border-color: Overlay.light.with-alpha(0.13);
-    background: #0e0e11.with-alpha(0.66);
+    background: PlayerStage.glass;
+    backdrop-blur: root.presence * PlayerStage.blur;
     drop-shadow-color: Overlay.dark.with-alpha(0.5);
     drop-shadow-offset-y: 14px;
     drop-shadow-blur: 40px;

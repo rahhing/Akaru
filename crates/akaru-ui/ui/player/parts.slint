@@ -19,7 +19,8 @@ export component Glass inherits Rectangle {
     border-radius: self.height / 2;
     border-width: 1px;
     border-color: Overlay.light.with-alpha(0.13);
-    background: #0e0e11.with-alpha(0.66);
+    background: PlayerStage.glass;
+    backdrop-blur: root.presence * PlayerStage.blur;
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 14px;
     drop-shadow-color: Overlay.dark.with-alpha(0.5);

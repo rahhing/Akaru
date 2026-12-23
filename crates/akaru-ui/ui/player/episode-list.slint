@@ -7,6 +7,7 @@ import { Motion, SoftLight } from "../components/motion.slint";
 import { VideoFrostRect } from "kinds.slint";
 import { GlyphButton } from "parts.slint";
 import { Panel } from "menus.slint";
+import { PlayerStage } from "stage.slint";
 
 component EpisodeEntry inherits Rectangle {
     in property <PlayerEpisode> episode;
@@ -157,7 +158,8 @@ export component EpisodeList inherits Rectangle {
     border-radius: 28px;
     border-width: 1px;
     border-color: Overlay.light.with-alpha(0.13);
-    background: #0e0e11.with-alpha(0.66);
+    background: PlayerStage.glass;
+    backdrop-blur: root.presence * PlayerStage.blur;
     drop-shadow-color: Overlay.dark.with-alpha(0.5);
     drop-shadow-offset-y: 14px;
     drop-shadow-blur: 40px;
