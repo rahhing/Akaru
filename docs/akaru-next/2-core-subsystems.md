@@ -730,6 +730,20 @@ reporting. External ID lookup checks aliases and candidate IDs while retaining d
 editions. Advanced filter schemas, provider-specific extra hubs and automatic library
 notification subscriptions remain separate work.
 
+**Test kit (`crates/akaru-testkit`).** A crate used only as a dev-dependency. `Replay` plays recorded
+exchanges in order and fails on any extra request. `Server` answers through a closure and logs
+requests. `routes::serve` serves fixed pages by path. The kit never depends on a provider crate: a
+provider's own tests pass it a connection. A new provider runs the shared contract:
+
+- `check_source` for a media server: libraries load, an absent item is `None`, a refused item is an
+  error, and stream credentials stay on the server's own address.
+- `check_debrid` for a debrid service: no request without a key, typed errors for a rejected key, a
+  rate limit and a malformed reply, no retry, and no request to a redirect target.
+- `check_tracker` for a tracker: one renewal and one retry after a 401, a typed rate limit, no request
+  after disconnect, and no request to a redirect target.
+
+A contract holds only what every current provider does.
+
 ### 2.8.2 Artwork
 
 `App::artwork` takes the server ID, a path from the card or episode, and a slot size in physical

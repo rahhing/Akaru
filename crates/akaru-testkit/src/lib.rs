@@ -1,3 +1,4 @@
+pub mod contract;
 mod replay;
 pub mod routes;
 mod server;

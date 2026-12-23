@@ -9,7 +9,10 @@ use akaru_servers::{
     PlaybackReport, PlaybackRequest, PlaybackState, PlaybackUpdate, Search, SearchQuery,
     ServerError, ServerHttp, Token, WatchState,
 };
-use akaru_testkit::Replay;
+use akaru_testkit::{
+    Replay,
+    contract::{SourceSample, check_source},
+};
 use akaru_types::{ImdbId, LibraryId, ServerId, ServerItemId, TvdbId, VersionId};
 
 #[tokio::test]
@@ -499,6 +502,38 @@ async fn download_resolve_returns_static_original_stream_with_auth_headers_for_m
             .iter()
             .any(|(name, value)| name == "X-Emby-Token" && value == "test-token")
     );
+
+    replay.finish();
+}
+
+#[tokio::test]
+async fn jellyfin_meets_the_media_server_contract() {
+    let replay = Replay::start(include_str!(
+        "../../../fixtures/servers/jellyfin/contract.json"
+    ));
+    let client = media_browser(&replay, Dialect::Jellyfin).await;
+    let sample = SourceSample {
+        libraries: 2,
+        missing: ServerItemId::new("absent"),
+        refused: ServerItemId::new("forbidden"),
+    };
+
+    check_source(&client, &sample).await;
+
+    replay.finish();
+}
+
+#[tokio::test]
+async fn emby_meets_the_media_server_contract() {
+    let replay = Replay::start(include_str!("../../../fixtures/servers/emby/contract.json"));
+    let client = media_browser(&replay, Dialect::Emby).await;
+    let sample = SourceSample {
+        libraries: 2,
+        missing: ServerItemId::new("absent"),
+        refused: ServerItemId::new("forbidden"),
+    };
+
+    check_source(&client, &sample).await;
 
     replay.finish();
 }

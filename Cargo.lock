@@ -844,6 +844,8 @@ dependencies = [
 name = "akaru-testkit"
 version = "3.0.0-dev.1"
 dependencies = [
+ "akaru-servers",
+ "akaru-types",
  "parking_lot 0.13.0",
  "serde_json",
  "tokio",

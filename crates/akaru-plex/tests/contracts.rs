@@ -7,7 +7,10 @@ use akaru_servers::{
     PageRequest, PlayMethod, PlaybackInit, PlaybackReport, PlaybackRequest, PlaybackState,
     PlaybackUpdate, Search, SearchQuery, ServerError, ServerHttp, Source, Token, WatchState,
 };
-use akaru_testkit::Replay;
+use akaru_testkit::{
+    Replay,
+    contract::{SourceSample, check_source},
+};
 use akaru_types::{ServerId, ServerItemId};
 use url::Url;
 
@@ -660,6 +663,21 @@ async fn provider_pages_show_children_and_keeps_only_public_season_art() {
     assert_eq!(third.year, Some(2024));
     assert_eq!(third.air_date.as_deref(), Some("2024-01-02"));
     assert_eq!(third.episode_count, Some(12));
+
+    replay.finish();
+}
+
+#[tokio::test]
+async fn plex_meets_the_media_server_contract() {
+    let replay = Replay::start(include_str!("../../../fixtures/servers/plex/contract.json"));
+    let client = plex(&replay).await;
+    let sample = SourceSample {
+        libraries: 2,
+        missing: ServerItemId::new("absent"),
+        refused: ServerItemId::new("forbidden"),
+    };
+
+    check_source(&client, &sample).await;
 
     replay.finish();
 }

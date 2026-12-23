@@ -1,0 +1,6 @@
+[
+  {"method":"GET","path":"/identity","headers":{"x-plex-token":null},"response":{"MediaContainer":{"machineIdentifier":"plex-server"}}},
+  {"method":"GET","path":"/library/sections","headers":{"x-plex-token":"test-token"},"response":{"MediaContainer":{"Directory":[{"key":"1","title":"Movies","type":"movie"},{"key":"2","title":"Series","type":"show"}]}}},
+  {"method":"GET","path":"/library/metadata/absent","headers":{"x-plex-token":"test-token"},"status":404},
+  {"method":"GET","path":"/library/metadata/forbidden","headers":{"x-plex-token":"test-token"},"status":403}
+]

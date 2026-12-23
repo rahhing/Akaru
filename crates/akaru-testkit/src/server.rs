@@ -29,6 +29,7 @@ impl Request {
     }
 }
 
+#[derive(Clone, Debug)]
 pub struct Response {
     status: u16,
     body: String,
