@@ -401,7 +401,9 @@ export component MediaBackdrop inherits Rectangle {
 
     Rectangle {
         x: -root.side-left;
+        y: 0px;
         width: root.text-shade-width + root.side-left;
+        height: root.paint-height;
         background: @linear-gradient(90deg, Theme.background.with-alpha(0.68 * root.text-shade) 0%, Theme.background.with-alpha(0.64 * root.text-shade) 42%, Theme.background.with-alpha(0.56 * root.text-shade) 64%, transparent 100%);
     }
 
