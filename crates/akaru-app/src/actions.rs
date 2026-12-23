@@ -1,6 +1,6 @@
 use akaru_types::{EpisodeRef, TitleKey};
 
-use crate::{MediaError, ProfileError, Route};
+use crate::{DownloadError, MediaError, ProfileError, Route};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MediaAction {
@@ -95,4 +95,18 @@ pub enum ActionError {
     Profile(#[from] ProfileError),
     #[error(transparent)]
     Media(#[from] MediaError),
+}
+
+impl From<DownloadError> for ActionError {
+    fn from(error: DownloadError) -> Self {
+        match error {
+            DownloadError::Media(media) => Self::Media(media),
+            DownloadError::Profile(profile) => Self::Profile(profile),
+            DownloadError::ProfileRequired => ActionUnavailable::ProfileRequired.into(),
+            DownloadError::Synthetic | DownloadError::NotDownloadable => {
+                ActionUnavailable::NoSource.into()
+            }
+            _ => ActionUnavailable::ServiceUnavailable.into(),
+        }
+    }
 }
