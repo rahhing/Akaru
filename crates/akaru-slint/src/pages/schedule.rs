@@ -567,13 +567,12 @@ impl ScheduleController {
             .collect::<Vec<_>>();
 
         let loading = self.loading.get();
+        let unknown = month_count == 0 && (feed.partial || self.offline());
+
         let quiet = if loading {
             ""
         } else if month_count == 0 && rows.is_empty() {
-            if feed.partial
-                || self.offline()
-                || (prefs.part == SchedulePart::Following && feed.tracked == 0)
-            {
+            if unknown || (prefs.part == SchedulePart::Following && feed.tracked == 0) {
                 ""
             } else {
                 "No releases this month."
@@ -611,7 +610,7 @@ impl ScheduleController {
         data.set_status_line(if loading {
             SharedString::default()
         } else {
-            summary(month_count, &feed, prefs.part).into()
+            summary((!unknown).then_some(month_count), &feed, prefs.part).into()
         });
         {
             let mut pictures = self.pictures.borrow_mut();
@@ -1113,21 +1112,23 @@ fn countdown(release: &Release, now: i64) -> String {
     value
 }
 
-fn summary(count: usize, feed: &Feed, part: SchedulePart) -> String {
+fn summary(count: Option<usize>, feed: &Feed, part: SchedulePart) -> String {
     let mut parts = Vec::new();
 
-    if part == SchedulePart::Following {
+    if part == SchedulePart::Following && (count.is_some() || feed.tracked > 0) {
         parts.push(text::count(
             feed.tracked,
             "show you follow",
             "shows you follow",
         ));
     }
-    parts.push(if part == SchedulePart::Popular {
-        text::count(count, "release this month", "releases this month")
-    } else {
-        text::count(count, "episode this month", "episodes this month")
-    });
+    parts.extend(count.map(|count| {
+        if part == SchedulePart::Popular {
+            text::count(count, "release this month", "releases this month")
+        } else {
+            text::count(count, "episode this month", "episodes this month")
+        }
+    }));
     if feed.delayed > 0 {
         parts.push(format!("{} on hold", feed.delayed));
     }
@@ -1326,12 +1327,27 @@ mod presentation_tests {
         };
 
         assert_eq!(
-            summary(4, &feed, SchedulePart::Following),
+            summary(Some(4), &feed, SchedulePart::Following),
             "201 shows you follow · 4 episodes this month · 1 on hold"
         );
         assert_eq!(
-            summary(1, &Feed::default(), SchedulePart::Popular),
+            summary(Some(1), &Feed::default(), SchedulePart::Popular),
             "1 release this month"
         );
+    }
+
+    #[test]
+    fn schedule_summary_never_counts_what_could_not_load() {
+        let feed = Feed {
+            tracked: 201,
+            ..Default::default()
+        };
+
+        assert_eq!(
+            summary(None, &feed, SchedulePart::Following),
+            "201 shows you follow"
+        );
+        assert_eq!(summary(None, &feed, SchedulePart::AllAnime), "");
+        assert_eq!(summary(None, &Feed::default(), SchedulePart::Following), "");
     }
 }
