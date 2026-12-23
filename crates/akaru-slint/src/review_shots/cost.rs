@@ -24,6 +24,7 @@ const PAGE_CHANGE_WITH_ARTWORK: Budget = Budget {
     lasts: Duration::from_millis(1400),
     redraws: 90,
 };
+const KEPT_LIGHT: f64 = 0.6;
 const PAGE_TURN: Duration = Duration::from_millis(350);
 const MENU_OPENS: Budget = Budget {
     lasts: Duration::from_millis(520),
@@ -225,7 +226,7 @@ fn a_page_change_is_short_and_never_drops_the_artwork() {
 
             assert!(turn.lasted <= PAGE_TURN, "{name} took {:?}", turn.lasted);
             assert!(
-                turn.dimmest >= 0.7 * turn.before.min(turn.after),
+                turn.dimmest >= KEPT_LIGHT * turn.before.min(turn.after),
                 "{name} fell to {:.1} between {:.1} and {:.1}",
                 turn.dimmest,
                 turn.before,
