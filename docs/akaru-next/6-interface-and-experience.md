@@ -1511,7 +1511,7 @@ asks which style is shown.
 | `grid-gap`, `row-height` | Distance between cards and the least height of a row |
 | `caption`, `lift` | Text of covers, and what a card does under the pointer. With `hover` a cover without a picture keeps its name in view, and music always has its names below |
 | `episodes` | Lists of episodes and chapters: `columns`, `cards`, `numbered` or `table` |
-| `backdrop`, `backdrop-strength` | Artwork behind pages. The person's own switch wins |
+| `backdrop`, `backdrop-strength` | Artwork behind pages: `top` in the upper part, `full` in the whole window, `none`, or `plate` as a framed picture in the opening of a title page. The person's own switch wins over artwork behind a page |
 | `title-form`, `player-form` | The header of a title page and the player controls |
 
 **What a page is built from.**
@@ -1674,6 +1674,10 @@ default and is what the sections above and below describe.
 - **One file each:** `crates/akaru-ui/ui/title/<form>.slint`, mounted in `title/forms.slint`. A form
   inherits `TitleForm`, which owns scrolling, the backdrop, focus and the Related, Characters,
   Trailers and Details panels. The form places the header, seasons, tabs and episodes.
+- **Framed picture** (`components/plate.slint`): with `BackdropForm.plate` the `type` form and the
+  manga and novel title pages set `PagePlate` beside the text, 42 % of the window high, and center
+  the text on it. The name may reach over the picture's edge, the story may not. A title without a
+  wide picture shows its whole cover at the right end instead. `Plates` holds the measures.
 - **Libraries and Discover** follow the `cinema` form in a style with a `full` backdrop: the heading
   drops its cover and sets the title large (`BackdropSpotlight`). The other forms keep the cover.
 - **Shared model:** `ShownTitle` holds the derived texts and commands. `TitleForms` holds the chosen
