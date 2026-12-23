@@ -13,8 +13,6 @@ export struct StreamRow {
     file-index: int,
 }
 
-// Only release-specific metadata belongs here. Online streams, local copies and
-// file choices do not carry made-up provider attributes.
 export struct ReleaseFacts {
     resolution: string,
     group: string,
@@ -92,8 +90,6 @@ export global StreamingData {
     callback hover-episode(int);
 }
 
-// Keep the same spoiler treatment on artwork, search rows and accessible text.
-// Never fall back to an unseen episode's raw title, filename or thumbnail.
 export global SourcePresentation {
     out property <bool> hide-names: TitleData.source-unseen && SettingsData.hide-spoiler-titles;
     out property <image> artwork: StreamingData.episode-image.width > 0

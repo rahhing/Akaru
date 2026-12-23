@@ -3,6 +3,7 @@ import { Tokens } from "generated/tokens.slint";
 import { Icon } from "components/basics.slint";
 import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
+import { Segmented } from "components/tabs.slint";
 import { StreamingData } from "streaming.slint";
 import { FieldFocus } from "state.slint";
 
@@ -35,23 +36,20 @@ component OnlineOptions inherits VerticalLayout {
     spacing: 10px;
     HorizontalLayout {
         spacing: 6px;
-        Button {
-            text: "Sub";
-            intent: !StreamingData.dub ? ButtonIntent.white : ButtonIntent.gray-subtle;
-            size: Tokens.button-sm;
-            clicked => { StreamingData.language(false); }
-        }
-        Button {
-            text: "English";
-            intent: StreamingData.dub ? ButtonIntent.white : ButtonIntent.gray-subtle;
-            size: Tokens.button-sm;
-            clicked => { StreamingData.language(true); }
+        Segmented {
+            items: ["Sub", "English"];
+            section-id: -1;
+            row-id: -1;
+            outlined: false;
+            current: StreamingData.dub ? 1 : 0;
+            cross-axis-self-alignment: center;
+            selected(index) => { StreamingData.language(index == 1); }
         }
         Rectangle { horizontal-stretch: 1; }
         if StreamingData.provider-index > 0: Button {
             text: StreamingData.mapping-open ? "Close" : "Mapping";
             intent: ButtonIntent.gray-outline;
-            size: Tokens.button-sm;
+            size: Tokens.button-md;
             clicked => { StreamingData.mapping-open = !StreamingData.mapping-open; }
         }
     }
@@ -74,7 +72,7 @@ component OnlineOptions inherits VerticalLayout {
             alignment: start;
             Button {
                 text: "Save mapping";
-                size: Tokens.button-sm;
+                size: Tokens.button-md;
                 intent: ButtonIntent.white;
                 enabled: !StreamingData.busy;
                 clicked => { StreamingData.save-mapping(); }
@@ -152,14 +150,14 @@ component ReleaseOptions inherits VerticalLayout {
             icon: @image-url("assets/icons/chevron-down.svg");
             has-icon: true;
             icon-after: true;
-            size: Tokens.button-sm;
-            intent: root.filters-open ? ButtonIntent.primary-subtle : ButtonIntent.gray-subtle;
+            size: Tokens.button-md;
+            intent: root.filters-open ? ButtonIntent.white-subtle : ButtonIntent.gray-subtle;
             clicked => { root.filters-open = !root.filters-open; }
         }
         Rectangle { horizontal-stretch: 1; }
         if root.active > 0 || StreamingData.query != "" || StreamingData.release-sort != 0: Button {
             text: "Reset";
-            size: Tokens.button-sm;
+            size: Tokens.button-md;
             intent: ButtonIntent.gray-outline;
             clicked => {
                 StreamingData.query = "";
@@ -204,7 +202,7 @@ export component SourceOptions inherits VerticalLayout {
     spacing: 8px;
 
     if StreamingData.providers.length == 1: HorizontalLayout {
-        height: Tokens.button-sm;
+        height: Tokens.button-md;
         spacing: 8px;
         Icon {
             source: @image-url("assets/icons/extensions.svg");

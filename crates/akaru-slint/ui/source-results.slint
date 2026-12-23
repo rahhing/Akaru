@@ -4,7 +4,9 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { SelectField } from "components/field.slint";
-import { ShellLayout } from "settings-data.slint";
+import { Motion, Reveal } from "components/motion.slint";
+import { FillPicture } from "components/picture.slint";
+import { Segmented } from "components/tabs.slint";
 import { SourcePresentation, StreamingData, StreamRow, ReleaseFacts } from "streaming.slint";
 
 component ResultHeader inherits HorizontalLayout {
@@ -13,7 +15,7 @@ component ResultHeader inherits HorizontalLayout {
     property <string> direction: StreamingData.sort-descending ? "↓" : "↑";
     property <bool> sortable: SourcePresentation.releases && StreamingData.rows.length > 1;
     spacing: 4px;
-    height: Tokens.button-sm;
+    height: Tokens.button-md;
 
     Text {
         horizontal-stretch: 1;
@@ -31,28 +33,27 @@ component ResultHeader inherits HorizontalLayout {
         text: StreamingData.tab == 3 ? "Check & play" : "Quick play";
         icon: @image-url("assets/icons/play.svg");
         has-icon: true;
-        size: Tokens.button-sm;
+        size: Tokens.button-md;
         intent: ButtonIntent.white;
         enabled: !StreamingData.busy && StreamingData.rows.length > 0;
         clicked => { StreamingData.auto-select-play(); }
     }
 
-    if root.sortable && !root.compact-sort: HorizontalLayout {
-        spacing: 2px;
-        for sort[index] in root.sorts: Button {
-            text: sort + (StreamingData.release-sort == index && index != 0 ? " " + root.direction : "");
-            size: Tokens.button-sm;
-            intent: StreamingData.release-sort == index ? ButtonIntent.primary-subtle : ButtonIntent.gray-basic;
-            enabled: !StreamingData.busy;
-            clicked => { StreamingData.sort-releases(index); }
-        }
+    if root.sortable && !root.compact-sort: Segmented {
+        items: root.sorts;
+        section-id: -1;
+        row-id: -1;
+        outlined: false;
+        current: StreamingData.release-sort;
+        cross-axis-self-alignment: center;
+        selected(index) => { if !StreamingData.busy { StreamingData.sort-releases(index); } }
     }
 
     if root.sortable && root.compact-sort: HorizontalLayout {
         spacing: 6px;
         SelectField {
             width: 154px;
-            size: Tokens.button-sm;
+            size: Tokens.button-md;
             model: root.sorts;
             current-index: StreamingData.release-sort;
             enabled: !StreamingData.busy;
@@ -60,7 +61,7 @@ component ResultHeader inherits HorizontalLayout {
         }
         if StreamingData.release-sort != 0: Button {
             text: root.direction;
-            size: Tokens.button-sm;
+            size: Tokens.button-md;
             accessible-label: StreamingData.sort-descending ? "Sort ascending" : "Sort descending";
             enabled: !StreamingData.busy;
             clicked => { StreamingData.sort-releases(StreamingData.release-sort); }
@@ -70,7 +71,7 @@ component ResultHeader inherits HorizontalLayout {
     if !StreamingData.file-picker: IconButton {
         icon: @image-url("assets/icons/refresh.svg");
         tip: "Refresh results";
-        size: Tokens.button-sm;
+        size: Tokens.button-md;
         intent: ButtonIntent.gray-basic;
         enabled: !StreamingData.busy;
         clicked => { StreamingData.search(); }
@@ -84,12 +85,7 @@ component ReleaseThumbnail inherits Rectangle {
     clip: true;
     background: Theme.subtle;
 
-    Image {
-        source: SourcePresentation.artwork;
-        width: parent.width;
-        height: parent.height;
-        image-fit: cover;
-    }
+    FillPicture { source: SourcePresentation.artwork; }
     Rectangle {
         background: @linear-gradient(0deg, #000000cc, #00000070 100%);
     }
@@ -109,7 +105,7 @@ component ReleaseThumbnail inherits Rectangle {
             text: root.facts.resolution;
             font-size: Tokens.text-xs;
             font-weight: Tokens.weight-semibold;
-            color: #c9caff;
+            color: #ffffffd9;
             horizontal-alignment: center;
         }
     }
@@ -120,8 +116,6 @@ component SourceResult inherits Rectangle {
     in property <int> index;
 
     property <bool> current: StreamingData.focused-result == root.index;
-    // Without an availability check the primary action starts a transfer.
-    // Only the explicit Add & play button may do that, never a body click.
     property <bool> body-action: !StreamingData.busy && (StreamingData.tab != 3 || StreamingData.cached-debrid);
     property <bool> has-facts: SourcePresentation.releases && root.index < StreamingData.release-facts.length;
     property <ReleaseFacts> facts: root.has-facts ? StreamingData.release-facts[root.index] : {};
@@ -146,7 +140,7 @@ component SourceResult inherits Rectangle {
     border-width: 1px;
     border-color: root.current ? Theme.ring.with-alpha(0.85) : Theme.ink.with-alpha(hit.has-hover ? 0.18 : 0.09);
     background: Theme.ink.with-alpha(root.current || hit.has-hover ? 0.055 : 0.016);
-    animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+    animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     accessible-role: list-item;
     accessible-label: root.heading + " " + root.format + " " + root.details;
@@ -176,13 +170,24 @@ component SourceResult inherits Rectangle {
                     min-width: 0px;
                     overflow: elide;
                     horizontal-stretch: 1;
-                    font-size: Tokens.text-sm;
+                    font-size: 15px;
                     font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
                 }
-                if root.has-facts && root.facts.best: Text {
-                    text: "Top pick";
-                    color: Theme.brand-text;
-                    font-size: Tokens.text-xs;
+                if root.has-facts && root.facts.best: Rectangle {
+                    width: ceil((pick.preferred-width + 16px) / 1px) * 1px;
+                    height: 20px;
+                    border-radius: 10px;
+                    background: Theme.ink.with-alpha(0.14);
+                    cross-axis-self-alignment: center;
+                    pick := Text {
+                        text: "Top pick";
+                        color: Theme.ink;
+                        font-size: 12px;
+                        font-weight: Tokens.weight-semibold;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
                 }
             }
 
@@ -190,21 +195,21 @@ component SourceResult inherits Rectangle {
                 text: root.name;
                 min-width: 0px;
                 color: Theme.muted-highlight;
-                font-size: Tokens.text-xs;
+                font-size: 13px;
                 overflow: elide;
             }
             if root.format != "": Text {
                 text: root.format;
                 min-width: 0px;
                 color: Theme.foreground;
-                font-size: Tokens.text-xs;
+                font-size: 13px;
                 overflow: elide;
             }
             if root.details != "": Text {
                 text: root.details;
                 min-width: 0px;
                 color: Theme.muted-highlight;
-                font-size: Tokens.text-xs;
+                font-size: 13px;
                 overflow: elide;
             }
         }
@@ -225,7 +230,7 @@ component SourceResult inherits Rectangle {
                     text: root.stream.action;
                     icon: @image-url("assets/icons/play.svg");
                     has-icon: true;
-                    size: Tokens.button-sm;
+                    size: Tokens.button-md;
                     intent: root.current ? ButtonIntent.white : ButtonIntent.gray-subtle;
                     enabled: !StreamingData.busy;
                     clicked => { StreamingData.choose(root.index, false); }
@@ -233,7 +238,7 @@ component SourceResult inherits Rectangle {
             }
             if root.stream.secondary != "": Button {
                 text: root.stream.secondary;
-                size: Tokens.button-xs;
+                size: Tokens.button-md;
                 intent: ButtonIntent.gray-outline;
                 enabled: !StreamingData.busy;
                 clicked => { StreamingData.choose(root.index, true); }
@@ -255,15 +260,59 @@ component ResultList inherits ListView {
             self.content-y = 0px;
         }
     }
-
-    // Only materialise visible cards, not every result from every provider.
     for row[index] in StreamingData.rows: Rectangle {
         height: SourcePresentation.releases ? 116px : 96px;
         SourceResult {
+            x: 0px;
             width: parent.width - 6px;
             height: parent.height - 8px;
             stream: row;
             index: index;
+        }
+    }
+}
+
+component WaitingResults inherits VerticalLayout {
+    spacing: 10px;
+    accessible-role: text;
+    accessible-label: waiting.text;
+
+    waiting := Text {
+        height: Tokens.button-md;
+        text: StreamingData.message == "" ? "Finding sources…" : StreamingData.message;
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        clip: true;
+        for index in 6: Rectangle {
+            x: 0px;
+            y: index * 116px;
+            width: parent.width - 6px;
+            height: 108px;
+            border-radius: Tokens.radius-lg;
+            background: Theme.ink.with-alpha(0.035);
+            opacity: 1 - index * 0.16;
+
+            Rectangle {
+                x: 10px;
+                y: 10px;
+                width: 106px;
+                height: 88px;
+                border-radius: Tokens.radius;
+                background: Theme.ink.with-alpha(0.055);
+            }
+            for share[line] in [0.42, 0.56, 0.3]: Rectangle {
+                x: 130px;
+                y: 25px + line * 22px;
+                width: (parent.width - 150px) * share;
+                height: 12px;
+                border-radius: 6px;
+                background: Theme.ink.with-alpha(0.055);
+            }
         }
     }
 }
@@ -273,8 +322,7 @@ component EmptyResults inherits VerticalLayout {
     spacing: 12px;
 
     Text {
-        text: StreamingData.busy ? (StreamingData.message == "" ? "Finding sources…" : StreamingData.message)
-            : StreamingData.needs-account ? "Connect your account"
+        text: StreamingData.needs-account ? "Connect your account"
             : StreamingData.needs-provider ? "Add a provider"
             : StreamingData.file-picker ? "No files available" : "No results";
         color: Theme.ink;
@@ -282,7 +330,7 @@ component EmptyResults inherits VerticalLayout {
         font-size: Tokens.text-lg;
         horizontal-alignment: center;
     }
-    if !StreamingData.busy && StreamingData.message != "": Text {
+    if StreamingData.message != "": Text {
         text: StreamingData.message;
         color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
@@ -305,7 +353,7 @@ component EmptyResults inherits VerticalLayout {
             intent: ButtonIntent.gray-outline;
             clicked => { StreamingData.settings(); }
         }
-        if !SourcePresentation.setup && !StreamingData.file-picker && !StreamingData.busy: Button {
+        if !SourcePresentation.setup && !StreamingData.file-picker: Button {
             text: "Try again";
             icon: @image-url("assets/icons/refresh.svg");
             has-icon: true;
@@ -319,7 +367,14 @@ export component SourceResults inherits VerticalLayout {
     horizontal-stretch: 1;
     min-width: 0px;
     spacing: 10px;
-    if StreamingData.rows.length == 0: EmptyResults { }
+    if StreamingData.rows.length == 0 && StreamingData.busy: Reveal {
+        vertical-stretch: 1;
+        WaitingResults { width: parent.width; height: parent.height; }
+    }
+    if StreamingData.rows.length == 0 && !StreamingData.busy: Reveal {
+        vertical-stretch: 1;
+        EmptyResults { width: parent.width; height: parent.height; }
+    }
     if StreamingData.rows.length > 0: ResultHeader { compact-sort: root.compact-sort; }
     if StreamingData.rows.length > 0 && StreamingData.message != "": Text {
         color: Theme.muted-highlight;
@@ -329,5 +384,8 @@ export component SourceResults inherits VerticalLayout {
         max-height: 62px;
         overflow: elide;
     }
-    if StreamingData.rows.length > 0: ResultList { }
+    if StreamingData.rows.length > 0: Reveal {
+        vertical-stretch: 1;
+        ResultList { width: parent.width; height: parent.height; }
+    }
 }

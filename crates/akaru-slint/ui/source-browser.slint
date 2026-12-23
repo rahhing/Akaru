@@ -1,8 +1,10 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, Glass, IconButton } from "components/buttons.slint";
-import { ShellLayout } from "settings-data.slint";
+import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Motion } from "components/motion.slint";
+import { FillPicture } from "components/picture.slint";
+import { Segmented } from "components/tabs.slint";
 import { Icon } from "components/basics.slint";
 import { SourcePresentation, StreamingData } from "streaming.slint";
 import { TitleData } from "pages.slint";
@@ -23,7 +25,7 @@ component EpisodeStepper inherits HorizontalLayout {
     }
     Rectangle {
         width: 52px;
-        height: Tokens.button-sm;
+        height: Tokens.button-md;
         border-width: 1px;
         border-color: input.has-focus ? Theme.ring : Theme.border;
         border-radius: Tokens.radius;
@@ -68,14 +70,14 @@ component EpisodeStepper inherits HorizontalLayout {
     IconButton {
         icon: @image-url("assets/icons/chevron-left.svg");
         tip: "Previous episode";
-        size: Tokens.button-sm;
+        size: Tokens.button-md;
         enabled: StreamingData.episode-number > 1;
         clicked => { StreamingData.episode(StreamingData.episode-number - 1); }
     }
     IconButton {
         icon: @image-url("assets/icons/chevron-right.svg");
         tip: "Next episode";
-        size: Tokens.button-sm;
+        size: Tokens.button-md;
         enabled: StreamingData.episode-number < StreamingData.episode-count;
         clicked => { StreamingData.episode(StreamingData.episode-number + 1); }
     }
@@ -90,25 +92,15 @@ component SourceContext inherits VerticalLayout {
         border-radius: Tokens.radius-lg;
         background: Theme.subtle;
         clip: true;
-        if SourcePresentation.artwork.width > 0: Image {
-            source: SourcePresentation.artwork;
-            width: parent.width;
-            height: parent.height;
-            image-fit: cover;
+        if SourcePresentation.artwork.width == 0 && TitleData.header.cover.width == 0: Icon {
+            source: @image-url("assets/icons/film.svg");
+            size: min(48px, parent.height * 0.32);
+            tint: Theme.muted;
         }
-        if SourcePresentation.artwork.width == 0: Rectangle {
-            background: @linear-gradient(140deg, Theme.brand-700.with-alpha(0.35), Theme.paper 100%);
-            if TitleData.header.cover.width == 0: Icon {
-                source: @image-url("assets/icons/film.svg");
-                size: min(52px, parent.height * 0.32);
-                tint: Theme.ink.with-alpha(0.45);
-            }
-            if TitleData.header.cover.width > 0: Image {
-                source: TitleData.header.cover;
-                width: min(parent.width * 0.34, parent.height * 0.66);
-                height: parent.height * 0.82;
-                image-fit: contain;
-            }
+        FillPicture {
+            source: SourcePresentation.artwork.width > 0 ? SourcePresentation.artwork : TitleData.header.cover;
+            opacity: self.source.width > 0 ? 1 : 0;
+            animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
         }
         if StreamingData.episode-length != "": Rectangle {
             width: runtime.preferred-width + 14px;
@@ -169,25 +161,24 @@ component BrowserHeader inherits HorizontalLayout {
         horizontal-stretch: 1;
         min-width: 0px;
         color: Theme.ink;
-        font-size: Tokens.text-lg;
+        font-size: 22px;
         font-weight: Tokens.weight-semibold;
         vertical-alignment: center;
         overflow: elide;
     }
 
-    if !StreamingData.file-picker && !StreamingData.local-only: HorizontalLayout {
-        spacing: 5px;
-        for label[index] in ["Library", "Online", "Torrent", "Debrid"]: Button {
-            text: label;
-            size: Tokens.button-sm;
-            rounded: true;
-            intent: index == StreamingData.tab ? ButtonIntent.white : ButtonIntent.gray-subtle;
-            clicked => { StreamingData.select(index); }
-        }
+    if !StreamingData.file-picker && !StreamingData.local-only: Segmented {
+        items: ["Library", "Online", "Torrent", "Debrid"];
+        section-id: -1;
+        row-id: -1;
+        outlined: false;
+        current: StreamingData.tab;
+        cross-axis-self-alignment: center;
+        selected(index) => { StreamingData.select(index); }
     }
     if StreamingData.file-picker: Button {
         text: "Back to releases";
-        size: Tokens.button-sm;
+        size: Tokens.button-md;
         rounded: true;
         icon: @image-url("assets/icons/arrow-left.svg");
         has-icon: true;
@@ -203,32 +194,33 @@ component BrowserHeader inherits HorizontalLayout {
 }
 
 export component SourceBrowser inherits Rectangle {
-    property <bool> ready;
+    in property <float> presence;
+    in property <bool> open;
     property <bool> compact: StreamingData.tab == 0 || SourcePresentation.setup
         || (StreamingData.file-picker && StreamingData.rows.length < 4);
-    background: Overlay.dark.with-alpha(0.62);
-    backdrop-blur: Glass.live ? Glass.blur : 0px;
-    init => { root.ready = true; }
+    background: Overlay.dark.with-alpha(root.presence * 0.56);
 
     TouchArea {
+        enabled: root.open;
         clicked => { StreamingData.close-browser(); }
     }
 
     sheet := Rectangle {
         width: min(parent.width - 40px, root.compact ? 820px : clamp(parent.width * 0.86, 970px, 1440px));
         height: min(parent.height - 44px, root.compact ? 370px : clamp(parent.height * 0.85, 550px, 820px));
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        opacity: root.ready || ShellLayout.reduced-motion ? 1 : 0;
-        background: Theme.popup;
+        x: round((parent.width - self.width) / 2px) * 1px;
+        y: round((parent.height - self.height) / 2px) * 1px + (1 - root.presence) * Motion.rise;
+        opacity: root.presence;
+        transform-scale: Motion.panel-scale + root.presence * (1 - Motion.panel-scale);
+        background: Theme.paper.with-alpha(0.62);
+        backdrop-blur: root.presence * 28px;
         border-width: 1px;
-        border-color: Theme.border;
-        border-radius: Tokens.radius-xl;
-        drop-shadow-blur: 24px;
+        border-color: Theme.ink.with-alpha(0.12);
+        border-radius: 24px;
+        drop-shadow-blur: 32px;
         drop-shadow-offset-y: 10px;
-        drop-shadow-color: #00000060;
+        drop-shadow-color: #0008;
         clip: true;
-        animate opacity { duration: ShellLayout.reduced-motion ? 0ms : Tokens.modal; easing: ease-out; }
 
         TouchArea { }
         VerticalLayout {
@@ -269,5 +261,7 @@ export component SourceBrowser inherits Rectangle {
                 @children
             }
         }
+
+        if !root.open: TouchArea { }
     }
 }
