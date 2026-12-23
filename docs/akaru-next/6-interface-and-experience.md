@@ -1681,16 +1681,28 @@ Seanime's webview slots are not available, because Akaru has no web view.
 ### 6.6.15 Settings
 
 **Layout**
-- A 240 px tab list on the left, with the section on the right. Profiles and accounts and Media
-  servers are sections of Settings rather than separate destinations.
-- Tabs are 38 px rows with an icon, 8 px radius; the current tab is `subtle-highlight` with `ink`
-  text.
+- A sidebar on the left, 292 px wide and 220 px in narrow windows, with a search field and nine
+  places in three groups: **Akaru** (Look and feel, Home), **Media** (Library and servers,
+  Playback, Reading, Streaming and downloads) and **You** (Accounts and sharing, Shortcuts and
+  backup, About). The soft selection light glides to the current place.
+- Content up to 1148 px wide in rounded cards. A row has a name, one short sentence when it helps
+  and its control on the right: a segmented picker for up to four choices, a switch, a slider with
+  its value, or a dropdown for long lists. Controls are 36 px high and drop below the name when
+  they do not fit. The scrollbar sits in the page margin, outside the cards.
+- Rarely used rows fold out under **More options** in their card. Closing keeps the rows until the
+  fold ends. Reduced motion opens and closes at once.
+- Search matches names, sentences, choices and keywords, names the section of each result, and
+  opens the row, unfolding its options and lighting it up briefly.
+- Older settings links open the right place and scroll to their row.
+- Account, torrent client and license windows cover the whole window.
 - Every change applies live and is saved straight away: to the profile for appearance, interface,
   player and shortcut settings, and app-wide for downloads.
 
 **Sections shipped**
-- **App**: expanding the navigation on hover, a solid navigation background, hiding the top menu,
-  reduced motion, and showing what's playing on Discord (off by default, stored per profile in
+- **Home**: the featured backdrop, one list that reorders and hides the Home sections (drag a
+  handle, use the arrow buttons, or hold Ctrl with Up or Down), and pinned libraries.
+- **Accounts and sharing**: profiles and trackers, akaru Link, and showing what's playing on
+  Discord (off by default, stored per profile in
   its own `presence_preferences` record). Sharing applies to every running Discord client.
   While Discord is on, *Show cover art* uses a public cover for playback and reading when
   available. Turning it off leaves the Akaru icon in place. The setting defaults to on for new
@@ -1701,7 +1713,7 @@ Seanime's webview slots are not available, because Akaru has no web view.
   *Hide from Discord* when shared and changes to a filled button labeled *Hidden from Discord*
   when private. Hiding a title clears its activity immediately. Unhiding it allows the next
   update to share it again. The private list survives switching Discord off and back on.
-- **Appearance** ([6.6.15.1](#66151-appearance)).
+- **Look and feel** ([6.6.15.1](#66151-look-and-feel)).
 - **Profiles & accounts** and **Media servers**: the accounts and sign-in pages, embedded.
 - **Library**: the folders Akaru scans (add and remove) and a link to the match inbox.
 - **Player**: automatic intro, recap and credit skipping, autoplay of the next episode, and forced
@@ -1734,19 +1746,21 @@ sign-in with a loopback callback or a pasted-token form. It offers sign-out, upl
 anime and manga lists, and the automatic rewatch setting. The page links to My Lists and
 Media servers and displays connection status for MyAnimeList, Trakt, Simkl and MDBList.
 
-#### 6.6.15.1 Appearance
+#### 6.6.15.1 Look and feel
 
 - **Navigation bar position**: left (the default), right, top or bottom. Left and right are the
   icon rail; top and bottom are a horizontal bar with the same items, badges, profile avatar and
   settings. The `ShellLayout` global exposes the inset of each edge, and pages, the top menu,
   toasts, the profile menu and the docked music player lay out inside those insets. The player
   hides the bar.
+- **Names**: Icons only, Automatic (names when there is room, or when pointing at a side bar) or
+  Always. **Transparency**: 0% is solid.
 - **Theme**: Akaru Dark (the default), the presets of [6.11.4](#6114-presets) including the light
   Paper, installed palette extensions, and Custom when a background colour is entered.
 - **Accent colour**: seven swatches, a six-digit hex value, or the theme's own accent.
 - **Previews**: each position and theme is a miniature of the app in its own colours, drawn with
-  the current bar position: the bar, the accent, surfaces and cards. The selected option has a ring
-  and a check mark.
+  the current bar position: the bar, the accent, surfaces and cards. The selected option has the soft
+  light and a check mark.
 
 **Tabs planned**, with Seanime's order and Akaru's additions marked:
 1. App
