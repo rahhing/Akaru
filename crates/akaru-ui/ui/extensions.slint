@@ -15,6 +15,7 @@ import { Modal } from "components/overlay.slint";
 import { Segmented } from "components/tabs.slint";
 import { Icon } from "components/basics.slint";
 import { FocusState, Ids } from "state.slint";
+import { EmptyState, NoticeKind, RowNotice } from "components/empty-state.slint";
 
 export struct ExtensionCardData {
     key: int,
@@ -393,17 +394,15 @@ export component ExtensionsPage inherits Rectangle {
                 }
             }
 
-            if ExtensionsData.message != "": Rectangle {
-                height: msg-text.preferred-height + 14px;
+            if ExtensionsData.message != "" && (ExtensionsData.groups.length > 0 || !ExtensionsData.failed): VerticalLayout {
                 vertical-stretch: 0;
+                padding-top: 14px;
 
-                msg-text := Text {
-                    y: 14px;
-                    width: parent.width;
+                RowNotice {
                     text: ExtensionsData.message;
-                    color: ExtensionsData.failed ? Theme.status-error : Theme.muted-highlight;
-                    font-size: Tokens.text-sm;
-                    wrap: word-wrap;
+                    action: ExtensionsData.failed ? "Try again" : "";
+                    warning: ExtensionsData.failed;
+                    pressed => { ExtensionsData.refresh(); }
                 }
             }
 
@@ -424,24 +423,20 @@ export component ExtensionsPage inherits Rectangle {
                 padding-top: 0px;
 
                 if ExtensionsData.groups.length == 0: EmptyState {
-                    height: max(280px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 260px);
-                    kind: root.filtered ? NoticeKind.no-match : NoticeKind.empty;
+                    height: PageLayout.free(root.height, ShellLayout.page-top + 220px + ShellLayout.bottom-overlay);
                     icon: @image-url("assets/icons/extensions.svg");
+                    kind: root.filtered ? NoticeKind.no-match : ExtensionsData.tab == 1 && ExtensionsData.failed ? NoticeKind.failed : NoticeKind.empty;
                     title: root.filtered ? "No extensions match"
-                        : ExtensionsData.tab == 0 ? "No extensions installed" : "No extensions to show";
+                        : ExtensionsData.tab == 0 ? "No extensions installed" : ExtensionsData.failed ? "Couldn’t load the Marketplace" : "No extensions to show";
                     help: root.filtered ? "Try another word or clear your filters."
                         : ExtensionsData.tab == 0 ? "Install one from the Marketplace or from a folder."
-                        : "Refresh, or add a repository of your own.";
-                    action: root.filtered ? "Clear filters" : ExtensionsData.tab == 0 ? "Browse the Marketplace" : "Refresh";
+                        : ExtensionsData.failed ? "Check your internet connection, then try again." : "Refresh, or add a repository of your own.";
+                    action: root.filtered ? "Clear filters" : ExtensionsData.tab == 0 ? "Browse the Marketplace" : ExtensionsData.failed ? "Try again" : "Refresh";
                     action-enabled: root.filtered || ExtensionsData.tab == 0 || !ExtensionsData.busy;
                     pressed => {
-                        if root.filtered {
-                            ExtensionsData.clear-filters();
-                        } else if ExtensionsData.tab == 0 {
-                            ExtensionsData.tab-selected(1);
-                        } else {
-                            ExtensionsData.refresh();
-                        }
+                        if root.filtered { ExtensionsData.clear-filters(); }
+                        else if ExtensionsData.tab == 0 { ExtensionsData.tab-selected(1); }
+                        else { ExtensionsData.refresh(); }
                     }
                 }
 

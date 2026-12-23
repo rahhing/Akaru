@@ -8,6 +8,7 @@ import { MarkBox, Pane } from "components/pane.slint";
 import { Surfaces } from "components/surface.slint";
 import { SheetScroll } from "components/sheet-scroll.slint";
 import { Theme } from "generated/theme.slint";
+import { EmptyState } from "components/empty-state.slint";
 import { Tokens } from "generated/tokens.slint";
 
 export struct LinkDeviceRow {
@@ -349,13 +350,23 @@ export component LinkModal inherits Modal {
             spacing: 8px;
 
             for device in LinkData.devices: PeerRow { device: device; }
+
+            if LinkData.devices.length == 0: EmptyState {
+                height: 210px;
+                icon: @image-url("assets/icons/users.svg");
+                title: "No devices paired yet";
+                help: "Pair a phone or another computer to share a library, watch together or control playback.";
+            }
         }
 
         if LinkData.tab == 1: VerticalLayout {
             spacing: 8px;
 
-            if LinkData.files.length == 0: Detail {
-                text: LinkData.local-library ? "Nothing shared yet. Choose a folder to share in Settings." : "Choose a device to see what it shares.";
+            if LinkData.files.length == 0: EmptyState {
+                height: 210px;
+                icon: @image-url("assets/icons/folder.svg");
+                title: LinkData.local-library ? "No folder is shared yet" : "No device chosen yet";
+                help: LinkData.local-library ? "Choose a folder to share in Settings." : "Choose a paired device to see what it shares.";
             }
 
             for file in LinkData.files: Pane {

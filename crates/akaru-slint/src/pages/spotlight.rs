@@ -1193,12 +1193,18 @@ impl Spotlight {
                     .rev()
                     .take(LOGS)
                     .map(|entry| {
+                        let message = entry.fields.get("message").map_or("", String::as_str);
+                        let detail = entry.fields.get("error").map_or_else(
+                            || message.to_owned(),
+                            |error| format!("{message} · {error}"),
+                        );
+
                         Choice::new(
                             format!("{} · {}", entry.level, entry.target),
                             "log",
                             Act::Nothing,
                         )
-                        .detail(entry.fields.get("message").map_or("", String::as_str))
+                        .detail(&detail)
                     })
                     .collect::<Vec<_>>()
             })

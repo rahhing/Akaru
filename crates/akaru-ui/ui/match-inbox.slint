@@ -13,6 +13,7 @@ import { Pane, PressPane } from "components/pane.slint";
 import { Surfaces } from "components/surface.slint";
 import { Modal, Presence } from "components/overlay.slint";
 import { Segmented } from "components/tabs.slint";
+import { EmptyState } from "components/empty-state.slint";
 
 export struct InboxChange {
     file: string,
@@ -110,63 +111,6 @@ component InboxFile inherits VerticalLayout {
             id: guess.id;
             detail: guess.reason;
             clicked => { root.accept(index); }
-        }
-    }
-}
-
-component InboxEmpty inherits Rectangle {
-    in property <string> heading;
-    in property <string> body;
-    in property <string> action-label;
-    callback action();
-
-    height: 204px;
-    border-radius: 12px;
-    background: Theme.paper;
-    border-width: 1px;
-    border-color: Theme.border;
-
-    VerticalLayout {
-        alignment: center;
-        spacing: 10px;
-        padding: 24px;
-
-        HorizontalLayout {
-            alignment: center;
-
-            Icon {
-                source: @image-url("assets/icons/circle-check.svg");
-                size: 32px;
-                tint: Theme.muted;
-            }
-        }
-
-        Text {
-            text: root.heading;
-            color: Theme.ink;
-            font-size: 18px;
-            font-weight: Tokens.weight-semibold;
-            horizontal-alignment: center;
-        }
-
-        Text {
-            text: root.body;
-            color: Theme.muted-highlight;
-            font-size: Tokens.text-sm;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
-
-        if root.action-label != "": HorizontalLayout {
-            alignment: center;
-            padding-top: 4px;
-
-            Button {
-                text: root.action-label;
-                size: Tokens.button-md;
-                intent: ButtonIntent.primary-subtle;
-                clicked => { root.action(); }
-            }
         }
     }
 }
@@ -404,6 +348,9 @@ export component MatchInboxPage inherits Rectangle {
 
         flick := Flickable {
             vertical-stretch: 1;
+            min-height: 0px;
+            preferred-height: 0px;
+            max-height: root.height;
             content-y <=> root.scroll;
             content-height: list.preferred-height;
 
@@ -412,20 +359,24 @@ export component MatchInboxPage inherits Rectangle {
                 spacing: 12px;
                 padding-bottom: 32px + ShellLayout.bottom-overlay;
 
-                if root.tab == 1 && root.scan-rows.length == 0: InboxEmpty {
-                    heading: "No scans yet";
-                    body: "Add or rescan a library folder to see its scans here.";
-                    action-label: "Library folders";
-                    action => { root.manage-roots = true; }
+                if root.tab == 1 && root.scan-rows.length == 0: EmptyState {
+                    height: PageLayout.free(flick.height, 32px + ShellLayout.bottom-overlay);
+                    icon: @image-url("assets/icons/circle-check.svg");
+                    title: "No scans yet";
+                    help: "Add or rescan a library folder to see its scans here.";
+                    action: "Library folders";
+                    pressed => { root.manage-roots = true; }
                 }
 
-                if root.tab != 1 && root.tab != 4 && root.groups.length == 0: InboxEmpty {
-                    heading: root.tab == 0 ? "Nothing to review" : root.tab == 2 ? "No ignored files" : "No hidden files";
-                    body: root.tab == 0
+                if root.tab != 1 && root.tab != 4 && root.groups.length == 0: EmptyState {
+                    height: PageLayout.free(flick.height, 32px + ShellLayout.bottom-overlay);
+                    icon: @image-url("assets/icons/circle-check.svg");
+                    title: root.tab == 0 ? "Nothing to review" : root.tab == 2 ? "No ignored files" : "No hidden files";
+                    help: root.tab == 0
                         ? "Every file in your library folders has a match."
                         : "Files you ignore or hide appear here, so you can bring them back.";
-                    action-label: root.tab == 0 ? "Browse catalog" : "Back to review";
-                    action => {
+                    action: root.tab == 0 ? "Browse catalog" : "Back to review";
+                    pressed => {
                         if root.tab == 0 {
                             root.browse();
                         } else {
@@ -434,11 +385,13 @@ export component MatchInboxPage inherits Rectangle {
                     }
                 }
 
-                if root.tab == 4 && root.scan-rows.length == 0: InboxEmpty {
-                    heading: "No issues found";
-                    body: "No missing episodes or duplicate files in your folders.";
-                    action-label: "Back to review";
-                    action => { root.select-tab(0); }
+                if root.tab == 4 && root.scan-rows.length == 0: EmptyState {
+                    height: PageLayout.free(flick.height, 32px + ShellLayout.bottom-overlay);
+                    icon: @image-url("assets/icons/circle-check.svg");
+                    title: "No issues found";
+                    help: "No missing episodes or duplicate files in your folders.";
+                    action: "Back to review";
+                    pressed => { root.select-tab(0); }
                 }
 
                 for scan[index] in root.scan-rows: Pane {

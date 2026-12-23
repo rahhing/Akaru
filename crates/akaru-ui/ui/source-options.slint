@@ -47,7 +47,6 @@ component OnlineOptions inherits VerticalLayout {
                 items: ["Sub", "English"];
                 section-id: -1;
                 row-id: -1;
-                outlined: false;
                 current: StreamingData.dub ? 1 : 0;
                 cross-axis-self-alignment: center;
                 selected(index) => { StreamingData.language(index == 1); }

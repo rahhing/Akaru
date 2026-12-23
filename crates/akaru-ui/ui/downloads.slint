@@ -1,3 +1,4 @@
+import { PageLayout } from "components/page-layout.slint";
 import { PageBody, PageHeading, PageScroll } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
@@ -282,7 +283,6 @@ component SettingsSheet inherits Modal {
 }
 
 component Nothing inherits EmptyState {
-    height: 280px;
     icon: @image-url("assets/icons/downloads.svg");
 }
 
@@ -307,6 +307,7 @@ export component DownloadsPage inherits Rectangle {
     settings-sheet := Presence { open: DownloadsData.settings-open; }
     rule-sheet := Presence { open: DownloadsData.editing-rule; }
     property <length> row-gap: Surfaces.boxed ? 10px : 0px;
+    property <length> free-height: PageLayout.free(root.height, ShellLayout.page-top + PageLayout.heading-top + 153px + 48px + ShellLayout.bottom-overlay);
 
     background: Theme.background;
 
@@ -516,6 +517,7 @@ export component DownloadsPage inherits Rectangle {
                 spacing: root.row-gap;
 
                 if DownloadsData.queue.length == 0: Nothing {
+                    height: root.free-height;
                     title: "Nothing is downloading";
                     help: "Download movies, episodes or chapters from their page to watch or read them offline.";
                     action: "Browse libraries";
@@ -699,6 +701,7 @@ export component DownloadsPage inherits Rectangle {
                 }
 
                 if DownloadsData.saved.length == 0: Nothing {
+                    height: root.free-height;
                     title: "Nothing saved offline yet";
                     help: "Finished downloads appear here. You can watch or read them without a connection.";
                     action: "Plan a trip";
@@ -803,6 +806,7 @@ export component DownloadsPage inherits Rectangle {
                 spacing: root.row-gap;
 
                 if DownloadsData.rules.length == 0: Nothing {
+                    height: root.free-height;
                     title: "No download rules yet";
                     help: "Turn on automatic downloads for a show and Akaru keeps the next episodes saved.";
                     action: "Browse libraries";

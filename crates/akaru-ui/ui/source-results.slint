@@ -46,7 +46,6 @@ component ResultHeader inherits HorizontalLayout {
         items: root.sorts;
         section-id: -1;
         row-id: -1;
-        outlined: false;
         current: StreamingData.release-sort;
         cross-axis-self-alignment: center;
         selected(index) => { if !StreamingData.busy { StreamingData.sort-releases(index); } }

@@ -989,12 +989,15 @@ impl ExtensionsController {
         match result {
             Ok(Done::Refreshed(snapshot)) => {
                 let failed = !snapshot.failures.is_empty();
-                let message = snapshot
-                    .failures
-                    .iter()
-                    .map(|item| format!("{} · {}", item.name, item.error))
-                    .collect::<Vec<_>>()
-                    .join("\n");
+                let message = match snapshot.failures.as_slice() {
+                    [] => String::new(),
+                    [failure] => format!("{} couldn’t be checked", failure.name),
+                    failures => format!("{} repositories couldn’t be checked", failures.len()),
+                };
+
+                for failure in &snapshot.failures {
+                    tracing::warn!(error = %failure.error, "repository couldn’t be checked");
+                }
 
                 self.snapshot.replace(snapshot);
                 data.set_failed(failed);

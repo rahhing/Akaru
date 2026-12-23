@@ -14,6 +14,7 @@ import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { Segmented } from "components/tabs.slint";
+import { EmptyState } from "components/empty-state.slint";
 
 export struct AutoRuleRow {
     id: string,
@@ -273,6 +274,7 @@ component FormSet inherits Surface {
 
 export component AutoDownloaderPage inherits Rectangle {
     property <int> editor: AutoDownloaderData.editor;
+    property <length> free-height: PageLayout.free(root.height, ShellLayout.page-top + PageLayout.heading-top + 153px + 48px + ShellLayout.bottom-overlay);
     background: Theme.background;
     changed editor => { entrance.restart(); }
 
@@ -410,7 +412,7 @@ export component AutoDownloaderPage inherits Rectangle {
                 spacing: 10px;
 
                 if AutoDownloaderData.rules.length == 0: EmptyState {
-                    height: max(280px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 260px);
+                    height: root.free-height;
                     icon: @image-url("assets/icons/rss.svg");
                     title: "No rules yet";
                     help: AutoDownloaderData.available ? "Choose a title and which releases to download." : "Choose a library folder and a place to look for releases in Settings first.";
@@ -431,7 +433,7 @@ export component AutoDownloaderPage inherits Rectangle {
                 spacing: 10px;
 
                 if AutoDownloaderData.profiles.length == 0: EmptyState {
-                    height: max(280px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 260px);
+                    height: root.free-height;
                     icon: @image-url("assets/icons/rss.svg");
                     title: "No scoring profiles yet";
                     help: "A profile decides which release is best. Many rules can share one.";
@@ -450,7 +452,7 @@ export component AutoDownloaderPage inherits Rectangle {
                 spacing: 10px;
 
                 if AutoDownloaderData.queue.length == 0: EmptyState {
-                    height: max(280px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 260px);
+                    height: root.free-height;
                     icon: @image-url("assets/icons/rss.svg");
                     title: "Nothing in the queue";
                     help: "Releases that match your rules show up here.";
