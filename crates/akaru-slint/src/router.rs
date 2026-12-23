@@ -669,11 +669,14 @@ impl Router {
         }
     }
 
-    pub fn open(&self, page: Page) {
-        if *self.history.borrow().current() == page
+    fn shows(&self, page: &Page) -> bool {
+        self.history.borrow().current() == page
             && self.active.borrow().is_some()
             && self.pending.borrow().is_none()
-        {
+    }
+
+    pub fn open(&self, page: Page) {
+        if self.shows(&page) {
             return;
         }
 
@@ -1091,6 +1094,11 @@ impl Router {
         }
 
         match Page::from_rail(key) {
+            Ok(page) if self.shows(&page) || (self.on_discover.get() && self.current() == page) => {
+                if let Some(ui) = self.ctx.ui.upgrade() {
+                    ui.global::<crate::PagePlace>().invoke_return_to_top();
+                }
+            }
             Ok(page) => self.open(page),
             Err(reason) => self.ctx.toast(&capitalized(&reason.to_string())),
         }

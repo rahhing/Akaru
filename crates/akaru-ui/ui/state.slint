@@ -24,6 +24,9 @@ export global FocusState {
 
 export global PagePlace {
     out property <bool> at-top: true;
+    out property <int> returns;
+
+    public function return-to-top() { self.returns += 1; }
 
     public function moved(position: length) {
         let top = position > -24px;

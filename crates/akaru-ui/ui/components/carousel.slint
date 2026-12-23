@@ -1,5 +1,5 @@
 import { FillPicture } from "picture.slint";
-import { BrowseMemory, HoverCard, PageBackdrop } from "../state.slint";
+import { BrowseMemory, HoverCard, PageBackdrop, PagePlace } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
@@ -18,6 +18,8 @@ global RailPointer {
 export component RailPage inherits Flickable {
     mouse-drag-pan-enabled: RailPointer.hovered == 0;
     init => { RailPointer.hovered = 0; }
+    property <int> returns: PagePlace.returns;
+    changed returns => { root.glide-to(0px); }
 
     property <length> destination;
     property <length> travel: root.destination;

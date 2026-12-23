@@ -4,6 +4,7 @@ import { Tokens } from "generated/tokens.slint";
 import { Motion } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
+import { PagePlace } from "state.slint";
 import { StyleVoice } from "styles.slint";
 
 export component PageHeading inherits HorizontalLayout {
@@ -68,6 +69,8 @@ export component PageScroll inherits ScrollView {
     property <length> target;
     property <length> last;
     property <bool> moving;
+    property <int> returns: PagePlace.returns;
+    changed returns => { root.travel-to(0px); }
 
     transition := Arrival {
         changed progress => {
@@ -86,8 +89,12 @@ export component PageScroll inherits ScrollView {
         let space = root.visible-height - root.bottom-inset;
         let delta = top < 8px || height > space - 16px ? 8px - top
             : min(0px, space - top - height - 8px);
+        root.travel-to(root.content-y + delta);
+    }
+
+    function travel-to(position: length) {
         root.start = root.content-y;
-        root.target = clamp(root.start + delta, min(0px, root.visible-height - root.content-height), 0px);
+        root.target = clamp(position, min(0px, root.visible-height - root.content-height), 0px);
         root.moving = Motion.on && root.start != root.target;
         if root.moving {
             root.last = root.start;

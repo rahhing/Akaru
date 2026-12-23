@@ -1212,3 +1212,32 @@ fn discover_scroll_coalesces_focus_work_and_uses_the_final_offset() {
     assert_eq!(focus.get_item(), 203);
     assert_eq!(shell.focus_graph_builds.get(), before + 1);
 }
+
+#[test]
+fn a_page_glides_back_to_its_top_when_its_own_entry_is_pressed() {
+    let size = PhysicalSize::new(1024, 640);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+
+    let tile = |key| crate::LibraryTile {
+        key,
+        name: "Shelf".into(),
+        ..Default::default()
+    };
+    let libraries = ui.global::<crate::LibrariesData>();
+    let place = ui.global::<crate::PagePlace>();
+
+    libraries.set_tiles(ModelRc::new((0..24).map(tile).collect::<VecModel<_>>()));
+    ui.set_page(PageKind::Libraries);
+    pump.run_for(Duration::from_millis(600));
+
+    libraries.set_scroll(-500.0);
+    pump.run_for(Duration::from_millis(32));
+
+    assert!(!place.get_at_top());
+
+    place.invoke_return_to_top();
+    pump.run_for(Duration::from_millis(600));
+
+    assert_eq!(libraries.get_scroll(), 0.0);
+    assert!(place.get_at_top());
+}
