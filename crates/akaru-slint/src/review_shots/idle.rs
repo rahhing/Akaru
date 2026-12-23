@@ -101,6 +101,7 @@ fn window(size: PhysicalSize) -> (Pump, AppWindow, SlintContext) {
 
     window.set_size(size);
     ui.set_window_buttons(true);
+    crate::glow::connect(&ui);
     styles::apply(&ui, styles::of("floating"));
     ui.global::<Motion>().set_live(true);
     ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
