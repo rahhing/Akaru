@@ -546,7 +546,8 @@ a pre-blurred image.
 thin edge: control pills, menus, the seek preview, the episode list, up next and short messages.
 Over live video both desktop presenters blur only those shapes, with a quarter-resolution
 Gaussian filter that follows each shape and its strength as it moves. Over a still picture or
-software video the window blurs them itself. The fill also reads well without any blur.
+software video the window blurs them itself. The fill also reads well without any blur. When the
+film shrinks beside the episode list, a blurred and darkened copy of it fills the space behind.
 
 Desktop menus, dropdown lists, sheets, drawers, toasts and tooltips share one surface, `Popout`:
 `paper` at 62 % over a 28 px live backdrop blur, a 1 px `ink` border at 12 %, and a soft black
@@ -2355,11 +2356,12 @@ The controls are drawn from one set of parts (`ui/player/parts.slint`, `buttons.
 `volume.slint`) and placed by a small layout file for each look. A new look is one layout file and
 one line in `ui/player/styles.slint`.
 
-**Looks**, chosen in Settings, Player:
+**Looks**, chosen in Settings, Player. "Match the style" is the default and takes the look that
+belongs to the chosen style. A change applies to the next film that opens.
 
 | Look | Layout |
 |---|---|
-| Islands (default) | A title pill at the top. Three glass pills at the bottom: moving around, the seek line with the time, and tools. |
+| Islands | A title pill at the top. Three glass pills at the bottom: moving around, the seek line with the time, and tools. |
 | Floating | One centred glass panel, about five eighths of the window and at most 1400 px wide. The seek line is above the buttons and play is the large button in the middle. |
 | Big type | No glass. The episode title is set large above a full-width seek line, and bare buttons sit under it, on a soft dark fall-off. |
 
