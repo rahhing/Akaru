@@ -61,6 +61,8 @@ component BookParagraph inherits VerticalLayout {
     in property <int> block;
     in property <BookParagraphData> value;
     in property <bool> speaking;
+    in property <length> line;
+    in property <length> leading;
     property <bool> queued: speaking && TtsData.queued;
     property <SpeechRange> mark: speaking ? {
         start: queued || TtsData.highlight ? TtsData.start : TtsData.end,
@@ -75,8 +77,19 @@ component BookParagraph inherits VerticalLayout {
     out property <length> type-size: BookReaderData.font-size * (value.kind == 1 ? BookLook.heading-scale : 1);
     property <bool> quote: value.kind == 2;
     property <bool> list: value.kind == 3;
+    property <length> text-height: self.height - self.padding-bottom;
+    property <length> lines-height: self.text-height - 2 * self.leading;
+    property <length> pitch: self.value.kind == 4 ? self.text-height : self.lines-height / max(1, round(self.lines-height / max(1px, self.line)));
     spacing: BookReaderData.font-size * max(0.35, (BookReaderData.line-height - 1) * 0.6);
     padding-bottom: self.spacing;
+
+    public pure function cut-at(edge: length, tallest: length) -> length {
+        return edge <= root.leading || edge >= root.text-height - root.leading || root.pitch > tallest ? 0px : mod(edge - root.leading, root.pitch);
+    }
+
+    public pure function rest-at(edge: length, tallest: length) -> length {
+        return root.cut-at(edge, tallest) < 1px ? 0px : root.pitch - root.cut-at(edge, tallest);
+    }
 
     if value.kind != 4: HorizontalLayout {
         spacing: 16px;
@@ -88,21 +101,26 @@ component BookParagraph inherits VerticalLayout {
             font-size: BookReaderData.font-size;
             line-height-factor: BookReaderData.line-height;
         }
-        if value.emphasis && value.kind != 1: StyledText {
-            text: value.styled;
-            selection-background-color: root.paper;
-            selection-foreground-color: root.ink;
-            property <SpeechRange> word: root.mark;
-            init => { if self.word.end > 0 { self.set-selection-offsets(self.word.start, self.word.end); } }
-            changed word => {
-                self.set-selection-offsets(self.word.start, self.word.end);
-                if root.speaking && !root.queued { root.follow(0px, self.height); }
-            }
-            default-color: root.quote ? BookReaderData.muted : BookReaderData.ink;
-            default-font-family: "serif";
-            default-font-size: root.type-size;
+        if value.emphasis && value.kind != 1: VerticalLayout {
             horizontal-stretch: 1;
-            SentencePicker { block: root.block; line: parent.height; }
+            padding-top: root.leading;
+            padding-bottom: root.leading;
+
+            StyledText {
+                text: value.styled;
+                selection-background-color: root.paper;
+                selection-foreground-color: root.ink;
+                property <SpeechRange> word: root.mark;
+                init => { if self.word.end > 0 { self.set-selection-offsets(self.word.start, self.word.end); } }
+                changed word => {
+                    self.set-selection-offsets(self.word.start, self.word.end);
+                    if root.speaking && !root.queued { root.follow(root.leading, self.height); }
+                }
+                default-color: root.quote ? BookReaderData.muted : BookReaderData.ink;
+                default-font-family: "serif";
+                default-font-size: root.type-size;
+                SentencePicker { block: root.block; line: parent.height; }
+            }
         }
         if !value.emphasis || value.kind == 1: TextInput {
             enabled: false;
@@ -593,7 +611,31 @@ export component BookReaderPage inherits Rectangle {
         font-weight: Tokens.weight-semibold;
         line-height-factor: BookReaderData.line-height;
     }
-    property <length> page-step: max(reader.height / 2, reader.height - max(46px, tallest-line.preferred-height));
+    text-line := Text {
+        visible: false;
+        text: "A";
+        font-family: "serif";
+        font-size: BookReaderData.font-size;
+        line-height-factor: BookReaderData.line-height;
+    }
+    styled-line := Text {
+        visible: false;
+        text: "A";
+        font-family: "serif";
+        font-size: BookReaderData.font-size;
+    }
+    property <length> scroll-step: max(reader.height / 2, reader.height - max(46px, tallest-line.preferred-height));
+
+    property <bool> paged: !BookReaderData.scroll;
+    property <length> page-head: root.paged ? BookReaderData.margin : 0px;
+    property <length> page-foot: root.paged ? min(24px, BookReaderData.margin) + root.listening-room : root.listening-room;
+    property <length> page-room: reader.height - root.page-head - root.page-foot;
+    property <length> page-top: root.page-head - reader.content-y;
+    property <length> page-end: root.page-top + root.page-room;
+    property <length> cut-above;
+    property <length> cut-below;
+    property <length> forward-step: root.paged ? max(root.page-room / 3, root.page-room - root.cut-below) : root.scroll-step;
+    property <length> backward-step: root.paged ? max(root.page-room / 3, root.page-room - root.cut-above) : root.scroll-step;
 
     changed column-width => {
         BookReaderData.jump-serial += 1;
@@ -606,7 +648,8 @@ export component BookReaderPage inherits Rectangle {
             BookReaderData.action("previous-section");
         } else {
             let from = reader.content-y;
-            reader.content-y = clamp(reader.content-y - root.page-step * BookReaderData.direction, min(0px, reader.height - reader.content-height), 0px);
+            let step = BookReaderData.direction > 0 ? -root.forward-step : root.backward-step;
+            reader.content-y = clamp(round((reader.content-y + step) / 1px) * 1px, min(0px, reader.height - reader.content-height), 0px);
             if BookReaderData.scroll { glide.moved(from, reader.content-y); }
         }
     }
@@ -645,17 +688,29 @@ export component BookReaderPage inherits Rectangle {
             for paragraph[index] in BookReaderData.blocks: BookParagraph {
                 value: paragraph;
                 block: index;
+                line: paragraph.kind == 1 ? tallest-line.preferred-height : paragraph.emphasis ? styled-line.preferred-height : text-line.preferred-height;
+                leading: paragraph.emphasis && paragraph.kind != 1 && paragraph.kind != 4 ? max(0px, round((text-line.preferred-height - styled-line.preferred-height) / 2px) * 1px) : 0px;
                 speaking: TtsData.section == BookReaderData.section && TtsData.paragraph == index;
                 follow(line, extent) => {
                     let top = self.y + line;
                     self.spoken-line = line;
                     root.line-top = top;
                     root.line-height = extent;
-                    if TtsData.follow && (top + reader.content-y < 0px || top + reader.content-y + extent > reader.height - root.listening-room) {
+                    if TtsData.follow && (top + 1px < root.page-top || top + extent > root.page-end + 1px) {
                         let from = reader.content-y;
                         reader.content-y = clamp(BookReaderData.margin - top, min(0px, reader.height - reader.content-height), 0px);
                         glide.moved(from, reader.content-y);
                     }
+                }
+                property <bool> opens: root.paged && (index == 0 || self.y <= root.page-top) && (index == BookReaderData.blocks.length - 1 || self.y + self.height > root.page-top);
+                property <bool> closes: root.paged && (index == 0 || self.y <= root.page-end) && (index == BookReaderData.blocks.length - 1 || self.y + self.height > root.page-end);
+                property <length> above: self.opens ? self.rest-at(root.page-top - self.y, root.page-room * 0.7) : -1px;
+                property <length> below: self.closes ? self.cut-at(root.page-end - self.y, root.page-room * 0.7) : -1px;
+                changed above => { if self.above >= 0px { root.cut-above = self.above; } }
+                changed below => { if self.below >= 0px { root.cut-below = self.below; } }
+                init => {
+                    if self.above >= 0px { root.cut-above = self.above; }
+                    if self.below >= 0px { root.cut-below = self.below; }
                 }
                 property <length> spoken-line;
                 property <length> place: self.y;
@@ -683,6 +738,18 @@ export component BookReaderPage inherits Rectangle {
             height: reader.height;
             turn(direction) => { BookReaderData.action(direction < 0 ? "previous" : "next"); }
         }
+    }
+
+    if root.paged: Rectangle {
+        y: 0px;
+        height: root.page-head + root.cut-above;
+        background: root.background;
+    }
+
+    if root.paged: Rectangle {
+        y: reader.height - self.height;
+        height: root.page-foot + root.cut-below;
+        background: root.background;
     }
 
     StatusPopout {

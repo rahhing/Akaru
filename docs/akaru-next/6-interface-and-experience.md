@@ -78,7 +78,7 @@ style. Every position uses the same links, the same material and the same select
 | Tools | Search, Downloads, Notifications, Settings, profile picture |
 | More | Stats, Live TV when it is on, Extensions, Match inbox, Auto downloader when it is available, Akaru Link when it is on, Refresh this page |
 
-A side bar with at least 800 px of height lists the items of More directly and has no More button.
+A side bar with at least 824 px of height lists the items of More directly and has no More button.
 Shorter side bars keep it, so every link stays at least 36 px high.
 
 **Badges**
@@ -2678,8 +2678,10 @@ the pointer reaches the bottom edge. Settings and pickers open as blurred sheets
 use the soft light. In paged mode a drag moves the page with the pointer; a drag of 40 px, a
 click on either half or a wheel step turns it, and the new page slides in. Key scrolling glides.
 Dragging the scrubber previews a page and only the release moves to it. The stored position
-changes once, at the turn: every slide, glide and zoom only shifts what is drawn. A page turn in
-the book reader keeps the tallest line of text on both pages, so no line is ever cut in half. When
+changes once, at the turn: every slide, glide and zoom only shifts what is drawn. In Pages mode
+the book reader ends a page at its last whole line and starts the next one with the line after it:
+paper covers a line that does not fit, a picture that does not fit moves to the next page, and
+turning back shows the same page again. When
 the bottom bar comes or goes, a manga page eases to its new size, and a new chapter slides in from
 the side it was opened from. A page or chapter that cannot load says so and offers Try again. Reduced
 motion makes all of them instant, and nothing redraws while a page is still.

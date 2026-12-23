@@ -128,7 +128,7 @@ export component AppWindow inherits Window {
     in-out property <bool> live-tv-enabled <=> Navigation.live-tv;
     in-out property <int> rail-current <=> Navigation.page;
     property <bool> horizontal: ShellLayout.edge == NavigationEdge.top || ShellLayout.edge == NavigationEdge.bottom;
-    property <bool> compact-nav: root.horizontal || root.height - ShellLayout.titlebar-inset < 800px;
+    property <bool> compact-nav: root.horizontal || root.height - ShellLayout.titlebar-inset < 824px;
     out property <[NavItem]> rail-top: root.compact-nav ? [
         Navigation.home, Navigation.libraries, Navigation.discover, Navigation.schedule, Navigation.manga,
         Navigation.novels, Navigation.music, Navigation.lists, Navigation.more

@@ -396,11 +396,17 @@ pub(super) fn review_books(shots: &Shots) {
         take(shots, "book-contents.png");
         data.set_contents_open(false);
         if shots.size.width == 1024 {
+            let chapter = blocks.iter().cycle().take(blocks.len() * 4);
+
+            data.set_blocks(ModelRc::new(VecModel::from_iter(chapter.cloned())));
             data.set_scroll(false);
             take(shots, "book-start.png");
             data.set_direction(1);
             data.set_turn_serial(1);
             shots.strip("book-turn", 10);
+            take(shots, "book-second.png");
+            data.set_turn_serial(2);
+            take(shots, "book-third.png");
             data.set_chrome(false);
             take(shots, "book-hidden.png");
             data.set_chrome(true);
@@ -1227,9 +1233,8 @@ fn lines_of_ink(
     lines
 }
 
-#[test]
-fn a_page_turn_shows_every_line_whole_at_any_text_size() {
-    use crate::{BookParagraphData, BookReaderData};
+fn turn_pages(blocks: Vec<crate::BookParagraphData>) {
+    use crate::BookReaderData;
 
     const HEIGHT: usize = 700;
 
@@ -1240,15 +1245,7 @@ fn a_page_turn_shows_every_line_whole_at_any_text_size() {
     data.set_scroll(false);
     data.set_chrome(false);
     data.set_measure(1200.0);
-    data.set_blocks(ModelRc::new(VecModel::from(
-        (1..=24)
-            .map(|length| BookParagraphData {
-                kind: 1,
-                text: "H".repeat(length).into(),
-                ..Default::default()
-            })
-            .collect::<Vec<_>>(),
-    )));
+    data.set_blocks(ModelRc::new(VecModel::from(blocks)));
     ui.set_page(PageKind::BookReader);
 
     let mut serial = 0;
@@ -1264,9 +1261,11 @@ fn a_page_turn_shows_every_line_whole_at_any_text_size() {
 
         let mut seen = lines_of_ink(&pump.pixels.borrow(), pump.width, 0..HEIGHT);
 
+        let first_page = seen.len();
         let whole = seen[0].height;
         let letter = seen[0].width as f32;
-        let advance = seen[1].width as f32 - letter;
+
+        let advance = (seen[first_page - 1].width as f32 - letter) / (first_page - 1) as f32;
 
         serial += 1;
         data.set_direction(1);
@@ -1277,21 +1276,56 @@ fn a_page_turn_shows_every_line_whole_at_any_text_size() {
 
         seen.extend(lines_of_ink(&pump.pixels.borrow(), pump.width, 0..HEIGHT));
 
-        let mut lengths: Vec<_> = seen
+        let lengths: Vec<_> = seen
             .iter()
-            .filter(|line| line.height + 1 >= whole)
             .map(|line| ((line.width as f32 - letter) / advance).round() as usize)
             .collect();
 
-        lengths.sort_unstable();
-        lengths.dedup();
-
         assert!(lengths.len() > 3, "{size} px shows {lengths:?}");
         assert!(
-            lengths.windows(2).all(|pair| pair[1] - pair[0] <= 1),
-            "{size} px loses a line between {lengths:?}"
+            seen.iter().all(|line| line.height.abs_diff(whole) <= 1),
+            "{size} px cuts a line"
+        );
+        assert!(
+            lengths.windows(2).all(|pair| pair[1] == pair[0] + 1),
+            "{size} px loses or repeats a line in {lengths:?}"
+        );
+
+        serial += 1;
+        data.set_direction(-1);
+        data.set_turn_serial(serial);
+        for _ in 0..4 {
+            pump.step();
+        }
+
+        assert_eq!(
+            lines_of_ink(&pump.pixels.borrow(), pump.width, 0..HEIGHT).len(),
+            first_page
         );
     }
+}
+
+#[test]
+fn a_page_turn_shows_every_line_whole_at_any_text_size() {
+    turn_pages(
+        (1..=24)
+            .map(|length| crate::BookParagraphData {
+                kind: 1,
+                text: "H".repeat(length).into(),
+                ..Default::default()
+            })
+            .collect(),
+    );
+}
+
+#[test]
+fn a_page_turn_inside_a_long_paragraph_neither_cuts_nor_repeats_a_line() {
+    let lines: Vec<_> = (1..=60).map(|length| "H".repeat(length)).collect();
+
+    turn_pages(vec![crate::BookParagraphData {
+        text: lines.join("\n").into(),
+        ..Default::default()
+    }]);
 }
 
 #[test]
