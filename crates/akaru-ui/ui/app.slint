@@ -14,6 +14,7 @@ export { RewatchData }
 import { Motion } from "components/motion.slint";
 import { Popout, Presence } from "components/overlay.slint";
 import { SelectMenu, SelectPopup } from "components/field.slint";
+export { SelectMenu }
 import { NavBar, NavMoreMenu, NavState } from "components/nav-bar.slint";
 export { Motion, NavState }
 import { ArtworkAccent } from "components/artwork-accent.slint";
@@ -572,12 +573,21 @@ export component AppWindow inherits Window {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2 + self.rise;
                 TouchArea { enabled: trailer.open; }
-                if !trailer.open: Image {
+                if !trailer.open: Rectangle {
                     y: 56px;
                     height: root.trailer-height;
                     width: parent.width;
-                    source: VideoData.still;
-                    image-fit: contain;
+                    border-bottom-left-radius: 23px;
+                    border-bottom-right-radius: 23px;
+                    clip: true;
+                    background: Overlay.dark;
+
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: VideoData.still;
+                        image-fit: contain;
+                    }
                 }
                 Text {
                     x: 18px;
@@ -608,6 +618,8 @@ export component AppWindow inherits Window {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2 + (root.trailer-sheet ? 28px + (1 - trailer.amount) * Motion.rise : 0px);
             embedded: root.trailer-sheet;
+            opacity: root.trailer-sheet ? trailer.amount : 1;
+            transform-scale: root.trailer-sheet ? Motion.panel-scale + (1 - Motion.panel-scale) * trailer.amount : 1;
             series-title: VideoData.series-title;
             episode-title: VideoData.episode-title;
             paused: VideoData.paused;
@@ -1065,9 +1077,12 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        if !LinkData.chat-open && !LinkData.open && LinkData.party != "": LinkChatTrigger {
+        chat-trigger := Presence { open: !LinkData.chat-open && !LinkData.open && LinkData.party != ""; }
+        if chat-trigger.mounted: LinkChatTrigger {
+            interactive: chat-trigger.open;
+            opacity: chat-trigger.amount;
             x: ShellLayout.left + 16px;
-            y: root.height - root.link-chat-bottom - self.height - 16px;
+            y: root.height - root.link-chat-bottom - self.height - 16px + (1 - chat-trigger.amount) * Motion.rise;
         }
 
         chat := Presence { open: LinkData.chat-open && !LinkData.open && LinkData.party != ""; }
