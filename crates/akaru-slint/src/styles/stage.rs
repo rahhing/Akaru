@@ -1,9 +1,10 @@
-use akaru_focus::Row;
+use akaru_focus::{Focus, Row};
+use slint::{ComponentHandle, Model};
 
 use super::{Block, Look, Stops, Style};
 use crate::{
-    BackdropForm, EpisodeForm, LiftForm, NavigationEdge, PlayerForm, SurfaceForm, TabForm,
-    TitleForm,
+    AppWindow, BackdropForm, EpisodeForm, HomeData, LiftForm, NavigationEdge, PlayerForm,
+    SurfaceForm, TabForm, TitleForm, focus,
     navigation_look::{self, Links},
 };
 
@@ -50,6 +51,7 @@ pub(super) const STYLE: Style = Style {
         menu: navigation_look::others,
     }),
     order: tools_over_shelves,
+    activate: play_from_the_card,
     ..Style::PLAIN
 };
 
@@ -64,6 +66,23 @@ fn down_the_column(links: &Links) -> Vec<i32> {
         .chain([&links.profile])
         .copied()
         .collect()
+}
+
+fn play_from_the_card(ui: &AppWindow, focus: Focus) -> bool {
+    let home = ui.global::<HomeData>();
+
+    let poster = home
+        .get_rails()
+        .iter()
+        .find(|rail| focus::row(rail.row) == focus.row)
+        .and_then(|rail| rail.posters.row_data(focus::item_index(focus)));
+    let plays = poster.is_some_and(|poster| home.invoke_plays(poster));
+
+    if plays {
+        home.invoke_play();
+    }
+
+    plays
 }
 
 fn tools_over_shelves(stops: Stops) -> Vec<Row> {
@@ -82,7 +101,6 @@ mod tests {
         super::{Shelf, ShelfState},
         *,
     };
-    use crate::focus;
 
     fn row(id: i32, count: usize) -> Row {
         Row::new(focus::row(id), Flow::Horizontal, focus::indexed(count))

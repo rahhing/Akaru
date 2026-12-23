@@ -1179,6 +1179,24 @@ impl HomeController {
         }
     }
 
+    fn open_focused(&self, ui: &AppWindow) -> bool {
+        let focused = self.focus.borrow().focus();
+
+        let title = focused.and_then(|focus| {
+            if focus.row == focus::row(ui.global::<HomeData>().get_feature_row()) {
+                Some(ui.global::<crate::BackdropSpotlightData>().get_item().id)
+            } else {
+                self.id_at(focus)
+            }
+        });
+
+        if let Some(id) = title {
+            self.open_title(id);
+        }
+
+        title.is_some()
+    }
+
     fn open_title(&self, id: i32) {
         match self.ctx.cards.key(id) {
             Some(key) => self.ctx.open(Page::title(key)),
@@ -1617,6 +1635,9 @@ impl Controller for HomeController {
 
         if !state.get_visible() || state.get_section() != ui.global::<Ids>().get_home() {
             return None;
+        }
+        if intent == Intent::Menu {
+            return self.open_focused(ui).then_some(true);
         }
         if let Intent::Move(direction) = intent
             && let Some(handled) = self.step(ui, direction)

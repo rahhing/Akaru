@@ -5,6 +5,8 @@ use std::{
     time::Duration,
 };
 
+use akaru_app::ProfileSettings;
+use akaru_focus::Focus;
 use slint::{
     ComponentHandle, Image, LogicalPosition, ModelRc, PhysicalSize, Rgb8Pixel, SharedPixelBuffer,
     VecModel,
@@ -18,7 +20,7 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, Episode, FocusState, HomeData, HomeRail, Ids, Motion,
-    NavigationEdge, PageKind, Poster, ShellLayout, Slide, Styles,
+    NavigationEdge, PageKind, Poster, ShellLayout, Slide, Styles, focus,
 };
 
 const SIZE: PhysicalSize = PhysicalSize {
@@ -74,6 +76,7 @@ fn posters(count: usize) -> Vec<Poster> {
             action: "Play".into(),
             banner_url: format!("poster-{}", index + 101).into(),
             has_banner: true,
+            cover_url: format!("cover-{}", index + 101).into(),
             cover: picture(&format!("p{}", (index + 10) % 14), || {
                 reading_art((index * 67 % 255) as u8)
             }),
@@ -526,6 +529,119 @@ fn one_title_with_a_very_long_name_still_opens() {
     stage.wheel(-60.0);
 
     assert_eq!(stage.shelf(), 0);
+}
+
+#[test]
+fn enter_plays_only_the_title_whose_play_button_is_shown() {
+    let stage = Stage::new();
+    let ui = &stage.shots.ui;
+    let played = Rc::new(Cell::new(0));
+
+    ui.global::<HomeData>().on_play({
+        let played = played.clone();
+        move || played.set(played.get() + 1)
+    });
+    tell(ui, 101, "Night Train");
+
+    let press = |row, index| {
+        (crate::styles::shown(ui).activate)(
+            ui,
+            Focus {
+                section: focus::section(ui.global::<Ids>().get_home()),
+                row: focus::row(row),
+                item: focus::key(index),
+            },
+        )
+    };
+
+    assert!(press(2, 0));
+    assert_eq!(played.get(), 1);
+
+    assert!(!press(2, 1));
+    assert!(!press(1, 0));
+    assert!(!press(4, 0));
+    assert_eq!(played.get(), 1);
+}
+
+#[test]
+fn a_title_without_a_cover_has_a_card_of_its_own() {
+    let stage = Stage::new();
+    let ui = &stage.shots.ui;
+    let bare = || Poster {
+        cover: Image::default(),
+        cover_url: "".into(),
+        ..posters(1).remove(0)
+    };
+
+    ui.global::<HomeData>().set_banner(still(255));
+    ui.global::<HomeData>().set_rails(shelves(vec![poster_shelf(
+        2,
+        "Added",
+        vec![bare(), bare()],
+    )]));
+    stage.rest();
+
+    let frame = stage.frame();
+    let start = 380 * SIZE.width as usize + SECOND as usize;
+
+    let card = &frame[start..start + 40];
+
+    assert!(card.iter().all(|pixel| *pixel == card[0]));
+}
+
+#[test]
+fn the_column_closes_after_a_click_and_when_the_pointer_leaves() {
+    let stage = Stage::moving();
+    let ui = &stage.shots.ui;
+    let mut profile = ProfileSettings::default();
+    let search = LogicalPosition::new(38.0, 97.0);
+    let button = PointerEventButton::Left;
+
+    profile.appearance.style = "stage".into();
+    crate::appearance::apply(ui, &profile, &[]);
+    stage.point(1300.0, 60.0);
+    stage.rest();
+
+    let word = || {
+        let frame = stage.frame();
+        let width = SIZE.width as usize;
+
+        (85..110)
+            .flat_map(|y| frame[y * width + 72..y * width + 160].to_vec())
+            .filter(|pixel| pixel.r > 110 && pixel.g > 110 && pixel.b > 110)
+            .count()
+    };
+    let closed = word();
+
+    let open = || word() != closed;
+
+    stage.point(search.x, search.y);
+    stage.rest();
+
+    assert!(open(), "resting the pointer on the column opens it");
+
+    stage.send(WindowEvent::PointerPressed {
+        position: search,
+        button,
+    });
+    stage.send(WindowEvent::PointerReleased {
+        position: search,
+        button,
+    });
+    stage.rest();
+
+    assert!(!open(), "it closes after a click and stays closed");
+
+    stage.point(1300.0, 60.0);
+    stage.point(search.x, search.y);
+    stage.rest();
+
+    assert!(open(), "it opens again for the next visit");
+
+    stage.send(WindowEvent::PointerExited);
+    stage.rest();
+
+    assert!(!open(), "it closes when the pointer leaves the window");
 }
 
 fn stage_shots(size: PhysicalSize, edge: NavigationEdge) {

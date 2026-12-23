@@ -34,6 +34,12 @@ export global HomeData {
     callback focus-moved(int, int);
     callback follow(int);
     callback resting-on(int, int, bool);
+
+    public pure function plays(poster: Poster) -> bool {
+        return poster.id == self.play-id && poster.id == BackdropSpotlightData.item.id
+            && poster.action != "" && poster.action != "Read" && poster.action != "View title";
+    }
+
     in-out property <bool> backdrop-enabled: true;
     in-out property <bool> managed-layout;
     in-out property <bool> no-sources;
