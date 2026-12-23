@@ -2867,6 +2867,31 @@ without a page show a toast that names the destination.
   and the router delegates keys to it while it is active. AniList cards do not open title pages
   yet: the catalog facade does not serve AniList titles.
 
+#### 6.13.1.1 How to add a page, a link or a sheet
+
+| File in `akaru-slint/src` | Holds |
+|---|---|
+| `navigation/page.rs` | `Page`, and `Page::facts`: its `PageKind`, the link it lights up and whether it shows one item. `Page::from_route` for deep links |
+| `navigation/place.rs` | `Place`: every navigation link with its fixed number, and `Place::opens` |
+| `navigation/launch.rs` | `ROUTES`, the table behind `--route` |
+| `router/open.rs` | What a page loads first (`requires_load`, `load`) and the controller that shows it (`controller`) |
+| `router/keys.rs` | `LAYERS`, the open sheets and menus in the order in which they take a key |
+| `router/connect.rs` | The callbacks of the window and the commands of `Context` |
+
+**A page.** Add its `PageKind` and mount it in `app.slint`. Add the variant to `Page`, its line in
+`Page::facts` and its arm in `controller`. The build fails while one of the two Rust lines or its
+idle test is missing. A page that needs data before it appears also gets a line in `requires_load`
+and in `load`. A line in `ROUTES`, a case in `from_route` and an entry in Spotlight are optional.
+
+**A link.** Add the name with a free number to `places!` and say in `Place::opens` what it does. Use
+the same number in the `Navigation` model. A test finds numbers that only the interface knows. A
+number is never used twice.
+
+**A sheet.** Write a function that returns `None` when the sheet is closed, `Some(true)` when it used
+the key and `Some(false)` when a text field should have it. Its position in `LAYERS` decides who
+gets Escape first. Add the sheet at the same position to `review_shots/overlay_order.rs`, which
+opens all of them and closes them one by one.
+
 ### 6.13.2 Focus
 
 Every page builds its graph through `focus::PageFocus`: the rail and top-menu sections are shared
