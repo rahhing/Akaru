@@ -15,6 +15,8 @@ mod talker;
 mod tempo;
 mod text;
 mod transformer;
+#[cfg(target_arch = "x86_64")]
+mod waveform;
 
 #[cfg(test)]
 mod tests;

@@ -95,9 +95,55 @@ pub(crate) fn snake(row: &mut [f32], alpha: f32, beta: f32) {
     apply(row, alpha, beta);
 }
 
+#[inline(always)]
+fn apply_rows(rows: &mut [f32], alphas: &[f32], betas: &[f32]) {
+    for row in rows.chunks_exact_mut(alphas.len()) {
+        for ((value, alpha), beta) in row.iter_mut().zip(alphas).zip(betas) {
+            let sine = half_turn_sine(*value * alpha);
+
+            *value += sine * sine * beta;
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx512f")]
+fn apply_rows_wide(rows: &mut [f32], alphas: &[f32], betas: &[f32]) {
+    apply_rows(rows, alphas, betas);
+}
+
+pub(crate) fn snakes(rows: &mut [f32], alphas: &[f32], betas: &[f32]) {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx512f") {
+        return unsafe { apply_rows_wide(rows, alphas, betas) };
+    }
+    apply_rows(rows, alphas, betas);
+}
+
 #[cfg(test)]
 mod tests {
-    use super::snake;
+    use super::{snake, snakes};
+
+    #[test]
+    fn rows_and_columns_get_the_same_periodic_activation() {
+        let source = (0..60).map(|i| i as f32 * 0.31 - 7.0).collect::<Vec<_>>();
+        let mut rows = source.clone();
+
+        snakes(&mut rows, &[0.5, 1.7, 2.0], &[0.3, 0.6, 1.0]);
+
+        let mut column = source
+            .iter()
+            .skip(1)
+            .step_by(3)
+            .copied()
+            .collect::<Vec<_>>();
+
+        snake(&mut column, 1.7, 0.6);
+
+        for (a, b) in rows.iter().skip(1).step_by(3).zip(column) {
+            assert!((a - b).abs() < 1e-6);
+        }
+    }
 
     #[test]
     fn periodic_activation_matches_the_exact_sine_over_a_wide_range() {
