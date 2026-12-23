@@ -252,7 +252,9 @@ fixed, and read its offset for the dimming in [6.5.4](#654-banners).
     - close turns red-500 on hover;
     - with the bar at the top they sit on its middle line, 43 px below the window edge;
     - with the bar at a side or the bottom they share one capsule of the bar's material, so pages
-      can scroll behind them.
+      can scroll behind them;
+    - with the bar at the right they take the place of its logo, unless the bar always shows its
+      names and is wide enough for both.
   - On Windows, the maximize button reports itself to the system so that Snap Layouts work.
   - On Linux, the buttons follow the desktop's button layout when the settings portal provides
     it.

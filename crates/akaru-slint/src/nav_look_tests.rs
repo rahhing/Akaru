@@ -1112,6 +1112,39 @@ fn window_buttons_stand_on_a_plate_over_the_home_of_a_style_with_a_full_picture(
     );
 }
 
+#[test]
+fn the_logo_of_a_right_side_bar_gives_way_to_the_window_buttons() {
+    const BAR_BESIDE_THE_LOGO: usize = 58;
+
+    let size = PhysicalSize::new(1024, 640);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+
+    let layout = ui.global::<ShellLayout>();
+
+    layout.set_reduced_motion(true);
+    layout.set_edge(NavigationEdge::Right);
+    ui.set_page(PageKind::Downloads);
+
+    let logo_shows = |window_buttons| {
+        layout.set_window_buttons(window_buttons);
+        settle(&pump);
+
+        let pixels = pump.pixels.borrow();
+        let light =
+            |row: usize, from_edge: usize| pixels[(row + 1) * size.width as usize - from_edge].r;
+
+        let mut below_the_buttons = 44..53;
+        let differs = |row: usize, column: usize| {
+            light(row, column).abs_diff(light(row, BAR_BESIDE_THE_LOGO)) > 2
+        };
+
+        below_the_buttons.any(|row| (19..54).any(|column| differs(row, column)))
+    };
+
+    assert!(!logo_shows(true));
+    assert!(logo_shows(false));
+}
+
 fn moving_window() -> (Pump, AppWindow, SlintContext) {
     let (pump, ui, context) = review_window(1024, 640);
 

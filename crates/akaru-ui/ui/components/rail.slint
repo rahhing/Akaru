@@ -110,6 +110,7 @@ export component Rail inherits Rectangle {
     callback toggle-maximize();
 
     property <bool> right: root.edge == NavigationEdge.right;
+    property <bool> under-window-buttons: root.right && ShellLayout.window-buttons && !ShellLayout.pinned-navigation;
     property <length> inset-top: root.right ? 0px : ShellLayout.titlebar-inset;
     property <bool> open;
     property <int> hovered-items;
@@ -177,6 +178,7 @@ export component Rail inherits Rectangle {
         double-clicked => { root.toggle-maximize(); }
 
         AkaruLogo {
+            visible: !root.under-window-buttons;
             x: (ShellLayout.rail-width - self.width) / 2;
             y: 17px + root.inset-top;
             width: 36px;
