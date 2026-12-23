@@ -559,7 +559,7 @@ impl Spotlight {
                 self.single(
                     data,
                     Choice::new("Send magnet link", "downloads", Act::SendMagnet)
-                        .detail("Your torrent client starts the download"),
+                        .detail("Your torrent app starts the download"),
                 );
                 return;
             }
@@ -819,7 +819,7 @@ impl Spotlight {
                 Page::Extensions(ExtensionsTab::Installed),
             ),
             (
-                "Auto Downloader",
+                "Auto downloader",
                 "rss",
                 Page::AutoDownloader(Default::default()),
             ),
@@ -1259,7 +1259,7 @@ impl Spotlight {
                 match result {
                     Ok(()) => {
                         this.close();
-                        this.ctx.toast("Magnet sent to torrent client");
+                        this.ctx.toast("Magnet link sent to your torrent app");
                     }
                     Err(error) => {
                         this.refresh();
@@ -1282,7 +1282,7 @@ fn settings() -> Vec<Choice> {
         ("Player", SettingsTab::Player),
         ("Keyboard shortcuts", SettingsTab::KeyboardShortcuts),
         ("Requests", SettingsTab::Requests),
-        ("Auto Downloader settings", SettingsTab::AutoDownloader),
+        ("Auto downloader settings", SettingsTab::AutoDownloader),
         ("Akaru Link", SettingsTab::AkaruLink),
     ]
     .into_iter()

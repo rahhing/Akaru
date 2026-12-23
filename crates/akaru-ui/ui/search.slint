@@ -676,7 +676,7 @@ export component SearchPage inherits Rectangle {
             size: root.mix(root.width < 700px ? Tokens.text-lg : Tokens.text-search-field, root.big-size, root.big);
             weight: root.advanced ? Tokens.weight-extrabold : Tokens.weight-regular;
             spacing: root.advanced ? -0.03 * self.size : 0px;
-            placeholder: root.advanced ? "Any title" : root.width < 700px ? "Search by title" : "Shows, films, manga, novels, music";
+            placeholder: root.advanced ? "Any title" : root.width < 700px ? "Search by title" : "Shows, movies, manga, novels, music";
             completion: SearchData.completion;
             query <=> SearchData.query;
             edited => { SearchData.edited(); }

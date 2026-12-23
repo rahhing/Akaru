@@ -134,7 +134,7 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
         SettingsPanel::Servers => ("Media servers", "Connect a server to browse its libraries."),
         SettingsPanel::Requests => (
             "Requests",
-            "Ask your server for films and shows through Overseerr or Jellyseerr.",
+            "Ask your server for movies and shows through Overseerr or Jellyseerr.",
         ),
         _ => (
             match section(panel) {
@@ -177,7 +177,7 @@ pub(super) fn introduction(title: &str) -> &'static str {
         "Debrid" => "Connect a service that can fetch files for you.",
         "Providers" => "Add more sources for online streams and torrents.",
         "Downloads" => "These settings apply to every profile on this device.",
-        "Auto Downloader" => "Find new releases that match your rules.",
+        "Auto downloader" => "Find new releases that match your rules.",
         "Profiles and trackers" => "Choose where to keep your watch and reading history.",
         "Discord" => "Choose what friends see on your Discord profile.",
         "Akaru Link" => "Pair devices to share a library or watch together.",

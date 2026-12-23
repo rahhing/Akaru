@@ -91,7 +91,7 @@ fn parse_free_space(label: &str) -> Option<u64> {
 
 pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
     let folder = settings.custom_root.as_ref().map_or_else(
-        || "Akaru's own downloads folder".to_owned(),
+        || "Akaru’s own downloads folder".to_owned(),
         |root| root.display().to_string(),
     );
     let mut downloads = vec![

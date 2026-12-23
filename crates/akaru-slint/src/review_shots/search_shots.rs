@@ -475,7 +475,7 @@ pub(super) fn spotlight(shots: &Shots) {
             false,
             &[(
                 "Send magnet link",
-                "Your torrent client starts the download",
+                "Your torrent app starts the download",
                 "downloads",
                 "Enter",
             )],

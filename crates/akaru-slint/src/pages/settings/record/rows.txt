@@ -37,11 +37,11 @@ home.reset | Reset | Restore default Home | Removes pinned libraries and restore
 
 ## Library and servers
 
-library.remove:0 | Folders | /films | Scanned for films, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Remove | 
-library.add |  | Add a folder | Scan a folder for films, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Add folder | local files media library scan movies
+library.remove:0 | Folders | /films | Scanned for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Remove | 
+library.add |  | Add a folder | Scan a folder for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Add folder | local files media library scan movies
 open.inbox |  | Unmatched files | Review files Akaru could not identify. | Button | false |  | 0 | 0 |  |  | Open match inbox | match inbox wrong missing unknown
 open.servers | Media servers | Plex, Jellyfin and Emby | Sign in to a server to browse its libraries. | Button | false |  | 0 | 0 |  |  | Connect | plex jellyfin emby sign in log in login password server account
-open.requests |  | Requests | Ask for films and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
+open.requests |  | Requests | Ask for movies and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
 live-tv.enabled | Live TV | Show Live TV | Adds Live TV to the menu for this profile. | Toggle | false |  | 0 | 0 |  |  |  | tv guide channels tuner dvr recordings iptv
 
 ## Playback
@@ -72,10 +72,10 @@ streaming.show-online | Online streaming | More options |  | Disclosure | false 
 streaming.show-torrents | Torrent streaming | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
 streaming.show-debrid | Debrid | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
 streaming.extensions | Providers | Provider extensions | Install torrent or online streaming providers. | Button | false |  | 0 | 0 |  |  | Open Extensions | plugins addons add-ons marketplace sources
-downloads.folder | Downloads | Download folder | Akaru's own downloads folder | Button | false |  | 0 | 0 |  |  | Change | location path directory save
+downloads.folder | Downloads | Download folder | Akaru’s own downloads folder | Button | false |  | 0 | 0 |  |  | Change | location path directory save
 downloads.concurrency |  | Simultaneous downloads |  | Amount | false | 3 | 2 | 0 | 1, 2, 3, 4, 5, 6 |  |  | speed concurrent limits parallel
 more:downloads |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
-autodl.enabled | Auto Downloader | Check for new episodes | Looks more often after a show you follow airs. | Toggle | false |  | 0 | 0 |  |  |  | automatic rss auto download
+autodl.enabled | Auto downloader | Check for new episodes | Looks more often after a show you follow airs. | Toggle | false |  | 0 | 0 |  |  |  | automatic rss auto download
 autodl.target |  | Send downloads to |  | Choice | false | Built-in | 0 | 0 | Built-in, qBittorrent, Transmission, Debrid |  |  | 
 open.autodl |  | RSS feeds and folders | Choose where to look for releases and save files. | Button | false |  | 0 | 0 |  |  | Manage | 
 
@@ -195,11 +195,11 @@ home.reset | Reset | Restore default Home | Removes pinned libraries and restore
 
 ## Library and servers
 
-library.remove:0 | Folders | /films | Scanned for films, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Remove | 
-library.add |  | Add a folder | Scan a folder for films, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Add folder | local files media library scan movies
+library.remove:0 | Folders | /films | Scanned for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Remove | 
+library.add |  | Add a folder | Scan a folder for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Add folder | local files media library scan movies
 open.inbox |  | Unmatched files | Review files Akaru could not identify. | Button | false |  | 0 | 0 |  |  | Open match inbox | match inbox wrong missing unknown
 open.servers | Media servers | Plex, Jellyfin and Emby | Sign in to a server to browse its libraries. | Button | false |  | 0 | 0 |  |  | Connect | plex jellyfin emby sign in log in login password server account
-open.requests |  | Requests | Ask for films and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
+open.requests |  | Requests | Ask for movies and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
 live-tv.enabled | Live TV | Show Live TV | Adds Live TV to the menu for this profile. | Toggle | true |  | 0 | 0 |  |  |  | tv guide channels tuner dvr recordings iptv
 live-tv.servers |  | Media servers | Connect a server that has Live TV set up. | Button | false |  | 0 | 0 |  | live-tv.enabled | Manage servers | 
 live-tv.guide |  | Programme guide | Browse channels, recordings and rules. | Button | false |  | 0 | 0 |  | live-tv.enabled | Open Live TV | tv guide epg channels recordings
@@ -254,12 +254,12 @@ streaming.account:1 |  | Real-Debrid | Connected | Button | false |  | 0 | 0 |  
 streaming.account:2 |  | AllDebrid | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
 streaming.account:3 |  | Premiumize | Connected | Button | false |  | 0 | 0 |  | streaming.show-debrid | Disconnect | debrid api key token login
 streaming.extensions | Providers | Provider extensions | Install torrent or online streaming providers. | Button | false |  | 0 | 0 |  |  | Open Extensions | plugins addons add-ons marketplace sources
-downloads.folder | Downloads | Download folder | Akaru's own downloads folder | Button | false |  | 0 | 0 |  |  | Change | location path directory save
+downloads.folder | Downloads | Download folder | Akaru’s own downloads folder | Button | false |  | 0 | 0 |  |  | Change | location path directory save
 downloads.concurrency |  | Simultaneous downloads |  | Amount | false | 3 | 2 | 0 | 1, 2, 3, 4, 5, 6 |  |  | speed concurrent limits parallel
 more:downloads |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
 downloads.per-server |  | Downloads per media server | Plex always uses one at a time. | Amount | false | 2 | 1 | 0 | 1, 2, 3, 4 | more:downloads |  | speed concurrent limits parallel
 downloads.free |  | Keep free space | Downloads pause when less than this is left. | Amount | false | 64 MB | 0 | 0 | 64 MB, 1 GB, 5 GB, 10 GB, 20 GB, 50 GB | more:downloads |  | disk disc reserve storage minimum space full
-autodl.enabled | Auto Downloader | Check for new episodes | Looks more often after a show you follow airs. | Toggle | false |  | 0 | 0 |  |  |  | automatic rss auto download
+autodl.enabled | Auto downloader | Check for new episodes | Looks more often after a show you follow airs. | Toggle | false |  | 0 | 0 |  |  |  | automatic rss auto download
 autodl.target |  | Send downloads to |  | Choice | false | Built-in | 0 | 0 | Built-in, qBittorrent, Transmission, Debrid |  |  | 
 open.autodl |  | RSS feeds and folders | Choose where to look for releases and save files. | Button | false |  | 0 | 0 |  |  | Manage | 
 
@@ -385,11 +385,11 @@ home.reset | Reset | Restore default Home | Removes pinned libraries and restore
 
 ## Library and servers
 
-library.remove:0 | Folders | /films | Scanned for films, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Remove | 
-library.add |  | Add a folder | Scan a folder for films, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Add folder | local files media library scan movies
+library.remove:0 | Folders | /films | Scanned for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Remove | 
+library.add |  | Add a folder | Scan a folder for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Add folder | local files media library scan movies
 open.inbox |  | Unmatched files | Review files Akaru could not identify. | Button | false |  | 0 | 0 |  |  | Open match inbox | match inbox wrong missing unknown
 open.servers | Media servers | Plex, Jellyfin and Emby | Sign in to a server to browse its libraries. | Button | false |  | 0 | 0 |  |  | Connect | plex jellyfin emby sign in log in login password server account
-open.requests |  | Requests | Ask for films and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
+open.requests |  | Requests | Ask for movies and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
 live-tv.enabled | Live TV | Show Live TV | Adds Live TV to the menu for this profile. | Toggle | false |  | 0 | 0 |  |  |  | tv guide channels tuner dvr recordings iptv
 
 ## Playback
@@ -424,7 +424,7 @@ downloads.folder | Downloads | Download folder | /downloads | Button | false |  
 downloads.folder-reset |  | Use the default folder |  | Button | false |  | 0 | 0 |  |  | Reset | 
 downloads.concurrency |  | Simultaneous downloads |  | Amount | false | 6 | 5 | 0 | 1, 2, 3, 4, 5, 6 |  |  | speed concurrent limits parallel
 more:downloads |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
-autodl.enabled | Auto Downloader | Check for new episodes | Looks more often after a show you follow airs. | Toggle | true |  | 0 | 0 |  |  |  | automatic rss auto download
+autodl.enabled | Auto downloader | Check for new episodes | Looks more often after a show you follow airs. | Toggle | true |  | 0 | 0 |  |  |  | automatic rss auto download
 autodl.target |  | Send downloads to |  | Choice | false | Debrid | 3 | 0 | Built-in, qBittorrent, Transmission, Debrid |  |  | 
 open.autodl |  | RSS feeds and folders | Choose where to look for releases and save files. | Button | false |  | 0 | 0 |  |  | Manage | 
 
@@ -548,11 +548,11 @@ home.reset | Reset | Restore default Home | Removes pinned libraries and restore
 
 ## Library and servers
 
-library.remove:0 | Folders | /films | Scanned for films, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Remove | 
-library.add |  | Add a folder | Scan a folder for films, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Add folder | local files media library scan movies
+library.remove:0 | Folders | /films | Scanned for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Remove | 
+library.add |  | Add a folder | Scan a folder for movies, shows, anime and music. | Button | false |  | 0 | 0 |  |  | Add folder | local files media library scan movies
 open.inbox |  | Unmatched files | Review files Akaru could not identify. | Button | false |  | 0 | 0 |  |  | Open match inbox | match inbox wrong missing unknown
 open.servers | Media servers | Plex, Jellyfin and Emby | Sign in to a server to browse its libraries. | Button | false |  | 0 | 0 |  |  | Connect | plex jellyfin emby sign in log in login password server account
-open.requests |  | Requests | Ask for films and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
+open.requests |  | Requests | Ask for movies and shows through Overseerr or Jellyseerr. | Button | false |  | 0 | 0 |  |  | Manage | overseerr jellyseerr seerr requests server sign in
 live-tv.enabled | Live TV | Show Live TV | Adds Live TV to the menu for this profile. | Toggle | true |  | 0 | 0 |  |  |  | tv guide channels tuner dvr recordings iptv
 live-tv.servers |  | Media servers | Connect a server that has Live TV set up. | Button | false |  | 0 | 0 |  | live-tv.enabled | Manage servers | 
 live-tv.guide |  | Programme guide | Browse channels, recordings and rules. | Button | false |  | 0 | 0 |  | live-tv.enabled | Open Live TV | tv guide epg channels recordings
@@ -614,7 +614,7 @@ downloads.concurrency |  | Simultaneous downloads |  | Amount | false | 6 | 5 | 
 more:downloads |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
 downloads.per-server |  | Downloads per media server | Plex always uses one at a time. | Amount | false | 4 | 3 | 0 | 1, 2, 3, 4 | more:downloads |  | speed concurrent limits parallel
 downloads.free |  | Keep free space | Downloads pause when less than this is left. | Amount | false | 50 GB | 5 | 0 | 64 MB, 1 GB, 5 GB, 10 GB, 20 GB, 50 GB | more:downloads |  | disk disc reserve storage minimum space full
-autodl.enabled | Auto Downloader | Check for new episodes | Looks more often after a show you follow airs. | Toggle | true |  | 0 | 0 |  |  |  | automatic rss auto download
+autodl.enabled | Auto downloader | Check for new episodes | Looks more often after a show you follow airs. | Toggle | true |  | 0 | 0 |  |  |  | automatic rss auto download
 autodl.target |  | Send downloads to |  | Choice | false | Debrid | 3 | 0 | Built-in, qBittorrent, Transmission, Debrid |  |  | 
 open.autodl |  | RSS feeds and folders | Choose where to look for releases and save files. | Button | false |  | 0 | 0 |  |  | Manage | 
 

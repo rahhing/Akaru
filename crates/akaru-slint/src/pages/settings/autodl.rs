@@ -23,7 +23,7 @@ const AUTO_DOWNLOADS: &[AutoDownload] = &[
         |settings| settings.enabled,
         |settings, on| settings.enabled = on,
     )
-    .section("Auto Downloader")
+    .section("Auto downloader")
     .detail("Looks more often after a show you follow airs.")
     .words("automatic rss auto download"),
     AutoDownload::choice(

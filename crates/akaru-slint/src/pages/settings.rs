@@ -2074,7 +2074,7 @@ fn library_rows(roots: &[LibraryRoot], connected: bool) -> Vec<SettingRow> {
                 &format!("library.remove:{index}"),
                 if index == 0 { "Folders" } else { "" },
                 &root.directory.display().to_string(),
-                "Scanned for films, shows, anime and music.",
+                "Scanned for movies, shows, anime and music.",
                 "Remove",
             )
         })
@@ -2085,7 +2085,7 @@ fn library_rows(roots: &[LibraryRoot], connected: bool) -> Vec<SettingRow> {
             "library.add",
             if roots.is_empty() { "Folders" } else { "" },
             "Add a folder",
-            "Scan a folder for films, shows, anime and music.",
+            "Scan a folder for movies, shows, anime and music.",
             "Add folder",
         )
         .words("local files media library scan movies"),
@@ -2117,7 +2117,7 @@ fn library_rows(roots: &[LibraryRoot], connected: bool) -> Vec<SettingRow> {
             "open.requests",
             "",
             "Requests",
-            "Ask for films and shows through Overseerr or Jellyseerr.",
+            "Ask for movies and shows through Overseerr or Jellyseerr.",
             "Manage",
         )
         .words("overseerr jellyseerr seerr requests server sign in"),
