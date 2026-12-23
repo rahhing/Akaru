@@ -4,12 +4,14 @@ import { EpisodeRow } from "../data.slint";
 import { FocusState, Ids } from "../state.slint";
 import { TitleData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
+import { Controls } from "../components/controls.slint";
+import { Look } from "../styles.slint";
 import { RailViewport } from "../components/carousel.slint";
 import { EpisodeBase, EpisodeStill } from "episodes.slint";
 import { TitleForm } from "form.slint";
 import { TitleActions, TitleFacts, TitleProgress, TitleStory, TitleWords } from "header.slint";
 import { ShownTitle } from "model.slint";
-import { SeasonLine, SourceButton, TitleTabs } from "parts.slint";
+import { SeasonLine, SourceButton, TabStyle, TitleTabs } from "parts.slint";
 
 component CinemaHeader inherits Rectangle {
     in property <bool> compact;
@@ -54,7 +56,7 @@ component CinemaHeader inherits Rectangle {
 }
 
 component EpisodeCard inherits EpisodeBase {
-    border-radius: 12px;
+    border-radius: Look.card-corner;
     ring-height: still.height;
     controls-x: 8px;
     controls-y: 8px;
@@ -67,7 +69,7 @@ component EpisodeCard inherits EpisodeBase {
         x: 0px;
         y: 0px;
         height: round(self.width * 0.5625 / 1px) * 1px;
-        border-radius: 12px;
+        border-radius: root.border-radius;
         item: root.item;
         hidden: root.hide-art;
         hot: root.hot;
@@ -190,15 +192,15 @@ export component CinemaForm inherits TitleForm {
     }
 
     seasons := Rectangle {
-        x: root.gutter;
+        x: root.gutter - line.overhang;
         y: root.seasons-top;
-        width: min(line.preferred-width, root.column-width - (source.visible ? source.width + 20px : 0px));
+        width: min(line.preferred-width, root.column-width + line.overhang - (source.visible ? source.width + 20px : 0px));
         height: 44px;
         visible: ShownTitle.selectable;
-        border-radius: 22px;
+        border-radius: Controls.corner(self.height, true);
         clip: true;
-        background: Theme.background.with-alpha(0.42);
-        border-width: 1px;
+        background: Theme.background.with-alpha(TabStyle.open ? 0 : 0.42);
+        border-width: TabStyle.open ? 0px : 1px;
         border-color: Theme.ink.with-alpha(0.08);
         line := SeasonLine {
             width: parent.width;

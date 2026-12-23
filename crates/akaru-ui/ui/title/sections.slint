@@ -5,6 +5,7 @@ import { TitlePersonRow } from "../data.slint";
 import { TitleData } from "../pages.slint";
 import { Icon, FocusRing } from "../components/basics.slint";
 import { Motion } from "../components/motion.slint";
+import { Look } from "../styles.slint";
 import { ShownTitle } from "model.slint";
 
 export component CharacterTile inherits HorizontalLayout {
@@ -15,7 +16,7 @@ export component CharacterTile inherits HorizontalLayout {
         width: 72px;
         height: 72px;
         cross-axis-self-alignment: center;
-        border-radius: 12px;
+        border-radius: Look.card-corner;
         clip: true;
         background: Theme.subtle;
         FillPicture {
@@ -118,7 +119,7 @@ export component TrailerList inherits VerticalLayout {
         property <bool> external: index >= TitleData.trailers.length;
         property <string> label: self.external ? "Open trailer in browser" : TitleData.trailers[index];
         height: 52px;
-        border-radius: 12px;
+        border-radius: Look.row-corner;
         background: Theme.ink.with-alpha(hit.has-hover ? 0.105 : 0.055);
         transform-scale: hit.pressed ? Motion.press-scale : 1;
         animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -148,6 +149,6 @@ export component TrailerList inherits VerticalLayout {
                 if row.external { TitleData.trailer(); } else { TitleData.play-trailer(index); }
             }
         }
-        FocusRing { shown: root.focused == index; radius: 12px; spread: 0px; }
+        FocusRing { shown: root.focused == index; radius: row.border-radius; spread: 0px; }
     }
 }

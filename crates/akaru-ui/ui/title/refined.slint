@@ -4,6 +4,7 @@ import { EpisodeRow } from "../data.slint";
 import { TitleData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { Reveal } from "../components/motion.slint";
+import { Look } from "../styles.slint";
 import { EpisodeBase, EpisodeStill } from "episodes.slint";
 import { TitleForm } from "form.slint";
 import { TitleActions, TitleCover, TitleFacts, TitleProgress, TitleStory } from "header.slint";
@@ -73,7 +74,7 @@ component RefinedHeader inherits Rectangle {
 
 component EpisodeTile inherits EpisodeBase {
     height: 124px;
-    border-radius: 14px;
+    border-radius: Look.row-corner;
     background: Theme.ink.with-alpha(root.hot ? 0.10 : root.current ? 0.072 : 0);
     controls-x: self.width - 44px;
     reveal-right: words.x + words.width;
@@ -84,7 +85,7 @@ component EpisodeTile inherits EpisodeBase {
         y: 12px;
         width: 178px;
         height: 100px;
-        border-radius: 10px;
+        border-radius: min(10px, Look.card-corner);
         item: root.item;
         hidden: root.hide-art;
         hot: root.hot;
@@ -188,9 +189,9 @@ export component RefinedForm inherits TitleForm {
     }
 
     if ShownTitle.selectable: SeasonStrip {
-        x: root.gutter - 2px;
+        x: root.gutter - 2px - self.overhang;
         y: root.seasons-top;
-        width: root.column-width + 2px - (source.visible ? source.width + 16px : 0px);
+        width: root.column-width + 2px + self.overhang - (source.visible ? source.width + 16px : 0px);
         items: TitleData.header.season-items;
         labels: TitleData.header.seasons;
         current <=> TitleData.season;

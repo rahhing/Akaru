@@ -5,7 +5,10 @@ import { SeasonPill } from "../data.slint";
 import { FocusState, Ids } from "../state.slint";
 import { TitleData } from "../pages.slint";
 import { FocusRing, Icon } from "../components/basics.slint";
-import { Motion, SoftLight } from "../components/motion.slint";
+import { Controls } from "../components/controls.slint";
+import { Motion } from "../components/motion.slint";
+import { TabLight } from "../components/tabs.slint";
+import { Look, TabForm } from "../styles.slint";
 import { TitleForms, ShownTitle } from "model.slint";
 
 export global TitleMetrics {
@@ -23,6 +26,13 @@ export global TitleMetrics {
 
     out property <length> pitch: 132px;
     out property <length> gap: 20px;
+}
+
+export global TabStyle {
+    out property <bool> line: Look.tabs == TabForm.line;
+    out property <bool> word: Look.tabs == TabForm.word;
+    out property <bool> tile: Look.tabs == TabForm.tile;
+    out property <bool> open: self.line || self.word;
 }
 
 export component ScrollGlide inherits Rectangle {
@@ -69,6 +79,7 @@ export component SeasonStrip inherits Flickable {
     in-out property <int> current;
     callback selected(int);
 
+    out property <length> overhang: TabStyle.open ? 10px : 0px;
     property <bool> rich: root.items.length > 1;
     property <length> light-x;
     property <length> light-width;
@@ -96,11 +107,12 @@ export component SeasonStrip inherits Flickable {
         moved(place) => { root.content-x = place; }
     }
 
-    SoftLight {
+    TabLight {
         x: 0;
         y: 0;
         width: root.content-width;
         height: root.height;
+        inset: root.overhang;
         selection: root.current;
         target-x: root.light-x;
         target-y: 2px;
@@ -114,7 +126,7 @@ export component SeasonStrip inherits Flickable {
         height: root.height;
         width: self.preferred-width;
         padding: 2px;
-        spacing: 10px;
+        spacing: TabStyle.open ? 8px : 10px;
         alignment: start;
 
         for index in root.rich ? root.items.length : root.labels.length: trigger := Rectangle {
@@ -143,10 +155,10 @@ export component SeasonStrip inherits Flickable {
 
             height: 60px;
             width: row.preferred-width;
-            border-radius: 14px;
-            border-width: 1px;
+            border-radius: Controls.corner(self.height, false);
+            border-width: TabStyle.open ? 0px : 1px;
             border-color: Theme.ink.with-alpha(touch.has-hover ? 0.13 : 0.07);
-            background: Theme.ink.with-alpha(touch.has-hover ? 0.08 : 0.04);
+            background: Theme.ink.with-alpha(TabStyle.open ? 0 : touch.has-hover ? 0.08 : 0.04);
             transform-scale: touch.pressed ? Motion.press-scale : 1;
             animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
@@ -158,14 +170,14 @@ export component SeasonStrip inherits Flickable {
             accessible-action-default => { touch.clicked(); }
 
             row := HorizontalLayout {
-                padding-left: root.rich ? 7px : 18px;
-                padding-right: 18px;
+                padding-left: TabStyle.open ? root.overhang : root.rich ? 7px : 18px;
+                padding-right: TabStyle.open ? root.overhang : 18px;
                 spacing: 11px;
 
                 if root.rich: Rectangle {
                     width: 34px;
                     height: 46px;
-                    border-radius: 9px;
+                    border-radius: min(9px, Look.card-corner);
                     clip: true;
                     background: Theme.subtle-highlight;
                     cross-axis-self-alignment: center;
@@ -194,7 +206,7 @@ export component SeasonStrip inherits Flickable {
                         max-width: 190px;
                         font-size: 14.5px;
                         font-weight: Tokens.weight-semibold;
-                        color: Theme.ink.with-alpha(trigger.active || trigger.focused ? 1 : touch.has-hover ? 0.9 : 0.63);
+                        color: Theme.ink.with-alpha(trigger.active || trigger.focused ? 1 : touch.has-hover ? 0.9 : TabStyle.word ? 0.46 : 0.63);
                         overflow: elide;
                         animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
                     }
@@ -227,7 +239,7 @@ export component TitleTabs inherits Rectangle {
     in property <length> size: 16px;
     in property <int> weight: Tokens.weight-semibold;
     in property <length> gap: 26px;
-    in property <float> rest: 0.6;
+    in property <float> rest: TabStyle.word ? 0.46 : 0.6;
     in property <bool> bare;
     property <length> light-x;
     property <length> light-width;
@@ -236,16 +248,19 @@ export component TitleTabs inherits Rectangle {
     accessible-role: tab-list;
     accessible-label: "Title sections";
 
-    if !root.bare: SoftLight {
+    if !root.bare && !TabStyle.word: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+    if !root.bare || TabStyle.line: TabLight {
+        inset: 12px;
         selection: root.selected;
         target-x: root.light-x - 12px;
         target-width: root.light-width + 24px;
         target-y: 1px;
-        target-height: 46px;
+        target-height: root.height - (TabStyle.line ? 1px : 2px);
     }
 
     HorizontalLayout {
         alignment: start;
+        padding-left: TabStyle.tile ? 12px : 0px;
         for label[index] in ["Episodes", "Related", "Characters", "Trailers", "Details"]: tab := Rectangle {
             property <bool> active: index == root.selected;
             property <bool> focused: FocusState.is(Ids.title, Ids.title-tabs-row, index);
@@ -290,7 +305,7 @@ export component TitleTabs inherits Rectangle {
                 width: caption.preferred-width + 20px;
                 height: max(38px, parent.height - 10px);
                 shown: tab.focused;
-                radius: 14px;
+                radius: Controls.corner(self.height, false);
             }
             touch := TouchArea {
                 x: -10px;
@@ -300,14 +315,15 @@ export component TitleTabs inherits Rectangle {
             }
         }
     }
-    if !root.bare: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
 }
 
 export component SeasonLine inherits Flickable {
     in property <bool> bare;
-    in property <length> size: 14.5px;
+    in property <length> size: TabStyle.word ? 16px : 14.5px;
     callback selected(int);
 
+    property <bool> open: root.bare || TabStyle.open;
+    out property <length> overhang: root.open ? 12px : 0px;
     property <[string]> labels: TitleData.header.seasons;
     property <length> light-x;
     property <length> light-width;
@@ -336,16 +352,17 @@ export component SeasonLine inherits Flickable {
         moved(place) => { root.content-x = place; }
     }
 
-    if !root.bare: SoftLight {
+    if !root.bare || TabStyle.line: TabLight {
         x: 0;
         y: 0;
         width: root.content-width;
         height: root.height;
+        inset: root.overhang;
         selection: TitleData.season;
         target-x: root.light-x;
-        target-y: 4px;
+        target-y: TabStyle.line ? 0px : 4px;
         target-width: root.light-width;
-        target-height: root.height - 8px;
+        target-height: root.height - 2 * self.target-y;
     }
 
     words := HorizontalLayout {
@@ -353,9 +370,9 @@ export component SeasonLine inherits Flickable {
         y: 0;
         height: root.height;
         width: self.preferred-width;
-        padding-left: root.bare ? 0px : 4px;
-        padding-right: root.bare ? 0px : 4px;
-        spacing: root.bare ? 28px : 2px;
+        padding-left: root.open ? 0px : 4px;
+        padding-right: root.open ? 0px : 4px;
+        spacing: root.open ? 4px : 2px;
         alignment: start;
 
         for label[index] in root.labels: word := Rectangle {
@@ -382,7 +399,7 @@ export component SeasonLine inherits Flickable {
             changed x => { self.sync(); }
             changed width => { self.sync(); }
 
-            width: caption.x + caption.width + (root.bare ? 0px : 16px);
+            width: caption.x + caption.width + (root.open ? root.overhang : 16px);
             transform-scale: touch.pressed ? Motion.press-scale : 1;
             animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
@@ -394,36 +411,32 @@ export component SeasonLine inherits Flickable {
             accessible-action-default => { touch.clicked(); }
 
             if word.pictured: FillPicture {
-                x: 5px;
+                x: root.open ? root.overhang : 5px;
                 y: (parent.height - self.height) / 2;
                 width: 24px;
                 height: 32px;
-                border-radius: 7px;
+                border-radius: min(7px, Look.card-corner);
                 source: word.item.cover;
             }
             caption := Text {
-                x: root.bare ? 0px : word.pictured ? 38px : 16px;
+                x: (root.open ? root.overhang : word.pictured ? 5px : 16px) + (word.pictured ? 33px : 0px);
                 width: min(260px, self.preferred-width);
                 height: parent.height;
                 text: label;
                 font-size: root.size;
                 font-weight: Tokens.weight-semibold;
-                color: Theme.ink.with-alpha(word.active || word.focused ? 1 : touch.has-hover ? 0.88 : root.bare ? 0.5 : 0.63);
+                color: Theme.ink.with-alpha(word.active || word.focused ? 1 : touch.has-hover ? 0.88 : root.bare ? 0.5 : TabStyle.word ? 0.46 : 0.63);
                 vertical-alignment: center;
                 overflow: elide;
                 animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
             FocusRing {
-                x: root.bare ? -10px : 0px;
-                width: parent.width - 2 * self.x;
                 height: 36px;
                 shown: word.focused;
-                radius: 18px;
+                radius: Controls.corner(self.height, !(root.open && word.pictured));
                 spread: 0px;
             }
             touch := TouchArea {
-                x: root.bare ? -14px : 0px;
-                width: parent.width - 2 * self.x;
                 mouse-cursor: pointer;
                 clicked => { root.selected(index); }
             }
@@ -450,7 +463,7 @@ export component SourceButton inherits Rectangle {
     visible: ShownTitle.has-source;
     height: 36px;
     width: min(292px, name.preferred-width + 82px);
-    border-radius: 18px;
+    border-radius: Controls.corner(self.height, true);
     background: root.plated ? Theme.background.with-alpha(touch.has-hover ? 0.72 : 0.5)
         : Theme.ink.with-alpha(touch.has-hover ? 0.19 : root.bare ? 0 : 0.115);
     border-color: Theme.ink.with-alpha(0.10);

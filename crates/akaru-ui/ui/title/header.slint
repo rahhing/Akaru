@@ -9,6 +9,7 @@ import { Button, ButtonIntent, IconButton } from "../components/buttons.slint";
 import { DownloadButton } from "../components/download-button.slint";
 import { DiscordData, IncognitoButton } from "../components/incognito.slint";
 import { Motion } from "../components/motion.slint";
+import { Look } from "../styles.slint";
 import { ShownTitle } from "model.slint";
 
 component Fact inherits Text {
@@ -18,7 +19,7 @@ component Fact inherits Text {
 }
 
 export component TitleCover inherits Rectangle {
-    border-radius: 14px;
+    border-radius: Look.card-corner;
     clip: true;
     background: Theme.gray-900;
     drop-shadow-blur: 30px;

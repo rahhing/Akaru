@@ -11,6 +11,7 @@ import { Button, ButtonIntent, IconButton } from "../components/buttons.slint";
 import { DownloadButton } from "../components/download-button.slint";
 import { ConcealedCard } from "../components/poster.slint";
 import { RailState, RailTouch } from "../components/carousel.slint";
+import { Controls } from "../components/controls.slint";
 import { Motion } from "../components/motion.slint";
 import { ShownTitle } from "model.slint";
 
@@ -88,7 +89,7 @@ export component EpisodeBase inherits Rectangle {
         y: root.controls-y;
         width: 112px;
         height: 36px;
-        border-radius: 18px;
+        border-radius: Controls.corner(self.height, true);
         background: #000a;
         opacity: root.hot ? 1 : 0;
         animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }

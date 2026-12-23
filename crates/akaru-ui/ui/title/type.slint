@@ -6,6 +6,7 @@ import { TitleData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { Icon } from "../components/basics.slint";
 import { Motion, Reveal } from "../components/motion.slint";
+import { Look } from "../styles.slint";
 import { EpisodeBase, EpisodeStill } from "episodes.slint";
 import { TitleForm } from "form.slint";
 import { TitleActions, TitleFacts, TitleProgress, TitleStory, TitleWords } from "header.slint";
@@ -62,7 +63,7 @@ component EpisodeLine inherits EpisodeBase {
     property <length> still-width: round((root.height - 12px) * 16 / 9 / 1px) * 1px;
     property <length> still-x: length.x - self.still-width - (root.partial ? 156px : 24px);
 
-    border-radius: 12px;
+    border-radius: Look.row-corner;
     controls-x: self.width - 112px - root.inset;
     controls-y: (self.height - 36px) / 2;
     controls-across: true;
@@ -104,7 +105,7 @@ component EpisodeLine inherits EpisodeBase {
         y: 6px;
         width: root.still-width;
         height: root.height - 12px;
-        border-radius: 10px;
+        border-radius: min(10px, Look.card-corner);
         item: root.item;
         hidden: root.hide-art;
         hot: root.hot;
@@ -214,9 +215,9 @@ export component TypeForm inherits TitleForm {
     }
 
     if ShownTitle.selectable: SeasonLine {
-        x: root.gutter;
+        x: root.gutter - self.overhang;
         y: root.seasons-top;
-        width: root.column-width - (source.visible ? source.width + 20px : 0px);
+        width: root.column-width + self.overhang - (source.visible ? source.width + 20px : 0px);
         visible: self.opacity > 0;
         opacity: root.uncovered;
         size: root.compact ? 16px : 18px;

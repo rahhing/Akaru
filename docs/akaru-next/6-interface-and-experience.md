@@ -1598,6 +1598,9 @@ default and is what the sections above and below describe.
 - **Shared model:** `ShownTitle` holds the derived texts and commands. `TitleForms` holds the chosen
   form and what it tells the controller: the order of its focus rows, its episode columns, whether
   the episodes run sideways and whether they stand apart from the tabs.
+- **Tabs, seasons and corners** follow `Look` in every form. The haze and the tile keep a plate
+  around each season; the line and the word drop the plate, and the word also drops the rule under
+  the tabs. The marker is `TabLight`, the same one the other pages use.
 - **Titles that are too long** shrink to at most half size, wrap to two lines and then end in an
   ellipsis.
 - **Related titles** are searched for when their panel comes into view.
