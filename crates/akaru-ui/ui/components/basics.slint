@@ -138,6 +138,7 @@ export component PillButton inherits Rectangle {
 export component Checkbox inherits Rectangle {
     in property <string> text;
     in-out property <bool> checked;
+    in property <bool> controlled;
     in property <bool> enabled: true;
     callback toggled();
 
@@ -186,7 +187,7 @@ export component Checkbox inherits Rectangle {
 
     function toggle() {
         if root.enabled && root.interactive {
-            root.checked = !root.checked;
+            if !root.controlled { root.checked = !root.checked; }
             root.toggled();
         }
     }

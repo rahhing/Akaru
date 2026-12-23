@@ -154,8 +154,7 @@ fn trackers() -> ModelRc<TrackerCard> {
     .map(|(title, mark)| TrackerCard {
         mark,
         title: title.into(),
-        state: "Not set up".into(),
-        connected: false,
+        state: "Connected".into(),
     })
     .collect();
 

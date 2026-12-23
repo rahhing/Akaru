@@ -6,8 +6,8 @@ use std::{
 };
 
 use akaru_app::{
-    ANILIST_LOOPBACK_PATH, ANILIST_LOOPBACK_PORT, ANILIST_LOOPBACK_URL, TrackingError,
-    TrackingProfile,
+    ANILIST_LOOPBACK_PATH, ANILIST_LOOPBACK_PORT, ANILIST_LOOPBACK_URL, AniListAuthError,
+    TrackingError, TrackingProfile,
 };
 use axum::{
     Router,
@@ -36,7 +36,7 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'unsafe-in
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoginError {
-    #[error("Akaru could not listen for AniList's reply on port {port}")]
+    #[error("akaru could not listen for AniList's reply on port {port}")]
     Listen {
         port: u16,
         #[source]
@@ -52,6 +52,43 @@ pub enum LoginError {
     Expired,
     #[error("the AniList sign-in stopped")]
     Stopped,
+}
+
+impl LoginError {
+    pub fn advice(&self) -> &'static str {
+        match self {
+            Self::Listen { .. } => "akaru could not wait for AniList's answer.",
+            Self::Tracking(error) => tracking_advice(error),
+            Self::Browser(_) | Self::BrowserTask(_) => "Your browser did not open.",
+            Self::Expired => "AniList did not answer in time. Try again.",
+            Self::Stopped => "The AniList login was stopped.",
+        }
+    }
+}
+
+pub fn tracking_advice(error: &TrackingError) -> &'static str {
+    match error {
+        TrackingError::AniListAuth(
+            AniListAuthError::TokenMissing
+            | AniListAuthError::TokenType
+            | AniListAuthError::TokenMalformed,
+        ) => "That is not an AniList token. Copy the whole token and paste it again.",
+        TrackingError::AniListAuth(
+            AniListAuthError::TokenExpired | AniListAuthError::GrantExpired,
+        ) => "That login has expired. Try again.",
+        TrackingError::AniListAuth(AniListAuthError::AuthorizationDenied) => {
+            "AniList was told not to allow akaru. Try again and choose Approve."
+        }
+        TrackingError::AniListAuth(AniListAuthError::ViewerRequest(_)) => {
+            "AniList did not accept the login. Check your connection and try again."
+        }
+        TrackingError::AniListAuth(AniListAuthError::Secrets(_)) => {
+            "Your login could not be saved. Unlock your system's password store and try again."
+        }
+        TrackingError::ProfileRequired | TrackingError::Closed(_) => "Choose a profile first.",
+        TrackingError::Store(_) => "Your change could not be saved. Try again.",
+        _ => "AniList could not be reached. Try again.",
+    }
 }
 
 pub async fn sign_in(
@@ -401,6 +438,15 @@ mod tests {
                 AniListAuthError::AuthorizationDenied
             )))
         ));
+    }
+
+    #[test]
+    fn a_wrong_token_gets_plain_advice() {
+        let malformed = TrackingError::AniListAuth(AniListAuthError::TokenMalformed);
+        let advice = LoginError::Tracking(malformed).advice();
+
+        assert!(advice.contains("not an AniList token"));
+        assert!(advice.ends_with('.'));
     }
 
     #[test]

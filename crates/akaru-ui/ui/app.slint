@@ -50,7 +50,7 @@ import { Button, Glass } from "components/buttons.slint";
 import { NoticeData, NoticeRow, NoticeTone, NotificationPanel, NotificationStack } from "components/notifications.slint";
 export { NoticeData, NoticeRow, NoticeTone, DiscoverControls, DiscoverShelfRow, DiscoverScheduleDay, DiscoverScheduleEntry }
 import { TopBar } from "components/top-bar.slint";
-import { AccountsData, AccountsPage, TrackerCard, TrackerMark } from "accounts.slint";
+import { AccountsData, AccountsPage, TrackerCard, TrackerMark, TokenSheet } from "accounts.slint";
 import { ListEdit, ListFilter, ListRow, ListSection, MyListsData, MyListsPage } from "my-lists.slint";
 import { StatsData, StatsDay, StatsMetric, StatsPage, StatsPlot, StatsPlotKind, StatsPoint, StatsSelector, StatsSource } from "stats.slint";
 import { DiscoverControls, DiscoverPage, DiscoverShelfRow, DiscoverScheduleDay, DiscoverScheduleEntry } from "discover.slint";
@@ -859,6 +859,15 @@ export component AppWindow inherits Window {
         if editor.mounted: ProfileEditor {
             active: editor.open;
             presence: editor.amount;
+            trapped: true;
+            width: root.width;
+            height: root.height;
+        }
+
+        token := Presence { open: AccountsData.flow == 2; }
+        if token.mounted: TokenSheet {
+            active: token.open;
+            presence: token.amount;
             trapped: true;
             width: root.width;
             height: root.height;

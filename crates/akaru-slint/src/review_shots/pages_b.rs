@@ -444,7 +444,7 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
 
     let accounts = shots.ui.global::<AccountsData>();
 
-    accounts.set_account_state("Local lists active".into());
+    accounts.set_account_state("Not connected".into());
     accounts.set_trackers(trackers());
     shots.ui.set_page(PageKind::Accounts);
     settle(&shots);
