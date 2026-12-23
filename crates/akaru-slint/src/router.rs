@@ -1425,7 +1425,9 @@ impl Router {
             focus::Step::Menu | focus::Step::Unhandled => false,
         };
 
-        self.settle_field(&ui, &controller);
+        if step != focus::Step::Unhandled {
+            self.settle_field(&ui, &controller);
+        }
         handled
     }
 

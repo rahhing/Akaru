@@ -1934,6 +1934,66 @@ fn music_advances_reports_and_stays_paused_after_video() {
 }
 
 #[test]
+fn shift_keeps_a_clicked_field_in_editing() {
+    use slint::platform::{Key, WindowEvent};
+
+    use crate::{FieldFocus, FocusState, start_session};
+
+    const CHILD: &str = "AKARU_CLICKED_FIELD_CHILD";
+
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "screenshot::skeleton_test::shift_keeps_a_clicked_field_in_editing",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success(),
+            "{}
+{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        return;
+    }
+
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+
+    let session = start_session(&ui, &options, Video::Headless).unwrap();
+    let field = ui.global::<FieldFocus>();
+    let press = |key: Key| {
+        let text: slint::SharedString = key.into();
+
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+        pump.step();
+    };
+
+    session.router.start(Page::SignIn);
+    pump.step();
+    ui.global::<SignInData>().set_step(SignInStep::Server);
+    ui.global::<FocusState>().set_visible(false);
+    field.set_editing(true);
+
+    press(Key::Shift);
+
+    assert!(field.get_editing());
+
+    press(Key::Control);
+
+    assert!(field.get_editing());
+}
+
+#[test]
 fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
     use slint::platform::{Key, WindowEvent};
 
