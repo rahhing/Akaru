@@ -11,6 +11,9 @@ export struct GlassPiece {
 export global PlayerStage {
     out property <color> glass: #0e0e11.with-alpha(0.66);
     out property <length> blur: VideoData.still.width > 0 && Glass.live ? Glass.blur : 0px;
+    out property <length> panel-corner: 20px;
+    out property <length> row-corner: 12px;
+    out property <length> picture-corner: 13px;
     in-out property <length> side: 28px;
     in-out property <length> floor: 104px;
     in-out property <length> ceiling: 84px;

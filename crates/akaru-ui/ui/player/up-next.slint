@@ -11,14 +11,14 @@ export component UpNextCard inherits Glass {
     property <length> copy-x: root.illustrated ? root.art-width + 24px : 12px;
     property <length> action-width: (root.width - 24px - (VideoData.skip-label == "" ? 8px : 16px)) / (VideoData.skip-label == "" ? 2 : 3);
     height: root.illustrated || VideoData.next-detail != "" || root.named ? 157px : 132px;
-    border-radius: 24px;
+    border-radius: PlayerStage.panel-corner * 1.2;
 
     if root.illustrated: Rectangle {
         x: 12px;
         width: root.art-width;
         height: self.width * 9 / 16;
         y: 12px + (81px - self.height) / 2;
-        border-radius: 13px;
+        border-radius: PlayerStage.picture-corner;
         clip: true;
         FillPicture {
             width: parent.width;

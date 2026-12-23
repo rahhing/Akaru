@@ -21,7 +21,7 @@ component EpisodeEntry inherits Rectangle {
     accessible-action-default => { if root.interactive { VideoData.play-episode(root.episode.key); } }
 
     Rectangle {
-        border-radius: 20px;
+        border-radius: PlayerStage.panel-corner;
         background: Overlay.light.with-alpha(touch.has-hover && !root.episode.current ? 0.07 : 0);
         border-width: root.focused ? 1px : 0px;
         border-color: Overlay.light.with-alpha(0.5);
@@ -32,7 +32,7 @@ component EpisodeEntry inherits Rectangle {
         x: 12px;
         width: root.art-width;
         height: root.art-width * 9 / 16;
-        border-radius: 13px;
+        border-radius: PlayerStage.picture-corner;
         clip: true;
         background: Overlay.light.with-alpha(0.08);
 
@@ -155,7 +155,7 @@ export component EpisodeList inherits Rectangle {
     animate drawn-offset { duration: root.presence < 1 ? 0ms : Motion.quick; easing: Tokens.ease-calm; }
     visible: root.presence > 0;
     opacity: root.presence;
-    border-radius: 28px;
+    border-radius: PlayerStage.panel-corner * 1.4;
     border-width: 1px;
     border-color: Overlay.light.with-alpha(0.13);
     background: PlayerStage.glass;
@@ -288,7 +288,7 @@ export component EpisodeList inherits Rectangle {
                     y: 10px + index * 42px;
                     width: parent.width - 20px;
                     height: 42px;
-                    border-radius: 12px;
+                    border-radius: PlayerStage.row-corner;
                     background: Overlay.light.with-alpha(season-touch.has-hover || index == root.season-focus ? 0.12 : 0);
                     border-width: index == root.season-focus ? 1px : 0px;
                     border-color: Overlay.light.with-alpha(0.4);
