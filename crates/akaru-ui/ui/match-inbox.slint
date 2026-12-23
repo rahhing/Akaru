@@ -205,7 +205,7 @@ export component MatchInboxPage inherits Rectangle {
             vertical-stretch: 0;
             height: self.preferred-height;
             title: "Match inbox";
-            subtitle: "Files akaru could not place on its own";
+            subtitle: "Files Akaru couldn’t place on its own";
 
             HorizontalLayout {
                 height: 40px;
@@ -322,7 +322,7 @@ export component MatchInboxPage inherits Rectangle {
                     TextField {
                         width: min(210px, root.width * 0.2);
                         text <=> root.target;
-                        placeholder: "AniList or TMDB ID";
+                        placeholder: "AniList or TMDB number";
                         accepted => { if root.selected > 0 { root.decide(1); } }
                     }
                 }
@@ -413,17 +413,17 @@ export component MatchInboxPage inherits Rectangle {
                 padding-bottom: 32px + ShellLayout.bottom-overlay;
 
                 if root.tab == 1 && root.scan-rows.length == 0: InboxEmpty {
-                    heading: "No scan summaries";
-                    body: "Add or rescan a library folder to inspect scan details here.";
+                    heading: "No scans yet";
+                    body: "Add or rescan a library folder to see its scans here.";
                     action-label: "Library folders";
                     action => { root.manage-roots = true; }
                 }
 
                 if root.tab != 1 && root.tab != 4 && root.groups.length == 0: InboxEmpty {
-                    heading: root.tab == 0 ? "No files need review" : root.tab == 2 ? "No ignored files" : "No hidden files";
+                    heading: root.tab == 0 ? "Nothing to review" : root.tab == 2 ? "No ignored files" : "No hidden files";
                     body: root.tab == 0
-                        ? "All scanned files in your library folders are matched."
-                        : "Files you ignore or hide appear here so you can restore them later.";
+                        ? "Every file in your library folders has a match."
+                        : "Files you ignore or hide appear here, so you can bring them back.";
                     action-label: root.tab == 0 ? "Browse catalog" : "Back to review";
                     action => {
                         if root.tab == 0 {
@@ -436,7 +436,7 @@ export component MatchInboxPage inherits Rectangle {
 
                 if root.tab == 4 && root.scan-rows.length == 0: InboxEmpty {
                     heading: "No issues found";
-                    body: "No episode gaps or duplicate files were detected across your folders.";
+                    body: "No missing episodes or duplicate files in your folders.";
                     action-label: "Back to review";
                     action => { root.select-tab(0); }
                 }
@@ -563,7 +563,7 @@ component PreviewSheet inherits Modal {
     close => { MatchInboxData.decide(90); }
 
     Text {
-        text: "akaru does not move, rename or delete any file.";
+        text: "Akaru doesn’t move, rename or delete any file.";
         color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
         wrap: word-wrap;

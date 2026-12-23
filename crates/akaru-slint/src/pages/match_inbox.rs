@@ -24,7 +24,7 @@ use crate::{
     picker,
 };
 
-const UNAVAILABLE: &str = "This folder cannot be reached";
+const UNAVAILABLE: &str = "This folder can’t be reached";
 
 pub struct MatchInboxController {
     pending: RefCell<Vec<(LocalFileId, MatchDecision)>>,
@@ -265,7 +265,7 @@ impl MatchInboxController {
                                         Some("Looking for files…")
                                     }
                                     ScanProgress::Failed { root: id, .. } if id == &root.id => {
-                                        Some("The last scan did not finish")
+                                        Some("The last scan didn’t finish")
                                     }
                                     ScanProgress::Finished(summary)
                                         if summary.root == root.id && summary.offline =>
@@ -708,7 +708,7 @@ impl MatchInboxController {
                 }
                 match failures.first() {
                     Some(error) => owner.fail(&format!(
-                        "{} {} could not be changed. {}",
+                        "{} {} couldn’t be changed. {}",
                         failures.len(),
                         files(failures.len()),
                         problem(error)
@@ -734,7 +734,7 @@ impl MatchInboxController {
             match result {
                 Ok(Some(path)) => owner.add_root(path.display().to_string().into()),
                 Ok(None) => {}
-                Err(_) => owner.fail("The folder window did not open. Type where the folder is."),
+                Err(_) => owner.fail("The folder window didn’t open. Type where the folder is."),
             }
         }));
     }
@@ -820,9 +820,9 @@ fn problem(error: &LocalLibraryError) -> &'static str {
             "The file is no longer there."
         }
         LocalLibraryError::Library(_) | LocalLibraryError::Scan { .. } => {
-            "akaru could not read that folder. Check that it exists and that akaru may open it."
+            "Akaru couldn’t read that folder. Check that it exists and that Akaru may open it."
         }
-        _ => "Your library could not be updated. Try again.",
+        _ => "Your library couldn’t be updated. Try again.",
     }
 }
 
@@ -987,23 +987,23 @@ fn unmatched_reason(reason: UnmatchedReason) -> &'static str {
 
 fn review_reason(reason: &ReviewReason) -> &'static str {
     match reason {
-        ReviewReason::LowConfidence => "akaru is not sure about this one",
+        ReviewReason::LowConfidence => "Akaru isn’t sure about this one",
         ReviewReason::ConflictingEvidence => "The name and the folder point to different titles",
         ReviewReason::FolderConflict => "Other files in this folder belong to another title",
         ReviewReason::MissingEpisode => "The file name has no episode number",
-        ReviewReason::InvalidEpisodeNumber => "The episode number does not make sense",
-        ReviewReason::EpisodeOutsideLayout => "The title does not have this episode",
+        ReviewReason::InvalidEpisodeNumber => "The episode number doesn’t make sense",
+        ReviewReason::EpisodeOutsideLayout => "The title doesn’t have this episode",
         ReviewReason::CrossTitleSpan => "The episodes belong to two titles",
         ReviewReason::AmbiguousNumbering => "The episode number can mean more than one episode",
         ReviewReason::InvalidHint(source) => match source {
-            HintSource::Download => "The download names a title that does not make sense",
-            HintSource::FolderPin => "The title set for this folder does not make sense",
-            HintSource::Nfo => "The .nfo file next to it does not make sense",
-            HintSource::PlexMatch => "The .plexmatch file next to it does not make sense",
+            HintSource::Download => "The download names a title that doesn’t make sense",
+            HintSource::FolderPin => "The title set for this folder doesn’t make sense",
+            HintSource::Nfo => "The .nfo file next to it doesn’t make sense",
+            HintSource::PlexMatch => "The .plexmatch file next to it doesn’t make sense",
         },
         ReviewReason::AmbiguousHint(_) => "What is known about this file fits several titles",
         ReviewReason::UnresolvedHint(_) => "What is known about this file fits no title",
-        ReviewReason::RuleEpisode(_) => "Your match rule could not find the episode",
+        ReviewReason::RuleEpisode(_) => "Your match rule couldn’t find the episode",
     }
 }
 
