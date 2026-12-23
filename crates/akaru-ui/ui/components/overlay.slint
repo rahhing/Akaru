@@ -95,6 +95,8 @@ export component Unfold inherits Rectangle {
 
         @children
     }
+
+    if !root.active: TouchArea { }
 }
 
 export component SheetFocus inherits FocusScope {

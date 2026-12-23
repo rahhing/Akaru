@@ -8,8 +8,9 @@ use super::{
     music_card, music_cards, profile, review_window,
 };
 use crate::{
-    AppWindow, MangaReaderData, Motion, MusicData, OnboardingData, PageKind, ProfilesData,
-    SeerrData, SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep,
+    AppWindow, BooksData, MangaReaderData, Motion, MusicData, OnboardingData, PageKind,
+    ProfilesData, SeerrData, SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep,
+    StreamingData, TitleData,
 };
 
 const FRAME: Duration = Duration::from_millis(16);
@@ -105,6 +106,70 @@ fn stopped_mini_player_cannot_open_the_full_player() {
     click(&pump, &ui, open);
 
     assert!(!data.get_expanded());
+}
+
+#[test]
+fn closing_book_forms_take_no_clicks() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<BooksData>();
+    let searches = Rc::new(Cell::new(0));
+    let count = searches.clone();
+
+    data.on_match_search(move |_| count.set(count.get() + 1));
+    ui.global::<Motion>().set_live(true);
+    ui.set_page(PageKind::Books);
+    data.set_link_book(true);
+    frames(&pump, 90);
+
+    let search = middle(labelled(&ui, "Search AniList"));
+
+    click(&pump, &ui, search);
+
+    assert_eq!(searches.get(), 1);
+
+    data.set_link_book(false);
+    frames(&pump, 1);
+    click(&pump, &ui, search);
+
+    assert_eq!(searches.get(), 1);
+}
+
+#[test]
+fn closing_source_filters_take_no_clicks() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<StreamingData>();
+    let changes = Rc::new(Cell::new(0));
+    let count = changes.clone();
+    let providers = ["Every provider", "Sample Library", "Second Library"];
+
+    data.on_additional_provider(move |_| count.set(count.get() + 1));
+    ui.global::<Motion>().set_live(true);
+    ui.set_page(PageKind::Title);
+    ui.global::<TitleData>().set_source_drawer(true);
+    data.set_available(true);
+    data.set_tab(2);
+    data.set_provider_index(1);
+    data.set_providers(ModelRc::new(VecModel::from(
+        providers.map(Into::into).to_vec(),
+    )));
+    data.set_search_across(true);
+    frames(&pump, 90);
+
+    let provider = all_labelled(&ui, providers[0])
+        .into_iter()
+        .find(|area| area.size.width == 48.0)
+        .map(middle)
+        .expect("each provider has a switch");
+
+    click(&pump, &ui, provider);
+
+    assert_eq!(changes.get(), 1);
+
+    data.set_search_across(false);
+    frames(&pump, 1);
+    click(&pump, &ui, provider);
+
+    assert_eq!(changes.get(), 1);
 }
 
 #[test]

@@ -181,6 +181,8 @@ export component BooksPage inherits Rectangle {
                         }
                     }
                 }
+
+                if !root.adding: TouchArea { }
             }
 
             if root.linking-presence > 0: Surface {
@@ -238,6 +240,8 @@ export component BooksPage inherits Rectangle {
                         }
                     }
                 }
+
+                if !root.linking: TouchArea { }
             }
 
             if BooksData.status != "": Text { text: BooksData.status; color: Theme.muted-highlight; wrap: word-wrap; }
