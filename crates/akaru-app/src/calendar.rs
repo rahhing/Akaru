@@ -6,8 +6,8 @@ use std::{
 use akaru_anilist::{AuthState as AniListAuthState, ListScope, ListStatus, MediaKind};
 use akaru_calendar::{
     AniListAiringSource, CalendarEntry, CalendarError, CalendarQuery, CalendarSource,
-    DEFAULT_FEED_TTL, DubEndpoints, FeedCache, ReleaseFilter, RockinChaosDubSource, SourceOutcome,
-    TimeRange, TrackedTitle, merge_and_filter,
+    DEFAULT_FEED_TTL, DubEndpoints, FeedCache, PopularEndpoints, PopularSchedule, PopularSource,
+    ReleaseFilter, RockinChaosDubSource, SourceOutcome, TimeRange, TrackedTitle, merge_and_filter,
 };
 use akaru_net::{AddressPolicy, ClientProfile, ScopedClient};
 use akaru_store::{Record, RecordError, TableSpec};
@@ -240,6 +240,29 @@ impl App {
         Ok((
             self.build_calendar_snapshot(&context, outcomes, ReleaseFilter::Both, !online),
             followed,
+        ))
+    }
+
+    pub fn popular_schedule_cached(
+        &self,
+        range: TimeRange,
+    ) -> Result<PopularSchedule, CalendarError> {
+        self.popular_source()?.cached(range)
+    }
+
+    pub async fn popular_schedule(
+        &self,
+        range: TimeRange,
+        force_refresh: bool,
+    ) -> Result<PopularSchedule, CalendarError> {
+        self.popular_source()?.fetch(range, force_refresh).await
+    }
+
+    fn popular_source(&self) -> Result<PopularSource, CalendarError> {
+        Ok(PopularSource::new(
+            self.calendar_feed_cache(&CalendarSourceConfig::default())?,
+            PopularEndpoints::default(),
+            !self.synthetic_catalog && !self.is_offline_mode(),
         ))
     }
 
@@ -557,13 +580,13 @@ mod tests {
 
     use akaru_calendar::{DubEndpoints, ReleaseFilter};
     use akaru_library::{Assignment, Candidate, CandidateFormat, EpisodeSpan};
-    use akaru_types::{AniListId, EpisodeRef, TitleKey};
+    use akaru_types::{AniListId, EpisodeRef, Timestamp, TitleKey};
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
     };
 
-    use super::CalendarSourceConfig;
+    use super::{CalendarSourceConfig, TimeRange};
     use crate::{
         App, CalendarPreferences, MatchDecision, MemorySecretStore, StartConfig, WeekStart,
     };
@@ -611,6 +634,43 @@ mod tests {
         });
 
         addr
+    }
+
+    #[tokio::test]
+    async fn popular_schedule_uses_the_same_cache_without_an_account_or_connection() {
+        let directory = tempfile::tempdir().unwrap();
+        let range = TimeRange::new(
+            Timestamp::from_unix_millis(1_797_350_000_000),
+            Timestamp::from_unix_millis(1_797_450_000_000),
+        );
+
+        for synthetic_catalog in [false, true] {
+            let app = App::start(
+                StartConfig {
+                    database_path: directory
+                        .path()
+                        .join(format!("popular-{synthetic_catalog}.redb")),
+                    synthetic_catalog,
+                },
+                Arc::new(MemorySecretStore::default()),
+            )
+            .await
+            .unwrap();
+
+            if !synthetic_catalog {
+                app.set_offline_mode(true).unwrap();
+            }
+
+            let cached = app.popular_schedule_cached(range).unwrap();
+            let fetched = app.popular_schedule(range, true).await.unwrap();
+
+            assert_eq!(fetched, cached);
+            assert!(cached.from_cache);
+            assert_eq!(cached.updated, None);
+            assert!(cached.releases.is_empty());
+
+            app.shutdown().await;
+        }
     }
 
     #[tokio::test]

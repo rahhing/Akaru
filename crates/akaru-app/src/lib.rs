@@ -58,8 +58,9 @@ use std::{path::PathBuf, sync::Arc};
 pub use actions::{ActionError, ActionOutcome, ActionUnavailable, ItemAction, MediaAction};
 pub use activity::{ActivityCategory, ActivityStats, PlaybackUsage, WatchView};
 pub use akaru_calendar::{
-    CalendarEntry, CalendarError, CalendarSourceKind, DEFAULT_FEED_TTL, DubEndpoints,
-    ReleaseFilter, ReleaseFlags, ReleaseKind, TimeRange, merge_and_filter,
+    CalendarEntry, CalendarError, CalendarSourceKind, DEFAULT_FEED_TTL, DubEndpoints, PopularKind,
+    PopularRelease, PopularSchedule, ReleaseFilter, ReleaseFlags, ReleaseKind, TimeRange,
+    merge_and_filter,
 };
 use akaru_core::{
     AppScope, ProfileSession, ViewScope, bridge::FirstLaunchImport, diagnostics::Diagnostics,

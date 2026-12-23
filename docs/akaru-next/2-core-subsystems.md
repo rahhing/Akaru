@@ -230,6 +230,21 @@ feeds use `akaru-net` and revalidate at most every three hours with ETag and Las
 when provided. Recent AniList time windows are cached per profile. Cached releases remain
 available offline.
 
+**Popular** uses the public [Cinemeta](https://v3-cinemeta.strem.io/) catalogs only when
+requested. The app asks `v3-cinemeta.strem.io` for the top series and movies for the
+selected year, including the following year in December. For future dates it also checks
+the all-time movie catalog. Requests redirect to `cinemeta-catalogs.strem.io`. Posters,
+backdrops and stills come from `images.metahub.space`, `live.metahub.space` and
+`episodes.metahub.space`. Cinemeta supplies IMDb identifiers and ratings. Requests need
+no account or key and send no library or viewing history.
+
+The calendar ranks titles with dates in the requested range by Cinemeta popularity,
+keeping up to 30 shows and 12 movies. Episodes in the same season on the same UTC day
+share one release. Movie dates have no clock time. Japanese animation, news, talk shows
+and season zero are excluded. Each catalog is checked at most once every six hours,
+even on manual refresh. Only the fields needed for releases are saved. A failed
+request leaves saved releases available and delays the next attempt for six hours.
+
 Each profile defaults to **Show both**, with separate SUB and DUB entries. **Prefer sub**
 keeps subbed releases for a title if that title has any subbed releases in the loaded
 schedule, and otherwise shows its dubs. **Prefer dub** applies the same rule with the
