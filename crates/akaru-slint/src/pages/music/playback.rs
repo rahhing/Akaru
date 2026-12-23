@@ -384,10 +384,8 @@ impl MusicPlayback {
                         data.set_lyric(lyric_index(Some(&lyrics), position));
                         player.state.borrow_mut().lyrics = Some(lyrics);
                     }
-                    Ok(None) => {
-                        data.set_lyric_status("Lyrics are unavailable for this track.".into())
-                    }
-                    Err(_) => data.set_lyric_status("Could not load lyrics.".into()),
+                    Ok(None) => data.set_lyric_status("No lyrics for this track.".into()),
+                    Err(_) => data.set_lyric_status("Couldn’t load the lyrics.".into()),
                 }
             });
         let mut details = vec![lyrics];

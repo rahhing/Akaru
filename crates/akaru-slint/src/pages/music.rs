@@ -341,7 +341,7 @@ impl MusicController {
                         ctrl.update_focus();
                     }
                     Err(error) => {
-                        ctrl.status(&error.to_string());
+                        ctrl.status(&crate::text::explain(&error));
                         ctrl.update_focus();
                     }
                 }
@@ -368,7 +368,7 @@ impl MusicController {
                         tracks,
                     }) => {
                         ctrl.status(if albums.is_empty() && tracks.is_empty() {
-                            "This collection is empty."
+                            "Nothing in here yet."
                         } else {
                             ""
                         });
@@ -379,7 +379,7 @@ impl MusicController {
                         ctrl.update_focus();
                     }
                     Err(error) => {
-                        ctrl.status(&error.to_string());
+                        ctrl.status(&crate::text::explain(&error));
                         ctrl.update_focus();
                     }
                 }
@@ -749,10 +749,10 @@ fn tabs() -> [MusicTab; 4] {
 
 fn empty(tab: MusicTab) -> &'static str {
     match tab {
-        MusicTab::Artists => "No artists found in your music libraries.",
-        MusicTab::Albums => "No albums found in your music libraries.",
-        MusicTab::Playlists => "No music playlists found on your connected servers.",
-        MusicTab::Songs => "No songs found in your music libraries.",
+        MusicTab::Artists => "No artists in your music libraries yet.",
+        MusicTab::Albums => "No albums in your music libraries yet.",
+        MusicTab::Playlists => "No music playlists on your servers yet.",
+        MusicTab::Songs => "No songs in your music libraries yet.",
     }
 }
 

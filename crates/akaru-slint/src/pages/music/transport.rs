@@ -287,7 +287,7 @@ impl Transport {
 
     async fn start(&mut self, tracks: Vec<MusicItem>, index: Option<usize>, shuffle: bool) {
         if tracks.is_empty() {
-            self.notice("There are no tracks to play");
+            self.notice("There is nothing to play here.");
             return;
         }
 
@@ -483,7 +483,7 @@ impl Transport {
 
                 match result {
                     Ok(tracks) => self.start(tracks, None, shuffle).await,
-                    Err(error) => self.notice(error.to_string()),
+                    Err(error) => self.notice(crate::text::explain(&error)),
                 }
             }
             Response::Track(id, result)
@@ -502,7 +502,7 @@ impl Transport {
                     Err(error) => {
                         self.failed = true;
                         self.view.stopped = self.current.is_none() || self.ended;
-                        self.notice(error.to_string());
+                        self.notice(crate::text::explain(&error));
                         return;
                     }
                 };
@@ -583,7 +583,7 @@ impl Transport {
 
             match PlayerSession::start(SessionConfig::new(profile).with_listener(listener)) {
                 Ok(session) => self.session = Some(session),
-                Err(error) => self.notice(error.to_string()),
+                Err(error) => self.notice(crate::text::explain(&error)),
             }
         }
 
@@ -650,8 +650,8 @@ impl Transport {
                 self.failed = true;
                 self.view.stopped = self.current.is_none() || self.ended;
                 self.notice(result.err().map_or_else(
-                    || "mpv did not return a playlist entry".into(),
-                    |error| error.to_string(),
+                    || "mpv didn’t return a playlist entry".into(),
+                    |error| crate::text::explain(&error),
                 ));
             }
         }
@@ -665,7 +665,7 @@ impl Transport {
         match session.send(command).await {
             Ok(()) => true,
             Err(error) => {
-                self.notice(error.to_string());
+                self.notice(crate::text::explain(&error));
                 false
             }
         }
@@ -724,7 +724,7 @@ impl Transport {
                     self.finish_timeline(reason == EndFileReason::Eof);
                 }
                 if reason == EndFileReason::Error {
-                    self.notice("The music stream could not be played");
+                    self.notice("Couldn’t play this track. Try again.");
                 }
                 if self.failed && self.staged.is_none() {
                     self.view.stopped = true;
@@ -737,7 +737,7 @@ impl Transport {
             PlayerEvent::Seeked => self.seeked = true,
             PlayerEvent::Condemned { .. } | PlayerEvent::Shutdown => {
                 self.stop().await;
-                self.notice("The music player closed");
+                self.notice("The music stopped. Press play to start again.");
             }
             _ => {}
         }
