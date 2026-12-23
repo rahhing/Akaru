@@ -241,6 +241,7 @@ component SourceResult inherits Row {
 component ResultList inherits ListView {
     horizontal-scrollbar-policy: always-off;
     vertical-stretch: 1;
+    in property <length> light-room;
     property <int> selected: StreamingData.focused-result;
     property <int> ordering: StreamingData.release-sort * (StreamingData.sort-descending ? 1 : -1);
     changed ordering => { self.content-y = 0px; }
@@ -254,8 +255,8 @@ component ResultList inherits ListView {
     for row[index] in StreamingData.rows: Rectangle {
         height: SourcePresentation.releases ? 116px : 96px;
         SourceResult {
-            x: 0px;
-            width: parent.width - 6px;
+            x: root.light-room;
+            width: parent.width - 6px - 2 * root.light-room;
             height: parent.height - 8px;
             stream: row;
             index: index;
@@ -334,6 +335,11 @@ export component SourceResults inherits VerticalLayout {
     }
     if StreamingData.rows.length > 0: Reveal {
         vertical-stretch: 1;
-        ResultList { width: parent.width; height: parent.height; }
+        ResultList {
+            x: -self.light-room;
+            width: parent.width + 2 * self.light-room;
+            height: parent.height;
+            light-room: Surfaces.boxed ? 0px : 10px;
+        }
     }
 }
