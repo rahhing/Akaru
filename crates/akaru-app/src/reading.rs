@@ -1115,7 +1115,7 @@ pub(crate) fn completed_reading(
 
 #[cfg(test)]
 mod tests {
-    use akaru_store::Record;
+    use akaru_store::{Record, RecordError};
     use akaru_types::AniListId;
 
     use super::{
@@ -1149,6 +1149,37 @@ mod tests {
         assert!(upgraded.offset);
         assert!(upgraded.gap_shadow);
         assert!(!upgraded.progress_bar);
+    }
+
+    #[test]
+    fn recorded_reader_settings_from_every_version_still_load() {
+        let first = MangaReaderSettings::upgrade(1, &[2, 1, 3, 1, 0, 140, 1, 1]).unwrap();
+        let second: MangaReaderSettings =
+            RecordError::decode(&[1, 1, 1, 1, 0, 140, 1, 1, 0, 1]).unwrap();
+        let customised = MangaReaderSettings {
+            mode: MangaMode::Single,
+            rtl: true,
+            fit: MangaFit::Larger,
+            stretch: true,
+            gap: false,
+            zoom: 140,
+            offset: true,
+            gap_shadow: false,
+            progress_bar: true,
+        };
+
+        assert_eq!(MangaReaderSettings::VERSION, 2);
+        assert_eq!(
+            first,
+            MangaReaderSettings {
+                mode: MangaMode::Double,
+                fit: MangaFit::TrueSize,
+                gap_shadow: true,
+                progress_bar: false,
+                ..customised
+            }
+        );
+        assert_eq!(second, customised);
     }
 
     #[test]

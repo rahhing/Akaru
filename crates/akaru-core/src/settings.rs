@@ -7,7 +7,7 @@ use std::{
 pub use akaru_export::SettingsTransferError;
 use akaru_store::{Record, RecordError};
 use akaru_types::{HubId, LibraryId, ServerId, TitleKey, stable_enum, tagged_serde};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::IntoDeserializer};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ProfileSettings {
@@ -243,8 +243,33 @@ struct NavigationSettingsV1 {
     expand_sidebar_on_hover: bool,
     disable_sidebar_transparency: bool,
     hide_top_navbar: Option<bool>,
+    #[serde(deserialize_with = "renamed_menu_items")]
     unpinned_items: Vec<MenuItem>,
     preloading: Preloading,
+}
+
+const RENAMED_LINK_ITEM: &str = "satra-link";
+
+struct LegacyMenuItem(MenuItem);
+
+impl<'de> Deserialize<'de> for LegacyMenuItem {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let tag = String::deserialize(deserializer)?;
+
+        if tag == RENAMED_LINK_ITEM {
+            return Ok(Self(MenuItem::AkaruLink));
+        }
+
+        MenuItem::deserialize(tag.into_deserializer()).map(Self)
+    }
+}
+
+fn renamed_menu_items<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<MenuItem>, D::Error> {
+    let items = Vec::<LegacyMenuItem>::deserialize(deserializer)?;
+
+    Ok(items.into_iter().map(|LegacyMenuItem(item)| item).collect())
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]

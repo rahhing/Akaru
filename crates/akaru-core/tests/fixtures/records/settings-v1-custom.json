@@ -1,0 +1,247 @@
+{
+  "interface": {
+    "theme": {
+      "scheme": "light",
+      "preset": "deep-purple",
+      "palette": {
+        "background": [
+          12,
+          34,
+          56
+        ],
+        "accent": [
+          200,
+          150,
+          100
+        ]
+      },
+      "legacy_light_palette": {
+        "background": [
+          250,
+          251,
+          252
+        ],
+        "accent": [
+          9,
+          8,
+          7
+        ]
+      }
+    },
+    "sorting": {
+      "continue_watching": "last-watched",
+      "anime_library": "score",
+      "manga_library": "last-updated"
+    },
+    "banners": {
+      "home": "custom",
+      "background_image": "/fixtures/background.png",
+      "background_opacity": 35,
+      "banner_image": "/fixtures/banner.png",
+      "banner_position": "bottom",
+      "banner_opacity": 70,
+      "title": "dim-when-unavailable",
+      "title_size": "smaller"
+    },
+    "tweaks": {
+      "remove_genre_selector": true,
+      "blurring_effects": true,
+      "title_blurred_background": true,
+      "anime_card_unwatched_count": true,
+      "manga_card_unread_count": false,
+      "glassy_cards": true,
+      "legacy_episode_cards": true,
+      "hide_episode_summary": true,
+      "hide_episode_file_name": true,
+      "disable_carousel_auto_scroll": true,
+      "smaller_carousel_episode_cards": true
+    },
+    "navigation": {
+      "labels": "on-hover",
+      "unpinned_items": [
+        "music",
+        "akaru-link",
+        "live-tv"
+      ],
+      "preloading": "viewport"
+    },
+    "content": {
+      "hide_spoilers": true,
+      "hide_spoiler_thumbnails": false,
+      "hide_spoiler_titles": false,
+      "hide_spoiler_descriptions": false,
+      "skip_next_episode_spoilers": true,
+      "hide_audience_score": true,
+      "adult_content": true,
+      "blur_adult_content": true,
+      "disable_card_trailers": true
+    },
+    "accessibility": {
+      "motion": "reduce",
+      "interface_zoom_percent": 125,
+      "text_size": "extra-large",
+      "trailers_on_tv": true,
+      "hero_rotation": false
+    }
+  },
+  "home": {
+    "library_source": "local",
+    "items": [
+      [
+        "continue-watching-hero",
+        null
+      ],
+      [
+        "continue-watching",
+        null
+      ],
+      [
+        "anime-library",
+        [
+          "rail",
+          [
+            "dropped",
+            "watching"
+          ]
+        ]
+      ],
+      [
+        "my-lists",
+        null
+      ],
+      [
+        "local-anime-library",
+        null
+      ],
+      [
+        "upcoming-library-episodes",
+        null
+      ],
+      [
+        "aired-recently",
+        null
+      ],
+      [
+        "missed-sequels",
+        null
+      ],
+      [
+        "schedule-calendar",
+        null
+      ],
+      [
+        "library-stats",
+        null
+      ],
+      [
+        "discover-hero",
+        null
+      ],
+      [
+        "anime-rail",
+        [
+          {
+            "genres": [
+              "Drama",
+              "Mystery"
+            ],
+            "year": 2019
+          }
+        ]
+      ],
+      [
+        "manga-rail",
+        [
+          {
+            "genres": [],
+            "year": null
+          }
+        ]
+      ],
+      [
+        "continue-reading",
+        null
+      ],
+      [
+        "manga-library",
+        null
+      ],
+      [
+        "centered-title",
+        [
+          [
+            "anilist",
+            [
+              73
+            ]
+          ]
+        ]
+      ],
+      [
+        "centered-title",
+        [
+          [
+            "server",
+            [
+              "server-1",
+              "item-1"
+            ]
+          ]
+        ]
+      ],
+      [
+        "server-hub",
+        [
+          "server-1",
+          "library-1",
+          "hub-1"
+        ]
+      ],
+      [
+        "on-now",
+        null
+      ],
+      [
+        "recently-played",
+        null
+      ],
+      [
+        "downloaded",
+        null
+      ]
+    ]
+  },
+  "appearance": {
+    "navigation_position": "top",
+    "accent": null,
+    "extension_theme": null,
+    "continue_watching_card_size": "default",
+    "media_card_size": "default",
+    "navigation_style": "classic",
+    "navigation_transparency": 40
+  },
+  "player": {
+    "subtitles_enabled": true,
+    "subtitle_scale_percent": 100,
+    "subtitle_language": "",
+    "audio_language": "",
+    "volume": 100,
+    "speed_percent": 100,
+    "binge": null,
+    "force_opengl": null,
+    "show_video_details": false
+  },
+  "shortcuts": [],
+  "streaming": {
+    "online_provider": "",
+    "torrent_provider": "",
+    "torrent_resolution": "",
+    "dub": false,
+    "manual_torrent_selection": false,
+    "torrent_client": "BuiltIn",
+    "qbittorrent": null,
+    "transmission": null,
+    "debrid": null,
+    "titles": {}
+  }
+}

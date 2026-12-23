@@ -1,0 +1,131 @@
+{
+  "format": "akaru-profile-settings",
+  "formatVersion": 1,
+  "settings": {
+    "interface": {
+      "theme": {
+        "scheme": "dark",
+        "preset": "oled",
+        "palette": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "accent": [
+            237,
+            237,
+            237
+          ]
+        },
+        "legacy_light_palette": null
+      },
+      "sorting": {
+        "continue_watching": "air-date-newest",
+        "anime_library": "title",
+        "manga_library": "title"
+      },
+      "banners": {
+        "home": "dynamic",
+        "background_image": null,
+        "background_opacity": 10,
+        "banner_image": null,
+        "banner_position": "center",
+        "banner_opacity": 100,
+        "title": "default",
+        "title_size": "large"
+      },
+      "tweaks": {
+        "remove_genre_selector": false,
+        "blurring_effects": false,
+        "title_blurred_background": false,
+        "anime_card_unwatched_count": false,
+        "manga_card_unread_count": true,
+        "glassy_cards": false,
+        "legacy_episode_cards": false,
+        "hide_episode_summary": false,
+        "hide_episode_file_name": false,
+        "disable_carousel_auto_scroll": false,
+        "smaller_carousel_episode_cards": false
+      },
+      "navigation": {
+        "labels": "on-hover",
+        "unpinned_items": [],
+        "preloading": "intent"
+      },
+      "content": {
+        "hide_spoilers": false,
+        "hide_spoiler_thumbnails": true,
+        "hide_spoiler_titles": true,
+        "hide_spoiler_descriptions": true,
+        "skip_next_episode_spoilers": false,
+        "hide_audience_score": false,
+        "adult_content": false,
+        "blur_adult_content": false,
+        "disable_card_trailers": false
+      },
+      "accessibility": {
+        "motion": "system",
+        "interface_zoom_percent": 100,
+        "text_size": "system",
+        "trailers_on_tv": false,
+        "hero_rotation": true
+      }
+    },
+    "home": {
+      "library_source": "unified",
+      "items": [
+        [
+          "continue-watching",
+          null
+        ],
+        [
+          "anime-library",
+          [
+            "grid",
+            [
+              "watching",
+              "paused",
+              "planning",
+              "completed",
+              "dropped"
+            ]
+          ]
+        ]
+      ]
+    },
+    "appearance": {
+      "navigation_position": "top",
+      "accent": null,
+      "extension_theme": null,
+      "continue_watching_card_size": "default",
+      "media_card_size": "default",
+      "navigation_style": "classic",
+      "navigation_transparency": 40
+    },
+    "player": {
+      "subtitles_enabled": true,
+      "subtitle_scale_percent": 100,
+      "subtitle_language": "",
+      "audio_language": "",
+      "volume": 100,
+      "speed_percent": 100,
+      "binge": null,
+      "force_opengl": null,
+      "show_video_details": false
+    },
+    "shortcuts": [],
+    "streaming": {
+      "online_provider": "",
+      "torrent_provider": "",
+      "torrent_resolution": "",
+      "dub": false,
+      "manual_torrent_selection": false,
+      "torrent_client": "BuiltIn",
+      "qbittorrent": null,
+      "transmission": null,
+      "debrid": null,
+      "titles": {}
+    }
+  }
+}
