@@ -2206,9 +2206,9 @@ failure into a plain sentence. The token form is a `Modal`, `TokenSheet`.
   person's own choice on top of the style.
 - **Navigation bar position**: Match the style (the default), top, left, right or bottom. Left and
   right are the icon rail; top and bottom are a horizontal bar with the same items, badges, profile
-  avatar and settings. Match the style uses the navigation of the chosen style. The `ShellLayout` global exposes the inset of each edge, and pages, the top menu,
-  toasts, the profile menu and the docked music player lay out inside those insets. The player
-  hides the bar.
+  avatar and settings. Match the style uses the navigation of the chosen style. The `ShellLayout`
+  global exposes the inset of each edge, and pages, toasts, the profile menu and the docked music
+  player lay out inside those insets. The player hides the bar.
 - **Names in the bar**: Icons only, Automatic (names when there is room, or when pointing at a side
   bar) or Always, which keeps a side bar open. **Bar transparency**: 0% is solid. **Bar style**
   changes a bar on the left or right.
@@ -2218,28 +2218,6 @@ failure into a plain sentence. The token form is a `Modal`, `TokenSheet`.
 - **Previews**: each position and theme is a miniature of the app in its own colours, drawn with
   the current bar position: the bar, the accent, surfaces and cards. The selected option has the soft
   light and a check mark.
-
-**Tabs planned**, with Seanime's order and Akaru's additions marked:
-1. App
-2. User interface ([6.11](#611-interface-settings))
-3. Profiles and accounts (Akaru): profiles, PINs, AniList and the other trackers
-4. Media servers (Akaru)
-5. Local library
-6. Playback
-7. Player: mpv options, subtitles, audio and video
-8. External players
-9. Torrent provider
-10. Torrent client
-11. Torrent streaming
-12. Debrid
-13. Online streaming
-14. Manga
-15. Downloads and offline (Akaru)
-16. Live TV (Akaru)
-17. Akaru Link and Watch together
-18. Remote control (Akaru): Companion Remote v2
-19. Discord
-20. Logs and cache
 
 **Seanime tabs that change**
 
