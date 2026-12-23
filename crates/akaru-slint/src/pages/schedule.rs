@@ -1084,7 +1084,7 @@ fn format_day_heading(date: Date) -> String {
     format!("{weekday}, {month} {}", date.day())
 }
 
-fn short_month(month: i8) -> &'static str {
+pub(super) fn short_month(month: i8) -> &'static str {
     match month {
         1 => "Jan",
         2 => "Feb",
@@ -1141,20 +1141,29 @@ pub(super) fn format_entry_time(zoned: &ZonedDateTime, today: Date) -> String {
     }
 }
 
+fn counted(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
 fn format_status_line(month_entries: usize, meta: &SnapshotMeta) -> String {
     let mut parts = Vec::new();
 
     if meta.tracked_count > 0 {
-        parts.push(format!("{} tracked titles", meta.tracked_count));
+        parts.push(counted(
+            meta.tracked_count,
+            "title you follow",
+            "titles you follow",
+        ));
     }
 
-    parts.push(format!("{month_entries} releases this month"));
+    parts.push(counted(
+        month_entries,
+        "release this month",
+        "releases this month",
+    ));
 
     if meta.delayed_indefinitely > 0 {
-        parts.push(format!(
-            "{} delayed indefinitely",
-            meta.delayed_indefinitely
-        ));
+        parts.push(format!("{} on hold", meta.delayed_indefinitely));
     }
 
     parts.join(" · ")
@@ -1187,7 +1196,18 @@ mod presentation_tests {
 
         assert_eq!(
             format_status_line(4, &saved),
-            "201 tracked titles · 4 releases this month · 1 delayed indefinitely",
+            "201 titles you follow · 4 releases this month · 1 on hold",
+        );
+
+        let single = SnapshotMeta {
+            tracked_count: 1,
+            delayed_indefinitely: 0,
+            ..saved.clone()
+        };
+
+        assert_eq!(
+            format_status_line(1, &single),
+            "1 title you follow · 1 release this month",
         );
 
         let live = SnapshotMeta {

@@ -1586,14 +1586,14 @@ it through debrid.
 The Schedule shows the release calendar followed by upcoming episodes. Profiles without an
 AniList account see releases from matched library titles and can connect AniList from the page.
 
-- **Grid:** a month of 7 × 6 day cells with 8 px gaps, in a bordered box with a 12 px radius.
+- **Grid:** a month of 7 × 6 day cells with 8 px gaps.
 - **Header:** month arrows, Today, refresh, and settings for the release filter, week start,
   watched marks and still images.
-- **Day cells:** from 1024 px, cells are 160 px tall with a 6 px radius. Episode or title
-  artwork rotates every 5 s at 20% opacity (30% on hover and 80% for today). Today has its
-  date in a white circle. Cells show up to four “Title — Ep. N” lines with SUB or DUB tags,
-  then “+ N more”. A blue flag marks finales and a check marks watched episodes.
-- **Below 1024 px:** a list of days with releases, plus today, uses 40 × 56 px posters.
+- **Day cells:** ink at 4 % with a 12 px radius; the picture of the release fills the cell. The
+  date, the releases and “+ N more” share one left edge, 12 px in. Today has a thin ink edge. A
+  flag marks finales and a check marks watched episodes, both in ink.
+- **Below 920 px of page width:** a list of the days with releases, plus today, 12 px apart, with
+  40 × 56 px posters and up to four releases a day.
 - **Day details:** clicking a day opens a modal listing its releases, local air times, and
   premiere, finale, watched and delay marks. Selecting a release opens its title when Akaru
   can resolve it.
