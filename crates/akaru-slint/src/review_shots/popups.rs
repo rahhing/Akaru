@@ -8,11 +8,12 @@ use slint::{
 use super::{super::FRAME, Pump, review_window, strings};
 use crate::{
     AccountsData, AppWindow, BookReaderData, DiscoverControls, DownloadsData, ExtensionsData,
-    HomeData, InboxPreview, LinkData, LiveTvData, MangaData, MangaReaderData, MetadataData, Motion,
-    MusicData, MyListsData, NavState, NavigationEdge, NoticeData, NovelsData, PageKind,
-    PlaybackFailure, ProfilesData, RewatchData, ScheduleData, SeerrData, SettingControl,
-    SettingRow, SettingsData, SettingsPanel, ShellLayout, Tip, TitleData, TitleMenu, TtsData,
-    TtsPanel, VideoData, VideoMenuKind, WatchOrderData, pages::settings::present,
+    HomeData, InboxChange, InboxPreview, LinkData, LiveTvData, MangaData, MangaReaderData,
+    MatchInboxData, MetadataData, Motion, MusicData, MyListsData, NavState, NavigationEdge,
+    NoticeData, NovelsData, PageKind, PlaybackFailure, ProfilesData, RewatchData, ScheduleData,
+    SeerrData, SettingControl, SettingRow, SettingsData, SettingsPanel, ShellLayout, Tip,
+    TitleData, TitleMenu, TtsData, TtsPanel, VideoData, VideoMenuKind, WatchOrderData,
+    pages::settings::present,
 };
 
 const EARLY: Duration = Duration::from_millis(60);
@@ -102,7 +103,17 @@ const SURFACES: &[Surface] = surfaces! {
     };
     "match preview", MatchInbox, |ui, open| {
         ui.global::<InboxPreview>()
-            .set_changes(if open { strings(&["Orbit of Ash"]) } else { ModelRc::default() })
+            .set_changes(if open {
+                ModelRc::from([InboxChange::default()].as_slice())
+            } else {
+                ModelRc::default()
+            })
+    };
+    "match folders", MatchInbox, |ui, open| {
+        ui.global::<MatchInboxData>().set_manage_roots(open)
+    };
+    "profile PIN", Profiles, |ui, open| {
+        ui.global::<ProfilesData>().set_unlocking(if open { 0 } else { -1 })
     };
     "title sources", Title, |ui, open| ui.global::<TitleData>().set_source_drawer(open);
     "title alert", Title, |ui, open| ui.global::<TitleData>().set_alert_open(open);

@@ -947,7 +947,7 @@ fn scan_time(timestamp: Timestamp, now: Timestamp, timezone: &TimeZone) -> Strin
     let local = |time: Timestamp| {
         JiffTimestamp::from_millisecond(time.unix_millis())
             .ok()
-            .map(|time| time.to_zoned(timezone.clone()))
+            .map(|time| time.to_zoned_datetime(timezone.clone()))
     };
     let (Some(finished), Some(now)) = (local(timestamp), local(now)) else {
         return String::new();
