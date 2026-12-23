@@ -1,0 +1,124 @@
+import { ArtworkAccent } from "artwork-accent.slint";
+import { Controls } from "controls.slint";
+import { Motion } from "motion.slint";
+import { Look, SurfaceForm } from "../styles.slint";
+import { Theme } from "../generated/theme.slint";
+import { Hues, Tokens } from "../generated/tokens.slint";
+
+export global Surfaces {
+    out property <bool> boxed: Look.surface == SurfaceForm.glass || Look.surface == SurfaceForm.tile;
+    out property <bool> ruled: Look.surface == SurfaceForm.glass || Look.surface == SurfaceForm.line;
+    out property <length> inset: self.boxed ? 16px : 0px;
+    out property <brush> fill: Look.surface == SurfaceForm.glass ? Theme.paper
+        : Look.surface == SurfaceForm.tile ? Theme.ink.with-alpha(0.065) : transparent;
+    out property <brush> edge: Look.surface == SurfaceForm.glass ? Theme.border : transparent;
+    out property <brush> rule: Theme.ink.with-alpha(Look.surface == SurfaceForm.line ? 0.14 : 0.07);
+}
+
+export component SectionRule inherits Rectangle {
+    y: 0px;
+    height: 1px;
+    background: Theme.ink.with-alpha(0.24);
+}
+
+export component RowRule inherits Rectangle {
+    in property <length> inset: Surfaces.inset;
+
+    if Surfaces.ruled: Rectangle {
+        x: root.inset;
+        y: parent.height - self.height;
+        width: parent.width - 2 * root.inset;
+        height: 1px;
+        background: Surfaces.rule;
+    }
+}
+
+export component RowLight inherits Rectangle {
+    in property <bool> hovered;
+    in property <bool> pressed;
+    in property <bool> focused;
+    in property <bool> selected;
+    in property <length> corner: Look.row-corner;
+    property <length> overhang: Surfaces.boxed ? 0px : 10px;
+
+    Rectangle {
+        x: -root.overhang;
+        width: parent.width + 2 * root.overhang;
+        border-radius: root.corner;
+        background: Theme.ink.with-alpha(root.pressed ? 0.12 : root.selected ? 0.10 : root.hovered || root.focused ? 0.07 : 0);
+        border-width: root.focused ? 1px : 0px;
+        border-color: ArtworkAccent.focus.with-alpha(0.72);
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+}
+
+export component Surface inherits Rectangle {
+    in property <string> label;
+    in property <bool> panel;
+    in property <bool> hovered;
+    in property <bool> pressed;
+    in property <bool> focused;
+
+    accessible-role: groupbox;
+    accessible-label: root.label;
+    background: Surfaces.fill;
+    border-width: Look.surface == SurfaceForm.glass ? 1px : 0px;
+    border-color: Surfaces.edge;
+    border-radius: !Surfaces.boxed ? 0px : root.panel ? Look.panel-corner : Look.card-corner;
+
+    if root.hovered || root.pressed || root.focused: RowLight {
+        corner: root.border-radius;
+        hovered: root.hovered;
+        pressed: root.pressed;
+        focused: root.focused;
+    }
+
+    @children
+}
+
+export component Row inherits Rectangle {
+    in property <bool> hovered;
+    in property <bool> pressed;
+    in property <bool> focused;
+    in property <bool> selected;
+    in property <bool> separate;
+    in property <bool> last;
+    out property <length> inset: Surfaces.inset;
+
+    min-height: Look.row-height;
+    border-radius: Look.row-corner;
+    background: root.separate ? Surfaces.fill : transparent;
+    border-width: root.separate && Look.surface == SurfaceForm.glass ? 1px : 0px;
+    border-color: Surfaces.edge;
+
+    if !root.last && (!root.separate || !Surfaces.boxed): RowRule { inset: root.inset; }
+
+    RowLight {
+        hovered: root.hovered;
+        pressed: root.pressed;
+        focused: root.focused;
+        selected: root.selected;
+    }
+
+    @children
+}
+
+export component Tag inherits Rectangle {
+    in property <string> text;
+    in property <bool> warning;
+    property <color> tone: root.warning ? Hues.red-400 : Theme.ink;
+
+    width: ceil(label.preferred-width / 1px) * 1px + 20px;
+    height: 24px;
+    border-radius: Controls.corner(self.height, true);
+    background: root.tone.with-alpha(0.08);
+
+    label := Text {
+        text: root.text;
+        color: root.tone.with-alpha(root.warning ? 1 : 0.76);
+        font-size: Tokens.text-xs;
+        font-weight: Tokens.weight-medium;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
