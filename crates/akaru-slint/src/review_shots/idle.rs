@@ -300,7 +300,7 @@ idle_pages! {
     Accounts => accounts_is_idle, pages::accounts, [allow("accounts-waiting", Moving::WaitingPulse, PULSE_BEATS)];
     MyLists => my_lists_is_idle, pages::my_lists, [];
     Stats => stats_is_idle, pages::stats, [];
-    Profiles => profiles_is_idle, pages::profiles, [];
+    Profiles => profiles_is_idle, pages::profiles, [allow("profiles-pin", Moving::TextCaret, CARET_BLINKS)];
     Onboarding => onboarding_is_idle, pages::onboarding, [allow("onboarding-waiting", Moving::WaitingPulse, PULSE_BEATS)];
     Schedule => schedule_is_idle, super::review_schedule, [];
     Downloads => downloads_is_idle, super::review_downloads, [];

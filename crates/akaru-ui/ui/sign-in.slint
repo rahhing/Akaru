@@ -252,7 +252,7 @@ export component SignInPage inherits Rectangle {
 
                 Waiting {
                     status: root.error != "" ? root.error : root.status;
-                    active: root.error == "";
+                    active: root.error == "" && root.code != "";
                     failed: root.error != "";
                 }
 
