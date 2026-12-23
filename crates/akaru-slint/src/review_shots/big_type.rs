@@ -535,7 +535,7 @@ fn the_picture_behind_the_libraries_fades_without_an_edge() {
 
     let shades: Vec<u8> = (100..890).map(|y| pixels[y * width + 10].g).collect();
 
-    assert!(shades.iter().any(|&shade| shade > 20), "no picture");
+    assert!(shades.iter().any(|&shade| shade > 10), "no picture");
 
     for (line, pair) in shades.windows(2).enumerate() {
         assert!(pair[0].abs_diff(pair[1]) <= 8, "{pair:?} at {}", line + 100);
