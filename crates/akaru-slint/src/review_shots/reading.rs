@@ -8,7 +8,7 @@ use slint::{
     platform::{PointerEventButton, WindowEvent},
 };
 
-use super::{Pump, Shots, music_card, music_cards};
+use super::{Pump, Shots, find::labelled, music_card, music_cards};
 use crate::{
     AppWindow, BooksData, FocusState, Ids, MangaChapterRow, MangaData, MusicData, MusicMode,
     PageKind,
@@ -1628,6 +1628,7 @@ fn a_restored_place_stays_while_the_page_is_still_filling() {
 fn a_chosen_album_is_ringed_on_every_side() {
     const WIDTH: usize = 1440;
     const ADDED: i32 = 3;
+    const AROUND: f32 = 20.0;
 
     let (pump, ui, _context) = super::review_window(WIDTH as u32, 900);
     let data = ui.global::<MusicData>();
@@ -1639,6 +1640,15 @@ fn a_chosen_album_is_ringed_on_every_side() {
     pump.pass(Duration::from_millis(900));
 
     let resting = pump.pixels.borrow().clone();
+    let card = labelled(&ui, "Low Orbit Night Atlas");
+    let half = card.width() / 2.0;
+
+    let (middle, cover_middle) = (
+        (card.min_x() + half) as usize,
+        (card.min_y() + half) as usize,
+    );
+    let across = (card.min_x() - AROUND) as usize..(card.max_x() + AROUND) as usize;
+    let down = (card.min_y() - AROUND) as usize..(card.max_y() + AROUND) as usize;
 
     focus.set_section(ui.global::<Ids>().get_music());
     focus.set_row(ADDED);
@@ -1651,8 +1661,8 @@ fn a_chosen_album_is_ringed_on_every_side() {
     let changed = |x: usize, y: usize| resting[y * WIDTH + x] != ringed[y * WIDTH + x];
     let edges = |line: Vec<bool>| line.windows(2).filter(|pair| pair[1] && !pair[0]).count();
 
-    assert_eq!(edges((230..500).map(|y| changed(133, y)).collect()), 2);
-    assert_eq!(edges((40..240).map(|x| changed(x, 360)).collect()), 2);
+    assert_eq!(edges(down.map(|y| changed(middle, y)).collect()), 2);
+    assert_eq!(edges(across.map(|x| changed(x, cover_middle)).collect()), 2);
 }
 
 #[test]
