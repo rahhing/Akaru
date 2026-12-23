@@ -1,5 +1,6 @@
 import { Motion } from "motion.slint";
 import { Look } from "../styles.slint";
+import { RowRule, Surfaces } from "surface.slint";
 import { Popout, Presence, SheetFocus } from "overlay.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
@@ -45,13 +46,17 @@ component NoticeCard inherits Rectangle {
     property <bool> single-line: root.notice.detail == "" && root.status == "" && !root.notice.link;
     height: row.preferred-height;
 
-    background: root.floating ? transparent
-        : Theme.subtle;
+    property <bool> boxed: root.floating || Surfaces.boxed;
+    background: root.floating || !Surfaces.boxed ? transparent : Theme.subtle;
     border-radius: Look.row-corner;
     if root.floating: TouchArea { enabled: root.active; }
 
+    if !root.boxed: RowRule { }
+
     row := HorizontalLayout {
         padding: 12px;
+        padding-left: root.boxed ? 12px : 0px;
+        padding-right: root.boxed ? 12px : 0px;
         spacing: 10px;
         Icon {
             width: 18px;
