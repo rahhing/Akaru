@@ -1,4 +1,4 @@
-use std::{env, path::PathBuf, time::Duration};
+use std::{env, path::PathBuf, thread, time::Duration};
 
 use slint::{
     ComponentHandle, Image, LogicalPosition, ModelRc, PhysicalSize, platform::WindowEvent,
@@ -239,6 +239,10 @@ fn focus(shots: &Shots, row: i32, index: i32) {
     state.set_index(index);
 }
 
+fn in_a_fresh_window(work: impl FnOnce() + Send) {
+    thread::scope(|scope| scope.spawn(work).join().expect("the window is drawn"));
+}
+
 fn stage(style: &str, size: PhysicalSize, test: impl FnOnce(&Shots)) {
     let (pump, ui, _context) = window(size);
 
@@ -399,17 +403,19 @@ fn a_new_minute_redraws_the_line_and_rests() {
 #[test]
 fn reduced_motion_keeps_both_styles_still() {
     for style in [COMPACT, TODAY] {
-        stage(style, SIZE, |shots| {
-            shots.ui.global::<ShellLayout>().set_reduced_motion(true);
-            settle(&shots.pump, FRAME);
+        in_a_fresh_window(|| {
+            stage(style, SIZE, |shots| {
+                shots.ui.global::<ShellLayout>().set_reduced_motion(true);
+                settle(&shots.pump, FRAME);
 
-            assert!(!shots.ui.global::<Motion>().get_on());
+                assert!(!shots.ui.global::<Motion>().get_on());
 
-            focus(shots, RECENT_ROW, 1);
+                focus(shots, RECENT_ROW, 1);
 
-            let (lasted, work) = settle(&shots.pump, FRAME).expect("the focus lands");
+                let (lasted, work) = settle(&shots.pump, FRAME).expect("the focus lands");
 
-            assert!(lasted <= Duration::from_millis(50), "{style} {work:?}");
+                assert!(lasted <= Duration::from_millis(50), "{style} {work:?}");
+            })
         });
     }
 }
@@ -425,28 +431,30 @@ fn review(name: &str) {
 
     for (width, height) in SIZES {
         for (edge, side) in EDGES {
-            let size = PhysicalSize::new(width, height);
-            let (pump, ui, _context) = window(size);
-            let output = folder.join(format!("{name}-{width}-{side}"));
+            in_a_fresh_window(|| {
+                let size = PhysicalSize::new(width, height);
+                let (pump, ui, _context) = window(size);
+                let output = folder.join(format!("{name}-{width}-{side}"));
 
-            std::fs::create_dir_all(&output).unwrap();
+                std::fs::create_dir_all(&output).unwrap();
 
-            let shots = Shots {
-                pump,
-                ui,
-                output,
-                size,
-            };
+                let shots = Shots {
+                    pump,
+                    ui,
+                    output,
+                    size,
+                };
 
-            shots.ui.global::<ShellLayout>().set_edge(edge);
-            every_state(&shots, name);
-            show(&shots, name);
-            shots.take("settled.png");
-            point(&shots, width as f32 * 0.4, height as f32 * 0.45);
-            shots.take("hover.png");
-            point(&shots, 2.0, 2.0);
-            shots.ui.global::<HomeData>().set_scroll(-500.0);
-            shots.take("scrolled.png");
+                shots.ui.global::<ShellLayout>().set_edge(edge);
+                every_state(&shots, name);
+                show(&shots, name);
+                shots.take("settled.png");
+                point(&shots, width as f32 * 0.4, height as f32 * 0.45);
+                shots.take("hover.png");
+                point(&shots, 2.0, 2.0);
+                shots.ui.global::<HomeData>().set_scroll(-500.0);
+                shots.take("scrolled.png");
+            });
         }
     }
 }
@@ -464,32 +472,35 @@ fn review_days() {
 
     for (width, height) in SIZES {
         let output = folder.join(format!("days-{width}"));
-        let size = PhysicalSize::new(width, height);
-        let (pump, ui, _context) = window(size);
 
-        std::fs::create_dir_all(&output).unwrap();
+        in_a_fresh_window(|| {
+            let size = PhysicalSize::new(width, height);
+            let (pump, ui, _context) = window(size);
 
-        let shots = Shots {
-            pump,
-            ui,
-            output,
-            size,
-        };
+            std::fs::create_dir_all(&output).unwrap();
 
-        show(&shots, TODAY);
+            let shots = Shots {
+                pump,
+                ui,
+                output,
+                size,
+            };
 
-        for (name, day) in days {
-            focus(&shots, -1, -1);
-            set_day(&shots, day);
-            settle(&shots.pump, FRAME).expect("the day settles");
-            shots.take(&format!("{name}.png"));
-            focus(
-                &shots,
-                shots.ui.global::<DayPlan>().get_day_row(),
-                i32::try_from(day.len()).unwrap() - 1,
-            );
-            shots.take(&format!("{name}-last.png"));
-        }
+            show(&shots, TODAY);
+
+            for (name, day) in days {
+                focus(&shots, -1, -1);
+                set_day(&shots, day);
+                settle(&shots.pump, FRAME).expect("the day settles");
+                shots.take(&format!("{name}.png"));
+                focus(
+                    &shots,
+                    shots.ui.global::<DayPlan>().get_day_row(),
+                    i32::try_from(day.len()).unwrap() - 1,
+                );
+                shots.take(&format!("{name}-last.png"));
+            }
+        });
     }
 }
 
