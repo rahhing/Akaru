@@ -105,6 +105,8 @@ export component ChapterLine inherits Rectangle {
     in property <MangaChapterRow> chapter;
     in property <bool> focused;
     in property <string> reading-state;
+    in property <bool> show-selection;
+    in property <bool> show-state;
     in property <bool> show-scanlator;
     in property <bool> show-language;
     in property <bool> show-number;
@@ -144,7 +146,7 @@ export component ChapterLine inherits Rectangle {
         padding-right: 8px;
         spacing: 16px;
 
-        if root.reading-state == "": Rectangle {
+        if root.show-selection: Rectangle {
             width: 36px;
 
             if root.chapter.selectable: TickBox {
@@ -164,13 +166,14 @@ export component ChapterLine inherits Rectangle {
             spacing: 10px;
             horizontal-stretch: 1;
 
-            if root.chapter.read || root.reading-state != "": Rectangle {
+            if root.chapter.read: Rectangle {
                 width: 20px;
                 height: 20px;
                 border-radius: 10px;
-                background: root.chapter.read ? Theme.ink : transparent;
+                background: Theme.ink;
                 cross-axis-self-alignment: center;
-                if root.chapter.read: Icon { source: @image-url("../assets/icons/check.svg"); size: 14px; tint: Theme.background; }
+
+                Icon { source: @image-url("../assets/icons/check.svg"); size: 14px; tint: Theme.background; }
             }
 
             Text {
@@ -191,7 +194,7 @@ export component ChapterLine inherits Rectangle {
             }
         }
 
-        if root.reading-state != "": Text {
+        if root.show-state: Text {
             width: 120px;
             text: root.reading-state;
             color: root.started ? Theme.ink : Theme.muted-highlight;

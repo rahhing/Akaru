@@ -491,6 +491,7 @@ component NovelTable inherits Rectangle {
             for chapter[index] in NovelsData.chapters: ChapterLine {
                 chapter: chapter;
                 reading-state: NovelsData.states[index];
+                show-state: true;
                 show-number: true;
                 number-width: 90px;
                 focused: FocusState.is(Ids.novels, 4, index);

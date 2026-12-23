@@ -224,6 +224,7 @@ component ChapterTable inherits Rectangle {
             for row[index] in MangaData.chapter-rows: ChapterLine {
                 chapter: row;
                 focused: root.focused-row == index + 1;
+                show-selection: true;
                 show-scanlator: root.show-scanlator;
                 show-language: root.show-language;
                 show-number: root.wide;
