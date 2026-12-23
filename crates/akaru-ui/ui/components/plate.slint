@@ -1,0 +1,62 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { BackdropForm, Look } from "../styles.slint";
+import { CardPicture } from "carousel.slint";
+import { Motion } from "motion.slint";
+
+export global Plates {
+    out property <bool> shown: Look.backdrop == BackdropForm.plate;
+
+    public pure function left(column: length) -> length {
+        return round(max(column * 0.4, min(480px, column * 0.5)) / 1px) * 1px;
+    }
+
+    public pure function height(viewport: length) -> length {
+        return self.shown ? round(clamp(viewport * 0.42, 240px, 620px) / 1px) * 1px : 0px;
+    }
+
+    public pure function copy-width(column: length) -> length {
+        return self.shown ? self.left(column) - 40px : column;
+    }
+
+    public pure function heading-width(column: length) -> length {
+        return self.shown ? round(column * 0.66 / 1px) * 1px : column;
+    }
+}
+
+export component PagePlate inherits Rectangle {
+    in property <image> banner;
+    in property <image> cover;
+    property <bool> wide: root.banner.width > root.banner.height;
+    property <bool> cover-only: !root.wide && root.cover.width > 0;
+
+    Rectangle {
+        x: parent.width - self.width;
+        width: min(root.width, root.height * root.cover.width / max(1, root.cover.height));
+        border-radius: Look.card-corner;
+        clip: true;
+        opacity: root.cover-only ? 1 : 0;
+
+        animate opacity {
+            duration: Motion.base;
+            delay: root.cover-only && Motion.on ? 350ms : 0ms;
+            easing: Tokens.ease-calm;
+        }
+
+        CardPicture { source: root.cover; }
+    }
+
+    if root.wide: Rectangle {
+        border-radius: Look.card-corner;
+        clip: true;
+
+        CardPicture {
+            source: root.banner;
+            focus-y: 0.3;
+        }
+
+        Rectangle {
+            background: @linear-gradient(90deg, Theme.background.with-alpha(0.66) 0%, Theme.background.with-alpha(0.4) 20%, Theme.background.with-alpha(0) 44%);
+        }
+    }
+}

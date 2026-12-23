@@ -3357,7 +3357,7 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
             .into(),
             format_line: "2013 · Show".into(),
             action: "Play episode 1".into(),
-            cover: red.clone(),
+            cover: if id == 1 { blue.clone() } else { red.clone() },
             has_banner: true,
             banner_url: (if id == 1 { blue_url } else { red_url }).into(),
             ..Default::default()
@@ -3434,8 +3434,9 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
         "the preview dims the original Library tile and caption: {footer:?} over {uncovered:?}"
     );
 
+    assert!(!hover.get_open() || hover.get_poster().id != 1);
     assert!(
-        restored.r > 150 && restored.g < 70,
+        restored.b > 150 && restored.r < 70,
         "the original poster returns on mouse leave"
     );
     assert_eq!(

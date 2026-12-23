@@ -6,6 +6,7 @@ import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SpotlightCopy } from "components/hero.slint";
+import { PagePlate, Plates } from "components/plate.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { Button, ButtonIntent, Controls, IconButton, PressArea } from "components/buttons.slint";
 import { Surface, Surfaces } from "components/surface.slint";
@@ -494,6 +495,15 @@ export component MangaEntryPage inherits Rectangle {
         content-height: column.y + column.preferred-height;
         content-y <=> MangaData.scroll;
 
+        if Plates.shown: PagePlate {
+            x: root.gutter + Plates.left(root.column-width);
+            y: ShellLayout.page-top + column.padding-top;
+            width: root.column-width - Plates.left(root.column-width);
+            height: Plates.height(root.height);
+            banner: MangaData.banner;
+            cover: MangaData.cover;
+        }
+
         column := VerticalLayout {
             x: 0px;
             y: ShellLayout.page-top;
@@ -508,6 +518,7 @@ export component MangaEntryPage inherits Rectangle {
 
             HorizontalLayout {
                 spacing: root.width >= 1280px ? 32px : 24px;
+                min-height: Plates.height(root.height);
 
                 if ReadingForms.pictured: Rectangle {
                     width: root.cover-width;
@@ -538,8 +549,10 @@ export component MangaEntryPage inherits Rectangle {
                         font-size: root.heading-size;
                         font-weight: ReadingForms.weight;
                         letter-spacing: ReadingForms.tracking * root.heading-size;
+                        line-height-factor: ReadingForms.leading;
                         wrap: word-wrap;
                         overflow: elide;
+                        max-width: Plates.heading-width(root.column-width);
                         max-height: 2.45 * root.heading-size;
                     }
 
@@ -592,12 +605,16 @@ export component MangaEntryPage inherits Rectangle {
                         }
                     }
 
-                    if MangaData.description != "": SpotlightCopy {
-                        max-width: min(680px, root.column-width - root.cover-width - 32px);
-                        text: MangaData.description;
-                        font-size: 15px;
-                        ink-color: Theme.ink.with-alpha(0.86);
-                        max-text-height: 64px;
+                    if MangaData.description != "": HorizontalLayout {
+                        alignment: start;
+
+                        SpotlightCopy {
+                            width: min(680px, Plates.copy-width(root.column-width) - (ReadingForms.pictured ? root.cover-width + 32px : 0px));
+                            text: MangaData.description;
+                            font-size: 15px;
+                            ink-color: Theme.ink.with-alpha(0.86);
+                            max-text-height: 64px;
+                        }
                     }
 
                     HorizontalLayout {

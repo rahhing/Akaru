@@ -2,6 +2,7 @@ import { EpisodeRow } from "../data.slint";
 import { TitleData } from "../pages.slint";
 import { SettingsData } from "../settings-data.slint";
 import { StreamingData } from "../streaming.slint";
+import { Plates } from "../components/plate.slint";
 import { Look, TitleForm as FormName } from "../styles.slint";
 
 export global TitleForms {
@@ -69,11 +70,12 @@ export global ReadingForms {
     out property <bool> filling: TitleForms.chosen == FormName.cinema;
     out property <int> weight: self.pictured ? 700 : 800;
     out property <float> tracking: self.pictured ? -0.025 : -0.045;
+    out property <float> leading: self.pictured ? 1 : 0.88;
 
     public pure function title-size(width: length, refined: length, title: string) -> length {
         let full = self.filling ? clamp(width * 0.0375, 38px, 96px) : clamp(width * 0.0667, 50px, 168px);
         let room = max(1, title.character-count) * 0.55;
-        return self.pictured ? refined : max(full * 0.5, min(full, width * 1.5 / room));
+        return self.pictured ? refined : max(full * 0.5, min(full, Plates.heading-width(width) * 1.5 / room));
     }
 
     public pure function lead(height: length, refined: length) -> length {

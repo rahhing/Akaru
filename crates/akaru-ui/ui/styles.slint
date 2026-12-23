@@ -34,7 +34,7 @@ export enum SectionForm { plain, ruled, large, small }
 export enum CaptionForm { below, hover, tight }
 export enum LiftForm { zoom, ring, rise }
 export enum EpisodeForm { columns, cards, numbered, table }
-export enum BackdropForm { top, full, none }
+export enum BackdropForm { top, full, plate, none }
 export enum TitleForm { refined, cinema, type }
 export enum PlayerForm { islands, floating, type }
 
@@ -63,7 +63,7 @@ export global Look {
     in-out property <EpisodeForm> episodes: EpisodeForm.columns;
     in-out property <BackdropForm> backdrop: BackdropForm.top;
     in-out property <float> backdrop-strength: 1;
-    out property <float> artwork: self.backdrop == BackdropForm.none ? 0 : clamp(self.backdrop-strength, 0, 1);
+    out property <float> artwork: self.backdrop == BackdropForm.none || self.backdrop == BackdropForm.plate ? 0 : clamp(self.backdrop-strength, 0, 1);
     in-out property <TitleForm> title-form: TitleForm.refined;
     in-out property <PlayerForm> player-form: PlayerForm.islands;
 }

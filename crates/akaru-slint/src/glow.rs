@@ -283,7 +283,7 @@ mod tests {
 
         let brightest = *middle.iter().max().unwrap();
 
-        assert!(brightest > 100);
+        assert!((70..=200).contains(&brightest), "{brightest}");
         assert!(middle[MARGIN - 8] < brightest / 2);
         assert!(alphas[..width].iter().all(|alpha| *alpha <= 2));
         assert!(

@@ -10,6 +10,7 @@ import { MangaChapterRow, MangaShelf, ReadingShelf, ReadingSpotlight } from "rea
 import { PageLayout } from "components/page-layout.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { SpotlightCopy, SpotlightMotion } from "components/hero.slint";
+import { PagePlate, Plates } from "components/plate.slint";
 import { Button, ButtonIntent, Controls, IconButton } from "components/buttons.slint";
 import { ProgressLine } from "components/progress.slint";
 import { Row, Surfaces } from "components/surface.slint";
@@ -199,16 +200,28 @@ component SectionPicker inherits Rectangle {
 
 component NovelHeader inherits SpotlightMotion {
     callback top();
+    in property <length> viewport;
     in property <length> available;
     property <length> cover-width: ReadingForms.pictured ? clamp(root.available * 0.12, 144px, 216px) : 0px;
     property <length> heading-size: ReadingForms.title-size(root.available, max(32px, TitleMetrics.title-size(root.available)), NovelsData.title);
-    height: header.preferred-height;
+    height: max(header.preferred-height, Plates.height(root.viewport));
     identity: NovelsData.title;
     property <bool> focused: FocusState.row-in(Ids.novels) == 1;
     changed focused => { if self.focused { root.top(); } }
 
+    if Plates.shown: PagePlate {
+        x: Plates.left(root.available);
+        y: 0px;
+        width: root.available - Plates.left(root.available);
+        height: Plates.height(root.viewport);
+        banner: NovelsData.banner;
+        cover: NovelsData.cover;
+    }
+
     header := HorizontalLayout {
         spacing: root.available >= 1280px ? 32px : 24px;
+        height: root.height;
+
         if ReadingForms.pictured: Rectangle {
             width: root.cover-width;
             height: root.cover-width * 1.455;
@@ -240,8 +253,10 @@ component NovelHeader inherits SpotlightMotion {
                 color: Theme.ink;
                 font-size: root.heading-size;
                 letter-spacing: ReadingForms.tracking * root.heading-size;
+                line-height-factor: ReadingForms.leading;
                 font-weight: ReadingForms.weight;
                 wrap: word-wrap;
+                max-width: Plates.heading-width(root.available);
                 max-height: 2.4 * root.heading-size;
                 overflow: elide;
             }
@@ -252,12 +267,16 @@ component NovelHeader inherits SpotlightMotion {
                 font-weight: Tokens.weight-medium;
                 overflow: elide;
             }
-            if NovelsData.description != "": SpotlightCopy {
-                text: NovelsData.description;
-                ink-color: Theme.ink.with-alpha(0.88);
-                max-width: min(680px, root.available - root.cover-width - 32px);
-                font-size: 15px;
-                max-text-height: 64px;
+            if NovelsData.description != "": HorizontalLayout {
+                alignment: start;
+
+                SpotlightCopy {
+                    width: min(680px, Plates.copy-width(root.available) - (ReadingForms.pictured ? root.cover-width + 32px : 0px));
+                    text: NovelsData.description;
+                    ink-color: Theme.ink.with-alpha(0.88);
+                    font-size: 15px;
+                    max-text-height: 64px;
+                }
             }
             if NovelsData.read-label != "" || DiscordData.enabled || NovelsData.categories.length > 1: HorizontalLayout {
                 alignment: start;
@@ -561,6 +580,7 @@ export component NovelsPage inherits Rectangle {
             }
             if NovelsData.entry: NovelHeader {
                 available: page.width - PageLayout.gutter(root.width) * 2;
+                viewport: root.height;
                 top => { page.glide-to(0px); }
             }
             if NovelsData.groups.length > 1 || NovelsData.category-labels.length > 1 || NovelsData.parts.length > 1: VerticalLayout {

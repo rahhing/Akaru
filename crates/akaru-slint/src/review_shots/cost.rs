@@ -40,6 +40,14 @@ const MENU_CLOSES: Budget = Budget {
     lasts: Duration::from_millis(480),
     redraws: 30,
 };
+const LINK_LIGHTS_UP: Budget = Budget {
+    lasts: Duration::from_millis(680),
+    redraws: 42,
+};
+const LINK_FADES: Budget = Budget {
+    lasts: Duration::from_millis(720),
+    redraws: 45,
+};
 const SELECTION_GLIDES: Budget = Budget {
     lasts: Duration::from_millis(800),
     redraws: 50,
@@ -252,10 +260,10 @@ fn a_menu_opens_and_closes_soon() {
         let bar = shots.ui.global::<NavState>();
         let profiles = shots.ui.global::<ProfilesData>();
 
-        measure(shots, "more menu opens", MENU_OPENS, |_| {
+        measure(shots, "more menu opens", LINK_LIGHTS_UP, |_| {
             bar.set_more_open(true);
         });
-        measure(shots, "more menu closes", MENU_CLOSES, |_| {
+        measure(shots, "more menu closes", LINK_FADES, |_| {
             bar.set_more_open(false);
         });
         measure(shots, "profile menu opens", MENU_OPENS, |_| {

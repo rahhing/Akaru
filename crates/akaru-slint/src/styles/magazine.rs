@@ -57,7 +57,7 @@ pub(super) const STYLE: Style = Style {
         card_size: 1.1,
         lift: LiftForm::Ring,
         episodes: EpisodeForm::Numbered,
-        backdrop: BackdropForm::None,
+        backdrop: BackdropForm::Plate,
         backdrop_strength: 0.0,
         title_form: TitleForm::Type,
         player_form: PlayerForm::Type,
