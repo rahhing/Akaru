@@ -14,9 +14,7 @@ use akaru_app::{
     TitleKey, VectorDiff, ViewUpdate, WaitReason, format_download_state,
 };
 use akaru_focus::{Flow, Focus, Row};
-use slint::{
-    Color, ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
-};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::{
     AppWindow, DownloadQueueRow, DownloadsData, Ids, Motion, SavedDownloadCard, SyncRuleDraft,
@@ -899,7 +897,6 @@ fn sync_queue_model(
                 leaving.failed = false;
                 leaving.waiting = false;
                 leaving.leaving = true;
-                leaving.tone = Color::from_argb_u8(255, 117, 188, 160);
                 rows[index] = leaving.clone();
                 diffs.push(VectorDiff::Set {
                     index,
@@ -1009,18 +1006,13 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
         job.state,
         DownloadState::Queued | DownloadState::Waiting { .. }
     );
-    let tone = match &job.state {
-        DownloadState::Running => Color::from_argb_u8(255, 117, 188, 160),
-        DownloadState::Waiting {
-            reason: WaitReason::DiskFull { .. },
-        }
-        | DownloadState::Failed { .. } => Color::from_argb_u8(255, 211, 133, 138),
-        DownloadState::Waiting { .. } | DownloadState::Queued => {
-            Color::from_argb_u8(255, 221, 170, 109)
-        }
-        DownloadState::Paused => Color::from_argb_u8(255, 151, 165, 188),
-        DownloadState::Completed => Color::from_argb_u8(255, 117, 188, 160),
-    };
+    let warning = failed
+        || matches!(
+            job.state,
+            DownloadState::Waiting {
+                reason: WaitReason::DiskFull { .. }
+            }
+        );
 
     DownloadQueueRow {
         key: job.global_key.as_str().into(),
@@ -1035,7 +1027,7 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
         failed,
         waiting,
         leaving: false,
-        tone,
+        warning,
     }
 }
 
@@ -1098,7 +1090,7 @@ mod tests {
             failed: false,
             waiting: false,
             leaving: false,
-            tone: Color::from_argb_u8(255, 117, 188, 160),
+            warning: false,
         }
     }
 

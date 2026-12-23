@@ -4,9 +4,10 @@ import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
 import { Checkbox, Icon } from "components/basics.slint";
-import { Button, ButtonIntent, IconButton, SoftBadge } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
+import { ArtworkAccent } from "components/artwork-accent.slint";
 import { Segmented } from "components/tabs.slint";
 import { Ids } from "state.slint";
 
@@ -23,7 +24,7 @@ export struct DownloadQueueRow {
     failed: bool,
     waiting: bool,
     leaving: bool,
-    tone: color,
+    warning: bool,
 }
 
 export struct SavedDownloadCard {
@@ -102,9 +103,9 @@ component OfflineSwitch inherits Rectangle {
     height: Tokens.button-lg;
     width: layout.preferred-width;
     border-radius: self.height / 2;
-    background: root.active ? Hues.amber-800.with-alpha(0.35) : Theme.paper;
+    background: Theme.paper;
     border-width: 1px;
-    border-color: root.active ? Hues.amber-400.with-alpha(0.6) : Theme.border;
+    border-color: Theme.border;
     transform-scale: touch.pressed ? Motion.press-scale : 1;
 
     animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -116,7 +117,7 @@ component OfflineSwitch inherits Rectangle {
 
         Text {
             text: root.active ? "Offline mode: On" : "Offline mode";
-            color: root.active ? Hues.amber-300 : Theme.foreground;
+            color: root.active ? Theme.ink : Theme.foreground;
             font-size: Tokens.text-sm;
             font-weight: Tokens.weight-medium;
             vertical-alignment: center;
@@ -129,7 +130,7 @@ component OfflineSwitch inherits Rectangle {
                 width: 34px;
                 height: 20px;
                 border-radius: 10px;
-                background: root.active ? Hues.amber-500 : Theme.gray-700;
+                background: root.active ? ArtworkAccent.progress : Theme.gray-700;
 
                 animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
@@ -157,6 +158,15 @@ component OfflineSwitch inherits Rectangle {
     }
 }
 
+component Status inherits Text {
+    in property <bool> warning;
+
+    color: root.warning ? Hues.red-400 : Theme.muted-highlight;
+    font-size: 13px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
 component DownloadSheet inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
@@ -178,7 +188,7 @@ component DownloadSheet inherits Rectangle {
         width: min(root.sheet-width, parent.width - 48px);
         height: min(body.preferred-height, parent.height - 48px);
         border-radius: 24px;
-        background: Theme.paper.with-alpha(0.86);
+        background: Theme.paper.with-alpha(0.62);
         backdrop-blur: root.presence * 28px;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.12);
@@ -662,9 +672,9 @@ export component DownloadsPage inherits Rectangle {
                 for row in DownloadsData.queue: Rectangle {
                     height: 80px;
                     border-radius: 12px;
-                    background: row.leaving ? Hues.green-900.with-alpha(0.14) : row.running ? Hues.green-900.with-alpha(0.2) : row.failed ? Hues.red-900.with-alpha(0.18) : Theme.paper;
+                    background: Theme.paper;
                     border-width: 1px;
-                    border-color: row.failed ? Hues.red-400.with-alpha(0.32) : row.running ? Hues.green-400.with-alpha(0.25) : Theme.border;
+                    border-color: row.failed ? Hues.red-400.with-alpha(0.32) : Theme.border;
                     opacity: row.leaving ? 0 : 1;
 
                     animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
@@ -704,10 +714,10 @@ export component DownloadsPage inherits Rectangle {
                             VerticalLayout {
                                 alignment: center;
 
-                                SoftBadge {
+                                Status {
                                     text: row.status;
-                                    tone: row.tone;
-                                    edge: row.tone;
+                                    warning: row.warning;
+                                    max-width: 260px;
                                 }
                             }
 
@@ -777,7 +787,7 @@ export component DownloadsPage inherits Rectangle {
                                 width: parent.width * clamp(row.progress, 0, 1);
                                 height: parent.height;
                                 border-radius: 2px;
-                                background: row.failed ? Hues.red-400 : row.waiting ? Hues.amber-400 : row.leaving ? Hues.green-400 : Theme.ink;
+                                background: row.failed ? Hues.red-400 : row.running || row.leaving ? Theme.ink : Theme.ink.with-alpha(0.4);
 
                                 animate width { duration: Motion.base; easing: Tokens.ease-calm; }
                                 animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -985,11 +995,7 @@ export component DownloadsPage inherits Rectangle {
                         VerticalLayout {
                             alignment: center;
 
-                            SoftBadge {
-                                text: rule.enabled ? "Active" : "Paused";
-                                tone: rule.enabled ? Hues.green-300 : Theme.gray-400;
-                                edge: rule.enabled ? Hues.green-500 : Theme.gray-500;
-                            }
+                            Status { text: rule.enabled ? "Active" : "Paused"; }
                         }
 
                         VerticalLayout {

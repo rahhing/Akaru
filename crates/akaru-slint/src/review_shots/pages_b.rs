@@ -39,7 +39,7 @@ fn populate_downloads(shots: &Shots) {
             failed: false,
             waiting: false,
             leaving: false,
-            tone: Color::from_argb_u8(255, 117, 188, 160),
+            warning: false,
         },
         DownloadQueueRow {
             key: "plex:living-room:205".into(),
@@ -54,7 +54,7 @@ fn populate_downloads(shots: &Shots) {
             failed: false,
             waiting: true,
             leaving: false,
-            tone: Color::from_argb_u8(255, 221, 170, 109),
+            warning: false,
         },
         DownloadQueueRow {
             key: "manga:seanime:ch12".into(),
@@ -69,7 +69,7 @@ fn populate_downloads(shots: &Shots) {
             failed: false,
             waiting: false,
             leaving: false,
-            tone: Color::from_argb_u8(255, 151, 165, 188),
+            warning: false,
         },
     ])));
     data.set_saved(ModelRc::new(VecModel::from(vec![SavedDownloadCard {
@@ -351,7 +351,7 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
                 failed: false,
                 waiting: false,
                 leaving: false,
-                tone: Color::from_argb_u8(255, 117, 188, 160),
+                warning: false,
             },
             DownloadQueueRow {
                 key: "b".into(),
@@ -366,7 +366,7 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
                 failed: false,
                 waiting: false,
                 leaving: false,
-                tone: Color::from_argb_u8(255, 117, 188, 160),
+                warning: false,
             },
         ]));
 
