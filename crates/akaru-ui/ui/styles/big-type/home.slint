@@ -105,7 +105,7 @@ component TitleWord inherits Rectangle {
         height: root.line;
         word: root.word;
         text: root.name;
-        color: Theme.ink.with-alpha(root.selected ? 1 : touch.has-hover ? 0.6 : 0.34);
+        color: Theme.ink.with-alpha(root.selected ? 1 : touch.has-hover ? 0.66 : 0.4);
         accessible-role: button;
         accessible-label: root.name;
         accessible-description: root.number;
@@ -123,7 +123,7 @@ component TitleWord inherits Rectangle {
         opacity: root.unfolded;
 
         FeatureAction {
-                on-page: true;
+            on-page: true;
             primary: true;
             label: root.episode.progress > 0 ? "Resume" : "Play";
             focused: root.focused;
@@ -133,7 +133,7 @@ component TitleWord inherits Rectangle {
         Rectangle { width: 10px; }
 
         FeatureAction {
-                on-page: true;
+            on-page: true;
             label: "Details";
             clicked => { HomeData.open-title(root.episode.id); }
         }
@@ -195,14 +195,15 @@ component MoreWords inherits Rectangle {
     width: round(words.preferred-width / 1px) * 1px + 24px;
     height: WordMetrics.more-height(root.word);
     accessible-role: button;
-    accessible-label: root.remaining > 0 ? "Show \{root.remaining} more titles to continue" : root.label;
+    accessible-label: root.remaining == 1 ? "Show 1 more title to continue"
+        : root.remaining > 1 ? "Show \{root.remaining} more titles to continue" : root.label;
     accessible-action-default => { root.turn(); }
 
     words := WordText {
         width: self.preferred-width;
         word: WordMetrics.more-size(root.word);
         text: root.label;
-        color: Theme.ink.with-alpha(root.focused || touch.has-hover ? 1 : 0.34);
+        color: Theme.ink.with-alpha(root.focused || touch.has-hover ? 1 : 0.4);
 
         animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
@@ -355,7 +356,7 @@ component FeaturedWords inherits Rectangle {
         alignment: start;
 
         FeatureAction {
-                on-page: true;
+            on-page: true;
             primary: true;
             label: HomeData.play-label;
             focused: FocusState.is(Ids.home, HomeData.feature-row, 0);
@@ -365,7 +366,7 @@ component FeaturedWords inherits Rectangle {
         Rectangle { width: 10px; }
 
         FeatureAction {
-                on-page: true;
+            on-page: true;
             label: "Details";
             focused: FocusState.is(Ids.home, HomeData.feature-row, 1);
             clicked => { HomeData.open-title(root.item.id); }
@@ -414,7 +415,7 @@ export component StyleHome inherits HomeFrame {
         HomePicture { source: HomeData.banner; }
 
         Rectangle {
-            background: @linear-gradient(90deg, Theme.background.with-alpha(0.9) 0%, Theme.background.with-alpha(0.72) 34%, Theme.background.with-alpha(0) 80%);
+            background: @linear-gradient(90deg, Theme.background.with-alpha(0.92) 0%, Theme.background.with-alpha(0.8) 40%, Theme.background.with-alpha(0.64) 72%, Theme.background.with-alpha(0.36) 100%);
         }
 
         Rectangle {
