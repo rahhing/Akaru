@@ -3,6 +3,7 @@ import { Hues, Overlay, Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, Glass } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
 import { TextField } from "components/field.slint";
+import { Motion } from "components/motion.slint";
 import { Modal } from "components/overlay.slint";
 import { AkaruLogo } from "components/logo.slint";
 
@@ -528,11 +529,14 @@ component ProfileTile inherits VerticalLayout {
     alignment: start;
     opacity: root.dimmed && !touch.has-hover ? 0.4 : 1;
 
-    animate opacity { duration: Tokens.fade-fast; }
+    animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     Rectangle {
         width: 132px;
         height: 132px;
+        transform-scale: touch.pressed ? Motion.press-scale : touch.has-hover ? 1.02 : 1;
+
+        animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
         Rectangle {
             x: -5px;
@@ -544,7 +548,7 @@ component ProfileTile inherits VerticalLayout {
             border-color: root.selected ? Theme.brand-400 : Theme.ink;
             opacity: touch.has-hover || root.selected ? 1 : 0;
 
-            animate opacity, border-color { duration: Tokens.fade-fast; }
+            animate opacity, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         Avatar {
@@ -563,6 +567,8 @@ component ProfileTile inherits VerticalLayout {
             border-color: Theme.background;
 
             Icon {
+                x: 10px;
+                y: 10px;
                 source: @image-url("assets/icons/lock.svg");
                 size: 14px;
                 tint: Theme.foreground;
@@ -571,6 +577,9 @@ component ProfileTile inherits VerticalLayout {
 
         touch := TouchArea {
             mouse-cursor: pointer;
+            accessible-role: button;
+            accessible-label: root.profile.name;
+            accessible-action-default => { root.clicked(); }
             clicked => {
                 root.clicked();
             }
@@ -581,21 +590,38 @@ component ProfileTile inherits VerticalLayout {
         width: 132px;
         text: root.profile.name;
         color: touch.has-hover ? Theme.ink : Theme.muted-highlight;
-        font-size: Tokens.text-base;
+        font-size: 15px;
         font-weight: Tokens.weight-medium;
         horizontal-alignment: center;
         overflow: elide;
+
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 }
 
 export component ProfilePickerPage inherits Rectangle {
-    background: @radial-gradient(circle, Theme.brand-900.with-alpha(0.4) 0%, Theme.background 70%);
+    property <bool> pin-open: ProfilesData.unlocking >= 0;
+    property <float> pin-presence: root.pin-open ? 1 : 0;
+    property <string> held-name: ProfilesData.unlocking-name;
+
+    changed pin-open => {
+        if ProfilesData.unlocking >= 0 {
+            root.held-name = ProfilesData.unlocking-name;
+        }
+    }
+
+    animate pin-presence {
+        duration: root.pin-open ? Motion.base : Motion.exit;
+        easing: Tokens.ease-calm;
+    }
+
+    background: @radial-gradient(circle, Theme.brand-900.with-alpha(0.36) 0%, Theme.background 70%);
 
     TouchArea { }
 
     VerticalLayout {
         alignment: center;
-        spacing: 40px;
+        spacing: 36px;
 
         HorizontalLayout {
             alignment: center;
@@ -608,14 +634,15 @@ export component ProfilePickerPage inherits Rectangle {
         Text {
             text: "Who's watching?";
             color: Theme.ink;
-            font-size: Tokens.text-4xl;
+            font-size: Tokens.text-3xl;
             font-weight: Tokens.weight-bold;
+            letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
             horizontal-alignment: center;
         }
 
         HorizontalLayout {
             alignment: center;
-            spacing: 36px;
+            spacing: root.width < 1100px ? 24px : 36px;
 
             for profile in ProfilesData.profiles: ProfileTile {
                 profile: profile;
@@ -645,10 +672,13 @@ export component ProfilePickerPage inherits Rectangle {
                     background: add.has-hover ? Theme.subtle-highlight : Theme.subtle;
                     border-width: 2px;
                     border-color: add.has-hover ? Theme.muted-highlight : Theme.border;
+                    transform-scale: add.pressed ? Motion.press-scale : add.has-hover ? 1.02 : 1;
 
-                    animate background, border-color { duration: Tokens.fade-fast; }
+                    animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
                     Icon {
+                        x: 46px;
+                        y: 46px;
                         source: @image-url("assets/icons/plus.svg");
                         size: 40px;
                         tint: add.has-hover ? Theme.ink : Theme.muted-highlight;
@@ -656,6 +686,12 @@ export component ProfilePickerPage inherits Rectangle {
 
                     add := TouchArea {
                         mouse-cursor: pointer;
+                        accessible-role: button;
+                        accessible-label: "Add profile";
+                        accessible-action-default => {
+                            ProfilesData.unlocking = -1;
+                            ProfilesData.add-profile();
+                        }
                         clicked => {
                             ProfilesData.unlocking = -1;
                             ProfilesData.add-profile();
@@ -667,23 +703,25 @@ export component ProfilePickerPage inherits Rectangle {
                     width: 132px;
                     text: "Add profile";
                     color: add.has-hover ? Theme.ink : Theme.muted;
-                    font-size: Tokens.text-base;
+                    font-size: 15px;
                     font-weight: Tokens.weight-medium;
                     horizontal-alignment: center;
                 }
             }
         }
 
-        HorizontalLayout {
-            alignment: center;
-            height: 112px;
+        Rectangle {
+            height: 116px;
 
-            if ProfilesData.unlocking >= 0: VerticalLayout {
+            if root.pin-presence > 0: VerticalLayout {
+                x: (parent.width - self.width) / 2;
+                y: (1 - root.pin-presence) * Motion.rise;
                 width: 320px;
                 spacing: 12px;
+                opacity: root.pin-presence;
 
                 Text {
-                    text: "Enter the PIN for " + ProfilesData.unlocking-name;
+                    text: "Enter the PIN for " + root.held-name;
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                     horizontal-alignment: center;
@@ -696,10 +734,12 @@ export component ProfilePickerPage inherits Rectangle {
                         horizontal-stretch: 1;
                         placeholder: "Enter the PIN";
                         password: true;
-                        focused: true;
+                        focused: root.pin-open;
                         text <=> ProfilesData.pin;
                         accepted => {
-                            ProfilesData.unlock(ProfilesData.unlocking, ProfilesData.pin);
+                            if root.pin-open {
+                                ProfilesData.unlock(ProfilesData.unlocking, ProfilesData.pin);
+                            }
                         }
                     }
 
@@ -707,19 +747,29 @@ export component ProfilePickerPage inherits Rectangle {
                         text: ProfilesData.busy ? "Opening…" : "Open";
                         size: Tokens.button-lg;
                         intent: ButtonIntent.white;
-                        enabled: !ProfilesData.busy && ProfilesData.pin != "";
+                        enabled: root.pin-open && !ProfilesData.busy && ProfilesData.pin != "";
                         clicked => {
                             ProfilesData.unlock(ProfilesData.unlocking, ProfilesData.pin);
                         }
                     }
                 }
 
-                Text {
-                    text: ProfilesData.notice;
-                    color: Hues.red-300;
-                    font-size: Tokens.text-sm;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
+                Rectangle {
+                    height: 24px;
+
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: ProfilesData.notice;
+                        color: Hues.red-300;
+                        font-size: Tokens.text-sm;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        opacity: ProfilesData.notice != "" ? 1 : 0;
+
+                        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+                    }
                 }
             }
         }

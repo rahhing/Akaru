@@ -1,10 +1,10 @@
 import { Theme } from "generated/theme.slint";
-import { Hues, Tokens } from "generated/tokens.slint";
+import { Hues, Overlay, Tokens } from "generated/tokens.slint";
 import { FocusState, Ids } from "state.slint";
-import { FocusRing, Waiting } from "components/basics.slint";
-import { Button, ButtonIntent } from "components/buttons.slint";
+import { FocusRing, Icon, Waiting } from "components/basics.slint";
+import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
-import { Modal } from "components/overlay.slint";
+import { Motion } from "components/motion.slint";
 import { AkaruLogo } from "components/logo.slint";
 
 export enum SignInStep { choose, plex, server, quick-connect, connected }
@@ -16,13 +16,14 @@ component ServerChoice inherits Rectangle {
     in property <bool> focused;
     callback clicked();
 
-    height: 64px;
-    border-radius: Tokens.radius-lg;
-    background: touch.has-hover || root.focused ? Theme.subtle-highlight : Theme.subtle;
+    height: 76px;
+    border-radius: 12px;
+    background: touch.has-hover || root.focused ? Theme.ink.with-alpha(0.09) : Theme.ink.with-alpha(0.04);
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: touch.has-hover || root.focused ? Theme.ink.with-alpha(0.18) : Theme.ink.with-alpha(0.08);
+    transform-scale: touch.pressed ? Motion.press-scale : touch.has-hover ? 1.01 : 1;
 
-    animate background { duration: Tokens.fade-fast; }
+    animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     HorizontalLayout {
         padding-left: 16px;
@@ -33,14 +34,18 @@ component ServerChoice inherits Rectangle {
             alignment: center;
 
             Rectangle {
-                width: 36px;
-                height: 36px;
-                border-radius: Tokens.radius;
+                width: 44px;
+                height: 44px;
+                border-radius: 10px;
                 background: Theme.gray-900;
+                border-width: 1px;
+                border-color: Theme.border;
 
                 Image {
-                    width: 22px;
-                    height: 22px;
+                    x: 10px;
+                    y: 10px;
+                    width: 24px;
+                    height: 24px;
                     source: root.mark;
                     image-fit: contain;
                 }
@@ -48,20 +53,32 @@ component ServerChoice inherits Rectangle {
         }
 
         VerticalLayout {
+            horizontal-stretch: 1;
             alignment: center;
-            spacing: 2px;
+            spacing: 3px;
 
             Text {
                 text: root.name;
                 color: Theme.ink;
-                font-size: Tokens.text-base;
+                font-size: 16px;
                 font-weight: Tokens.weight-semibold;
             }
 
             Text {
                 text: root.detail;
-                color: Theme.muted;
-                font-size: Tokens.text-sm;
+                color: Theme.muted-highlight;
+                font-size: 13px;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Icon {
+                source: @image-url("assets/icons/chevron-right.svg");
+                size: 16px;
+                tint: touch.has-hover ? Theme.ink : Theme.muted;
             }
         }
     }
@@ -71,12 +88,15 @@ component ServerChoice inherits Rectangle {
         y: -self.spread;
         width: parent.width + 2 * self.spread;
         height: parent.height + 2 * self.spread;
-        radius: Tokens.radius-lg;
+        radius: 12px;
         shown: root.focused;
     }
 
     touch := TouchArea {
         mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: root.name;
+        accessible-action-default => { root.clicked(); }
         clicked => {
             root.clicked();
         }
@@ -88,16 +108,16 @@ component Code inherits Rectangle {
 
     property <bool> long: root.code.character-count > 8;
 
-    height: 88px;
-    border-radius: Tokens.radius-lg;
+    height: 92px;
+    border-radius: 12px;
     background: Theme.gray-900;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.ink.with-alpha(0.12);
     clip: true;
 
     if root.code == "": Text {
         text: "Getting a code…";
-        color: Theme.muted;
+        color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -108,9 +128,9 @@ component Code inherits Rectangle {
         width: parent.width - 32px;
         text: root.code;
         color: Theme.ink;
-        font-size: root.long ? Tokens.text-2xl : Tokens.text-5xl;
+        font-size: root.long ? 24px : 44px;
         font-weight: Tokens.weight-bold;
-        letter-spacing: root.long ? 1px : 12px;
+        letter-spacing: root.long ? 2px : 12px;
         horizontal-alignment: center;
         vertical-alignment: center;
         overflow: elide;
@@ -136,259 +156,333 @@ export component SignInPage inherits Rectangle {
     callback field-claimed(int);
     callback submit();
 
+    property <SignInStep> held-step: root.step;
+    property <SignInStep> shown-step: Motion.on ? root.held-step : root.step;
+    property <bool> step-settled: true;
+    property <float> step-presence: root.step-settled ? 1 : 0;
+    property <int> step-dir: 1;
+
+    pure function step-order(step: SignInStep) -> int {
+        if step == SignInStep.choose { return 0; }
+        if step == SignInStep.plex || step == SignInStep.server { return 1; }
+        if step == SignInStep.quick-connect { return 2; }
+        return 3;
+    }
+
+    changed step => {
+        if !Motion.on || root.held-step == root.step {
+            root.held-step = root.step;
+            root.step-settled = true;
+        } else {
+            root.step-dir = root.step-order(root.step) >= root.step-order(root.held-step) ? 1 : -1;
+            root.step-settled = false;
+        }
+    }
+
+    animate step-presence {
+        duration: root.step-settled ? Motion.base : Motion.page-exit;
+        easing: Tokens.ease-calm;
+    }
+
+    Timer {
+        interval: Tokens.motion-page-exit;
+        running: !root.step-settled;
+        triggered => {
+            root.held-step = root.step;
+            root.step-settled = true;
+        }
+    }
+
     pure function focused(key: int) -> bool {
         return FocusState.is(Ids.sign-in, Ids.sign-in-form-row, key);
     }
 
-    background: @radial-gradient(circle, Theme.brand-900.with-alpha(0.45) 0%, Theme.background 70%);
+    background: @radial-gradient(circle, Theme.brand-900.with-alpha(0.35) 0%, Theme.background 70%);
 
-    AkaruLogo {
+    if root.height >= 600px: AkaruLogo {
         x: (parent.width - self.width) / 2;
-        y: max(24px, (parent.height - 520px) / 2 - 140px);
-        width: 100px;
-        opacity: 0.6;
+        y: max(20px, card.y - self.height - 28px);
+        width: 72px;
+        opacity: 0.72;
     }
 
-    Modal {
-        title: root.step == SignInStep.choose ? "Connect a server" : root.step == SignInStep.plex ? "Sign in with Plex" : root.step == SignInStep.quick-connect ? "Quick Connect" : root.step == SignInStep.connected ? "Connected" : "Sign in to " + root.backend;
-        background: transparent;
-        close => {
-            root.close();
-        }
+    card := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: max(24px, (parent.height - self.height) / 2);
+        width: min(520px, parent.width - 48px);
+        height: min(body.preferred-height, parent.height - 48px);
+        border-radius: 24px;
+        background: Theme.paper.with-alpha(0.62);
+        backdrop-blur: 28px;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.12);
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: #000000a6;
+        clip: true;
 
-        if root.step == SignInStep.choose: VerticalLayout {
-            spacing: 12px;
-
-            Text {
-                text: "Choose the kind of media server to add. Each step can be skipped.";
-                color: Theme.muted;
-                font-size: Tokens.text-sm;
-                wrap: word-wrap;
-            }
-
-            ServerChoice {
-                name: "Plex";
-                detail: "Sign in through plex.tv in your browser";
-                mark: @image-url("assets/brands/plex.svg");
-                focused: root.focused(0);
-                clicked => {
-                    root.choose(0);
-                }
-            }
-
-            ServerChoice {
-                name: "Jellyfin";
-                detail: "Server address and account, or Quick Connect";
-                mark: @image-url("assets/brands/jellyfin.svg");
-                focused: root.focused(1);
-                clicked => {
-                    root.choose(1);
-                }
-            }
-
-            ServerChoice {
-                name: "Emby";
-                detail: "Server address and account";
-                mark: @image-url("assets/brands/emby.svg");
-                focused: root.focused(2);
-                clicked => {
-                    root.choose(2);
-                }
-            }
-        }
-
-        if root.step == SignInStep.plex: VerticalLayout {
-            spacing: 16px;
-
-            Text {
-                text: "akaru opens plex.tv in your browser. Sign in there and allow akaru to use your account; this window continues by itself.";
-                color: Theme.foreground;
-                font-size: Tokens.text-sm;
-                wrap: word-wrap;
-            }
-
-            Waiting {
-                status: root.status;
-                active: root.code != "" || root.busy;
-                failed: root.error != "";
-            }
+        body := VerticalLayout {
+            padding: 28px;
+            spacing: 20px;
 
             HorizontalLayout {
-                spacing: 8px;
+                spacing: 12px;
 
-                Button {
-                    text: "Back";
-                    intent: ButtonIntent.gray-subtle;
-                    focused: root.focused(1);
-                    clicked => {
-                        root.activate(1);
-                    }
-                }
-
-                Rectangle {
+                Text {
                     horizontal-stretch: 1;
+                    text: root.shown-step == SignInStep.choose ? "Connect a server"
+                        : root.shown-step == SignInStep.plex ? "Sign in with Plex"
+                        : root.shown-step == SignInStep.quick-connect ? "Quick Connect"
+                        : root.shown-step == SignInStep.connected ? "Connected"
+                        : "Sign in to " + root.backend;
+                    color: Theme.ink;
+                    font-size: Tokens.text-3xl;
+                    font-weight: Tokens.weight-bold;
+                    letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
                 }
 
-                if root.code != "": Button {
-                    text: "Copy link";
-                    intent: ButtonIntent.gray-outline;
-                    focused: root.focused(2);
-                    clicked => {
-                        root.activate(2);
+                IconButton {
+                    size: Tokens.button-md;
+                    icon: @image-url("assets/icons/close.svg");
+                    tip: "Close";
+                    clicked => { root.close(); }
+                }
+            }
+
+            Rectangle {
+                width: parent.width;
+                height: step-content.preferred-height;
+                clip: true;
+
+                step-content := VerticalLayout {
+                    x: root.step-settled
+                        ? (1 - root.step-presence) * root.step-dir * 20px
+                        : (root.step-presence - 1) * root.step-dir * 20px;
+                    width: parent.width;
+                    opacity: root.step-presence;
+
+                    if root.shown-step == SignInStep.choose: VerticalLayout {
+                        spacing: 12px;
+
+                        Text {
+                            text: "Choose the kind of media server to add. Each step can be skipped.";
+                            color: Theme.muted-highlight;
+                            font-size: Tokens.text-sm;
+                            wrap: word-wrap;
+                        }
+
+                        ServerChoice {
+                            name: "Plex";
+                            detail: "Sign in through plex.tv in your browser";
+                            mark: @image-url("assets/brands/plex.svg");
+                            focused: root.focused(0);
+                            clicked => { root.choose(0); }
+                        }
+
+                        ServerChoice {
+                            name: "Jellyfin";
+                            detail: "Server address and account, or Quick Connect";
+                            mark: @image-url("assets/brands/jellyfin.svg");
+                            focused: root.focused(1);
+                            clicked => { root.choose(1); }
+                        }
+
+                        ServerChoice {
+                            name: "Emby";
+                            detail: "Server address and account";
+                            mark: @image-url("assets/brands/emby.svg");
+                            focused: root.focused(2);
+                            clicked => { root.choose(2); }
+                        }
                     }
-                }
 
-                Button {
-                    text: root.code != "" ? "Open plex.tv again" : root.busy ? "Getting a link…" : "Try again";
-                    intent: ButtonIntent.white;
-                    focused: root.focused(0);
-                    enabled: root.code != "" || !root.busy;
-                    clicked => {
-                        root.activate(0);
+                    if root.shown-step == SignInStep.plex: VerticalLayout {
+                        spacing: 16px;
+
+                        Text {
+                            text: "akaru opens plex.tv in your browser. Sign in there and allow akaru to use your account; this window continues by itself.";
+                            color: Theme.foreground;
+                            font-size: Tokens.text-sm;
+                            wrap: word-wrap;
+                        }
+
+                        if root.code != "": Code {
+                            code: root.code;
+                        }
+
+                        Waiting {
+                            status: root.status;
+                            active: root.code != "" || root.busy;
+                            failed: root.error != "";
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+
+                            Button {
+                                text: "Back";
+                                size: Tokens.button-lg;
+                                intent: ButtonIntent.gray-subtle;
+                                focused: root.focused(1);
+                                clicked => { root.activate(1); }
+                            }
+
+                            Rectangle { horizontal-stretch: 1; }
+
+                            if root.code != "": Button {
+                                text: "Copy link";
+                                size: Tokens.button-lg;
+                                intent: ButtonIntent.gray-outline;
+                                focused: root.focused(2);
+                                clicked => { root.activate(2); }
+                            }
+
+                            Button {
+                                text: root.code != "" ? "Open plex.tv again" : root.busy ? "Getting a link…" : "Try again";
+                                size: Tokens.button-lg;
+                                intent: ButtonIntent.white;
+                                focused: root.focused(0);
+                                enabled: root.code != "" || !root.busy;
+                                clicked => { root.activate(0); }
+                            }
+                        }
                     }
-                }
-            }
-        }
 
-        if root.step == SignInStep.server: VerticalLayout {
-            spacing: 16px;
+                    if root.shown-step == SignInStep.server: VerticalLayout {
+                        spacing: 14px;
 
-            TextField {
-                label: "Server address";
-                placeholder: "https://media.example.org";
-                text <=> root.server-url;
-                focused: root.focused(0);
-                claimed => {
-                    root.field-claimed(0);
-                }
-                accepted => {
-                    root.submit();
-                }
-            }
+                        TextField {
+                            label: "Server address";
+                            placeholder: "https://media.example.org";
+                            text <=> root.server-url;
+                            focused: root.focused(0);
+                            claimed => { root.field-claimed(0); }
+                            accepted => { root.submit(); }
+                        }
 
-            TextField {
-                label: "Username";
-                text <=> root.username;
-                focused: root.focused(1);
-                claimed => {
-                    root.field-claimed(1);
-                }
-                accepted => {
-                    root.submit();
-                }
-            }
+                        TextField {
+                            label: "Username";
+                            text <=> root.username;
+                            focused: root.focused(1);
+                            claimed => { root.field-claimed(1); }
+                            accepted => { root.submit(); }
+                        }
 
-            TextField {
-                label: "Password";
-                password: true;
-                text <=> root.password;
-                focused: root.focused(2);
-                claimed => {
-                    root.field-claimed(2);
-                }
-                accepted => {
-                    root.submit();
-                }
-            }
+                        TextField {
+                            label: "Password";
+                            password: true;
+                            text <=> root.password;
+                            focused: root.focused(2);
+                            claimed => { root.field-claimed(2); }
+                            accepted => { root.submit(); }
+                        }
 
-            if root.error != "": Text {
-                text: root.error;
-                color: Hues.red-300;
-                font-size: Tokens.text-sm;
-                wrap: word-wrap;
-            }
+                        Rectangle {
+                            height: 36px;
 
-            HorizontalLayout {
-                spacing: 8px;
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: root.error;
+                                color: Hues.red-300;
+                                font-size: Tokens.text-sm;
+                                vertical-alignment: center;
+                                wrap: word-wrap;
+                                opacity: root.error != "" ? 1 : 0;
 
-                Button {
-                    text: "Back";
-                    intent: ButtonIntent.gray-subtle;
-                    focused: root.focused(5);
-                    clicked => {
-                        root.activate(5);
+                                animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+
+                            Button {
+                                text: "Back";
+                                size: Tokens.button-lg;
+                                intent: ButtonIntent.gray-subtle;
+                                focused: root.focused(5);
+                                clicked => { root.activate(5); }
+                            }
+
+                            Rectangle { horizontal-stretch: 1; }
+
+                            if root.quick-connect-offered: Button {
+                                text: "Use Quick Connect";
+                                size: Tokens.button-lg;
+                                intent: ButtonIntent.gray-outline;
+                                focused: root.focused(4);
+                                enabled: !root.busy;
+                                clicked => { root.activate(4); }
+                            }
+
+                            Button {
+                                text: root.busy ? "Signing in…" : "Sign in";
+                                size: Tokens.button-lg;
+                                intent: ButtonIntent.white;
+                                focused: root.focused(3);
+                                enabled: !root.busy;
+                                clicked => { root.activate(3); }
+                            }
+                        }
                     }
-                }
 
-                Rectangle {
-                    horizontal-stretch: 1;
-                }
+                    if root.shown-step == SignInStep.quick-connect: VerticalLayout {
+                        spacing: 16px;
 
-                if root.quick-connect-offered: Button {
-                    text: "Use Quick Connect";
-                    intent: ButtonIntent.gray-outline;
-                    focused: root.focused(4);
-                    enabled: !root.busy;
-                    clicked => {
-                        root.activate(4);
+                        Text {
+                            text: "In " + root.backend + ", open your profile, choose Quick Connect and enter this code.";
+                            color: Theme.foreground;
+                            font-size: Tokens.text-sm;
+                            wrap: word-wrap;
+                        }
+
+                        Code {
+                            code: root.code;
+                        }
+
+                        Waiting {
+                            status: root.error != "" ? root.error : root.status;
+                            active: root.code != "";
+                            failed: root.error != "";
+                        }
+
+                        HorizontalLayout {
+                            alignment: start;
+
+                            Button {
+                                text: "Back";
+                                size: Tokens.button-lg;
+                                intent: ButtonIntent.gray-subtle;
+                                focused: root.focused(0);
+                                clicked => { root.activate(0); }
+                            }
+                        }
                     }
-                }
 
-                Button {
-                    text: root.busy ? "Signing in…" : "Sign in";
-                    intent: ButtonIntent.white;
-                    focused: root.focused(3);
-                    enabled: !root.busy;
-                    clicked => {
-                        root.activate(3);
-                    }
-                }
-            }
-        }
+                    if root.shown-step == SignInStep.connected: VerticalLayout {
+                        spacing: 16px;
 
-        if root.step == SignInStep.quick-connect: VerticalLayout {
-            spacing: 16px;
+                        Text {
+                            text: root.status;
+                            color: Theme.foreground;
+                            font-size: Tokens.text-base;
+                            wrap: word-wrap;
+                        }
 
-            Text {
-                text: "In " + root.backend + ", open your profile, choose Quick Connect and enter this code.";
-                color: Theme.foreground;
-                font-size: Tokens.text-sm;
-                wrap: word-wrap;
-            }
+                        HorizontalLayout {
+                            alignment: end;
 
-            Code {
-                code: root.code;
-            }
-
-            Waiting {
-                status: root.error != "" ? root.error : root.status;
-                active: root.code != "";
-                failed: root.error != "";
-            }
-
-            HorizontalLayout {
-                alignment: start;
-
-                Button {
-                    text: "Back";
-                    intent: ButtonIntent.gray-subtle;
-                    focused: root.focused(0);
-                    clicked => {
-                        root.activate(0);
-                    }
-                }
-            }
-        }
-
-        if root.step == SignInStep.connected: VerticalLayout {
-            spacing: 16px;
-
-            Text {
-                text: root.status;
-                color: Theme.foreground;
-                font-size: Tokens.text-sm;
-                wrap: word-wrap;
-            }
-
-            HorizontalLayout {
-                alignment: end;
-
-                Button {
-                    text: "Continue";
-                    intent: ButtonIntent.white;
-                    focused: root.focused(0);
-                    clicked => {
-                        root.activate(0);
+                            Button {
+                                text: "Continue";
+                                size: Tokens.button-lg;
+                                intent: ButtonIntent.white;
+                                focused: root.focused(0);
+                                clicked => { root.activate(0); }
+                            }
+                        }
                     }
                 }
             }

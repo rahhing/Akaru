@@ -306,6 +306,8 @@ impl ExtensionsController {
         callback!(on_open_repositories, |this| this.open_repositories());
         callback!(on_open_detail, |this, index, preferences| this
             .open_detail(index, preferences));
+        callback!(on_card_action, |this, index| this.card_action(index));
+        callback!(on_clear_filters, |this| this.clear_filters());
         callback!(on_close_detail, |this| this.close_detail());
         callback!(on_install_folder, |this| this.install_folder());
         callback!(on_install, |this| this.install());
@@ -322,6 +324,37 @@ impl ExtensionsController {
         callback!(on_approve, |this| this.approve());
         callback!(on_open_link, |this, index, code| this
             .open_link(index, code));
+    }
+
+    fn clear_filters(&self) {
+        self.set_filter(None, Some(0), Some("".into()));
+    }
+
+    fn card_action(&self, index: i32) {
+        let Some(choice) = self.rows.borrow().get(index as usize).cloned() else {
+            return;
+        };
+        let installed_update = self
+            .snapshot
+            .borrow()
+            .installed
+            .iter()
+            .find(|item| item.entry.id == choice.id)
+            .and_then(|item| item.update.as_ref().map(|_| item.entry.id.clone()));
+
+        if let Some(id) = installed_update {
+            self.selected.replace(Some(Choice {
+                id: id.clone(),
+                repository: choice.repository,
+                installed: true,
+            }));
+            self.run(Work::Update(id));
+        } else if !choice.installed {
+            self.selected.replace(Some(choice.clone()));
+            self.run(Work::Install(choice));
+        } else {
+            self.open_detail(index, true);
+        }
     }
 
     fn set_filter(&self, tab: Option<i32>, kind: Option<i32>, search: Option<SharedString>) {
@@ -771,7 +804,12 @@ impl ExtensionsController {
     }
 
     fn open_link(&self, index: i32, code: bool) {
-        let Some(choice) = self.rows.borrow().get(index as usize).cloned() else {
+        let choice = if index < 0 {
+            self.selected.borrow().clone()
+        } else {
+            self.rows.borrow().get(index as usize).cloned()
+        };
+        let Some(choice) = choice else {
             return;
         };
         let catalog = self.snapshot.borrow();

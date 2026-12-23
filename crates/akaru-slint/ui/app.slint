@@ -858,7 +858,7 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        if root.page == PageKind.extensions && (ExtensionsData.detail-open || ExtensionsData.modal != ""): ExtensionsOverlay {
+        if root.page == PageKind.extensions: ExtensionsOverlay {
             width: root.width;
             height: root.height;
         }

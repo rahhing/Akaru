@@ -1,11 +1,11 @@
 import { ShellLayout } from "settings-data.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { ComboBox, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
-import { Hues, Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
-import { Drawer, Modal } from "components/overlay.slint";
-import { TextField } from "components/field.slint";
+import { Hues, Overlay, Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
+import { SelectField, TextField } from "components/field.slint";
+import { Motion } from "components/motion.slint";
 import { Segmented } from "components/tabs.slint";
 import { Icon } from "components/basics.slint";
 import { FocusState, Ids } from "state.slint";
@@ -99,6 +99,8 @@ export global ExtensionsData {
     callback update-all();
     callback open-repositories();
     callback open-detail(int, bool);
+    callback card-action(int);
+    callback clear-filters();
     callback close-detail();
     callback install();
     callback install-folder();
@@ -118,17 +120,17 @@ component Pill inherits Rectangle {
     in property <color> tone: Theme.muted-highlight;
 
     height: 24px;
-    width: tag.preferred-width + 16px;
-    border-radius: 6px;
-    background: root.tone.with-alpha(0.10);
+    width: ceil((tag.preferred-width + 16px) / 1px) * 1px;
+    border-radius: self.height / 2;
+    background: root.tone.with-alpha(0.12);
 
     tag := Text {
+        x: floor((parent.width - self.width) / 2 / 1px) * 1px;
+        y: floor((parent.height - self.height) / 2 / 1px) * 1px;
         text: root.label;
         color: root.tone;
         font-size: Tokens.text-xs;
         font-weight: Tokens.weight-medium;
-        horizontal-alignment: center;
-        vertical-alignment: center;
     }
 }
 
@@ -137,11 +139,10 @@ component ExtensionIcon inherits Rectangle {
 
     width: 48px;
     height: 48px;
-    border-radius: 10px;
-    background: root.card.icon-kind == 1 ? Hues.blue-400.with-alpha(0.15)
-        : root.card.icon-kind == 2 ? Theme.brand-400.with-alpha(0.15)
-        : root.card.icon-kind == 3 ? Hues.green-400.with-alpha(0.15)
-        : Hues.orange-400.with-alpha(0.15);
+    border-radius: 12px;
+    background: Theme.subtle;
+    border-width: 1px;
+    border-color: Theme.border;
     clip: true;
 
     if root.card.has-icon: Image {
@@ -152,118 +153,148 @@ component ExtensionIcon inherits Rectangle {
     }
 
     if !root.card.has-icon: Icon {
+        x: 13px;
+        y: 13px;
         source: root.card.icon-kind == 1 ? @image-url("assets/icons/downloads.svg")
             : root.card.icon-kind == 2 ? @image-url("assets/icons/film.svg")
             : root.card.icon-kind == 3 ? @image-url("assets/icons/lists.svg")
             : @image-url("assets/icons/extensions.svg");
-        tint: root.card.icon-kind == 1 ? Hues.blue-200
-            : root.card.icon-kind == 2 ? Theme.brand-300
-            : root.card.icon-kind == 3 ? Hues.green-200
-            : Hues.orange-300;
-        size: 23px;
+        tint: Theme.foreground;
+        size: 22px;
     }
 }
 
 component Card inherits Rectangle {
     in property <ExtensionCardData> card;
 
-    height: 192px;
+    property <bool> unavailable: root.card.status == "Unavailable" || root.card.status == "Unsupported" || root.card.status == "Requires browser";
+
+    height: 204px;
     border-radius: 12px;
-    background: hover.has-hover ? Theme.gray-800 : Theme.gray-900;
+    background: hover.has-hover ? Theme.gray-800 : Theme.paper;
     border-width: 1px;
     border-color: FocusState.is(Ids.extensions, 3, root.card.key) ? Theme.ring
-        : root.card.broken ? Hues.orange-600
-        : root.card.update ? Hues.green-600 : Theme.border;
+        : root.card.broken ? Hues.orange-400.with-alpha(0.6)
+        : root.card.update ? Hues.green-400.with-alpha(0.55)
+        : hover.has-hover ? Theme.ink.with-alpha(0.2) : Theme.border;
+    transform-scale: hover.pressed ? Motion.press-scale : hover.has-hover ? 1.01 : 1;
+
+    animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     hover := TouchArea {
+        accessible-role: button;
+        accessible-label: root.card.name;
+        accessible-action-default => { ExtensionsData.open-detail(root.card.key, false); }
         clicked => { ExtensionsData.open-detail(root.card.key, false); }
         mouse-cursor: pointer;
     }
 
     VerticalLayout {
-        padding: 14px;
-        spacing: 9px;
+        padding: 16px;
+        spacing: 12px;
 
         HorizontalLayout {
-            spacing: 11px;
+            spacing: 12px;
 
             ExtensionIcon { card: root.card; }
 
             VerticalLayout {
                 horizontal-stretch: 1;
+                alignment: center;
                 spacing: 3px;
 
-                Text {
-                    text: root.card.name;
-                    color: Theme.ink;
-                    font-size: Tokens.text-base;
-                    font-weight: Tokens.weight-semibold;
-                    overflow: elide;
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.card.name;
+                        color: Theme.ink;
+                        font-size: 15px;
+                        font-weight: Tokens.weight-semibold;
+                        overflow: elide;
+                    }
+
+                    if root.card.update: Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: Hues.green-400;
+                    }
                 }
 
                 Text {
-                    text: root.card.author != "" ? root.card.author + "  ·  " + root.card.version : root.card.version;
+                    text: root.card.author != "" ? root.card.author + " · " + root.card.version : root.card.version;
                     color: Theme.muted-highlight;
-                    font-size: Tokens.text-xs;
+                    font-size: 13px;
                     overflow: elide;
                 }
 
                 Text {
                     text: root.card.kind;
-                    color: Theme.muted-highlight;
-                    font-size: Tokens.text-xs;
+                    color: Theme.muted;
+                    font-size: 12px;
                     overflow: elide;
                 }
             }
         }
 
         Text {
-            height: 32px;
+            height: 38px;
             text: root.card.description;
             color: Theme.muted-highlight;
-            font-size: Tokens.text-xs;
+            font-size: 13px;
             wrap: word-wrap;
             overflow: elide;
         }
 
         HorizontalLayout {
-            spacing: 6px;
-            alignment: start;
+            spacing: 8px;
 
-            Pill { label: root.card.trust; tone: root.card.trust-tone; }
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+                alignment: start;
 
-            if root.card.status != "": Pill { label: root.card.status; tone: root.card.status-tone; }
-        }
+                VerticalLayout {
+                    alignment: center;
+                    Pill { label: root.card.trust; tone: root.card.trust-tone; }
+                }
 
-        HorizontalLayout {
-            spacing: 6px;
-            alignment: start;
+                if root.card.status != "": VerticalLayout {
+                    alignment: center;
+                    Pill { label: root.card.status; tone: root.card.status-tone; }
+                }
+            }
 
-            if root.card.installed: Button {
-                text: "Preferences";
-                size: Tokens.button-xs;
+            if root.card.update: Button {
+                text: "Update";
+                size: Tokens.button-md;
+                intent: ButtonIntent.white;
+                enabled: !ExtensionsData.busy;
+                clicked => { ExtensionsData.card-action(root.card.key); }
+            }
+
+            if !root.card.update && root.card.installed: Button {
+                text: "Settings";
+                size: Tokens.button-md;
+                intent: ButtonIntent.gray-subtle;
                 clicked => { ExtensionsData.open-detail(root.card.key, true); }
             }
 
-            Button {
-                text: "Info";
-                size: Tokens.button-xs;
-                intent: ButtonIntent.gray-outline;
-                clicked => { ExtensionsData.open-detail(root.card.key, false); }
-            }
-
-            if root.card.docs: Button {
-                text: "Docs";
-                size: Tokens.button-xs;
-                intent: ButtonIntent.gray-outline;
-                clicked => { ExtensionsData.open-link(root.card.key, false); }
-            }
-
-            if root.card.code: Button {
-                text: "Code";
-                size: Tokens.button-xs;
-                intent: ButtonIntent.gray-outline;
-                clicked => { ExtensionsData.open-link(root.card.key, true); }
+            if !root.card.installed: Button {
+                text: root.unavailable ? "Details" : "Install";
+                size: Tokens.button-md;
+                intent: root.unavailable ? ButtonIntent.gray-outline : ButtonIntent.white;
+                enabled: !ExtensionsData.busy;
+                clicked => {
+                    if root.unavailable {
+                        ExtensionsData.open-detail(root.card.key, false);
+                    } else {
+                        ExtensionsData.card-action(root.card.key);
+                    }
+                }
             }
         }
     }
@@ -272,25 +303,25 @@ component Card inherits Rectangle {
 component ExtensionGroup inherits VerticalLayout {
     in property <ExtensionGroupData> group;
     in property <int> columns: 3;
-    property <length> gap: 12px;
+    property <length> gap: 14px;
 
-    spacing: root.group.title == "" ? 0px : 10px;
+    spacing: root.group.title == "" ? 0px : 14px;
 
     if root.group.title != "": Text {
         text: root.group.title;
-        color: Theme.foreground;
-        font-size: Tokens.text-base;
+        color: Theme.ink;
+        font-size: 22px;
         font-weight: Tokens.weight-semibold;
     }
 
     Rectangle {
-        height: ceil(root.group.cards.length / (1.0 * root.columns)) * (192px + root.gap) - root.gap;
+        height: ceil(root.group.cards.length / (1.0 * root.columns)) * (204px + root.gap) - root.gap;
 
         for item[index] in root.group.cards: Card {
             property <length> span: (parent.width + root.gap) / root.columns;
 
             x: Math.mod(index, root.columns) * self.span;
-            y: floor(index / (1.0 * root.columns)) * (192px + root.gap);
+            y: floor(index / (1.0 * root.columns)) * (204px + root.gap);
             width: self.span - root.gap;
             card: item;
         }
@@ -298,6 +329,8 @@ component ExtensionGroup inherits VerticalLayout {
 }
 
 export component ExtensionsPage inherits Rectangle {
+    property <bool> filtered: ExtensionsData.search != "" || ExtensionsData.kind > 0;
+
     background: Theme.background;
 
     VerticalLayout {
@@ -305,53 +338,73 @@ export component ExtensionsPage inherits Rectangle {
         width: parent.width - self.x;
         y: ShellLayout.page-top;
         height: parent.height - self.y;
-        padding-top: 37px;
-        spacing: 22px;
+        padding-top: 28px;
+        spacing: 20px;
 
         VerticalLayout {
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
-            spacing: 19px;
+            spacing: 18px;
 
             HorizontalLayout {
-                spacing: 8px;
+                spacing: 12px;
 
-                Text {
-                    text: "Extensions";
-                    color: Theme.ink;
-                    font-size: 32px;
-                    font-weight: Tokens.weight-bold;
-                    vertical-alignment: center;
+                VerticalLayout {
                     horizontal-stretch: 1;
+                    spacing: 6px;
+
+                    Text {
+                        text: "Extensions";
+                        color: Theme.ink;
+                        font-size: Tokens.text-3xl;
+                        font-weight: Tokens.weight-bold;
+                        letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
+                    }
+
+                    Text {
+                        text: ExtensionsData.update-count > 0
+                            ? (ExtensionsData.update-count == 1 ? "1 update available" : ExtensionsData.update-count + " updates available")
+                            : "Providers, sources and palettes";
+                        color: Theme.muted-highlight;
+                        font-size: Tokens.text-sm;
+                    }
                 }
 
-                if ExtensionsData.tab == 0 && ExtensionsData.update-count > 0: Button {
-                    text: "Update all (" + ExtensionsData.update-count + ")";
-                    enabled: !ExtensionsData.busy;
-                    intent: ButtonIntent.primary-subtle;
-                    focused: FocusState.is(Ids.extensions, 2, 1);
-                    y: (parent.height - self.height) / 2;
-                    clicked => { ExtensionsData.update-all(); }
-                }
+                VerticalLayout {
+                    alignment: center;
 
-                Button {
-                    text: "Install from folder";
-                    intent: ButtonIntent.gray-subtle;
-                    enabled: !ExtensionsData.busy;
-                    focused: FocusState.is(Ids.extensions, 2, 4);
-                    y: (parent.height - self.height) / 2;
-                    clicked => { ExtensionsData.install-folder(); }
-                }
+                    HorizontalLayout {
+                        spacing: 10px;
 
-                Button {
-                    text: "Add repository";
-                    has-icon: true;
-                    icon: @image-url("assets/icons/plus.svg");
-                    intent: ButtonIntent.white;
-                    enabled: !ExtensionsData.busy;
-                    focused: FocusState.is(Ids.extensions, 2, 2);
-                    y: (parent.height - self.height) / 2;
-                    clicked => { ExtensionsData.open-repositories(); }
+                        if ExtensionsData.tab == 0 && ExtensionsData.update-count > 0: Button {
+                            text: "Update all (" + ExtensionsData.update-count + ")";
+                            size: Tokens.button-lg;
+                            enabled: !ExtensionsData.busy;
+                            intent: ButtonIntent.primary-subtle;
+                            focused: FocusState.is(Ids.extensions, 2, 1);
+                            clicked => { ExtensionsData.update-all(); }
+                        }
+
+                        Button {
+                            text: "Install from folder";
+                            size: Tokens.button-lg;
+                            intent: ButtonIntent.gray-subtle;
+                            enabled: !ExtensionsData.busy;
+                            focused: FocusState.is(Ids.extensions, 2, 4);
+                            clicked => { ExtensionsData.install-folder(); }
+                        }
+
+                        Button {
+                            text: "Add repository";
+                            size: Tokens.button-lg;
+                            has-icon: true;
+                            icon: @image-url("assets/icons/plus.svg");
+                            intent: ButtonIntent.white;
+                            enabled: !ExtensionsData.busy;
+                            focused: FocusState.is(Ids.extensions, 2, 2);
+                            clicked => { ExtensionsData.open-repositories(); }
+                        }
+                    }
                 }
             }
 
@@ -370,7 +423,7 @@ export component ExtensionsPage inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
 
                 TextField {
-                    width: 240px;
+                    width: min(240px, root.width * 0.22);
                     placeholder: "Search extensions";
                     has-icon: true;
                     icon: @image-url("assets/icons/search-field.svg");
@@ -379,18 +432,18 @@ export component ExtensionsPage inherits Rectangle {
                     edited(value) => { ExtensionsData.search-edited(value); }
                 }
 
-                ComboBox {
-                    width: 166px;
-                    height: Tokens.button-lg;
+                SelectField {
+                    width: 176px;
+                    horizontal-stretch: 0;
                     model: ["All kinds", "Anime torrent", "Online streaming", "Manga", "Catalog sources", "Metadata providers", "Trackers", "Release feeds", "Plugins", "Palettes", "Novels", "Other"];
                     current-index: ExtensionsData.kind;
-                    selected => { ExtensionsData.kind-selected(self.current-index); }
+                    selected(index) => { ExtensionsData.kind-selected(index); }
                 }
 
                 IconButton {
                     icon: @image-url("assets/icons/refresh.svg");
                     tip: "Refresh repositories";
-                    size: Tokens.button-md;
+                    size: Tokens.button-lg;
                     intent: ButtonIntent.gray-outline;
                     enabled: !ExtensionsData.busy;
                     focused: FocusState.is(Ids.extensions, 2, 3);
@@ -419,47 +472,75 @@ export component ExtensionsPage inherits Rectangle {
                 height: self.preferred-height;
                 padding-left: PageLayout.gutter(root.width);
                 padding-right: PageLayout.gutter(root.width);
-                padding-bottom: 36px;
-                spacing: 24px;
+                padding-bottom: 48px + ShellLayout.bottom-overlay;
+                spacing: 34px;
                 alignment: start;
 
                 if ExtensionsData.groups.length == 0: Rectangle {
-                    height: 220px;
+                    height: 224px;
                     border-radius: 12px;
                     border-width: 1px;
                     border-color: Theme.border;
-                    background: Theme.gray-900;
+                    background: Theme.paper;
 
                     VerticalLayout {
                         alignment: center;
                         spacing: 12px;
+                        padding: 24px;
 
                         HorizontalLayout {
                             alignment: center;
 
                             Icon {
                                 source: @image-url("assets/icons/extensions.svg");
-                                tint: Theme.muted-highlight;
-                                size: 27px;
+                                tint: Theme.muted;
+                                size: 32px;
                             }
                         }
 
                         Text {
-                            text: ExtensionsData.search != "" || ExtensionsData.kind > 0 ? "No matching extensions"
+                            text: root.filtered ? "No matching extensions"
                                 : ExtensionsData.tab == 0 ? "No installed extensions" : "No extensions available";
-                            color: Theme.foreground;
-                            font-size: Tokens.text-lg;
+                            color: Theme.ink;
+                            font-size: 18px;
                             font-weight: Tokens.weight-semibold;
                             horizontal-alignment: center;
                         }
 
-                        if ExtensionsData.tab == 0 && ExtensionsData.search == "" && ExtensionsData.kind == 0: HorizontalLayout {
-                            alignment: center;
+                        Text {
+                            text: root.filtered ? "Try a different search term or reset your filters."
+                                : ExtensionsData.tab == 0 ? "Install extensions from the Marketplace or from a local folder."
+                                : "Refresh repositories or add a custom extension source.";
+                            color: Theme.muted;
+                            font-size: Tokens.text-sm;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
 
-                            Button {
+                        HorizontalLayout {
+                            alignment: center;
+                            padding-top: 4px;
+
+                            if root.filtered: Button {
+                                text: "Clear filters";
+                                size: Tokens.button-md;
+                                intent: ButtonIntent.primary-subtle;
+                                clicked => { ExtensionsData.clear-filters(); }
+                            }
+
+                            if !root.filtered && ExtensionsData.tab == 0: Button {
                                 text: "Browse marketplace";
+                                size: Tokens.button-md;
                                 intent: ButtonIntent.primary-subtle;
                                 clicked => { ExtensionsData.tab-selected(1); }
+                            }
+
+                            if !root.filtered && ExtensionsData.tab == 1: Button {
+                                text: "Refresh repositories";
+                                size: Tokens.button-md;
+                                intent: ButtonIntent.primary-subtle;
+                                enabled: !ExtensionsData.busy;
+                                clicked => { ExtensionsData.refresh(); }
                             }
                         }
                     }
@@ -477,92 +558,228 @@ export component ExtensionsPage inherits Rectangle {
 component Notes inherits VerticalLayout {
     in property <[ExtensionNote]> items;
 
-    spacing: 7px;
+    spacing: 8px;
 
     for note in root.items: Text {
         text: note.text;
         color: note.tone;
-        font-size: Tokens.text-sm;
+        font-size: 13px;
         wrap: word-wrap;
     }
 }
 
-component Preference inherits VerticalLayout {
+component Preference inherits Rectangle {
     in property <ExtensionPreferenceData> item;
+    in property <bool> active: true;
     property <string> value: root.item.value;
 
-    spacing: 6px;
+    height: content.preferred-height;
+    border-radius: 12px;
+    background: Theme.ink.with-alpha(0.04);
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.08);
 
     function submit() {
-        if !ExtensionsData.busy && (root.item.kind != 3 || root.value != "") {
+        if root.active && !ExtensionsData.busy && (root.item.kind != 3 || root.value != "") {
             ExtensionsData.save-preference(root.item.key, root.value, false);
             if root.item.kind == 3 { root.value = ""; }
         }
     }
 
-    Text {
-        text: root.item.label;
-        color: Theme.foreground;
-        font-size: Tokens.text-sm;
-        font-weight: Tokens.weight-semibold;
-    }
+    content := VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
 
-    HorizontalLayout {
-        spacing: 8px;
+        if root.item.kind == 1: HorizontalLayout {
+            spacing: 12px;
 
-        if root.item.kind == 1: Button {
-            text: root.item.value == "true" ? "On" : "Off";
-            enabled: !ExtensionsData.busy;
-            intent: root.item.value == "true" ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
-            clicked => { ExtensionsData.save-preference(root.item.key, root.item.value == "true" ? "false" : "true", false); }
-        }
+            Text {
+                horizontal-stretch: 1;
+                text: root.item.label;
+                color: Theme.ink;
+                font-size: 14px;
+                font-weight: Tokens.weight-medium;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
 
-        if root.item.kind == 2: ComboBox {
-            horizontal-stretch: 1;
-            model: root.item.options;
-            current-index: root.item.selected;
-            selected => {
-                if self.current-index >= 0 {
-                    ExtensionsData.save-preference(root.item.key, root.item.option-values[self.current-index], false);
+            ToggleSwitch {
+                label: root.item.label;
+                checked: root.item.value == "true";
+                enabled: root.active && !ExtensionsData.busy;
+                toggled => {
+                    ExtensionsData.save-preference(
+                        root.item.key,
+                        root.item.value == "true" ? "false" : "true",
+                        false,
+                    );
                 }
             }
         }
 
-        if root.item.kind != 1 && root.item.kind != 2: TextField {
-            horizontal-stretch: 1;
-            password: root.item.kind == 3;
-            placeholder: root.item.kind == 3 ? (root.item.has-secret ? "Saved in secret store" : "Enter a value") : "";
-            text <=> root.value;
-            accepted => { root.submit(); }
+        if root.item.kind != 1: Text {
+            text: root.item.label;
+            color: Theme.ink;
+            font-size: 14px;
+            font-weight: Tokens.weight-medium;
         }
 
-        if root.item.kind != 1 && root.item.kind != 2: Button {
-            text: "Save";
-            enabled: !ExtensionsData.busy && root.value != root.item.value && (root.item.kind != 3 || root.value != "");
-            intent: ButtonIntent.gray-outline;
-            y: (parent.height - self.height) / 2;
-            clicked => { root.submit(); }
+        if root.item.kind == 2: SelectField {
+            enabled: root.active && !ExtensionsData.busy;
+            model: root.item.options;
+            current-index: root.item.selected;
+            selected(index) => {
+                if index >= 0 {
+                    ExtensionsData.save-preference(root.item.key, root.item.option-values[index], false);
+                }
+            }
         }
 
-        if root.item.kind == 3 && root.item.has-secret: IconButton {
-            icon: @image-url("assets/icons/trash.svg");
-            tip: "Clear saved secret";
-            size: Tokens.button-md;
-            enabled: !ExtensionsData.busy;
-            intent: ButtonIntent.gray-outline;
-            y: (parent.height - self.height) / 2;
-            clicked => { ExtensionsData.save-preference(root.item.key, "", true); }
+        if root.item.kind != 1 && root.item.kind != 2: HorizontalLayout {
+            spacing: 8px;
+
+            TextField {
+                horizontal-stretch: 1;
+                password: root.item.kind == 3;
+                placeholder: root.item.kind == 3 ? (root.item.has-secret ? "Saved in secret store" : "Enter a value") : "";
+                text <=> root.value;
+                accepted => { root.submit(); }
+            }
+
+            Button {
+                text: "Save";
+                size: Tokens.button-lg;
+                enabled: root.active && !ExtensionsData.busy && root.value != root.item.value && (root.item.kind != 3 || root.value != "");
+                intent: ButtonIntent.white;
+                clicked => { root.submit(); }
+            }
+
+            if root.item.kind == 3 && root.item.has-secret: IconButton {
+                icon: @image-url("assets/icons/trash.svg");
+                tip: "Clear saved secret";
+                size: Tokens.button-lg;
+                enabled: root.active && !ExtensionsData.busy;
+                intent: ButtonIntent.gray-outline;
+                clicked => { ExtensionsData.save-preference(root.item.key, "", true); }
+            }
         }
     }
 }
 
-component ExtensionDrawer inherits Drawer {
-    panel-width: 470px;
-    title: ExtensionsData.detail.name;
+component FrostedSheet inherits Rectangle {
+    in property <length> sheet-width: 600px;
+    in property <float> presence: 1;
+    in property <bool> active: true;
+    in property <bool> closable: true;
+    callback close();
+
+    background: Overlay.dark.with-alpha(0.62 * root.presence);
+
+    TouchArea {
+        enabled: root.active;
+        clicked => {
+            if root.closable {
+                root.close();
+            }
+        }
+    }
+
+    panel := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: max(24px, (parent.height - self.height) / 2) + (1 - root.presence) * Motion.rise;
+        width: min(root.sheet-width, parent.width - 48px);
+        height: min(body.preferred-height, parent.height - 48px);
+        border-radius: 24px;
+        background: Theme.paper.with-alpha(0.62);
+        backdrop-blur: root.presence * 28px;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.12);
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: #000000a6;
+        opacity: root.presence;
+        transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
+        clip: true;
+
+        TouchArea {
+            enabled: root.active;
+        }
+
+        body := VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            @children
+        }
+
+        if root.closable: IconButton {
+            x: parent.width - self.width - 18px;
+            y: 18px;
+            size: Tokens.button-md;
+            icon: @image-url("assets/icons/close.svg");
+            tip: "Close";
+            enabled: root.active;
+            clicked => { root.close(); }
+        }
+    }
+}
+
+component ExtensionSheet inherits FrostedSheet {
+    sheet-width: 640px;
     close => { ExtensionsData.close-detail(); }
 
+    HorizontalLayout {
+        padding-right: 44px;
+        spacing: 14px;
+
+        ExtensionIcon { card: ExtensionsData.detail; }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+
+            Text {
+                text: ExtensionsData.detail.name;
+                color: Theme.ink;
+                font-size: 22px;
+                font-weight: Tokens.weight-semibold;
+                overflow: elide;
+            }
+
+            Text {
+                text: ExtensionsData.detail.author != ""
+                    ? ExtensionsData.detail.kind + " · " + ExtensionsData.detail.version + " · " + ExtensionsData.detail.author
+                    : ExtensionsData.detail.kind + " · " + ExtensionsData.detail.version;
+                color: Theme.muted-highlight;
+                font-size: 13px;
+                overflow: elide;
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+
+        Pill { label: ExtensionsData.detail.trust; tone: ExtensionsData.detail.trust-tone; }
+        if ExtensionsData.detail.status != "": Pill { label: ExtensionsData.detail.status; tone: ExtensionsData.detail.status-tone; }
+        if ExtensionsData.detail.docs: Button {
+            text: "Docs";
+            size: Tokens.button-md;
+            intent: ButtonIntent.gray-outline;
+            enabled: root.active;
+            clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, false); }
+        }
+        if ExtensionsData.detail.code: Button {
+            text: "Code";
+            size: Tokens.button-md;
+            intent: ButtonIntent.gray-outline;
+            enabled: root.active;
+            clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, true); }
+        }
+    }
+
     ScrollView {
-        height: max(150px, root.height - 176px - (ExtensionsData.detail-notice != "" ? 42px : 0px));
+        height: min(details.preferred-height, max(160px, root.height - 300px - (ExtensionsData.detail-notice != "" ? 36px : 0px)));
         content-width: self.width;
         content-height: details.preferred-height;
         content-y: ExtensionsData.focus-preferences ? min(0px, self.visible-height - self.content-height) : 0px;
@@ -571,75 +788,70 @@ component ExtensionDrawer inherits Drawer {
             width: parent.width;
             height: self.preferred-height;
             spacing: 18px;
-            padding-bottom: 10px;
+            padding-bottom: 6px;
             alignment: start;
-
-            HorizontalLayout {
-                spacing: 12px;
-
-                ExtensionIcon { card: ExtensionsData.detail; }
-
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 6px;
-
-                    Text {
-                        text: ExtensionsData.detail.kind + "  ·  " + ExtensionsData.detail.version;
-                        color: Theme.foreground;
-                        font-size: Tokens.text-sm;
-                    }
-
-                    Text {
-                        text: ExtensionsData.detail.author;
-                        color: Theme.muted-highlight;
-                        font-size: Tokens.text-xs;
-                        overflow: elide;
-                    }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 7px;
-                alignment: start;
-
-                Pill { label: ExtensionsData.detail.trust; tone: ExtensionsData.detail.trust-tone; }
-                if ExtensionsData.detail.status != "": Pill { label: ExtensionsData.detail.status; tone: ExtensionsData.detail.status-tone; }
-            }
 
             if ExtensionsData.detail.description != "": Text {
                 text: ExtensionsData.detail.description;
                 color: Theme.foreground;
-                font-size: Tokens.text-sm;
+                font-size: 14px;
                 wrap: word-wrap;
             }
 
             if ExtensionsData.language != "": Text {
-                text: ExtensionsData.language;
+                text: "Languages · " + ExtensionsData.language;
                 color: Theme.muted-highlight;
-                font-size: Tokens.text-xs;
+                font-size: 13px;
                 wrap: word-wrap;
             }
 
             VerticalLayout {
                 spacing: 8px;
 
-                Text { text: "Permissions"; color: Theme.ink; font-size: Tokens.text-base; font-weight: Tokens.weight-semibold; }
-                Notes { items: ExtensionsData.permissions; }
+                Text {
+                    text: "Permissions";
+                    color: Theme.ink;
+                    font-size: 15px;
+                    font-weight: Tokens.weight-semibold;
+                }
+
+                Rectangle {
+                    height: perm-notes.preferred-height + 24px;
+                    border-radius: 12px;
+                    background: Theme.ink.with-alpha(0.04);
+                    border-width: 1px;
+                    border-color: Theme.ink.with-alpha(0.08);
+
+                    perm-notes := Notes {
+                        x: 14px;
+                        y: 12px;
+                        width: parent.width - 28px;
+                        items: ExtensionsData.permissions;
+                    }
+                }
             }
 
             if ExtensionsData.detail-installed: VerticalLayout {
-                spacing: 11px;
+                spacing: 10px;
 
-                Text { text: "Preferences"; color: Theme.ink; font-size: Tokens.text-base; font-weight: Tokens.weight-semibold; }
+                Text {
+                    text: "Settings";
+                    color: Theme.ink;
+                    font-size: 15px;
+                    font-weight: Tokens.weight-semibold;
+                }
 
                 if ExtensionsData.settings-loading || ExtensionsData.provider-summary != "": Text {
                     text: ExtensionsData.settings-loading ? "Loading provider settings…" : ExtensionsData.provider-summary;
                     color: Theme.muted-highlight;
-                    font-size: Tokens.text-sm;
+                    font-size: 13px;
                     wrap: word-wrap;
                 }
 
-                for item in ExtensionsData.preferences: Preference { item: item; }
+                for item in ExtensionsData.preferences: Preference {
+                    item: item;
+                    active: root.active;
+                }
             }
         }
     }
@@ -652,44 +864,60 @@ component ExtensionDrawer inherits Drawer {
     }
 
     HorizontalLayout {
-        spacing: 7px;
-        alignment: start;
-
-        if ExtensionsData.detail-updatable: Button {
-            text: "Review update";
-            intent: ButtonIntent.primary-subtle;
-            enabled: !ExtensionsData.busy;
-            clicked => { ExtensionsData.update(); }
-        }
+        spacing: 8px;
 
         if ExtensionsData.detail-installed: Button {
             text: ExtensionsData.detail-enabled ? "Disable" : "Enable";
+            size: Tokens.button-md;
             intent: ButtonIntent.gray-outline;
-            enabled: !ExtensionsData.busy;
+            enabled: root.active && !ExtensionsData.busy;
             clicked => { ExtensionsData.toggle(); }
         }
 
         if ExtensionsData.detail-installed: Button {
             text: "Uninstall";
+            size: Tokens.button-md;
             intent: ButtonIntent.gray-outline;
-            enabled: !ExtensionsData.busy;
+            enabled: root.active && !ExtensionsData.busy;
             clicked => { ExtensionsData.uninstall(); }
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        if ExtensionsData.detail-updatable: Button {
+            text: "Review update";
+            size: Tokens.button-md;
+            intent: ButtonIntent.white;
+            enabled: root.active && !ExtensionsData.busy;
+            clicked => { ExtensionsData.update(); }
         }
 
         if !ExtensionsData.detail-installed: Button {
             text: ExtensionsData.can-install ? "Review & install" : "Unavailable";
+            size: Tokens.button-md;
             intent: ButtonIntent.white;
-            enabled: ExtensionsData.can-install && !ExtensionsData.busy;
+            enabled: root.active && ExtensionsData.can-install && !ExtensionsData.busy;
             clicked => { ExtensionsData.install(); }
         }
     }
 }
 
-component ConsentDialog inherits Modal {
-    title: ExtensionsData.modal-title;
-    panel-width: 580px;
+component ConsentDialog inherits FrostedSheet {
+    sheet-width: 580px;
     closable: !ExtensionsData.busy;
     close => { ExtensionsData.close-modal(); }
+
+    HorizontalLayout {
+        padding-right: 40px;
+
+        Text {
+            text: ExtensionsData.modal-title;
+            color: Theme.ink;
+            font-size: 22px;
+            font-weight: Tokens.weight-semibold;
+            wrap: word-wrap;
+        }
+    }
 
     Text {
         text: ExtensionsData.modal-subtitle;
@@ -699,7 +927,7 @@ component ConsentDialog inherits Modal {
     }
 
     if ExtensionsData.consent-notes.length > 0: ScrollView {
-        height: min(335px, count.preferred-height + 4px);
+        height: min(320px, count.preferred-height + 4px);
         content-width: self.width;
 
         count := Notes {
@@ -721,25 +949,37 @@ component ConsentDialog inherits Modal {
 
         Button {
             text: "Cancel";
+            size: Tokens.button-md;
             intent: ButtonIntent.gray-outline;
-            enabled: !ExtensionsData.busy;
+            enabled: root.active && !ExtensionsData.busy;
             clicked => { ExtensionsData.close-modal(); }
         }
 
         Button {
             text: ExtensionsData.modal-action;
+            size: Tokens.button-md;
             intent: ExtensionsData.modal == "uninstall" ? ButtonIntent.danger : ButtonIntent.white;
-            enabled: !ExtensionsData.busy;
+            enabled: root.active && !ExtensionsData.busy;
             clicked => { ExtensionsData.approve(); }
         }
     }
 }
 
-component RepositoriesDialog inherits Modal {
-    title: "Add repository";
-    panel-width: 640px;
+component RepositoriesDialog inherits FrostedSheet {
+    sheet-width: 640px;
     closable: !ExtensionsData.busy;
     close => { ExtensionsData.close-modal(); }
+
+    HorizontalLayout {
+        padding-right: 40px;
+
+        Text {
+            text: "Add repository";
+            color: Theme.ink;
+            font-size: 22px;
+            font-weight: Tokens.weight-semibold;
+        }
+    }
 
     TextField {
         label: "Repository or manifest URL";
@@ -767,8 +1007,9 @@ component RepositoriesDialog inherits Modal {
 
         Button {
             text: "Add repository";
+            size: Tokens.button-md;
             intent: ButtonIntent.white;
-            enabled: ExtensionsData.repository-url != "" && !ExtensionsData.busy;
+            enabled: root.active && ExtensionsData.repository-url != "" && !ExtensionsData.busy;
             clicked => { ExtensionsData.add-repository(ExtensionsData.repository-url, ExtensionsData.repository-key); }
         }
     }
@@ -777,8 +1018,8 @@ component RepositoriesDialog inherits Modal {
 
     Text {
         text: "Configured repositories";
-        color: Theme.foreground;
-        font-size: Tokens.text-sm;
+        color: Theme.ink;
+        font-size: 15px;
         font-weight: Tokens.weight-semibold;
     }
 
@@ -788,25 +1029,27 @@ component RepositoriesDialog inherits Modal {
 
         repository-list := VerticalLayout {
             width: parent.width;
-            spacing: 6px;
+            spacing: 8px;
 
             for item in ExtensionsData.repositories: Rectangle {
-                height: 56px;
-                border-radius: 8px;
-                background: Theme.subtle;
+                height: 60px;
+                border-radius: 12px;
+                background: Theme.ink.with-alpha(0.04);
+                border-width: 1px;
+                border-color: Theme.ink.with-alpha(0.08);
 
                 HorizontalLayout {
-                    padding-left: 11px;
-                    padding-right: 9px;
-                    spacing: 8px;
+                    padding-left: 12px;
+                    padding-right: 10px;
+                    spacing: 10px;
 
                     VerticalLayout {
                         horizontal-stretch: 1;
                         alignment: center;
                         spacing: 4px;
 
-                        Text { text: item.name; color: Theme.foreground; font-size: Tokens.text-sm; overflow: elide; }
-                        Text { text: item.address; color: Theme.muted-highlight; font-size: Tokens.text-xs; overflow: elide; }
+                        Text { text: item.name; color: Theme.ink; font-size: 14px; font-weight: Tokens.weight-medium; overflow: elide; }
+                        Text { text: item.address; color: Theme.muted-highlight; font-size: 12px; overflow: elide; }
                     }
 
                     Pill { label: item.trust; y: (parent.height - self.height) / 2; }
@@ -816,7 +1059,7 @@ component RepositoriesDialog inherits Modal {
                         tip: "Remove repository";
                         size: Tokens.button-md;
                         intent: ButtonIntent.gray-outline;
-                        enabled: !ExtensionsData.busy;
+                        enabled: root.active && !ExtensionsData.busy;
                         y: (parent.height - self.height) / 2;
                         clicked => { ExtensionsData.remove-repository(item.key); }
                     }
@@ -827,9 +1070,40 @@ component RepositoriesDialog inherits Modal {
 }
 
 export component ExtensionsOverlay inherits Rectangle {
-    if ExtensionsData.detail-open && ExtensionsData.modal == "": ExtensionDrawer { }
+    property <bool> detail-shown: ExtensionsData.detail-open && ExtensionsData.modal == "";
+    property <bool> modal-shown: ExtensionsData.modal != "";
+    property <string> held-modal: ExtensionsData.modal;
+    property <float> detail-presence: root.detail-shown ? 1 : 0;
+    property <float> modal-presence: root.modal-shown ? 1 : 0;
 
-    if ExtensionsData.modal == "repository": RepositoriesDialog { }
+    changed modal-shown => {
+        if ExtensionsData.modal != "" {
+            root.held-modal = ExtensionsData.modal;
+        }
+    }
 
-    if ExtensionsData.modal != "" && ExtensionsData.modal != "repository": ConsentDialog { }
+    animate detail-presence {
+        duration: root.detail-shown ? Motion.base : Motion.exit;
+        easing: Tokens.ease-calm;
+    }
+
+    animate modal-presence {
+        duration: root.modal-shown ? Motion.base : Motion.exit;
+        easing: Tokens.ease-calm;
+    }
+
+    if root.detail-presence > 0: ExtensionSheet {
+        presence: root.detail-presence;
+        active: root.detail-shown;
+    }
+
+    if root.modal-presence > 0 && root.held-modal == "repository": RepositoriesDialog {
+        presence: root.modal-presence;
+        active: root.modal-shown;
+    }
+
+    if root.modal-presence > 0 && root.held-modal != "repository": ConsentDialog {
+        presence: root.modal-presence;
+        active: root.modal-shown;
+    }
 }
