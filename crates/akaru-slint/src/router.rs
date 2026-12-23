@@ -1065,6 +1065,12 @@ impl Router {
             self.reload();
             return;
         }
+        if key == crate::navigation::RAIL_SEARCH {
+            if let Some(ui) = self.ctx.ui.upgrade() {
+                self.spotlight.toggle(&ui, self.current(), false);
+            }
+            return;
+        }
         if key == crate::notifications::RAIL_NOTICES {
             self.ctx.notices.toggle();
             return;
