@@ -241,7 +241,12 @@ impl LiveTvController {
             LiveTvTab::Rules => rows.extend(dvr_rows(data.get_rules().iter())),
         }
 
-        self.focus.borrow_mut().set_rows(rows);
+        {
+            let mut focus = self.focus.borrow_mut();
+
+            focus.set_rows(rows);
+            focus.set_notice(data.get_notice());
+        }
         self.show_focus(&ui);
     }
 

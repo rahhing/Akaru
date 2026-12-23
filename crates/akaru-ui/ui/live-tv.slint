@@ -17,6 +17,10 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { FieldFocus, FocusState, Ids } from "state.slint";
 
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { WaitingRows } from "components/waiting.slint";
+import { PageHeading } from "pages-frame.slint";
+
 export struct TvChannelRow {
     index: int,
     name: string,
@@ -85,7 +89,7 @@ export global LiveTvData {
     in-out property <int> edit-index: -1;
     callback shelf-visibility(bool);
     in-out property <bool> loading;
-    in-out property <string> status;
+    in-out property <Notice> notice;
     in-out property <string> banner-title;
     in-out property <string> banner-detail;
     in-out property <int> banner-channel: -1;
@@ -686,7 +690,6 @@ export component LiveTvPage inherits Rectangle {
 
             if LiveTvData.tab == 0 && LiveTvData.banner-channel >= 0: Text {
                 max-width: root.width * 0.38;
-                height: 40px;
                 text: LiveTvData.banner-title + " · " + LiveTvData.banner-detail;
                 color: Theme.muted-highlight;
                 font-size: 14px;
@@ -713,32 +716,41 @@ export component LiveTvPage inherits Rectangle {
             }
         }
 
-        Segmented {
-            items: ["Guide", "Channels", "Recordings", "Rules"];
-            outlined: false;
-            section-id: Ids.live-tv;
-            row-id: 0;
-            current: LiveTvData.tab;
-            selected(index) => { LiveTvData.select-tab(index); }
-        }
-
-        if LiveTvData.status != "": Text {
-            text: LiveTvData.status;
-            height: 28px;
-            color: Theme.muted-highlight;
-            font-size: 14px;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-
-        if LiveTvData.status != "" && !LiveTvData.loading && root.empty: HorizontalLayout {
+        HorizontalLayout {
+            padding-top: PageLayout.heading-gap - 14px;
             alignment: start;
 
-            Button {
-                text: "Check again";
-                size: 40px;
-                rounded: true;
-                clicked => { LiveTvData.refresh(); }
+            Segmented {
+                items: ["Guide", "Channels", "Recordings", "Rules"];
+                section-id: Ids.live-tv;
+                row-id: 0;
+                current: LiveTvData.tab;
+                selected(index) => { LiveTvData.select-tab(index); }
+            }
+        }
+
+        if !root.empty && Notices.visible(LiveTvData.notice): NoticeLine {
+            notice: LiveTvData.notice;
+            section-id: Ids.live-tv;
+        }
+
+        if root.empty: Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            if LiveTvData.notice.kind == NoticeKind.loading: WaitingRows {
+                y: 6px;
+                width: parent.width;
+                count: ceil(parent.height / 72px);
+                row-height: 64px;
+            }
+
+            if Notices.visible(LiveTvData.notice): PageNotice {
+                width: parent.width;
+                height: parent.height - ShellLayout.bottom-overlay;
+                icon: @image-url("assets/icons/live-tv.svg");
+                notice: LiveTvData.notice;
+                section-id: Ids.live-tv;
             }
         }
 
@@ -791,7 +803,6 @@ export component LiveTvPage inherits Rectangle {
 
                     choices := Segmented {
                         items: LiveTvData.days;
-                        outlined: false;
                         section-id: Ids.live-tv;
                         row-id: 3;
                         current: LiveTvData.day;
@@ -806,9 +817,8 @@ export component LiveTvPage inherits Rectangle {
             TvGuide { vertical-stretch: 1; }
         }
 
-        if LiveTvData.tab == 0 && LiveTvData.lineup.length == 0: Rectangle { vertical-stretch: 1; }
-        if LiveTvData.tab == 1: ChannelList { vertical-stretch: 1; }
-        if LiveTvData.tab >= 2: RecordingList {
+        if LiveTvData.tab == 1 && !root.empty: ChannelList { vertical-stretch: 1; }
+        if LiveTvData.tab >= 2 && !root.empty: RecordingList {
             vertical-stretch: 1;
             rules: LiveTvData.tab == 3;
         }
@@ -867,7 +877,6 @@ component RecordingSheet inherits Popout {
         }
 
         if root.kind == 1 && LiveTvData.dialog-airing != "" && LiveTvData.dialog-series != "": Segmented {
-            outlined: false;
             items: [LiveTvData.dialog-airing, LiveTvData.dialog-series];
             current: LiveTvData.editing-series ? 1 : 0;
             section-id: Ids.live-tv;

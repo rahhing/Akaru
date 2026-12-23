@@ -25,11 +25,12 @@ use slint::{
 use tokio::task::AbortHandle;
 
 use crate::{
-    AppWindow, Ids, LiveTvData, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel,
+    AppWindow, Ids, LiveTvData, Notice, NoticeAct, NoticeKind, TvChannelRow, TvDvrRow, TvGuideTile,
+    TvOptionRow, TvTimeLabel,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::{Page, PlayRequest},
-    pages::{Context, Controller, Saved},
+    pages::{Context, Controller, Saved, notice},
 };
 
 const SLOT_WIDTH: f64 = 240.0;
@@ -95,6 +96,70 @@ impl Dialog {
             Self::Programme { edits, .. } | Self::Rule { edits, .. } => Some(edits),
             _ => None,
         }
+    }
+}
+
+fn guide_notice(guide: &Guide) -> Notice {
+    for failure in &guide.failures {
+        notice::report("Live TV channels", &failure.error);
+    }
+
+    match (guide.failures.is_empty(), guide.channels.is_empty()) {
+        (true, false) => Notice::default(),
+        (false, false) => Notice {
+            title: "Some channels couldn’t be loaded".into(),
+            ..notice::failed("Live TV")
+        },
+        (false, true) => Notice {
+            help: "Check that your media server is on and that Live TV is set up there.".into(),
+            ..notice::failed("Live TV")
+        },
+        (true, true) => notice::note(
+            NoticeKind::Setup,
+            "No channels yet",
+            "Set up Live TV on Plex, Jellyfin or Emby and your channels appear here.",
+            "Open media servers",
+            NoticeAct::Servers,
+        ),
+    }
+}
+
+fn dvr_notice(dvr: &DvrSnapshot, tab: LiveTvTab) -> Notice {
+    let rules = tab == LiveTvTab::Rules;
+    let bare = if rules {
+        dvr.rules.is_empty()
+    } else {
+        dvr.recordings.is_empty()
+    };
+    let subject = if rules {
+        "Your recording rules"
+    } else {
+        "Your recordings"
+    };
+
+    for failure in &dvr.failures {
+        notice::report(subject, &failure.error);
+    }
+
+    match (dvr.failures.is_empty(), bare) {
+        (true, false) => Notice::default(),
+        (false, false) => Notice {
+            title: "Some recordings couldn’t be loaded".into(),
+            ..notice::failed(subject)
+        },
+        (false, true) => notice::failed(subject),
+        (true, true) if rules => notice::empty(
+            "No recording rules yet",
+            "Record a series from the guide and its rule appears here.",
+            "",
+            NoticeAct::None,
+        ),
+        (true, true) => notice::empty(
+            "No recordings yet",
+            "Pick a programme in the guide to record it.",
+            "",
+            NoticeAct::None,
+        ),
     }
 }
 
@@ -411,7 +476,11 @@ impl LiveTvController {
             let data = ui.global::<LiveTvData>();
 
             data.set_loading(false);
-            data.set_status(crate::text::explain(&error).into());
+            data.set_notice(if matches!(error, LiveTvError::Offline) {
+                notice::offline()
+            } else {
+                notice::failure("Live TV", error)
+            });
         }
     }
 
@@ -423,51 +492,25 @@ impl LiveTvController {
         let tab = self.tab.get();
         let (loading, message) = if matches!(tab, LiveTvTab::Guide | LiveTvTab::Channels) {
             let loading = self.load_guide.borrow().is_some();
-            let message = if loading && guide.is_none() {
-                "Loading channels…".into()
-            } else if let Some(guide) = guide.as_ref() {
-                if let Some(failure) = guide.failures.first() {
-                    if guide.channels.is_empty() {
-                        format!(
-                            "No channels could be loaded. Check Live TV on your media server. {}",
-                            failure.error
-                        )
-                    } else {
-                        format!("Part of the guide couldn’t be loaded. {}", failure.error)
-                    }
-                } else if guide.channels.is_empty() {
-                    "No channels found. Set up Live TV on your media server first.".into()
-                } else {
-                    String::new()
-                }
-            } else {
-                String::new()
+            let message = match guide.as_ref() {
+                None => notice::loading(),
+                Some(guide) => guide_notice(guide),
             };
 
             (loading, message)
         } else {
             let loading = self.load_dvr.borrow().is_some();
-            let message = if loading && dvr.is_none() {
-                "Loading recordings…".into()
-            } else if let Some(dvr) = dvr.as_ref() {
-                if let Some(failure) = dvr.failures.first() {
-                    format!("Some recordings couldn’t be loaded. {}", failure.error)
-                } else if tab == LiveTvTab::Recordings && dvr.recordings.is_empty() {
-                    "No recordings yet. Choose a programme in the guide to record it.".into()
-                } else if tab == LiveTvTab::Rules && dvr.rules.is_empty() {
-                    "No recording rules yet. Record a series to add one.".into()
-                } else {
-                    String::new()
-                }
-            } else {
-                String::new()
+            let message = match dvr.as_ref() {
+                None => notice::loading(),
+                Some(dvr) => dvr_notice(dvr, tab),
             };
 
             (loading, message)
         };
 
         data.set_loading(loading);
-        data.set_status(message.into());
+        data.set_notice(message);
+        self.update_focus();
     }
 
     fn paint_channels(&self) {

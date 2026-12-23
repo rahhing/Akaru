@@ -14,6 +14,9 @@ import { CaptionForm, Look } from "styles.slint";
 import { PageHeading, SheetTitle } from "pages-frame.slint";
 import { Drawer } from "components/overlay.slint";
 import { MediaBackdrop } from "components/banner.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { WaitingGrid } from "components/waiting.slint";
+import { PageHeading } from "pages-frame.slint";
 
 export enum MusicMode { library, album, artist, playlist }
 export enum MusicAction { play, shuffle, mix, play-next, add, back }
@@ -32,7 +35,7 @@ export global MusicData {
     in-out property <MusicMode> mode;
     in-out property <MusicCardData> header;
     in-out property <int> tab;
-    in-out property <string> status;
+    in-out property <Notice> notice;
     in-out property <[MusicCardData]> played;
     in-out property <[MusicCardData]> added;
     in-out property <[MusicCardData]> cards;
@@ -47,9 +50,7 @@ export global MusicData {
     in-out property <int> playing-track: -1;
     in-out property <int> player-focus: -1;
     in-out property <int> queue-focus: -1;
-    out property <bool> retry-visible: self.status != "" && self.status != "Loading music…";
     callback playback-changed();
-    callback retry();
 
     in-out property <bool> visible;
     in-out property <bool> expanded;
@@ -481,6 +482,10 @@ export component MusicPage inherits Rectangle {
     property <bool> artist: MusicData.mode == MusicMode.artist;
     property <bool> show-recent: root.library && MusicData.tab == 0;
     property <length> page-padding: PageLayout.gutter(root.width);
+    property <bool> bare: MusicData.cards.length == 0 && MusicData.tracks.length == 0
+        && !(root.show-recent && (MusicData.played.length > 0 || MusicData.added.length > 0));
+    property <bool> waiting: MusicData.notice.kind == NoticeKind.loading;
+    property <length> bottom-inset: (MusicData.visible ? 132px : 40px) + ShellLayout.bottom-overlay;
     property <length> header-art: clamp(root.width * 0.145, 132px, 210px);
 
     background: Theme.background;
@@ -508,15 +513,22 @@ export component MusicPage inherits Rectangle {
             padding-bottom: (MusicData.visible ? 132px : 40px) + ShellLayout.bottom-overlay;
             spacing: 14px * Look.spacing;
 
-            if root.library && PageLayout.titled: PageHeading { title: "Music"; }
+            if root.library: VerticalLayout {
+                spacing: PageLayout.heading-gap;
 
-            if root.library: Segmented {
-                outlined: false;
-                items: ["Artists", "Albums", "Playlists", "Songs"];
-                section-id: Ids.music;
-                row-id: 1;
-                current: MusicData.tab;
-                selected(index) => { MusicData.tab-selected(index); }
+                if PageLayout.titled: PageHeading { title: "Music"; }
+
+                HorizontalLayout {
+                    alignment: start;
+
+                    Segmented {
+                        items: ["Artists", "Albums", "Playlists", "Songs"];
+                        section-id: Ids.music;
+                        row-id: 1;
+                        current: MusicData.tab;
+                        selected(index) => { MusicData.tab-selected(index); }
+                    }
+                }
             }
 
             if !root.library: Button {
@@ -530,7 +542,7 @@ export component MusicPage inherits Rectangle {
                 clicked => { MusicData.action(MusicAction.back, -1); }
             }
 
-            if !root.library: HorizontalLayout {
+            if !root.library && (MusicData.header.title != "" || root.waiting): HorizontalLayout {
                 min-height: root.header-art;
                 spacing: 24px;
 
@@ -660,18 +672,24 @@ export component MusicPage inherits Rectangle {
                 reveal(top, height) => { page.reveal(column.y + tracks.y + top, height); }
             }
 
-            if MusicData.status != "": Text {
-                text: MusicData.status;
-                color: Theme.muted-highlight;
-                font-size: 15px;
-                wrap: word-wrap;
+            if root.waiting && MusicData.cards.length == 0 && MusicData.tracks.length == 0: WaitingGrid {
+                columns: PageLayout.columns(self.width, 146px, 16px, 12);
+                rows: 2;
+                aspect: 1;
+                caption: 47px;
+                row-gap: 15px;
             }
-            if MusicData.retry-visible: Button {
-                text: "Try again";
-                size: 40px;
-                rounded: true;
-                focused: FocusState.is(Ids.music, 7, 0);
-                clicked => { MusicData.retry(); }
+
+            if root.bare && Notices.visible(MusicData.notice): PageNotice {
+                height: PageLayout.free(page.height, 137px + PageLayout.heading-gap + root.bottom-inset);
+                icon: @image-url("assets/icons/music.svg");
+                notice: MusicData.notice;
+                section-id: Ids.music;
+            }
+
+            if !root.bare && Notices.visible(MusicData.notice): NoticeLine {
+                notice: MusicData.notice;
+                section-id: Ids.music;
             }
         }
     }

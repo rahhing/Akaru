@@ -857,7 +857,7 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
     let live = ui.global::<LiveTvData>();
 
     wait_for(&pump, "the missing channel list to be reported", || {
-        !live.get_loading() && live.get_status().contains("404")
+        !live.get_loading() && live.get_notice().kind == crate::NoticeKind::Failed
     });
 
     assert_eq!(session.router.current(), guide);
@@ -868,7 +868,8 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
         !live.get_loading() && live.get_lineup().row_count() == 1
     });
 
-    assert!(live.get_status().contains("404"));
+    assert_eq!(live.get_notice().title, "Some channels couldn’t be loaded");
+    assert!(!live.get_notice().help.contains("404"));
 
     pump.step();
     live.invoke_jump_now();

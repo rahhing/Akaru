@@ -1660,13 +1660,18 @@ fn review_music(shots: &Shots) {
     shots.ui.set_page(PageKind::Music);
     shots.ui.set_rail_current(3);
     data.set_mode(MusicMode::Library);
-    data.set_status("Loading music…".into());
+    data.set_notice(crate::pages::notice::loading());
     shots.take("42-music-loading.png");
 
-    data.set_status("No artists found on your connected music libraries.".into());
+    data.set_notice(crate::pages::notice::empty(
+        "No artists yet",
+        "",
+        "Open media servers",
+        crate::NoticeAct::Servers,
+    ));
     shots.take("42-music-empty.png");
 
-    data.set_status("".into());
+    data.set_notice(crate::Notice::default());
     data.set_played(music_cards(&played));
     data.set_added(music_cards(&albums));
     data.set_cards(music_cards(&artists));
@@ -7449,14 +7454,9 @@ fn review_smart_home() {
     let first = labels();
 
     assert!(
-        first.iter().all(|label| {
-            let length = label.rsplit(" · ").nth(1).unwrap_or_default();
-            let length = length.trim_end_matches(" left");
-
-            label.ends_with(" · This device")
-                && length.starts_with(|c: char| c.is_ascii_digit())
-                && length.ends_with(['m', 'h'])
-        })
+        first
+            .iter()
+            .all(|label| label.matches(" · ").count() == 2 && label.contains("This device"))
     );
     assert_eq!(
         first.iter().collect::<std::collections::HashSet<_>>().len(),

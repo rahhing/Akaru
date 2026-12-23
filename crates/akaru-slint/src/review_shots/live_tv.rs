@@ -122,7 +122,7 @@ pub(super) fn review_live_tv(shots: &Shots) {
     shots.ui.set_page(PageKind::LiveTv);
     shots.ui.set_rail_current(crate::navigation::RAIL_LIVE_TV);
     data.set_tab(0);
-    data.set_status("".into());
+    data.set_notice(crate::Notice::default());
     data.set_dialog(0);
     live_tv::setup_guide(&data, &guide);
     live_tv::paint_channels(&data, &guide, GUIDE_NOW, &logos);
@@ -288,7 +288,11 @@ pub(super) fn review_live_tv(shots: &Shots) {
     data.set_banner_title("".into());
     data.set_banner_detail("".into());
     data.set_banner_channel(-1);
-    data.set_status("No channels found. Set up Live TV on your media server first.".into());
+    data.set_notice(crate::Notice {
+        kind: crate::NoticeKind::Setup,
+        title: "No channels yet".into(),
+        ..Default::default()
+    });
     shots.take("85-live-tv-empty.png");
 
     let video = shots.ui.global::<VideoData>();
