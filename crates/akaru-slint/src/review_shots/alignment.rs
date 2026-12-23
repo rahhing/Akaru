@@ -364,12 +364,12 @@ fn a_cover_shows_its_progress_along_its_lower_edge() {
     rest(&shots);
 
     let cover = labelled(&shots.ui, "Glass Harbor");
-    let done = cover.origin.x + cover.width() * 0.3;
-    let left = cover.origin.x + cover.width() * 0.7;
+    let shade = |part: f32, y| pixel(&shots, cover.origin.x + cover.width() * part, y).r;
+    let done = |y| (1..9).all(|step| shade(step as f32 * 0.05, y) > 180);
 
     let rows = (0..cover.height() as usize)
         .map(|row| cover.origin.y + row as f32)
-        .filter(|&y| pixel(&shots, done, y).r > 180 && pixel(&shots, left, y).r < 90)
+        .filter(|&y| done(y) && shade(0.7, y) < 90)
         .collect::<Vec<_>>();
 
     assert_eq!(rows.len(), 4, "{rows:?}");
