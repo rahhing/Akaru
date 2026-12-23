@@ -26,11 +26,10 @@ use crate::{
     focus::{self, Chrome},
     navigation::{History, Opens, Page, Place, PlayRequest, StreamTarget},
     pages::{
-        Command, Context, Controller, autodl::bind_auto_downloads,
-        downloads::badge::DownloadsBadge, extensions::ExtensionsBadge, link::LinkUi,
-        metadata::MetadataUi, music::MusicPlayback, player::PlayerHost,
-        plex_discover::PlexDiscoverUi, seerr::SeerrUi, settings::SettingsHub, spotlight::Spotlight,
-        title::capitalized,
+        Context, Controller, autodl::bind_auto_downloads, downloads::badge::DownloadsBadge,
+        extensions::ExtensionsBadge, link::LinkUi, metadata::MetadataUi, music::MusicPlayback,
+        player::PlayerHost, plex_discover::PlexDiscoverUi, seerr::SeerrUi, settings::SettingsHub,
+        spotlight::Spotlight, title::capitalized,
     },
     profiles::Profiles,
     shell::Shell,
@@ -105,60 +104,6 @@ impl Router {
         });
 
         bind_auto_downloads(&ctx, ui);
-
-        let weak = Rc::downgrade(&router);
-
-        ctx.set_navigator(move |command| {
-            if let Some(router) = weak.upgrade() {
-                match command {
-                    Command::Sources(page) => {
-                        router.open(page.clone());
-                        if router.loading() {
-                            *router.source_destination.borrow_mut() = Some((page, None));
-                        } else if router.history.borrow().current() == &page
-                            && let Some(ui) = router.ctx.ui.upgrade()
-                        {
-                            ui.global::<crate::TitleData>().invoke_play_from(-1);
-                        }
-                    }
-                    Command::StreamSources(target) => router.stream_sources(target),
-                    Command::Open(page) => router.open(page),
-                    Command::Back => {
-                        router.back();
-                    }
-                    Command::BackOr(page) => {
-                        if !router.back() {
-                            router.open(page);
-                        }
-                    }
-                    Command::Reset(page) => router.reset(page),
-                    Command::Replace(page) => router.start(page),
-                    Command::Reload => router.reload(),
-                    Command::ToggleSpoilers => {
-                        if let Some(ui) = router.ctx.ui.upgrade() {
-                            router.settings.toggle_spoilers(&ui);
-                        }
-                    }
-                    #[cfg(target_os = "linux")]
-                    Command::StopPlayback => {
-                        if matches!(router.current(), Page::Player(_)) {
-                            router.leave();
-                            if !router.back() {
-                                router.start(Page::Home);
-                            }
-                        }
-                    }
-                }
-            }
-        });
-
-        let artwork_router = Rc::downgrade(&router);
-
-        ctx.cards.artwork.set_sink(move |url, image| {
-            if let Some(router) = artwork_router.upgrade() {
-                router.artwork(url, image);
-            }
-        });
 
         router.connect(ui);
         router

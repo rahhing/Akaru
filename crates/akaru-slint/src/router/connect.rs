@@ -1,14 +1,17 @@
 use std::rc::Rc;
 
 use akaru_app::{AniListId, AniListKind, TitleKey};
+use akaru_player::keymap::Modifiers;
 use slint::{ComponentHandle, Image};
 
 use super::Router;
 use crate::{
-    AppWindow, HoverCard, SpotlightData,
+    AppWindow, BrowseMemory, HoverCard, PlaybackFailure, SpotlightData, TitleData, TitleMenu,
     artwork::Kind,
+    bind::{bind, bind_ui},
     keys::Pressed,
     navigation::{Page, PlayRequest},
+    pages::Command,
 };
 
 impl Router {
@@ -36,48 +39,50 @@ impl Router {
 
     pub(super) fn connect(self: &Rc<Self>, ui: &AppWindow) {
         let weak = Rc::downgrade(self);
+        let failure = ui.global::<PlaybackFailure>();
+        let menu = ui.global::<TitleMenu>();
+        let memory = ui.global::<BrowseMemory>();
 
-        ui.global::<crate::PlaybackFailure>().on_dismiss(move || {
-            if let Some(router) = weak.upgrade() {
-                router.ctx.failure.clear(&router.ctx);
-            }
+        bind!(weak, failure.on_dismiss, |router| {
+            router.ctx.failure.clear(&router.ctx)
+        });
+        bind!(weak, failure.on_retry, |router| router.retry_playback());
+
+        menu.set_quick_enabled(true);
+        bind!(weak, menu.on_quick, |router, owner, id, title, x, y| {
+            let destination = router.card_destination(owner, id);
+
+            router
+                .metadata
+                .quick(owner, id, title.as_str(), (x, y), destination);
         });
 
-        let weak = Rc::downgrade(self);
-
-        ui.global::<crate::PlaybackFailure>().on_retry(move || {
-            let Some(router) = weak.upgrade() else { return };
-
-            if let Some(target) = router.ctx.failure.take_stream() {
-                router.ctx.failure.clear(&router.ctx);
-                router.stream_sources(target);
-                return;
-            }
-
-            let offer = router.ctx.failure.take(&router.ctx);
-
-            router.ctx.failure.clear(&router.ctx);
-
-            let Some(offer) = offer else {
-                router
-                    .ctx
-                    .toast("Reopen the title to refresh the available copies.");
-                return;
-            };
-            let page = Page::Player(PlayRequest::AnotherEdition(offer));
-            if matches!(router.current(), Page::Player(_)) {
-                let mut history = router.history.borrow().clone();
-
-                history.replace(page);
-                router.navigate(history, None);
-            } else {
-                router.open(page);
-            }
+        bind!(weak, memory.on_remember, |router, section, row, x| {
+            router
+                .browse
+                .borrow_mut()
+                .position
+                .rails
+                .insert((section, row), x)
         });
 
+        bind!(weak, ui.on_navigate, |router, key| router.rail(key));
+        bind!(weak, ui.on_open_title, |router, id| router.open_title(id));
+        bind_ui!(weak, ui.on_navigation_changed, |router, ui| {
+            router.refresh_navigation(&ui)
+        });
+        bind_ui!(weak, ui.on_tab_selected, |router, ui, index| {
+            router.select_tab(&ui, index)
+        });
+
+        self.connect_answers(ui);
+        self.connect_context(ui);
+    }
+
+    fn connect_answers(self: &Rc<Self>, ui: &AppWindow) {
         let weak = Rc::downgrade(self);
 
-        ui.global::<crate::TitleMenu>()
+        ui.global::<TitleMenu>()
             .on_hidden(move |owner, id, title, _| {
                 weak.upgrade().is_some_and(|router| {
                     router.metadata.hidden(owner, id, title.as_str(), || {
@@ -88,16 +93,65 @@ impl Router {
 
         let weak = Rc::downgrade(self);
 
-        ui.global::<crate::TitleMenu>().set_quick_enabled(true);
-        ui.global::<crate::TitleMenu>()
-            .on_quick(move |owner, id, title, x, y| {
-                let Some(router) = weak.upgrade() else { return };
-                let destination = router.card_destination(owner, id);
+        ui.global::<BrowseMemory>().on_recall(move |section, row| {
+            weak.upgrade()
+                .and_then(|router| {
+                    router
+                        .browse
+                        .borrow()
+                        .position
+                        .rails
+                        .get(&(section, row))
+                        .copied()
+                })
+                .unwrap_or_default()
+        });
 
-                router
-                    .metadata
-                    .quick(owner, id, title.as_str(), (x, y), destination);
-            });
+        let weak = Rc::downgrade(self);
+
+        ui.on_key(move |text, repeat, shift, control, alt, meta| {
+            let modifiers = Modifiers {
+                shift,
+                control,
+                alt,
+                meta,
+            };
+
+            weak.upgrade()
+                .is_some_and(|router| router.key(&pressed(&text, repeat, modifiers)))
+        });
+
+        let weak = Rc::downgrade(self);
+
+        ui.on_spotlight_shortcut(move |text, repeat, shift, control, alt, meta| {
+            let modifiers = Modifiers {
+                shift,
+                control,
+                alt,
+                meta,
+            };
+
+            weak.upgrade()
+                .is_some_and(|router| router.spotlight_shortcut(&pressed(&text, repeat, modifiers)))
+        });
+    }
+
+    fn connect_context(self: &Rc<Self>, ui: &AppWindow) {
+        let weak = Rc::downgrade(self);
+
+        self.ctx.set_navigator(move |command| {
+            if let Some(router) = weak.upgrade() {
+                router.follow(command);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        self.ctx.cards.artwork.set_sink(move |url, image| {
+            if let Some(router) = weak.upgrade() {
+                router.artwork(url, image);
+            }
+        });
 
         let artwork = Rc::downgrade(&self.ctx.cards.artwork);
         let hover_ui = ui.as_weak();
@@ -116,149 +170,115 @@ impl Router {
                 None => artwork.request(&url, Kind::Banner),
             }
         });
-
-        let weak = Rc::downgrade(self);
-
-        ui.on_key(move |text, repeat, shift, control, alt, meta| {
-            let Some(router) = weak.upgrade() else {
-                return false;
-            };
-            let pressed = Pressed {
-                text: text.to_string(),
-                repeat,
-                modifiers: akaru_player::keymap::Modifiers {
-                    shift,
-                    control,
-                    alt,
-                    meta,
-                },
-            };
-
-            router.key(&pressed)
-        });
-
-        let weak = Rc::downgrade(self);
-
-        ui.on_spotlight_shortcut(move |text, repeat, shift, control, alt, meta| {
-            let Some(router) = weak.upgrade() else {
-                return false;
-            };
-            let Some(ui) = router.ctx.ui.upgrade() else {
-                return false;
-            };
-            let pressed = Pressed {
-                text: text.to_string(),
-                repeat,
-                modifiers: akaru_player::keymap::Modifiers {
-                    shift,
-                    control,
-                    alt,
-                    meta,
-                },
-            };
-
-            let global = router.settings.global(&pressed);
-            let open = ui.global::<SpotlightData>().get_open();
-
-            router.handle_spotlight_shortcut(&ui, &pressed, global, open)
-        });
-
-        let weak = Rc::downgrade(self);
-
-        ui.on_navigate(move |key| {
-            if let Some(router) = weak.upgrade() {
-                router.rail(key);
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        ui.on_navigation_changed(move || {
-            if let Some(router) = weak.upgrade()
-                && let Some(ui) = router.ctx.ui.upgrade()
-            {
-                if router.on_discover.get() {
-                    router.discover.refresh_navigation(&ui);
-                } else if let Some(controller) = router.active.borrow().as_ref() {
-                    controller.focus().borrow_mut().refresh_chrome(&ui);
-                }
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        ui.global::<crate::BrowseMemory>()
-            .on_recall(move |section, row| {
-                weak.upgrade()
-                    .and_then(|r| {
-                        r.browse
-                            .borrow()
-                            .position
-                            .rails
-                            .get(&(section, row))
-                            .copied()
-                    })
-                    .unwrap_or_default()
-            });
-
-        let weak = Rc::downgrade(self);
-
-        ui.global::<crate::BrowseMemory>()
-            .on_remember(move |section, row, x| {
-                if let Some(r) = weak.upgrade() {
-                    r.browse
-                        .borrow_mut()
-                        .position
-                        .rails
-                        .insert((section, row), x);
-                }
-            });
-
-        let weak = Rc::downgrade(self);
-
-        ui.on_tab_selected(move |index| {
-            if let Some(router) = weak.upgrade()
-                && let Some(ui) = router.ctx.ui.upgrade()
-            {
-                if index < 0 || index == ui.get_tab() {
-                    return;
-                }
-
-                let mut checkpoint = router.save();
-
-                checkpoint.switch_provider(index);
-                router.install_position(&ui, checkpoint, true);
-                match index {
-                    1 | 2 => {
-                        ui.set_tab(index);
-                        router.discover.refresh_discover();
-                        router.discover.warm_discover_tab();
-                    }
-                    0 => {
-                        ui.set_tab(0);
-                        router.discover.refresh_discover();
-                    }
-                    other if other >= 0 => {
-                        ui.set_tab(other);
-                        router.discover.refresh_discover();
-                        router.plex_discover.selected(other);
-                    }
-                    _ => {}
-                }
-                router.restore_provider(&ui);
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        ui.on_open_title(move |id| {
-            if let Some(router) = weak.upgrade() {
-                router.open_title(id);
-            }
-        });
     }
 
-    pub(super) fn artwork(&self, url: &str, image: &Image) {
+    fn follow(&self, command: Command) {
+        match command {
+            Command::Sources(page) => {
+                self.open(page.clone());
+                if self.loading() {
+                    *self.source_destination.borrow_mut() = Some((page, None));
+                } else if self.history.borrow().current() == &page
+                    && let Some(ui) = self.ctx.ui.upgrade()
+                {
+                    ui.global::<TitleData>().invoke_play_from(-1);
+                }
+            }
+            Command::StreamSources(target) => self.stream_sources(target),
+            Command::Open(page) => self.open(page),
+            Command::Back => {
+                self.back();
+            }
+            Command::BackOr(page) => {
+                if !self.back() {
+                    self.open(page);
+                }
+            }
+            Command::Reset(page) => self.reset(page),
+            Command::Replace(page) => self.start(page),
+            Command::Reload => self.reload(),
+            Command::ToggleSpoilers => {
+                if let Some(ui) = self.ctx.ui.upgrade() {
+                    self.settings.toggle_spoilers(&ui);
+                }
+            }
+            #[cfg(target_os = "linux")]
+            Command::StopPlayback => {
+                if matches!(self.current(), Page::Player(_)) {
+                    self.leave();
+                    if !self.back() {
+                        self.start(Page::Home);
+                    }
+                }
+            }
+        }
+    }
+
+    fn retry_playback(&self) {
+        if let Some(target) = self.ctx.failure.take_stream() {
+            self.ctx.failure.clear(&self.ctx);
+            self.stream_sources(target);
+            return;
+        }
+
+        let offer = self.ctx.failure.take(&self.ctx);
+
+        self.ctx.failure.clear(&self.ctx);
+
+        let Some(offer) = offer else {
+            self.ctx
+                .toast("Reopen the title to refresh the available copies.");
+            return;
+        };
+        let page = Page::Player(PlayRequest::AnotherEdition(offer));
+
+        if matches!(self.current(), Page::Player(_)) {
+            self.start(page);
+        } else {
+            self.open(page);
+        }
+    }
+
+    fn refresh_navigation(&self, ui: &AppWindow) {
+        if self.on_discover.get() {
+            self.discover.refresh_navigation(ui);
+        } else if let Some(controller) = self.active.borrow().as_ref() {
+            controller.focus().borrow_mut().refresh_chrome(ui);
+        }
+    }
+
+    fn select_tab(&self, ui: &AppWindow, index: i32) {
+        if index < 0 || index == ui.get_tab() {
+            return;
+        }
+
+        let mut checkpoint = self.save();
+
+        checkpoint.switch_provider(index);
+        self.install_position(ui, checkpoint, true);
+        ui.set_tab(index);
+        self.discover.refresh_discover();
+
+        match index {
+            0 => {}
+            1 | 2 => self.discover.warm_discover_tab(),
+            provider => self.plex_discover.selected(provider),
+        }
+
+        self.restore_provider(ui);
+    }
+
+    fn spotlight_shortcut(&self, pressed: &Pressed) -> bool {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return false;
+        };
+        let global = self.settings.global(pressed);
+        let open = ui.global::<SpotlightData>().get_open();
+
+        self.handle_spotlight_shortcut(&ui, pressed, global, open)
+    }
+
+    fn artwork(&self, url: &str, image: &Image) {
         if let Some(ui) = self.ctx.ui.upgrade() {
             show_hover_art(&ui, url, image);
         }
@@ -272,6 +292,14 @@ impl Router {
         if let Some(controller) = controller {
             controller.artwork(url, image);
         }
+    }
+}
+
+fn pressed(text: &str, repeat: bool, modifiers: Modifiers) -> Pressed {
+    Pressed {
+        text: text.to_owned(),
+        repeat,
+        modifiers,
     }
 }
 
