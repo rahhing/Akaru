@@ -103,6 +103,9 @@ impl SettingsHub {
                 .into_iter()
                 .any(|table| self.change_profile(ui, table, id, value, |settings| settings));
         };
+
+        self.refresh_stored();
+
         let initial = binge(&self.state.borrow());
         let value = value.to_owned();
 

@@ -259,6 +259,7 @@ impl SettingsHub {
         };
 
         self.stop_recording(ui);
+        self.refresh_stored();
         data.set_panel(panel);
         data.set_streaming_login(false);
         data.set_streaming_api_key("".into());
@@ -275,9 +276,6 @@ impl SettingsHub {
             SettingsPanel::Streaming => {
                 if self.state.borrow().streaming_sections[2] {
                     self.refresh_debrid_accounts();
-                }
-                if let Ok(settings) = self.ctx.app.settings() {
-                    self.state.borrow_mut().settings.streaming = settings.streaming;
                 }
             }
             _ => {}
@@ -683,6 +681,27 @@ impl SettingsHub {
         }
     }
 
+    fn refresh_stored(&self) {
+        let saving = self
+            .write
+            .borrow()
+            .as_ref()
+            .is_some_and(|write| !write.is_finished());
+
+        if saving {
+            return;
+        }
+
+        let mut state = self.state.borrow_mut();
+
+        if let Ok(settings) = self.ctx.app.settings() {
+            state.settings = settings;
+        }
+        if let Ok(playback) = self.ctx.app.playback_preferences() {
+            state.playback = playback;
+        }
+    }
+
     fn refresh_roots(&self) {
         self.state.borrow_mut().roots = self.ctx.app.library_roots().unwrap_or_default();
     }
@@ -942,9 +961,7 @@ impl SettingsHub {
                 state.home = self.ctx.app.home_page_layout().unwrap_or_default();
                 state.home_slots.clear();
             }
-            if let Ok(settings) = self.ctx.app.settings() {
-                self.state.borrow_mut().settings.streaming = settings.streaming;
-            }
+            self.refresh_stored();
 
             let catalog = {
                 let state = self.state.borrow();

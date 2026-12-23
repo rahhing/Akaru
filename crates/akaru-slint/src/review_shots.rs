@@ -97,6 +97,8 @@ mod read_aloud_shots;
 mod reading_shots;
 #[path = "review_shots/season_pills.rs"]
 mod season_pills;
+#[path = "review_shots/settings_content.rs"]
+mod settings_content;
 #[path = "review_shots/settings_record.rs"]
 mod settings_record;
 #[path = "review_shots/settings.rs"]

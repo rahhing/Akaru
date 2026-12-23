@@ -30,7 +30,7 @@ use crate::{
 
 const FOLD_FRAMES: usize = 45;
 
-fn fixture(
+pub(super) fn fixture(
     ui: &AppWindow,
     runtime: &Runtime,
     directory: &std::path::Path,
