@@ -170,7 +170,7 @@ component RowTile inherits Rectangle {
         size: 18px;
         tint: Theme.ink.with-alpha(root.chosen || touch.has-hover ? 0.95 : 0.66);
         source: root.entry.kind == "play" ? @image-url("../assets/icons/play.svg")
-            : root.entry.kind == "read" ? @image-url("../assets/icons/book-open.svg")
+            : root.entry.kind == "read" || root.entry.kind == "manga" ? @image-url("../assets/icons/book-open.svg")
             : root.entry.kind == "details" ? @image-url("../assets/icons/notice-info.svg")
             : root.entry.kind == "advanced" ? @image-url("../assets/icons/type.svg")
             : root.entry.kind == "extension" ? @image-url("../assets/icons/extensions.svg")
@@ -182,6 +182,7 @@ component RowTile inherits Rectangle {
             : root.entry.kind == "discover" ? @image-url("../assets/icons/discover.svg")
             : root.entry.kind == "lists" ? @image-url("../assets/icons/lists.svg")
             : root.entry.kind == "schedule" ? @image-url("../assets/icons/schedule.svg")
+            : root.entry.kind == "novels" ? @image-url("../assets/icons/novels.svg")
             : root.entry.kind == "stats" ? @image-url("../assets/icons/stats.svg")
             : root.entry.kind == "music" ? @image-url("../assets/icons/music.svg")
             : root.entry.kind == "live-tv" ? @image-url("../assets/icons/live-tv.svg")

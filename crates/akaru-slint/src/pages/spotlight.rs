@@ -804,6 +804,9 @@ impl Spotlight {
             ("Discover", "discover", Page::Discover),
             ("Search", "search", query_page("", SearchScope::All)),
             ("Schedule", "schedule", Page::Schedule),
+            ("Manga", "manga", Page::Manga),
+            ("Novels", "novels", Page::Novels),
+            ("Books", "books", Page::Books),
             (
                 "Downloads",
                 "downloads",
