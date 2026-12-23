@@ -13,7 +13,7 @@ import { NovelsData } from "../../novels.slint";
 import { MangaData } from "../../reading.slint";
 import { ShellLayout } from "../../settings-data.slint";
 import { Look } from "../../styles.slint";
-import { Ids } from "../../state.slint";
+import { Ids, PagePlace } from "../../state.slint";
 import { Avatar } from "../../profiles.slint";
 import { NavigationFrame } from "../../navigation/frame.slint";
 import { Navigation, NavState } from "../../navigation/model.slint";
@@ -24,7 +24,8 @@ component PageWord inherits NavigationTarget {
     property <length> size: 28px;
 
     named: true;
-    item: { key: Ids.more, label: PageHead.in-view && !NavState.more-open ? "Menu" : Navigation.current-link.label, badge: Navigation.more.badge, quiet: Navigation.more.quiet };
+    property <string> place: PagePlace.name != "" ? PagePlace.name : Navigation.current-link.label;
+    item: { key: Ids.more, label: PageHead.in-view && !NavState.more-open ? "Menu" : root.place, badge: Navigation.more.badge, quiet: Navigation.more.quiet };
     current: true;
     width: name.width + 40px;
     height: 44px;

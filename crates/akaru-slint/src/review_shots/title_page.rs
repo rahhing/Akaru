@@ -96,6 +96,32 @@ fn show_series(ui: &AppWindow, banner: Image) {
 }
 
 #[test]
+fn a_title_as_wide_as_the_window_leaves_no_bright_strip_beside_it() {
+    let (pump, ui, _context) = review_window(1024, 640);
+    let data = ui.global::<TitleData>();
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    show_series(&ui, white_banner());
+    data.set_header(TitleHeader {
+        title: "An Incomplete and Occasionally Truthful History of the Lighthouse Keepers' Dinner"
+            .into(),
+        ..data.get_header()
+    });
+    choose_form(&ui, TitleForm::Type);
+    pump.run_for(Duration::from_millis(600));
+
+    let pixels = pump.pixels.borrow();
+    let line = &pixels[190 * 1024..][..1024];
+    let beside = line[992].r;
+    let edge = line[1020].r;
+
+    assert!(
+        edge < beside + 24,
+        "{beside} beside the title, {edge} at the edge"
+    );
+}
+
+#[test]
 fn text_stays_readable_on_a_white_backdrop_in_every_form() {
     let (pump, ui, _context) = review_window(1440, 900);
 

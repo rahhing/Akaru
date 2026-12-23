@@ -9,6 +9,7 @@ use slint::{
 use super::{
     Shots,
     browse::{picture, posters},
+    find::labelled,
     motion::motion_shots,
     rail, review_window, still, wide,
 };
@@ -21,6 +22,7 @@ const REGULAR: PhysicalSize = PhysicalSize::new(1440, 900);
 
 const LIBRARIES: i32 = 1;
 const DOWNLOADS: i32 = 21;
+const NOTIFICATIONS: i32 = 36;
 
 const WORDS: [(&str, i32, i32, &str, f32); 9] = [
     ("Glass Harbor", 1, 4, "Golden Light", 0.52),
@@ -478,6 +480,18 @@ fn open_menu(shots: &Shots) {
     rest(shots);
 
     assert!(shots.ui.global::<NavState>().get_more_open());
+}
+
+#[test]
+fn the_word_keeps_the_name_of_the_page_while_a_panel_is_open() {
+    let (shots, _) = stage(REGULAR, words(3));
+
+    shots.ui.set_rail_current(NOTIFICATIONS);
+    rest(&shots);
+
+    let word = labelled(&shots.ui, "Home");
+
+    assert!(word.origin.x < 80.0 && word.origin.y < 60.0, "{word:?}");
 }
 
 #[test]

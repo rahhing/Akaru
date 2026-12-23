@@ -175,11 +175,18 @@ export component TitleForm inherits Rectangle {
     }
 
     Rectangle {
+        property <length> beside: max(0px, root.width - shade.width);
+        property <float> squeezed: 1 - clamp(self.beside / 300px, 0, 1);
+
+        pure function shaded(part: float) -> color {
+            return Theme.background.with-alpha(root.shade-strength * (part + (1 - part) * self.squeezed));
+        }
+
         x: shade.width;
         y: 0px;
-        width: min(440px, max(0px, root.width - shade.width) * 0.85);
+        width: self.squeezed > 0 ? self.beside : min(440px, self.beside * 0.85);
         height: backdrop.height;
-        background: @linear-gradient(90deg, Theme.background.with-alpha(root.shade-strength), Theme.background.with-alpha(root.shade-strength * 0.776) 24%, Theme.background.with-alpha(root.shade-strength * 0.276) 64%, transparent 100%);
+        background: @linear-gradient(90deg, self.shaded(1), self.shaded(0.776) 24%, self.shaded(0.276) 64%, self.shaded(0) 100%);
     }
 
     if root.floor-top < root.picture-height: Rectangle {
