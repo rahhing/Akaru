@@ -36,6 +36,7 @@ use crate::{
 
 const ADDRESS_REFUSED: [&str; 3] = ["403 Forbidden", "HTTP error 403", "HTTP error 410"];
 const SIDE_FILE_REFUSED: &str = "Can not open external file";
+const OUTPUT_REFUSED: &str = "the selected video_out (--vo) device";
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -61,7 +62,13 @@ impl SessionConfig {
 
 enum RequestCommand {
     Player(PlayerCommand),
-    RenderOutput { hdr_peak_nits: Option<u32> },
+    RenderOutput {
+        hdr_peak_nits: Option<u32>,
+    },
+    Property {
+        name: &'static str,
+        value: PropertyValue,
+    },
 }
 
 struct Request {
@@ -144,6 +151,28 @@ impl PlayerSession {
 
     pub fn set_render_output(&self, hdr_peak_nits: Option<u32>) -> Completion<()> {
         self.request(RequestCommand::RenderOutput { hdr_peak_nits })
+    }
+
+    pub fn draw_into_layer(&self, address: i64) -> Completion<()> {
+        self.set("wid", PropertyValue::Int(address))
+    }
+
+    pub fn draw_on_request(&self) -> Completion<()> {
+        self.set("vo", PropertyValue::String("libmpv".into()))
+    }
+
+    pub fn show_video(&self, shown: bool) -> Completion<()> {
+        let track = if shown { "auto" } else { "no" };
+
+        self.set("vid", PropertyValue::String(track.into()))
+    }
+
+    pub fn write_beside_the_picture(&self, allowed: bool) -> Completion<()> {
+        self.set("sub-use-margins", PropertyValue::Flag(allowed))
+    }
+
+    fn set(&self, name: &'static str, value: PropertyValue) -> Completion<()> {
+        self.request(RequestCommand::Property { name, value })
     }
 
     fn request(&self, command: RequestCommand) -> Completion<()> {
@@ -347,6 +376,13 @@ impl EventLoop {
                 RequestCommand::RenderOutput { hdr_peak_nits } => {
                     Ok(render_output_plan(hdr_peak_nits))
                 }
+                RequestCommand::Property { name, value } => Ok(CommandPlan {
+                    ops: vec![MpvOp::Set {
+                        name: name.into(),
+                        value,
+                    }],
+                    local: None,
+                }),
             };
             match plan {
                 Ok(plan) => self.submit(plan, GroupDone::Caller(completer)),
@@ -582,6 +618,9 @@ impl EventLoop {
                     self.working.address_refused = true;
                 } else if text.contains(SIDE_FILE_REFUSED) {
                     self.working.address_refused = false;
+                } else if text.contains(OUTPUT_REFUSED) {
+                    self.working.output_refused = true;
+                    self.changes.insert(SnapshotChanges::VIDEO);
                 }
                 self.emit(PlayerEvent::Log {
                     severity: LogSeverity::from_mpv(&level),
@@ -601,6 +640,7 @@ impl EventLoop {
             } => self.reply(userdata, error, &NodeValue::None),
             MpvEvent::StartFile { playlist_entry_id } => {
                 self.working.address_refused = false;
+                self.working.output_refused = false;
                 self.working.playlist_entry_id = Some(playlist_entry_id);
                 self.set_phase(PlaybackPhase::Loading);
                 self.emit(PlayerEvent::FileStarted { playlist_entry_id });

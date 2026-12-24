@@ -132,6 +132,21 @@ impl StartupProfile {
         }
     }
 
+    pub fn metal_layer() -> Self {
+        Self {
+            name: "metal-layer",
+            video_output: VideoOutput::Named("gpu-next".into()),
+            extra: [
+                ("gpu-api", "vulkan"),
+                ("gpu-context", "moltenvk"),
+                ("profile", "fast"),
+            ]
+            .map(|(name, value)| (name.into(), value.into()))
+            .into(),
+            ..Self::render_api()
+        }
+    }
+
     pub fn audio_only() -> Self {
         Self {
             name: "audio-only",
@@ -250,6 +265,7 @@ mod tests {
         for profile in [
             StartupProfile::headless(),
             StartupProfile::render_api(),
+            StartupProfile::metal_layer(),
             StartupProfile::audio_only(),
             StartupProfile::thumbnail(),
         ] {
@@ -283,6 +299,17 @@ mod tests {
 
         assert_eq!(value(&options, "vo"), Some("libmpv"));
         assert_eq!(value(&options, "video-timing-offset"), Some("0"));
+    }
+
+    #[test]
+    fn metal_profile_draws_by_itself_with_the_cheap_filters() {
+        let options = StartupProfile::metal_layer().options();
+
+        assert_eq!(value(&options, "vo"), Some("gpu-next"));
+        assert_eq!(value(&options, "gpu-context"), Some("moltenvk"));
+        assert_eq!(value(&options, "profile"), Some("fast"));
+        assert_eq!(value(&options, "hwdec"), Some("auto-safe"));
+        assert_eq!(value(&options, "video-timing-offset"), None);
     }
 
     #[test]
