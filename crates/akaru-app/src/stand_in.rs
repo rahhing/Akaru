@@ -17,10 +17,15 @@ use crate::{
 };
 
 static DEBRID: Mutex<Option<Url>> = Mutex::new(None);
+static NEARBY_PAGES: AtomicBool = AtomicBool::new(false);
 static SILENT: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn is_silent() -> bool {
     SILENT.load(Ordering::Relaxed)
+}
+
+pub(crate) fn pages_are_nearby() -> bool {
+    NEARBY_PAGES.load(Ordering::Relaxed)
 }
 
 pub(crate) fn debrid() -> Option<(ScopedClient, Url)> {
@@ -55,6 +60,13 @@ impl App {
 
     pub fn keep_debrid_at(&self, base: Url) {
         *DEBRID.lock() = Some(base);
+    }
+
+    pub async fn read_pages_nearby(&self) -> Result<(), FetchError> {
+        NEARBY_PAGES.store(true, Ordering::Relaxed);
+        self.reading.fetch_with(nearby()?).await;
+
+        Ok(())
     }
 
     pub fn speak_silently_with(&self, voice: Box<dyn Synthesizer>) -> Result<(), TtsServiceError> {
