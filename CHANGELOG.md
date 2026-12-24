@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Kept the audio and subtitles somebody picks for a title and used them the next
+  time, for a show across its episodes. The settings menu of the player leads
+  back to the defaults.
+- Added "Audio and subtitles" to the Playback settings: the audio language and the
+  subtitle language, both English at first, when subtitles show, and their size.
+- Closed the volume slider of the player as soon as a menu or the episode list
+  opens, so they no longer lie over each other.
+- Made the key for the next audio track skip "no sound".
 - Added web links to Spotlight. Paste one to play the video in Akaru or to save it to
   Downloads, in the quality you choose or as sound only. A playlist or a channel shows
   its videos, to play or save one of them or all at once.

@@ -18,7 +18,7 @@ use crate::{
     profile::StartupProfile,
     session::{PlayerSession, SessionConfig},
     snapshot::{PlaybackPhase, PlayerSnapshot},
-    tracks::{SubtitleMode, TrackId, TrackKind, TrackPreferences},
+    tracks::{TrackId, TrackKind, TrackPlan, TrackPreferences},
 };
 
 pub const CLIP_SECONDS: u64 = 10;
@@ -539,17 +539,15 @@ fn tracks_switch_and_auto_select(
     harness: &dyn ContractHarness,
     clips: &Clips,
 ) -> Result<(), ContractFailure> {
-    let media = MediaSource::new(clips.chaptered.display().to_string());
-    let probe = Probe::start(harness, |config| {
-        config.with_track_preferences(
-            TrackPreferences {
-                audio_language: Some("ja".into()),
-                subtitle_language: Some("en".into()),
-                subtitle_mode: SubtitleMode::Always,
-            },
-            Vec::new(),
-        )
-    })?;
+    let media = MediaSource::new(clips.chaptered.display().to_string()).with_tracks(TrackPlan {
+        preferences: TrackPreferences {
+            audio_languages: vec!["ja".into()],
+            subtitle_languages: vec!["en".into()],
+            ..TrackPreferences::default()
+        },
+        ..TrackPlan::default()
+    });
+    let probe = Probe::start(harness, |config| config)?;
 
     probe.session.load(media).wait(COMMAND_WAIT)?;
 

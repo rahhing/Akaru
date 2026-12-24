@@ -2563,7 +2563,8 @@ no jumps.
 **Volume**
 - The button opens a slider when the pointer or focus reaches it: an upright capsule above the
   button in Islands, a strip beside the button in the other looks. It closes shortly after the
-  pointer leaves.
+  pointer leaves. The capsule shares its place with the panels, so it leaves as soon as a menu or
+  the episode list opens and stays away until that closes. The wheel and the keys still work.
 - It runs to 150 %, with a small mark at 100. Dragging holds lightly at 100. When the sound is
   passed through to a receiver it ends at 100.
 - The fill is flat white. The part above 100 is a flat warning red (`loud` to `loudest` in the
@@ -2574,6 +2575,8 @@ no jumps.
 - Audio and subtitles share one panel with two columns, and subtitle size, subtitle delay and audio
   delay below. Choosing a track keeps it open. Settings, picture, shaders and chapters use a list
   of the same glass, 320 px wide.
+- What somebody picks is kept for that title: a show keeps it for all its episodes. The settings
+  menu then has a row **Audio and subtitles**, "Back to defaults".
 - Menus fade, rise 10 px and grow from 96 %, and close faster. A click beside a menu closes it.
 
 **Pause screen**
@@ -2620,6 +2623,13 @@ episode follows the rules of "next": a streamed episode is searched the same way
 episode opens from the same server or folder as the one playing when that place has it. Spoiler
 protection hides titles and pictures of episodes that are neither watched nor playing. L opens and
 closes the list.
+
+**As built: which tracks play.** Settings, Playback, Audio and subtitles holds the audio language
+and the subtitle language, both English at first, when subtitles show (always, only over foreign
+audio, only signs and songs, off) and their size. A pick in the player, with the panel or with a
+key, is stored for the profile and the title and wins over them the next time. Pasted links start
+without subtitles until some are picked, and an online stream chosen as subbed keeps its own audio.
+The rules are in [2.12](2-core-subsystems.md#212-mpv-integration).
 
 **As built: loudness.** The volume runs to 150 %. A held key or a turning wheel stops at 100, and
 only a new press or a short pause goes on from there. The volume and the mute state last
@@ -3287,8 +3297,8 @@ from the server bookmark. Offline titles open the clip supplied with `--clip` or
 - **Parts.** `pages/player.rs` owns the session and the page. Each rule that needs no window has
   its own small file below it, with its tests: `controls.rs` (which buttons a look has, in walking
   order), `rest.rs` (when a pause rests), `loud_stop.rs` (the stop at 100 %), `clock.rs` (times and
-  the time it ends), `languages.rs` and `sound_and_text.rs` (track names and tuning) and `shelf.rs`
-  (the episode list). `player_test.rs` drives a real, silent mpv through the pointer, the keyboard
+  the time it ends), `sound_and_text.rs` (track names and tuning), `track_memory.rs` (what was
+  picked for a title) and `shelf.rs` (the episode list). `player_test.rs` drives a real, silent mpv through the pointer, the keyboard
   and every look.
 - **Chrome.** The chrome follows [6.7.2](#672-controls):
   - back, the series and episode title;

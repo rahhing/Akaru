@@ -225,7 +225,7 @@
     "navigation_transparency": 65
   },
   "player": {
-    "subtitles_enabled": false,
+    "subtitle_mode": "off",
     "subtitle_scale_percent": 135,
     "subtitle_language": "de, en",
     "audio_language": "ja",

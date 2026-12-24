@@ -173,6 +173,9 @@ pub(super) fn introduction(title: &str) -> &'static str {
         "Folders" => "Akaru watches these folders for new files.",
         "Media servers" => "Connect a server or request something to watch.",
         "Live TV" => "Watch channels and record shows with a compatible server.",
+        "Audio and subtitles" => {
+            "How a video starts. What you pick while watching is kept for that title."
+        }
         "Episode playback" => "Skip parts of an episode when their times are known.",
         "Video output" => "Change how the player draws video.",
         "Read aloud" => "Choose a voice for books and novels.",

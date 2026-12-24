@@ -52,7 +52,6 @@ mod chapters;
 mod clock;
 mod controls;
 mod labels;
-mod languages;
 mod loud_stop;
 mod mpris;
 mod pip;
@@ -1032,6 +1031,9 @@ impl PlayerController {
         data.set_time_text("00:00 / 00:00".into());
         controller.restore_shader();
         controller.restore_fit();
+        controller.send(PlayerCommand::SetSubtitleScale(
+            f64::from(look.subtitle_scale_percent) / 100.0,
+        ));
         controller.connect(ui);
         controller.rebuild(false);
 
@@ -1107,8 +1109,6 @@ impl PlayerController {
         self.part.set(index);
         self.selected.set(false);
         self.binge.borrow_mut().last_auto_skip = None;
-        self.track_memory
-            .replace(track_memory::Memory::load(&playback));
         self.seeks.store(0, Ordering::Relaxed);
         self.previews.replace(previews);
         self.chrome.borrow_mut().still_request = None;
@@ -1135,11 +1135,12 @@ impl PlayerController {
             position.is_some(),
         );
 
-        if self.track_memory.borrow().saved.is_some() {
+        if playback.remote.is_none() {
             for subtitle in &mut media.external_subtitles {
                 subtitle.shown = false;
             }
         }
+        media = media.with_tracks(self.recall_tracks(&playback));
         self.apply_shader(false);
         drop(self.session.load(media));
     }
@@ -1804,19 +1805,12 @@ impl PlayerController {
 
         let playback = self.playback.borrow();
 
-        if playback.shader_preferences().is_some() {
-            let enabled = self.track_memory.borrow().saved.is_some();
-
+        if self.track_memory.borrow().has_choice() {
             rows.push(MenuRow {
                 key: TRACK_MEMORY_ROW,
-                label: if playback.episode.is_empty() {
-                    "Remember tracks for this title"
-                } else {
-                    "Remember tracks for this show"
-                }
-                .into(),
-                detail: if enabled { "On" } else { "Off" }.into(),
-                selected: enabled,
+                label: "Audio and subtitles".into(),
+                detail: "Back to defaults".into(),
+                selected: false,
                 heading: false,
             });
         }
@@ -2771,7 +2765,7 @@ impl PlayerController {
                 } else if key == PIP_ROW {
                     self.toggle_pip();
                 } else if key == TRACK_MEMORY_ROW {
-                    self.toggle_tracks();
+                    self.forget_tracks();
                 } else if key == CAST_ROW {
                     self.close_menu();
                     self.toggle_cast();
@@ -3034,7 +3028,7 @@ impl PlayerController {
                 remote.apply_selection(&self.session, &snapshot);
             }
             if snapshot.phase == PlaybackPhase::Ready && !snapshot.tracks.is_empty() {
-                self.restore_tracks(&snapshot);
+                self.remember_cycled_tracks(&snapshot);
             }
 
             let seeked = self

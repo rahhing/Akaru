@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::markers::Marker;
+use crate::{markers::Marker, tracks::TrackPlan};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExternalSubtitle {
@@ -19,6 +19,7 @@ pub struct MediaSource {
     pub external_subtitles: Vec<ExternalSubtitle>,
     pub markers: Vec<Marker>,
     pub file_options: Vec<(String, String)>,
+    pub tracks: Option<Box<TrackPlan>>,
 }
 
 impl MediaSource {
@@ -31,6 +32,7 @@ impl MediaSource {
             external_subtitles: Vec::new(),
             markers: Vec::new(),
             file_options: Vec::new(),
+            tracks: None,
         }
     }
 
@@ -65,6 +67,11 @@ impl MediaSource {
         self
     }
 
+    pub fn with_tracks(mut self, plan: TrackPlan) -> Self {
+        self.tracks = Some(Box::new(plan));
+        self
+    }
+
     pub fn with_markers(mut self, markers: Vec<Marker>) -> Self {
         self.markers = markers;
         self
@@ -92,6 +99,9 @@ impl MediaSource {
                 .join(",");
 
             options.push(("http-header-fields".to_owned(), fields));
+        }
+        if let Some(plan) = &self.tracks {
+            options.extend(plan.first_guess());
         }
         options.extend(self.file_options.iter().cloned());
         options

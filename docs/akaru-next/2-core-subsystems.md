@@ -1262,6 +1262,14 @@ UI ─────────────────────────�
   and swaps it into an `ArcSwap` cell with a change bitset. Position is never pushed per tick;
   the UI reads it on repaint. Discrete events go through an ordered listener. Statistics come from
   one snapshot call, not 34 property reads every 500 ms.
+- **Track choice.** `MediaSource::tracks` carries a `TrackPlan`: the languages and the subtitle mode
+  from the settings, and what the viewer last picked for this title. The session applies it when the
+  file opens and again when tracks are added later, and never after the viewer has picked a track of
+  that kind. `alang` and `sid` are set with the file, so the wrong dub is not heard first.
+  `tracks/choice.rs` holds the rules: a remembered track is found by language, role, title,
+  channels and at last its place among the others; without one the first wanted language wins,
+  whole subtitles come before signs, commentary comes last, and a file with none of the languages
+  keeps its own default. File names and addresses are never stored.
 - **Linux media controls** expose the loaded movie, episode, or audio track through MPRIS2.
   Episode metadata includes the series and available season and episode numbers. Audio uses mpv
   tags and available server metadata. Artwork is a local file from the artwork cache or

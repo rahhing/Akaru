@@ -86,17 +86,23 @@ const REGIONS: &[(&str, &str)] = &[
     ("cyrl", "Cyrillic"),
 ];
 
-pub(super) fn name(code: &str) -> Option<String> {
-    let code = code.trim().to_ascii_lowercase().replace('_', "-");
-    let (base, region) = code
-        .split_once('-')
-        .map_or((code.as_str(), None), |(base, region)| (base, Some(region)));
+fn known(language: &str) -> Option<&'static (&'static [&'static str], &'static str)> {
+    let base = language
+        .trim()
+        .split(['-', '_', ' ', '('])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
 
-    let language = NAMES
+    NAMES
         .iter()
-        .find(|(codes, _)| codes.contains(&base))
-        .map(|(_, name)| *name)?;
-    let region = region.and_then(|region| {
+        .find(|(codes, name)| codes.contains(&base.as_str()) || name.eq_ignore_ascii_case(&base))
+}
+
+pub fn language_name(code: &str) -> Option<String> {
+    let (_, language) = known(code)?;
+    let code = code.trim().to_ascii_lowercase().replace('_', "-");
+    let region = code.split_once('-').and_then(|(_, region)| {
         REGIONS
             .iter()
             .find(|(known, _)| *known == region)
@@ -104,9 +110,24 @@ pub(super) fn name(code: &str) -> Option<String> {
     });
 
     Some(region.map_or_else(
-        || language.to_owned(),
+        || (*language).to_owned(),
         |region| format!("{language} ({region})"),
     ))
+}
+
+pub fn language_matches(track_language: Option<&str>, preferred: &str) -> bool {
+    let Some(track_language) = track_language else {
+        return false;
+    };
+
+    track_language.eq_ignore_ascii_case(preferred)
+        || known(track_language)
+            .zip(known(preferred))
+            .is_some_and(|((_, track), (_, wanted))| track == wanted)
+}
+
+pub fn languages() -> impl Iterator<Item = (&'static str, &'static str)> {
+    NAMES.iter().map(|(codes, name)| (codes[0], *name))
 }
 
 #[cfg(test)]
@@ -129,10 +150,30 @@ mod tests {
             ("gl", "Galician"),
             ("fr-4FRWk5BldbA", "French"),
         ] {
-            assert_eq!(name(code).as_deref(), Some(expected), "{code}");
+            assert_eq!(language_name(code).as_deref(), Some(expected), "{code}");
         }
 
-        assert_eq!(name("und"), None);
-        assert_eq!(name("xx"), None);
+        assert_eq!(language_name("und"), None);
+        assert_eq!(language_name("xx"), None);
+    }
+
+    #[test]
+    fn languages_match_across_codes_regions_and_names() {
+        assert!(language_matches(Some("jpn"), "ja"));
+        assert!(language_matches(Some("en-US"), "eng"));
+        assert!(language_matches(Some("ger"), "de"));
+        assert!(language_matches(Some("English"), "en"));
+        assert!(language_matches(Some("Portuguese (Brazil)"), "pt-BR"));
+        assert!(language_matches(Some("tlh"), "TLH"));
+        assert!(!language_matches(Some("est"), "es"));
+        assert!(!language_matches(Some("und"), "en"));
+        assert!(!language_matches(None, "en"));
+    }
+
+    #[test]
+    fn every_offered_language_knows_its_own_name() {
+        for (code, name) in languages() {
+            assert_eq!(language_name(code).as_deref(), Some(name));
+        }
     }
 }

@@ -16,8 +16,9 @@ pub use akaru_app::{
         HomeLibrarySource, HomeRailFilter, InterfaceSettings, InterfaceTweaks, KeyBinding,
         LibraryPresentation, LibrarySort, ListStatus, MenuItem, MotionPreference, NavigationLabels,
         NavigationPosition, NavigationSettings, NavigationStyle, Palette, PlayerSettings,
-        PlayerStyle, Preloading, ProfileSettings, Rgb, ShortcutOverride, SortingSettings, TextSize,
-        ThemePreset, ThemeScheme, ThemeSettings, TitleBanner, TitleBannerSize,
+        PlayerStyle, Preloading, ProfileSettings, Rgb, ShortcutOverride, SortingSettings,
+        SubtitleMode, TextSize, ThemePreset, ThemeScheme, ThemeSettings, TitleBanner,
+        TitleBannerSize,
     },
     streaming::{
         StreamingEpisodeMapping, StreamingSettings, StreamingSource, TitleStreamingMap,
@@ -125,6 +126,7 @@ remote_enums! {
     NavigationPosition { Style, Left, Right, Top, Bottom }
     NavigationStyle { Classic, Floating }
     PlayerStyle { Match, Islands, Floating, BigType }
+    SubtitleMode { Always, ForeignAudio, SignsOnly, Off }
     CardSize { Compact, Default, Large }
     SearchOrder { Relevant, Score, Popular, Trending, Newest, Title }
     SearchMediaFormat { Tv, TvShort, Movie, Special, Ova, Ona, Music, Manga, Novel, OneShot }
@@ -520,7 +522,7 @@ pub struct AppearanceSettings {
 
 #[uniffi::remote(Record)]
 pub struct PlayerSettings {
-    pub subtitles_enabled: bool,
+    pub subtitle_mode: SubtitleMode,
     pub subtitle_scale_percent: u8,
     pub subtitle_language: String,
     pub audio_language: String,

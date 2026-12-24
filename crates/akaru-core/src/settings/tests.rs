@@ -1,9 +1,9 @@
-use akaru_store::Record;
+use akaru_store::{Record, RecordError};
 
 use super::{
     AppearanceSettings, CardSize, HomeLayout, MenuItem, NavigationLabels, NavigationPosition,
-    NavigationStyle, PlayerStyle, ProfileSettings, Rgb, SettingsError, SettingsTransferError,
-    ShortcutOverride, StreamingSettings,
+    NavigationStyle, PlayerStyle, ProfileSettings, ProfileSettingsV12, Rgb, SettingsError,
+    SettingsTransferError, ShortcutOverride, StreamingSettings, SubtitleMode,
     legacy::{
         AppearanceSettingsV1, AppearanceSettingsV2, AppearanceSettingsV3, AppearanceSettingsV4,
         InterfaceSettingsV1, NavigationSettingsV1, NavigationSettingsV2, PlayerSettingsV1,
@@ -437,6 +437,49 @@ fn version_eleven_keeps_everything_and_starts_with_the_usual_style() {
     assert!(upgraded.player.show_video_details);
     assert_eq!(upgraded.interface, old.interface);
     assert_eq!(ProfileSettings::import(&backup).unwrap(), upgraded);
+}
+
+#[test]
+fn version_twelve_starts_in_english_unless_a_language_was_chosen() {
+    for (stored, expected) in [("", "en"), ("ja", "ja"), ("de, en", "de, en")] {
+        for (shown, mode) in [(true, SubtitleMode::Always), (false, SubtitleMode::Off)] {
+            let mut old = ProfileSettingsV12::default();
+
+            old.appearance.style = "cinema".into();
+            old.player.audio_language = stored.into();
+            old.player.subtitle_language = stored.into();
+            old.player.subtitles_enabled = shown;
+            old.player.style = PlayerStyle::BigType;
+
+            let payload = postcard::to_allocvec(&old).unwrap();
+            let upgraded = ProfileSettings::upgrade(12, &payload).unwrap();
+            let backup = akaru_export::export_profile_settings(&old).unwrap();
+
+            assert_eq!(upgraded.player.audio_language, expected);
+            assert_eq!(upgraded.player.subtitle_language, expected);
+            assert_eq!(upgraded.player.subtitle_mode, mode);
+            assert_eq!(upgraded.player.style, PlayerStyle::BigType);
+            assert_eq!(upgraded.appearance, old.appearance);
+            assert_eq!(ProfileSettings::import(&backup).unwrap(), upgraded);
+        }
+    }
+}
+
+#[test]
+fn no_preferred_language_survives_storage_and_backup() {
+    let mut settings = ProfileSettings::default();
+
+    settings.player.audio_language.clear();
+    settings.player.subtitle_mode = SubtitleMode::SignsOnly;
+
+    let payload = postcard::to_allocvec(&settings).unwrap();
+    let backup = settings.export().unwrap();
+
+    assert_eq!(
+        RecordError::decode::<ProfileSettings>(&payload).unwrap(),
+        settings
+    );
+    assert_eq!(ProfileSettings::import(&backup).unwrap(), settings);
 }
 
 #[test]

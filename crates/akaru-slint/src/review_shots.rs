@@ -1105,7 +1105,7 @@ fn review_player(shots: &Shots) {
         ("Video enhancement", "Off", false),
         ("Automatic skip", "On", false),
         ("Auto-play next episode", "On", false),
-        ("Remember tracks for this show", "On", false),
+        ("Audio and subtitles", "Back to defaults", false),
         ("Chapters", "3", false),
     ]
     .map(|(label, detail, heading)| MenuRow {

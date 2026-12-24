@@ -4,17 +4,20 @@ use std::{
     time::{Duration, Instant},
 };
 
-use akaru_app::{App, MemorySecretStore, StartConfig};
+use akaru_app::{
+    App, MemorySecretStore, StartConfig,
+    settings::{PlayerSettings, SubtitleMode},
+};
 use akaru_player::{StoryboardStore, storyboard};
 use slint::{
-    ComponentHandle, LogicalPosition, Model, PhysicalSize, Rgb8Pixel,
+    ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, Rgb8Pixel,
     platform::{Key, WindowEvent},
 };
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
 use crate::{
-    AppWindow, FocusState, PageKind, PlayerStyle, VideoData, VideoMenuKind,
+    AppWindow, FocusState, PageKind, PlayerStyle, TrackRow, VideoData, VideoMenuKind,
     artwork_store::ArtworkStore,
     cards::Cards,
     focus::{self, Step},
@@ -41,11 +44,11 @@ const LONG_ENOUGH_TO_HIDE: Duration = Duration::from_millis(1600);
 
 struct Stage {
     player: Rc<PlayerController>,
-    _ctx: Rc<Context>,
-    _dir: TempDir,
+    ctx: Rc<Context>,
+    dir: TempDir,
     ui: AppWindow,
     pump: Pump,
-    _runtime: Runtime,
+    runtime: Runtime,
 }
 
 impl Stage {
@@ -101,18 +104,87 @@ impl Stage {
 
         ui.set_page(PageKind::Player);
         video.set_style(style);
-        wait_for(&pump, "the clip to load", || {
-            video.get_status().is_empty() && video.get_can_seek() && video.get_progress() > 0.0
-        });
 
-        Self {
+        let stage = Self {
             player,
-            _ctx: ctx,
-            _dir: dir,
+            ctx,
+            dir,
             ui,
             pump,
-            _runtime: runtime,
-        }
+            runtime,
+        };
+
+        stage.wait_for_the_film();
+        stage
+    }
+
+    fn change_settings(&self, change: impl FnOnce(&mut PlayerSettings)) {
+        let app = &self.ctx.app;
+        let mut settings = app.settings().unwrap();
+
+        change(&mut settings.player);
+        self.runtime.block_on(app.set_settings(settings)).unwrap();
+    }
+
+    fn play_again(&mut self, name: &str) {
+        let film = self.dir.path().join(name);
+
+        self.player.leave();
+
+        let request = PlayRequest::Local(film);
+        let prepared = self
+            .runtime
+            .block_on(playback::prepare(&self.ctx.app, request, None))
+            .unwrap();
+
+        self.player =
+            PlayerController::open(&self.ctx, &self.ui, prepared, Surface::Headless).unwrap();
+        self.wait_for_the_film();
+    }
+
+    fn wait_for_the_film(&self) {
+        let video = self.video();
+
+        wait_for(&self.pump, "the clip to load", || {
+            video.get_status().is_empty() && video.get_can_seek() && video.get_progress() > 0.0
+        });
+    }
+
+    fn chosen(&self) -> (String, String) {
+        let name = |rows: ModelRc<TrackRow>| {
+            rows.iter()
+                .find(|row| row.chosen)
+                .map(|row| row.name.to_string())
+                .unwrap_or_default()
+        };
+        let video = self.video();
+
+        (
+            name(video.get_audio_tracks()),
+            name(video.get_subtitle_tracks()),
+        )
+    }
+
+    fn wait_for_tracks(&self, audio: &str, subtitles: &str) {
+        wait_for(&self.pump, "the chosen tracks", || {
+            self.chosen() == (audio.to_owned(), subtitles.to_owned())
+        });
+    }
+
+    fn defaults_row(&self) -> Option<i32> {
+        self.video()
+            .get_menu_rows()
+            .iter()
+            .find(|row| row.label == "Audio and subtitles")
+            .map(|row| row.key)
+    }
+
+    fn offers_the_defaults(&self) -> bool {
+        self.defaults_row().is_some()
+    }
+
+    fn go_back_to_the_defaults(&self) {
+        self.video().invoke_pick(self.defaults_row().unwrap());
     }
 
     fn video(&self) -> VideoData<'_> {
@@ -354,6 +426,74 @@ fn arrows_walk_between_sound_text_and_tuning() {
 
     assert!(stage.row(ids.get_player_tuning_row()));
     assert_eq!(stage.focused_item(), 1);
+}
+
+const TWO_LANGUAGES: &str = "Two languages.mkv";
+
+#[test]
+fn a_film_starts_in_english_until_something_else_is_picked() {
+    let mut stage = Stage::play(PlayerStyle::Islands, TWO_LANGUAGES, FILM_WITH_SOUND);
+
+    stage.wait_for_tracks("English", "English");
+    stage.video().invoke_open_menu(VideoMenuKind::Settings);
+
+    assert!(!stage.offers_the_defaults());
+
+    stage.video().invoke_open_menu(VideoMenuKind::Audio);
+    stage.video().invoke_pick_audio(0);
+    stage.wait_for_tracks("Japanese", "English");
+    stage.video().invoke_pick_subtitle(0);
+    stage.wait_for_tracks("Japanese", "Off");
+
+    stage.play_again(TWO_LANGUAGES);
+    stage.wait_for_tracks("Japanese", "Off");
+    stage.video().invoke_open_menu(VideoMenuKind::Settings);
+
+    assert!(stage.offers_the_defaults());
+
+    stage.go_back_to_the_defaults();
+    stage.wait_for_tracks("English", "English");
+
+    assert!(!stage.offers_the_defaults());
+
+    stage.play_again(TWO_LANGUAGES);
+    stage.wait_for_tracks("English", "English");
+}
+
+#[test]
+fn tracks_changed_with_the_keys_are_remembered_too() {
+    let mut stage = Stage::play(PlayerStyle::Islands, TWO_LANGUAGES, FILM_WITH_SOUND);
+
+    stage.wait_for_tracks("English", "English");
+    stage.press(&Pressed::plain('k'));
+    stage.wait_for_tracks("Japanese", "English");
+    stage.press(&Pressed::plain('j'));
+    stage.wait_for_tracks("Japanese", "Off");
+
+    stage.play_again(TWO_LANGUAGES);
+    stage.wait_for_tracks("Japanese", "Off");
+}
+
+#[test]
+fn a_film_starts_the_way_the_settings_say() {
+    let mut stage = Stage::play(PlayerStyle::Islands, TWO_LANGUAGES, FILM_WITH_SOUND);
+
+    for (audio, mode, expected) in [
+        ("ja", SubtitleMode::ForeignAudio, ("Japanese", "English")),
+        ("en", SubtitleMode::ForeignAudio, ("English", "Off")),
+        ("", SubtitleMode::Always, ("Japanese", "English")),
+        ("en", SubtitleMode::Off, ("English", "Off")),
+    ] {
+        stage.change_settings(|player| {
+            player.audio_language = audio.into();
+            player.subtitle_mode = mode;
+            player.subtitle_scale_percent = 125;
+        });
+        stage.play_again(TWO_LANGUAGES);
+        stage.wait_for_tracks(expected.0, expected.1);
+
+        assert_eq!(stage.video().get_subtitle_size(), "125 %");
+    }
 }
 
 #[test]

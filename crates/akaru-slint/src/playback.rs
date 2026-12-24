@@ -12,6 +12,7 @@ use akaru_app::{
     TrackingPlayback, TrackingProfile, WebPlayback, WebVideoError,
     link::{LinkAppError, LinkPlayback},
     live_tv::{ChannelEntry, LiveTvError, TunedChannel},
+    settings::{PlayerSettings, SubtitleMode},
     streaming::{
         OnlineQuery, PreparedTorrent, ResolvedStream, StreamSelection, StreamingError,
         StreamingProvider, StreamingSource, TorrentSession,
@@ -22,7 +23,7 @@ use akaru_player::{
     ExternalSubtitle, MediaSource, PlaybackPhase, PlayerCommand, PlayerSession, PlayerSnapshot,
     TrackTarget,
     markers::{Marker, MarkerKind},
-    tracks::{Track, TrackKind},
+    tracks::{Track, TrackKind, TrackPreferences},
 };
 use tokio::{sync::mpsc, task::JoinHandle};
 
@@ -196,6 +197,12 @@ enum StreamMode {
     },
 }
 
+impl StreamMode {
+    const fn is_subbed(&self) -> bool {
+        matches!(self, Self::Online { dub: false, .. })
+    }
+}
+
 #[derive(Clone)]
 pub struct StreamItem {
     pub episode: EpisodeCard,
@@ -342,7 +349,7 @@ pub struct Remote {
     subtitles: Vec<(i32, String)>,
 }
 
-fn saved_web_media(copy: LocalCopy) -> Prepared {
+fn saved_web_media(app: &App, key: &str, copy: LocalCopy) -> Prepared {
     let mut source = MediaSource::new(copy.primary_path.display().to_string())
         .with_title(copy.metadata.title.clone());
 
@@ -359,6 +366,7 @@ fn saved_web_media(copy: LocalCopy) -> Prepared {
 
     web_media(
         source,
+        web_video_preferences(app, key),
         copy.metadata.series_title.unwrap_or_default(),
         copy.metadata.title,
         copy.metadata.duration_ms.map(Duration::from_millis),
@@ -376,8 +384,10 @@ pub async fn prepare(
 ) -> Result<Prepared, PlayError> {
     match request {
         PlayRequest::WebVideo(playback) => {
-            if let Some(copy) = app.local_copy_by_key(&web_video_download_key(&playback.video)) {
-                return Ok(saved_web_media(copy));
+            let key = web_video_download_key(&playback.video);
+
+            if let Some(copy) = app.local_copy_by_key(&key) {
+                return Ok(saved_web_media(app, &key, copy));
             }
 
             let playback = Box::new(app.ready_web_video(*playback).await?);
@@ -386,6 +396,7 @@ pub async fn prepare(
 
             Ok(web_media(
                 source,
+                web_video_preferences(app, &key),
                 video.uploader.clone(),
                 video.title.clone(),
                 video.length,
@@ -400,7 +411,7 @@ pub async fn prepare(
         }
         PlayRequest::SavedWebVideo(key) => app
             .local_copy_by_key(&key)
-            .map(saved_web_media)
+            .map(|copy| saved_web_media(app, &key, copy))
             .ok_or(PlayError::MissingClip),
         PlayRequest::AnotherEdition(offer) => {
             let playback = offer.prepare(app).await.map_err(PlayLinkError::from)?;
@@ -827,8 +838,18 @@ async fn streaming(
     })
 }
 
+fn web_video_preferences(app: &App, key: &str) -> Option<TitleShaderPreferences> {
+    let title = TitleKey::Custom {
+        source: ExtensionId::new("web-video"),
+        item: CustomItemId::new(key),
+    };
+
+    app.title_shader_preferences(&title, None)
+}
+
 fn web_media(
     source: MediaSource,
+    shader_preferences: Option<TitleShaderPreferences>,
     series: String,
     episode: String,
     duration: Option<Duration>,
@@ -847,7 +868,7 @@ fn web_media(
         remote: None,
         tracking: None,
         presence: Box::default(),
-        shader_preferences: None,
+        shader_preferences,
         streaming: None,
         live: None,
         link: None,
@@ -1059,7 +1080,37 @@ pub(crate) async fn remote(
     })
 }
 
+fn listed(languages: &str) -> Vec<String> {
+    languages
+        .split(',')
+        .map(str::trim)
+        .filter(|language| !language.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 impl Prepared {
+    pub fn track_preferences(&self, settings: &PlayerSettings) -> TrackPreferences {
+        let is_subbed_stream = self
+            .streaming
+            .as_ref()
+            .is_some_and(|streaming| streaming.item.mode.is_subbed());
+
+        TrackPreferences {
+            audio_languages: if is_subbed_stream {
+                Vec::new()
+            } else {
+                listed(&settings.audio_language)
+            },
+            subtitle_languages: listed(&settings.subtitle_language),
+            subtitle_mode: if self.web.is_some() {
+                SubtitleMode::Off
+            } else {
+                settings.subtitle_mode
+            },
+        }
+    }
+
     pub fn is_live(&self) -> bool {
         self.live.is_some() || self.web.as_ref().is_some_and(|web| web.live)
     }

@@ -81,13 +81,17 @@ pub(crate) struct Recorder<'a> {
     idle_tasks: usize,
 }
 
+const LONGEST_LIST_TRIED_WHOLE: usize = 24;
+
 fn known_values(row: &SettingRow) -> Vec<String> {
     match row.kind {
         SettingControl::Toggle => vec!["true".into(), "false".into()],
-        SettingControl::Choice | SettingControl::Styles => {
+        SettingControl::Choice | SettingControl::Styles
+            if row.options.row_count() <= LONGEST_LIST_TRIED_WHOLE =>
+        {
             row.options.iter().map(Into::into).collect()
         }
-        SettingControl::Amount => {
+        SettingControl::Choice | SettingControl::Styles | SettingControl::Amount => {
             let last = row.options.row_count().saturating_sub(1);
 
             BTreeSet::from([0, last / 2, last])

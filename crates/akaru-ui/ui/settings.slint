@@ -725,6 +725,7 @@ component PreferenceCard inherits SettingsSurface {
     property <image> icon: root.name == "Style" ? @image-url("assets/icons/sparkles.svg")
         : root.name == "Theme" ? @image-url("assets/icons/palette.svg")
         : root.name == "Navigation" || root.name == "Home sections" ? @image-url("assets/icons/lists.svg")
+        : root.name == "Audio and subtitles" ? @image-url("assets/icons/captions.svg")
         : root.name == "Cards and motion" || root.name == "Episode playback" ? @image-url("assets/icons/film.svg")
         : root.name == "Video output" || root.name == "Live TV" ? @image-url("assets/icons/live-tv.svg")
         : root.name == "Read aloud" ? @image-url("assets/icons/audio-lines.svg")
