@@ -53,31 +53,35 @@ export component EpisodeBase inherits Rectangle {
     transform-scale: root.pressed ? Motion.press-scale : 1;
     animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-    @children
+    Rectangle {
+        accessible-role: button;
+        accessible-label: (root.item.progress > 0 && !root.item.watched ? "Resume " : "Play ") + root.identity
+            + (root.hide-name || root.identity == root.name ? "" : ", " + root.name)
+            + (root.masked ? ", spoilers hidden" : "") + (root.item.watched ? ", watched" : "");
+        accessible-enabled: root.playable && !root.leaving;
+        accessible-action-default => { if root.playable && !root.leaving { TitleData.play-episode(root.item.key); } }
 
-    if root.concealed: ConcealedCard { }
-    accessible-role: button;
-    accessible-label: (root.item.progress > 0 && !root.item.watched ? "Resume " : "Play ") + root.identity
-        + (root.hide-name || root.identity == root.name ? "" : ", " + root.name)
-        + (root.masked ? ", spoilers hidden" : "") + (root.item.watched ? ", watched" : "");
-    accessible-enabled: root.playable && !root.leaving;
-    accessible-action-default => { if root.playable && !root.leaving { TitleData.play-episode(root.item.key); } }
+        @children
 
-    hit := RailTouch {
-        rail: root.rail;
-        enabled: !root.leaving;
-        mouse-cursor: root.rail.dragging ? grabbing : root.playable ? pointer : default;
-        changed has-hover => {
-            if self.has-hover && StreamingData.available { StreamingData.hover-episode(root.item.key); }
-        }
-        activate => { if root.playable { TitleData.play-episode(root.item.key); } }
-        input(event, x, y) => {
-            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                TitleMenu.quick(6, root.item.key, root.menu-name, x, y);
+        if root.concealed: ConcealedCard { }
+
+        hit := RailTouch {
+            rail: root.rail;
+            enabled: !root.leaving;
+            mouse-cursor: root.rail.dragging ? grabbing : root.playable ? pointer : default;
+            changed has-hover => {
+                if self.has-hover && StreamingData.available { StreamingData.hover-episode(root.item.key); }
             }
-            root.input(event, x, y);
+            activate => { if root.playable { TitleData.play-episode(root.item.key); } }
+            input(event, x, y) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                    TitleMenu.quick(6, root.item.key, root.menu-name, x, y);
+                }
+                root.input(event, x, y);
+            }
         }
     }
+
     if root.protected-episode: Button {
         x: root.reveal-right - self.width;
         y: root.reveal-y;

@@ -1,21 +1,12 @@
+source scripts/mobile/ios.sh
+
 target=aarch64-apple-ios-sim
-profile="${AKARU_PROFILE:-release}"
-output="$PWD/target/ios-app"
-phone="$output/phone"
-products="$phone/DerivedData/Build/Products"
-bundle=app.akaru.mobile
+staged="${AKARU_STAGE:-0}"
+stage="http://127.0.0.1:${AKARU_STAGE_PORT:-4700}"
 
-export CARGO_TARGET_DIR="$output"
-export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
-export IPHONEOS_DEPLOYMENT_TARGET=18.0
-
-need() {
-    local tool
-
-    for tool in "$@"; do
-        command -v "$tool" >/dev/null || { echo "$tool is needed." >&2; exit 1; }
-    done
-}
+if [[ "$staged" == 1 ]]; then
+    features="$features stand-in"
+fi
 
 pick_device() {
     xcrun simctl list devices available | awk -v kind="$1" -v state="$2" -F '[()]' \
@@ -34,50 +25,42 @@ choose_device() {
     device="${AKARU_SIMULATOR:-$(pick_device "$pattern" Booted)}"
     device="${device:-$(pick_device "$pattern" Shutdown)}"
     [[ -n "$device" ]] || { echo "No $pattern simulator. Create one in Xcode." >&2; exit 1; }
-}
-
-draw_icon() {
-    local icons="$phone/Assets.xcassets/AppIcon.appiconset"
-
-    mkdir -p -- "$icons"
-    if command -v rsvg-convert >/dev/null; then
-        rsvg-convert -b '#000000' -w 1024 -h 1024 -o "$icons/akaru.png" assets/akaru.svg
-    else
-        need magick
-        magick -background '#000000' -density 300 assets/akaru.svg -resize 1024x1024 \
-            -alpha remove "$icons/akaru.png"
-    fi
-    cat > "$icons/Contents.json" <<'JSON'
-{
-  "images": [
-    { "filename": "akaru.png", "idiom": "universal", "platform": "ios", "size": "1024x1024" }
-  ],
-  "info": { "author": "xcode", "version": 1 }
-}
-JSON
-}
-
-build_library() {
-    mkdir -p -- "$phone"
-    cargo rustc --locked -p akaru-slint --lib --crate-type staticlib --profile "$profile" \
-        --features "${AKARU_FEATURES:-}" --target "$target" \
-        -- --print "native-static-libs=$phone/libraries"
-    printf 'OTHER_LDFLAGS = $(inherited) -L%s -lakaru_slint %s\n' \
-        "$output/$target/${profile/#dev/debug}" \
-        "$(tr '\n' ' ' < "$phone/libraries")" > "$phone/Rust.xcconfig"
-}
-
-build_app() {
-    need cargo xcodegen xcodebuild
-    build_library
-    draw_icon
-    xcodegen generate --spec apple/Phone/project.yml --quiet
-    xcodebuild -project apple/Phone/AkaruPhone.xcodeproj -scheme AkaruPhone \
-        -configuration Debug -destination "platform=iOS Simulator,id=$device" \
-        -derivedDataPath "$phone/DerivedData" -quiet "$1"
+    destination="platform=iOS Simulator,id=$device"
 }
 
 start_device() {
     xcrun simctl boot "$device" 2>/dev/null || true
     xcrun simctl bootstatus "$device" -b >/dev/null
+}
+
+stage_answers() {
+    curl --fail --silent --output /dev/null "$stage/stage/heard/strangers"
+}
+
+open_stage() {
+    local folders=()
+
+    need cargo curl
+    if stage_answers; then
+        echo "Something answers at $stage already." >&2
+        exit 1
+    fi
+    if [[ -n "${AKARU_PROPS:-}" ]]; then
+        folders+=(--props "$AKARU_PROPS")
+    fi
+    if [[ -n "${AKARU_VOICES:-}" ]]; then
+        folders+=(--voices "$AKARU_VOICES")
+    fi
+
+    AKARU_MPV_LIB_DIR="${AKARU_MPV_LIB_DIR:-$(brew --prefix mpv)/lib}" \
+        CARGO_TARGET_DIR="$PWD/target" env -u IPHONEOS_DEPLOYMENT_TARGET \
+        cargo build --locked -p akaru-stage --features link
+    target/debug/akaru-stage --listen "${stage#http://}" ${folders[@]+"${folders[@]}"} &
+    services=$!
+    trap 'kill "$services" 2>/dev/null || true' EXIT
+
+    until stage_answers; do
+        kill -0 "$services" 2>/dev/null || { echo "The made-up services ended." >&2; exit 1; }
+        sleep 0.2
+    done
 }

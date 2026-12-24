@@ -12,7 +12,12 @@ __attribute__((constructor)) static void move_in(void) {
         return;
     }
 
-    snprintf(path, sizeof path, "%s/tmp/%s", home, name);
+    if (name[0] == '/') {
+        snprintf(path, sizeof path, "%s", name);
+    } else {
+        snprintf(path, sizeof path, "%s/tmp/%s", home, name);
+    }
+
     mkdir(path, 0700);
     setenv("HOME", path, 1);
 }
