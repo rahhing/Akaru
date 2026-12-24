@@ -2390,3 +2390,56 @@ fn a_library_of_a_phone_begins_with_its_titles() {
 
     assert!(low.is_empty(), "{low:#?}");
 }
+
+#[test]
+fn an_album_of_a_phone_shows_all_it_can_do_and_goes_back_at_the_thumb() {
+    if !runs_alone("an_album_of_a_phone_shows_all_it_can_do_and_goes_back_at_the_thumb") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let music = walk.ui.global::<MusicData>();
+    let song = |index: usize| MusicCardData {
+        title: numbered(index),
+        position: slint::format!("{}", index + 1),
+        duration: "3:21".into(),
+        ..Default::default()
+    };
+
+    walk.settle();
+    walk.open(Page::Music, PageKind::Music);
+
+    assert!(!walk.ui.global::<Form>().get_back_shown());
+
+    music.set_mode(MusicMode::Album);
+    music.set_notice(Default::default());
+    music.set_cards(Default::default());
+    music.set_header(MusicCardData {
+        title: "Music for Empty Stations".into(),
+        subtitle: "Paper Lanterns".into(),
+        ..Default::default()
+    });
+    music.set_tracks(numbered_rows(song));
+    walk.wait(Duration::from_millis(600));
+    walk.take("album", "tracks");
+
+    assert!(walk.ui.global::<Form>().get_back_shown());
+    assert!(walk.named("Back").unwrap().min_y() > PHONE.height as f32 - BAR);
+
+    for name in [
+        "Play",
+        "Shuffle",
+        "Instant mix",
+        "Play next",
+        "Add to queue",
+    ] {
+        let place = walk.named(name).unwrap();
+
+        assert!(place.min_x() >= 20.0, "{name}: {place:?}");
+        assert!(
+            place.max_x() <= PHONE.width as f32 - 20.0,
+            "{name}: {place:?}"
+        );
+        assert!(place.height() >= SMALLEST_CARD, "{name}: {place:?}");
+    }
+}
