@@ -77,7 +77,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   somebody writes only puts the keyboard away. On tablets and the desktop a sheet stays in the
   middle and cannot be pulled.
 - A row of words or chips that is wider than a slim phone runs to the edge of the screen and is
-  pushed sideways (`SideStrip`, `GenreChips`). It never wraps into a second row.
+  pushed sideways (`SideStrip`, `GenreChips`). It never wraps into a second row; the filters of a
+  search do the same.
 - A library begins with its titles: no large picture above them on a slim phone, and none above the
   list of libraries on any phone form.
 - Back is the sign at the thumb, or the back gesture and key of Android. On a tablet on its side it
