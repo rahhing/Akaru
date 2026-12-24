@@ -213,7 +213,7 @@ objc2-core-foundation = {
 objc2-foundation = {
     version = "0.3.2",
     default-features = false,
-    features = ["NSArray", "NSDictionary", "NSObject", "NSString", "NSValue"]
+    features = ["NSArray", "NSDictionary", "NSNotification", "NSObject", "NSString", "NSValue"]
 }
 objc2-media-player = {
     version = "0.3.2",
@@ -232,6 +232,7 @@ objc2-ui-kit = {
     version = "0.3.2",
     default-features = false,
     features = [
+        "UIAccessibility",
         "UIApplication",
         "UIGeometry",
         "UIImage",

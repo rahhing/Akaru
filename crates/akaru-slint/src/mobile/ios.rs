@@ -1,9 +1,14 @@
 use std::{cell::Cell, path::PathBuf, time::Duration};
 
 use i_slint_core::{lengths::LogicalEdges, window::WindowInner, with_existing_context};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained};
-use objc2_foundation::NSObject;
-use objc2_ui_kit::{UIApplication, UIResponder, UIUserInterfaceStyle, UIView, UIViewAutoresizing};
+use objc2::{
+    DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained, sel,
+};
+use objc2_foundation::{NSNotificationCenter, NSObject};
+use objc2_ui_kit::{
+    UIAccessibilityIsReduceMotionEnabled, UIAccessibilityReduceMotionStatusDidChangeNotification,
+    UIApplication, UIResponder, UIUserInterfaceStyle, UIView, UIViewAutoresizing,
+};
 use slint::{
     ComponentHandle, PlatformError, Timer, Weak,
     winit_030::{
@@ -16,7 +21,7 @@ use slint::{
     },
 };
 
-use crate::{AppWindow, Theme, VideoData};
+use crate::{AppWindow, Form, Theme, VideoData};
 
 const LOW: f64 = 500.0;
 
@@ -46,6 +51,13 @@ define_class!(
 
             self.tell();
         }
+
+        #[unsafe(method(motionChanged))]
+        fn calmed(&self) {
+            if let Some(ui) = self.ivars().ui.upgrade() {
+                ui.global::<Form>().invoke_changed_form();
+            }
+        }
     }
 );
 
@@ -63,6 +75,14 @@ impl Edges {
         );
         edges.setUserInteractionEnabled(false);
         view.addSubview(&edges);
+        unsafe {
+            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                &edges,
+                sel!(motionChanged),
+                Some(UIAccessibilityReduceMotionStatusDidChangeNotification),
+                None,
+            );
+        }
         edges.tell();
     }
 
@@ -163,6 +183,10 @@ pub fn dress(ui: &AppWindow) {
             window.setOverrideUserInterfaceStyle(style);
         }
     });
+}
+
+pub fn reduces_motion() -> bool {
+    UIAccessibilityIsReduceMotionEnabled()
 }
 
 pub fn shared_folder() -> Option<PathBuf> {

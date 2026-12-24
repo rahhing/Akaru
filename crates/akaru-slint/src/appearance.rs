@@ -293,6 +293,17 @@ fn card_scale(size: CardSize) -> f32 {
     }
 }
 
+pub fn reduces_motion(chosen: MotionPreference) -> bool {
+    match chosen {
+        MotionPreference::Reduce => true,
+        MotionPreference::Full => false,
+        #[cfg(target_os = "ios")]
+        MotionPreference::System => crate::mobile::reduces_motion(),
+        #[cfg(not(target_os = "ios"))]
+        MotionPreference::System => false,
+    }
+}
+
 pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[InstalledPalette]) {
     let layout = ui.global::<ShellLayout>();
     let interface = &settings.interface;
@@ -341,7 +352,7 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
     layout.set_media_card_scale(card_scale(settings.appearance.media_card_size));
     styles::apply(ui, style);
 
-    let reduced = interface.accessibility.motion == MotionPreference::Reduce;
+    let reduced = reduces_motion(interface.accessibility.motion);
 
     layout.set_reduced_motion(reduced);
     WindowInner::from_pub(ui.window())

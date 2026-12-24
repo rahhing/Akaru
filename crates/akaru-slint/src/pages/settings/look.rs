@@ -9,7 +9,11 @@ use super::{
     SettingsHub, row,
     table::{Setting, label, labels, named, rows, store},
 };
-use crate::{AppWindow, SettingControl, SettingRow, appearance::NAVIGATION_STYLES, styles};
+use crate::{
+    AppWindow, SettingControl, SettingRow,
+    appearance::{NAVIGATION_STYLES, reduces_motion},
+    styles,
+};
 
 const STYLES: [(&str, NavigationStyle); 2] = [
     (NAVIGATION_STYLES[0].1, NAVIGATION_STYLES[0].0),
@@ -137,7 +141,7 @@ const LOOK: &[Look] = &[
         "motion.reduce",
         "Animations",
         |settings| {
-            let reduced = settings.interface.accessibility.motion == MotionPreference::Reduce;
+            let reduced = reduces_motion(settings.interface.accessibility.motion);
 
             if reduced { "Reduced" } else { "Full" }.to_owned()
         },
@@ -145,6 +149,8 @@ const LOOK: &[Look] = &[
         |settings, value| {
             settings.interface.accessibility.motion = if matches!(value, "true" | "Reduced") {
                 MotionPreference::Reduce
+            } else if cfg!(target_os = "ios") {
+                MotionPreference::Full
             } else {
                 MotionPreference::System
             };
