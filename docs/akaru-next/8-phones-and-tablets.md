@@ -143,7 +143,7 @@ is started by the system:
 |---|---|---|
 | Entry | `akaru_slint::main()` | `android_main` in `crates/akaru-android` calls `akaru_slint::launch` |
 | Window and drawing | winit with Skia on Metal | Slint's Android backend with Skia |
-| Films and episodes | mpv draws them with Metal behind the interface | OpenGL under the interface as on the desktop, or the processor where that fails |
+| Films and episodes | a video layer of the system behind the interface shows what mpv decodes | OpenGL under the interface as on the desktop, or the processor where that fails |
 | Secrets | the Keychain, readable from the first unlocking on | the Android Keystore |
 | Data | `Library/Application Support/Akaru` | the app's internal storage |
 | Downloads | `Downloads` in the data folder | `downloads` in the internal storage |
@@ -158,19 +158,25 @@ is started by the system:
 and the Android tools. It proves that the code fits those systems; it does not build an app.
 
 On an iPhone or iPad a film is not part of what Slint draws, so a new picture of it costs no redraw of
-the interface (`crates/akaru-present/src/metal.rs`):
+the interface (`crates/akaru-present/src/avfoundation.rs`):
 
-- A view behind the one of the window holds a Metal layer, and mpv draws into it by itself. The window
-  has no background while a film is open, so the film shows wherever the interface draws nothing.
-- The layer always has the size of the screen on its side. The interface only tells where the film
-  belongs, and the system moves and scales the layer there. mpv notices nothing of turning, of the list
-  of episodes or of a pinch, and never has to make its buffers again.
+- A view behind the one of the window holds an `AVSampleBufferDisplayLayer`, and mpv hands it the
+  pictures as the decoder leaves them (`vo=avfoundation`). Nobody draws the film, which is kindest to
+  the battery. The window has no background while a film is open, so the film shows wherever the
+  interface draws nothing.
+- The interface tells where the film belongs, and the system moves and scales the layer there, crops
+  it for "Fill" and turns a film that its file turns. mpv's own zoom and turning stay off, because it
+  would have to draw each picture again for them.
+- mpv writes the subtitles into a second layer beside the first, in the size of the screen. They don't
+  turn with a film that its file turns.
 - Glass over a film is a blurred view of the system behind the interface. A page tells where its glass
   lies through `VideoData.frost-changed`, as on Linux.
-- iOS does not let an app draw while it is not on show, so mpv gives its picture up when Akaru is left
-  and takes it up again on return.
+- iOS does not let an app decode a film while it is not on show, so mpv gives its picture up when Akaru
+  is left and takes it up again on return. A paused film gets its picture back too.
+- mpv changes its layers on the main thread, so nothing there may wait for mpv. A session of the
+  player therefore ends on a thread of its own.
 - A trailer still goes through the processor (`software.rs`), because on a tablet on its side it plays
-  in a sheet over a page. So does a film when Metal fails.
+  in a sheet over a page. So does a film when the system refuses the layer.
 
 Some things differ on a real phone from every simulator, and only this keeps them in order:
 
@@ -196,7 +202,7 @@ Some things differ on a real phone from every simulator, and only this keeps the
 
 | | Script | Needs |
 |---|---|---|
-| iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; MPVKit comes from its package |
+| iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; mpv comes as the Swift package `edde746/mpv-build`, about 1 GB |
 | Android | `packaging/android/build-apk.sh OUTPUT.apk LIBMPV_DIRECTORY` | the Android SDK 35 and NDK, whose licence has to be accepted, and `libmpv.so` for the processor |
 
 The iPhone script builds `akaru-slint` as a static library, hands the frameworks it names to Xcode
