@@ -455,7 +455,7 @@ export component AppWindow inherits Window {
             || root.shown-page == PageKind.my-lists || root.shown-page == PageKind.search || root.shown-page == PageKind.manga
             || root.shown-page == PageKind.novels || root.shown-page == PageKind.manga-title || root.shown-page == PageKind.stats || root.shown-page == PageKind.schedule
             || root.shown-page == PageKind.downloads || root.shown-page == PageKind.auto-downloader || root.shown-page == PageKind.music
-            || (root.shown-page == PageKind.settings && SettingsData.panel != SettingsPanel.accounts && SettingsData.panel != SettingsPanel.requests);
+            || (root.shown-page == PageKind.settings && SettingsData.panel != SettingsPanel.accounts && (Form.touch || SettingsData.panel != SettingsPanel.requests));
 
         viewport := Rectangle {
             x: root.framed ? ShellLayout.left : 0px;

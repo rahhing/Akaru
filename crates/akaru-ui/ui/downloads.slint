@@ -692,7 +692,7 @@ export component DownloadsPage inherits Rectangle {
             if DownloadsData.tab == 1: VerticalLayout {
                 spacing: root.row-gap;
 
-                Row {
+                if Form.picks-files || DownloadsData.saved.length > 0: Row {
                     height: max(Look.row-height + 8px, 52px);
                     separate: true;
                     last: DownloadsData.saved.length == 0;

@@ -2769,6 +2769,7 @@ fn put_in_hand(pump: &Pump, ui: &AppWindow) {
     if let Some(size) = size_in_hand() {
         idle::every_style::hold_in_hand(pump, ui, size);
         crate::styles::apply(ui, crate::styles::fitting(ui, "floating"));
+        ui.global::<SettingsData>().set_inside(true);
     }
 }
 
