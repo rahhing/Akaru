@@ -8,6 +8,7 @@ members = [
     "crates/akaru-calendar",
     "crates/akaru-core",
     "crates/akaru-debrid",
+    "crates/akaru-device",
     "crates/akaru-discord",
     "crates/akaru-downloads",
     "crates/akaru-export",
@@ -64,6 +65,7 @@ akaru-autodl.path = "crates/akaru-autodl"
 akaru-calendar.path = "crates/akaru-calendar"
 akaru-core.path = "crates/akaru-core"
 akaru-debrid.path = "crates/akaru-debrid"
+akaru-device.path = "crates/akaru-device"
 akaru-discord.path = "crates/akaru-discord"
 akaru-downloads.path = "crates/akaru-downloads"
 akaru-ext-runtime.path = "crates/akaru-ext-runtime"

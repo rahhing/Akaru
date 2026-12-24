@@ -5,6 +5,7 @@ use akaru_core::{
     bridge::FirstLaunchImport,
     diagnostics::{self, Diagnostics, LogConfig},
 };
+use akaru_device::Device;
 use akaru_ids::Index;
 use akaru_library::Candidate;
 use akaru_metadata::{
@@ -30,6 +31,7 @@ pub struct StartupOptions {
     pub tmdb_api_key: Option<String>,
     pub metadata_endpoints: Option<MetadataEndpoints>,
     pub metadata_address_policy: Option<AddressPolicy>,
+    pub device: Device,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -92,6 +94,10 @@ impl App {
                 AppScope::open(config.database_path.clone(), secrets.clone()).await?,
                 None,
             ),
+        };
+        let media = MediaOptions {
+            device: options.device,
+            ..media
         };
         let mut metadata = MetadataPipeline::new(scope.store(), DEFAULT_TTL);
 

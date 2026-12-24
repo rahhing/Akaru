@@ -108,8 +108,10 @@ impl App {
                 let global_key = download_key(&rule.server_id, &item.id);
 
                 if self.downloads.get(&global_key)?.is_none()
-                    && server_downloads.enqueue_item(&item.id, None).await.is_ok()
+                    && let Ok(outcome) = server_downloads.enqueue_item(&item.id, None).await
                 {
+                    self.downloads.mark_new_as_automatic(&outcome)?;
+
                     let _ =
                         self.downloads
                             .link_sync_rule_download(rule.id, &profile.id, &global_key);
