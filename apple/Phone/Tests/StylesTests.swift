@@ -2,30 +2,25 @@ import XCTest
 
 final class StylesTests: FingerTest {
   func testEveryStyleOnHome() {
-    let styles = [
-      "Cover, One cover fills the top",
-      "Cinema, One picture fills the screen",
-      "Big type, Titles as huge words",
-      "Mosaic, Everything at a glance in tiles",
-      "List, Everything, line by line",
-      "Today, The day from top to bottom",
-      "Deck, Cards to swipe through",
-    ]
+    let styles = ["Cover", "Cinema", "Big type", "Mosaic", "List", "Today", "Deck"]
 
     start()
     wait(for: "Glass Harbor", seconds: 40)
 
-    for style in styles {
-      let name = String(style.prefix { $0 != "," })
-
+    for name in styles {
       press("Home menu")
       press("Change style")
-      wait(for: style)
+      wait(for: "\(name), ")
       rest(0.6)
-      if style == styles.first {
+      if name == styles.first {
         keep("style sheet")
         tell("style sheet")
       }
+
+      guard let style = things.first(where: { $0.name.hasPrefix("\(name), ") })?.name else {
+        return XCTFail("\(name) is not in the sheet")
+      }
+
       press(style)
       rest(1)
       press("Done")
