@@ -3,9 +3,12 @@ import { TextField } from "../components/field.slint";
 import { Segmented } from "../components/tabs.slint";
 import { MangaData, NovelsData } from "../reading-data.slint";
 import { FocusState, Ids } from "../state.slint";
+import { Form } from "../form.slint";
 import { Feed } from "feed.slint";
 
 export component ReadingTools inherits HorizontalLayout {
+    property <length> side: Form.phone ? Form.target : 36px;
+
     alignment: end;
     spacing: 8px;
 
@@ -21,7 +24,7 @@ export component ReadingTools inherits HorizontalLayout {
         has-icon: true;
         icon: @image-url("../assets/icons/libraries.svg");
         rounded: true;
-        size: 36px;
+        size: root.side;
         focused: FocusState.is(Ids.manga, 60000, 0);
         clicked => { MangaData.books(); }
     }
@@ -31,7 +34,7 @@ export component ReadingTools inherits HorizontalLayout {
 
         tabs := Segmented {
             items: ["Light novels", "Web novels"];
-            size: 36px;
+            size: root.side;
             current <=> NovelsData.tab;
             section-id: Ids.novels;
             row-id: 60000;
@@ -41,7 +44,7 @@ export component ReadingTools inherits HorizontalLayout {
 
     if Feed.novel && Feed.searching: TextField {
         width: 216px;
-        size: 36px;
+        size: root.side;
         placeholder: "Search novels";
         init => { self.activate(); }
         has-icon: true;
@@ -56,7 +59,7 @@ export component ReadingTools inherits HorizontalLayout {
     if Feed.novel: IconButton {
         icon: @image-url("../assets/icons/search.svg");
         tip: "Search novels";
-        size: 36px;
+        size: root.side;
         focused: FocusState.is(Ids.novels, 60000, 2);
         clicked => { Feed.tool(2); }
     }
@@ -64,7 +67,7 @@ export component ReadingTools inherits HorizontalLayout {
     if Feed.novel && Feed.searching: IconButton {
         icon: @image-url("../assets/icons/close.svg");
         tip: "Close search";
-        size: 36px;
+        size: root.side;
         focused: FocusState.is(Ids.novels, 60000, 1);
         clicked => { Feed.tool(1); }
     }
@@ -72,7 +75,7 @@ export component ReadingTools inherits HorizontalLayout {
     if Feed.novel: IconButton {
         icon: @image-url("../assets/icons/extensions.svg");
         tip: "Manage novel providers";
-        size: 36px;
+        size: root.side;
         focused: FocusState.is(Ids.novels, 60000, 3);
         clicked => { NovelsData.extensions(); }
     }

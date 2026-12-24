@@ -202,6 +202,10 @@ fn set_week(shots: &Shots) {
         .global::<DayPlan>()
         .set_week(rows(WEEK.map(|(name, date, covers)| WeekDay {
             name: name.into(),
+            brief: match name {
+                "Tomorrow" => "Thu".into(),
+                _ => name[..3].into(),
+            },
             date: date.into(),
             spoken: name.into(),
             count: i32::try_from(covers.len()).unwrap(),

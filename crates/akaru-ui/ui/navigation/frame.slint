@@ -11,6 +11,7 @@ export component NavigationFrame inherits Rectangle {
     in property <bool> own-menu;
     in property <int> aside-from: -1;
     in property <bool> tools-in-menu;
+    in property <bool> starts-title;
     in property <float> menu-presence;
     callback open(int);
     callback drag();
@@ -22,6 +23,7 @@ export component NavigationFrame inherits Rectangle {
         Navigation.own-menu = root.own-menu;
         Navigation.aside-from = root.aside-from;
         Navigation.tools-in-menu = root.tools-in-menu;
+        Navigation.starts-title = root.starts-title;
         NavState.bar-start = root.bar-x;
         NavState.bar-end = root.bar-x + root.bar-width;
         NavState.bar-top = root.bar-y;

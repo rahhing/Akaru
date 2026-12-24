@@ -1,0 +1,198 @@
+import { ShelfHeading } from "../components/carousel.slint";
+import { NoticeAct, Notices, RowNotice } from "../components/empty-state.slint";
+import { EpisodeRail } from "../components/episode.slint";
+import { WaitingShelf } from "../components/waiting.slint";
+import { HomeRail } from "../data.slint";
+import { Form } from "../form.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Feed } from "../home/feed.slint";
+import { FeedPosters, FirstSteps, HomeFrame, HomeScroll } from "../home/parts.slint";
+import { ReadingTools } from "../home/reading-tools.slint";
+import { HomeData } from "../pages.slint";
+import { FocusState } from "../state.slint";
+import { Look } from "../styles.slint";
+import { ThumbSign } from "parts.slint";
+
+export component PhoneHome inherits HomeFrame {
+    in property <length> top: Form.safe.top;
+    in property <bool> quiet;
+    out property <length> offset: page.content-y;
+    in-out property <length> menu-top: root.height;
+
+    gutter: Form.margin;
+    tools-right: root.width - Form.margin;
+    tools-top: root.menu-top;
+
+    changed top-focused => { if root.top-focused { page.glide-to(0px); } }
+
+    public function pan(delta: length) { page.pan(delta); }
+
+    public function reveal(top: length, height: length) { page.reveal(top, height); }
+
+    public function show-menu(top: length) {
+        root.menu-top = top - root.absolute-position.y;
+        HomeData.actions-open = !HomeData.actions-open;
+    }
+
+    page := HomeScroll {
+        content-y <=> root.scroll;
+        width: root.width;
+        height: root.height;
+        content-height: column.preferred-height + Form.thumb-bar + Form.safe.bottom + 16px;
+
+        column := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: self.preferred-height;
+            padding-top: root.top;
+            alignment: start;
+
+            @children
+
+            if Feed.no-sources: VerticalLayout {
+                padding: Form.margin;
+                FirstSteps { add-source(kind) => { HomeData.add-source(kind); } }
+            }
+
+            if Feed.status != "" && !root.quiet: VerticalLayout {
+                padding: Form.margin;
+                RowNotice {
+                    text: Feed.status;
+                    pressed => { Notices.act(NoticeAct.retry); }
+                }
+            }
+        }
+    }
+}
+
+export component PhoneMasthead inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> detail;
+    callback menu-asked(length);
+
+    padding-left: Form.margin;
+    padding-right: Form.margin - 10px;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 5px;
+
+        Text {
+            min-width: 0px;
+            text: root.text;
+            color: Theme.ink;
+            font-size: Look.page-size;
+            font-weight: Look.page-weight;
+            letter-spacing: -0.028 * Look.page-size;
+            overflow: elide;
+        }
+
+        if root.detail != "": Text {
+            min-width: 0px;
+            text: root.detail;
+            color: Theme.ink.with-alpha(0.6);
+            font-size: 15px;
+            overflow: elide;
+        }
+    }
+
+    if Feed.reading && !Feed.novel: HorizontalLayout {
+        padding-right: 10px;
+        ReadingTools { }
+    }
+
+    if !Feed.reading && !Feed.no-sources: more := ThumbSign {
+        icon: @image-url("../assets/icons/ellipsis.svg");
+        label: "Home menu";
+        clicked => { root.menu-asked(more.absolute-position.y); }
+    }
+}
+
+export component PhoneReadingTools inherits HorizontalLayout {
+    in property <bool> centered;
+
+    padding-left: Form.margin;
+    padding-right: Form.margin;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    alignment: root.centered ? center : start;
+
+    ReadingTools { }
+}
+
+export component PhoneRail inherits Rectangle {
+    in property <HomeRail> rail;
+    in property <length> viewport-width: root.width - 2 * Form.margin;
+    callback pan-page(length);
+
+    property <bool> bare: root.rail.episodes.length == 0 && root.rail.posters.length == 0;
+
+    height: content.preferred-height;
+
+    content := VerticalLayout {
+        padding-left: Form.margin;
+        padding-right: Form.margin;
+
+        if root.rail.kind == 1 && root.rail.episodes.length > 0: EpisodeRail {
+            episodes: root.rail.episodes;
+            section-id: Feed.section;
+            row-id: root.rail.row;
+            viewport-width: root.viewport-width;
+            scale: Form.roomy ? 1 : 0.62;
+            pan-page(delta) => { root.pan-page(delta); }
+            open(id) => { HomeData.open-episode(id); }
+            scrolled(row, offset) => { Feed.scrolled(row, offset); }
+        }
+
+        if root.rail.kind != 1 && root.rail.posters.length > 0: FeedPosters {
+            posters: root.rail.posters;
+            row-id: root.rail.row;
+            pan-page(delta) => { root.pan-page(delta); }
+        }
+
+        if root.bare && root.rail.loading: WaitingShelf { }
+
+        if root.bare && !root.rail.loading: RowNotice {
+            text: root.rail.empty;
+            action: root.rail.failed ? "Try again" : "";
+            warning: root.rail.failed;
+            pressed => {
+                if root.rail.kind == 2 { HomeData.retry-airing(); }
+                else { Notices.act(NoticeAct.retry); }
+            }
+        }
+    }
+}
+
+export component PhoneShelf inherits VerticalLayout {
+    in property <HomeRail> rail;
+    callback pan-page(length);
+    callback reveal(length, length);
+
+    property <bool> current: FocusState.row-in(Feed.section) == root.rail.row;
+
+    changed current => { if root.current { root.reveal(root.y, root.preferred-height); } }
+
+    padding-bottom: 28px;
+    spacing: 13px;
+
+    HorizontalLayout {
+        padding-left: Form.margin;
+        padding-right: Form.margin;
+
+        ShelfHeading {
+            text: root.rail.title;
+            waiting: Feed.waiting;
+            expandable: root.rail.kind == 3;
+            open => { HomeData.open-library(root.rail.row); }
+        }
+    }
+
+    PhoneRail {
+        rail: root.rail;
+        pan-page(delta) => { root.pan-page(delta); }
+    }
+}

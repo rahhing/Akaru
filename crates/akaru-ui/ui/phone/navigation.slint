@@ -1,0 +1,338 @@
+import { Icon } from "../components/basics.slint";
+import { GlowIcon, GlowText } from "../components/glow.slint";
+import { Motion } from "../components/motion.slint";
+import { CountBadge } from "../components/nav-bar.slint";
+import { NavItem } from "../data.slint";
+import { Form } from "../form.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { NavigationFrame } from "../navigation/frame.slint";
+import { Navigation, NavState } from "../navigation/model.slint";
+import { NavigationSheet } from "../navigation/parts.slint";
+import { Avatar } from "../profiles.slint";
+import { Ids } from "../state.slint";
+
+component ThumbTab inherits Rectangle {
+    in property <NavItem> item;
+    in property <bool> lit;
+    in property <bool> worded;
+    callback clicked();
+
+    property <length> word-width: root.item.key == -1 ? 26px : word.preferred-width;
+
+    horizontal-stretch: root.worded ? 0 : 1;
+    min-width: root.worded ? root.word-width : 0px;
+    preferred-width: root.worded ? root.word-width : 0px;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: tab;
+    accessible-label: root.item.label;
+    accessible-description: root.item.badge;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.lit;
+    accessible-action-default => { root.clicked(); }
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    if !root.worded: sign := GlowIcon {
+        y: (root.height - 43px) / 2;
+        source: root.item.icon;
+        size: 25px;
+        rest: 0.56;
+        lit: root.lit;
+        near: touch.pressed;
+    }
+
+    if !root.worded: GlowText {
+        y: (root.height - 43px) / 2 + 29px;
+        width: parent.width;
+        height: 14px;
+        text: root.item.label;
+        font-size: 11px;
+        rest: 0.56;
+        lit: root.lit;
+        near: touch.pressed;
+        horizontal-alignment: center;
+    }
+
+    if root.worded && root.item.key == -1: GlowIcon {
+        x: 0px;
+        source: root.item.icon;
+        size: 22px;
+        rest: 0.8;
+        near: touch.pressed;
+    }
+
+    word := GlowText {
+        visible: root.worded && root.item.key != -1;
+        width: parent.width;
+        text: root.item.label;
+        font-size: 16px;
+        rest: 0.62;
+        lit: root.lit;
+        near: touch.pressed;
+        horizontal-alignment: center;
+    }
+
+    if root.item.badge != "": CountBadge {
+        x: root.worded ? root.width - 1px : root.width / 2 + 6px;
+        y: root.worded ? 12px : 6px;
+        text: root.item.badge;
+        quiet: root.item.quiet;
+    }
+
+    touch := TouchArea {
+        x: root.worded ? -10px : 0px;
+        width: parent.width - 2 * self.x;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SheetPlace inherits Rectangle {
+    in property <NavItem> item;
+    in property <bool> lined;
+    callback chosen(int);
+
+    property <bool> lit: root.item.key == Navigation.current;
+
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: root.item.label;
+    accessible-description: root.item.badge;
+    accessible-action-default => { root.chosen(root.item.key); }
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    GlowIcon {
+        x: root.lined ? 0px : (root.width - self.width) / 2;
+        y: root.lined ? (root.height - self.height) / 2 : 12px;
+        source: root.item.icon;
+        size: root.lined ? 23px : 27px;
+        rest: 0.84;
+        lit: root.lit;
+        near: touch.pressed;
+    }
+
+    GlowText {
+        x: root.lined ? 42px : 0px;
+        y: root.lined ? 0px : 49px;
+        width: root.width - self.x;
+        height: root.lined ? root.height : 18px;
+        text: root.item.label;
+        font-size: root.lined ? 18px : 12.5px;
+        rest: 0.8;
+        lit: root.lit;
+        near: touch.pressed;
+        horizontal-alignment: root.lined ? TextHorizontalAlignment.left : TextHorizontalAlignment.center;
+    }
+
+    if root.item.badge != "" && !root.lined: CountBadge {
+        x: root.width / 2 + 8px;
+        y: 6px;
+        text: root.item.badge;
+        quiet: root.item.quiet;
+    }
+
+    if root.item.badge != "" && root.lined: Text {
+        x: root.width - self.width;
+        text: root.item.badge;
+        color: Theme.ink.with-alpha(0.55);
+        font-size: 15px;
+        font-weight: Tokens.weight-semibold;
+    }
+
+    if root.lined: Rectangle {
+        y: root.height - 1px;
+        height: 1px;
+        background: Theme.ink.with-alpha(0.09);
+    }
+
+    touch := TouchArea {
+        enabled: NavState.more-open;
+        clicked => { root.chosen(root.item.key); }
+    }
+}
+
+component PlacesGrid inherits NavigationSheet {
+    in property <[NavItem]> bar;
+    in property <[int]> beside;
+    in property <bool> lined;
+    callback chosen(int);
+
+    property <length> foot: Form.safe.bottom + Form.thumb-bar;
+    property <int> columns: root.lined ? (Form.sideways ? 2 : 1) : Form.sideways || Form.roomy ? 6 : 4;
+    property <length> cell: floor((root.width - 2 * Form.margin) / root.columns / 1px) * 1px;
+    property <length> line: root.lined ? 50px : 84px;
+    property <length> room: root.height - Form.safe.top - root.foot - 12px;
+
+    pure function on-bar(key: int) -> bool {
+        return (root.bar.length > 0 && root.bar[0].key == key) || (root.bar.length > 1 && root.bar[1].key == key)
+            || (root.bar.length > 2 && root.bar[2].key == key) || (root.bar.length > 3 && root.bar[3].key == key)
+            || (root.beside.length > 0 && root.beside[0] == key) || (root.beside.length > 1 && root.beside[1] == key)
+            || (root.beside.length > 2 && root.beside[2] == key) || (root.beside.length > 3 && root.beside[3] == key)
+            || (root.beside.length > 4 && root.beside[4] == key);
+    }
+
+    Flickable {
+        x: 0px;
+        y: root.height - root.foot - self.height;
+        width: root.width;
+        height: min(root.room, content.preferred-height);
+        content-width: self.width;
+        content-height: content.preferred-height;
+        interactive: content.preferred-height > self.height;
+
+        content := VerticalLayout {
+            x: Form.margin;
+            y: 0px;
+            width: root.width - 2 * Form.margin;
+            height: self.preferred-height;
+            alignment: start;
+            spacing: 10px;
+
+            grid := FlexboxLayout {
+                width: parent.width;
+                spacing: 0px;
+
+                for item in Navigation.places: Rectangle {
+                    property <bool> left-out: item.hidden || root.on-bar(item.key);
+                    width: self.left-out ? 0px : root.cell;
+                    height: self.left-out ? 0px : root.line;
+                    if !self.left-out: SheetPlace { item: item; lined: root.lined; chosen(key) => { root.chosen(key); } }
+                }
+
+                for item in Navigation.others: Rectangle {
+                    property <bool> left-out: item.hidden || root.on-bar(item.key);
+                    width: self.left-out ? 0px : root.cell;
+                    height: self.left-out ? 0px : root.line;
+                    if !self.left-out: SheetPlace { item: item; lined: root.lined; chosen(key) => { root.chosen(key); } }
+                }
+
+                for item in Navigation.tools: Rectangle {
+                    property <bool> left-out: item.hidden || root.on-bar(item.key);
+                    width: self.left-out ? 0px : root.cell;
+                    height: self.left-out ? 0px : root.line;
+                    if !self.left-out: SheetPlace { item: item; lined: root.lined; chosen(key) => { root.chosen(key); } }
+                }
+            }
+
+            Rectangle {
+                height: 58px;
+                accessible-role: button;
+                accessible-label: Navigation.profile.name == "" ? "Profile" : Navigation.profile.name;
+                accessible-action-default => { root.chosen(Ids.avatar); }
+
+                Avatar {
+                    x: 0px;
+                    profile: Navigation.profile;
+                    size: 36px;
+                }
+
+                Text {
+                    x: 50px;
+                    width: parent.width - 80px;
+                    text: Navigation.profile.name == "" ? "Profile" : Navigation.profile.name;
+                    color: Theme.ink;
+                    font-size: 17px;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                Icon {
+                    x: parent.width - self.width;
+                    size: 19px;
+                    source: @image-url("../assets/icons/chevron-right.svg");
+                    tint: Theme.ink.with-alpha(0.5);
+                }
+
+                TouchArea {
+                    enabled: NavState.more-open;
+                    clicked => { root.chosen(Ids.avatar); }
+                }
+            }
+        }
+    }
+}
+
+export component ThumbNavigation inherits NavigationFrame {
+    in property <[NavItem]> items;
+    in property <int> chosen: Navigation.current;
+    in property <bool> worded;
+    in property <bool> clear;
+    in property <bool> lined;
+    in property <[int]> beside;
+    in property <length> head;
+
+    property <length> bar: Form.thumb-bar + Form.safe.bottom;
+    property <length> row-width: min(root.width - Form.safe.left - Form.safe.right - (root.worded ? 44px : 12px), 600px);
+    property <bool> placed: (root.items.length > 0 && root.items[0].key == root.chosen) || (root.items.length > 1 && root.items[1].key == root.chosen)
+        || (root.items.length > 2 && root.items[2].key == root.chosen) || (root.items.length > 3 && root.items[3].key == root.chosen);
+
+    room: { top: Form.safe.top + root.head, bottom: root.bar, left: 0px, right: 0px };
+    bar-x: 0px;
+    bar-y: root.height - root.bar;
+    bar-width: root.width;
+    bar-height: root.bar;
+    own-menu: true;
+    tools-in-menu: false;
+
+    @children
+
+    if root.menu-presence > 0: PlacesGrid {
+        width: root.width;
+        height: root.height;
+        presence: root.menu-presence;
+        bar: root.items;
+        beside: root.beside;
+        lined: root.lined;
+        chosen(key) => {
+            NavState.more-open = false;
+            root.open(key);
+        }
+    }
+
+    Rectangle {
+        y: root.height - root.bar;
+        height: root.bar;
+        background: Theme.background.with-alpha(root.clear ? 0 : 1 - root.menu-presence);
+
+        if root.clear: Rectangle {
+            y: -28px;
+            height: parent.height + 28px;
+            background: @linear-gradient(0deg, Theme.background.with-alpha(0.94 * (1 - root.menu-presence)) 30%, Theme.background.with-alpha(0) 100%);
+        }
+
+        TouchArea { }
+
+        HorizontalLayout {
+            x: (root.width - self.width) / 2;
+            y: 0px;
+            width: root.row-width;
+            height: Form.thumb-bar;
+            alignment: root.worded ? space-between : stretch;
+
+            if Form.back-shown: ThumbTab {
+                item: { key: -1, label: "Back", icon: @image-url("../assets/icons/chevron-left.svg") };
+                worded: root.worded;
+                clicked => { Form.back(); }
+            }
+
+            for item in root.items: ThumbTab {
+                item: item;
+                worded: root.worded;
+                lit: !NavState.more-open && item.key == root.chosen;
+                clicked => {
+                    NavState.more-open = false;
+                    root.open(item.key);
+                }
+            }
+
+            ThumbTab {
+                item: Navigation.more;
+                worded: root.worded;
+                lit: NavState.more-open || !root.placed;
+                clicked => { NavState.more-open = !NavState.more-open; }
+            }
+        }
+    }
+}

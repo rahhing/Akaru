@@ -4,6 +4,7 @@ import { CardPicture } from "../components/carousel.slint";
 import { Motion } from "../components/motion.slint";
 import { FocusRing, Icon } from "../components/basics.slint";
 import { Quiet } from "../components/quiet.slint";
+import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Look, HeadingForm, SurfaceForm } from "../styles.slint";
@@ -243,7 +244,7 @@ export component DateLabel inherits VerticalLayout {
         font-size: root.small ? 31px : Look.heading == HeadingForm.masthead ? 62px : clamp(Look.page-size * 1.53, 36px, 66px);
     }
     Text {
-        text: root.day.weekday;
+        text: root.small && Form.slim ? root.day.brief : root.day.weekday;
         color: Theme.ink.with-alpha(0.8);
         font-weight: 600;
         font-size: root.small ? 13px : 15px;

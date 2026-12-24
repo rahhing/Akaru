@@ -1,0 +1,10 @@
+import { Navigation } from "../../../navigation/model.slint";
+import { ThumbNavigation } from "../../../phone/navigation.slint";
+import { PageKind } from "../../../state.slint";
+import { Feed } from "../../../home/feed.slint";
+
+export component StyleNavigation inherits ThumbNavigation {
+    items: [Navigation.home, Navigation.schedule, Navigation.discover, Navigation.search];
+    worded: true;
+    clear: Feed.page == PageKind.home || Feed.page == PageKind.manga || Feed.novel;
+}

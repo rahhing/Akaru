@@ -1,0 +1,119 @@
+import { Icon } from "../../../components/basics.slint";
+import { GlowText } from "../../../components/glow.slint";
+import { Motion } from "../../../components/motion.slint";
+import { Form } from "../../../form.slint";
+import { Theme } from "../../../generated/theme.slint";
+import { Tokens } from "../../../generated/tokens.slint";
+import { Feed } from "../../../home/feed.slint";
+import { NavigationFrame } from "../../../navigation/frame.slint";
+import { Navigation, NavState } from "../../../navigation/model.slint";
+import { HomeData } from "../../../pages.slint";
+import { ThumbSign } from "../../../phone/parts.slint";
+import { PlacesSheet } from "../../../phone/places.slint";
+import { PageKind, PagePlace } from "../../../state.slint";
+
+export component StyleNavigation inherits NavigationFrame {
+    property <length> bar: Form.thumb-bar + Form.safe.bottom;
+    property <string> place: PagePlace.name != "" ? PagePlace.name : Navigation.current-link.label;
+
+    room: { top: Form.safe.top, bottom: root.bar, left: 0px, right: 0px };
+    bar-x: 0px;
+    bar-y: root.height - root.bar;
+    bar-width: root.width;
+    bar-height: root.bar;
+    own-menu: true;
+    tools-in-menu: false;
+
+    if root.menu-presence > 0: PlacesSheet {
+        width: root.width;
+        height: root.height;
+        presence: root.menu-presence;
+        chosen(key) => {
+            NavState.more-open = false;
+            root.open(key);
+        }
+    }
+
+    Rectangle {
+        y: root.height - root.bar;
+        height: root.bar;
+
+        Rectangle {
+            y: -28px;
+            height: parent.height + 28px;
+            background: @linear-gradient(0deg, Theme.background.with-alpha(0.97 * (1 - root.menu-presence)) 74%, Theme.background.with-alpha(0) 100%);
+        }
+
+        TouchArea { }
+
+        HorizontalLayout {
+            y: 0px;
+            height: Form.thumb-bar;
+            padding-left: (Form.back-shown ? Form.margin - 12px : Form.margin);
+            padding-right: Form.margin - 10px;
+            spacing: 4px;
+
+            if Form.back-shown: ThumbSign {
+                cross-axis-self-alignment: center;
+                icon: @image-url("../../../assets/icons/chevron-left.svg");
+                label: "Back";
+                clicked => { Form.back(); }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                transform-scale: touch.pressed ? Motion.press-scale : 1;
+                transform-origin: { x: 0px, y: self.height / 2 };
+                accessible-role: button;
+                accessible-label: root.place;
+                accessible-description: "Opens every page";
+                accessible-expandable: true;
+                accessible-expanded: NavState.more-open;
+                accessible-action-default => { NavState.more-open = !NavState.more-open; }
+
+                animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+                name := GlowText {
+                    x: 0px;
+                    width: min(self.text-width, parent.width - 26px);
+                    text: NavState.more-open ? "Close" : root.place;
+                    font-size: root.place.character-count > 13 ? 16.5px : 19px;
+                    font-weight: Tokens.weight-bold;
+                    letter-spacing: -0.02 * self.font-size;
+                    lit: !NavState.more-open;
+                    rest: 0.7;
+                }
+
+                Icon {
+                    x: name.width + 6px;
+                    size: 16px;
+                    source: NavState.more-open ? @image-url("../../../assets/icons/close.svg") : @image-url("../../../assets/icons/chevron-up.svg");
+                    tint: Theme.ink.with-alpha(0.6);
+                }
+
+                touch := TouchArea { clicked => { NavState.more-open = !NavState.more-open; } }
+            }
+
+            if Feed.page == PageKind.home && !Feed.no-sources && !NavState.more-open: ThumbSign {
+                cross-axis-self-alignment: center;
+                icon: @image-url("../../../assets/icons/ellipsis.svg");
+                label: "Home menu";
+                clicked => { HomeData.actions-open = !HomeData.actions-open; }
+            }
+
+            for item in [Navigation.notifications, Navigation.search]: ThumbSign {
+                cross-axis-self-alignment: center;
+                icon: item.icon;
+                label: item.label;
+                badge: item.badge;
+                quiet: item.quiet;
+                lit: item.key == Navigation.current;
+                clicked => {
+                    NavState.more-open = false;
+                    root.open(item.key);
+                }
+            }
+        }
+    }
+}

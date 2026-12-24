@@ -1,0 +1,115 @@
+import { Form } from "../../../form.slint";
+import { Theme } from "../../../generated/theme.slint";
+import { Tokens } from "../../../generated/tokens.slint";
+import { Feed } from "../../../home/feed.slint";
+import { FeatureActions, FeaturePlace, FeatureSwipe } from "../../../phone/feature.slint";
+import { PhoneHome, PhoneMasthead, PhoneReadingTools, PhoneShelf } from "../../../phone/home.slint";
+import { UprightPicture } from "../../../phone/parts.slint";
+
+component CoverStage inherits FeatureSwipe {
+    in property <length> words-bottom;
+
+    clip: true;
+
+    if root.several: UprightPicture {
+        x: root.shift - root.width;
+        cover: root.feature.previous-cover;
+        banner: root.feature.previous;
+    }
+
+    if root.several: UprightPicture {
+        x: root.shift + root.width;
+        cover: root.feature.next-cover;
+        banner: root.feature.next;
+    }
+
+    UprightPicture {
+        x: root.shift;
+        cover: root.feature.item.cover;
+        banner: root.feature.banner;
+        accessible-role: button;
+        accessible-label: root.feature.item.title;
+        accessible-description: root.feature.note;
+        accessible-action-default => { root.open(root.feature.item.id); }
+    }
+
+    Rectangle {
+        background: @linear-gradient(180deg, Theme.background.with-alpha(0.36) 0%, Theme.background.with-alpha(0) 20%, Theme.background.with-alpha(0) 44%, Theme.background.with-alpha(0.84) 80%, Theme.background 100%);
+    }
+
+    VerticalLayout {
+        x: Form.margin + root.shift * 0.4;
+        y: root.height - root.words-bottom - self.height;
+        width: root.width - 2 * Form.margin;
+        height: self.preferred-height;
+        spacing: 8px;
+        opacity: 1 - min(1, abs(root.turned) * 1.8);
+
+        Text {
+            text: root.feature.item.title;
+            color: Theme.ink;
+            font-size: Form.roomy ? 50px : 36px;
+            font-weight: Tokens.weight-bold;
+            letter-spacing: -0.028 * self.font-size;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: self.font-size * 2.5;
+        }
+
+        if root.line != "": Text {
+            text: root.line;
+            color: Theme.ink.with-alpha(0.72);
+            font-size: 15px;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component StyleHome inherits PhoneHome {
+    property <length> stage-height: Form.sideways ? root.height - Form.thumb-bar - Form.safe.bottom
+        : round(min(root.height * 0.78, root.width * 1.66) / 1px) * 1px;
+
+    top: root.featured ? 0px : Form.safe.top;
+
+    if root.featured: Rectangle {
+        height: root.stage-height;
+
+        CoverStage {
+            feature: root.feature;
+            words-bottom: 104px;
+            open(id) => { Feed.open-title(id); }
+            choose(index) => { Feed.choose(index); }
+        }
+
+        FeatureActions {
+            x: (root.width - self.width) / 2;
+            y: parent.height - 86px;
+            width: min(root.width - 2 * Form.margin, 440px);
+            height: 50px;
+            feature: root.feature;
+            menu-asked(top) => { root.show-menu(top); }
+        }
+
+        FeaturePlace {
+            y: parent.height - 18px;
+            feature: root.feature;
+        }
+    }
+
+    if !root.featured: PhoneMasthead {
+        text: Feed.novel ? "Novels" : Feed.reading ? "Manga" : "Home";
+        menu-asked(top) => { root.show-menu(top); }
+    }
+
+    if Feed.reading: PhoneReadingTools { centered: true; }
+
+    Rectangle { height: 14px; }
+
+    for rail in Feed.rails: PhoneShelf {
+        rail: rail;
+        pan-page(delta) => { root.pan(delta); }
+        reveal(top, height) => { root.reveal(top, height); }
+    }
+}

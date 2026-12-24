@@ -7,6 +7,7 @@ import { FocusState, HoverCard, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Form } from "form.slint";
 import { ChapterFinder, PhoneChapter } from "phone/chapters.slint";
+import { Navigation } from "navigation/model.slint";
 import { PhoneHead } from "phone/head.slint";
 import { WideAction } from "phone/parts.slint";
 import { HeadShapes } from "title/head.slint";
@@ -502,7 +503,7 @@ component PhoneNovelEntry inherits RailPage {
             expanded: ReadingStory.expanded;
             story-toggled => { ReadingStory.expanded = !ReadingStory.expanded; }
 
-            if HeadShapes.chosen != TitleForm.card && NovelsData.read-label != "": HorizontalLayout {
+            if !Navigation.starts-title && NovelsData.read-label != "": HorizontalLayout {
                 spacing: 10px;
 
                 WideAction {

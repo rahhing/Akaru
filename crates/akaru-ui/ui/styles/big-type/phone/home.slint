@@ -1,0 +1,214 @@
+import { Motion } from "../../../components/motion.slint";
+import { Episode } from "../../../data.slint";
+import { Form } from "../../../form.slint";
+import { Theme } from "../../../generated/theme.slint";
+import { Tokens } from "../../../generated/tokens.slint";
+import { HomePicture } from "../../../home/feature.slint";
+import { Feed } from "../../../home/feed.slint";
+import { HomeData } from "../../../pages.slint";
+import { FeatureActions } from "../../../phone/feature.slint";
+import { PhoneHome, PhoneReadingTools, PhoneShelf } from "../../../phone/home.slint";
+import { WideAction } from "../../../phone/parts.slint";
+import { SettingsData } from "../../../settings-data.slint";
+import { FocusState, Ids, TitleMenu } from "../../../state.slint";
+import { LeadPicture, WordInk } from "../words.slint";
+
+component HugeText inherits Text {
+    font-size: Form.sideways ? 44px : Form.roomy ? 76px : 50px;
+    font-weight: 800;
+    letter-spacing: -0.048 * self.font-size;
+    line-height-factor: 0.84;
+    wrap: word-wrap;
+    overflow: elide;
+    max-height: self.font-size * 3.3;
+}
+
+component HugeTitle inherits Rectangle {
+    in property <Episode> episode;
+    in property <bool> selected;
+    callback select();
+
+    property <bool> concealed: TitleMenu.hidden(0, root.episode.id, root.episode.series, TitleMenu.revision);
+    property <bool> hide-name: root.episode.unseen && SettingsData.hide-spoiler-titles;
+    property <string> name: root.concealed ? "Hidden" : root.hide-name && root.episode.anonymous-series ? "Unwatched episode" : root.episode.series;
+    property <string> number: root.episode.episode <= 0 ? ""
+        : root.episode.season > 0 ? "S\{root.episode.season} E\{root.episode.episode}" : "Episode \{root.episode.episode}";
+    property <string> facts: root.number + (root.number != "" && root.episode.left != "" ? " · " : "") + root.episode.left;
+    property <bool> featured: Feed.feature.item.id == root.episode.id && Feed.feature.action != "";
+    property <bool> actionable: !Feed.reading || root.featured;
+    property <float> unfolded: root.selected ? 1 : 0;
+
+    height: words.preferred-height + 10px + root.unfolded * 92px;
+    clip: true;
+
+    animate unfolded { duration: root.selected ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+
+    words := HugeText {
+        x: Form.margin - 2px;
+        y: 0px;
+        width: root.width - Form.margin - 12px;
+        height: self.preferred-height + 10px;
+        vertical-alignment: top;
+        text: root.name;
+        color: Theme.ink.with-alpha(root.selected ? 1 : touch.pressed ? WordInk.title + 0.24 : WordInk.title);
+        accessible-role: button;
+        accessible-label: root.name;
+        accessible-description: root.facts;
+        accessible-action-default => { root.select(); }
+
+        animate color { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+
+    touch := TouchArea {
+        y: 0px;
+        height: words.height;
+        clicked => {
+            if root.selected { Feed.open-title(root.episode.id); }
+            else { root.select(); }
+        }
+    }
+
+    if root.unfolded > 0: HorizontalLayout {
+        x: Form.margin;
+        y: words.height + 6px;
+        width: root.width - 2 * Form.margin;
+        height: 50px;
+        spacing: 10px;
+        alignment: start;
+        opacity: root.unfolded;
+
+        if root.actionable: WideAction {
+            width: Feed.reading ? 216px : 132px;
+            text: Feed.reading ? Feed.feature.action : root.episode.progress > 0 ? "Resume" : "Play";
+            signed: true;
+            icon: Feed.reading ? @image-url("../../../assets/icons/book-open.svg") : @image-url("../../../assets/icons/play.svg");
+            primary: true;
+            clicked => { Feed.open-episode(root.episode.id); }
+        }
+
+        WideAction {
+            width: 96px;
+            text: "Details";
+            primary: !root.actionable;
+            clicked => { Feed.open-title(root.episode.id); }
+        }
+
+        if !Feed.reading: Text {
+            max-width: max(0px, root.width - 2 * Form.margin - 252px);
+            text: root.facts;
+            color: Theme.ink.with-alpha(0.8);
+            font-size: 14px;
+            font-weight: Tokens.weight-medium;
+            wrap: word-wrap;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component HugeTitles inherits VerticalLayout {
+    in property <[Episode]> episodes;
+
+    property <int> selected: 0;
+    property <int> shown: min(root.episodes.length, 6);
+    property <Episode> lead: root.episodes[root.selected];
+    property <int> chosen: root.lead.id;
+    property <string> picture: root.lead.backdrop-url;
+    property <bool> veiled: TitleMenu.hidden(0, root.lead.id, root.lead.series, TitleMenu.revision)
+        || (root.lead.unseen && SettingsData.hide-spoiler-thumbnails);
+    property <int> focused: FocusState.index-in(Feed.section, Ids.home-continue-row);
+
+    accessible-role: groupbox;
+    accessible-label: "Featured titles";
+    spacing: 6px;
+
+    function follow() {
+        LeadPicture.veiled = root.veiled;
+        if !root.veiled && root.episodes.length > 0 { Feed.follow(root.chosen); }
+    }
+
+    init => { root.follow(); }
+    changed chosen => { root.follow(); }
+    changed picture => { root.follow(); }
+    changed veiled => { root.follow(); }
+    changed shown => { root.selected = clamp(root.selected, 0, max(0, root.shown - 1)); }
+    changed focused => { if root.focused >= 0 && root.focused < root.shown { root.selected = root.focused; } }
+
+    for index in root.shown: HugeTitle {
+        episode: root.episodes[index];
+        selected: index == root.selected;
+        select => { root.selected = index; }
+    }
+}
+
+export component StyleHome inherits PhoneHome {
+    property <bool> listing: (Feed.reading || HomeData.lead-continue) && Feed.lead.length > 0;
+    property <bool> leading: root.listing || root.featured;
+    property <float> depth: root.leading ? clamp(-root.offset / (root.height * 0.7), 0, 1) : 1;
+
+    top: Form.safe.top + (Form.sideways ? 14px : 44px);
+
+    Rectangle {
+        height: 0px;
+
+        if Feed.enabled && root.leading: Rectangle {
+            y: -root.top - root.offset;
+            width: root.width;
+            height: root.height;
+
+            HomePicture {
+                source: Feed.artwork;
+                opacity: LeadPicture.veiled ? 0 : 1;
+
+                animate opacity { duration: LeadPicture.veiled ? 0ms : Motion.base; easing: Tokens.ease-calm; }
+            }
+
+            Rectangle { background: Theme.background.with-alpha(0.66 + 0.22 * root.depth); }
+        }
+    }
+
+    if root.listing: HugeTitles { episodes: Feed.lead; }
+
+    if !root.listing && root.featured: VerticalLayout {
+        padding-left: Form.margin;
+        padding-right: Form.margin;
+        spacing: 16px;
+
+        init => { LeadPicture.veiled = false; }
+
+        Rectangle {
+            height: name.preferred-height;
+
+            name := HugeText {
+                text: root.feature.item.title;
+                color: Theme.ink;
+            }
+
+            TouchArea { clicked => { Feed.open-title(root.feature.item.id); } }
+        }
+
+        FeatureActions {
+            feature: root.feature;
+            menu: false;
+        }
+    }
+
+    Rectangle { height: 40px; }
+
+    if Feed.reading: PhoneReadingTools { }
+
+    for rail in Feed.rails: Rectangle {
+        property <bool> in-lead: root.listing && rail.row == Ids.home-continue-row;
+
+        height: self.in-lead ? 0px : shelf.preferred-height;
+        visible: !self.in-lead;
+
+        shelf := VerticalLayout {
+            if !in-lead: PhoneShelf {
+                rail: rail;
+                pan-page(delta) => { root.pan(delta); }
+                reveal(top, height) => { root.reveal(parent.y, height); }
+            }
+        }
+    }
+}

@@ -15,7 +15,7 @@ export global Form {
     out property <bool> sideways: self.phone && self.width > self.height;
     out property <bool> roomy: self.phone && self.width >= 600px && self.height >= 600px;
     out property <bool> slim: self.phone && self.width < 600px;
-    out property <length> margin: self.roomy ? 36px : 20px;
+    out property <length> margin: self.roomy ? 36px : max(20px, self.safe.left, self.safe.right);
     out property <length> thumb-bar: self.sideways ? 56px : 68px;
     out property <length> target: 44px;
     out property <duration> hold: 450ms;

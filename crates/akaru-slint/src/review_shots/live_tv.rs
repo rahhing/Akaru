@@ -135,7 +135,7 @@ pub(super) fn review_live_tv(shots: &Shots) {
             data.get_guide_row(),
             offset,
             0.0,
-            shots.size.width as f32 - 320.0,
+            (shots.size.width as f32 - 320.0).max(640.0),
             640.0,
         ),
         GUIDE_NOW,

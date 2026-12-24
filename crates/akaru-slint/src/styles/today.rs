@@ -62,6 +62,41 @@ pub(super) const STYLE: Style = Style {
         title_form: TitleForm::Cinema,
         ..Look::FLOATING
     },
+    phone: Some(&PHONE),
+    ..Style::PLAIN
+};
+
+const PHONE: Style = Style {
+    key: "today",
+    name: "Today",
+    line: "The day from top to bottom",
+    preview: &[
+        Block(22.0, 6.0, 26.0, 7.0, 0.76),
+        Block(22.0, 22.0, 8.0, 3.0, 0.4),
+        Block(34.0, 18.0, 10.0, 15.0, 0.24),
+        Block(22.0, 40.0, 56.0, 1.6, 0.9),
+        Block(22.0, 52.0, 8.0, 3.0, 0.6),
+        Block(34.0, 47.0, 10.0, 15.0, 0.46),
+        Block(22.0, 72.0, 8.0, 3.0, 0.6),
+        Block(34.0, 67.0, 10.0, 15.0, 0.46),
+    ],
+    shows_day: true,
+    order,
+    look: Look {
+        card_corner: 9.0,
+        panel_corner: 18.0,
+        row_corner: 10.0,
+        control_corner: 12.0,
+        surface: SurfaceForm::Tile,
+        control: ControlForm::Block,
+        page_size: 32.0,
+        section_size: 20.0,
+        grid_gap: 14.0,
+        row_height: 54.0,
+        title_form: TitleForm::Row,
+        ..Look::FLOATING
+    },
+    navigation: Some(navigation_look::THUMB),
     ..Style::PLAIN
 };
 

@@ -1,22 +1,15 @@
-import { Motion } from "../../../components/motion.slint";
-import { RowNotice, NoticeAct, Notices } from "../../../components/empty-state.slint";
-import { WaitingShelf } from "../../../components/waiting.slint";
-import { EpisodeRail } from "../../../components/episode.slint";
-import { Feature, HomeRail } from "../../../data.slint";
 import { Form } from "../../../form.slint";
 import { Theme } from "../../../generated/theme.slint";
 import { Tokens } from "../../../generated/tokens.slint";
 import { Feed } from "../../../home/feed.slint";
-import { FeedPosters, FirstSteps, HomeFrame, HomeScroll } from "../../../home/parts.slint";
 import { HomeData } from "../../../pages.slint";
-import { WideAction, WordShade, WordTabs, UprightPicture } from "../../../phone/parts.slint";
-import { FocusState } from "../../../state.slint";
-import { Look } from "../../../styles.slint";
+import { FeatureActions, FeatureSwipe } from "../../../phone/feature.slint";
+import { PhoneHome, PhoneRail, PhoneReadingTools } from "../../../phone/home.slint";
+import { UprightPicture, WordShade, WordTabs } from "../../../phone/parts.slint";
 
 component DeckCard inherits Rectangle {
     in property <image> cover;
     in property <image> banner;
-    in property <bool> front;
     in property <float> turned;
 
     border-radius: 28px;
@@ -33,75 +26,35 @@ component DeckCard inherits Rectangle {
     @children
 }
 
-component Deck inherits Rectangle {
-    in property <Feature> feature;
+component Deck inherits FeatureSwipe {
     in property <length> card-width;
-    callback open(int);
-    callback choose(int);
 
-    property <length> pitch: root.card-width + 14px;
-    property <length> pull;
-    property <length> shift: root.pull;
-    property <bool> settling;
-    property <int> turning;
-    property <bool> several: root.feature.count > 1;
+    property <length> middle: (root.width - root.card-width) / 2;
 
-    accessible-role: groupbox;
-    accessible-label: "Featured titles";
-
-    animate shift { duration: root.settling ? Motion.base : 0ms; easing: Tokens.ease-calm; }
-
-    function let-go(distance: length) {
-        root.settling = true;
-        if root.several && abs(distance) > root.card-width * 0.18 {
-            root.turning = distance < 0px ? 1 : -1;
-            root.pull = distance < 0px ? -root.pitch : root.pitch;
-        } else {
-            root.turning = 0;
-            root.pull = 0px;
-        }
-        settle.running = true;
-    }
-
-    function finish() {
-        settle.running = false;
-        root.settling = false;
-        root.pull = 0px;
-        if root.turning != 0 {
-            root.choose(mod(max(0, root.feature.index) + root.turning + root.feature.count, root.feature.count));
-            root.turning = 0;
-        }
-    }
-
-    settle := Timer {
-        interval: max(1ms, Motion.base);
-        running: false;
-        triggered => { root.finish(); }
-    }
+    pitch: root.card-width + 14px;
 
     if root.several: DeckCard {
-        x: (root.width - root.card-width) / 2 - root.pitch + root.shift;
+        x: root.middle - root.pitch + root.shift;
         width: root.card-width;
         cover: root.feature.previous-cover;
         banner: root.feature.previous;
-        turned: 1 - root.shift / root.pitch;
+        turned: 1 - root.turned;
     }
 
     if root.several: DeckCard {
-        x: (root.width - root.card-width) / 2 + root.pitch + root.shift;
+        x: root.middle + root.pitch + root.shift;
         width: root.card-width;
         cover: root.feature.next-cover;
         banner: root.feature.next;
-        turned: 1 + root.shift / root.pitch;
+        turned: 1 + root.turned;
     }
 
     DeckCard {
-        x: (root.width - root.card-width) / 2 + root.shift;
+        x: root.middle + root.shift;
         width: root.card-width;
-        front: true;
         cover: root.feature.item.cover;
         banner: root.feature.banner;
-        turned: root.shift / root.pitch;
+        turned: root.turned;
         accessible-role: button;
         accessible-label: root.feature.item.title;
         accessible-description: root.feature.note;
@@ -117,7 +70,7 @@ component Deck inherits Rectangle {
             Text {
                 text: root.feature.item.title;
                 color: #ffffff;
-                font-size: Form.roomy ? 40px : 31px;
+                font-size: Form.roomy ? 40px : root.card-width < 290px ? 27px : 31px;
                 font-weight: Tokens.weight-bold;
                 letter-spacing: -0.025 * self.font-size;
                 wrap: word-wrap;
@@ -125,160 +78,56 @@ component Deck inherits Rectangle {
                 max-height: self.font-size * 2.5;
             }
 
-            if self.line != "": Text {
-                text: parent.line;
+            if root.line != "": Text {
+                text: root.line;
                 color: #ffffffb3;
                 font-size: 15px;
                 overflow: elide;
             }
-
-            property <string> line: root.feature.note != "" ? root.feature.note : root.feature.item.episodes;
-        }
-    }
-
-    swipe := SwipeGestureHandler {
-        handle-swipe-left: root.several;
-        handle-swipe-right: root.several;
-        moved => {
-            root.settling = false;
-            root.pull = self.current-position.x - self.pressed-position.x;
-        }
-        swiped => { root.let-go(self.current-position.x - self.pressed-position.x); }
-        cancelled => { root.let-go(0px); }
-
-        TouchArea { clicked => { root.open(root.feature.item.id); } }
-    }
-}
-
-component DeckShelf inherits Rectangle {
-    in property <HomeRail> rail;
-    in property <length> viewport-width;
-    callback pan-page(length);
-
-    height: content.preferred-height;
-
-    content := VerticalLayout {
-        padding-left: Form.margin;
-        padding-right: Form.margin;
-
-        if root.rail.kind == 1 && root.rail.episodes.length > 0: EpisodeRail {
-            episodes: root.rail.episodes;
-            section-id: Feed.section;
-            row-id: root.rail.row;
-            viewport-width: root.viewport-width;
-            scale: Form.roomy ? 1 : 0.62;
-            pan-page(delta) => { root.pan-page(delta); }
-            open(id) => { HomeData.open-episode(id); }
-            scrolled(row, offset) => { Feed.scrolled(row, offset); }
-        }
-
-        if root.rail.kind != 1 && root.rail.posters.length > 0: FeedPosters {
-            posters: root.rail.posters;
-            row-id: root.rail.row;
-            pan-page(delta) => { root.pan-page(delta); }
-        }
-
-        if root.rail.episodes.length == 0 && root.rail.posters.length == 0 && root.rail.loading: WaitingShelf { }
-
-        if root.rail.episodes.length == 0 && root.rail.posters.length == 0 && !root.rail.loading: RowNotice {
-            text: root.rail.empty;
-            action: root.rail.failed ? "Try again" : "";
-            warning: root.rail.failed;
-            pressed => {
-                if root.rail.kind == 2 { HomeData.retry-airing(); }
-                else { Notices.act(NoticeAct.retry); }
-            }
         }
     }
 }
 
-export component StyleHome inherits HomeFrame {
-    property <length> deck-top: Form.safe.top + 10px;
+export component StyleHome inherits PhoneHome {
     property <length> deck-height: round(min(root.height * 0.58, (root.width - 60px) * 1.52) / 1px) * 1px;
-    property <length> card-width: round(min(root.width - 60px, root.deck-height * 0.72) / 1px) * 1px;
+    property <length> card-width: round(min(root.width - 60px, root.deck-height * (Form.sideways ? 1.9 : 0.72)) / 1px) * 1px;
     property <int> shelf: clamp(HomeData.phone-shelf, 0, max(0, Feed.rails.length - 1));
-    property <int> focused-row: FocusState.row-in(Feed.section);
 
-    gutter: Form.margin;
-    tools-right: root.width - Form.margin;
-    tools-top: root.height;
+    top: Form.safe.top + 10px;
 
-    page := HomeScroll {
-        content-y <=> root.scroll;
-        width: root.width;
-        height: root.height;
-        content-height: column.preferred-height + Form.thumb-bar + Form.safe.bottom + 12px;
+    if root.featured: Deck {
+        height: root.deck-height;
+        card-width: root.card-width;
+        feature: root.feature;
+        open(id) => { Feed.open-title(id); }
+        choose(index) => { Feed.choose(index); }
+    }
 
-        column := VerticalLayout {
-            x: 0px;
-            y: 0px;
-            width: root.width;
-            padding-top: root.deck-top;
-            alignment: start;
+    if root.featured: HorizontalLayout {
+        alignment: center;
+        padding-top: 14px;
+        padding-bottom: 12px;
 
-            if root.featured: VerticalLayout {
-                Deck {
-                    height: root.deck-height;
-                    card-width: root.card-width;
-                    feature: root.feature;
-                    open(id) => { Feed.open-title(id); }
-                    choose(index) => { Feed.choose(index); }
-                }
-
-                HorizontalLayout {
-                    alignment: center;
-                    padding-top: 14px;
-                    padding-bottom: 12px;
-
-                    HorizontalLayout {
-                        width: root.card-width;
-                        spacing: 10px;
-
-                        if root.feature.action != "": WideAction {
-                            text: root.feature.action;
-                            signed: true;
-                            icon: Feed.reading ? @image-url("../../../assets/icons/book-open.svg") : @image-url("../../../assets/icons/play.svg");
-                            primary: true;
-                            focused: root.focused-row == HomeData.feature-row && FocusState.index-in(Feed.section, HomeData.feature-row) == 0;
-                            clicked => { Feed.play(); }
-                        }
-
-                        WideAction {
-                            text: "Details";
-                            primary: root.feature.action == "";
-                            clicked => { Feed.open-title(root.feature.item.id); }
-                        }
-                    }
-                }
-            }
-
-            if Feed.no-sources: VerticalLayout {
-                padding: Form.margin;
-                FirstSteps { add-source(kind) => { HomeData.add-source(kind); } }
-            }
-
-            if Feed.rails.length > 0: WordTabs {
-                words: Feed.names;
-                current: root.shelf;
-                font-size: Form.roomy ? 24px : 20px;
-                chosen(index) => { HomeData.phone-shelf = index; }
-            }
-
-            Rectangle { height: 10px; }
-
-            if Feed.rails.length > 0: DeckShelf {
-                rail: Feed.rails[root.shelf];
-                viewport-width: root.width - 2 * Form.margin;
-                pan-page(delta) => { page.pan(delta); }
-            }
-
-            if Feed.status != "": VerticalLayout {
-                padding: Form.margin;
-                RowNotice {
-                    text: Feed.status;
-                    pressed => { Notices.act(NoticeAct.retry); }
-                }
-            }
+        FeatureActions {
+            width: root.card-width;
+            feature: root.feature;
+            menu: false;
         }
+    }
+
+    if Feed.reading: PhoneReadingTools { centered: true; }
+
+    if Feed.rails.length > 0: WordTabs {
+        words: Feed.names;
+        current: root.shelf;
+        font-size: Form.roomy ? 24px : 20px;
+        chosen(index) => { HomeData.phone-shelf = index; }
+    }
+
+    Rectangle { height: 10px; }
+
+    if Feed.rails.length > 0: PhoneRail {
+        rail: Feed.rails[root.shelf];
+        pan-page(delta) => { root.pan(delta); }
     }
 }

@@ -51,6 +51,48 @@ pub(super) const STYLE: Style = Style {
         player_form: PlayerForm::Type,
         ..Look::FLOATING
     },
+    phone: Some(&PHONE),
+    ..Style::PLAIN
+};
+
+const PHONE: Style = Style {
+    key: "big-type",
+    name: "Big type",
+    line: "Titles as huge words",
+    preview: &[
+        Block(22.0, 8.0, 50.0, 13.0, 0.8),
+        Block(22.0, 26.0, 16.0, 7.0, 0.5),
+        Block(22.0, 42.0, 40.0, 13.0, 0.26),
+        Block(22.0, 60.0, 54.0, 13.0, 0.26),
+        Block(22.0, 78.0, 34.0, 13.0, 0.26),
+    ],
+    follows: true,
+    words: true,
+    order: words_first,
+    look: Look {
+        card_corner: 5.0,
+        panel_corner: 10.0,
+        row_corner: 5.0,
+        control_corner: 8.0,
+        surface: SurfaceForm::Line,
+        control: ControlForm::Plain,
+        heading: HeadingForm::Plain,
+        page_size: 52.0,
+        page_weight: 800,
+        page_tracking: -0.045,
+        section: SectionForm::Large,
+        section_size: 28.0,
+        section_weight: BOLD,
+        grid_gap: 14.0,
+        row_height: 60.0,
+        lift: LiftForm::Ring,
+        backdrop: BackdropForm::Full,
+        backdrop_strength: 0.45,
+        title_form: TitleForm::Word,
+        player_form: PlayerForm::Type,
+        ..Look::FLOATING
+    },
+    navigation: Some(navigation_look::THUMB),
     ..Style::PLAIN
 };
 

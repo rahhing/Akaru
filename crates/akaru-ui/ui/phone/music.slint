@@ -174,7 +174,7 @@ component NowOnPhone inherits Rectangle {
     }
 
     ThumbSign {
-        x: Form.margin - 10px;
+        x: root.flat ? root.width - Form.margin - self.width + 10px : Form.margin - 10px;
         y: Form.safe.top + 8px;
         icon: @image-url("../assets/icons/chevron-down.svg");
         label: "Close now playing";

@@ -14,6 +14,7 @@ import { ReaderSurface } from "components/reader-chrome.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Form } from "form.slint";
 import { ChapterFinder, PhoneChapter } from "phone/chapters.slint";
+import { Navigation } from "navigation/model.slint";
 import { PhoneHead } from "phone/head.slint";
 import { RoundAction, WideAction } from "phone/parts.slint";
 import { ReadingStory } from "reading-data.slint";
@@ -619,7 +620,7 @@ component PhoneEntry inherits RailPage {
             HorizontalLayout {
                 spacing: 10px;
 
-                if HeadShapes.chosen != TitleForm.card && MangaData.read-label != "": WideAction {
+                if !Navigation.starts-title && MangaData.read-label != "": WideAction {
                     text: MangaData.read-label;
                     signed: true;
                     primary: true;
@@ -627,7 +628,7 @@ component PhoneEntry inherits RailPage {
                     clicked => { MangaData.start(true); }
                 }
 
-                RoundAction {
+                if Navigation.starts-title || !Form.slim: RoundAction {
                     icon: @image-url("assets/icons/libraries.svg");
                     label: "Books";
                     clicked => { MangaData.books(); }
@@ -646,13 +647,13 @@ component PhoneEntry inherits RailPage {
                     clicked => { DiscordData.toggle(); }
                 }
 
-                if HeadShapes.chosen != TitleForm.card: RoundAction {
+                if !Navigation.starts-title: RoundAction {
                     icon: @image-url("assets/icons/ellipsis.svg");
                     label: "Chapter sources and filters";
                     clicked => { MangaData.source-menu = true; }
                 }
 
-                if HeadShapes.chosen == TitleForm.card: Rectangle { horizontal-stretch: 1; }
+                if Navigation.starts-title: Rectangle { horizontal-stretch: 1; }
             }
         }
 

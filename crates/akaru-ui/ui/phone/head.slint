@@ -172,14 +172,18 @@ export component PhoneHead inherits Rectangle {
         Rectangle { background: @linear-gradient(180deg, Theme.background.with-alpha(0.36) 0%, Theme.background.with-alpha(0) 24%, Theme.background.with-alpha(0) 42%, Theme.background.with-alpha(0.82) 82%, Theme.background 100%); }
     }
 
-    if root.listed: UprightPicture {
+    if root.listed: Rectangle {
         x: Form.margin;
         y: root.art-top;
         width: 108px;
         height: root.art-height;
         border-radius: min(10px, Look.card-corner);
-        cover: root.cover;
-        banner: root.banner;
+        clip: true;
+
+        UprightPicture {
+            cover: root.cover;
+            banner: root.banner;
+        }
     }
 
     if root.listed: VerticalLayout {

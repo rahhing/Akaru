@@ -233,6 +233,7 @@ fn week_day(date: Date, today: Date, count: usize, covers: ModelRc<Poster>) -> W
         } else {
             weekday.into()
         },
+        brief: date.strftime("%a").to_string().into(),
         date: date.day().to_string().into(),
         count: i32::try_from(count).unwrap_or(i32::MAX),
         covers,

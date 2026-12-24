@@ -1,4 +1,5 @@
 import { NavItem } from "../data.slint";
+import { Form } from "../form.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { FocusState, Ids, Tip } from "../state.slint";
 import { Theme } from "../generated/theme.slint";
@@ -315,7 +316,7 @@ export component DockTile inherits NavigationTarget {
 export component NavigationSheet inherits Rectangle {
     in property <float> presence;
 
-    background: Theme.background.with-alpha(0.7 * root.presence);
+    background: Theme.background.with-alpha((Form.phone ? 0.86 : 0.7) * root.presence);
     backdrop-blur: root.presence * 28px;
 
     TouchArea {

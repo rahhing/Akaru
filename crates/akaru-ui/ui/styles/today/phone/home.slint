@@ -1,0 +1,183 @@
+import { GlowText } from "../../../components/glow.slint";
+import { WaitingShelf } from "../../../components/waiting.slint";
+import { Form } from "../../../form.slint";
+import { Theme } from "../../../generated/theme.slint";
+import { Tokens } from "../../../generated/tokens.slint";
+import { DayPlan, WeekDay } from "../../../home/day.slint";
+import { Feed } from "../../../home/feed.slint";
+import { HomeData } from "../../../pages.slint";
+import { PhoneHome, PhoneMasthead, PhoneReadingTools, PhoneShelf } from "../../../phone/home.slint";
+import { EpisodeLine, PosterLine } from "../../../phone/lines.slint";
+import { FocusState, Ids } from "../../../state.slint";
+
+component WeekStop inherits Rectangle {
+    in property <WeekDay> day;
+
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    accessible-role: button;
+    accessible-label: root.day.spoken;
+    accessible-action-default => { DayPlan.open-schedule(); }
+
+    GlowText {
+        y: 4px;
+        width: parent.width;
+        height: 16px;
+        text: root.day.brief;
+        font-size: 12.5px;
+        rest: 0.5;
+        near: touch.pressed;
+        horizontal-alignment: center;
+    }
+
+    GlowText {
+        y: 24px;
+        width: parent.width;
+        height: 22px;
+        text: root.day.count;
+        font-size: 18px;
+        font-weight: Tokens.weight-bold;
+        rest: root.day.count > 0 ? 0.8 : 0.3;
+        near: touch.pressed;
+        horizontal-alignment: center;
+    }
+
+    touch := TouchArea { clicked => { DayPlan.open-schedule(); } }
+}
+
+component NowLine inherits HorizontalLayout {
+    padding-left: Form.margin;
+    padding-right: Form.margin;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    spacing: 14px;
+    height: 28px;
+
+    GlowText {
+        width: 48px;
+        text: "Now";
+        font-size: 14px;
+        font-weight: Tokens.weight-bold;
+        lit: true;
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+
+        Rectangle {
+            height: 2px;
+            border-radius: 1px;
+            background: Theme.ink;
+        }
+    }
+}
+
+component DayColumn inherits VerticalLayout {
+    property <int> count: DayPlan.posters.length;
+    property <int> focused: FocusState.index-in(Feed.section, DayPlan.day-row);
+
+    alignment: start;
+
+    if root.count > 0 && DayPlan.now >= 0px && !DayPlan.stops[0].past: NowLine { }
+
+    for poster[index] in DayPlan.posters: VerticalLayout {
+        property <bool> past: DayPlan.stops[index].past;
+        property <bool> turns: self.past && (index == root.count - 1 || !DayPlan.stops[index + 1].past);
+
+        PosterLine {
+            poster: poster;
+            lead: DayPlan.stops[index].time;
+            quiet: parent.past;
+            cover-width: 58px;
+            ruled: false;
+            focused: root.focused == index;
+        }
+
+        if self.turns && DayPlan.now >= 0px: NowLine { }
+    }
+
+    if root.count == 0 && DayPlan.loading: HorizontalLayout {
+        padding-left: Form.margin;
+        padding-right: Form.margin;
+        WaitingShelf { }
+    }
+}
+
+export component StyleHome inherits PhoneHome {
+    property <bool> has-day: !Feed.reading && DayPlan.shown && !Feed.no-sources;
+    property <bool> resuming: root.has-day && DayPlan.resume-shown && Feed.lead.length > 0;
+
+    top: Form.safe.top + 10px;
+
+    function plan() {
+        if !Feed.reading {
+            DayPlan.measure(1000px, 100px, 12px, 12px);
+            DayPlan.arrange(true);
+            DayPlan.watch(true);
+        }
+    }
+
+    init => { root.plan(); }
+
+    PhoneMasthead {
+        text: Feed.novel ? "Novels" : Feed.reading ? "Manga" : root.has-day ? DayPlan.heading : "Home";
+        detail: root.has-day ? DayPlan.detail : "";
+        menu-asked(top) => { root.show-menu(top); }
+    }
+
+    if Feed.novel: PhoneReadingTools { }
+
+    if root.has-day && DayPlan.week.length > 0: HorizontalLayout {
+        height: 66px;
+        padding-top: 14px;
+        padding-left: Form.margin - 8px;
+        padding-right: Form.margin - 8px;
+
+        for day[index] in DayPlan.week: WeekStop {
+            day: day;
+        }
+    }
+
+    Rectangle { height: 14px; }
+
+    if root.has-day: DayColumn { }
+
+    if root.resuming: VerticalLayout {
+        padding-top: 18px;
+        padding-bottom: 28px;
+
+        HorizontalLayout {
+            padding-left: Form.margin;
+            padding-right: Form.margin;
+            padding-bottom: 6px;
+
+            Text {
+                text: Feed.reading ? "" : "Go on watching";
+                color: Theme.ink;
+                font-size: 20px;
+                font-weight: Tokens.weight-semibold;
+                letter-spacing: -0.018 * self.font-size;
+            }
+        }
+
+        for index in min(3, Feed.lead.length): EpisodeLine {
+            episode: Feed.lead[index];
+            open(id) => { HomeData.open-episode(id); }
+        }
+    }
+
+    for rail in Feed.rails: Rectangle {
+        property <bool> told: root.has-day && (rail.row == DayPlan.day-row || (root.resuming && rail.row == Ids.home-continue-row));
+
+        height: self.told ? 0px : shelf.preferred-height;
+        visible: !self.told;
+
+        shelf := VerticalLayout {
+            if !told: PhoneShelf {
+                rail: rail;
+                pan-page(delta) => { root.pan(delta); }
+                reveal(top, height) => { root.reveal(parent.y, height); }
+            }
+        }
+    }
+}

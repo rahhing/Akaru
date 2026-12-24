@@ -1,0 +1,131 @@
+import { SlideFacts } from "../components/hero.slint";
+import { Motion } from "../components/motion.slint";
+import { Feature } from "../data.slint";
+import { Form } from "../form.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Feed } from "../home/feed.slint";
+import { HomeData } from "../pages.slint";
+import { FocusState } from "../state.slint";
+import { RoundAction, WideAction } from "parts.slint";
+
+export component FeatureSwipe inherits Rectangle {
+    in property <Feature> feature;
+    in property <length> pitch: root.width;
+    out property <length> shift: root.pull;
+    out property <bool> several: root.feature.count > 1;
+    out property <float> turned: root.shift / max(1px, root.pitch);
+    out property <string> line: root.feature.note != "" ? root.feature.note : SlideFacts.line(root.feature.item);
+    callback open(int);
+    callback choose(int);
+
+    property <length> pull;
+    property <bool> settling;
+    property <int> turning;
+
+    accessible-role: groupbox;
+    accessible-label: "Featured titles";
+
+    animate shift { duration: root.settling ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+
+    function let-go(distance: length) {
+        root.settling = true;
+        if root.several && abs(distance) > root.pitch * 0.18 {
+            root.turning = distance < 0px ? 1 : -1;
+            root.pull = distance < 0px ? -root.pitch : root.pitch;
+        } else {
+            root.turning = 0;
+            root.pull = 0px;
+        }
+        settle.running = true;
+    }
+
+    function finish() {
+        settle.running = false;
+        root.settling = false;
+        root.pull = 0px;
+        if root.turning != 0 {
+            root.choose(mod(max(0, root.feature.index) + root.turning + root.feature.count, root.feature.count));
+            root.turning = 0;
+        }
+    }
+
+    settle := Timer {
+        interval: max(1ms, Motion.base);
+        running: false;
+        triggered => { root.finish(); }
+    }
+
+    @children
+
+    swipe := SwipeGestureHandler {
+        handle-swipe-left: root.several;
+        handle-swipe-right: root.several;
+        moved => {
+            root.settling = false;
+            root.pull = self.current-position.x - self.pressed-position.x;
+        }
+        swiped => { root.let-go(self.current-position.x - self.pressed-position.x); }
+        cancelled => { root.let-go(0px); }
+
+        TouchArea { clicked => { root.open(root.feature.item.id); } }
+    }
+}
+
+export component FeatureActions inherits HorizontalLayout {
+    in property <Feature> feature;
+    in property <bool> menu: true;
+    callback menu-asked(length);
+
+    property <int> focused: FocusState.row-in(Feed.section) == HomeData.feature-row ? FocusState.index-in(Feed.section, HomeData.feature-row) : -1;
+
+    spacing: 10px;
+
+    if root.feature.action != "": WideAction {
+        text: root.feature.action;
+        signed: true;
+        icon: Feed.reading ? @image-url("../assets/icons/book-open.svg") : @image-url("../assets/icons/play.svg");
+        primary: true;
+        focused: root.focused == 0;
+        clicked => { Feed.play(); }
+    }
+
+    WideAction {
+        min-width: root.feature.action == "" ? 0px : 92px;
+        text: "Details";
+        primary: root.feature.action == "";
+        focused: root.focused == 1;
+        clicked => { Feed.open-title(root.feature.item.id); }
+    }
+
+    if root.menu && !Feed.reading: more := RoundAction {
+        icon: @image-url("../assets/icons/ellipsis.svg");
+        label: "Home menu";
+        clicked => { root.menu-asked(more.absolute-position.y); }
+    }
+}
+
+export component FeaturePlace inherits HorizontalLayout {
+    in property <Feature> feature;
+
+    alignment: center;
+    spacing: 6px;
+    height: 6px;
+    visible: root.feature.count > 1;
+
+    for mark in min(root.feature.count, 12): Rectangle {
+        width: 6px;
+        border-radius: 3px;
+        background: Theme.ink.with-alpha(mark == root.feature.index ? 1 : 0.28);
+
+        animate background { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+}
+
+export component StoryText inherits Text {
+    color: Theme.ink.with-alpha(0.76);
+    font-size: Form.roomy ? 17px : 15px;
+    line-height-factor: 1.12;
+    wrap: word-wrap;
+    overflow: elide;
+}

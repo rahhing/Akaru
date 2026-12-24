@@ -11,8 +11,8 @@ use super::{Block, Look, Move, Stops, Style};
 use crate::{
     AppWindow, BackdropForm, CaptionForm, ControlForm, Feed, HeadingForm, HomeData, HomeRail,
     LiftForm, MosaicBoard, MosaicData, MosaicForm, MosaicPlace, MosaicReading, MusicData,
-    NavigationEdge, SectionForm, SurfaceForm, TabForm, artwork::Kind, focus, navigation::Page,
-    navigation_look, pages::Context,
+    NavigationEdge, SectionForm, SurfaceForm, TabForm, TitleForm, artwork::Kind, focus,
+    navigation::Page, navigation_look, pages::Context,
 };
 
 pub(super) const STYLE: Style = Style {
@@ -60,6 +60,45 @@ pub(super) const STYLE: Style = Style {
         backdrop_strength: 0.0,
         ..Look::FLOATING
     },
+    phone: Some(&PHONE),
+    ..Style::PLAIN
+};
+
+const PHONE: Style = Style {
+    key: "mosaic",
+    name: "Mosaic",
+    line: "Everything at a glance in tiles",
+    preview: &[
+        Block(20.0, 6.0, 60.0, 34.0, 0.44),
+        Block(20.0, 44.0, 29.0, 28.0, 0.24),
+        Block(51.0, 44.0, 29.0, 12.0, 0.3),
+        Block(51.0, 60.0, 29.0, 12.0, 0.24),
+        Block(20.0, 76.0, 60.0, 18.0, 0.24),
+    ],
+    order,
+    step,
+    prepare,
+    connect,
+    activate,
+    artwork,
+    look: Look {
+        card_corner: 14.0,
+        panel_corner: 20.0,
+        control_corner: 14.0,
+        surface: SurfaceForm::Tile,
+        control: ControlForm::Block,
+        page_size: 30.0,
+        section: SectionForm::Small,
+        section_size: 16.0,
+        grid_gap: 12.0,
+        row_height: 56.0,
+        lift: LiftForm::Ring,
+        backdrop: BackdropForm::None,
+        backdrop_strength: 0.0,
+        title_form: TitleForm::Card,
+        ..Look::FLOATING
+    },
+    navigation: Some(navigation_look::THUMB),
     ..Style::PLAIN
 };
 

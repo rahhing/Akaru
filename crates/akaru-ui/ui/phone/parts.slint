@@ -196,7 +196,7 @@ export component UprightPicture inherits Rectangle {
     background: Theme.paper;
 
     FillPicture {
-        source: root.cover.width > 0 ? root.cover : root.banner;
+        source: root.cover.width > 0 && (root.width < root.height * 1.2 || root.banner.width == 0) ? root.cover : root.banner;
         focus-y: 0.22;
     }
 }

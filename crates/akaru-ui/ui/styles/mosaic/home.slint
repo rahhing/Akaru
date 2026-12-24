@@ -9,6 +9,7 @@ import { TurningPicture } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
 import { QuietHeading, WaitingWords } from "../../components/quiet.slint";
 import { Episode, HomeRail, Poster } from "../../data.slint";
+import { Form } from "../../form.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { MusicData } from "../../music.slint";
@@ -1081,7 +1082,8 @@ component Slot inherits Rectangle {
 
 export component StyleHome inherits HomeFrame {
     property <MosaicBoard> board: MosaicData.arrange(root.column-width, root.height, ShellLayout.media-card-scale);
-    property <length> top: ShellLayout.page-top + 8px + (root.steps-shown ? root.steps-height + 16px : 0px);
+    property <length> top: ShellLayout.page-top + 8px + (root.steps-shown ? root.steps-height + 16px : 0px) + (root.tools-apart ? Form.target + 14px : 0px);
+    property <bool> tools-apart: Form.phone && Feed.novel;
     property <bool> steps-shown: Feed.no-sources;
     property <length> steps-height;
     property <bool> feature-leads: root.board.feature.form != MosaicForm.absent && root.board.feature.x == 0px && root.board.feature.y == 0px;
@@ -1227,12 +1229,12 @@ export component StyleHome inherits HomeFrame {
         }
 
         tools := Rectangle {
-            x: root.tools-right - self.width;
-            y: root.top + 18px;
+            x: root.tools-apart ? root.column-x : root.tools-right - self.width;
+            y: root.tools-apart ? ShellLayout.page-top + 8px : root.top + 18px;
             width: Feed.tools-width;
             height: 36px;
             border-radius: 18px;
-            background: #00000052;
+            background: Feed.reading ? transparent : #00000052;
             visible: !Feed.no-sources;
 
             HomeTools {

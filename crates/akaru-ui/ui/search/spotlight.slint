@@ -374,12 +374,13 @@ export component SpotlightOverlay inherits Rectangle {
     panel := Rectangle {
         property <length> pad: root.field-width < 560px ? 14px : 22px;
         property <length> inside: root.field-width - 2 * self.pad;
-        property <length> gap: 18px;
+        property <length> gap: Form.slim ? 12px : 18px;
+        property <float> places: (self.inside + self.gap) / (self.tile-limit + self.gap);
         property <length> top: root.field-y + root.field-height + 12px;
         property <length> room: max(0px, root.height - self.top - ShellLayout.bottom - 18px);
         property <bool> covered: SpotlightData.covers.length > 0 || SpotlightData.waiting;
         property <length> tile-limit: clamp((self.room - 250px) * 0.69, 84px, 154px);
-        property <int> fitting: clamp(floor((self.inside + self.gap) / (self.tile-limit + self.gap)), 1, 6);
+        property <int> fitting: clamp(Form.slim ? ceil(self.places) : floor(self.places), 1, 6);
         property <length> tile: min(self.tile-limit, (self.inside - (self.fitting - 1) * self.gap) / self.fitting);
         property <length> step: self.fitting > 1 ? (self.inside - self.tile) / (self.fitting - 1) : 0px;
         property <length> picture: round(self.tile * 1.45 / 1px) * 1px;

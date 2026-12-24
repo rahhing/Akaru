@@ -5,6 +5,7 @@ import { Reveal } from "../components/motion.slint";
 import { DownloadPhase, EpisodeRow } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { Navigation } from "../navigation/model.slint";
 import { TitleData } from "../pages.slint";
 import { PhoneHead } from "../phone/head.slint";
 import { WideAction } from "../phone/parts.slint";
@@ -181,7 +182,7 @@ export component PhoneForm inherits TitleForm {
         expanded: TitleData.expanded;
         story-toggled => { TitleData.expanded = !TitleData.expanded; }
 
-        PhoneTools { playing: root.form != FormName.card; }
+        PhoneTools { playing: !Navigation.starts-title; }
     }
 
     if ShownTitle.selectable: SeasonStrip {

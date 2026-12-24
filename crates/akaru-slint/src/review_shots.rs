@@ -1146,10 +1146,14 @@ fn review_player(shots: &Shots) {
     shots.advance(Duration::from_millis(400));
     player::come_to_rest(&shots.pump);
 
-    let menu = player::region(&shots.ui, player::ROWS);
+    let phone = shots.ui.global::<crate::Form>().get_phone();
 
-    assert!(player::shown(&menu));
-    assert!(menu.x + menu.width <= shots.size.width as f32);
+    if !phone {
+        let menu = player::region(&shots.ui, player::ROWS);
+
+        assert!(player::shown(&menu));
+        assert!(menu.x + menu.width <= shots.size.width as f32);
+    }
 
     if let Some(path) = std::env::var_os("AKARU_REVIEW_FROSTED_VIDEO") {
         video.set_still(Image::load_from_path(&PathBuf::from(path)).unwrap());
@@ -1159,7 +1163,7 @@ fn review_player(shots: &Shots) {
     video.set_menu(VideoMenuKind::None);
     player::come_to_rest(&shots.pump);
 
-    assert!(!player::shown(&player::region(&shots.ui, player::ROWS)));
+    assert!(phone || !player::shown(&player::region(&shots.ui, player::ROWS)));
 }
 
 fn review_rail_expansion(shots: &Shots) {

@@ -1,0 +1,271 @@
+import { Icon } from "../components/basics.slint";
+import { ShelfHeading } from "../components/carousel.slint";
+import { NoticeAct, Notices, RowNotice } from "../components/empty-state.slint";
+import { ConcealedCard } from "../components/poster.slint";
+import { WaitingShelf } from "../components/waiting.slint";
+import { RailTouch } from "../components/carousel.slint";
+import { FillPicture } from "../components/picture.slint";
+import { Episode, HomeRail, Poster } from "../data.slint";
+import { Form } from "../form.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { EpisodeFace, EpisodePicture } from "../home/episode-face.slint";
+import { Feed } from "../home/feed.slint";
+import { HomeData } from "../pages.slint";
+import { FocusState, TitleMenu } from "../state.slint";
+import { Look } from "../styles.slint";
+
+component LineWords inherits VerticalLayout {
+    in property <string> heading;
+    in property <string> detail;
+    in property <float> progress;
+
+    alignment: center;
+    spacing: 4px;
+    min-width: 0px;
+    horizontal-stretch: 1;
+
+    Text {
+        min-width: 0px;
+        text: root.heading;
+        color: Theme.ink;
+        font-size: 16px;
+        font-weight: Tokens.weight-semibold;
+        overflow: elide;
+    }
+
+    if root.detail != "": Text {
+        min-width: 0px;
+        text: root.detail;
+        color: Theme.ink.with-alpha(0.56);
+        font-size: 13.5px;
+        overflow: elide;
+    }
+
+    if root.progress > 0: VerticalLayout {
+        padding-top: 5px;
+
+        Rectangle {
+            height: 3px;
+            border-radius: 1.5px;
+            background: Theme.ink.with-alpha(0.2);
+
+            Rectangle {
+                x: 0px;
+                width: parent.width * clamp(root.progress, 0, 1);
+                border-radius: 1.5px;
+                background: Theme.ink;
+            }
+        }
+    }
+}
+
+component LineRule inherits Rectangle {
+    Rectangle {
+        x: Form.margin;
+        y: root.height - 1px;
+        width: root.width - 2 * Form.margin;
+        height: 1px;
+        background: Theme.ink.with-alpha(0.08);
+    }
+}
+
+export component EpisodeLine inherits EpisodeFace {
+    height: 84px;
+    corner: 0px;
+    background: root.pressed || root.focused ? Theme.ink.with-alpha(0.07) : transparent;
+
+    HorizontalLayout {
+        padding-left: Form.margin;
+        padding-right: Form.margin;
+        spacing: 14px;
+
+        Rectangle {
+            cross-axis-self-alignment: center;
+            width: 108px;
+            height: 61px;
+            border-radius: Look.card-corner;
+            clip: true;
+
+            EpisodePicture {
+                source: root.episode.thumbnail;
+                hidden: root.hide-art;
+            }
+        }
+
+        LineWords {
+            heading: root.heading;
+            detail: root.caption + (root.caption != "" && root.episode.left != "" ? " · " : "") + root.episode.left;
+            progress: root.episode.progress;
+        }
+
+        Icon {
+            cross-axis-self-alignment: center;
+            source: @image-url("../assets/icons/play.svg");
+            size: 19px;
+            tint: Theme.ink.with-alpha(0.8);
+        }
+    }
+
+    LineRule { }
+}
+
+export component PosterLine inherits Rectangle {
+    in property <Poster> poster;
+    in property <string> lead;
+    in property <bool> quiet;
+    in property <bool> focused;
+    in property <bool> ruled: true;
+    in property <length> cover-width: 46px;
+
+    property <bool> concealed: TitleMenu.hidden(Feed.owner, root.poster.id, root.poster.title, TitleMenu.revision);
+    property <string> detail: root.poster.next-episode != "" ? root.poster.next-episode
+        : root.poster.season != "" ? root.poster.season : root.poster.format-line;
+
+    height: round(root.cover-width * 1.45 / 1px) * 1px + 18px;
+    background: touch.pressed || root.focused ? Theme.ink.with-alpha(0.07) : transparent;
+    opacity: root.quiet ? 0.5 : 1;
+    accessible-role: button;
+    accessible-label: root.poster.title;
+    accessible-description: root.lead + " " + root.detail;
+    accessible-action-default => { Feed.open-title(root.poster.id); }
+
+    if !root.concealed: HorizontalLayout {
+        padding-left: Form.margin;
+        padding-right: Form.margin;
+        spacing: 14px;
+
+        if root.lead != "": Text {
+            width: 48px;
+            text: root.lead;
+            color: Theme.ink.with-alpha(0.72);
+            font-size: 14.5px;
+            font-weight: Tokens.weight-medium;
+            vertical-alignment: center;
+        }
+
+        Rectangle {
+            cross-axis-self-alignment: center;
+            width: root.cover-width;
+            height: root.height - 18px;
+            border-radius: min(9px, Look.card-corner);
+            clip: true;
+            background: Theme.subtle-highlight;
+
+            FillPicture { source: root.poster.cover; }
+        }
+
+        LineWords {
+            heading: root.poster.title;
+            detail: root.detail;
+            progress: root.poster.progress;
+        }
+
+        if root.poster.score-text != "" && root.lead == "": Text {
+            text: root.poster.score-text;
+            color: Theme.ink.with-alpha(0.62);
+            font-size: 14px;
+            font-weight: Tokens.weight-medium;
+            vertical-alignment: center;
+        }
+    }
+
+    if root.concealed: ConcealedCard { }
+
+    if root.ruled: LineRule { }
+
+    touch := RailTouch {
+        activate => { Feed.open-title(root.poster.id); }
+        input(event, x, y) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                if TitleMenu.quick-enabled { TitleMenu.quick(Feed.owner, root.poster.id, root.poster.title, x, y); }
+                else if Feed.owner == 0 { TitleMenu.request(root.poster.id, root.poster.title, x, y); }
+            }
+        }
+    }
+
+    init => { Feed.need-art(root.poster.id); }
+}
+
+export component PhoneLines inherits VerticalLayout {
+    in property <HomeRail> rail;
+    in property <int> least: 3;
+    callback reveal(length, length);
+
+    property <bool> open;
+    property <bool> current: FocusState.row-in(Feed.section) == root.rail.row;
+    property <int> focused: FocusState.index-in(Feed.section, root.rail.row);
+    property <int> count: max(root.rail.episodes.length, root.rail.posters.length);
+    property <int> shown: root.open ? root.count : min(root.count, root.least);
+
+    changed current => { if root.current { root.reveal(root.y, root.preferred-height); } }
+
+    padding-bottom: 26px;
+    alignment: start;
+
+    HorizontalLayout {
+        padding-left: Form.margin;
+        padding-right: Form.margin;
+        padding-bottom: 4px;
+        spacing: 12px;
+
+        ShelfHeading {
+            horizontal-stretch: 1;
+            text: root.rail.title;
+            waiting: Feed.waiting;
+            expandable: root.rail.kind == 3;
+            open => { HomeData.open-library(root.rail.row); }
+        }
+
+        if root.count > root.least: more := Text {
+            text: root.open ? "Less" : "All " + root.count;
+            color: Theme.ink.with-alpha(0.56);
+            font-size: 14.5px;
+            font-weight: Tokens.weight-medium;
+            vertical-alignment: center;
+            accessible-role: button;
+            accessible-label: root.open ? "Show less of " + root.rail.title : "Show all of " + root.rail.title;
+            accessible-action-default => { root.open = !root.open; }
+
+            TouchArea {
+                x: -16px;
+                y: -8px;
+                width: parent.width + 32px;
+                height: parent.height + 16px;
+                clicked => { root.open = !root.open; }
+            }
+        }
+    }
+
+    for index in root.rail.episodes.length > 0 ? root.shown : 0: EpisodeLine {
+        episode: root.rail.episodes[index];
+        focused: root.focused == index;
+        open(id) => { HomeData.open-episode(id); }
+    }
+
+    for index in root.rail.episodes.length == 0 ? root.shown : 0: PosterLine {
+        poster: root.rail.posters[index];
+        focused: root.focused == index;
+    }
+
+    if root.count == 0 && root.rail.loading: HorizontalLayout {
+        padding-left: Form.margin;
+        padding-right: Form.margin;
+        WaitingShelf { }
+    }
+
+    if root.count == 0 && !root.rail.loading: HorizontalLayout {
+        padding-left: Form.margin;
+        padding-right: Form.margin;
+
+        RowNotice {
+            text: root.rail.empty;
+            action: root.rail.failed ? "Try again" : "";
+            warning: root.rail.failed;
+            pressed => {
+                if root.rail.kind == 2 { HomeData.retry-airing(); }
+                else { Notices.act(NoticeAct.retry); }
+            }
+        }
+    }
+}

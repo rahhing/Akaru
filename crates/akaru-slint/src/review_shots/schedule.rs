@@ -71,6 +71,7 @@ pub(super) fn fill(ui: &AppWindow, part: i32) {
             date_label: format!("{}, Dec {n}", weekdays[day as usize % 7]).into(),
             in_month: (1..=31).contains(&day),
             is_today: day == 23,
+            brief: weekdays[day as usize % 7][..3].into(),
             weekday: weekdays[day as usize % 7].into(),
             relative: match day {
                 23 => "Today".into(),

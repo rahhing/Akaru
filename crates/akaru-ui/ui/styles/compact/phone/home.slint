@@ -1,0 +1,20 @@
+import { Form } from "../../../form.slint";
+import { Feed } from "../../../home/feed.slint";
+import { PhoneHome, PhoneReadingTools } from "../../../phone/home.slint";
+import { PhoneLines } from "../../../phone/lines.slint";
+import { ShellLayout } from "../../../settings-data.slint";
+
+export component StyleHome inherits PhoneHome {
+    top: ShellLayout.page-top;
+    menu-top: ShellLayout.page-top - 40px;
+
+    if Feed.reading: PhoneReadingTools { }
+
+    Rectangle { height: 12px; }
+
+    for rail[index] in Feed.rails: PhoneLines {
+        rail: rail;
+        least: index == 0 ? 4 : 3;
+        reveal(top, height) => { root.reveal(top, height); }
+    }
+}

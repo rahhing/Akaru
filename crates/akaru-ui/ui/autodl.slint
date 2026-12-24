@@ -4,13 +4,14 @@ import { Thumb } from "components/thumb.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { Arrival, PageBody, PageHeading, PageScroll } from "pages-frame.slint";
+import { Form } from "form.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { FocusState, Ids } from "state.slint";
 import { Icon } from "components/basics.slint";
 import { FillPicture } from "components/picture.slint";
-import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { Segmented } from "components/tabs.slint";
@@ -128,10 +129,17 @@ component AutoRuleCard inherits Row {
         VerticalLayout {
             alignment: center;
 
-            Button {
+            if !Form.slim: Button {
                 text: "Edit";
                 size: Tokens.button-md;
                 intent: ButtonIntent.gray-subtle;
+                clicked => { AutoDownloaderData.action("edit-rule", root.entry.id); }
+            }
+
+            if Form.slim: IconButton {
+                icon: @image-url("assets/icons/pencil.svg");
+                tip: "Edit";
+                size: Form.target;
                 clicked => { AutoDownloaderData.action("edit-rule", root.entry.id); }
             }
         }

@@ -1,5 +1,8 @@
 use super::{Block, Look, Style};
-use crate::{BackdropForm, ControlForm, PlayerForm, TabForm, navigation_look::TOP_LINE};
+use crate::{
+    BackdropForm, ControlForm, PlayerForm, TabForm, TitleForm,
+    navigation_look::{THUMB, TOP_LINE},
+};
 
 pub(super) const STYLE: Style = Style {
     key: "poster",
@@ -34,5 +37,31 @@ pub(super) const STYLE: Style = Style {
         ..Look::FLOATING
     },
     navigation: Some(TOP_LINE),
+    phone: Some(&PHONE),
+    ..Style::PLAIN
+};
+
+const PHONE: Style = Style {
+    key: "poster",
+    name: "Cover",
+    line: "One cover fills the top",
+    preview: &[
+        Block(20.0, 0.0, 60.0, 62.0, 0.42),
+        Block(30.0, 46.0, 40.0, 6.0, 0.8),
+        Block(20.0, 70.0, 18.0, 24.0, 0.24),
+        Block(41.0, 70.0, 18.0, 24.0, 0.24),
+        Block(62.0, 70.0, 18.0, 24.0, 0.24),
+    ],
+    look: Look {
+        card_corner: 10.0,
+        panel_corner: 24.0,
+        row_corner: 12.0,
+        section_size: 20.0,
+        grid_gap: 14.0,
+        title_form: TitleForm::Cover,
+        player_form: PlayerForm::Floating,
+        ..Look::FLOATING
+    },
+    navigation: Some(THUMB),
     ..Style::PLAIN
 };

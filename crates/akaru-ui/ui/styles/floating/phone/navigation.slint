@@ -1,149 +1,17 @@
 import { Icon } from "../../../components/basics.slint";
 import { GlowText } from "../../../components/glow.slint";
 import { Motion } from "../../../components/motion.slint";
-import { NavItem } from "../../../data.slint";
 import { Form } from "../../../form.slint";
 import { Theme } from "../../../generated/theme.slint";
 import { Tokens } from "../../../generated/tokens.slint";
 import { NavigationFrame } from "../../../navigation/frame.slint";
 import { Navigation, NavState } from "../../../navigation/model.slint";
-import { NavigationSheet } from "../../../navigation/parts.slint";
 import { HomeData } from "../../../pages.slint";
 import { Deed, DeedBar } from "../../../phone/deed.slint";
 import { ThumbSign } from "../../../phone/parts.slint";
-import { Avatar } from "../../../profiles.slint";
-import { Ids, PageKind, PagePlace } from "../../../state.slint";
+import { PlacesSheet } from "../../../phone/places.slint";
+import { PageKind, PagePlace } from "../../../state.slint";
 import { Feed } from "../../../home/feed.slint";
-
-component PlaceWord inherits Rectangle {
-    in property <NavItem> item;
-    in property <length> size;
-    in property <int> weight: Tokens.weight-bold;
-    callback chosen(int);
-
-    width: name.text-width + (count.visible ? count.width + 12px : 0px);
-    visible: !root.item.hidden;
-    accessible-role: button;
-    accessible-label: root.item.label;
-    accessible-description: root.item.badge;
-    accessible-action-default => { root.chosen(root.item.key); }
-
-    name := GlowText {
-        x: 0px;
-        width: self.text-width;
-        text: root.item.label;
-        font-size: root.size;
-        font-weight: root.weight;
-        letter-spacing: -0.03 * root.size;
-        rest: 0.58;
-        lit: root.item.key == Navigation.current;
-        near: touch.pressed;
-    }
-
-    count := Text {
-        x: name.text-width + 10px;
-        visible: self.text != "";
-        text: root.item.badge;
-        color: Theme.ink.with-alpha(0.5);
-        font-size: 15px;
-        font-weight: Tokens.weight-semibold;
-        vertical-alignment: center;
-    }
-
-    touch := TouchArea {
-        x: -12px;
-        width: parent.width + 24px;
-        enabled: NavState.more-open;
-        clicked => { root.chosen(root.item.key); }
-    }
-}
-
-component PlacesSheet inherits NavigationSheet {
-    callback chosen(int);
-
-    property <int> count: Navigation.places.length;
-    property <length> foot: Form.safe.bottom + Form.thumb-bar;
-    property <length> room: root.height - Form.safe.top - root.foot - 24px;
-    property <bool> split: Form.sideways;
-    property <length> line: round(clamp((root.room - 60px - (root.split ? 0px : others.preferred-height + 22px)) / (root.split ? root.count / 2 : root.count), 38px, Form.roomy ? 68px : 54px) / 1px) * 1px;
-    property <length> size: round(root.line * 0.66 / 1px) * 1px;
-
-    others := FlexboxLayout {
-        x: Form.margin;
-        y: words.y - self.height - 18px;
-        width: root.width - 2 * Form.margin;
-        height: self.preferred-height;
-        visible: !root.split;
-        spacing-horizontal: 24px;
-        spacing-vertical: 2px;
-
-        for item in Navigation.others: Rectangle {
-            width: item.hidden ? 0px : word.width;
-            height: item.hidden ? 0px : 36px;
-
-            word := PlaceWord {
-                item: item;
-                height: 36px;
-                size: Form.roomy ? 20px : 17px;
-                weight: Tokens.weight-semibold;
-                chosen(key) => { root.chosen(key); }
-            }
-        }
-    }
-
-    words := Rectangle {
-        property <int> rows: root.split ? ceil(root.count / 2) : root.count;
-
-        x: Form.margin;
-        y: root.height - root.foot - 60px - self.height;
-        width: root.width - 2 * Form.margin;
-        height: self.rows * root.line;
-
-        for index in root.count: PlaceWord {
-            x: root.split && index >= words.rows ? parent.width / 2 : 0px;
-            y: parent.height - (mod(index, words.rows) + 1) * root.line + (1 - root.presence) * (index + 1) * 5px;
-            height: root.line;
-            item: Navigation.places[index];
-            size: root.size;
-            chosen(key) => { root.chosen(key); }
-        }
-    }
-
-    HorizontalLayout {
-        x: Form.margin - 10px;
-        y: root.height - root.foot - 54px;
-        width: root.width - 2 * self.x;
-        height: Form.target;
-        alignment: start;
-        spacing: 6px;
-
-        Rectangle {
-            width: Form.target;
-            accessible-role: button;
-            accessible-label: Navigation.profile.name == "" ? "Profile" : Navigation.profile.name;
-            accessible-action-default => { root.chosen(Ids.avatar); }
-
-            Avatar {
-                profile: Navigation.profile;
-                size: 30px;
-            }
-
-            TouchArea {
-                enabled: NavState.more-open;
-                clicked => { root.chosen(Ids.avatar); }
-            }
-        }
-
-        for item in [Navigation.extensions, Navigation.downloads, Navigation.settings]: ThumbSign {
-            icon: item.icon;
-            label: item.label;
-            badge: item.badge;
-            quiet: item.quiet;
-            lit: item.key == Navigation.current;
-            clicked => { root.chosen(item.key); }
-        }
-    }
-}
 
 export component StyleNavigation inherits NavigationFrame {
     property <length> bar: Form.thumb-bar + Form.safe.bottom;
@@ -157,6 +25,7 @@ export component StyleNavigation inherits NavigationFrame {
     bar-height: root.bar;
     own-menu: true;
     tools-in-menu: false;
+    starts-title: true;
 
     if root.menu-presence > 0: PlacesSheet {
         width: root.width;
@@ -176,17 +45,17 @@ export component StyleNavigation inherits NavigationFrame {
         TouchArea { }
 
         if root.acting: DeedBar {
-            x: Form.safe.left + Form.margin;
+            x: Form.margin;
             y: 0px;
-            width: root.width - Form.safe.left - Form.safe.right - 2 * Form.margin;
+            width: root.width - 2 * Form.margin;
             height: Form.thumb-bar;
         }
 
         if !root.acting: HorizontalLayout {
             y: 0px;
             height: Form.thumb-bar;
-            padding-left: Form.safe.left + (Form.back-shown ? Form.margin - 12px : Form.margin);
-            padding-right: Form.safe.right + Form.margin - 10px;
+            padding-left: (Form.back-shown ? Form.margin - 12px : Form.margin);
+            padding-right: Form.margin - 10px;
             spacing: 4px;
 
             if Form.back-shown: ThumbSign {
@@ -197,7 +66,7 @@ export component StyleNavigation inherits NavigationFrame {
             }
 
             title := Rectangle {
-                property <length> size: Form.roomy ? 32px : 27px;
+                property <length> size: (Form.roomy ? 32px : 27px) * (root.place.character-count > 11 && Form.slim ? 0.78 : 1);
 
                 horizontal-stretch: 1;
                 min-width: 0px;

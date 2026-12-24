@@ -3,8 +3,8 @@ use akaru_focus::{Flow, Row};
 use super::{Block, Look, SEMIBOLD, Stops, Style};
 use crate::{
     BackdropForm, CaptionForm, ControlForm, EpisodeForm, HeadingForm, LiftForm, NavigationEdge,
-    PlayerForm, SectionForm, SurfaceForm, TabForm,
-    navigation_look::{self, Links},
+    PlayerForm, SectionForm, SurfaceForm, TabForm, TitleForm,
+    navigation_look::{self, Links, THUMB},
 };
 
 pub(super) const STYLE: Style = Style {
@@ -87,6 +87,50 @@ pub(super) const STYLE: Style = Style {
         player_form: PlayerForm::Floating,
         ..Look::FLOATING
     },
+    phone: Some(&PHONE),
+    ..Style::PLAIN
+};
+
+const PHONE: Style = Style {
+    key: "compact",
+    name: "List",
+    line: "Everything, line by line",
+    preview: &[
+        Block(22.0, 8.0, 16.0, 14.0, 0.42),
+        Block(42.0, 10.0, 28.0, 3.0, 0.6),
+        Block(42.0, 16.0, 18.0, 3.0, 0.3),
+        Block(22.0, 30.0, 16.0, 14.0, 0.42),
+        Block(42.0, 32.0, 28.0, 3.0, 0.6),
+        Block(42.0, 38.0, 18.0, 3.0, 0.3),
+        Block(22.0, 52.0, 16.0, 14.0, 0.42),
+        Block(42.0, 54.0, 28.0, 3.0, 0.6),
+        Block(42.0, 60.0, 18.0, 3.0, 0.3),
+        Block(22.0, 74.0, 16.0, 14.0, 0.42),
+        Block(42.0, 76.0, 28.0, 3.0, 0.6),
+        Block(42.0, 82.0, 18.0, 3.0, 0.3),
+    ],
+    look: Look {
+        card_corner: 7.0,
+        panel_corner: 14.0,
+        row_corner: 7.0,
+        control_corner: 12.0,
+        surface: SurfaceForm::Line,
+        control: ControlForm::Block,
+        heading: HeadingForm::Masthead,
+        page_size: 28.0,
+        section_size: 19.0,
+        grid_gap: 12.0,
+        row_height: 52.0,
+        card_size: 0.86,
+        lift: LiftForm::Ring,
+        episodes: EpisodeForm::Columns,
+        backdrop: BackdropForm::None,
+        backdrop_strength: 0.0,
+        title_form: TitleForm::Row,
+        player_form: PlayerForm::Floating,
+        ..Look::FLOATING
+    },
+    navigation: Some(THUMB),
     ..Style::PLAIN
 };
 

@@ -1,0 +1,65 @@
+import { NavItem } from "../../../data.slint";
+import { Form } from "../../../form.slint";
+import { Theme } from "../../../generated/theme.slint";
+import { Navigation } from "../../../navigation/model.slint";
+import { HomeData } from "../../../pages.slint";
+import { PagePlace } from "../../../state.slint";
+import { ThumbNavigation } from "../../../phone/navigation.slint";
+import { ThumbSign, WordTabs } from "../../../phone/parts.slint";
+
+export component StyleNavigation inherits ThumbNavigation {
+    property <int> at: Navigation.current;
+    property <bool> watching: self.at == 0 || self.at == 1 || self.at == 4 || self.at == 5 || self.at == 6;
+    property <bool> reading: self.at == 9 || self.at == 10;
+    property <bool> parted: (self.watching || self.reading) && !Form.back-shown;
+    property <bool> alone: !self.parted && PagePlace.name != "";
+    property <NavItem> watch: { key: 0, label: "Watch", icon: @image-url("../../../assets/icons/play.svg") };
+    property <NavItem> read: { key: 9, label: "Read", icon: @image-url("../../../assets/icons/book-open.svg") };
+    property <NavItem> listen: { key: 3, label: "Listen", icon: @image-url("../../../assets/icons/music.svg") };
+
+    items: [root.watch, root.read, root.listen, Navigation.search];
+    chosen: root.watching ? 0 : root.reading ? 9 : root.at;
+    lined: true;
+    beside: [1, 4, 5, 6, 10];
+    head: root.parted || root.alone ? Form.target : 0px;
+
+    if root.head > 0px: Rectangle {
+        y: 0px;
+        height: Form.safe.top + Form.target;
+        background: Theme.background;
+
+        TouchArea { }
+
+        if root.at == 0: more := ThumbSign {
+            x: root.width - self.width - Form.margin + 10px;
+            y: Form.safe.top;
+            icon: @image-url("../../../assets/icons/ellipsis.svg");
+            label: "Home menu";
+            clicked => { HomeData.actions-open = !HomeData.actions-open; }
+        }
+
+        if root.alone: WordTabs {
+            y: Form.safe.top;
+            words: [PagePlace.name];
+            font-size: 17px;
+        }
+
+        if root.parted && root.watching: WordTabs {
+            x: 0px;
+            y: Form.safe.top;
+            width: root.width - (root.at == 0 ? 52px : 0px);
+            words: ["Now", "Schedule", "Libraries", "Discover", "My lists"];
+            font-size: 17px;
+            current: root.at == 0 ? 0 : root.at == 4 ? 1 : root.at == 1 ? 2 : root.at == 6 ? 3 : 4;
+            chosen(index) => { root.open(index == 0 ? 0 : index == 1 ? 4 : index == 2 ? 1 : index == 3 ? 6 : 5); }
+        }
+
+        if root.parted && root.reading: WordTabs {
+            y: Form.safe.top;
+            words: ["Manga", "Novels"];
+            font-size: 17px;
+            current: root.at == 9 ? 0 : 1;
+            chosen(index) => { root.open(index == 0 ? 9 : 10); }
+        }
+    }
+}

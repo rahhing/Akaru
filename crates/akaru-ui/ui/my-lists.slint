@@ -360,7 +360,7 @@ export component MyListsPage inherits Rectangle {
     property <length> gutter: PageLayout.gutter(root.width);
     property <length> content-width: max(0px, self.width - 2 * self.gutter);
     property <length> gap: 16px;
-    property <int> columns: clamp(floor((root.content-width + root.gap) / PosterMetrics.scaled-width(222px)), root.content-width >= 340px ? 2 : 1, PosterMetrics.column-limit(8));
+    property <int> columns: clamp(floor((root.content-width + root.gap) / PosterMetrics.scaled-width(222px)), root.content-width >= 280px ? 2 : 1, PosterMetrics.column-limit(8));
     property <length> card-width: (root.content-width - (root.columns - 1) * root.gap) / root.columns;
     property <int> tab: MyListsData.tab;
     property <int> move-revision: MyListsData.move-revision;

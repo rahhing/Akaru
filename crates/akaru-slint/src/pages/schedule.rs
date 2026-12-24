@@ -490,6 +490,7 @@ impl ScheduleController {
                 CalendarDayCell {
                     day_number: date.day().to_string().into(),
                     date_label: format_day_heading(*date).into(),
+                    brief: date.strftime("%a").to_string().into(),
                     weekday: date
                         .strftime(if date.month() == anchor.month() {
                             "%A"
