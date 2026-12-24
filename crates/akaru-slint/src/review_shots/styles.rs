@@ -48,7 +48,6 @@ fn pictures(width: u32, height: u32) {
     let home = ui.global::<HomeData>();
     let layout = ui.global::<ShellLayout>();
 
-    crate::smart_backdrop::bind(ui);
     styles::offer(ui);
     ui.set_page(PageKind::Home);
     for style in asked_for() {

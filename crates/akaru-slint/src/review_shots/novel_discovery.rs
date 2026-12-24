@@ -11,7 +11,7 @@ use crate::{
     appearance,
     navigation::Page,
     pages::{notice, novels::catalogue::show_details},
-    smart_backdrop, styles,
+    styles,
 };
 
 const TITLES: [&str; 16] = [
@@ -155,7 +155,6 @@ fn review_novel_discovery() {
         .collect::<Vec<_>>();
 
     styles::offer(ui);
-    smart_backdrop::bind(ui);
     ui.global::<Motion>().set_live(false);
     ui.set_rail_current(Page::Novels.rail_key());
     ui.set_page(PageKind::Novels);

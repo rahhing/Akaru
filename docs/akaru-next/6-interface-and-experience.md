@@ -1520,6 +1520,11 @@ and stay still when motion is reduced. A new style is included as soon as it is 
 `AKARU_SHEETS`: `<key>-<width>.png` with all pages side by side, and `<key>-<width>/` with each page
 in full size. `AKARU_REVIEW_STYLE=poster,cinema` limits all four to those styles.
 
+What the app draws for itself, the glow, the place of a picture in its frame and the size of a
+backdrop, is connected to a window by `drawing::connect`. The app and every test window call it, so
+a picture from a test shows what the app shows. The app studies pictures behind the scenes
+(`Placing::Behind`), a test at once (`Placing::AtOnce`).
+
 **How to add a style**
 
 1. Create `akaru-ui/ui/styles/plain/home.slint`:

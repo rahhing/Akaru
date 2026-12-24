@@ -89,7 +89,6 @@ fn figure(x: f32, y: f32, hair: Rgba8Pixel) -> Option<Rgba8Pixel> {
 fn check(scene: Scene, width: u32, height: u32) {
     let (pump, ui, _platform) = review_window(width, height);
 
-    crate::smart_backdrop::bind(&ui);
     ui.global::<ShellLayout>().set_reduced_motion(true);
     ui.set_page(PageKind::Library);
 
@@ -213,7 +212,6 @@ fn review_local_artwork(size: PhysicalSize) {
     ));
     let (pump, ui, _platform) = review_window(size.width, size.height);
 
-    crate::smart_backdrop::bind(&ui);
     ui.global::<ShellLayout>().set_reduced_motion(true);
     ui.set_page(PageKind::Library);
 
@@ -266,7 +264,6 @@ fn review_local_artwork(size: PhysicalSize) {
 fn smart_backdrop_softens_only_the_ambient_extension() {
     let (pump, ui, _platform) = review_window(1920, 1080);
 
-    crate::smart_backdrop::bind(&ui);
     ui.global::<crate::BackdropFraming>()
         .on_frame(|_, w, h, _, _| {
             if w <= 0.0 || h <= 0.0 {

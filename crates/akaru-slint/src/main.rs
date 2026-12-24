@@ -12,6 +12,7 @@ mod catalog;
 mod concealed;
 mod desktop_instance;
 mod diff_model;
+mod drawing;
 mod focus;
 mod frames;
 mod framing;
@@ -63,6 +64,7 @@ use tokio::runtime::Runtime;
 use crate::{
     artwork_store::ArtworkStore,
     cards::Cards,
+    drawing::Placing,
     frames::Frames,
     loader::Source,
     navigation::{Page, PlayRequest, RouteName},
@@ -212,8 +214,6 @@ pub fn start_session(
     options: &Options,
     video: Video,
 ) -> Result<Session, LaunchError> {
-    glow::connect(ui);
-
     let runtime = ui_runtime()?;
     let offline = options.offline();
     let offline_data = offline
@@ -322,12 +322,13 @@ fn bind_session(
     app: Arc<App>,
     offline_data: Option<tempfile::TempDir>,
 ) -> Result<Session, LaunchError> {
-    smart_backdrop::bind(ui);
-    if matches!(video, Video::Live) {
-        framing::bind_behind(ui);
-    } else {
-        framing::bind(ui);
-    }
+    drawing::connect(
+        ui,
+        match video {
+            Video::Live => Placing::Behind,
+            _ => Placing::AtOnce,
+        },
+    );
 
     let artwork = ArtworkStore::install(runtime.handle().clone(), app.clone())?;
     let frames = match &offline_data {

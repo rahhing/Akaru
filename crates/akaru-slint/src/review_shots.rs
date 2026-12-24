@@ -2160,8 +2160,7 @@ fn offscreen_window() -> (Pump, AppWindow, SlintContext) {
     let ui = AppWindow::new().unwrap();
 
     window.set_size(PhysicalSize::new(640, 400));
-    crate::glow::connect(&ui);
-    crate::framing::bind(&ui);
+    crate::drawing::connect(&ui, crate::drawing::Placing::AtOnce);
     ui.show().unwrap();
 
     (pump, ui, context)
@@ -2753,8 +2752,7 @@ pub(crate) fn review_window(width: u32, height: u32) -> (Pump, AppWindow, SlintC
     window.set_size(PhysicalSize::new(width, height));
     ui.set_window_buttons(true);
     crate::styles::bind_feeds(&ui);
-    crate::glow::connect(&ui);
-    crate::framing::bind(&ui);
+    crate::drawing::connect(&ui, crate::drawing::Placing::AtOnce);
     crate::styles::apply(&ui, crate::styles::of("floating"));
     ui.show().unwrap();
 
@@ -5064,7 +5062,10 @@ fn manga_spotlight_card_keeps_text_readable_and_ends_without_a_seam() {
     assert!(px(210, 190) < 120, "text area should get a dark scrim");
 
     for y in [120, 250, 400] {
-        assert!(px(1270, y) < 12, "the card must stay inside the gutter");
+        assert!(
+            px(1270, y) + 40 < px(1180, y),
+            "the card must stay inside the gutter"
+        );
     }
     for y in 625..634 {
         assert!(px(1270, y) < 12, "bright seam at y={y}");
@@ -6229,7 +6230,6 @@ fn shared_backdrop_keeps_a_high_subject_visible_across_pages() {
     let size = PhysicalSize::new(1920, 780);
     let (pump, ui, _context) = review_window(size.width, size.height);
 
-    crate::smart_backdrop::bind(&ui);
     ui.global::<ShellLayout>().set_reduced_motion(true);
 
     let mut banner = SharedPixelBuffer::<Rgba8Pixel>::new(720, 480);
@@ -6294,7 +6294,6 @@ fn shared_backdrop_keeps_a_high_subject_visible_across_pages() {
 fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     let (pump, ui, _platform) = review_window(1280, 720);
 
-    crate::smart_backdrop::bind(&ui);
     ui.set_page(PageKind::Library);
     ui.global::<ShellLayout>().set_reduced_motion(false);
     ui.global::<crate::Motion>().set_live(true);
@@ -6425,8 +6424,6 @@ fn review_library_backdrop_art(size: PhysicalSize) {
     ));
     let title = std::env::var("AKARU_BACKDROP_QA_TITLE").unwrap_or_else(|_| "Featured film".into());
     let (pump, ui, _context) = review_window(size.width, size.height);
-
-    crate::smart_backdrop::bind(&ui);
 
     let nav = ui.global::<ShellLayout>();
 

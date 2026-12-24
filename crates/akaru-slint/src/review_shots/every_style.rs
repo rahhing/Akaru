@@ -22,7 +22,6 @@ use super::{
 use crate::{
     HomeData, MusicData, NavState, PageKind, appearance,
     navigation::Place,
-    smart_backdrop,
     styles::{self, STYLES},
 };
 
@@ -356,7 +355,6 @@ fn furnish_home(shots: &Shots) {
     let home = ui.global::<HomeData>();
 
     styles::offer(ui);
-    smart_backdrop::bind(ui);
     ui.set_page(PageKind::Home);
     home.set_managed_layout(true);
     home.set_lead_continue(true);

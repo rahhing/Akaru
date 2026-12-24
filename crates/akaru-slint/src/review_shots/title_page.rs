@@ -88,6 +88,7 @@ pub(super) fn show_series(ui: &AppWindow, banner: Image) {
             .into(),
         cover: music_art(1, false),
         banner,
+        banner_url: "fixture:banner".into(),
         playable: true,
         seasons: strings(&["Season 1", "Season 2"]),
         season_items: ModelRc::new(VecModel::from(vec![

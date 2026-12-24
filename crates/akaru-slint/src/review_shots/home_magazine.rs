@@ -608,7 +608,6 @@ fn magazine_shots(size: PhysicalSize, bar: NavigationPosition) {
     let state = ui.global::<FocusState>();
     let screen = size.height as f32;
 
-    crate::smart_backdrop::bind(ui);
     dress(ui, bar);
     full_home(ui);
     settled(&shots, "top.png");

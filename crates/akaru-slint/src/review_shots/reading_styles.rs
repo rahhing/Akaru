@@ -13,8 +13,7 @@ use super::{
 };
 use crate::{
     DayPlan, DayStop, Episode, Feature, HomeData, HomeRail, Ids, MangaData, MangaShelf, Motion,
-    Notice, NovelsData, PageKind, Poster, appearance, navigation::Page, pages::notice,
-    smart_backdrop, styles,
+    Notice, NovelsData, PageKind, Poster, appearance, navigation::Page, pages::notice, styles,
 };
 
 fn rows<T: Clone + 'static>(data: Vec<T>) -> ModelRc<T> {
@@ -70,7 +69,6 @@ fn reading_styles(size: PhysicalSize, capture: bool) {
     let ui = &shots.ui;
 
     styles::offer(ui);
-    smart_backdrop::bind(ui);
     ui.global::<Motion>().set_live(false);
 
     let filter = env::var("AKARU_REVIEW_STYLE").unwrap_or_default();
