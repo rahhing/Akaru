@@ -1,0 +1,218 @@
+use std::{cell::Cell, rc::Rc, time::Duration};
+
+use akaru_player::{PlaybackPhase, PlayerCommand, PlayerSnapshot};
+use slint::{ComponentHandle, TimerMode};
+
+use super::{Begin, PlayerController, TICK};
+use crate::{
+    LinkData,
+    resting::{self, Stay},
+};
+
+const CALM_TICK: Duration = Duration::from_secs(1);
+const CALM_AFTER: Duration = Duration::from_secs(4);
+const PARK_AFTER: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Parked {
+    position: Option<Duration>,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Away {
+    left: Cell<bool>,
+    paused_for: Cell<Duration>,
+    alone_for: Cell<Duration>,
+    parked: Cell<Option<Parked>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Next {
+    Look { after: Duration },
+    Park,
+}
+
+impl Away {
+    pub(super) fn is_parked(&self) -> bool {
+        self.parked.get().is_some()
+    }
+
+    fn start_over(&self) {
+        self.paused_for.set(Duration::ZERO);
+        self.alone_for.set(Duration::ZERO);
+    }
+
+    fn next(&self, passed: Duration, paused: bool) -> Next {
+        if !paused {
+            self.start_over();
+
+            return Next::Look {
+                after: if self.left.get() { CALM_TICK } else { TICK },
+            };
+        }
+
+        self.paused_for.set(self.paused_for.get() + passed);
+        self.alone_for.set(if self.left.get() {
+            self.alone_for.get() + passed
+        } else {
+            Duration::ZERO
+        });
+
+        if self.alone_for.get() >= PARK_AFTER {
+            return Next::Park;
+        }
+
+        Next::Look {
+            after: if self.paused_for.get() >= CALM_AFTER {
+                CALM_TICK
+            } else {
+                TICK
+            },
+        }
+    }
+}
+
+impl PlayerController {
+    pub(super) fn follow_device(self: &Rc<Self>) {
+        resting::follow(
+            self.ctx.app.device(),
+            Rc::downgrade(self),
+            |player, stay| match stay {
+                Stay::Left => player.go_away(),
+                Stay::Back => player.come_back(),
+            },
+        );
+    }
+
+    pub(super) fn start_ticking(&self) {
+        let me = self.me.clone();
+
+        self.tick_timer.start(TimerMode::Repeated, TICK, move || {
+            if let Some(player) = me.upgrade() {
+                player.tick();
+            }
+        });
+    }
+
+    pub(super) fn look_closely(&self) {
+        self.away.start_over();
+
+        if self.tick_timer.running() && self.tick_timer.interval() != TICK {
+            self.tick_timer.set_interval(TICK);
+        }
+    }
+
+    pub(super) fn settle_tick(&self, snapshot: &PlayerSnapshot) {
+        if !self.ctx.app.device().is_handheld() || self.left.get() {
+            return;
+        }
+
+        let paused = snapshot.paused && !self.is_shared_with_others();
+
+        match self.away.next(self.tick_timer.interval(), paused) {
+            Next::Look { after } if self.tick_timer.interval() != after => {
+                self.tick_timer.set_interval(after);
+            }
+            Next::Look { .. } => {}
+            Next::Park => self.park(snapshot),
+        }
+    }
+
+    fn go_away(&self) {
+        if self.left.get() {
+            return;
+        }
+
+        self.away.left.set(true);
+        self.preview_timer.stop();
+        self.hide_timer.stop();
+    }
+
+    fn come_back(&self) {
+        self.away.left.set(false);
+
+        if self.left.get() {
+            return;
+        }
+
+        if let Some(parked) = self.away.parked.take() {
+            self.load_part_at(self.part.get(), parked.position, Begin::Paused);
+            self.start_ticking();
+        }
+
+        self.restart_hide_timer();
+        self.look_closely();
+    }
+
+    fn park(&self, snapshot: &PlayerSnapshot) {
+        let playback = self.playback.borrow();
+        let is_loaded = snapshot.phase == PlaybackPhase::Ready
+            && snapshot.path.as_deref() == Some(&playback.parts[self.part.get()].source.uri);
+
+        if !is_loaded || self.host.is_none() {
+            return;
+        }
+
+        self.away.parked.set(Some(Parked {
+            position: playback.live.is_none().then_some(snapshot.position),
+        }));
+        drop(playback);
+
+        self.tick_timer.stop();
+        self.previews.take();
+        self.now_playing.borrow_mut().unpublish();
+        self.ctx.presence.clear();
+        self.ctx.power.player(false, false);
+        self.send(PlayerCommand::Stop);
+    }
+
+    fn is_shared_with_others(&self) -> bool {
+        self.ctx.ui.upgrade().is_some_and(|ui| {
+            let link = ui.global::<LinkData>();
+
+            link.get_hosting() || !link.get_party().is_empty()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHOWN: Next = Next::Look { after: TICK };
+    const CALM: Next = Next::Look { after: CALM_TICK };
+
+    #[test]
+    fn a_paused_film_on_show_is_looked_at_less_often_but_stays() {
+        let away = Away::default();
+
+        assert_eq!(away.next(TICK, true), SHOWN);
+        assert_eq!(away.next(CALM_AFTER, true), CALM);
+        assert_eq!(away.next(PARK_AFTER * 10, true), CALM);
+        assert_eq!(away.next(CALM_TICK, false), SHOWN);
+        assert_eq!(away.next(TICK, true), SHOWN);
+    }
+
+    #[test]
+    fn a_film_that_was_paused_for_long_still_waits_a_minute_after_leaving() {
+        let away = Away::default();
+
+        away.next(PARK_AFTER * 5, true);
+        away.left.set(true);
+
+        assert_eq!(away.next(CALM_TICK, true), CALM);
+        assert_eq!(away.next(PARK_AFTER / 2, true), CALM);
+        assert_eq!(away.next(PARK_AFTER / 2, true), Next::Park);
+    }
+
+    #[test]
+    fn what_plays_after_leaving_is_never_put_away() {
+        let away = Away::default();
+
+        away.left.set(true);
+
+        assert_eq!(away.next(PARK_AFTER * 60, false), CALM);
+        assert_eq!(away.next(CALM_TICK, true), SHOWN);
+        assert_eq!(away.next(PARK_AFTER, true), Next::Park);
+    }
+}
