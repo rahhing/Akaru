@@ -42,6 +42,7 @@ pub fn launch(app: AndroidApp) -> ! {
 
 fn start(app: AndroidApp) -> Result<(), LaunchError> {
     unsafe { akaru_player::use_java_machine(app.vm_as_ptr())? };
+    trust_like_android(&app).map_err(LaunchError::Certificates)?;
 
     let options = options(&app)?;
 
@@ -49,6 +50,21 @@ fn start(app: AndroidApp) -> Result<(), LaunchError> {
         .map_err(PlatformError::SetPlatformError)?;
 
     open_window(&options)
+}
+
+fn trust_like_android(app: &AndroidApp) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let context = env
+            .call_method(
+                activity,
+                jni_str!("getApplicationContext"),
+                jni_sig!("()Landroid/content/Context;"),
+                &[],
+            )?
+            .l()?;
+
+        rustls_platform_verifier::android::init_with_env(env, context)
+    })
 }
 
 #[cfg(not(staged))]

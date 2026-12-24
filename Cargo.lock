@@ -870,6 +870,7 @@ dependencies = [
  "reqwest 0.13.5",
  "rfd",
  "rlimit 0.12.0",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "slint",

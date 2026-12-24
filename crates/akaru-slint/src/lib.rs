@@ -134,6 +134,9 @@ pub enum LaunchError {
     #[cfg(target_os = "android")]
     #[error("the player could not be tied to this device")]
     Player(#[from] akaru_player::PlayerError),
+    #[cfg(target_os = "android")]
+    #[error("Android's certificates could not be reached")]
+    Certificates(#[source] jni::errors::Error),
     #[cfg(all(staged, target_os = "android"))]
     #[error("the arguments could not be read")]
     Arguments(#[from] jni::errors::Error),
