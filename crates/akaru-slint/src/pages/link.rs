@@ -239,7 +239,9 @@ impl LinkUi {
         }
         data.set_open(true);
 
-        if let Some(link) = self.state.borrow().link.clone() {
+        let link = self.state.borrow().link.clone();
+
+        if let Some(link) = link {
             self.render_devices(&ui, &link);
         }
     }
@@ -571,6 +573,7 @@ impl LinkUi {
     }
 
     fn invite(&self, ui: &AppWindow, link: &Link) {
+        let _runtime = self.ctx.runtime.enter();
         let result = link.invite().and_then(|invite| Ok((invite.qr()?, invite)));
 
         match result {
@@ -589,6 +592,7 @@ impl LinkUi {
     }
 
     fn join_invite(&self, ui: &AppWindow, link: &Link) {
+        let _runtime = self.ctx.runtime.enter();
         let data = ui.global::<LinkData>();
 
         match link.join_invite(&data.get_join_address(), &data.get_join_code()) {
