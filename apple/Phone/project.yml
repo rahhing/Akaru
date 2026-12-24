@@ -19,6 +19,8 @@ targets:
     dependencies:
       - package: MPVKit
         product: MPVKit
+      - sdk: IOSurface.framework
+      - sdk: OpenGLES.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.akaru.mobile
