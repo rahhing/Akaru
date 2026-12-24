@@ -1,4 +1,5 @@
 mod index;
+mod leftovers;
 mod peek;
 mod priority;
 
@@ -23,11 +24,12 @@ pub use reqwest::Url;
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt},
     runtime::{Handle, RuntimeFlavor, TryCurrentError},
-    sync::{OwnedSemaphorePermit, Semaphore},
+    sync::{OwnedSemaphorePermit, Semaphore, oneshot},
     time::{self, MissedTickBehavior, error::Elapsed},
 };
 use tokio_util::sync::CancellationToken;
 
+pub use crate::leftovers::keep_newest;
 use crate::{
     index::await_index,
     priority::{FileGeometry, Prefetch},
@@ -90,6 +92,9 @@ pub enum TorrentError {
 
 type ReadyFiles = Arc<Mutex<HashMap<(Id20, usize), Weak<ReadyFile>>>>;
 
+#[derive(Clone, Default)]
+pub struct TorrentShelf(ReadyFiles);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TorrentFile {
     pub index: usize,
@@ -102,6 +107,22 @@ pub struct TorrentSession {
     runtime: Handle,
     ready: ReadyFiles,
     cursors: Arc<Semaphore>,
+    used: Option<oneshot::Sender<()>>,
+}
+
+pub struct TorrentEngine {
+    session: Arc<Session>,
+    unused: oneshot::Receiver<()>,
+}
+
+impl TorrentEngine {
+    pub async fn wait_until_unused(&mut self) {
+        let _nobody_is_left = (&mut self.unused).await;
+    }
+
+    pub async fn stop(self) {
+        self.session.stop().await;
+    }
 }
 
 fn keep_peers_in(folder: &Path, options: &mut SessionOptions) {
@@ -205,6 +226,8 @@ pub async fn download_file(
 }
 
 struct ReadyFile {
+    api: Api,
+    cursors: Arc<Semaphore>,
     torrent: Arc<ManagedTorrent>,
     file: usize,
     geometry: FileGeometry,
@@ -240,7 +263,12 @@ impl PreparedTorrent {
 }
 
 impl TorrentSession {
-    pub async fn start(
+    pub async fn start(directory: PathBuf, options: SessionOptions) -> Result<Self, TorrentError> {
+        Self::start_on(&TorrentShelf::default(), directory, options).await
+    }
+
+    pub async fn start_on(
+        shelf: &TorrentShelf,
         directory: PathBuf,
         mut options: SessionOptions,
     ) -> Result<Self, TorrentError> {
@@ -274,9 +302,21 @@ impl TorrentSession {
         Ok(Self {
             session,
             runtime,
-            ready: Arc::default(),
+            ready: Arc::clone(&shelf.0),
             cursors: Arc::new(Semaphore::new(blocking_threads - 1)),
+            used: None,
         })
+    }
+
+    pub fn engine(&mut self) -> TorrentEngine {
+        let (used, unused) = oneshot::channel();
+
+        self.used = Some(used);
+
+        TorrentEngine {
+            session: Arc::clone(&self.session),
+            unused,
+        }
     }
 
     pub fn listen_addr(&self) -> Option<SocketAddr> {
@@ -465,8 +505,11 @@ impl TorrentSession {
         let ready = files
             .get(&(hash, file))
             .and_then(Weak::upgrade)
+            .filter(|ready| Arc::ptr_eq(&ready.torrent, &torrent))
             .unwrap_or_else(|| {
                 Arc::new(ReadyFile {
+                    api: Api::new(Arc::clone(&self.session), None),
+                    cursors: Arc::clone(&self.cursors),
                     torrent,
                     file,
                     geometry,
@@ -481,17 +524,12 @@ impl TorrentSession {
     }
 
     pub fn preview_protocol(&self) -> StreamProtocol {
-        peek::protocol(
-            Arc::clone(&self.ready),
-            Api::new(Arc::clone(&self.session), None),
-        )
+        peek::protocol(Arc::clone(&self.ready))
     }
 
     pub fn register_protocol(&self, player: &PlayerSession) -> Result<(), TorrentError> {
         let files = Arc::clone(&self.ready);
         let runtime = self.runtime.clone();
-        let api = Api::new(Arc::clone(&self.session), None);
-        let cursors = Arc::clone(&self.cursors);
         let snapshots = player.snapshots();
 
         player.register_stream_protocol(SCHEME, move |uri| {
@@ -505,7 +543,7 @@ impl TorrentSession {
 
             let (stream, slot) = runtime.block_on(async {
                 time::timeout(IO_TIMEOUT, async {
-                    let slot = Arc::clone(&cursors)
+                    let slot = Arc::clone(&ready.cursors)
                         .acquire_owned()
                         .await
                         .expect("cursor budget stays open");
@@ -524,10 +562,8 @@ impl TorrentSession {
             let cancel = cancellation.clone();
             let prefetch = Prefetch::new(
                 runtime.clone(),
-                api.clone(),
                 Arc::clone(&ready),
                 Arc::clone(&snapshots),
-                Arc::clone(&cursors),
                 cancellation.clone(),
             );
 

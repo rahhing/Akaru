@@ -347,7 +347,7 @@ impl App {
 
         let _profile = media.activate(profile);
 
-        Ok(Self::assemble(Foundation {
+        let app = Self::assemble(Foundation {
             scope,
             secrets,
             local,
@@ -355,7 +355,13 @@ impl App {
             tracking,
             media: Some(media),
             synthetic: config.synthetic_catalog,
-        }))
+        });
+
+        app.streaming
+            .torrents
+            .tidy_after_the_start(&app.scope, app.streamed_torrents());
+
+        Ok(app)
     }
 
     pub fn synthetic() -> Result<Self, StartError> {

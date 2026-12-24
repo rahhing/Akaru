@@ -172,6 +172,10 @@ Some things differ on a real phone from every simulator, and only this keeps the
 - An iPhone gives an app 256 open files, and a torrent with a whole season may need more. Akaru asks
   for 4,096 at its start. It also ends an app that takes too much memory, so a phone keeps at most
   192 MB of pictures, half as much as a desktop.
+- A phone doesn't go on with a torrent that nobody watches. Its engine ends 45 seconds after the
+  last use, and of the episodes it streamed the newest stay, at most 2 GB and for a week
+  (`streaming/engine.rs` in `akaru-app`, `keep_newest` in `akaru-torrent`). A desktop keeps one
+  engine for the whole run and all it streamed.
 - Android has no home folder for an app, so the torrent engine is told where to keep its list of
   peers, and libass finds no fonts there, so subtitles bring Inter along. It knows Latin, Greek and
   Cyrillic letters; other writing needs the fonts that are inside of the video.

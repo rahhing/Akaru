@@ -113,7 +113,7 @@ pub struct PlayerHost {
     current: Rc<RefCell<Weak<PlayerController>>>,
     report: RefCell<Report>,
     seeks: Arc<AtomicU8>,
-    torrent: OnceCell<Arc<TorrentSession>>,
+    reads_torrents: Cell<bool>,
     link: OnceCell<Arc<RwLock<Option<LinkPlayback>>>>,
 }
 
@@ -174,18 +174,18 @@ impl PlayerHost {
             current: Rc::new(RefCell::new(Weak::new())),
             report: RefCell::new(Report::default()),
             seeks,
-            torrent: OnceCell::new(),
+            reads_torrents: Cell::new(false),
             link: OnceCell::new(),
         }))
     }
 
-    fn register_torrent(&self, torrent: &Arc<TorrentSession>) -> Result<(), PlayerSetupError> {
-        if self.torrent.get().is_none() {
+    fn register_torrent(&self, torrent: &TorrentSession) -> Result<(), PlayerSetupError> {
+        if !self.reads_torrents.get() {
             torrent
                 .register_protocol(&self.session)
                 .map_err(PlayerSetupError::TorrentProtocol)?;
 
-            let _ = self.torrent.set(torrent.clone());
+            self.reads_torrents.set(true);
         }
 
         Ok(())
