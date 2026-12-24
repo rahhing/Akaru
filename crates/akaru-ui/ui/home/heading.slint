@@ -1,0 +1,22 @@
+import { ShelfHeading } from "../components/carousel.slint";
+import { HeadingLink } from "../components/heading-link.slint";
+import { HomeRail } from "../data.slint";
+import { Feed } from "feed.slint";
+
+export component RailLink inherits HeadingLink {
+    in property <HomeRail> rail;
+
+    text: root.rail.title;
+    focused: Feed.list-focused(root.rail.row);
+    open => { Feed.open-list(root.rail); }
+}
+
+export component RailHeading inherits ShelfHeading {
+    in property <HomeRail> rail;
+
+    text: root.rail.title;
+    waiting: Feed.waiting;
+    expandable: Feed.lists(root.rail);
+    focused: Feed.list-focused(root.rail.row);
+    open => { Feed.open-list(root.rail); }
+}

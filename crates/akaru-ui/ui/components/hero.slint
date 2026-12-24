@@ -262,8 +262,9 @@ export component FeatureCover inherits Rectangle {
     property <image> pictured: root.slides ? root.source : root.held;
     property <float> presence: root.placed && root.shown ? 1 : 0;
     property <float> ratio: root.pictured.width / max(1, root.pictured.height);
+    property <length> crisp: max(160px, root.pictured.width * 1.7px);
 
-    width: round(min(root.limit, root.available * root.ratio) / 1px) * 1px;
+    width: round(min(root.limit, root.crisp, root.available * root.ratio) / 1px) * 1px;
     height: round(root.width / max(0.01, root.ratio) / 1px) * 1px;
     clip: true;
     border-radius: Look.card-corner;

@@ -1,4 +1,4 @@
-import { FillPicture } from "../components/picture.slint";
+import { FillPicture, PictureFraming } from "../components/picture.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Icon } from "../components/basics.slint";
@@ -436,6 +436,8 @@ export component WorkHead inherits Rectangle {
 
 export component HeadBackdrop inherits Rectangle {
     in property <image> source;
+    in property <image> cover;
+    in property <bool> bannerless;
     in property <length> viewport-height;
     in property <length> scroll;
     in property <length> shade-end;
@@ -449,7 +451,7 @@ export component HeadBackdrop inherits Rectangle {
         width: root.width;
         height: root.height;
         viewport-height: root.viewport-height;
-        source: root.source;
+        source: root.bannerless && root.cover.width > 0 ? PictureFraming.widen(root.cover) : root.source;
         scroll: root.scroll;
     }
 

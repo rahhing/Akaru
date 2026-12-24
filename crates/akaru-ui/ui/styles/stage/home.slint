@@ -1,8 +1,10 @@
+import { RailHeading } from "../../home/heading.slint";
+import { NovelFilters } from "../../home/reading-tools.slint";
 import { Feed } from "../../home/feed.slint";
 import { AudienceScore, Icon } from "../../components/basics.slint";
 import { ArtworkAccent } from "../../components/artwork-accent.slint";
 import { BackdropFeatures, BackdropFraming, PageArt } from "../../components/banner.slint";
-import { CardPicture, RailState, RailTouch, RailViewport, ShelfArrow, ShelfHeading } from "../../components/carousel.slint";
+import { CardPicture, RailState, RailTouch, RailViewport, ShelfArrow } from "../../components/carousel.slint";
 import { FeatureAction, SpotlightCopy } from "../../components/hero.slint";
 import { Motion } from "../../components/motion.slint";
 import { FillPicture, PictureWords, WordsAt } from "../../components/picture.slint";
@@ -821,14 +823,11 @@ component StageAct inherits Rectangle {
     property <bool> empty: root.bare && !root.rail.loading;
     property <bool> ordinary: !root.staged && !root.bare;
 
-    if !root.ordinary: ShelfHeading {
+    if !root.ordinary: RailHeading {
         x: root.gutter;
         y: -StageMetrics.heading-space;
         width: max(0px, root.width - 2 * root.gutter - 174px - Feed.tools-width);
-        text: root.rail.title;
-        waiting: Feed.waiting;
-        expandable: root.rail.kind == 3;
-        open => { HomeData.open-library(root.rail.row); }
+        rail: root.rail;
     }
 
     if root.staged: StageShelf {
@@ -897,7 +896,8 @@ export component StyleHome inherits HomeFrame {
     property <length> peek: clamp(root.foot * 0.16, 56px, 260px);
     property <length> resting-top: root.acts > 1 ? root.foot - root.peek - root.pitch
         : (ShellLayout.page-top + root.foot - root.picture-height) / 2;
-    property <length> row-top: StageMetrics.whole(max(ShellLayout.page-top + StageMetrics.heading-space + 8px, root.resting-top));
+    property <length> filter-height: Feed.filters(root.act + 1) ? Tokens.chip-height + Tokens.chip-gap * 2 : 0px;
+    property <length> row-top: StageMetrics.whole(max(ShellLayout.page-top + StageMetrics.heading-space + 8px + root.filter-height, root.resting-top));
     property <length> picture-height: StageMetrics.card-height(root.height,
         root.foot - ShellLayout.page-top - 2 * StageMetrics.heading-space - StageMetrics.shelf-space - 20px, ShellLayout.media-card-scale);
     property <length> pitch: root.picture-height + StageMetrics.caption-height(root.picture-height) + StageMetrics.shelf-space;
@@ -1078,6 +1078,12 @@ export component StyleHome inherits HomeFrame {
         height: controls.height + 8px;
         border-radius: self.height / 2;
         background: Theme.background.with-alpha(0.5);
+    }
+
+    if root.filter-height > 0px: NovelFilters {
+        x: root.column-x;
+        y: root.heading-top - root.filter-height;
+        width: root.column-width;
     }
 
     controls := HorizontalLayout {

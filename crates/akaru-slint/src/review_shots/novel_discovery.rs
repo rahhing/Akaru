@@ -1,0 +1,275 @@
+use std::{env, fs, path::PathBuf, time::Duration};
+
+use akaru_app::{NOVEL_GENRES, NovelCatalogue, NovelKind, ProfileSettings, WebNovel};
+use slint::{
+    ComponentHandle, Image, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, VecModel,
+};
+
+use super::{Shots, art, review_window, save, strings};
+use crate::{
+    Feature, FocusState, Ids, MangaShelf, Motion, Notice, NovelsData, PageKind, Poster, Slide,
+    appearance,
+    navigation::Page,
+    pages::{notice, novels::catalogue::show_details},
+    smart_backdrop, styles,
+};
+
+const TITLES: [&str; 16] = [
+    "The Tidekeeper’s Atlas",
+    "Those Who Cross the Moon",
+    "The Last Wild Orchard",
+    "Glass Above the Clouds",
+    "A Thief of Tomorrows",
+    "Tales of the Floating Isles",
+    "North of Morning",
+    "A Letter in Winter",
+    "Where Lanterns Sleep",
+    "The Library of Rain",
+    "The City Without Birds",
+    "Starfall Express",
+    "The Seventh Bell",
+    "Paper Wings",
+    "A Whisper of Snow",
+    "The Far Shore",
+];
+const STORY: &str = "Each spring, a mapmaker charts the islands that rise out of the bay. This year a lighthouse appears on the horizon, and its keeper has a map of a city no one remembers.";
+
+fn rows<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(items))
+}
+
+fn landscape(index: usize, wide: bool) -> Image {
+    let (width, height) = if wide { (960, 420) } else { (180, 264) };
+
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+    let skies = [
+        [96, 157, 166],
+        [234, 170, 114],
+        [157, 142, 188],
+        [204, 210, 166],
+        [222, 152, 145],
+        [138, 176, 203],
+    ];
+    let [red, green, blue] = skies[index % skies.len()];
+    let shift = index as u32 * 37;
+    let sun = width * (50 + shift % 36) / 100;
+
+    for (n, pixel) in buffer.make_mut_slice().iter_mut().enumerate() {
+        let x = n as u32 % width;
+        let y = n as u32 / width;
+        let ridge = (x + shift) % width;
+        let shore = height * 3 / 5 + (x + shift).abs_diff(width / 2) % height / 5;
+
+        let reflection = x.abs_diff(sun) < height / 10 && (y + shift) % 12 < 3;
+        let color = if y > height * 4 / 5 + (width - x) * height / width / 6 {
+            [24, 33, 48]
+        } else if y > height * 7 / 10 {
+            if reflection {
+                [239, 207, 146]
+            } else {
+                [red / 2, green / 2, blue / 2 + 40]
+            }
+        } else if y > shore {
+            [37, 62, 81]
+        } else if y > height / 3 + ridge.abs_diff(width / 2) * height / width / 2 {
+            [red / 2, green / 2 + 16, blue / 2 + 24]
+        } else if x.abs_diff(sun).pow(2) + y.abs_diff(height / 3).pow(2) < (height / 7).pow(2) {
+            [255, 238, 188]
+        } else {
+            [red, green, blue]
+        };
+
+        *pixel = Rgba8Pixel::new(color[0], color[1], color[2], 255);
+    }
+
+    Image::from_rgba8(buffer)
+}
+
+fn posters(covers: &[Image], start: usize, count: usize) -> ModelRc<Poster> {
+    rows(
+        (start..start + count)
+            .map(|id| {
+                let title = TITLES[id % TITLES.len()];
+                let number = id / TITLES.len();
+                let detail = format!("{} · Fantasy", 2025 - id % 11);
+
+                Poster {
+                    id: id as i32,
+                    title: if number == 0 {
+                        title.into()
+                    } else {
+                        format!("{title} · {}", number + 1).into()
+                    },
+                    season: detail.as_str().into(),
+                    format_line: detail.into(),
+                    action: "Details".into(),
+                    cover: covers[id % covers.len()].clone(),
+                    ..Default::default()
+                }
+            })
+            .collect(),
+    )
+}
+
+fn capture(shots: &Shots, style: &str, name: &str) {
+    for _ in 0..5 {
+        shots.advance(Duration::from_millis(150));
+    }
+    save(
+        &shots.output.join(format!("{style}-{name}.png")),
+        &shots.pump,
+        shots.size,
+    )
+    .unwrap();
+}
+
+#[test]
+#[ignore = "renders both novel catalogues and a web novel detail page"]
+fn review_novel_discovery() {
+    let width = env::var("AKARU_REVIEW_WIDTH")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(2000);
+    let height = if width == 1024 { 640 } else { width * 9 / 16 };
+
+    let size = PhysicalSize::new(width, height);
+    let (pump, ui, _context) = review_window(width, height);
+    let output =
+        PathBuf::from(env::var_os("AKARU_REVIEW_SHOTS").unwrap()).join(format!("novels-{width}"));
+    let selected = env::var("AKARU_REVIEW_STYLE").unwrap_or_default();
+
+    fs::create_dir_all(&output).unwrap();
+
+    let shots = Shots {
+        pump,
+        ui,
+        output,
+        size,
+    };
+    let ui = &shots.ui;
+    let data = ui.global::<NovelsData>();
+    let focus = ui.global::<FocusState>();
+    let section = ui.global::<Ids>().get_novels();
+    let covers = (0..16)
+        .map(|index| art("p", index, || landscape(index, false)))
+        .collect::<Vec<_>>();
+
+    styles::offer(ui);
+    smart_backdrop::bind(ui);
+    ui.global::<Motion>().set_live(false);
+    ui.set_rail_current(Page::Novels.rail_key());
+    ui.set_page(PageKind::Novels);
+    data.set_genres(strings(NOVEL_GENRES));
+    for style in styles::STYLES {
+        if !selected.is_empty() && !selected.split(',').any(|key| key == style.key) {
+            continue;
+        }
+
+        let mut settings = ProfileSettings::default();
+
+        settings.appearance.style = style.key.into();
+        appearance::apply(ui, &settings, &[]);
+        for (tab, name, kind) in [
+            (0, "light", NovelKind::LightNovel),
+            (1, "web", NovelKind::WebNovel),
+        ] {
+            let banner = if tab == 0 {
+                art("h", 0, || landscape(0, true))
+            } else {
+                Image::default()
+            };
+
+            data.set_grid(false);
+            data.set_entry(false);
+            data.set_editions(false);
+            data.set_scroll(0.);
+            data.set_tab(tab);
+            data.set_genre(0);
+            data.set_shelves(Default::default());
+            data.set_feature(Feature::default());
+            data.set_filter_before(0);
+            data.set_notice(notice::loading());
+            focus.set_visible(false);
+            focus.set_section(-1);
+            capture(&shots, style.key, &format!("{name}-loading"));
+            data.set_notice(notice::offline());
+            capture(&shots, style.key, &format!("{name}-offline"));
+            data.set_notice(Notice::default());
+            data.set_shelves(rows(
+                NovelCatalogue::rows(kind, None)
+                    .iter()
+                    .enumerate()
+                    .map(|(index, list)| MangaShelf {
+                        title: list.title(kind).into(),
+                        entries: posters(&covers, index * 16, 16),
+                    })
+                    .collect(),
+            ));
+            data.set_filter_before(2);
+            data.set_feature(Feature {
+                item: Slide {
+                    id: 0,
+                    title: TITLES[0].into(),
+                    episodes: "2025 · Fantasy · 8.15 / 10".into(),
+                    synopsis: STORY.into(),
+                    cover: covers[0].clone(),
+                    banner: banner.clone(),
+                    ..Default::default()
+                },
+                section,
+                reading: true,
+                count: 8,
+                banner: banner.clone(),
+                previous: banner.clone(),
+                next: banner,
+                ..Default::default()
+            });
+            capture(&shots, style.key, name);
+            data.set_genre(1);
+            focus.set_visible(true);
+            focus.set_section(section);
+            focus.set_row(ui.global::<crate::Ids>().get_genres_row());
+            focus.set_index(1);
+            focus.set_item(1);
+            capture(&shots, style.key, &format!("{name}-genre"));
+        }
+
+        focus.set_visible(false);
+        focus.set_section(-1);
+        data.set_scroll(0.);
+        data.set_entry(true);
+        data.set_editions(true);
+        data.set_read_label("Find a source".into());
+        data.set_cover(covers[0].clone());
+        data.set_bannerless(true);
+        data.set_shelves(rows(vec![MangaShelf {
+            title: "Similar novels".into(),
+            entries: posters(&covers, 1, 14),
+        }]));
+        show_details(
+            &data,
+            &WebNovel {
+                title: TITLES[0].into(),
+                aliases: vec![
+                    "The Atlas of the Tides".into(),
+                    "Maps of the Unknown Sea".into(),
+                ],
+                score: "8.15".into(),
+                votes: 294,
+                authors: vec!["Winter Quill".into()],
+                year: "2025".into(),
+                status: "109 chapters (Complete)".into(),
+                genres: vec!["Fantasy".into(), "Adventure".into()],
+                description: STORY.into(),
+                url: "https://www.mangaupdates.com/series/1".into(),
+                ..Default::default()
+            },
+        );
+        capture(&shots, style.key, "details");
+        data.set_entry(false);
+        data.set_grid_title("Trending this week".into());
+        data.set_grid_cards(posters(&covers, 0, 45));
+        data.set_grid(true);
+        capture(&shots, style.key, "grid");
+    }
+}

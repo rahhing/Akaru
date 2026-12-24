@@ -478,6 +478,8 @@ export component MangaEntryPage inherits Rectangle {
         width: root.width;
         viewport-height: root.height;
         source: MangaData.banner;
+        cover: MangaData.cover;
+        bannerless: MangaData.bannerless;
         scroll: -page.content-y;
         head-bottom: column.y + column.padding-top + head.height;
         head-end: head.text-end;

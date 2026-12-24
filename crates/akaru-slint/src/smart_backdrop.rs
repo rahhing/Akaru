@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use akaru_framing::{Surface, compose};
+use akaru_framing::{Room, Surface, compose, place};
 use image::{
     RgbImage,
     imageops::{self, FilterType},
@@ -16,6 +16,7 @@ const ENLARGED: u32 = 6;
 const AMBIENT_WIDTH: u32 = SAMPLED * ENLARGED;
 const AMBIENT_BLUR: f32 = 2.4;
 const SOFT_BLUR: f32 = 3.2;
+const WIDE_ASPECT: f32 = 16.0 / 9.0;
 
 type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
@@ -55,6 +56,7 @@ impl<T: Clone> Recent<T> {
 
 static AMBIENT: Mutex<Recent<Features>> = Mutex::new(Recent::new());
 static SOFT: Mutex<Recent<Pixels>> = Mutex::new(Recent::new());
+static WIDE: Mutex<Recent<Pixels>> = Mutex::new(Recent::new());
 
 fn remembered<T: Clone>(
     recent: &Mutex<Recent<T>>,
@@ -110,14 +112,38 @@ fn blurred(pixels: &Pixels, height: u32, blur: f32) -> RgbImage {
     )
 }
 
-fn softened(pixels: &Pixels) -> Pixels {
-    let soft = blurred(pixels, sampled_height(pixels, 2 * SAMPLED), SOFT_BLUR);
-    let mut result = Pixels::new(soft.width(), soft.height());
+fn opaque(picture: &RgbImage) -> Pixels {
+    let mut result = Pixels::new(picture.width(), picture.height());
 
-    for (out, rgb) in result.make_mut_slice().iter_mut().zip(soft.pixels()) {
+    for (out, rgb) in result.make_mut_slice().iter_mut().zip(picture.pixels()) {
         *out = Rgba8Pixel::new(rgb[0], rgb[1], rgb[2], 255);
     }
     result
+}
+
+fn softened(pixels: &Pixels) -> Pixels {
+    opaque(&blurred(
+        pixels,
+        sampled_height(pixels, 2 * SAMPLED),
+        SOFT_BLUR,
+    ))
+}
+
+fn widened(pixels: &Pixels) -> Pixels {
+    let soft = blurred(pixels, sampled_height(pixels, 2 * SAMPLED), SOFT_BLUR);
+    let height = ((soft.width() as f32 / WIDE_ASPECT).round() as u32).min(soft.height());
+    let at = place(
+        &framing::subject(pixels),
+        soft.width() as f32 / soft.height() as f32,
+        Room {
+            aspect: WIDE_ASPECT,
+            ..Room::default()
+        },
+    );
+
+    let top = ((-at.y * height as f32).round() as u32).min(soft.height() - height);
+
+    opaque(&imageops::crop_imm(&soft, 0, top, soft.width(), height).to_image())
 }
 
 fn smooth_alpha(t: f32) -> u8 {
@@ -174,11 +200,15 @@ fn features_of(pixels: &Pixels) -> Features {
     })
 }
 
-fn soften(image: &Image) -> Image {
+fn redrawn(
+    image: &Image,
+    recent: &Mutex<Recent<Pixels>>,
+    draw: impl FnOnce(&Pixels) -> Pixels,
+) -> Image {
     image
         .to_rgba8()
         .filter(|pixels| pixels.width() > 0 && pixels.height() > 0)
-        .map(|pixels| Image::from_rgba8(remembered(&SOFT, &pixels, softened)))
+        .map(|pixels| Image::from_rgba8(remembered(recent, &pixels, draw)))
         .unwrap_or_default()
 }
 
@@ -281,7 +311,9 @@ pub(crate) fn bind(ui: &AppWindow) {
             frame(&image, (width, height), safe_top, menu_end)
         });
     ui.global::<PictureFraming>()
-        .on_soften(|image| soften(&image));
+        .on_soften(|image| redrawn(&image, &SOFT, softened));
+    ui.global::<PictureFraming>()
+        .on_widen(|image| redrawn(&image, &WIDE, widened));
 }
 
 #[cfg(test)]
@@ -380,7 +412,17 @@ mod tests {
         assert_eq!((soft.width(), soft.height()), (384, 576));
         assert!(most - least < 90, "{least} to {most}");
         assert!(soft.as_slice().iter().all(|p| p.a == 255));
-        assert_eq!(soften(&Image::default()).size().width, 0);
+        assert_eq!(redrawn(&Image::default(), &SOFT, softened).size().width, 0);
+    }
+
+    #[test]
+    fn a_cover_becomes_a_soft_wide_picture() {
+        for (width, height) in [(200, 300), (200, 200), (320, 180), (400, 100)] {
+            let wide = widened(&Pixels::new(width, height));
+
+            assert_eq!(wide.width(), 384);
+            assert!((96..=216).contains(&wide.height()), "{}", wide.height());
+        }
     }
 
     #[test]

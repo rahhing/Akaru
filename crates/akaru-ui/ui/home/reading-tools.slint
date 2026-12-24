@@ -1,9 +1,26 @@
 import { Button, IconButton } from "../components/buttons.slint";
 import { TextField } from "../components/field.slint";
-import { Segmented } from "../components/tabs.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { GenreChips, Segmented } from "../components/tabs.slint";
 import { MangaData, NovelsData } from "../reading-data.slint";
 import { FocusState, Ids } from "../state.slint";
 import { Feed } from "feed.slint";
+
+export component NovelFilters inherits Rectangle {
+    height: Tokens.chip-height;
+
+    GenreChips {
+        x: -self.overhang;
+        y: -16px;
+        width: root.width + self.overhang;
+        genres: NovelsData.genres;
+        current <=> NovelsData.genre;
+        chip-alignment: start;
+        section-id: Ids.novels;
+        row-id: Ids.genres-row;
+        selected(index) => { NovelsData.filter-genre(index); }
+    }
+}
 
 export component ReadingTools inherits HorizontalLayout {
     alignment: end;
@@ -22,7 +39,7 @@ export component ReadingTools inherits HorizontalLayout {
         icon: @image-url("../assets/icons/libraries.svg");
         rounded: true;
         size: 36px;
-        focused: FocusState.is(Ids.manga, 60000, 0);
+        focused: FocusState.is(Ids.manga, Ids.tools-row, 0);
         clicked => { MangaData.books(); }
     }
 
@@ -34,7 +51,7 @@ export component ReadingTools inherits HorizontalLayout {
             size: 36px;
             current <=> NovelsData.tab;
             section-id: Ids.novels;
-            row-id: 60000;
+            row-id: Ids.tools-row;
             selected(index) => { NovelsData.browse(index, ""); }
         }
     }
@@ -48,7 +65,7 @@ export component ReadingTools inherits HorizontalLayout {
         icon: @image-url("../assets/icons/search.svg");
         quiet: true;
         text <=> NovelsData.query;
-        focused: FocusState.is(Ids.novels, 60000, 0);
+        focused: FocusState.is(Ids.novels, Ids.tools-row, 0);
         accepted => { NovelsData.browse(NovelsData.tab, self.text); }
         edited(text) => { if text == "" { NovelsData.browse(NovelsData.tab, ""); } }
     }
@@ -57,7 +74,7 @@ export component ReadingTools inherits HorizontalLayout {
         icon: @image-url("../assets/icons/search.svg");
         tip: "Search novels";
         size: 36px;
-        focused: FocusState.is(Ids.novels, 60000, 2);
+        focused: FocusState.is(Ids.novels, Ids.tools-row, 2);
         clicked => { Feed.tool(2); }
     }
 
@@ -65,7 +82,7 @@ export component ReadingTools inherits HorizontalLayout {
         icon: @image-url("../assets/icons/close.svg");
         tip: "Close search";
         size: 36px;
-        focused: FocusState.is(Ids.novels, 60000, 1);
+        focused: FocusState.is(Ids.novels, Ids.tools-row, 1);
         clicked => { Feed.tool(1); }
     }
 
@@ -73,7 +90,7 @@ export component ReadingTools inherits HorizontalLayout {
         icon: @image-url("../assets/icons/extensions.svg");
         tip: "Manage novel providers";
         size: 36px;
-        focused: FocusState.is(Ids.novels, 60000, 3);
+        focused: FocusState.is(Ids.novels, Ids.tools-row, 3);
         clicked => { NovelsData.extensions(); }
     }
 }

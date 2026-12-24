@@ -21,6 +21,7 @@ export global GridMetrics {
 
 export component VirtualGrid inherits Rectangle {
     in property <[Poster]> posters;
+    in property <int> owner;
     in property <int> columns: 5;
     in property <length> viewport-top;
     in property <length> viewport-height;
@@ -72,6 +73,7 @@ export component VirtualGrid inherits Rectangle {
         visible: self.item < root.posters.length;
 
         card := PosterCard {
+            owner: root.owner;
             width: parent.width;
             focused: parent.item == root.focused-index;
             open(id) => {

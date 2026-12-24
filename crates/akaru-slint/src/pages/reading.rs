@@ -3,12 +3,12 @@ use std::{cell::RefCell, collections::VecDeque};
 use akaru_app::{
     AniListEntry, AniListStatus, HomeSection, MangaTitle, ProfileId, TodayRow, reading_status,
 };
-use akaru_focus::{Direction, Flow, Focus, Intent, Row};
+use akaru_focus::{Direction, Flow, Focus, Intent, Row, RowId};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use super::home;
 use crate::{
-    AppWindow, Feature, Feed, FocusState, HomeData, MangaShelf, ReadingStory,
+    AppWindow, Feature, Feed, FocusState, HomeData, MangaShelf, NovelsData, ReadingStory,
     focus::{self, PageFocus},
     keys::Pressed,
     styles::{self, DayRows, Shelf, ShelfState, Stops},
@@ -40,6 +40,9 @@ impl<K: Eq, V> Recent<K, V> {
 }
 
 pub(super) const LIMIT: usize = 12;
+pub(super) const LISTS: u64 = 40000;
+pub(super) const GENRES: u64 = 50000;
+pub(super) const TOOLS: u64 = 60000;
 
 pub(super) fn story(html: &str) -> SharedString {
     text::one_paragraph(&text::strip_markup(html)).into()
@@ -166,11 +169,21 @@ pub(super) fn sync(
     let style = styles::shown(ui);
     let feed = ui.global::<Feed>();
     let home = ui.global::<HomeData>();
+    let novels = ui.global::<NovelsData>();
+    let phases = novels.get_shelf_states();
+    let state = |index| {
+        if novel {
+            phases.row_data(index).unwrap_or_default()
+        } else {
+            0
+        }
+    };
     let tools = Row::new(
         focus::row(home.get_actions_row()),
         Flow::Horizontal,
         focus::indexed(if novel { 4 } else { 1 }),
     );
+
     let mut shelves: Vec<_> = shelves
         .iter()
         .enumerate()
@@ -180,9 +193,18 @@ pub(super) fn sync(
             row: Row::new(
                 focus::row(index as i32 + 1),
                 Flow::Horizontal,
-                focus::indexed(shelf.entries.row_count()),
+                focus::indexed(
+                    shelf
+                        .entries
+                        .row_count()
+                        .max(usize::from(state(index) == 2)),
+                ),
             ),
-            state: ShelfState::Ready,
+            state: match state(index) {
+                1 => ShelfState::Loading,
+                2 => ShelfState::Retry,
+                _ => ShelfState::Ready,
+            },
         })
         .collect();
     let mut feature = controls(feature);
@@ -215,7 +237,32 @@ pub(super) fn sync(
         lanes: home::shelf_lanes(ui),
         day,
     };
-    let rows = (style.order)(stops);
+    let mut rows = (style.order)(stops);
+
+    if novel && novels.get_genres().row_count() > 0 {
+        let shelves = novels.get_shelves();
+        let before = novels.get_filter_before().max(0) as u64;
+        let mut expanded = Vec::new();
+
+        for row in rows {
+            let number = row.id.0;
+            let controls = |id, count| Row::new(RowId(id), Flow::Horizontal, focus::indexed(count));
+
+            if number > 0 && number == before {
+                expanded.push(controls(GENRES, novels.get_genres().row_count()));
+            }
+            if number > 0
+                && shelves
+                    .row_data(number as usize - 1)
+                    .is_some_and(|s| s.entries.row_count() > 0)
+            {
+                expanded.push(controls(LISTS + number, 1));
+            }
+            expanded.push(row);
+        }
+        rows = expanded;
+    }
+
     let mut focus = focus.borrow_mut();
     if focus.set_rows(rows) {
         focus.sync(ui);

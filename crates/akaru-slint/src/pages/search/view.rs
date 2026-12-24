@@ -1,6 +1,7 @@
 use akaru_app::{
-    AniListSeason, Card, FILTERS, FilterView, SearchConditions, SearchFacets, SearchFailure,
-    SearchHit, SearchSkip, SearchSource, StageHit, TitleKey, TitleKind, Wish,
+    AniListSeason, Card, FILTERS, FilterView, HitIdentity, SearchConditions, SearchFacets,
+    SearchFailure, SearchHit, SearchShelf, SearchSkip, SearchSource, StageHit, TitleKey, TitleKind,
+    Wish,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -8,7 +9,7 @@ use crate::{
     Episode, HomeData, Poster, SearchBest, SearchChip, SearchFilterGroup, SearchSide, SentenceWord,
     cards::{Cards, Fetch, kind_name, play_label},
     navigation::Page,
-    pages::{Context, home::episode_action, seerr},
+    pages::{Context, home::episode_action, novels::NovelRequest, seerr},
 };
 
 const TAG_CHOICES: usize = 18;
@@ -250,7 +251,7 @@ pub fn best(ctx: &Context, hit: &StageHit, id: i32) -> SearchBest {
         year,
         hit.credit
             .clone()
-            .unwrap_or_else(|| kind_name(card.kind).to_owned()),
+            .unwrap_or_else(|| format_name(hit, card).to_owned()),
         amount,
         genres,
     ]
@@ -298,6 +299,35 @@ pub fn side(cards: &Cards, hit: &StageHit, id: i32) -> SearchSide {
     }
 }
 
+pub fn destination(hit: &StageHit) -> Option<Page> {
+    let SearchHit::Title { card, route } = &hit.hit else {
+        return None;
+    };
+    let title = card.title.clone();
+    let cover = card.artwork.poster.clone().unwrap_or_default();
+
+    let request = match hit.identity {
+        HitIdentity::WebNovel(id) => NovelRequest::Catalogue { id, title, cover },
+        HitIdentity::Manga(id) if hit.shelf == SearchShelf::Novels => NovelRequest::AniList {
+            id,
+            title,
+            cover,
+            banner: card.artwork.backdrop.clone().unwrap_or_default(),
+        },
+        _ => return Page::from_route(route.clone()).ok(),
+    };
+
+    Some(Page::Novel(Box::new(request)))
+}
+
+pub fn format_name(hit: &StageHit, card: &Card) -> &'static str {
+    match hit.identity {
+        HitIdentity::WebNovel(_) => "Web novel",
+        HitIdentity::Manga(_) if hit.shelf == SearchShelf::Novels => "Light novel",
+        _ => kind_name(card.kind),
+    }
+}
+
 pub fn detail(hit: &StageHit) -> String {
     let Some(card) = hit.card() else {
         return String::new();
@@ -309,9 +339,9 @@ pub fn detail(hit: &StageHit) -> String {
     };
 
     if release.is_empty() {
-        kind_name(card.kind).to_owned()
+        format_name(hit, card).to_owned()
     } else {
-        format!("{release} · {}", kind_name(card.kind))
+        format!("{release} · {}", format_name(hit, card))
     }
 }
 
@@ -365,6 +395,7 @@ pub fn failure_name(failure: &SearchFailure) -> String {
         SearchSource::AniListAnime | SearchSource::AniListManga => "AniList".to_owned(),
         SearchSource::InstalledExtensions => "extensions".to_owned(),
         SearchSource::MediaServers => "your servers".to_owned(),
+        SearchSource::MangaUpdates => "MangaUpdates".to_owned(),
         SearchSource::Requests => "Seerr".to_owned(),
     }
 }

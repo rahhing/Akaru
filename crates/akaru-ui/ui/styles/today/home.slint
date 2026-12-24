@@ -16,6 +16,7 @@ import { ShellLayout } from "../../settings-data.slint";
 import { BrowseMemory, FocusState, Ids, TitleMenu } from "../../state.slint";
 import { DayPlan, DayStop, WeekDay } from "../../home/day.slint";
 import { EpisodeFace, EpisodePicture, WatchedBar } from "../../home/episode-face.slint";
+import { RailLink } from "../../home/heading.slint";
 import { FeedPoster, FirstSteps, HomeFrame, HomeScroll, HomeShelf, RevealedRow, HomeTools } from "../../home/parts.slint";
 
 global TodayMetrics {
@@ -755,10 +756,18 @@ export component StyleHome inherits HomeFrame {
                 size: 34px;
             }
 
-            Text {
+            if Feed.reading && Feed.lists(root.rails[0]): RailLink {
+                x: 0px;
+                y: heading.y + (heading.height - self.height) / 2;
+                rail: root.rails[0];
+                text-width: heading.width;
+                icon-size: 24px;
+            }
+
+            heading := Text {
                 x: 0px;
                 y: 0px;
-                width: min(parent.width, root.column-width - Feed.heading-inset);
+                width: min(self.preferred-width, min(parent.width, root.column-width - Feed.heading-inset) - 32px);
                 height: 40px;
                 text: Feed.reading ? root.rails[0].title : DayPlan.heading;
                 color: Theme.ink;

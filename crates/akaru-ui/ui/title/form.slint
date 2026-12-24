@@ -175,6 +175,8 @@ export component TitleForm inherits Rectangle {
         height: root.picture-height;
         viewport-height: root.height;
         source: TitleData.header.banner;
+        cover: TitleData.header.cover;
+        bannerless: TitleData.has-details && TitleData.header.banner-url == "";
         scroll: -page.content-y;
         shade-end: root.shade-end;
         shade-strength: root.shade-strength;

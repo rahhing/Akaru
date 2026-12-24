@@ -1408,8 +1408,8 @@ impl SearchController {
         self.remember();
 
         match hit.hit {
-            SearchHit::Title { route, .. } => {
-                if let Ok(page) = Page::from_route(route) {
+            SearchHit::Title { .. } => {
+                if let Some(page) = view::destination(&hit) {
                     self.ctx.open(page);
                 }
             }
@@ -1493,8 +1493,11 @@ impl Controller for SearchController {
             return None;
         }
 
-        match &self.hits.borrow().get(id)?.hit {
-            SearchHit::Title { route, .. } => Page::from_route(route.clone()).ok(),
+        let hits = self.hits.borrow();
+        let hit = hits.get(id)?;
+
+        match &hit.hit {
+            SearchHit::Title { .. } => view::destination(hit),
             SearchHit::Extension { id, .. } => Some(Page::InstalledExtension(id.clone())),
             SearchHit::Request(_) => None,
         }

@@ -964,10 +964,20 @@ the same authenticated keys.
 - **Books and novels** use a native reflowable EPUB reader. The library collects local files, EPUBs
   from Jellyfin and Emby Books libraries, and EPUB or CBZ acquisitions from OPDS catalogs. OPDS
   Basic authentication uses per-profile credentials held in SecretStore. Linked AniList light
-  novels advance chapter or volume progress through the reading queue. The Novels catalog combines
-  AniList entries of format `NOVEL`, trending titles, local EPUBs and provider shelves. Native novel
+  novels advance chapter or volume progress through the reading queue. Native novel
   extensions supply categorized HTML chapters, which the reader can also save as EPUBs through
   Downloads. Reading positions are keyed by provider, work and chapter in the active profile.
+- **Novel catalogue** (`App::novel_catalogue`, `reading/novels.rs`) fills the Novels pages before any
+  provider is installed. `NovelCatalogue::rows` names the shelves of a kind and `pages` fetches
+  them. Light novels come from AniList: all shelves of a page travel in one GraphQL document, so
+  opening it costs one request of its shared limit. Web novels come from
+  [MangaUpdates](https://api.mangaupdates.com/v1) (`akaru-metadata/src/mangaupdates.rs`), which knows
+  Korean, Chinese and Japanese web novels, their covers, scores, genres, other names and
+  recommendations. It needs no key. Requests are 1.1 seconds apart for the whole app and name
+  only the software. Both sources keep their answers for 30 days: a saved page shows at once, is
+  renewed in the background once it is older than six hours (a single novel after three days), and is
+  all that is asked for offline. Adult genres are always left out, "Mature" unless the tracking
+  account allows adult content.
 
 ### Read-aloud for books and novels
 

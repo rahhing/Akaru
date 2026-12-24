@@ -14,7 +14,7 @@ use crate::{
     AppWindow, HomeData, HoverCard, SearchData, SpotlightCover, SpotlightData, SpotlightGroup,
     SpotlightRow, SpotlightTool,
     artwork::Kind,
-    cards::{Fetch, kind_name},
+    cards::Fetch,
     diff_model::sync_rows,
     keys::Pressed,
     latest::Latest,
@@ -973,8 +973,8 @@ impl Spotlight {
         };
 
         match &hit.hit {
-            SearchHit::Title { card, route } => {
-                let page = Page::from_route(route.clone()).ok()?;
+            SearchHit::Title { card, .. } => {
+                let page = view::destination(hit)?;
                 let title = card.title.clone();
                 let playable = hit.owned && hit.credit.is_none() && card.kind != TitleKind::Manga;
 
@@ -994,9 +994,9 @@ impl Spotlight {
 
                 if hit.credit.is_none() {
                     view.detail = if card.year > 0 {
-                        format!("{} · {}", kind_name(card.kind), card.year)
+                        format!("{} · {}", view::format_name(hit, card), card.year)
                     } else {
-                        kind_name(card.kind).to_owned()
+                        view::format_name(hit, card).to_owned()
                     }
                     .into();
                 }

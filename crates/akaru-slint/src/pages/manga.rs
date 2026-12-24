@@ -783,6 +783,7 @@ impl MangaController {
         data.set_query(title.title.as_str().into());
         data.set_cover(self.ctx.cards.artwork.image(&title.cover, Kind::Cover));
         data.set_banner(self.ctx.cards.artwork.image(&title.banner, Kind::Banner));
+        data.set_bannerless(title.banner.is_empty() || title.banner == title.cover);
         data.set_progress_text(
             entry
                 .map(|entry| entry.progress.to_string())
@@ -2114,7 +2115,7 @@ impl Controller for MangaController {
             if let Some(chapter) = chapter {
                 self.select(chapter as i32);
             }
-        } else if row == 60000 {
+        } else if row == reading::TOOLS as usize {
             self.ctx.open(Page::Books);
         } else if row == 0 {
             let feature = ui.global::<MangaData>().get_feature();

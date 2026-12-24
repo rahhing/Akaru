@@ -1483,6 +1483,15 @@ waits 350 ms before it appears, so a banner that is still loading never flashes 
 both the values `portrait` and `artwork` from `FeaturePanel` or `Feed` rather than comparing sizes in
 the style.
 
+A title page without a banner gets its backdrop from the cover: `HeadBackdrop` takes `cover` and
+`bannerless`, and `PictureFraming.widen` cuts a soft 16:9 picture out of the cover around its subject.
+A page sets `bannerless` once it knows that no banner will come, so a cover never flashes in front
+of one.
+
+The heading of a shelf that leads somewhere is a `RailHeading`, or a `RailLink` behind the style's own
+heading text (`home/heading.slint`): an arrow, one keyboard stop and one press. `Feed.lists` says which
+shelves have a list and `Feed.open-list` opens it, so a new kind of list needs no change in a style.
+
 Reading uses saved positions and the most recent chapter lists for the active profile. It can show
 unread chapters without querying a provider for every cover. A title with no selected source opens
 Details. A title with a source can start or resume in the reader.
@@ -2753,11 +2762,20 @@ the side it was opened from. A page or chapter that cannot load says so and offe
 motion makes all of them instant, and nothing redraws while a page is still.
 
 
-**Novels** sits beside Manga in the navigation. **Light novels** groups AniList novels
-by reading status and includes trending novels, local EPUBs and installed light novel providers.
-Opening an AniList card shows title details and searches local and provider editions.
-**Web novels** shows featured titles from web novel providers. Both tabs offer search, including
-for providers without featured titles. The Extensions button opens the installed providers page.
+**Novels** sits beside Manga in the navigation. Both of its tabs are Discover pages in the chosen
+style: an opening with the novels trending now, the shelves the reader is part of (reading status,
+local EPUBs, installed providers), one row of genres, and the shelves of the
+[novel catalogue](2-core-subsystems.md): Trending, Popular, Top rated, New, then *Became an
+anime* for light novels and Korean, Chinese and Japanese web novels, then two genres. The genre row
+filters every catalogue shelf below it. A shelf that is still loading, empty or failed says so in
+its own place and never moves the others. The heading of a catalogue shelf opens the whole list as
+a grid that loads more at its end and keeps its place on the way back.
+
+A catalogue entry opens a title page with score, year, author, chapters, genres, other names and
+similar novels. It looks for the novel in the installed providers and local files by itself: with a
+match the button says **Read**, without one **Find a source** opens the novel sources of the
+Marketplace. Web novel entries name MangaUpdates and open its page. The search in the row of tabs
+asks the catalogue and the providers. The Extensions button opens the installed providers page.
 
 A provider title shows the cover, backdrop, author, publication status, genres and synopsis.
 When a provider declares category groups, a horizontally scrollable segmented pill row above

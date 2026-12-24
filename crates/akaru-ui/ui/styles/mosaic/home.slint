@@ -1,3 +1,6 @@
+import { NovelsData } from "../../reading-data.slint";
+import { RailLink } from "../../home/heading.slint";
+import { NovelFilters } from "../../home/reading-tools.slint";
 import { FeatureCover } from "../../components/hero.slint";
 import { Feed } from "../../home/feed.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
@@ -54,9 +57,8 @@ component TileLabel inherits Text {
 }
 
 component TileHeading inherits Rectangle {
-    in property <string> text;
-    in property <bool> expandable;
-    callback open();
+    in property <HomeRail> rail;
+    in property <string> text: root.rail.title;
 
     height: 26px;
 
@@ -64,7 +66,7 @@ component TileHeading inherits Rectangle {
 
     label := Text {
         x: 0px;
-        width: min(self.preferred-width, max(0px, root.width - (root.expandable ? 24px : 0px)));
+        width: min(self.preferred-width, max(0px, root.width - (Feed.lists(root.rail) ? 24px : 0px)));
         text: root.text;
         color: Theme.ink;
         font-size: 18px;
@@ -74,26 +76,11 @@ component TileHeading inherits Rectangle {
         vertical-alignment: center;
     }
 
-    if root.expandable: Rectangle {
+    if Feed.lists(root.rail): RailLink {
         x: 0px;
-        width: label.width + 24px;
-        accessible-role: button;
-        accessible-label: "Open " + root.text;
-        accessible-action-default => { root.open(); }
-
-        Icon {
-            x: label.width + (touch.has-hover ? 8px : 6px);
-            size: 16px;
-            source: @image-url("../../assets/icons/chevron-right.svg");
-            tint: Theme.ink.with-alpha(touch.has-hover ? 0.95 : 0.48);
-
-            animate x, tint { duration: Motion.quick; easing: Tokens.ease-calm; }
-        }
-
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.open(); }
-        }
+        rail: root.rail;
+        text-width: label.width;
+        icon-size: 16px;
     }
 }
 
@@ -598,10 +585,8 @@ component CoversTile inherits PlainTile {
     TileHeading {
         x: MosaicLook.padding;
         y: MosaicLook.padding - 2px;
-        width: root.inner - 48px;
-        text: root.rail.title;
-        expandable: root.rail.kind == 3;
-        open => { HomeData.open-library(root.rail.row); }
+        width: root.inner;
+        rail: root.rail;
     }
 
     if root.rail.posters.length > 0: FeedPosters {
@@ -821,9 +806,7 @@ component NoteTile inherits PlainTile {
         x: MosaicLook.padding;
         y: MosaicLook.padding - 2px;
         width: root.width - 2 * MosaicLook.padding - 48px;
-        text: root.rail.title;
-        expandable: root.rail.kind == 3;
-        open => { HomeData.open-library(root.rail.row); }
+        rail: root.rail;
     }
 
     VerticalLayout {
@@ -1082,6 +1065,9 @@ component Slot inherits Rectangle {
 
 export component StyleHome inherits HomeFrame {
     property <MosaicBoard> board: MosaicData.arrange(root.column-width, root.height, ShellLayout.media-card-scale);
+    property <int> split: Feed.catalogue ? NovelsData.filter-before - 1 : -1;
+    property <length> filter-top: root.split > 0 && root.split < root.board.shelves.length ? root.board.shelves[root.split].y : 0px;
+    property <length> filter-height: root.filter-top > 0px ? Tokens.chip-height + Tokens.section-gap : 0px;
     property <length> top: ShellLayout.page-top + 8px + (root.steps-shown ? root.steps-height + 16px : 0px);
     property <bool> steps-shown: Feed.no-sources;
     property <length> steps-height;
@@ -1105,7 +1091,7 @@ export component StyleHome inherits HomeFrame {
         y: 0px;
         width: root.width;
         height: root.height;
-        content-height: root.top + root.board.height + (Feed.status != "" ? 44px : 0px) + 36px + ShellLayout.bottom-overlay;
+        content-height: root.top + root.board.height + root.filter-height + (Feed.status != "" ? 44px : 0px) + 36px + ShellLayout.bottom-overlay;
 
         if root.steps-shown: FirstSteps {
             x: root.column-x;
@@ -1116,14 +1102,23 @@ export component StyleHome inherits HomeFrame {
             changed height => { root.steps-height = self.height; }
         }
 
+        if root.filter-height > 0px: NovelFilters {
+            x: root.column-x;
+            y: root.top + root.filter-top + Tokens.section-gap / 2;
+            width: root.column-width;
+        }
+
         for rail[index] in root.rails: slot := Slot {
             place: root.board.shelves[index];
             origin-x: root.column-x;
-            origin-y: root.top;
+            origin-y: root.top + (self.place.y >= root.filter-top ? root.filter-height : 0px);
             scroll: page.content-y;
             viewport: page.height;
             current: root.content-row == rail.row;
-            reveal(top, height) => { page.reveal(top, height); }
+            reveal(top, height) => {
+                if index == root.split { page.reveal(top - root.filter-height, height + root.filter-height); }
+                else { page.reveal(top, height); }
+            }
 
             Reveal {
                 order: index;

@@ -77,6 +77,8 @@ mod media;
 mod mosaic_dock;
 #[path = "review_shots/motion.rs"]
 mod motion;
+#[path = "review_shots/novel_discovery.rs"]
+mod novel_discovery;
 #[path = "review_shots/overlay_order.rs"]
 mod overlay_order;
 #[path = "review_shots/overlays.rs"]
@@ -1943,6 +1945,13 @@ fn review_streaming_settings(shots: &Shots) {
     data.set_torrent_client_edit(true);
     shots.take("69-streaming-client.png");
     data.set_torrent_client_edit(false);
+}
+
+fn art(kind: &str, index: usize, spare: impl FnOnce() -> Image) -> Image {
+    std::env::var_os("AKARU_REVIEW_ART")
+        .map(|folder| PathBuf::from(folder).join(format!("{kind}{index}.jpg")))
+        .and_then(|path| Image::load_from_path(&path).ok())
+        .unwrap_or_else(spare)
 }
 
 fn strings(items: &[&str]) -> ModelRc<slint::SharedString> {

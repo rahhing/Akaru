@@ -10,6 +10,7 @@ export global PictureFraming {
     in-out property <int> found;
     pure callback place(image, length, length, PictureWords, int) -> PictureSpot;
     pure callback soften(image) -> image;
+    pure callback widen(image) -> image;
 }
 
 export global WordsAt {

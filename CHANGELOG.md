@@ -49,6 +49,11 @@
   clear of the text and above the shelves. It runs on the device in a few milliseconds.
 - Drew an upright cover behind a wide area as a soft, blurred picture instead of
   enlarging it until only a chin was left.
+- Turned both Novels tabs into Discover pages: an opening, genres, and shelves such as
+  Trending, Popular, Top rated, New and "Became an anime". Every heading opens its
+  whole list. Web novels get their covers, scores and descriptions from MangaUpdates,
+  light novels from AniList, and both are found in Search without any provider.
+- Gave titles without a banner a soft backdrop cut from their cover.
 - Stopped Search from offering pages that do not match the words, and a busy day
   in the Schedule from hiding fewer than four releases.
 - Gave the only shelf of a Mosaic page a row of its own instead of two covers

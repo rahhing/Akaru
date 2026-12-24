@@ -1,5 +1,6 @@
 mod cache;
 mod lookup;
+pub mod mangaupdates;
 mod model;
 mod sources;
 

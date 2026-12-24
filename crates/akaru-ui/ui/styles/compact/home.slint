@@ -1,3 +1,5 @@
+import { RailLink } from "../../home/heading.slint";
+import { NovelFilters } from "../../home/reading-tools.slint";
 import { Feed } from "../../home/feed.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
 import { RailViewport } from "../../components/carousel.slint";
@@ -43,9 +45,7 @@ global CompactMetrics {
 }
 
 component CompactHeading inherits Rectangle {
-    in property <string> text;
-    in property <bool> expandable;
-    callback open();
+    in property <HomeRail> rail;
 
     height: CompactMetrics.heading;
 
@@ -54,7 +54,7 @@ component CompactHeading inherits Rectangle {
     title := Text {
         x: 0px;
         width: min(self.preferred-width, max(0px, root.width - 24px));
-        text: root.text;
+        text: root.rail.title;
         color: Theme.ink;
         font-size: 17px;
         font-weight: Tokens.weight-semibold;
@@ -63,28 +63,11 @@ component CompactHeading inherits Rectangle {
         vertical-alignment: center;
     }
 
-    if root.expandable: Rectangle {
+    if Feed.lists(root.rail): RailLink {
         x: 0px;
-        y: -7px;
-        width: title.width + 24px;
-        height: 36px;
-        accessible-role: button;
-        accessible-label: "Open " + root.text;
-        accessible-action-default => { root.open(); }
-
-        Icon {
-            x: title.width + (touch.has-hover ? 7px : 5px);
-            size: 16px;
-            source: @image-url("../../assets/icons/chevron-right.svg");
-            tint: Theme.ink.with-alpha(touch.has-hover ? 0.95 : 0.48);
-
-            animate x, tint { duration: Motion.quick; easing: Tokens.ease-calm; }
-        }
-
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.open(); }
-        }
+        rail: root.rail;
+        text-width: title.width;
+        icon-size: 16px;
     }
 }
 
@@ -226,7 +209,8 @@ component CompactShelf inherits Rectangle {
     property <length> poster-height: PosterMetrics.body-height(root.card-width) + PosterMetrics.dense-caption(root.detailed);
     property <length> card-height: root.wide ? CompactMetrics.tile-height(root.card-width) : root.poster-height;
     property <length> lane-gap: root.wide ? CompactMetrics.gap : 8px;
-    property <length> body-top: CompactMetrics.heading + CompactMetrics.heading-gap;
+    property <length> filter-height: Feed.filters(root.rail.row) ? Tokens.chip-height + Tokens.chip-gap * 2 : 0px;
+    property <length> body-top: root.filter-height + CompactMetrics.heading + CompactMetrics.heading-gap;
     property <length> body-height: root.count > 0 ? root.lanes * (root.card-height + root.lane-gap) - root.lane-gap
         : root.rail.loading ? root.poster-height
         : root.rail.kind == 2 ? 40px : CompactMetrics.waiting;
@@ -241,13 +225,15 @@ component CompactShelf inherits Rectangle {
     changed lanes => { root.arrange(); }
     changed leading => { root.arrange(); }
 
+    if root.filter-height > 0px: NovelFilters {
+        y: 0px;
+    }
+
     CompactHeading {
         x: 0px;
-        y: 0px;
+        y: root.filter-height;
         width: root.width - root.heading-inset;
-        text: root.rail.title;
-        expandable: root.rail.kind == 3;
-        open => { HomeData.open-library(root.rail.row); }
+        rail: root.rail;
     }
 
     if root.near && root.wide && root.count > 0: CompactTiles {

@@ -6,10 +6,11 @@ import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
 import { WordsAt } from "../../components/picture.slint";
 import { Quiet } from "../../components/quiet.slint";
-import { Episode, Slide } from "../../data.slint";
+import { Episode, HomeRail, Slide } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { HomePicture } from "../../home/feature.slint";
+import { RailLink } from "../../home/heading.slint";
 import { FirstSteps, HomeFrame, HomeScroll, HomeShelf, HomeTools, RevealedRow } from "../../home/parts.slint";
 import { HomeData } from "../../pages.slint";
 import { SettingsData, ShellLayout } from "../../settings-data.slint";
@@ -198,6 +199,29 @@ component TitleWord inherits Rectangle {
 
             FactText { text: root.episode.left; }
         }
+    }
+}
+
+component LeadHeading inherits Rectangle {
+    in property <HomeRail> rail;
+
+    if Feed.lists(root.rail): RailLink {
+        x: 0px;
+        rail: root.rail;
+        text-width: label.width;
+        icon-size: 16px;
+    }
+
+    label := Text {
+        x: 0px;
+        width: min(self.preferred-width, root.width - 24px);
+        height: parent.height;
+        text: root.rail.title;
+        color: Theme.ink.with-alpha(0.72);
+        font-size: 16px;
+        font-weight: Tokens.weight-semibold;
+        overflow: elide;
+        vertical-alignment: center;
     }
 }
 
@@ -578,6 +602,14 @@ export component StyleHome inherits HomeFrame {
                 font-size: Tokens.text-sm;
                 horizontal-alignment: center;
             }
+        }
+
+        if root.listing && !Feed.waiting: LeadHeading {
+            x: root.column-x;
+            y: tools.y;
+            width: max(0px, tools.x - self.x - 24px);
+            height: tools.height;
+            rail: root.rails[0];
         }
 
         tools := HomeTools {
