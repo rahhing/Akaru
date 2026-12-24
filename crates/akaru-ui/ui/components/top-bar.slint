@@ -1,7 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { PageArt } from "banner.slint";
-import { Motion } from "motion.slint";
+import { Motion, Veil } from "motion.slint";
 import { Controls } from "controls.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { PagePlace } from "../state.slint";
@@ -91,8 +91,8 @@ export component WindowButtons {
         border-radius: Controls.corner(self.height, true);
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.1);
-        background: Theme.paper-lighter.with-alpha(Look.surface == SurfaceForm.glass ? 1 - ShellLayout.navigation-blend : 1);
-        backdrop-blur: ShellLayout.navigation-blur-radius;
+        background: Theme.paper-lighter.with-alpha(Veil.over(Look.surface == SurfaceForm.glass ? 1 - ShellLayout.navigation-blend : 1));
+        backdrop-blur: min(ShellLayout.navigation-blur-radius, Veil.blur);
     }
 
     HorizontalLayout {

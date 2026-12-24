@@ -8,7 +8,8 @@ use std::{
 
 use akaru_app::{MediaError, PlaybackSession, RequestHeader, live_tv::LiveStreamAccess};
 use akaru_net::{
-    FetchError, address_of, akaru_user_agent, place_of, public_media_client, validate_public_url,
+    FetchError, PROBE_CONNECTIONS, address_of, akaru_user_agent, place_of, public_media_client,
+    validate_public_url,
 };
 use axum::{
     Router,
@@ -365,6 +366,7 @@ fn server_client() -> Result<Client, StreamError> {
         .no_proxy()
         .connect_timeout(MEDIA_TIMEOUT)
         .read_timeout(MEDIA_TIMEOUT)
+        .tcp_keepalive(PROBE_CONNECTIONS)
         .build()
         .map_err(StreamError::Client)
 }

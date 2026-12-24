@@ -55,15 +55,16 @@ pub struct SignInController {
 
 pub fn validate_address(address: &str) -> Result<String, SignInError> {
     let address = address.trim().trim_end_matches('/');
-    let valid = ["http://", "https://"]
-        .iter()
-        .any(|scheme| address.len() > scheme.len() && address.starts_with(scheme));
 
-    if valid {
-        Ok(address.to_owned())
-    } else {
-        Err(SignInError::InvalidServerUrl)
-    }
+    ["http://", "https://"]
+        .into_iter()
+        .find_map(|scheme| {
+            let (start, server) = address.split_at_checked(scheme.len())?;
+
+            (start.eq_ignore_ascii_case(scheme) && !server.is_empty())
+                .then(|| format!("{scheme}{server}"))
+        })
+        .ok_or(SignInError::InvalidServerUrl)
 }
 
 impl SignInController {
@@ -648,6 +649,10 @@ mod tests {
         assert_eq!(
             validate_address(" https://media.example/ ").ok(),
             Some("https://media.example".to_owned())
+        );
+        assert_eq!(
+            validate_address("Http://Media.example").ok(),
+            Some("http://Media.example".to_owned())
         );
         assert!(matches!(
             validate_address("media.example"),

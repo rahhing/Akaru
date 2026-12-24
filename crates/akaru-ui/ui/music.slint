@@ -1,10 +1,11 @@
 import { CardLift, CardPicture, RailPage, RailState, RailTouch, RailViewport, ShelfHeading } from "components/carousel.slint";
 import { GridMetrics, GridPlace } from "components/grid.slint";
+import { KeptNumber, Slots } from "components/kept.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SideStrip } from "components/side-strip.slint";
 import { Form } from "form.slint";
 import { RoundAction, WideAction } from "phone/parts.slint";
-import { Motion, Reveal } from "components/motion.slint";
+import { Motion, Reveal, Veil } from "components/motion.slint";
 import { ScrollView } from "components/scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -277,7 +278,6 @@ component MusicGrid inherits Rectangle {
     property <int> columns: GridMetrics.columns(self.width);
     property <length> card-width: MusicLook.card(self.width);
     property <length> pitch: root.card-width + MusicLook.caption + GridMetrics.gap;
-    property <int> first: max(0, floor(root.viewport-top / root.pitch) - 1) * root.columns;
     property <int> slots: (ceil(root.viewport-height / root.pitch) + 2) * root.columns;
     property <int> selected: FocusState.index-in(Ids.music, 4);
     property <int> rows: ceil(root.entries.length / root.columns);
@@ -302,8 +302,10 @@ component MusicGrid inherits Rectangle {
         moved(by) => { root.moved(by); }
     }
 
-    for slot[index] in root.slots: SquareCard {
-        property <int> item: root.first + mod(mod(index - root.first, root.slots) + root.slots, root.slots);
+    first := KeptNumber { exact: max(0, floor(root.viewport-top / root.pitch) - 1) * root.columns; }
+
+    for slot in root.slots: SquareCard {
+        property <int> item: row.number;
 
         x: mod(self.item, root.columns) * (root.card-width + GridMetrics.gap);
         y: floor(self.item / root.columns) * root.pitch;
@@ -316,6 +318,8 @@ component MusicGrid inherits Rectangle {
         clicked => { MusicData.open(4, self.item); }
         init => { MusicData.view-art(4, self.item); }
         changed item => { MusicData.view-art(4, self.item); }
+
+        row := KeptNumber { exact: Slots.row(slot, first.number, root.slots); }
     }
 }
 
@@ -423,7 +427,6 @@ export component TrackList inherits Rectangle {
     in property <length> viewport-height;
     callback reveal(length, length);
 
-    property <int> first: max(0, floor(root.viewport-top / MusicLook.track) - 1);
     property <int> slots: ceil(root.viewport-height / MusicLook.track) + 2;
     in property <bool> queue;
     property <int> key: FocusState.index-in(Ids.music, 5);
@@ -438,8 +441,10 @@ export component TrackList inherits Rectangle {
         }
     }
 
-    for slot[index] in root.slots: TrackLine {
-        property <int> item: root.first + mod(mod(index - root.first, root.slots) + root.slots, root.slots);
+    first := KeptNumber { exact: max(0, floor(root.viewport-top / MusicLook.track) - 1); }
+
+    for slot in root.slots: TrackLine {
+        property <int> item: row.number;
 
         y: self.item * MusicLook.track;
         width: parent.width;
@@ -455,6 +460,8 @@ export component TrackList inherits Rectangle {
         }
         play-next => { MusicData.action(MusicAction.play-next, self.item); }
         add => { MusicData.action(MusicAction.add, self.item); }
+
+        row := KeptNumber { exact: Slots.row(slot, first.number, root.slots); }
     }
 }
 
@@ -825,8 +832,8 @@ component MiniPlayer inherits Rectangle {
 
     width: 400px;
     height: 88px;
-    background: Theme.paper.with-alpha(0.62);
-    backdrop-blur: 28px;
+    background: Theme.paper.with-alpha(Veil.over(0.62));
+    backdrop-blur: Veil.blur;
     border-color: Theme.ink.with-alpha(0.12);
     border-width: 1px;
     border-radius: Look.panel-corner * 1.1;

@@ -7,10 +7,11 @@ import { DiscordData } from "components/incognito.slint";
 export { DiscordData }
 import { PlaybackFailure, PlaybackFailureSheet } from "playback-failure.slint";
 export { PlaybackFailure }
-import { TtsCorrection, TtsData, TtsSheet, TtsModelRow, TtsVoiceRow, TtsPanel } from "read-aloud.slint";
-export { TtsCorrection, TtsData, TtsModelRow, TtsVoiceRow, TtsPanel }
+import { TtsCorrection, TtsData, TtsSheet, TtsModelRow, TtsTuning, TtsVoiceRow, TtsPanel } from "read-aloud.slint";
+export { TtsCorrection, TtsData, TtsModelRow, TtsTuning, TtsVoiceRow, TtsPanel }
 import { RewatchData, RewatchSheet } from "rewatch.slint";
-export { RewatchData }
+import { MobileDataQuestion, MobileDataSheet } from "mobile-data.slint";
+export { RewatchData, MobileDataQuestion }
 import { GlowArt } from "components/glow.slint";
 import { Form, SafeEdges } from "form.slint";
 export { Form, SafeEdges }
@@ -81,6 +82,8 @@ import { PlayerPage } from "player.slint";
 import { EdgeBack } from "phone/edge.slint";
 import { ClockShade } from "phone/parts.slint";
 import { PhonePlayerPage } from "phone/player.slint";
+import { Motor, MotorTap } from "motor.slint";
+export { Motor, MotorTap }
 import { PagePull } from "phone/refresh.slint";
 import { PlayerTouch } from "phone/touch.slint";
 export { PlayerTouch }
@@ -93,7 +96,7 @@ export { TitleForms, ShownTitle }
 import { ProfileCard, ProfileEditor, ProfileMenu, ProfilePickerPage, ProfilesData } from "profiles.slint";
 import { DownloadQueueRow, DownloadsData, DownloadsPage, SavedDownloadCard, SyncRuleDraft, SyncRuleRow } from "downloads.slint";
 import { OnboardingData, OnboardingPage, SetupDestination } from "onboarding.slint";
-import { CalendarCellEntry, CalendarDayCell, ScheduleData, SchedulePage } from "schedule.slint";
+import { CalendarCellEntry, CalendarDayCell, ReminderData, ScheduleData, SchedulePage } from "schedule.slint";
 import { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, ExtensionsOverlay, ExtensionsPage } from "extensions.slint";
 
 import { PhoneMusic } from "phone/music.slint";
@@ -105,7 +108,7 @@ import { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, Navi
 import { SettingsContent, SettingsLayout, SettingsSheets, SettingsSidebar } from "settings.slint";
 
 export { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, NavigationLook, NavigationStyleOption, SettingCard, SettingControl, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
-export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, SetupDestination, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, StatsData, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
+export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, SetupDestination, ProfileCard, ProfilesData, ReminderData, SavedDownloadCard, ScheduleData, StatsData, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
 export { NovelSection, NovelsData }
 export { MangaChapterRow, MangaData, MangaImage, MangaReaderData, MangaRow, ReadingStory }
@@ -243,6 +246,8 @@ export component AppWindow inherits Window {
     }
     property <bool> phone: Form.phone;
     changed phone => { Form.changed-form(); }
+    property <bool> bars: root.page != PageKind.player || root.trailer-sheet || (Form.phone && !Form.sideways && !VideoData.fullscreen);
+    changed bars => { Form.bars-changed(root.bars); }
     property <bool> nested: root.shown-page == PageKind.title || root.shown-page == PageKind.library || root.shown-page == PageKind.manga-title
         || root.shown-page == PageKind.settings-server-sign-in || (root.shown-page == PageKind.novels && (NovelsData.entry || NovelsData.grid)) || root.shown-page == PageKind.books
         || (root.shown-page == PageKind.settings && Form.slim && SettingsData.inside) || root.shown-page == PageKind.accounts
@@ -425,11 +430,12 @@ export component AppWindow inherits Window {
             Tip.open = false;
         }
         capture-key-pressed(event) => {
+            if event.text == Key.Back && !Form.takes-back { return accept; }
             if SelectMenu.open {
                 SelectMenu.key(event.text);
                 return accept;
             }
-            if RewatchData.ticket != 0 {
+            if RewatchData.ticket != 0 || MobileDataQuestion.asked {
                 root.key(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta);
                 return EventResult.accept;
             }
@@ -1220,6 +1226,11 @@ export component AppWindow inherits Window {
         if rewatch.mounted: RewatchSheet {
             active: rewatch.open;
             presence: rewatch.amount;
+        }
+        mobile-data := Presence { open: MobileDataQuestion.asked; }
+        if mobile-data.mounted: MobileDataSheet {
+            active: mobile-data.open;
+            presence: mobile-data.amount;
         }
         SelectPopup { }
 

@@ -5,7 +5,7 @@ import { FieldFocus, FocusState } from "../state.slint";
 import { Form } from "../form.slint";
 import { IconButton } from "buttons.slint";
 import { GlowText } from "glow.slint";
-import { Motion } from "motion.slint";
+import { Motion, Veil } from "motion.slint";
 import { ScrollBar } from "scroll.slint";
 import { Look } from "../styles.slint";
 
@@ -32,8 +32,8 @@ export component Popout inherits Rectangle {
     in property <bool> sheet;
     out property <length> rise: (1 - root.presence) * Motion.rise;
 
-    background: Theme.paper.with-alpha(0.62);
-    backdrop-blur: root.presence * 28px;
+    background: Theme.paper.with-alpha(Veil.over(0.62));
+    backdrop-blur: root.presence * Veil.blur;
     border-radius: root.sheet ? Look.panel-corner * 1.2 : Look.panel-corner;
     border-width: 1px;
     border-color: Theme.ink.with-alpha(0.12);

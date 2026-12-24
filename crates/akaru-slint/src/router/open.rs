@@ -109,7 +109,8 @@ impl Router {
                     #[cfg(test)]
                     Video::Headless => Surface::Headless,
                     Video::Live if prepared.trailer.is_some() => Surface::Live(
-                        PlayerHost::start(ui).map_err(|error| crate::text::explain(&error))?,
+                        PlayerHost::for_a_trailer(ui)
+                            .map_err(|error| crate::text::explain(&error))?,
                     ),
                     Video::Live => Surface::Live(self.player_host(ui)?),
                 };

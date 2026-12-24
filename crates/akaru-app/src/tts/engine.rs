@@ -1,15 +1,22 @@
-use std::{path::PathBuf, thread};
+use std::{
+    cell::Cell,
+    path::{Path, PathBuf},
+    thread,
+};
 
 use akaru_tts::{Accelerator, ModelFamily, ModelId, ModelSpec, SpeechChunk, Synthesizer, TtsError};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
-use super::TtsServiceError;
+use super::{TtsServiceError, haste::Haste};
+
+const BUILT_FOR_PHONES: bool = cfg!(any(target_os = "android", target_os = "ios"));
 
 pub(crate) struct Engine {
     synthesizer: Box<dyn Synthesizer>,
     threads: Option<u32>,
     accelerator: Accelerator,
     pool: ThreadPool,
+    haste: Cell<Haste>,
 }
 
 pub(super) struct Wanted {
@@ -17,7 +24,12 @@ pub(super) struct Wanted {
     pub directory: PathBuf,
     pub threads: Option<u32>,
     pub accelerator: Accelerator,
+    pub haste: Haste,
 }
+
+pub(super) type Load<'a> = dyn Fn(&'static ModelSpec, &Path, Accelerator) -> Result<Box<dyn Synthesizer>, TtsError>
+    + Sync
+    + 'a;
 
 impl Engine {
     #[cfg(feature = "stand-in")]
@@ -27,6 +39,7 @@ impl Engine {
             threads: None,
             accelerator: Accelerator::Automatic,
             pool: ThreadPoolBuilder::new().num_threads(1).build()?,
+            haste: Cell::new(Haste::SomebodyWaits),
         })
     }
 
@@ -38,6 +51,20 @@ impl Engine {
         self.synthesizer.graphics_card().map(str::to_owned)
     }
 
+    fn render(
+        &self,
+        haste: Haste,
+        work: impl FnOnce(&dyn Synthesizer) -> Result<SpeechChunk, TtsError> + Send,
+    ) -> Result<SpeechChunk, TtsError> {
+        if self.haste.replace(haste) != haste {
+            self.pool.broadcast(|_| haste.take_up());
+        }
+
+        let synthesizer = self.synthesizer.as_ref();
+
+        self.pool.install(|| work(synthesizer))
+    }
+
     fn is(&self, wanted: &Wanted) -> bool {
         self.id() == wanted.spec.id
             && self.threads == wanted.threads
@@ -46,15 +73,21 @@ impl Engine {
 }
 
 pub(super) fn thread_count(spec: &ModelSpec, requested: Option<u32>) -> usize {
-    match (requested.filter(|n| *n > 0), spec.family) {
-        (Some(limit), _) => limit as usize,
-        (None, ModelFamily::Qwen3Tts) => {
-            let available = thread::available_parallelism().map_or(1, usize::from);
+    let available = thread::available_parallelism().map_or(1, usize::from);
 
-            (available / 2).max(available.min(4)).min(8)
-        }
+    match (requested.filter(|n| *n > 0), spec.family) {
+        (_, ModelFamily::Device) => 1,
+        (limit, ModelFamily::Kokoro) if BUILT_FOR_PHONES => half_of(available, limit),
+        (Some(limit), _) => limit as usize,
+        (None, ModelFamily::Qwen3Tts) => (available / 2).max(available.min(4)).min(8),
         (None, ModelFamily::Kokoro) => 0,
     }
+}
+
+fn half_of(available: usize, requested: Option<u32>) -> usize {
+    let half = (available / 2).max(1);
+
+    requested.map_or(half, |limit| half.min(limit as usize))
 }
 
 fn open(
@@ -72,6 +105,7 @@ fn open(
         threads: wanted.threads,
         accelerator: wanted.accelerator,
         pool,
+        haste: Cell::new(Haste::SomebodyWaits),
     })
 }
 
@@ -115,7 +149,7 @@ pub(super) fn synthesize(
     }
 
     let engine = slot.as_ref().ok_or(TtsServiceError::NoModel)?;
-    let result = engine.pool.install(|| render(engine.synthesizer.as_ref()));
+    let result = engine.render(wanted.haste, &mut render);
 
     match result {
         Err(error) if error.lost_graphics_card() => {
@@ -123,9 +157,7 @@ pub(super) fn synthesize(
 
             let engine = slot.insert(open(&wanted, Accelerator::Processor, &load)?);
 
-            Ok(engine
-                .pool
-                .install(|| render(engine.synthesizer.as_ref()))?)
+            Ok(engine.render(wanted.haste, render)?)
         }
         result => Ok(result?),
     }
@@ -146,7 +178,7 @@ mod tests {
     };
     use parking_lot::Mutex;
 
-    use super::{Wanted, synthesize};
+    use super::{Haste, Wanted, synthesize};
 
     struct Fixture {
         spec: &'static ModelSpec,
@@ -187,6 +219,7 @@ mod tests {
                     directory: PathBuf::from("."),
                     threads: Some(threads),
                     accelerator: Accelerator::Automatic,
+                    haste: Haste::EnoughIsReady,
                 },
                 |engine| engine.synthesize(&request),
                 |spec: &'static ModelSpec, _: &std::path::Path, _| {
@@ -226,6 +259,7 @@ mod tests {
                 directory: PathBuf::from("."),
                 threads: Some(1),
                 accelerator: Accelerator::Automatic,
+                haste: Haste::SomebodyWaits,
             },
             |engine| {
                 tries += 1;
@@ -258,7 +292,7 @@ mod cancellation {
 
     use akaru_tts::{ModelId, model};
 
-    use super::{super::CancelOnDrop, thread_count};
+    use super::{super::CancelOnDrop, half_of, thread_count};
 
     #[test]
     fn dropping_the_request_signals_the_worker_even_while_it_waits_for_the_engine() {
@@ -279,5 +313,14 @@ mod cancellation {
         assert!((1..=8).contains(&thread_count(qwen, None)));
         assert_eq!(thread_count(qwen, Some(12)), 12);
         assert_eq!(thread_count(model(ModelId::Kokoro82m), None), 0);
+        assert_eq!(thread_count(model(ModelId::Device), Some(4)), 1);
+    }
+
+    #[test]
+    fn a_phone_lends_a_voice_model_no_more_than_half_of_its_processors() {
+        assert_eq!(half_of(8, None), 4);
+        assert_eq!(half_of(8, Some(2)), 2);
+        assert_eq!(half_of(6, Some(6)), 3);
+        assert_eq!(half_of(1, None), 1);
     }
 }

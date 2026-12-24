@@ -4,8 +4,8 @@ options:
     iOS: "18.0"
 packages:
   MPVKit:
-    url: https://github.com/mpvkit/MPVKit.git
-    from: "1.1.1"
+    url: https://github.com/edde746/mpv-build
+    revision: 4ddf91b016f08388448885c0ffcb15b0901e08c4
 targets:
   AkaruPhone:
     type: application
@@ -52,6 +52,8 @@ targets:
           NSAllowsArbitraryLoadsInMedia: true
           NSAllowsLocalNetworking: true
         UIBackgroundModes: [audio]
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).downloads
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

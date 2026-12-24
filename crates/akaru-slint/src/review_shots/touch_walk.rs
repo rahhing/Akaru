@@ -2214,6 +2214,32 @@ fn a_title_still_starts_after_its_tablet_was_turned() {
 }
 
 #[test]
+fn the_back_key_leaves_a_settings_section_and_then_settings() {
+    if !runs_alone("the_back_key_leaves_a_settings_section_and_then_settings") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let settings = walk.ui.global::<SettingsData>();
+
+    walk.settle();
+
+    for section in ["Accounts and sharing", "Look and feel"] {
+        walk.open(Page::Settings(SettingsTab::App), PageKind::Settings);
+        walk.tap(walk.named(section).unwrap().center());
+
+        assert!(settings.get_inside());
+
+        assert!(walk.press_back());
+        assert_eq!(walk.ui.get_page(), PageKind::Settings);
+        assert!(!settings.get_inside());
+
+        assert!(walk.press_back());
+        assert_eq!(walk.ui.get_page(), PageKind::Home);
+    }
+}
+
+#[test]
 fn one_step_back_leaves_what_was_opened_after_a_settings_section() {
     if !runs_alone("one_step_back_leaves_what_was_opened_after_a_settings_section") {
         return;

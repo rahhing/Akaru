@@ -89,6 +89,10 @@ impl MetadataUi {
 
         ui.global::<TitleMenu>().on_request(move |id, title, x, y| {
             if let Some(this) = weak.upgrade() {
+                if let Some(ui) = this.ctx.ui.upgrade() {
+                    crate::motor::menu_opens(&ui);
+                }
+
                 this.request(id, title.as_str(), x, y);
             }
         });

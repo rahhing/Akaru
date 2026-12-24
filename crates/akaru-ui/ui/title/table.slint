@@ -4,6 +4,7 @@ import { EpisodeRow } from "../data.slint";
 import { Look } from "../styles.slint";
 import { Icon } from "../components/basics.slint";
 import { GlowText } from "../components/glow.slint";
+import { KeptNumber, Slots } from "../components/kept.slint";
 import { Motion } from "../components/motion.slint";
 import { Surfaces } from "../components/surface.slint";
 import { EpisodeBase } from "episodes.slint";
@@ -111,21 +112,24 @@ export component EpisodeTable inherits Rectangle {
     in property <[EpisodeRow]> rows;
     in property <length> offset;
     in property <bool> leaving;
-    property <int> first: max(0, floor(root.offset / TableMetrics.row) - 1);
-    property <int> slots: min(root.rows.length, ceil(root.height / TableMetrics.row) + 2);
 
-    for slot in root.slots: holder := Rectangle {
-        property <int> index: root.first + mod(mod(slot - root.first, root.slots) + root.slots, root.slots);
+    first := KeptNumber { exact: max(0, floor(root.offset / TableMetrics.row) - 1); }
+
+    slots := KeptNumber { exact: min(root.rows.length, ceil(root.height / TableMetrics.row) + 2); }
+
+    for slot in slots.number: Rectangle {
         x: 0px;
-        y: self.index * TableMetrics.row - root.offset;
+        y: row.number * TableMetrics.row - root.offset;
         width: root.width;
         height: TableMetrics.row;
 
-        if holder.index < root.rows.length: TableRow {
+        row := KeptNumber { exact: Slots.row(slot, first.number, slots.number); }
+
+        if row.number < root.rows.length: TableRow {
             width: parent.width;
             height: parent.height;
-            item: root.rows[holder.index];
-            index: holder.index;
+            item: root.rows[row.number];
+            index: row.number;
             leaving: root.leaving;
         }
     }

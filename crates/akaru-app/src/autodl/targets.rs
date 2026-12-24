@@ -235,6 +235,7 @@ impl App {
 
             self.downloads
                 .enqueue(request)
+                .and_then(|outcome| self.downloads.mark_new_as_automatic(&outcome))
                 .map_err(|_| Failure::Download)?;
             keys.push(key);
         }

@@ -23,7 +23,7 @@ const STILL_WIDTH: u32 = 960;
 const CARD_HEIGHT_PER_WIDTH: f64 = 1.5;
 const MAX_INPUT_BYTES: usize = 32 * 1024 * 1024;
 const MAX_IMAGE_EDGE: u32 = 8192;
-const DISK_BUDGET: u64 = 512 * 1024 * 1024;
+const DISK_BUDGET: u64 = if cfg!(mobile) { 256 } else { 512 } * 1024 * 1024;
 static DISK_WRITE: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]

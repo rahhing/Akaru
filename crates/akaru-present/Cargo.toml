@@ -9,6 +9,7 @@ version.workspace = true
 glow = { version = "0.18.0", default-features = false }
 raw-window-handle = { version = "0.6.2", default-features = false }
 akaru-player.workspace = true
+parking_lot.workspace = true
 slint = {
     version = "1.19.1",
     default-features = false,
@@ -23,9 +24,51 @@ slint = {
     features = ["backend-winit", "renderer-femtovg", "unstable-winit-030"]
 }
 
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22.5", default-features = false }
+parking_lot.workspace = true
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
+objc2-av-foundation = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["AVAnimation", "AVSampleBufferDisplayLayer", "objc2-quartz-core", "std"]
+}
+objc2-core-foundation = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["CFCGTypes", "std"]
+}
+objc2-foundation = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["NSArray", "NSNotification", "NSObject", "NSString", "std"]
+}
+objc2-quartz-core = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["CALayer", "CAMetalLayer", "CATransaction", "objc2-core-foundation", "std"]
+}
+objc2-ui-kit = {
+    version = "0.3.2",
+    default-features = false,
+    features = [
+        "UIApplication",
+        "UIBlurEffect",
+        "UIColor",
+        "UIResponder",
+        "UIView",
+        "UIVisualEffect",
+        "UIVisualEffectView",
+        "objc2-core-foundation",
+        "objc2-quartz-core",
+        "std"
+    ]
+}
+
 [target.'cfg(target_os = "linux")'.dependencies]
 khronos-egl = { version = "6.0.0", default-features = false, features = ["1_5", "dynamic"] }
-parking_lot.workspace = true
 wayland-backend = { version = "0.3.17", default-features = false, features = ["client_system"] }
 wayland-client = { version = "0.31.15", default-features = false }
 wayland-egl = { version = "0.32.11", default-features = false }

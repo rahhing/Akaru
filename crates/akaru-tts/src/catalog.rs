@@ -1,22 +1,22 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{kokoro, qwen::catalog as qwen};
+use crate::{device, kokoro, qwen::catalog as qwen};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 pub enum ModelId {
     Kokoro82m,
     Qwen3Tts06b,
     Qwen3Tts17b,
+    Device,
 }
 
 impl ModelId {
-    pub const ALL: [Self; 3] = [Self::Kokoro82m, Self::Qwen3Tts06b, Self::Qwen3Tts17b];
-
     pub fn slug(self) -> &'static str {
         match self {
             Self::Kokoro82m => "kokoro-82m",
             Self::Qwen3Tts06b => "qwen3-tts-0.6b",
             Self::Qwen3Tts17b => "qwen3-tts-1.7b",
+            Self::Device => "device",
         }
     }
 }
@@ -25,6 +25,7 @@ impl ModelId {
 pub enum ModelFamily {
     Kokoro,
     Qwen3Tts,
+    Device,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +68,29 @@ pub struct VoiceSpec {
     pub accent: &'static str,
     pub gender: &'static str,
     pub file: Option<&'static str>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Voice {
+    pub id: String,
+    pub name: String,
+    pub language: String,
+    pub accent: String,
+    pub gender: String,
+    pub tag: String,
+}
+
+impl From<&VoiceSpec> for Voice {
+    fn from(spec: &VoiceSpec) -> Self {
+        Self {
+            id: spec.id.to_owned(),
+            name: spec.name.to_owned(),
+            language: spec.language.to_owned(),
+            accent: spec.accent.to_owned(),
+            gender: spec.gender.to_owned(),
+            tag: String::new(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -178,6 +202,10 @@ pub fn catalog() -> &'static [ModelSpec] {
 }
 
 pub fn model(id: ModelId) -> &'static ModelSpec {
+    if id == ModelId::Device {
+        return &device::SPEC;
+    }
+
     CATALOG
         .iter()
         .find(|spec| spec.id == id)

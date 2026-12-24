@@ -1093,7 +1093,8 @@ the same authenticated keys.
 
 ### Read-aloud for books and novels
 
-The reader synthesizes speech locally. Each profile selects its own model, voice, speed,
+The reader synthesizes speech locally, on a phone with the voices of the device unless somebody
+chooses otherwise (part 8.5, "Read Aloud with the voices of the device"). Each profile selects its own model, voice, speed,
 highlighting and advanced settings. The hardware check compares the catalog requirements with
 logical processor count, physical memory, detected graphics memory and free space on the model
 volume. It reports available memory separately. Missing graphics memory information can make the
@@ -1101,7 +1102,7 @@ estimate conservative.
 
 The model list recommends Qwen3-TTS 0.6B where every requirement is comfortably met, including the
 graphics memory, and Kokoro everywhere else. The recommended model is selected first until the reader
-chooses one.
+chooses one. A phone offers its own voices and Kokoro only.
 
 Akaru shares model files across profiles in `tts/models/<model slug>` under the platform data
 directory. Each file has an exact byte count and a SHA-256 digest. The installer requests
@@ -1126,23 +1127,26 @@ on retry. Deleting a model removes the entire directory, including partial files
 The app loads one synthesizer on demand and replaces it when the model, thread count or device
 changes. Loading and synthesis run off the interface thread in a dedicated thread pool. An explicit
 thread limit takes precedence. Automatic mode gives Qwen half of the logical processors, at most
-eight, because its products are limited by memory. `prepare_tts` loads the engine without speaking.
+eight, because its products are limited by memory. On a phone Kokoro gets at most half of the
+processors, whatever the limit says. `prepare_tts` loads the engine without speaking.
 The reader calls it when the listening controls open, when the voice or device changes, and when a
 novel opens after listening earlier in the same run. The voice button reads **Loading voice…** until
 the engine is ready.
 
 The reader synthesizes one sentence at a time. It prepares at least the configured number of
 sentences ahead and continues until 240 characters are waiting, so a run of short lines cannot
-outpace synthesis. Each listening run feeds one audio-only mpv session through a blocking mono
+outpace synthesis. The voices of a device are prepared in batches instead
+(`pages/read_aloud/supply.rs`). Each listening run feeds one audio-only mpv session through a blocking mono
 16-bit PCM stream, opened while the first sentence is still being synthesized. Its sample clock
 covers the entire run, including the selected sentence or paragraph pauses. Word highlights use the
-sentence start on this clock plus the engine’s relative timings. Pause preserves the queue. Stopping
+sentence start on this clock plus the engine’s relative timings, and between two words the reader
+sleeps until the next one begins or ends, a quarter of a second at most. Pause preserves the queue. Stopping
 or selecting a new line drops the queue, wakes the reader and signals the inference worker. WAV
 export is separate from playback.
 
 #### Preparing the text
 
-Both engines speak a `Script` (`akaru-tts/src/script.rs`), never the raw sentence. The script keeps
+Every engine speaks a `Script` (`akaru-tts/src/script.rs`), never the raw sentence. The script keeps
 a map from every spoken byte to the source, so highlights follow the printed words even when “Dr.”
 is spoken as “Doctor”. The rules run in one place and each has a test:
 
@@ -1158,13 +1162,17 @@ is spoken as “Doctor”. The rules run in one place and each has a test:
 
 `Language::of` reads the language from the letters of the sentence. Qwen receives that language, not
 the native language of the voice, so an English line in a Japanese voice is still read as English.
+A voice of the device speaks its own language only. When it isn't English but the letters are Latin,
+the rules that write out English numbers and titles stay off, and the voice reads them itself.
+`Book::language` says what a book is written in: the letters decide between scripts, and
+`dc:language` of the file between languages that share the Latin ones.
 
 `TtsPronunciations` holds the reader’s corrections, for every novel and per novel, in its own
 profile table. The Read aloud sheet edits them.
 
 #### The engines
 
-Both engines are pure Rust. Kokoro-82M ports StyleTTS2 with an iSTFT decoder at 24 kHz on candle
+Both engines Akaru brings along are pure Rust. Kokoro-82M ports StyleTTS2 with an iSTFT decoder at 24 kHz on candle
 and runs on the processor. English text goes through Misaki's gold and silver dictionaries and
 inflection rules. An unknown word is pronounced by rule: as Japanese syllables when it can be split
 into them, otherwise by English spelling. Only acronyms are spelled out. Context-dependent

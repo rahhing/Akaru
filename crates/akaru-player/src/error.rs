@@ -43,6 +43,9 @@ pub enum PlayerError {
     CreateFailed,
     #[error("the player couldn’t start. Restart Akaru")]
     InitializeFailed(MpvErrorCode),
+    #[cfg(target_os = "android")]
+    #[error("ffmpeg refused the Java machine of this device ({0})")]
+    JavaMachineRefused(i32),
     #[error("mpv rejected option {name}: {code}")]
     OptionRejected { name: String, code: MpvErrorCode },
     #[error("mpv rejected stream protocol {scheme}: {code}")]
@@ -58,6 +61,9 @@ pub enum PlayerError {
     CommandFailed { command: String, code: MpvErrorCode },
     #[error("writing property {name} failed: {code}")]
     PropertyWriteFailed { name: String, code: MpvErrorCode },
+    #[cfg(target_os = "android")]
+    #[error("mpv could not draw on the surface it was given")]
+    WindowRefused,
     #[error("the player stopped answering. Open the title again")]
     SessionCondemned { waited_ms: u64 },
     #[error("the player has closed. Open the title again")]

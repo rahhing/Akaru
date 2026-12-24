@@ -64,6 +64,9 @@ export component Segmented inherits Rectangle {
         for label[index] in root.items: trigger := Rectangle {
             property <bool> is-current: index == root.current;
             property <bool> focused: index == root.stop || tab-focus.has-focus || FocusState.is(root.section-id, root.row-id, index);
+            property <length> own: text.text-width + 2 * Tokens.segment-padding-x;
+            property <length> even: (root.span - 4px) / max(1, root.items.length);
+            property <bool> shares: root.span > 0px && Form.touch;
 
             function sync() {
                 if self.focused || (self.is-current && FocusState.index-in(root.section-id, root.row-id) < 0) {
@@ -83,7 +86,10 @@ export component Segmented inherits Rectangle {
                 self.sync();
             }
 
-            width: root.span > 0px ? (root.span - 4px) / max(1, root.items.length) : text.text-width + 2 * Tokens.segment-padding-x;
+            min-width: self.shares ? min(self.own, self.even) : root.span > 0px ? self.even : self.own;
+            max-width: self.shares ? root.span : root.span > 0px ? self.even : self.own;
+            preferred-width: root.span > 0px && !self.shares ? self.even : self.own;
+            horizontal-stretch: 1;
             height: root.part-height;
             border-radius: Controls.corner(self.height, true);
             accessible-role: tab;

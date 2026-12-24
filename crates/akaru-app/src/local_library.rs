@@ -338,6 +338,18 @@ impl LocalProfile {
         self.watchers.lock().clear();
     }
 
+    pub(crate) fn rest(&self) {
+        for watch in self.watchers.lock().values() {
+            watch.rest();
+        }
+    }
+
+    pub(crate) fn look_again(&self) {
+        for watch in self.watchers.lock().values() {
+            watch.refresh();
+        }
+    }
+
     fn read(&self) -> Result<LibraryProfileRecord, StoreError> {
         Ok(self
             .store

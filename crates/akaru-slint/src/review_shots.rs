@@ -1752,7 +1752,7 @@ fn review_settings(shots: &Shots) {
 
     show(
         SettingsPanel::Downloads,
-        crate::pages::settings::download_rows(&Default::default()),
+        crate::pages::settings::download_rows(&Default::default(), None),
     );
     shots.take("48-settings-downloads.png");
 

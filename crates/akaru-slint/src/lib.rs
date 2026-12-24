@@ -23,10 +23,11 @@ mod loader;
 mod media_controls;
 #[cfg(mobile)]
 mod mobile;
+mod mobile_data;
+mod motor;
 #[cfg(target_os = "linux")]
 mod mpris;
 #[cfg(not(target_os = "linux"))]
-#[cfg_attr(target_os = "android", path = "mobile/media.rs")]
 mod native_media;
 mod navigation;
 mod navigation_look;
@@ -39,6 +40,9 @@ mod playback_failure;
 mod power;
 mod presence;
 mod profiles;
+#[cfg_attr(not(any(mobile, test)), expect(dead_code))]
+mod reminders;
+mod resting;
 mod rewatch;
 mod roam;
 mod router;
@@ -47,8 +51,11 @@ mod shell;
 mod shortcuts;
 mod smart_backdrop;
 mod stream;
+mod stream_loading;
 mod styles;
 mod text;
+#[cfg(any(mobile, test))]
+mod transfers;
 mod wall_clock;
 #[cfg_attr(target_os = "android", path = "mobile/window_chrome.rs")]
 mod window_chrome;
@@ -60,8 +67,8 @@ use akaru_app::DesktopSecretStore;
 #[cfg(mobile)]
 use akaru_app::DeviceSecretStore;
 use akaru_app::{
-    AniListId, App, Candidate, CustomItemId, ExtensionId, LocalLibraryError, MemorySecretStore,
-    ProfileError, StartConfig, StartupError, StartupOptions, TitleKey,
+    AniListId, App, Candidate, CustomItemId, Device, ExtensionId, LocalLibraryError,
+    MemorySecretStore, ProfileError, StartConfig, StartupError, StartupOptions, TitleKey,
 };
 use akaru_net::FetchError;
 use akaru_player::{StoryboardStore, storyboard};
@@ -85,6 +92,17 @@ use crate::{
 
 const SYNTHETIC_SOURCE: &str = "akaru-synthetic";
 const PROFILE_NAME: &str = "Default";
+#[cfg(not(mobile))]
+const RENDERER: &str = if cfg!(feature = "skia") {
+    "skia"
+} else {
+    "femtovg"
+};
+const SEEK_PICTURES_ROOM: u64 = if cfg!(mobile) {
+    256 * 1024 * 1024
+} else {
+    storyboard::DEFAULT_BUDGET
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LaunchError {
@@ -102,10 +120,12 @@ pub enum LaunchError {
     UnknownRoute(String),
     #[error("the player route needs a clip from --play or --clip")]
     MissingClip,
-    #[error("--scroll-bench runs on a library route without --play")]
+    #[error("{0} is not a number of steps a second")]
+    InvalidSteps(String),
+    #[error("--scroll-bench without --touch runs on a library route without --play")]
     ScrollBenchRoute,
-    #[error("the scroll benchmark could not observe rendering")]
-    Bench(#[from] slint::SetRenderingNotifierError),
+    #[error("the finger of the scroll benchmark can't move like that")]
+    Finger(#[from] bench::FingerError),
     #[error("the window could not be created")]
     Window(#[from] slint::PlatformError),
     #[error("the event loop is not running")]
@@ -131,6 +151,15 @@ pub enum LaunchError {
     #[cfg(mobile)]
     #[error("the password store could not be opened")]
     Secrets(#[from] akaru_app::SecretError),
+    #[cfg(target_os = "android")]
+    #[error("the player could not be tied to this device")]
+    Player(#[from] akaru_player::PlayerError),
+    #[cfg(target_os = "android")]
+    #[error("Android's certificates could not be reached")]
+    Certificates(#[source] jni::errors::Error),
+    #[cfg(all(staged, target_os = "android"))]
+    #[error("the arguments could not be read")]
+    Arguments(#[from] jni::errors::Error),
     #[cfg(staged)]
     #[error("--stage needs an address such as http://127.0.0.1:4700")]
     Place(#[source] url::ParseError),
@@ -152,7 +181,7 @@ pub struct Options {
     pub play: Option<PathBuf>,
     pub clip: Option<PathBuf>,
     pub quit_after: Option<Duration>,
-    pub scroll_bench: Option<Duration>,
+    pub scroll_bench: Option<bench::Plan>,
     pub deep_link: Option<akaru_app::DeepLink>,
     pub software: bool,
     pub silent: bool,
@@ -289,6 +318,7 @@ pub fn start_session(
                             .or_else(|| std::env::var("TMDB_API_KEY").ok())
                     })
                     .flatten(),
+                device: device(options),
                 ..StartupOptions::default()
             },
         )
@@ -350,6 +380,20 @@ fn lighten_backups(app: &App) {
             eprintln!("akaru-slint: {error}");
         }
     }
+}
+
+#[cfg(not(mobile))]
+fn device(options: &Options) -> Device {
+    if options.touch {
+        Device::handheld()
+    } else {
+        Device::default()
+    }
+}
+
+#[cfg(mobile)]
+fn device(_options: &Options) -> Device {
+    mobile::device()
 }
 
 #[cfg(not(mobile))]
@@ -426,7 +470,7 @@ fn bind_session(
             Some(directory) => directory.path().join("storyboards"),
             None => loader::cache_directory().join("storyboards"),
         },
-        storyboard::DEFAULT_BUDGET,
+        SEEK_PICTURES_ROOM,
     );
     let cards = Cards::new(artwork.clone(), frames);
 
@@ -449,14 +493,18 @@ fn bind_session(
 
     let router = Router::new(ctx, ui, shell.clone(), video);
 
-    Ok(Session {
+    let session = Session {
         runtime,
         router,
         shell,
         artwork,
         app,
         _offline_data: offline_data,
-    })
+    };
+
+    resting::connect(ui, &session);
+
+    Ok(session)
 }
 
 fn open_window(options: &Options) -> Result<(), LaunchError> {
@@ -514,7 +562,7 @@ fn show_window(
     window_chrome::backend(
         slint::BackendSelector::new()
             .backend_name("winit".into())
-            .renderer_name("femtovg".into()),
+            .renderer_name(RENDERER.into()),
     )
     .select()?;
 
@@ -552,8 +600,15 @@ fn run_window(
 
     let session = start_session(&ui, options, Video::Live)?;
 
+    let frames = Rc::new(bench::Frames::default());
+
+    #[cfg(mobile)]
+    mobile::keep_downloads_going(&session.app, session.runtime.handle());
+    #[cfg(mobile)]
+    mobile::offer_voices(&session.app);
+
     connect_window_controls(&ui);
-    window_chrome::connect(&ui);
+    window_chrome::connect(&ui, frames.clone());
     wall_clock::connect(&ui);
     session
         .shell
@@ -572,8 +627,8 @@ fn run_window(
 
     let _bench = options
         .scroll_bench
-        .map(|length| bench::ScrollBench::start(&ui, length, session.artwork.clone()))
-        .transpose()?;
+        .as_ref()
+        .map(|plan| bench::ScrollBench::start(&ui, plan, frames, session.artwork.clone()));
     let quit_timer = Timer::default();
 
     if let Some(after) = options.quit_after {
@@ -691,6 +746,8 @@ impl Options {
 
     fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Self, LaunchError> {
         let mut options = Self::default();
+        let mut plan = bench::Plan::default();
+        let mut scrolls_for = None;
 
         while let Some(argument) = arguments.next() {
             match argument.as_str() {
@@ -740,7 +797,22 @@ impl Options {
                     options.quit_after = Some(seconds(value(&mut arguments, "--quit-after")?)?);
                 }
                 "--scroll-bench" => {
-                    options.scroll_bench = Some(seconds(value(&mut arguments, "--scroll-bench")?)?);
+                    scrolls_for = Some(seconds(value(&mut arguments, "--scroll-bench")?)?);
+                }
+                "--bench-first" => {
+                    plan.first = Some(value(&mut arguments, "--bench-first")?.parse()?);
+                }
+                "--bench-finger" => {
+                    plan.finger = value(&mut arguments, "--bench-finger")?.parse()?;
+                }
+                "--bench-steps" => {
+                    plan.steps_a_second = steps(value(&mut arguments, "--bench-steps")?)?;
+                }
+                "--bench-style" => {
+                    plan.style = Some(value(&mut arguments, "--bench-style")?);
+                }
+                "--bench-pictures" => {
+                    plan.pictures = Some(PathBuf::from(value(&mut arguments, "--bench-pictures")?));
                 }
                 uri if uri
                     .split_once(':')
@@ -753,11 +825,14 @@ impl Options {
             }
         }
 
-        if options.scroll_bench.is_some()
-            && (options.play.is_some() || !matches!(options.route, RouteName::Library(_)))
-        {
+        let scrolls_a_library =
+            options.play.is_none() && matches!(options.route, RouteName::Library(_));
+
+        if scrolls_for.is_some() && !options.touch && !scrolls_a_library {
             return Err(LaunchError::ScrollBenchRoute);
         }
+
+        options.scroll_bench = scrolls_for.map(|length| bench::Plan { length, ..plan });
 
         Ok(options)
     }
@@ -769,6 +844,13 @@ fn seconds(text: String) -> Result<Duration, LaunchError> {
         .filter(|seconds: &f64| seconds.is_finite() && *seconds > 0.0)
         .map(Duration::from_secs_f64)
         .ok_or(LaunchError::InvalidSeconds(text))
+}
+
+fn steps(text: String) -> Result<u32, LaunchError> {
+    text.parse()
+        .ok()
+        .filter(|steps: &u32| *steps > 0)
+        .ok_or(LaunchError::InvalidSteps(text))
 }
 
 #[cfg(test)]
@@ -847,13 +929,44 @@ mod tests {
     }
 
     #[test]
-    fn the_scroll_bench_runs_only_on_a_library() -> Result<(), LaunchError> {
+    fn the_scroll_bench_without_a_finger_runs_only_on_a_library() -> Result<(), LaunchError> {
         let options = parse(&["--route", "library", "--scroll-bench", "8"])?;
 
-        assert_eq!(options.scroll_bench, Some(Duration::from_secs(8)));
+        assert_eq!(
+            options.scroll_bench.map(|plan| plan.length),
+            Some(Duration::from_secs(8))
+        );
         assert!(matches!(
             parse(&["--scroll-bench", "8"]),
             Err(LaunchError::ScrollBenchRoute)
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn a_finger_scrolls_any_page() -> Result<(), LaunchError> {
+        let options = parse(&[
+            "--touch",
+            "--scroll-bench",
+            "8",
+            "--bench-finger",
+            "up down",
+            "--bench-steps",
+            "120",
+            "--bench-style",
+            "poster",
+        ])?;
+        let plan = options.scroll_bench.expect("the bench was asked for");
+
+        assert_eq!(plan.steps_a_second, 120);
+        assert_eq!(plan.style.as_deref(), Some("poster"));
+        assert!(matches!(
+            parse(&["--bench-finger", "wave"]),
+            Err(LaunchError::Finger(_))
+        ));
+        assert!(matches!(
+            parse(&["--bench-steps", "0"]),
+            Err(LaunchError::InvalidSteps(_))
         ));
         Ok(())
     }

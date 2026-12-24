@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use arc_swap::ArcSwap;
+use arc_swap::{ArcSwap, ArcSwapOption};
 
 use crate::{
     display::DynamicRange,
@@ -107,6 +107,7 @@ pub struct PlayerSnapshot {
     pub changes: SnapshotChanges,
     pub phase: PlaybackPhase,
     pub address_refused: bool,
+    pub output_refused: bool,
     pub playlist_entry_id: Option<i64>,
     pub title: Option<String>,
     pub tags: Arc<MediaTags>,
@@ -155,6 +156,7 @@ impl PlayerSnapshot {
             changes: SnapshotChanges::empty(),
             phase: PlaybackPhase::Idle,
             address_refused: false,
+            output_refused: false,
             playlist_entry_id: None,
             title: None,
             tags: Arc::default(),
@@ -224,6 +226,15 @@ impl PlayerSnapshot {
     pub fn progress(&self) -> Option<f64> {
         let duration = self.duration?.as_secs_f64();
         (duration > 0.0).then(|| (self.position.as_secs_f64() / duration).clamp(0.0, 1.0))
+    }
+
+    pub fn shown_frame_rate(&self) -> Option<f64> {
+        let runs = self.phase == PlaybackPhase::Ready && !self.paused;
+
+        self.statistics
+            .container_fps
+            .filter(|_| runs)
+            .map(|rate| rate * self.speed)
     }
 
     pub(crate) fn rebuild_segments(&mut self) {
@@ -607,14 +618,18 @@ pub(crate) fn fold_property(
     }
 }
 
+type Watcher = Box<dyn Fn(SnapshotChanges) + Send + Sync>;
+
 pub struct SnapshotCell {
     current: ArcSwap<PlayerSnapshot>,
+    watcher: ArcSwapOption<Watcher>,
 }
 
 impl SnapshotCell {
     pub(crate) fn new(initial: PlayerSnapshot) -> Self {
         Self {
             current: ArcSwap::from_pointee(initial),
+            watcher: ArcSwapOption::empty(),
         }
     }
 
@@ -622,13 +637,25 @@ impl SnapshotCell {
         self.current.load_full()
     }
 
+    pub fn watch(&self, watcher: impl Fn(SnapshotChanges) + Send + Sync + 'static) {
+        self.watcher.store(Some(Arc::new(Box::new(watcher))));
+    }
+
     pub(crate) fn publish(&self, snapshot: PlayerSnapshot) {
+        let changes = snapshot.changes;
+
         self.current.store(Arc::new(snapshot));
+
+        if let Some(watcher) = &*self.watcher.load() {
+            watcher(changes);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use parking_lot::Mutex;
+
     use super::*;
 
     #[test]
@@ -641,6 +668,27 @@ mod tests {
         }
 
         assert_eq!(ObservedProperty::from_userdata(5), None);
+    }
+
+    #[test]
+    fn only_a_running_film_asks_for_a_frame_rate() {
+        let mut snapshot = PlayerSnapshot::new(SessionId(1));
+
+        snapshot.statistics.container_fps = Some(24.0);
+
+        assert_eq!(snapshot.shown_frame_rate(), None);
+
+        snapshot.phase = PlaybackPhase::Ready;
+
+        assert_eq!(snapshot.shown_frame_rate(), Some(24.0));
+
+        snapshot.speed = 1.5;
+
+        assert_eq!(snapshot.shown_frame_rate(), Some(36.0));
+
+        snapshot.paused = true;
+
+        assert_eq!(snapshot.shown_frame_rate(), None);
     }
 
     #[test]
@@ -710,6 +758,27 @@ mod tests {
 
         assert_eq!((video.width, video.height), (3840, 2160));
         assert_eq!(video.dynamic_range, DynamicRange::Hdr10);
+    }
+
+    #[test]
+    fn a_watcher_finds_the_snapshot_that_it_is_told_about() {
+        let cell = Arc::new(SnapshotCell::new(PlayerSnapshot::new(SessionId(1))));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+
+        let (noted, watched) = (Arc::clone(&seen), Arc::downgrade(&cell));
+
+        cell.watch(move |changes| {
+            let paused = watched.upgrade().unwrap().load().paused;
+
+            noted.lock().push((changes, paused));
+        });
+        cell.publish(PlayerSnapshot {
+            changes: SnapshotChanges::PAUSE,
+            paused: true,
+            ..PlayerSnapshot::new(SessionId(1))
+        });
+
+        assert_eq!(*seen.lock(), [(SnapshotChanges::PAUSE, true)]);
     }
 
     #[test]

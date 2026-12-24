@@ -1,3 +1,8 @@
+mod device_state;
+mod downloads;
+mod motor;
+mod reminders;
+mod voices;
 mod web_page;
 
 use std::{
@@ -35,7 +40,14 @@ use slint::{
     },
 };
 
-pub use self::web_page::{close_sign_in, open_link, open_sign_in};
+pub use self::{
+    device_state::device,
+    downloads::{downloads_carried, keep_downloads_going, show_seen},
+    motor::tap,
+    reminders::reminders,
+    voices::offer as offer_voices,
+    web_page::{close_sign_in, open_link, open_sign_in},
+};
 use crate::{AppWindow, Form, PagePlace, Theme, VideoData};
 
 const LOW: f64 = 500.0;
@@ -188,7 +200,10 @@ define_class!(
 impl Clock {
     fn lie_over(view: &UIView, ui: &AppWindow, main: MainThreadMarker) {
         let clock = Self::alloc(main).set_ivars(ui.as_weak());
-        let frame = CGRect::new(CGPoint::ZERO, CGSize::new(view.bounds().size.width, CLOCK_HEIGHT));
+        let frame = CGRect::new(
+            CGPoint::ZERO,
+            CGSize::new(view.bounds().size.width, CLOCK_HEIGHT),
+        );
 
         let clock: Retained<Self> = unsafe { msg_send![super(clock), initWithFrame: frame] };
 
@@ -220,6 +235,7 @@ pub fn watch(ui: &AppWindow) {
         if let Some(view) = view(&window) {
             Edges::lie_over(view, &ui, main);
             Clock::lie_over(view, &ui, main);
+            motor::tie_to(view);
         }
 
         dress(&ui);

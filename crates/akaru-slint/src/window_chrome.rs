@@ -14,7 +14,9 @@ use slint::{
 };
 
 use crate::{
-    AppWindow, FocusState, Motion, ShellLayout, VideoData, form,
+    AppWindow, FocusState, Motion, ShellLayout, VideoData,
+    bench::Frames,
+    form,
     keys::{MOUSE_BACK, MOUSE_FORWARD},
 };
 
@@ -80,7 +82,7 @@ fn set_titlebar_insets(ui: &AppWindow, fullscreen: bool) {
     layout.set_titlebar_leading(leading);
 }
 
-pub fn connect(ui: &AppWindow) {
+pub fn connect(ui: &AppWindow, frames: Rc<Frames>) {
     if cfg!(target_os = "macos") {
         ui.set_native_frame(true);
         ui.set_window_buttons(false);
@@ -105,6 +107,10 @@ pub fn connect(ui: &AppWindow) {
     let mut resize = None;
 
     ui.window().on_winit_window_event(move |window, event| {
+        if matches!(event, WindowEvent::RedrawRequested) {
+            frames.next();
+        }
+
         if let WindowEvent::MouseInput { state, button, .. } = event
             && let Some(ui) = weak.upgrade()
             && history_button(&ui, *button, *state)

@@ -1,3 +1,4 @@
+import { KeptDrawing } from "components/kept.slint";
 import { ScrollView } from "components/scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -140,7 +141,7 @@ export component SettingsSidebar inherits Rectangle {
             font-weight: Tokens.weight-semibold;
         }
 
-        for section[index] in SettingsSections.links: ActionTarget {
+        for section[index] in SettingsSections.links: link := ActionTarget {
             visible: SettingsSections.offered(index);
             x: 0px;
             y: SettingsSections.link-top(index, root.row-height, root.group-height);
@@ -154,32 +155,36 @@ export component SettingsSidebar inherits Rectangle {
                 SettingsData.select(section.panel);
             }
 
-            GlowIcon {
-                x: Form.slim ? 12px : side.width < 260px ? 8px : 14px;
-                y: (root.row-height - self.size) / 2;
-                size: Form.slim ? 22px : 18px;
-                source: section.icon;
-                rest: 0.64;
-                lit: parent.current;
-                near: parent.hot;
-            }
-            GlowText {
-                x: Form.slim ? 50px : side.width < 260px ? 34px : 46px;
-                width: parent.width - self.x - 4px;
-                height: parent.height;
-                text: section.label;
-                font-size: Form.slim ? 17px : side.width < 260px ? 13px : 14.5px;
-                rest: Form.slim ? 1 : 0.64;
-                lit: parent.current;
-                near: parent.hot;
-            }
+            KeptDrawing {
+                rests: sign.light == 0 && word.light == 0;
 
-            if Form.slim: Icon {
-                x: parent.width - 24px;
-                y: (root.row-height - self.size) / 2;
-                size: 18px;
-                source: @image-url("assets/icons/chevron-right.svg");
-                tint: Theme.ink.with-alpha(0.4);
+                sign := GlowIcon {
+                    x: Form.slim ? 12px : side.width < 260px ? 8px : 14px;
+                    y: (root.row-height - self.size) / 2;
+                    size: Form.slim ? 22px : 18px;
+                    source: section.icon;
+                    rest: 0.64;
+                    lit: link.current;
+                    near: link.hot;
+                }
+                word := GlowText {
+                    x: Form.slim ? 50px : side.width < 260px ? 34px : 46px;
+                    width: parent.width - self.x - 4px;
+                    height: parent.height;
+                    text: section.label;
+                    font-size: Form.slim ? 17px : side.width < 260px ? 13px : 14.5px;
+                    rest: Form.slim ? 1 : 0.64;
+                    lit: link.current;
+                    near: link.hot;
+                }
+
+                if Form.slim: Icon {
+                    x: parent.width - 24px;
+                    y: (root.row-height - self.size) / 2;
+                    size: 18px;
+                    source: @image-url("assets/icons/chevron-right.svg");
+                    tint: Theme.ink.with-alpha(0.4);
+                }
             }
         }
     }
@@ -765,6 +770,7 @@ component PreferenceCard inherits SettingsSurface {
         : root.name == "Backup" ? @image-url("assets/icons/switch.svg")
         : root.name == "Auto downloader" ? @image-url("assets/icons/rss.svg")
         : root.name == "Streaming" || root.name == "Player" ? @image-url("assets/icons/play.svg")
+        : root.name == "Notifications" ? @image-url("assets/icons/bell.svg")
         : root.name == "Akaru Link" ? @image-url("assets/icons/signal-tower.svg")
         : root.name == "Debrid" ? @image-url("assets/icons/zap.svg")
         : root.name == "Trackers and other sources" ? @image-url("assets/icons/extensions.svg")

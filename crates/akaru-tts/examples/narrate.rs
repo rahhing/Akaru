@@ -8,7 +8,7 @@ use std::{
     time::Instant,
 };
 
-use akaru_tts::{Accelerator, ModelId, SpeechRequest, load_synthesizer, model};
+use akaru_tts::{Accelerator, SpeechRequest, catalog, load_synthesizer, model};
 use hound::{SampleFormat, WavSpec, WavWriter};
 use rayon::ThreadPoolBuilder;
 use serde::Deserialize;
@@ -51,8 +51,9 @@ fn main() {
             .unwrap_or_else(|| fallback.to_owned())
     };
     let slug = option("model", "qwen3-tts-0.6b");
-    let id = ModelId::ALL
-        .into_iter()
+    let id = catalog()
+        .iter()
+        .map(|spec| spec.id)
         .find(|id| id.slug() == slug)
         .unwrap();
     let directory = PathBuf::from(&options["directory"]);

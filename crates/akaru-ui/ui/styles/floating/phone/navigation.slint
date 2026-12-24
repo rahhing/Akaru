@@ -1,5 +1,6 @@
 import { Icon } from "../../../components/basics.slint";
 import { GlowText } from "../../../components/glow.slint";
+import { KeptDrawing } from "../../../components/kept.slint";
 import { Motion } from "../../../components/motion.slint";
 import { Form } from "../../../form.slint";
 import { Theme } from "../../../generated/theme.slint";
@@ -44,82 +45,84 @@ export component StyleNavigation inherits NavigationFrame {
 
         TouchArea { }
 
-        if root.acting: DeedBar {
-            x: Form.margin;
-            y: 0px;
-            width: root.width - 2 * Form.margin;
-            height: Form.thumb-bar;
-        }
-
-        if !root.acting: HorizontalLayout {
-            y: 0px;
-            height: Form.thumb-bar;
-            padding-left: (Form.back-shown ? Form.margin - 12px : Form.margin);
-            padding-right: Form.margin - 10px;
-            spacing: 4px;
-
-            if Form.back-shown: ThumbSign {
-                cross-axis-self-alignment: center;
-                icon: @image-url("../../../assets/icons/chevron-left.svg");
-                label: "Back";
-                clicked => { Form.back(); }
+        KeptDrawing {
+            if root.acting: DeedBar {
+                x: Form.margin;
+                y: 0px;
+                width: root.width - 2 * Form.margin;
+                height: Form.thumb-bar;
             }
 
-            title := Rectangle {
-                property <length> size: (Form.roomy ? 32px : 27px) * (root.place.character-count > 11 && Form.slim ? 0.78 : 1);
+            if !root.acting: HorizontalLayout {
+                y: 0px;
+                height: Form.thumb-bar;
+                padding-left: (Form.back-shown ? Form.margin - 12px : Form.margin);
+                padding-right: Form.margin - 10px;
+                spacing: 4px;
 
-                horizontal-stretch: 1;
-                min-width: 0px;
-                transform-scale: touch.pressed ? Motion.press-scale : 1;
-                transform-origin: { x: 0px, y: self.height / 2 };
-                accessible-role: button;
-                accessible-label: root.place;
-                accessible-description: "Opens every page";
-                accessible-expandable: true;
-                accessible-expanded: NavState.more-open;
-                accessible-action-default => { NavState.more-open = !NavState.more-open; }
-
-                animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-                name := GlowText {
-                    x: 0px;
-                    width: min(self.text-width, parent.width - 30px);
-                    text: NavState.more-open ? "Close" : root.place;
-                    font-size: title.size;
-                    font-weight: Tokens.weight-bold;
-                    letter-spacing: -0.03 * title.size;
-                    lit: !NavState.more-open;
-                    rest: 0.7;
+                if Form.back-shown: ThumbSign {
+                    cross-axis-self-alignment: center;
+                    icon: @image-url("../../../assets/icons/chevron-left.svg");
+                    label: "Back";
+                    clicked => { Form.back(); }
                 }
 
-                Icon {
-                    x: name.width + 7px;
-                    y: (parent.height - self.height) / 2 + 2px;
-                    size: 18px;
-                    source: NavState.more-open ? @image-url("../../../assets/icons/close.svg") : @image-url("../../../assets/icons/chevron-up.svg");
-                    tint: Theme.ink.with-alpha(0.6);
+                title := Rectangle {
+                    property <length> size: (Form.roomy ? 32px : 27px) * (root.place.character-count > 11 && Form.slim ? 0.78 : 1);
+
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    transform-scale: touch.pressed ? Motion.press-scale : 1;
+                    transform-origin: { x: 0px, y: self.height / 2 };
+                    accessible-role: button;
+                    accessible-label: root.place;
+                    accessible-description: "Opens every page";
+                    accessible-expandable: true;
+                    accessible-expanded: NavState.more-open;
+                    accessible-action-default => { NavState.more-open = !NavState.more-open; }
+
+                    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+                    name := GlowText {
+                        x: 0px;
+                        width: min(self.text-width, parent.width - 30px);
+                        text: NavState.more-open ? "Close" : root.place;
+                        font-size: title.size;
+                        font-weight: Tokens.weight-bold;
+                        letter-spacing: -0.03 * title.size;
+                        lit: !NavState.more-open;
+                        rest: 0.7;
+                    }
+
+                    Icon {
+                        x: name.width + 7px;
+                        y: (parent.height - self.height) / 2 + 2px;
+                        size: 18px;
+                        source: NavState.more-open ? @image-url("../../../assets/icons/close.svg") : @image-url("../../../assets/icons/chevron-up.svg");
+                        tint: Theme.ink.with-alpha(0.6);
+                    }
+
+                    touch := TouchArea { clicked => { NavState.more-open = !NavState.more-open; } }
                 }
 
-                touch := TouchArea { clicked => { NavState.more-open = !NavState.more-open; } }
-            }
+                if Feed.page == PageKind.home && !Feed.no-sources && !NavState.more-open: ThumbSign {
+                    cross-axis-self-alignment: center;
+                    icon: @image-url("../../../assets/icons/ellipsis.svg");
+                    label: "Home menu";
+                    clicked => { HomeData.actions-open = !HomeData.actions-open; }
+                }
 
-            if Feed.page == PageKind.home && !Feed.no-sources && !NavState.more-open: ThumbSign {
-                cross-axis-self-alignment: center;
-                icon: @image-url("../../../assets/icons/ellipsis.svg");
-                label: "Home menu";
-                clicked => { HomeData.actions-open = !HomeData.actions-open; }
-            }
-
-            for item in [Navigation.notifications, Navigation.search]: ThumbSign {
-                cross-axis-self-alignment: center;
-                icon: item.icon;
-                label: item.label;
-                badge: item.badge;
-                quiet: item.quiet;
-                lit: item.key == Navigation.current;
-                clicked => {
-                    NavState.more-open = false;
-                    root.open(item.key);
+                for item in [Navigation.notifications, Navigation.search]: ThumbSign {
+                    cross-axis-self-alignment: center;
+                    icon: item.icon;
+                    label: item.label;
+                    badge: item.badge;
+                    quiet: item.quiet;
+                    lit: item.key == Navigation.current;
+                    clicked => {
+                        NavState.more-open = false;
+                        root.open(item.key);
+                    }
                 }
             }
         }

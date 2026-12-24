@@ -28,11 +28,14 @@ export global Form {
     out property <bool> picks-files: !self.touch;
     out property <string> machine: self.touch ? "device" : "computer";
     out property <string> in-browser: self.touch ? "" : " in your browser";
+    in-out property <bool> takes-back: true;
     in-out property <bool> back-shown;
     out property <bool> back-in-bar: self.touch && !self.phone && self.back-shown;
     in-out property <length> keyboard;
 
     callback changed-form();
+    callback shown(bool);
+    callback bars-changed(bool);
     callback back();
     callback keyboard-moved();
     callback keyboard-left();

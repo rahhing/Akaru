@@ -8,6 +8,7 @@ mod vault;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use akaru_core::{DomainEvent, ProfileSession, ViewScope};
+use akaru_device::Device;
 use akaru_downloads::DownloadEngine;
 use akaru_images::{CacheConfig, ImageCache};
 use akaru_mediabrowser::MediaBrowserAuth;
@@ -34,6 +35,7 @@ pub(crate) struct MediaOptions {
     pub(crate) http: Option<ServerHttp>,
     pub(crate) plex: Option<(Endpoint, Endpoint, Url)>,
     pub(crate) plex_metadata: Option<Endpoint>,
+    pub(crate) device: Device,
 }
 
 struct Services {
@@ -63,6 +65,10 @@ pub(crate) struct Media {
 impl Media {
     pub(crate) fn store(&self) -> &Arc<Store> {
         &self.vault.store
+    }
+
+    pub(crate) fn device(&self) -> &Device {
+        &self.options.device
     }
 
     pub(crate) fn secrets(&self) -> &Arc<dyn SecretStore> {

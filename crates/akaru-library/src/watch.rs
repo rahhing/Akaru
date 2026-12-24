@@ -61,6 +61,10 @@ impl RootWatch {
     pub fn refresh(&self) -> bool {
         self.sender.send(WatchCommand::Refresh).is_ok()
     }
+
+    pub fn rest(&self) -> bool {
+        self.sender.send(WatchCommand::Rest).is_ok()
+    }
 }
 
 impl Drop for RootWatch {
@@ -119,6 +123,7 @@ enum WatchCommand {
     Events,
     Fallback(PollingReason),
     Refresh,
+    Rest,
     Stop,
 }
 
@@ -159,6 +164,13 @@ impl Worker {
                     self.refresh_backend();
                     self.scan();
                 }
+                Ok(WatchCommand::Rest) => {
+                    if !self.rest() {
+                        return;
+                    }
+
+                    next_poll = Instant::now();
+                }
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
 
@@ -166,6 +178,18 @@ impl Worker {
                 self.refresh_backend();
                 self.scan();
                 next_poll = Instant::now() + self.settings.poll_interval;
+            }
+        }
+    }
+
+    fn rest(&mut self) -> bool {
+        self.backend = None;
+
+        loop {
+            match self.receiver.recv() {
+                Ok(WatchCommand::Refresh) => return true,
+                Ok(WatchCommand::Stop) | Err(mpsc::RecvError) => return false,
+                Ok(WatchCommand::Rest | WatchCommand::Events | WatchCommand::Fallback(_)) => {}
             }
         }
     }

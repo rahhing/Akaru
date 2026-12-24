@@ -462,6 +462,10 @@ impl BookReader {
     }
 
     fn watch_presence(&self) {
+        if self.ctx.app.device().is_handheld() {
+            return;
+        }
+
         let weak = self.me.clone();
 
         self.presence_timer

@@ -1,9 +1,10 @@
 use std::{
     collections::HashMap,
     ffi::{CString, c_char, c_int, c_void},
-    io,
+    io, mem,
     ptr::{self, NonNull},
     sync::Once,
+    thread,
     time::Duration,
 };
 
@@ -272,6 +273,21 @@ impl MpvHandle {
         MpvErrorCode::check(status)
     }
 
+    #[cfg(target_os = "android")]
+    pub(crate) fn set_property(&self, name: &str, value: &str) -> Result<(), PlayerError> {
+        let c_name = c_string(name, "property name")?;
+        let c_value = c_string(value, "property value")?;
+
+        let status = unsafe {
+            sys::mpv_set_property_string(self.as_ptr(), c_name.as_ptr(), c_value.as_ptr())
+        };
+
+        MpvErrorCode::check(status).map_err(|code| PlayerError::PropertyWriteFailed {
+            name: name.to_owned(),
+            code,
+        })
+    }
+
     pub(crate) fn get_property_node(&self, name: &str) -> Result<NodeValue, MpvErrorCode> {
         let c_name = CString::new(name)
             .map_err(|_| MpvErrorCode(sys::mpv_error_MPV_ERROR_INVALID_PARAMETER))?;
@@ -310,6 +326,28 @@ impl MpvHandle {
 
 impl Drop for MpvHandle {
     fn drop(&mut self) {
-        unsafe { sys::mpv_terminate_destroy(self.as_ptr()) };
+        let ending = Ending {
+            raw: self.raw,
+            _streams: mem::take(self.streams.get_mut()),
+        };
+
+        if cfg!(target_os = "ios") {
+            thread::spawn(move || drop(ending));
+        } else {
+            drop(ending);
+        }
+    }
+}
+
+struct Ending {
+    raw: NonNull<sys::mpv_handle>,
+    _streams: HashMap<String, Box<StreamRegistration>>,
+}
+
+unsafe impl Send for Ending {}
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        unsafe { sys::mpv_terminate_destroy(self.raw.as_ptr()) };
     }
 }

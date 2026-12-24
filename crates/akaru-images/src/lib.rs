@@ -172,6 +172,10 @@ impl ImageCache {
         }))
     }
 
+    pub fn forget_pixels(&self) {
+        *self.0.memory.lock() = Memory::default();
+    }
+
     pub async fn load<E, F>(
         &self,
         namespace: &[&str],
@@ -606,6 +610,35 @@ mod tests {
                 .await,
             Err(LoadError::Fetch(()))
         ));
+    }
+
+    #[tokio::test]
+    async fn forgotten_pixels_come_back_from_the_disk() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = ImageCache::new(config(directory.path(), 1024 * 1024, 1024 * 1024));
+        let size = ImageSize {
+            width: 16,
+            height: 9,
+            fit: ImageFit::Contain,
+            blurred: false,
+        };
+
+        let shown = cache
+            .load(&["test"], "/poster", size, || async {
+                Ok::<_, ()>(sample())
+            })
+            .await
+            .unwrap();
+
+        cache.forget_pixels();
+
+        let again = cache
+            .load(&["test"], "/poster", size, || async { Err(()) })
+            .await
+            .unwrap();
+
+        assert_eq!(cache.0.memory.lock().entries.len(), 1);
+        assert_eq!(shown.rgba(), again.rgba());
     }
 
     #[tokio::test]

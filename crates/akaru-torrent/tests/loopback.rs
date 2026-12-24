@@ -18,7 +18,7 @@ use akaru_player::{
     StartupProfile, Storyboard, StoryboardStatus, SwRenderContext, Thumbnailer,
     profile::AudioOutput, thumbnail::ThumbnailerOptions,
 };
-use akaru_torrent::{AddTorrent, AddTorrentOptions, SessionOptions, TorrentSession};
+use akaru_torrent::{AddTorrent, AddTorrentOptions, SessionOptions, TorrentSession, TorrentShelf};
 use librqbit::{
     CreateTorrentOptions, ListenerMode, ListenerOptions, create_torrent,
     spawn_utils::BlockingSpawner,
@@ -412,5 +412,73 @@ async fn previews_fill_from_downloaded_pieces_only() {
     assert_eq!(partial.status(), StoryboardStatus::Filling);
 
     client.stop().await;
+    seed.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_later_engine_plays_in_the_same_player() {
+    let dir = tempdir().unwrap();
+    let (seed, metainfo, hash, address, _) = seeded(dir.path()).await;
+    let shelf = TorrentShelf::default();
+    let mut profile = StartupProfile::render_api();
+
+    profile.audio_output = AudioOutput::Disabled;
+    profile.start_paused = true;
+
+    let player = PlayerSession::start(SessionConfig::new(profile)).unwrap();
+    let render = player.render_source().create_sw().unwrap();
+    let mut files = Vec::new();
+
+    for visit in ["first", "second"] {
+        let folder = dir.path().join(visit);
+
+        fs::create_dir(&folder).unwrap();
+
+        let mut client = TorrentSession::start_on(&shelf, folder, local_options(false))
+            .await
+            .unwrap();
+
+        let mut engine = client.engine();
+
+        if files.is_empty() {
+            client.register_protocol(&player).unwrap();
+        }
+
+        client
+            .add(
+                AddTorrent::from_local_filename(metainfo.to_str().unwrap()).unwrap(),
+                AddTorrentOptions {
+                    initial_peers: Some(vec![address]),
+                    ..AddTorrentOptions::default()
+                },
+            )
+            .await
+            .unwrap();
+
+        let prepared = client.prepare(hash, 0, DEADLINE).await.unwrap();
+
+        assert_eq!(prepared.bytes_read(), 0);
+
+        player.load(prepared.media_source()).await.unwrap();
+
+        timeout(DEADLINE, async {
+            while !draw_frame(&render) || prepared.bytes_read() == 0 {
+                sleep(Duration::from_millis(2)).await;
+            }
+        })
+        .await
+        .expect("no rendered video frame");
+
+        files.push(prepared);
+        drop(client);
+
+        timeout(DEADLINE, engine.wait_until_unused())
+            .await
+            .expect("the engine is still in use");
+        engine.stop().await;
+    }
+
+    drop(render);
+    drop(player);
     seed.stop().await;
 }

@@ -1,0 +1,151 @@
+from finger_test import ON_ITS_SIDE, UPRIGHT, FingerTest
+
+PLACES = [
+    ("Stats", "Time spent watching"),
+    ("Extensions", "No extensions installed"),
+    ("Match inbox", "Library folders"),
+    ("Libraries", "On this device"),
+    ("Discover", "Placeholder title 1"),
+    ("Schedule", "Following"),
+    ("Manga", "Offline mode is on"),
+    ("Novels", "Light novels"),
+    ("Music", "No artists yet"),
+    ("My lists", "Watching"),
+    ("Downloads", "Nothing is downloading"),
+    ("Settings", "Look and feel"),
+    ("Home", "Continue watching"),
+]
+SECTIONS = [
+    ("Look and feel", "Cards to swipe through"),
+    ("Home", "Choose how Home looks."),
+    ("Library and servers", "Akaru watches these folders for new files."),
+    ("Media sources", "A debrid service turns torrents into fast streams and downloads."),
+    ("Playback", "How the buttons are laid out over the video."),
+    ("Reading", "Choose a voice for books and novels."),
+    ("Streaming and downloads", "Prefer dubbed episodes"),
+    ("Accounts and sharing", "Profiles and trackers"),
+    ("About", "Third-party licenses"),
+]
+STYLES = ["Cover", "Cinema", "Big type", "Mosaic", "List", "Today", "Deck"]
+TURNED = [
+    ("home", "Glass Harbor"),
+    ("library", "Glass Harbor"),
+    ("title", "0 of 12 watched"),
+    ("my-lists", "Watching"),
+    ("settings", "Look and feel"),
+]
+
+
+class PlacesTest(FingerTest):
+    def test_every_place_opens_from_the_sheet(self):
+        self.start()
+        self.wait("Glass Harbor", 40)
+
+        for place, words in PLACES:
+            self.go_to(place)
+            self.until(f"the bar of {place}", lambda: self.is_at(place))
+            self.wait(words)
+            self.rest(0.8)
+            self.keep(f"place {place}")
+
+    def test_every_section_of_settings_opens_and_back_returns(self):
+        self.start("--route", "settings")
+        self.wait("Accounts and sharing", 40)
+
+        for section, words in SECTIONS:
+            self.press(section)
+            self.wait(words)
+            self.rest(0.6)
+            self.keep(f"settings {section}")
+            self.go_back()
+            self.wait_until_gone(words)
+            self.wait("Accounts and sharing")
+
+    def test_spotlight_finds_a_title_and_back_returns_home(self):
+        self.start()
+        self.wait("Glass Harbor", 40)
+        self.press("Search")
+        self.write("orbit", "Search")
+        self.wait("Orbit of Ash")
+        self.rest(0.8)
+        self.keep("spotlight")
+        self.press("Details")
+        self.wait("0 of 12 watched")
+        self.rest(0.8)
+        self.keep("title")
+        self.go_back()
+        self.wait("Continue watching")
+        self.until("the bar of Home", lambda: self.is_at("Home"))
+
+    def test_every_style_on_home(self):
+        self.start()
+        self.wait("Glass Harbor", 40)
+
+        for name in STYLES:
+            self.press("Home menu")
+            self.press("Change style")
+            self.wait(f"{name}, ")
+            self.rest(0.6)
+
+            style = next(
+                thing.name for thing in self.things if thing.name.startswith(f"{name}, ")
+            )
+
+            self.press(style)
+            self.rest(1)
+            self.press("Done")
+            self.wait_until_gone(style)
+            self.rest(1.2)
+            self.keep(f"home {name}")
+            self.assertTrue(self.says("Glass Harbor") or self.says("Orbit of Ash"), name)
+
+    def test_back_leaves_the_app_on_home(self):
+        self.start()
+        self.wait("Glass Harbor", 40)
+        self.go_back()
+        self.until("the home screen of the device", lambda: not self.things)
+
+
+class WritingTest(FingerTest):
+    def test_each_letter_counts_at_once(self):
+        self.start()
+        self.wait("Glass Harbor", 40)
+        self.press("Search")
+        self.wait_for_keyboard()
+        self.rest(1)
+        self.tap_out("orb")
+        self.until("three letters", lambda: self.field("Search").value.lower() == "orb")
+        self.wait("Orbit of Ash")
+        self.rest(0.8)
+        self.keep("three letters")
+        self.tap_out("it")
+        self.until("five letters", lambda: self.field("Search").value.lower() == "orbit")
+        self.press("Details")
+        self.wait("0 of 12 watched")
+
+
+class TurningTest(FingerTest):
+    def test_a_turn_keeps_what_is_open(self):
+        for route, words in TURNED:
+            self.start("--route", route)
+            self.wait(words, 40)
+            self.rest(0.8)
+            self.turn(ON_ITS_SIDE)
+            self.rest(1)
+            self.keep(f"side {route}")
+            self.assertTrue(self.says(words), f"{route} lost its words")
+            self.turn(UPRIGHT)
+            self.wait(words)
+
+
+class LeavingTest(FingerTest):
+    def test_the_app_comes_back_where_it_was(self):
+        self.start("--route", "title")
+        self.wait("0 of 12 watched", 40)
+        self.leave_the_app()
+        self.until("the home screen of the device", lambda: not self.things)
+        self.rest(2)
+        self.come_back()
+        self.wait("0 of 12 watched")
+        self.rest(0.8)
+        self.keep("back again")

@@ -4,6 +4,7 @@ import { Tokens } from "../../../generated/tokens.slint";
 import { Feed } from "../../../home/feed.slint";
 import { HomeData } from "../../../pages.slint";
 import { NovelsData } from "../../../reading-data.slint";
+import { ShellLayout } from "../../../settings-data.slint";
 import { FeatureActions, FeaturePicture, FeatureSwipe } from "../../../phone/feature.slint";
 import { ListLink, PhoneFilters, PhoneHome, PhoneRail, PhoneReadingTools } from "../../../phone/home.slint";
 import { WordShade, WordTabs } from "../../../phone/parts.slint";
@@ -13,18 +14,25 @@ component DeckCard inherits Rectangle {
     in property <image> banner;
     in property <float> turned;
 
-    border-radius: 28px;
-    clip: true;
-    background: Theme.paper;
-    opacity: 1 - 0.5 * clamp(abs(root.turned), 0, 1);
-    transform-scale: 1 - 0.06 * clamp(abs(root.turned), 0, 1);
+    property <float> aside: clamp(abs(root.turned), 0, 1);
 
-    FeaturePicture {
-        cover: root.cover;
-        banner: root.banner;
+    Rectangle {
+        transform-scale: 1 - 0.06 * root.aside;
+        border-radius: 28px;
+        clip: true;
+        background: Theme.paper;
+
+        FeaturePicture {
+            cover: root.cover;
+            banner: root.banner;
+        }
+
+        @children
+
+        if root.aside > 0: Rectangle {
+            background: Theme.background.with-alpha(0.5 * root.aside);
+        }
     }
-
-    @children
 }
 
 component Deck inherits FeatureSwipe {
@@ -90,7 +98,8 @@ component Deck inherits FeatureSwipe {
 }
 
 export component StyleHome inherits PhoneHome {
-    property <length> deck-height: round(min(root.height * 0.58, (root.width - 60px) * 1.52) / 1px) * 1px;
+    property <length> above-the-bar: root.height - ShellLayout.bottom-overlay - root.top - 74px;
+    property <length> deck-height: round(min(root.height * 0.58, (root.width - 60px) * 1.52, Form.sideways ? root.above-the-bar : root.height) / 1px) * 1px;
     property <length> card-width: round(min(root.width - 60px, root.deck-height * (Form.sideways ? 1.9 : 0.72)) / 1px) * 1px;
     property <int> shelf: clamp(HomeData.phone-shelf, 0, max(0, Feed.rails.length - 1));
 

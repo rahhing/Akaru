@@ -12,7 +12,6 @@ mod stack;
 #[cfg(target_arch = "x86_64")]
 mod swift;
 mod talker;
-mod tempo;
 mod text;
 mod transformer;
 #[cfg(target_arch = "x86_64")]
@@ -38,6 +37,8 @@ use crate::{
     Accelerator, Language, ModelSpec, Script, SpeechChunk, SpeechRequest, Synthesizer, TtsError,
     VoiceSpec, WordTiming,
     delivery::{self, Expected, Fault},
+    speech::SILENT_LINE,
+    tempo,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -145,7 +146,7 @@ impl Synthesizer for Qwen {
                 voice: request.voice.clone(),
             })?;
 
-        tempo::validate(request.speed)?;
+        validate(request.speed)?;
 
         let rate = self.decoder.sample_rate;
         let mut whole = SpeechChunk {
@@ -193,7 +194,13 @@ impl Synthesizer for Qwen {
     }
 }
 
-const SILENT_LINE: Duration = Duration::from_millis(450);
+fn validate(speed: f32) -> Result<(), Error> {
+    if !(0.5..=2.0).contains(&speed) {
+        return Err(Error::Speed(speed));
+    }
+    Ok(())
+}
+
 const HOLDBACK: f32 = 0.12;
 const LONG_LINE: f32 = 2.7;
 const FRAMES_PER_SECOND: f32 = 12.5;

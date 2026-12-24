@@ -25,6 +25,7 @@ use crate::{
 };
 
 const IDLE_POLL: Duration = Duration::from_millis(200);
+const LONGEST_IDLE_POLL: Duration = Duration::from_secs(4);
 const EVENT_SLICE: Duration = Duration::from_millis(100);
 const FIRST_BACK_OFF: Duration = Duration::from_secs(15);
 const LONGEST_BACK_OFF: Duration = Duration::from_secs(300);
@@ -391,9 +392,12 @@ impl ThumbnailWorker {
         storyboard: Arc<Storyboard>,
         cache: Arc<Mutex<ThumbnailCache>>,
     ) {
+        let mut idle_poll = IDLE_POLL;
+
         while !self.stopped() {
             if storyboard.needs_probe() {
                 self.probe(&storyboard);
+                idle_poll = IDLE_POLL;
                 continue;
             }
 
@@ -403,16 +407,22 @@ impl ThumbnailWorker {
                 Err(TryRecvError::Empty) => {
                     if let Some(shot) = storyboard.next_shot() {
                         self.fill(&storyboard, shot);
+                        idle_poll = IDLE_POLL;
                         continue;
                     }
 
-                    match messages.recv_timeout(IDLE_POLL) {
+                    match messages.recv_timeout(idle_poll) {
                         Ok(message) => message,
-                        Err(RecvTimeoutError::Timeout) => continue,
+                        Err(RecvTimeoutError::Timeout) => {
+                            idle_poll = (idle_poll * 2).min(LONGEST_IDLE_POLL);
+                            continue;
+                        }
                         Err(RecvTimeoutError::Disconnected) => return,
                     }
                 }
             };
+
+            idle_poll = IDLE_POLL;
 
             if let Message::Capture(job) = message {
                 self.serve(job, storyboard.content(), &cache);

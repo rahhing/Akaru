@@ -19,6 +19,7 @@ fn track(id: i64, kind: TrackKind, language: Option<&str>, title: Option<&str>) 
         width: None,
         height: None,
         frame_rate: None,
+        rotation: 0,
     }
 }
 
