@@ -92,7 +92,7 @@ component FilterRow inherits Rectangle {
     GenreChips {
         x: -self.overhang;
         y: -16px;
-        width: parent.width + self.overhang;
+        width: parent.width + self.overhang + self.trail;
         genres: root.genres;
         current <=> root.current;
         chip-alignment: start;

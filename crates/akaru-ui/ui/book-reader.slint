@@ -819,6 +819,7 @@ export component BookReaderPage inherits Rectangle {
         caption: self.preview >= 0 && self.preview < BookReaderData.contents.length ? BookReaderData.contents[self.preview] : BookReaderData.chapter;
         count: BookReaderData.contents.length;
         current: BookReaderData.toc-index;
+        read: BookReaderData.percent / 100;
         preview <=> BookReaderData.preview;
         has-previous: BookReaderData.has-previous;
         has-next: BookReaderData.has-next;

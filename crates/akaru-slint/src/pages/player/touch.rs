@@ -1,4 +1,4 @@
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 use akaru_player::{PlayerCommand, VideoFit};
 use akaru_ui::{AppWindow, LinkData, MenuRow, PlayerTouch, VideoData};
@@ -11,10 +11,14 @@ const HURRIED: f64 = 2.0;
 const USUAL: f64 = 1.0;
 const SPEEDS: [f64; 7] = [0.5, 0.75, USUAL, 1.25, 1.5, 1.75, 2.0];
 const SAME_SPEED: f64 = 0.001;
+const WIDEST_REACH: f32 = 0.4;
+const LONGEST_REACH: Duration = Duration::from_secs(600);
 
 #[derive(Default)]
 pub(super) struct State {
     speed_before: Cell<Option<f64>>,
+    #[cfg(mobile)]
+    light: crate::mobile::ScreenLight,
 }
 
 impl PlayerController {
@@ -47,6 +51,43 @@ impl PlayerController {
         touch.on_list_episodes(with(Self::list_episodes_beside));
         touch.on_hurry(switched(Self::hurry));
         touch.on_fill(switched(Self::fill));
+        #[cfg(mobile)]
+        {
+            touch.set_dims(true);
+            touch.on_hold_light(switched(Self::hold_light));
+            touch.on_brighten({
+                let weak = Rc::downgrade(self);
+
+                move |by| {
+                    if let Some(controller) = weak.upgrade() {
+                        controller.brighten(by);
+                    }
+                }
+            });
+        }
+    }
+
+    #[cfg(mobile)]
+    fn brighten(&self, by: f32) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+
+        if let Some(light) = self.touch.light.change(&ui, by) {
+            ui.global::<PlayerTouch>().set_light(light);
+        }
+    }
+
+    #[cfg(mobile)]
+    fn hold_light(&self, on: bool) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            self.touch.light.hold(&ui, on);
+        }
+    }
+
+    #[cfg(mobile)]
+    pub(super) fn give_light_back(&self, ui: &AppWindow) {
+        self.touch.light.end(ui);
     }
 
     fn toggle_controls(&self) {
@@ -69,6 +110,25 @@ impl PlayerController {
             self.ask_for_shelf();
             self.list_episodes(&ui.global::<VideoData>(), None);
         }
+    }
+
+    pub(super) fn measure_reach(&self, duration: Duration) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<PlayerTouch>().set_reach(reach(duration));
+        }
+    }
+
+    pub(super) fn keeps_the_lock(&self) -> bool {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return false;
+        };
+        let touch = ui.global::<PlayerTouch>();
+
+        if touch.get_locked() {
+            touch.set_asked_to_unlock(touch.get_asked_to_unlock().wrapping_add(1));
+        }
+
+        touch.get_locked()
     }
 
     fn hurry(&self, on: bool) {
@@ -145,13 +205,32 @@ impl PlayerController {
     }
 }
 
+fn reach(duration: Duration) -> f32 {
+    if duration.is_zero() {
+        WIDEST_REACH
+    } else {
+        LONGEST_REACH.div_duration_f32(duration).min(WIDEST_REACH)
+    }
+}
+
 fn speed_name(speed: f64) -> SharedString {
     slint::format!("{}×", (speed * 100.0).round() / 100.0)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{SPEEDS, speed_name};
+    use std::time::Duration;
+
+    use super::{SPEEDS, WIDEST_REACH, reach, speed_name};
+
+    #[test]
+    fn a_swipe_across_a_long_film_stays_fine() {
+        let minutes = |minutes: u64| Duration::from_secs(60 * minutes);
+
+        assert_eq!(reach(Duration::ZERO), WIDEST_REACH);
+        assert_eq!(reach(minutes(24)), WIDEST_REACH);
+        assert!((reach(minutes(100)) - 0.1).abs() < 0.001);
+    }
 
     #[test]
     fn a_speed_is_named_without_needless_digits() {

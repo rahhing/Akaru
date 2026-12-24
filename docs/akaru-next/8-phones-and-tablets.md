@@ -15,6 +15,7 @@ window size and the safe edges; everything else is derived.
 | `phone` | touch, and the window is upright, narrower than 700 px or lower than 500 px |
 | `slim` | a phone form narrower than 600 px |
 | `narrow` | a slim form narrower than 380 px: small iPhones and many Android phones. Rows of buttons use shorter words or a sign there |
+| `pocket` | a phone in the hand, upright (`slim`) or on its side (`sideways`) |
 | `roomy` | a phone form at least 600 px in both directions: an upright tablet |
 | `sideways` | a phone form lying on its side |
 
@@ -65,7 +66,22 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   (`phone/refresh.slint`). A tablet on its side has "Refresh this page" in More, as the desktop
   does.
 - Bars, sheets and pop-ups keep clear of the status bar, the island and the home line
-  (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`).
+  (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`). On an iPhone or
+  iPad a tap at the clock leads every page back to its top (`Clock` in `mobile/ios.rs`), as a tap on
+  the chosen place in a bar does.
+- A notification that pops up goes with a flick to a side or upwards.
+- A sheet stands at the lower edge of a slim phone, over the bar, and goes with a pull downwards
+  (`PulledSheet` in `components/overlay.slint`; `Modal`, `Drawer`, `PagePanel`, the source chooser
+  and the notifications are built on it, and the panels of Home and of a title and the choice of a
+  style take its `SheetPull`). The short line at its top says so. A sheet with a list of its own
+  sets `own-list` and is pulled at its head only, so that the list keeps the finger. A pull while
+  somebody writes only puts the keyboard away. On tablets and the desktop a sheet stays in the
+  middle and cannot be pulled.
+- A row of words or chips that is wider than a slim phone runs to the edge of the screen and is
+  pushed sideways (`SideStrip`, `GenreChips`). It never wraps into a second row; the filters of a
+  search do the same.
+- A library begins with its titles: no large picture above them on a phone (`pocket`), and none
+  above the list of libraries on any phone form.
 - Back is the sign at the thumb, or the back gesture and key of Android. On a tablet on its side it
   is an arrow at the start of the navigation (`components/back-sign.slint`): Akaru's mark turns into
   it, and a style without the mark has it in front of its first word or tile; a finger pulled in from
@@ -85,9 +101,15 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   when it changes; Android is asked when Akaru starts and when a setting changes.
 - In the player a tap shows or hides the controls, two taps on a side jump 10 seconds, holding
   doubles the speed, a drag across seeks, a drag up on the right changes the volume, a pinch fills
-  the screen, and pulling the upright picture down leaves. "Speed" in its settings keeps another
-  speed, because there are no keys for it. Neither is offered in a watch party, which sets the
-  speed itself to stay together.
+  the screen, and pulling the upright picture down leaves. A drag across the whole screen seeks at
+  most ten minutes, so that a place in a film can be met (`PlayerTouch.reach`). "Speed" is the first
+  row of its settings, because there are no keys for it. Neither is offered in a watch party, which
+  sets the speed itself to stay together.
+- With the device on its side a drag up on the left changes the brightness of the screen
+  (`mobile/light.rs`). The usual brightness comes back when the player closes or Akaru is left.
+- The lock among the buttons of the player on its side puts them away until "Unlock the controls" is
+  tapped, which shows for three seconds after a tap or after Back. While it is locked a finger
+  changes nothing.
 - The controls of the player stay while a finger is on one of them, and go 3.5 seconds after the
   last touch. Pressing the picture never counts as a pointer that moved, or the same tap would show
   and hide them.

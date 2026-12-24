@@ -1,6 +1,7 @@
 import { PhoneHomes, StyleHomes } from "mounted-styles.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { Motion } from "components/motion.slint";
+import { SheetGrip, SheetPull } from "components/overlay.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -124,8 +125,8 @@ export component HomePage inherits Rectangle {
 
         panel := Rectangle {
             x: round((parent.width - self.width) / 2px) * 1px;
-            y: root.above + round((root.room - self.height) / 2px) * 1px + (1 - root.panel-presence) * Motion.rise;
-            width: min(660px, root.width - 2 * PageLayout.gutter(root.width));
+            y: root.above + (Form.slim ? root.room - self.height - 8px : round((root.room - self.height) / 2px) * 1px) + (1 - root.panel-presence) * Motion.rise + pull.lowered;
+            width: min(660px, root.width - 2 * (Form.slim ? 8px : PageLayout.gutter(root.width)));
             height: min(root.room - (Form.touch ? 24px : 96px), panel-body.preferred-height);
             border-radius: Look.panel-corner;
             border-width: 1px;
@@ -139,6 +140,14 @@ export component HomePage inherits Rectangle {
             transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.panel-presence;
 
             TouchArea { }
+
+            pull := SheetPull {
+                height: 64px;
+                enabled: Form.slim && root.panel != 0 && !HomeData.panel-busy;
+                let-go => { HomeData.open-panel(root.panel); }
+            }
+
+            if Form.slim: SheetGrip { }
 
             panel-body := VerticalLayout {
                 padding: 24px;

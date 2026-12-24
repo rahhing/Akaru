@@ -245,7 +245,8 @@ export component AppWindow inherits Window {
     changed phone => { Form.changed-form(); }
     property <bool> nested: root.shown-page == PageKind.title || root.shown-page == PageKind.library || root.shown-page == PageKind.manga-title
         || root.shown-page == PageKind.settings-server-sign-in || (root.shown-page == PageKind.novels && (NovelsData.entry || NovelsData.grid)) || root.shown-page == PageKind.books
-        || (root.shown-page == PageKind.settings && Form.slim && SettingsData.inside) || root.shown-page == PageKind.accounts;
+        || (root.shown-page == PageKind.settings && Form.slim && SettingsData.inside) || root.shown-page == PageKind.accounts
+        || (root.shown-page == PageKind.music && MusicData.mode != MusicMode.library);
     changed nested => { Form.back-shown = root.nested; }
     changed shown-page => { Feed.page = root.shown-page; Deed.page = root.shown-page; }
     changed shown-name => { PagePlace.name = root.shown-name; }
@@ -1159,7 +1160,7 @@ export component AppWindow inherits Window {
             width: Form.slim ? root.width - 2 * Form.margin : min(390px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             available-height: min(450px, max(0px, root.height - ShellLayout.top - ShellLayout.bottom - 34px));
             x: Form.phone ? root.width - self.width - Form.margin : root.horizontal ? clamp(NavState.bar-end - self.width, 16px, root.width - self.width - 12px) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
-            y: (ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px) + self.rise;
+            y: (ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px) + self.rise + self.lowered;
         }
 
         NotificationStack {

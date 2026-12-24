@@ -264,6 +264,8 @@ objc2-ui-kit = {
         "UIInterface",
         "UIResponder",
         "UIScene",
+        "UIScreen",
+        "UIScrollView",
         "UIView",
         "UIViewController",
         "UIViewLayoutRegion",

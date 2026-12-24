@@ -330,6 +330,7 @@ export component LinkModal inherits Modal {
         : LinkData.panel == LinkPanel.join ? "Join an invite"
         : LinkData.panel == LinkPanel.confirm ? "Confirm the device"
         : "Akaru Link";
+    own-list: LinkData.panel == LinkPanel.overview;
     panel-width: LinkData.panel == LinkPanel.overview || LinkData.panel == LinkPanel.invite ? 768px : 520px;
     close => { LinkData.action("close", 0); }
 
@@ -428,13 +429,27 @@ export component LinkModal inherits Modal {
                         Detail { text: file.size; }
                     }
 
-                    LinkButton {
+                    if Form.slim: LinkSign {
+                        y: (parent.height - self.height) / 2;
+                        icon: @image-url("assets/icons/play.svg");
+                        tip: "Play " + file.name;
+                        clicked => { LinkData.action("play-file", file.index); }
+                    }
+
+                    if Form.slim && LinkData.local-library: LinkSign {
+                        y: (parent.height - self.height) / 2;
+                        icon: @image-url("assets/icons/users.svg");
+                        tip: "Watch " + file.name + " together";
+                        clicked => { LinkData.action("party-host", file.index); }
+                    }
+
+                    if !Form.slim: LinkButton {
                         y: (parent.height - self.height) / 2;
                         text: "Play";
                         clicked => { LinkData.action("play-file", file.index); }
                     }
 
-                    if LinkData.local-library: LinkButton {
+                    if !Form.slim && LinkData.local-library: LinkButton {
                         y: (parent.height - self.height) / 2;
                         text: "Watch together";
                         clicked => { LinkData.action("party-host", file.index); }
