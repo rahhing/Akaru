@@ -237,6 +237,14 @@ extension StageTest {
     return found
   }
 
+  func scrollKeyboardAway(file: StaticString = #filePath, line: UInt = #line) {
+    guard keyboard != nil else { return }
+
+    drag(from: at(0.97, 0.3), down: -screen.height * 0.08)
+    waitUntilKeyboardLeaves(file: file, line: line)
+    rest(0.4)
+  }
+
   func pressTopmost(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
     if let thing = topmost(name, file: file, line: line) { at(spot(of: thing)).tap() }
   }
