@@ -619,6 +619,10 @@ playlist all lead to the same download. Files from plain web pages have no lasti
 (`WebVideo::has_own_id`) and are known by their link. Their file name carries a short tag of
 that link instead of the id.
 
+A quality is named the way sites name it. The site's own note wins, and otherwise the size of
+the picture inside a 16:9 frame decides, so a wide film of 1920 by 818 and an upright clip of
+1080 by 1920 are both `1080p`. A subtitle track keeps the name the site gives it.
+
 The desktop app runs `akaru-ytdlp` once per request. Only this executable links
 `yt-dlp-rs`. Build it separately with `cargo build --locked -p akaru-ytdlp`. Built in the same
 command as the app, it would switch `serde_json` to keep the order of keys in both.

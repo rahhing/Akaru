@@ -118,11 +118,29 @@ fn better(new: &VideoFormat, old: &VideoFormat) -> bool {
     }
 }
 
+fn noted_lines(format: &VideoFormat) -> Option<u32> {
+    let (lines, _) = format.format_note.as_deref()?.split_once('p')?;
+
+    lines.parse().ok()
+}
+
+fn lines(format: &VideoFormat) -> Option<u32> {
+    let height = format.height?;
+    let width = format.width.unwrap_or_default();
+
+    let (long, short) = (width.max(height), width.min(height));
+
+    noted_lines(format).or(match width {
+        0 => Some(height),
+        _ => Some(short.max(long.saturating_mul(9).saturating_add(8) / 16)),
+    })
+}
+
 fn label(format: &VideoFormat) -> String {
-    let Some(height) = format.height else {
+    let Some(lines) = lines(format) else {
         return "Video".into();
     };
-    let mut label = format!("{height}p");
+    let mut label = format!("{lines}p");
 
     if fps(format) > 30 {
         label.push_str(&fps(format).to_string());
@@ -202,7 +220,7 @@ fn quality(
         } else {
             label(format)
         },
-        height: format.height,
+        height: lines(format),
         bytes: match audio {
             Some(audio) => size(format)
                 .zip(size(audio))
@@ -279,7 +297,7 @@ impl Support {
                 StreamKind::Standalone if !audio_only(format) => None,
                 _ => continue,
             };
-            let entry = heights.entry(format.height).or_insert((*format, audio));
+            let entry = heights.entry(lines(format)).or_insert((*format, audio));
 
             if better(format, entry.0) {
                 *entry = (*format, audio);
@@ -455,6 +473,33 @@ mod tests {
             "",
         ] {
             assert!(!is_mail_address(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn wide_and_upright_videos_carry_the_usual_name_of_their_quality() {
+        for (width, height, note, expected) in [
+            (Some(1920), 1080, None, 1080),
+            (Some(1920), 818, None, 1080),
+            (Some(1080), 1920, None, 1080),
+            (Some(854), 364, None, 480),
+            (Some(426), 182, None, 240),
+            (Some(640), 480, None, 480),
+            (Some(2048), 872, Some("1080p"), 1080),
+            (Some(1280), 720, Some("Default, high"), 720),
+            (None, 720, None, 720),
+        ] {
+            let format = serde_json::from_value(serde_json::json!({
+                "format_id": "1",
+                "url": "https://example.org/1",
+                "ext": "mp4",
+                "width": width,
+                "height": height,
+                "format_note": note,
+            }))
+            .unwrap();
+
+            assert_eq!(lines(&format), Some(expected), "{width:?}x{height}");
         }
     }
 
