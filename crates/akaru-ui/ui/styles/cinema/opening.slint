@@ -24,7 +24,7 @@ export component StyleOpening inherits OpeningFrame {
             shown: root.portrait;
             source: root.item.cover;
             available: root.feature-height;
-            limit: root.width * 0.26;
+            limit: min(root.width * 0.26, self.source.width * 1px);
             x: round((parent.width * 0.76 - self.width / 2) / 1px) * 1px;
             y: root.scroll + root.feature-top + root.feature-height - self.height;
         }

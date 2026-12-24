@@ -502,7 +502,7 @@ export component StyleHome inherits HomeFrame {
             shown: Feed.portrait;
             source: root.feature.item.cover;
             available: root.lead-height - 24px;
-            limit: root.cover-limit;
+            limit: min(root.cover-limit, self.source.width * 1px);
             x: root.column-x + root.column-width - self.width;
             y: root.lead-top + (root.lead-height - self.height) / 2;
         }

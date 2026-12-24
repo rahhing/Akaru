@@ -249,6 +249,7 @@ component ResumePanel inherits Rectangle {
     clip: true;
 
     if root.turning: TurningPicture {
+        lingers: Feed.novel ? 0ms : 1200ms;
         source: root.source;
         dimmed: root.portrait;
         shade: Theme.paper;
@@ -270,8 +271,8 @@ component ResumePanel inherits Rectangle {
     if root.turning: FeatureCover {
         shown: root.portrait;
         available: max(72px, root.height - 164px);
-        limit: root.width * 0.4;
-        source: root.source;
+        limit: min(root.width * 0.4, self.source.width * 1px);
+        source: Feed.novel ? Feed.feature.item.cover : root.source;
         x: root.inset;
         y: root.inset;
     }

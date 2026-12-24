@@ -21,16 +21,19 @@ export component ReadingHead inherits SpotlightMotion {
     in property <int> read;
     in property <int> total;
     in property <bool> progress-known;
-    property <HeadShape> shape: HeadShapes.shape(root.window, root.compact);
+    in property <bool> cover-only;
+    property <bool> plated: Plates.shown && !root.cover-only;
+    property <length> plate-height: root.plated ? Plates.height(root.viewport) : 0px;
+    property <HeadShape> shape: root.cover-only ? HeadShapes.refined(root.compact) : HeadShapes.shape(root.window, root.compact);
     out property <length> actions-size: root.shape.actions-size;
     out property <length> glyph: round(root.shape.actions-size * 0.41 / 1px) * 1px;
     out property <length> resting: head.resting;
     out property <length> text-end: head.text-end;
 
     identity: root.name;
-    height: max(head.y + head.height, Plates.height(root.viewport));
+    height: max(head.y + head.height, root.plate-height);
 
-    if Plates.shown: PagePlate {
+    if root.plated: PagePlate {
         x: Plates.left(root.width);
         y: 0px;
         width: root.width - self.x;
@@ -41,10 +44,10 @@ export component ReadingHead inherits SpotlightMotion {
 
     head := WorkHead {
         x: 0px;
-        y: max(0px, round((Plates.height(root.viewport) - self.resting) / 2px) * 1px);
+        y: max(0px, round((root.plate-height - self.resting) / 2px) * 1px);
         width: root.width;
         shape: root.shape;
-        plated: Plates.shown;
+        plated: root.plated;
         name: root.name;
         cover: root.cover;
         cover-mark: @image-url("../assets/icons/book-open.svg");

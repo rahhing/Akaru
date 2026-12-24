@@ -1,3 +1,4 @@
+import { NovelFilters } from "../../home/reading-tools.slint";
 import { Feed } from "../../home/feed.slint";
 import { AudienceScore, Icon } from "../../components/basics.slint";
 import { ArtworkAccent } from "../../components/artwork-accent.slint";
@@ -885,7 +886,8 @@ export component StyleHome inherits HomeFrame {
     property <length> peek: clamp(root.foot * 0.16, 56px, 260px);
     property <length> resting-top: root.acts > 1 ? root.foot - root.peek - root.pitch
         : (ShellLayout.page-top + root.foot - root.picture-height) / 2;
-    property <length> row-top: StageMetrics.whole(max(ShellLayout.page-top + StageMetrics.heading-space + 8px, root.resting-top));
+    property <length> filter-height: Feed.filters(root.act + 1) ? Tokens.chip-height + Tokens.chip-gap * 2 : 0px;
+    property <length> row-top: StageMetrics.whole(max(ShellLayout.page-top + StageMetrics.heading-space + 8px + root.filter-height, root.resting-top));
     property <length> picture-height: StageMetrics.card-height(root.height,
         root.foot - ShellLayout.page-top - 2 * StageMetrics.heading-space - StageMetrics.shelf-space - 20px, ShellLayout.media-card-scale);
     property <length> pitch: root.picture-height + StageMetrics.caption-height(root.picture-height) + StageMetrics.shelf-space;
@@ -1068,6 +1070,12 @@ export component StyleHome inherits HomeFrame {
         background: Theme.background.with-alpha(0.5);
     }
 
+    if root.filter-height > 0px: NovelFilters {
+        x: root.column-x;
+        y: root.heading-top - root.filter-height;
+        width: root.column-width;
+    }
+
     controls := HorizontalLayout {
         x: root.column-x + root.column-width - self.width - (root.acts > 1 ? 4px : 0px);
         y: root.heading-top - 4px;
@@ -1098,6 +1106,6 @@ export component StyleHome inherits HomeFrame {
 
         if root.acts > 1 && Feed.novel: Rectangle { width: 8px; }
 
-        if !Feed.no-sources: HomeTools { }
+        if !Feed.no-sources: HomeTools { shelf: root.act + 1; }
     }
 }

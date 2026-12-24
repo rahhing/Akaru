@@ -1,11 +1,39 @@
 import { Button, IconButton } from "../components/buttons.slint";
 import { TextField } from "../components/field.slint";
-import { Segmented } from "../components/tabs.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { GenreChips, Segmented } from "../components/tabs.slint";
 import { MangaData, NovelsData } from "../reading-data.slint";
 import { FocusState, Ids } from "../state.slint";
 import { Feed } from "feed.slint";
 
+export component NovelMore inherits Button {
+    in property <int> row-id;
+
+    text: "See all";
+    size: Tokens.button-sm;
+    rounded: true;
+    focused: FocusState.is(Ids.novels, 40000 + root.row-id, 0);
+    clicked => { NovelsData.see-all(root.row-id); }
+}
+
+export component NovelFilters inherits Rectangle {
+    height: Tokens.chip-height;
+
+    GenreChips {
+        x: -self.overhang;
+        y: -16px;
+        width: root.width + self.overhang;
+        genres: NovelsData.genres;
+        current <=> NovelsData.genre;
+        chip-alignment: start;
+        section-id: Ids.novels;
+        row-id: 50000;
+        selected(index) => { NovelsData.filter-genre(index); }
+    }
+}
+
 export component ReadingTools inherits HorizontalLayout {
+    in property <int> shelf;
     alignment: end;
     spacing: 8px;
 
@@ -15,6 +43,11 @@ export component ReadingTools inherits HorizontalLayout {
 
     init => { root.measure(); }
     changed preferred-width => { root.measure(); }
+
+    if Feed.expandable(root.shelf): NovelMore {
+        row-id: root.shelf;
+        cross-axis-self-alignment: center;
+    }
 
     if !Feed.novel: Button {
         text: "Books";

@@ -1,4 +1,9 @@
-import { FeaturePanel, HomeHero } from "../components/hero.slint";
+import { HomeFeature } from "feature.slint";
+import { Feed } from "feed.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Look } from "../styles.slint";
+import { FeaturePanel, FeatureCover, HomeHero } from "../components/hero.slint";
 import { Reveal } from "../components/motion.slint";
 import { PageLayout } from "../components/page-layout.slint";
 import { ShellLayout } from "../settings-data.slint";
@@ -9,7 +14,7 @@ export component OpeningFrame inherits FeaturePanel {
     out property <length> column-x: PageLayout.gutter(root.width);
     out property <length> column-width: max(0px, root.width - 2 * root.column-x);
     out property <length> top: ShellLayout.page-top + 8px;
-    out property <image> artwork: root.portrait ? root.item.cover : root.banner;
+    out property <image> artwork: root.portrait && !Feed.novel ? root.item.cover : root.banner;
 
     active: !root.feature.blocked && root.scroll >= 0px;
     @children
@@ -25,7 +30,38 @@ export component CarouselOpening inherits OpeningFrame {
         width: root.width;
         height: root.card-height;
 
-        HomeHero {
+        if Feed.novel && root.portrait: Rectangle {
+            x: root.column-x;
+            width: root.column-width;
+            height: root.card-height;
+            border-radius: Look.panel-corner;
+            background: Theme.subtle;
+
+            FeatureCover {
+                x: round((parent.width * 0.76 - self.width / 2) / 1px) * 1px;
+                y: round((parent.height - self.height) / 2px) * 1px;
+                source: root.item.cover;
+                available: max(0px, parent.height - Tokens.section-gap-wide);
+                limit: min(parent.width * 0.28, self.source.width * 1px);
+            }
+
+            HomeFeature {
+                x: 0px;
+                width: parent.width * 0.62;
+                height: min(parent.height - Tokens.section-gap, Tokens.hero-cover-width * 1.65);
+                inset: min(Tokens.section-gap-wide, root.column-x);
+                title-size: clamp(root.card-height * 0.105, Look.page-size, Tokens.hero-cover-width * 0.3);
+                button-height: Tokens.button-lg;
+                feature: root.feature;
+                active: root.active;
+                act => { root.act(); }
+                open(id) => { root.open(id); }
+                choose(index) => { root.choose(index); }
+                advance => { root.advance(); }
+            }
+        }
+
+        if !Feed.novel || !root.portrait: HomeHero {
             feature: root.feature;
             active: root.active;
             act => { root.act(); }

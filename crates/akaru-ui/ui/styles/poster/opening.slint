@@ -1,3 +1,4 @@
+import { Feed } from "../../home/feed.slint";
 import { Reveal } from "../../components/motion.slint";
 import { Theme } from "../../generated/theme.slint";
 import { HomeFeature, HomePicture } from "../../home/feature.slint";
@@ -5,7 +6,7 @@ import { OpeningFrame } from "../../home/opening.slint";
 import { ShellLayout } from "../../settings-data.slint";
 
 export component StyleOpening inherits OpeningFrame {
-    property <length> cover-height: round(clamp(root.viewport * 0.237, 152px, 400px) / 1px) * 1px;
+    property <length> cover-height: round(clamp(root.viewport * 0.237, Feed.novel ? 212px : 152px, 400px) / 1px) * 1px;
     property <length> feature-top: ShellLayout.page-top + round(clamp(root.viewport * 0.15 - 70px, 12px, 200px) / 1px) * 1px;
     out property <length> feature-height: root.cover-height + 48px;
     property <length> shelves-top: root.feature-top + root.feature-height + round(clamp(root.viewport * 0.024, 6px, 40px) / 1px) * 1px;
@@ -50,7 +51,7 @@ export component StyleOpening inherits OpeningFrame {
             advance => { root.advance(); }
             choose(index) => { root.choose(index); }
             inset: root.column-x;
-            cover-height: root.cover-height;
+            cover-height: Feed.novel && root.portrait ? min(root.cover-height, root.item.cover.height * 1px) : root.cover-height;
             title-size: round(clamp(min(root.width * 0.021, root.viewport * 0.037), 28px, 64px) / 1px) * 1px;
             story-lines: root.cover-height >= 200px ? 2 : root.cover-height >= 176px ? 1 : 0;
             marks-below: true;

@@ -23,9 +23,6 @@ pub const NOVEL_GENRES: &[&str] = &[
     "Comedy",
     "Drama",
     "Mystery",
-    "Sci-Fi",
-    "Slice of Life",
-    "Supernatural",
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +37,15 @@ pub enum NovelList {
     Japanese,
     Genre(&'static str),
     Search(String),
+}
+
+impl ReadingError {
+    pub fn missing_novel_cache(&self) -> bool {
+        matches!(
+            self,
+            Self::NoSavedNovels | Self::MangaUpdates(akaru_metadata::mangaupdates::Error::Offline)
+        )
+    }
 }
 
 impl NovelList {

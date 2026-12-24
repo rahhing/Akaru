@@ -1,3 +1,4 @@
+import { Feed } from "feed.slint";
 import { CardPicture } from "../components/carousel.slint";
 import { PageArt } from "../components/banner.slint";
 import { FeatureButtons, FeatureSurface, SlideFacts, SpotlightCopy, SpotlightMotion } from "../components/hero.slint";
@@ -10,6 +11,7 @@ import { Tokens } from "../generated/tokens.slint";
 import { Look } from "../styles.slint";
 
 export component HomePicture inherits TurningPicture {
+    lingers: Feed.novel ? 0ms : 1200ms;
     init => { PageArt.home-pictured = self.shown; }
     changed shown => { PageArt.home-pictured = self.shown; }
 }

@@ -1,3 +1,5 @@
+import { NovelsData } from "../../reading-data.slint";
+import { NovelFilters, NovelMore } from "../../home/reading-tools.slint";
 import { FeatureCover } from "../../components/hero.slint";
 import { Feed } from "../../home/feed.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
@@ -458,7 +460,7 @@ component FeatureTile inherits Rectangle {
     }
 
     FadingPicture {
-        source: Feed.artwork.width > 0 ? Feed.artwork : Feed.feature.item.cover;
+        source: Feed.novel || Feed.artwork.width > 0 ? Feed.artwork : Feed.feature.item.cover;
         dimmed: Feed.portrait;
         focus-y: 0.3;
         hovered: surface.has-hover;
@@ -482,7 +484,7 @@ component FeatureTile inherits Rectangle {
         shown: Feed.portrait;
         source: Feed.feature.item.cover;
         available: max(80px, root.height - 140px);
-        limit: root.width * 0.28;
+        limit: min(root.width * 0.28, self.source.width * 1px);
         x: root.width - self.width - root.inset;
         y: 66px;
     }
@@ -597,10 +599,16 @@ component CoversTile inherits PlainTile {
     TileHeading {
         x: MosaicLook.padding;
         y: MosaicLook.padding - 2px;
-        width: root.inner - 48px;
+        width: root.inner - (Feed.catalogue ? 96px : 48px);
         text: root.rail.title;
         expandable: root.rail.kind == 3;
         open => { HomeData.open-library(root.rail.row); }
+    }
+
+    if Feed.expandable(root.rail.row): NovelMore {
+        x: root.width - MosaicLook.padding - self.width;
+        y: MosaicLook.padding + (24px - self.height) / 2;
+        row-id: root.rail.row;
     }
 
     if root.rail.posters.length > 0: FeedPosters {
@@ -1081,6 +1089,9 @@ component Slot inherits Rectangle {
 
 export component StyleHome inherits HomeFrame {
     property <MosaicBoard> board: MosaicData.arrange(root.column-width, root.height, ShellLayout.media-card-scale);
+    property <int> split: Feed.catalogue ? NovelsData.filter-before - 1 : -1;
+    property <length> filter-top: root.split > 0 && root.split < root.board.shelves.length ? root.board.shelves[root.split].y : 0px;
+    property <length> filter-height: root.filter-top > 0px ? Tokens.chip-height + Tokens.section-gap : 0px;
     property <length> top: ShellLayout.page-top + 8px + (root.steps-shown ? root.steps-height + 16px : 0px);
     property <bool> steps-shown: Feed.no-sources;
     property <length> steps-height;
@@ -1104,7 +1115,7 @@ export component StyleHome inherits HomeFrame {
         y: 0px;
         width: root.width;
         height: root.height;
-        content-height: root.top + root.board.height + (Feed.status != "" ? 44px : 0px) + 36px + ShellLayout.bottom-overlay;
+        content-height: root.top + root.board.height + root.filter-height + (Feed.status != "" ? 44px : 0px) + 36px + ShellLayout.bottom-overlay;
 
         if root.steps-shown: FirstSteps {
             x: root.column-x;
@@ -1115,14 +1126,23 @@ export component StyleHome inherits HomeFrame {
             changed height => { root.steps-height = self.height; }
         }
 
+        if root.filter-height > 0px: NovelFilters {
+            x: root.column-x;
+            y: root.top + root.filter-top + Tokens.section-gap / 2;
+            width: root.column-width;
+        }
+
         for rail[index] in root.rails: slot := Slot {
             place: root.board.shelves[index];
             origin-x: root.column-x;
-            origin-y: root.top;
+            origin-y: root.top + (self.place.y >= root.filter-top ? root.filter-height : 0px);
             scroll: page.content-y;
             viewport: page.height;
             current: root.content-row == rail.row;
-            reveal(top, height) => { page.reveal(top, height); }
+            reveal(top, height) => {
+                if index == root.split { page.reveal(top - root.filter-height, height + root.filter-height); }
+                else { page.reveal(top, height); }
+            }
 
             Reveal {
                 order: index;
@@ -1236,6 +1256,7 @@ export component StyleHome inherits HomeFrame {
             visible: !Feed.no-sources;
 
             HomeTools {
+                shelf: 0;
                 x: 0px;
                 y: 0px;
             }

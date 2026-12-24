@@ -2,7 +2,7 @@ import { NoticeKind } from "../components/empty-state.slint";
 import { Episode, Feature, HomeRail, Poster } from "../data.slint";
 import { HomeData, BackdropSpotlightData } from "../pages.slint";
 import { MangaData, MangaShelf, NovelsData } from "../reading-data.slint";
-import { Ids, PageKind } from "../state.slint";
+import { FocusState, Ids, PageKind } from "../state.slint";
 
 export global Feed {
     in-out property <PageKind> page;
@@ -11,6 +11,16 @@ export global Feed {
     out property <int> section: self.novel ? Ids.novels : self.reading ? Ids.manga : Ids.home;
     out property <int> owner: self.novel ? 6 : self.reading ? 2 : 0;
     out property <bool> scrolled-away: self.novel ? NovelsData.scroll < 0px : self.reading && MangaData.scroll < 0px;
+    out property <bool> catalogue: self.novel && NovelsData.genres.length > 0;
+    out property <int> active-row: FocusState.row-in(self.section);
+    out property <int> focused-shelf: self.catalogue && self.active-row == 50000 ? NovelsData.filter-before
+        : self.catalogue && self.active-row > 40000 && self.active-row < 50000 ? self.active-row - 40000 : self.active-row;
+    public pure function filters(row: int) -> bool {
+        return self.catalogue && row > 0 && row == NovelsData.filter-before;
+    }
+    public pure function expandable(row: int) -> bool {
+        return self.catalogue && row > 0 && row <= self.shelves.length && self.shelves[row - 1].entries.length > 0;
+    }
     in-out property <bool> stacked-day;
     out property <bool> enabled: self.reading || HomeData.backdrop-enabled;
     out property <bool> no-sources: !self.reading && HomeData.no-sources;
@@ -23,14 +33,14 @@ export global Feed {
     out property <length> tools-width: self.reading ? self.reading-tools-width : 36px;
     out property <length> heading-inset: self.no-sources ? 0px : self.tools-width + 12px;
     out property <[MangaShelf]> shelves: self.novel ? NovelsData.shelves : MangaData.shelves;
-    pure callback as-rails([MangaShelf]) -> [HomeRail];
+    pure callback as-rails([MangaShelf], [int]) -> [HomeRail];
     pure callback as-lead([Poster]) -> [Episode];
-    out property <[HomeRail]> rails: self.waiting ? self.waiting-rails : self.reading ? self.as-rails(self.shelves) : HomeData.rails;
+    out property <[HomeRail]> rails: self.waiting ? self.waiting-rails : self.reading ? self.as-rails(self.shelves, self.novel ? NovelsData.shelf-states : []) : HomeData.rails;
     out property <[Episode]> lead: !self.reading ? HomeData.continue-watching
         : self.shelves.length > 0 ? self.as-lead(self.shelves[0].entries) : [];
     out property <Feature> feature: self.novel ? NovelsData.feature : self.reading ? MangaData.feature : self.home;
     out property <bool> portrait: self.reading && self.feature.banner.width == 0 && self.feature.item.cover.width > 0;
-    out property <image> artwork: self.reading && self.feature.banner.width == 0 ? self.feature.item.cover : self.feature.banner;
+    out property <image> artwork: self.reading && !self.novel && self.feature.banner.width == 0 ? self.feature.item.cover : self.feature.banner;
     in-out property <length> viewport;
     in-out property <length> page-width;
     callback arranged-reading();

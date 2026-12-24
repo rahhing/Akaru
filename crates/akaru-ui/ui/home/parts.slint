@@ -1,5 +1,5 @@
 import { Feed } from "feed.slint";
-import { ReadingTools } from "reading-tools.slint";
+import { ReadingTools, NovelFilters, NovelMore } from "reading-tools.slint";
 import { FocusRing, Icon } from "../components/basics.slint";
 import { ArtworkGlow } from "../components/banner.slint";
 import { Button, ButtonIntent } from "../components/buttons.slint";
@@ -130,13 +130,14 @@ component HomeMenuButton inherits Rectangle {
 }
 
 export component HomeTools inherits Rectangle {
+    in property <int> shelf: 1;
     accessible-role: groupbox;
     accessible-label: "Shelf controls";
     width: Feed.tools-width;
     height: 36px;
 
     if !Feed.reading: HomeMenuButton { }
-    if Feed.reading: ReadingTools { }
+    if Feed.reading: ReadingTools { shelf: root.shelf; }
 }
 
 component ToolsMenu inherits Rectangle {
@@ -237,7 +238,7 @@ export component HomeFrame inherits Rectangle {
     out property <bool> featured: Feed.enabled && (Feed.waiting || root.feature.item.title != "");
     out property <length> column-x: root.gutter;
     out property <length> column-width: max(0px, root.width - 2 * root.column-x);
-    out property <int> content-row: FocusState.row-in(root.section);
+    out property <int> content-row: Feed.focused-shelf;
     out property <bool> top-focused: FocusState.in-top-bar;
     property <int> content-index: FocusState.index-in(root.section, root.content-row);
     property <int> place: root.content-row < 0 ? -1 : root.content-row * 1000 + root.content-index;
@@ -320,6 +321,11 @@ export component HomeShelf inherits VerticalLayout {
 
     spacing: 14px;
 
+    if Feed.filters(root.rail.row): VerticalLayout {
+        padding-bottom: Tokens.chip-gap;
+        NovelFilters { }
+    }
+
     if root.rail.kind == 1: EpisodeRailSection {
         pan-page(delta) => { root.pan-page(delta); }
         rail: root.rail;
@@ -338,6 +344,11 @@ export component HomeShelf inherits VerticalLayout {
             waiting: Feed.waiting;
             expandable: root.rail.kind == 3;
             open => { HomeData.open-library(root.rail.row); }
+            horizontal-stretch: 1;
+        }
+        if root.rail.row > 1 && Feed.expandable(root.rail.row): NovelMore {
+            row-id: root.rail.row;
+            cross-axis-self-alignment: center;
         }
     }
 
@@ -366,7 +377,7 @@ export component HomeShelves inherits VerticalLayout {
     in property <length> heading-inset: Feed.heading-inset;
     callback reveal(length, length);
     callback pan-page(length);
-    property <int> focused-row: FocusState.row-in(Feed.section);
+    property <int> focused-row: Feed.focused-shelf;
 
     spacing: PageLayout.shelf-gap(root.page-width);
     alignment: start;

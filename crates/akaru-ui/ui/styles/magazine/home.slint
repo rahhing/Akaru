@@ -1,3 +1,4 @@
+import { NovelFilters, NovelMore } from "../../home/reading-tools.slint";
 import { Feed } from "../../home/feed.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
 import { RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
@@ -214,7 +215,8 @@ export component Opening inherits FeaturePanel {
             background: Theme.ink.with-alpha(0.05);
 
             TurningPicture {
-                source: root.banner.width > 0 ? root.banner : root.item.cover;
+                lingers: Feed.novel ? 0ms : 1200ms;
+                source: Feed.novel || root.banner.width > 0 ? root.banner : root.item.cover;
                 dimmed: root.portrait;
             }
 
@@ -223,7 +225,7 @@ export component Opening inherits FeaturePanel {
                 x: round((parent.width * 0.65 - self.width / 2) / 1px) * 1px;
                 source: root.item.cover;
                 available: root.height - 44px;
-                limit: parent.width * 0.47;
+                limit: min(parent.width * 0.47, self.source.width * 1px);
             }
 
             Rectangle {
@@ -311,6 +313,12 @@ component SectionTitle inherits Rectangle {
     height: 54px;
 
     SectionRule { }
+
+    if root.rail.row > 1 && Feed.expandable(root.rail.row): NovelMore {
+        x: root.width - self.width;
+        y: title.y + (title.height - self.height) / 2;
+        row-id: root.rail.row;
+    }
 
     if Feed.waiting: QuietHeading {
         y: title.y + round((title.height - self.height) / 2px) * 1px;
@@ -904,7 +912,8 @@ export component StyleHome inherits HomeFrame {
                 property <bool> near: self.top < root.height + 320px && self.top + self.height > -320px;
                 property <bool> current: root.content-row == rail.row;
 
-                height: Sheet.heading + Sheet.body(self.spread, rail.kind == 1,
+                property <length> filter-height: Feed.filters(rail.row) ? Tokens.chip-height + Tokens.section-gap : 0px;
+                height: self.filter-height + Sheet.heading + Sheet.body(self.spread, rail.kind == 1,
                     rail.loading && rail.posters.length == 0 ? Sheet.list-rows : rail.posters.length,
                     root.column-width, root.height);
 
@@ -915,7 +924,11 @@ export component StyleHome inherits HomeFrame {
                 Reveal {
                     order: index + 1;
 
+                    if filter-height > 0px: NovelFilters { y: 0px; }
+
                     if near: Section {
+                        y: filter-height;
+                        height: parent.height - self.y;
                         rail: rail;
                         spread: spread;
                         heading-inset: index == 0 ? Feed.heading-inset : 0px;

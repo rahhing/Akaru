@@ -1,3 +1,4 @@
+import { NovelFilters, NovelMore } from "../../home/reading-tools.slint";
 import { Feed } from "../../home/feed.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
 import { RailViewport } from "../../components/carousel.slint";
@@ -226,7 +227,8 @@ component CompactShelf inherits Rectangle {
     property <length> poster-height: PosterMetrics.body-height(root.card-width) + PosterMetrics.dense-caption(root.detailed);
     property <length> card-height: root.wide ? CompactMetrics.tile-height(root.card-width) : root.poster-height;
     property <length> lane-gap: root.wide ? CompactMetrics.gap : 8px;
-    property <length> body-top: CompactMetrics.heading + CompactMetrics.heading-gap;
+    property <length> filter-height: Feed.filters(root.rail.row) ? Tokens.chip-height + Tokens.chip-gap * 2 : 0px;
+    property <length> body-top: root.filter-height + CompactMetrics.heading + CompactMetrics.heading-gap;
     property <length> body-height: root.count > 0 ? root.lanes * (root.card-height + root.lane-gap) - root.lane-gap
         : root.rail.loading ? root.poster-height
         : root.rail.kind == 2 ? 40px : CompactMetrics.waiting;
@@ -241,9 +243,19 @@ component CompactShelf inherits Rectangle {
     changed lanes => { root.arrange(); }
     changed leading => { root.arrange(); }
 
+    if root.filter-height > 0px: NovelFilters {
+        y: 0px;
+    }
+
+    if root.rail.row > 1 && Feed.expandable(root.rail.row): NovelMore {
+        x: root.width - self.width;
+        y: root.filter-height + (CompactMetrics.heading - self.height) / 2;
+        row-id: root.rail.row;
+    }
+
     CompactHeading {
         x: 0px;
-        y: 0px;
+        y: root.filter-height;
         width: root.width - root.heading-inset;
         text: root.rail.title;
         expandable: root.rail.kind == 3;

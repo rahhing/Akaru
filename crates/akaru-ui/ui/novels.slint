@@ -14,13 +14,14 @@ import { ProgressLine } from "components/progress.slint";
 import { Row, Surfaces } from "components/surface.slint";
 import { Look } from "styles.slint";
 import { ReaderSheet } from "components/reader-chrome.slint";
-import { FocusRing, Icon } from "components/basics.slint";
+import { GridMetrics, VirtualGrid } from "components/grid.slint";
+import { FocusRing, Icon, PageTitle } from "components/basics.slint";
 import { ChapterForm, ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
 import { TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { Segmented } from "components/tabs.slint";
-import { NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
-import { WaitingRows, WaitingShelf } from "components/waiting.slint";
+import { NoticeKind, NoticeLine, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
+import { WaitingGrid, WaitingRows, WaitingShelf } from "components/waiting.slint";
 import { PosterMetrics } from "components/poster.slint";
 
 import { NovelsData, NovelSection } from "reading-data.slint";
@@ -356,11 +357,12 @@ component NovelEntry inherits Rectangle {
             alignment: start;
             padding-left: root.gutter;
             padding-right: root.gutter;
-            padding-top: HeadShapes.top(root.height, head.resting, root.compact);
+            padding-top: head.cover-only ? HeadShapes.refined-top(root.height, root.compact) : HeadShapes.top(root.height, head.resting, root.compact);
             padding-bottom: Tokens.section-gap-wide + ShellLayout.bottom-overlay;
             spacing: 36px * Look.spacing;
 
             head := ReadingHead {
+                cover-only: NovelsData.credit-url != "";
                 window: root.width;
                 viewport: root.height;
                 compact: root.compact;
@@ -476,10 +478,85 @@ component NovelEntry inherits Rectangle {
     }
 }
 
+component NovelGrid inherits RailPage {
+    property <length> gutter: PageLayout.gutter(root.width);
+    property <int> columns: GridMetrics.columns(root.width - 2 * root.gutter);
+    property <bool> ready: NovelsData.grid-more && !NovelsData.grid-error && !NovelsData.grid-busy;
+    property <bool> near-end: root.ready && grid.y + grid.height + root.content-y < root.height + grid.pitch;
+    property <bool> back-focused: FocusState.is(Ids.novels, 61001, 0);
+    property <bool> retry-focused: FocusState.is(Ids.novels, 61002, 0);
+
+    content-width: root.width;
+    content-height: grid.y + grid.height + Tokens.section-gap-wide + ShellLayout.bottom-overlay
+        + (NovelsData.grid-busy ? grid.pitch : NovelsData.grid-error ? Look.row-height : 0px);
+    content-y <=> NovelsData.grid-scroll;
+    init => { NovelsData.columns = root.columns; if root.near-end { NovelsData.more(); } }
+    changed columns => { NovelsData.columns = root.columns; }
+    changed near-end => { if self.near-end { NovelsData.more(); } }
+    changed back-focused => { if root.back-focused { root.glide-to(0px); } }
+    changed retry-focused => { if root.retry-focused { root.reveal(grid.y + grid.height, Look.row-height); } }
+
+    head := HorizontalLayout {
+        x: root.gutter;
+        y: ShellLayout.page-top + Tokens.section-gap;
+        width: root.width - 2 * root.gutter;
+        height: self.preferred-height;
+        spacing: Tokens.chip-gap;
+        alignment: start;
+
+        Button {
+            text: "Back";
+            icon: @image-url("assets/icons/chevron-left.svg");
+            has-icon: true;
+            focused: root.back-focused;
+            cross-axis-self-alignment: center;
+            clicked => { NovelsData.close-grid(); }
+        }
+        PageTitle { text: NovelsData.grid-title; }
+    }
+
+    grid := VirtualGrid {
+        x: root.gutter;
+        y: head.y + head.height + Tokens.section-gap;
+        width: root.width - 2 * root.gutter;
+        posters: NovelsData.grid-cards;
+        columns: root.columns;
+        section-id: Ids.novels;
+        row-id: 61000;
+        owner: 6;
+        viewport-top: -root.content-y - self.y;
+        viewport-height: root.height;
+        open(id) => { NovelsData.select(id); }
+        window-changed(first, last) => { NovelsData.grid-window(first, last); }
+        reveal(top, height) => { root.reveal(self.y + top, height); }
+    }
+
+    if NovelsData.grid-busy: WaitingGrid {
+        x: grid.x;
+        y: grid.y + grid.height + GridMetrics.gap;
+        width: grid.width;
+        columns: root.columns;
+        rows: 1;
+        gap: GridMetrics.gap;
+    }
+
+    if NovelsData.grid-error: RowNotice {
+        x: grid.x;
+        y: grid.y + grid.height + GridMetrics.gap;
+        width: grid.width;
+        text: "Couldn’t load more novels";
+        action: "Try again";
+        warning: true;
+        focused: root.retry-focused;
+        pressed => { NovelsData.more(); }
+    }
+}
+
 export component NovelsPage inherits Rectangle {
     background: Theme.background;
 
-    if !NovelsData.entry: ReadingPage {
+    if NovelsData.grid: NovelGrid { }
+    if !NovelsData.entry && !NovelsData.grid: ReadingPage {
         novel: true;
         notice: NovelsData.notice;
         shelves: NovelsData.shelves;
