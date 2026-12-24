@@ -75,9 +75,10 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   begins at its normal size.
 - The keyboard never covers the field that is written in: pages scroll, pop-ups and the chat of
   Akaru Link move above it (`Form.keyboard`). Slint scrolls to the field before a pop-up has shrunk,
-  so `form.rs` does it again afterwards (`Form.keyboard-moved`). Return puts the keyboard away,
-  except in that chat, and so does scrolling a page. A library that is searched moves up, so that
-  what it finds shows above the keyboard.
+  so `form.rs` does it again afterwards (`Form.keyboard-moved`), and keeps the field out from under
+  the navigation when the device is turned while somebody writes. Return puts the keyboard away,
+  except in that chat, and so does scrolling a page or a pop-up. A library that is searched moves
+  up, so that what it finds shows above the keyboard.
 - The chosen place in a bar rises a little with one springy move. Reduced motion removes it.
 - "Animations" in Settings follows the device until somebody chooses otherwise: Reduce Motion on an
   iPhone or iPad, or animations turned off on Android, make Akaru still. An iPhone or iPad says

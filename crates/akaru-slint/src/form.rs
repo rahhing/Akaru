@@ -1,9 +1,14 @@
-use std::time::Duration;
+use std::{iter, time::Duration};
 
-use i_slint_core::{InternalToken, items::ScrollBehavior, window::WindowInner};
+use i_slint_core::{
+    InternalToken,
+    item_tree::{ItemRc, ParentItemTraversalMode},
+    items::{Flickable, ScrollBehavior},
+    window::WindowInner,
+};
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, Timer, Weak};
 
-use crate::{AppWindow, Form, Motion, VideoData, keys::MOUSE_BACK};
+use crate::{AppWindow, Form, Motion, ShellLayout, VideoData, keys::MOUSE_BACK};
 
 pub const BUILT_FOR_TOUCH: bool = cfg!(any(target_os = "android", target_os = "ios"));
 pub const MACHINE: &str = if BUILT_FOR_TOUCH {
@@ -13,6 +18,7 @@ pub const MACHINE: &str = if BUILT_FOR_TOUCH {
 };
 
 const KEYBOARD_REST: Duration = Duration::from_millis(500);
+const BELOW_THE_BAR: f32 = 16.0;
 
 pub fn connect(ui: &AppWindow, touch: bool) {
     let form = ui.global::<Form>();
@@ -85,7 +91,37 @@ fn show_focused_field(ui: &AppWindow) {
 
     if let Some(field) = focused {
         field.try_scroll_into_visible(behavior);
+        pull_below_the_bar(ui, &field, behavior);
     }
+}
+
+fn pull_below_the_bar(ui: &AppWindow, field: &ItemRc, behavior: ScrollBehavior) {
+    let bar = ui.global::<ShellLayout>().get_page_top();
+    let covered = bar + BELOW_THE_BAR - top_of(field);
+
+    if covered <= 0.0 {
+        return;
+    }
+
+    let behind_the_bar = iter::successors(parent_of(field), parent_of)
+        .filter(|parent| top_of(parent) <= 0.0)
+        .find_map(|parent| Some((parent.downcast::<Flickable>()?, parent)));
+
+    if let Some((page, item)) = behind_the_bar {
+        let page = page.as_pin_ref();
+        let left = -page.content_x().get();
+        let top = -page.content_y().get() - covered;
+
+        page.scroll_to(&item, LogicalPosition::new(left, top), behavior);
+    }
+}
+
+fn parent_of(item: &ItemRc) -> Option<ItemRc> {
+    item.parent_item(ParentItemTraversalMode::StopAtPopups)
+}
+
+fn top_of(item: &ItemRc) -> f32 {
+    item.map_to_window(item.geometry().origin).y
 }
 
 pub fn is_touched(ui: &Weak<AppWindow>) -> bool {

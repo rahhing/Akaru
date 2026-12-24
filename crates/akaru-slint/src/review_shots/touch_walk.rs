@@ -333,7 +333,7 @@ impl Walk {
         self.settle();
     }
 
-    fn press(&self, key: Key) -> bool {
+    fn press(&self, key: impl Into<slint::SharedString>) -> bool {
         let text: slint::SharedString = key.into();
         let window = self.ui.window();
 
@@ -1257,6 +1257,39 @@ fn a_scrolled_sheet_puts_the_keyboard_away() {
     walk.drag(walk.words("Finish date").unwrap().center(), 0.0, -60.0);
 
     assert!(!walk.writes(), "the list entry");
+}
+
+#[test]
+fn a_field_stays_in_sight_while_its_tablet_is_turned() {
+    if !runs_alone("a_field_stays_in_sight_while_its_tablet_is_turned") {
+        return;
+    }
+
+    let field = "Search this library";
+    let mut walk = Walk::new(TABLET);
+
+    walk.settle();
+    walk.open(Page::library("all"), PageKind::Library);
+    walk.write_in(field);
+    walk.show_keyboard(walk.keyboard());
+    walk.press("o");
+    walk.settle();
+
+    for size in [LAID_TABLET, TABLET] {
+        walk.turn(size);
+        walk.show_keyboard(walk.keyboard());
+        walk.settle();
+
+        let place = walk.words(field).unwrap();
+        let bar = walk.ui.global::<ShellLayout>().get_page_top();
+        let keys = size.height as f32 - walk.keyboard();
+
+        assert!(walk.writes());
+        assert!(
+            place.min_y() >= bar && place.max_y() <= keys,
+            "{place:?} between {bar} and {keys}"
+        );
+    }
 }
 
 #[test]
