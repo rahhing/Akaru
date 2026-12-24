@@ -2334,6 +2334,38 @@ fn a_list_in_a_sheet_scrolls_and_leaves_the_sheet_open() {
 }
 
 #[test]
+fn a_phone_searches_with_one_row_of_choices() {
+    if !runs_alone("a_phone_searches_with_one_row_of_choices") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let page = Page::Search {
+        conditions: Default::default(),
+        advanced: false,
+    };
+
+    walk.settle();
+    walk.open(page, PageKind::Search);
+    walk.take("search", "choices");
+
+    let filters = walk.named("Filters").unwrap();
+    let everything = walk.named("Everything").unwrap();
+
+    assert!(filters.max_x() < PHONE.width as f32 / 2.0, "{filters:?}");
+    assert_eq!(filters.min_y(), everything.min_y());
+    assert!(walk.named("Advanced").is_none());
+
+    for _ in 0..3 {
+        walk.drag(everything.center(), -150.0, 0.0);
+    }
+
+    let advanced = walk.named("Advanced").unwrap();
+
+    assert_eq!(filters.min_y(), advanced.min_y());
+}
+
+#[test]
 fn a_library_of_a_phone_begins_with_its_titles() {
     if !runs_alone("a_library_of_a_phone_begins_with_its_titles") {
         return;

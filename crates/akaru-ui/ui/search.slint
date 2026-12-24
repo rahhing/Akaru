@@ -7,6 +7,7 @@ import { EmptyState, NoticeKind } from "components/empty-state.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
+import { SideStrip } from "components/side-strip.slint";
 import { WaitingShelf } from "components/waiting.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -275,10 +276,29 @@ export component SearchPage inherits Rectangle {
             property <int> active-focus: FocusState.index-in(Ids.search, SearchRows.active);
 
             property <bool> tools-apart: Form.roomy;
+            property <bool> one-row: Form.slim;
 
-            FlexboxLayout {
-                alignment: Form.slim ? start : center;
-                spacing: Form.slim ? 8px : 10px;
+            if chips.one-row: areas := SideStrip {
+                spacing: 8px;
+
+                FiltersChip { quiet: root.advanced; focused: chips.focused == SearchData.areas.length; }
+
+                for area[index] in SearchData.areas: PillChip {
+                    text: area.label;
+                    current: SearchData.area == index;
+                    focused: chips.focused == index;
+                    clicked => {
+                        areas.reveal(self.x, self.width);
+                        SearchData.area-picked(index);
+                    }
+                }
+
+                AdvancedChip { focused: chips.focused == SearchData.areas.length + 1; }
+            }
+
+            if !chips.one-row: FlexboxLayout {
+                alignment: center;
+                spacing: 10px;
 
                 for area[index] in SearchData.areas: PillChip {
                     text: area.label;
