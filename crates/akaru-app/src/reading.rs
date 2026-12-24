@@ -894,12 +894,13 @@ impl ReadingFile {
     }
 }
 
+#[cfg(feature = "stand-in")]
 fn pages_are_public() -> bool {
-    #[cfg(feature = "stand-in")]
-    if crate::stand_in::pages_are_nearby() {
-        return false;
-    }
+    !crate::stand_in::pages_are_nearby()
+}
 
+#[cfg(not(feature = "stand-in"))]
+const fn pages_are_public() -> bool {
     true
 }
 
