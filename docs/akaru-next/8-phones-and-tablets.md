@@ -254,8 +254,8 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_pair` | pairs with a computer over Akaru Link and plays from its library |
 | `touch_guard` | opens a profile with its PIN |
 
-They take memory, so run a few at a time. Each starts a process of its own, on Linux without any
-network but the computer itself.
+They take memory, so run a few at a time. Each starts a process of its own with no network but the
+computer itself. Only Linux can do that, so on a Mac they are skipped.
 
 Video is played by libmpv without a window, and pictures are drawn in software, so blur and the
 video itself are missing in them. The Simulator shows both.
