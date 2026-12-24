@@ -580,6 +580,8 @@ export component MusicPage inherits Rectangle {
                             font-size: clamp(Look.page-size, 28px, 56px);
                             font-weight: Look.page-weight;
                             letter-spacing: Look.page-tracking * self.font-size;
+                            wrap: Form.slim ? word-wrap : no-wrap;
+                            max-lines: Form.slim ? 3 : 0;
                             overflow: elide;
                         }
 

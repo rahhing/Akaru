@@ -339,7 +339,7 @@ export component ExtensionsPage inherits Rectangle {
                     spacing: 10px;
 
                     if ExtensionsData.tab == 0 && ExtensionsData.update-count > 0: Button {
-                        text: "Update all (" + ExtensionsData.update-count + ")";
+                        text: Form.slim ? "Update all" : "Update all (" + ExtensionsData.update-count + ")";
                         size: Tokens.button-lg;
                         enabled: !ExtensionsData.busy;
                         intent: ButtonIntent.primary-subtle;
@@ -359,7 +359,7 @@ export component ExtensionsPage inherits Rectangle {
                     Button {
                         text: "Add repository";
                         size: Tokens.button-lg;
-                        has-icon: true;
+                        has-icon: !Form.narrow;
                         icon: @image-url("assets/icons/plus.svg");
                         intent: ButtonIntent.white;
                         enabled: !ExtensionsData.busy;
@@ -745,7 +745,16 @@ component ExtensionSheet inherits Modal {
             clicked => { ExtensionsData.toggle(); }
         }
 
-        if ExtensionsData.detail-installed: Button {
+        if ExtensionsData.detail-installed && Form.narrow: IconButton {
+            icon: @image-url("assets/icons/trash.svg");
+            tip: "Uninstall";
+            size: Tokens.button-md;
+            interactive: root.active;
+            enabled: !ExtensionsData.busy;
+            clicked => { ExtensionsData.uninstall(); }
+        }
+
+        if ExtensionsData.detail-installed && !Form.narrow: Button {
             text: "Uninstall";
             size: Tokens.button-md;
             intent: ButtonIntent.gray-outline;

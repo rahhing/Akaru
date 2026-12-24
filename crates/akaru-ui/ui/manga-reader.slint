@@ -240,7 +240,7 @@ component ReaderSettings inherits ReaderSheet {
                 }
 
                 Button {
-                    text: "Restore defaults for " + ReaderLook.modes[MangaReaderData.mode];
+                    text: Form.narrow ? "Restore defaults" : "Restore defaults for " + ReaderLook.modes[MangaReaderData.mode];
                     icon: ReaderLook.mode-icon(MangaReaderData.mode);
                     has-icon: true;
                     size: Tokens.button-md;

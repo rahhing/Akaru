@@ -1,5 +1,6 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { Form } from "../form.slint";
 import { Look } from "../styles.slint";
 import { Pane } from "pane.slint";
 
@@ -8,9 +9,9 @@ export component CodeText inherits Text {
     property <bool> long: root.text.character-count > 10;
 
     color: Theme.ink;
-    font-size: root.long ? 24px : root.tight ? 32px : 44px;
+    font-size: root.long ? (Form.narrow ? 18px : 24px) : root.tight ? 32px : Form.narrow ? 38px : 44px;
     font-weight: Look.page-weight;
-    letter-spacing: root.long || root.tight ? 2px : 12px;
+    letter-spacing: root.long || root.tight ? (Form.narrow ? 1px : 2px) : Form.narrow ? 7px : 12px;
     vertical-alignment: center;
     overflow: elide;
 }

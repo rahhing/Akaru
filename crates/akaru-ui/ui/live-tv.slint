@@ -651,7 +651,15 @@ component RecordingList inherits ListView {
                     clicked => { LiveTvData.edit-rule(row.index); }
                 }
 
-                Button {
+                if Form.narrow && root.rules: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: @image-url("assets/icons/trash.svg");
+                    tip: row.action;
+                    size: 36px;
+                    clicked => { LiveTvData.delete-rule(row.index); }
+                }
+
+                if !Form.narrow || !root.rules: Button {
                     y: (parent.height - self.height) / 2;
                     text: row.action;
                     focused: FocusState.is(Ids.live-tv, 10 + row.index, 1);

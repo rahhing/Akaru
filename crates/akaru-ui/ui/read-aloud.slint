@@ -439,7 +439,7 @@ component Manage inherits VerticalLayout {
     alignment: start;
     HorizontalLayout {
         height: 36px;
-        Title { text: root.unfolded ? "Listening settings" : "Models"; horizontal-stretch: 1; }
+        Title { text: root.unfolded ? Form.narrow ? "Listening" : "Listening settings" : "Models"; horizontal-stretch: 1; }
         Button { rounded: true; text: "Compare models"; size: Tokens.button-md; clicked => { TtsData.command("models", TtsData.selected); } }
     }
     for model[index] in (root.unfolded || !Form.slim ? [] : TtsData.models): Row {
@@ -502,7 +502,7 @@ component Manage inherits VerticalLayout {
             rounded: true;
             text: "Advanced";
             size: Tokens.button-md;
-            has-icon: true;
+            has-icon: !Form.narrow;
             icon: TtsData.advanced ? @image-url("assets/icons/chevron-down.svg") : @image-url("assets/icons/chevron-right.svg");
             clicked => { TtsData.advanced = !TtsData.advanced; }
         }
@@ -510,7 +510,7 @@ component Manage inherits VerticalLayout {
             rounded: true;
             text: "Pronunciation";
             size: Tokens.button-md;
-            has-icon: true;
+            has-icon: !Form.narrow;
             icon: TtsData.pronouncing ? @image-url("assets/icons/chevron-down.svg") : @image-url("assets/icons/chevron-right.svg");
             clicked => { TtsData.pronouncing = !TtsData.pronouncing; }
         }

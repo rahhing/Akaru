@@ -388,9 +388,17 @@ export component AutoDownloaderPage inherits Rectangle {
 
                     HorizontalLayout {
                         height: 40px;
-                        spacing: 10px;
+                        spacing: Form.narrow ? 6px : 10px;
 
-                        if AutoDownloaderData.editing-existing: Button {
+                        if AutoDownloaderData.editing-existing && Form.narrow: IconButton {
+                            icon: @image-url("assets/icons/trash.svg");
+                            tip: "Delete";
+                            size: Tokens.button-lg;
+                            enabled: !AutoDownloaderData.busy;
+                            clicked => { AutoDownloaderData.action("delete-editor", ""); }
+                        }
+
+                        if AutoDownloaderData.editing-existing && !Form.narrow: Button {
                             text: "Delete";
                             size: Tokens.button-lg;
                             intent: ButtonIntent.gray-outline;

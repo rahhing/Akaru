@@ -481,6 +481,7 @@ export component OnboardingPage inherits Rectangle {
                                 : OnboardingData.guide == 1 ? "Stream from an online provider"
                                 : OnboardingData.guide == 2 ? "Choose a torrent release"
                                 : "Use a debrid account";
+                            wrap: Form.slim ? word-wrap : no-wrap;
                             font-size: 16px;
                             font-weight: Tokens.weight-semibold;
                             color: Theme.ink;

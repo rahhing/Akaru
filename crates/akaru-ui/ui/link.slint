@@ -248,7 +248,7 @@ component PairForm inherits VerticalLayout {
                 alignment: start;
 
                 LinkButton {
-                    text: "Copy invite address";
+                    text: Form.narrow ? "Copy address" : "Copy invite address";
                     clicked => {
                         address-copy.select-all();
                         address-copy.copy();
