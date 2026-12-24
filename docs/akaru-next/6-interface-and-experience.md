@@ -1505,6 +1505,7 @@ of one.
 The heading of a shelf that leads somewhere is a `RailHeading`, or a `RailLink` behind the style's own
 heading text (`home/heading.slint`): an arrow, one keyboard stop and one press. `Feed.lists` says which
 shelves have a list and `Feed.open-list` opens it, so a new kind of list needs no change in a style.
+Escape closes the list and gives the focus back to the heading that opened it.
 
 Reading uses saved positions and the most recent chapter lists for the active profile. It can show
 unread chapters without querying a provider for every cover. A title with no selected source opens
