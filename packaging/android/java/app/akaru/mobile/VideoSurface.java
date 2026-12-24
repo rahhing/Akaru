@@ -47,7 +47,13 @@ final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
     }
 
     void show(boolean wanted) {
-        activity.runOnUiThread(() -> setVisibility(wanted ? VISIBLE : GONE));
+        activity.runOnUiThread(() -> {
+            setVisibility(GONE);
+
+            if (wanted) {
+                setVisibility(VISIBLE);
+            }
+        });
     }
 
     void move(int left, int top, int width, int height) {
