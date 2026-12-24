@@ -69,6 +69,8 @@ targets:
     platform: iOS
     sources:
       - Tests
+      - path: ../../fixtures/player/two-minutes.mkv
+        buildPhase: resources
     dependencies:
       - target: AkaruPhone
       - target: OnlyThisMac
@@ -89,3 +91,4 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.akaru.mobile.only-this-mac
         GENERATE_INFOPLIST_FILE: YES
+        DEFINES_MODULE: NO

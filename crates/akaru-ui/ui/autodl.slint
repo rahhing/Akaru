@@ -487,11 +487,13 @@ export component AutoDownloaderPage inherits Rectangle {
             if AutoDownloaderData.tab == 3 && AutoDownloaderData.editor == 0: VerticalLayout {
                 spacing: PageLayout.shelf-gap(root.width);
 
-                HorizontalLayout {
+                GridLayout {
                     spacing: 16px;
 
                     FormSet {
-                        width: (parent.width - 16px) / 2;
+                        row: 0;
+                        col: 0;
+                        width: Form.slim ? parent.width : (parent.width - 16px) / 2;
                         legend: "New releases";
                         fields: AutoDownloaderData.settings;
 
@@ -517,7 +519,9 @@ export component AutoDownloaderPage inherits Rectangle {
                     }
 
                     FormSet {
-                        width: (parent.width - 16px) / 2;
+                        row: Form.slim ? 1 : 0;
+                        col: Form.slim ? 0 : 1;
+                        width: Form.slim ? parent.width : (parent.width - 16px) / 2;
                         legend: "Add an RSS feed";
                         fields: AutoDownloaderData.feed-form;
 
@@ -568,37 +572,45 @@ export component AutoDownloaderPage inherits Rectangle {
                 if AutoDownloaderData.editor == 1: VerticalLayout {
                     spacing: 16px;
 
-                    HorizontalLayout {
+                    GridLayout {
                         spacing: 16px;
 
                         FormSet {
-                            width: (parent.width - 16px) / 2;
-                            paired: true;
+                            row: 0;
+                            col: 0;
+                            width: Form.slim ? parent.width : (parent.width - 16px) / 2;
+                            paired: !Form.phone;
                             legend: "Title";
                             fields: AutoDownloaderData.identity;
                         }
 
                         FormSet {
-                            width: (parent.width - 16px) / 2;
-                            paired: true;
+                            row: Form.slim ? 1 : 0;
+                            col: Form.slim ? 0 : 1;
+                            width: Form.slim ? parent.width : (parent.width - 16px) / 2;
+                            paired: !Form.phone;
                             legend: "Episodes";
                             fields: AutoDownloaderData.episodes;
                         }
                     }
 
-                    HorizontalLayout {
+                    GridLayout {
                         spacing: 16px;
 
                         FormSet {
-                            width: (parent.width - 16px) / 2;
-                            paired: true;
+                            row: 0;
+                            col: 0;
+                            width: Form.slim ? parent.width : (parent.width - 16px) / 2;
+                            paired: !Form.phone;
                             legend: "Release filters";
                             fields: AutoDownloaderData.filters;
                         }
 
                         FormSet {
-                            width: (parent.width - 16px) / 2;
-                            paired: true;
+                            row: Form.slim ? 1 : 0;
+                            col: Form.slim ? 0 : 1;
+                            width: Form.slim ? parent.width : (parent.width - 16px) / 2;
+                            paired: !Form.phone;
                             legend: "Sources and scoring";
                             fields: AutoDownloaderData.sources;
                         }
@@ -614,8 +626,8 @@ export component AutoDownloaderPage inherits Rectangle {
                 if AutoDownloaderData.editor == 2: VerticalLayout {
                     spacing: 14px;
 
-                    FormSet { paired: true; legend: "Scoring profile"; fields: AutoDownloaderData.scoring; }
-                    FormSet { paired: true; legend: "Conditions"; fields: AutoDownloaderData.conditions; }
+                    FormSet { paired: !Form.slim; legend: "Scoring profile"; fields: AutoDownloaderData.scoring; }
+                    FormSet { paired: !Form.slim; legend: "Conditions"; fields: AutoDownloaderData.conditions; }
 
                     HorizontalLayout {
                         spacing: 10px;

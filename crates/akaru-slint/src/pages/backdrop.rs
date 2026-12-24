@@ -8,7 +8,7 @@ use std::{
 use slint::{ComponentHandle, Image, Timer, TimerMode, Weak};
 
 use crate::{
-    AppWindow, BackdropSpotlightData, Episode, PageBackdrop, Poster, Slide, artwork::Kind,
+    AppWindow, BackdropSpotlightData, Episode, Form, PageBackdrop, Poster, Slide, artwork::Kind,
     artwork_store::ArtworkStore,
 };
 
@@ -309,10 +309,18 @@ impl Backdrop {
                 self.show_candidates(&candidates);
             } else if let Some(image) = self.artwork.get(&shown) {
                 self.publish_spotlight(&shown, &image);
-            } else if self.home.get() {
+            } else if self.names_first() {
                 self.publish_spotlight(&shown, &Image::default());
             }
         }
+    }
+
+    fn names_first(&self) -> bool {
+        self.home.get()
+            || self
+                .ui
+                .upgrade()
+                .is_some_and(|ui| ui.global::<Form>().get_touch())
     }
 
     fn rotation_candidates(&self) -> Vec<String> {
@@ -363,7 +371,7 @@ impl Backdrop {
             self.artwork(url, &image);
         } else {
             self.artwork.request(url, Kind::Banner);
-            if self.home.get()
+            if self.names_first()
                 && let Some(ui) = self.ui.upgrade()
             {
                 if !self.following.get() {
@@ -456,7 +464,7 @@ impl Backdrop {
 
         let nothing_chosen = url.is_empty() && !self.following.get();
 
-        let mut subject = if nothing_chosen || (!self.home.get() && image.size().width == 0) {
+        let mut subject = if nothing_chosen || (!self.names_first() && image.size().width == 0) {
             Slide::default()
         } else {
             if let Some(offer) = self.offer.get() {
@@ -599,6 +607,7 @@ mod tests {
     const TURNING: &str = "https://images.test/turning.jpg";
     const FIRST: &str = "https://images.test/first.jpg";
     const SECOND: &str = "https://images.test/second.jpg";
+    const LATE: &str = "https://images.test/late.jpg";
 
     fn picture(width: u32) -> Image {
         Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::new(width, 9))
@@ -651,6 +660,29 @@ mod tests {
         assert_eq!(shown, TURNING);
         assert!(!offered.borrow().is_empty());
         assert!(offered.borrow().iter().all(|url| url == TURNING));
+    }
+
+    #[test]
+    fn a_touch_screen_names_the_title_before_its_picture_is_there() {
+        let (_pump, ui, _context) = review_window(1024, 640);
+        let runtime = runtime();
+        let backdrop = stage(&ui, &runtime, &[LATE]);
+        let title = || ui.global::<BackdropSpotlightData>().get_item().title;
+
+        backdrop.connect(&ui, String::new());
+        backdrop.refresh();
+
+        assert_eq!(title(), "");
+
+        ui.global::<Form>().set_touch(true);
+        backdrop.refresh();
+
+        assert_eq!(title(), LATE);
+
+        backdrop.artwork(LATE, &picture(14));
+
+        assert_eq!(title(), LATE);
+        assert!(ui.global::<BackdropSpotlightData>().get_item().has_banner);
     }
 
     #[test]

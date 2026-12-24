@@ -1,6 +1,6 @@
 use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 
-use akaru_app::ProfileSettings;
+use akaru_app::{AutoDownloaderTab, ProfileSettings};
 use i_slint_core::{
     InternalToken,
     accessibility::AccessibleStringProperty,
@@ -10,7 +10,7 @@ use i_slint_core::{
     platform::{InternalEvent, WindowEvent, WindowEventDispatchResult},
     window::WindowInner,
 };
-use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel, platform::Key};
 
 use super::{
     super::save,
@@ -20,8 +20,8 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, Form, HomeData, LinkData, MangaImage,
-    MangaReaderData, MetadataData, MyListsData, NavState, Navigation, PageKind, PlaybackFailure,
-    SafeEdges, SpotlightData, TitleMenu, VideoData, appearance, form,
+    MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation, PageKind,
+    PlaybackFailure, SafeEdges, SpotlightData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -302,8 +302,8 @@ impl Walk {
         self.settle();
     }
 
-    fn press_back(&self) -> bool {
-        let text: slint::SharedString = slint::platform::Key::Back.into();
+    fn press(&self, key: Key) -> bool {
+        let text: slint::SharedString = key.into();
         let window = self.ui.window();
 
         let taken = [
@@ -320,6 +320,30 @@ impl Walk {
         self.wait(Duration::from_millis(400));
 
         taken.contains(&true)
+    }
+
+    fn press_back(&self) -> bool {
+        self.press(Key::Back)
+    }
+
+    fn write_in(&self, field: &str) {
+        self.tap(self.words(field).unwrap().center());
+
+        assert!(self.writes(), "{field}");
+    }
+
+    fn writes(&self) -> bool {
+        every_item(&self.ui).iter().any(|item| {
+            item.downcast::<TextInput>()
+                .is_some_and(|input| input.as_pin_ref().has_focus())
+        })
+    }
+
+    fn words(&self, words: &str) -> Option<LogicalRect> {
+        every_item(&self.ui)
+            .iter()
+            .find(|item| label(item) == words)
+            .map(placed)
     }
 
     fn named(&self, name: &str) -> Option<LogicalRect> {
@@ -1038,6 +1062,54 @@ fn the_keyboard_covers_no_field(size: PhysicalSize) {
 }
 
 #[test]
+fn return_and_scrolling_put_the_keyboard_away() {
+    if !runs_alone("return_and_scrolling_put_the_keyboard_away") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let link = walk.ui.global::<LinkData>();
+
+    walk.settle();
+    for (page, kind, field) in [
+        (
+            Page::library("all"),
+            PageKind::Library,
+            "Search this library",
+        ),
+        (
+            Page::Search {
+                conditions: Box::default(),
+                advanced: false,
+            },
+            PageKind::Search,
+            "Search by title",
+        ),
+    ] {
+        walk.open(page, kind);
+        if !walk.writes() {
+            walk.write_in(field);
+        }
+
+        assert!(walk.press(Key::Return));
+        assert!(!walk.writes(), "{field}");
+
+        walk.write_in(field);
+        walk.drag(LogicalPoint::new(195.0, 640.0), 0.0, -200.0);
+
+        assert!(!walk.writes(), "{field}");
+    }
+
+    link.set_party("party".into());
+    link.set_chat_open(true);
+    walk.wait(Duration::from_millis(500));
+    walk.write_in("Write a message");
+
+    assert!(walk.press(Key::Return));
+    assert!(walk.writes());
+}
+
+#[test]
 fn the_play_button_keeps_to_the_title_on_show() {
     if !runs_alone("the_play_button_keeps_to_the_title_on_show") {
         return;
@@ -1152,6 +1224,58 @@ fn a_slim_phone_shows_the_tools_of_a_page() {
     }
 
     assert!(cut.is_empty(), "{cut:#?}");
+}
+
+#[test]
+fn a_slim_phone_shows_the_names_in_a_playlist() {
+    if !runs_alone("a_slim_phone_shows_the_names_in_a_playlist") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let home = walk.ui.global::<HomeData>();
+    let film = MenuRow {
+        label: "The Night Train to the End of the Line".into(),
+        ..Default::default()
+    };
+
+    walk.go_home();
+    home.set_panel(2);
+    home.set_playlist_title("Weekend films".into());
+    home.set_panel_rows(ModelRc::new(VecModel::from(vec![film])));
+    walk.wait(Duration::from_millis(600));
+    walk.take("playlist", "rows");
+
+    let name = walk
+        .words("The Night Train to the End of the Line")
+        .unwrap();
+    let tool = walk.named("Add to queue").unwrap();
+
+    assert!(name.width() > 240.0, "{name:?}");
+    assert!(!name.intersects(&tool), "{name:?} {tool:?}");
+    assert!(tool.max_x() < PHONE.width as f32, "{tool:?}");
+}
+
+#[test]
+fn a_slim_phone_lists_the_fields_of_the_auto_downloader_below_each_other() {
+    if !runs_alone("a_slim_phone_lists_the_fields_of_the_auto_downloader_below_each_other") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+
+    walk.settle();
+    walk.open(
+        Page::AutoDownloader(AutoDownloaderTab::Settings),
+        PageKind::AutoDownloader,
+    );
+    walk.take("downloader", "settings");
+
+    for legend in ["New releases", "Add an RSS feed"] {
+        let left = walk.words(legend).unwrap().min_x();
+
+        assert!(left < 80.0, "{legend}: {left}");
+    }
 }
 
 #[test]

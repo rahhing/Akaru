@@ -542,6 +542,7 @@ export component LinkChat inherits Popout {
                     interactive: root.active;
                     horizontal-stretch: 1;
                     placeholder: "Write a message";
+                    keeps-writing: true;
                     text <=> LinkData.chat-input;
                     accepted => { LinkData.action("chat-send", 0); }
                 }

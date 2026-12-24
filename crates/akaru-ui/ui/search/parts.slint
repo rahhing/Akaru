@@ -6,6 +6,7 @@ import { Look, TabForm } from "../styles.slint";
 import { ArtworkAccent } from "../components/artwork-accent.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { Form } from "../form.slint";
 import { FieldFocus } from "../state.slint";
 import { SearchChip } from "data.slint";
 
@@ -258,7 +259,13 @@ export component QueryField inherits Rectangle {
         selection-background-color: Theme.brand-700;
         selection-foreground-color: Theme.ink;
         edited => { root.edited(); }
-        accepted => { root.submitted(); }
+        accepted => {
+            root.submitted();
+            if Form.touch && self.has-focus {
+                self.clear-focus();
+                FieldFocus.editing = false;
+            }
+        }
         key-pressed(event) => {
             if root.steered(event.text, event.modifiers.control || event.modifiers.meta, event.modifiers.shift) {
                 return accept;
