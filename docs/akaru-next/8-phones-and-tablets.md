@@ -128,8 +128,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - A call pauses what plays, and it goes on afterwards. Pulling out headphones pauses it for good, and
   so does another player. During a short sound Android makes music quieter, while Read Aloud waits,
   so that no word is lost (`native_media/interruptions.rs`, `media_controls/attention.rs`).
-- On an iPhone or iPad the pages to sign in to AniList and Plex open inside of Akaru and close by
-  themselves (`mobile/ios/web_page.rs`). Other links open in the browser.
+- The pages to sign in to AniList and Plex open inside of Akaru on an iPhone or iPad
+  (`mobile/ios/web_page.rs`) and as a tab of the browser in front of it on Android
+  (`AkaruActivity.openSignIn`), and close by themselves. Other links open in the browser.
 - The screen of an iPhone or iPad stays on while something downloads and Akaru is on show, because
   a download would stop with it. Where the system carries the downloads (8.5) it turns off as usual.
 - The motor of a phone answers with a light tap: firm when a held card opens its menu, a held
@@ -229,7 +230,15 @@ Some things differ on a real phone from every simulator, and only this keeps the
 - Screen readers get the elements of Slint through AccessKit (`mobile/android/screen_reader.rs`),
   since Slint has no bridge for Android. The Java class of AccessKit is built into the app, because
   Android 9 can't load the copy the library brings along. Only code that is called from Java finds
-  the classes of the app, so the bridge is made in `AkaruActivity.connectScreenReader`.
+  the classes of the app, so the bridge is made in `AkaruActivity.connectScreenReader`. A new list is
+  told when a property it was made from changes. The place of the cursor is no property of Slint's
+  window, so it is read from `has-focus` of the field.
+- A keyboard of Android may hold back the word that is being written. Slint keeps such a word out of
+  `text`, so a search would wait for the space behind it. `mobile/android/typing.rs` takes the place
+  of the method Slint's Java class calls with each letter, and writes the whole text into the field.
+- Android 9 to 12 name no folder for temporary files. `AkaruActivity` names one in `TMPDIR` before
+  anything of Akaru runs. When the start fails, the activity ends its task as well, or Android would
+  start Akaru again and again.
 - A secure connection is checked by Android itself, with its own list of authorities. rustls asks it
   through `org.rustls.platformverifier.CertificateVerifier`, whose names are given by the crate. Web
   sockets read the same list from the files of the system.
@@ -664,13 +673,16 @@ The helper in `scripts/mobile/android/finger` is an instrumentation of its own. 
 Akaru tells screen readers about, moves up to two fingers, and turns the device. The tests are Python
 and use nothing but its standard library: `FingerTest` in `finger_test.py` finds things by their
 names and waits until they stand still, as its namesake in 8.7 does, and `StageTest` in
-`stage_test.py` starts with an empty Akaru and the services.
+`stage_test.py` starts with an empty Akaru and the services. Android keeps the elements an app told
+it, and on a busy computer it may keep old ones, so the helper makes it forget them before each look.
 
 | Tests | What the finger does |
 |---|---|
-| `places_test` | opens every place, every section of Settings and every style of a phone, goes back with the key, turns the device, leaves and returns |
+| `places_test` | opens every place, every section of Settings and every style, writes with the keys of the keyboard on the screen, goes back with the key, turns the device, leaves and returns |
 | `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again |
-| `flows_test.WatchTest` | plays an episode, pauses, seeks, turns the device, leaves and returns |
+| `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one |
+| `flows_test.WatchTest` | plays an episode and sees that its picture moves, pauses, seeks, turns the device, leaves and returns |
+| `flows_test.HearTest` | plays an album with its words and its queue, and a channel of Live TV |
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
 | `flows_test.ListenTest` | puts a book into Akaru's folder, fetches the voice and lets it read from a tapped line |
