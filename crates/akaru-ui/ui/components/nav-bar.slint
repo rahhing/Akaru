@@ -4,8 +4,8 @@ import { NavItem } from "../data.slint";
 import { ShellLayout, NavigationEdge } from "../settings-data.slint";
 import { FocusState, Ids, Tip } from "../state.slint";
 import { Avatar, ProfilesData } from "../profiles.slint";
+import { MarkOrBack } from "back-sign.slint";
 import { Icon } from "basics.slint";
-import { AkaruLogo } from "logo.slint";
 import { GlowIcon, GlowText } from "glow.slint";
 import { Motion } from "motion.slint";
 import { Navigation, NavState } from "../navigation/model.slint";
@@ -182,9 +182,9 @@ export component NavBar inherits Rectangle {
             padding-left: 4px;
             padding-right: 6px;
 
-            AkaruLogo {
-                width: 30px;
-                border-radius: self.width / 2;
+            MarkOrBack {
+                size: 30px;
+                corner: self.size / 2;
             }
         }
 

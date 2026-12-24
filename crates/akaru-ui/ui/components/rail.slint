@@ -4,7 +4,7 @@ import { NavItem } from "../data.slint";
 import { NavigationEdge, NavigationLabels, ShellLayout } from "../settings-data.slint";
 import { FocusState, Ids, Tip } from "../state.slint";
 import { Avatar, ProfilesData } from "../profiles.slint";
-import { AkaruLogo } from "logo.slint";
+import { MarkOrBack } from "back-sign.slint";
 import { CountBadge } from "nav-bar.slint";
 import { NavState } from "../navigation/model.slint";
 import { GlowIcon, GlowText } from "glow.slint";
@@ -160,11 +160,11 @@ export component Rail inherits Rectangle {
         }
         double-clicked => { root.toggle-maximize(); }
 
-        AkaruLogo {
+        MarkOrBack {
             visible: !root.under-window-buttons;
             x: (ShellLayout.rail-width - self.width) / 2;
             y: 17px + root.inset-top;
-            width: 36px;
+            size: 36px;
         }
 
         for index in root.top-items.length: RailItem {

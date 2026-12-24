@@ -1,0 +1,48 @@
+import { Form } from "../form.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { GlowIcon } from "glow.slint";
+import { AkaruLogo } from "logo.slint";
+import { Motion } from "motion.slint";
+
+export component BackSign inherits Rectangle {
+    width: Form.target;
+    height: Form.target;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: "Back";
+    accessible-action-default => { Form.back(); }
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    GlowIcon {
+        source: @image-url("../assets/icons/chevron-left.svg");
+        size: 28px;
+        rest: 0.82;
+        lit: touch.pressed;
+    }
+
+    touch := TouchArea { clicked => { Form.back(); } }
+}
+
+export component MarkOrBack inherits Rectangle {
+    in property <length> size;
+    in property <length> corner: root.size * 58 / 256;
+    property <float> turned: Form.back-in-bar ? 1 : 0;
+
+    width: root.size;
+    height: root.size;
+
+    animate turned { duration: Motion.base; easing: Tokens.ease-calm; }
+
+    if root.turned < 1: AkaruLogo {
+        width: root.size;
+        border-radius: root.corner;
+        opacity: 1 - root.turned;
+    }
+
+    if root.turned > 0: BackSign {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        opacity: root.turned;
+    }
+}

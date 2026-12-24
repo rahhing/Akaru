@@ -66,7 +66,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   does.
 - Bars, sheets and pop-ups keep clear of the status bar, the island and the home line
   (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`).
-- Back is the sign at the thumb, or the back gesture and key of Android. It closes what is open
+- Back is the sign at the thumb, or the back gesture and key of Android. On a tablet on its side it
+  is an arrow at the start of the navigation (`components/back-sign.slint`): Akaru's mark turns into
+  it, and a style without the mark has it in front of its first word or tile. It closes what is open
   first, then goes a page back, and on Home it leaves the app.
 - Two fingers enlarge a manga page up to four times, one finger then moves it, and the next page
   begins at its normal size.

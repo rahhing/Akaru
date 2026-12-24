@@ -1,6 +1,6 @@
+import { MarkOrBack } from "../../components/back-sign.slint";
 import { FocusRing } from "../../components/basics.slint";
 import { GlowIcon, GlowText } from "../../components/glow.slint";
-import { AkaruLogo } from "../../components/logo.slint";
 import { Motion } from "../../components/motion.slint";
 import { CountBadge } from "../../components/nav-bar.slint";
 import { NoticeData } from "../../components/notifications.slint";
@@ -168,10 +168,10 @@ export component StyleNavigation inherits NavigationFrame {
         drag => { root.drag(); }
         toggle-maximize => { root.toggle-maximize(); }
 
-        AkaruLogo {
+        MarkOrBack {
             x: (ColumnMetrics.closed - self.width) / 2;
             y: root.head + 5px;
-            width: 36px;
+            size: 36px;
         }
 
         for item[index] in Navigation.places: ColumnEntry {

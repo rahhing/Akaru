@@ -1,6 +1,6 @@
+import { MarkOrBack } from "../../components/back-sign.slint";
 import { Motion } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
-import { AkaruLogo } from "../../components/logo.slint";
 import { WallClock, WallClockHand } from "../../components/wall-clock.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
@@ -50,10 +50,10 @@ export component StyleNavigation inherits NavigationFrame {
             height: 0px;
         }
 
-        AkaruLogo {
+        MarkOrBack {
             x: root.leading;
             y: ShellLayout.lowered + (root.line - self.height) / 2;
-            width: 28px;
+            size: 28px;
         }
 
         tabs := NavigationWords {

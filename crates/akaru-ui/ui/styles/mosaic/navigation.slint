@@ -1,7 +1,9 @@
+import { BackSign } from "../../components/back-sign.slint";
 import { GlowIcon, GlowText } from "../../components/glow.slint";
 import { Motion } from "../../components/motion.slint";
 import { CountBadge } from "../../components/nav-bar.slint";
 import { NavItem } from "../../data.slint";
+import { Form } from "../../form.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { NavigationFrame } from "../../navigation/frame.slint";
@@ -131,6 +133,25 @@ export component StyleNavigation inherits NavigationFrame {
 
     init => { Dock.tile = root.tile; }
     changed tile => { Dock.tile = root.tile; }
+
+    if Form.back-in-bar: Rectangle {
+        x: max(4px, tiles.x - self.width - 12px);
+        y: tiles.y;
+        width: Dock.tile;
+        height: Dock.tile;
+        border-radius: Dock.radius;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.1);
+        background: Dock.resting;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 5px;
+        drop-shadow-color: Dock.shade;
+
+        BackSign {
+            width: parent.width;
+            height: parent.height;
+        }
+    }
 
     tiles := HorizontalLayout {
         x: round((root.width - self.width) / 2px) * 1px;

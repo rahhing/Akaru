@@ -1,9 +1,11 @@
+import { BackSign } from "../../components/back-sign.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
 import { GlowIcon, GlowText } from "../../components/glow.slint";
 import { CountBadge } from "../../components/nav-bar.slint";
 import { Motion } from "../../components/motion.slint";
 import { PageHead, PageLayout } from "../../components/page-layout.slint";
 import { NavItem } from "../../data.slint";
+import { Form } from "../../form.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { HomePicture } from "../../home/feature.slint";
@@ -333,6 +335,11 @@ export component StyleNavigation inherits NavigationFrame {
         x: root.gutter;
         y: root.middle - self.height / 2;
         room: tools.x - root.gutter - 12px;
+    }
+
+    if Form.back-in-bar: BackSign {
+        x: (root.gutter - self.width) / 2;
+        y: root.middle - self.height / 2;
     }
 
     tools := HorizontalLayout {

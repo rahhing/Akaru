@@ -1,4 +1,6 @@
+import { BackSign } from "../../components/back-sign.slint";
 import { PageLayout } from "../../components/page-layout.slint";
+import { Form } from "../../form.slint";
 import { Theme } from "../../generated/theme.slint";
 import { NavigationFrame } from "../../navigation/frame.slint";
 import { Navigation } from "../../navigation/model.slint";
@@ -99,6 +101,11 @@ export component StyleNavigation inherits NavigationFrame {
             item: Navigation.search;
             current: self.item.key == Navigation.current;
             chosen(key) => { root.open(key); }
+        }
+
+        if Form.back-in-bar: BackSign {
+            x: (root.gutter - self.width) / 2;
+            y: (parent.height - self.height) / 2;
         }
 
         words := NavigationWords {
