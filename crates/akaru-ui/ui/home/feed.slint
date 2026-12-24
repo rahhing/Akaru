@@ -37,6 +37,8 @@ export global Feed {
         && (self.novel ? NovelsData.notice.kind : MangaData.notice.kind) == NoticeKind.loading;
     property <[HomeRail]> waiting-rails: [{ row: 1, loading: true }, { row: 2, loading: true }, { row: 3, loading: true }];
     out property <string> status: self.waiting ? "" : self.novel ? NovelsData.notice.title : self.reading ? MangaData.notice.title : HomeData.status;
+    out property <bool> offline: self.reading ? (self.novel ? NovelsData.notice.kind : MangaData.notice.kind) == NoticeKind.offline : HomeData.offline;
+    out property <bool> only-offline: self.offline && !self.reading && !self.no-sources && self.rails.length == 0 && self.lead.length == 0;
     in-out property <length> reading-tools-width: 102px;
     out property <length> tools-width: self.reading ? self.reading-tools-width : 36px;
     out property <length> heading-inset: self.no-sources ? 0px : self.tools-width + 12px;

@@ -16,7 +16,7 @@ use akaru_app::{
 };
 use akaru_focus::{Direction, Flow, Focus, Intent, Row, RowId, Target};
 use futures_util::{StreamExt, stream};
-use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use super::{Context, Controller, Saved, backdrop::Backdrop};
 use crate::{
@@ -280,6 +280,8 @@ impl HomeController {
         });
 
         let data = ui.global::<HomeData>();
+        let says_it_is_offline =
+            !no_sources && ctx.app.is_offline_mode() && ui.global::<Form>().get_phone();
 
         let weak = Rc::downgrade(&controller);
 
@@ -296,7 +298,15 @@ impl HomeController {
         data.set_lists_connected(has_anilist(ctx));
         data.set_managed_layout(true);
         data.set_panel(0);
-        data.set_status(failure.unwrap_or_default().into());
+        data.set_offline(says_it_is_offline);
+        data.set_status(
+            if says_it_is_offline {
+                "Offline mode is on. What is on your servers is left out.".to_owned()
+            } else {
+                failure.unwrap_or_default()
+            }
+            .into(),
+        );
         controller.display_layout(&data);
         data.set_aired(ModelRc::from(controller.aired.clone()));
         data.set_scroll(0.0);
@@ -836,6 +846,12 @@ impl HomeController {
                 .iter()
                 .map(|rail| self.poster_rail(rail, &rail.empty.borrow())),
         );
+
+        if data.get_offline() {
+            rows.retain(|rail| {
+                rail.loading || rail.posters.row_count() > 0 || rail.episodes.row_count() > 0
+            });
+        }
         self.show_shelves(data, rows);
     }
 

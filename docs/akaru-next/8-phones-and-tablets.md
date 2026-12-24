@@ -74,6 +74,10 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   iPad a tap at the clock leads every page back to its top (`Clock` in `mobile/ios.rs`), as a tap on
   the chosen place in a bar does.
 - A notification that pops up goes with a flick to a side or upwards.
+- Offline mode ends with one tap on the page itself: with a finger every notice about it, the line on
+  Home and "Why won't this play?" offer "Go online" (`Notices.action`, `go_online` in
+  `pages/notice.rs`), which turns it off and loads the page again. Home leaves out the rows that need a
+  server. The desktop offers "Open Downloads" instead.
 - A sheet stands at the lower edge of a slim phone, over the bar, and goes with a pull downwards
   (`PulledSheet` in `components/overlay.slint`; `Modal`, `Drawer`, `PagePanel`, the source chooser
   and the notifications are built on it, and the panels of Home and of a title and the choice of a
@@ -563,6 +567,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_own` | finds a film somebody put into Akaru's folder, gives it its AniList number, and plays it from the library |
 | `touch_plex` | signs in to Plex, plays an episode, and the server hears how far it came |
 | `touch_mark` | holds an episode and marks it as watched and back, once each on Jellyfin, Emby and Plex, on a phone only; no other episode changes |
+| `touch_online` | turns offline mode on, opens Music and Home, and is back online with one tap, in every style of a phone and on a tablet on its side |
 | `touch_stream` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
 | `touch_save` | saves an episode and plays it with the server gone |
 | `touch_manga` | opens a manga from the list, saves a chapter, reads it with the source gone, turns its pages with a swipe and a tap, makes it one long strip, and stays on its page when the device turns |
