@@ -6,6 +6,7 @@ use crate::mpv::sys;
 pub struct MpvErrorCode(pub i32);
 
 impl MpvErrorCode {
+    pub const OPTION_NOT_FOUND: Self = Self(sys::mpv_error_MPV_ERROR_OPTION_NOT_FOUND);
     pub const UNINITIALIZED: Self = Self(sys::mpv_error_MPV_ERROR_UNINITIALIZED);
     pub const PROPERTY_UNAVAILABLE: Self = Self(sys::mpv_error_MPV_ERROR_PROPERTY_UNAVAILABLE);
     pub const NOTHING_TO_PLAY: Self = Self(sys::mpv_error_MPV_ERROR_NOTHING_TO_PLAY);

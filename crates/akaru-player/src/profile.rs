@@ -101,6 +101,8 @@ pub const COMMON_OPTIONS: &[(&str, &str)] = &[
     ("screenshot-format", "png"),
 ];
 
+pub const LUA_OPTIONS: &[&str] = &["osc", "ytdl"];
+
 impl StartupProfile {
     pub fn headless() -> Self {
         Self {

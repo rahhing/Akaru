@@ -16,6 +16,7 @@ pub type mpv_render_frame_info_flag = c_uint;
 
 pub const mpv_error_MPV_ERROR_UNINITIALIZED: mpv_error = -3;
 pub const mpv_error_MPV_ERROR_INVALID_PARAMETER: mpv_error = -4;
+pub const mpv_error_MPV_ERROR_OPTION_NOT_FOUND: mpv_error = -5;
 pub const mpv_error_MPV_ERROR_PROPERTY_UNAVAILABLE: mpv_error = -10;
 pub const mpv_error_MPV_ERROR_LOADING_FAILED: mpv_error = -13;
 pub const mpv_error_MPV_ERROR_NOTHING_TO_PLAY: mpv_error = -16;

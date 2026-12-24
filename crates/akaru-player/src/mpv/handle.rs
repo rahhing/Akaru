@@ -17,6 +17,7 @@ use crate::{
         stream::{self, ProtocolStream, StreamRegistration},
         sys,
     },
+    profile::{LUA_OPTIONS, StartupProfile},
 };
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -101,7 +102,21 @@ impl MpvHandle {
         Ok(())
     }
 
-    pub(crate) fn set_option(&self, name: &str, value: &str) -> Result<(), PlayerError> {
+    pub(crate) fn set_options(&self, profile: &StartupProfile) -> Result<(), PlayerError> {
+        for (name, value) in profile.options() {
+            match self.set_option(&name, &value) {
+                Err(PlayerError::OptionRejected {
+                    code: MpvErrorCode::OPTION_NOT_FOUND,
+                    ..
+                }) if LUA_OPTIONS.contains(&name.as_str()) => {}
+                result => result?,
+            }
+        }
+
+        Ok(())
+    }
+
+    fn set_option(&self, name: &str, value: &str) -> Result<(), PlayerError> {
         let c_name = c_string(name, "option name")?;
         let c_value = c_string(value, "option value")?;
 
