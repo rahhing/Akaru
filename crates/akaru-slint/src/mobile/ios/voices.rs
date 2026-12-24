@@ -315,7 +315,11 @@ impl DeviceVoices for Voices {
 
         if cancelled.load(Ordering::Relaxed) || speech.is_err() {
             let _the_loop_is_over = on_main_thread(|| {
-                SPEAKER.with_borrow(|speaker| speaker.as_ref().inspect(|speaker| speaker.stop()));
+                SPEAKER.with_borrow(|speaker| {
+                    if let Some(speaker) = speaker {
+                        speaker.stop();
+                    }
+                });
             });
         }
 
