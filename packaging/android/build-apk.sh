@@ -19,6 +19,7 @@ oldest=28
 newest=35
 profile="${AKARU_PROFILE:-release}"
 target="${AKARU_TARGET:-aarch64-linux-android}"
+features="${AKARU_FEATURES:-}"
 
 case "$target" in
     aarch64-linux-android) abi=arm64-v8a ;;
@@ -55,7 +56,8 @@ export CARGO_INCREMENTAL=0
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
 
 cd -- "$root"
-cargo build --locked -p akaru-android --target "$target" --profile "$profile"
+cargo build --locked -p akaru-android --target "$target" --profile "$profile" \
+    --features "$features"
 
 work="$(mktemp -d "$(dirname -- "$apk")/.apk.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
