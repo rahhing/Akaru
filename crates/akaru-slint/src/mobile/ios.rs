@@ -3,7 +3,7 @@ use std::{cell::Cell, path::PathBuf, time::Duration};
 use i_slint_core::{lengths::LogicalEdges, window::WindowInner, with_existing_context};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained};
 use objc2_foundation::NSObject;
-use objc2_ui_kit::{UIApplication, UIResponder, UIView, UIViewAutoresizing};
+use objc2_ui_kit::{UIApplication, UIResponder, UIUserInterfaceStyle, UIView, UIViewAutoresizing};
 use slint::{
     ComponentHandle, PlatformError, Timer, Weak,
     winit_030::{
@@ -16,7 +16,7 @@ use slint::{
     },
 };
 
-use crate::{AppWindow, VideoData};
+use crate::{AppWindow, Theme, VideoData};
 
 const LOW: f64 = 500.0;
 
@@ -120,6 +120,8 @@ pub fn watch(ui: &AppWindow) {
         if let Some(view) = view(&window) {
             Edges::lie_over(view, &ui, main);
         }
+
+        dress(&ui);
     });
 }
 
@@ -142,6 +144,24 @@ fn show_status(ui: &AppWindow) {
             < LOW;
 
         window.set_prefers_status_bar_hidden(filled || low);
+    });
+}
+
+pub fn dress(ui: &AppWindow) {
+    let ground = ui.global::<Theme>().get_background();
+    let bright = [ground.red(), ground.green(), ground.blue()]
+        .into_iter()
+        .all(|part| part > 127);
+    let style = if bright {
+        UIUserInterfaceStyle::Light
+    } else {
+        UIUserInterfaceStyle::Dark
+    };
+
+    ui.window().with_winit_window(|window| {
+        if let Some(window) = view(window).and_then(|view| view.window()) {
+            window.setOverrideUserInterfaceStyle(style);
+        }
     });
 }
 

@@ -280,6 +280,9 @@ pub fn apply_palette(ui: &AppWindow, palette: &Palette) {
         gray(&theme, color(palette.gray.get(shade)));
         brand(&theme, color(palette.brand.get(shade)));
     }
+
+    #[cfg(target_os = "ios")]
+    crate::mobile::dress(ui);
 }
 
 fn card_scale(size: CardSize) -> f32 {

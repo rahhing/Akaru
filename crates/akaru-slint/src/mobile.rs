@@ -12,7 +12,7 @@ pub use self::android::{
 };
 #[cfg(target_os = "ios")]
 pub use self::ios::{
-    keep_screen_on, lie_sideways, open_link, select_backend, shared_folder, watch,
+    dress, keep_screen_on, lie_sideways, open_link, select_backend, shared_folder, watch,
 };
 
 pub fn copy(text: &str) -> Result<(), PlatformError> {
