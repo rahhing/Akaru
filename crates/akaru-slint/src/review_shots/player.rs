@@ -85,7 +85,7 @@ fn track(id: i32, name: &str, detail: &str, chosen: bool) -> TrackRow {
     }
 }
 
-fn film(ui: &AppWindow) {
+pub(super) fn film(ui: &AppWindow) {
     let video = ui.global::<VideoData>();
     let segments = [
         (0.0, 0.06, "Opening", true),
@@ -454,6 +454,7 @@ fn details_and_characters_fit(width: u32, height: u32) {
             let cast = region(&ui, CAST);
 
             inside(&cast, name);
+
             assert!(!shown(&region(&ui, FACTS)), "{name}");
             assert!(
                 (cast.x + cast.width / 2.0 - width as f32 / 2.0).abs() < 1.0,
@@ -470,6 +471,7 @@ fn details_and_characters_fit(width: u32, height: u32) {
 
             video.set_cast_open(false);
             come_to_rest(&pump);
+
             assert!(!shown(&region(&ui, CAST)), "{name}");
         }
 

@@ -1,0 +1,376 @@
+use std::{path::PathBuf, time::Duration};
+
+use i_slint_core::{
+    input::{TouchHistory, TouchPhase},
+    lengths::LogicalPoint,
+    platform::{InternalEvent, WindowEvent},
+};
+use slint::{ComponentHandle, PhysicalSize};
+
+use super::{Pump, SlintContext, review_window, save};
+use crate::{AppWindow, Form, Motion, SafeEdges, form};
+
+pub(super) const UPRIGHT: PhysicalSize = PhysicalSize {
+    width: 390,
+    height: 844,
+};
+pub(super) const SIDEWAYS: PhysicalSize = PhysicalSize {
+    width: 844,
+    height: 390,
+};
+const FRAME: Duration = Duration::from_millis(16);
+const REST: usize = 90;
+
+pub(super) struct Phone {
+    pub ui: AppWindow,
+    pub size: PhysicalSize,
+    pump: Pump,
+    _context: SlintContext,
+}
+
+impl Phone {
+    pub fn new(size: PhysicalSize) -> Self {
+        let (pump, ui, context) = review_window(size.width, size.height);
+
+        form::connect(&ui, true);
+        ui.global::<Form>().set_safe(if size.height > size.width {
+            SafeEdges {
+                top: 47.0,
+                bottom: 34.0,
+                ..Default::default()
+            }
+        } else {
+            SafeEdges {
+                left: 47.0,
+                right: 47.0,
+                bottom: 21.0,
+                top: 0.0,
+            }
+        });
+        ui.global::<Motion>().set_live(true);
+
+        Self {
+            ui,
+            size,
+            pump,
+            _context: context,
+        }
+    }
+
+    pub fn wait(&self, length: Duration) {
+        self.frames((length.as_millis() / FRAME.as_millis()) as usize);
+    }
+
+    pub fn rest(&self) {
+        self.frames(REST);
+    }
+
+    fn frames(&self, count: usize) {
+        for _ in 0..count {
+            self.pump.clock.set(self.pump.clock.get() + FRAME);
+            while let Ok(event) = self.pump.events.try_recv() {
+                event();
+            }
+            slint::platform::update_timers_and_animations();
+            self.pump.window.draw_if_needed(|renderer| {
+                renderer.render(&mut self.pump.pixels.borrow_mut(), self.pump.width);
+            });
+        }
+    }
+
+    fn touch(&self, id: i32, (x, y): (f32, f32), phase: TouchPhase) {
+        self.ui
+            .window()
+            .dispatch_event(WindowEvent::internal(InternalEvent::Touch {
+                id,
+                position: LogicalPoint::new(x, y),
+                phase,
+                event_time: None,
+                history: TouchHistory::default(),
+            }));
+    }
+
+    pub fn press(&self, at: (f32, f32)) {
+        self.touch(0, at, TouchPhase::Started);
+        self.frames(1);
+    }
+
+    pub fn lift(&self, at: (f32, f32)) {
+        self.touch(0, at, TouchPhase::Ended);
+        self.frames(1);
+    }
+
+    pub fn tap(&self, at: (f32, f32)) {
+        self.press(at);
+        self.frames(3);
+        self.lift(at);
+    }
+
+    pub fn slide(&self, from: (f32, f32), to: (f32, f32)) {
+        const STEPS: u8 = 12;
+
+        for step in 1..=STEPS {
+            let share = f32::from(step) / f32::from(STEPS);
+
+            self.touch(
+                0,
+                (
+                    from.0 + (to.0 - from.0) * share,
+                    from.1 + (to.1 - from.1) * share,
+                ),
+                TouchPhase::Moved,
+            );
+            self.frames(1);
+        }
+    }
+
+    pub fn swipe(&self, from: (f32, f32), to: (f32, f32)) {
+        self.press(from);
+        self.slide(from, to);
+        self.lift(to);
+    }
+
+    pub fn pinch(&self, centre: (f32, f32), from: f32, to: f32) {
+        const STEPS: u8 = 10;
+
+        let fingers = |reach: f32| [(centre.0 - reach, centre.1), (centre.0 + reach, centre.1)];
+
+        for (id, at) in (0..).zip(fingers(from)) {
+            self.touch(id, at, TouchPhase::Started);
+        }
+        for step in 1..=STEPS {
+            let reach = from + (to - from) * f32::from(step) / f32::from(STEPS);
+
+            for (id, at) in (0..).zip(fingers(reach)) {
+                self.touch(id, at, TouchPhase::Moved);
+            }
+            self.frames(1);
+        }
+        for (id, at) in (0..).zip(fingers(to)) {
+            self.touch(id, at, TouchPhase::Ended);
+        }
+        self.frames(1);
+    }
+
+    pub fn take(&self, name: &str) {
+        self.rest();
+
+        let Some(folder) = std::env::var_os("AKARU_SHEETS").map(PathBuf::from) else {
+            return;
+        };
+        let folder = folder.join("phone");
+
+        std::fs::create_dir_all(&folder).unwrap();
+        save(&folder.join(format!("{name}.png")), &self.pump, self.size).unwrap();
+    }
+}
+
+mod watching {
+    use std::{cell::RefCell, rc::Rc};
+
+    use super::{super::player::film, *};
+    use crate::{PlayerStyle, PlayerTouch, VideoData, VideoMenuKind};
+
+    const STYLES: [(PlayerStyle, &str); 3] = [
+        (PlayerStyle::Islands, "islands"),
+        (PlayerStyle::Floating, "floating"),
+        (PlayerStyle::BigType, "big-type"),
+    ];
+    const PICTURE_MIDDLE: f32 = 47.0 + 110.0;
+
+    fn playing(size: PhysicalSize) -> Phone {
+        let phone = Phone::new(size);
+
+        film(&phone.ui);
+        phone.rest();
+        phone
+    }
+
+    fn log<T: 'static>() -> (Rc<RefCell<Vec<T>>>, Rc<RefCell<Vec<T>>>) {
+        let log = Rc::new(RefCell::new(Vec::new()));
+
+        (log.clone(), log)
+    }
+
+    #[test]
+    #[ignore = "renders the phone player into AKARU_SHEETS"]
+    fn phone_player_sheets() {
+        std::thread::scope(|threads| {
+            for (size, held) in [(UPRIGHT, "upright"), (SIDEWAYS, "sideways")] {
+                threads.spawn(move || draw(size, held));
+            }
+        });
+    }
+
+    fn draw(size: PhysicalSize, held: &str) {
+        let phone = playing(size);
+        let video = phone.ui.global::<VideoData>();
+
+        for (style, name) in STYLES {
+            video.set_style(style);
+            phone.take(&format!("player-{held}-{name}"));
+        }
+
+        video.set_style(PlayerStyle::Islands);
+        for (menu, name) in [
+            (VideoMenuKind::Subtitles, "subtitles"),
+            (VideoMenuKind::Audio, "audio"),
+            (VideoMenuKind::Settings, "settings"),
+        ] {
+            video.set_menu(menu);
+            phone.take(&format!("player-{held}-{name}"));
+        }
+        video.set_menu(VideoMenuKind::None);
+        video.set_skip_label("Skip opening".into());
+        phone.take(&format!("player-{held}-skip"));
+        video.set_skip_label("".into());
+        video.set_up_next("Next in 8 seconds".into());
+        phone.take(&format!("player-{held}-next"));
+        video.set_up_next("".into());
+
+        if held == "sideways" {
+            video.set_episodes_open(true);
+            phone.take("player-sideways-episodes");
+            video.set_episodes_open(false);
+            video.set_paused(true);
+            video.set_resting(true);
+            video.set_controls_visible(false);
+            phone.take("player-sideways-pause");
+        }
+    }
+
+    #[test]
+    fn one_tap_shows_or_hides_and_two_on_a_side_jump() {
+        let phone = playing(SIDEWAYS);
+        let (toggles, seen_toggles) = log();
+        let (jumps, seen_jumps) = log();
+
+        phone
+            .ui
+            .global::<PlayerTouch>()
+            .on_toggle_controls(move || toggles.borrow_mut().push(()));
+        phone
+            .ui
+            .global::<VideoData>()
+            .on_jump(move |seconds| jumps.borrow_mut().push(seconds));
+        phone.ui.global::<VideoData>().set_controls_visible(false);
+        phone.rest();
+
+        phone.tap((422.0, 195.0));
+
+        assert_eq!(seen_toggles.borrow().len(), 1);
+
+        phone.tap((100.0, 195.0));
+
+        assert_eq!(seen_toggles.borrow().len(), 1);
+
+        phone.wait(Duration::from_millis(400));
+
+        assert_eq!(seen_toggles.borrow().len(), 2);
+
+        for x in [760.0, 90.0] {
+            phone.tap((x, 195.0));
+            phone.tap((x, 195.0));
+            phone.wait(Duration::from_millis(400));
+        }
+
+        assert_eq!(*seen_jumps.borrow(), [10, -10]);
+        assert_eq!(seen_toggles.borrow().len(), 2);
+    }
+
+    #[test]
+    fn holding_a_finger_down_hurries_until_it_lifts() {
+        let phone = playing(SIDEWAYS);
+        let (speeds, seen) = log();
+        let (toggles, seen_toggles) = log::<()>();
+
+        phone
+            .ui
+            .global::<PlayerTouch>()
+            .on_hurry(move |on| speeds.borrow_mut().push(on));
+        phone
+            .ui
+            .global::<PlayerTouch>()
+            .on_toggle_controls(move || toggles.borrow_mut().push(()));
+        phone.ui.global::<VideoData>().set_controls_visible(false);
+        phone.rest();
+
+        phone.press((600.0, 200.0));
+        phone.wait(Duration::from_millis(700));
+
+        assert_eq!(*seen.borrow(), [true]);
+
+        phone.lift((600.0, 200.0));
+
+        assert_eq!(*seen.borrow(), [true, false]);
+
+        phone.wait(Duration::from_millis(400));
+
+        assert!(seen_toggles.borrow().is_empty());
+    }
+
+    #[test]
+    fn dragging_across_seeks_and_dragging_up_on_the_right_raises_the_volume() {
+        let phone = playing(SIDEWAYS);
+        let (seeks, seen_seeks) = log();
+        let (volumes, seen_volumes) = log();
+
+        phone
+            .ui
+            .global::<VideoData>()
+            .on_seek_to(move |fraction| seeks.borrow_mut().push(fraction));
+        phone
+            .ui
+            .global::<VideoData>()
+            .on_nudge_volume(move |change| volumes.borrow_mut().push(change));
+        phone.ui.global::<VideoData>().set_controls_visible(false);
+        phone.rest();
+
+        phone.swipe((300.0, 200.0), (510.0, 205.0));
+
+        assert_eq!(seen_seeks.borrow().len(), 1);
+        assert!((seen_seeks.borrow()[0] - 0.48).abs() < 0.02);
+
+        phone.swipe((700.0, 300.0), (704.0, 120.0));
+
+        assert_eq!(seen_seeks.borrow().len(), 1);
+        assert!(seen_volumes.borrow().iter().sum::<f32>() > 30.0);
+    }
+
+    #[test]
+    fn pinching_fills_the_screen_and_back() {
+        let phone = playing(SIDEWAYS);
+        let (fills, seen) = log();
+
+        phone
+            .ui
+            .global::<PlayerTouch>()
+            .on_fill(move |on| fills.borrow_mut().push(on));
+        phone.ui.global::<VideoData>().set_controls_visible(false);
+        phone.rest();
+
+        phone.pinch((422.0, 195.0), 60.0, 160.0);
+        phone.pinch((422.0, 195.0), 160.0, 60.0);
+
+        assert_eq!(*seen.borrow(), [true, false]);
+    }
+
+    #[test]
+    fn pulling_the_upright_picture_down_leaves_the_player() {
+        let phone = playing(UPRIGHT);
+        let (leaves, seen) = log();
+
+        phone
+            .ui
+            .global::<VideoData>()
+            .on_back(move || leaves.borrow_mut().push(()));
+
+        phone.swipe((120.0, PICTURE_MIDDLE), (126.0, PICTURE_MIDDLE + 40.0));
+
+        assert!(seen.borrow().is_empty());
+
+        phone.swipe((120.0, PICTURE_MIDDLE), (126.0, PICTURE_MIDDLE + 220.0));
+
+        assert_eq!(seen.borrow().len(), 1);
+    }
+}

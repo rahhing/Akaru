@@ -50,6 +50,7 @@ pub(super) struct State {
     task: RefCell<Option<AbortHandle>>,
     asked: Cell<bool>,
     open: Cell<bool>,
+    beside: Cell<bool>,
     season: Cell<usize>,
     listed: RefCell<Vec<(EpisodeCard, SharedString)>>,
     rows: RefCell<Rc<VecModel<PlayerEpisode>>>,
@@ -234,6 +235,14 @@ impl State {
         self.open.get()
     }
 
+    pub(super) fn keep_beside(&self, beside: bool) {
+        self.beside.set(beside);
+    }
+
+    fn is_listed(&self) -> bool {
+        self.open.get() || self.beside.get()
+    }
+
     pub(super) fn change_item(&self) {
         self.asked.set(false);
         if let Some(task) = self.task.borrow_mut().take() {
@@ -355,8 +364,10 @@ impl PlayerController {
             return;
         };
 
-        if self.shelf.is_open() {
+        if self.shelf.is_listed() {
             self.list_episodes(&ui.global::<VideoData>(), None);
+        }
+        if self.shelf.is_open() {
             self.focus_current_episode();
         }
         if ui.global::<VideoData>().get_resting() {
@@ -364,7 +375,7 @@ impl PlayerController {
         }
     }
 
-    fn list_episodes(&self, data: &VideoData<'_>, season: Option<usize>) {
+    pub(super) fn list_episodes(&self, data: &VideoData<'_>, season: Option<usize>) {
         let shelf = self
             .playing_item()
             .and_then(|playing| self.known_shelf(&playing).map(|shelf| (shelf, playing)))
@@ -477,7 +488,7 @@ impl PlayerController {
     }
 
     pub(super) fn follow_progress(&self, data: &VideoData<'_>) {
-        if !self.shelf.is_open() {
+        if !self.shelf.is_listed() {
             return;
         }
 

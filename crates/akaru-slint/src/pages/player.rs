@@ -62,6 +62,7 @@ mod rest;
 mod shelf;
 mod sound_and_text;
 mod statistics;
+mod touch;
 mod track_memory;
 mod up_next;
 
@@ -677,6 +678,7 @@ pub struct PlayerController {
     subtitle_targets: RefCell<Vec<TrackTarget>>,
     track_column: Cell<TrackKind>,
     shelf: shelf::State,
+    touch: touch::State,
     cast: cast::Cast,
     session: Arc<PlayerSession>,
     host: Option<Rc<PlayerHost>>,
@@ -953,6 +955,7 @@ impl PlayerController {
             subtitle_targets: RefCell::default(),
             track_column: Cell::new(TrackKind::Audio),
             shelf: shelf::State::default(),
+            touch: touch::State::default(),
             cast: cast::Cast::default(),
             session,
             host,
@@ -1151,6 +1154,7 @@ impl PlayerController {
             }
         };
 
+        self.connect_touch(ui);
         data.on_back(with(|controller| controller.ctx.back()));
         data.on_toggle_pause(with(|controller| {
             controller.apply(PlayerAction::TogglePause)
@@ -2420,6 +2424,10 @@ impl PlayerController {
             return;
         }
 
+        self.put_controls_away();
+    }
+
+    fn put_controls_away(&self) {
         {
             let mut chrome = self.chrome.borrow_mut();
 
@@ -2427,7 +2435,9 @@ impl PlayerController {
             chrome.anchor = chrome.pointer;
         }
 
-        ui.global::<VideoData>().set_controls_visible(false);
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<VideoData>().set_controls_visible(false);
+        }
     }
 
     fn hover(&self, fraction: f32) {

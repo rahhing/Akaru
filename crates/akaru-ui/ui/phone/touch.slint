@@ -1,0 +1,212 @@
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { Motion } from "../components/motion.slint";
+import { Form } from "../form.slint";
+import { VideoData } from "../pages.slint";
+import { PlayerStage } from "../player/stage.slint";
+import { VolumeTone } from "../player/volume.slint";
+
+export global PlayerTouch {
+    in-out property <bool> hurried;
+    in-out property <bool> filled;
+    callback toggle-controls();
+    callback keep-controls();
+    callback list-episodes();
+    callback hurry(bool);
+    callback fill(bool);
+}
+
+enum Drag { none, along, volume, away }
+
+export component PictureTouch inherits Rectangle {
+    in property <bool> can-leave;
+    property <Drag> drag;
+    property <length> start-x;
+    property <length> start-y;
+    property <length> last-y;
+    property <float> from;
+    property <bool> held;
+    property <bool> down;
+    property <int> taps;
+    property <length> tap-x;
+    out property <float> wanted: -1;
+    out property <length> pulled: root.drag == Drag.away ? max(0px, root.last-y - root.start-y) : 0px;
+
+    function side() -> int {
+        return root.tap-x < root.width * 0.35 ? -1 : root.tap-x > root.width * 0.65 ? 1 : 0;
+    }
+
+    function finish-tap() {
+        if root.taps >= 2 && root.side() != 0 && VideoData.can-seek {
+            VideoData.jump(root.side() * 10 * (root.taps - 1));
+        } else if root.taps >= 2 {
+            VideoData.toggle-pause();
+        } else {
+            PlayerTouch.toggle-controls();
+        }
+        root.taps = 0;
+    }
+
+    function let-go() {
+        if root.held {
+            PlayerTouch.hurried = false;
+            PlayerTouch.hurry(false);
+        } else if root.drag == Drag.along {
+            VideoData.seek-to(root.wanted);
+            VideoData.hover-ended();
+        } else if root.drag == Drag.away && root.last-y - root.start-y > 90px {
+            VideoData.back();
+        } else if root.drag == Drag.none {
+            root.taps += 1;
+            counting.running = false;
+            if root.taps == 1 && root.side() == 0 {
+                root.finish-tap();
+            } else {
+                counting.running = true;
+            }
+        }
+        root.reset();
+    }
+
+    function reset() {
+        holding.running = false;
+        root.held = false;
+        root.down = false;
+        root.drag = Drag.none;
+        root.wanted = -1;
+        PlayerStage.seek-fraction = -1;
+    }
+
+    counting := Timer {
+        interval: 240ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.finish-tap();
+        }
+    }
+
+    holding := Timer {
+        interval: Form.hold;
+        running: false;
+        triggered => {
+            self.running = false;
+            if root.down && root.drag == Drag.none && !VideoData.paused && !VideoData.live {
+                root.held = true;
+                PlayerTouch.hurried = true;
+                PlayerTouch.hurry(true);
+            }
+        }
+    }
+
+    pinch := ScaleRotateGestureHandler {
+        ended => {
+            if self.scale > 1.12 || self.scale < 0.9 {
+                PlayerTouch.filled = self.scale > 1;
+                PlayerTouch.fill(PlayerTouch.filled);
+            }
+        }
+
+        finger := TouchArea {
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.cancel {
+                    if root.held {
+                        PlayerTouch.hurried = false;
+                        PlayerTouch.hurry(false);
+                    }
+                    if root.drag == Drag.along { VideoData.hover-ended(); }
+                    root.reset();
+                } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                    root.start-x = self.mouse-x;
+                    root.start-y = self.mouse-y;
+                    root.last-y = self.mouse-y;
+                    root.tap-x = self.mouse-x;
+                    root.from = VideoData.progress;
+                    root.down = true;
+                    holding.running = true;
+                } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.up && root.down {
+                    root.let-go();
+                }
+            }
+
+            moved => {
+                if root.down && !root.held {
+                    let across = self.mouse-x - root.start-x;
+                    let along = self.mouse-y - root.start-y;
+
+                    if root.drag == Drag.none && max(abs(across), abs(along)) > 14px {
+                        holding.running = false;
+                        root.drag = abs(across) > abs(along) ? (VideoData.can-seek ? Drag.along : Drag.none)
+                            : root.can-leave && along > 0px && root.start-x < root.width * 0.6 ? Drag.away
+                            : root.start-x >= root.width * 0.6 ? Drag.volume : root.can-leave ? Drag.away : Drag.none;
+                        root.last-y = self.mouse-y;
+                        if root.drag == Drag.none { root.down = false; }
+                    }
+                    if root.drag == Drag.along {
+                        root.wanted = clamp(root.from + across / root.width * 0.4, 0, 1);
+                        VideoData.hover-at(root.wanted);
+                    } else if root.drag == Drag.volume {
+                        VolumeTone.step((root.last-y - self.mouse-y) / root.height * 110);
+                        root.last-y = self.mouse-y;
+                    } else if root.drag == Drag.away {
+                        root.last-y = self.mouse-y;
+                    }
+                }
+            }
+        }
+    }
+
+    hurried := Rectangle {
+        property <float> presence: PlayerTouch.hurried ? 1 : 0;
+
+        animate presence { duration: Motion.quick; easing: Tokens.ease-calm; }
+        visible: self.presence > 0;
+        opacity: self.presence;
+        y: 18px + (Form.sideways ? Form.safe.top : 0px);
+        width: speed.preferred-width + 28px;
+        height: 34px;
+        border-radius: 17px;
+        background: Overlay.dark.with-alpha(0.62);
+
+        speed := Text {
+            text: "Twice as fast";
+            color: Overlay.light;
+            font-size: 14px;
+            font-weight: Tokens.weight-semibold;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    if root.wanted >= 0: VerticalLayout {
+        alignment: center;
+        spacing: 10px;
+
+        if VideoData.thumbnails-ready && VideoData.preview-image.width > 0: HorizontalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: min(root.width * 0.42, 240px);
+                height: self.width * VideoData.preview-image.height / max(1, VideoData.preview-image.width);
+                border-radius: 12px;
+                clip: true;
+
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: VideoData.preview-image;
+                    image-fit: cover;
+                }
+            }
+        }
+
+        Text {
+            text: VideoData.preview-time;
+            color: Overlay.light;
+            font-size: 34px;
+            font-weight: Tokens.weight-bold;
+            horizontal-alignment: center;
+            stroke: Overlay.dark.with-alpha(0.4);
+            stroke-width: 1px;
+        }
+    }
+}

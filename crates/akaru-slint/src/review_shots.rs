@@ -87,6 +87,8 @@ mod page_surfaces;
 mod pages_a;
 #[path = "review_shots/pages_b.rs"]
 mod pages_b;
+#[path = "review_shots/phone.rs"]
+mod phone;
 #[path = "review_shots/places.rs"]
 mod places;
 #[path = "review_shots/player.rs"]

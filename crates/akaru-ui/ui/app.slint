@@ -76,6 +76,9 @@ import { GridMetrics } from "components/grid.slint";
 import { LibrariesPage, LibraryPage } from "libraries.slint";
 import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, BackdropSpotlightData, PlayerEpisode, PlayerFact, PlayerStyle, TitleData, TrackRow, VideoData } from "pages.slint";
 import { PlayerPage } from "player.slint";
+import { PhonePlayerPage } from "phone/player.slint";
+import { PlayerTouch } from "phone/touch.slint";
+export { PlayerTouch }
 import { VideoMenuKind } from "player/kinds.slint";
 import { PlayerStage } from "player/stage.slint";
 import { SignInPage, SignInStep } from "sign-in.slint";
@@ -612,7 +615,17 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.shown-page == PageKind.player: PlayerPage {
+        if root.shown-page == PageKind.player && Form.phone: PhonePlayerPage {
+            width: root.trailer-sheet ? root.trailer-width : parent.width;
+            height: root.trailer-sheet ? root.trailer-height : parent.height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2 + (root.trailer-sheet ? (1 - trailer.amount) * Motion.rise : 0px);
+            embedded: root.trailer-sheet;
+            opacity: root.trailer-sheet ? trailer.amount : 1;
+            claim-keys => { keys.focus(); }
+        }
+
+        if root.shown-page == PageKind.player && !Form.phone: PlayerPage {
             width: root.trailer-sheet ? root.trailer-width : parent.width;
             height: root.trailer-sheet ? root.trailer-height : parent.height;
             x: (parent.width - self.width) / 2;

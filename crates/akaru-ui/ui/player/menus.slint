@@ -341,17 +341,21 @@ component Tuner inherits Rectangle {
 export component TracksMenu inherits Panel {
     in property <length> available;
     in property <length> room;
-    property <int> rows: max(1, VideoData.audio-tracks.length, VideoData.subtitle-tracks.length);
+    in property <bool> single;
+    property <bool> hears: !root.single || VideoData.menu == VideoMenuKind.audio;
+    property <bool> reads: !root.single || VideoData.menu != VideoMenuKind.audio;
+    property <length> column: root.single ? root.width - 36px : root.width / 2 - 30px;
+    property <int> rows: max(1, root.hears ? VideoData.audio-tracks.length : 0, root.reads ? VideoData.subtitle-tracks.length : 0);
     property <length> list-height: clamp(root.rows * 54px, 54px, max(54px, min(root.available, 560px) - 174px));
 
     width: min(640px, root.room);
     height: root.list-height + 174px;
     border-radius: PlayerStage.panel-corner * 1.4;
 
-    TrackColumn {
+    if root.hears: TrackColumn {
         x: 18px;
         y: 22px;
-        width: root.width / 2 - 30px;
+        width: root.column;
         height: 28px + root.list-height;
         heading: "Audio";
         empty: "This video has no other audio";
@@ -362,7 +366,7 @@ export component TracksMenu inherits Panel {
         pick(id) => { VideoData.pick-audio(id); }
     }
 
-    Rectangle {
+    if !root.single: Rectangle {
         x: root.width / 2;
         y: 22px;
         width: 1px;
@@ -370,10 +374,10 @@ export component TracksMenu inherits Panel {
         background: Overlay.light.with-alpha(0.1);
     }
 
-    TrackColumn {
-        x: root.width / 2 + 12px;
+    if root.reads: TrackColumn {
+        x: root.single ? 18px : root.width / 2 + 12px;
         y: 22px;
-        width: root.width / 2 - 30px;
+        width: root.column;
         height: 28px + root.list-height;
         heading: "Subtitles";
         empty: "This video has no subtitles";
@@ -399,7 +403,7 @@ export component TracksMenu inherits Panel {
         height: 66px;
         spacing: 12px;
 
-        Tuner {
+        if root.reads: Tuner {
             horizontal-stretch: 1;
             label: "Subtitle size";
             value: VideoData.subtitle-size;
@@ -410,7 +414,7 @@ export component TracksMenu inherits Panel {
             change(step) => { VideoData.change-subtitle-size(step); }
         }
 
-        Tuner {
+        if root.reads: Tuner {
             horizontal-stretch: 1;
             label: "Subtitle delay";
             value: VideoData.subtitle-delay;
@@ -421,7 +425,7 @@ export component TracksMenu inherits Panel {
             change(step) => { VideoData.change-subtitle-delay(step); }
         }
 
-        Tuner {
+        if root.hears: Tuner {
             horizontal-stretch: 1;
             label: "Audio delay";
             value: VideoData.audio-delay;
