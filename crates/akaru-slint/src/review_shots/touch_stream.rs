@@ -192,6 +192,32 @@ fn extension(request: &Request, video: &str, swarm: (&str, &str)) -> Response {
     Response::new(200, body)
 }
 
+pub(super) fn add_extensions(live: &Live, shelf: &str, names: &[&str]) {
+    let extensions = live.app.extensions().unwrap();
+
+    extensions.allow_nearby_repositories().unwrap();
+    live.session.runtime.block_on(async {
+        for name in names {
+            let place = format!("{shelf}{name}.json");
+            let added = extensions.add_repository(&place, None).await.unwrap();
+            let offer = extensions
+                .snapshot()
+                .unwrap()
+                .marketplace
+                .into_iter()
+                .find(|entry| entry.repository == added.id)
+                .unwrap();
+
+            let consent = extensions
+                .prepare_install(&added.id, &offer.id)
+                .await
+                .unwrap();
+
+            extensions.approve(consent).unwrap();
+        }
+    });
+}
+
 fn debrid_answer(request: &Request, video: &str, chosen: &AtomicBool) -> Response {
     let path = request.target.split('?').next().unwrap();
 
@@ -293,29 +319,7 @@ fn plays_from_every_source(size: PhysicalSize) {
         .unwrap()
         .keep_anilist_at(list.base.clone())
         .unwrap();
-    live.session.runtime.block_on(async {
-        let extensions = live.app.extensions().unwrap();
-
-        extensions.allow_nearby_repositories().unwrap();
-        for name in ["streams", "releases"] {
-            let place = format!("{}{name}.json", shelf.base);
-            let added = extensions.add_repository(&place, None).await.unwrap();
-            let offer = extensions
-                .snapshot()
-                .unwrap()
-                .marketplace
-                .into_iter()
-                .find(|entry| entry.repository == added.id)
-                .unwrap();
-
-            let consent = extensions
-                .prepare_install(&added.id, &offer.id)
-                .await
-                .unwrap();
-
-            extensions.approve(consent).unwrap();
-        }
-    });
+    add_extensions(&live, &shelf.base, &["streams", "releases"]);
 
     live.start(Page::Home, PageKind::Home);
     connect_anilist(&live);

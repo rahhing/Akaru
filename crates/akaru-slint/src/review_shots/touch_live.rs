@@ -37,6 +37,8 @@ mod guard;
 mod hear;
 #[path = "touch_listen.rs"]
 mod listen;
+#[path = "touch_manga.rs"]
+mod manga;
 #[path = "touch_pair.rs"]
 mod pair;
 #[path = "touch_plex.rs"]
