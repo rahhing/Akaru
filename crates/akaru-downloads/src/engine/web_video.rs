@@ -11,6 +11,7 @@ use tokio::fs;
 use super::{
     EngineInner,
     files::map_io_error,
+    http_transfer::download_attachments,
     progress::{emit_progress, maybe_emit_progress},
     settle_web_video,
     worker::WorkerStop,
@@ -195,7 +196,7 @@ pub(super) async fn execute(
         actual
     };
 
-    let fetched = super::http_transfer::download_attachments(inner, &job.attachments, &dir).await;
+    let fetched = download_attachments(inner, &inner.public_client, &job.attachments, &dir).await;
     let mut sidecars = Vec::new();
 
     for attachment in &job.attachments {

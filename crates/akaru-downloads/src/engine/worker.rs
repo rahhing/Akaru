@@ -246,7 +246,7 @@ async fn execute_payload(
         }
     }
 
-    let attachment_paths = download_attachments(inner, &job.attachments, root).await;
+    let attachment_paths = download_attachments(inner, &inner.client, &job.attachments, root).await;
 
     job.resolved_attachment_paths = attachment_paths;
 
