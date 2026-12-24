@@ -42,6 +42,8 @@ pub(super) const PROGRAMMES: [&str; 3] = ["Morning Ferry", "The Harbour Report",
 
 pub(super) const OPEN_CLIP: &str = "/open/clip.mkv";
 
+pub(super) const LATER_EPISODE: &str = "The Tide Returns";
+
 const TOKEN: &str = "test-token";
 const HOUR: i64 = 3600;
 const TICKS: u64 = 10_000_000;
@@ -116,6 +118,7 @@ struct Stage {
     reports: Mutex<Vec<Report>>,
     unknown: Mutex<Vec<String>>,
     slow: AtomicBool,
+    continued: AtomicBool,
 }
 
 pub(super) struct Theatre {
@@ -144,6 +147,7 @@ impl Theatre {
             reports: Mutex::default(),
             unknown: Mutex::default(),
             slow: AtomicBool::new(false),
+            continued: AtomicBool::new(false),
         });
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
@@ -165,6 +169,10 @@ impl Theatre {
 
     pub(super) fn unknown(&self) -> Vec<String> {
         self.stage.unknown.lock().clone()
+    }
+
+    pub(super) fn add_a_season(&self) {
+        self.stage.continued.store(true, Ordering::Relaxed);
     }
 
     pub(super) fn send_slowly(&self, slow: bool) {
@@ -392,6 +400,26 @@ fn season() -> Value {
     })
 }
 
+fn later_season() -> Value {
+    let mut later = season();
+
+    later["Id"] = json!("later");
+    later["Name"] = json!("Season 2");
+    later["IndexNumber"] = json!(2);
+    later
+}
+
+fn later_episode() -> Value {
+    let mut later = episode(0);
+
+    later["Id"] = json!("return-0");
+    later["Name"] = json!(LATER_EPISODE);
+    later["ParentId"] = json!("later");
+    later["SeasonId"] = json!("later");
+    later["ParentIndexNumber"] = json!(2);
+    later
+}
+
 fn episode(index: usize) -> Value {
     json!({
         "Id": format!("episode-{index}"),
@@ -513,6 +541,8 @@ fn item(id: &str) -> Option<Value> {
     match id {
         "series" => Some(series()),
         "season" => Some(season()),
+        "later" => Some(later_season()),
+        "return-0" => Some(later_episode()),
         "album" => Some(album()),
         _ => numbered(id),
     }
@@ -529,6 +559,15 @@ fn listed(items: Vec<Value>, query: &BTreeMap<String, String>) -> Value {
         "Items": items.into_iter().skip(start).take(limit).collect::<Vec<_>>(),
         "TotalRecordCount": total,
     })
+}
+
+fn all_seasons(continued: bool) -> Vec<Value> {
+    let mut seasons = vec![season()];
+
+    if continued {
+        seasons.push(later_season());
+    }
+    seasons
 }
 
 fn all_films() -> Vec<Value> {
@@ -574,6 +613,7 @@ fn found(query: &BTreeMap<String, String>) -> Vec<Value> {
         Some("shows") => vec![series()],
         Some("series") => vec![season()],
         Some("season") => all_episodes(),
+        Some("later") => vec![later_episode()],
         Some("album") => all_songs(),
         Some("music") if kinds.contains("MusicAlbum") => vec![album()],
         Some("music") if kinds.contains("Audio") => all_songs(),
@@ -749,10 +789,22 @@ async fn answer(State(stage): State<Arc<Stage>>, request: Request) -> Response {
             })
         }
         ["Shows", "NextUp"] => answer_json(json!({"Items": [episode(0)]})),
-        ["Shows", "series", "Seasons"] => answer_json(json!({"Items": [season()]})),
-        ["Shows", "season", "Seasons"] => StatusCode::NOT_FOUND.into_response(),
+        ["Shows", "series", "Seasons"] => {
+            answer_json(json!({"Items": all_seasons(stage.continued.load(Ordering::Relaxed))}))
+        }
+        ["Shows", "season" | "later", "Seasons"] => StatusCode::NOT_FOUND.into_response(),
         ["Users", "viewer", "Items", _, "LocalTrailers"] => answer_json(json!([])),
-        ["Shows", "series", "Episodes"] => answer_json(listed(all_episodes(), &query)),
+        ["Shows", "series", "Episodes"] => {
+            let mut episodes = all_episodes();
+
+            if stage.continued.load(Ordering::Relaxed) {
+                episodes.push(later_episode());
+            }
+            if let Some(season) = query.get("SeasonId") {
+                episodes.retain(|episode| episode["SeasonId"] == season.as_str());
+            }
+            answer_json(listed(episodes, &query))
+        }
         ["MediaSegments", id] => answer_json(segments(id)),
         ["Items"] | ["Users", "viewer", "Items"] => answer_json(listed(found(&query), &query)),
         ["LiveTv", "Channels"] => answer_json(channels()),

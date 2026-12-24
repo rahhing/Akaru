@@ -27,6 +27,8 @@ use crate::{
 
 #[path = "touch_ask.rs"]
 mod ask;
+#[path = "touch_browse.rs"]
+mod browse;
 #[path = "touch_extend.rs"]
 mod extend;
 #[path = "touch_find.rs"]

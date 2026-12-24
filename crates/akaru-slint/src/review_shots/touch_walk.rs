@@ -3,6 +3,7 @@ use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 use akaru_app::ProfileSettings;
 use i_slint_core::{
     InternalToken,
+    accessibility::AccessibleStringProperty,
     input::{FocusReason, TouchHistory, TouchPhase},
     items::{Flickable, ItemRc, TextInput},
     lengths::{LogicalPoint, LogicalRect, LogicalSize},
@@ -45,6 +46,8 @@ const KEYBOARD: f32 = 336.0;
 const TALLEST_BUTTON: f32 = 60.0;
 const LINE: f32 = 15.0;
 const SLIDE_STEPS: u8 = 10;
+const SCREENS: usize = 3;
+const FEWEST_CHOICES: usize = 20;
 
 fn runs_alone(test: &str) -> bool {
     in_its_own_process(&format!("{MODULE}::{test}"))
@@ -327,6 +330,26 @@ impl Walk {
         self.tap_named("Read") && self.tap_named(place)
     }
 
+    fn choices(&self) -> Vec<(String, bool)> {
+        let lowest = self.size.height as f32 - BAR;
+        let says = |item: &ItemRc, what| {
+            item.accessible_string_property(what)
+                .is_some_and(|answer| answer == "true")
+        };
+
+        clickables(&every_item(&self.ui))
+            .iter()
+            .filter(|choice| (50.0..lowest).contains(&choice.rect.center().y))
+            .filter(|choice| says(&choice.control, AccessibleStringProperty::ItemSelectable))
+            .map(|choice| {
+                (
+                    label(&choice.control),
+                    says(&choice.control, AccessibleStringProperty::ItemSelected),
+                )
+            })
+            .collect()
+    }
+
     fn cards(&self) -> Vec<Card> {
         clickables(&every_item(&self.ui))
             .into_iter()
@@ -518,6 +541,61 @@ fn a_finger_scrolls_every_page_of_every_phone_style() {
 fn a_finger_scrolls_every_page_of_an_upright_tablet() {
     if runs_alone("a_finger_scrolls_every_page_of_an_upright_tablet") {
         each_page_scrolls(TABLET);
+    }
+}
+
+fn every_choice_answers(size: PhysicalSize) {
+    let walk = Walk::new(size);
+    let middle = LogicalPoint::new(size.width as f32 / 2.0, size.height as f32 * 0.6);
+    let mut silent = Vec::new();
+    let mut answered = Vec::new();
+
+    walk.settle();
+    for (page, kind) in pages() {
+        let mut tried = Vec::new();
+
+        walk.open(page.clone(), kind);
+        for _ in 0..SCREENS {
+            while let Some((name, _)) = walk
+                .choices()
+                .into_iter()
+                .find(|(name, chosen)| !chosen && !tried.contains(name))
+            {
+                walk.tap_named(&name);
+                walk.settle();
+
+                if walk.choices().contains(&(name.clone(), true)) {
+                    answered.push(format!("{kind:?}: {name}"));
+                } else {
+                    silent.push(format!("{kind:?}: {name}"));
+                }
+                if walk.ui.get_page() != kind {
+                    walk.open(page.clone(), kind);
+                }
+                tried.push(name);
+            }
+
+            walk.drag(middle, 0.0, -360.0);
+            walk.settle();
+        }
+        walk.take("choices", &format!("{kind:?}"));
+    }
+
+    assert!(silent.is_empty(), "{silent:#?} beside {answered:#?}");
+    assert!(answered.len() >= FEWEST_CHOICES, "{answered:#?}");
+}
+
+#[test]
+fn every_choice_on_a_phone_answers_a_tap() {
+    if runs_alone("every_choice_on_a_phone_answers_a_tap") {
+        every_choice_answers(PHONE);
+    }
+}
+
+#[test]
+fn every_choice_on_a_tablet_answers_a_tap() {
+    if runs_alone("every_choice_on_a_tablet_answers_a_tap") {
+        every_choice_answers(TABLET);
     }
 }
 
