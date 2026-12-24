@@ -120,7 +120,7 @@ fn request(
         canonical_title: None,
         canonical_episode: None,
         source: SourceKind::WebVideo {
-            site: video.site.clone(),
+            site: video.link.site().to_owned(),
         },
         metadata,
         payload: Payload::WebVideo(WebVideoPayload {

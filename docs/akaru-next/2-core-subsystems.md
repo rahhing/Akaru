@@ -627,7 +627,8 @@ as external tracks. An initial HTTP 403 triggers one fresh lookup. Live and save
 videos bypass tracking and Discord presence. Live videos can only be played.
 
 A saved video lies under `Web/<uploader>/<title> [<id>]` in the downloads folder with its
-picture and subtitles. A finished download replaces a file left there by an earlier one.
+picture and subtitles. A finished download replaces a file left there by an earlier one. The
+site of the link stands in for a missing uploader, and also for one that is an e-mail address.
 The card in Spotlight is described in
 [6.5.15](6-interface-and-experience.md#6515-spotlight).
 

@@ -47,6 +47,13 @@ impl WebLink {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    pub fn site(&self) -> &str {
+        let address = self.0.split_once("://").map_or("", |(_, rest)| rest);
+        let host = address.split(['/', '?', '#']).next().unwrap_or_default();
+
+        host.strip_prefix("www.").unwrap_or(host)
+    }
 }
 
 impl TryFrom<String> for WebLink {
@@ -379,6 +386,17 @@ mod tests {
         let link = WebLink::parse("  HTTPS://EXAMPLE.ORG/watch?v=1  ").unwrap();
 
         assert_eq!(link.as_str(), "https://example.org/watch?v=1");
+
+        for (address, site) in [
+            ("https://www.example.org/watch", "example.org"),
+            ("https://example.org?v=1", "example.org"),
+            (
+                "http://media.example.org:8080/a#b",
+                "media.example.org:8080",
+            ),
+        ] {
+            assert_eq!(WebLink::parse(address).unwrap().site(), site);
+        }
         for bad in [
             "file:///tmp/test",
             "magnet:?xt=1",

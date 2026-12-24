@@ -58,7 +58,7 @@ pub fn listed_metadata(video: &WebVideo) -> DownloadItemMetadata {
 
 fn maker(video: &WebVideo) -> &str {
     if video.uploader.is_empty() {
-        &video.site
+        video.link.site()
     } else {
         &video.uploader
     }

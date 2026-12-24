@@ -344,11 +344,18 @@ fn preview(site: &str, id: &str) -> Option<WebLink> {
         .flatten()
 }
 
+fn is_mail_address(name: &str) -> bool {
+    name.split_once('@').is_some_and(|(person, host)| {
+        !person.is_empty() && host.contains('.') && !name.contains(char::is_whitespace)
+    })
+}
+
 fn described(info: &VideoInfo, link: WebLink, site: &str) -> WebVideo {
     let live = live(info);
     let uploader = ["uploader", "channel", "creator"]
         .iter()
-        .find_map(|k| info.extra.get(*k)?.as_str())
+        .filter_map(|key| info.extra.get(*key)?.as_str())
+        .find(|name| !is_mail_address(name))
         .unwrap_or_default();
     let length = info
         .metadata
@@ -393,6 +400,22 @@ mod tests {
 
     fn info() -> VideoInfo {
         serde_json::from_str(include_str!("qualities.json")).unwrap()
+    }
+
+    #[test]
+    fn a_mail_address_is_no_name() {
+        for address in ["someone@example.org", "a.b@mail.example.org"] {
+            assert!(is_mail_address(address), "{address}");
+        }
+        for name in [
+            "Small Observatory",
+            "@observatory",
+            "Rings @ Saturn",
+            "me@home",
+            "",
+        ] {
+            assert!(!is_mail_address(name), "{name}");
+        }
     }
 
     #[test]
