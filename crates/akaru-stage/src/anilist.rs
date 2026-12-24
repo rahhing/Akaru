@@ -4,12 +4,14 @@ use serde_json::{Value, json};
 
 use crate::{
     hall::{Answer, Asked, Hall},
-    words::{ANIME, CHAPTERS, EPISODES, HERO, MANGA},
+    statistics,
+    words::{ANIME, CHAPTERS, EPISODES, HERO, LIGHT_NOVELS, MANGA},
 };
 
 const VIEWER: &str = include_str!("../../akaru-anilist/tests/fixtures/viewer.json");
 const COLLECTION: &str = include_str!("../../akaru-anilist/tests/fixtures/collection.json");
 const MANGA_ID: usize = 50;
+pub(crate) const FIRST_NOVEL: usize = 60;
 const FIRST_AIRING: i64 = 600;
 const LAST_AIRED: i64 = -86_400;
 const BETWEEN: i64 = 300;
@@ -96,6 +98,11 @@ pub(crate) fn answer(hall: &Hall, asked: &Asked) -> Answer {
         "Schedule" => json!({"p1": airing_within(wanted), "p2": nothing_airing()}),
         "DiscoverSequels" => json!({"Page": page(chosen(&wanted["ids"]))}),
         "ListManga" | "TrendingMangaQuery" => json!({"Page": page(vec![title(MANGA_ID)])}),
+        "BrowseQuery" => json!({"Page": page(found(wanted))}),
+        "Facets" => facets(),
+        "ViewerStats" => statistics::of_the_viewer(),
+        "Novels" => rows_of(&request, "row"),
+        "Pictures" => rows_of(&request, "page"),
         "ListCardsQuery" => json!({"Page": page(chosen(&wanted["ids"]))}),
         _ => return Answer::Unknown,
     };
@@ -154,6 +161,47 @@ fn chosen(ids: &Value) -> Vec<Value> {
     }
 }
 
+fn found(wanted: &Value) -> Vec<Value> {
+    let all = match wanted["kind"].as_str() {
+        Some("MANGA") => vec![title(MANGA_ID)],
+        _ => every_anime(),
+    };
+    let Some(text) = wanted["search"].as_str().map(str::to_lowercase) else {
+        return all;
+    };
+
+    all.into_iter()
+        .filter(|media| {
+            media["title"]["english"]
+                .as_str()
+                .is_some_and(|name| name.to_lowercase().contains(&text))
+        })
+        .collect()
+}
+
+fn facets() -> Value {
+    json!({
+        "GenreCollection": ["Action", "Drama", "Mystery"],
+        "MediaTagCollection": [{
+            "id": 1, "name": "Island", "description": null, "category": "Setting",
+            "rank": null, "isGeneralSpoiler": false, "isMediaSpoiler": false, "isAdult": false,
+        }],
+    })
+}
+
+fn rows_of(request: &Value, name: &str) -> Value {
+    let query = request["query"].as_str().unwrap_or_default();
+    let count = query.matches(": Page(").count() + query.matches(":Page(").count();
+
+    (0..count)
+        .map(|row| {
+            let novels = (0..LIGHT_NOVELS.len()).map(|index| light_novel(index + row));
+
+            (format!("{name}{row}"), page(novels.collect()))
+        })
+        .collect()
+}
+
 fn every_anime() -> Vec<Value> {
     (1..=ANIME.len()).map(title).collect()
 }
@@ -161,6 +209,9 @@ fn every_anime() -> Vec<Value> {
 fn title(id: usize) -> Value {
     if id == MANGA_ID {
         return manga();
+    }
+    if (FIRST_NOVEL..FIRST_NOVEL + LIGHT_NOVELS.len()).contains(&id) {
+        return light_novel(id - FIRST_NOVEL);
     }
 
     let mut anime = anime((id.max(1) - 1) % ANIME.len());
@@ -225,6 +276,24 @@ fn manga() -> Value {
     }
 
     manga
+}
+
+fn light_novel(index: usize) -> Value {
+    let index = index % LIGHT_NOVELS.len();
+    let id = FIRST_NOVEL + index;
+    let mut novel = manga();
+
+    novel["id"] = json!(id);
+    novel["format"] = json!("NOVEL");
+    novel["title"] = names(LIGHT_NOVELS[index]);
+    novel["description"] = json!("A made-up light novel for a test.");
+    novel["coverImage"] = cover(id);
+    novel["bannerImage"] = json!(format!("https://s4.anilist.co/banners/{id}.jpg"));
+    novel["relations"] = json!({"edges": [
+        {"relationType": "ADAPTATION", "node": anime(index % ANIME.len())},
+    ]});
+
+    novel
 }
 
 fn names(name: &str) -> Value {

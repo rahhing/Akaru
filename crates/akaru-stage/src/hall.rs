@@ -20,8 +20,8 @@ use serde_json::{Value, json};
 use url::Url;
 
 use crate::{
-    Service, anilist, anilist::Lists, debrid, dubs, market, mediabrowser, plex, props::Props,
-    seerr, swarm::Release, trackers, voices,
+    Service, anilist, anilist::Lists, debrid, dubs, market, mediabrowser, novels, numbers, plex,
+    props::Props, seerr, swarm::Release, trackers, voices,
 };
 
 const LARGEST_BODY: usize = 1024 * 1024;
@@ -353,6 +353,8 @@ impl Hall {
             Service::Emby | Service::Jellyfin => mediabrowser::answer(self, service, asked),
             Service::Files => asked.part_of(&self.props.clip.bytes),
             Service::Market => market::answer(self, asked),
+            Service::Novels => novels::answer(self, asked),
+            Service::Numbers => numbers::answer(asked),
             Service::Pages => {
                 if self.slow.load(Ordering::Relaxed) {
                     tokio::time::sleep(PAGE_PAUSE).await;

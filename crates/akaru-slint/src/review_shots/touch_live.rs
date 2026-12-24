@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use akaru_app::{App, MemorySecretStore, StartConfig};
+use akaru_app::{App, MemorySecretStore, StartConfig, StartupOptions};
 use akaru_stage::{Heard, Service, Setting, Stage};
 use i_slint_core::{
     items::TextInput,
@@ -58,6 +58,8 @@ mod stream;
 mod track;
 #[path = "touch_tune.rs"]
 mod tune;
+#[path = "touch_visit.rs"]
+mod visit;
 #[path = "touch_watch.rs"]
 mod watch;
 
@@ -75,12 +77,16 @@ fn runs_alone(module: &str, test: &str) -> bool {
 
 async fn start_app(folder: &Path) -> App {
     let documents = folder.join("Documents");
-    let app = App::start(
+    let app = App::start_with(
         StartConfig {
             database_path: folder.join("accounts.redb"),
             synthetic_catalog: false,
         },
         Arc::new(MemorySecretStore::default()),
+        StartupOptions {
+            online_metadata: true,
+            ..StartupOptions::default()
+        },
     )
     .await
     .unwrap();

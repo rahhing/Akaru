@@ -4,11 +4,14 @@ mod dubs;
 mod hall;
 mod market;
 mod mediabrowser;
+mod novels;
+mod numbers;
 #[cfg(feature = "link")]
 mod peer;
 mod plex;
 mod props;
 mod seerr;
+mod statistics;
 mod swarm;
 mod trackers;
 mod voices;
@@ -64,6 +67,8 @@ pub enum Service {
     Files,
     Jellyfin,
     Market,
+    Novels,
+    Numbers,
     Pages,
     Plex,
     Seerr,
@@ -73,7 +78,7 @@ pub enum Service {
 }
 
 impl Service {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::AniList,
         Self::Debrid,
         Self::Dubs,
@@ -81,6 +86,8 @@ impl Service {
         Self::Files,
         Self::Jellyfin,
         Self::Market,
+        Self::Novels,
+        Self::Numbers,
         Self::Pages,
         Self::Plex,
         Self::Seerr,
@@ -98,6 +105,8 @@ impl Service {
             Self::Files => "files",
             Self::Jellyfin => "jellyfin",
             Self::Market => "market",
+            Self::Novels => "novels",
+            Self::Numbers => "numbers",
             Self::Pages => "pages",
             Self::Plex => "plex",
             Self::Seerr => "seerr",
@@ -114,6 +123,8 @@ impl Service {
     fn of(host: &str, path: &str) -> Option<Self> {
         Some(match host {
             "anilist.co" | "graphql.anilist.co" | "s4.anilist.co" => Self::AniList,
+            "api.ani.zip" => Self::Numbers,
+            "api.mangabaka.org" => Self::Novels,
             "api.real-debrid.com" => Self::Debrid,
             "app.plex.tv"
             | "clients.plex.tv"

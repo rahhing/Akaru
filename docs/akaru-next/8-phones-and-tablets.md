@@ -133,6 +133,8 @@ with a finger, once at 390x844 and once at 834x1194:
 
 | File | What the finger does |
 |---|---|
+| `touch_begin` | goes through the first start: a name, a style, a media server, Home |
+| `touch_visit` | opens every place and both kinds of novels with all services there, and nothing asked stays without an answer |
 | `touch_watch` | signs in to Jellyfin or Emby, plays an episode, skips the opening, changes subtitles, goes to the next one; every look of the player on its side |
 | `touch_plex` | signs in to Plex, plays an episode, and the server hears how far it came |
 | `touch_stream` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
@@ -157,10 +159,11 @@ keyboard of a real iPhone, iPad or Android device are untested.
 
 ### The made-up services
 
-`crates/akaru-stage` answers for Jellyfin, Emby, Plex, AniList, the list of dubbed episodes,
-MyAnimeList, Trakt, Simkl, MDBList, Real-Debrid, Seerr, a shop with four extensions, a torrent with
-one seeder, the voices of Read Aloud and a computer on Akaru Link. All of them share one address, and
-the first part of the path names the service: `http://127.0.0.1:4700/graphql.anilist.co/`.
+`crates/akaru-stage` answers for Jellyfin, Emby, Plex, AniList, the numbers that link a series of a
+library to AniList, the list of dubbed episodes, MyAnimeList, Trakt, Simkl, MDBList, the web novels
+of MangaBaka, Real-Debrid, Seerr, a shop with four extensions, a torrent with one seeder, the voices
+of Read Aloud and a computer on Akaru Link. All of them share one address, and the first part of the
+path names the service: `http://127.0.0.1:4700/graphql.anilist.co/`.
 
 An app built with the feature `stand-in` can be told to send everything there. `akaru-net` then
 turns each outside address into its place on the stage before it connects, and refuses to connect

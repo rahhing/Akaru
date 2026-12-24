@@ -29,6 +29,22 @@ pub const CHAPTERS: usize = 3;
 pub const PAGES: usize = 4;
 pub const ANILIST_TOKEN: &str = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature";
 
+pub const WEB_NOVELS: [&str; 6] = [
+    "The Midnight Atlas",
+    "A Garden in Winter",
+    "The Clockmaker of Low Harbour",
+    "Salt and Signal",
+    "The Ninth Lantern",
+    "Letters to the Reef",
+];
+pub const LIGHT_NOVELS: [&str; 6] = [
+    "Harbour Nine After School",
+    "My Neighbour Keeps a Lighthouse",
+    "The Quiet Meridian: Afterword",
+    "Paper Compass, Volume Zero",
+    "Reborn as a Tide Table",
+    "Snowed In with the Ferry Crew",
+];
 pub const NOVELS: &str = "Lantern Library";
 pub const NOVEL_CHAPTER: &str = "Across the bay";
 pub const NOVEL_LINES: [&str; 6] = [

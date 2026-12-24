@@ -821,7 +821,6 @@ dependencies = [
  "akaru-discord",
  "akaru-focus",
  "akaru-framing",
- "akaru-ids",
  "akaru-net",
  "akaru-player",
  "akaru-present",

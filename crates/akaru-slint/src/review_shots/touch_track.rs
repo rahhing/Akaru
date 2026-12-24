@@ -1,6 +1,5 @@
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 
-use akaru_ids::{CatalogId, Dataset, Entry, EntryKind, Index};
 use akaru_stage::{
     Service,
     words::{ANILIST_TOKEN, ANIME, EPISODES},
@@ -15,31 +14,8 @@ use super::{
 use crate::{AccountsData, MyListsData, PageKind, VideoData, navigation::Page};
 
 const ALONE: &str = "track";
-const TRACKERS: [(&str, &str); 4] = [
-    ("api.myanimelist.net", "MyAnimeList"),
-    ("api.trakt.tv", "Trakt"),
-    ("api.simkl.com", "Simkl"),
-    ("api.mdblist.com", "MDBList"),
-];
-
-fn catalogue() -> Arc<Index> {
-    Arc::new(
-        Dataset::new(
-            vec![Entry {
-                ids: vec![
-                    CatalogId::AniList(1),
-                    CatalogId::MyAnimeList(9),
-                    CatalogId::TvdbSeries(42),
-                ],
-                kind: EntryKind::Tv,
-                tvdb_season: Some(1),
-                ..Entry::default()
-            }],
-            Vec::new(),
-        )
-        .index(),
-    )
-}
+const TRACKERS: [&str; 4] = ["MyAnimeList", "Trakt", "Simkl", "MDBList"];
+const TOLD_BY_SERIES: [&str; 3] = ["api.trakt.tv", "api.simkl.com", "api.mdblist.com"];
 
 fn changes(live: &Live) -> Vec<Value> {
     live.told(Service::AniList, "/")
@@ -108,8 +84,7 @@ fn progress_reaches_every_list(size: PhysicalSize) {
     let accounts = live.ui.global::<AccountsData>();
     let video = live.ui.global::<VideoData>();
 
-    live.stage.welcome(&[Service::Trackers]);
-    live.app.set_tracking_index(catalogue());
+    live.stage.welcome(&[Service::Numbers, Service::Trackers]);
     live.app
         .tracking()
         .unwrap()
@@ -125,7 +100,7 @@ fn progress_reaches_every_list(size: PhysicalSize) {
         .map(|tracker| tracker.title.to_string())
         .collect();
 
-    assert_eq!(connected, TRACKERS.map(|(_, name)| name));
+    assert_eq!(connected, TRACKERS);
 
     live.session.router.open(Page::Home);
     live.until("Home", || live.ui.get_page() == PageKind::Home);
@@ -144,8 +119,8 @@ fn progress_reaches_every_list(size: PhysicalSize) {
     live.until("the title page", || live.ui.get_page() == PageKind::Title);
     live.until("the change on AniList", || !changes(&live).is_empty());
 
-    for (host, name) in TRACKERS {
-        live.until(name, || {
+    for host in TOLD_BY_SERIES {
+        live.until(host, || {
             live.stage
                 .heard(Service::Trackers)
                 .iter()
