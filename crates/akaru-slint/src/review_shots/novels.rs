@@ -15,14 +15,14 @@ use tokio::runtime::Runtime;
 
 use super::super::{Shots, review_window};
 use crate::{
-    DownloadPhase, NovelsData, PageKind, ShellLayout,
+    DownloadPhase, NoticeKind, NovelsData, PageKind, ShellLayout,
     artwork_store::ArtworkStore,
     cards::Cards,
     frames::Frames,
     keys::Pressed,
     navigation::Page,
     pages::{
-        Command, Context, Controller,
+        Command, Context, Controller, notice,
         novels::{NovelRequest, NovelsController},
     },
     presence::{ReadingContext, ReadingKind},
@@ -582,7 +582,7 @@ fn review_novels() {
     capture("arc-single");
     drop(entry);
 
-    let reopened = NovelsController::open(&ctx, ui, saga).unwrap();
+    let reopened = NovelsController::open(&ctx, ui, saga.clone()).unwrap();
 
     wait(&loaded);
 
@@ -591,7 +591,7 @@ fn review_novels() {
 
     drop(reopened);
 
-    let _flat = NovelsController::open(&ctx, ui, flat).unwrap();
+    let undivided = NovelsController::open(&ctx, ui, flat).unwrap();
 
     wait(&loaded);
 
@@ -601,4 +601,15 @@ fn review_novels() {
     assert_eq!(data.get_total(), 12);
 
     capture("flat");
+    drop(undivided);
+    ctx.app.set_offline_mode(true).unwrap();
+
+    let _offline = NovelsController::open(&ctx, ui, saga).unwrap();
+
+    wait(&|| data.get_notice().kind == NoticeKind::Offline);
+
+    assert_eq!(data.get_notice(), notice::offline());
+    assert_eq!(data.get_chapters().row_count(), 0);
+
+    capture("offline");
 }
