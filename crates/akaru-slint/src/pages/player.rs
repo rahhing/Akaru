@@ -3502,6 +3502,7 @@ impl Controller for PlayerController {
             {
                 form::fill_screen(&ui, false);
                 crate::mobile::lie_sideways(&ui, false);
+                self.give_light_back(&ui);
             }
         }
         if let Some(task) = self.tuning.borrow_mut().take() {

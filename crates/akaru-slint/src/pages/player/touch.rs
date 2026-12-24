@@ -17,6 +17,8 @@ const LONGEST_REACH: Duration = Duration::from_secs(600);
 #[derive(Default)]
 pub(super) struct State {
     speed_before: Cell<Option<f64>>,
+    #[cfg(mobile)]
+    light: crate::mobile::ScreenLight,
 }
 
 impl PlayerController {
@@ -49,6 +51,43 @@ impl PlayerController {
         touch.on_list_episodes(with(Self::list_episodes_beside));
         touch.on_hurry(switched(Self::hurry));
         touch.on_fill(switched(Self::fill));
+        #[cfg(mobile)]
+        {
+            touch.set_dims(true);
+            touch.on_hold_light(switched(Self::hold_light));
+            touch.on_brighten({
+                let weak = Rc::downgrade(self);
+
+                move |by| {
+                    if let Some(controller) = weak.upgrade() {
+                        controller.brighten(by);
+                    }
+                }
+            });
+        }
+    }
+
+    #[cfg(mobile)]
+    fn brighten(&self, by: f32) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+
+        if let Some(light) = self.touch.light.change(&ui, by) {
+            ui.global::<PlayerTouch>().set_light(light);
+        }
+    }
+
+    #[cfg(mobile)]
+    fn hold_light(&self, on: bool) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            self.touch.light.hold(&ui, on);
+        }
+    }
+
+    #[cfg(mobile)]
+    pub(super) fn give_light_back(&self, ui: &AppWindow) {
+        self.touch.light.end(ui);
     }
 
     fn toggle_controls(&self) {

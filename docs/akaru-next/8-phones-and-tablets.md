@@ -97,9 +97,15 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   when it changes; Android is asked when Akaru starts and when a setting changes.
 - In the player a tap shows or hides the controls, two taps on a side jump 10 seconds, holding
   doubles the speed, a drag across seeks, a drag up on the right changes the volume, a pinch fills
-  the screen, and pulling the upright picture down leaves. "Speed" in its settings keeps another
-  speed, because there are no keys for it. Neither is offered in a watch party, which sets the
-  speed itself to stay together.
+  the screen, and pulling the upright picture down leaves. A drag across the whole screen seeks at
+  most ten minutes, so that a place in a film can be met (`PlayerTouch.reach`). "Speed" is the first
+  row of its settings, because there are no keys for it. Neither is offered in a watch party, which
+  sets the speed itself to stay together.
+- With the device on its side a drag up on the left changes the brightness of the screen
+  (`mobile/light.rs`). The usual brightness comes back when the player closes or Akaru is left.
+- The lock among the buttons of the player on its side puts them away until "Unlock the controls" is
+  tapped, which shows for three seconds after a tap or after Back. While it is locked a finger
+  changes nothing.
 - The controls of the player stay while a finger is on one of them, and go 3.5 seconds after the
   last touch. Pressing the picture never counts as a pointer that moved, or the same tap would show
   and hide them.

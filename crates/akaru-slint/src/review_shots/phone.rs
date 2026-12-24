@@ -379,6 +379,34 @@ mod watching {
         on_every_laid_screen(drags_seek_and_change_the_volume);
     }
 
+    fn drags_on_the_left_change_the_brightness(size: PhysicalSize) {
+        let phone = playing(size);
+        let touch = phone.ui.global::<PlayerTouch>();
+        let (steps, seen) = log();
+        let (low, high) = (phone.at(0.2, 0.77), phone.at(0.204, 0.31));
+
+        touch.on_brighten(move |by| steps.borrow_mut().push(by));
+        phone.ui.global::<VideoData>().set_controls_visible(false);
+        phone.rest();
+        phone.swipe(low, high);
+
+        assert!(seen.borrow().is_empty(), "a screen that cannot be dimmed");
+
+        touch.set_dims(true);
+        touch.set_light(0.6);
+        phone.press(low);
+        phone.slide(low, high);
+        phone.take(&format!("player-{}-brightness", size.width));
+        phone.lift(high);
+
+        assert!(seen.borrow().iter().sum::<f32>() > 0.3, "{seen:?}");
+    }
+
+    #[test]
+    fn dragging_up_on_the_left_brightens_the_screen() {
+        on_every_laid_screen(drags_on_the_left_change_the_brightness);
+    }
+
     fn a_pinch_fills(size: PhysicalSize) {
         let phone = playing(size);
         let (fills, seen) = log();

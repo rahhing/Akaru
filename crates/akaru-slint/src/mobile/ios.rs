@@ -19,9 +19,9 @@ use objc2_foundation::{
 };
 use objc2_ui_kit::{
     UIAccessibilityIsReduceMotionEnabled, UIAccessibilityReduceMotionStatusDidChangeNotification,
-    UIApplication, UIDevice, UIEdgeInsets, UIResponder, UIScrollView, UIScrollViewDelegate,
-    UIUserInterfaceIdiom, UIUserInterfaceStyle, UIView, UIViewAutoresizing, UIViewLayoutRegion,
-    UIViewLayoutRegionAdaptivityAxis,
+    UIApplication, UIDevice, UIEdgeInsets, UIResponder, UIScreen, UIScrollView,
+    UIScrollViewDelegate, UIUserInterfaceIdiom, UIUserInterfaceStyle, UIView, UIViewAutoresizing,
+    UIViewLayoutRegion, UIViewLayoutRegionAdaptivityAxis,
 };
 use slint::{
     ComponentHandle, PlatformError, Timer, Weak,
@@ -302,6 +302,31 @@ pub fn keep_screen_on(on: bool) {
     if let Some(main) = MainThreadMarker::new() {
         UIApplication::sharedApplication(main).setIdleTimerDisabled(on);
     }
+}
+
+pub(super) fn screen_light(ui: &AppWindow) -> Option<f32> {
+    screen(ui).map(|screen| screen.brightness() as f32)
+}
+
+pub(super) fn light_screen(ui: &AppWindow, light: f32) {
+    if let Some(screen) = screen(ui) {
+        screen.setBrightness(light.into());
+    }
+}
+
+pub(super) fn give_light_back(ui: &AppWindow, usual: f32) {
+    light_screen(ui, usual);
+}
+
+fn screen(ui: &AppWindow) -> Option<Retained<UIScreen>> {
+    ui.window()
+        .with_winit_window(|window| {
+            view(window)?
+                .window()?
+                .windowScene()
+                .map(|scene| scene.screen())
+        })
+        .flatten()
 }
 
 pub fn lie_sideways(ui: &AppWindow, on: bool) {

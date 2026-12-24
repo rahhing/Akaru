@@ -14,14 +14,18 @@ export global PlayerTouch {
     in-out property <int> asked-to-unlock;
     in-out property <float> reach: 0.4;
     in-out property <length> free-top;
+    in-out property <bool> dims;
+    in-out property <float> light;
     callback toggle-controls();
     callback keep-controls();
     callback list-episodes();
     callback hurry(bool);
     callback fill(bool);
+    callback brighten(float);
+    callback hold-light(bool);
 }
 
-enum Drag { none, along, volume, away }
+enum Drag { none, along, volume, light, away }
 
 export component PictureTouch inherits Rectangle {
     in property <bool> can-leave;
@@ -36,6 +40,7 @@ export component PictureTouch inherits Rectangle {
     property <int> taps;
     property <length> tap-x;
     out property <float> wanted: -1;
+    out property <bool> lighting: root.drag == Drag.light;
     out property <length> pulled: root.drag == Drag.away ? max(0px, root.last-y - root.start-y) : 0px;
 
     function side() -> int {
@@ -145,7 +150,8 @@ export component PictureTouch inherits Rectangle {
                         holding.running = false;
                         root.drag = abs(across) > abs(along) ? (VideoData.can-seek ? Drag.along : Drag.none)
                             : root.can-leave && along > 0px && root.start-x < root.width * 0.6 ? Drag.away
-                            : root.start-x >= root.width * 0.6 ? Drag.volume : root.can-leave ? Drag.away : Drag.none;
+                            : root.start-x >= root.width * 0.6 ? Drag.volume : root.can-leave ? Drag.away
+                            : PlayerTouch.dims && root.start-x < root.width * 0.4 ? Drag.light : Drag.none;
                         root.last-y = self.mouse-y;
                         if root.drag == Drag.none { root.down = false; }
                     }
@@ -155,6 +161,9 @@ export component PictureTouch inherits Rectangle {
                         VideoData.hover-at(root.wanted);
                     } else if root.drag == Drag.volume {
                         VolumeTone.step((root.last-y - self.mouse-y) / root.height * 110);
+                        root.last-y = self.mouse-y;
+                    } else if root.drag == Drag.light {
+                        PlayerTouch.brighten((root.last-y - self.mouse-y) / root.height * 1.1);
                         root.last-y = self.mouse-y;
                     } else if root.drag == Drag.away {
                         root.last-y = self.mouse-y;

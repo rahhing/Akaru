@@ -1,3 +1,4 @@
+import { Icon } from "../components/basics.slint";
 import { Motion } from "../components/motion.slint";
 import { Presence } from "../components/overlay.slint";
 import { Form } from "../form.slint";
@@ -6,7 +7,7 @@ import { PlayerStyle, VideoData } from "../pages.slint";
 import { AudioButton, BackButton, EpisodesButton, FullscreenButton, JumpButton, NextButton, PlayButton, PreviousButton, SettingsButton, SubtitlesButton } from "../player/buttons.slint";
 import { CastStrip, FactSheet } from "../player/details.slint";
 import { EpisodeEntry } from "../player/episode-list.slint";
-import { JumpRipple, PauseFlash, SeekPreview, StatusHint, Toast } from "../player/hints.slint";
+import { HintGlass, JumpRipple, PauseFlash, SeekPreview, StatusHint, Toast } from "../player/hints.slint";
 import { VideoMenuKind } from "../player/kinds.slint";
 import { RowsMenu, TracksMenu } from "../player/menus.slint";
 import { GlyphButton, LiveMark, PillButton, SeekLine, TimeText } from "../player/parts.slint";
@@ -190,6 +191,42 @@ component UprightControls inherits Rectangle {
             AudioButton { size: 48px; glyph: 24px; }
             SettingsButton { size: 48px; glyph: 24px; }
             FullscreenButton { size: 48px; glyph: 24px; }
+        }
+    }
+}
+
+component LightHint inherits HintGlass {
+    in property <bool> shown;
+    property <float> lit: root.shown ? 1 : 0;
+
+    animate lit { duration: root.shown ? Motion.quick : Motion.exit; easing: Tokens.ease-calm; }
+    presence: root.lit;
+    visible: root.lit > 0;
+    width: 280px;
+    height: 60px;
+    accessible-role: progress-indicator;
+    accessible-label: "Brightness";
+    accessible-value: round(PlayerTouch.light * 100);
+
+    Icon {
+        x: 20px;
+        size: 24px;
+        source: @image-url("../assets/icons/sun.svg");
+        tint: Overlay.light;
+    }
+
+    Rectangle {
+        x: 60px;
+        width: root.width - 82px;
+        height: 6px;
+        border-radius: 3px;
+        background: Overlay.light.with-alpha(0.24);
+
+        Rectangle {
+            x: 0px;
+            width: PlayerTouch.light * parent.width;
+            border-radius: 3px;
+            background: Overlay.light;
         }
     }
 }
@@ -442,6 +479,9 @@ export component PhonePlayerPage inherits Rectangle {
         : root.height - max(12px, Form.safe.bottom) - (!root.controlled ? 12px : VideoData.style == PlayerStyle.big-type && VideoData.up-next == "" ? 132px : 66px);
     property <length> right-edge: root.width - (root.upright ? 12px : max(20px, Form.safe.right));
     property <bool> pressed: PlayerStage.pressed;
+    property <bool> seen: Motion.seen;
+
+    changed seen => { PlayerTouch.hold-light(root.seen); }
 
     animate action-end { duration: Motion.base; easing: Tokens.ease-calm; }
 
@@ -652,9 +692,15 @@ export component PhonePlayerPage inherits Rectangle {
         y: root.picture-top + 16px;
     }
 
+    light := LightHint {
+        shown: touch.lighting;
+        x: (root.width - self.width) / 2;
+        y: root.picture-top + 16px;
+    }
+
     Toast {
         x: (root.width - self.width) / 2;
-        y: root.picture-top + 16px + (volume.visible ? volume.height + 8px : 0px);
+        y: root.picture-top + 16px + (volume.visible || light.visible ? volume.height + 8px : 0px);
         room: root.width - 32px;
     }
 
