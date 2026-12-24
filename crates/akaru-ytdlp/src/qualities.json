@@ -1,0 +1,151 @@
+{
+  "id": "clip",
+  "title": "Test clip",
+  "ext": "mp4",
+  "webpage_url": "https://example.org/watch",
+  "url": "https://example.org/clip",
+  "extractor": "youtube",
+  "extractor_key": "Youtube",
+  "duration": 120,
+  "formats": [
+    {
+      "format_id": "18",
+      "url": "https://example.org/18",
+      "ext": "mp4",
+      "height": 360,
+      "filesize": 5000
+    },
+    {
+      "format_id": "96",
+      "url": "https://example.org/96",
+      "ext": "mp4",
+      "height": 720,
+      "protocol": "m3u8_native"
+    },
+    {
+      "format_id": "137",
+      "url": "https://example.org/137",
+      "stream_kind": "video_only",
+      "height": 1080,
+      "fps": 60,
+      "ext": "mp4",
+      "vcodec": "avc1",
+      "filesize": 20000
+    },
+    {
+      "format_id": "303",
+      "url": "https://example.org/303",
+      "stream_kind": "video_only",
+      "height": 1080,
+      "fps": 60,
+      "ext": "webm",
+      "vcodec": "vp9",
+      "filesize": 15000,
+      "http_headers": {
+        "Cookie": "hidden",
+        "Referer": "https://example.org/"
+      }
+    },
+    {
+      "format_id": "399",
+      "url": "https://example.org/399",
+      "stream_kind": "video_only",
+      "height": 1080,
+      "fps": 60,
+      "ext": "mp4",
+      "vcodec": "av01",
+      "filesize": 16000
+    },
+    {
+      "format_id": "337",
+      "url": "https://example.org/337",
+      "stream_kind": "video_only",
+      "height": 2160,
+      "fps": 60,
+      "ext": "webm",
+      "dynamic_range": "HDR10",
+      "vcodec": "vp9",
+      "filesize": 26000
+    },
+    {
+      "format_id": "251",
+      "url": "https://example.org/251",
+      "stream_kind": "audio_only",
+      "ext": "webm",
+      "filesize": 1000,
+      "abr": 128
+    },
+    {
+      "audio_group": "234",
+      "language": "en",
+      "format_note": "Default, high",
+      "audio_default": true,
+      "protocol": "m3u8_native",
+      "vcodec": "none",
+      "format_id": "234",
+      "stream_kind": "audio_only",
+      "ext": "mp4",
+      "url": "https://example.org/234"
+    },
+    {
+      "language": "en",
+      "format_note": "medium",
+      "protocol": "https",
+      "vcodec": "none",
+      "acodec": "mp4a.40.2",
+      "format_id": "140",
+      "stream_kind": "audio_only",
+      "abr": 129.481,
+      "tbr": 129.481,
+      "ext": "m4a",
+      "filesize": 10271496,
+      "language_preference": -1,
+      "url": "https://example.org/140"
+    },
+    {
+      "format_note": "144p",
+      "protocol": "https",
+      "vcodec": "av01.0.00M.08",
+      "acodec": "none",
+      "dynamic_range": "SDR",
+      "fps": 30,
+      "format_id": "394",
+      "stream_kind": "video_only",
+      "abr": 0.0,
+      "tbr": 56.479,
+      "ext": "mp4",
+      "filesize": 4479962,
+      "height": 144,
+      "language_preference": -1,
+      "url": "https://example.org/394"
+    },
+    {
+      "language": "en",
+      "format_note": "medium",
+      "protocol": "https",
+      "dynamic_range": "SDR",
+      "format_id": "773",
+      "tbr": 336.671,
+      "ext": "m4a",
+      "filesize": 26687260,
+      "language_preference": -1,
+      "url": "https://example.org/773"
+    }
+  ],
+  "subtitles": {
+    "en": [
+      {
+        "ext": "vtt",
+        "url": "https://example.org/text"
+      }
+    ]
+  },
+  "automatic_captions": {
+    "fr": [
+      {
+        "ext": "vtt",
+        "url": "https://example.org/auto"
+      }
+    ]
+  }
+}
