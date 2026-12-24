@@ -39,7 +39,12 @@ final class PlayerTests: FingerTest {
 
   private func play() {
     start()
-    until("a film to go on with", seconds: 40) { resume != nil }
+    until("a film to go on with", seconds: 40) {
+      if resume == nil, !shown("Resume").isEmpty {
+        drag(from: at(0.8, 0.3), across: -screen.width * 0.6)
+      }
+      return resume != nil
+    }
     if let resume { at(spot(of: resume)).tap() }
     wait(for: "Pause", seconds: 20)
     until("the film", seconds: 20) { place > 0.5 }
@@ -269,6 +274,7 @@ final class PlayerTests: FingerTest {
     until("the pause") { !shown("Play").isEmpty }
     rest(1)
     keep("player after coming back")
+    XCTAssertFalse(look(at: picture).isDark, "the picture of the paused film is gone")
     XCTAssertFalse(moves(in: picture), "the film goes on by itself")
     XCTAssertGreaterThan(place, 0)
     XCTAssertTrue(left <= 0 || abs(place - left) < 3)

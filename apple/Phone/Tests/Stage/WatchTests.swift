@@ -257,6 +257,7 @@ final class WatchTests: StageTest {
     app.activate()
     showControls()
     until("the pause") { !shown("Play").isEmpty }
+    rest(1)
     keep("film after coming back")
 
     let place = progress

@@ -21,6 +21,10 @@ struct Look {
 
     return brightest - darkest < 8
   }
+
+  var isDark: Bool {
+    greys.filter { $0 > 24 }.count < greys.count / 4
+  }
 }
 
 extension FingerTest {

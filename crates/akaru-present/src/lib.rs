@@ -1,4 +1,8 @@
+#[cfg(target_os = "ios")]
+pub mod avfoundation;
 pub mod capture;
+#[cfg(any(target_os = "ios", test))]
+mod fitting;
 mod frost;
 pub mod host;
 mod presenter;

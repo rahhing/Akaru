@@ -158,7 +158,7 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Picture in picture of the system | the picture is drawn by Akaru itself, not by a video layer of the system |
 | The button for the full screen on a tablet on its side | Akaru fills the screen already |
 | Saving a picture of the video | the device takes pictures of its screen itself, and Akaru doesn't write into its photos |
-| Shaders on iPhone and iPad | the picture is worked out by the processor there, and shaders need the graphics chip |
+| Shaders on iPhone and iPad | they keep the graphics chip busy with every picture of a film, which empties the battery, and nobody has tried them there |
 | "Shortcuts and backup" in Settings, and the cards with keys in the readers | a finger has no keys to choose. A keyboard on a tablet uses the usual ones |
 | The width of the text in a book on a slim phone, and the progress bar of a manga on a phone | the screen is as narrow as the text, and the bar at the thumb shows the progress |
 | Downloads on an iPhone or iPad with iOS 18 or older while Akaru is not on show | those systems give an app half a minute after it is left. A download goes on where it stopped when Akaru is opened again |
@@ -175,7 +175,8 @@ is started by the system:
 | | iPhone and iPad | Android |
 |---|---|---|
 | Entry | `akaru_slint::main()` | `android_main` in `crates/akaru-android` calls `akaru_slint::launch` |
-| Window and drawing | winit with Skia on Metal | Slint's Android backend with Skia; films have a surface of their own |
+| Window and drawing | winit with Skia on Metal | Slint's Android backend with Skia |
+| Films and episodes | a video layer of the system behind the interface shows what mpv decodes | mpv draws with the graphics chip on a surface of its own below the interface; where that fails, OpenGL in the window or the processor |
 | Secrets | the Keychain, readable from the first unlocking on | the Android Keystore |
 | Data | `Library/Application Support/Akaru` | the app's internal storage |
 | Downloads | `Downloads` in the data folder | `downloads` in the internal storage |
@@ -188,6 +189,27 @@ is started by the system:
 `scripts/mobile/check.sh [ios|android]` lets clippy check the whole program for
 `aarch64-apple-ios` and `aarch64-linux-android` on any computer, with stand-ins for the C compiler
 and the Android tools. It proves that the code fits those systems; it does not build an app.
+
+On an iPhone or iPad a film is not part of what Slint draws, so a new picture of it costs no redraw of
+the interface (`crates/akaru-present/src/avfoundation.rs`):
+
+- A view behind the one of the window holds an `AVSampleBufferDisplayLayer`, and mpv hands it the
+  pictures as the decoder leaves them (`vo=avfoundation`). Nobody draws the film, which is kindest to
+  the battery. The window has no background while a film is open, so the film shows wherever the
+  interface draws nothing.
+- The interface tells where the film belongs, and the system moves and scales the layer there, crops
+  it for "Fill" and turns a film that its file turns. mpv's own zoom and turning stay off, because it
+  would have to draw each picture again for them.
+- mpv writes the subtitles into a second layer beside the first, in the size of the screen. They don't
+  turn with a film that its file turns.
+- Glass over a film is a blurred view of the system behind the interface. A page tells where its glass
+  lies through `VideoData.frost-changed`, as on Linux.
+- iOS does not let an app decode a film while it is not on show, so mpv gives its picture up when Akaru
+  is left and takes it up again on return. A paused film gets its picture back too.
+- mpv changes its layers on the main thread, so nothing there may wait for mpv. A session of the
+  player therefore ends on a thread of its own.
+- A trailer still goes through the processor (`software.rs`), because on a tablet on its side it plays
+  in a sheet over a page. So does a film when the system refuses the layer.
 
 Some things differ on a real phone from every simulator, and only this keeps them in order:
 
@@ -296,7 +318,7 @@ is on show.
 
 | | Script | Needs |
 |---|---|---|
-| iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; MPVKit comes from its package |
+| iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; mpv comes as the Swift package `edde746/mpv-build`, about 1 GB |
 | libmpv for Android | `scripts/mobile/fetch-libmpv-android.sh FOLDER` | nothing; it downloads version 1.1.0 of `dev.jdtech.mpv:libmpv` from Maven Central and checks it |
 | Android | `packaging/android/build-apk.sh OUTPUT.apk FOLDER/arm64-v8a` | the Android SDK 35 and NDK, whose licence has to be accepted, named by `ANDROID_HOME` and `ANDROID_NDK_HOME`, and a JDK |
 
@@ -500,8 +522,8 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_guard` | opens a profile with its PIN |
 | `touch_remind` | turns on "New episodes" from the schedule and in Settings, is refused and finds the way to the settings of the device, gets the plan, taps a notification, and feels a held card. The system in it is made up |
 
-They take memory, so run a few at a time. Each starts a process of its own, on Linux without any
-network but the computer itself.
+They take memory, so run a few at a time. Each starts a process of its own with no network but the
+computer itself. Only Linux can do that, so on a Mac they are skipped.
 
 Video is played by libmpv without a window, and pictures are drawn in software, so blur and the
 video itself are missing in them. The Simulator shows both.

@@ -8,11 +8,11 @@ import { AudioButton, BackButton, EpisodesButton, FullscreenButton, JumpButton, 
 import { CastStrip, FactSheet } from "../player/details.slint";
 import { EpisodeEntry } from "../player/episode-list.slint";
 import { HintGlass, JumpRipple, PauseFlash, SeekPreview, StatusHint, Toast } from "../player/hints.slint";
-import { VideoMenuKind } from "../player/kinds.slint";
+import { VideoFrostRect, VideoMenuKind } from "../player/kinds.slint";
 import { RowsMenu, TracksMenu } from "../player/menus.slint";
 import { GlyphButton, LiveMark, PillButton, SeekLine, TimeText } from "../player/parts.slint";
 import { PauseScreen } from "../player/pause-screen.slint";
-import { PlayerStage } from "../player/stage.slint";
+import { GlassPiece, PlayerStage } from "../player/stage.slint";
 import { UpNextCard } from "../player/up-next.slint";
 import { VolumeHint } from "../player/volume.slint";
 import { WordTabs } from "parts.slint";
@@ -26,7 +26,18 @@ struct PictureFrame {
 }
 
 component PlayerSheet inherits Rectangle {
+    in property <int> slot;
+    in property <float> presence: 1;
     in property <bool> framed: VideoData.style == PlayerStyle.islands;
+    property <Point> origin: root.absolute-position;
+    property <VideoFrostRect> frost: root.framed && root.presence > 0
+        ? { x: root.origin.x, y: root.origin.y, width: root.width, height: root.height, radius: root.border-radius, scale: 1px, strength: root.presence }
+        : {};
+
+    function report() { PlayerStage.put(root.slot, { style: VideoData.style, rect: root.frost }); }
+
+    init => { root.report(); }
+    changed frost => { root.report(); }
 
     border-radius: self.height / 2;
     background: root.framed ? PlayerStage.glass : transparent;
@@ -313,6 +324,8 @@ component SidewaysControls inherits Rectangle {
         spacing: 12px;
 
         PlayerSheet {
+            slot: 1;
+            presence: root.presence;
             width: 52px + (back.preferred-width - 52px) * root.titled;
             clip: root.titled < 1;
 
@@ -351,6 +364,8 @@ component SidewaysControls inherits Rectangle {
         Rectangle { horizontal-stretch: 1; }
 
         PlayerSheet {
+            slot: 2;
+            presence: root.presence;
             width: tools.preferred-width;
 
             tools := HorizontalLayout {
@@ -417,6 +432,8 @@ component SidewaysControls inherits Rectangle {
     }
 
     line := PlayerSheet {
+        slot: 3;
+        presence: root.presence;
         framed: VideoData.style != PlayerStyle.big-type;
         x: root.left - (self.framed ? 8px : 0px);
         y: root.height - root.foot - self.height + root.lift;
@@ -480,10 +497,30 @@ export component PhonePlayerPage inherits Rectangle {
     property <length> right-edge: root.width - (root.upright ? 12px : max(20px, Form.safe.right));
     property <bool> pressed: PlayerStage.pressed;
     property <bool> seen: Motion.seen;
+    property <bool> sheeted: controls.mounted && !root.upright;
+    property <[VideoFrostRect]> frost-regions: [
+        root.glass(root.sheeted, PlayerStage.first),
+        root.glass(root.sheeted, PlayerStage.second),
+        root.glass(root.sheeted, PlayerStage.third),
+        root.glass(next.mounted, PlayerStage.fourth),
+        preview.frost,
+        status.frost,
+        facts.frost,
+        cast.frost,
+        rows.frost,
+        tracks.frost,
+        volume.frost,
+        toast.frost,
+        light.frost,
+    ];
 
     changed seen => { PlayerTouch.hold-light(root.seen); }
 
     animate action-end { duration: Motion.base; easing: Tokens.ease-calm; }
+
+    pure function glass(there: bool, piece: GlassPiece) -> VideoFrostRect {
+        return there ? PlayerStage.shown(piece) : {};
+    }
 
     function place() {
         VideoData.video-frame-changed(root.frame.x, root.frame.y, root.frame.width, root.frame.height, 0px);
@@ -509,6 +546,10 @@ export component PhonePlayerPage inherits Rectangle {
         root.list();
     }
     changed frame => { root.place(); }
+    changed frost-regions => {
+        VideoData.frost-regions = root.frost-regions;
+        VideoData.frost-changed(root.frost-regions);
+    }
     changed upright => {
         PlayerStage.pressed = false;
         if !root.upright { root.leave-room(0px); }
@@ -563,7 +604,7 @@ export component PhonePlayerPage inherits Rectangle {
             middle: VideoData.style == PlayerStyle.big-type ? 0px : 292px;
         }
 
-        StatusHint { room: parent.width - 32px; }
+        status := StatusHint { room: parent.width - 32px; }
         PauseFlash { }
         JumpRipple { x: parent.width * 0.2 - self.width / 2; }
         JumpRipple { forward: true; x: parent.width * 0.8 - self.width / 2; }
@@ -607,6 +648,7 @@ export component PhonePlayerPage inherits Rectangle {
 
     next := Presence { open: VideoData.up-next != "" && !root.menu-open; }
     if next.mounted: UpNextCard {
+        slot: 4;
         presence: next.amount;
         opacity: next.amount;
         x: root.upright ? (root.width - self.width) / 2 : root.right-edge - self.width;
@@ -655,21 +697,21 @@ export component PhonePlayerPage inherits Rectangle {
         Rectangle { background: Overlay.dark.with-alpha(0.5 * shade.amount); }
     }
 
-    FactSheet {
+    facts := FactSheet {
         open: VideoData.facts-open;
         x: 12px;
         y: root.picture-top + 12px + self.rise;
         room: root.width - 24px;
     }
 
-    CastStrip {
+    cast := CastStrip {
         open: VideoData.cast-open;
         x: (root.width - self.width) / 2;
         y: root.picture-top + 12px + self.rise;
         room: root.width - 24px;
     }
 
-    RowsMenu {
+    rows := RowsMenu {
         open: root.menu-open && !root.tracks-open;
         width: min(root.width - 24px, root.upright ? 420px : 340px);
         x: root.upright ? (root.width - self.width) / 2 : root.right-edge - self.width;
@@ -677,7 +719,7 @@ export component PhonePlayerPage inherits Rectangle {
         available: root.height - 24px - max(12px, Form.safe.bottom) - Form.safe.top;
     }
 
-    TracksMenu {
+    tracks := TracksMenu {
         open: root.tracks-open;
         single: true;
         room: min(root.width - 24px, 420px);
@@ -698,7 +740,7 @@ export component PhonePlayerPage inherits Rectangle {
         y: root.picture-top + 16px;
     }
 
-    Toast {
+    toast := Toast {
         x: (root.width - self.width) / 2;
         y: root.picture-top + 16px + (volume.visible || light.visible ? volume.height + 8px : 0px);
         room: root.width - 32px;
