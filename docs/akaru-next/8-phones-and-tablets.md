@@ -179,6 +179,7 @@ running, or the first iPhone it finds, and these variables:
 | `AKARU_DEVICE=ipad` | takes an iPad |
 | `AKARU_SIMULATOR=UDID` | takes this Simulator |
 | `AKARU_PROFILE=dev` | builds without optimising, which is quicker |
+| `AKARU_FEATURES=stand-in` | builds Akaru so that it can use the made-up services of 8.6 |
 | `AKARU_INSTALL_ONLY=1` | installs the app and does not start it |
 
 Without `--silent` a video plays through the speakers of the Mac. An argument Akaru does not know

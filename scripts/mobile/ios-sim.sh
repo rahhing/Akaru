@@ -60,7 +60,8 @@ JSON
 build_library() {
     mkdir -p -- "$phone"
     cargo rustc --locked -p akaru-slint --lib --crate-type staticlib --profile "$profile" \
-        --target "$target" -- --print "native-static-libs=$phone/libraries"
+        --features "${AKARU_FEATURES:-}" --target "$target" \
+        -- --print "native-static-libs=$phone/libraries"
     printf 'OTHER_LDFLAGS = $(inherited) -L%s -lakaru_slint %s\n' \
         "$output/$target/${profile/#dev/debug}" \
         "$(tr '\n' ' ' < "$phone/libraries")" > "$phone/Rust.xcconfig"
