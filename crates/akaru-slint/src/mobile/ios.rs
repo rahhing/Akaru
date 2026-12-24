@@ -36,6 +36,7 @@ pub use self::web_page::{close_sign_in, open_link, open_sign_in};
 use crate::{AppWindow, Form, Theme, VideoData};
 
 const LOW: f64 = 500.0;
+const FILES_AT_ONCE: u64 = 4096;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BackupError {
@@ -231,6 +232,12 @@ pub fn keep_out_of_backups(folder: &Path) -> Result<(), BackupError> {
 
     unsafe { place.setResourceValue_forKey_error(Some(&left_out), NSURLIsExcludedFromBackupKey) }
         .map_err(BackupError::Refused)
+}
+
+pub fn allow_more_files() {
+    if let Err(error) = rlimit::increase_nofile_limit(FILES_AT_ONCE) {
+        eprintln!("akaru-slint: {error}");
+    }
 }
 
 pub fn shared_folder() -> Option<PathBuf> {

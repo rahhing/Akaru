@@ -13,8 +13,8 @@ pub use self::android::{
 };
 #[cfg(target_os = "ios")]
 pub use self::ios::{
-    close_sign_in, dress, keep_out_of_backups, keep_screen_on, lie_sideways, open_link,
-    open_sign_in, reduces_motion, select_backend, shared_folder, watch,
+    allow_more_files, close_sign_in, dress, keep_out_of_backups, keep_screen_on, lie_sideways,
+    open_link, open_sign_in, reduces_motion, select_backend, shared_folder, watch,
 };
 
 pub fn copy(text: &str) -> Result<(), PlatformError> {

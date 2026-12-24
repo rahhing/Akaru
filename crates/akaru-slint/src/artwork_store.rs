@@ -19,7 +19,8 @@ use crate::{
 };
 
 const PARALLEL_LOADS: usize = 8;
-const BYTE_BUDGET: usize = 384 * 1024 * 1024;
+const MEBIBYTE: usize = 1024 * 1024;
+const BYTE_BUDGET: usize = if cfg!(mobile) { 192 } else { 384 } * MEBIBYTE;
 
 thread_local! {
     static STORE: RefCell<Weak<ArtworkStore>> = const { RefCell::new(Weak::new()) };
