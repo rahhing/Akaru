@@ -14,7 +14,7 @@ struct Thing {
     value = snapshot.value.map { "\($0)" } ?? ""
     kind = snapshot.elementType
     frame = snapshot.frame
-    isChosen = snapshot.isSelected
+    isChosen = snapshot.isSelected || ([.button, .switch].contains(kind) && value == "1")
   }
 }
 
@@ -29,8 +29,16 @@ class FingerTest: XCTestCase {
     XCUIDevice.shared.orientation = .portrait
   }
 
-  func start(_ more: String...) {
+  func start(_ more: String..., file: StaticString = #filePath, line: UInt = #line) {
+    guard let fence = Bundle(for: FingerTest.self).path(
+      forResource: "OnlyThisMac", ofType: nil, inDirectory: "Frameworks/OnlyThisMac.framework")
+    else {
+      XCTFail("the app would reach the network", file: file, line: line)
+      return
+    }
+
     app.launchArguments = ["--silent"] + arguments + more
+    app.launchEnvironment = ["DYLD_INSERT_LIBRARIES": fence]
     app.launch()
   }
 
@@ -114,6 +122,25 @@ class FingerTest: XCTestCase {
     guard let thing = find(name, file: file, line: line) else { return }
 
     at(thing.middle).tap()
+  }
+
+  func reach(
+    _ name: String, across: CGFloat = 0.5, file: StaticString = #filePath, line: UInt = #line,
+    _ fits: (Thing) -> Bool = { _ in true }
+  ) {
+    let screen = screen
+    let clear = screen.insetBy(dx: 0, dy: screen.height * 0.18)
+    var tries = 0
+
+    while !things.contains(where: { $0.name == name && fits($0) && clear.contains($0.middle) }) {
+      guard tries < 20 else {
+        keep("no \(name)")
+        XCTFail("found no \(name)", file: file, line: line)
+        return
+      }
+      drag(from: at(across, 0.65), down: -screen.height * 0.3)
+      tries += 1
+    }
   }
 
   func hold(
