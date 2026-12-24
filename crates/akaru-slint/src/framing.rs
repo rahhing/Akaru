@@ -9,7 +9,7 @@ use std::{
     thread,
 };
 
-use akaru_framing::{Picture, Placement, Quiet, Room, Subject, analyze, place};
+use akaru_framing::{Part, Picture, Placement, Quiet, Room, Subject, analyze, place};
 use parking_lot::Mutex;
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, Weak};
 
@@ -77,6 +77,30 @@ fn study(key: u64, pixels: &Pixels) -> Arc<Subject> {
 
     SHELF.lock().keep(key, subject.clone());
     subject
+}
+
+pub fn without_bars(pixels: Pixels) -> Pixels {
+    let picture = Picture::new(pixels.width(), pixels.height(), pixels.as_bytes());
+
+    match picture.and_then(|picture| picture.without_bars()) {
+        Some(part) => cut(&pixels, part),
+        None => pixels,
+    }
+}
+
+fn cut(pixels: &Pixels, part: Part) -> Pixels {
+    let across = pixels.width() as usize;
+    let mut kept = Pixels::new(part.width as u32, part.height as u32);
+    let lines = pixels.as_slice().chunks_exact(across).skip(part.top);
+
+    for (to, from) in kept
+        .make_mut_slice()
+        .chunks_exact_mut(part.width)
+        .zip(lines)
+    {
+        to.copy_from_slice(&from[part.left..part.left + part.width]);
+    }
+    kept
 }
 
 pub fn subject(pixels: &Pixels) -> Arc<Subject> {
@@ -211,7 +235,7 @@ pub fn bind_behind(ui: &AppWindow) {
 mod tests {
     use slint::Rgba8Pixel;
 
-    use super::{Pixels, Shelf, key, spot, subject};
+    use super::{Pixels, Shelf, key, spot, subject, without_bars};
     use crate::PictureWords;
 
     fn painted(width: u32, height: u32, shade: u8) -> Pixels {
@@ -232,6 +256,32 @@ mod tests {
         assert_ne!(key(&first), key(&painted(36, 64, 40)));
         assert_eq!(key(&Pixels::new(0, 0)), key(&Pixels::new(0, 0)));
         assert_eq!(subject(&first), subject(&painted(64, 36, 40)));
+    }
+
+    #[test]
+    fn black_bars_are_cut_off_a_picture() {
+        let mut film = painted(320, 180, 16);
+
+        for (index, cell) in film.make_mut_slice().iter_mut().enumerate() {
+            let (x, y) = (index % 320, index / 320);
+
+            if (24..156).contains(&y) {
+                *cell = Rgba8Pixel::new(x as u8, y as u8, 200, 255);
+            }
+        }
+
+        let cut = without_bars(film);
+
+        assert_eq!((cut.width(), cut.height()), (320, 130));
+        assert_eq!(cut.as_slice()[7], Rgba8Pixel::new(7, 25, 200, 255));
+        assert_eq!(
+            cut.as_slice().last(),
+            Some(&Rgba8Pixel::new(319_u32 as u8, 154, 200, 255))
+        );
+
+        let whole = painted(320, 180, 90);
+
+        assert_eq!(without_bars(whole.clone()).as_bytes(), whole.as_bytes());
     }
 
     #[test]

@@ -8,9 +8,9 @@ const LOOKS: usize = 4;
 
 #[derive(Clone, Copy)]
 pub struct Picture<'a> {
-    width: usize,
-    height: usize,
-    pixels: &'a [[u8; 4]],
+    pub(crate) width: usize,
+    pub(crate) height: usize,
+    pub(crate) pixels: &'a [[u8; 4]],
 }
 
 impl<'a> Picture<'a> {

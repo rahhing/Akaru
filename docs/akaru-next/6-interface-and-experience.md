@@ -889,6 +889,9 @@ the artwork behind a page, in every style.
   everything that is not background. It runs in plain Rust in 2 to 6 ms, on its own thread, and the
   answer is kept for 4,096 pictures (`framing.rs`). Until it is there a picture stands where it always
   stood; a change of place is never drawn while the picture is in view.
+- **Black bars.** Bars that belong to a banner or a still are cut off as it is loaded (`bars.rs`), so a
+  film's letterbox never shows inside a card. A bar takes 1 to 26 % of a side, is black throughout and
+  ends at a line of which at least 40 % is lit, so a night scene stays whole.
 - **Heads.** A head is a patch above 0.7 with at least one field above 0.88. Patches that touch are
   told apart where the certainty between them drops.
 - **Placing** (`place.rs`). One function tries the possible cuts and takes the best. In this order it

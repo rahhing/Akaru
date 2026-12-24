@@ -458,6 +458,8 @@ async fn load_pixels(
     tokio::task::spawn_blocking(move || match kind {
         Kind::Card(width) => width.shrink(&pixels).unwrap_or(pixels),
         Kind::Banner | Kind::Still => {
+            let pixels = crate::framing::without_bars(pixels);
+
             crate::framing::subject(&pixels);
             if kind == Kind::Banner {
                 crate::smart_backdrop::prewarm(&pixels);

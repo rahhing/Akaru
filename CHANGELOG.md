@@ -50,6 +50,7 @@
 - Placed every cropped picture by what it shows, in every style: a small network finds
   the heads and figures in it, so a card, banner, tile or backdrop keeps heads whole,
   clear of the text and above the shelves. It runs on the device in a few milliseconds.
+- Cut the black bars off film stills, so a card never shows a letterbox.
 - Drew an upright cover behind a wide area as a soft, blurred picture instead of
   enlarging it until only a chin was left.
 - Turned both Novels tabs into Discover pages: an opening, genres, and shelves such as
