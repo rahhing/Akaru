@@ -1,4 +1,4 @@
-#[cfg(not(mobile))]
+#[cfg(not(any(mobile, test)))]
 use std::process::{Command, ExitStatus};
 
 use url::Url;
@@ -7,10 +7,10 @@ use url::Url;
 pub enum BrowserError {
     #[error("that link can’t be opened in a browser")]
     InvalidLink,
-    #[cfg(not(mobile))]
+    #[cfg(not(any(mobile, test)))]
     #[error("your browser didn’t open")]
     Open(#[source] std::io::Error),
-    #[cfg(not(mobile))]
+    #[cfg(not(any(mobile, test)))]
     #[error("your browser couldn’t open the link")]
     Exit(ExitStatus),
     #[cfg(mobile)]
@@ -63,12 +63,22 @@ fn web_link(address: &str) -> Result<Url, BrowserError> {
     Ok(url)
 }
 
-#[cfg(mobile)]
+#[cfg(test)]
+pub static OPENED: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
+
+#[cfg(test)]
+fn launch(url: &str) -> Result<(), BrowserError> {
+    OPENED.lock().push(url.to_owned());
+
+    Ok(())
+}
+
+#[cfg(all(mobile, not(test)))]
 fn launch(url: &str) -> Result<(), BrowserError> {
     Ok(crate::mobile::open_link(url)?)
 }
 
-#[cfg(not(mobile))]
+#[cfg(not(any(mobile, test)))]
 fn launch(url: &str) -> Result<(), BrowserError> {
     let status = launcher(url).status().map_err(BrowserError::Open)?;
 
@@ -79,7 +89,7 @@ fn launch(url: &str) -> Result<(), BrowserError> {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", not(test)))]
 fn launcher(url: &str) -> Command {
     let mut command = Command::new("/usr/bin/open");
 
@@ -87,7 +97,7 @@ fn launcher(url: &str) -> Command {
     command
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(test)))]
 fn launcher(url: &str) -> Command {
     let mut command = Command::new("rundll32");
 
@@ -95,7 +105,7 @@ fn launcher(url: &str) -> Command {
     command
 }
 
-#[cfg(not(any(mobile, target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(mobile, test, target_os = "macos", target_os = "windows")))]
 fn launcher(url: &str) -> Command {
     let mut command = Command::new("xdg-open");
 
