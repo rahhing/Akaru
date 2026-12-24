@@ -74,6 +74,7 @@ component LoadProblem inherits VerticalLayout {
 component ComicImage inherits Rectangle {
     in property <MangaImage> page;
     in property <bool> strip;
+    in property <float> zoom: MangaReaderData.zoom;
     in property <bool> shadow;
     clip: true;
     background: Theme.background;
@@ -84,8 +85,8 @@ component ComicImage inherits Rectangle {
         source: root.page.artwork;
         opacity: root.page.loaded ? 1 : 0;
         animate opacity { duration: root.page.loaded ? Motion.base : 0ms; easing: Tokens.ease-calm; }
-        width: root.strip ? parent.width : MangaReaderData.fit == 3 && !MangaReaderData.stretch ? self.source.width * 1px * MangaReaderData.zoom : parent.width;
-        height: root.strip ? parent.height : MangaReaderData.fit == 3 && !MangaReaderData.stretch ? self.source.height * 1px * MangaReaderData.zoom : parent.height;
+        width: root.strip ? parent.width : MangaReaderData.fit == 3 && !MangaReaderData.stretch ? self.source.width * 1px * root.zoom : parent.width;
+        height: root.strip ? parent.height : MangaReaderData.fit == 3 && !MangaReaderData.stretch ? self.source.height * 1px * root.zoom : parent.height;
         image-fit: MangaReaderData.stretch ? fill : MangaReaderData.fit == 2 ? cover : contain;
         x: (parent.width - self.width) / 2;
         y: max(0px, (parent.height - self.height) / 2);
@@ -451,7 +452,19 @@ export component MangaReaderPage inherits Rectangle {
     property <float> painted-zoom: MangaReaderData.zoom;
     animate painted-zoom { duration: Motion.base; easing: Tokens.ease-calm; }
     property <float> scale: self.painted-zoom / max(0.5, MangaReaderData.zoom);
+    property <float> pinched: 1;
+    property <float> pinched-from: 1;
+    property <float> zoom: MangaReaderData.zoom * root.pinched;
+    property <bool> enlarged: Form.touch && root.zoom > 1.01;
+    property <int> shown-page: MangaReaderData.chapter-index * 4096 + MangaReaderData.page;
+
+    changed shown-page => { if MangaReaderData.mode != 0 { root.pinched = 1; } }
+
+    pure function kept(at: length, growth: float, seen: length, whole: length) -> length {
+        return clamp((at - seen / 2) * growth + seen / 2, min(0px, seen - whole), 0px);
+    }
     property <length> previous-width;
+    property <length> previous-spread;
     property <length> top: 0px;
     property <length> bottom: MangaReaderData.chrome && !Form.phone ? 48px : 0px;
     property <length> painted-bottom: root.bottom;
@@ -459,8 +472,8 @@ export component MangaReaderPage inherits Rectangle {
     property <length> room: root.height - root.top - root.bottom;
     property <length> painted-room: root.height - root.top - root.painted-bottom;
     property <float> bar-scale: MangaReaderData.stretch ? 1 : root.fitted(root.painted-room) / max(1px, root.fitted(root.room));
-    property <length> bar-shift: MangaReaderData.stretch || paged.content-height > root.room * max(1, MangaReaderData.zoom) + 1px ? 0px
-        : (root.painted-room - root.bar-scale * root.room) * max(1, MangaReaderData.zoom) / 2;
+    property <length> bar-shift: MangaReaderData.stretch || paged.content-height > root.room * max(1, root.zoom) + 1px ? 0px
+        : (root.painted-room - root.bar-scale * root.room) * max(1, root.zoom) / 2;
 
     pure function fitted(room: length) -> length {
         if MangaReaderData.fit == 0 {
@@ -469,15 +482,15 @@ export component MangaReaderPage inherits Rectangle {
         return MangaReaderData.fit == 2 ? max(room, root.pane-width / root.first-ratio) : 1px;
     }
     property <bool> reversed: MangaReaderData.rtl && MangaReaderData.mode != 0;
-    property <length> strip-width: (Form.phone ? min(root.width, 820px) : min(root.width * 0.8, 820px)) * MangaReaderData.zoom;
+    property <length> strip-width: (Form.phone ? min(root.width, 820px) : min(root.width * 0.8, 820px)) * root.zoom;
     property <length> strip-gap: MangaReaderData.gap ? 10px : 0px;
     property <length> contain-width: min(root.width, (root.height - root.top - root.bottom) * (root.first-ratio + (MangaReaderData.mode == 2 ? root.second-ratio : 0)) + (MangaReaderData.gap ? 4px : 0px));
-    property <length> spread-width: (MangaReaderData.fit == 0 && !MangaReaderData.stretch ? root.contain-width : root.width) * MangaReaderData.zoom;
+    property <length> spread-width: (MangaReaderData.fit == 0 && !MangaReaderData.stretch ? root.contain-width : root.width) * root.zoom;
     property <length> pane-width: root.spread-width / max(1, MangaReaderData.spread.length);
     property <float> first-ratio: MangaReaderData.spread.length == 0 ? 1.0 : max(0.1, MangaReaderData.spread[0].width-ratio);
     property <float> second-ratio: MangaReaderData.spread.length < 2 ? first-ratio : max(0.1, MangaReaderData.spread[1].width-ratio);
     property <length> fitted-height: root.pane-width / min(root.first-ratio, root.second-ratio);
-    property <length> native-height: MangaReaderData.spread.length == 0 ? 0px : MangaReaderData.spread[0].artwork.height * 1px * MangaReaderData.zoom;
+    property <length> native-height: MangaReaderData.spread.length == 0 ? 0px : MangaReaderData.spread[0].artwork.height * 1px * root.zoom;
     property <bool> shadowed: MangaReaderData.gap && MangaReaderData.gap-shadow;
 
     property <int> jump-serial: MangaReaderData.jump-serial;
@@ -490,9 +503,26 @@ export component MangaReaderPage inherits Rectangle {
         }
         MangaReaderData.adjustment = 0;
     }
-    init => { root.previous-width = root.strip-width; }
+    init => {
+        root.previous-width = root.strip-width;
+        root.previous-spread = root.spread-width;
+    }
+    changed spread-width => {
+        if MangaReaderData.mode != 0 && Form.touch && root.previous-spread > 0px {
+            let growth = root.spread-width / root.previous-spread;
+
+            paged.content-x = root.kept(paged.content-x, growth, paged.width, paged.content-width);
+            paged.content-y = root.kept(paged.content-y, growth, paged.height, paged.content-height);
+        }
+        root.previous-spread = root.spread-width;
+    }
     changed strip-width => {
-        if MangaReaderData.mode == 0 && root.previous-width > 0px {
+        if MangaReaderData.mode == 0 && Form.touch && root.previous-width > 0px {
+            let growth = root.strip-width / root.previous-width;
+
+            strip.content-x = root.kept(strip.content-x, growth, strip.width, strip.content-width);
+            strip.content-y = root.kept(strip.content-y, growth, strip.height, strip.content-height);
+        } else if MangaReaderData.mode == 0 && root.previous-width > 0px {
             let gap = MangaReaderData.page * root.strip-gap;
             strip.content-y = clamp((strip.content-y + gap) * (root.strip-width / root.previous-width) - gap, min(0px, strip.height - strip.content-height), 0px);
         }
@@ -523,92 +553,113 @@ export component MangaReaderPage inherits Rectangle {
         }
     }
 
-    strip := ScrollView {
-        transform-scale: root.scale;
-        transform-origin: { x: self.width / 2, y: 0px };
-        visible: MangaReaderData.mode == 0;
-        y: root.top;
-        width: root.width;
-        height: root.height - root.top - root.bottom;
-        content-height: MangaReaderData.strip-length * root.strip-width + max(0, MangaReaderData.pages.length - 1) * root.strip-gap;
+    pinch := ScaleRotateGestureHandler {
+        enabled: Form.touch;
+        started => { root.pinched-from = root.pinched; }
+        updated => {
+            let spread = max(0.1, 1 + ln(self.scale));
 
-        changed content-y => {
-            if self.visible && MangaReaderData.pages.length > 1 && root.strip-width > 0px {
-                MangaReaderData.scrolled(max(0px, -self.content-y), root.strip-width, root.strip-gap, self.height,
-                    self.content-y < 0px && self.content-y <= self.height - self.content-height + 1px);
+            root.pinched = clamp(root.pinched-from * spread, 1 / MangaReaderData.zoom, 4 / MangaReaderData.zoom);
+        }
+        ended => { if root.zoom < 1.1 { root.pinched = 1 / MangaReaderData.zoom; } }
+        cancelled => { root.pinched = root.pinched-from; }
+
+        strip := ScrollView {
+            transform-scale: root.scale;
+            transform-origin: { x: self.width / 2, y: 0px };
+            visible: MangaReaderData.mode == 0;
+            y: root.top;
+            width: root.width;
+            height: root.height - root.top - root.bottom;
+            content-width: Form.touch ? max(self.width, root.strip-width) : self.width;
+            content-height: MangaReaderData.strip-length * root.strip-width + max(0, MangaReaderData.pages.length - 1) * root.strip-gap;
+
+            changed content-y => {
+                if self.visible && MangaReaderData.pages.length > 1 && root.strip-width > 0px {
+                    MangaReaderData.scrolled(max(0px, -self.content-y), root.strip-width, root.strip-gap, self.height,
+                        self.content-y < 0px && self.content-y <= self.height - self.content-height + 1px);
+                }
+            }
+
+            Rectangle {
+                y: glide.offset;
+                width: strip.content-width;
+                height: strip.content-height;
+
+                if Form.touch: TouchArea { clicked => { MangaReaderData.command("chrome"); } }
+
+                for page[index] in MangaReaderData.pages: ComicImage {
+                    x: max(0px, (root.width - root.strip-width) / 2);
+                    y: page.strip-offset * root.strip-width + index * root.strip-gap;
+                    width: root.strip-width;
+                    height: page.strip-height * root.strip-width;
+                    page: page;
+                    strip: true;
+                    shadow: root.shadowed;
+                    zoom: root.zoom;
+                }
             }
         }
 
-        Rectangle {
-            y: glide.offset;
-            width: strip.width;
-            height: strip.content-height;
+        paged := ScrollView {
+            x: gesture.shift;
+            transform-scale: root.scale * root.bar-scale;
+            transform-origin: { x: self.width / 2, y: 0px };
+            visible: MangaReaderData.mode != 0;
+            y: root.top + root.bar-shift;
+            width: root.width;
+            height: root.height - root.top - root.bottom;
+            content-width: max(self.width, root.spread-width);
+            content-height: max(self.height, MangaReaderData.fit == 1 ? root.fitted-height : MangaReaderData.fit == 3 ? root.native-height : self.height * root.zoom);
 
-            if Form.touch: TouchArea { clicked => { MangaReaderData.command("chrome"); } }
+            if root.enlarged: TouchArea {
+                width: paged.content-width;
+                height: paged.content-height;
+                clicked => { MangaReaderData.command("chrome"); }
+            }
 
-            for page[index] in MangaReaderData.pages: ComicImage {
-                x: max(0px, (root.width - root.strip-width) / 2);
-                y: page.strip-offset * root.strip-width + index * root.strip-gap;
-                width: root.strip-width;
-                height: page.strip-height * root.strip-width;
-                page: page;
-                strip: true;
-                shadow: root.shadowed;
+            HorizontalLayout {
+                x: max(0px, (paged.width - root.spread-width) / 2);
+                y: glide.offset;
+                width: root.spread-width;
+                height: paged.content-height;
+                spacing: MangaReaderData.gap ? 4px : 0px;
+
+                for page in MangaReaderData.spread: ComicImage {
+                    page: page;
+                    horizontal-stretch: 1;
+                    shadow: root.shadowed;
+                    zoom: root.zoom;
+                }
             }
         }
-    }
 
-    paged := ScrollView {
-        x: gesture.shift;
-        transform-scale: root.scale * root.bar-scale;
-        transform-origin: { x: self.width / 2, y: 0px };
-        visible: MangaReaderData.mode != 0;
-        y: root.top + root.bar-shift;
-        width: root.width;
-        height: root.height - root.top - root.bottom;
-        content-width: max(self.width, root.spread-width);
-        content-height: max(self.height, MangaReaderData.fit == 1 ? root.fitted-height : MangaReaderData.fit == 3 ? root.native-height : self.height * MangaReaderData.zoom);
-
-        HorizontalLayout {
-            x: max(0px, (paged.width - root.spread-width) / 2);
-            y: glide.offset;
-            width: root.spread-width;
-            height: paged.content-height;
-            spacing: MangaReaderData.gap ? 4px : 0px;
-
-            for page in MangaReaderData.spread: ComicImage {
-                page: page;
-                horizontal-stretch: 1;
-                shadow: root.shadowed;
+        gesture := PageGesture {
+            enabled: MangaReaderData.mode != 0 && !root.enlarged;
+            y: root.top;
+            width: root.width;
+            height: root.height - root.top - root.bottom;
+            reversed: root.reversed;
+            wheel-enabled: root.zoom <= 1 && MangaReaderData.fit != 1 && MangaReaderData.fit != 3;
+            turn(direction) => { MangaReaderData.turn(direction); }
+            middle => { MangaReaderData.command("chrome"); }
+            property <int> place: MangaReaderData.page-count == 0 ? -1 : MangaReaderData.chapter-index * 4096 + MangaReaderData.page;
+            property <int> previous-page;
+            property <int> previous-chapter: -1;
+            function remember() {
+                self.previous-page = MangaReaderData.page;
+                self.previous-chapter = MangaReaderData.chapter-index;
             }
-        }
-    }
-
-    gesture := PageGesture {
-        enabled: MangaReaderData.mode != 0;
-        y: root.top;
-        width: root.width;
-        height: root.height - root.top - root.bottom;
-        reversed: root.reversed;
-        wheel-enabled: MangaReaderData.zoom <= 1 && MangaReaderData.fit != 1 && MangaReaderData.fit != 3;
-        turn(direction) => { MangaReaderData.turn(direction); }
-        middle => { MangaReaderData.command("chrome"); }
-        property <int> place: MangaReaderData.page-count == 0 ? -1 : MangaReaderData.chapter-index * 4096 + MangaReaderData.page;
-        property <int> previous-page;
-        property <int> previous-chapter: -1;
-        function remember() {
-            self.previous-page = MangaReaderData.page;
-            self.previous-chapter = MangaReaderData.chapter-index;
-        }
-        init => { if self.place >= 0 { self.remember(); } }
-        changed place => {
-            if self.place < 0 { return; }
-            let chapters = MangaReaderData.chapter-index - self.previous-chapter;
-            let steps = chapters != 0 ? chapters : MangaReaderData.page - self.previous-page;
-            if self.enabled && self.previous-chapter >= 0 && (chapters != 0 || abs(steps) <= 2) {
-                self.slide((steps > 0 ? 1 : -1) * (root.reversed ? -1 : 1));
+            init => { if self.place >= 0 { self.remember(); } }
+            changed place => {
+                if self.place < 0 { return; }
+                let chapters = MangaReaderData.chapter-index - self.previous-chapter;
+                let steps = chapters != 0 ? chapters : MangaReaderData.page - self.previous-page;
+                if self.enabled && self.previous-chapter >= 0 && (chapters != 0 || abs(steps) <= 2) {
+                    self.slide((steps > 0 ? 1 : -1) * (root.reversed ? -1 : 1));
+                }
+                self.remember();
             }
-            self.remember();
         }
     }
 
