@@ -10,8 +10,9 @@ use i_slint_core::{
     input::FocusReason,
     item_tree::ParentItemTraversalMode,
     items::{
-        AccessibleRole, BasicBorderRectangle, BorderRectangle, Clip, Flickable, FocusScope, ItemRc,
-        Opacity, Rectangle, TextInput, TouchArea,
+        AccessibleRole, BasicBorderRectangle, BorderRectangle, Clip, ClippedImage, ComplexText,
+        Flickable, FocusScope, ImageItem, ItemRc, Opacity, Rectangle, SimpleText, TextInput,
+        TouchArea,
     },
     lengths::{LogicalPoint, LogicalRect},
     window::WindowInner,
@@ -23,8 +24,8 @@ use slint::{
 
 use super::{Shots, pages, settle, window};
 use crate::{
-    AppWindow, FocusState, HomeData, Motion, MusicData, NavState, PageKind, ScheduleData,
-    StreamingData, WatchOrderData,
+    AppWindow, FocusState, HomeData, Ids, Motion, MusicData, NavState, PageKind, ScheduleData,
+    SpotlightData, StreamingData, WatchOrderData,
 };
 
 const SIZE: PhysicalSize = PhysicalSize {
@@ -68,7 +69,9 @@ struct Exception {
 
 #[derive(Clone, Copy, Debug)]
 enum Reason {
+    AKeyDoesTheSame,
     EscapeClosesIt,
+    LightsUpBeyondItsClickArea,
     OnlyFollowsThePointer,
     SameActionOnAnotherControl,
     TheDesktopHasKeysForIt,
@@ -94,17 +97,44 @@ macro_rules! cursor {
     };
 }
 
-const CURSORS: [Cursor; 9] = [
+const CURSORS: [Cursor; 13] = [
     cursor!(FocusState, get_row, set_row),
     cursor!(FocusState, get_item, set_item),
     cursor!(FocusState, get_index, set_index),
     cursor!(HomeData, get_action_index, set_action_index),
     cursor!(MusicData, get_player_focus, set_player_focus),
+    cursor!(MusicData, get_queue_focus, set_queue_focus),
     cursor!(NavState, get_more_focus, set_more_focus),
     cursor!(ScheduleData, get_overlay_focus, set_overlay_focus),
+    cursor!(SpotlightData, get_cover, set_cover),
+    cursor!(SpotlightData, get_row, set_row),
+    cursor!(SpotlightData, get_tool, set_tool),
     cursor!(StreamingData, get_focused_result, set_focused_result),
     cursor!(WatchOrderData, get_focused, set_focused),
 ];
+
+type Place = fn(&AppWindow, i32);
+
+const PLACES: [Place; 3] = [everywhere, on_the_player_controls, on_a_spotlight_cover];
+
+fn everywhere(ui: &AppWindow, value: i32) {
+    for cursor in &CURSORS {
+        (cursor.set)(ui, value);
+    }
+}
+
+fn on_the_player_controls(ui: &AppWindow, control: i32) {
+    let state = ui.global::<FocusState>();
+
+    everywhere(ui, -1);
+    state.set_row(ui.global::<Ids>().get_player_controls_row());
+    state.set_item(control);
+}
+
+fn on_a_spotlight_cover(ui: &AppWindow, cover: i32) {
+    everywhere(ui, -1);
+    ui.global::<SpotlightData>().set_cover(cover);
+}
 
 fn overlap(a: LogicalRect, b: LogicalRect) -> LogicalRect {
     a.intersection(&b).unwrap_or_default()
@@ -268,6 +298,19 @@ fn look(item: &ItemRc) -> Option<String> {
         ));
     }
 
+    if let Some(word) = item.downcast::<ComplexText>() {
+        return Some(format!("{:?}", word.as_pin_ref().color()));
+    }
+    if let Some(word) = item.downcast::<SimpleText>() {
+        return Some(format!("{:?}", word.as_pin_ref().color()));
+    }
+    if let Some(sign) = item.downcast::<ImageItem>() {
+        return Some(format!("{:?}", sign.as_pin_ref().colorize()));
+    }
+    if let Some(sign) = item.downcast::<ClippedImage>() {
+        return Some(format!("{:?}", sign.as_pin_ref().colorize()));
+    }
+
     let shape = item.downcast::<BorderRectangle>()?;
     let shape = shape.as_pin_ref();
 
@@ -282,7 +325,11 @@ fn look(item: &ItemRc) -> Option<String> {
 fn looks(ui: &AppWindow) -> Looks {
     every_item(ui)
         .into_iter()
-        .filter_map(|item| Some((identity(&item), (item.clone(), look(&item)?))))
+        .filter_map(|item| {
+            let seen = format!("{} {:?}", look(&item)?, item.geometry().size);
+
+            Some((identity(&item), (item, seen)))
+        })
         .collect()
 }
 
@@ -359,14 +406,9 @@ fn marked(ui: &AppWindow, wanted: &[&Clickable]) -> BTreeSet<String> {
     let state = ui.global::<FocusState>();
     let kept: Vec<_> = CURSORS.iter().map(|cursor| (cursor.get)(ui)).collect();
     let visible = state.get_visible();
-    let place = |value: i32| {
-        for cursor in &CURSORS {
-            (cursor.set)(ui, value);
-        }
-    };
     let mut found = BTreeSet::new();
 
-    place(-1);
+    everywhere(ui, -1);
     state.set_visible(false);
 
     let resting = looks(ui);
@@ -375,13 +417,17 @@ fn marked(ui: &AppWindow, wanted: &[&Clickable]) -> BTreeSet<String> {
     state.set_visible(true);
 
     let home_menu = ui.global::<HomeData>().get_actions_row();
+    let values = (0..CURSOR_VALUES).chain([home_menu]);
+    let steps = PLACES
+        .iter()
+        .flat_map(|place| values.clone().map(move |value| (place, value)));
 
-    for value in (0..CURSOR_VALUES).chain([home_menu]) {
+    for (place, value) in steps {
         if found.len() == wanted.len() {
             break;
         }
 
-        place(value);
+        place(ui, value);
 
         found.extend(lit(&resting, looks(ui), wanted));
     }
@@ -625,7 +671,7 @@ macro_rules! reachable_pages {
     };
 }
 
-const EXCEPTIONS: [Exception; 15] = [
+const EXCEPTIONS: [Exception; 36] = [
     Exception {
         fault: Fault::NoFocusTarget,
         control: "Dash::touch",
@@ -700,6 +746,111 @@ const EXCEPTIONS: [Exception; 15] = [
         fault: Fault::NoRole,
         control: "PlayerPage::surface",
         reason: Reason::SameActionOnAnotherControl,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < TitleMenuPopup::root",
+        reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < ProfileMenu::root",
+        reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < SpotlightOverlay::root",
+        reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < AppWindow::keys",
+        reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < MangaReaderPage::root",
+        reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < MangaEntryPage::root",
+        reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < Rectangle < LiveTvDialog::root",
+        reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea <  < SpotlightOverlay::bar",
+        reason: Reason::SameActionOnAnotherControl,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < SearchPage::holder",
+        reason: Reason::SameActionOnAnotherControl,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "BestMatch::open",
+        reason: Reason::SameActionOnAnotherControl,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "FeatureSurface::root",
+        reason: Reason::SameActionOnAnotherControl,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "HoverPopup::touch",
+        reason: Reason::OnlyFollowsThePointer,
+    },
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "HeadingLink::touch < HeadingLink::root < ShelfHeading::root < ResultShelf::root",
+        reason: Reason::SameActionOnAnotherControl,
+    },
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "WordTile::touch < WordTile::root < LinkCard::qualities",
+        reason: Reason::SameActionOnAnotherControl,
+    },
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "PillChip::touch < PillChip::root < SpotlightOverlay::all",
+        reason: Reason::AKeyDoesTheSame,
+    },
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "ProgressSegments::cell",
+        reason: Reason::AKeyDoesTheSame,
+    },
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "ChannelList::row-touch",
+        reason: Reason::LightsUpBeyondItsClickArea,
+    },
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "TvGuide::channel-touch",
+        reason: Reason::LightsUpBeyondItsClickArea,
+    },
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "TvGuide::cell-touch",
+        reason: Reason::LightsUpBeyondItsClickArea,
+    },
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "MiniPlayer::drag",
+        reason: Reason::AKeyDoesTheSame,
+    },
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "PillChip::cross",
+        reason: Reason::AKeyDoesTheSame,
     },
 ];
 
