@@ -162,7 +162,7 @@ pub struct Summary {
 impl PlayerHost {
     pub fn start() -> Result<Rc<Self>, PlayerSetupError> {
         Self::with(if cfg!(target_os = "ios") {
-            StartupProfile::metal_layer()
+            StartupProfile::avfoundation_layer()
         } else {
             StartupProfile::render_api()
         })
@@ -340,7 +340,7 @@ impl PlayerHost {
             }
         });
 
-        if presenter.path() == PresentationPath::MetalLayer {
+        if presenter.path() == PresentationPath::AvFoundationLayer {
             self.hear_news();
         }
 
@@ -442,7 +442,7 @@ impl PlayerHost {
         };
         let replaceable = matches!(
             presenter.path(),
-            PresentationPath::MetalLayer | PresentationPath::OpenGlUnderlay
+            PresentationPath::AvFoundationLayer | PresentationPath::OpenGlUnderlay
         );
 
         if !replaceable || presenter.failure().is_none() {
@@ -486,7 +486,7 @@ impl PlayerHost {
 
         data.set_subsurface(matches!(
             presenter.path(),
-            PresentationPath::MetalLayer | PresentationPath::WaylandSubsurface
+            PresentationPath::AvFoundationLayer | PresentationPath::WaylandSubsurface
         ));
         presenter.set_visible(true);
 
@@ -1949,7 +1949,7 @@ impl PlayerController {
             .is_none_or(|presenter| {
                 !matches!(
                     presenter.path(),
-                    PresentationPath::MetalLayer | PresentationPath::Software
+                    PresentationPath::AvFoundationLayer | PresentationPath::Software
                 )
             })
     }

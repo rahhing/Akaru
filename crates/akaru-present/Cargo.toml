@@ -25,6 +25,11 @@ slint = {
 
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
+objc2-av-foundation = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["AVAnimation", "AVSampleBufferDisplayLayer", "objc2-quartz-core", "std"]
+}
 objc2-core-foundation = {
     version = "0.3.2",
     default-features = false,

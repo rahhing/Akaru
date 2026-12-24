@@ -1,43 +1,49 @@
 use akaru_player::VideoFit;
 
-const SAME_LENGTH: f64 = 0.5;
-const SAME_SHAPE: f64 = 1.01;
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Film {
+    pub(crate) pixels: [f64; 2],
+    pub(crate) rotation: u32,
+    pub(crate) glows: bool,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Fitting {
+    pub(crate) bounds: [f64; 2],
     pub(crate) scale: f64,
-    pub(crate) fit: VideoFit,
-    pub(crate) whole: bool,
+    pub(crate) turn: f64,
 }
 
 impl Fitting {
-    pub(crate) fn new(
-        canvas: [f64; 2],
-        aspect: Option<f64>,
-        frame: [f64; 2],
-        wanted: VideoFit,
-    ) -> Self {
-        let [width, height] = canvas;
-
-        if (frame[0] - width).abs() < SAME_LENGTH && (frame[1] - height).abs() < SAME_LENGTH {
-            return Self {
-                scale: 1.0,
-                fit: wanted,
-                whole: true,
-            };
-        }
-
-        let aspect = aspect.unwrap_or(width / height);
-        let across = frame[0] / width.min(height * aspect);
-        let down = frame[1] / height.min(width / aspect);
-        let (inside, around) = (across.min(down), across.max(down));
-        let fills = wanted == VideoFit::Fill || around < inside * SAME_SHAPE;
+    pub(crate) fn new(frame: [f64; 2], film: Option<Film>, fit: VideoFit, density: f64) -> Self {
+        let film = film.unwrap_or_default();
+        let [width, height] = frame;
+        let bounds = if film.rotation % 180 == 90 {
+            [height, width]
+        } else {
+            frame
+        };
 
         Self {
-            scale: if fills { around } else { inside },
-            fit: VideoFit::Fit,
-            whole: false,
+            bounds,
+            scale: match fit {
+                VideoFit::Original => original_scale(bounds, film.pixels, density),
+                VideoFit::Fit | VideoFit::Fill | VideoFit::Stretch => 1.0,
+            },
+            turn: f64::from(film.rotation).to_radians(),
         }
+    }
+}
+
+fn original_scale(bounds: [f64; 2], pixels: [f64; 2], density: f64) -> f64 {
+    let [width, height] = bounds;
+    let [film_width, film_height] = pixels.map(|edge| edge / density);
+    let fitted = (width / film_width).min(height / film_height);
+
+    if fitted.is_normal() {
+        fitted.recip()
+    } else {
+        1.0
     }
 }
 
@@ -45,60 +51,52 @@ impl Fitting {
 mod tests {
     use akaru_player::VideoFit;
 
-    use super::Fitting;
+    use super::{Film, Fitting};
 
     const PHONE: [f64; 2] = [874.0, 402.0];
-    const TABLET: [f64; 2] = [1210.0, 834.0];
-    const WIDE: f64 = 16.0 / 9.0;
-    const CINEMA: f64 = 2.39;
 
-    fn width(canvas: [f64; 2], aspect: f64, fitting: Fitting) -> f64 {
-        canvas[0].min(canvas[1] * aspect) * fitting.scale
+    fn film(width: f64, height: f64, rotation: u32) -> Option<Film> {
+        Some(Film {
+            pixels: [width, height],
+            rotation,
+            glows: false,
+        })
     }
 
     #[test]
-    fn a_picture_over_the_whole_screen_is_left_to_the_player() {
-        for fit in VideoFit::ALL {
-            let fitting = Fitting::new(PHONE, Some(WIDE), PHONE, fit);
+    fn the_layer_has_the_place_of_the_film_and_nothing_else() {
+        for fit in [VideoFit::Fit, VideoFit::Fill, VideoFit::Stretch] {
+            for film in [None, film(1920.0, 1080.0, 0), film(3840.0, 1608.0, 180)] {
+                let fitting = Fitting::new(PHONE, film, fit, 3.0);
 
-            assert_eq!(
-                fitting,
-                Fitting {
-                    scale: 1.0,
-                    fit,
-                    whole: true
-                }
-            );
+                assert_eq!(fitting.bounds, PHONE);
+                assert_eq!(fitting.scale, 1.0);
+            }
         }
     }
 
     #[test]
-    fn an_upright_screen_shows_the_whole_picture_at_its_full_width() {
-        let phone = Fitting::new(PHONE, Some(WIDE), [402.0, 226.0], VideoFit::Fit);
-        let tablet = Fitting::new(TABLET, Some(WIDE), [834.0, 469.0], VideoFit::Fit);
-        let cinema = Fitting::new(PHONE, Some(CINEMA), [402.0, 226.0], VideoFit::Fit);
+    fn a_film_turned_by_its_file_lies_in_a_turned_layer() {
+        let fitting = Fitting::new(PHONE, film(1280.0, 720.0, 90), VideoFit::Fit, 3.0);
 
-        assert!((402.0..403.0).contains(&width(PHONE, WIDE, phone)));
-        assert!((834.0..835.0).contains(&width(TABLET, WIDE, tablet)));
-        assert!((width(PHONE, CINEMA, cinema) - 402.0).abs() < 0.001);
-        assert!(!phone.whole && !tablet.whole && !cinema.whole);
+        assert_eq!(fitting.bounds, [402.0, 874.0]);
+        assert_eq!(fitting.turn, std::f64::consts::FRAC_PI_2);
     }
 
     #[test]
-    fn a_filled_frame_has_no_bars_and_the_player_draws_the_whole_picture() {
-        let frame = [402.0, 226.0];
-        let fitting = Fitting::new(PHONE, Some(CINEMA), frame, VideoFit::Fill);
-        let filled = width(PHONE, CINEMA, fitting);
+    fn the_original_size_shows_each_pixel_of_the_film_once() {
+        let film = film(1920.0, 1080.0, 0);
+        let fitting = Fitting::new(PHONE, film, VideoFit::Original, 3.0);
+        let shown = 402.0 / 1080.0 * fitting.scale;
 
-        assert_eq!(fitting.fit, VideoFit::Fit);
-        assert!((filled / CINEMA - frame[1]).abs() < 0.001);
-        assert!(filled > frame[0]);
+        assert!((shown * 3.0 - 1.0).abs() < 1e-9, "{fitting:?}");
     }
 
     #[test]
-    fn a_film_taken_upright_stands_inside_its_frame() {
-        let fitting = Fitting::new(PHONE, Some(WIDE.recip()), [402.0, 226.0], VideoFit::Fit);
+    fn a_film_without_a_size_is_only_placed() {
+        let fitting = Fitting::new(PHONE, None, VideoFit::Original, 3.0);
 
-        assert!((width(PHONE, WIDE.recip(), fitting) - 226.0 / WIDE).abs() < 0.001);
+        assert_eq!(fitting.bounds, PHONE);
+        assert_eq!(fitting.scale, 1.0);
     }
 }

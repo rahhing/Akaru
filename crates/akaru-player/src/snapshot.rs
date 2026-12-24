@@ -80,29 +80,12 @@ pub struct VideoParams {
     pub height: u32,
     pub display_width: u32,
     pub display_height: u32,
-    pub rotation: u32,
     pub pixel_format: Option<String>,
     pub primaries: Option<String>,
     pub colormatrix: Option<String>,
     pub transfer: Option<String>,
     pub peak_nits: Option<f64>,
     pub dynamic_range: DynamicRange,
-}
-
-impl VideoParams {
-    pub fn aspect(&self) -> Option<f64> {
-        if self.display_width == 0 || self.display_height == 0 {
-            return None;
-        }
-
-        let aspect = f64::from(self.display_width) / f64::from(self.display_height);
-
-        Some(if self.rotation % 180 == 90 {
-            aspect.recip()
-        } else {
-            aspect
-        })
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -432,7 +415,6 @@ fn parse_video_params(value: &NodeValue) -> Option<VideoParams> {
         height,
         display_width: dimension("dw").unwrap_or(width),
         display_height: dimension("dh").unwrap_or(height),
-        rotation: dimension("rotate").unwrap_or_default(),
         pixel_format: text("pixelformat"),
         primaries: text("primaries"),
         colormatrix: text("colormatrix"),
@@ -744,28 +726,6 @@ mod tests {
 
         assert_eq!((video.width, video.height), (3840, 2160));
         assert_eq!(video.dynamic_range, DynamicRange::Hdr10);
-    }
-
-    #[test]
-    fn a_film_turned_by_its_file_is_as_tall_as_it_was_wide() {
-        let mut snapshot = PlayerSnapshot::new(SessionId(1));
-        let mut aspect = |rotation| {
-            let params = NodeValue::Map(vec![
-                ("w".into(), NodeValue::Int(1440)),
-                ("h".into(), NodeValue::Int(1080)),
-                ("dw".into(), NodeValue::Int(1920)),
-                ("dh".into(), NodeValue::Int(1080)),
-                ("rotate".into(), NodeValue::Int(rotation)),
-            ]);
-
-            fold_property(&mut snapshot, ObservedProperty::VideoParams, &params);
-            snapshot.video.as_ref().unwrap().aspect().unwrap()
-        };
-
-        assert_eq!(aspect(0), 16.0 / 9.0);
-        assert_eq!(aspect(90), 9.0 / 16.0);
-        assert_eq!(aspect(180), 16.0 / 9.0);
-        assert_eq!(aspect(270), 9.0 / 16.0);
     }
 
     #[test]

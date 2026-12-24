@@ -7,7 +7,7 @@ use akaru_player::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PresentationPath {
-    MetalLayer,
+    AvFoundationLayer,
     Win32ChildWindow,
     WaylandSubsurface,
     OpenGlUnderlay,
@@ -19,7 +19,7 @@ impl PresentationPath {
     pub fn needs_window_id(self) -> bool {
         matches!(
             self,
-            Self::MetalLayer | Self::Win32ChildWindow | Self::AndroidSurfaceView
+            Self::AvFoundationLayer | Self::Win32ChildWindow | Self::AndroidSurfaceView
         )
     }
 }

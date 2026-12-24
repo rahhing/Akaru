@@ -168,8 +168,11 @@ impl PlayerSession {
         self.set("vid", PropertyValue::String(track.into()))
     }
 
-    pub fn write_beside_the_picture(&self, allowed: bool) -> Completion<()> {
-        self.set("sub-use-margins", PropertyValue::Flag(allowed))
+    pub fn write_into_the_picture(&self, wanted: bool) -> Completion<()> {
+        self.set(
+            "avfoundation-pip-composite-osd",
+            PropertyValue::Flag(wanted),
+        )
     }
 
     fn set(&self, name: &'static str, value: PropertyValue) -> Completion<()> {

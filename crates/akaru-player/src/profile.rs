@@ -132,14 +132,14 @@ impl StartupProfile {
         }
     }
 
-    pub fn metal_layer() -> Self {
+    pub fn avfoundation_layer() -> Self {
         Self {
-            name: "metal-layer",
-            video_output: VideoOutput::Named("gpu-next".into()),
+            name: "avfoundation-layer",
+            video_output: VideoOutput::Named("avfoundation".into()),
             extra: [
-                ("gpu-api", "vulkan"),
-                ("gpu-context", "moltenvk"),
-                ("profile", "fast"),
+                ("avfoundation-presentation", "host"),
+                ("avfoundation-composite-osd", "no"),
+                ("video-rotate", "no"),
             ]
             .map(|(name, value)| (name.into(), value.into()))
             .into(),
@@ -265,7 +265,7 @@ mod tests {
         for profile in [
             StartupProfile::headless(),
             StartupProfile::render_api(),
-            StartupProfile::metal_layer(),
+            StartupProfile::avfoundation_layer(),
             StartupProfile::audio_only(),
             StartupProfile::thumbnail(),
         ] {
@@ -302,12 +302,13 @@ mod tests {
     }
 
     #[test]
-    fn metal_profile_draws_by_itself_with_the_cheap_filters() {
-        let options = StartupProfile::metal_layer().options();
+    fn avfoundation_profile_leaves_the_frames_as_they_are() {
+        let options = StartupProfile::avfoundation_layer().options();
 
-        assert_eq!(value(&options, "vo"), Some("gpu-next"));
-        assert_eq!(value(&options, "gpu-context"), Some("moltenvk"));
-        assert_eq!(value(&options, "profile"), Some("fast"));
+        assert_eq!(value(&options, "vo"), Some("avfoundation"));
+        assert_eq!(value(&options, "avfoundation-presentation"), Some("host"));
+        assert_eq!(value(&options, "avfoundation-composite-osd"), Some("no"));
+        assert_eq!(value(&options, "video-rotate"), Some("no"));
         assert_eq!(value(&options, "hwdec"), Some("auto-safe"));
         assert_eq!(value(&options, "video-timing-offset"), None);
     }

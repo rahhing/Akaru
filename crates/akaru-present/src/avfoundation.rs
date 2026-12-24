@@ -1,21 +1,24 @@
 use std::{
     cell::{Cell, OnceCell, RefCell},
-    mem::{self, ManuallyDrop},
+    mem,
     rc::{Rc, Weak},
-    sync::{
-        Arc, OnceLock,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::Arc,
     time::{Duration, Instant},
 };
 
-use akaru_player::{PlayerCommand, PlayerSession, VideoFit};
+use akaru_player::{
+    PlayerCommand, PlayerSession, SeekMode, SeekTarget, VideoFit, tracks::TrackKind,
+};
 use objc2::{
-    AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
-    rc::Retained, runtime::AnyObject, sel,
+    ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
+    rc::Retained, sel,
+};
+use objc2_av_foundation::{
+    AVLayerVideoGravityResize, AVLayerVideoGravityResizeAspect,
+    AVLayerVideoGravityResizeAspectFill, AVSampleBufferDisplayLayer,
 };
 use objc2_core_foundation::{CGAffineTransform, CGPoint, CGRect, CGSize};
-use objc2_foundation::{NSNotificationCenter, NSObject, NSObjectProtocol, NSString};
+use objc2_foundation::{NSNotificationCenter, NSObject, NSObjectProtocol};
 use objc2_quartz_core::{CALayer, CAMetalLayer, CATransaction};
 use objc2_ui_kit::{
     UIApplicationDidEnterBackgroundNotification, UIApplicationWillEnterForegroundNotification,
@@ -25,97 +28,23 @@ use objc2_ui_kit::{
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
 use slint::{ComponentHandle, Timer, TimerMode};
 
-use crate::{FrostRegion, PresenterStatistics, VideoFrame, fitting::Fitting};
+use crate::{
+    FrostRegion, PresenterStatistics, VideoFrame,
+    fitting::{Film, Fitting},
+};
 
 const BELOW_THE_INTERFACE: f64 = -1.0;
-const PARKED: [f64; 2] = [16.0, 16.0];
 const SETTLING: Duration = Duration::from_millis(400);
 const PARTING: Duration = Duration::from_secs(1);
-const FALLING_ASLEEP: Duration = Duration::from_millis(500);
 
 #[derive(Debug, thiserror::Error)]
-pub enum MetalError {
+pub enum AvFoundationError {
     #[error("the video layer belongs to the main thread")]
     OtherThread,
     #[error("the window has no handle: {0}")]
     WindowHandle(HandleError),
     #[error("the window has no view")]
     NoView,
-}
-
-#[derive(Default)]
-struct Pictures {
-    drawn: AtomicU64,
-    first: OnceLock<Instant>,
-}
-
-define_class!(
-    #[unsafe(super(CAMetalLayer, CALayer, NSObject))]
-    #[name = "AkaruVideoLayer"]
-    #[ivars = Arc<Pictures>]
-    struct VideoLayer;
-
-    impl VideoLayer {
-        #[unsafe(method(setDrawableSize:))]
-        fn resize(&self, size: CGSize) {
-            if size.width > 1.0 && size.height > 1.0 {
-                let _: () = unsafe { msg_send![super(self), setDrawableSize: size] };
-            }
-        }
-
-        #[unsafe(method(naturalDrawableSizeMVK))]
-        fn natural_size(&self) -> CGSize {
-            self.drawableSize()
-        }
-
-        #[unsafe(method(setOpaque:))]
-        fn stay_opaque(&self, _opaque: bool) {}
-
-        #[unsafe(method(setMinificationFilter:))]
-        fn stay_smooth_when_smaller(&self, _filter: &NSString) {}
-
-        #[unsafe(method(setMagnificationFilter:))]
-        fn stay_smooth_when_larger(&self, _filter: &NSString) {}
-
-        #[unsafe(method(setWantsExtendedDynamicRangeContent:))]
-        fn stay_in_the_usual_range(&self, _wanted: bool) {}
-
-        #[unsafe(method_id(nextDrawable))]
-        fn next_picture(&self) -> Option<Retained<AnyObject>> {
-            let pictures = self.ivars();
-
-            pictures.drawn.fetch_add(1, Ordering::Relaxed);
-            pictures.first.get_or_init(Instant::now);
-
-            unsafe { msg_send![super(self), nextDrawable] }
-        }
-    }
-);
-
-struct Film {
-    layer: Retained<VideoLayer>,
-    canvas: [f64; 2],
-}
-
-impl Film {
-    fn new(canvas: [f64; 2], density: f64) -> Self {
-        let layer = VideoLayer::alloc().set_ivars(Arc::default());
-        let layer: Retained<VideoLayer> = unsafe { msg_send![super(layer), init] };
-        let [width, height] = canvas;
-
-        layer.setContentsScale(density);
-        layer.setBounds(CGRect::new(CGPoint::ZERO, CGSize::new(width, height)));
-        layer.setDrawableSize(CGSize::new(
-            (width * density).round(),
-            (height * density).round(),
-        ));
-
-        Self { layer, canvas }
-    }
-
-    fn address(&self) -> i64 {
-        Retained::as_ptr(&self.layer) as i64
-    }
 }
 
 define_class!(
@@ -138,14 +67,14 @@ define_class!(
         #[unsafe(method(fallAsleep))]
         fn fall_asleep(&self) {
             if let Some(state) = self.state() {
-                let _late = state.session.show_video(false).wait(FALLING_ASLEEP);
+                state.sleep(true);
             }
         }
 
         #[unsafe(method(wakeUp))]
         fn wake_up(&self) {
             if let Some(state) = self.state() {
-                drop(state.session.show_video(true));
+                state.sleep(false);
             }
         }
     }
@@ -193,16 +122,17 @@ struct State {
     view: Retained<UIView>,
     stage: Retained<Stage>,
     clip: Retained<CALayer>,
-    parked: Film,
-    film: RefCell<Option<Film>>,
+    layer: Retained<AVSampleBufferDisplayLayer>,
     window: Cell<[f64; 2]>,
     frame: Cell<Option<VideoFrame>>,
-    aspect: Cell<Option<f64>>,
+    film: Cell<Option<Film>>,
+    first: OnceCell<Instant>,
     wanted: Cell<VideoFit>,
-    told: Cell<Option<(VideoFit, bool)>>,
     regions: RefCell<Option<Arc<[FrostRegion]>>>,
     glasses: RefCell<Vec<Retained<UIVisualEffectView>>>,
     visible: Cell<bool>,
+    floating: Cell<bool>,
+    asleep: Cell<bool>,
     settling: Timer,
     parting: Timer,
     main: MainThreadMarker,
@@ -211,12 +141,6 @@ struct State {
 impl State {
     fn density(&self) -> f64 {
         self.view.contentScaleFactor().max(1.0)
-    }
-
-    fn canvas(&self) -> [f64; 2] {
-        let [width, height] = lengths(self.stage.bounds());
-
-        [width.max(height), width.min(height)]
     }
 
     fn frame(&self) -> CGRect {
@@ -242,22 +166,9 @@ impl State {
         self.settling
             .start(TimerMode::SingleShot, SETTLING, move || {
                 if let Some(state) = state.upgrade() {
-                    state.settle();
+                    state.open_interface();
                 }
             });
-    }
-
-    fn settle(&self) {
-        let outgrown = self
-            .film
-            .borrow()
-            .as_ref()
-            .is_some_and(|film| film.canvas != self.canvas());
-
-        if self.visible.get() && outgrown {
-            self.renew();
-        }
-        self.open_interface(self.visible.get());
     }
 
     fn show(self: &Rc<Self>, visible: bool) {
@@ -266,84 +177,111 @@ impl State {
         }
 
         if visible {
-            self.parting.stop();
-            self.aspect.set(None);
-            self.renew();
+            if self.parting.running() {
+                self.parting.stop();
+                self.forget_the_last_picture();
+            }
+            self.film.set(None);
+            self.place();
         } else {
             let state = Rc::downgrade(self);
 
             self.parting.start(TimerMode::SingleShot, PARTING, move || {
                 if let Some(state) = state.upgrade() {
-                    state.exchange(None);
+                    state.forget_the_last_picture();
                 }
             });
         }
 
-        self.stage.setHidden(!visible);
-        self.open_interface(visible);
+        self.reveal();
     }
 
-    fn renew(&self) {
-        let film = Film::new(self.canvas(), self.density());
+    fn float(&self, floating: bool) {
+        self.floating.set(floating);
+        self.reveal();
+    }
 
-        at_once(|| self.clip.addSublayer(&film.layer));
-        self.exchange(Some(film));
+    fn reveal(&self) {
+        self.stage
+            .setHidden(!self.visible.get() && !self.floating.get());
+        self.open_interface();
+    }
+
+    fn sleep(&self, asleep: bool) {
+        if asleep && self.floating.get() || self.asleep.replace(asleep) == asleep {
+            return;
+        }
+
+        drop(self.session.show_video(!asleep));
+
+        if !asleep && self.session.snapshot().paused {
+            drop(self.session.send(PlayerCommand::Seek {
+                target: SeekTarget::Relative(0.0),
+                mode: SeekMode::Exact,
+            }));
+        }
+    }
+
+    #[expect(deprecated)]
+    fn follow(&self, film: Film) {
+        if self.film.replace(Some(film)) == Some(film) {
+            return;
+        }
+
+        self.first.get_or_init(Instant::now);
+        at_once(|| self.layer.setWantsExtendedDynamicRangeContent(film.glows));
         self.place();
     }
 
-    fn exchange(&self, next: Option<Film>) {
-        let address = next.as_ref().unwrap_or(&self.parked).address();
-        let moved = self.session.draw_into_layer(address);
-        let Some(last) = self.film.replace(next).map(ManuallyDrop::new) else {
-            return;
-        };
-
-        at_once(|| last.layer.removeFromSuperlayer());
-
-        let _task = slint::spawn_local(async move {
-            if moved.await.is_ok() {
-                drop(ManuallyDrop::into_inner(last));
-            }
-        });
+    #[expect(deprecated)]
+    fn forget_the_last_picture(&self) {
+        if !self.floating.get() {
+            unsafe { self.layer.flushAndRemoveImage() };
+        }
     }
 
     fn place(&self) {
-        let film = self.film.borrow();
-        let Some(film) = film.as_ref() else {
-            return;
-        };
         let frame = self.frame();
         let [width, height] = lengths(frame);
         let radius = self.frame.get().map_or(0.0, |frame| frame.radius);
-        let fitting = Fitting::new(
-            film.canvas,
-            self.aspect.get(),
-            [width, height],
-            self.wanted.get(),
-        );
+        let fit = self.wanted.get();
+        let density = self.density();
+        let Fitting {
+            bounds: [film_width, film_height],
+            scale,
+            turn,
+        } = Fitting::new([width, height], self.film.get(), fit, density);
+        let gravity = unsafe {
+            match fit {
+                VideoFit::Fit | VideoFit::Original => AVLayerVideoGravityResizeAspect,
+                VideoFit::Fill => AVLayerVideoGravityResizeAspectFill,
+                VideoFit::Stretch => AVLayerVideoGravityResize,
+            }
+        };
 
         at_once(|| {
             self.clip.setFrame(frame);
-            self.clip
-                .setCornerRadius(f64::from(radius) / self.density());
-            film.layer
+            self.clip.setCornerRadius(f64::from(radius) / density);
+            self.layer.setContentsScale(density);
+            self.layer.setBounds(CGRect::new(
+                CGPoint::ZERO,
+                CGSize::new(film_width, film_height),
+            ));
+            self.layer
                 .setPosition(CGPoint::new(width / 2.0, height / 2.0));
-            film.layer.setAffineTransform(CGAffineTransform {
-                a: fitting.scale,
-                b: 0.0,
-                c: 0.0,
-                d: fitting.scale,
+            self.layer.setAffineTransform(CGAffineTransform {
+                a: turn.cos() * scale,
+                b: turn.sin() * scale,
+                c: -turn.sin() * scale,
+                d: turn.cos() * scale,
                 tx: 0.0,
                 ty: 0.0,
             });
+            if let Some(gravity) = gravity {
+                unsafe { self.layer.setVideoGravity(gravity) };
+            }
         });
 
-        let told = Some((fitting.fit, fitting.whole));
-
-        if self.told.replace(told) != told {
-            drop(self.session.send(PlayerCommand::SetVideoFit(fitting.fit)));
-            drop(self.session.write_beside_the_picture(fitting.whole));
-        }
         self.frost();
     }
 
@@ -394,12 +332,12 @@ impl State {
         glass
     }
 
-    fn open_interface(&self, open: bool) {
+    fn open_interface(&self) {
         let layers = unsafe { self.view.layer().sublayers() };
 
         for layer in layers.iter().flat_map(|layers| layers.iter()) {
             if layer.isKindOfClass(CAMetalLayer::class()) {
-                layer.setOpaque(!open);
+                layer.setOpaque(!self.visible.get());
             }
         }
     }
@@ -408,10 +346,7 @@ impl State {
 impl Drop for State {
     fn drop(&mut self) {
         self.stage.removeFromSuperview();
-        mem::forget(self.parked.layer.clone());
-        if let Some(film) = self.film.take() {
-            mem::forget(film);
-        }
+        mem::forget(self.layer.clone());
     }
 }
 
@@ -439,54 +374,69 @@ fn meets(one: CGRect, other: CGRect) -> bool {
         && other.origin.y < one.origin.y + one.size.height
 }
 
-pub struct MetalPresenter {
+pub struct AvFoundationPresenter {
     state: Rc<State>,
 }
 
-impl MetalPresenter {
+impl AvFoundationPresenter {
     pub fn attach<C: ComponentHandle + 'static>(
         component: &C,
         session: &Arc<PlayerSession>,
-    ) -> Result<Self, MetalError> {
-        let main = MainThreadMarker::new().ok_or(MetalError::OtherThread)?;
+    ) -> Result<Self, AvFoundationError> {
+        let main = MainThreadMarker::new().ok_or(AvFoundationError::OtherThread)?;
         let window = component.window().window_handle();
-        let handle = window.window_handle().map_err(MetalError::WindowHandle)?;
+        let handle = window
+            .window_handle()
+            .map_err(AvFoundationError::WindowHandle)?;
         let RawWindowHandle::UiKit(handle) = handle.as_raw() else {
-            return Err(MetalError::NoView);
+            return Err(AvFoundationError::NoView);
         };
         let view = unsafe { Retained::retain(handle.ui_view.cast::<UIView>().as_ptr()) }
-            .ok_or(MetalError::NoView)?;
+            .ok_or(AvFoundationError::NoView)?;
 
         let stage = Stage::behind(&view, main);
         let clip = CALayer::new();
+        let layer = unsafe { AVSampleBufferDisplayLayer::new() };
 
         clip.setMasksToBounds(true);
+        clip.addSublayer(&layer);
         stage.layer().addSublayer(&clip);
 
         let state = Rc::new(State {
             session: Arc::clone(session),
-            parked: Film::new(PARKED, 1.0),
-            film: RefCell::default(),
             window: Cell::new(lengths(stage.bounds())),
             frame: Cell::default(),
-            aspect: Cell::default(),
+            film: Cell::default(),
+            first: OnceCell::new(),
             wanted: Cell::default(),
-            told: Cell::default(),
             regions: RefCell::default(),
             glasses: RefCell::default(),
             visible: Cell::default(),
+            floating: Cell::default(),
+            asleep: Cell::default(),
             settling: Timer::default(),
             parting: Timer::default(),
             view,
             stage,
             clip,
+            layer,
             main,
         });
 
         let _set = state.stage.ivars().set(Rc::downgrade(&state));
-        drop(session.draw_into_layer(state.parked.address()));
+
+        state.place();
+        drop(session.draw_into_layer(Retained::as_ptr(&state.layer) as i64));
 
         Ok(Self { state })
+    }
+
+    pub fn display_layer(&self) -> Retained<AVSampleBufferDisplayLayer> {
+        self.state.layer.clone()
+    }
+
+    pub fn set_floating(&self, floating: bool) {
+        self.state.float(floating);
     }
 
     pub fn set_visible(&self, visible: bool) {
@@ -506,34 +456,33 @@ impl MetalPresenter {
 
     pub fn fit_video(&self, fit: VideoFit) {
         if self.state.wanted.replace(fit) != fit {
+            drop(self.state.session.send(PlayerCommand::SetVideoFit(fit)));
             self.state.place();
         }
     }
 
     pub fn follow_film(&self) {
         let snapshot = self.state.session.snapshot();
-        let aspect = snapshot.video.as_ref().and_then(|video| video.aspect());
+        let Some(video) = &snapshot.video else {
+            return;
+        };
 
-        if aspect.is_some() && self.state.aspect.replace(aspect) != aspect {
-            self.state.place();
-        }
+        self.state.follow(Film {
+            pixels: [video.display_width, video.display_height].map(f64::from),
+            rotation: snapshot
+                .tracks_of(TrackKind::Video)
+                .find(|track| track.is_selected)
+                .map_or(0, |track| track.rotation),
+            glows: video.dynamic_range.is_hdr(),
+        });
     }
 
     pub fn statistics(&self) -> PresenterStatistics {
-        let film = self.state.film.borrow();
-
-        PresenterStatistics {
-            video_frames: film
-                .as_ref()
-                .map_or(0, |film| film.layer.ivars().drawn.load(Ordering::Relaxed)),
-            ..PresenterStatistics::default()
-        }
+        PresenterStatistics::default()
     }
 
     pub fn first_video_frame(&self) -> Option<Instant> {
-        let film = self.state.film.borrow();
-
-        film.as_ref()?.layer.ivars().first.get().copied()
+        self.state.first.get().copied()
     }
 
     pub fn failure(&self) -> Option<String> {
@@ -541,6 +490,6 @@ impl MetalPresenter {
             .session
             .snapshot()
             .output_refused
-            .then(|| "the graphics chip could not show the video".into())
+            .then(|| "the system could not show the video".into())
     }
 }
