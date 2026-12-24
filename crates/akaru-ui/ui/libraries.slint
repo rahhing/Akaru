@@ -286,7 +286,7 @@ export component LibraryPage inherits Rectangle {
             sorts := GenreChips {
                 x: -self.overhang;
                 y: 0px;
-                width: parent.width + self.overhang - (root.roomy && root.searchable ? 300px : 0px);
+                width: parent.width + self.overhang + self.trail - (root.roomy && root.searchable ? 300px : 0px);
                 genres: root.sorts;
                 current <=> root.sort;
                 section-id: Ids.library;
