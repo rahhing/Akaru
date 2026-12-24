@@ -8,7 +8,7 @@ use i_slint_core::{
 };
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, Timer, Weak};
 
-use crate::{AppWindow, Form, Motion, ShellLayout, VideoData, keys::MOUSE_BACK};
+use crate::{AppWindow, Form, Motion, ReminderData, ShellLayout, VideoData, keys::MOUSE_BACK};
 
 pub const BUILT_FOR_TOUCH: bool = cfg!(any(target_os = "android", target_os = "ios"));
 pub const MACHINE: &str = if BUILT_FOR_TOUCH {
@@ -154,7 +154,9 @@ pub fn show_seen(ui: &AppWindow, seen: bool) {
 
     motion.set_seen(seen);
 
-    if !seen && ui.global::<Form>().get_touch() {
+    if seen {
+        ui.global::<ReminderData>().invoke_seen();
+    } else if ui.global::<Form>().get_touch() {
         pause_video(ui);
     }
 }

@@ -14,10 +14,10 @@ import { FocusState, Ids } from "state.slint";
 import { NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
 import { Quiet } from "components/quiet.slint";
 import { ShellLayout } from "settings-data.slint";
-import { CalendarCellEntry, CalendarDayCell, ScheduleData } from "schedule/data.slint";
-import { DayButton, DateLabel, ReleaseLine, AiredCard, NextCard, WaitingReleases } from "schedule/cards.slint";
+import { CalendarCellEntry, CalendarDayCell, ReminderData, ScheduleData } from "schedule/data.slint";
+import { DayButton, DateLabel, ReleaseLine, AiredCard, NextCard, ReminderOffer, WaitingReleases } from "schedule/cards.slint";
 
-export { CalendarCellEntry, CalendarDayCell, ScheduleData }
+export { CalendarCellEntry, CalendarDayCell, ReminderData, ScheduleData }
 
 component SettingsPopover inherits PagePanel {
     width: 320px;
@@ -344,6 +344,11 @@ export component SchedulePage inherits Rectangle {
                 icon: @image-url("assets/icons/schedule.svg");
                 notice: ScheduleData.notice;
                 section-id: Ids.schedule;
+            }
+            if ReminderData.offered: VerticalLayout {
+                padding-bottom: 18px;
+
+                ReminderOffer { narrow: root.list-width < 520px; }
             }
             if ScheduleData.loading: WaitingReleases {
                 date-width: root.date-width;

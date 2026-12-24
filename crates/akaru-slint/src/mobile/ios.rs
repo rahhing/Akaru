@@ -1,3 +1,4 @@
+mod reminders;
 mod web_page;
 
 use std::{
@@ -32,7 +33,10 @@ use slint::{
     },
 };
 
-pub use self::web_page::{close_sign_in, open_link, open_sign_in};
+pub use self::{
+    reminders::reminders,
+    web_page::{close_sign_in, open_link, open_sign_in},
+};
 use crate::{AppWindow, Form, Theme, VideoData};
 
 const LOW: f64 = 500.0;

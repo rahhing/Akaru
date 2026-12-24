@@ -1,3 +1,5 @@
+mod reminders;
+
 use std::{fs, io, path::PathBuf, process, sync::OnceLock};
 
 use akaru_player::StartupProfile;
@@ -11,6 +13,7 @@ use slint::{
     },
 };
 
+pub use self::reminders::reminders;
 use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
 const EVERY_WAY: i32 = -1;
@@ -45,6 +48,10 @@ fn follow(event: &PollEvent<'_>) {
     let seen = match event {
         PollEvent::Main(MainEvent::Start) => true,
         PollEvent::Main(MainEvent::Stop) => false,
+        PollEvent::Main(MainEvent::Resume { .. }) => {
+            reminders::came_back();
+            return;
+        }
         _ => return,
     };
 

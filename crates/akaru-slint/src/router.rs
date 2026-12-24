@@ -129,7 +129,7 @@ impl Router {
     }
 
     #[cfg(test)]
-    pub(crate) fn context(&self) -> &Context {
+    pub(crate) fn context(&self) -> &Rc<Context> {
         &self.ctx
     }
 

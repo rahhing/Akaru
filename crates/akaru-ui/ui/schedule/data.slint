@@ -72,3 +72,10 @@ export global ScheduleData {
     callback need-art(bool, int);
     callback layout-changed();
 }
+
+export global ReminderData {
+    in-out property <bool> offered;
+    callback answer(bool);
+    callback changed();
+    callback seen();
+}
