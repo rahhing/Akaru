@@ -1040,6 +1040,17 @@ the same authenticated keys.
   a monotonic progress update in AniList's offline queue. The facade submits ordered page requests
   to the shared download engine and resolves credentials through SecretStore. Saved chapters use
   the local image-folder reader.
+- **Layout of a manga page** (`akaru-slint/src/pages/manga_reader/paging.rs`). `MangaMode::Auto` is
+  the default and `Surroundings::layout` settles it: a long strip for titles from South Korea, China
+  and Taiwan and for chapters whose first pages are much taller than wide, two pages when the window
+  is at least 1.3 times as wide as high, one page otherwise. It is settled again when the window
+  changes, and the page being read stays. `MangaDirection::Auto` reads Japanese titles, and AniList
+  titles whose country is not known yet, from right to left. The country comes with the cached title
+  details, and a chapter waits for it at most two seconds. In a spread a picture that is wider than
+  high stands alone and the pairs start again after it. A click on the left or right half turns the
+  page; in a strip it moves to the next page edge, or by nine tenths of the window inside a page that
+  is taller than that. Records before version 3 held the old defaults, so a stored long strip and
+  left to right become automatic, while single, double and right to left stay as chosen.
 - **Books and novels** use a native reflowable EPUB reader. The library collects local files, EPUBs
   from Jellyfin and Emby Books libraries, and EPUB or CBZ acquisitions from OPDS catalogs. OPDS
   Basic authentication uses per-profile credentials held in SecretStore. Linked AniList light

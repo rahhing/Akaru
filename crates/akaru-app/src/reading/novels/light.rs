@@ -265,6 +265,7 @@ impl LightBook {
             total: self.chapters,
             volumes: self.volumes,
             novel: true,
+            origin: None,
             details: MangaDetails {
                 genres: self.genres.unwrap_or_default(),
                 ..Default::default()

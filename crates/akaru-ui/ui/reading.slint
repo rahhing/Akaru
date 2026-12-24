@@ -37,6 +37,8 @@ export global MangaReaderData {
     in-out property <int> page;
     in-out property <int> page-count;
     in-out property <int> mode;
+    in-out property <int> chosen-mode;
+    in-out property <int> chosen-direction;
     in-out property <int> fit;
     in-out property <bool> stretch;
     in-out property <bool> gap;
@@ -53,13 +55,15 @@ export global MangaReaderData {
     in-out property <float> zoom;
     in-out property <float> strip-length;
     in-out property <int> scroll-serial;
-    in-out property <int> scroll-delta;
+    in-out property <length> scroll-delta;
     in-out property <int> jump-serial;
     callback close();
     callback turn(int);
     callback change-chapter(int);
     callback seek(int);
     callback scrolled(length, length, length, length, bool);
+    callback step(int, length, length, length, length, bool);
+    callback reshaped(length, length);
     callback command(string);
 }
 

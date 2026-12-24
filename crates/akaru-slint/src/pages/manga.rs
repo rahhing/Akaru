@@ -2257,6 +2257,7 @@ fn cached_title(entry: &AniListEntry) -> MangaTitle {
         total: media.and_then(|media| media.chapters),
         volumes: media.and_then(|media| media.volumes),
         novel: false,
+        origin: None,
         details: Default::default(),
     }
 }

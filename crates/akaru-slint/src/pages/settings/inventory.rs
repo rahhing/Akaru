@@ -37,7 +37,7 @@ const BEFORE: &[&str] = &[
     "read-aloud",
     "manga.mode",
     "manga.fit",
-    "manga.rtl",
+    "manga.direction",
     "manga.stretch",
     "manga.gap",
     "manga.gap-shadow",

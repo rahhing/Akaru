@@ -1,4 +1,6 @@
-use akaru_app::{BookMode, BookSettings, BookTheme, MangaFit, MangaMode, MangaReaderSettings};
+use akaru_app::{
+    BookMode, BookSettings, BookTheme, MangaDirection, MangaFit, MangaMode, MangaReaderSettings,
+};
 use slint::ComponentHandle;
 
 use super::{
@@ -7,10 +9,17 @@ use super::{
 };
 use crate::{AppWindow, SettingRow, SettingsData};
 
-const MANGA_MODES: [(&str, MangaMode); 3] = [
+const MANGA_MODES: [(&str, MangaMode); 4] = [
+    ("Automatic", MangaMode::Auto),
     ("Long strip", MangaMode::Strip),
     ("Single page", MangaMode::Single),
     ("Double page", MangaMode::Double),
+];
+
+const DIRECTIONS: [(&str, MangaDirection); 3] = [
+    ("Automatic", MangaDirection::Auto),
+    ("Left to right", MangaDirection::LeftToRight),
+    ("Right to left", MangaDirection::RightToLeft),
 ];
 
 const FITS: [(&str, MangaFit); 4] = [
@@ -43,8 +52,9 @@ const MANGA: &[Manga] = &[
         },
     )
     .section("Manga")
-    .width(348.0)
-    .words("webtoon scroll paged single double"),
+    .detail("Automatic shows two pages when they fit. Webtoons stay one strip.")
+    .width(464.0)
+    .words("webtoon scroll paged single double automatic two pages spread"),
     Manga::choice(
         "manga.fit",
         "Page fit",
@@ -57,14 +67,19 @@ const MANGA: &[Manga] = &[
     )
     .width(424.0)
     .words("contain cover overflow larger edge width whole"),
-    Manga::switch(
-        "manga.rtl",
-        "Read right to left",
-        |manga| manga.rtl,
-        |manga, on| manga.rtl = on,
+    Manga::choice(
+        "manga.direction",
+        "Reading direction",
+        |manga| label(&DIRECTIONS, &manga.direction),
+        |_| labels(&DIRECTIONS),
+        |manga, value| {
+            manga.direction = named(&DIRECTIONS, value).unwrap_or_default();
+            true
+        },
     )
-    .detail("For single and double pages.")
-    .words("rtl direction"),
+    .detail("Automatic reads Japanese titles from right to left.")
+    .width(348.0)
+    .words("rtl ltr direction japanese order"),
     Manga::switch(
         "manga.stretch",
         "Stretch pages",

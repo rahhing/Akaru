@@ -671,7 +671,7 @@ macro_rules! reachable_pages {
     };
 }
 
-const EXCEPTIONS: [Exception; 36] = [
+const EXCEPTIONS: [Exception; 37] = [
     Exception {
         fault: Fault::NoFocusTarget,
         control: "Dash::touch",
@@ -766,6 +766,11 @@ const EXCEPTIONS: [Exception; 36] = [
         fault: Fault::NoRole,
         control: "TouchArea < AppWindow::keys",
         reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "StripSides::root",
+        reason: Reason::AKeyDoesTheSame,
     },
     Exception {
         fault: Fault::NoRole,

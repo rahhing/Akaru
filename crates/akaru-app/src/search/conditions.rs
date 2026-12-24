@@ -79,6 +79,15 @@ labelled!(Country -> &'static str {
     Taiwan = "Taiwan" => "TW",
 });
 
+impl Country {
+    pub(crate) fn from_code(code: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|country| country.wire() == code)
+    }
+}
+
 #[derive(
     Clone, Copy, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize,
 )]
