@@ -125,7 +125,7 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Picture in picture of the system | the picture is drawn by Akaru itself, not by a video layer of the system |
 | The button for the full screen on a tablet on its side | Akaru fills the screen already |
 | Saving a picture of the video | the device takes pictures of its screen itself, and Akaru doesn't write into its photos |
-| Shaders on iPhone and iPad | the picture is worked out by the processor there, and shaders need the graphics chip |
+| Shaders on iPhone and iPad | they keep the graphics chip busy with every picture of a film, which empties the battery, and nobody has tried them there |
 | "Shortcuts and backup" in Settings, and the cards with keys in the readers | a finger has no keys to choose. A keyboard on a tablet uses the usual ones |
 | The width of the text in a book on a slim phone, and the progress bar of a manga on a phone | the screen is as narrow as the text, and the bar at the thumb shows the progress |
 | Sound after leaving Akaru, and buttons on the lock screen, on Android | both need a media service written in Java |
@@ -143,6 +143,7 @@ is started by the system:
 |---|---|---|
 | Entry | `akaru_slint::main()` | `android_main` in `crates/akaru-android` calls `akaru_slint::launch` |
 | Window and drawing | winit with Skia on Metal | Slint's Android backend with Skia |
+| Films and episodes | mpv draws them with Metal behind the interface | OpenGL under the interface as on the desktop, or the processor where that fails |
 | Secrets | the Keychain, readable from the first unlocking on | the Android Keystore |
 | Data | `Library/Application Support/Akaru` | the app's internal storage |
 | Downloads | `Downloads` in the data folder | `downloads` in the internal storage |
@@ -155,6 +156,21 @@ is started by the system:
 `scripts/mobile/check.sh [ios|android]` lets clippy check the whole program for
 `aarch64-apple-ios` and `aarch64-linux-android` on any computer, with stand-ins for the C compiler
 and the Android tools. It proves that the code fits those systems; it does not build an app.
+
+On an iPhone or iPad a film is not part of what Slint draws, so a new picture of it costs no redraw of
+the interface (`crates/akaru-present/src/metal.rs`):
+
+- A view behind the one of the window holds a Metal layer, and mpv draws into it by itself. The window
+  has no background while a film is open, so the film shows wherever the interface draws nothing.
+- The layer always has the size of the screen on its side. The interface only tells where the film
+  belongs, and the system moves and scales the layer there. mpv notices nothing of turning, of the list
+  of episodes or of a pinch, and never has to make its buffers again.
+- Glass over a film is a blurred view of the system behind the interface. A page tells where its glass
+  lies through `VideoData.frost-changed`, as on Linux.
+- iOS does not let an app draw while it is not on show, so mpv gives its picture up when Akaru is left
+  and takes it up again on return.
+- A trailer still goes through the processor (`software.rs`), because on a tablet on its side it plays
+  in a sheet over a page. So does a film when Metal fails.
 
 Some things differ on a real phone from every simulator, and only this keeps them in order:
 
