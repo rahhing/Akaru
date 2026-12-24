@@ -299,6 +299,10 @@ mod mpris_test;
 #[path = "player_test.rs"]
 mod player_test;
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "small_window_test.rs"]
+mod small_window_test;
+
 #[cfg(test)]
 #[path = "review_shots.rs"]
 pub(crate) mod review_shots;
