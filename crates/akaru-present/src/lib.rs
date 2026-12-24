@@ -5,6 +5,8 @@ pub mod capture;
 mod fitting;
 mod frost;
 pub mod host;
+#[cfg(any(target_os = "android", test))]
+mod lending;
 mod presenter;
 pub mod software;
 #[cfg(target_os = "linux")]

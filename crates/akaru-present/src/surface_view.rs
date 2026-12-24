@@ -14,7 +14,9 @@ use jni::{
 };
 use parking_lot::Mutex;
 
-use crate::{PresentationPath, PresenterStatistics, VideoFrame, presenter::ReadyHook};
+use crate::{
+    PresentationPath, PresenterStatistics, VideoFrame, lending::Lending, presenter::ReadyHook,
+};
 
 const WHOLE_WINDOW: [i32; 4] = [0, 0, -1, -1];
 const ANY_FRAME_RATE: f64 = 0.0;
@@ -22,7 +24,7 @@ const ANY_FRAME_RATE: f64 = 0.0;
 type View = Global<JObject<'static>>;
 
 static VIEW: Mutex<Option<Arc<View>>> = Mutex::new(None);
-static CANVAS: Mutex<Option<Arc<Canvas>>> = Mutex::new(None);
+static SURFACE: Mutex<Lending<Canvas>> = Mutex::new(Lending::new());
 
 thread_local! {
     static WAITING: RefCell<Weak<RefCell<Vec<ReadyHook>>>> = const { RefCell::new(Weak::new()) };
@@ -66,6 +68,10 @@ impl Canvas {
         let _closing = slint::invoke_from_event_loop(tell_waiting);
     }
 
+    fn expect_another(&self) {
+        *self.status.lock() = Status::default();
+    }
+
     fn resize(&self, width: i32, height: i32) {
         if let Err(error) = self.output.resize(width, height) {
             eprintln!("akaru-present: the video kept its old size: {error}");
@@ -87,9 +93,9 @@ fn tell_waiting() {
     let Some(waiting) = WAITING.with_borrow(Weak::upgrade) else {
         return;
     };
-    let ready = CANVAS
+    let ready = SURFACE
         .lock()
-        .as_ref()
+        .holder()
         .is_some_and(|canvas| canvas.status.lock().drawn_on);
 
     if ready {
@@ -97,10 +103,6 @@ fn tell_waiting() {
             hook();
         }
     }
-}
-
-fn canvas() -> Option<Arc<Canvas>> {
-    CANVAS.lock().clone()
 }
 
 #[jni_mangle("app.akaru.mobile.VideoSurface")]
@@ -135,8 +137,12 @@ pub fn created<'local>(
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
         let surface = env.new_global_ref(surface)?;
+        let lent = SURFACE.lock().lend();
 
-        if let Some(canvas) = canvas() {
+        if let Some(canvas) = lent.back_from {
+            canvas.give_back();
+        }
+        if let Some(canvas) = lent.to {
             canvas.take(surface);
         }
 
@@ -153,7 +159,9 @@ pub fn changed<'local>(
     height: jni::sys::jint,
 ) {
     env.with_env(|_| -> jni::errors::Result<()> {
-        if let Some(canvas) = canvas() {
+        let holder = SURFACE.lock().holder();
+
+        if let Some(canvas) = holder {
             canvas.resize(width, height);
         }
 
@@ -165,7 +173,9 @@ pub fn changed<'local>(
 #[jni_mangle("app.akaru.mobile.VideoSurface")]
 pub fn destroyed<'local>(mut env: EnvUnowned<'local>, _class: JClass<'local>) {
     env.with_env(|_| -> jni::errors::Result<()> {
-        if let Some(canvas) = canvas() {
+        let holder = SURFACE.lock().take_back();
+
+        if let Some(canvas) = holder {
             canvas.give_back();
         }
 
@@ -190,17 +200,13 @@ impl SurfaceViewPresenter {
             surface: Mutex::default(),
             status: Mutex::default(),
         });
-        let waiting = Rc::new(RefCell::default());
-
-        *CANVAS.lock() = Some(Arc::clone(&canvas));
-        WAITING.set(Rc::downgrade(&waiting));
 
         Ok(Self {
             view,
             canvas,
             frame: Cell::new(None),
             frame_rate: Cell::new(None),
-            waiting,
+            waiting: Rc::default(),
         })
     }
 
@@ -209,6 +215,15 @@ impl SurfaceViewPresenter {
     }
 
     pub fn set_visible(&self, visible: bool) {
+        self.canvas.expect_another();
+
+        if visible {
+            SURFACE.lock().want(&self.canvas);
+            WAITING.set(Rc::downgrade(&self.waiting));
+        } else {
+            SURFACE.lock().want_no_more(&self.canvas);
+        }
+
         self.ask(|env, view| {
             env.call_method(
                 view,
@@ -294,9 +309,7 @@ impl SurfaceViewPresenter {
 
 impl Drop for SurfaceViewPresenter {
     fn drop(&mut self) {
-        CANVAS
-            .lock()
-            .take_if(|canvas| Arc::ptr_eq(canvas, &self.canvas));
+        SURFACE.lock().forget(&self.canvas);
 
         self.canvas.give_back();
         self.set_visible(false);

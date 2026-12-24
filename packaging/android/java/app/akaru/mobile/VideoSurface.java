@@ -2,6 +2,7 @@ package app.akaru.mobile;
 
 import android.app.Activity;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.Surface;
@@ -12,9 +13,12 @@ import android.widget.FrameLayout;
 
 final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
     private static final int BELOW_EVERYTHING = 0;
+    private static final long KEPT_AFTER_LEAVING = 90_000;
 
     private final Activity activity;
+    private final Runnable lettingGo = this::letGo;
 
+    private FilmLayer film;
     private float picturesPerSecond;
 
     private VideoSurface(Activity activity) {
@@ -47,7 +51,14 @@ final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
     }
 
     void show(boolean wanted) {
-        activity.runOnUiThread(() -> setVisibility(wanted ? VISIBLE : GONE));
+        activity.runOnUiThread(() -> {
+            setVisibility(GONE);
+            letGo();
+
+            if (wanted) {
+                setVisibility(VISIBLE);
+            }
+        });
     }
 
     void move(int left, int top, int width, int height) {
@@ -58,24 +69,68 @@ final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
         activity.runOnUiThread(() -> {
             this.picturesPerSecond = picturesPerSecond;
 
-            announce(getHolder().getSurface());
+            announce(film == null ? getHolder().getSurface() : film.surface());
         });
     }
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
-        announce(holder.getSurface());
-        created(holder.getSurface());
+        removeCallbacks(lettingGo);
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            lend(holder.getSurface());
+        } else if (film == null) {
+            Rect size = holder.getSurfaceFrame();
+
+            film = new FilmLayer(size.width(), size.height());
+            film.lieOn(this);
+            lend(film.surface());
+        } else {
+            film.lieOn(this);
+        }
     }
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        if (film != null) {
+            film.resize(width, height);
+        }
+
         changed(width, height);
     }
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
+        if (film == null) {
+            destroyed();
+            return;
+        }
+
+        film.liftOff();
+        postDelayed(lettingGo, KEPT_AFTER_LEAVING);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        letGo();
+    }
+
+    private void lend(Surface surface) {
+        announce(surface);
+        created(surface);
+    }
+
+    private void letGo() {
+        removeCallbacks(lettingGo);
+
+        if (film == null) {
+            return;
+        }
+
         destroyed();
+        film.release();
+        film = null;
     }
 
     private void announce(Surface surface) {
