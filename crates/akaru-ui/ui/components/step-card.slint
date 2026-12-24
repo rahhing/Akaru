@@ -40,10 +40,11 @@ export component StepCard inherits Rectangle {
     property <float> arrival: root.placed ? 1 : 0;
 
     property <length> top-edge: root.embedded ? 0px : max(24px, ShellLayout.strip-height);
-    property <length> room: root.height - root.top-edge - 24px;
+    property <length> foot: max(24px, Form.keyboard + 12px);
+    property <length> room: root.height - root.top-edge - root.foot;
     property <length> wanted-height: min(body.preferred-height, root.room);
     out property <bool> marked: !root.embedded && root.height >= 840px;
-    property <bool> mark-fits: (root.height - root.wanted-height) / 2 - root.top-edge >= mark.height + 28px;
+    property <bool> mark-fits: (root.height - Form.keyboard - root.wanted-height) / 2 - root.top-edge >= mark.height + 28px;
 
     init => {
         root.held-step = root.step;
@@ -100,7 +101,7 @@ export component StepCard inherits Rectangle {
         drop-shadow-color: Surfaces.boxed ? #000000a6 : transparent;
         x: (parent.width - self.width) / 2;
         y: root.embedded ? self.rise
-            : max(root.top-edge, min((root.height - self.height) / 2, root.height - self.height - 24px)) + self.rise;
+            : max(root.top-edge, min((root.height - Form.keyboard - self.height) / 2, root.height - self.height - root.foot)) + self.rise;
         width: min(root.panel-width, parent.width - (root.embedded ? 0px : 48px));
         height: root.wanted-height;
 
