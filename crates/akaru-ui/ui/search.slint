@@ -1,3 +1,4 @@
+import { Form } from "form.slint";
 import { PageScroll } from "pages-frame.slint";
 import { ArtworkGlow } from "components/banner.slint";
 import { Icon, SectionHeader } from "components/basics.slint";
@@ -258,8 +259,8 @@ export component SearchPage inherits Rectangle {
             property <int> active-focus: FocusState.index-in(Ids.search, SearchRows.active);
 
             FlexboxLayout {
-                alignment: center;
-                spacing: 10px;
+                alignment: Form.slim ? start : center;
+                spacing: Form.slim ? 8px : 10px;
 
                 for area[index] in SearchData.areas: PillChip {
                     text: area.label;
@@ -279,7 +280,7 @@ export component SearchPage inherits Rectangle {
                 PillChip {
                     text: "Advanced";
                     icon: "advanced";
-                    hint: SearchData.advanced-key;
+                    hint: Form.touch ? "" : SearchData.advanced-key;
                     focused: chips.focused == SearchData.areas.length + 1;
                     clicked => { SearchData.advance(true); }
                 }

@@ -1,0 +1,41 @@
+import { Form } from "../form.slint";
+
+export component SideStrip inherits Rectangle {
+    in property <length> spacing: 10px;
+    in property <bool> scrolls: Form.slim;
+    in property <LayoutAlignment> alignment: stretch;
+    property <length> bleed: root.scrolls ? Form.margin : 12px;
+    property <length> rim: 12px;
+    out property <length> content: row.preferred-width;
+
+    height: row.preferred-height;
+    min-width: root.scrolls ? 0px : row.min-width;
+    preferred-width: row.preferred-width;
+
+    public function reveal(left: length, width: length) {
+        if root.scrolls {
+            pane.content-x = clamp((pane.width - width) / 2 - left - root.bleed, pane.width - pane.content-width, 0px);
+        }
+    }
+
+    pane := Flickable {
+        x: -root.bleed;
+        y: -root.rim;
+        width: root.width + 2 * root.bleed;
+        height: root.height + 2 * root.rim;
+        content-width: root.scrolls ? max(self.width, row.preferred-width + 2 * root.bleed) : self.width;
+        content-height: self.height;
+        interactive: root.scrolls && self.content-width > self.width;
+
+        row := HorizontalLayout {
+            x: root.bleed;
+            y: root.rim;
+            width: root.scrolls ? self.preferred-width : root.width;
+            height: root.height;
+            spacing: root.spacing;
+            alignment: root.alignment;
+
+            @children
+        }
+    }
+}

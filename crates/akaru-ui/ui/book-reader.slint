@@ -1,3 +1,6 @@
+import { Form } from "form.slint";
+import { ThumbSign } from "phone/parts.slint";
+import { ReaderDock, ReaderRoom } from "phone/reader.slint";
 import { ScrollView } from "components/scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -477,7 +480,7 @@ component Listening inherits Rectangle {
     width: bar.width;
 
     bar := CapsuleToolbar {
-        spacing: 10px;
+        spacing: Form.slim ? 5px : 10px;
         height: 60px;
         background: Theme.paper.with-alpha(0.62);
         backdrop-blur: 28px;
@@ -509,14 +512,23 @@ component Listening inherits Rectangle {
             clicked => { TtsData.command("skip", 1); }
         }
 
-        Rectangle {
+        if !Form.slim: Rectangle {
             width: 1px;
             height: 24px;
             cross-axis-self-alignment: center;
             background: Theme.border;
         }
 
-        Button {
+        if Form.slim: IconButton {
+            size: Tokens.button-md;
+            icon: @image-url("assets/icons/audio-lines.svg");
+            tip: "Voice";
+            intent: ButtonIntent.gray-basic;
+            cross-axis-self-alignment: center;
+            clicked => { TtsData.command("voices", TtsData.active); }
+        }
+
+        if !Form.slim: Button {
             text: TtsData.loading ? "Loading voice…" : TtsData.preparing ? "Preparing…" : TtsData.voice-name == "" ? "Voice" : TtsData.voice-name;
             icon: @image-url("assets/icons/audio-lines.svg");
             has-icon: true;
@@ -527,7 +539,7 @@ component Listening inherits Rectangle {
             clicked => { TtsData.command("voices", TtsData.active); }
         }
 
-        IconButton {
+        if !Form.slim: IconButton {
             size: Tokens.button-md;
             icon: @image-url("assets/icons/minus.svg");
             tip: "Slower";
@@ -536,7 +548,7 @@ component Listening inherits Rectangle {
             clicked => { TtsData.command("speed", -1); }
         }
 
-        Text {
+        if !Form.slim: Text {
             text: TtsData.speed;
             color: Theme.ink;
             font-size: Tokens.text-sm;
@@ -546,7 +558,7 @@ component Listening inherits Rectangle {
             min-width: 36px;
         }
 
-        IconButton {
+        if !Form.slim: IconButton {
             size: Tokens.button-md;
             icon: @image-url("assets/icons/plus.svg");
             tip: "Faster";
@@ -555,7 +567,7 @@ component Listening inherits Rectangle {
             clicked => { TtsData.command("speed", 1); }
         }
 
-        Rectangle {
+        if !Form.slim: Rectangle {
             width: 1px;
             height: 24px;
             cross-axis-self-alignment: center;
@@ -595,7 +607,8 @@ export component BookReaderPage inherits Rectangle {
     animate settings-presence { duration: BookReaderData.options ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     animate contents-presence { duration: BookReaderData.contents-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     animate listening-presence { duration: TtsData.controls ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
-    property <length> bar-height: BookReaderData.chrome ? 48px : 0px;
+    property <length> bar-height: !BookReaderData.chrome ? (Form.phone ? Form.safe.bottom : 0px) : Form.phone ? ReaderRoom.dock : 48px;
+    property <length> head-room: Form.phone ? Form.safe.top : 0px;
     property <length> line-top;
     property <length> line-height;
     property <bool> lit: TtsData.controls && TtsData.highlight && !TtsData.queued && TtsData.section == BookReaderData.section && TtsData.paragraph >= 0 && root.line-height > 0px;
@@ -662,9 +675,9 @@ export component BookReaderPage inherits Rectangle {
     reader := ScrollView {
         bar-ink: BookReaderData.ink;
         x: 0px;
-        y: 0px;
+        y: root.head-room;
         width: root.width;
-        height: max(0px, root.height - root.bar-height);
+        height: max(0px, root.height - root.head-room - root.bar-height);
         content-height: column.preferred-height;
         content-width: self.width;
         opacity: BookReaderData.blocks.length > 0 ? 1 : 0;
@@ -680,6 +693,13 @@ export component BookReaderPage inherits Rectangle {
             border-radius: 6px;
             background: BookAccent.fill.with-alpha(0.12);
             animate line-y, line-extent { duration: Motion.base; easing: Tokens.ease-calm; }
+        }
+
+        if Form.touch && BookReaderData.scroll: TouchArea {
+            y: -reader.content-y;
+            width: reader.width;
+            height: reader.height;
+            clicked => { BookReaderData.action("chrome"); }
         }
 
         column := VerticalLayout {
@@ -742,34 +762,71 @@ export component BookReaderPage inherits Rectangle {
             width: reader.width;
             height: reader.height;
             turn(direction) => { BookReaderData.action(direction < 0 ? "previous" : "next"); }
+            middle => { BookReaderData.action("chrome"); }
         }
     }
 
     if root.paged: Rectangle {
-        y: 0px;
+        y: root.head-room;
         height: root.page-head + root.cut-above;
         background: root.background;
     }
 
     if root.paged: Rectangle {
-        y: reader.height - self.height;
+        y: root.head-room + reader.height - self.height;
         height: root.page-foot + root.cut-below;
         background: root.background;
     }
 
     StatusPopout {
         x: (parent.width - self.width) / 2;
-        y: 16px;
+        y: root.head-room + 16px;
         width: min(parent.width - 32px, 550px);
         text: BookReaderData.status;
     }
 
     if root.listening-presence > 0: Listening {
         x: round((root.width - self.width) / 2px) * 1px;
-        y: root.height - 48px * root.bar-presence - self.height - 16px + (1 - root.listening-presence) * Motion.rise;
+        y: root.height - (Form.phone ? root.bar-height : 48px * root.bar-presence) - self.height - 16px + (1 - root.listening-presence) * Motion.rise;
         opacity: root.listening-presence;
         transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.listening-presence;
         if !TtsData.controls: TouchArea { }
+    }
+
+    if Form.phone && root.bar-presence > 0: ReaderDock {
+        y: root.height - self.height * root.bar-presence;
+        width: root.width;
+        shown: BookReaderData.chrome;
+        title: BookReaderData.title;
+        place: BookReaderData.place;
+        mark: BookReaderData.percent + "%";
+        caption: self.preview >= 0 && self.preview < BookReaderData.contents.length ? BookReaderData.contents[self.preview] : BookReaderData.chapter;
+        count: BookReaderData.contents.length;
+        current: BookReaderData.toc-index;
+        preview <=> BookReaderData.preview;
+        has-previous: BookReaderData.has-previous;
+        has-next: BookReaderData.has-next;
+        close => { BookReaderData.action("close"); }
+        previous => { BookReaderData.action("previous-chapter"); }
+        next => { BookReaderData.action("next-chapter"); }
+        contents => { if BookReaderData.contents.length > 1 { BookReaderData.contents-open = true; } }
+        seek(index) => { BookReaderData.contents-selected(index); }
+
+        if BookReaderData.can-narrate && !TtsData.controls: ThumbSign {
+            cross-axis-self-alignment: center;
+            icon: @image-url("assets/icons/audio-lines.svg");
+            label: "Read aloud";
+            icon-size: 22px;
+            clicked => { BookReaderData.options = false; TtsData.command("open", 0); }
+        }
+
+        ThumbSign {
+            cross-axis-self-alignment: center;
+            icon: @image-url("assets/icons/settings.svg");
+            label: "Reader settings";
+            icon-size: 22px;
+            clicked => { BookReaderData.action("options"); }
+        }
     }
 
     bar := Rectangle {
@@ -778,7 +835,7 @@ export component BookReaderPage inherits Rectangle {
         height: 48px;
         background: Theme.background;
         opacity: root.bar-presence;
-        visible: root.bar-presence > 0;
+        visible: root.bar-presence > 0 && !Form.phone;
 
         Rectangle {
             y: 0px;
@@ -932,7 +989,7 @@ export component BookReaderPage inherits Rectangle {
         if !BookReaderData.chrome: TouchArea { }
     }
 
-    if !BookReaderData.chrome: TouchArea {
+    if !BookReaderData.chrome && !Form.touch: TouchArea {
         y: root.height - 10px;
         height: 10px;
         changed has-hover => { if self.has-hover { BookReaderData.chrome = true; } }
@@ -941,7 +998,7 @@ export component BookReaderPage inherits Rectangle {
     if BookReaderData.contents-open: TouchArea { clicked => { BookReaderData.contents-open = false; } }
     if root.contents-presence > 0: ContentsPicker {
         x: root.width - self.width - 16px;
-        y: bar.y - self.height - 8px + (1 - self.presence) * Motion.rise;
+        y: (Form.phone ? root.height - ReaderRoom.dock : bar.y) - self.height - 8px + (1 - self.presence) * Motion.rise;
         presence: root.contents-presence;
         chosen(index) => {
             BookReaderData.contents-open = false;

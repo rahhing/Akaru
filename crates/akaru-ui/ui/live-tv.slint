@@ -12,6 +12,8 @@ import { Row, RowRule, Surface, Surfaces } from "components/surface.slint";
 import { Segmented, TabLight } from "components/tabs.slint";
 import { Look, SurfaceForm } from "styles.slint";
 import { PageLayout } from "components/page-layout.slint";
+import { SideStrip } from "components/side-strip.slint";
+import { Form } from "form.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -268,7 +270,7 @@ component NowCard inherits Surface {
 }
 
 component TvGuide inherits Surface {
-    property <length> channel-width: min(210px, self.width * 0.32);
+    property <length> channel-width: Form.slim ? 84px : min(210px, self.width * 0.32);
     property <length> time-height: 40px;
     property <length> row-height: LiveTvData.guide-row;
     changed row-height => { root.publish(); }
@@ -454,12 +456,12 @@ component TvGuide inherits Surface {
             RowRule { inset: 0px; }
 
             ChannelLogo {
-                x: root.lead;
-                y: (parent.height - self.height) / 2;
+                x: Form.slim ? (parent.width - self.width) / 2 : root.lead;
+                y: Form.slim ? (parent.height - self.height - 16px) / 2 : (parent.height - self.height) / 2;
                 channel-data: channel;
             }
 
-            Text {
+            if !Form.slim: Text {
                 x: root.lead + 48px;
                 width: parent.width - self.x - 46px;
                 text: channel.name;
@@ -470,9 +472,21 @@ component TvGuide inherits Surface {
                 vertical-alignment: center;
             }
 
+            if Form.slim: Text {
+                x: 4px;
+                y: (parent.height + 36px - 16px) / 2 + 2px;
+                width: parent.width - 8px;
+                height: 14px;
+                text: channel.name;
+                color: Theme.muted-highlight;
+                font-size: 11px;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+
             channel-touch := TouchArea {
                 x: 0px;
-                width: parent.width - 42px;
+                width: Form.slim ? parent.width : parent.width - 42px;
                 mouse-cursor: pointer;
                 accessible-role: button;
                 accessible-label: "Watch " + channel.name;
@@ -480,7 +494,7 @@ component TvGuide inherits Surface {
                 clicked => { LiveTvData.tune(channel.index); }
             }
 
-            Favourite {
+            if !Form.slim: Favourite {
                 focused: FocusState.is(Ids.live-tv, 10 + channel.index, 1);
                 x: parent.width - self.width - 5px;
                 y: (parent.height - self.height) / 2;
@@ -543,7 +557,7 @@ component ChannelList inherits ListView {
                     channel-data: channel;
                 }
 
-                TwoLine {
+                if !Form.slim: TwoLine {
                     width: min(220px, parent.width * 0.25);
                     title: channel.name;
                     detail: channel.number == "" ? "" : "Channel " + channel.number;
@@ -552,8 +566,8 @@ component ChannelList inherits ListView {
                 TwoLine {
                     horizontal-stretch: 1;
                     min-width: 0px;
-                    title: channel.current;
-                    detail: channel.next != "" ? "Next · " + channel.next : "";
+                    title: Form.slim ? channel.name : channel.current;
+                    detail: Form.slim ? channel.current : channel.next != "" ? "Next · " + channel.next : "";
                 }
 
                 Favourite {
@@ -621,10 +635,10 @@ component RecordingList inherits ListView {
                     horizontal-stretch: 1;
                     min-width: 0px;
                     title: row.title;
-                    detail: row.subtitle;
+                    detail: Form.slim && row.state != "" ? row.state + " · " + row.subtitle : row.subtitle;
                 }
 
-                Text {
+                if !Form.slim: Text {
                     text: row.state;
                     color: Theme.ink.with-alpha(0.65);
                     font-size: 13px;
@@ -687,7 +701,7 @@ export component LiveTvPage inherits Rectangle {
         PageHeading {
             title: "Live TV";
 
-            if LiveTvData.tab == 0 && LiveTvData.banner-channel >= 0: Text {
+            if LiveTvData.tab == 0 && LiveTvData.banner-channel >= 0 && !Form.slim: Text {
                 max-width: root.width * 0.38;
                 text: LiveTvData.banner-title + " · " + LiveTvData.banner-detail;
                 color: Theme.muted-highlight;
@@ -715,16 +729,20 @@ export component LiveTvPage inherits Rectangle {
             }
         }
 
-        HorizontalLayout {
+        VerticalLayout {
             padding-top: PageLayout.heading-gap - 14px;
-            alignment: start;
 
-            Segmented {
-                items: ["Guide", "Channels", "Recordings", "Rules"];
-                section-id: Ids.live-tv;
-                row-id: 0;
-                current: LiveTvData.tab;
-                selected(index) => { LiveTvData.select-tab(index); }
+            tabs := SideStrip {
+                alignment: start;
+
+                Segmented {
+                    items: ["Guide", "Channels", "Recordings", "Rules"];
+                    section-id: Ids.live-tv;
+                    row-id: 0;
+                    current: LiveTvData.tab;
+                    selected(index) => { LiveTvData.select-tab(index); }
+                    reveal(left, width) => { tabs.reveal(left, width); }
+                }
             }
         }
 

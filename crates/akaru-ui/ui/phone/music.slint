@@ -1,0 +1,364 @@
+import { Icon } from "../components/basics.slint";
+import { MediaBackdrop } from "../components/banner.slint";
+import { GlowText } from "../components/glow.slint";
+import { Motion } from "../components/motion.slint";
+import { Presence } from "../components/overlay.slint";
+import { Form } from "../form.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { CurrentCover, LyricLines, MusicControl, MusicData, ProgressBar, QueueList } from "../music.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { Look } from "../styles.slint";
+import { ThumbSign } from "parts.slint";
+
+enum Side { cover, lyrics, queue }
+
+component PlayKnob inherits Rectangle {
+    in property <length> size: 72px;
+
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: Theme.ink;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: MusicData.paused ? "Play" : "Pause";
+    accessible-action-default => { MusicData.control(MusicControl.play-pause); }
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Icon {
+        source: MusicData.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg");
+        size: root.size * 0.38;
+        tint: Theme.background;
+    }
+
+    touch := TouchArea { clicked => { MusicData.control(MusicControl.play-pause); } }
+}
+
+component WordSwitch inherits Rectangle {
+    in property <string> text;
+    in property <bool> lit;
+    callback clicked();
+
+    width: word.text-width;
+    height: Form.target;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.lit;
+    accessible-action-default => { root.clicked(); }
+
+    word := GlowText {
+        text: root.text;
+        font-size: 16px;
+        font-weight: Tokens.weight-semibold;
+        rest: 0.55;
+        lit: root.lit;
+    }
+
+    TouchArea {
+        x: -8px;
+        width: parent.width + 16px;
+        clicked => { root.clicked(); }
+    }
+}
+
+component PocketPlayer inherits Rectangle {
+    height: 64px;
+    border-radius: Look.panel-corner;
+    background: Theme.paper.with-alpha(0.8);
+    backdrop-blur: 28px;
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.1);
+    clip: true;
+
+    SwipeGestureHandler {
+        handle-swipe-up: true;
+        swiped => { MusicData.expanded = true; }
+
+        TouchArea {
+            accessible-role: button;
+            accessible-label: "Open now playing";
+            accessible-action-default => { MusicData.expanded = true; }
+            clicked => { MusicData.expanded = true; }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 12px;
+
+        CurrentCover {
+            width: 44px;
+            height: 44px;
+            radius: 8px;
+            cross-axis-self-alignment: center;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+
+            Text {
+                text: MusicData.current.title;
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: Tokens.weight-semibold;
+                overflow: elide;
+            }
+
+            Text {
+                text: MusicData.current.subtitle;
+                color: Theme.muted-highlight;
+                font-size: 13px;
+                overflow: elide;
+            }
+        }
+
+        ThumbSign {
+            cross-axis-self-alignment: center;
+            icon: MusicData.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg");
+            label: MusicData.paused ? "Play" : "Pause";
+            clicked => { MusicData.control(MusicControl.play-pause); }
+        }
+
+        ThumbSign {
+            cross-axis-self-alignment: center;
+            icon: @image-url("../assets/icons/skip-forward.svg");
+            label: "Next";
+            opacity: MusicData.can-next ? 1 : 0.35;
+            clicked => { if MusicData.can-next { MusicData.control(MusicControl.next); } }
+        }
+    }
+
+    Rectangle {
+        x: 0px;
+        y: parent.height - 2px;
+        width: parent.width * MusicData.progress;
+        height: 2px;
+        background: Theme.ink;
+    }
+}
+
+component NowOnPhone inherits Rectangle {
+    property <Side> side: MusicData.queue-open ? Side.queue : root.reading ? Side.lyrics : Side.cover;
+    property <bool> reading;
+    property <length> inner: root.width - 2 * Form.margin;
+    property <bool> flat: Form.sideways;
+    property <length> column: root.flat ? (root.inner - 28px) / 2 : root.inner;
+    property <length> stage-top: Form.safe.top + (root.flat ? 8px : 60px);
+    property <length> controls-height: controls.preferred-height;
+    property <length> stage-height: root.flat ? root.height - root.stage-top - max(16px, Form.safe.bottom)
+        : root.height - root.stage-top - root.controls-height - max(16px, Form.safe.bottom) - 20px;
+
+    background: Theme.background;
+
+    TouchArea { }
+
+    if MusicData.has-backdrop: MediaBackdrop {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        viewport-height: root.height;
+        source: MusicData.backdrop;
+        extends-under-navigation: false;
+    }
+
+    pull := SwipeGestureHandler {
+        height: root.stage-top + root.stage-height;
+        handle-swipe-down: root.side == Side.cover;
+        swiped => { MusicData.expanded = false; }
+    }
+
+    ThumbSign {
+        x: Form.margin - 10px;
+        y: Form.safe.top + 8px;
+        icon: @image-url("../assets/icons/chevron-down.svg");
+        label: "Close now playing";
+        clicked => {
+            MusicData.expanded = false;
+            MusicData.queue-open = false;
+        }
+    }
+
+    if !root.flat: Text {
+        x: 64px;
+        y: Form.safe.top + 8px;
+        width: root.width - 128px;
+        height: Form.target;
+        text: MusicData.album != "" ? MusicData.album : "Now playing";
+        color: Theme.muted-highlight;
+        font-size: 14px;
+        font-weight: Tokens.weight-semibold;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    stage := Rectangle {
+        x: Form.margin;
+        y: root.stage-top;
+        width: root.column;
+        height: root.stage-height;
+
+        cover := CurrentCover {
+            property <length> size: round(min(parent.width, parent.height) / 1px) * 1px;
+            width: self.size;
+            height: self.size;
+            opacity: root.side == Side.cover ? 1 : 0;
+            animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
+        }
+
+        if root.side == Side.lyrics && MusicData.lyrics.length > 0: LyricLines {
+            width: parent.width;
+            height: parent.height;
+            size: 25px;
+        }
+
+        if root.side == Side.lyrics && MusicData.lyrics.length == 0: Text {
+            text: MusicData.lyric-status;
+            color: Theme.muted-highlight;
+            font-size: 16px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+
+        if root.side == Side.queue: QueueList {
+            width: parent.width;
+            height: parent.height;
+        }
+    }
+
+    controls := VerticalLayout {
+        x: root.flat ? Form.margin + root.column + 28px : Form.margin;
+        y: root.flat ? (root.height - self.height) / 2 : root.height - self.height - max(16px, Form.safe.bottom);
+        width: root.column;
+        height: self.preferred-height;
+        spacing: root.flat ? 4px : 8px;
+
+        Text {
+            text: MusicData.current.title;
+            color: Theme.ink;
+            font-size: root.flat ? 24px : 28px;
+            font-weight: Tokens.weight-bold;
+            letter-spacing: -0.02 * self.font-size;
+            overflow: elide;
+        }
+
+        Text {
+            text: MusicData.current.subtitle;
+            color: Theme.muted-highlight;
+            font-size: 16px;
+            overflow: elide;
+        }
+
+        ProgressBar {
+            label: "Seek";
+            height: Form.target;
+            bar-height: 5px;
+            value: MusicData.progress;
+            enabled: MusicData.seekable;
+            set(value) => { MusicData.seek(value); }
+        }
+
+        HorizontalLayout {
+            Text {
+                horizontal-stretch: 1;
+                text: MusicData.elapsed;
+                color: Theme.muted-highlight;
+                font-size: 13px;
+            }
+
+            Text {
+                text: MusicData.total;
+                color: Theme.muted-highlight;
+                font-size: 13px;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: 34px;
+            padding-top: root.flat ? 0px : 6px;
+            padding-bottom: root.flat ? 0px : 6px;
+
+            ThumbSign {
+                cross-axis-self-alignment: center;
+                icon: @image-url("../assets/icons/skip-back.svg");
+                label: "Previous";
+                icon-size: 30px;
+                clicked => { MusicData.control(MusicControl.previous); }
+            }
+
+            PlayKnob { size: root.flat ? 58px : 72px; }
+
+            ThumbSign {
+                cross-axis-self-alignment: center;
+                icon: @image-url("../assets/icons/skip-forward.svg");
+                label: "Next";
+                icon-size: 30px;
+                opacity: MusicData.can-next ? 1 : 0.35;
+                clicked => { if MusicData.can-next { MusicData.control(MusicControl.next); } }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: space-between;
+
+            WordSwitch {
+                text: "Shuffle";
+                lit: MusicData.shuffled;
+                clicked => { MusicData.control(MusicControl.shuffle); }
+            }
+
+            WordSwitch {
+                text: MusicData.repeat == 2 ? "Repeat one" : "Repeat";
+                lit: MusicData.repeat != 0;
+                clicked => { MusicData.control(MusicControl.repeat); }
+            }
+
+            WordSwitch {
+                text: "Lyrics";
+                lit: root.side == Side.lyrics;
+                clicked => {
+                    root.reading = root.side != Side.lyrics;
+                    MusicData.queue-open = false;
+                }
+            }
+
+            WordSwitch {
+                text: "Queue";
+                lit: root.side == Side.queue;
+                clicked => {
+                    root.reading = false;
+                    MusicData.queue-open = !MusicData.queue-open;
+                }
+            }
+        }
+    }
+}
+
+export component PhoneMusic inherits Rectangle {
+    property <bool> playing: MusicData.visible && !MusicData.video;
+
+    pocket := Presence { open: root.playing && !MusicData.expanded; }
+    opened := Presence { open: root.playing && MusicData.expanded; }
+
+    if pocket.mounted: PocketPlayer {
+        x: Form.margin - 8px;
+        y: root.height - ShellLayout.bottom - self.height - 8px + (1 - pocket.amount) * Motion.rise;
+        width: root.width - 2 * self.x;
+        opacity: pocket.amount;
+    }
+
+    if opened.mounted: NowOnPhone {
+        y: (1 - opened.amount) * root.height * 0.12;
+        width: root.width;
+        height: root.height;
+        opacity: opened.amount;
+    }
+}

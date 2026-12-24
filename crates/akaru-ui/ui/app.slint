@@ -88,6 +88,7 @@ import { OnboardingData, OnboardingPage, SetupDestination } from "onboarding.sli
 import { CalendarCellEntry, CalendarDayCell, ScheduleData, SchedulePage } from "schedule.slint";
 import { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, ExtensionsOverlay, ExtensionsPage } from "extensions.slint";
 
+import { PhoneMusic } from "phone/music.slint";
 import { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode, MusicOverlay, MusicPage } from "music.slint";
 
 export { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode }
@@ -892,7 +893,7 @@ export component AppWindow inherits Window {
             presence: profile-menu.amount;
             width: root.width;
             height: root.height;
-            anchor-x: root.horizontal ? NavState.bar-end - 290px : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 302px - ShellLayout.right;
+            anchor-x: Form.slim ? Form.margin : root.horizontal ? NavState.bar-end - 290px : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 302px - ShellLayout.right;
             anchor-bottom: root.height - 12px - ShellLayout.bottom;
             below: ShellLayout.edge == NavigationEdge.top;
             anchor-top: NavState.bar-bottom + 12px;
@@ -994,7 +995,12 @@ export component AppWindow inherits Window {
             }
         }
 
-        MusicOverlay {
+        if !Form.phone: MusicOverlay {
+            width: root.width;
+            height: root.height;
+        }
+
+        if Form.phone: PhoneMusic {
             width: root.width;
             height: root.height;
         }
@@ -1110,16 +1116,16 @@ export component AppWindow inherits Window {
         if notifications.mounted: NotificationPanel {
             active: notifications.open;
             presence: notifications.amount;
-            width: min(390px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
+            width: Form.slim ? root.width - 2 * Form.margin : min(390px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             available-height: min(450px, max(0px, root.height - ShellLayout.top - ShellLayout.bottom - 34px));
-            x: root.horizontal ? clamp(NavState.bar-end - self.width, 16px, root.width - self.width - 12px) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
+            x: Form.slim ? Form.margin : root.horizontal ? clamp(NavState.bar-end - self.width, 16px, root.width - self.width - 12px) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
             y: (ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px) + self.rise;
         }
 
         NotificationStack {
             width: min(360px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             x: root.width - self.width - 16px - (root.chrome ? ShellLayout.right : 0px);
-            y: root.chrome ? ShellLayout.top + ShellLayout.page-top + 8px : 16px;
+            y: root.chrome ? ShellLayout.top + ShellLayout.page-top + 8px : Form.safe.top + 16px;
         }
 
         property <bool> tip-ready;

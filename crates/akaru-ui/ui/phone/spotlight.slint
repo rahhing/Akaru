@@ -1,0 +1,119 @@
+import { FillPicture } from "../components/picture.slint";
+import { Motion } from "../components/motion.slint";
+import { SlideFacts } from "../components/hero.slint";
+import { Slide } from "../data.slint";
+import { Form } from "../form.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { WideAction } from "parts.slint";
+
+export component PhoneSpotlight inherits Rectangle {
+    in property <[Slide]> slides;
+    in-out property <int> index;
+    callback open(int);
+    callback preview(int);
+
+    property <Slide> slide: root.slides.length > 0 ? root.slides[clamp(root.index, 0, root.slides.length - 1)] : {};
+    property <string> facts: SlideFacts.line(root.slide);
+    property <length> pull;
+    property <bool> settling;
+    property <float> seen: 1 - min(1, abs(root.pull / 1px) / (root.width / 1px) * 1.6);
+
+    clip: true;
+
+    animate pull { duration: root.settling ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+
+    function let-go(distance: length) {
+        root.settling = true;
+        if abs(distance) > min(90px, root.width * 0.2) && root.slides.length > 1 {
+            root.index = Math.mod(root.index + (distance < 0px ? 1 : -1), root.slides.length);
+        }
+        root.pull = 0px;
+    }
+
+    FillPicture {
+        width: root.width;
+        height: root.height;
+        source: root.slide.cover.width > 0 && !Form.sideways ? root.slide.cover : root.slide.banner;
+        focus-y: 0.24;
+        opacity: 0.35 + 0.65 * root.seen;
+    }
+
+    Rectangle {
+        background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.82) 26%, Theme.background.with-alpha(0) 66%);
+    }
+
+    swipe := SwipeGestureHandler {
+        handle-swipe-left: root.slides.length > 1;
+        handle-swipe-right: root.slides.length > 1;
+        moved => {
+            root.settling = false;
+            root.pull = self.current-position.x - self.pressed-position.x;
+        }
+        swiped => { root.let-go(self.current-position.x - self.pressed-position.x); }
+        cancelled => { root.let-go(0px); }
+
+        TouchArea { clicked => { root.open(root.slide.id); } }
+    }
+
+    VerticalLayout {
+        x: Form.margin + root.pull * 0.35;
+        width: root.width - 2 * Form.margin;
+        height: root.height;
+        opacity: root.seen;
+        alignment: end;
+        spacing: 8px;
+
+        Text {
+            text: root.slide.title;
+            color: Theme.ink;
+            font-size: Form.roomy ? 44px : 33px;
+            font-weight: Tokens.weight-bold;
+            letter-spacing: -0.025 * self.font-size;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: self.font-size * 2.5;
+        }
+
+        if root.facts != "": Text {
+            text: root.facts;
+            color: Theme.ink.with-alpha(0.72);
+            font-size: 15px;
+            overflow: elide;
+        }
+
+        HorizontalLayout {
+            padding-top: 8px;
+            spacing: 10px;
+
+            WideAction {
+                text: "Details";
+                primary: true;
+                clicked => { root.open(root.slide.id); }
+            }
+
+            WideAction {
+                text: "Preview";
+                clicked => { root.preview(root.slide.id); }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: 7px;
+            padding-top: 8px;
+
+            if root.slides.length > 1: HorizontalLayout {
+                spacing: 7px;
+
+                for _[place] in min(root.slides.length, 12): Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.ink.with-alpha(place == root.index ? 1 : 0.3);
+                    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+                }
+            }
+        }
+    }
+}

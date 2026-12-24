@@ -4,6 +4,8 @@ import { Thumb } from "components/thumb.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { ShellLayout } from "settings-data.slint";
 import { PageLayout } from "components/page-layout.slint";
+import { SideStrip } from "components/side-strip.slint";
+import { Form } from "form.slint";
 import { PageBody, PageHeading, PageScroll } from "pages-frame.slint";
 import { ScrollView } from "components/scroll.slint";
 import { Theme } from "generated/theme.slint";
@@ -282,6 +284,15 @@ component ExtensionGroup inherits VerticalLayout {
     }
 }
 
+component ExtensionSearch inherits TextField {
+    placeholder: "Search extensions";
+    has-icon: true;
+    icon: @image-url("assets/icons/search-field.svg");
+    text <=> ExtensionsData.search;
+    focused: FocusState.is(Ids.extensions, 2, 0);
+    edited(value) => { ExtensionsData.search-edited(value); }
+}
+
 export component ExtensionsPage inherits Rectangle {
     property <bool> filtered: ExtensionsData.search != "" || ExtensionsData.kind > 0;
     property <bool> unloaded: ExtensionsData.failed && ExtensionsData.can-retry && ExtensionsData.tab == 1
@@ -347,10 +358,8 @@ export component ExtensionsPage inherits Rectangle {
 
             Rectangle { height: 24px; vertical-stretch: 0; }
 
-            HorizontalLayout {
+            SideStrip {
                 vertical-stretch: 0;
-                height: self.preferred-height;
-                spacing: 10px;
 
                 Segmented {
                     items: ["Installed", "Browse"];
@@ -363,15 +372,9 @@ export component ExtensionsPage inherits Rectangle {
 
                 Rectangle { horizontal-stretch: 1; }
 
-                TextField {
+                if !Form.slim: ExtensionSearch {
                     cross-axis-self-alignment: center;
                     width: min(240px, root.width * 0.22);
-                    placeholder: "Search extensions";
-                    has-icon: true;
-                    icon: @image-url("assets/icons/search-field.svg");
-                    text <=> ExtensionsData.search;
-                    focused: FocusState.is(Ids.extensions, 2, 0);
-                    edited(value) => { ExtensionsData.search-edited(value); }
                 }
 
                 SelectField {
@@ -394,6 +397,13 @@ export component ExtensionsPage inherits Rectangle {
                     cross-axis-self-alignment: center;
                     clicked => { ExtensionsData.refresh(); }
                 }
+            }
+
+            if Form.slim: VerticalLayout {
+                vertical-stretch: 0;
+                padding-top: 14px;
+
+                ExtensionSearch { }
             }
 
             if ExtensionsData.message != "" && !root.unloaded: VerticalLayout {
@@ -444,7 +454,7 @@ export component ExtensionsPage inherits Rectangle {
 
                 for group in ExtensionsData.groups: ExtensionGroup {
                     group: group;
-                    columns: self.width >= 1322px ? 4 : self.width >= 988px ? 3 : 2;
+                    columns: Form.slim ? 1 : self.width >= 1322px ? 4 : self.width >= 988px ? 3 : 2;
                 }
             }
         }

@@ -1,3 +1,4 @@
+import { Form } from "form.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton, PressArea } from "components/buttons.slint";
@@ -195,7 +196,7 @@ export component ProfileMenu inherits Rectangle {
         presence: root.presence;
         x: clamp(root.anchor-x, 12px, root.width - self.width - 12px);
         y: (root.below ? root.anchor-top : root.anchor-bottom - self.height) + self.rise;
-        width: 290px;
+        width: Form.slim ? root.width - 2 * Form.margin : 290px;
         height: min(list.preferred-height, (root.below ? root.height - root.anchor-top : root.anchor-bottom) - 16px);
         transform-origin: { x: self.width / 2, y: root.below ? 0px : self.height };
 

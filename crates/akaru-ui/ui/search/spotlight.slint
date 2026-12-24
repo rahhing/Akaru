@@ -1,3 +1,4 @@
+import { Form } from "../form.slint";
 import { PageScroll } from "../pages-frame.slint";
 import { FocusRing, Icon } from "../components/basics.slint";
 import { IconButton, ButtonIntent } from "../components/buttons.slint";
@@ -157,6 +158,7 @@ component RowTile inherits Rectangle {
     in property <SpotlightRow> entry;
     in property <bool> chosen;
     property <bool> still: root.entry.kind == "log";
+    property <string> shortcut: Form.touch ? "" : root.entry.key;
     callback clicked();
 
     border-radius: Look.row-corner;
@@ -197,7 +199,7 @@ component RowTile inherits Rectangle {
 
     VerticalLayout {
         x: 50px;
-        width: max(0px, parent.width - 50px - (root.entry.key == "" ? 16px : key.width + 24px));
+        width: max(0px, parent.width - 50px - (root.shortcut == "" ? 16px : key.width + 24px));
         height: parent.height;
         alignment: center;
         spacing: 2px;
@@ -222,8 +224,8 @@ component RowTile inherits Rectangle {
 
     key := KeyHint {
         x: parent.width - self.width - 12px;
-        visible: root.entry.key != "";
-        text: root.entry.key;
+        visible: root.shortcut != "";
+        text: root.shortcut;
     }
 
     touch := TouchArea {
@@ -247,7 +249,7 @@ export component SpotlightOverlay inherits Rectangle {
     property <length> field-height: root.low ? 48px : 60px;
     property <length> field-width: root.tight ? max(0px, root.width - 24px) : min(1060px, root.width - 2 * root.aside);
     property <length> field-x: (root.width - root.field-width) / 2;
-    property <length> field-y: root.tight ? (ShellLayout.window-buttons ? 44px : 10px)
+    property <length> field-y: root.tight ? (ShellLayout.window-buttons ? 44px : Form.safe.top + 10px)
         : max(8px, ShellLayout.bar-middle - root.field-height / 2);
     property <length> start-width: root.from-bar ? NavState.bar-end - NavState.bar-start : root.field-width * 0.94;
     property <length> start-height: root.from-bar ? NavState.bar-bottom - NavState.bar-top : root.field-height;

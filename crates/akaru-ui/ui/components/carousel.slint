@@ -259,6 +259,7 @@ export component RailViewport inherits Rectangle {
     in property <int> focused-index: -1;
     in property <length> pitch;
     in property <length> card-width;
+    in property <length> bleed: Form.phone ? Form.margin : 0px;
     out property <bool> hovered: surface.has-hover;
     property <bool> scrollable: root.width > 0px && root.limit < 0px;
     property <bool> dragging: root.axis != Axis.undecided;
@@ -414,7 +415,10 @@ export component RailViewport inherits Rectangle {
     }
 
     Rectangle {
+        x: -root.bleed;
+        width: root.width + 2 * root.bleed;
         clip: true;
+
         surface := RailTouch {
             rail: root.interaction;
             input(event, x, y) => { root.input(event, x, y); }
@@ -439,7 +443,7 @@ export component RailViewport inherits Rectangle {
             }
 
             Rectangle {
-                x: root.content-x;
+                x: root.content-x + root.bleed;
                 y: 0px;
                 width: root.content-width;
                 height: root.height;

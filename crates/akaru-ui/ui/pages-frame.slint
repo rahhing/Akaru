@@ -1,3 +1,4 @@
+import { SideStrip } from "components/side-strip.slint";
 import { ScrollView } from "components/scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -11,22 +12,33 @@ import { ShellLayout } from "settings-data.slint";
 import { PagePlace } from "state.slint";
 import { Look } from "styles.slint";
 
-export component PageHeading inherits HorizontalLayout {
+export component PageHeading inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
+    in property <length> spacing: 12px;
+    in property <length> foot;
     property <bool> named: PageLayout.titled || root.title != PagePlace.name;
     property <bool> reached: root.absolute-position.y + root.height > ShellLayout.page-top;
 
-    property <bool> explained: !Form.slim || row.preferred-width < Form.width * 0.5;
-    property <bool> bare: Form.slim && !root.named && (root.subtitle == "" || !root.explained);
+    property <bool> worded: root.named || root.subtitle != "";
+    property <bool> tooled: tools.content > 0px;
+    property <length> gap: Form.slim && root.worded && root.tooled ? 14px : 0px;
+    property <length> beside: root.tooled ? tools.preferred-width + root.spacing : 0px;
 
-    spacing: 12px;
+    property <length> filled: Form.slim ? (root.worded ? words.preferred-height : 0px) + root.gap + tools.height
+        : max(words.preferred-height, PageLayout.tools-drop + tools.height);
+
+    preferred-height: root.filled + root.foot;
+    min-height: self.preferred-height;
+    vertical-stretch: 0;
     init => { PageHead.place(root.reached); }
     changed reached => { PageHead.place(root.reached); }
 
-    VerticalLayout {
-        horizontal-stretch: root.bare ? 0 : 1;
-        max-width: root.bare ? 0px : 9999px;
+    words := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: Form.slim ? root.width : max(0px, root.width - root.beside);
+        height: Form.slim ? self.preferred-height : root.height - root.foot;
         spacing: root.named ? 4px : 0px;
         alignment: root.named ? stretch : center;
 
@@ -43,7 +55,7 @@ export component PageHeading inherits HorizontalLayout {
             overflow: elide;
         }
 
-        if root.subtitle != "" && root.explained: Text {
+        if root.subtitle != "": Text {
             text: root.subtitle;
             color: Theme.muted-highlight;
             font-size: Tokens.text-sm;
@@ -51,17 +63,13 @@ export component PageHeading inherits HorizontalLayout {
         }
     }
 
-    tools := VerticalLayout {
-        horizontal-stretch: root.bare ? 1 : 0;
-        padding-top: PageLayout.tools-drop;
-        alignment: start;
+    tools := SideStrip {
+        x: Form.slim ? 0px : root.width - self.width;
+        y: Form.slim ? root.filled - self.height : PageLayout.tools-drop;
+        width: Form.slim ? root.width : min(self.preferred-width, root.width);
+        spacing: root.spacing;
 
-        row := HorizontalLayout {
-            alignment: Form.slim ? start : stretch;
-            spacing: root.spacing;
-
-            @children
-        }
+        @children
     }
 }
 

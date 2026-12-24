@@ -1,0 +1,140 @@
+import { Form } from "../form.slint";
+import { ReaderScrubber } from "../components/reader-scrubber.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { ThumbSign } from "parts.slint";
+
+export global ReaderRoom {
+    out property <length> scrubber: Form.sideways ? 34px : 44px;
+    out property <length> dock: self.scrubber + 48px + max(6px, Form.safe.bottom);
+}
+
+export component ReaderDock inherits Rectangle {
+    in property <string> title;
+    in property <string> place;
+    in property <string> mark;
+    in property <string> caption;
+    in property <int> count;
+    in property <int> current;
+    in-out property <int> preview: -1;
+    in property <bool> reversed;
+    in property <bool> has-previous;
+    in property <bool> has-next;
+    in property <bool> shown: true;
+    callback close();
+    callback previous();
+    callback next();
+    callback contents();
+    callback seek(int);
+
+    property <bool> flat: Form.sideways;
+
+    height: ReaderRoom.dock;
+    background: Theme.background.with-alpha(0.94);
+
+    TouchArea { }
+
+    HorizontalLayout {
+        x: Form.margin;
+        y: root.flat ? 2px : 6px;
+        width: root.width - 2 * Form.margin;
+        height: ReaderRoom.scrubber;
+        spacing: 14px;
+
+        ReaderScrubber {
+            cross-axis-self-alignment: center;
+            count: root.count;
+            current: root.current;
+            caption: root.caption;
+            preview <=> root.preview;
+            accent: Theme.ink;
+            commit(index) => { root.seek(index); }
+        }
+
+        Rectangle {
+            width: mark.preferred-width;
+            accessible-role: button;
+            accessible-label: "Go to a page";
+            accessible-action-default => { root.contents(); }
+
+            mark := Text {
+                text: root.mark;
+                color: Theme.ink.with-alpha(0.72);
+                font-size: Tokens.text-sm;
+                font-weight: Tokens.weight-semibold;
+                vertical-alignment: center;
+            }
+
+            TouchArea { clicked => { root.contents(); } }
+        }
+    }
+
+    HorizontalLayout {
+        x: Form.margin - 12px;
+        y: ReaderRoom.scrubber;
+        width: root.width - 2 * self.x;
+        height: 48px;
+
+        ThumbSign {
+            cross-axis-self-alignment: center;
+            icon: @image-url("../assets/icons/close.svg");
+            label: "Close the reader";
+            icon-size: 22px;
+            clicked => { root.close(); }
+        }
+
+        ThumbSign {
+            cross-axis-self-alignment: center;
+            icon: @image-url("../assets/icons/chevron-left.svg");
+            label: root.reversed ? "Next chapter" : "Previous chapter";
+            icon-size: 22px;
+            opacity: (root.reversed ? root.has-next : root.has-previous) ? 1 : 0.3;
+            clicked => { if root.reversed { root.next(); } else { root.previous(); } }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            accessible-role: button;
+            accessible-label: root.place + ", " + root.title;
+            accessible-action-default => { root.contents(); }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+
+                Text {
+                    text: root.place;
+                    color: Theme.ink;
+                    font-size: 15px;
+                    font-weight: Tokens.weight-semibold;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+
+                if root.title != "" && root.title != root.place: Text {
+                    text: root.title;
+                    color: Theme.muted-highlight;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            TouchArea { clicked => { root.contents(); } }
+        }
+
+        ThumbSign {
+            cross-axis-self-alignment: center;
+            icon: @image-url("../assets/icons/chevron-right.svg");
+            label: root.reversed ? "Previous chapter" : "Next chapter";
+            icon-size: 22px;
+            opacity: (root.reversed ? root.has-previous : root.has-next) ? 1 : 0.3;
+            clicked => { if root.reversed { root.previous(); } else { root.next(); } }
+        }
+
+        @children
+    }
+
+    if !root.shown: TouchArea { }
+}

@@ -1,3 +1,4 @@
+import { Form } from "form.slint";
 import { DownloadStatus } from "data.slint";
 import { DownloadButton } from "components/download-button.slint";
 import { DiscordData, IncognitoButton } from "components/incognito.slint";
@@ -11,7 +12,7 @@ import { RailPage, ShelfHeading } from "components/carousel.slint";
 import { PageHeading } from "pages-frame.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Row, Surface, Surfaces } from "components/surface.slint";
 import { Look, SectionForm } from "styles.slint";
@@ -130,7 +131,7 @@ export component BooksPage inherits Rectangle {
             spacing: 10px;
 
             heading := PageHeading {
-                padding-bottom: PageLayout.heading-gap - 10px;
+                foot: PageLayout.heading-gap - 10px;
                 title: BooksData.heading;
                 subtitle: BooksData.source-page && !PageLayout.titled ? BooksData.heading : "";
                 if BooksData.source-page: Button { rounded: true; size: 40px; text: "Sources"; clicked => { BooksData.action("home", 0); } }
@@ -166,15 +167,15 @@ export component BooksPage inherits Rectangle {
                     spacing: 8px;
                     HorizontalLayout {
                         spacing: 8px;
-                        catalog-name := TextField { placeholder: "Catalog name"; }
-                        catalog-url := TextField { placeholder: "Catalog address (OPDS)"; horizontal-stretch: 2; }
+                        catalog-name := TextField { placeholder: Form.slim ? "Name" : "Catalog name"; }
+                        catalog-url := TextField { placeholder: Form.slim ? "Address (OPDS)" : "Catalog address (OPDS)"; horizontal-stretch: 2; }
                     }
                     HorizontalLayout {
                         spacing: 8px;
-                        username := TextField { placeholder: "Username (optional)"; }
-                        password := TextField { placeholder: "Password (optional)"; password: true; }
+                        username := TextField { placeholder: Form.slim ? "Username" : "Username (optional)"; }
+                        password := TextField { placeholder: Form.slim ? "Password" : "Password (optional)"; password: true; }
                         Button {
-                            text: "Add catalog";
+                            text: Form.slim ? "Add" : "Add catalog";
                             size: Tokens.button-lg;
                             intent: ButtonIntent.white;
                             enabled: catalog-url.text != "";
@@ -211,7 +212,7 @@ export component BooksPage inherits Rectangle {
                             placeholder: "Search AniList light novels";
                             accepted => { BooksData.match-search(self.text); }
                         }
-                        Button { size: Tokens.button-lg; text: "Search AniList"; clicked => { BooksData.match-search(match-query.text); } }
+                        Button { size: Tokens.button-lg; text: Form.slim ? "Search" : "Search AniList"; clicked => { BooksData.match-search(match-query.text); } }
                         Button { size: Tokens.button-lg; text: "Close"; clicked => { BooksData.action("link-close", 0); } }
                     }
                     if BooksData.matches.length > 0: HorizontalLayout {
@@ -237,7 +238,7 @@ export component BooksPage inherits Rectangle {
                         }
                         number := TextField { placeholder: "Number"; text: "1"; }
                         Button {
-                            text: "Save match";
+                            text: Form.slim ? "Save" : "Save match";
                             size: Tokens.button-lg;
                             enabled: number.text.is-float();
                             clicked => { BooksData.match-save(parent.match, parent.unit == 0, number.text); }
@@ -326,7 +327,14 @@ export component BooksPage inherits Rectangle {
                             focused: FocusState.is(Ids.manga, entry.index + 1, 1);
                             clicked => { BooksData.action("privacy", entry.index); }
                         }
-                        if entry.linkable: Button { cross-axis-self-alignment: center; rounded: true; text: "Match on AniList"; clicked => { BooksData.action("link", entry.index); } }
+                        if entry.linkable && Form.slim: IconButton {
+                            cross-axis-self-alignment: center;
+                            icon: @image-url("assets/icons/search.svg");
+                            tip: "Match on AniList";
+                            size: Form.target;
+                            clicked => { BooksData.action("link", entry.index); }
+                        }
+                        if entry.linkable && !Form.slim: Button { cross-axis-self-alignment: center; rounded: true; text: "Match on AniList"; clicked => { BooksData.action("link", entry.index); } }
                         if entry.downloadable: DownloadButton {
                             status: entry.transfer;
                             cross-axis-self-alignment: center;

@@ -1,3 +1,4 @@
+import { Form } from "form.slint";
 import { Surface, Surfaces } from "components/surface.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
@@ -365,7 +366,7 @@ export component StatsSection inherits VerticalLayout {
     in property <bool> compact;
     in property <float> progress: 1;
     in property <float> connected-progress: 1;
-    property <int> capacity: clamp(floor((self.width + 12px) / 188px), 1, 6);
+    property <int> capacity: clamp(floor((self.width + 12px) / (Form.slim ? 160px : 188px)), 1, 6);
     property <int> columns: max(1, ceil(root.source.metrics.length / max(1, ceil(root.source.metrics.length / root.capacity))));
     property <int> insight-columns: min(max(1, root.source.insights.length), self.width >= 920px ? 4 : self.width >= 440px ? 2 : 1);
     property <int> chart-columns: root.width >= 940px && root.source.charts.length > 1 ? 2 : 1;

@@ -1,4 +1,6 @@
 import { PageLayout } from "components/page-layout.slint";
+import { SideStrip } from "components/side-strip.slint";
+import { Form } from "form.slint";
 import { PageBody, PageHeading, PageScroll } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
@@ -368,9 +370,8 @@ export component DownloadsPage inherits Rectangle {
 
                 Rectangle { height: 24px; vertical-stretch: 0; }
 
-                HorizontalLayout {
+                tabs := SideStrip {
                     vertical-stretch: 0;
-                    height: self.preferred-height;
                     alignment: start;
 
                     Segmented {
@@ -379,6 +380,7 @@ export component DownloadsPage inherits Rectangle {
                         section-id: Ids.downloads;
                         row-id: 0;
                         selected(index) => { DownloadsData.tab-selected(index); }
+                        reveal(left, width) => { tabs.reveal(left, width); }
                     }
                 }
 
@@ -413,7 +415,7 @@ export component DownloadsPage inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                HorizontalLayout {
+                SideStrip {
                     spacing: 12px;
                     alignment: start;
 
@@ -533,7 +535,7 @@ export component DownloadsPage inherits Rectangle {
                 for row in DownloadsData.queue: Row {
                     property <bool> tight: Look.row-height < 50px;
 
-                    height: max(Look.row-height + 20px, 62px);
+                    height: max(Look.row-height + 20px, 62px) + (Form.slim ? 26px : 0px);
                     separate: true;
                     last: true;
                     border-color: row.failed ? Hues.red-400.with-alpha(0.32) : Surfaces.edge;
@@ -573,7 +575,7 @@ export component DownloadsPage inherits Rectangle {
                                 }
                             }
 
-                            VerticalLayout {
+                            if !Form.slim: VerticalLayout {
                                 alignment: center;
 
                                 Status {
@@ -583,7 +585,7 @@ export component DownloadsPage inherits Rectangle {
                                 }
                             }
 
-                            VerticalLayout {
+                            if !Form.slim: VerticalLayout {
                                 width: 164px;
                                 alignment: center;
                                 spacing: 3px;
@@ -636,6 +638,22 @@ export component DownloadsPage inherits Rectangle {
                                         clicked => { DownloadsData.cancel-job(row.key); }
                                     }
                                 }
+                            }
+                        }
+
+                        if Form.slim: HorizontalLayout {
+                            spacing: 12px;
+
+                            Status {
+                                horizontal-stretch: 1;
+                                text: row.status;
+                                warning: row.warning;
+                            }
+
+                            Text {
+                                text: row.speed != "" ? row.progress-text + " · " + row.speed : row.progress-text;
+                                color: Theme.muted-highlight;
+                                font-size: 13px;
                             }
                         }
 
@@ -719,6 +737,10 @@ export component DownloadsPage inherits Rectangle {
                     separate: true;
                     last: index == DownloadsData.saved.length - 1;
 
+                    if Form.slim: TouchArea {
+                        clicked => { DownloadsData.open-saved(card.key); }
+                    }
+
                     HorizontalLayout {
                         padding: 12px;
                         padding-left: Surfaces.inset;
@@ -762,14 +784,14 @@ export component DownloadsPage inherits Rectangle {
                             }
 
                             Text {
-                                text: card.detail;
+                                text: Form.slim ? card.size + " · " + card.detail : card.detail;
                                 color: Theme.muted-highlight;
                                 font-size: 13px;
                                 overflow: elide;
                             }
                         }
 
-                        VerticalLayout {
+                        if !Form.slim: VerticalLayout {
                             width: 90px;
                             alignment: center;
 
@@ -789,7 +811,7 @@ export component DownloadsPage inherits Rectangle {
                                 spacing: 8px;
                                 alignment: end;
 
-                                Button {
+                                if !Form.slim: Button {
                                     text: "Open";
                                     size: Tokens.button-md;
                                     intent: ButtonIntent.gray-subtle;
@@ -843,14 +865,14 @@ export component DownloadsPage inherits Rectangle {
                             }
 
                             Text {
-                                text: rule.summary;
+                                text: Form.slim && !rule.enabled ? "Paused · " + rule.summary : rule.summary;
                                 color: Theme.muted-highlight;
                                 font-size: 13px;
                                 overflow: elide;
                             }
                         }
 
-                        VerticalLayout {
+                        if !Form.slim: VerticalLayout {
                             alignment: center;
 
                             Status { text: rule.enabled ? "Active" : "Paused"; }

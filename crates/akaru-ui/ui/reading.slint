@@ -130,7 +130,7 @@ export component ReadingSpotlight inherits Rectangle {
         background: @linear-gradient(90deg, Theme.background.with-alpha(0.93) 0%, Theme.background.with-alpha(0.68) 34%, Theme.background.with-alpha(0.08) 87%);
     }
 
-    if root.item.banner.width == 0: Rectangle {
+    if root.item.banner.width == 0 && !Form.slim: Rectangle {
         height: root.height - 44px;
         width: self.height * 0.69;
         x: root.width - self.width - root.width * 0.11;
@@ -145,7 +145,7 @@ export component ReadingSpotlight inherits Rectangle {
     SpotlightMotion {
         identity: root.item.name;
         x: root.inset;
-        width: min(root.width * 0.61, 800px);
+        width: Form.slim ? root.width - 2 * root.inset : min(root.width * 0.61, 800px);
         height: root.height;
 
         VerticalLayout {

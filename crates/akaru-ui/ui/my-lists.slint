@@ -1,6 +1,8 @@
 import { EmptyState, Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
 import { CountHeading } from "components/count-heading.slint";
 import { PageLayout } from "components/page-layout.slint";
+import { SideStrip } from "components/side-strip.slint";
+import { Form } from "form.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Arrival, PageBody, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
 import { Motion } from "components/motion.slint";
@@ -344,6 +346,14 @@ component VirtualListGrid inherits Rectangle {
     }
 }
 
+component ListSearch inherits TextField {
+    quiet: true;
+    has-icon: true;
+    icon: @image-url("assets/icons/search-field.svg");
+    text <=> MyListsData.search;
+    edited(value) => { MyListsData.search-edited(value); }
+}
+
 export component MyListsPage inherits Rectangle {
     background: Theme.background;
 
@@ -440,7 +450,7 @@ export component MyListsPage inherits Rectangle {
                     }
                 }
 
-                toolbar := HorizontalLayout {
+                toolbar := SideStrip {
                     height: 42px;
                     spacing: root.content-width >= 880px ? 12px : 8px;
                     tabs := Segmented {
@@ -461,15 +471,10 @@ export component MyListsPage inherits Rectangle {
                         current-index: MyListsData.group;
                         selected(index) => { MyListsData.group-selected(index); }
                     }
-                    TextField {
+                    if !Form.slim: ListSearch {
                         cross-axis-self-alignment: center;
                         horizontal-stretch: 1;
                         placeholder: root.content-width >= 820px ? "Search this list" : "Search";
-                        quiet: true;
-                        has-icon: true;
-                        icon: @image-url("assets/icons/search-field.svg");
-                        text <=> MyListsData.search;
-                        edited(value) => { MyListsData.search-edited(value); }
                     }
                     SelectField {
                         cross-axis-self-alignment: center;
@@ -509,6 +514,8 @@ export component MyListsPage inherits Rectangle {
                         clicked => { MyListsData.reset(); }
                     }
                 }
+
+                if Form.slim: ListSearch { placeholder: "Search this list"; }
             }
 
             if MyListsData.sections.length == 0 && Notices.visible(MyListsData.page-notice): EmptyState {

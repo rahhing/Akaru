@@ -1,4 +1,6 @@
 import { PageLayout } from "components/page-layout.slint";
+import { SideStrip } from "components/side-strip.slint";
+import { Form } from "form.slint";
 import { PageHeading } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
@@ -115,6 +117,14 @@ component InboxFile inherits VerticalLayout {
     }
 }
 
+component InboxSearch inherits TextField {
+    in property <int> tab;
+
+    placeholder: root.tab == 1 ? "Search scans" : root.tab == 4 ? "Search issues" : "Search files";
+    has-icon: true;
+    icon: @image-url("assets/icons/search.svg");
+}
+
 export component MatchInboxPage inherits Rectangle {
     in property <[string]> tabs;
     in property <[InboxGroupRow]> groups;
@@ -175,9 +185,8 @@ export component MatchInboxPage inherits Rectangle {
 
         Rectangle { height: 24px; vertical-stretch: 0; }
 
-        HorizontalLayout {
+        tabs-strip := SideStrip {
             vertical-stretch: 0;
-            height: self.preferred-height;
             spacing: 14px;
 
             VerticalLayout {
@@ -189,23 +198,34 @@ export component MatchInboxPage inherits Rectangle {
                     section-id: Ids.match-inbox;
                     row-id: 1;
                     selected(index) => { root.select-tab(index); }
+                    reveal(left, width) => { tabs-strip.reveal(left, width); }
                 }
             }
 
             Rectangle { horizontal-stretch: 1; }
 
-            VerticalLayout {
+            if !Form.slim: VerticalLayout {
                 alignment: center;
 
-                TextField {
+                InboxSearch {
                     width: min(240px, root.width * 0.22);
+                    tab: root.tab;
                     text <=> root.search;
-                    placeholder: root.tab == 1 ? "Search scans" : root.tab == 4 ? "Search issues" : "Search files";
-                    has-icon: true;
-                    icon: @image-url("assets/icons/search.svg");
                     focused: root.search-focus;
                     edited(_) => { root.filter(); }
                 }
+            }
+        }
+
+        if Form.slim: VerticalLayout {
+            vertical-stretch: 0;
+            padding-top: 14px;
+
+            InboxSearch {
+                tab: root.tab;
+                text <=> root.search;
+                focused: root.search-focus;
+                edited(_) => { root.filter(); }
             }
         }
 
@@ -223,19 +243,20 @@ export component MatchInboxPage inherits Rectangle {
             }
         }
 
-        if root.tab == 0 && root.groups.length > 0: Rectangle {
+        if root.tab == 0 && root.groups.length > 0 && (!Form.slim || root.selected > 0): Rectangle {
             height: 16px;
             vertical-stretch: 0;
         }
 
-        if root.tab == 0 && root.groups.length > 0: Pane {
+        if root.tab == 0 && root.groups.length > 0 && (!Form.slim || root.selected > 0): Pane {
+            clip: Form.slim;
             vertical-stretch: 0;
-            height: bulk-row.preferred-height;
+            height: bulk-row.height + 20px;
 
-            bulk-row := HorizontalLayout {
-                padding: 10px;
-                padding-left: Surfaces.inset;
-                padding-right: Surfaces.inset;
+            bulk-row := SideStrip {
+                x: Surfaces.inset;
+                y: 10px;
+                width: parent.width - 2 * self.x;
                 spacing: 8px;
 
                 Text {
@@ -264,7 +285,7 @@ export component MatchInboxPage inherits Rectangle {
                     alignment: center;
 
                     TextField {
-                        width: min(210px, root.width * 0.2);
+                        width: Form.slim ? 210px : min(210px, root.width * 0.2);
                         text <=> root.target;
                         placeholder: "AniList or TMDB number";
                         accepted => { if root.selected > 0 { root.decide(1); } }
@@ -319,9 +340,8 @@ export component MatchInboxPage inherits Rectangle {
             vertical-stretch: 0;
         }
 
-        if root.tab >= 2 && root.groups.length > 0: HorizontalLayout {
+        if root.tab >= 2 && root.groups.length > 0: SideStrip {
             vertical-stretch: 0;
-            height: self.preferred-height;
             alignment: start;
             spacing: 8px;
 
@@ -431,10 +451,9 @@ export component MatchInboxPage inherits Rectangle {
                             wrap: word-wrap;
                         }
 
-                        if root.tab == 4: HorizontalLayout {
+                        if root.tab == 4: SideStrip {
                             alignment: start;
                             spacing: 8px;
-                            padding-top: 4px;
 
                             if scan.time.starts-with("Possible duplicate"): Button {
                                 keyboard: true;

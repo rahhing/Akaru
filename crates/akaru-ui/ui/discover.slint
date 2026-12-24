@@ -22,6 +22,8 @@ import { EmptyState, Notice, NoticeKind, NoticeLine, Notices, PageNotice, RowNot
 import { WaitingShelf } from "components/waiting.slint";
 import { WaitingEpisodes } from "components/waiting-episodes.slint";
 import { Popout } from "components/overlay.slint";
+import { Form } from "form.slint";
+import { PhoneSpotlight } from "phone/spotlight.slint";
 
 export struct DiscoverShelfRow {
     heading: string,
@@ -188,11 +190,11 @@ export component DiscoverPage inherits Rectangle {
     property <bool> has-feature: root.waiting || (root.plex ? root.plex-featured : root.movies ? root.seerr-featured : root.active-slides.length > 0);
     property <length> feature-cover: clamp(root.width * 0.084, 92px, 156px) * 14 / 9;
     property <length> plain-feature: ShellLayout.page-top + 14px + root.feature-cover + 36px;
-    property <length> feature-end: Look.artwork > 0 ? PageLayout.feature-end(root.height) : min(root.plain-feature, PageLayout.feature-end(root.height));
+    property <length> feature-end: Form.phone ? round(root.height * (Form.sideways ? 0.86 : 0.62) / 1px) * 1px : Look.artwork > 0 ? PageLayout.feature-end(root.height) : min(root.plain-feature, PageLayout.feature-end(root.height));
     property <float> source-presence: root.source-menu ? 1 : 0;
     property <length> column-y: root.controls-y + root.controls-extra + 74px;
     animate source-presence { duration: root.source-menu ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
-    property <length> featured-controls-y: !root.has-feature ? root.plain-controls-y : max(root.feature-end, root.waiting ? 0px :
+    property <length> featured-controls-y: !root.has-feature ? root.plain-controls-y : Form.phone ? root.feature-end + 14px : max(root.feature-end, root.waiting ? 0px :
         (root.plex ? plex-hero.content-bottom : root.movies ? seerr-hero.content-bottom : hero.content-bottom) + 20px);
     property <length> plain-controls-y: ShellLayout.page-top + PageLayout.heading-top + (PageLayout.heading-height - Tokens.chip-height - 2px) / 2;
     background: Theme.background;
@@ -204,6 +206,7 @@ export component DiscoverPage inherits Rectangle {
     }
 
     backdrop := MediaBackdrop {
+        visible: !Form.phone;
         under-list: Look.backdrop == BackdropForm.full;
         x: 0px;
         y: 0px;
@@ -226,7 +229,7 @@ export component DiscoverPage inherits Rectangle {
     property <float> arrived: root.gliding ? max(0, entrance.progress * 2 - 1) : entrance.progress;
     property <length> entrance-rise: (1 - root.arrived) * Motion.rise;
 
-    property <bool> compact-controls: root.column-width < 660px;
+    property <bool> compact-controls: root.column-width < 660px && !Form.phone;
     property <bool> plex-featured: PlexDiscoverData.featured.length > 0;
     property <bool> seerr-featured: SeerrData.featured.length > 0;
     property <length> controls-y: !root.has-feature ? root.plain-controls-y : root.featured-controls-y;
@@ -277,7 +280,7 @@ export component DiscoverPage inherits Rectangle {
         }
 
         hero := BackdropSpotlight {
-            visible: !root.plex && !root.movies && root.active-slides.length > 0;
+            visible: !Form.phone && !root.plex && !root.movies && root.active-slides.length > 0;
             x: 0;
             y: 0px;
             width: root.width;
@@ -299,7 +302,7 @@ export component DiscoverPage inherits Rectangle {
         }
 
         plex-hero := BackdropSpotlight {
-            visible: root.plex && root.plex-featured;
+            visible: !Form.phone && root.plex && root.plex-featured;
             x: 0px;
             y: 0px;
             width: root.width;
@@ -318,7 +321,7 @@ export component DiscoverPage inherits Rectangle {
         }
 
         seerr-hero := BackdropSpotlight {
-            visible: root.movies && root.seerr-featured;
+            visible: !Form.phone && root.movies && root.seerr-featured;
             x: 0px;
             y: 0px;
             width: root.width;
@@ -334,6 +337,26 @@ export component DiscoverPage inherits Rectangle {
             fade-in: false;
             open(id) => { SeerrData.open-preview(id); }
             preview(id) => { SeerrData.open-preview(id); }
+        }
+
+        if Form.phone && root.has-feature && !root.waiting: PhoneSpotlight {
+            property <[Slide]> shown: root.plex ? PlexDiscoverData.featured : root.movies ? SeerrData.featured : root.active-slides;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.feature-end;
+            opacity: root.arrived;
+            slides: self.shown;
+            open(id) => {
+                if root.plex { PlexDiscoverData.select(id); }
+                else if root.movies { SeerrData.open-preview(id); }
+                else { root.open-title(id); }
+            }
+            preview(id) => {
+                if root.plex { PlexDiscoverData.select(id); }
+                else if root.movies { SeerrData.open-preview(id); }
+                else { root.preview(id); }
+            }
         }
 
         seerr := SeerrRails {
