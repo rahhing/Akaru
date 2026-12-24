@@ -2,9 +2,10 @@ mod formats;
 
 use std::{
     env,
+    fs::File,
     io::{self, BufRead, Read, Write},
     ops::ControlFlow,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{self, Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     thread,
@@ -24,7 +25,7 @@ use self::formats::Support;
 const LISTED: usize = 100;
 const FAREWELL: Duration = Duration::from_secs(2);
 
-static JOINING: AtomicBool = AtomicBool::new(false);
+static WRITING: AtomicBool = AtomicBool::new(false);
 static ABANDONED: AtomicBool = AtomicBool::new(false);
 
 fn main() {
@@ -47,7 +48,7 @@ fn main() {
         let _ = io::stdin().read(&mut [0]);
 
         ABANDONED.store(true, Ordering::SeqCst);
-        if JOINING.load(Ordering::SeqCst) {
+        if WRITING.load(Ordering::SeqCst) {
             thread::sleep(FAREWELL);
         }
         process::exit(0);
@@ -149,11 +150,12 @@ fn handle(request: Request) -> Result<Event, Error> {
                 return Err(Error::NoFfmpeg);
             }
 
-            let info = result
+            let mut info = result
                 .into_entries()
                 .into_iter()
                 .find(|info| info.id == choice.id)
                 .ok_or(Error::Removed)?;
+
             let video = support.video(&info, url)?;
             let quality = video.quality(&choice)?;
 
@@ -161,20 +163,23 @@ fn handle(request: Request) -> Result<Event, Error> {
                 return Err(Error::LiveOnly);
             }
 
-            let selector = match &choice.audio {
-                Some(audio) => Some(format!("{}+{audio}", choice.format)),
-                None if choice.format.is_empty() => None,
-                None => Some(choice.format),
-            };
-            let mut selected = ExtractResult::Video(info);
+            formats::mark_streams(&mut info);
+
+            let mut picked = ExtractResult::Video(info);
 
             client
-                .select_result(&mut selected, selector.as_deref())
+                .select_result(&mut picked, formats::selector(&choice).as_deref())
                 .map_err(classify)?;
 
-            let ExtractResult::Video(info) = selected else {
+            let ExtractResult::Video(info) = picked else {
                 return Err(Error::QualityMissing);
             };
+
+            if !formats::selected(&info, &choice) {
+                return Err(Error::QualityMissing);
+            }
+
+            let _turn = turn(&file)?;
             let mut options = DownloadOptions::default();
 
             options.part_files = PartFiles::Part { resume: true };
@@ -182,20 +187,8 @@ fn handle(request: Request) -> Result<Event, Error> {
             options.retries = 1;
             options.fragment_retries = 1;
 
-            let mut meter = Meter::new(quality.bytes);
+            WRITING.store(true, Ordering::SeqCst);
 
-            let bytes = client
-                .download_with_progress(&info, &file, options, |progress| {
-                    JOINING.store(progress.phase == DownloadPhase::Merging, Ordering::SeqCst);
-                    meter.update(progress);
-
-                    if ABANDONED.load(Ordering::SeqCst) {
-                        ControlFlow::Break(())
-                    } else {
-                        ControlFlow::Continue(())
-                    }
-                })
-                .map_err(classify)?;
             let mut saved = Vec::new();
 
             for (language, sub) in formats::subtitles(&info) {
@@ -205,13 +198,23 @@ fn handle(request: Request) -> Result<Event, Error> {
 
                 let path = file.with_extension(format!("{language}.{}", sub.ext));
 
-                if client
-                    .download_subtitle_with_options(&info, sub, &path, options)
-                    .is_ok()
+                if path.is_file()
+                    || client
+                        .download_subtitle_with_progress(&info, sub, &path, options, |_| wanted())
+                        .is_ok()
                 {
                     saved.push(path);
                 }
             }
+
+            let mut meter = Meter::new(quality.bytes);
+
+            let bytes = client
+                .download_with_progress(&info, &file, options, |progress| {
+                    meter.update(progress);
+                    wanted()
+                })
+                .map_err(classify)?;
 
             Ok(Event::Done(Done {
                 file,
@@ -220,6 +223,22 @@ fn handle(request: Request) -> Result<Event, Error> {
             }))
         }
     }
+}
+
+fn wanted() -> ControlFlow<()> {
+    if ABANDONED.load(Ordering::SeqCst) {
+        ControlFlow::Break(())
+    } else {
+        ControlFlow::Continue(())
+    }
+}
+
+fn turn(file: &Path) -> Result<File, Error> {
+    let turn = File::create(file.with_extension("lock")).map_err(|_| Error::Disk)?;
+
+    let _ = turn.lock();
+
+    Ok(turn)
 }
 
 fn lookup(support: &Support, result: ExtractResult, url: WebLink) -> Result<Event, Error> {
@@ -232,7 +251,11 @@ fn lookup(support: &Support, result: ExtractResult, url: WebLink) -> Result<Even
             let mut refused = Error::NoVideos;
             let mut size = 0;
 
-            for info in found.into_iter().take(LISTED) {
+            for info in found {
+                if videos.len() == LISTED {
+                    break;
+                }
+
                 let video = match support.entry(info, &url) {
                     Ok(video) => video,
                     Err(error) => {
@@ -507,6 +530,28 @@ mod tests {
             video.picture.as_ref().map(WebLink::as_str),
             Some("https://i.ytimg.com/vi/orbit/mqdefault.jpg")
         );
+    }
+
+    #[test]
+    fn entries_that_cannot_play_take_no_place_in_a_long_list() {
+        let site = "https://example.org";
+
+        let entries: Vec<_> = (0..LISTED + 30)
+            .map(|n| match n % 2 {
+                0 if n < 40 => listed(
+                    &format!("list{n}"),
+                    &format!("{site}/l/{n}"),
+                    "SamplePlaylist",
+                ),
+                _ => listed(&format!("film{n}"), &format!("{site}/v/{n}"), "Sample"),
+            })
+            .collect();
+        let list = found(list(&entries.into())).unwrap();
+
+        assert_eq!(list.count, LISTED + 30);
+        assert_eq!(list.entries.len(), LISTED);
+        assert_eq!(list.entries[0].id, "film1");
+        assert_eq!(list.entries[LISTED - 1].id, "film119");
     }
 
     #[test]

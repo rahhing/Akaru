@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, time::Duration};
+use std::{collections::BTreeMap, iter, time::Duration};
 
 use akaru_web_video::{
     WebChoice, WebLink, WebQuality, WebSubtitle, WebVideo, WebVideoError as Error,
@@ -139,6 +139,43 @@ fn audio_only(format: &VideoFormat) -> bool {
             format.ext.as_str(),
             "m4a" | "mp3" | "opus" | "oga" | "wav" | "flac" | "aac"
         )
+}
+
+pub fn mark_streams(info: &mut VideoInfo) {
+    for format in &mut info.formats {
+        let lacking = if audio_only(format) {
+            &mut format.vcodec
+        } else if format.stream_kind == StreamKind::VideoOnly {
+            &mut format.acodec
+        } else {
+            continue;
+        };
+
+        lacking.get_or_insert_with(|| "none".into());
+    }
+}
+
+pub fn selector(choice: &WebChoice) -> Option<String> {
+    let exactly = |id: &String| format!(r#"b*[format_id="{id}"]"#);
+
+    (!choice.format.is_empty()).then(|| {
+        iter::once(&choice.format)
+            .chain(&choice.audio)
+            .map(exactly)
+            .collect::<Vec<_>>()
+            .join("+")
+    })
+}
+
+pub fn selected(info: &VideoInfo, choice: &WebChoice) -> bool {
+    match &choice.audio {
+        Some(audio) => info
+            .requested_formats
+            .iter()
+            .map(|format| &format.format_id)
+            .eq([&choice.format, audio]),
+        None => info.requested_formats.is_empty(),
+    }
 }
 
 fn quality(
@@ -396,6 +433,8 @@ fn described(info: &VideoInfo, link: WebLink, site: &str) -> WebVideo {
 
 #[cfg(test)]
 mod tests {
+    use yt_dlp_rs::{ExtractResult, YoutubeDl};
+
     use super::*;
 
     fn info() -> VideoInfo {
@@ -453,6 +492,61 @@ mod tests {
         );
         assert_eq!(video.subtitles.len(), 1);
         assert_eq!(video.subtitles[0].language, "en");
+    }
+
+    fn pick(info: &VideoInfo, choice: &WebChoice) -> VideoInfo {
+        let client = YoutubeDl::with_options(Default::default(), Default::default()).unwrap();
+        let mut picked = ExtractResult::Video(info.clone());
+
+        client
+            .select_result(&mut picked, selector(choice).as_deref())
+            .unwrap();
+
+        match picked {
+            ExtractResult::Video(info) => info,
+            ExtractResult::Playlist(_) => panic!("one video was expected"),
+        }
+    }
+
+    #[test]
+    fn a_choice_selects_exactly_its_picture_and_sound() {
+        let mut info = info();
+
+        mark_streams(&mut info);
+
+        for picture in ["137", "303", "399", "394"] {
+            for sound in ["251", "234", "140", "773"] {
+                let choice = WebChoice {
+                    id: info.id.clone(),
+                    format: picture.into(),
+                    audio: Some(sound.into()),
+                };
+
+                assert!(
+                    selected(&pick(&info, &choice), &choice),
+                    "{picture}+{sound}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_format_named_like_a_container_is_selected_by_its_name() {
+        let mut info = info();
+
+        info.formats.retain(|format| format.format_id == "251");
+        info.formats[0].format_id = "webm".into();
+        mark_streams(&mut info);
+
+        let choice = WebChoice {
+            id: info.id.clone(),
+            format: "webm".into(),
+            audio: None,
+        };
+        let picked = pick(&info, &choice);
+
+        assert!(selected(&picked, &choice));
+        assert_eq!(picked.format_id.as_deref(), Some("webm"));
     }
 
     #[test]

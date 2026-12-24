@@ -622,9 +622,16 @@ The desktop app runs `akaru-ytdlp` once per request. Only this executable links
 `yt-dlp-rs`. Build it separately with `cargo build --locked -p akaru-ytdlp`.
 The client checks `AKARU_YTDLP`, the app directory, `../lib/akaru` and then `PATH`.
 It sends one JSON line, bounds replies and ends a lookup after 40 seconds. Closing
-the pipe stops the helper: while it joins sound and picture it first ends FFmpeg and
-removes the half-made file, and after three seconds the client kills it. The helper
-receives no account credentials, browser cookies or custom commands. On iOS the client reports that the helper is missing.
+the pipe stops the helper. A lookup ends at once. A download first finishes the piece it is
+writing, or ends FFmpeg and removes the half-made file, and after three seconds the client
+kills it. A lock beside the unfinished file makes a resumed download wait for that. The helper
+receives no account credentials, browser cookies or custom commands. On iOS the client
+reports that the helper is missing.
+
+The helper asks for exactly the picture and the sound that were chosen, by their names, and
+refuses the job when the site no longer offers both, so a video is never saved without its
+sound. It fetches the subtitles before the video. A pause can then fall anywhere without
+losing them.
 
 The helper prefers Deno 2.3 or later, then Node 22 or later. Without either runtime
 it offers only HLS streams on YouTube. FFmpeg enables choices with separate sound.
