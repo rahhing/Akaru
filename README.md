@@ -32,8 +32,12 @@ a package from the checked-out revision. The same guide covers the separate
 ### Run
 
 ```bash
+cargo build --locked --release -p akaru-ytdlp
 cargo run --locked --release -p akaru-slint
 ```
+
+The first command builds the helper that plays and saves links pasted into Spotlight.
+Everything else works without it.
 
 ### Check
 

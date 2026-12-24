@@ -30,7 +30,8 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only
 
 cd -- "$root"
-cargo build --locked -p akaru-slint -p akaru-ytdlp --release
+cargo build --locked -p akaru-slint --release
+cargo build --locked -p akaru-ytdlp --release
 install -m 755 "$CARGO_TARGET_DIR/release/akaru-slint" "$contents/MacOS/akaru-slint"
 install -m 755 "$CARGO_TARGET_DIR/release/akaru-ytdlp" "$contents/MacOS/akaru-ytdlp"
 install -m 644 "$root/packaging/macos/Info.plist" "$contents/Info.plist"

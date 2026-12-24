@@ -48,7 +48,8 @@ case "$target" in
 esac
 
 cd -- "$root"
-cargo build --locked -p akaru-slint -p akaru-ytdlp --release --target "$target"
+cargo build --locked -p akaru-slint --release --target "$target"
+cargo build --locked -p akaru-ytdlp --release --target "$target"
 cp -- "$CARGO_TARGET_DIR/$target/release/akaru-slint.exe" "$CARGO_TARGET_DIR/$target/release/akaru-ytdlp.exe" "$work/Akaru/"
 cp -- "$mpv/"*.dll "$work/Akaru/"
 cp -- "$root/LICENSE" "$work/Akaru/"

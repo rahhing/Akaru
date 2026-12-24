@@ -620,7 +620,8 @@ playlist all lead to the same download. Files from plain web pages have no lasti
 that link instead of the id.
 
 The desktop app runs `akaru-ytdlp` once per request. Only this executable links
-`yt-dlp-rs`. Build it separately with `cargo build --locked -p akaru-ytdlp`.
+`yt-dlp-rs`. Build it separately with `cargo build --locked -p akaru-ytdlp`. Built in the same
+command as the app, it would switch `serde_json` to keep the order of keys in both.
 The client checks `AKARU_YTDLP`, the app directory, `../lib/akaru` and then `PATH`.
 It sends one JSON line, bounds replies and ends a lookup after 40 seconds. Closing
 the pipe stops the helper. A lookup ends at once. A download first finishes the piece it is

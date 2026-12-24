@@ -74,10 +74,7 @@ async fn torbox_add_cache_poll_select_link_and_delete() {
                 ("append_name", "true"),
             ]),
             Step {
-                body: ExpectBody::Raw(
-                    "application/json",
-                    br#"{"operation":"delete","torrent_id":41}"#.to_vec(),
-                ),
+                body: ExpectBody::Json(json!({ "operation": "delete", "torrent_id": 41 })),
                 ..Step::json("POST", "/torrents/controltorrent", 200, tor(Value::Null))
             },
         ],
