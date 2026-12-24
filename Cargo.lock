@@ -768,6 +768,7 @@ version = "3.0.0-dev.1"
 dependencies = [
  "akaru-player",
  "glow",
+ "jni 0.22.5",
  "khronos-egl",
  "parking_lot 0.13.0",
  "raw-window-handle",

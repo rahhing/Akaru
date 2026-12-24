@@ -160,9 +160,10 @@ pub struct Summary {
 impl PlayerHost {
     pub fn start(_ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
         let seeks = Arc::new(AtomicU8::new(0));
+        #[cfg(not(target_os = "android"))]
         let profile = StartupProfile::render_api();
         #[cfg(target_os = "android")]
-        let profile = crate::mobile::with_subtitle_font(profile);
+        let profile = crate::mobile::with_subtitle_font(StartupProfile::surface_view());
 
         let session = Arc::new(PlayerSession::start(config(profile, seeks.clone()))?);
 
@@ -375,15 +376,25 @@ impl PlayerHost {
         self.presenter.replace(Some(presenter));
     }
 
-    fn try_software(&self, ui: &AppWindow) {
-        let Some(presenter) = self.presenter() else {
+    fn replace_failed(self: &Rc<Self>, ui: &AppWindow) {
+        let Some(presenter) = self
+            .presenter()
+            .filter(|presenter| presenter.failure().is_some())
+        else {
             return;
         };
 
-        if presenter.path() != PresentationPath::OpenGlUnderlay || presenter.failure().is_none() {
-            return;
+        match presenter.path() {
+            PresentationPath::AndroidSurfaceView => {
+                self.presenter.take();
+                self.attach(ui, PresenterPreference::OpenGl);
+            }
+            PresentationPath::OpenGlUnderlay => self.draw_with_the_processor(ui),
+            _ => {}
         }
+    }
 
+    fn draw_with_the_processor(&self, ui: &AppWindow) {
         match DesktopPresenter::attach_software(ui, &self.session) {
             Ok(software) => {
                 self.install_presenter(ui, software);
@@ -419,7 +430,7 @@ impl PlayerHost {
             return;
         };
 
-        data.set_subsurface(presenter.path() == PresentationPath::WaylandSubsurface);
+        data.set_subsurface(presenter.path().lies_below_window());
         presenter.set_visible(true);
 
         let weak = Rc::downgrade(&controller);
@@ -3155,7 +3166,7 @@ impl PlayerController {
                 }
 
                 if let Some(ui) = self.ctx.ui.upgrade() {
-                    host.try_software(&ui);
+                    host.replace_failed(&ui);
 
                     let failure = host
                         .presenter()

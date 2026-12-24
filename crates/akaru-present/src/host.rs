@@ -22,6 +22,10 @@ impl PresentationPath {
             Self::AvFoundationLayer | Self::Win32ChildWindow | Self::AndroidSurfaceView
         )
     }
+
+    pub fn lies_below_window(self) -> bool {
+        matches!(self, Self::WaylandSubsurface | Self::AndroidSurfaceView)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -191,6 +195,14 @@ mod tests {
 
         assert!((margins.bottom - 112.0 / 720.0).abs() < 1e-6);
         assert_eq!(margins.left, 0.0);
+    }
+
+    #[test]
+    fn only_surfaces_of_their_own_are_seen_through_the_window() {
+        assert!(PresentationPath::WaylandSubsurface.lies_below_window());
+        assert!(PresentationPath::AndroidSurfaceView.lies_below_window());
+        assert!(!PresentationPath::OpenGlUnderlay.lies_below_window());
+        assert!(!PresentationPath::Software.lies_below_window());
     }
 
     #[test]
