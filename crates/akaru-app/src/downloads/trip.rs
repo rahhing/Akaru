@@ -9,7 +9,10 @@ use akaru_downloads::{
 };
 use akaru_servers::{Health, HubKind, MediaKind, PageRequest};
 
-use super::{DownloadError, server_items::ServerDownloads};
+use super::{
+    DownloadError,
+    server_items::{ServerDownloads, download_key},
+};
 use crate::{App, media::MediaProfile};
 
 pub struct Plan {
@@ -154,7 +157,7 @@ impl App {
                     candidates.sort_by_key(|item| item.episode);
                 }
                 for episode in &candidates {
-                    if !seen.insert(format!("{}:{}", session.id, episode.id)) {
+                    if !seen.insert(download_key(&session.id, &episode.id)) {
                         continue;
                     }
                     if attempts >= 12 {
@@ -221,7 +224,6 @@ impl App {
         Ok(queued)
     }
 
-    /// Explicit, bounded checks. Local-only mode must never trigger a probe.
     pub async fn connection_report(&self, check: bool) -> Vec<String> {
         let Ok(owner) = self.tracking() else {
             return Vec::new();

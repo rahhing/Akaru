@@ -457,6 +457,12 @@ pub enum EnqueueOutcome {
     },
 }
 
+impl EnqueueOutcome {
+    pub fn is_new(&self) -> bool {
+        matches!(self, Self::Enqueued(_))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalAttachment {
     pub kind: AttachmentKind,

@@ -233,6 +233,9 @@ impl From<AppActionError> for ActionError {
         match error {
             AppActionError::UnknownTitle(key) => Self::UnknownTitle { key },
             AppActionError::Unavailable(reason) => Self::Unavailable { reason },
+            AppActionError::Download(_) => Self::Unavailable {
+                reason: ActionUnavailable::ServiceUnavailable,
+            },
             AppActionError::Media(reason) => Self::Media {
                 reason: (&reason).into(),
             },

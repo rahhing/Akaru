@@ -744,9 +744,7 @@ impl App {
             && server_card.is_none()
             && matches!(key, TitleKey::Server { .. })
         {
-            self.download_title(key.clone()).await?;
-
-            return Ok(ActionOutcome::DownloadQueued { key: key.clone() });
+            return self.queue_download(key.clone()).await;
         }
 
         let card = graph_card
@@ -777,13 +775,19 @@ impl App {
             }),
             MediaAction::MarkWatched { key } => self.mark_watched(key, true).await,
             MediaAction::MarkUnwatched { key } => self.mark_watched(key, false).await,
-            MediaAction::Download { key } => {
-                self.download_title(key.clone()).await?;
-
-                Ok(ActionOutcome::DownloadQueued { key })
-            }
+            MediaAction::Download { key } => self.queue_download(key).await,
             _ => Err(ActionUnavailable::ServiceUnavailable.into()),
         }
+    }
+
+    async fn queue_download(&self, key: TitleKey) -> Result<ActionOutcome, ActionError> {
+        let outcomes = self.download_title(key.clone()).await?;
+        let added = outcomes.iter().filter(|outcome| outcome.is_new()).count();
+
+        Ok(ActionOutcome::DownloadQueued {
+            key,
+            added: u32::try_from(added).unwrap_or(u32::MAX),
+        })
     }
 
     async fn mark_watched(

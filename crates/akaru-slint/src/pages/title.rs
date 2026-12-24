@@ -151,11 +151,10 @@ fn action_label(action: &MediaAction) -> &'static str {
 }
 
 fn queued(outcomes: &[EnqueueOutcome]) -> String {
-    let added = outcomes
-        .iter()
-        .filter(|outcome| matches!(outcome, EnqueueOutcome::Enqueued(_)))
-        .count();
+    added_to_downloads(outcomes.iter().filter(|outcome| outcome.is_new()).count())
+}
 
+fn added_to_downloads(added: usize) -> String {
     match added {
         0 => "Already in Downloads".to_owned(),
         1 => "Added to Downloads".to_owned(),
@@ -1219,8 +1218,8 @@ impl TitleController {
                     Ok(ActionOutcome::WatchStateChanged { watched, .. }) => {
                         controller.watched(watched)
                     }
-                    Ok(ActionOutcome::DownloadQueued { .. }) => {
-                        controller.ctx.toast("Added to Downloads");
+                    Ok(ActionOutcome::DownloadQueued { added, .. }) => {
+                        controller.ctx.toast(&added_to_downloads(added as usize));
                     }
                     Ok(ActionOutcome::Navigate { route }) => match Page::from_route(route) {
                         Ok(page) => controller.ctx.open(page),

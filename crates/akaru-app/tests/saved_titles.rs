@@ -1,11 +1,11 @@
 use std::{fs, net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
 use akaru_app::{
-    App, Availability, CatalogError, CatalogPlayback, ConnectionStatus, DomainEvent,
-    DownloadMediaKind, DownloadState, EnqueueOutcome, EpisodeCard, EpisodeRef, MediaBrowserKind,
-    MediaDuration, MediaError, PlayOptions, PlaybackEvent, PlaybackProgress, PlaybackSession,
-    ServerError, ServerSeason, ServerTitleView, SpecialCode, StartConfig, TitleKey, TitleKind,
-    TmdbKey, TmdbKind,
+    ActionError, ActionOutcome, App, Availability, CatalogError, CatalogPlayback, ConnectionStatus,
+    DomainEvent, DownloadMediaKind, DownloadState, EnqueueOutcome, EpisodeCard, EpisodeRef,
+    MediaAction, MediaBrowserKind, MediaDuration, MediaError, PlayOptions, PlaybackEvent,
+    PlaybackProgress, PlaybackSession, ServerError, ServerSeason, ServerTitleView, SpecialCode,
+    StartConfig, TitleKey, TitleKind, TmdbKey, TmdbKind,
 };
 use akaru_net::AddressPolicy;
 use akaru_secrets::MemorySecretStore;
@@ -392,6 +392,13 @@ async fn save_everything(app: &App) {
     wait_saved(app, EPISODES.len() + 1).await;
 }
 
+fn were_known(outcomes: &[EnqueueOutcome]) -> bool {
+    !outcomes.is_empty()
+        && outcomes
+            .iter()
+            .all(|outcome| matches!(outcome, EnqueueOutcome::Deduplicated { .. }))
+}
+
 fn assert_inside(path: &Path, directory: &Path) {
     assert!(path.starts_with(directory), "{path:?} is in {directory:?}");
 }
@@ -571,6 +578,54 @@ async fn a_saved_show_opens_and_plays_without_its_server() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_is_already_saved_is_not_asked_for_again() {
+    let mut home = Home::new().await;
+
+    let app = home.sign_in().await;
+
+    save_everything(&app).await;
+    home.asked.lock().clear();
+
+    let show = app.download_title(server_key("show")).await.unwrap();
+    let film = app.download_title(server_key("film")).await.unwrap();
+    let pressed = app
+        .perform(MediaAction::Download {
+            key: server_key("show"),
+        })
+        .await
+        .unwrap();
+
+    assert_eq!((show.len(), film.len()), (EPISODES.len(), 1));
+    assert!(were_known(&show) && were_known(&film));
+    assert_eq!(
+        pressed,
+        ActionOutcome::DownloadQueued {
+            key: server_key("show"),
+            added: 0,
+        }
+    );
+    assert!(
+        !home
+            .asked
+            .lock()
+            .iter()
+            .any(|path| path.ends_with("PlaybackInfo"))
+    );
+
+    close(app).await;
+    home.stop_serving().await;
+
+    let app = home.open().await;
+    let view = app.catalog_title(server_key("s2e1")).await.unwrap();
+
+    for season in view.seasons.snapshot() {
+        assert!(were_known(&app.download_season(&season).await.unwrap()));
+    }
+
+    close(app).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_saved_movie_opens_and_plays_without_its_server() {
     let mut home = Home::new().await;
 
@@ -660,6 +715,17 @@ async fn offline_mode_asks_no_server_until_it_is_turned_off() {
     home.asked.lock().clear();
 
     use_everything(&app).await;
+
+    let refused = app
+        .perform(MediaAction::Download {
+            key: server_key("show"),
+        })
+        .await;
+
+    assert!(matches!(
+        refused,
+        Err(ActionError::Media(MediaError::Server(ServerError::Offline)))
+    ));
 
     close(app).await;
 

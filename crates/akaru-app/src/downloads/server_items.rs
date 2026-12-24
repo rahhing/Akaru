@@ -6,7 +6,7 @@ use akaru_downloads::{
     sidecar_relative_path,
 };
 use akaru_servers::{Item, MediaKind, PageRequest, PlaybackRequest, ServerFeature, ServerSession};
-use akaru_types::{ServerItemId, TitleKey, VersionId};
+use akaru_types::{ServerId, ServerItemId, TitleKey, VersionId};
 use serde::Serialize;
 
 use super::model::DownloadError;
@@ -41,6 +41,10 @@ impl App {
             .ok_or(DownloadError::NotDownloadable)?;
         let (media, media_profile) = self.media_profile()?;
 
+        if let Some(known) = known_download(&media, &media_profile, server, item)? {
+            return Ok(known);
+        }
+
         media_profile.restore(&media).await?;
 
         let session = media_profile.session(server)?;
@@ -68,6 +72,10 @@ impl App {
         if let TitleKey::Server { server, item } = &key {
             let (media, media_profile) = self.media_profile()?;
 
+            if let Some(known) = known_download(&media, &media_profile, server, item)? {
+                return Ok(vec![known]);
+            }
+
             media_profile.restore(&media).await?;
 
             let session = media_profile.session(server)?;
@@ -90,19 +98,62 @@ impl App {
         &self,
         episodes: impl IntoIterator<Item = EpisodeCard>,
     ) -> Result<Vec<EnqueueOutcome>, DownloadError> {
-        let mut outcomes = Vec::new();
+        let mut queued = Queued::default();
 
         for episode in episodes {
-            if let Ok(outcome) = self.download_episode(&episode).await {
-                outcomes.push(outcome);
-            }
+            queued.add(self.download_episode(&episode).await);
         }
 
-        if outcomes.is_empty() {
-            return Err(DownloadError::NotDownloadable);
+        queued.outcomes()
+    }
+}
+
+pub(super) fn download_key(server: &ServerId, item: &ServerItemId) -> String {
+    format!("{server}:{item}")
+}
+
+fn known_download(
+    media: &Media,
+    media_profile: &MediaProfile,
+    server: &ServerId,
+    item: &ServerItemId,
+) -> Result<Option<EnqueueOutcome>, DownloadError> {
+    let known = media.downloads.get_for_profile(
+        &media_profile.profile.profile().id,
+        &download_key(server, item),
+    )?;
+
+    Ok(known.map(|job| EnqueueOutcome::Deduplicated {
+        existing: Box::new(job),
+        added_owner: false,
+    }))
+}
+
+#[derive(Default)]
+struct Queued {
+    outcomes: Vec<EnqueueOutcome>,
+    problem: Option<DownloadError>,
+}
+
+impl Queued {
+    fn add(&mut self, result: Result<EnqueueOutcome, DownloadError>) {
+        match result {
+            Ok(outcome) => self.outcomes.push(outcome),
+            Err(error) if self.has_no_better_reason() => self.problem = Some(error),
+            Err(_) => (),
+        }
+    }
+
+    fn has_no_better_reason(&self) -> bool {
+        matches!(self.problem, None | Some(DownloadError::NotDownloadable))
+    }
+
+    fn outcomes(self) -> Result<Vec<EnqueueOutcome>, DownloadError> {
+        if self.outcomes.is_empty() {
+            return Err(self.problem.unwrap_or(DownloadError::NotDownloadable));
         }
 
-        Ok(outcomes)
+        Ok(self.outcomes)
     }
 }
 
@@ -135,21 +186,22 @@ impl ServerDownloads<'_> {
             }
             MediaKind::Season | MediaKind::Series => {
                 let episodes = collect_children_episodes(browse, &root.id, root.kind).await?;
-                let mut outcomes = Vec::new();
+                let mut queued = Queued::default();
 
                 for episode in episodes {
-                    if let Ok(outcome) = self.enqueue_item(&episode.id, None).await {
-                        outcomes.push(outcome);
-                    }
+                    queued.add(self.enqueue_new(&episode.id).await);
                 }
 
-                if outcomes.is_empty() {
-                    return Err(DownloadError::NotDownloadable);
-                }
-
-                Ok(outcomes)
+                queued.outcomes()
             }
             _ => Err(DownloadError::NotDownloadable),
+        }
+    }
+
+    async fn enqueue_new(&self, item: &ServerItemId) -> Result<EnqueueOutcome, DownloadError> {
+        match known_download(self.media, self.media_profile, &self.session.id, item)? {
+            Some(known) => Ok(known),
+            None => self.enqueue_item(item, None).await,
         }
     }
 
@@ -245,7 +297,7 @@ impl ServerDownloads<'_> {
         let index = self.media.tracking.index.read().clone();
 
         let identity = PlaybackIdentity::for_server(&item, show.as_ref(), index.as_deref());
-        let global_key = format!("{}:{}", session.id, item.id);
+        let global_key = download_key(&session.id, &item.id);
         let tag = download_tag(&global_key);
         let server_name = media_profile
             .summaries()
@@ -476,4 +528,27 @@ pub(super) async fn collect_children_episodes(
     }
 
     Ok(episodes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_season_that_was_not_queued_says_the_first_real_reason() {
+        let mut queued = Queued::default();
+
+        queued.add(Err(DownloadError::NotDownloadable));
+        queued.add(Err(DownloadError::NoDownloadableParts));
+        queued.add(Err(DownloadError::ProfileRequired));
+
+        assert!(matches!(
+            queued.outcomes(),
+            Err(DownloadError::NoDownloadableParts)
+        ));
+        assert!(matches!(
+            Queued::default().outcomes(),
+            Err(DownloadError::NotDownloadable)
+        ));
+    }
 }

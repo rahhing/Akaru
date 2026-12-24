@@ -435,7 +435,7 @@ pub enum MediaAction {
 pub enum ActionOutcome {
     Navigate { route: Route },
     WatchStateChanged { key: TitleKey, watched: bool },
-    DownloadQueued { key: TitleKey },
+    DownloadQueued { key: TitleKey, added: u32 },
 }
 
 #[uniffi::remote(Record)]

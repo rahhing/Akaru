@@ -237,7 +237,13 @@ async fn local_copy_first_playback_offline_progress_log_and_server_replay() {
         .await
         .unwrap();
 
-    assert!(matches!(outcome, ActionOutcome::DownloadQueued { .. }));
+    assert_eq!(
+        outcome,
+        ActionOutcome::DownloadQueued {
+            key: title_key.clone(),
+            added: 1,
+        }
+    );
 
     wait_completed(&app, "jf-1:ep-1").await;
 
