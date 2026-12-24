@@ -236,7 +236,10 @@ export component AppWindow inherits Window {
     };
     changed insets => { Form.safe = root.insets; }
     property <length> keyboard: root.virtual-keyboard-size.height > 0px ? max(0px, root.height - root.virtual-keyboard-position.y) : 0px;
-    changed keyboard => { Form.keyboard = root.keyboard; }
+    changed keyboard => {
+        Form.keyboard = root.keyboard;
+        if root.keyboard > 0px { Form.keyboard-moved(); }
+    }
     property <bool> phone: Form.phone;
     changed phone => { Form.changed-form(); }
     property <bool> nested: root.shown-page == PageKind.title || root.shown-page == PageKind.library || root.shown-page == PageKind.manga-title

@@ -1,4 +1,7 @@
-use slint::{ComponentHandle, Weak};
+use std::time::Duration;
+
+use i_slint_core::{items::ScrollBehavior, window::WindowInner};
+use slint::{ComponentHandle, Timer, Weak};
 
 use crate::{AppWindow, Form, Motion, VideoData, keys::MOUSE_BACK};
 
@@ -19,6 +22,7 @@ pub fn connect(ui: &AppWindow, touch: bool) {
     }
 
     let weak = ui.as_weak();
+    let written_in = ui.as_weak();
 
     ui.set_window_buttons(false);
     form.on_back(move || {
@@ -26,6 +30,32 @@ pub fn connect(ui: &AppWindow, touch: bool) {
             ui.invoke_key(MOUSE_BACK.into(), false, false, false, false, false);
         }
     });
+    form.on_keyboard_moved(move || {
+        let ui = written_in.clone();
+
+        Timer::single_shot(Duration::ZERO, move || {
+            if let Some(ui) = ui.upgrade() {
+                show_focused_field(&ui);
+            }
+        });
+    });
+}
+
+fn show_focused_field(ui: &AppWindow) {
+    let focused = WindowInner::from_pub(ui.window())
+        .focus_item
+        .borrow()
+        .upgrade();
+
+    let behavior = if ui.global::<Motion>().get_on() {
+        ScrollBehavior::Smooth
+    } else {
+        ScrollBehavior::Instant
+    };
+
+    if let Some(field) = focused {
+        field.try_scroll_into_visible(behavior);
+    }
 }
 
 pub fn is_touched(ui: &Weak<AppWindow>) -> bool {
