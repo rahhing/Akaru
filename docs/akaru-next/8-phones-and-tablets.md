@@ -161,6 +161,7 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Picture in picture of the system | the picture is drawn by Akaru itself, not by a video layer of the system |
 | The button for the full screen on a tablet on its side | Akaru fills the screen already |
 | Saving a picture of the video | the device takes pictures of its screen itself, and Akaru doesn't write into its photos |
+| Qwen3-TTS in Read Aloud | it needs a good graphics card, or a third of a second of work of eight desktop threads for every second of speech |
 | Shaders on iPhone and iPad | they keep the graphics chip busy with every picture of a film, which empties the battery, and nobody has tried them there |
 | "Shortcuts and backup" in Settings, and the cards with keys in the readers | a finger has no keys to choose. A keyboard on a tablet uses the usual ones |
 | The width of the text in a book on a slim phone, and the progress bar of a manga on a phone | the screen is as narrow as the text, and the bar at the thumb shows the progress |
@@ -316,6 +317,44 @@ connections are probed once a minute instead of every 15 seconds.
 A new timer or loop on a phone has to say what ends it: `resting::follow` tells a page when Akaru is
 left and when somebody is back, `Device::pause_between_refreshes` is a pause that lasts until Akaru
 is on show.
+
+### Read Aloud with the voices of the device
+
+iOS and Android bring good voices along. They are ready at once, need no download and cost little
+power, so a phone starts with them: "Read aloud" shows the buttons and no sheet. The best voice in
+the language of the book is taken, otherwise one in English, then one in a language of the device. A
+voice somebody picks stays, also for other books in its language; a book in another language gets a
+voice that can read it, unless somebody picks one for that language too.
+
+- `akaru_tts::DeviceVoices` is what a system has to offer: its voices, and speech for one line of
+  text with the place of each word. `Speaker` makes a `Synthesizer` of it, so everything after it is
+  the same as for the other engines. `App::offer_device_voices` is called once at the start
+  (`mobile::offer_voices`). Without that call the family doesn't exist, which is the desktop.
+- The system never plays the sound itself. Akaru asks for the samples, brings them to 24 kHz and
+  plays them through mpv like any other speech, which keeps the clock, the pauses, the lock screen
+  and going on in the background as they are. The voice always speaks at its usual speed, because
+  Android's engine doesn't keep to the speed it is asked for; `tempo::stretch` changes it.
+- Android (`mobile/android/voices.rs`, `SpeechEngine.java`): `synthesizeToFile` writes to
+  `/dev/null`, and the samples come through `onAudioAvailable`. For files `onRangeStart` tells its
+  three numbers in another order than the documentation (frame, start, end), on Android 9 as on 16;
+  `marks_from_android` understands both. Only voices that are installed and work without a
+  connection are offered, so nothing a person reads leaves the phone. Without an engine the sheet
+  says which one to get and offers Kokoro.
+- iPhone and iPad (`mobile/ios/voices.rs`): `writeUtterance:toBufferCallback:toMarkerCallback:` of
+  `AVSpeechSynthesizer`, asked for on the main thread. The best quality comes first, the voices
+  Apple calls novelties are left out, and the old robot voices come last.
+- A place of a word that can't be true (out of order, or at a speed nobody speaks) makes the line
+  fall back to the estimate from its syllables (`device/marks.rs`).
+- The device speaks a line in a fraction of a second. So a minute is prepared in one go and the
+  processor rests until twenty seconds are left (`Supply::Batches`). The engine is let go half a
+  minute after listening ends.
+- Kokoro stays a choice, with a sentence about its download and the battery. It gets half of the
+  processors at most. While enough speech waits, its threads tell the system that there is no hurry
+  (`tts/haste.rs`: `QOS_CLASS_UTILITY` on iOS, a nice value of 10 on Android), so it may use its
+  small cores. Akaru never loads it before somebody opens the buttons of Read Aloud, and while the
+  phone saves power not before Play is pressed.
+- To switch the voices of one system off, remove its `offer_voices`. The phone then has Kokoro and
+  the two Qwen models, as before.
 
 ### Building the apps
 
@@ -523,6 +562,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_manga` | opens a manga from the list, saves a chapter, reads it with the source gone, turns its pages with a swipe and a tap, makes it one long strip, and stays on its page when the device turns |
 | `touch_extend` | adds a repository, installs an extension, goes through the arcs and side stories of a web novel, and reads it |
 | `touch_listen` | starts Read Aloud from a tapped line of a book, scrolls the book instead of turning its pages, and stays at its paragraph when the device turns |
+| `touch_speak` | lets a made-up voice of the device read a book at once, from a tapped line, with another voice and another speed, and reads what a phone without a speech engine says |
 | `touch_hear`, `touch_tune` | plays an album with its words, and a channel of Live TV |
 | `touch_track` | connects AniList through the browser and with a token, edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
 | `touch_browse` | turns the seasons of a series, follows the schedule to a title with its related titles and characters, opens a title of Discover, and pastes a web link into Spotlight |
@@ -646,7 +686,7 @@ desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run apart.
 | `WatchTests` | plays an episode from Jellyfin or Emby, skips the opening, changes subtitles, sound and speed, and goes on to the next one; puts on every look of the player with the device turned; leaves the app and comes back; gets a call and loses its headphones |
 | `PlexTests` | signs in to Plex on its page inside of Akaru and plays an episode |
 | `SaveTests` | saves an episode, plays it with the server gone, and once more after the app's folder has moved |
-| `ListenTests` | fetches the voice and lets it read a book from a tapped line |
+| `ListenTests` | lets the device read a book from a tapped line, and then a voice that is fetched first |
 | `TrackTests` | connects AniList on its page and with a token, edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
 | `ReadTests` | installs an extension, goes through the parts of a web novel from it and reads it, saves a chapter of a manga and reads it with the source gone |
 | `StreamTests` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
@@ -707,7 +747,7 @@ names and waits until they stand still, as its namesake in 8.7 does, and `StageT
 | `flows_test.WatchTest` | plays an episode, pauses, seeks, turns the device, leaves and returns |
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
-| `flows_test.ListenTest` | puts a book into Akaru's folder, fetches the voice and lets it read from a tapped line |
+| `flows_test.ListenTest` | puts a book into Akaru's folder and lets the device read it from a tapped line, and then a voice that is fetched first |
 | `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |

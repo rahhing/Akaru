@@ -594,6 +594,8 @@ fn run_window(
 
     #[cfg(mobile)]
     mobile::keep_downloads_going(&session.app, session.runtime.handle());
+    #[cfg(mobile)]
+    mobile::offer_voices(&session.app);
 
     connect_window_controls(&ui);
     window_chrome::connect(&ui);

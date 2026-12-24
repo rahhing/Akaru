@@ -229,21 +229,34 @@ objc2-core-foundation = {
 objc2-avf-audio = {
     version = "0.3.2",
     default-features = false,
-    features = ["AVAudioSession", "AVAudioSessionTypes", "std"]
+    features = [
+        "AVAudioBuffer",
+        "AVAudioFormat",
+        "AVAudioSession",
+        "AVAudioSessionTypes",
+        "AVAudioTypes",
+        "AVSpeechSynthesis",
+        "bitflags",
+        "block2",
+        "std"
+    ]
 }
 objc2-foundation = {
     version = "0.3.2",
     default-features = false,
     features = [
         "NSArray",
+        "NSAttributedString",
         "NSBundle",
         "NSDictionary",
         "NSError",
+        "NSLocale",
         "NSNotification",
         "NSObject",
         "NSOperation",
         "NSProcessInfo",
         "NSProgress",
+        "NSRange",
         "NSString",
         "NSURL",
         "NSValue",

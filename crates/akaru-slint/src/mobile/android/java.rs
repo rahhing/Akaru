@@ -10,8 +10,11 @@ use slint::android::AndroidApp;
 use super::{APP, with_activity};
 use crate::{
     mobile::android::{
-        back::heard_back, downloads::heard_wish, screen_reader::heard_connection,
+        back::heard_back,
+        downloads::heard_wish,
+        screen_reader::heard_connection,
         typing::heard_slint,
+        voices::{heard_end, heard_format, heard_sound, heard_start, heard_word},
     },
     native_media::{heard_button, heard_focus, heard_place, heard_unplugging},
 };
@@ -194,6 +197,47 @@ bind_java_type! {
     },
 }
 
+bind_java_type! {
+    pub SpeechEngine => app.akaru.mobile.SpeechEngine,
+    type_map = {
+        AndroidContext => android.content.Context,
+    },
+    constructors {
+        fn new(context: AndroidContext, number: jlong),
+    },
+    methods {
+        static fn languages() -> JString[],
+        fn exists() -> jboolean,
+        fn list() -> JString[],
+        fn speak(line: jlong, name: JString, text: JString) -> jboolean,
+        fn stop(),
+        fn close(),
+    },
+    native_methods_export = false,
+    native_methods {
+        static fn ready {
+            sig = (engine: jlong, works: jboolean),
+            fn = heard_start,
+        },
+        static fn began {
+            sig = (line: jlong, rate: jint, format: jint, channels: jint),
+            fn = heard_format,
+        },
+        static fn heard {
+            sig = (line: jlong, sound: jbyte[]),
+            fn = heard_sound,
+        },
+        static fn reached {
+            sig = (line: jlong, first: jint, second: jint, third: jint),
+            fn = heard_word,
+        },
+        static fn ended {
+            sig = (line: jlong, code: jint),
+            fn = heard_end,
+        },
+    },
+}
+
 pub fn prepare(app: &AndroidApp) -> Result<(), Error> {
     with_activity(app, |env, activity| {
         let activity = env.new_local_ref(activity)?;
@@ -208,6 +252,7 @@ pub fn prepare(app: &AndroidApp) -> Result<(), Error> {
         SoundWatchAPI::get(env, &loader)?;
         DownloadServiceAPI::get(env, &loader)?;
         NoticesAPI::get(env, &loader)?;
+        SpeechEngineAPI::get(env, &loader)?;
         EpisodeRemindersAPI::get(env, &loader)?;
         CONTEXT.get_or_init(|| context);
 

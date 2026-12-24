@@ -6,6 +6,7 @@ mod motor;
 mod reminders;
 mod screen_reader;
 mod typing;
+mod voices;
 
 use std::{ffi::c_int, fs, io, path::PathBuf, sync::OnceLock};
 
@@ -24,7 +25,7 @@ use slint::{
 
 pub use self::{
     device_state::device, downloads::keep_going as keep_downloads_going, motor::tap,
-    reminders::reminders,
+    reminders::reminders, voices::offer as offer_voices,
 };
 use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
