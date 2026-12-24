@@ -285,7 +285,7 @@ export component ReadingPage inherits Rectangle {
             spacing: PageLayout.shelf-gap(root.width);
 
             tools := HorizontalLayout {
-                alignment: end;
+                alignment: Form.slim ? center : end;
                 HomeTools {}
             }
 
