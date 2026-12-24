@@ -10,10 +10,8 @@ use crate::{PageKind, SignInData, SignInStep, VideoData, browser, navigation::Pa
 const ALONE: &str = "plex";
 const OPENING: u64 = 11_000;
 
-fn watches_from_plex(size: PhysicalSize) {
-    let live = Live::new(size);
+pub(super) fn sign_in(live: &Live) {
     let step = || live.ui.global::<SignInData>().get_step();
-    let video = live.ui.global::<VideoData>();
 
     live.stage.welcome(&[Service::Plex]);
     live.start(Page::SignIn, PageKind::SignIn);
@@ -33,7 +31,13 @@ fn watches_from_plex(size: PhysicalSize) {
     live.until("Home", || live.ui.get_page() == PageKind::Home);
     live.rest();
     live.take("live", "plex-home");
+}
 
+fn watches_from_plex(size: PhysicalSize) {
+    let live = Live::new(size);
+    let video = live.ui.global::<VideoData>();
+
+    sign_in(&live);
     open_series(&live);
     live.take("live", "plex-title");
     play(&live, 0);

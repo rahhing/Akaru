@@ -585,11 +585,7 @@ impl MetadataUi {
         self.ctx.spawn(
             async move { app.perform(action).await },
             move |result| match result {
-                Ok(_) => ctx.toast(if watched {
-                    "Marked as watched"
-                } else {
-                    "Marked as unwatched"
-                }),
+                Ok(_) => ctx.toast(super::title::marked(watched)),
                 Err(error) => ctx.toast(&crate::text::explain(&error)),
             },
         );
