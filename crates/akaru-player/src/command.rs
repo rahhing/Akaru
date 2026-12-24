@@ -173,7 +173,10 @@ impl MpvOp {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum LocalUpdate {
     Markers(Vec<Marker>),
-    Loading(Vec<Marker>),
+    Loading {
+        markers: Vec<Marker>,
+        side_files: Vec<ExternalSubtitle>,
+    },
     Loudness(Option<f64>),
 }
 
@@ -297,21 +300,16 @@ fn compile_alone(
     snapshot: &PlayerSnapshot,
 ) -> Result<CommandPlan, PlayerError> {
     let plan = match command {
-        PlayerCommand::Load { media, mode } => {
-            let mut ops = vec![MpvOp::Command {
+        PlayerCommand::Load { media, mode } => CommandPlan {
+            ops: vec![MpvOp::Command {
                 args: media.loadfile_args(*mode),
                 tolerate_failure: false,
-            }];
-
-            if *mode == LoadMode::Replace {
-                ops.extend(media.external_subtitles.iter().map(subtitle_op));
-            }
-            CommandPlan {
-                ops,
-                local: (*mode == LoadMode::Replace)
-                    .then(|| LocalUpdate::Loading(media.markers.clone())),
-            }
-        }
+            }],
+            local: (*mode == LoadMode::Replace).then(|| LocalUpdate::Loading {
+                markers: media.markers.clone(),
+                side_files: media.external_subtitles.clone(),
+            }),
+        },
         PlayerCommand::Play => {
             CommandPlan::ops(vec![MpvOp::set("pause", PropertyValue::Flag(false))])
         }
@@ -529,11 +527,14 @@ fn compile_alone(
     Ok(plan)
 }
 
-fn subtitle_op(subtitle: &ExternalSubtitle) -> MpvOp {
+pub(crate) const ADD_SUBTITLE: &str = "sub-add";
+
+pub(crate) fn subtitle_op(subtitle: &ExternalSubtitle) -> MpvOp {
+    let flag = if subtitle.shown { "select" } else { "auto" };
     let mut args = vec![
-        "sub-add".to_owned(),
+        ADD_SUBTITLE.to_owned(),
         subtitle.uri.clone(),
-        "auto".to_owned(),
+        flag.to_owned(),
     ];
 
     if subtitle.title.is_some() || subtitle.language.is_some() {

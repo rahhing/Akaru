@@ -7,6 +7,7 @@ pub struct ExternalSubtitle {
     pub uri: String,
     pub title: Option<String>,
     pub language: Option<String>,
+    pub shown: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

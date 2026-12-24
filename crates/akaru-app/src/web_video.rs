@@ -66,6 +66,7 @@ impl WebPlayback {
                     uri: sub.url.as_str().into(),
                     language: Some(sub.language.clone()),
                     title: Some(sub.language.clone()),
+                    shown: false,
                 });
             }
         }

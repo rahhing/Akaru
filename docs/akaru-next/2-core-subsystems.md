@@ -590,6 +590,12 @@ origin when provided, with the remaining provider headers scoped to the original
 External subtitles use the same relay. Signed URLs stay out of player paths. External player
 sharing and casting are outside the desktop playback relay's scope.
 
+The player session adds subtitle files one after another once their video has loaded, because
+mpv refuses them while a file is still opening. They keep the order of
+`MediaSource::external_subtitles`, one that cannot be loaded is left out, and
+`ExternalSubtitle::shown` marks the one to show at once. A slow subtitle server never holds up
+the video.
+
 ### 2.6.6 Pasted web links
 
 Spotlight can look up an HTTP or HTTPS link through `App::look_up_web_video`.

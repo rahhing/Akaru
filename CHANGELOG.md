@@ -81,6 +81,9 @@
   both edges of the window. They used to stop short of them.
 - Gave the profile button of Mosaic the colour of its profile, like every other
   navigation.
+- Fixed subtitles that come as a file of their own, from Plex, Jellyfin, online sources
+  or saved videos. They never appeared, because they reached the player before the
+  video had opened.
 - Fixed the empty episode list of an anime opened from Discover or the Schedule.
   It was always empty for a show in your library with a single season, and
   sometimes for a show that is not in it.

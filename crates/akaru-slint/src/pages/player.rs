@@ -1136,6 +1136,11 @@ impl PlayerController {
             position.is_some(),
         );
 
+        if self.track_memory.borrow().saved.is_some() {
+            for subtitle in &mut media.external_subtitles {
+                subtitle.shown = false;
+            }
+        }
         self.apply_shader(false);
         drop(self.session.load(media));
     }

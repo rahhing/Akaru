@@ -289,6 +289,7 @@ fn saved_web_media(copy: LocalCopy) -> Prepared {
                 uri: attachment.path.display().to_string(),
                 title: language.clone(),
                 language,
+                shown: false,
             });
         }
     }
@@ -672,6 +673,7 @@ async fn streaming(
                     uri,
                     title: None,
                     language,
+                    shown: subtitle.preferred,
                 });
             }
 
@@ -909,6 +911,7 @@ pub(crate) async fn remote(
             uri,
             title: None,
             language: subtitle.language.clone(),
+            shown: playback.source.subtitle_stream == Some(subtitle.index),
         });
     }
 
