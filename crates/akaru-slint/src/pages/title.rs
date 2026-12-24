@@ -1532,6 +1532,7 @@ impl TitleController {
         };
 
         if self.ctx.offline.get()
+            && !self.ctx.app.is_offline_mode()
             && !episode.availability.iter().any(|source| matches!(source, Availability::LocalFile(id) if !id.as_str().starts_with("synthetic-title-")))
         {
             let card = self.card.borrow();
