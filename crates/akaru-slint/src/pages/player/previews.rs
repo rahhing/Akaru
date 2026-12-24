@@ -142,7 +142,6 @@ async fn fetch_index(
     };
 
     let spans_video = index.frames.len() > 1;
-
     storyboard.add_index(index);
     spans_video
 }
@@ -213,14 +212,11 @@ struct OnDemand {
 impl OnDemand {
     fn start(&mut self, storyboard: &Arc<Storyboard>) {
         storyboard.set_held(self.busy);
-
         let Some((runtime, media)) = self.pending.take() else {
             return;
         };
         let (send, receive) = tokio::sync::oneshot::channel();
-
         self.starting = Some(receive);
-
         let storyboard = storyboard.clone();
         let _worker = runtime.spawn_blocking(move || {
             if !send.is_closed() {
@@ -231,9 +227,7 @@ impl OnDemand {
 
     fn take_ready(&mut self) -> Option<Thumbnailer> {
         use tokio::sync::oneshot::error::TryRecvError;
-
         let result = self.starting.as_mut()?.try_recv();
-
         if matches!(result, Err(TryRecvError::Empty)) {
             return None;
         }
@@ -265,7 +259,6 @@ impl Previews {
         if playback.trailer.is_some() {
             return Some(Self::trailer(runtime, media, needs_still));
         }
-
         let origin = origin(playback, part, media)?;
         let storyboard = store.open(origin.content);
 
@@ -309,9 +302,7 @@ impl Previews {
 
     fn trailer(runtime: &Handle, media: &MediaSource, needs_still: bool) -> Self {
         let storyboard = Storyboard::in_memory(ContentKey::from_identity(&media.uri));
-
         storyboard.set_held(!needs_still);
-
         let on_demand = (!needs_still).then(|| OnDemand {
             pending: Some((runtime.clone(), media.clone())),
             starting: None,
@@ -346,7 +337,6 @@ impl Previews {
         }
         if self.network {
             let busy = snapshot.buffering || snapshot.seeking;
-
             if let Some(on_demand) = &mut self.on_demand {
                 on_demand.busy = busy;
                 if let Some(worker) = on_demand.take_ready() {
@@ -409,18 +399,13 @@ mod tests {
     async fn unopened_trailer_seek_bar_never_creates_a_decoder_or_disk_storyboard() {
         let media = MediaSource::new("http://127.0.0.1:1/trailer".to_owned());
         let mut previews = Previews::trailer(&Handle::current(), &media, false);
-
         assert!(previews.storyboard.is_restored());
         assert!(previews.storyboard.is_held());
         assert!(previews.thumbnailer.is_none());
-
         let worker = previews.on_demand.as_ref().unwrap();
-
         assert!(worker.pending.is_some());
         assert!(worker.starting.is_none());
-
         previews.leave();
-
         assert!(previews.storyboard.is_held());
     }
 }

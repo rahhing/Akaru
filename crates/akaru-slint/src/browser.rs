@@ -50,9 +50,7 @@ fn web_link(address: &str) -> Result<Url, BrowserError> {
     if address.chars().any(char::is_control) {
         return Err(BrowserError::InvalidLink);
     }
-
     let url = Url::parse(address).map_err(|_| BrowserError::InvalidLink)?;
-
     if !matches!(url.scheme(), "http" | "https")
         || url.host().is_none()
         || !url.username().is_empty()
@@ -134,7 +132,6 @@ mod tests {
     #[test]
     fn web_links_preserve_provider_auth_and_local_addresses() {
         let auth = "https://example.test/sign-in?flow=demo#account";
-
         assert_eq!(web_link(auth).unwrap().as_str(), auth);
         assert!(web_link("http://localhost:9000/sign-in").is_ok());
     }
@@ -148,7 +145,6 @@ mod tests {
             "not a link",
         ] {
             let error = web_link(address).unwrap_err();
-
             assert!(matches!(error, BrowserError::InvalidLink));
             assert!(!error.to_string().contains(address));
         }

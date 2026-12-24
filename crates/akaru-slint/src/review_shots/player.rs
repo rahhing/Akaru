@@ -454,7 +454,6 @@ fn details_and_characters_fit(width: u32, height: u32) {
             let cast = region(&ui, CAST);
 
             inside(&cast, name);
-
             assert!(!shown(&region(&ui, FACTS)), "{name}");
             assert!(
                 (cast.x + cast.width / 2.0 - width as f32 / 2.0).abs() < 1.0,
@@ -471,7 +470,6 @@ fn details_and_characters_fit(width: u32, height: u32) {
 
             video.set_cast_open(false);
             come_to_rest(&pump);
-
             assert!(!shown(&region(&ui, CAST)), "{name}");
         }
 
