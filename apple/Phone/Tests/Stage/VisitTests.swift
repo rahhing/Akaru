@@ -41,6 +41,28 @@ final class VisitTests: StageTest {
       by: "jellyfin", "anilist", "market", "novels", "pages", "dubs", "numbers", "strangers")
   }
 
+  func testTheBackSignOnATurnedTablet() throws {
+    try XCTSkipUnless(isTablet, "a phone has this sign at the thumb")
+    XCUIDevice.shared.orientation = .landscapeLeft
+    begin(withServer: "Jellyfin")
+    connectAniList()
+    openSeries()
+    keep("back sign of a title")
+    press("Back")
+    until("the library") { says("Library order") && !shown("Back").isEmpty }
+    rest(0.8)
+    keep("back sign of a library")
+    press("Back")
+    until("the libraries") { isAt("Libraries") && shown("Back").isEmpty }
+    go(to: "Manga")
+    press("Details")
+    until("the page of a manga") { !shown("Back").isEmpty }
+    rest(1)
+    keep("back sign of a manga")
+    press("Back")
+    until("every manga") { isAt("Manga") && shown("Back").isEmpty }
+  }
+
   func testAPageIsRefreshedByPullingItDown() {
     begin(withServer: "Jellyfin")
     rest(2)
