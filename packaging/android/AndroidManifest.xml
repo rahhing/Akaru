@@ -21,14 +21,14 @@
         android:appCategory="video"
         android:enableOnBackInvokedCallback="true"
         android:extractNativeLibs="false"
-        android:hasCode="false"
+        android:hasCode="true"
         android:icon="@mipmap/akaru"
         android:label="Akaru"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
         android:usesCleartextTraffic="true">
 
         <activity
-            android:name="android.app.NativeActivity"
+            android:name=".AkaruActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:exported="true"
             android:launchMode="singleTask"

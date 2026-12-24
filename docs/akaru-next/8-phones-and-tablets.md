@@ -203,8 +203,9 @@ ends it at once.
 The app has run on an iPhone 18 Pro and an iPad Pro 11-inch (M5) with iOS 27.2 in the Simulator of
 Xcode 27.3. It has not run on a real iPhone or iPad yet, which also needs it signed.
 
-The Android script puts `libakaru.so` beside libmpv into an app without Java code of its own. It
-has not run yet.
+The Android script puts `libakaru.so` beside libmpv and compiles every Java file under
+`packaging/android/java` into the app. `AkaruActivity` there is the activity Android starts; what the
+Rust code can't ask of Android itself gets a class beside it.
 
 ## 8.6 Looking at it without a phone
 

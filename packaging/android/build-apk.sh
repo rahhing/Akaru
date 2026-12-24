@@ -26,6 +26,11 @@ case "$target" in
     *) printf 'Unknown target: %s\n' "$target" >&2; exit 2 ;;
 esac
 
+case "$profile" in
+    dev) java_build=--debug ;;
+    *) java_build=--release ;;
+esac
+
 first() {
     local found=("$@")
     printf '%s\n' "${found[0]}"
@@ -54,7 +59,14 @@ cargo build --locked -p akaru-android --target "$target" --profile "$profile"
 
 work="$(mktemp -d "$(dirname -- "$apk")/.apk.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work/res/mipmap-xxxhdpi" "$work/apk/lib/$abi"
+mkdir -p "$work/res/mipmap-xxxhdpi" "$work/apk/lib/$abi" "$work/classes"
+
+mapfile -d '' -t sources < <(find packaging/android/java -name '*.java' -print0)
+javac --release 17 -encoding UTF-8 -Xlint:all,-options -classpath "$platform" -d "$work/classes" "${sources[@]}"
+
+mapfile -d '' -t classes < <(find "$work/classes" -name '*.class' -print0)
+"$tools/d8" "$java_build" --lib "$platform" --min-api "$oldest" \
+    --output "$work/apk" "${classes[@]}"
 
 if command -v rsvg-convert >/dev/null; then
     rsvg-convert -b '#000000' -w 192 -h 192 -o "$work/res/mipmap-xxxhdpi/akaru.png" assets/akaru.svg
@@ -72,7 +84,7 @@ install -m 644 "$CARGO_TARGET_DIR/$target/${profile/#dev/debug}/libakaru.so" "$l
 shared="$clang/../sysroot/usr/lib/$target/libc++_shared.so"
 [[ -f "$work/apk/lib/$abi/libc++_shared.so" ]] || install -m 644 "$shared" "$work/apk/lib/$abi/"
 "$clang/llvm-strip" --strip-unneeded "$work/apk/lib/$abi/"*.so
-(cd -- "$work/apk" && zip -q -0 -r "$work/unaligned.apk" lib)
+(cd -- "$work/apk" && zip -q -0 -r "$work/unaligned.apk" classes.dex lib)
 
 "$tools/zipalign" -f -P 16 4 "$work/unaligned.apk" "$work/aligned.apk"
 
