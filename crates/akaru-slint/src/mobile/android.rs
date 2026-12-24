@@ -1,8 +1,9 @@
+mod back;
 mod downloads;
 pub mod java;
 mod screen_reader;
 
-use std::{fs, io, path::PathBuf, process, sync::OnceLock};
+use std::{ffi::c_int, fs, io, path::PathBuf, sync::OnceLock};
 
 use akaru_player::StartupProfile;
 use akaru_ui::LABEL_FONT;
@@ -26,6 +27,10 @@ const ANIMATION_LENGTH: &str = "animator_duration_scale";
 #[cfg(staged)]
 const ARGUMENTS: &str = "arguments";
 
+unsafe extern "C" {
+    safe fn _exit(status: c_int) -> !;
+}
+
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 static WINDOW: OnceLock<Weak<AppWindow>> = OnceLock::new();
 
@@ -40,7 +45,7 @@ pub fn launch(app: AndroidApp) -> ! {
 
     let _reported = report(outcome);
 
-    process::exit(status)
+    _exit(status)
 }
 
 fn start(app: AndroidApp) -> Result<(), LaunchError> {
@@ -135,9 +140,11 @@ fn follow(event: &PollEvent<'_>) {
 pub fn watch(ui: &AppWindow) {
     WINDOW.get_or_init(|| ui.as_weak());
 
-    if let Some(app) = APP.get()
-        && let Err(error) = screen_reader::connect(app.clone(), ui)
-    {
+    if let Err(error) = back::listen(ui) {
+        eprintln!("akaru-slint: Back is not heard: {error}");
+    }
+
+    if let Err(error) = screen_reader::connect() {
         eprintln!("akaru-slint: screen readers can't read Akaru: {error}");
     }
 }
@@ -181,22 +188,7 @@ pub fn open_link(address: &str) -> Result<(), PlatformError> {
 }
 
 pub fn keep_screen_on(on: bool) {
-    let Some(app) = APP.get() else {
-        return;
-    };
-
-    let kept = with_activity(app, |env, activity| {
-        env.call_method(
-            activity,
-            jni_str!("keepScreenOn"),
-            jni_sig!("(Z)V"),
-            &[JValue::Bool(on)],
-        )?;
-
-        Ok(())
-    });
-
-    if let Err(error) = kept {
+    if let Err(error) = java::with_akaru(|env, activity| activity.keep_screen_on(env, on)) {
         eprintln!("akaru-slint: the screen could not be kept on: {error}");
     }
 }

@@ -417,6 +417,7 @@ export component AppWindow inherits Window {
             Tip.open = false;
         }
         capture-key-pressed(event) => {
+            if event.text == Key.Back && !Form.takes-back { return accept; }
             if SelectMenu.open {
                 SelectMenu.key(event.text);
                 return accept;
