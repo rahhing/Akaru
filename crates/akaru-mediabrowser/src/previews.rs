@@ -7,6 +7,7 @@ use akaru_servers::{
 use akaru_types::{ServerItemId, VersionId};
 use async_trait::async_trait;
 use serde_json::Value;
+use url::Url;
 
 use crate::{Dialect, MediaBrowserClient};
 
@@ -150,5 +151,23 @@ impl SeekPreviews for MediaBrowserClient {
                 Ok(self.binary(request).await?.map(PreviewIndex::Bif))
             }
         }
+    }
+
+    async fn original_file(
+        &self,
+        item: &ServerItemId,
+        version: &VersionId,
+        part: usize,
+    ) -> ServerResult<Option<Url>> {
+        if part != 0 {
+            return Ok(None);
+        }
+
+        MediaRequest::get(format!("/Videos/{}/stream", segment(item.as_str())))
+            .param("Static", true)
+            .param("DeviceId", self.client.installation_id())
+            .param("MediaSourceId", version)
+            .url(&self.endpoint())
+            .map(Some)
     }
 }

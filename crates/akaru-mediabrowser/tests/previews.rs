@@ -90,6 +90,23 @@ async fn emby_serves_its_bif_index_and_reports_a_missing_one_as_none() {
         .await
         .unwrap();
 
+    let original = previews
+        .original_file(
+            &ServerItemId::new("89"),
+            &VersionId::new("mediasource_89"),
+            0,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(original.path(), "/Videos/89/stream");
+    assert!(
+        original
+            .query_pairs()
+            .any(|(name, value)| name == "MediaSourceId" && value == "mediasource_89")
+    );
+    assert!(!original.query().unwrap().contains("test-token"));
     assert_eq!(index, Some(PreviewIndex::Bif(BIF_START.to_vec())));
     assert_eq!(missing, None);
 
