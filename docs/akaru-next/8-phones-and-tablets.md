@@ -134,8 +134,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   a download would stop with it. Where the system carries the downloads (8.5) it turns off as usual.
 - The motor of a phone answers with a light tap: firm when a held card opens its menu, a held
   chapter or picture answers, or a pulled page lets go; a small step when a switch turns, a slider
-  with up to 24 steps moves by one, or a finger on the seek bar passes a chapter; a warning when a
-  video can't be played. A page calls `Motor.tap(MotorTap.…)` (`crates/akaru-ui/ui/motor.slint`),
+  with up to 24 steps moves by one, or a finger on the seek bar passes one of its gaps, which is a
+  chapter or the end of an intro; a warning when a video can't be played. A page calls `Motor.tap(MotorTap.…)` (`crates/akaru-ui/ui/motor.slint`),
   `motor.rs` lets 50 ms pass between two of them, and `mobile/*/motor.rs` asks the system. Only a
   finger causes one, never a film that plays by itself, and a slider whose value changes from
   elsewhere stays silent. Akaru has no switch for it: iOS and Android each have one for all apps,
@@ -438,7 +438,8 @@ AniList nothing that Home doesn't ask already.
 - The name of an episode is in it only when Akaru hides no spoilers.
 - A new plan is made 15 seconds after the last change to a list, the library, a setting or the
   profile, and when Akaru comes back on show. A plan that did not change is not handed over again.
-  Another profile brings its own switch and its own plan.
+  Another profile brings its own switch and its own plan. A schedule is kept for three hours, so an
+  episode that was moved gets its new time when Akaru is on show after that.
 - The switch is off until somebody turns it on, and only then the system asks for the permission.
   After a "no" the switch stays on, and a row below it says where to allow them and opens that page
   of the device.
@@ -654,7 +655,7 @@ already on the virtual device, with its data.
 
 | Variable | What it does |
 |---|---|
-| `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which `flows_test` needs; without it those tests are skipped |
+| `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which all tests but `places_test` need; without it those are skipped |
 | `AKARU_PROPS=FOLDER`, `AKARU_VOICES=FOLDER`, `AKARU_STAGE_PORT=4710` | as in 8.5 |
 | `AKARU_EMULATOR_PORT=5610` | another port than 5600, for a second device at the same time |
 | `AKARU_GPU=host` | draws with the graphics chip of the computer; the default needs none |
@@ -674,6 +675,8 @@ names and waits until they stand still, as its namesake in 8.7 does, and `StageT
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
 | `flows_test.ListenTest` | puts a book into Akaru's folder, fetches the voice and lets it read from a tapped line |
+| `reminders_test` | turns on the notifications about new episodes, answers Android with yes and with no, and lets the clock pass the time of an episode while Akaru is away, closed, or the device was restarted; opens the title from the notification, and moves the reminder with a changed schedule |
+| `motor_test` | holds a card, pulls a page, turns a switch and seeks past chapters, and reads in Android's own list what the motor did; a film that plays and a device with touch feedback off leave it still |
 
 None of this replaces a device: sound, speed, heat, the edges around the camera and the keyboard of
 a real iPhone, iPad or Android device are untested.

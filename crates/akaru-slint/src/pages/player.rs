@@ -645,6 +645,7 @@ struct Chrome {
     segments: Option<Arc<[CoreSegment]>>,
     spans: Vec<chapters::Span>,
     chapter_targets: Vec<Duration>,
+    previewed_part: Option<usize>,
     still_request: Option<Rc<()>>,
 }
 
@@ -2508,19 +2509,25 @@ impl PlayerController {
         let data = ui.global::<VideoData>();
         let at = duration.mul_f64(f64::from(fraction.clamp(0.0, 1.0)));
 
-        let chapter = {
-            let chrome = self.chrome.borrow();
-            let index = chrome.spans.partition_point(|span| span.end <= at);
-            chrome
-                .spans
-                .get(index)
-                .map(|span| span.label.clone())
-                .unwrap_or_default()
+        let (is_another_part, chapter) = {
+            let mut chrome = self.chrome.borrow_mut();
+
+            let part = chrome.spans.partition_point(|span| span.end <= at);
+            let last_part = chrome.previewed_part.replace(part);
+
+            (
+                last_part.is_some_and(|last| last != part),
+                chrome
+                    .spans
+                    .get(part)
+                    .map(|span| span.label.clone())
+                    .unwrap_or_default(),
+            )
         };
 
         data.set_preview_time(clock::short_time(at).into());
-        if self.preview_timer.running() {
-            crate::motor::chapter_passes(&ui, data.get_preview_chapter().as_str(), &chapter);
+        if is_another_part && self.preview_timer.running() {
+            crate::motor::chapter_passes(&ui);
         }
         data.set_preview_chapter(chapter.into());
 
