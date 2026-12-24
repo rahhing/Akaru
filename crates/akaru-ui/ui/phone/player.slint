@@ -24,7 +24,7 @@ struct PictureFrame {
     height: length,
 }
 
-component Pane inherits Rectangle {
+component PlayerSheet inherits Rectangle {
     in property <bool> framed: VideoData.style == PlayerStyle.islands;
 
     border-radius: self.height / 2;
@@ -147,7 +147,7 @@ component UprightControls inherits Rectangle {
         HorizontalLayout {
             alignment: center;
 
-            Pane {
+            PlayerSheet {
                 width: moves.preferred-width;
                 height: 72px;
 
@@ -223,7 +223,7 @@ component SidewaysControls inherits Rectangle {
         height: 52px;
         spacing: 12px;
 
-        Pane {
+        PlayerSheet {
             width: back.preferred-width;
 
             back := HorizontalLayout {
@@ -257,7 +257,7 @@ component SidewaysControls inherits Rectangle {
 
         Rectangle { horizontal-stretch: 1; }
 
-        Pane {
+        PlayerSheet {
             width: tools.preferred-width;
 
             tools := HorizontalLayout {
@@ -321,7 +321,7 @@ component SidewaysControls inherits Rectangle {
         if VideoData.can-seek: JumpButton { forward: true; size: 52px; glyph: 30px; cross-axis-self-alignment: center; }
     }
 
-    line := Pane {
+    line := PlayerSheet {
         framed: VideoData.style != PlayerStyle.big-type;
         x: root.left - (self.framed ? 8px : 0px);
         y: root.height - root.foot - self.height + root.lift;

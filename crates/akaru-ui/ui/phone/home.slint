@@ -1,3 +1,4 @@
+import { Motion } from "../components/motion.slint";
 import { Icon } from "../components/basics.slint";
 import { ShelfHeading } from "../components/carousel.slint";
 import { NoticeAct, Notices, RowNotice } from "../components/empty-state.slint";
@@ -235,6 +236,7 @@ export component ListLink inherits HorizontalLayout {
             font-size: 16px;
             font-weight: Tokens.weight-semibold;
             vertical-alignment: center;
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         Icon {

@@ -1,3 +1,4 @@
+import { Motion } from "../components/motion.slint";
 import { Icon } from "../components/basics.slint";
 import { ShelfHeading } from "../components/carousel.slint";
 import { NoticeAct, Notices, RowNotice } from "../components/empty-state.slint";
@@ -75,6 +76,7 @@ export component EpisodeLine inherits EpisodeFace {
     height: 84px;
     corner: 0px;
     background: root.pressed || root.focused ? Theme.ink.with-alpha(0.07) : transparent;
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     HorizontalLayout {
         padding-left: Form.margin;
@@ -125,6 +127,7 @@ export component PosterLine inherits Rectangle {
 
     height: round(root.cover-width * 1.45 / 1px) * 1px + 18px;
     background: touch.pressed || root.focused ? Theme.ink.with-alpha(0.07) : transparent;
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
     opacity: root.quiet ? 0.5 : 1;
     accessible-role: button;
     accessible-label: root.poster.title;
