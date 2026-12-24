@@ -120,17 +120,19 @@ pub struct Results {
     pub has_more: bool,
 }
 
+pub type Offline = Arc<dyn Fn() -> bool + Send + Sync>;
+
 #[derive(Clone)]
 pub struct MangaUpdates {
     client: ScopedClient,
     endpoint: String,
     cache: Arc<ReadCache>,
     mature: bool,
-    offline: bool,
+    offline: Offline,
 }
 
 impl MangaUpdates {
-    pub fn new(client: ScopedClient, store: Arc<Store>, mature: bool, offline: bool) -> Self {
+    pub fn new(client: ScopedClient, store: Arc<Store>, mature: bool, offline: Offline) -> Self {
         Self {
             client,
             endpoint: ENDPOINT.into(),
@@ -159,7 +161,8 @@ impl MangaUpdates {
         let page: Page = self.read(key, request, crate::DEFAULT_TTL).await?;
 
         Ok(Results {
-            has_more: page.page.saturating_mul(page.per_page) < page.total_hits,
+            has_more: page.page == search.page.max(1)
+                && page.page.saturating_mul(page.per_page) < page.total_hits,
             novels: page
                 .results
                 .into_iter()
@@ -188,7 +191,7 @@ impl MangaUpdates {
             return Ok(value);
         }
         if let Some(value) = self.cached(&key, RETENTION) {
-            if !self.offline {
+            if !(self.offline)() {
                 let client = self.clone();
 
                 tokio::spawn(async move {
@@ -196,9 +199,6 @@ impl MangaUpdates {
                 });
             }
             return Ok(value);
-        }
-        if self.offline {
-            return Err(Error::Offline);
         }
 
         self.refresh(key, request, age).await
@@ -214,6 +214,10 @@ impl MangaUpdates {
         request: FetchRequest,
         age: Duration,
     ) -> Result<T, Error> {
+        if (self.offline)() {
+            return Err(Error::Offline);
+        }
+
         let mut next = NEXT_REQUEST.lock().await;
 
         if let Some(value) = self.cached(&key, age) {
@@ -221,6 +225,9 @@ impl MangaUpdates {
         }
         if let Some(at) = *next {
             sleep_until(at).await;
+        }
+        if (self.offline)() {
+            return Err(Error::Offline);
         }
         *next = Some(Instant::now() + SPACING);
 
@@ -429,7 +436,13 @@ fn clean(raw: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::{sync::Arc, time::Duration};
+    use std::{
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+        time::Duration,
+    };
 
     use akaru_net::{AddressPolicy, ClientProfile, ScopedClient};
     use akaru_store::Store;
@@ -535,14 +548,57 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn concurrent_search_is_shared_and_details_survive_offline() {
-        let store = Arc::new(Store::in_memory().unwrap());
-        let client = ScopedClient::new(ClientProfile {
+    fn local_client() -> ScopedClient {
+        ScopedClient::new(ClientProfile {
             address_policy: AddressPolicy::AllowPrivate,
             ..Default::default()
         })
-        .unwrap();
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_repeated_page_ends_the_list() {
+        let store = Arc::new(Store::in_memory().unwrap());
+        let mut service = MangaUpdates::new(local_client(), store, false, Arc::new(|| false));
+        let page = |number: u32| Search {
+            page: number,
+            ..Search::default()
+        };
+        let answer = json!({"page":1,"per_page":25,"total_hits":100,"results":[]}).to_string();
+
+        for number in [1, 2] {
+            let body = page(number).body(false).unwrap();
+
+            service.cache.put(
+                &String::from_utf8(body).unwrap(),
+                answer.clone().into_bytes(),
+            );
+        }
+        service.endpoint = "http://127.0.0.1:9".into();
+
+        assert!(service.search(&page(1)).await.unwrap().has_more);
+        assert!(!service.search(&page(2)).await.unwrap().has_more);
+    }
+
+    #[tokio::test]
+    async fn nothing_is_sent_after_offline_mode_was_turned_on() {
+        let store = Arc::new(Store::in_memory().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let times = asked.clone();
+        let offline = Arc::new(move || times.fetch_add(1, Ordering::Relaxed) > 0);
+
+        let mut service = MangaUpdates::new(local_client(), store, false, offline);
+
+        service.endpoint = "http://127.0.0.1:9".into();
+
+        assert!(matches!(service.series(7).await, Err(Error::Offline)));
+        assert_eq!(asked.load(Ordering::Relaxed), 2);
+    }
+
+    #[tokio::test]
+    async fn concurrent_search_is_shared_and_details_survive_offline() {
+        let store = Arc::new(Store::in_memory().unwrap());
+        let client = local_client();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
@@ -571,7 +627,8 @@ mod tests {
             }
         });
 
-        let mut service = MangaUpdates::new(client.clone(), store.clone(), false, false);
+        let mut service =
+            MangaUpdates::new(client.clone(), store.clone(), false, Arc::new(|| false));
 
         service.endpoint = format!("http://{address}");
 
@@ -594,7 +651,7 @@ mod tests {
         assert_eq!(details.recommendations, [234]);
         assert!(details.japanese);
 
-        let offline = MangaUpdates::new(client, store, false, true);
+        let offline = MangaUpdates::new(client, store, false, Arc::new(|| true));
 
         assert_eq!(offline.series(id).await.unwrap(), details);
         assert!(matches!(offline.series(99).await, Err(Error::Offline)));

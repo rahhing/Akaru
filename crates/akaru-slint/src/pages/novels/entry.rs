@@ -7,7 +7,7 @@ use akaru_app::{
 use akaru_discord::PublicImage;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
-use super::{ImageSource, NovelsController, categories::Categories, model};
+use super::{ImageSource, NovelsController, catalogue::names, categories::Categories, model};
 use crate::{
     MangaChapterRow, NovelSection, NovelsData,
     artwork::Kind,
@@ -820,6 +820,10 @@ impl NovelsController {
         };
         let data = ui.global::<NovelsData>();
 
+        self.names
+            .borrow_mut()
+            .extend(names(&title.title, &title.aliases));
+        self.offer_reading(&data);
         data.set_title(title.title.into());
         data.set_score_text(
             title

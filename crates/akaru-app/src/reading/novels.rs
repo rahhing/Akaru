@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 pub use akaru_metadata::mangaupdates::WebNovel;
-use akaru_metadata::mangaupdates::{MangaUpdates, Order, Search};
+use akaru_metadata::mangaupdates::{MangaUpdates, Offline, Order, Search};
 use akaru_net::ScopedClient;
 use akaru_store::ReadCache;
 use serde::Deserialize;
@@ -12,6 +12,8 @@ use super::{MangaDetails, MangaTitle, NovelKind, ReadingError};
 use crate::{AniListId, App, anilist_discover_document};
 
 const RETENTION: Duration = Duration::from_secs(30 * 86400);
+const PAGES_SCANNED: u32 = 3;
+const BOOKS_WANTED: usize = 8;
 static LIGHT_REQUEST: Mutex<()> = Mutex::const_new(());
 pub const NOVEL_GENRES: &[&str] = &[
     "All",
@@ -107,7 +109,7 @@ pub enum CatalogueBook {
 pub struct CataloguePage {
     pub list: NovelList,
     pub books: Vec<CatalogueBook>,
-    pub has_more: bool,
+    pub next: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -115,7 +117,7 @@ enum Source {
     AniList {
         client: ScopedClient,
         cache: Arc<ReadCache>,
-        offline: bool,
+        offline: Offline,
     },
     MangaUpdates(MangaUpdates),
 }
@@ -128,7 +130,15 @@ pub struct NovelCatalogue {
 impl App {
     pub async fn novel_catalogue(&self, kind: NovelKind) -> Result<NovelCatalogue, ReadingError> {
         let client = self.reading.client().await?;
-        let offline = self.is_offline_mode() || self.synthetic_catalog;
+        let synthetic = self.synthetic_catalog;
+        let downloads = Arc::downgrade(&self.downloads);
+
+        let offline: Offline = Arc::new(move || {
+            synthetic
+                || downloads
+                    .upgrade()
+                    .is_none_or(|engine| engine.is_offline_mode())
+        });
         let store = self.scope.store();
 
         let source = match kind {
@@ -190,47 +200,34 @@ impl NovelCatalogue {
                 let cached = |age| {
                     cache
                         .get(&key, age)
-                        .and_then(|bytes| decode(lists, &bytes).ok())
+                        .and_then(|bytes| decode(lists, page, &bytes).ok())
                 };
 
                 if let Some(rows) = cached(akaru_metadata::DEFAULT_TTL) {
                     return Ok(rows);
                 }
                 if let Some(rows) = cached(RETENTION) {
-                    if !offline {
+                    if !offline() {
                         let client = client.clone();
                         let cache = cache.clone();
+                        let offline = offline.clone();
                         let lists = lists.to_vec();
 
                         tokio::spawn(async move {
-                            let _ = fetch(&client, &cache, &lists, key, body).await;
+                            let _ =
+                                fetch(&client, &cache, &offline, (&lists, page), key, body).await;
                         });
                     }
                     return Ok(rows);
                 }
-                if *offline {
-                    return Err(ReadingError::NoSavedNovels);
-                }
 
-                fetch(client, cache, lists, key, body).await
+                fetch(client, cache, offline, (lists, page), key, body).await
             }
             Source::MangaUpdates(client) => {
                 let mut rows = Vec::new();
 
                 for list in lists {
-                    let result = client.search(&list.web_search(genre, page)).await?;
-                    let books = result
-                        .novels
-                        .into_iter()
-                        .filter(|book| list != &NovelList::Japanese || book.japanese)
-                        .map(CatalogueBook::Web)
-                        .collect();
-
-                    rows.push(CataloguePage {
-                        list: list.clone(),
-                        books,
-                        has_more: result.has_more,
-                    });
+                    rows.push(web_page(client, list, genre, page).await?);
                 }
                 Ok(rows)
             }
@@ -277,23 +274,65 @@ impl NovelCatalogue {
     }
 }
 
+async fn web_page(
+    client: &MangaUpdates,
+    list: &NovelList,
+    genre: Option<&str>,
+    page: u32,
+) -> Result<CataloguePage, ReadingError> {
+    let chosen_here = *list == NovelList::Japanese;
+    let mut books = Vec::new();
+    let mut at = page;
+
+    loop {
+        let result = client.search(&list.web_search(genre, at)).await?;
+
+        books.extend(
+            result
+                .novels
+                .into_iter()
+                .filter(|book| !chosen_here || book.japanese)
+                .map(CatalogueBook::Web),
+        );
+        at += 1;
+
+        let enough = !chosen_here || books.len() >= BOOKS_WANTED || at >= page + PAGES_SCANNED;
+
+        if enough || !result.has_more {
+            return Ok(CataloguePage {
+                list: list.clone(),
+                books,
+                next: result.has_more.then_some(at),
+            });
+        }
+    }
+}
+
 async fn fetch(
     client: &ScopedClient,
     cache: &ReadCache,
-    lists: &[NovelList],
+    offline: &Offline,
+    (lists, page): (&[NovelList], u32),
     key: String,
     body: Vec<u8>,
 ) -> Result<Vec<CataloguePage>, ReadingError> {
+    if offline() {
+        return Err(ReadingError::NoSavedNovels);
+    }
+
     let _turn = LIGHT_REQUEST.lock().await;
 
     if let Some(saved) = cache.get(&key, akaru_metadata::DEFAULT_TTL)
-        && let Ok(rows) = decode(lists, &saved)
+        && let Ok(rows) = decode(lists, page, &saved)
     {
         return Ok(rows);
     }
+    if offline() {
+        return Err(ReadingError::NoSavedNovels);
+    }
 
     let response = anilist_discover_document(client, body).await?;
-    let rows = decode(lists, &response)?;
+    let rows = decode(lists, page, &response)?;
 
     cache.put(&key, response);
     Ok(rows)
@@ -468,18 +507,23 @@ impl LightBook {
     }
 }
 
-fn decode(lists: &[NovelList], bytes: &[u8]) -> Result<Vec<CataloguePage>, ReadingError> {
+fn decode(
+    lists: &[NovelList],
+    page: u32,
+    bytes: &[u8],
+) -> Result<Vec<CataloguePage>, ReadingError> {
     let mut document: Document = serde_json::from_slice(bytes)?;
 
     lists
         .iter()
         .enumerate()
         .map(|(index, list)| {
-            let page = document
+            let row = document
                 .data
                 .remove(&format!("row{index}"))
                 .ok_or(ReadingError::NoSavedNovels)?;
-            let books = page
+            let more = row.page_info.has_next_page.unwrap_or_default();
+            let books = row
                 .media
                 .into_iter()
                 .flatten()
@@ -489,7 +533,7 @@ fn decode(lists: &[NovelList], bytes: &[u8]) -> Result<Vec<CataloguePage>, Readi
             Ok(CataloguePage {
                 list: list.clone(),
                 books,
-                has_more: page.page_info.has_next_page.unwrap_or_default(),
+                next: more.then_some(page + 1),
             })
         })
         .collect()
@@ -528,10 +572,11 @@ mod tests {
             {"id":2,"title":{"english":"The Second Path"},"relations":{"edges":[{"relationType":"ADAPTATION","node":{"type":"ANIME","status":"FINISHED"}}]}},
             {"id":3,"title":{"english":"The Third Path"},"relations":{"edges":[{"relationType":"ADAPTATION","node":{"type":"MANGA"}}]}}
         ]}}});
-        let pages = decode(&[NovelList::Anime], &serde_json::to_vec(&response).unwrap()).unwrap();
+        let body = serde_json::to_vec(&response).unwrap();
+        let pages = decode(&[NovelList::Anime], 4, &body).unwrap();
 
         assert_eq!(pages[0].books.len(), 1);
-        assert!(pages[0].has_more);
+        assert_eq!(pages[0].next, Some(5));
         assert!(matches!(&pages[0].books[0],CatalogueBook::Light(title) if title.id.get()==2));
     }
 

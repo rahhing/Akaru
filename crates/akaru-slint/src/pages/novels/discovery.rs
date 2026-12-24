@@ -6,7 +6,7 @@ use akaru_app::{
 use slint::Model;
 use tokio::task::AbortHandle;
 
-use super::{Card, NovelRequest, NovelsController, Shelf, catalogue::normalized, model};
+use super::{CONTINUE, Card, NovelRequest, NovelsController, Shelf, catalogue::normalized, model};
 use crate::{
     NovelsData,
     navigation::Page,
@@ -27,7 +27,7 @@ struct List {
     key: NovelList,
     phase: Phase,
     shelf: Shelf,
-    more: bool,
+    next: Option<u32>,
 }
 
 #[derive(Default)]
@@ -56,12 +56,7 @@ impl ReadingHistory {
 
         for card in local
             .iter()
-            .filter(|s| {
-                matches!(
-                    s.title.as_str(),
-                    "Continue reading" | "Completed" | "New chapters"
-                )
-            })
+            .filter(|s| matches!(s.title.as_str(), CONTINUE | "Completed" | "New chapters"))
             .flat_map(|s| &s.cards)
         {
             history.names.insert(normalized(&card.title));
@@ -115,7 +110,7 @@ impl Discovery {
         self.rows.iter().any(|row| row.phase == Phase::Waiting)
     }
 
-    pub(super) fn list(&self, shelf: &Shelf) -> Option<(NovelList, bool, Vec<Arc<Card>>)> {
+    pub(super) fn list(&self, shelf: &Shelf) -> Option<(NovelList, Option<u32>, Vec<Arc<Card>>)> {
         self.rows
             .iter()
             .find(|row| {
@@ -123,7 +118,7 @@ impl Discovery {
                     row.shelf.cards.iter().any(|card| Arc::ptr_eq(first, card))
                 })
             })
-            .map(|row| (row.key.clone(), row.more, row.shelf.cards.clone()))
+            .map(|row| (row.key.clone(), row.next, row.shelf.cards.clone()))
     }
 
     pub(super) fn shelves(
@@ -221,7 +216,7 @@ impl NovelsController {
                     title: key.title(kind).into(),
                     cards: Vec::new(),
                 },
-                more: false,
+                next: None,
                 key,
             })
             .collect();
@@ -291,7 +286,7 @@ impl Discovery {
                 for page in pages {
                     if let Some(row) = self.rows.iter_mut().find(|row| row.key == page.list) {
                         row.phase = Phase::Ready;
-                        row.more = page.has_more;
+                        row.next = page.next;
                         row.shelf.cards = page.books.into_iter().map(Card::from_book).collect();
                     }
                 }
@@ -346,7 +341,7 @@ mod tests {
             key,
             phase: Phase::Waiting,
             shelf: Shelf { title, cards },
-            more: false,
+            next: None,
         }
     }
 
@@ -406,7 +401,7 @@ mod tests {
             1,
             Ok(vec![CataloguePage {
                 list: NovelList::Top,
-                has_more: true,
+                next: Some(2),
                 books: vec![CatalogueBook::Web(WebNovel {
                     id: 123,
                     title: "Ink and Paper".into(),
@@ -420,7 +415,7 @@ mod tests {
         assert_eq!(discovery.rows[1].phase, Phase::Failed);
         assert_eq!(discovery.rows[2].phase, Phase::Ready);
         assert_eq!(discovery.rows[2].shelf.cards[0].title, "Ink and Paper");
-        assert!(discovery.list(&discovery.rows[2].shelf).unwrap().1);
+        assert_eq!(discovery.list(&discovery.rows[2].shelf).unwrap().1, Some(2));
         assert!(
             discovery
                 .list(&row(NovelList::Top, &[(1, "Another book")]).shelf)

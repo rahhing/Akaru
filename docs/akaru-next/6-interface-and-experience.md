@@ -2786,12 +2786,18 @@ local EPUBs, installed providers), one row of genres, and the shelves of the
 anime* for light novels and Korean, Chinese and Japanese web novels, then two genres. The genre row
 filters every catalogue shelf below it. A shelf that is still loading, empty or failed says so in
 its own place and never moves the others. The heading of a catalogue shelf opens the whole list as
-a grid that loads more at its end and keeps its place on the way back.
+a grid that loads more at its end and comes back to the same card. It holds the covers of four rows
+around the window, and ends after four pages in a row that bring no new title. A heading pressed
+while a new genre is still loading opens the new list as soon as it is there. The page waits at most
+1.2 seconds for the reader's own shelves; later ones are added above the catalogue.
 
 A catalogue entry opens a title page with score, year, author, chapters, genres, other names and
-similar novels. It looks for the novel in the installed providers and local files by itself: with a
-match the button says **Read**, without one **Find a source** opens the novel sources of the
-Marketplace. Web novel entries name MangaUpdates and open its page. The search in the row of tabs
+similar novels. It looks for the novel in the installed providers and local files by itself. With an
+edition of the same name, or a volume of it, the button says **Read** and opens the one in progress,
+else the first unread one. Results under another name are never taken on their own: the button says
+**Choose an edition** and leads to them, and the choice is remembered. Without any result **Find a
+source** opens the novel sources of the Marketplace. Web novel entries name MangaUpdates and open its
+page. The search in the row of tabs
 asks the catalogue and the providers. The Extensions button opens the installed providers page.
 
 A provider title shows the cover, backdrop, author, publication status, genres and synopsis.

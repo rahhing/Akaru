@@ -988,7 +988,7 @@ impl App {
             })
             .collect();
 
-        Ok((hits, results.has_more))
+        Ok((hits, results.next.is_some()))
     }
 
     fn extension_hits(

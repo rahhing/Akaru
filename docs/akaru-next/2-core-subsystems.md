@@ -1018,14 +1018,18 @@ the same authenticated keys.
   Downloads. Reading positions are keyed by provider, work and chapter in the active profile.
 - **Novel catalogue** (`App::novel_catalogue`, `reading/novels.rs`) fills the Novels pages before any
   provider is installed. `NovelCatalogue::rows` names the shelves of a kind and `pages` fetches
-  them. Light novels come from AniList: all shelves of a page travel in one GraphQL document, so
-  opening it costs one request of its shared limit. Web novels come from
+  them. Light novels come from AniList: all catalogue shelves of a page travel in one GraphQL
+  document, so they cost one request of its shared limit. The reader's own lists are asked for apart
+  from it, and only for titles whose details aren't saved yet. Web novels come from
   [MangaUpdates](https://api.mangaupdates.com/v1) (`akaru-metadata/src/mangaupdates.rs`), which knows
   Korean, Chinese and Japanese web novels, their covers, scores, genres, other names and
   recommendations. Its status is free text of any length, of which the first line is kept. It needs
-  no key. Requests are 1.1 seconds apart for the whole app and name only the software. Both sources keep their answers for 30 days: a saved page shows at once, is
-  renewed in the background once it is older than six hours (a single novel after three days), and is
-  all that is asked for offline. Adult genres are always left out, "Mature" unless the tracking
+  no key. It cannot filter by Japanese origin, so that shelf looks through up to three pages until it
+  has eight novels, and `CataloguePage::next` names the page that follows. Requests are 1.1 seconds
+  apart for the whole app, name only the software and stop as soon as offline mode is turned on. Both
+  sources keep their answers for 30 days: a saved page shows at once, is renewed in the background
+  once it is older than six hours (a single novel after three days), and is all that is asked for
+  offline. Adult genres are always left out, "Mature" unless the tracking
   account allows adult content.
 
 ### Read-aloud for books and novels

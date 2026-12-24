@@ -19,6 +19,48 @@ pub(super) fn normalized(name: &str) -> String {
         .collect()
 }
 
+pub(super) fn names(title: &str, aliases: &[String]) -> BTreeSet<String> {
+    std::iter::once(title)
+        .chain(aliases.iter().map(String::as_str))
+        .flat_map(|name| [name, name.split(" (").next().unwrap_or(name)])
+        .map(normalized)
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
+pub(super) fn series(title: &str) -> String {
+    let words = title.split_whitespace().collect::<Vec<_>>();
+    let plain = |word: &str| {
+        word.trim_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase()
+    };
+    let number = |word: &str| {
+        let word = plain(word);
+
+        !word.is_empty() && word.chars().all(|c| c.is_ascii_digit() || c == '.')
+    };
+
+    let volume = |word: &str| {
+        let word = plain(word);
+
+        ["volume", "vol.", "vol", "v"]
+            .iter()
+            .any(|mark| word.strip_prefix(mark).is_some_and(number))
+    };
+
+    let kept = match words.as_slice() {
+        [rest @ .., mark, count]
+            if matches!(plain(mark).as_str(), "volume" | "vol" | "v") && number(count) =>
+        {
+            rest
+        }
+        [rest @ .., last] if volume(last) => rest,
+        whole => whole,
+    };
+
+    normalized(&if kept.is_empty() { &words } else { kept }.join(" "))
+}
+
 pub(super) async fn editions(
     app: &App,
     provider: &str,
@@ -187,4 +229,42 @@ pub(crate) fn show_details(data: &NovelsData<'_>, book: &WebNovel) {
     data.set_other_names(book.aliases.join(" · ").into());
     data.set_description(reading::story(&book.description));
     data.set_credit_url(book.url.as_str().into());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{names, series};
+
+    #[test]
+    fn a_volume_belongs_to_its_series() {
+        for title in [
+            "The Quiet Spire",
+            "The Quiet Spire (Novel)",
+            "The Quiet Spire, Vol. 3",
+            "The Quiet Spire Volume 12",
+            "The quiet spire v02",
+            "The Quiet Spire: vol.4",
+        ] {
+            assert_eq!(series(title), "thequietspire", "{title}");
+        }
+
+        assert_eq!(series("Wolf Hunter"), "wolfhunter");
+        assert_eq!(series("Level 1"), "level1");
+        assert_eq!(series("86"), "86");
+        assert_eq!(series("Volume 1"), "volume1");
+    }
+
+    #[test]
+    fn a_title_is_known_by_all_its_names() {
+        let known = names(
+            "Wolf (Web Novel)",
+            &["狼".to_owned(), "  ".to_owned(), "The Wolf".to_owned()],
+        );
+
+        assert!(known.contains(&series("Wolf")));
+        assert!(known.contains(&series("狼")));
+        assert!(known.contains(&series("The Wolf, Vol. 2")));
+        assert!(!known.contains(&series("Wolf Hunter")));
+        assert!(!known.contains(""));
+    }
 }

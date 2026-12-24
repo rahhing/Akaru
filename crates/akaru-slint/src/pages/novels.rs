@@ -11,6 +11,7 @@ use std::{
     future::Future,
     rc::{Rc, Weak},
     sync::Arc,
+    time::Duration,
 };
 
 use akaru_app::{
@@ -18,9 +19,10 @@ use akaru_app::{
     NovelKind, NovelSearchResult, PresenceMedia, ReadingError, ReadingProfile,
 };
 use akaru_focus::{Direction, Flow, Focus, Intent, Row, Target};
-use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, Timer, VecModel};
 
 use self::{
+    catalogue::{names, normalized, series},
     discovery::Discovery,
     entry::{ChapterView, Entry},
 };
@@ -43,6 +45,8 @@ const PRIVACY_ITEM: i32 = 1;
 const PICKER_ITEM: i32 = 2;
 const STORY_ITEM: i32 = 3;
 const CREDIT_ITEM: i32 = 4;
+const EDITIONS_ROW: i32 = 3;
+const PATIENCE: Duration = Duration::from_millis(1200);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum NovelRequest {
@@ -209,6 +213,24 @@ impl Card {
             .page(),
         }
     }
+
+    fn fit(&self, names: &BTreeSet<String>, linked: &BTreeSet<(String, String)>) -> Option<u8> {
+        if let Page::Novel(request) = &self.page
+            && let NovelRequest::Provider { provider, item, .. } = request.as_ref()
+            && linked.contains(&(provider.clone(), item.id.clone()))
+        {
+            return Some(0);
+        }
+        if !names.contains(&series(&self.title)) {
+            return None;
+        }
+
+        Some(match (self.progress.started, self.progress.completed) {
+            (true, false) => 1,
+            (false, _) => 2,
+            (true, true) => 3,
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -218,6 +240,7 @@ struct Shelf {
 }
 
 const SIMILAR: &str = "Similar novels";
+const CONTINUE: &str = "Continue reading";
 
 impl Shelf {
     fn holds_editions(&self) -> bool {
@@ -265,7 +288,7 @@ fn arranged(sources: &BTreeMap<usize, Vec<Shelf>>, browsing: bool) -> Vec<Shelf>
     }
 
     for (title, cards) in [
-        ("Continue reading", continuing),
+        (CONTINUE, continuing),
         ("Completed", completed),
         ("New chapters", unread),
     ] {
@@ -279,11 +302,7 @@ fn arranged(sources: &BTreeMap<usize, Vec<Shelf>>, browsing: bool) -> Vec<Shelf>
                 }
             }
         } else {
-            let at = if title == "Continue reading" {
-                0
-            } else {
-                shelves.len()
-            };
+            let at = if title == CONTINUE { 0 } else { shelves.len() };
 
             shelves.insert(
                 at,
@@ -395,6 +414,9 @@ pub struct NovelsController {
     header: RefCell<(ImageSource, ImageSource)>,
     pending: Cell<usize>,
     preparing: Cell<usize>,
+    patient: Cell<bool>,
+    names: RefCell<BTreeSet<String>>,
+    wanted: RefCell<Option<String>>,
     provider_slots: RefCell<BTreeMap<usize, (String, i32)>>,
     generation: Cell<u64>,
     restore: Cell<Option<Saved>>,
@@ -457,6 +479,9 @@ impl NovelsController {
             header: RefCell::default(),
             pending: Cell::default(),
             preparing: Cell::default(),
+            patient: Cell::default(),
+            names: RefCell::default(),
+            wanted: RefCell::default(),
             provider_slots: RefCell::default(),
             generation: Cell::default(),
             restore: Cell::default(),
@@ -595,20 +620,11 @@ impl NovelsController {
             }};
         }
 
-        callback!(on_see_all, |this, row| this.expand(row, 1));
+        callback!(on_see_all, |this, row| this.open_list(row));
         callback!(on_close_grid, |this| this.close_grid());
         callback!(on_more, |this| this.more());
-        callback!(on_grid_window, |this, first, last| {
-            if let Some(ui) = this.ctx.ui.upgrade() {
-                let data = ui.global::<NovelsData>();
-                let count = data.get_grid_cards().row_count() as i32;
-
-                for index in first.max(0)..=last.min(count - 1) {
-                    this.request_cover(grid::BASE + index);
-                }
-                this.grid_focus(&ui);
-            }
-        });
+        callback!(on_grid_window, |this, first, last| this
+            .grid_window(first, last));
         callback!(on_filter_genre, |this, index| this.filter_genre(index));
         callback!(on_browse, |this, tab, query| this
             .browse(tab, query.to_string()));
@@ -654,22 +670,81 @@ impl NovelsController {
                 &*this.request.borrow(),
                 NovelRequest::Catalogue { .. } | NovelRequest::AniList { .. }
             ) {
-                let found = this
-                    .shelves
-                    .borrow()
-                    .first()
-                    .is_some_and(Shelf::holds_editions);
-
-                if found {
-                    this.select(0);
-                } else {
-                    this.ctx.open(Page::Marketplace(ExtensionShelf::Novels));
-                }
+                this.read_edition();
             } else {
                 this.read(id, false);
             }
         });
         callback!(on_download, |this, id| this.read(id, true));
+    }
+
+    fn edition(&self) -> Option<i32> {
+        let work = match &*self.request.borrow() {
+            NovelRequest::AniList { id, .. } => Some(id.get()),
+            _ => None,
+        };
+        let linked = self
+            .ctx
+            .novel_cache
+            .borrow()
+            .entries(self.profile.profile_id())
+            .filter(|(_, cached)| work.is_some() && cached.anilist == work)
+            .map(|(key, _)| key.clone())
+            .collect::<BTreeSet<_>>();
+        let names = self.names.borrow();
+
+        self.shelves
+            .borrow()
+            .iter()
+            .take_while(|shelf| shelf.holds_editions())
+            .flat_map(|shelf| &shelf.cards)
+            .enumerate()
+            .filter_map(|(id, card)| Some((card.fit(&names, &linked)?, id as i32)))
+            .min()
+            .map(|(_, id)| id)
+    }
+
+    fn read_edition(&self) {
+        if let Some(id) = self.edition() {
+            self.select(id);
+            return;
+        }
+
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let found = self
+            .shelves
+            .borrow()
+            .first()
+            .is_some_and(Shelf::holds_editions);
+
+        if found {
+            self.focus
+                .borrow_mut()
+                .enter(&ui, focus::row(EDITIONS_ROW), 0);
+        } else {
+            self.ctx.open(Page::Marketplace(ExtensionShelf::Novels));
+        }
+    }
+
+    fn offer_reading(&self, data: &NovelsData<'_>) {
+        if !data.get_editions() {
+            return;
+        }
+
+        let available = self.shelves.borrow().iter().any(Shelf::holds_editions);
+        let label = if self.edition().is_some() {
+            "Read"
+        } else if available {
+            "Choose an edition"
+        } else if self.pending.get() == 0 {
+            "Find a source"
+        } else {
+            ""
+        };
+
+        data.set_read_label(label.into());
     }
 
     fn open_picker(&self) {
@@ -771,6 +846,9 @@ impl NovelsController {
         self.generation.set(self.generation.get().wrapping_add(1));
         self.pending.set(0);
         self.preparing.set(0);
+        self.wanted.take();
+        self.names.replace(names(&query, &aliases));
+        self.be_patient();
         self.provider_slots.borrow_mut().clear();
         self.failed.set(false);
         self.sources.borrow_mut().clear();
@@ -797,10 +875,15 @@ impl NovelsController {
             self.discover(kind, &query);
         }
 
-        if kind == NovelKind::LightNovel && genre.is_none() {
+        if (kind == NovelKind::LightNovel || editions) && genre.is_none() {
             let app = self.ctx.app.clone();
             let needle = query.to_lowercase();
+            let names = editions.then(|| self.names.borrow().clone());
             let profile = self.profile.clone();
+            let presence = match kind {
+                NovelKind::WebNovel => ReadingKind::WebNovel,
+                NovelKind::LightNovel => ReadingKind::LightNovel,
+            };
 
             self.load(1, async move {
                 let cards = app
@@ -809,7 +892,14 @@ impl NovelsController {
                     .into_iter()
                     .filter(|book| {
                         book.format == BookFormat::Epub
-                            && book.title.to_lowercase().contains(&needle)
+                            && match &names {
+                                Some(names) => {
+                                    let title = normalized(&book.title);
+
+                                    names.iter().any(|name| title.contains(name.as_str()))
+                                }
+                                None => book.title.to_lowercase().contains(&needle),
+                            }
                     })
                     .map(|book| {
                         let position = profile.book_position(&book.key).ok().flatten();
@@ -829,7 +919,7 @@ impl NovelsController {
                             page: reading_page(
                                 book,
                                 ReadingContext {
-                                    kind: ReadingKind::LightNovel,
+                                    kind: presence,
                                     ..ReadingContext::default()
                                 },
                             ),
@@ -862,6 +952,32 @@ impl NovelsController {
 
         self.load_sources(kind, query, aliases, editions, cached);
         self.render(&ui);
+    }
+
+    fn be_patient(&self) {
+        let generation = self.generation.get();
+        let weak = self.me.clone();
+
+        self.patient.set(true);
+        Timer::single_shot(PATIENCE, move || {
+            let Some(this) = weak
+                .upgrade()
+                .filter(|this| generation == this.generation.get())
+            else {
+                return;
+            };
+
+            this.patient.set(false);
+            if this.preparing.get() > 0
+                && let Some(ui) = this.ctx.ui.upgrade()
+            {
+                this.render(&ui);
+            }
+        });
+    }
+
+    fn unsettled(&self) -> bool {
+        (self.preparing.get() > 0 && self.patient.get()) || !self.discovery.borrow().started()
     }
 
     fn load(
@@ -950,7 +1066,7 @@ impl NovelsController {
         let entry = data.get_entry();
         let discovery = self.discovery.borrow();
 
-        if !entry && (self.preparing.get() > 0 || !discovery.started()) {
+        if !entry && self.unsettled() {
             data.set_notice(notice::loading());
             self.sync_focus(ui);
             return;
@@ -983,20 +1099,7 @@ impl NovelsController {
             });
         }
 
-        if data.get_editions() {
-            let available = sources.iter().any(Shelf::holds_editions);
-
-            data.set_read_label(
-                if available {
-                    "Read"
-                } else if self.pending.get() == 0 {
-                    "Find a source"
-                } else {
-                    ""
-                }
-                .into(),
-            );
-        }
+        self.offer_reading(&data);
 
         let notice = if self.pending.get() > 0 && rows.is_empty() {
             notice::loading()
@@ -1066,6 +1169,7 @@ impl NovelsController {
             drop(discovery);
             self.restore_grid();
         }
+        self.open_wanted();
     }
 
     fn choose_features(&self) {
@@ -1361,18 +1465,7 @@ impl NovelsController {
             }
         }
         self.paint_sections(&data, source, image);
-        if let Some(grid) = self.grid.borrow().as_ref() {
-            let cards = data.get_grid_cards();
-
-            for (index, card) in grid.cards.iter().enumerate() {
-                if &card.cover == source
-                    && let Some(mut poster) = cards.row_data(index)
-                {
-                    poster.cover = image.clone();
-                    cards.set_row_data(index, poster);
-                }
-            }
-        }
+        self.paint_grid(&data, source, image);
         for (row, shelf) in data.get_shelves().iter().zip(self.shelves.borrow().iter()) {
             for (index, card) in shelf.cards.iter().enumerate() {
                 if &card.cover == source
@@ -1470,14 +1563,19 @@ impl NovelsController {
         if let Some(saved) = self.restore.take()
             && let Some(ui) = self.ctx.ui.upgrade()
         {
-            if let Some(focus) = saved.focus {
-                self.focus
-                    .borrow_mut()
-                    .prefer(Target::item(focus.section, focus.row, focus.item));
-                self.focus.borrow().sync(&ui);
-            }
-
             let data = ui.global::<NovelsData>();
+
+            if let Some(focus) = saved.focus {
+                let target = Target::item(focus.section, focus.row, focus.item);
+                let mut page = self.focus.borrow_mut();
+
+                if data.get_grid() && focus.row == focus::row(grid::GRID) {
+                    page.focus_on(target);
+                } else {
+                    page.prefer(target);
+                }
+                page.sync(&ui);
+            }
 
             if data.get_grid() {
                 data.set_grid_scroll(saved.scroll);
@@ -1602,7 +1700,7 @@ impl Controller for NovelsController {
                 reading::TOOLS => ui.global::<Feed>().invoke_tool(item),
                 reading::GENRES => self.filter_genre(item),
                 row if (reading::LISTS + 1..reading::GENRES).contains(&row) => {
-                    self.expand((row - reading::LISTS) as i32, 1)
+                    self.open_list((row - reading::LISTS) as i32)
                 }
                 row if row > 0 && data.get_shelf_states().row_data(row as usize - 1) == Some(2) => {
                     self.ctx.reload()
@@ -1687,11 +1785,14 @@ impl Controller for NovelsController {
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::BTreeMap, sync::Arc};
+    use std::{
+        collections::{BTreeMap, BTreeSet},
+        sync::Arc,
+    };
 
     use akaru_app::{AniListId, NovelSearchResult};
 
-    use super::{Cached, Card, Shelf, arranged};
+    use super::{Cached, Card, NovelRequest, Shelf, arranged, names};
 
     #[test]
     fn a_cached_edition_uses_the_same_unfinished_chapter_as_the_reader() {
@@ -1717,6 +1818,45 @@ mod tests {
 
         assert_eq!(progress.action, "Read");
         assert!(progress.completed);
+    }
+
+    #[test]
+    fn only_an_edition_of_the_same_work_is_read_without_asking() {
+        let edition = |id: &str, title: &str, started, completed| {
+            let mut card = Card::anilist(
+                AniListId::new(1),
+                title.into(),
+                String::new(),
+                String::new(),
+                String::new(),
+            );
+
+            card.progress.started = started;
+            card.progress.completed = completed;
+            card.page = NovelRequest::Provider {
+                provider: "shelf".into(),
+                item: NovelSearchResult {
+                    id: id.into(),
+                    title: title.into(),
+                    cover: String::new(),
+                    banner: String::new(),
+                    synopsis: String::new(),
+                },
+                view: Default::default(),
+            }
+            .page();
+            card
+        };
+        let known = names("Wolf", &["Lone Wolf".to_owned()]);
+        let linked = BTreeSet::from([("shelf".to_owned(), "chosen".to_owned())]);
+
+        let fit = |card: Card| card.fit(&known, &linked);
+
+        assert_eq!(fit(edition("a", "Wolf Hunter", false, false)), None);
+        assert_eq!(fit(edition("chosen", "Wolf Hunter", false, false)), Some(0));
+        assert_eq!(fit(edition("b", "Lone wolf, Vol. 2", true, false)), Some(1));
+        assert_eq!(fit(edition("c", "Wolf", false, false)), Some(2));
+        assert_eq!(fit(edition("d", "Wolf Vol. 1", true, true)), Some(3));
     }
 
     #[test]
