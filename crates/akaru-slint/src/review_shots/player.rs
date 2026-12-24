@@ -454,6 +454,7 @@ fn details_and_characters_fit(width: u32, height: u32) {
             let cast = region(&ui, CAST);
 
             inside(&cast, name);
+
             assert!(!shown(&region(&ui, FACTS)), "{name}");
             assert!(
                 (cast.x + cast.width / 2.0 - width as f32 / 2.0).abs() < 1.0,
@@ -470,6 +471,7 @@ fn details_and_characters_fit(width: u32, height: u32) {
 
             video.set_cast_open(false);
             come_to_rest(&pump);
+
             assert!(!shown(&region(&ui, CAST)), "{name}");
         }
 
@@ -672,6 +674,53 @@ fn the_volume_slider_rests_at_a_hundred_and_ends_at_its_limit() {
     frames(&pump, 60);
 
     assert!(!shown(&region(&ui, VOLUME_CAPSULE)));
+}
+
+#[test]
+fn the_volume_slider_makes_room_for_a_panel() {
+    let (pump, ui, _context) = opened(1440, 900);
+    let video = ui.global::<VideoData>();
+    let (x, y) = pill_button(&region(&ui, TOOLS_PILL), 0);
+    let panels: [(&str, &dyn Fn(bool)); 3] = [
+        ("tracks", &|open| {
+            video.set_menu(if open {
+                VideoMenuKind::Subtitles
+            } else {
+                VideoMenuKind::None
+            });
+        }),
+        ("settings", &|open| {
+            video.set_menu(if open {
+                VideoMenuKind::Settings
+            } else {
+                VideoMenuKind::None
+            });
+        }),
+        ("episodes", &|open| video.set_episodes_open(open)),
+    ];
+
+    for (name, show) in panels {
+        point(&ui, x, y);
+        frames(&pump, 60);
+
+        assert!(shown(&region(&ui, VOLUME_CAPSULE)), "{name}");
+
+        show(true);
+        frames(&pump, 20);
+
+        assert!(!shown(&region(&ui, VOLUME_CAPSULE)), "{name}");
+
+        point(&ui, x + 1.0, y - 90.0);
+        point(&ui, x + 1.0, y);
+        frames(&pump, 60);
+
+        assert!(!shown(&region(&ui, VOLUME_CAPSULE)), "{name}");
+
+        show(false);
+        frames(&pump, 60);
+
+        assert!(shown(&region(&ui, VOLUME_CAPSULE)), "{name}");
+    }
 }
 
 #[test]
