@@ -5,11 +5,12 @@ use serde_json::{Value, json};
 use crate::{
     hall::{Answer, Asked, Hall},
     statistics,
-    words::{ANIME, CHAPTERS, EPISODES, HERO, LIGHT_NOVELS, MANGA},
+    words::{ANILIST_TOKEN, ANIME, CHAPTERS, EPISODES, HERO, LIGHT_NOVELS, MANGA},
 };
 
 const VIEWER: &str = include_str!("../../akaru-anilist/tests/fixtures/viewer.json");
 const COLLECTION: &str = include_str!("../../akaru-anilist/tests/fixtures/collection.json");
+const WAITING_AKARU: &str = "http://127.0.0.1:43230/anilist";
 const MANGA_ID: usize = 50;
 pub(crate) const FIRST_NOVEL: usize = 60;
 const FIRST_AIRING: i64 = 600;
@@ -62,6 +63,10 @@ pub(crate) fn answer(hall: &Hall, asked: &Asked) -> Answer {
         return Answer::picture(hall.props.art(index));
     }
 
+    if asked.host == "anilist.co" && asked.path == "/api/v2/oauth/authorize" {
+        return approval(asked.query.get("state"));
+    }
+
     if asked.method != Method::POST || !asked.headers.contains_key(header::CONTENT_TYPE) {
         return Answer::Unknown;
     }
@@ -108,6 +113,18 @@ pub(crate) fn answer(hall: &Hall, asked: &Asked) -> Answer {
     };
 
     Answer::Json(json!({"data": data}))
+}
+
+fn approval(state: Option<&String>) -> Answer {
+    let words = match state {
+        Some(state) => format!(
+            "<a href=\"{WAITING_AKARU}#access_token={ANILIST_TOKEN}&token_type=Bearer\
+             &expires_in=31536000&state={state}\">Approve</a>"
+        ),
+        None => ANILIST_TOKEN.to_owned(),
+    };
+
+    Answer::page("AniList", &words)
 }
 
 fn operation(request: &Value) -> &str {

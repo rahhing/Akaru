@@ -12,7 +12,7 @@ use axum::{
     body::{Body, Bytes, to_bytes},
     extract::{Request, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
-    response::{IntoResponse, Response},
+    response::{Html, IntoResponse, Response},
 };
 use futures_util::{Stream, stream};
 use parking_lot::Mutex;
@@ -191,6 +191,17 @@ pub(crate) enum Answer {
 impl Answer {
     pub(crate) fn picture(bytes: Bytes) -> Self {
         Self::Sent(([(header::CONTENT_TYPE, "image/jpeg")], bytes).into_response())
+    }
+
+    pub(crate) fn page(name: &str, words: &str) -> Self {
+        Self::Sent(
+            Html(format!(
+                "<!doctype html><html lang=\"en\"><meta name=\"viewport\" \
+                 content=\"width=device-width, initial-scale=1\"><title>{name}</title>\
+                 <h1>{name}</h1><p>{words}</p></html>"
+            ))
+            .into_response(),
+        )
     }
 
     fn into_response(self) -> Response {

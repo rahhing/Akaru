@@ -1,17 +1,19 @@
 use std::time::Duration;
 
+use akaru_app::ANILIST_LOOPBACK_URL;
 use akaru_stage::{
     Service,
     words::{ANILIST_TOKEN, ANIME, EPISODES},
 };
 use serde_json::{Value, json};
 use slint::{ComponentHandle, Model, PhysicalSize};
+use url::Url;
 
 use super::{
     LAID_TABLET, Live, PHONE, TABLET, runs_alone,
     watch::{open_series, play, press_control, sign_in},
 };
-use crate::{AccountsData, MyListsData, PageKind, VideoData, navigation::Page};
+use crate::{AccountsData, MyListsData, PageKind, VideoData, browser, navigation::Page};
 
 const ALONE: &str = "track";
 const TRACKERS: [&str; 4] = ["MyAnimeList", "Trakt", "Simkl", "MDBList"];
@@ -30,18 +32,69 @@ fn changes(live: &Live) -> Vec<Value> {
         .collect()
 }
 
-pub(super) fn connect_anilist(live: &Live) {
-    let accounts = live.ui.global::<AccountsData>();
-
+fn open_accounts(live: &Live) {
     live.stage.welcome(&[Service::AniList]);
     live.session.router.open(Page::Accounts);
     live.until("the accounts", || live.ui.get_page() == PageKind::Accounts);
     live.rest();
+}
+
+pub(super) fn connect_anilist(live: &Live) {
+    let accounts = live.ui.global::<AccountsData>();
+
+    open_accounts(live);
     live.press_named("Paste a token instead");
     live.write("Token", ANILIST_TOKEN);
     live.press_named("Sign in");
     live.until("the AniList account", || accounts.get_signed_in());
     live.rest();
+}
+
+fn approve_in_the_browser(live: &Live, link: &str) {
+    let browser = reqwest::Client::new();
+    let place = akaru_net::place_of(link.parse().unwrap());
+
+    live.session.runtime.block_on(async {
+        let page = browser.get(place).send().await.unwrap();
+        let page = page.text().await.unwrap();
+        let answer = page
+            .split('"')
+            .find(|part| part.starts_with(ANILIST_LOOPBACK_URL))
+            .unwrap();
+        let (waiting, words) = answer.split_once('#').unwrap();
+        let waiting: Url = waiting.parse().unwrap();
+        let told = waiting.join("/anilist/token").unwrap();
+
+        let shown = browser.get(waiting).send().await.unwrap();
+        let heard = browser
+            .post(told)
+            .body(words.to_owned())
+            .send()
+            .await
+            .unwrap();
+
+        assert!(shown.status().is_success());
+        assert!(heard.status().is_success());
+    });
+}
+
+fn connects_through_the_browser(size: PhysicalSize) {
+    let live = Live::new(size);
+    let accounts = live.ui.global::<AccountsData>();
+    let asked = || browser::OPENED.lock().first().cloned();
+
+    open_accounts(&live);
+    live.press_named("Connect AniList");
+    live.until("the page of AniList", || asked().is_some());
+    live.rest();
+    live.take("live", "anilist-waiting");
+
+    approve_in_the_browser(&live, &asked().unwrap());
+    live.until("the AniList account", || accounts.get_signed_in());
+    live.rest();
+    live.take("live", "anilist-connected");
+
+    live.was_understood_by(Service::AniList);
 }
 
 fn edits_an_entry(size: PhysicalSize) {
@@ -132,6 +185,30 @@ fn progress_reaches_every_list(size: PhysicalSize) {
 
     assert_eq!(change["mediaId"], json!(1));
     assert_eq!(change["progress"], json!(1));
+}
+
+#[test]
+fn anilist_is_connected_in_the_browser_on_a_phone() {
+    if runs_alone(ALONE, "anilist_is_connected_in_the_browser_on_a_phone") {
+        connects_through_the_browser(PHONE);
+    }
+}
+
+#[test]
+fn anilist_is_connected_in_the_browser_on_a_tablet() {
+    if runs_alone(ALONE, "anilist_is_connected_in_the_browser_on_a_tablet") {
+        connects_through_the_browser(TABLET);
+    }
+}
+
+#[test]
+fn anilist_is_connected_in_the_browser_on_a_laid_tablet() {
+    if runs_alone(
+        ALONE,
+        "anilist_is_connected_in_the_browser_on_a_laid_tablet",
+    ) {
+        connects_through_the_browser(LAID_TABLET);
+    }
 }
 
 #[test]
