@@ -141,6 +141,9 @@ export struct NovelSection {
 }
 
 export global NovelsData {
+    in-out property <string> credit-url;
+    in-out property <string> other-names;
+    callback credit();
     in-out property <Feature> feature;
     callback choose-feature(int);
     callback act();

@@ -367,6 +367,7 @@ component NovelEntry inherits Rectangle {
                 name: NovelsData.title;
                 score: NovelsData.score-text;
                 facts: NovelsData.facts;
+                note: NovelsData.other-names;
                 story: NovelsData.description;
                 cover: NovelsData.cover;
                 banner: NovelsData.banner;
@@ -386,12 +387,20 @@ component NovelEntry inherits Rectangle {
                     clicked => { NovelsData.read(-1); }
                 }
 
-                if DiscordData.enabled: IncognitoButton {
+                if DiscordData.enabled && NovelsData.credit-url == "": IncognitoButton {
                     size: head.actions-size;
                     icon-size: head.glyph;
                     glass: !DiscordData.hidden;
                     clicked => { DiscordData.toggle(); }
                     focused: FocusState.is(Ids.novels, 1, 1);
+                }
+
+                if NovelsData.credit-url != "": Button {
+                    text: "Details from MangaUpdates";
+                    size: Tokens.button-md;
+                    rounded: true;
+                    focused: FocusState.is(Ids.novels, 1, 4);
+                    clicked => { NovelsData.credit(); }
                 }
 
                 if NovelsData.categories.length > 1: SectionPicker {

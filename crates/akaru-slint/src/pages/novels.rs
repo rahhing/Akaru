@@ -1,3 +1,4 @@
+pub(crate) mod catalogue;
 mod categories;
 mod entry;
 
@@ -22,7 +23,7 @@ use crate::{
     artwork::{self, Kind},
     focus::{self, Exit, PageFocus},
     keys::Pressed,
-    navigation::Page,
+    navigation::{ExtensionShelf, Page},
     pages::{
         Context, Controller, Saved, books::reading_page, downloads::live::LiveDownloads, home,
         notice, reading, shelves,
@@ -35,6 +36,7 @@ const READ_ITEM: i32 = 0;
 const PRIVACY_ITEM: i32 = 1;
 const PICKER_ITEM: i32 = 2;
 const STORY_ITEM: i32 = 3;
+const CREDIT_ITEM: i32 = 4;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum NovelRequest {
@@ -48,6 +50,11 @@ pub enum NovelRequest {
         provider: String,
         item: NovelSearchResult,
         view: ChapterView,
+    },
+    Catalogue {
+        id: u64,
+        title: String,
+        cover: String,
     },
     AniList {
         id: AniListId,
@@ -379,9 +386,14 @@ impl NovelsController {
         let data = ui.global::<NovelsData>();
         let entry = matches!(
             request,
-            NovelRequest::Provider { .. } | NovelRequest::AniList { .. }
+            NovelRequest::Provider { .. }
+                | NovelRequest::AniList { .. }
+                | NovelRequest::Catalogue { .. }
         );
-        let editions = matches!(request, NovelRequest::AniList { .. });
+        let editions = matches!(
+            request,
+            NovelRequest::AniList { .. } | NovelRequest::Catalogue { .. }
+        );
 
         let controller = Rc::new_cyclic(|me: &Weak<Self>| Self {
             ctx: ctx.clone(),
@@ -426,6 +438,8 @@ impl NovelsController {
         data.set_scroll(0.0);
         data.set_feature(Feature::default());
         data.set_title("".into());
+        data.set_other_names("".into());
+        data.set_credit_url("".into());
         data.set_facts(Default::default());
         data.set_score_text("".into());
         data.set_description("".into());
@@ -475,6 +489,9 @@ impl NovelsController {
 
         match request {
             NovelRequest::Home => controller.browse(0, String::new()),
+            NovelRequest::Catalogue { id, title, cover } => {
+                controller.open_catalogue(id, title, cover)
+            }
             NovelRequest::Browse { tab, query } => controller.browse(tab, query),
             NovelRequest::Provider {
                 provider,
@@ -527,7 +544,8 @@ impl NovelsController {
             .browse(tab, query.to_string()));
         callback!(on_extensions, |this| this
             .ctx
-            .open(Page::Extensions(Default::default())));
+            .open(Page::Marketplace(ExtensionShelf::Novels)));
+        callback!(on_credit, |this| this.credit());
         callback!(on_choose_feature, |this, index| {
             let id = this.choices.borrow().get(index as usize).copied();
             if let Some(id) = id {
@@ -561,7 +579,26 @@ impl NovelsController {
         callback!(on_search, |this, query, unread| this
             .filter(query.to_string(), unread));
         callback!(on_paginate, |this, page| this.paginate(page));
-        callback!(on_read, |this, id| this.read(id, false));
+        callback!(on_read, |this, id| {
+            if matches!(
+                &*this.request.borrow(),
+                NovelRequest::Catalogue { .. } | NovelRequest::AniList { .. }
+            ) {
+                let found = this
+                    .shelves
+                    .borrow()
+                    .first()
+                    .is_some_and(|shelf| shelf.title != "Similar novels");
+
+                if found {
+                    this.select(0);
+                } else {
+                    this.ctx.open(Page::Marketplace(ExtensionShelf::Novels));
+                }
+            } else {
+                this.read(id, false);
+            }
+        });
         callback!(on_download, |this, id| this.read(id, true));
     }
 
@@ -610,6 +647,10 @@ impl NovelsController {
     }
 
     fn browse(&self, tab: i32, query: String) {
+        self.browse_titles(tab, query, Vec::new());
+    }
+
+    fn browse_titles(&self, tab: i32, query: String, aliases: Vec<String>) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
@@ -744,6 +785,9 @@ impl NovelsController {
                 for (index, provider) in providers.into_iter().enumerate() {
                     let app = self.ctx.app.clone();
                     let search = query.clone();
+                    let names = std::iter::once(search.clone())
+                        .chain(aliases.iter().cloned())
+                        .collect::<Vec<_>>();
 
                     let profile = self.profile.clone();
                     let history = cached.clone();
@@ -751,6 +795,8 @@ impl NovelsController {
                     self.load(index + 3, async move {
                         let results = if search.is_empty() {
                             app.list_novels(&provider.id).await?
+                        } else if editions && tab == 1 {
+                            catalogue::editions(&app, &provider.id, &names).await?
                         } else {
                             app.search_novels(&provider.id, search).await?
                         };
@@ -900,6 +946,21 @@ impl NovelsController {
             });
         }
 
+        if data.get_editions() {
+            let available = sources.iter().any(|shelf| shelf.title != "Similar novels");
+
+            data.set_read_label(
+                if available {
+                    "Read"
+                } else if self.pending.get() == 0 {
+                    "Find a source"
+                } else {
+                    ""
+                }
+                .into(),
+            );
+        }
+
         let notice = if self.pending.get() > 0 && rows.is_empty() {
             notice::loading()
         } else if self.failed.get() && rows.is_empty() {
@@ -917,8 +978,8 @@ impl NovelsController {
             notice::empty(
                 "No matching edition yet",
                 "Add the book to your library or install a novel source.",
-                "Open extensions",
-                NoticeAct::Extensions,
+                "",
+                NoticeAct::None,
             )
         } else if !data.get_query().is_empty() {
             notice::note(
@@ -1267,11 +1328,12 @@ impl NovelsController {
                 .then_some(READ_ITEM)
                 .into_iter()
                 .chain(
-                    ui.global::<crate::DiscordData>()
-                        .get_enabled()
-                        .then_some(PRIVACY_ITEM),
+                    (ui.global::<crate::DiscordData>().get_enabled()
+                        && data.get_credit_url().is_empty())
+                    .then_some(PRIVACY_ITEM),
                 )
                 .chain((data.get_categories().row_count() > 1).then_some(PICKER_ITEM))
+                .chain((!data.get_credit_url().is_empty()).then_some(CREDIT_ITEM))
                 .chain(reading::story_item(ui, STORY_ITEM));
 
             rows.push(Row::new(
@@ -1434,12 +1496,13 @@ impl Controller for NovelsController {
         }
 
         match focus.row.0 {
+            1 if data.get_entry() && item == CREDIT_ITEM => self.credit(),
             1 if data.get_entry() && item == STORY_ITEM => reading::toggle_story(ui),
             1 if data.get_entry() && item == PICKER_ITEM => self.open_picker(),
             1 if data.get_entry() && item == PRIVACY_ITEM => {
                 ui.global::<crate::DiscordData>().invoke_toggle()
             }
-            1 if data.get_entry() => self.read(-1, false),
+            1 if data.get_entry() => data.invoke_read(-1),
             1 => self.browse(item, String::new()),
             2 if data.get_entry() => self.choose_group(item),
             2 if item == 2 => data.invoke_extensions(),
