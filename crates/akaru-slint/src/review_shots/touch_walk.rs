@@ -2332,3 +2332,29 @@ fn a_list_in_a_sheet_scrolls_and_leaves_the_sheet_open() {
 
     assert!(settings.get_license().is_empty(), "a pull at the title");
 }
+
+#[test]
+fn a_library_of_a_phone_begins_with_its_titles() {
+    if !runs_alone("a_library_of_a_phone_begins_with_its_titles") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let mut low = Vec::new();
+
+    seed_pictures(&walk.session);
+    walk.go_home();
+    for style in walk.looks() {
+        walk.wear(style);
+        walk.open(Page::library("all"), PageKind::Library);
+        walk.take("library", style.key);
+
+        let field = walk.words("Search this library").unwrap();
+
+        if field.max_y() > PHONE.height as f32 / 3.0 {
+            low.push(format!("{}: {field:?}", style.key));
+        }
+    }
+
+    assert!(low.is_empty(), "{low:#?}");
+}
