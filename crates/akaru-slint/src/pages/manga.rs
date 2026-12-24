@@ -978,7 +978,7 @@ impl MangaController {
                         *this.matches.borrow_mut() = results;
                     }
                     Err(error) if automatic => {
-                        this.notify(notice::failure("The chapters", &error));
+                        this.notify(reading::failure("The chapters", &error));
                     }
                     Err(error) => data.set_match_status(crate::text::explain(&error).into()),
                 }
@@ -1050,7 +1050,7 @@ impl MangaController {
                         *this.chapters.borrow_mut() = chapters;
                         this.rebuild_chapters();
                     }
-                    Err(error) => this.notify(notice::failure("The chapters", &error)),
+                    Err(error) => this.notify(reading::failure("The chapters", &error)),
                 }
             },
         );

@@ -1039,6 +1039,11 @@ the same authenticated keys.
   novels advance chapter or volume progress through the reading queue. Native novel
   extensions supply categorized HTML chapters, which the reader can also save as EPUBs through
   Downloads. Reading positions are keyed by provider, work and chapter in the active profile.
+- **Reading in offline mode.** Everything that would start a manga or novel provider, or ask a book
+  server, an OPDS catalog or a picture host, calls `ensure_reading_online` first and gets
+  `ReadingError::Offline`. Saved chapters and books are looked up before that, so they still open.
+  A page turns an error whose `is_offline` holds into the offline notice (`reading::failure`), whose
+  button leads to Downloads, where the saved chapters are.
 - **Novel catalogue** (`App::novel_catalogue`, `reading/novels.rs`) fills the Novels pages before any
   provider is installed. `NovelCatalogue::rows` names the shelves of a kind and `pages` fetches
   them. Light novels come from AniList: all catalogue shelves of a page travel in one GraphQL

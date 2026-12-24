@@ -299,7 +299,7 @@ impl Discovery {
                 }
             }
             Err(error) => {
-                let phase = if error.missing_novel_cache() {
+                let phase = if error.is_offline() {
                     Phase::Missing
                 } else {
                     notice::report("Novel catalogue", &error);

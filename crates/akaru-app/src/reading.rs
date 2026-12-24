@@ -59,6 +59,8 @@ pub enum ReadingError {
     NovelRequest(#[from] akaru_anilist::RequestError),
     #[error("couldn’t read this list of novels")]
     NovelResponse(#[from] serde_json::Error),
+    #[error("offline mode is on. Turn it off in Downloads to load this")]
+    Offline,
     #[error("there’s no saved list of novels yet")]
     NoSavedNovels,
     #[error("AniList left out a list of novels. Try again")]
@@ -472,11 +474,26 @@ impl Reading {
 }
 
 impl App {
+    fn ensure_reading_online(&self) -> Result<(), ReadingError> {
+        if self.is_offline_mode() {
+            Err(ReadingError::Offline)
+        } else {
+            Ok(())
+        }
+    }
+
+    async fn reading_client(&self) -> Result<ScopedClient, ReadingError> {
+        self.ensure_reading_online()?;
+        self.reading.client().await
+    }
+
     async fn reading_provider(
         &self,
         id: &str,
         kind: ExtensionKind,
     ) -> Result<SeanimeProvider, ReadingError> {
+        self.ensure_reading_online()?;
+
         let extensions = self.extensions()?;
         let revision = extensions
             .streaming_providers(kind)?
@@ -698,7 +715,7 @@ impl App {
                         let mut request = FetchRequest::get(file.url.as_str());
 
                         request.headers = file.headers.into_iter().collect();
-                        Ok(self.reading.client().await?.fetch(request).await?)
+                        Ok(self.reading_client().await?.fetch(request).await?)
                     }
                     page => {
                         let body =

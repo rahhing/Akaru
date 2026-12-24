@@ -11,9 +11,9 @@ use std::{
 
 use akaru_app::{
     ActionOutcome, App, Availability, CopyLocation, DownloadState, EnqueueOutcome, EpisodeCard,
-    EpisodeRef, FileSetDownloadFile, FileSetDownloadRequest, MediaAction, MediaBrowserKind,
-    MediaDuration, OfflineOpAction, OfflineOpScope, PlayOptions, PlaybackEvent, PlaybackProgress,
-    StartConfig, TitleKey,
+    EpisodeRef, FileSetDownloadFile, FileSetDownloadRequest, MangaSource, MediaAction,
+    MediaBrowserKind, MediaDuration, OfflineOpAction, OfflineOpScope, PlayOptions, PlaybackEvent,
+    PlaybackProgress, ReadingError, StartConfig, TitleKey,
 };
 use akaru_net::AddressPolicy;
 use akaru_secrets::{MemorySecretStore, SecretId, SecretStore};
@@ -431,6 +431,12 @@ async fn reader_file_set_entry_point_saves_chapter_pages() {
         b"JPG2"
     );
 
+    app.set_offline_mode(true).unwrap();
+
+    let saved = MangaSource::Saved("manga:reader:ch5".into());
+
+    assert_eq!(app.manga_pages(saved).await.unwrap(), pages);
+
     app.shutdown().await;
 }
 
@@ -537,6 +543,18 @@ async fn authenticated_opds_download_uses_a_secret_reference_and_reopens_offline
 
     assert!(app.remove_download(&book.key).unwrap());
     assert!(secrets.get(&secret).unwrap().is_none());
+
+    let refused = [
+        app.open_book(&book).await.err(),
+        app.opds_feed(catalog.id, None).await.err(),
+    ];
+
+    assert!(
+        refused
+            .iter()
+            .all(|error| error.as_ref().is_some_and(ReadingError::is_offline)),
+        "{refused:?}"
+    );
 
     app.shutdown().await;
 }

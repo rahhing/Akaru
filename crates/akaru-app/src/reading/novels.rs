@@ -41,10 +41,12 @@ pub enum NovelList {
 }
 
 impl ReadingError {
-    pub fn missing_novel_cache(&self) -> bool {
+    pub fn is_offline(&self) -> bool {
         matches!(
             self,
-            Self::NoSavedNovels | Self::MangaUpdates(akaru_metadata::mangaupdates::Error::Offline)
+            Self::Offline
+                | Self::NoSavedNovels
+                | Self::MangaUpdates(akaru_metadata::mangaupdates::Error::Offline)
         )
     }
 }
@@ -583,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reply_without_a_row_is_a_failure_and_not_an_empty_cache() {
+    fn a_reply_without_a_row_is_a_failure_and_not_offline_mode() {
         let lists = [NovelList::Trending, NovelList::Popular];
         let row = json!({"pageInfo":{"hasNextPage":false},"media":[]});
 
@@ -592,7 +594,7 @@ mod tests {
             let error = decode(&lists, 1, &body).unwrap_err();
 
             assert!(matches!(error, ReadingError::MissingNovelRow { row } if row == missing));
-            assert!(!error.missing_novel_cache());
+            assert!(!error.is_offline());
         }
     }
 

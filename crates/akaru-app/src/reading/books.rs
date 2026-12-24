@@ -313,6 +313,8 @@ impl App {
     }
 
     async fn fetch_book_file(&self, file: ReadingFile) -> Result<FetchResponse, ReadingError> {
+        self.ensure_reading_online()?;
+
         let mut request = FetchRequest::get(file.url.as_str());
         let client = ScopedClient::new(ClientProfile {
             address_policy: AddressPolicy::AllowPrivate,
@@ -387,8 +389,7 @@ impl App {
                 let url = super::http_url(name).ok_or(ReadingError::MissingBookImage)?;
 
                 Ok(self
-                    .reading
-                    .client()
+                    .reading_client()
                     .await?
                     .fetch(FetchRequest::get(url.as_str()))
                     .await?)
@@ -464,8 +465,7 @@ impl App {
 
                     if let Some(url) = super::http_url(&name)
                         && let Ok(response) = self
-                            .reading
-                            .client()
+                            .reading_client()
                             .await?
                             .fetch(FetchRequest::get(url.as_str()))
                             .await
@@ -867,11 +867,13 @@ pub(super) fn completed_books(
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, path::PathBuf};
+    use std::{collections::BTreeMap, fs, path::PathBuf};
 
+    use akaru_downloads::SourceAuth;
     use tempfile::tempdir;
 
-    use super::{App, Book, ReadingError, chapter_epub};
+    use super::{App, Book, ReadingError, ReadingFile, chapter_epub, novel_chapter_item};
+    use crate::MangaMatch;
 
     async fn install_novel_script(app: &App, script: &str) -> String {
         let fixture =
@@ -996,6 +998,63 @@ class Provider {
             app.novel(&provider, "blank").await,
             Err(ReadingError::InvalidCategoryGroup { group, .. }) if group == "main"
         ));
+    }
+
+    #[tokio::test]
+    async fn offline_mode_keeps_reading_away_from_its_sources() {
+        let app = App::synthetic().unwrap();
+        let user = app.create_profile("Offline".into(), None).await.unwrap();
+
+        app.switch_profile(user.id, None).await.unwrap();
+
+        let script = r#"
+class Provider {
+    listNovels() { return [{ id: "harbour", title: "Harbour" }]; }
+    search({ query }) { return this.listNovels(); }
+    findNovel(id) { return { id, title: "Harbour", categories: [] }; }
+    findChapters(id) { return [{ id: "one", title: "One", number: 1 }]; }
+    findChapterContent(id) { return "<p>The tide turned.</p>"; }
+}
+"#;
+        let provider = install_novel_script(&app, script).await;
+        let (novel, chapters) = app.novel(&provider, "harbour").await.unwrap();
+
+        let chapter = novel_chapter_item(&provider, &novel, &chapters[0]);
+
+        assert!(app.open_book(&chapter).await.is_ok());
+
+        app.set_offline_mode(true).unwrap();
+
+        let matched = MangaMatch {
+            provider: provider.clone(),
+            title: "harbour".into(),
+        };
+        let file = ReadingFile {
+            url: "http://127.0.0.1:9/book.epub".parse().unwrap(),
+            headers: BTreeMap::new(),
+            auth: SourceAuth::Anonymous,
+        };
+
+        let refusals = [
+            app.list_novels(&provider).await.err(),
+            app.search_novels(&provider, "harbour".into()).await.err(),
+            app.novel(&provider, "harbour").await.err(),
+            app.open_book(&chapter).await.err(),
+            app.book_download_request(chapter.clone()).await.err(),
+            app.manga_chapters(&matched).await.err(),
+            app.open_remote_book(file).await.err(),
+        ];
+
+        for refusal in refusals {
+            assert!(
+                refusal.as_ref().is_some_and(ReadingError::is_offline),
+                "{refusal:?}"
+            );
+        }
+
+        app.set_offline_mode(false).unwrap();
+
+        assert!(app.novel(&provider, "harbour").await.is_ok());
     }
 
     #[tokio::test]

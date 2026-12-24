@@ -161,11 +161,7 @@ impl NovelsController {
                 let (catalogue, book) = match result {
                     Ok(found) => found,
                     Err(error) => {
-                        if this.ctx.offline.get() {
-                            data.set_notice(notice::offline());
-                        } else {
-                            data.set_notice(notice::failure("Novel details", &error));
-                        }
+                        data.set_notice(reading::failure("Novel details", &error));
                         this.sync_focus(&ui);
                         return;
                     }

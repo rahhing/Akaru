@@ -1,14 +1,15 @@
 use std::{cell::RefCell, collections::VecDeque};
 
 use akaru_app::{
-    AniListEntry, AniListStatus, HomeSection, MangaTitle, ProfileId, TodayRow, reading_status,
+    AniListEntry, AniListStatus, HomeSection, MangaTitle, ProfileId, ReadingError, TodayRow,
+    reading_status,
 };
 use akaru_focus::{Direction, Flow, Focus, Intent, Row, RowId};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
-use super::home;
+use super::{home, notice};
 use crate::{
-    AppWindow, Feature, Feed, FocusState, HomeData, MangaShelf, NovelsData, ReadingStory,
+    AppWindow, Feature, Feed, FocusState, HomeData, MangaShelf, Notice, NovelsData, ReadingStory,
     focus::{self, PageFocus},
     keys::Pressed,
     styles::{self, DayRows, Shelf, ShelfState, Stops},
@@ -43,6 +44,14 @@ pub(super) const LIMIT: usize = 12;
 pub(super) const LISTS: u64 = 40000;
 pub(super) const GENRES: u64 = 50000;
 pub(super) const TOOLS: u64 = 60000;
+
+pub(super) fn failure(subject: &str, error: &ReadingError) -> Notice {
+    if error.is_offline() {
+        notice::offline()
+    } else {
+        notice::failure(subject, error)
+    }
+}
 
 pub(super) fn story(html: &str) -> SharedString {
     text::one_paragraph(&text::strip_markup(html)).into()
@@ -298,9 +307,25 @@ pub(super) fn card(ui: &AppWindow, shelves: ModelRc<MangaShelf>, focus: Focus) -
 
 #[cfg(test)]
 mod tests {
-    use akaru_app::{AniListId, MangaDetails, MangaTitle, ProfileId};
+    use akaru_app::{AniListId, MangaDetails, MangaTitle, ProfileId, ReadingError};
 
-    use super::{Recent, action, cover_note};
+    use super::{Recent, action, cover_note, failure};
+    use crate::{NoticeAct, NoticeKind};
+
+    #[test]
+    fn offline_mode_leads_to_downloads_and_not_to_another_try() {
+        let offline = failure("The chapters", &ReadingError::Offline);
+        let broken = failure("The chapters", &ReadingError::NoPages);
+
+        assert_eq!(
+            (offline.kind, offline.act),
+            (NoticeKind::Offline, NoticeAct::Downloads)
+        );
+        assert_eq!(
+            (broken.kind, broken.act),
+            (NoticeKind::Failed, NoticeAct::Retry)
+        );
+    }
 
     #[test]
     fn recent_lists_are_bounded_and_do_not_cross_profiles() {

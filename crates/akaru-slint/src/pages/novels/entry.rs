@@ -478,7 +478,7 @@ impl NovelsController {
 
                 match result {
                     Err(error) => {
-                        data.set_notice(notice::failure("This novel", &error));
+                        data.set_notice(reading::failure("This novel", &error));
                         this.sync_focus(&ui);
                     }
                     Ok(entry) => {
