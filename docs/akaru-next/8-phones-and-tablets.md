@@ -75,9 +75,10 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   begins at its normal size.
 - The keyboard never covers the field that is written in: pages scroll, pop-ups and the chat of
   Akaru Link move above it (`Form.keyboard`). Slint scrolls to the field before a pop-up has shrunk,
-  so `form.rs` does it again afterwards (`Form.keyboard-moved`). Return puts the keyboard away,
-  except in that chat, and so does scrolling a page. A library that is searched moves up, so that
-  what it finds shows above the keyboard.
+  so `form.rs` does it again afterwards (`Form.keyboard-moved`), and keeps the field out from under
+  the navigation when the device is turned while somebody writes. Return puts the keyboard away,
+  except in that chat, and so does scrolling a page or a pop-up. A library that is searched moves
+  up, so that what it finds shows above the keyboard.
 - The chosen place in a bar rises a little with one springy move. Reduced motion removes it.
 - "Animations" in Settings follows the device until somebody chooses otherwise: Reduce Motion on an
   iPhone or iPad, or animations turned off on Android, make Akaru still. An iPhone or iPad says
@@ -308,13 +309,13 @@ build.
 | Tests | What the finger does |
 |---|---|
 | `PlacesTests` | opens every place from the bar and its sheet, every section of Settings, the filters of a search, Spotlight, notifications, the panels of Home, the marketplace, the tabs of Downloads, Live TV and the profiles, and goes back |
-| `LibraryTests` | searches a library, upright and turned, and opens what it finds |
+| `LibraryTests` | searches a library, upright and turned, opens what it finds, opens a card low on the page after writing on the side and turning back, and goes on writing while the device is turned |
 | `TitleTests` | reads the episodes and details of a title, saves it, marks it as watched, opens it from a card, holds a card, pulls a shelf, flicks a page, and changes an entry of My lists |
 | `WritingTests` | writes with the keys of the device, above the keyboard, and puts the keyboard away with return, by scrolling and by closing |
 | `PlayerTests` | plays a film of two minutes and sees that its picture moves, pauses, jumps, seeks, holds, changes subtitles and sound, opens the episodes, turns the device, fills the screen, leaves the app and comes back |
-| `TurningTests` | turns the device on every kind of page |
+| `TurningTests` | turns the device on every kind of page, and finds the play button of a title in each position |
 | `WindowTests` | makes the window of Akaru small on an iPad and sees that nothing lies under its buttons |
-| `StylesTests` | puts on every style of a phone and looks at Home |
+| `StylesTests` | puts on every style of a phone and looks at Home; on an iPad on its side it opens a library in every style and goes back with the Back sign |
 | `KeepingTests` | goes through the first start, ends the app, and finds the profile and its style again |
 | `SystemTests` | Reduce Motion, light and dark of the system |
 
@@ -356,6 +357,8 @@ AKARU_STAGE=1 AKARU_BUILT=1 AKARU_SIMULATOR=UDID scripts/mobile/test-ios-sim.sh 
 
 The classes in `apple/Phone/Tests/Stage` do in the Simulator what `idle::touch_walk::live` does on
 the computer, against the services of 8.6. Without `AKARU_STAGE=1` they are skipped.
+`AKARU_SIDEWAYS=1` lays an iPad on its side before each of them, where Akaru has the layout of the
+desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run apart.
 
 | Tests | What the finger does |
 |---|---|
@@ -365,15 +368,15 @@ the computer, against the services of 8.6. Without `AKARU_STAGE=1` they are skip
 | `SaveTests` | saves an episode, plays it with the server gone, and once more after the app's folder has moved |
 | `ListenTests` | fetches the voice and lets it read a book from a tapped line |
 | `TrackTests` | connects AniList on its page and with a token, edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
-| `ReadTests` | installs an extension and reads a web novel from it, saves a chapter of a manga and reads it with the source gone |
+| `ReadTests` | installs an extension, goes through the parts of a web novel from it and reads it, saves a chapter of a manga and reads it with the source gone |
 | `StreamTests` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
-| `HearTests` | plays an album with its words, and a channel of Live TV |
+| `HearTests` | plays an album with its words and its queue, and a channel of Live TV |
 | `BrowseTests` | turns the seasons of a series, follows the schedule to a title, opens a title of Discover, and opens a pasted web link in Safari |
 | `FindTests` | finds a film with the filters of the search, and hides spoilers |
 | `AskTests` | asks Seerr for a season |
 | `PairTests` | pairs with a computer over Akaru Link and plays from its library |
 | `GuardTests` | locks a profile with a PIN and opens it again |
-| `VisitTests` | opens every place with all services there, and pulls a page down to refresh it |
+| `VisitTests` | opens every place with all services there, pulls a page down to refresh it, and goes back from a title, a library and a manga with the Back sign of an iPad on its side |
 | `OwnTests` | names a film in Akaru’s folder and plays it, reads a manga of one's own, and finds both again after the app's folder has moved |
 
 They inherit `StageTest`, which tells the services to begin again and gives each test an empty home

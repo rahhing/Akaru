@@ -9,6 +9,7 @@ final class AskTests: StageTest {
     press("Requests, Manage")
     write("https://seerr.example", in: "Server address")
     press("Check")
+    uncover("Email")
     write("viewer@example.invalid", in: "Email")
     uncover("Password")
     write("made-up", in: "Password")

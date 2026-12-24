@@ -21,7 +21,7 @@ final class VisitTests: StageTest {
 
     for place in places {
       go(to: place)
-      until("the bar of \(place)") { title()?.name == place }
+      until("the page of \(place)") { isAt(place) }
       rest(2)
       keep("visit \(place)")
       tell("visit \(place)")
@@ -41,10 +41,38 @@ final class VisitTests: StageTest {
       by: "jellyfin", "anilist", "market", "novels", "pages", "dubs", "numbers", "strangers")
   }
 
+  func testTheBackSignOnATurnedTablet() throws {
+    try XCTSkipUnless(isTablet, "a phone has this sign at the thumb")
+    XCUIDevice.shared.orientation = .landscapeLeft
+    begin(withServer: "Jellyfin")
+    connectAniList()
+    openSeries()
+    keep("back sign of a title")
+    press("Back")
+    until("the library") { says("Library order") && !shown("Back").isEmpty }
+    rest(0.8)
+    keep("back sign of a library")
+    press("Back")
+    until("the libraries") { isAt("Libraries") && shown("Back").isEmpty }
+    go(to: "Manga")
+    press("Details")
+    until("the page of a manga") { !shown("Back").isEmpty }
+    rest(1)
+    keep("back sign of a manga")
+    press("Back")
+    until("every manga") { isAt("Manga") && shown("Back").isEmpty }
+  }
+
   func testAPageIsRefreshedByPullingItDown() {
     begin(withServer: "Jellyfin")
     rest(2)
     tellStage("forget")
+    guard !isLaid else {
+      press("More")
+      press("Refresh this page")
+      return until("a new answer") { askedAgain }
+    }
+
     drag(from: at(0.5, 0.3), down: 70)
     rest(1.5)
     XCTAssertFalse(askedAgain, "a short pull refreshed the page")

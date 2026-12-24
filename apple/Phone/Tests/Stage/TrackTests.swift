@@ -74,6 +74,7 @@ final class TrackTests: StageTest {
     tell("list editor of anilist")
     write("2026-12-24", in: "Finish date")
     keep("list editor with a date")
+    uncover("Save changes")
     press("Save changes")
     until("the change on AniList") { !changes.isEmpty }
     waitUntilGone("Save changes")
@@ -104,9 +105,7 @@ final class TrackTests: StageTest {
     seek(to: 0.8)
     until("the next episode", seconds: 30) { !shown("Play now").isEmpty }
     press("Play now")
-    until("the second episode", seconds: 30) {
-      says(Self.episodes[1]) && (0.005...0.4).contains(progress)
-    }
+    waitForNext(1)
     leaveFilm()
     until("the change on AniList", seconds: 30) { !changes.isEmpty }
 

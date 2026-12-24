@@ -25,8 +25,9 @@ use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LibraryData,
     LinkData, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow, MetadataData,
     MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation, NavigationEdge,
-    NovelsData, PageKind, PlaybackFailure, Poster, SafeEdges, SearchData, SearchMode, SettingsData,
-    ShellLayout, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance, form,
+    NovelsData, PageKind, PlaybackFailure, Poster, ProfilesData, SafeEdges, SearchData, SearchMode,
+    SettingsData, ShellLayout, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
+    form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -343,7 +344,7 @@ impl Walk {
         self.settle();
     }
 
-    fn press(&self, key: Key) -> bool {
+    fn press(&self, key: impl Into<slint::SharedString>) -> bool {
         let text: slint::SharedString = key.into();
         let window = self.ui.window();
 
@@ -1288,6 +1289,108 @@ fn return_and_scrolling_put_the_keyboard_away() {
 
     assert!(walk.press(Key::Return));
     assert!(walk.writes());
+}
+
+#[test]
+fn a_scrolled_sheet_puts_the_keyboard_away() {
+    if !runs_alone("a_scrolled_sheet_puts_the_keyboard_away") {
+        return;
+    }
+
+    let walk = Walk::new(LAID_TABLET);
+    let profiles = walk.ui.global::<ProfilesData>();
+    let lists = walk.ui.global::<MyListsData>();
+
+    walk.settle();
+    profiles.set_editor_open(true);
+    walk.wait(Duration::from_millis(600));
+    walk.write_in("Four digits");
+    walk.show_keyboard(walk.keyboard());
+
+    assert!(walk.writes());
+
+    walk.drag(walk.words("PIN lock").unwrap().center(), 0.0, -60.0);
+
+    assert!(!walk.writes(), "the profile");
+
+    profiles.set_editor_open(false);
+    walk.show_keyboard(0.0);
+    walk.open(Page::MyLists(Default::default()), PageKind::MyLists);
+    lists.set_editing(true);
+    walk.wait(Duration::from_millis(600));
+    walk.write_in("2026-12-31");
+    walk.show_keyboard(walk.keyboard());
+
+    assert!(walk.writes());
+
+    walk.drag(walk.words("Finish date").unwrap().center(), 0.0, -60.0);
+
+    assert!(!walk.writes(), "the list entry");
+}
+
+#[test]
+fn a_field_stays_in_sight_while_its_tablet_is_turned() {
+    if !runs_alone("a_field_stays_in_sight_while_its_tablet_is_turned") {
+        return;
+    }
+
+    let field = "Search this library";
+    let mut walk = Walk::new(TABLET);
+
+    walk.settle();
+    walk.open(Page::library("all"), PageKind::Library);
+    walk.write_in(field);
+    walk.show_keyboard(walk.keyboard());
+    walk.press("o");
+    walk.settle();
+
+    for size in [LAID_TABLET, TABLET] {
+        walk.turn(size);
+        walk.show_keyboard(walk.keyboard());
+        walk.settle();
+
+        let place = walk.words(field).unwrap();
+        let bar = walk.ui.global::<ShellLayout>().get_page_top();
+        let keys = size.height as f32 - walk.keyboard();
+
+        assert!(walk.writes());
+        assert!(
+            place.min_y() >= bar && place.max_y() <= keys,
+            "{place:?} between {bar} and {keys}"
+        );
+    }
+}
+
+#[test]
+fn the_style_sheet_closes_in_every_style_of_a_laid_tablet() {
+    if !runs_alone("the_style_sheet_closes_in_every_style_of_a_laid_tablet") {
+        return;
+    }
+
+    let walk = Walk::new(LAID_TABLET);
+    let home = walk.ui.global::<HomeData>();
+    let panel = walk.ui.global::<Styles>().get_panel();
+    let mut stays = Vec::new();
+
+    walk.settle();
+    for style in walk.looks() {
+        walk.wear(style);
+        home.invoke_open_panel(panel);
+        walk.wait(Duration::from_millis(600));
+
+        assert_eq!(home.get_panel(), panel);
+
+        walk.tap_named("Done");
+        walk.wait(Duration::from_millis(600));
+
+        if home.get_panel() == panel {
+            stays.push(style.key);
+            home.invoke_open_panel(panel);
+            walk.wait(Duration::from_millis(600));
+        }
+    }
+
+    assert!(stays.is_empty(), "{stays:?}");
 }
 
 #[test]

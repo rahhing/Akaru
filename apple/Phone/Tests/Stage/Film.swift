@@ -19,6 +19,7 @@ extension StageTest {
     if let tile = find("Series", file: file, line: line, { $0.kind == .button }) {
       at(spot(of: tile)).tap()
     }
+    rest(1.2)
     press(Self.series, file: file, line: line)
     wait(for: words, file: file, line: line)
     rest(1)
@@ -35,19 +36,36 @@ extension StageTest {
   func waitForFilm(
     after start: Double = 0.01, file: StaticString = #filePath, line: UInt = #line
   ) {
-    until("the film", seconds: 30, file: file, line: line) { progress > start }
+    until("the film", seconds: 30, file: file, line: line) {
+      if things.filter({ !$0.name.isEmpty }).count < 5 { touchThePicture() }
+      return progress > start
+    }
+  }
+
+  func waitForNext(_ episode: Int, file: StaticString = #filePath, line: UInt = #line) {
+    until(name(of: episode), seconds: 30, file: file, line: line) {
+      showControls(file: file, line: line)
+      return says(Self.episodes[episode]) && (0.005...0.4).contains(progress)
+    }
   }
 
   func shows(ending: String) -> Bool {
     things.contains { $0.name.hasSuffix(ending) && !$0.frame.isEmpty }
   }
 
+  private func touchThePicture() {
+    at(0.5, 0.25).tap()
+    rest(0.6)
+  }
+
   func showControls(file: StaticString = #filePath, line: UInt = #line) {
-    for _ in 0..<4 where shown("Seek").isEmpty {
-      at(0.5, 0.25).tap()
-      rest(0.6)
+    if Set(things.map(\.name)).isSuperset(of: ["Seek", "Pause"]) { touchThePicture() }
+    until("the controls", file: file, line: line) {
+      guard shown("Seek").isEmpty else { return true }
+
+      touchThePicture()
+      return !shown("Seek").isEmpty
     }
-    until("the controls", file: file, line: line) { !shown("Seek").isEmpty }
   }
 
   func pressControl(

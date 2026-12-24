@@ -948,6 +948,7 @@ component NowPlaying inherits Rectangle {
     property <length> lyric-size: clamp(Look.section-size, 18px, 30px) * (root.width < 1200px ? 0.91 : 1.14);
     property <length> side: clamp(root.height - 440px, 144px, 360px);
     property <length> gutter: PageLayout.gutter(root.width);
+    property <length> above: Form.touch ? max(21px, Form.safe.top + 8px) : 21px;
     property <float> queue-presence: MusicData.queue-open ? 1 : 0;
     property <float> art-presence: MusicData.has-backdrop ? 1 : 0;
     animate art-presence { duration: Motion.base; easing: Tokens.ease-calm; }
@@ -969,7 +970,7 @@ component NowPlaying inherits Rectangle {
 
     HorizontalLayout {
         x: root.gutter;
-        y: 21px;
+        y: root.above;
         width: parent.width - 2 * root.gutter;
         height: 40px;
         spacing: 10px;
@@ -1003,9 +1004,9 @@ component NowPlaying inherits Rectangle {
 
     HorizontalLayout {
         x: root.gutter;
-        y: 80px;
+        y: root.above + 59px;
         width: root.width - 2 * root.gutter;
-        height: root.height - 104px;
+        height: root.height - self.y - 24px;
         spacing: 56px;
 
         VerticalLayout {

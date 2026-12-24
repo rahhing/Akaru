@@ -40,8 +40,10 @@ final class BeginTests: StageTest {
     rest(2)
     keep("first home from a server")
     tell("first home from a server")
-    press("More")
-    wait(for: Self.name)
+    if !isLaid {
+      press("More")
+      wait(for: Self.name)
+    }
     checkUnderstood(by: "jellyfin", "strangers")
   }
 }

@@ -1,13 +1,35 @@
 import XCTest
 
 extension FingerTest {
+  private var top: CGFloat { screen.minY + 110 }
+
+  var isLaid: Bool { isTablet && screen.width > screen.height }
+
   func title() -> Thing? {
+    guard !isLaid else {
+      let links = things.filter { $0.kind == .button && $0.frame.maxY < top }
+
+      return links.first(where: \.isChosen) ?? links.first { $0.name == "More" }
+    }
+
     let foot = screen.maxY - 130
 
     return things.last { thing in
       thing.kind == .button && thing.frame.minY > foot && thing.frame.minX < 90
         && thing.frame.width > 100
     }
+  }
+
+  func isAt(_ place: String) -> Bool {
+    guard isLaid else { return title()?.name == place }
+
+    return shown(place).contains { $0.isChosen || $0.frame.minY > top }
+  }
+
+  func pressOnThePage(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+    let thing = find(name, file: file, line: line) { !isLaid || $0.frame.minY > top }
+
+    if let thing { at(spot(of: thing)).tap() }
   }
 
   func showPlaces(file: StaticString = #filePath, line: UInt = #line) {
@@ -22,7 +44,22 @@ extension FingerTest {
     rest(0.4)
   }
 
+  private func goAlongTheTop(to place: String, file: StaticString, line: UInt) {
+    let isInTheBar = { (thing: Thing) in thing.kind == .button && thing.frame.maxY < self.top }
+
+    until("the bar", file: file, line: line) { title() != nil }
+    if let chosen = shown(place).first(where: isInTheBar) {
+      return at(chosen.middle).tap()
+    }
+    if let more = find("More", file: file, line: line, isInTheBar) { at(more.middle).tap() }
+    if let chosen = find(place, file: file, line: line, { $0.kind == .button }) {
+      at(chosen.middle).tap()
+    }
+  }
+
   func go(to place: String, file: StaticString = #filePath, line: UInt = #line) {
+    guard !isLaid else { return goAlongTheTop(to: place, file: file, line: line) }
+
     showPlaces(file: file, line: line)
 
     let foot = title()?.frame.minY ?? screen.maxY

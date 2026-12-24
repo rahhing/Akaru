@@ -25,7 +25,8 @@ xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences \
 mkdir -p -- "$pictures" "$phone/results"
 rm -rf -- "$results"
 
-TEST_RUNNER_AKARU_PICTURES="$pictures" xcodebuild test-without-building \
+TEST_RUNNER_AKARU_PICTURES="$pictures" TEST_RUNNER_AKARU_SIDEWAYS="${AKARU_SIDEWAYS:-0}" \
+    xcodebuild test-without-building \
     -project apple/Phone/AkaruPhone.xcodeproj -scheme AkaruPhone -configuration Debug \
     -destination "$destination" -derivedDataPath "$phone/DerivedData" \
     -resultBundlePath "$results" -parallel-testing-enabled NO -quiet \
