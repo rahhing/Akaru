@@ -64,17 +64,17 @@ define_class!(
             }
         }
 
-        #[unsafe(method(fallAsleep))]
-        fn fall_asleep(&self) {
+        #[unsafe(method(goAway))]
+        fn go_away(&self) {
             if let Some(state) = self.state() {
-                state.sleep(true);
+                state.leave(true);
             }
         }
 
-        #[unsafe(method(wakeUp))]
-        fn wake_up(&self) {
+        #[unsafe(method(comeBack))]
+        fn come_back(&self) {
             if let Some(state) = self.state() {
-                state.sleep(false);
+                state.leave(false);
             }
         }
     }
@@ -99,11 +99,8 @@ impl Stage {
 
         unsafe {
             for (news, change) in [
-                (
-                    UIApplicationDidEnterBackgroundNotification,
-                    sel!(fallAsleep),
-                ),
-                (UIApplicationWillEnterForegroundNotification, sel!(wakeUp)),
+                (UIApplicationDidEnterBackgroundNotification, sel!(goAway)),
+                (UIApplicationWillEnterForegroundNotification, sel!(comeBack)),
             ] {
                 center.addObserver_selector_name_object(&stage, change, Some(news), None);
             }
@@ -132,6 +129,7 @@ struct State {
     glasses: RefCell<Vec<Retained<UIVisualEffectView>>>,
     visible: Cell<bool>,
     floating: Cell<bool>,
+    away: Cell<bool>,
     asleep: Cell<bool>,
     settling: Timer,
     parting: Timer,
@@ -198,7 +196,13 @@ impl State {
 
     fn float(&self, floating: bool) {
         self.floating.set(floating);
+        self.rest();
         self.reveal();
+    }
+
+    fn leave(&self, away: bool) {
+        self.away.set(away);
+        self.rest();
     }
 
     fn reveal(&self) {
@@ -207,8 +211,10 @@ impl State {
         self.open_interface();
     }
 
-    fn sleep(&self, asleep: bool) {
-        if asleep && self.floating.get() || self.asleep.replace(asleep) == asleep {
+    fn rest(&self) {
+        let asleep = self.away.get() && !self.floating.get();
+
+        if self.asleep.replace(asleep) == asleep {
             return;
         }
 
@@ -413,6 +419,7 @@ impl AvFoundationPresenter {
             glasses: RefCell::default(),
             visible: Cell::default(),
             floating: Cell::default(),
+            away: Cell::default(),
             asleep: Cell::default(),
             settling: Timer::default(),
             parting: Timer::default(),
