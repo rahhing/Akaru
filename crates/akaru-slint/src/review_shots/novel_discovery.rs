@@ -9,7 +9,7 @@ use slint::{
 use super::{
     Shots, art,
     find::{all_labelled, click, click_labelled, labelled, middle},
-    review_window, save, strings,
+    review_window, save, size_in_hand, strings,
 };
 use crate::{
     Feature, FocusState, HomeRail, HoverCard, Ids, Motion, Notice, NovelsData, PageKind, Poster,
@@ -123,7 +123,7 @@ fn capture(shots: &Shots, style: &str, name: &str) {
     save(
         &shots.output.join(format!("{style}-{name}.png")),
         &shots.pump,
-        shots.size,
+        shots.pump.window.size(),
     )
     .unwrap();
 }
@@ -312,7 +312,7 @@ fn review_novel_discovery() {
         .map(|index| art("p", index, || landscape(index, false)))
         .collect::<Vec<_>>();
 
-    form::connect(ui, env::var_os("AKARU_REVIEW_TOUCH").is_some());
+    form::connect(ui, size_in_hand().is_some());
     styles::offer(ui);
     ui.global::<Motion>().set_live(false);
     ui.set_rail_current(Page::Novels.rail_key());

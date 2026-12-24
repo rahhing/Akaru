@@ -203,6 +203,15 @@ it scrolls every page in every style, opens every place, taps every choice, open
 pulls a shelf, enlarges a manga page, writes in every field with the keyboard shown, goes back, and
 leaves the app while a video plays.
 
+The drawings made for the desktop can be held in the hand too. `AKARU_IN_HAND=390x844` opens any of
+the ignored `review_…` tests in `review_shots` with a phone's margins, look and finger, at that
+size; `834x1194` and `1194x834` do the same for a tablet:
+
+```sh
+AKARU_IN_HAND=390x844 AKARU_REVIEW_SHOTS=$PWD/target/shots cargo test -p akaru-slint --lib \
+  screenshot::review_shots::review_screens -- --ignored --exact --test-threads=1
+```
+
 `idle::touch_walk::live` goes further. Each of its tests starts the whole app with its own empty
 data folder beside the made-up services of `akaru-stage`, and does one thing from beginning to end
 with a finger, once at 390x844, once at 834x1194 and once at 1194x834:

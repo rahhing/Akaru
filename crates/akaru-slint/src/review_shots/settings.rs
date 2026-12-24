@@ -97,6 +97,7 @@ fn capture(width: u32, height: u32) {
     };
     let layout = ui.global::<ShellLayout>();
 
+    data.set_inside(true);
     shots.advance(Duration::from_secs(2));
     take("look-and-feel.png");
     for (edge, label) in [
