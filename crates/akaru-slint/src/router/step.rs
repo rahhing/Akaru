@@ -7,7 +7,7 @@ use super::{
     Router,
     position::{Checkpoint, RouteHistory},
 };
-use crate::{Form, Ids, NavState, SettingsData, navigation::Page};
+use crate::{Ids, NavState, navigation::Page};
 
 type Direction = fn(&mut RouteHistory, Rc<Checkpoint>) -> Option<Rc<Checkpoint>>;
 
@@ -33,10 +33,8 @@ impl Router {
         }
 
         if let Some(ui) = self.ctx.ui.upgrade()
-            && ui.global::<Form>().get_slim()
-            && ui.global::<SettingsData>().get_inside()
+            && self.settings.return_to_list(&ui)
         {
-            ui.global::<SettingsData>().set_inside(false);
             return true;
         }
 

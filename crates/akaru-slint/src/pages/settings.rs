@@ -164,6 +164,8 @@ pub struct SettingsHub {
     controller: RefCell<std::rc::Weak<SettingsController>>,
     write: RefCell<Option<JoinHandle<()>>>,
     home_save_busy: Cell<bool>,
+    chosen: Cell<bool>,
+    from_list: Cell<bool>,
     home_lookup: RefCell<Option<tokio::task::AbortHandle>>,
 }
 
@@ -176,6 +178,8 @@ impl SettingsHub {
             controller: RefCell::default(),
             write: RefCell::new(None),
             home_save_busy: Cell::new(false),
+            chosen: Cell::default(),
+            from_list: Cell::default(),
             home_lookup: RefCell::new(None),
         });
 
@@ -327,11 +331,43 @@ impl SettingsHub {
 
         self.clear_search(ui);
         ui.invoke_reclaim_keys();
+        self.chosen.set(true);
         if same {
             self.show(ui, panel);
+            self.enter(ui, tab(panel));
         } else {
             self.ctx.open(Page::Settings(tab(panel)));
         }
+    }
+
+    pub fn enter(&self, ui: &AppWindow, tab: SettingsTab) {
+        let data = ui.global::<SettingsData>();
+        let chosen = self.chosen.take();
+        let was_in_settings = matches!(
+            ui.get_page(),
+            crate::PageKind::Settings
+                | crate::PageKind::Accounts
+                | crate::PageKind::SettingsServerSignIn
+        );
+
+        if chosen && !data.get_inside() {
+            self.from_list.set(true);
+        } else if !was_in_settings {
+            self.from_list.set(false);
+        }
+        data.set_inside(chosen || tab != SettingsTab::App);
+    }
+
+    pub fn return_to_list(&self, ui: &AppWindow) -> bool {
+        let data = ui.global::<SettingsData>();
+        let returns =
+            ui.global::<crate::Form>().get_slim() && data.get_inside() && self.from_list.get();
+
+        if returns {
+            data.set_inside(false);
+        }
+
+        returns
     }
 
     pub fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {

@@ -145,7 +145,6 @@ export component SettingsSidebar inherits Rectangle {
             focused: root.focused == index;
             activated => {
                 SettingsData.select(section.panel);
-                SettingsData.inside = true;
             }
 
             GlowIcon {
@@ -430,13 +429,14 @@ component PreferenceRow inherits Rectangle {
     property <length> label-height: name.preferred-height + (root.setting.detail != "" ? 4px + detail.preferred-height : 0px);
     property <length> line-height: root.stacked ? root.label-height + 12px + root.control-height
         : max(root.control-height, root.label-height);
+    property <length> picker-height: Form.slim ? 302px : 248px;
     property <length> regular-height: max(Look.row-height + 4px, root.line-height + SettingsLayout.space(26px));
 
     height: root.styles ? ceil(root.setting.options.length / Styles.columns) * root.style-line + 12px
         : root.gallery ? root.gallery-line * root.galleries + 12px
         : root.kind == SettingControl.home-item ? SettingsLayout.row
         : root.more ? SettingsLayout.row - 10px
-        : root.regular-height + root.picker * 248px;
+        : root.regular-height + root.picker * root.picker-height;
 
     animate picker { duration: Motion.base; easing: Tokens.ease-calm; }
 
@@ -643,7 +643,7 @@ component PreferenceRow inherits Rectangle {
 
     if root.picker > 0: Rectangle {
         y: root.regular-height;
-        height: root.picker * 248px;
+        height: root.picker * root.picker-height;
         width: parent.width;
         clip: root.picker < 1;
         opacity: root.picker;

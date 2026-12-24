@@ -197,6 +197,7 @@ impl Router {
                 let panel = crate::pages::settings::panel(*tab)
                     .ok_or_else(|| crate::text::explain(&PageError::NoTitle))?;
 
+                self.settings.enter(ui, *tab);
                 self.settings.show(ui, panel);
 
                 if panel == SettingsPanel::Requests {
