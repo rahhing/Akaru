@@ -46,7 +46,7 @@ pub struct Links {
 struct Saving {
     added: usize,
     known: usize,
-    refused: Option<DownloadError>,
+    refused: Vec<DownloadError>,
 }
 
 impl Links {
@@ -74,27 +74,31 @@ impl Saving {
         let mut saving = Self {
             added: 0,
             known: 0,
-            refused: None,
+            refused: Vec::new(),
         };
 
         for result in results {
             match result {
                 Ok(EnqueueOutcome::Enqueued(_)) => saving.added += 1,
                 Ok(EnqueueOutcome::Deduplicated { .. }) => saving.known += 1,
-                Err(error) => {
-                    saving.refused.get_or_insert(error);
-                }
+                Err(error) => saving.refused.push(error),
             }
         }
         saving
     }
 
     fn message(&self) -> String {
-        match (self.added, self.known, &self.refused) {
-            (0, 0, Some(error)) => text::explain(error),
+        let kept = match (self.added, self.known, &self.refused[..]) {
+            (0, 0, [error, ..]) => return text::explain(error),
             (0, _, _) => "Already in Downloads".to_owned(),
             (1, _, _) => "Added to Downloads".to_owned(),
             (added, _, _) => format!("Added {added} videos to Downloads"),
+        };
+
+        match self.refused.len() {
+            0 => kept,
+            1 => format!("{kept}. Couldn’t add one other."),
+            lost => format!("{kept}. Couldn’t add {lost} others."),
         }
     }
 }
@@ -611,16 +615,22 @@ mod tests {
             Saving::of([refused()]).message(),
             text::explain(&WebVideoError::Offline)
         );
-        for (added, known, message) in [
-            (0, 1, "Already in Downloads"),
-            (1, 0, "Added to Downloads"),
-            (12, 3, "Added 12 videos to Downloads"),
+        for (added, known, lost, message) in [
+            (0, 1, 0, "Already in Downloads"),
+            (1, 0, 0, "Added to Downloads"),
+            (12, 3, 0, "Added 12 videos to Downloads"),
+            (
+                12,
+                0,
+                1,
+                "Added 12 videos to Downloads. Couldn’t add one other.",
+            ),
+            (0, 2, 3, "Already in Downloads. Couldn’t add 3 others."),
         ] {
-            let saving = Saving {
-                added,
-                known,
-                refused: None,
-            };
+            let mut saving = Saving::of((0..lost).map(|_| refused()));
+
+            saving.added = added;
+            saving.known = known;
 
             assert_eq!(saving.message(), message);
         }
