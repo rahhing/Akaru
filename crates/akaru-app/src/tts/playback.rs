@@ -107,21 +107,9 @@ impl SpeechPlayback {
 }
 
 fn audio_profile() -> StartupProfile {
-    let profile = StartupProfile::audio_only()
+    StartupProfile::audio_only()
         .with_option("keep-open", "no")
-        .with_option("user-agent", akaru_net::akaru_user_agent());
-
-    #[cfg(feature = "stand-in")]
-    let profile = if crate::stand_in::is_silent() {
-        StartupProfile {
-            audio_output: akaru_player::profile::AudioOutput::Null,
-            ..profile
-        }
-    } else {
-        profile
-    };
-
-    profile
+        .with_option("user-agent", akaru_net::akaru_user_agent())
 }
 
 impl App {

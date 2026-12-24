@@ -146,6 +146,7 @@ pub struct Options {
     pub scroll_bench: Option<Duration>,
     pub deep_link: Option<akaru_app::DeepLink>,
     pub software: bool,
+    pub silent: bool,
     pub touch: bool,
 }
 
@@ -429,6 +430,10 @@ fn bind_session(
 }
 
 fn open_window(options: &Options) -> Result<(), LaunchError> {
+    if options.silent {
+        akaru_player::profile::play_silently();
+    }
+
     let instance = if options.offline() {
         None
     } else {
@@ -633,6 +638,7 @@ impl Default for Options {
             scroll_bench: None,
             deep_link: None,
             software: false,
+            silent: false,
             touch: form::BUILT_FOR_TOUCH,
         }
     }
@@ -650,6 +656,7 @@ impl Options {
             match argument.as_str() {
                 "--offline" => options.source = Source::Offline,
                 "--software" => options.software = true,
+                "--silent" => options.silent = true,
                 "--touch" => options.touch = true,
                 "--screenshot" => {
                     options.screenshot =
@@ -749,6 +756,14 @@ mod tests {
             RouteName::parse("schedule").ok(),
             Some(RouteName::Page(Page::Schedule))
         );
+    }
+
+    #[test]
+    fn sound_is_on_unless_asked_otherwise() -> Result<(), LaunchError> {
+        assert!(!parse(&[])?.silent);
+        assert!(parse(&["--silent"])?.silent);
+
+        Ok(())
     }
 
     #[test]

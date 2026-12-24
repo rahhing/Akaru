@@ -1,3 +1,11 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static SILENT: AtomicBool = AtomicBool::new(false);
+
+pub fn play_silently() {
+    SILENT.store(true, Ordering::Relaxed);
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VideoOutput {
     Disabled,
@@ -184,6 +192,7 @@ impl StartupProfile {
         }
         match &self.audio_output {
             AudioOutput::Disabled => options.push(("aid".into(), "no".into())),
+            _ if SILENT.load(Ordering::Relaxed) => options.push(("ao".into(), "null".into())),
             AudioOutput::Null => options.push(("ao".into(), "null".into())),
             AudioOutput::Auto => {}
             AudioOutput::Named(name) => options.push(("ao".into(), name.clone())),

@@ -18,11 +18,6 @@ use crate::{
 
 static DEBRID: Mutex<Option<Url>> = Mutex::new(None);
 static NEARBY_PAGES: AtomicBool = AtomicBool::new(false);
-static SILENT: AtomicBool = AtomicBool::new(false);
-
-pub(crate) fn is_silent() -> bool {
-    SILENT.load(Ordering::Relaxed)
-}
 
 pub(crate) fn pages_are_nearby() -> bool {
     NEARBY_PAGES.load(Ordering::Relaxed)
@@ -70,7 +65,7 @@ impl App {
     }
 
     pub fn speak_silently_with(&self, voice: Box<dyn Synthesizer>) -> Result<(), TtsServiceError> {
-        SILENT.store(true, Ordering::Relaxed);
+        akaru_player::profile::play_silently();
 
         *self.tts.engine.lock() = Some(tts::Engine::around(voice)?);
 
