@@ -314,6 +314,59 @@ fn no_navigation_darkens_the_name_of_a_title() {
     }
 }
 
+fn light_beside(pump: &Pump, ui: &AppWindow, text: &str) -> (u8, u8) {
+    let name = all_starting_with(ui, text)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| labelled(ui, &format!("4. {text}")));
+    let pixels = pump.pixels.borrow();
+
+    let (left, middle) = (name.origin.x as usize, name.center().y as usize);
+    let light = |column: usize| {
+        (middle - 3..=middle + 3)
+            .map(|line| pixels[line * pump.width + column].g)
+            .max()
+            .unwrap_or_default()
+    };
+
+    let right = (left..name.max_x() as usize)
+        .rfind(|column| light(*column) > 220)
+        .expect("letters");
+    let ground = light(right + 40);
+
+    (
+        light(left - 3).saturating_sub(ground),
+        light(right + 4).saturating_sub(ground),
+    )
+}
+
+#[test]
+fn the_name_of_the_chosen_episode_glows_on_both_sides() {
+    let (pump, ui, _context) = review_window(2000, 1125);
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    show_series(&ui, still(120));
+    styles::offer(&ui);
+
+    let episodes = ui.global::<TitleData>().get_episodes();
+    let mut chosen = episodes.row_data(3).expect("a fourth episode");
+
+    chosen.title = "Lantern Hour".into();
+    episodes.set_row_data(3, chosen);
+
+    for style in styles::STYLES {
+        wear(&pump, &ui, style.key);
+
+        let (before, after) = light_beside(&pump, &ui, "Lantern Hour");
+
+        assert!(
+            after > 12 && before * 2 > after,
+            "{}: {before} before the name, {after} after it",
+            style.key
+        );
+    }
+}
+
 #[test]
 fn no_navigation_darkens_the_name_of_a_novel_opened_from_its_page() {
     let (pump, ui, _context) = review_window(2000, 1125);

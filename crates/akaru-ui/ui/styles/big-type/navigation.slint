@@ -1,4 +1,5 @@
 import { FocusRing, Icon } from "../../components/basics.slint";
+import { GlowIcon, GlowText } from "../../components/glow.slint";
 import { CountBadge } from "../../components/nav-bar.slint";
 import { Motion } from "../../components/motion.slint";
 import { PageHead, PageLayout } from "../../components/page-layout.slint";
@@ -78,10 +79,9 @@ component MenuWord inherits Rectangle {
     callback reached(length, length);
 
     property <bool> pointed: NavState.more-focus == root.item.key;
-    property <float> light: root.pointed ? 1 : root.signed ? WordInk.sign : WordInk.place;
+    property <bool> current: Navigation.current == root.item.key;
+    property <float> rest: root.signed ? WordInk.sign : WordInk.place;
     property <length> name-x: root.signed ? round(root.size * 1.8 / 1px) * 1px : -0.045 * root.size;
-
-    animate light { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     function tell() {
         if root.pointed { root.reached(root.absolute-position.y, root.height); }
@@ -93,6 +93,8 @@ component MenuWord inherits Rectangle {
     accessible-role: button;
     accessible-label: root.item.label;
     accessible-description: root.item.badge;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
     accessible-action-default => { root.chosen(root.item.key); }
 
     if root.portrait: Avatar {
@@ -101,22 +103,27 @@ component MenuWord inherits Rectangle {
         size: round(root.size * 1.36 / 1px) * 1px;
     }
 
-    if root.signed && !root.portrait: Icon {
+    if root.signed && !root.portrait: GlowIcon {
         x: 0px;
         source: root.item.icon;
         size: root.size;
-        tint: Theme.ink.with-alpha(root.light);
+        lit: root.current;
+        near: root.pointed;
+        rest: root.rest;
+        touched: 1;
     }
 
-    name := Text {
+    name := GlowText {
         x: root.name-x;
-        width: ceil(self.preferred-width / 1px) * 1px + 2px;
+        width: ceil(self.text-width / 1px) * 1px + 2px;
         text: root.item.label;
-        color: Theme.ink.with-alpha(root.light);
         font-size: root.size;
         font-weight: root.weight;
         letter-spacing: (root.signed ? -0.025 : -0.045) * root.size;
-        vertical-alignment: center;
+        lit: root.current;
+        near: root.pointed;
+        rest: root.rest;
+        touched: 1;
     }
 
     count := Text {

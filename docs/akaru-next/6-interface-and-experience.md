@@ -680,8 +680,8 @@ shared component library: the `akaru-slint` design-system module and `AkaruUI`.
   chips, rows of a menu, places in Settings, pages of a reader, tiles of the Mosaic dock. Its words
   and signs glow, and no plate, tile or moving line appears behind or below them. In a list of
   choices the pointer and the keyboard bring the dim glow, and the keyboard adds a thin outline.
-  A card or a tile that is chosen gets a brighter edge beside its glowing name. A row with several
-  parts keeps a faint surface while the pointer is on it, never for being chosen.
+  The edge of a card, tile or picture answers the pointer and the keyboard only, never the choice. A
+  row with several parts keeps a faint surface while the pointer is on it, never for being chosen.
 - **Badges:** 18 px high with 11 px bold text, at the icon's top right corner; at the end of the row
   in a side bar with names.
 - **Pressing the current link** glides the page back to its top. The page is not loaded again.
@@ -1298,7 +1298,7 @@ Keyboard shortcuts. S on the Search page goes to that page's own field instead.
   chosen cover or row, such as Resume and Details, at its right those that are always there, such as
   Search everywhere and Advanced search. They can be clicked and reached with the arrows.
 - **Chosen.** The name of the chosen cover, row, word or action glows like everywhere else. The
-  cover itself gets a brighter edge. The choice stays with its title when later answers move the rows,
+  cover the keys stand on also gets a brighter edge. The choice stays with its title when later answers move the rows,
   and a cover that no longer fits after the window got narrower cannot be chosen.
 - **Reach.** The words All, My library, Anime, Manga and Music appear once a title is typed and limit
   the search. Tab moves through them. Narrow windows show the chosen one only.

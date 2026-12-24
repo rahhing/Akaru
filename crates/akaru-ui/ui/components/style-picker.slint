@@ -1,5 +1,6 @@
 import { FocusRing } from "basics.slint";
 import { Button, PressKeys } from "buttons.slint";
+import { GlowText } from "glow.slint";
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -54,8 +55,8 @@ export component StyleTile inherits Rectangle {
         x: 0px;
         y: 0px;
         border-radius: Look.card-corner;
-        border-width: root.current ? 2px : 1px;
-        border-color: Theme.ink.with-alpha(root.current ? 0.86 : touch.has-hover ? 0.3 : 0.12);
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(touch.has-hover ? 0.3 : 0.12);
         animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
@@ -68,19 +69,15 @@ export component StyleTile inherits Rectangle {
         shown: root.marked;
     }
 
-    Text {
+    GlowText {
         x: 2px;
         y: picture.height + 7px;
         width: parent.width - 4px;
         height: 18px;
         text: root.option.name;
-        color: Theme.ink.with-alpha(root.current ? 1 : 0.78);
-        font-size: 14px;
-        font-weight: Tokens.weight-semibold;
-        vertical-alignment: center;
-        overflow: elide;
-
-        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        rest: 0.72;
+        lit: root.current;
+        near: touch.has-hover || root.marked;
     }
 
     Text {

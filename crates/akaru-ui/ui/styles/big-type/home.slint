@@ -1,5 +1,6 @@
 import { Feed } from "../../home/feed.slint";
 import { FocusRing } from "../../components/basics.slint";
+import { GlowText } from "../../components/glow.slint";
 import { Controls } from "../../components/controls.slint";
 import { FeatureAction, FeatureCover } from "../../components/hero.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
@@ -117,19 +118,23 @@ component TitleWord inherits Rectangle {
         }
     }
 
-    WordText {
+    GlowText {
+        x: -0.045 * root.word;
         y: root.shift;
         width: min(root.free, WordMetrics.reach(parent.width)) - self.x;
         height: root.line;
-        word: root.word;
         text: root.name;
-        color: Theme.ink.with-alpha(root.selected ? 1 : touch.has-hover ? WordInk.title + 0.24 : WordInk.title);
+        font-size: root.word;
+        font-weight: 800;
+        letter-spacing: -0.045 * root.word;
+        lit: root.selected;
+        near: touch.has-hover;
+        rest: WordInk.title;
+        touched: WordInk.title + 0.24;
         accessible-role: button;
         accessible-label: root.name;
         accessible-description: root.number;
         accessible-action-default => { Feed.open-episode(root.episode.id); }
-
-        animate color { duration: Motion.base; easing: Tokens.ease-calm; }
     }
 
     if root.unfolded > 0: HorizontalLayout {

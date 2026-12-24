@@ -4,7 +4,6 @@ import { AccentOption, AppearancePreview, NavigationEdge, SettingsData, ShellLay
 import { Look } from "../styles.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { Icon } from "basics.slint";
-import { Button } from "buttons.slint";
 import { Motion } from "motion.slint";
 import { GlowText } from "glow.slint";
 
@@ -122,7 +121,7 @@ component PreviewOption inherits ActionTarget {
     horizontal-stretch: 1;
     border-radius: Look.card-corner * 4 / 3;
     property <bool> narrow: root.width < 115px || name.preferred-width + 36px > root.width;
-    border-color: Theme.ink.with-alpha(root.focused ? 0.75 : root.current ? 0.42 : root.hot ? 0.25 : 0.09);
+    border-color: Theme.ink.with-alpha(root.focused ? 0.75 : root.hot ? 0.25 : 0.09);
     subtle: true;
 
     Miniature {

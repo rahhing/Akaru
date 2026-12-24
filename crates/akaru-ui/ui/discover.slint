@@ -10,6 +10,7 @@ import { Tokens } from "generated/tokens.slint";
 import { Episode, Poster, Slide } from "data.slint";
 import { BrowseMemory, FocusState, HoverCard, Ids, Tip } from "state.slint";
 import { Icon } from "components/basics.slint";
+import { GlowText } from "components/glow.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { BackdropSpotlight } from "components/hero.slint";
 import { MediaBackdrop } from "components/banner.slint";
@@ -56,17 +57,13 @@ component SourceChoice inherits Row {
     accessible-description: root.current ? "Current source" : "";
     accessible-action-default => { root.picked(); }
 
-    Text {
+    GlowText {
         x: 13px;
         width: parent.width - 48px;
         text: root.label;
-        color: Theme.ink.with-alpha(root.current ? 1 : 0.76);
-        font-size: 14px;
-        font-weight: Tokens.weight-semibold;
-        vertical-alignment: center;
-        overflow: elide;
-
-        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        rest: 0.76;
+        lit: root.current;
+        near: touch.has-hover;
     }
 
     if root.current: Icon {

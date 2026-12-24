@@ -366,9 +366,7 @@ component EpisodeTile inherits Rectangle {
             Rectangle {
                 border-radius: 10px;
                 border-width: 1px;
-                border-color: #ffffff.with-alpha(thumb.current ? 0.55 : 0.12);
-
-                animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+                border-color: #ffffff.with-alpha(0.12);
             }
 
             FocusRing {

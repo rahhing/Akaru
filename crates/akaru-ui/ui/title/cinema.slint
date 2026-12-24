@@ -1,5 +1,4 @@
 import { Theme } from "../generated/theme.slint";
-import { Tokens } from "../generated/tokens.slint";
 import { EpisodeRow } from "../data.slint";
 import { FocusState, Ids } from "../state.slint";
 import { TitleData } from "../pages.slint";
@@ -7,6 +6,7 @@ import { ShellLayout } from "../settings-data.slint";
 import { Controls } from "../components/controls.slint";
 import { Look } from "../styles.slint";
 import { RailViewport } from "../components/carousel.slint";
+import { GlowText } from "../components/glow.slint";
 import { EpisodeBase, EpisodeStill } from "episodes.slint";
 import { TitleForm } from "form.slint";
 import { HeadShapes } from "head.slint";
@@ -34,23 +34,17 @@ component EpisodeCard inherits EpisodeBase {
         hot: root.hot;
         playable: root.playable;
     }
-    Rectangle {
-        y: 0px;
-        height: still.height;
-        border-radius: still.border-radius;
-        border-width: root.current ? 1.5px : 0px;
-        border-color: Theme.ink.with-alpha(0.72);
-    }
-    Text {
+    GlowText {
         x: 0px;
         y: still.height + 10px;
         width: parent.width - (root.protected-episode ? 66px : 0px);
         height: 20px;
         text: (root.item.number > 0 && root.name != root.identity ? root.item.number + ". " : "") + root.name;
-        color: Theme.ink;
         font-size: 15px;
-        font-weight: Tokens.weight-semibold;
-        overflow: elide;
+        lit: root.current;
+        near: root.hot;
+        rest: root.item.watched ? 0.62 : 0.86;
+        touched: 1;
     }
     Text {
         x: 0px;
@@ -99,6 +93,7 @@ component EpisodeRail inherits Rectangle {
         arrow-center: root.still-height / 2;
         pitch: root.pitch;
         card-width: root.card-width;
+        bleed: root.pitch - root.card-width;
         focused-index: root.leaving ? -1 : FocusState.index-in(Ids.title, Ids.title-episodes-row);
         pan-page(distance) => { root.pan(distance); }
 

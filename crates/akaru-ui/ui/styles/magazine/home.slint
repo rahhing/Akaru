@@ -1,7 +1,8 @@
 import { RailLink } from "../../home/heading.slint";
 import { NovelFilters } from "../../home/reading-tools.slint";
 import { Feed } from "../../home/feed.slint";
-import { FocusRing, Icon } from "../../components/basics.slint";
+import { FocusRing } from "../../components/basics.slint";
+import { GlowText } from "../../components/glow.slint";
 import { RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
 import { EpisodeCard, EpisodeMetrics, EpisodeRail } from "../../components/episode.slint";
 import { FeatureAction, FeatureButtons, FeatureCover, FeaturePanel, SlideFacts, SpotlightCopy, SpotlightMotion } from "../../components/hero.slint";
@@ -132,15 +133,14 @@ component PageNumber inherits Rectangle {
     accessible-label: "Show title " + root.number;
     accessible-action-default => { root.clicked(); }
 
-    digits := Text {
+    digits := GlowText {
+        width: parent.width;
         text: root.number;
-        color: Theme.ink.with-alpha(root.current ? 1 : touch.has-hover ? 0.72 : 0.38);
         font-size: 15px;
-        font-weight: Tokens.weight-semibold;
         horizontal-alignment: center;
-        vertical-alignment: center;
-
-        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        lit: root.current;
+        near: touch.has-hover;
+        rest: 0.38;
     }
 
     touch := TouchArea {

@@ -5,6 +5,7 @@ import { Ids } from "../state.slint";
 import { TitleData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { Icon } from "../components/basics.slint";
+import { GlowArt, GlowText } from "../components/glow.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { PagePlate, Plates } from "../components/plate.slint";
 import { Look } from "../styles.slint";
@@ -15,9 +16,13 @@ import { TitleHead } from "header.slint";
 import { ShownTitle } from "model.slint";
 import { SeasonLine, SourceButton, TitleTabs } from "parts.slint";
 
+global LineMetrics {
+    out property <length> inset: 14px;
+}
+
 component EpisodeLine inherits EpisodeBase {
     in property <length> letter;
-    property <length> inset: 14px;
+    property <length> inset: LineMetrics.inset;
     property <bool> open: root.hot || root.current;
     property <bool> partial: root.item.progress > 0 && !root.item.watched;
     property <length> number-width: root.letter * 2.5;
@@ -38,28 +43,29 @@ component EpisodeLine inherits EpisodeBase {
         height: 1px;
         background: Theme.ink.with-alpha(0.08);
     }
-    Text {
+    GlowText {
         x: root.inset;
         width: root.number-width - 12px;
         text: root.item.number > 0 ? root.item.number : "";
-        color: Theme.ink.with-alpha(root.open ? 1 : 0.34);
         font-size: root.letter * 1.18;
         font-weight: 800;
         letter-spacing: self.font-size * -0.04;
-        vertical-alignment: center;
-        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        lit: root.current;
+        near: root.hot;
+        rest: 0.34;
+        touched: 1;
     }
-    Text {
+    GlowText {
         x: root.inset + root.number-width;
         width: max(0px, (root.open ? root.still-x : length.x) - self.x - (root.protected-episode ? 84px : 24px));
         text: root.name;
-        color: Theme.ink.with-alpha(root.open ? 1 : root.item.watched ? 0.4 : 0.86);
         font-size: root.letter;
         font-weight: Tokens.weight-bold;
         letter-spacing: root.letter * -0.035;
-        vertical-alignment: center;
-        overflow: elide;
-        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        lit: root.current;
+        near: root.hot;
+        rest: root.item.watched ? 0.4 : 0.86;
+        touched: 1;
     }
     if root.open: EpisodeStill {
         x: root.still-x;
@@ -222,13 +228,16 @@ export component TypeForm inherits TitleForm {
     }
 
     if ShownTitle.section == 0: Rectangle {
-        x: root.gutter - 14px;
+        x: root.gutter - GlowArt.margin;
         y: root.panel-y;
-        width: root.column-width + 28px;
+        width: root.column-width + 2 * GlowArt.margin;
         height: root.panel-height;
         clip: true;
 
         Reveal {
+            x: GlowArt.margin - LineMetrics.inset;
+            width: parent.width - 2 * self.x;
+
             if root.fading && root.incoming < 1: EpisodeList {
                 pitch: root.pitch;
                 letter: root.letter;
