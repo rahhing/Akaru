@@ -21,6 +21,7 @@ use tokio::{
     task::AbortHandle,
 };
 
+use super::badge::Count;
 use crate::{
     AppWindow, DownloadActions, DownloadPhase, DownloadStatus, MangaChapterRow, navigation::Page,
     pages::Context,
@@ -312,12 +313,8 @@ impl LiveDownloads {
         );
     }
 
-    pub fn unfinished(&self) -> usize {
-        self.items
-            .borrow()
-            .values()
-            .filter(|item| item.phase.unfinished())
-            .count()
+    pub(super) fn count(&self) -> Count {
+        Count::of(self.items.borrow().values().map(|item| item.phase))
     }
 
     pub fn reading(&self, key: &str) -> DownloadStatus {

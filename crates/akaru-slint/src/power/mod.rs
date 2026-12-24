@@ -15,6 +15,8 @@ use std::cell::Cell;
 
 use tokio::runtime::Handle;
 
+const STOPS_IN_THE_DARK: bool = cfg!(target_os = "ios");
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Audio,
@@ -25,6 +27,8 @@ pub struct Power {
     backend: Option<platform::Inhibitor>,
     player: Cell<Option<Mode>>,
     music: Cell<bool>,
+    downloads: Cell<bool>,
+    voices: Cell<bool>,
     requested: Cell<Option<Mode>>,
 }
 
@@ -34,6 +38,8 @@ impl Power {
             backend: (!offline && !cfg!(test)).then(|| platform::Inhibitor::new(runtime)),
             player: Cell::new(None),
             music: Cell::new(false),
+            downloads: Cell::new(false),
+            voices: Cell::new(false),
             requested: Cell::new(None),
         }
     }
@@ -49,10 +55,20 @@ impl Power {
         self.sync();
     }
 
+    pub fn downloads(&self, running: bool) {
+        self.downloads.set(running && STOPS_IN_THE_DARK);
+        self.sync();
+    }
+
+    pub fn voices(&self, loading: bool) {
+        self.voices.set(loading && STOPS_IN_THE_DARK);
+        self.sync();
+    }
+
     fn sync(&self) {
-        let mode = self
-            .player
-            .get()
+        let download = (self.downloads.get() || self.voices.get()).then_some(Mode::Video);
+        let mode = download
+            .or(self.player.get())
             .or_else(|| self.music.get().then_some(Mode::Audio));
 
         if self.requested.replace(mode) != mode

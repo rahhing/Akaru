@@ -719,6 +719,7 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
             ..Default::default()
         },
     );
+    ctx.power.voices(true);
     render(state, &data);
 
     let (tx, mut rx) = watch::channel((0, 0));
@@ -767,6 +768,7 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 .remove(&id)
                 .is_some_and(|d| d.cancelling);
 
+            ctx.power.voices(!state.downloads.borrow().is_empty());
             state.hardware.replace(hardware);
             state.models.replace(models);
             if result.is_err() && !cancelled {
