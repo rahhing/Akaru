@@ -878,6 +878,7 @@ name = "akaru-stage"
 version = "3.0.0-dev.1"
 dependencies = [
  "akaru-app",
+ "akaru-net",
  "akaru-torrent",
  "axum",
  "futures-util",

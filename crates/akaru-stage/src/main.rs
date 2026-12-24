@@ -26,6 +26,9 @@ enum Problem {
     Stage(#[from] StageError),
     #[cfg(feature = "link")]
     #[error(transparent)]
+    ClosedOff(#[from] akaru_net::StageError),
+    #[cfg(feature = "link")]
+    #[error(transparent)]
     Computer(#[from] akaru_stage::PeerError),
 }
 
@@ -73,8 +76,13 @@ async fn play(plan: Plan) -> Result<(), Problem> {
     .await?;
 
     stage.share_a_torrent(own.path()).await?;
+
     #[cfg(feature = "link")]
-    stage.bring_a_computer().await?;
+    {
+        akaru_net::send_everything_to(stage.base().clone())?;
+        stage.bring_a_computer().await?;
+    }
+
     stage.welcome(&Service::ALL);
 
     println!("The made-up services answer at {}", stage.base());

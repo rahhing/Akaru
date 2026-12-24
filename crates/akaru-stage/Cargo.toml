@@ -6,10 +6,11 @@ publish.workspace = true
 version.workspace = true
 
 [features]
-link = ["dep:akaru-app"]
+link = ["dep:akaru-app", "dep:akaru-net"]
 
 [dependencies]
 akaru-app = { workspace = true, optional = true }
+akaru-net = { workspace = true, features = ["stand-in"], optional = true }
 akaru-torrent.path = "../akaru-torrent"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
