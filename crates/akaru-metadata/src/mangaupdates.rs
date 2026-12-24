@@ -45,6 +45,7 @@ pub enum Order {
     #[default]
     Weekly,
     Quarterly,
+    Year,
     Rating,
     Reading,
 }
@@ -65,6 +66,7 @@ impl Search {
         let order = match self.order {
             Order::Weekly => "week_pos",
             Order::Quarterly => "month3_pos",
+            Order::Year => "year",
             Order::Rating => "rating",
             Order::Reading => "list_reading",
         };
@@ -386,18 +388,29 @@ fn clean(raw: &str) -> String {
     let mut lines = Vec::new();
 
     for line in raw.lines() {
-        let trimmed = line
-            .trim()
-            .trim_matches(['*', '_', ' ', '['])
-            .to_ascii_lowercase();
+        let lower = line.to_ascii_lowercase();
+        let heading = lower.trim().trim_matches(['*', '_', ' ', '[', ':']);
 
-        if trimmed.contains("http://")
-            || trimmed.contains("https://")
-            || trimmed.starts_with("original web")
-            || trimmed.starts_with("official translation")
-            || trimmed.starts_with("color=")
-            || trimmed.trim_end_matches(['*', ' ', ':']) == "links"
+        if heading.starts_with("original web")
+            || heading.starts_with("official translation")
+            || heading.starts_with("color=")
+            || matches!(
+                heading,
+                "links" | "original novel" | "official english" | "raws"
+            )
         {
+            break;
+        }
+        if let Some(at) = lower.find("https://").or_else(|| lower.find("http://")) {
+            let prefix = &line[..at];
+            let prose = prefix
+                .rsplit_once('[')
+                .map_or(prefix, |(text, _)| text)
+                .trim_end();
+
+            if !prose.is_empty() && !prose.ends_with(':') {
+                lines.push(prose);
+            }
             break;
         }
         lines.push(line);
@@ -465,6 +478,20 @@ mod tests {
                 .unwrap()
                 .contains(&json!("Mature"))
         );
+    }
+
+    #[test]
+    fn prose_survives_link_lists_with_or_without_a_line_break() {
+        for suffix in [
+            "\n**Original Novel:**  \n[Read](https://example.invalid)",
+            " [Original Web Novel](https://example.invalid)",
+            "\n[color=red] **  Links **  [/color]",
+            "\nRaws: https://example.invalid",
+        ] {
+            let text = format!("A bird returns.{suffix}");
+
+            assert_eq!(super::clean(&text), "A bird returns.");
+        }
     }
 
     #[test]

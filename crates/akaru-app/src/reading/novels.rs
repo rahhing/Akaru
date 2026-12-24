@@ -6,7 +6,6 @@ use akaru_net::ScopedClient;
 use akaru_store::ReadCache;
 use serde::Deserialize;
 use serde_json::json;
-use time::OffsetDateTime;
 use tokio::sync::Mutex;
 
 use super::{MangaDetails, MangaTitle, NovelKind, ReadingError};
@@ -80,6 +79,7 @@ impl NovelList {
         Search {
             order: match self {
                 Self::Top => Order::Rating,
+                Self::New => Order::Year,
                 Self::Popular => Order::Reading,
                 Self::Trending => Order::Weekly,
                 _ => Order::Quarterly,
@@ -91,11 +91,7 @@ impl NovelList {
             } else {
                 String::new()
             },
-            year: matches!(self, Self::New).then(|| {
-                OffsetDateTime::from_unix_timestamp(crate::Timestamp::now().unix_millis() / 1000)
-                    .unwrap_or(OffsetDateTime::UNIX_EPOCH)
-                    .year()
-            }),
+            year: None,
             page,
         }
     }
@@ -503,7 +499,7 @@ fn decode(lists: &[NovelList], bytes: &[u8]) -> Result<Vec<CataloguePage>, Readi
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{CatalogueBook, NovelCatalogue, NovelKind, NovelList, decode, document};
+    use super::{CatalogueBook, NovelCatalogue, NovelKind, NovelList, Order, decode, document};
 
     #[test]
     fn one_document_holds_all_the_light_novel_rows() {
@@ -537,6 +533,15 @@ mod tests {
         assert_eq!(pages[0].books.len(), 1);
         assert!(pages[0].has_more);
         assert!(matches!(&pages[0].books[0],CatalogueBook::Light(title) if title.id.get()==2));
+    }
+
+    #[test]
+    fn recent_web_novels_are_ordered_by_year_across_pages() {
+        let search = NovelList::New.web_search(None, 2);
+
+        assert_eq!(search.order, Order::Year);
+        assert_eq!(search.year, None);
+        assert_eq!(search.page, 2);
     }
 
     #[test]

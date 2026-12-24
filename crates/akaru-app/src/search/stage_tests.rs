@@ -408,11 +408,24 @@ async fn a_chosen_format_only_asks_the_catalogs_that_have_it() {
     let series = asked(&[ReleaseFormat::Tv]);
     let comics = asked(&[ReleaseFormat::Manga]);
     let both = asked(&[ReleaseFormat::Tv, ReleaseFormat::Manga]);
+    let query = |area| {
+        app.search_slots(&SearchConditions {
+            area,
+            query: "A book of winter".into(),
+            ..Default::default()
+        })
+    };
 
     assert!(everything.contains(&SearchSlot::Anime) && everything.contains(&SearchSlot::Manga));
     assert!(series.contains(&SearchSlot::Anime) && !series.contains(&SearchSlot::Manga));
     assert!(comics.contains(&SearchSlot::Manga) && !comics.contains(&SearchSlot::Anime));
     assert!(both.contains(&SearchSlot::Anime) && both.contains(&SearchSlot::Manga));
+
+    assert!(!everything.contains(&SearchSlot::WebNovels));
+    assert!(query(SearchArea::Everything).contains(&SearchSlot::WebNovels));
+    assert!(query(SearchArea::Novels).contains(&SearchSlot::WebNovels));
+    assert!(!query(SearchArea::Manga).contains(&SearchSlot::WebNovels));
+    assert!(!query(SearchArea::Anime).contains(&SearchSlot::WebNovels));
 
     app.shutdown().await;
 }
