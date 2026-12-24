@@ -61,7 +61,7 @@ component Added inherits HorizontalLayout {
     in property <string> text;
 
     spacing: 10px;
-    height: 28px;
+    min-height: 28px;
 
     Icon {
         source: @image-url("assets/icons/check.svg");
@@ -75,7 +75,7 @@ component Added inherits HorizontalLayout {
         color: Theme.foreground;
         font-size: Tokens.text-sm;
         vertical-alignment: center;
-        overflow: elide;
+        wrap: word-wrap;
         horizontal-stretch: 1;
     }
 }

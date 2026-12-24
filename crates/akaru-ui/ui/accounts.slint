@@ -1,4 +1,3 @@
-import { SideStrip } from "components/side-strip.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { PageBody, PageHeading, PageScroll } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
@@ -157,8 +156,8 @@ export component AccountsPage inherits Rectangle {
                         wrap: word-wrap;
                     }
 
-                    if !AccountsData.signed-in && AccountsData.flow != 1: SideStrip {
-                        alignment: start;
+                    if !AccountsData.signed-in && AccountsData.flow != 1: FlexboxLayout {
+                        spacing: 8px;
 
                         Button {
                             keyboard: true;
@@ -190,9 +189,8 @@ export component AccountsPage inherits Rectangle {
                             active: true;
                         }
 
-                        HorizontalLayout {
+                        FlexboxLayout {
                             spacing: 8px;
-                            alignment: start;
 
                             Button {
                                 keyboard: true;

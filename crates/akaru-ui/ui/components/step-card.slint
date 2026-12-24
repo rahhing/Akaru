@@ -1,3 +1,4 @@
+import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { ShellLayout } from "../settings-data.slint";
@@ -227,6 +228,7 @@ export component ChoiceRow inherits PressPane {
                 text: root.detail;
                 color: Theme.muted-highlight;
                 font-size: 13px;
+                wrap: Form.slim ? word-wrap : no-wrap;
                 overflow: elide;
             }
         }
