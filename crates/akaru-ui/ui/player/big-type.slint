@@ -182,7 +182,7 @@ export component BigTypeControls inherits ControlsLayout {
                 glyph: root.glyph;
             }
 
-            FullscreenButton {
+            if !Form.touch: FullscreenButton {
                 size: root.hit;
                 glyph: root.glyph;
             }

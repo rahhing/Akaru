@@ -157,7 +157,7 @@ export component FloatingControls inherits ControlsLayout {
             SubtitlesButton { }
             SettingsButton { }
             if !VideoData.tight && !Form.touch: PictureButton { }
-            FullscreenButton { }
+            if !Form.touch: FullscreenButton { }
         }
     }
 }

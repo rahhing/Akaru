@@ -90,6 +90,7 @@ export component GlyphButton inherits Rectangle {
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed pressed => { PlayerStage.pressed = self.pressed; }
     }
 }
 
@@ -222,6 +223,7 @@ export component SeekLine inherits Rectangle {
     init => { root.place(); }
     changed origin => { root.place(); }
     changed width => { root.place(); }
+    changed scrubbing => { PlayerStage.pressed = root.scrubbing; }
     changed hover-fraction => {
         if root.previews {
             PlayerStage.seek-fraction = root.hover-fraction;

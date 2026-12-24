@@ -18,6 +18,11 @@ pub(super) const SIDEWAYS: PhysicalSize = PhysicalSize {
     width: 844,
     height: 390,
 };
+const LAID_TABLET: PhysicalSize = PhysicalSize {
+    width: 1194,
+    height: 834,
+};
+const LOW: u32 = 500;
 const FRAME: Duration = Duration::from_millis(16);
 const REST: usize = 90;
 
@@ -39,6 +44,12 @@ impl Phone {
                 bottom: 34.0,
                 ..Default::default()
             }
+        } else if size.height > LOW {
+            SafeEdges {
+                top: 24.0,
+                bottom: 20.0,
+                ..Default::default()
+            }
         } else {
             SafeEdges {
                 left: 47.0,
@@ -55,6 +66,13 @@ impl Phone {
             pump,
             _context: context,
         }
+    }
+
+    fn at(&self, across: f32, down: f32) -> (f32, f32) {
+        (
+            self.size.width as f32 * across,
+            self.size.height as f32 * down,
+        )
     }
 
     pub fn wait(&self, length: Duration) {
@@ -186,6 +204,14 @@ mod watching {
         phone
     }
 
+    fn on_every_laid_screen(check: fn(PhysicalSize)) {
+        std::thread::scope(|threads| {
+            for size in [SIDEWAYS, LAID_TABLET] {
+                threads.spawn(move || check(size));
+            }
+        });
+    }
+
     type Log<T> = Rc<RefCell<Vec<T>>>;
 
     fn log<T: 'static>() -> (Log<T>, Log<T>) {
@@ -241,9 +267,8 @@ mod watching {
         }
     }
 
-    #[test]
-    fn one_tap_shows_or_hides_and_two_on_a_side_jump() {
-        let phone = playing(SIDEWAYS);
+    fn taps_are_told_apart(size: PhysicalSize) {
+        let phone = playing(size);
         let (toggles, seen_toggles) = log();
         let (jumps, seen_jumps) = log();
 
@@ -258,11 +283,11 @@ mod watching {
         phone.ui.global::<VideoData>().set_controls_visible(false);
         phone.rest();
 
-        phone.tap((422.0, 195.0));
+        phone.tap(phone.at(0.5, 0.5));
 
         assert_eq!(seen_toggles.borrow().len(), 1);
 
-        phone.tap((100.0, 195.0));
+        phone.tap(phone.at(0.12, 0.5));
 
         assert_eq!(seen_toggles.borrow().len(), 1);
 
@@ -270,9 +295,9 @@ mod watching {
 
         assert_eq!(seen_toggles.borrow().len(), 2);
 
-        for x in [760.0, 90.0] {
-            phone.tap((x, 195.0));
-            phone.tap((x, 195.0));
+        for side in [0.9, 0.11] {
+            phone.tap(phone.at(side, 0.5));
+            phone.tap(phone.at(side, 0.5));
             phone.wait(Duration::from_millis(400));
         }
 
@@ -281,8 +306,12 @@ mod watching {
     }
 
     #[test]
-    fn holding_a_finger_down_hurries_until_it_lifts() {
-        let phone = playing(SIDEWAYS);
+    fn one_tap_shows_or_hides_and_two_on_a_side_jump() {
+        on_every_laid_screen(taps_are_told_apart);
+    }
+
+    fn a_resting_finger_hurries(size: PhysicalSize) {
+        let phone = playing(size);
         let (speeds, seen) = log();
         let (toggles, seen_toggles) = log::<()>();
 
@@ -297,12 +326,14 @@ mod watching {
         phone.ui.global::<VideoData>().set_controls_visible(false);
         phone.rest();
 
-        phone.press((600.0, 200.0));
+        let place = phone.at(0.71, 0.51);
+
+        phone.press(place);
         phone.wait(Duration::from_millis(700));
 
         assert_eq!(*seen.borrow(), [true]);
 
-        phone.lift((600.0, 200.0));
+        phone.lift(place);
 
         assert_eq!(*seen.borrow(), [true, false]);
 
@@ -312,8 +343,12 @@ mod watching {
     }
 
     #[test]
-    fn dragging_across_seeks_and_dragging_up_on_the_right_raises_the_volume() {
-        let phone = playing(SIDEWAYS);
+    fn holding_a_finger_down_hurries_until_it_lifts() {
+        on_every_laid_screen(a_resting_finger_hurries);
+    }
+
+    fn drags_seek_and_change_the_volume(size: PhysicalSize) {
+        let phone = playing(size);
         let (seeks, seen_seeks) = log();
         let (volumes, seen_volumes) = log();
 
@@ -328,20 +363,24 @@ mod watching {
         phone.ui.global::<VideoData>().set_controls_visible(false);
         phone.rest();
 
-        phone.swipe((300.0, 200.0), (510.0, 205.0));
+        phone.swipe(phone.at(0.35, 0.51), phone.at(0.6, 0.52));
 
         assert_eq!(seen_seeks.borrow().len(), 1);
         assert!((seen_seeks.borrow()[0] - 0.48).abs() < 0.02);
 
-        phone.swipe((700.0, 300.0), (704.0, 120.0));
+        phone.swipe(phone.at(0.83, 0.77), phone.at(0.834, 0.31));
 
         assert_eq!(seen_seeks.borrow().len(), 1);
         assert!(seen_volumes.borrow().iter().sum::<f32>() > 30.0);
     }
 
     #[test]
-    fn pinching_fills_the_screen_and_back() {
-        let phone = playing(SIDEWAYS);
+    fn dragging_across_seeks_and_dragging_up_on_the_right_raises_the_volume() {
+        on_every_laid_screen(drags_seek_and_change_the_volume);
+    }
+
+    fn a_pinch_fills(size: PhysicalSize) {
+        let phone = playing(size);
         let (fills, seen) = log();
 
         phone
@@ -351,10 +390,17 @@ mod watching {
         phone.ui.global::<VideoData>().set_controls_visible(false);
         phone.rest();
 
-        phone.pinch((422.0, 195.0), 60.0, 160.0);
-        phone.pinch((422.0, 195.0), 160.0, 60.0);
+        let middle = phone.at(0.5, 0.5);
+
+        phone.pinch(middle, 60.0, 160.0);
+        phone.pinch(middle, 160.0, 60.0);
 
         assert_eq!(*seen.borrow(), [true, false]);
+    }
+
+    #[test]
+    fn pinching_fills_the_screen_and_back() {
+        on_every_laid_screen(a_pinch_fills);
     }
 
     #[test]

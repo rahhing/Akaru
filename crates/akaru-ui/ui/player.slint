@@ -1,3 +1,4 @@
+import { Form } from "form.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { VideoData } from "pages.slint";
 import { Icon } from "components/basics.slint";
@@ -8,6 +9,7 @@ import { CastStrip, FactSheet } from "player/details.slint";
 import { EpisodeList } from "player/episode-list.slint";
 import { JumpRipple, PauseFlash, SeekPreview, StatusHint, Toast } from "player/hints.slint";
 import { VideoFrostRect, VideoMenuKind } from "player/kinds.slint";
+import { PictureTouch, PlayerTouch } from "phone/touch.slint";
 import { Panel, RowsMenu, TracksMenu } from "player/menus.slint";
 import { PillButton } from "player/parts.slint";
 import { PauseScreen } from "player/pause-screen.slint";
@@ -104,6 +106,10 @@ export component PlayerPage inherits Rectangle {
         VideoData.video-frame-changed(root.placed-frame.x, root.placed-frame.y, root.placed-frame.width, root.placed-frame.height, root.placed-frame.corner);
     }
 
+    function follow(x: length, y: length) {
+        if !Form.touch { VideoData.pointer-moved(x, y); }
+    }
+
     init => {
         VideoData.tight = root.tight;
         VideoData.pointer-on-controls = false;
@@ -113,7 +119,10 @@ export component PlayerPage inherits Rectangle {
     }
     changed skip-label => { if root.skip-label != "" { root.skip-words = root.skip-label; } }
     changed tight => { VideoData.tight = root.tight; }
-    changed held => { VideoData.pointer-on-controls = root.held; }
+    changed held => {
+        VideoData.pointer-on-controls = root.held;
+        if Form.touch { PlayerTouch.keep-controls(); }
+    }
     changed placed-frame => { root.place(); }
     changed frost-regions => {
         VideoData.frost-regions = root.frost-regions;
@@ -144,8 +153,8 @@ export component PlayerPage inherits Rectangle {
             VolumeTone.step(event.delta-y / 12px);
             accept
         }
-        changed mouse-x => { VideoData.pointer-moved(self.mouse-x, self.mouse-y); }
-        changed mouse-y => { VideoData.pointer-moved(self.mouse-x, self.mouse-y); }
+        changed mouse-x => { root.follow(self.mouse-x, self.mouse-y); }
+        changed mouse-y => { root.follow(self.mouse-x, self.mouse-y); }
 
         if root.shrink > 0 && root.still-blurs: FillPicture {
             width: root.width;
@@ -173,7 +182,7 @@ export component PlayerPage inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 source: VideoData.still;
-                image-fit: contain;
+                image-fit: PlayerTouch.filled ? cover : contain;
             }
         }
 
@@ -234,6 +243,15 @@ export component PlayerPage inherits Rectangle {
             forward: true;
             x: root.frame.x + root.frame.width * 0.8 - self.width / 2;
             y: root.frame.y + (root.frame.height - self.height) / 2;
+        }
+
+        if Form.touch && root.full: PictureTouch {
+            width: root.width;
+            height: root.height;
+        }
+
+        if Form.touch && root.menu-open: TouchArea {
+            clicked => { VideoData.open-menu(VideoMenuKind.none); }
         }
 
         if root.full: StyledControls {

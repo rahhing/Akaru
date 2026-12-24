@@ -160,7 +160,7 @@ export component IslandsControls inherits ControlsLayout {
             if VideoData.episodes-available: EpisodesButton { }
             SettingsButton { }
             if !VideoData.tight && !Form.touch: PictureButton { }
-            FullscreenButton { }
+            if !Form.touch: FullscreenButton { }
         }
     }
 }

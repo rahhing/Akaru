@@ -383,6 +383,7 @@ export component PhonePlayerPage inherits Rectangle {
     property <length> action-end: root.upright ? root.picture-top + root.picture-height - 12px
         : root.height - max(12px, Form.safe.bottom) - (!root.controlled ? 12px : VideoData.style == PlayerStyle.big-type && VideoData.up-next == "" ? 132px : 66px);
     property <length> right-edge: root.width - (root.upright ? 12px : max(20px, Form.safe.right));
+    property <bool> pressed: PlayerStage.pressed;
 
     animate action-end { duration: Motion.base; easing: Tokens.ease-calm; }
 
@@ -398,15 +399,22 @@ export component PhonePlayerPage inherits Rectangle {
         VideoData.tight = true;
         VideoData.pointer-on-controls = false;
         PlayerStage.seek-fraction = -1;
+        PlayerStage.pressed = false;
         root.skip-words = VideoData.skip-label;
         root.place();
         root.list();
     }
     changed frame => { root.place(); }
-    changed upright => { root.list(); }
+    changed upright => {
+        PlayerStage.pressed = false;
+        root.list();
+    }
+    changed pressed => {
+        VideoData.pointer-on-controls = root.pressed;
+        PlayerTouch.keep-controls();
+    }
     changed episode => { root.list(); }
     changed skip-label => { if root.skip-label != "" { root.skip-words = root.skip-label; } }
-
 
     if root.upright: Rectangle {
         y: 0px;
