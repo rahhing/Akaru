@@ -84,10 +84,33 @@ pub async fn run(source: Source, refresh: bool, deliver: impl Fn(Update)) {
     }
 }
 
+fn system_cache() -> PathBuf {
+    akaru_app::cache_directory().unwrap_or_else(|_| std::env::temp_dir().join("akaru"))
+}
+
+#[cfg(not(test))]
+fn cache_root() -> PathBuf {
+    system_cache()
+}
+
+#[cfg(test)]
+fn cache_root() -> PathBuf {
+    if std::env::var_os("XDG_CACHE_HOME").is_some() {
+        system_cache()
+    } else {
+        std::env::current_exe().unwrap().with_extension("cache")
+    }
+}
+
 pub fn cache_directory() -> PathBuf {
-    akaru_app::cache_directory()
-        .unwrap_or_else(|_| std::env::temp_dir().join("akaru"))
-        .join("interface")
+    cache_root().join("interface")
+}
+
+#[test]
+fn tests_never_use_the_cache_of_the_person_at_this_computer() {
+    if std::env::var_os("XDG_CACHE_HOME").is_none() {
+        assert!(!cache_directory().starts_with(system_cache()));
+    }
 }
 
 /// Supplemental rails only queue artwork once they enter the viewport.
