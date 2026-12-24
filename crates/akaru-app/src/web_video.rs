@@ -17,7 +17,6 @@ use crate::{App, DownloadError};
 
 const MAX_AGE: Duration = Duration::from_secs(20 * 60);
 const CAPACITY: usize = 6;
-const SITE_WITHOUT_OWN_IDS: &str = "Generic";
 
 #[derive(Default)]
 pub(crate) struct Cache(Mutex<VecDeque<(WebLink, Instant, WebVideoFound)>>);
@@ -75,10 +74,10 @@ impl WebPlayback {
 }
 
 pub fn web_video_download_key(video: &WebVideo) -> String {
-    let place = if video.site == SITE_WITHOUT_OWN_IDS {
-        video.link.as_str()
-    } else {
+    let place = if video.has_own_id() {
         &video.site
+    } else {
+        video.link.as_str()
     };
     let mut digest = Sha256::new();
 
@@ -344,16 +343,21 @@ mod tests {
 
     #[test]
     fn files_without_an_own_id_are_told_apart_by_their_link() {
-        let named = |link: &str| WebVideo {
-            site: SITE_WITHOUT_OWN_IDS.into(),
-            link: WebLink::parse(link).unwrap(),
-            ..video()
-        };
+        for site in ["Generic", "HTML5MediaEmbed"] {
+            let named = |link: &str| WebVideo {
+                site: site.into(),
+                link: WebLink::parse(link).unwrap(),
+                ..video()
+            };
+            let videos = ["one", "two"].map(|name| named(&format!("https://{name}.example/watch")));
 
-        assert_ne!(
-            web_video_download_key(&named("https://one.example/video.mp4")),
-            web_video_download_key(&named("https://two.example/video.mp4"))
-        );
+            let [one, two] = videos.map(|video| {
+                request(&video, &first(&video), crate::ProfileId::new("one")).unwrap()
+            });
+
+            assert_ne!(one.global_key, two.global_key, "{site}");
+            assert_ne!(path(&one), path(&two), "{site}");
+        }
     }
 
     #[tokio::test]

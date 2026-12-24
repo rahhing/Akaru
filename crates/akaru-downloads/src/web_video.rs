@@ -2,7 +2,7 @@ use akaru_web_video::{WebQuality, WebVideo};
 
 use crate::{
     Attachment, AttachmentKind, AttachmentSource, DownloadItemMetadata, DownloadMediaKind,
-    HttpSource, SourceAuth, WebVideoFile, extension_from_url, normalize_extension,
+    HttpSource, SourceAuth, WebVideoFile, download_tag, extension_from_url, normalize_extension,
     sanitize_component, sidecar_relative_path,
 };
 
@@ -74,7 +74,11 @@ fn component(value: &str, bytes: usize) -> String {
 fn relative_path(video: &WebVideo, quality: &WebQuality) -> String {
     let folder = component(maker(video), 120);
     let title = component(&video.title, 130);
-    let id = component(&video.id, 56);
+    let id = if video.has_own_id() {
+        component(&video.id, 56)
+    } else {
+        download_tag(&format!("{} {}", video.link.as_str(), video.id))
+    };
     let extension = normalize_extension(&quality.container);
 
     format!("Web/{folder}/{title} [{id}].{extension}")

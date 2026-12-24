@@ -6,6 +6,8 @@ use url::Url;
 #[cfg(not(target_os = "ios"))]
 mod client;
 
+const SITES_WITHOUT_OWN_IDS: [&str; 2] = ["Generic", "HTML5MediaEmbed"];
+
 #[derive(Clone, Hash, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(try_from = "String")]
 pub struct WebLink(String);
@@ -79,6 +81,10 @@ pub struct WebVideo {
 }
 
 impl WebVideo {
+    pub fn has_own_id(&self) -> bool {
+        !SITES_WITHOUT_OWN_IDS.contains(&self.site.as_str())
+    }
+
     pub fn only_listed(&self) -> bool {
         self.qualities.is_empty()
     }

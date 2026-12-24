@@ -615,8 +615,9 @@ a hundred videos join the queue at once and a paused one keeps its file. An entr
 a list is left out.
 
 A video is known by its site and its id, so a short link, a full one and the entry of a
-playlist all lead to the same download. Files from plain web pages have no lasting id and are
-known by their link.
+playlist all lead to the same download. Files from plain web pages have no lasting id
+(`WebVideo::has_own_id`) and are known by their link. Their file name carries a short tag of
+that link instead of the id.
 
 The desktop app runs `akaru-ytdlp` once per request. Only this executable links
 `yt-dlp-rs`. Build it separately with `cargo build --locked -p akaru-ytdlp`.

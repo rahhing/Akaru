@@ -922,7 +922,8 @@ fn ensure_free_path(
     global_key: &str,
     file: &WebVideoFile,
 ) -> Result<(), DownloadEngineError> {
-    let stem = |file: &WebVideoFile| Path::new(&file.relative_path).with_extension("");
+    let stem =
+        |file: &WebVideoFile| Path::new(&file.relative_path.to_lowercase()).with_extension("");
     let wanted = stem(file);
 
     for row in table.range(..)? {
