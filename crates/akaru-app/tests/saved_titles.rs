@@ -1,10 +1,11 @@
 use std::{fs, net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
 use akaru_app::{
-    App, Availability, CatalogError, CatalogPlayback, ConnectionStatus, DomainEvent, DownloadState,
-    EnqueueOutcome, EpisodeCard, EpisodeRef, MediaBrowserKind, MediaDuration, MediaError,
-    PlayOptions, PlaybackEvent, PlaybackProgress, PlaybackSession, ServerError, ServerSeason,
-    ServerTitleView, SpecialCode, StartConfig, TitleKey, TitleKind, TmdbKey, TmdbKind,
+    App, Availability, CatalogError, CatalogPlayback, ConnectionStatus, DomainEvent,
+    DownloadMediaKind, DownloadState, EnqueueOutcome, EpisodeCard, EpisodeRef, MediaBrowserKind,
+    MediaDuration, MediaError, PlayOptions, PlaybackEvent, PlaybackProgress, PlaybackSession,
+    ServerError, ServerSeason, ServerTitleView, SpecialCode, StartConfig, TitleKey, TitleKind,
+    TmdbKey, TmdbKind,
 };
 use akaru_net::AddressPolicy;
 use akaru_secrets::MemorySecretStore;
@@ -717,6 +718,16 @@ async fn the_pictures_of_a_show_stay_until_its_last_episode_is_removed() {
     let show = home.directory.path().join("downloads/Shows/Lanterns");
 
     save_everything(&app).await;
+
+    for job in app.downloads().unwrap() {
+        let poster = if job.metadata.media_kind == DownloadMediaKind::Movie {
+            "film upright"
+        } else {
+            "show upright"
+        };
+
+        assert_eq!(picture(app.saved_poster(&job).as_deref()), poster);
+    }
 
     for (season, number) in EPISODES {
         assert!(show.join("poster.jpg").is_file());

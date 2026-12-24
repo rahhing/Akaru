@@ -275,7 +275,7 @@ impl App {
                 Ok(view) => view,
                 Err(error) => self.saved_title(&requested).ok_or_else(|| {
                     self.server_problem(server)
-                        .map_or(error, |problem| MediaError::Server(problem).into())
+                        .map_or(error, MediaError::Server)
                 })?,
             };
 
@@ -808,10 +808,7 @@ impl App {
             .collect();
 
         if let Some(local) = self.saved_episode(episode) {
-            let quality = local
-                .metadata
-                .quality_label
-                .unwrap_or_else(|| "Downloads".to_owned());
+            let quality = local.metadata.quality().unwrap_or("Downloads").to_owned();
 
             copies.push(EpisodeCopy {
                 availability: Availability::LocalFile(saved_copy_id(&local.global_key)),

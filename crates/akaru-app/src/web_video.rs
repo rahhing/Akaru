@@ -4,8 +4,8 @@ use std::{
 };
 
 use akaru_downloads::{
-    AttachmentKind, EnqueueOutcome, EnqueueRequest, Payload, SourceKind, WebVideoDetails,
-    WebVideoPayload, WebVideoPlan, listed_metadata,
+    EnqueueOutcome, EnqueueRequest, Payload, SourceKind, WebVideoDetails, WebVideoPayload,
+    WebVideoPlan, listed_metadata,
 };
 use akaru_player::{ExternalSubtitle, MediaSource};
 use akaru_web_video::{Helper, WebLink, WebPick, WebVideo, WebVideoError, WebVideoFound};
@@ -209,17 +209,6 @@ impl App {
             video,
             pick: WebPick::Quality(choice),
         })
-    }
-
-    pub fn web_video_poster(&self, job: &crate::DownloadJob) -> Option<String> {
-        let poster = job.attachments.iter().find(|att| {
-            att.kind == AttachmentKind::Poster
-                && job.resolved_attachment_paths.contains(&att.relative_path)
-        })?;
-        let path = akaru_downloads::resolve_relative(&self.downloads.root(), &poster.relative_path)
-            .ok()?;
-
-        url::Url::from_file_path(path).ok().map(Into::into)
     }
 
     pub fn download_web_video(

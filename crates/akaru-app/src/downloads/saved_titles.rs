@@ -1,7 +1,9 @@
 use std::{collections::BTreeMap, path::Path};
 
 use akaru_core::ViewScope;
-use akaru_downloads::{AttachmentKind, DownloadMediaKind, LocalCopy};
+use akaru_downloads::{
+    AttachmentKind, DownloadJob, DownloadMediaKind, LocalCopy, resolve_relative,
+};
 use akaru_types::{
     ArtworkSet, CustomItemId, ExtensionId, MediaDuration, SeasonMetadata, ServerId, TitleKind,
 };
@@ -25,6 +27,18 @@ impl App {
         let saved = SavedTitle::find(copies, requested, self.known_show(requested).as_ref())?;
 
         Some(saved.view(|| self.view_scope(&profile)))
+    }
+
+    pub fn saved_poster(&self, job: &DownloadJob) -> Option<String> {
+        let poster = job.attachments.iter().find(|picture| {
+            picture.kind == AttachmentKind::Poster
+                && job
+                    .resolved_attachment_paths
+                    .contains(&picture.relative_path)
+        })?;
+        let path = resolve_relative(&self.downloads.root(), &poster.relative_path).ok()?;
+
+        file_url(&path)
     }
 
     fn known_show(&self, key: &TitleKey) -> Option<Show> {
