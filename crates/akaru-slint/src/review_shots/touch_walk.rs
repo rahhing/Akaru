@@ -15,7 +15,7 @@ use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel, platform::K
 use super::{
     super::save,
     access::{clickables, every_item, label, placed, shown},
-    session::{in_its_own_process, load, offline_session_of},
+    session::{in_its_own_process, load, offline_session_of, seed_pictures},
     step,
 };
 use crate::{
@@ -1116,16 +1116,8 @@ fn the_play_button_keeps_to_the_title_on_show() {
     }
 
     let walk = Walk::new(PHONE);
-    let picture = slint::Image::from_rgb8(slint::SharedPixelBuffer::new(16, 9));
 
-    for index in 1..=12 {
-        for size in ["1440/640", "360/540"] {
-            let url = format!("https://picsum.photos/seed/akaru-{index}/{size}");
-
-            walk.session.artwork.seed(&url, &picture);
-        }
-    }
-
+    seed_pictures(&walk.session);
     walk.go_home();
     walk.open(Page::title(synthetic_key("2")), PageKind::Title);
     walk.go_home();
