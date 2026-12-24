@@ -53,7 +53,7 @@ fn plays_from_a_paired_computer(size: PhysicalSize) {
     live.until("the shared film", || data.get_files().row_count() == 1);
     live.wait(super::MOVEMENT);
     live.take("live", "link-library");
-    live.press_named("Play");
+    live.press_named(&live.starting("Play"));
     live.until("the film", || {
         live.ui.get_page() == PageKind::Player && video.get_progress() > 0.02
     });
