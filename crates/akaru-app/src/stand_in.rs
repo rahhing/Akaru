@@ -8,6 +8,7 @@ use akaru_net::{AddressPolicy, ClientProfile, FetchError, ScopedClient};
 use akaru_servers::Endpoint;
 use akaru_trackers::{ClientConfig, OAuthTokens, TrackerAccount, TrackerClient, TrackerService};
 use akaru_tts::Synthesizer;
+use parking_lot::Mutex;
 use url::Url;
 
 use crate::{
@@ -15,10 +16,17 @@ use crate::{
     extensions::ExtensionsProfile, media::MediaOptions, tracking::Client, tts,
 };
 
+static DEBRID: Mutex<Option<Url>> = Mutex::new(None);
 static SILENT: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn is_silent() -> bool {
     SILENT.load(Ordering::Relaxed)
+}
+
+pub(crate) fn debrid() -> Option<(ScopedClient, Url)> {
+    let base = DEBRID.lock().clone()?;
+
+    Some((nearby().ok()?, base))
 }
 
 fn nearby() -> Result<ScopedClient, FetchError> {
@@ -43,6 +51,10 @@ impl App {
         };
 
         Self::start_internal(config, secrets, options).await
+    }
+
+    pub fn keep_debrid_at(&self, base: Url) {
+        *DEBRID.lock() = Some(base);
     }
 
     pub fn speak_silently_with(&self, voice: Box<dyn Synthesizer>) -> Result<(), TtsServiceError> {
