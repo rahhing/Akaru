@@ -423,6 +423,7 @@ fn described(info: &VideoInfo, link: WebLink, site: &str) -> WebVideo {
             .filter_map(|(language, s)| {
                 Some(WebSubtitle {
                     language: language.into(),
+                    name: s.name.clone().filter(|name| !name.trim().is_empty()),
                     url: WebLink::parse(s.url.as_str())?,
                     extension: s.ext.clone(),
                 })

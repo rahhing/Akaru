@@ -64,7 +64,7 @@ impl WebPlayback {
                 source = source.with_subtitle(ExternalSubtitle {
                     uri: sub.url.as_str().into(),
                     language: Some(sub.language.clone()),
-                    title: Some(sub.language.clone()),
+                    title: sub.name.clone(),
                     shown: false,
                 });
             }
@@ -273,6 +273,7 @@ mod tests {
             }],
             subtitles: vec![WebSubtitle {
                 language: "en".into(),
+                name: Some("English".into()),
                 url: WebLink::parse("https://example.org/sub?token=temporary").unwrap(),
                 extension: "vtt".into(),
             }],

@@ -77,7 +77,9 @@ fn describe(track: &Track) -> Choice {
         .or_else(|| title.map(str::to_owned))
         .or_else(|| track.language.clone().filter(|code| code != "und"))
         .unwrap_or_else(|| format!("Track {}", track.id.0));
-    let kind = title.filter(|title| language.is_some() && !title.eq_ignore_ascii_case(&name));
+    let kind = title
+        .filter(|title| language.is_some() && !title.eq_ignore_ascii_case(&name))
+        .map(|title| title.strip_prefix(&format!("{name} - ")).unwrap_or(title));
 
     let detail = [
         kind.map(str::to_owned),
@@ -321,6 +323,18 @@ mod tests {
         assert_eq!(describe(&signs).detail, "Signs & Songs · Forced · ASS");
         assert_eq!(describe(&sound).name, "Japanese");
         assert_eq!(describe(&sound).detail, "FLAC · 5.1");
+    }
+
+    #[test]
+    fn a_name_that_repeats_the_language_is_shortened() {
+        let text = track(
+            TrackKind::Subtitle,
+            Some("fr-4FRWk5BldbA"),
+            Some("French - Français"),
+        );
+
+        assert_eq!(describe(&text).name, "French");
+        assert_eq!(describe(&text).detail, "Français");
     }
 
     #[test]

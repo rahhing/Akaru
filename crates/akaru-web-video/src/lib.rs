@@ -147,6 +147,7 @@ pub struct WebQuality {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct WebSubtitle {
     pub language: String,
+    pub name: Option<String>,
     pub url: WebLink,
     pub extension: String,
 }
