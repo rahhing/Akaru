@@ -1,6 +1,6 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { Icon } from "basics.slint";
+import { GlowIcon, GlowText } from "glow.slint";
 import { Motion } from "motion.slint";
 import { Look } from "../styles.slint";
 
@@ -15,40 +15,36 @@ export component MenuRow inherits Rectangle {
 
     height: clamp(Look.row-height * 0.7, 36px, 46px);
     border-radius: Look.row-corner;
-    background: Theme.ink.with-alpha(touch.pressed ? 0.12 : root.lit ? 0.08 : 0);
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.active;
     accessible-action-default => { if root.active { root.clicked(); } }
 
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     HorizontalLayout {
         padding-left: root.has-icon ? 10px : 5px;
         padding-right: 10px;
         spacing: root.has-icon ? 12px : 7px;
 
-        if root.has-icon: Icon {
+        if root.has-icon: GlowIcon {
             source: root.icon;
             size: 16px;
-            tint: root.lit ? Theme.ink : Theme.muted-highlight;
+            rest: 0.62;
+            lit: root.lit;
             y: (parent.height - self.height) / 2;
-
-            animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
 
         @children
 
-        Text {
+        GlowText {
             horizontal-stretch: 1;
             text: root.text;
-            color: Theme.ink.with-alpha(root.lit ? 1 : 0.8);
             font-size: Tokens.text-sm;
-            font-weight: Tokens.weight-semibold;
-            vertical-alignment: center;
-            overflow: elide;
-
-            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+            rest: 0.8;
+            lit: root.lit;
         }
     }
 

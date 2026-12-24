@@ -23,7 +23,7 @@ pub(super) const STYLE: Style = Style {
         panel_corner: 22.0,
         row_corner: 14.0,
         surface: SurfaceForm::Bare,
-        tabs: TabForm::Word,
+        tabs: TabForm::Open,
         page_size: 40.0,
         page_weight: SEMIBOLD,
         page_tracking: -0.01,

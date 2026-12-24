@@ -6,7 +6,7 @@ import { ArtworkAccent } from "artwork-accent.slint";
 import { Icon } from "basics.slint";
 import { Button } from "buttons.slint";
 import { Motion } from "motion.slint";
-import { TabLight } from "tabs.slint";
+import { GlowText } from "glow.slint";
 
 global PreviewLayout {
     public pure function center(space: length) -> length {
@@ -21,6 +21,7 @@ export component ActionTarget inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> subtle;
     in property <bool> steady;
+    in property <bool> bare;
     out property <bool> hot: hit.has-hover || keys.has-focus || root.focused;
     callback activated();
 
@@ -33,7 +34,7 @@ export component ActionTarget inherits Rectangle {
     border-radius: Look.row-corner;
     border-width: 1px;
     border-color: keys.has-focus || root.focused ? Theme.ink.with-alpha(0.55) : transparent;
-    background: Theme.ink.with-alpha(!root.enabled ? 0 : hit.has-hover && !root.current ? 0.095 : root.subtle ? 0.055 : 0);
+    background: Theme.ink.with-alpha(!root.enabled ? 0 : hit.has-hover && !root.bare ? 0.095 : root.subtle ? 0.055 : 0);
     transform-scale: hit.pressed && root.enabled && !root.steady ? Motion.press-scale : 1;
     animate transform-scale, border-color, background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
@@ -121,7 +122,7 @@ component PreviewOption inherits ActionTarget {
     horizontal-stretch: 1;
     border-radius: Look.card-corner * 4 / 3;
     property <bool> narrow: root.width < 115px || name.preferred-width + 36px > root.width;
-    border-color: Theme.ink.with-alpha(root.focused ? 0.75 : root.narrow && root.current ? 0.5 : root.hot ? 0.25 : 0.09);
+    border-color: Theme.ink.with-alpha(root.focused ? 0.75 : root.current ? 0.42 : root.hot ? 0.25 : 0.09);
     subtle: true;
 
     Miniature {
@@ -133,18 +134,16 @@ component PreviewOption inherits ActionTarget {
         edge: root.edge;
     }
 
-    name := Text {
+    name := GlowText {
         x: root.narrow ? 6px : 12px;
         y: parent.height - 41px;
         width: parent.width - self.x - (root.current && !root.narrow ? 24px : 6px);
         height: 40px;
         text: root.label;
-        color: Theme.ink.with-alpha(root.current || root.hot ? 1 : 0.65);
         font-size: root.width < 130px ? 12px : 14px;
-        font-weight: Tokens.weight-semibold;
-        vertical-alignment: center;
-        overflow: elide;
-        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        rest: 0.65;
+        lit: root.current;
+        near: root.hot;
     }
 
     if root.current && !root.narrow: Icon {
@@ -160,23 +159,8 @@ export component ThemeGallery inherits Rectangle {
     in property <bool> positions;
     in property <int> group;
     in property <int> focused-item: -1;
-    property <int> columns: 5;
     property <length> gap: root.width < 740px ? 8px : 12px;
-    property <length> column: (root.width + root.gap) / root.columns;
-    property <int> selected-position: ShellLayout.match-style ? 0 : ShellLayout.edge == NavigationEdge.top ? 1 : ShellLayout.edge == NavigationEdge.left ? 2 : ShellLayout.edge == NavigationEdge.right ? 3 : 4;
-    property <int> selected-theme: -1;
-    property <int> selected: root.positions ? root.selected-position : root.selected-theme;
-
-    TabLight {
-        width: root.width;
-        height: root.height;
-        target-x: max(0, root.selected) * root.column;
-        target-y: root.height - 39px;
-        target-width: root.column - root.gap;
-        target-height: 36px;
-        selection: root.selected;
-        shown: root.selected >= 0;
-    }
+    property <int> placed: ShellLayout.match-style ? 0 : ShellLayout.edge == NavigationEdge.top ? 1 : ShellLayout.edge == NavigationEdge.left ? 2 : ShellLayout.edge == NavigationEdge.right ? 3 : 4;
 
     if root.positions: HorizontalLayout {
         spacing: root.gap;
@@ -184,7 +168,7 @@ export component ThemeGallery inherits Rectangle {
             label: position;
             palette: SettingsData.preview;
             edge: index <= 1 ? NavigationEdge.top : index == 2 ? NavigationEdge.left : index == 3 ? NavigationEdge.right : NavigationEdge.bottom;
-            current: index == root.selected-position;
+            current: index == root.placed;
             focused: root.focused-item == index;
             activated => {
                 if index == 0 { SettingsData.select-style-navigation(); }
@@ -203,11 +187,6 @@ export component ThemeGallery inherits Rectangle {
             current: self.option.selected;
             focused: root.focused-item == index;
             activated => { SettingsData.select-theme(self.option.id); }
-            init => { if self.current { root.selected-theme = index; } }
-            changed current => {
-                if self.current { root.selected-theme = index; }
-                else if root.selected-theme == index { root.selected-theme = -1; }
-            }
         }
         for index in max(0, 5 - SettingsData.themes[root.group].options.length): Rectangle { horizontal-stretch: 1; }
     }
@@ -216,17 +195,6 @@ export component ThemeGallery inherits Rectangle {
 export component AccentChoice inherits Rectangle {
     in property <int> focused-item: -1;
     property <length> step: min(36px, (root.width - 88px) / max(1, SettingsData.accents.length));
-    property <int> active: -1;
-
-    TabLight {
-        width: root.width;
-        height: root.height;
-        target-x: ArtworkAccent.fixed ? max(0, root.active) * root.step : root.width - 84px;
-        target-width: ArtworkAccent.fixed ? root.step : 84px;
-        target-height: 36px;
-        shown: !ArtworkAccent.fixed || root.active >= 0;
-        selection: ArtworkAccent.fixed ? root.active : SettingsData.accents.length;
-    }
 
     for index in SettingsData.accents.length: ActionTarget {
         property <AccentOption> accent: SettingsData.accents[index];
@@ -236,13 +204,9 @@ export component AccentChoice inherits Rectangle {
         border-radius: self.height / 2;
         label: self.accent.name;
         current: ArtworkAccent.fixed && self.accent.selected;
+        bare: true;
         focused: root.focused-item == index;
         activated => { SettingsData.select-accent(self.accent.hex); }
-        init => { if self.current { root.active = index; } }
-        changed current => {
-            if self.current { root.active = index; }
-            else if root.active == index { root.active = -1; }
-        }
 
         Rectangle {
             x: PreviewLayout.center(parent.width - self.width);
@@ -259,17 +223,26 @@ export component AccentChoice inherits Rectangle {
         }
     }
 
-    Button {
-        size: 36px;
-        rounded: true;
+    artwork := ActionTarget {
         x: parent.width - 84px;
         width: 84px;
-        text: "Artwork";
-        padding-x: 14px;
-        accessible-label: "Follow artwork colours";
-        accessible-description: ArtworkAccent.fixed ? "" : "Selected";
+        height: 36px;
+        border-radius: self.height / 2;
+        bare: true;
+        label: "Follow artwork colours";
+        current: !ArtworkAccent.fixed;
         focused: root.focused-item == SettingsData.accents.length;
-        clicked => { SettingsData.select-accent(""); }
+        activated => { SettingsData.select-accent(""); }
+
+        GlowText {
+            width: parent.width;
+            height: parent.height;
+            text: "Artwork";
+            font-size: Tokens.text-sm;
+            horizontal-alignment: center;
+            lit: artwork.current;
+            near: artwork.hot;
+        }
     }
 }
 

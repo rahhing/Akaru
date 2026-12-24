@@ -3,6 +3,7 @@ import { Overlay, Tokens } from "../generated/tokens.slint";
 import { SeekSegment } from "../data.slint";
 import { PlayerStyle, VideoData } from "../pages.slint";
 import { Icon } from "../components/basics.slint";
+import { GlowIcon } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
 import { VideoFrostRect } from "kinds.slint";
 import { PlayerStage } from "stage.slint";
@@ -67,26 +68,20 @@ export component GlyphButton inherits Rectangle {
         width: parent.width;
         height: parent.height;
         border-radius: self.height / 2;
-        background: @radial-gradient(circle, Overlay.light.with-alpha(0.26) 0%, Overlay.light.with-alpha(0.14) 45%, transparent 100%);
-        visible: self.opacity > 0;
-        opacity: root.lit ? 1 : 0;
-        animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
-    }
-
-    Rectangle {
-        width: parent.width;
-        height: parent.height;
-        border-radius: self.height / 2;
-        background: Overlay.light.with-alpha(root.focused ? 0.16 : touch.has-hover && root.enabled ? 0.10 : 0);
+        background: Overlay.light.with-alpha(root.focused ? 0.16 : 0);
         border-width: root.focused ? 1px : 0px;
         border-color: Overlay.light.with-alpha(0.45);
         animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
-    if root.icon.width > 0: Icon {
+    if root.icon.width > 0: GlowIcon {
         source: root.icon;
         size: root.glyph;
-        tint: root.ink;
+        ink: Overlay.light;
+        rest: 0.92;
+        touched: 1;
+        lit: root.lit;
+        near: root.enabled && (root.hovered || root.focused);
     }
 
     @children

@@ -15,6 +15,8 @@
 - Redesigned the title page, Search, Spotlight and Settings, and added an
   advanced search with filters. Settings went from about 20 panels to ten
   sections with live previews and a search.
+- Marked every chosen thing in every style the way the top bar does: its words and
+  signs glow, and no plate, tile or moving line stands behind them any more.
 - Cleared Spotlight: five covers, one line of recent searches, and a bar at its foot
   that says what the keys do now. Every page and setting is found by typing its name
   or `/go` instead of standing in a long list.

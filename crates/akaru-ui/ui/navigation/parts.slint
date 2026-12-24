@@ -25,10 +25,8 @@ export component NavigationTarget inherits Rectangle {
     out property <color> ink: root.current ? Theme.ink
         : touch.has-hover || root.focused ? Theme.ink.with-alpha(0.92) : Theme.ink.with-alpha(0.64);
     callback chosen(int);
-    callback placed(length, length);
 
     function report() {
-        if root.current { root.placed(root.x, root.width); }
         if root.item.key == Ids.more {
             NavState.more-anchor = root.absolute-position.x + root.width / 2;
             NavState.side-anchor = root.absolute-position.y + root.height / 2;
@@ -44,7 +42,6 @@ export component NavigationTarget inherits Rectangle {
     init => { root.report(); }
     changed absolute-position => { root.report(); }
     changed width => { root.report(); }
-    changed current => { root.report(); }
 
     accessible-role: button;
     accessible-label: root.item.label;
@@ -153,14 +150,9 @@ export component NavigationWords inherits Rectangle {
     in property <length> side-padding: 12px;
     in property <length> spacing: 2px;
     out property <int> fit;
-    out property <length> light-x: Navigation.in-others ? more.x : root.word-x;
-    out property <length> light-width: Navigation.in-others ? more.width : root.word-width;
-    out property <bool> lit: Navigation.in-others || Navigation.place-of(Navigation.current) >= 0;
     callback chosen(int);
 
     property <length> words-end;
-    property <length> word-x;
-    property <length> word-width;
 
     width: root.words-end + more.width;
     height: 38px;
@@ -191,7 +183,6 @@ export component NavigationWords inherits Rectangle {
             font-size: root.font-size;
             font-weight: root.font-weight;
             side-padding: root.side-padding;
-            placed(x, width) => { root.word-x = x; root.word-width = width; }
             chosen(key) => { root.chosen(key); }
         }
     }
@@ -279,37 +270,6 @@ export component PictureFall inherits Rectangle {
     in property <float> strength: 0.62;
 
     background: @linear-gradient(180deg, Theme.background.with-alpha(root.strength) 0%, Theme.background.with-alpha(root.strength * 0.6) 45%, Theme.background.with-alpha(0) 100%);
-}
-
-export component DockTile inherits NavigationTarget {
-    in property <length> tile: 44px;
-    in property <length> grown: 54px;
-
-    width: root.current ? root.grown : root.tile;
-    height: self.width;
-    border-radius: round(self.width * 0.28 / 1px) * 1px;
-    border-width: 1px;
-    border-color: root.focused ? Theme.ring : Theme.ink.with-alpha(root.current ? 0.18 : 0.08);
-    background: Theme.ink.with-alpha(root.current ? 0.16 : root.hovered || root.focused ? 0.12 : 0.06);
-    tip-side: TipSide.above;
-
-    animate width { duration: Motion.base; easing: Tokens.ease-calm; }
-    animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-    Icon {
-        source: root.item.icon;
-        size: root.current ? 22px : 19px;
-        tint: root.ink;
-
-        animate size { duration: Motion.base; easing: Tokens.ease-calm; }
-    }
-
-    if root.item.badge != "": CountBadge {
-        x: root.width - self.width + 5px;
-        y: -5px;
-        text: root.item.badge;
-        quiet: root.item.quiet;
-    }
 }
 
 export component NavigationSheet inherits Rectangle {

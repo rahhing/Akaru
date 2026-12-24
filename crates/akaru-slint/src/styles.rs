@@ -83,7 +83,7 @@ impl Look {
         control_corner: PILL,
         surface: SurfaceForm::Glass,
         control: ControlForm::Pill,
-        tabs: TabForm::Glow,
+        tabs: TabForm::Boxed,
         heading: HeadingForm::Plain,
         page_size: 30.0,
         page_weight: BOLD,

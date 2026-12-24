@@ -23,7 +23,7 @@ pub(super) const STYLE: Style = Style {
         row_corner: 10.0,
         control_corner: 10.0,
         control: ControlForm::Block,
-        tabs: TabForm::Word,
+        tabs: TabForm::Open,
         page_size: 32.0,
         spacing: 1.05,
         grid_gap: 22.0,

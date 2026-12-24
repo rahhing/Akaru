@@ -32,7 +32,7 @@ pub(super) const STYLE: Style = Style {
         control_corner: 4.0,
         surface: SurfaceForm::Line,
         control: ControlForm::Plain,
-        tabs: TabForm::Word,
+        tabs: TabForm::Open,
         heading: HeadingForm::Giant,
         page_size: 88.0,
         page_tracking: -0.035,

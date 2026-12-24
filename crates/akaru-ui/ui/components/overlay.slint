@@ -3,6 +3,7 @@ import { Overlay, Tokens } from "../generated/tokens.slint";
 import { MenuRow } from "../data.slint";
 import { FocusState } from "../state.slint";
 import { IconButton } from "buttons.slint";
+import { GlowText } from "glow.slint";
 import { Motion } from "motion.slint";
 import { Look } from "../styles.slint";
 
@@ -335,22 +336,21 @@ export component VideoMenu inherits Rectangle {
         for row[index] in root.rows: Rectangle {
             height: row.heading ? 32px : 40px;
             border-radius: Tokens.radius;
-            background: !row.heading && (touch.has-hover || index == root.focused-index) ? Overlay.light.with-alpha(0.1) : transparent;
-
-            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+            border-width: index == root.focused-index && !row.heading ? 1px : 0px;
+            border-color: Overlay.light.with-alpha(0.35);
 
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 12px;
                 spacing: 8px;
 
-                Text {
+                GlowText {
                     text: row.label;
-                    color: row.heading ? Overlay.light.with-alpha(0.75) : Overlay.light;
+                    ink: Overlay.light;
                     font-size: row.heading ? Tokens.text-xs : Tokens.text-sm;
-                    font-weight: row.heading || row.selected ? Tokens.weight-semibold : Tokens.weight-regular;
-                    vertical-alignment: center;
-                    overflow: elide;
+                    rest: row.heading ? 0.65 : 0.82;
+                    lit: row.selected;
+                    near: !row.heading && (touch.has-hover || index == root.focused-index);
                     horizontal-stretch: 1;
                 }
 

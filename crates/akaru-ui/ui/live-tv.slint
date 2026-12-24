@@ -9,7 +9,7 @@ import { Motion, Reveal } from "components/motion.slint";
 import { ScrollGlide } from "components/glide.slint";
 import { ProgressLine } from "components/progress.slint";
 import { Row, RowRule, Surface, Surfaces } from "components/surface.slint";
-import { Segmented, TabLight } from "components/tabs.slint";
+import { Segmented } from "components/tabs.slint";
 import { Look, SurfaceForm } from "styles.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
@@ -330,18 +330,6 @@ component TvGuide inherits Surface {
                 mouse-cursor: pointer;
                 clicked => { LiveTvData.programme(cell.index); }
             }
-        }
-
-        TabLight {
-            x: 0px;
-            y: 0px;
-            width: LiveTvData.guide-width;
-            height: LiveTvData.guide-height;
-            shown: root.cell-focused;
-            target-x: root.target.x;
-            target-y: root.target.y;
-            target-width: root.target.width;
-            target-height: root.row-height;
         }
 
         Rectangle {

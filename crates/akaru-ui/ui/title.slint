@@ -5,8 +5,8 @@ import { SourceBrowser } from "source-browser.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { SettingsData, ShellLayout } from "settings-data.slint";
-import { Icon } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton, PressArea } from "components/buttons.slint";
+import { GlowIcon, GlowText } from "components/glow.slint";
 import { SheetFocus } from "components/overlay.slint";
 import { SelectField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
@@ -35,7 +35,7 @@ component SourceCopies inherits ScrollView {
             }
             height: 76px;
             border-radius: 14px;
-            background: Theme.ink.with-alpha(touch.has-hover ? 0.11 : self.selected ? 0.075 : 0.03);
+            background: Theme.ink.with-alpha(touch.has-hover ? 0.08 : 0.03);
             animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
             accessible-role: button;
@@ -49,10 +49,11 @@ component SourceCopies inherits ScrollView {
                 padding-left: 16px;
                 padding-right: 12px;
                 spacing: 14px;
-                Icon {
+                GlowIcon {
                     source: copy.local ? @image-url("assets/icons/library-badge.svg") : @image-url("assets/icons/server.svg");
                     size: 20px;
-                    tint: Theme.foreground;
+                    lit: option.selected;
+                    near: touch.has-hover;
                     cross-axis-self-alignment: center;
                 }
                 VerticalLayout {
@@ -60,12 +61,14 @@ component SourceCopies inherits ScrollView {
                     horizontal-stretch: 1;
                     spacing: 4px;
                     alignment: center;
-                    Text {
+                    GlowText {
                         text: copy.name;
-                        color: Theme.ink;
                         font-size: 15px;
-                        font-weight: Tokens.weight-semibold;
-                        overflow: elide;
+                        rest: 0.86;
+                        touched: 1;
+                        lit: option.selected;
+                        near: touch.has-hover;
+                        glowing: option.selected;
                     }
                     Text {
                         text: copy.place + (copy.quality == "" ? "" : " · " + copy.quality);

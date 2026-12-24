@@ -4,7 +4,8 @@ import { Segmented } from "components/tabs.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { Arrival, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
-import { Motion, SoftLight } from "components/motion.slint";
+import { GlowText } from "components/glow.slint";
+import { Motion } from "components/motion.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { FocusRing, Icon } from "components/basics.slint";
@@ -39,33 +40,24 @@ component SettingsPopover inherits PagePanel {
             accessible-role: radio-group;
             accessible-label: "Releases";
 
-            SoftLight {
-                selection: ScheduleData.release-filter;
-                target-y: self.selection * 38px;
-                target-width: parent.width;
-                target-height: 38px;
-            }
-
             for label[index] in ["Show both", "Prefer sub", "Prefer dub", "Sub only", "Dub only"]: Row {
                 height: 38px;
                 y: index * self.height;
                 last: true;
-                hovered: row-touch.has-hover;
-                pressed: row-touch.pressed;
                 focused: FocusState.visible && ScheduleData.overlay-focus == index;
                 accessible-role: radio-button;
                 accessible-label: label;
                 accessible-checked: ScheduleData.release-filter == index;
                 accessible-action-default => { ScheduleData.set-release-filter(index); }
 
-                Text {
+                GlowText {
                     x: 12px;
+                    width: parent.width - 48px;
+                    height: parent.height;
                     text: label;
-                    color: ScheduleData.release-filter == index || row-touch.has-hover ? Theme.ink : Theme.ink.with-alpha(0.6);
                     font-size: 14px;
-                    font-weight: Tokens.weight-medium;
-                    vertical-alignment: center;
-                    animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+                    lit: ScheduleData.release-filter == index;
+                    near: row-touch.has-hover;
                 }
 
                 if ScheduleData.release-filter == index: Icon {
@@ -90,30 +82,16 @@ component SettingsPopover inherits PagePanel {
             font-weight: Tokens.weight-semibold;
         }
 
-        Rectangle {
-            height: 38px;
+        Segmented {
             accessible-role: radio-group;
             accessible-label: "Week starts on";
-
-            SoftLight {
-                selection: ScheduleData.week-start;
-                target-x: self.selection * parent.width / 2;
-                target-width: parent.width / 2;
-                target-height: parent.height;
-            }
-
-            for label[index] in ["Monday", "Sunday"]: Button {
-                x: index * self.width;
-                width: parent.width / 2;
-                text: label;
-                size: 38px;
-                intent: ButtonIntent.gray-basic;
-                label-color: ScheduleData.week-start == index ? Theme.ink : Theme.ink.with-alpha(0.6);
-                focused: FocusState.visible && ScheduleData.overlay-focus == index + 5;
-                accessible-role: radio-button;
-                accessible-checked: ScheduleData.week-start == index;
-                clicked => { ScheduleData.set-week-start(index); }
-            }
+            items: ["Monday", "Sunday"];
+            span: parent.width - parent.padding-left - parent.padding-right;
+            held: true;
+            keyboard: false;
+            current: ScheduleData.week-start;
+            stop: FocusState.visible ? ScheduleData.overlay-focus - 5 : -1;
+            selected(index) => { ScheduleData.set-week-start(index); }
         }
 
         Rectangle { height: 1px; background: Theme.border; }
@@ -420,7 +398,6 @@ export component SchedulePage inherits Rectangle {
                     y: line.gap;
                     height: line.h;
                     entry: release;
-                    selected: release.day == ScheduleData.selected-day;
                     focused: line.focused;
                     property <string> url: release.artwork-url;
                     init => { if self.url != "" { ScheduleData.need-art(false, i); } }
@@ -458,7 +435,6 @@ export component SchedulePage inherits Rectangle {
                         if slot.top + slot.height > -300px && slot.top < page.height + 300px: AiredCard {
                             entry: release;
                             focused: slot.focused;
-                            selected: release.day == ScheduleData.selected-day;
                             property <string> url: release.artwork-url;
                             init => { if self.url != "" { ScheduleData.need-art(true, i); } }
                             changed url => { if self.url != "" { ScheduleData.need-art(true, i); } }

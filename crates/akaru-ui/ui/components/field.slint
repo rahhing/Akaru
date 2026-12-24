@@ -1,7 +1,8 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Popout, Presence } from "overlay.slint";
-import { Motion, SoftLight } from "motion.slint";
+import { GlowText } from "glow.slint";
+import { Motion } from "motion.slint";
 import { FieldFocus } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Controls, IconButton, ButtonIntent } from "buttons.slint";
@@ -324,32 +325,21 @@ export component SelectPopup inherits Rectangle {
             content-width: self.width;
             content-height: SelectMenu.options.length * 40px;
 
-            SoftLight {
-                selection: SelectMenu.highlight;
-                target-width: parent.width;
-                target-height: 40px;
-                target-y: 40px * SelectMenu.highlight;
-            }
-
             for option[index] in SelectMenu.options: Rectangle {
                 y: index * 40px;
                 height: 40px;
                 border-radius: Look.row-corner;
-                background: option-hit.has-hover ? Theme.subtle-highlight : transparent;
-                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
                 HorizontalLayout {
                     padding-left: 12px;
                     padding-right: 10px;
                     spacing: 8px;
-                    Text {
+                    GlowText {
                         text: option;
-                        color: option == SelectMenu.current || index == SelectMenu.highlight ? Theme.ink : Theme.ink.with-alpha(0.76);
                         horizontal-stretch: 1;
                         font-size: Tokens.text-sm;
-                        vertical-alignment: center;
-                        overflow: elide;
-
-                        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+                        rest: option == SelectMenu.current ? 1 : 0.66;
+                        lit: index == SelectMenu.highlight;
+                        near: option-hit.has-hover;
                     }
                     if option == SelectMenu.current: Icon {
                         source: @image-url("../assets/icons/check.svg");

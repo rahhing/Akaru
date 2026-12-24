@@ -28,7 +28,7 @@ export global Styles {
 
 export enum SurfaceForm { glass, tile, line, bare }
 export enum ControlForm { pill, block, plain }
-export enum TabForm { glow, line, word, tile }
+export enum TabForm { boxed, open }
 export enum HeadingForm { plain, giant, masthead, dense }
 export enum SectionForm { plain, ruled, large, small }
 export enum CaptionForm { below, hover, tight }
@@ -45,7 +45,7 @@ export global Look {
     in-out property <length> control-corner: 999px;
     in-out property <SurfaceForm> surface: SurfaceForm.glass;
     in-out property <ControlForm> control: ControlForm.pill;
-    in-out property <TabForm> tabs: TabForm.glow;
+    in-out property <TabForm> tabs: TabForm.boxed;
     in-out property <HeadingForm> heading: HeadingForm.plain;
     in-out property <length> page-size: 30px;
     in-out property <int> page-weight: Tokens.weight-bold;

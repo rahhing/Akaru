@@ -1,6 +1,7 @@
 import { CalendarCellEntry, CalendarDayCell, ScheduleData } from "data.slint";
 import { RowLight, Surfaces } from "../components/surface.slint";
 import { CardPicture } from "../components/carousel.slint";
+import { GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
 import { FocusRing, Icon } from "../components/basics.slint";
 import { Quiet } from "../components/quiet.slint";
@@ -203,20 +204,20 @@ export component DayButton inherits Rectangle {
         border-radius: self.width / 2;
         border-width: root.day.is-today ? 1.5px : 0px;
         border-color: Theme.ink.with-alpha(0.75);
-        background: Theme.ink.with-alpha(root.selected ? 0.18 : hit.has-hover ? 0.09 : 0);
-        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
         FocusRing { shown: root.focused; radius: parent.border-radius; }
     }
 
-    Text {
+    GlowText {
         y: root.marked ? -3px : 0px;
+        width: parent.width;
         height: parent.height;
         text: root.day.day-number;
         font-size: 14px;
         font-weight: root.marked || root.day.is-today || root.selected ? 700 : 500;
-        color: Theme.ink.with-alpha(!root.day.in-month ? 0.25 : self.font-weight == 700 ? 1 : 0.45);
+        rest: !root.day.in-month ? 0.25 : self.font-weight == 700 ? 0.82 : 0.45;
         horizontal-alignment: center;
-        vertical-alignment: center;
+        lit: root.selected;
+        near: hit.has-hover || root.focused;
     }
     if root.marked: Rectangle {
         y: parent.height / 2 + 8px;
@@ -235,9 +236,10 @@ export component DateLabel inherits VerticalLayout {
     spacing: root.small ? 1px : 3px;
     alignment: start;
 
-    Text {
+    GlowText {
         text: root.day.day-number;
-        color: Theme.ink;
+        rest: 1;
+        lit: root.selected;
         font-weight: 800;
         letter-spacing: -0.04 * self.font-size;
         font-size: root.small ? 31px : Look.heading == HeadingForm.masthead ? 62px : clamp(Look.page-size * 1.53, 36px, 66px);
@@ -262,7 +264,6 @@ export component DateLabel inherits VerticalLayout {
 export component ReleaseLine inherits Rectangle {
     in property <CalendarCellEntry> entry;
     in property <bool> focused;
-    in property <bool> selected;
     callback open();
     property <bool> small: root.width < 590px;
     property <bool> tile: Look.surface == SurfaceForm.tile;
@@ -274,7 +275,7 @@ export component ReleaseLine inherits Rectangle {
     accessible-label: hit.name + ", " + root.entry.episode-label + (root.entry.time-label == "" ? "" : ", " + root.entry.time-label) + " " + root.entry.tag + " " + root.entry.marks;
     accessible-action-default => { root.open(); }
 
-    RowLight { hovered: hit.has-hover; pressed: hit.pressed; focused: root.focused; selected: root.selected; }
+    RowLight { hovered: hit.has-hover; pressed: hit.pressed; focused: root.focused; }
     if !root.entry.last && Surfaces.ruled: Rectangle {
         y: parent.height - 1px;
         height: 1px;
@@ -336,7 +337,6 @@ export component ReleaseLine inherits Rectangle {
 export component AiredCard inherits Rectangle {
     in property <CalendarCellEntry> entry;
     in property <bool> focused;
-    in property <bool> selected;
     property <string> broadcast: root.entry.time-label + (root.entry.tag == "" ? "" : " · " + root.entry.tag);
     callback open();
     accessible-role: button;
@@ -377,7 +377,7 @@ export component AiredCard inherits Rectangle {
         y: 2px;
         width: parent.width - 4px;
         height: parent.height - 4px;
-        shown: root.focused || root.selected;
+        shown: root.focused;
         spread: 0px;
         radius: Look.card-corner;
     }

@@ -63,18 +63,6 @@ export component StyleNavigation inherits NavigationFrame {
             chosen(key) => { root.open(key); }
         }
 
-        Rectangle {
-            x: tabs.x + tabs.light-x + 12px;
-            y: root.line - self.height;
-            width: max(0px, tabs.light-width - 24px);
-            height: 2px;
-            background: Theme.ink;
-            opacity: tabs.lit ? 1 : 0;
-
-            animate x, width { duration: Motion.glide; easing: Tokens.ease-glide; }
-            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
-        }
-
         end := HorizontalLayout {
             x: root.doubled ? root.leading - 10px : parent.width - root.trailing - self.width;
             y: root.height-of-bar - root.line;

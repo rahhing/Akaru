@@ -674,8 +674,13 @@ shared component library: the `akaru-slint` design-system module and `AkaruUI`.
   light has the form of the word: three soft layers, tight to wide, drawn once per word by
   `glow.rs` and kept. It rises over 520 ms on the chosen link, over 240 ms under the pointer, and
   dies down over 620 ms. `GlowText` and `GlowIcon` in `components/glow.slint` are the only two parts
-  that draw it; tabs in the `glow` and `word` forms use them too. Long lists keep the soft plate
-  (`TabLight`).
+  that draw it.
+- **Everywhere:** every chosen thing in every style is marked this way and no other: tabs, seasons,
+  chips, rows of a menu, places in Settings, pages of a reader, tiles of the Mosaic dock. Its words
+  and signs glow, and no plate, tile or moving line appears behind or below them. In a list of
+  choices the pointer and the keyboard bring the dim glow, and the keyboard adds a thin outline.
+  A card or a tile that is chosen gets a brighter edge beside its glowing name. A row with several
+  parts keeps a faint surface while the pointer is on it, never for being chosen.
 - **Badges:** 18 px high with 11 px bold text, at the icon's top right corner; at the end of the row
   in a side bar with names.
 - **Pressing the current link** glides the page back to its top. The page is not loaded again.
@@ -1321,7 +1326,7 @@ Built from the parts above, for domains Seanime does not have:
 | Source row | torrent result card | One row per source in the "Play from" drawer. The selected row has a brand-200 border. Contents:<ul><li>the source kind's icon in a 96 px box;</li><li>quality badges: resolution, HDR, codec, audio;</li><li>size;</li><li>server or provider;</li><li>availability.</li></ul> |
 | Library tile | episode card | 2:1, with the library's artwork, its name and item count, and the server's name in `muted`. |
 | Square card | poster card | 1:1, for albums, artists and playlists, with the title and artist below. |
-| Track row | episode row | 54 px tall: number, title, artists in `muted`, duration. The playing track has the soft light. |
+| Track row | episode row | 54 px tall: number, title, artists in `muted`, duration. The name of the playing track glows. |
 | Guide cell | Schedule day cell | Ink at 4.5 %, 10 px radius; the title at 15 px / 600 and the time at 13 px in `muted`. The programme on air is ink at 9.5 %. |
 | Channel tile | poster card | A 16:9 logo plate on `paper`, a number badge at the bottom left, and a "Now" line below. |
 | Download row | torrent list row | Title, part, status in words, a 4 px progress bar, speed and time left, in a flat box. Red only when it failed. |
@@ -1565,7 +1570,7 @@ asks which style is shown.
 | `card-corner`, `panel-corner`, `row-corner`, `control-corner` | Corners; a control corner of 999 px is a pill |
 | `surface` | Groups, rows and text cards: `glass` with a thin edge, `tile` in one flat tone, `line` with rules between rows, `bare` |
 | `control` | Buttons and fields: `pill`, `block`, or `plain` without a box. The main action stays filled |
-| `tabs` | The chosen tab: `glow` of its letters, `line` under it, `word` by brightness and glow, `tile` behind it |
+| `tabs` | Whether tabs stand in a thin frame (`boxed`) or free on the page (`open`). The letters of the chosen one glow in both |
 | `heading`, `page-size`, `page-weight`, `page-tracking` | The head of a page. With `masthead` the navigation prints the title |
 | `section`, `section-size`, `section-weight` | Headings of shelves and groups |
 | `spacing`, `page-margin`, `card-size` | Factors on the distance between sections, the page margin and the person's own card size |
@@ -1751,9 +1756,9 @@ default and is what the sections above and below describe.
 - **Shared model:** `ShownTitle` holds the derived texts and commands. `TitleForms` holds the chosen
   form and what it tells the controller: the order of its focus rows, its episode columns, whether
   the episodes run sideways and whether they stand apart from the tabs.
-- **Tabs, seasons and corners** follow `Look` in every form. The haze and the tile keep a plate
-  around each season; the line and the word drop the plate, and the word also drops the rule under
-  the tabs. The marker is `TabLight`, the same one the other pages use.
+- **Tabs, seasons and corners** follow `Look` in every form. With `tabs` at `boxed` a thin outlined
+  tile stands around each season and a rule under the tabs; `open` drops both. The chosen season
+  and tab glow like everywhere else.
 - **Episode tiles:** in `refined`, a style with the `tile` surface puts every episode in its own
   tile, spaced by `Look.grid-gap`.
 - **Episode table:** in `refined`, `Look.episodes` set to `table` draws one line per episode
@@ -1804,8 +1809,8 @@ are being resumed. Returning to the page keeps the season it was left on.
 **Finding a source**
 - The source button opens a blurred menu with the copies in the library. **Play from…** in a row
   opens the same choice for that episode.
-- With streaming available the choice is a sheet with Library, Online, Torrent and Debrid, using
-  the soft light for the selected tab. Quiet placeholders stand in for rows during a search.
+- With streaming available the choice is a sheet with Library, Online, Torrent and Debrid, whose
+  chosen tab glows. Quiet placeholders stand in for rows during a search.
 - Panels keep their content until they have left the screen.
 - **Play** uses the default policy ([part 2, section 2.6.1](2-core-subsystems.md#261-source-resolution)).
 
@@ -2215,8 +2220,7 @@ Seanime's webview slots are not available, because Akaru has no web view.
 - A sidebar on the left, 292 px wide and 220 px in narrow windows, with a search field and ten
   places in three groups: **Akaru** (Look and feel, Home), **Media** (Library and servers,
   Media sources, Playback, Reading, Streaming and downloads) and **You** (Accounts and sharing, Shortcuts and
-  backup, About). The current place is marked the way the style marks tabs:
-  soft light, line, flat tile or brightness only.
+  backup, About). The name and the sign of the current place glow; nothing stands behind them.
 - Content up to 1148 px wide. The groups, their headings, rows, corners and distances follow the
   chosen style through the shared parts: cards in Floating, Poster, Mosaic and Today, open groups
   without a box in the others. A row has a name, one short sentence when it helps
@@ -2720,8 +2724,8 @@ press U. Escape closes the open preview, picker or settings sheet first, then re
 that opened the reader.
 
 Both readers share their motion. The bottom bar fades and slides out with B and returns when
-the pointer reaches the bottom edge. Settings and pickers open as blurred sheets, and choices
-use the soft light. In paged mode a drag moves the page with the pointer; a drag of 40 px, a
+the pointer reaches the bottom edge. Settings and pickers open as blurred sheets, and the chosen
+words in them glow. In paged mode a drag moves the page with the pointer; a drag of 40 px, a
 click on either half or a wheel step turns it, and the new page slides in. Key scrolling glides.
 Dragging the scrubber previews a page and only the release moves to it. The stored position
 changes once, at the turn: every slide, glide and zoom only shifts what is drawn. In Pages mode

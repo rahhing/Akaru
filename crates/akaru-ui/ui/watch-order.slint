@@ -142,7 +142,7 @@ component OrderNode inherits Rectangle {
         }
         Rectangle {
             background: root.node.next ? root.accent.with-alpha(root.hot ? 0.12 : 0.07)
-                : Theme.ink.with-alpha(root.hot ? 0.07 : root.node.current ? 0.06 : 0.03);
+                : Theme.ink.with-alpha(root.hot ? 0.07 : 0.03);
             animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
         if root.node.fraction > 0: Rectangle {

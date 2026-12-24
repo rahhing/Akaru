@@ -14,7 +14,7 @@ export global SearchLook {
     out property <length> best-size: clamp(Look.page-size * 1.4, 28px, 64px);
     out property <length> best-corner: Look.panel-corner * 1.3;
     out property <length> spotlight-corner: Look.panel-corner * 1.5;
-    out property <bool> words: Look.tabs == TabForm.word;
+    out property <bool> words: Look.tabs == TabForm.open;
     out property <float> quiet-ink: self.words ? 0.5 : 0.72;
 
     public pure function question-size(room: length) -> length {

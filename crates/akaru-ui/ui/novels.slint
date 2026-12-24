@@ -17,6 +17,7 @@ import { ReaderSheet } from "components/reader-chrome.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { ChapterForm, ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
 import { TextField } from "components/field.slint";
+import { GlowText } from "components/glow.slint";
 import { Motion } from "components/motion.slint";
 import { Segmented } from "components/tabs.slint";
 import { NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
@@ -99,7 +100,7 @@ component SectionCard inherits Row {
     separate: true;
     in property <bool> active;
     background: transparent;
-    hovered: hit.has-hover || root.active;
+    in property <bool> selected;
     pressed: hit.pressed;
     accessible-role: button;
     accessible-label: root.section.title + ", " + root.section.read + " of " + root.section.total + " read";
@@ -116,12 +117,12 @@ component SectionCard inherits Row {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 6px;
-            Text {
+            GlowText {
                 text: root.section.title;
-                color: Theme.ink;
                 font-size: Tokens.text-base;
-                font-weight: Tokens.weight-semibold;
-                overflow: elide;
+                rest: 0.8;
+                lit: root.selected;
+                near: hit.has-hover || root.active;
             }
             HorizontalLayout {
                 spacing: 8px;
