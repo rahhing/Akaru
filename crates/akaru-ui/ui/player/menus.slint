@@ -51,6 +51,7 @@ export component RowsMenu inherits Panel {
     in property <length> available;
     property <int> focused-index: FocusState.index-in(Ids.player, Ids.player-menu-row);
     property <length> pitch: Form.touch ? Form.target : 40px;
+    out property <bool> scrolls: list.preferred-height > root.height;
 
     width: 320px;
     height: min(list.preferred-height, root.available, Form.touch ? 620px : 504px);
@@ -329,6 +330,7 @@ export component TracksMenu inherits Panel {
     property <int> rows: max(1, root.hears ? VideoData.audio-tracks.length : 0, root.reads ? VideoData.subtitle-tracks.length : 0);
     property <length> knob: Form.touch ? Form.target : 40px;
     property <length> foot: 68px + root.knob;
+    out property <bool> scrolls: root.rows * 54px > root.list-height;
     property <length> list-height: clamp(root.rows * 54px, 54px, max(54px, min(root.available, 560px) - 66px - root.foot));
 
     width: min(640px, root.room);
