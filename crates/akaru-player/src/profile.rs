@@ -202,6 +202,11 @@ impl StartupProfile {
         self
     }
 
+    pub(crate) fn plays_aloud(&self) -> bool {
+        !matches!(self.audio_output, AudioOutput::Disabled | AudioOutput::Null)
+            && !SILENT.load(Ordering::Relaxed)
+    }
+
     pub fn options(&self) -> Vec<(String, String)> {
         let mut options: Vec<(String, String)> = COMMON_OPTIONS
             .iter()
