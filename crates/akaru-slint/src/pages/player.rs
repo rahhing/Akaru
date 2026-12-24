@@ -447,6 +447,12 @@ impl PlayerHost {
             .is_some_and(|presenter| presenter.path() == PresentationPath::OpenGlUnderlay)
     }
 
+    fn tell_frame_rate(&self, snapshot: &PlayerSnapshot) {
+        if let Some(presenter) = self.presenter() {
+            presenter.set_frame_rate(snapshot.shown_frame_rate());
+        }
+    }
+
     fn mark_baseline(&self, snapshot: &PlayerSnapshot) {
         let mut report = self.report.borrow_mut();
 
@@ -3160,6 +3166,7 @@ impl PlayerController {
         match &self.host {
             Some(host) => {
                 host.mark_baseline(&snapshot);
+                host.tell_frame_rate(&snapshot);
 
                 if !host.redraws_with_video() || self.pip_native() {
                     self.sync();
