@@ -109,7 +109,7 @@ export component StyleHome inherits PhoneHome {
     if root.featured: HorizontalLayout {
         alignment: center;
         padding-top: 14px;
-        padding-bottom: 12px;
+        padding-bottom: Form.sideways ? 34px : 12px;
 
         FeatureActions {
             width: root.card-width;
