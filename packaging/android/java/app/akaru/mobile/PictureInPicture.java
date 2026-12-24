@@ -74,10 +74,14 @@ final class PictureInPicture implements View.OnLayoutChangeListener {
         return small;
     }
 
-    void follow(boolean opensByItself, int width, int height, Rect picture, int[] buttons) {
+    boolean changesSize() {
+        return small || growing;
+    }
+
+    void follow(boolean opensByItself, Rational shape, Rect picture, int[] buttons) {
         activity.runOnUiThread(() -> {
             this.opensByItself = opensByItself;
-            film = describe(new Rational(width, height), picture, buttons);
+            film = describe(shape, picture, buttons);
 
             if (!tell(film)) {
                 film = describe(USUAL, picture, buttons);

@@ -1,5 +1,6 @@
 use std::{
     cell::{OnceCell, RefCell},
+    rc::Rc,
     time::Instant,
 };
 
@@ -8,13 +9,17 @@ use akaru_present::{DesktopPresenter, PresentationPath};
 use jni::{
     Env,
     errors::Error,
+    objects::JIntArray,
     sys::{JNIEnv, jclass, jint},
 };
 
 use super::java::{AkaruActivity, with_akaru};
 use crate::{
     AppWindow,
-    small_window::{Audience, Film, Interface, Listener, News, Playback, Press, Sign, Switch},
+    small_window::{
+        Area, Audience, Film, Interface, Listener, News, Playback, Press,
+        signs::{Sign, Switch},
+    },
 };
 
 thread_local! {
@@ -45,12 +50,18 @@ impl Stage {
     }
 }
 
-fn ask<T>(
-    request: impl FnOnce(&mut Env<'_>, &AkaruActivity<'_>) -> Result<T, Error>,
-) -> Option<T> {
+fn ask<T>(request: impl FnOnce(&mut Env<'_>, &AkaruActivity<'_>) -> Result<T, Error>) -> Option<T> {
     with_akaru(request)
         .inspect_err(|error| eprintln!("akaru-slint: the small window did not answer: {error}"))
         .ok()
+}
+
+fn numbers<'local>(env: &mut Env<'local>, numbers: &[i32]) -> Result<JIntArray<'local>, Error> {
+    let array = env.new_int_array(numbers.len())?;
+
+    array.set_region(env, 0, numbers)?;
+
+    Ok(array)
 }
 
 pub fn connect(ui: &AppWindow, device: &Device) {
@@ -79,7 +90,7 @@ pub fn can_show(presenter: &DesktopPresenter) -> bool {
     presenter.path() == PresentationPath::AndroidSurfaceView && is_known()
 }
 
-pub fn follow(_presenter: &DesktopPresenter, film: Film, _playback: Playback) {
+pub fn follow(_presenter: &Rc<DesktopPresenter>, film: Film, _playback: Playback) {
     let is_known = STAGE.with(|stage| stage.told.borrow().as_ref() == Some(&film));
 
     if is_known {
@@ -87,23 +98,20 @@ pub fn follow(_presenter: &DesktopPresenter, film: Film, _playback: Playback) {
     }
 
     let told = ask(|env, activity| {
-        let numbers: Vec<_> = film.presses.iter().map(|press| press.number()).collect();
-        let buttons = env.new_int_array(numbers.len())?;
         let side = |side: u32| i32::try_from(side).unwrap_or(i32::MAX);
+        let Area {
+            left,
+            top,
+            right,
+            bottom,
+        } = film.picture;
+        let buttons: Vec<_> = film.presses.iter().map(|press| press.number()).collect();
 
-        buttons.set_region(env, 0, &numbers)?;
+        let shape = numbers(env, &[side(film.shape.0), side(film.shape.1)])?;
+        let picture = numbers(env, &[left, top, right, bottom])?;
+        let buttons = numbers(env, &buttons)?;
 
-        activity.follow_film(
-            env,
-            film.opens_by_itself,
-            side(film.shape.0),
-            side(film.shape.1),
-            film.picture.left,
-            film.picture.top,
-            film.picture.right,
-            film.picture.bottom,
-            &buttons,
-        )
+        activity.follow_film(env, film.opens_by_itself, &shape, &picture, &buttons)
     });
 
     if told.is_some() {

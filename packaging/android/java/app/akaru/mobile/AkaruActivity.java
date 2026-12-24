@@ -8,6 +8,7 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Rational;
 import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.WindowInsets;
@@ -25,7 +26,7 @@ public final class AkaruActivity extends NativeActivity {
         System.loadLibrary("akaru");
     }
 
-    private final PictureInPicture picture = new PictureInPicture(this, this::catchUp);
+    private final PictureInPicture smallWindow = new PictureInPicture(this, this::catchUp);
 
     private SurfaceHolder missed;
 
@@ -37,37 +38,37 @@ public final class AkaruActivity extends NativeActivity {
     protected void onCreate(Bundle state) {
         DeviceState.follow(this);
         super.onCreate(state);
-        picture.show(VideoSurface.attach(this));
+        smallWindow.show(VideoSurface.attach(this));
     }
 
     @Override
     protected void onStart() {
         super.onStart();
-        picture.started();
+        smallWindow.started();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        picture.resumed();
+        smallWindow.resumed();
     }
 
     @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        picture.leaves();
+        smallWindow.leaves();
     }
 
     @Override
     protected void onPause() {
-        picture.paused();
+        smallWindow.paused();
         super.onPause();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-        picture.stopped();
+        smallWindow.stopped();
     }
 
     @Override
@@ -79,7 +80,7 @@ public final class AkaruActivity extends NativeActivity {
     @Override
     public void onPictureInPictureModeChanged(boolean small, Configuration configuration) {
         super.onPictureInPictureModeChanged(small, configuration);
-        picture.changed(small);
+        smallWindow.changed(small);
     }
 
     @Override
@@ -88,14 +89,15 @@ public final class AkaruActivity extends NativeActivity {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
                 && state.isTransitioningToPip()) {
-            picture.shrinks();
+            smallWindow.shrinks();
         }
     }
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        if (picture.isSmall()) {
+        if (smallWindow.isSmall()) {
             missed = holder;
+            surfaceRedrawNeeded(holder);
         } else {
             missed = null;
             super.surfaceChanged(holder, format, width, height);
@@ -103,8 +105,17 @@ public final class AkaruActivity extends NativeActivity {
     }
 
     @Override
+    public void surfaceRedrawNeeded(SurfaceHolder holder) {
+        super.surfaceRedrawNeeded(holder);
+
+        if (smallWindow.changesSize()) {
+            super.surfaceRedrawNeeded(holder);
+        }
+    }
+
+    @Override
     public void onGlobalLayout() {
-        if (!picture.isSmall()) {
+        if (!smallWindow.isSmall()) {
             super.onGlobalLayout();
         }
     }
@@ -125,29 +136,24 @@ public final class AkaruActivity extends NativeActivity {
                 : 0;
     }
 
-    void followFilm(
-            boolean opensByItself,
-            int width,
-            int height,
-            int left,
-            int top,
-            int right,
-            int bottom,
-            int[] buttons) {
-        picture.follow(
-                opensByItself, width, height, new Rect(left, top, right, bottom), buttons);
+    void followFilm(boolean opensByItself, int[] shape, int[] picture, int[] buttons) {
+        smallWindow.follow(
+                opensByItself,
+                new Rational(shape[0], shape[1]),
+                new Rect(picture[0], picture[1], picture[2], picture[3]),
+                buttons);
     }
 
     void forgetFilm() {
-        picture.forget();
+        smallWindow.forget();
     }
 
     void openSmallWindow() {
-        picture.open();
+        smallWindow.open();
     }
 
     void closeSmallWindow() {
-        picture.close();
+        smallWindow.close();
     }
 
     void connectScreenReader() {

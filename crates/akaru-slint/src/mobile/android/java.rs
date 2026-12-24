@@ -51,12 +51,8 @@ bind_java_type! {
         fn small_window_buttons() -> jint,
         fn follow_film(
             opens_by_itself: jboolean,
-            width: jint,
-            height: jint,
-            left: jint,
-            top: jint,
-            right: jint,
-            bottom: jint,
+            shape: jint[],
+            picture: jint[],
             buttons: jint[]
         ),
         fn forget_film(),
