@@ -26,6 +26,15 @@ export global Notices {
     public pure function visible(notice: Notice) -> bool {
         return notice.kind != NoticeKind.none && notice.kind != NoticeKind.loading;
     }
+    pure function goes-online(notice: Notice) -> bool {
+        return Form.touch && notice.act == NoticeAct.downloads;
+    }
+    public pure function help(notice: Notice) -> string {
+        return self.goes-online(notice) ? "This page needs the internet." : notice.help;
+    }
+    public pure function action(notice: Notice) -> string {
+        return self.goes-online(notice) ? "Go online" : notice.action;
+    }
 }
 
 export component EmptyState inherits Reveal {
@@ -116,8 +125,8 @@ export component PageNotice inherits EmptyState {
 
     kind: root.notice.kind;
     title: root.notice.title;
-    help: root.notice.help;
-    action: root.notice.action;
+    help: Notices.help(root.notice);
+    action: Notices.action(root.notice);
     focused: root.section-id >= 0 && FocusState.is(root.section-id, Notices.row, 0);
     pressed => { Notices.act(root.notice.act); }
 }
@@ -179,7 +188,7 @@ export component NoticeLine inherits RowNotice {
     in property <int> section-id: -1;
 
     text: root.notice.title;
-    action: root.notice.action;
+    action: Notices.action(root.notice);
     warning: root.notice.kind == NoticeKind.failed || root.notice.kind == NoticeKind.offline;
     focused: root.section-id >= 0 && FocusState.is(root.section-id, Notices.row, 0);
     pressed => { Notices.act(root.notice.act); }

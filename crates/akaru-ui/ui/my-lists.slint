@@ -537,8 +537,8 @@ export component MyListsPage inherits Rectangle {
                 icon: @image-url("assets/icons/lists.svg");
                 kind: MyListsData.page-notice.kind;
                 title: MyListsData.page-notice.title;
-                help: MyListsData.page-notice.help;
-                action: MyListsData.page-notice.action;
+                help: Notices.help(MyListsData.page-notice);
+                action: Notices.action(MyListsData.page-notice);
                 focused: FocusState.is(17, Notices.row, 0);
                 pressed => { Notices.act(MyListsData.page-notice.act); }
             }

@@ -48,6 +48,8 @@ mod listen;
 mod manga;
 #[path = "touch_mark.rs"]
 mod mark;
+#[path = "touch_online.rs"]
+mod online;
 #[path = "touch_own.rs"]
 mod own;
 #[path = "touch_pair.rs"]
