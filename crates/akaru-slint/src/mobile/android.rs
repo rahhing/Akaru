@@ -13,7 +13,7 @@ use slint::{
     ComponentHandle, PlatformError, Weak,
     android::{
         AndroidApp,
-        android_activity::{MainEvent, PollEvent, WindowManagerFlags},
+        android_activity::{MainEvent, PollEvent},
     },
 };
 
@@ -168,19 +168,21 @@ pub fn keep_screen_on(on: bool) {
     let Some(app) = APP.get() else {
         return;
     };
-    let (added, removed) = if on {
-        (
-            WindowManagerFlags::KEEP_SCREEN_ON,
-            WindowManagerFlags::empty(),
-        )
-    } else {
-        (
-            WindowManagerFlags::empty(),
-            WindowManagerFlags::KEEP_SCREEN_ON,
-        )
-    };
 
-    app.set_window_flags(added, removed);
+    let kept = with_activity(app, |env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("keepScreenOn"),
+            jni_sig!("(Z)V"),
+            &[JValue::Bool(on)],
+        )?;
+
+        Ok(())
+    });
+
+    if let Err(error) = kept {
+        eprintln!("akaru-slint: the screen could not be kept on: {error}");
+    }
 }
 
 pub fn reduces_motion() -> bool {
