@@ -172,6 +172,7 @@ pub enum News {
     Refused,
     Forbidden,
     Pressed(Press),
+    Jumped { micros: i64 },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -282,6 +283,92 @@ impl Switch {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Asked,
+    WillStart,
+    DidStart,
+    Failed,
+    GaveNoAnswer,
+    WillReturn,
+    DidStop,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Flight {
+    #[default]
+    Landed,
+    Asked,
+    Starting {
+        asked: bool,
+    },
+    Floating,
+    Returning,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Then {
+    Nothing,
+    GoHome,
+    Stop,
+}
+
+impl Flight {
+    pub fn is_landed(self) -> bool {
+        self == Self::Landed
+    }
+
+    pub fn is_up(self) -> bool {
+        matches!(
+            self,
+            Self::Starting { .. } | Self::Floating | Self::Returning
+        )
+    }
+
+    pub fn take(&mut self, step: Step) -> (&'static [News], Then) {
+        const BACK: News = News::Returned { in_one_move: false };
+
+        let (next, news, then): (_, &[News], _) = match (*self, step) {
+            (Self::Landed, Step::Asked) => (Self::Asked, &[], Then::Nothing),
+            (Self::Landed, Step::DidStart) => (Self::Landed, &[], Then::Stop),
+            (Self::Landed | Self::Asked, Step::WillStart) => (
+                Self::Starting {
+                    asked: *self == Self::Asked,
+                },
+                &[News::Opened],
+                Then::Nothing,
+            ),
+            (Self::Asked, Step::DidStart) => (Self::Floating, &[News::Opened], Then::GoHome),
+            (Self::Asked, Step::Failed) => (Self::Landed, &[News::Refused], Then::Nothing),
+            (Self::Asked, Step::GaveNoAnswer) => (Self::Landed, &[News::Refused], Then::Stop),
+            (Self::Starting { asked }, Step::DidStart) => (
+                Self::Floating,
+                &[],
+                if asked { Then::GoHome } else { Then::Nothing },
+            ),
+            (Self::Starting { asked: true }, Step::Failed) => {
+                (Self::Landed, &[BACK, News::Refused], Then::Nothing)
+            }
+            (Self::Starting { asked: true }, Step::GaveNoAnswer) => {
+                (Self::Landed, &[BACK, News::Refused], Then::Stop)
+            }
+            (Self::Starting { asked: true } | Self::Returning, Step::DidStop) => {
+                (Self::Landed, &[BACK], Then::Nothing)
+            }
+            (Self::Starting { asked: false }, Step::Failed | Step::DidStop)
+            | (Self::Floating, Step::DidStop) => (Self::Landed, &[News::Closed], Then::Nothing),
+            (Self::Starting { .. } | Self::Floating, Step::WillReturn) => {
+                (Self::Returning, &[], Then::Nothing)
+            }
+            _ => (*self, &[], Then::Nothing),
+        };
+
+        *self = next;
+
+        (news, then)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Interface {
     GivesWay,
     StaysBehind,
@@ -347,7 +434,7 @@ fn settle(ui: &AppWindow, device: &Device, news: News, interface: Interface) {
             video.set_small_window(false);
             device.watch_in_small_window(false);
         }
-        News::Refused | News::Forbidden | News::Pressed(_) => {}
+        News::Refused | News::Forbidden | News::Pressed(_) | News::Jumped { .. } => {}
     }
 }
 
@@ -356,6 +443,19 @@ pub struct Playback {
     pub position: Duration,
     pub duration: Option<Duration>,
     pub paused: bool,
+}
+
+impl Playback {
+    pub fn after(self, passed: Duration) -> Self {
+        if self.paused {
+            self
+        } else {
+            Self {
+                position: self.position + passed,
+                ..self
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -643,6 +743,133 @@ mod tests {
         ];
 
         assert!(story(&signs, IN_BETWEEN).is_empty());
+    }
+
+    fn flown(steps: &[Step]) -> (Vec<News>, Then, Flight) {
+        let mut flight = Flight::default();
+        let mut last = Then::Nothing;
+
+        let news = steps
+            .iter()
+            .flat_map(|step| {
+                let (news, then) = flight.take(*step);
+
+                last = then;
+                news
+            })
+            .copied()
+            .collect();
+
+        (news, last, flight)
+    }
+
+    const LANDED: News = News::Returned { in_one_move: false };
+
+    #[test]
+    fn leaving_opens_the_small_window_and_the_cross_closes_it() {
+        let left = [Step::WillStart, Step::DidStart];
+
+        assert_eq!(
+            flown(&left),
+            (vec![News::Opened], Then::Nothing, Flight::Floating)
+        );
+        assert_eq!(
+            flown(&[&left[..], &[Step::DidStop]].concat()),
+            (
+                vec![News::Opened, News::Closed],
+                Then::Nothing,
+                Flight::Landed
+            )
+        );
+    }
+
+    #[test]
+    fn the_button_opens_the_small_window_and_leaves_akaru() {
+        let pressed = [Step::Asked, Step::WillStart, Step::DidStart];
+
+        assert_eq!(
+            flown(&pressed),
+            (vec![News::Opened], Then::GoHome, Flight::Floating)
+        );
+        assert_eq!(
+            flown(&[Step::Asked, Step::DidStart]),
+            (vec![News::Opened], Then::GoHome, Flight::Floating)
+        );
+    }
+
+    #[test]
+    fn whoever_comes_back_goes_on_watching() {
+        let steps = [
+            Step::WillStart,
+            Step::DidStart,
+            Step::WillReturn,
+            Step::DidStop,
+        ];
+
+        assert_eq!(
+            flown(&steps),
+            (vec![News::Opened, LANDED], Then::Nothing, Flight::Landed)
+        );
+        assert_eq!(
+            flown(&[Step::WillStart, Step::WillReturn, Step::DidStop]),
+            (vec![News::Opened, LANDED], Then::Nothing, Flight::Landed)
+        );
+    }
+
+    #[test]
+    fn a_small_window_that_does_not_open_is_told_only_to_who_asked() {
+        assert_eq!(
+            flown(&[Step::Asked, Step::Failed]),
+            (vec![News::Refused], Then::Nothing, Flight::Landed)
+        );
+        assert_eq!(
+            flown(&[Step::Asked, Step::GaveNoAnswer]),
+            (vec![News::Refused], Then::Stop, Flight::Landed)
+        );
+        assert_eq!(
+            flown(&[Step::Asked, Step::WillStart, Step::Failed]),
+            (
+                vec![News::Opened, LANDED, News::Refused],
+                Then::Nothing,
+                Flight::Landed
+            )
+        );
+        assert_eq!(
+            flown(&[Step::WillStart, Step::Failed]),
+            (
+                vec![News::Opened, News::Closed],
+                Then::Nothing,
+                Flight::Landed
+            )
+        );
+    }
+
+    #[test]
+    fn a_small_window_nobody_expects_is_closed_again() {
+        assert_eq!(
+            flown(&[Step::DidStart]),
+            (Vec::new(), Then::Stop, Flight::Landed)
+        );
+        assert_eq!(
+            flown(&[Step::Asked, Step::GaveNoAnswer, Step::DidStart]),
+            (vec![News::Refused], Then::Stop, Flight::Landed)
+        );
+        assert_eq!(
+            flown(&[Step::DidStop, Step::WillReturn, Step::Failed]),
+            (Vec::new(), Then::Nothing, Flight::Landed)
+        );
+    }
+
+    #[test]
+    fn a_running_film_moves_on_between_two_looks_and_a_paused_one_does_not() {
+        let later = Duration::from_secs(5);
+        let paused = Playback {
+            paused: true,
+            ..FILM
+        };
+
+        assert_eq!(FILM.after(later).position, Duration::from_secs(95));
+        assert_eq!(paused.after(later), paused);
     }
 
     const FILM: Playback = Playback {

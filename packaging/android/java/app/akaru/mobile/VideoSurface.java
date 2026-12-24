@@ -2,6 +2,7 @@ package app.akaru.mobile;
 
 import android.app.Activity;
 import android.graphics.PixelFormat;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -16,6 +17,7 @@ final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
 
     private FrameLayout.LayoutParams wanted = wholeWindow();
     private boolean fills;
+    private float picturesPerSecond;
 
     private VideoSurface(Activity activity) {
         super(activity);
@@ -67,8 +69,17 @@ final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
         setLayoutParams(fills ? wholeWindow() : wanted);
     }
 
+    void expect(float picturesPerSecond) {
+        activity.runOnUiThread(() -> {
+            this.picturesPerSecond = picturesPerSecond;
+
+            announce(getHolder().getSurface());
+        });
+    }
+
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
+        announce(holder.getSurface());
         created(holder.getSurface());
     }
 
@@ -80,6 +91,22 @@ final class VideoSurface extends SurfaceView implements SurfaceHolder.Callback {
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
         destroyed();
+    }
+
+    private void announce(Surface surface) {
+        if (!surface.isValid()) {
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            surface.setFrameRate(
+                    picturesPerSecond,
+                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            surface.setFrameRate(
+                    picturesPerSecond, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+        }
     }
 
     private static FrameLayout.LayoutParams wholeWindow() {

@@ -35,7 +35,7 @@ pub use crate::{
     events::{LogSeverity, PlayerEvent, PlayerListener},
     media::{ExternalSubtitle, LoadMode, MediaSource},
     mpv::{ProtocolStream, ReadSeek},
-    profile::StartupProfile,
+    profile::{CacheProfile, StartupProfile},
     render::{GlRenderContext, GlRenderOptions, GlTarget, RgbaFrame, SwFormat, SwRenderContext},
     session::{PlayerSession, RenderSource, SessionConfig},
     snapshot::{PlaybackPhase, PlayerSnapshot, SessionId, SnapshotChanges},

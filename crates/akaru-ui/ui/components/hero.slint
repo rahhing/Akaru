@@ -1,3 +1,4 @@
+import { Motor } from "../motor.slint";
 import { PageLayout } from "page-layout.slint";
 import { Theme } from "../generated/theme.slint";
 import { BackdropForm, HeadingForm, Look, TitleForm } from "../styles.slint";
@@ -346,7 +347,9 @@ export component FeatureSurface inherits TouchArea {
             && max(abs(root.mouse-x - root.pressed-x), abs(root.mouse-y - root.pressed-y)) <= Form.tap-room;
         triggered => {
             root.holding = true;
+            Motor.holding = true;
             root.held(root.absolute-position.x + root.mouse-x, root.absolute-position.y + root.mouse-y);
+            Motor.holding = false;
         }
     }
 

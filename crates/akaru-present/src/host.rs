@@ -26,6 +26,10 @@ impl PresentationPath {
     pub fn lies_below_window(self) -> bool {
         matches!(self, Self::WaylandSubsurface | Self::AndroidSurfaceView)
     }
+
+    pub fn rounds_corners(self) -> bool {
+        self != Self::AndroidSurfaceView
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -203,6 +207,14 @@ mod tests {
         assert!(PresentationPath::AndroidSurfaceView.lies_below_window());
         assert!(!PresentationPath::OpenGlUnderlay.lies_below_window());
         assert!(!PresentationPath::Software.lies_below_window());
+    }
+
+    #[test]
+    fn only_the_view_of_android_keeps_square_corners() {
+        assert!(!PresentationPath::AndroidSurfaceView.rounds_corners());
+        assert!(PresentationPath::WaylandSubsurface.rounds_corners());
+        assert!(PresentationPath::OpenGlUnderlay.rounds_corners());
+        assert!(PresentationPath::Software.rounds_corners());
     }
 
     #[test]

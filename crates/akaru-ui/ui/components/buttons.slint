@@ -1,3 +1,4 @@
+import { Motor, MotorTap } from "../motor.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Overlay, Tokens } from "../generated/tokens.slint";
 import { Motion } from "motion.slint";
@@ -582,6 +583,7 @@ export component ToggleSwitch inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             if root.keyboard { keys.focus(); }
+            Motor.tap(MotorTap.step);
             root.toggled();
         }
     }

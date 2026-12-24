@@ -8,7 +8,7 @@ import { Overlay, Tokens } from "generated/tokens.slint";
 import { SettingsData, ShellLayout } from "settings-data.slint";
 import { Button, ButtonIntent, IconButton, PressArea } from "components/buttons.slint";
 import { GlowIcon, GlowText } from "components/glow.slint";
-import { SheetFocus } from "components/overlay.slint";
+import { SheetFocus, SheetGrip, SheetPull } from "components/overlay.slint";
 import { SelectField } from "components/field.slint";
 import { Motion, Veil } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
@@ -122,11 +122,12 @@ component TitlePanel inherits Rectangle {
         scroll-event => { accept }
     }
     panel := Rectangle {
-        width: min(root.panel-width, parent.width - 40px);
+        width: min(root.panel-width, parent.width - (Form.slim ? 16px : 40px));
         height: layout.preferred-height;
-        x: root.anchor-right > 0px ? max(12px, root.anchor-right - self.width) : round((parent.width - self.width) / 2px) * 1px;
-        y: (root.anchor-y > 0px ? clamp(root.anchor-y + 8px, ShellLayout.page-top, root.height - self.height - ShellLayout.bottom-overlay - 12px)
-            : round((parent.height - self.height) / 2px) * 1px) + (1 - root.presence) * Motion.rise;
+        x: root.anchor-right > 0px && !Form.slim ? max(12px, root.anchor-right - self.width) : round((parent.width - self.width) / 2px) * 1px;
+        y: (Form.slim ? root.height - self.height - ShellLayout.bottom-overlay - 8px
+            : root.anchor-y > 0px ? clamp(root.anchor-y + 8px, ShellLayout.page-top, root.height - self.height - ShellLayout.bottom-overlay - 12px)
+            : round((parent.height - self.height) / 2px) * 1px) + (1 - root.presence) * Motion.rise + pull.lowered;
         background: Theme.paper.with-alpha(Veil.over(0.62));
         backdrop-blur: root.presence * Veil.blur;
         border-width: 1px;
@@ -139,6 +140,15 @@ component TitlePanel inherits Rectangle {
         transform-scale: Motion.panel-scale + root.presence * (1 - Motion.panel-scale);
         clip: true;
         TouchArea { }
+
+        pull := SheetPull {
+            height: 64px;
+            enabled: Form.slim && root.open;
+            let-go => { root.close(); }
+        }
+
+        if Form.slim: SheetGrip { }
+
         SheetFocus {
             active: root.open;
             cursor: root.cursor;

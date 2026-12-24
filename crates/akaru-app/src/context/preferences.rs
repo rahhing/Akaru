@@ -58,8 +58,9 @@ impl App {
 mod tests {
     use super::ProfilePreference;
     use crate::{
-        BookSettings, CalendarPreferences, CardPreferences, HomePageLayout, MangaReaderSettings,
-        PlaybackPreferences, PresencePreferences, PrivateMedia, SearchMemory, SmallWindowPreferences, TodayLayout, TtsSettings, autodl::Settings, link::LinkPreferences,
+        BookSettings, CalendarPreferences, CardPreferences, EpisodeReminders, HomePageLayout,
+        MangaReaderSettings, PlaybackPreferences, PresencePreferences, PrivateMedia, SearchMemory,
+        SmallWindowPreferences, TodayLayout, TtsSettings, autodl::Settings, link::LinkPreferences,
     };
 
     fn table<P: ProfilePreference>() -> &'static str {
@@ -71,6 +72,7 @@ mod tests {
         assert_eq!(table::<BookSettings>(), "book_reader_settings");
         assert_eq!(table::<CalendarPreferences>(), "calendar_preferences");
         assert_eq!(table::<CardPreferences>(), "card_preferences_v1");
+        assert_eq!(table::<EpisodeReminders>(), "episode_reminders");
         assert_eq!(table::<HomePageLayout>(), "home_page_layout");
         assert_eq!(table::<LinkPreferences>(), "link_preferences");
         assert_eq!(table::<MangaReaderSettings>(), "manga_reader_settings");

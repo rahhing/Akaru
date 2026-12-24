@@ -6,15 +6,12 @@ use std::{
 use akaru_app::Device;
 use akaru_present::{DesktopPresenter, PresentationPath};
 use jni::{
-    Env, JValue,
+    Env,
     errors::Error,
-    jni_sig, jni_str,
-    objects::JObject,
-    strings::JNIStr,
     sys::{JNIEnv, jclass, jint},
 };
 
-use super::{APP, with_activity};
+use super::java::{AkaruActivity, with_akaru};
 use crate::{
     AppWindow,
     small_window::{Audience, Film, Interface, Listener, News, Playback, Press, Sign, Switch},
@@ -48,32 +45,28 @@ impl Stage {
     }
 }
 
+fn ask<T>(
+    request: impl FnOnce(&mut Env<'_>, &AkaruActivity<'_>) -> Result<T, Error>,
+) -> Option<T> {
+    with_akaru(request)
+        .inspect_err(|error| eprintln!("akaru-slint: the small window did not answer: {error}"))
+        .ok()
+}
+
 pub fn connect(ui: &AppWindow, device: &Device) {
     STAGE.with(|stage| stage.audience.seat(ui, device));
 }
 
-fn ask<T>(
-    request: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<T, Error>,
-) -> Option<T> {
-    with_activity(APP.get()?, request)
-        .inspect_err(|error| eprintln!("akaru-slint: the small window did not answer: {error}"))
-        .ok()
+pub fn listen(player: Option<Listener>) {
+    STAGE.with(|stage| stage.audience.listen(player));
 }
 
 pub fn room() -> usize {
     STAGE.with(|stage| {
         *stage.room.get_or_init(|| {
-            ask(|env, activity| {
-                env.call_method(
-                    activity,
-                    jni_str!("smallWindowButtons"),
-                    jni_sig!("()I"),
-                    &[],
-                )?
-                .i()
-            })
-            .and_then(|room| usize::try_from(room).ok())
-            .unwrap_or_default()
+            ask(|env, activity| activity.small_window_buttons(env))
+                .and_then(|room| usize::try_from(room).ok())
+                .unwrap_or_default()
         })
     })
 }
@@ -86,10 +79,6 @@ pub fn can_show(presenter: &DesktopPresenter) -> bool {
     presenter.path() == PresentationPath::AndroidSurfaceView && is_known()
 }
 
-pub fn listen(player: Option<Listener>) {
-    STAGE.with(|stage| stage.audience.listen(player));
-}
-
 pub fn follow(_presenter: &DesktopPresenter, film: Film, _playback: Playback) {
     let is_known = STAGE.with(|stage| stage.told.borrow().as_ref() == Some(&film));
 
@@ -100,28 +89,21 @@ pub fn follow(_presenter: &DesktopPresenter, film: Film, _playback: Playback) {
     let told = ask(|env, activity| {
         let numbers: Vec<_> = film.presses.iter().map(|press| press.number()).collect();
         let buttons = env.new_int_array(numbers.len())?;
+        let side = |side: u32| i32::try_from(side).unwrap_or(i32::MAX);
 
         buttons.set_region(env, 0, &numbers)?;
 
-        let size = |side: u32| JValue::Int(i32::try_from(side).unwrap_or(i32::MAX));
-
-        env.call_method(
-            activity,
-            jni_str!("followFilm"),
-            jni_sig!("(ZIIIIII[I)V"),
-            &[
-                JValue::Bool(film.opens_by_itself),
-                size(film.shape.0),
-                size(film.shape.1),
-                JValue::Int(film.picture.left),
-                JValue::Int(film.picture.top),
-                JValue::Int(film.picture.right),
-                JValue::Int(film.picture.bottom),
-                JValue::Object(&buttons),
-            ],
-        )?;
-
-        Ok(())
+        activity.follow_film(
+            env,
+            film.opens_by_itself,
+            side(film.shape.0),
+            side(film.shape.1),
+            film.picture.left,
+            film.picture.top,
+            film.picture.right,
+            film.picture.bottom,
+            &buttons,
+        )
     });
 
     if told.is_some() {
@@ -133,24 +115,16 @@ pub fn forget() {
     let was_told = STAGE.with(|stage| stage.told.take().is_some());
 
     if was_told {
-        say(jni_str!("forgetFilm"));
+        ask(|env, activity| activity.forget_film(env));
     }
 }
 
 pub fn open() {
-    say(jni_str!("openSmallWindow"));
+    ask(|env, activity| activity.open_small_window(env));
 }
 
 pub fn close() {
-    say(jni_str!("closeSmallWindow"));
-}
-
-fn say(word: &JNIStr) {
-    ask(|env, activity| {
-        env.call_method(activity, word, jni_sig!("()V"), &[])?;
-
-        Ok(())
-    });
+    ask(|env, activity| activity.close_small_window(env));
 }
 
 #[unsafe(export_name = "Java_app_akaru_mobile_PictureInPicture_heard")]

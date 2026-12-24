@@ -7,9 +7,9 @@ use jni::{
 };
 use slint::android::AndroidApp;
 
-use super::with_activity;
+use super::{APP, with_activity};
 use crate::{
-    mobile::android::downloads::heard_wish,
+    mobile::android::{back::heard_back, downloads::heard_wish, screen_reader::heard_connection},
     native_media::{heard_button, heard_focus, heard_place, heard_unplugging},
 };
 
@@ -41,12 +41,63 @@ bind_java_type! {
 }
 
 bind_java_type! {
+    pub AkaruActivity => app.akaru.mobile.AkaruActivity,
+    methods {
+        fn connect_screen_reader(),
+        fn listen_for_back() -> jboolean,
+        fn keep_screen_on(on: jboolean),
+        fn show_bars(shown: jboolean),
+        fn leave(),
+        fn small_window_buttons() -> jint,
+        fn follow_film(
+            opens_by_itself: jboolean,
+            width: jint,
+            height: jint,
+            left: jint,
+            top: jint,
+            right: jint,
+            bottom: jint,
+            buttons: jint[]
+        ),
+        fn forget_film(),
+        fn open_small_window(),
+        fn close_small_window(),
+    },
+    native_methods_export = false,
+    native_methods {
+        static fn went_back {
+            sig = (),
+            fn = heard_back,
+        },
+        static fn screen_reader_connects {
+            sig = (),
+            fn = heard_connection,
+        },
+    },
+}
+
+bind_java_type! {
     pub Notices => app.akaru.mobile.Notices,
     type_map = {
         AndroidActivity => android.app.Activity,
     },
     methods {
         static fn ask_once(activity: AndroidActivity),
+    },
+}
+
+bind_java_type! {
+    pub EpisodeReminders => app.akaru.mobile.EpisodeReminders,
+    type_map = {
+        AndroidActivity => android.app.Activity,
+        AndroidContext => android.content.Context,
+    },
+    methods {
+        static fn may_notify(context: AndroidContext) -> jboolean,
+        static fn ask(activity: AndroidActivity) -> jboolean,
+        static fn replace_all(context: AndroidContext, reminders: JString),
+        static fn open_settings(context: AndroidContext),
+        static fn take_opened(activity: AndroidActivity) -> JString,
     },
 }
 
@@ -160,9 +211,23 @@ pub fn prepare(app: &AndroidApp) -> Result<(), Error> {
         SoundWatchAPI::get(env, &loader)?;
         DownloadServiceAPI::get(env, &loader)?;
         NoticesAPI::get(env, &loader)?;
+        EpisodeRemindersAPI::get(env, &loader)?;
         CONTEXT.get_or_init(|| context);
 
         Ok(())
+    })
+}
+
+pub fn with_akaru<T>(
+    ask: impl FnOnce(&mut Env<'_>, &AkaruActivity<'_>) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let app = APP.get().ok_or(Error::NullPtr("the activity"))?;
+
+    with_activity(app, |env, activity| {
+        let activity = env.new_local_ref(activity)?;
+        let activity = AkaruActivity::cast_local(env, activity)?;
+
+        ask(env, &activity)
     })
 }
 

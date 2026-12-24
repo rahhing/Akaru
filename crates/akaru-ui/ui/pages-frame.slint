@@ -6,7 +6,7 @@ import { Motion } from "components/motion.slint";
 import { PageHead, PageLayout } from "components/page-layout.slint";
 import { IconButton } from "components/buttons.slint";
 import { ShelfHeading } from "components/carousel.slint";
-import { Popout, SheetFocus } from "components/overlay.slint";
+import { PulledSheet, SheetFocus } from "components/overlay.slint";
 import { Form } from "form.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FieldFocus, PagePlace } from "state.slint";
@@ -176,7 +176,7 @@ export component SheetTitle inherits Text {
     overflow: elide;
 }
 
-export component PagePanel inherits Popout {
+export component PagePanel inherits PulledSheet {
     in property <string> title;
     in property <string> caption;
     in property <bool> menu;
@@ -185,6 +185,8 @@ export component PagePanel inherits Popout {
     callback close();
 
     sheet: !root.menu;
+    pulls: Form.slim && (root.trapped || root.menu) && pane.content-y > -1px;
+    let-go => { root.close(); }
     height: min(root.room, body.preferred-height);
     accessible-role: groupbox;
     accessible-label: root.title;
@@ -195,7 +197,7 @@ export component PagePanel inherits Popout {
         active: root.trapped;
         dismiss => { root.close(); }
 
-        Flickable {
+        pane := Flickable {
             content-width: self.width;
             content-height: max(self.height, body.preferred-height);
             interactive: body.preferred-height > self.height + 0.5px;

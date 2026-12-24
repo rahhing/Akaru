@@ -5,9 +5,9 @@ use std::{
 
 use akaru_app::{
     AniListId, CalendarSnapshot, Card, ProfileId, ReleaseFilter, ReleaseKind,
-    ResolvedCalendarEntry, TimeRange, Timestamp, ViewUpdate, merge_and_filter,
+    ResolvedCalendarEntry, Timestamp, ViewUpdate, merge_and_filter,
 };
-use jiff::{Timestamp as Instant, ToSpan, ZonedDateTime, tz::TimeZone};
+use jiff::{Timestamp as Instant, ZonedDateTime, tz::TimeZone};
 use slint::{Timer, TimerMode};
 
 use super::*;
@@ -20,7 +20,6 @@ use crate::{
 
 const ROW: i32 = 41;
 const LIMIT: usize = 20;
-const DAYS: i64 = 30;
 
 pub(super) struct State {
     pub(super) rail: Rail,
@@ -131,14 +130,6 @@ impl State {
     }
 }
 
-fn range(now: &ZonedDateTime) -> TimeRange {
-    let today = now.date();
-    TimeRange::new(
-        schedule::date_midnight_timestamp(today),
-        schedule::date_midnight_timestamp(today.checked_add(DAYS.days()).unwrap_or(today)),
-    )
-}
-
 fn tracked_releases(schedule: &Schedule, wanted: impl Fn(i64, bool) -> bool) -> Vec<Release> {
     let eligible = schedule.tracked.entries.iter().filter(|item| {
         let entry = &item.entry;
@@ -197,7 +188,7 @@ fn follows_own_titles(schedule: &Schedule, now: &ZonedDateTime) -> bool {
 
 fn upcoming_unwatched(now: &ZonedDateTime) -> impl Fn(i64, bool) -> bool + Copy + use<> {
     let now_ms = now.timestamp().as_millisecond();
-    let end = range(now).end.unix_millis();
+    let end = schedule::coming_days(now).end.unix_millis();
 
     move |time, watched| time > now_ms && time < end && !watched
 }
@@ -223,7 +214,7 @@ fn releases_from_today(
     public: impl FnOnce(i64) -> Vec<Aired>,
     now: &ZonedDateTime,
 ) -> Vec<Release> {
-    let window = range(now);
+    let window = schedule::coming_days(now);
     let (start, end) = (window.start.unix_millis(), window.end.unix_millis());
 
     let wanted = move |time, _| time >= start && time < end;
@@ -314,7 +305,7 @@ impl HomeController {
 
         *self.airing.pending.borrow_mut() = Some(self.ctx.spawn(
             async move {
-                let ranges = [range(&ZonedDateTime::now())];
+                let ranges = [schedule::coming_days(&ZonedDateTime::now())];
                 let saved = offline
                     .then(|| catalog::saved_schedule(&loader::cache_directory()))
                     .flatten();
@@ -533,6 +524,7 @@ impl HomeController {
 #[cfg(test)]
 mod tests {
     use akaru_app::{CalendarEntry, CalendarSourceKind};
+    use jiff::ToSpan;
 
     use super::*;
 

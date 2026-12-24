@@ -1,0 +1,250 @@
+import json
+import os
+import re
+import unittest
+import urllib.request
+
+from device import APP, Frame
+from finger_test import FingerTest
+
+EPISODES = ["Opening Signal", "Second Signal", "The Long Pier", "Low Water"]
+SHARED = f"/sdcard/Android/data/{APP}/files"
+
+
+@unittest.skipUnless(os.environ.get("AKARU_STAGE"), "the made-up services are not there")
+class StageTest(FingerTest):
+    person = "Robin"
+    user = "test-user"
+    password = "test-password"
+    series = "Harbour Lights"
+    stage = os.environ.get("AKARU_STAGE", "")
+
+    @property
+    def arguments(self):
+        return "--stage", self.stage
+
+    def setUp(self):
+        super().setUp()
+        self.tell_stage("again")
+
+    def ask_stage(self, method, words):
+        request = urllib.request.Request(f"{self.stage}/stage/{words}", method=method)
+
+        with urllib.request.urlopen(request, timeout=20) as answer:
+            return answer.read()
+
+    def tell_stage(self, words):
+        self.ask_stage("POST", words)
+
+    def heard(self, service):
+        return json.loads(self.ask_stage("GET", f"heard/{service}"))
+
+    def told(self, service, path):
+        return [
+            question
+            for question in self.heard(service)
+            if question["method"] != "GET" and question["path"] == path
+        ]
+
+    def check_understood(self, *services):
+        for service in services:
+            unknown = [
+                f"{question['method']} {question['host']}{question['path']}"
+                for question in self.heard(service)
+                if not question["known"]
+                and not re.search(r"\.(ico|jpe?g|png|svg|webp)$", question["path"])
+            ]
+
+            self.assertEqual(unknown, [], f"{service} did not understand this")
+
+    def connect(self, brand):
+        self.press(brand)
+        self.write(f"https://{brand.lower()}.example", "Server address")
+        self.write(self.user, "Username")
+        self.write(self.password, "Password")
+        self.keep("sign in")
+        self.press("Sign in")
+        self.wait_until_keyboard_leaves()
+        self.press("Continue")
+
+    def begin(self, server=None):
+        self.start()
+        self.wait("Get started", 40)
+        self.press("Get started")
+        self.write(self.person, "Name")
+        self.press("Continue")
+        self.wait("Pick a style")
+        self.wait_until_keyboard_leaves()
+        self.press("Continue")
+        self.wait("Connect AniList")
+        self.press("Skip for now")
+        self.wait("Add your media")
+
+        if server:
+            self.press("Media server")
+            self.connect(server)
+            self.wait("Add your media")
+            self.press("Continue")
+        else:
+            self.press("Skip for now")
+
+        self.wait("Where to start")
+        self.press("Go to Home")
+        self.wait_until_gone("Where to start")
+        self.rest(1)
+
+    @staticmethod
+    def name_of(episode):
+        return f"Episode {episode + 1}, {EPISODES[episode]}"
+
+    @property
+    def progress(self):
+        line = next((thing for thing in self.things if thing.name == "Seek"), None)
+
+        try:
+            return float(line.value) / 100 if line else -1
+        except ValueError:
+            return -1
+
+    def shows(self, ending):
+        return any(
+            thing.name.endswith(ending) and not thing.frame.is_empty for thing in self.things
+        )
+
+    def open_series(self, showing=EPISODES[0]):
+        def is_tile(thing):
+            return thing.is_button
+
+        self.go_to("Libraries")
+        self.reach("Series", is_tile)
+        self.press("Series", is_tile)
+        self.rest(1.2)
+        self.press(self.series)
+        self.wait(showing)
+        self.rest(1)
+
+    def play(self, episode):
+        self.reach(f"Play {self.name_of(episode)}")
+        self.press(f"Play {self.name_of(episode)}")
+        self.wait_for_film()
+
+    def touch_the_picture(self):
+        self.tap(*self.at(0.5, 0.25))
+        self.rest(0.6)
+
+    def wait_for_film(self, after=0.01):
+        def plays():
+            if sum(bool(thing.name) for thing in self.things) < 5:
+                self.touch_the_picture()
+
+            return self.progress > after
+
+        self.until("the film", plays, 30)
+
+    def wait_for_next(self, episode):
+        def plays():
+            self.show_controls()
+
+            return self.says(EPISODES[episode]) and 0.005 <= self.progress <= 0.4
+
+        self.until(self.name_of(episode), plays, 30)
+
+    def show_controls(self):
+        if {"Seek", "Pause"} <= {thing.name for thing in self.things}:
+            self.touch_the_picture()
+
+        def are_shown():
+            if self.shown("Seek"):
+                return True
+            self.touch_the_picture()
+
+            return bool(self.shown("Seek"))
+
+        self.until("the controls", are_shown)
+
+    def press_control(self, *names):
+        self.show_controls()
+        name = self.until(
+            f"the control {names[0]}", lambda: next((name for name in names if self.shown(name)), "")
+        )
+
+        self.press(name)
+
+    def pause(self):
+        self.press_control("Pause")
+        self.until("the pause", lambda: self.shown("Play"))
+
+    def go_on(self):
+        self.press_control("Play")
+        self.until("the film to go on", lambda: self.shown("Pause"))
+
+    def seek(self, share):
+        self.show_controls()
+        line = self.find("Seek").frame
+        now = min(0.99, max(0.01, self.progress))
+
+        self.drag(
+            (line.x + line.width * now, line.middle[1]), across=line.width * (share - now)
+        )
+
+    def leave_film(self):
+        self.press_control("Back")
+        self.until(
+            "the title page", lambda: not self.shown("Seek") and self.shows(" watched")
+        )
+        self.rest(0.6)
+
+    @property
+    def page(self):
+        return Frame(
+            self.screen.width * 0.2,
+            self.screen.height * 0.25,
+            self.screen.width * 0.6,
+            self.screen.height * 0.5,
+        )
+
+    def share(self, name, content):
+        place = f"{SHARED}/{name}"
+
+        self.device.shell(f"mkdir -p {SHARED}")
+        self.device.adb("shell", f"cat > '{place}'", input=content)
+
+    def clear_field(self, name):
+        field = self.field(name)
+
+        if not field or not field.value:
+            return
+        self.tap(field.frame.right - 8, field.frame.middle[1])
+        self.wait_for_keyboard()
+        for _ in field.value:
+            self.press_key(67)
+        self.until(f"the empty field {name}", lambda: not self.field(name).value)
+
+    def install(self, name, file):
+        self.go_to("Extensions")
+        self.press("Add repository")
+        self.write(f"https://market.example/{file}.json", "Repository address")
+        self.press("Add repository")
+        self.until("the closed sheet", lambda: not self.field("Repository address"))
+        self.wait_until_keyboard_leaves()
+        self.press("Browse")
+        self.until("the search", lambda: self.field("Search extensions"))
+        self.clear_field("Search extensions")
+        self.write(name, "Search extensions")
+        self.until("the extension", lambda: self.shown("Install"))
+        self.rest(0.6)
+        self.press("Install")
+        self.wait(f"Install {name}?")
+        self.wait_until_keyboard_leaves()
+        self.rest(0.8)
+        self.press("Install")
+        self.wait_until_gone(f"Install {name}?")
+        self.rest(1)
+        self.press("Installed")
+        self.until(
+            "the installed extension",
+            lambda: any(
+                thing.name.startswith(name) and not thing.is_field for thing in self.things
+            ),
+        )
+        self.rest(0.6)

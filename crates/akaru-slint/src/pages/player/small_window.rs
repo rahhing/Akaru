@@ -221,6 +221,7 @@ impl PlayerController {
                 .ctx
                 .toast("Allow picture in picture for Akaru in the settings of this device."),
             News::Pressed(press) => self.press(press),
+            News::Jumped { micros } => self.apply_media_command(Command::Seek(micros)),
         }
 
         self.sync_small_window_soon();

@@ -291,6 +291,16 @@ impl DesktopPresenter {
         }
     }
 
+    pub fn set_frame_rate(&self, frame_rate: Option<f64>) {
+        #[cfg(target_os = "android")]
+        if let Self::SurfaceView(presenter) = self {
+            presenter.set_frame_rate(frame_rate);
+        }
+
+        #[cfg(not(target_os = "android"))]
+        let _ = frame_rate;
+    }
+
     pub fn moves_video(&self) -> bool {
         match self {
             #[cfg(target_os = "linux")]

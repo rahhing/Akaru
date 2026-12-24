@@ -10,8 +10,8 @@ use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use tokio::time::Instant;
 
 use crate::{
-    AppWindow, NoticeData, NoticeRow, NoticeTone, diff_model::sync_rows, navigation::Page,
-    pages::Context,
+    AppWindow, NoticeData, NoticeRow, NoticeTone, PageKind, diff_model::sync_rows,
+    navigation::Page, pages::Context,
 };
 
 #[cfg(test)]
@@ -225,11 +225,18 @@ impl Notifications {
                         return;
                     };
 
-                    let condition = ctx.app.device().condition();
+                    let device = ctx.app.device();
+                    let condition = device.condition();
                     let pause = condition.pause_between_refreshes(LOOK_FOR_EPISODES);
+                    let would_wake_the_radio = device.is_handheld()
+                        && ctx
+                            .ui
+                            .upgrade()
+                            .is_some_and(|ui| ui.get_page() == PageKind::Player);
 
                     if ctx.is_offline()
                         || !condition.shown
+                        || would_wake_the_radio
                         || last_look.elapsed() + LOOK_FOR_EPISODES / 2 < pause
                     {
                         return;

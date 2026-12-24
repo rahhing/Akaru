@@ -41,6 +41,7 @@ final class PictureInPicture implements View.OnLayoutChangeListener {
     private static final long GROWN_AT_LAST = 600;
 
     private final Activity activity;
+    private final Runnable catchUp;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable grown = this::grown;
 
@@ -53,8 +54,9 @@ final class PictureInPicture implements View.OnLayoutChangeListener {
     private boolean leaving;
     private boolean stopped;
 
-    PictureInPicture(Activity activity) {
+    PictureInPicture(Activity activity, Runnable catchUp) {
         this.activity = activity;
+        this.catchUp = catchUp;
     }
 
     private static native void heard(int sign);
@@ -193,6 +195,7 @@ final class PictureInPicture implements View.OnLayoutChangeListener {
             stopWaiting();
             surface.fill(false);
             heard(LARGE);
+            catchUp.run();
         }
     }
 

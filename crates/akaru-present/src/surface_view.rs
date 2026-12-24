@@ -17,6 +17,7 @@ use parking_lot::Mutex;
 use crate::{PresentationPath, PresenterStatistics, VideoFrame, presenter::ReadyHook};
 
 const WHOLE_WINDOW: [i32; 4] = [0, 0, -1, -1];
+const ANY_FRAME_RATE: f64 = 0.0;
 
 type View = Global<JObject<'static>>;
 
@@ -177,6 +178,7 @@ pub struct SurfaceViewPresenter {
     view: Arc<View>,
     canvas: Arc<Canvas>,
     frame: Cell<Option<VideoFrame>>,
+    frame_rate: Cell<Option<f64>>,
     waiting: Rc<RefCell<Vec<ReadyHook>>>,
 }
 
@@ -197,6 +199,7 @@ impl SurfaceViewPresenter {
             view,
             canvas,
             frame: Cell::new(None),
+            frame_rate: Cell::new(None),
             waiting,
         })
     }
@@ -230,6 +233,22 @@ impl SurfaceViewPresenter {
                 jni_str!("move"),
                 jni_sig!("(IIII)V"),
                 &place.map(JValue::Int),
+            )
+            .map(drop)
+        });
+    }
+
+    pub(crate) fn set_frame_rate(&self, frame_rate: Option<f64>) {
+        if self.frame_rate.replace(frame_rate) == frame_rate {
+            return;
+        }
+
+        self.ask(|env, view| {
+            env.call_method(
+                view,
+                jni_str!("expect"),
+                jni_sig!("(F)V"),
+                &[JValue::Float(frame_rate.unwrap_or(ANY_FRAME_RATE) as f32)],
             )
             .map(drop)
         });

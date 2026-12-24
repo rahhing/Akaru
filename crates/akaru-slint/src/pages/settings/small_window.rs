@@ -3,7 +3,7 @@ use std::rc::Rc;
 use akaru_app::{App, SmallWindowPreferences};
 use slint::ComponentHandle;
 
-use super::{SettingsHub, toggle};
+use super::{SettingsHub, table::Described, toggle};
 use crate::{AppWindow, SettingRow, SettingsData, mobile::small_window};
 
 const OPENS_ON_LEAVING: &str = "player.small-window";

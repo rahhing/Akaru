@@ -18,11 +18,16 @@ use i_slint_core::{
     properties::{PropertyDirtyHandler, PropertyTracker},
     window::WindowInner,
 };
-use jni::{Env, JValue, jni_sig, jni_str, objects::JObject};
+use jni::{
+    Env, JValue,
+    errors::Error,
+    jni_sig, jni_str,
+    objects::{JClass, JObject},
+};
 use slint::{ComponentHandle, Timer, Weak, android::AndroidApp};
 
 use self::{describe::Description, places::Places};
-use super::with_activity;
+use super::{APP, WINDOW, java::with_akaru, with_activity};
 use crate::AppWindow;
 
 const SETTLING: Duration = Duration::from_millis(100);
@@ -38,7 +43,7 @@ thread_local! {
 struct ScreenReader {
     app: AndroidApp,
     ui: Weak<AppWindow>,
-    adapter: InjectingAdapter,
+    adapter: Option<InjectingAdapter>,
     places: Places,
     changes: Pin<Box<Changes>>,
 }
@@ -47,12 +52,22 @@ struct Changed;
 
 struct Asked(Weak<AppWindow>);
 
-pub fn connect(app: AndroidApp, ui: &AppWindow) -> Result<(), jni::errors::Error> {
-    let ui = ui.as_weak();
+pub fn connect() -> Result<(), Error> {
+    with_akaru(|env, activity| activity.connect_screen_reader(env))
+}
+
+pub fn heard_connection<'local>(
+    _env: &mut Env<'local>,
+    _class: JClass<'local>,
+) -> Result<(), Error> {
+    let (Some(app), Some(ui)) = (APP.get(), WINDOW.get()) else {
+        return Ok(());
+    };
+
     let reader = ScreenReader {
-        adapter: adapter(&app, &ui)?,
-        app,
-        ui,
+        adapter: Some(adapter(app, ui)?),
+        app: app.clone(),
+        ui: ui.clone(),
         places: Places::default(),
         changes: Box::pin(PropertyTracker::new_with_dirty_handler(Changed)),
     };
@@ -62,7 +77,7 @@ pub fn connect(app: AndroidApp, ui: &AppWindow) -> Result<(), jni::errors::Error
     Ok(())
 }
 
-fn adapter(app: &AndroidApp, ui: &Weak<AppWindow>) -> Result<InjectingAdapter, jni::errors::Error> {
+fn adapter(app: &AndroidApp, ui: &Weak<AppWindow>) -> Result<InjectingAdapter, Error> {
     with_activity(app, |env, activity| {
         let window = env
             .call_method(
@@ -147,9 +162,8 @@ impl ScreenReader {
         };
 
         if !self.is_listened_to() {
-            if let Ok(resting) = adapter(&self.app, &self.ui) {
-                self.adapter = resting;
-            }
+            drop(self.adapter.take());
+            self.adapter = adapter(&self.app, &self.ui).ok();
             return;
         }
 
@@ -160,11 +174,13 @@ impl ScreenReader {
             ..
         } = self;
 
-        adapter.update_if_active(|| {
-            changes
-                .as_ref()
-                .evaluate_as_dependency_root(|| describe_window(&ui, places))
-        });
+        if let Some(adapter) = adapter {
+            adapter.update_if_active(|| {
+                changes
+                    .as_ref()
+                    .evaluate_as_dependency_root(|| describe_window(&ui, places))
+            });
+        }
     }
 
     fn is_listened_to(&self) -> bool {
@@ -172,7 +188,7 @@ impl ScreenReader {
     }
 }
 
-fn is_listened_to(env: &mut Env<'_>, activity: &JObject<'_>) -> Result<bool, jni::errors::Error> {
+fn is_listened_to(env: &mut Env<'_>, activity: &JObject<'_>) -> Result<bool, Error> {
     let name = env.new_string(SERVICE)?;
     let service = env
         .call_method(

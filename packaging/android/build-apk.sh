@@ -60,6 +60,11 @@ cd -- "$root"
 cargo build --locked -p akaru-android --target "$target" --profile "$profile" \
     --features "$features"
 
+manifests="$(cargo metadata --locked --format-version 1 | grep -o '"[^"]*/accesskit_android-[^"/]*/Cargo.toml"')"
+reader="$(sort -u <<< "$manifests" | tr -d '"')"
+reader="${reader%/Cargo.toml}/java"
+test -d "$reader"
+
 work="$(mktemp -d "$(dirname -- "$apk")/.apk.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/apk/lib/$abi" "$work/classes" "$work/names"
@@ -70,7 +75,7 @@ mkdir -p "$work/apk/lib/$abi" "$work/classes" "$work/names"
     --min-sdk-version "$oldest" --target-sdk-version "$newest" \
     --version-code "${AKARU_VERSION_CODE:-1}" --version-name "$version" "$work/res.zip"
 
-mapfile -d '' -t sources < <(find packaging/android/java "$work/names" -name '*.java' -print0)
+mapfile -d '' -t sources < <(find packaging/android/java "$reader" "$work/names" -name '*.java' -print0)
 javac --release 17 -encoding UTF-8 -Xlint:all,-options -classpath "$platform" -d "$work/classes" "${sources[@]}"
 
 mapfile -d '' -t classes < <(find "$work/classes" -name '*.class' -print0)
