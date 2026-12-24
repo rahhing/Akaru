@@ -120,10 +120,7 @@ impl Spread {
         let wide = (width + 2 * edge).next_multiple_of(stride);
         let mut values = vec![0.0; wide * plane.len() / width];
 
-        for (row, source) in values
-            .chunks_exact_mut(wide)
-            .zip(plane.chunks_exact(width))
-        {
+        for (row, source) in values.chunks_exact_mut(wide).zip(plane.chunks_exact(width)) {
             for (x, value) in source.iter().enumerate() {
                 let x = x + edge;
 
@@ -183,13 +180,14 @@ impl<'a> Reader<'a> {
             .map(|channel| Spread::new(input.plane(channel), input.width, 1, 2))
             .collect();
         let mut output = Planes::new(outputs, input.width / 2, input.height / 2);
+
         let width = output.width;
 
         for (channel, kernels) in kernels.chunks_exact(inputs * 9).enumerate() {
             let plane = output.plane_mut(channel);
 
             plane.fill(biases[channel]);
-            for (source, kernel) in sources.iter().zip(kernels.chunks_exact(9)) {
+            for (source, kernel) in sources.iter().zip(kernels.as_chunks::<9>().0) {
                 sweep::<3>(plane, width, source, input.height, kernel);
             }
             rectify(plane);
@@ -202,6 +200,7 @@ impl<'a> Reader<'a> {
         let kernels = self.take(channels * SIZE * SIZE);
         let biases = self.take(channels);
         let mut output = Planes::new(channels, input.width / stride, input.height / stride);
+
         let width = output.width;
 
         for (channel, kernel) in kernels.chunks_exact(SIZE * SIZE).enumerate() {
@@ -243,12 +242,7 @@ impl<'a> Reader<'a> {
         output
     }
 
-    fn step<const SIZE: usize>(
-        &mut self,
-        input: &Planes,
-        outputs: usize,
-        stride: usize,
-    ) -> Planes {
+    fn step<const SIZE: usize>(&mut self, input: &Planes, outputs: usize, stride: usize) -> Planes {
         let swept = self.sweep::<SIZE>(input, stride);
         let output = self.joined(&swept, outputs);
 
@@ -271,27 +265,32 @@ fn overview(input: &Planes) -> Planes {
 
 pub fn run(picture: &Planes) -> Planes {
     let mut layers = Reader(&NETWORK);
+
     let stem = layers.stem(picture, 16);
 
     let fine = layers.step::<3>(&stem, 32, 2);
     let fine = layers.step::<3>(&fine, 32, 1);
 
     let mut medium = layers.step::<3>(&fine, 64, 2);
+
     for _ in 0..2 {
         medium = layers.step::<3>(&medium, 64, 1);
     }
 
     let mut coarse = layers.step::<3>(&medium, 96, 2);
+
     for _ in 0..3 {
         coarse = layers.step::<5>(&coarse, 96, 1);
     }
 
     let mut whole = layers.step::<3>(&coarse, 128, 2);
+
     for _ in 0..2 {
         whole = layers.step::<5>(&whole, 128, 1);
     }
 
     let mood = layers.joined(&overview(&whole), 128);
+
     for channel in 0..128 {
         let shift = mood.plane(channel)[0];
 

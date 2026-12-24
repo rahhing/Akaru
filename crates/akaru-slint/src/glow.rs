@@ -182,7 +182,7 @@ fn add_scaled(to: &mut [f32], from: &[f32], weight: f32) {
 }
 
 fn neighbour(at: usize) -> usize {
-    if at % 2 == 0 {
+    if at.is_multiple_of(2) {
         (at / 2).saturating_sub(1)
     } else {
         at / 2 + 1
