@@ -37,6 +37,7 @@ use crate::{
 const ADDRESS_REFUSED: [&str; 3] = ["403 Forbidden", "HTTP error 403", "HTTP error 410"];
 const SIDE_FILE_REFUSED: &str = "Can not open external file";
 const OUTPUT_REFUSED: &str = "the selected video_out (--vo) device";
+const ENDS_ELSEWHERE: bool = cfg!(target_os = "ios");
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -235,7 +236,9 @@ impl Drop for PlayerSession {
 
         self.shutdown.store(true, Ordering::Release);
         self.core.wakeup();
-        if let Some(thread) = self.thread.take() {
+        if let Some(thread) = self.thread.take()
+            && !ENDS_ELSEWHERE
+        {
             let _ = thread.join();
         }
     }
