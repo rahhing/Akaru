@@ -1112,13 +1112,13 @@ component NowPlaying inherits Rectangle {
         }
     }
 
-    if root.queue-presence > 0: Drawer {
+    if root.queue-presence > 0: queue := Drawer {
         title: "Queue";
         active: MusicData.queue-open;
         presence: root.queue-presence;
         close => { MusicData.queue-open = false; }
 
-        QueueList { height: root.height - 116px; }
+        QueueList { height: queue.room; }
     }
 
     if !MusicData.expanded: TouchArea { }

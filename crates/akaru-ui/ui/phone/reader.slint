@@ -7,6 +7,7 @@ import { ThumbSign } from "parts.slint";
 export global ReaderRoom {
     out property <length> scrubber: Form.sideways ? 34px : 44px;
     out property <length> dock: self.scrubber + 48px + max(6px, Form.safe.bottom);
+    out property <length> bar: 48px + Form.safe.bottom;
 }
 
 export component ReaderDock inherits Rectangle {

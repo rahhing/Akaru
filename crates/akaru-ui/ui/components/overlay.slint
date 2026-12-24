@@ -262,8 +262,13 @@ export component Drawer inherits Rectangle {
     in property <float> presence: arrival.amount;
     callback close();
 
-    arrival := Presence { open: root.active; }
     property <length> inset: 12px;
+    property <length> above: max(root.inset, Form.safe.top);
+    property <length> below: max(root.inset, Form.safe.bottom, Form.keyboard);
+    property <length> beside: max(root.inset, Form.safe.right);
+    out property <length> room: panel.height - 92px;
+
+    arrival := Presence { open: root.active; }
     background: Overlay.dark.with-alpha(root.presence * 0.58);
 
     TouchArea {
@@ -275,10 +280,10 @@ export component Drawer inherits Rectangle {
     panel := Popout {
         sheet: true;
         presence: root.presence;
-        width: min(root.panel-width, root.width - 2 * root.inset);
-        height: root.height - 2 * root.inset;
-        x: root.width - self.width - root.inset + self.rise;
-        y: root.inset + self.rise;
+        width: min(root.panel-width, root.width - max(root.inset, Form.safe.left) - root.beside);
+        height: root.height - root.above - root.below;
+        x: root.width - self.width - root.beside + self.rise;
+        y: root.above + self.rise;
         clip: true;
         accessible-role: groupbox;
         accessible-label: root.title;

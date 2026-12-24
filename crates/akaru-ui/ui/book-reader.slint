@@ -293,7 +293,7 @@ component BookSettings inherits ReaderSheet {
     panel-width: 560px;
 
     ScrollView {
-        height: root.height - 116px;
+        height: root.room;
         content-width: self.width;
 
         VerticalLayout {
@@ -617,8 +617,8 @@ export component BookReaderPage inherits Rectangle {
     animate settings-presence { duration: BookReaderData.options ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     animate contents-presence { duration: BookReaderData.contents-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     animate listening-presence { duration: TtsData.controls ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
-    property <length> bar-height: !BookReaderData.chrome ? (Form.phone ? Form.safe.bottom : 0px) : Form.phone ? ReaderRoom.dock : 48px;
-    property <length> head-room: Form.phone ? Form.safe.top : 0px;
+    property <length> bar-height: !BookReaderData.chrome ? Form.safe.bottom : Form.phone ? ReaderRoom.dock : ReaderRoom.bar;
+    property <length> head-room: Form.safe.top;
     property <length> line-top;
     property <length> line-height;
     property <bool> lit: TtsData.controls && TtsData.highlight && !TtsData.queued && TtsData.section == BookReaderData.section && TtsData.paragraph >= 0 && root.line-height > 0px;
@@ -797,7 +797,7 @@ export component BookReaderPage inherits Rectangle {
 
     if root.listening-presence > 0: Listening {
         x: round((root.width - self.width) / 2px) * 1px;
-        y: root.height - (Form.phone ? root.bar-height : 48px * root.bar-presence) - self.height - 16px + (1 - root.listening-presence) * Motion.rise;
+        y: root.height - (Form.phone ? root.bar-height : 48px * root.bar-presence + Form.safe.bottom) - self.height - 16px + (1 - root.listening-presence) * Motion.rise;
         opacity: root.listening-presence;
         transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.listening-presence;
         if !TtsData.controls: TouchArea { }
@@ -840,9 +840,9 @@ export component BookReaderPage inherits Rectangle {
     }
 
     bar := Rectangle {
-        y: root.height - 48px + (1 - root.bar-presence) * Motion.rise;
+        y: root.height - self.height + (1 - root.bar-presence) * Motion.rise;
         width: root.width;
-        height: 48px;
+        height: ReaderRoom.bar;
         background: Theme.background;
         opacity: root.bar-presence;
         visible: root.bar-presence > 0 && !Form.phone;
@@ -862,6 +862,8 @@ export component BookReaderPage inherits Rectangle {
         }
 
         HorizontalLayout {
+            y: 0px;
+            height: 48px;
             padding-left: 16px;
             padding-right: 16px;
             spacing: 16px;

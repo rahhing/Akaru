@@ -120,7 +120,7 @@ component ReaderSettings inherits ReaderSheet {
     property <bool> stretch-applies: MangaReaderData.mode == 0 && (MangaReaderData.fit == 0 || MangaReaderData.fit == 1);
 
     ScrollView {
-        height: root.height - 116px;
+        height: root.room;
         content-width: self.width;
 
         VerticalLayout {
@@ -481,7 +481,7 @@ export component MangaReaderPage inherits Rectangle {
     property <length> previous-width;
     property <length> previous-spread;
     property <length> top: 0px;
-    property <length> bottom: MangaReaderData.chrome && !Form.phone ? 48px : 0px;
+    property <length> bottom: MangaReaderData.chrome && !Form.phone ? ReaderRoom.bar : 0px;
     property <length> painted-bottom: root.bottom;
     animate painted-bottom { duration: MangaReaderData.chrome ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     property <length> room: root.height - root.top - root.bottom;
@@ -713,13 +713,13 @@ export component MangaReaderPage inherits Rectangle {
 
     StatusPopout {
         x: (parent.width - self.width) / 2;
-        y: root.top + 16px;
+        y: root.top + Form.safe.top + 16px;
         width: min(parent.width - 32px, 550px);
         text: MangaReaderData.status;
     }
 
     if MangaReaderData.progress-bar && MangaReaderData.page-count > 0 && root.width >= 1024px: ProgressSegments {
-        y: root.height - 48px * root.bar-presence - self.height;
+        y: root.height - Form.safe.bottom - 48px * root.bar-presence - self.height;
         width: root.width;
         count: MangaReaderData.page-count;
         current: MangaReaderData.page;
@@ -756,14 +756,16 @@ export component MangaReaderPage inherits Rectangle {
     }
 
     bar := Rectangle {
-        y: root.height - 48px + (1 - root.bar-presence) * Motion.rise;
+        y: root.height - self.height + (1 - root.bar-presence) * Motion.rise;
         width: root.width;
-        height: 48px;
+        height: ReaderRoom.bar;
         visible: root.bar-presence > 0 && !Form.phone;
         opacity: root.bar-presence;
         background: Theme.background;
 
         HorizontalLayout {
+            y: 0px;
+            height: 48px;
             padding-left: 16px;
             padding-right: 16px;
             spacing: 16px;
