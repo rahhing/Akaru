@@ -15,6 +15,11 @@ pub enum Act {
     Reload,
     Spoilers,
     SendMagnet,
+    PlayLink(Option<usize>),
+    SaveLink(Option<usize>),
+    NextQuality,
+    Browse(String),
+    Retry,
     Nothing,
 }
 
@@ -22,7 +27,11 @@ impl Act {
     pub fn verb(&self) -> &'static str {
         match self {
             Self::Open(_) | Self::Advanced => "Open",
-            Self::Play(..) => "Play",
+            Self::Play(..) | Self::PlayLink(_) => "Play",
+            Self::SaveLink(_) => "Download",
+            Self::NextQuality => "Quality",
+            Self::Browse(_) => "Open in browser",
+            Self::Retry => "Try again",
             Self::Request(..) => "Request",
             Self::Complete(_) => "Choose",
             Self::Repeat(_) => "Search again",

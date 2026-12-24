@@ -283,7 +283,7 @@ export component SpotlightOverlay inherits Rectangle {
                     x: panel.pad;
                     y: panel.pad;
                     width: panel.inside;
-                    small: root.field-width < 560px;
+                    small: root.field-width < 560px || SpotlightData.groups.length > 0;
                     link: SpotlightData.link;
                     quality-picked(index) => { SpotlightData.quality-picked(index); }
                 }

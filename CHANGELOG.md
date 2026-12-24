@@ -2,9 +2,8 @@
 
 ## Unreleased
 
-- Added playback and downloads for web video links pasted into Spotlight.
-  Choose a video quality or just the sound, then open saved files in Downloads.
-
+- Added web links to Spotlight. Paste one to play the video in Akaru or to save it to
+  Downloads, in the quality you choose or as sound only. A playlist shows its videos.
 - Added nine styles for the whole app: Floating (the default), Poster, Cinema,
   Stage, Mosaic, Magazine, Big type, Compact and Today. Each has its own Home
   and its own navigation. A style is one folder of Slint files and one Rust

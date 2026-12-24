@@ -29,11 +29,13 @@ use crate::{
 
 mod choice;
 mod command;
+mod link;
 mod places;
 mod travel;
 
 use choice::{Act, Choice, Cover, Group, Shape, Tool};
 use command::{COMMANDS, Command, Input, parse};
+use link::Links;
 use travel::{Lines, Spot, Way};
 
 const DEBOUNCE: Duration = Duration::from_millis(250);
@@ -119,6 +121,7 @@ pub struct Spotlight {
     finder: Finder,
     timer: Timer,
     magnet: Latest,
+    links: Links,
 }
 
 impl Spotlight {
@@ -144,6 +147,7 @@ impl Spotlight {
             finder: Finder::default(),
             timer: Timer::default(),
             magnet: Latest::default(),
+            links: Links::default(),
         });
         let data = ui.global::<SpotlightData>();
 
@@ -167,6 +171,10 @@ impl Spotlight {
         callback!(on_cover_picked, |this, index| this.open_cover(index));
         callback!(on_row_picked, |this, index| this.open_row(index));
         callback!(on_tool_picked, |this, index| this.use_tool(index));
+        callback!(on_quality_picked, |this, index| this.data(|_, data| {
+            this.pick_quality(data, index.max(0) as usize);
+            data.set_refocus(data.get_refocus() + 1);
+        }));
 
         let weak = Rc::downgrade(&this);
 
@@ -260,7 +268,8 @@ impl Spotlight {
                 data.set_query("".into());
                 self.refresh();
             }
-            Key::Tab => self.pick_scope(data.get_scope() + 1),
+            Key::Tab if data.get_scoped() => self.pick_scope(data.get_scope() + 1),
+            Key::Tab => self.travel(&data, Way::Down),
             Key::Left | Key::Right | Key::Enter => {
                 let modifiers = pressed.modifiers;
                 let control = modifiers.control || modifiers.meta;
@@ -275,6 +284,7 @@ impl Spotlight {
     }
 
     pub fn artwork(&self, url: &str, image: &Image) {
+        self.link_picture(url, image);
         for index in 0..self.cover_rows.row_count() {
             if let Some(mut cover) = self.cover_rows.row_data(index)
                 && cover.cover_url == url
@@ -299,6 +309,7 @@ impl Spotlight {
         self.timer.stop();
         self.finder.cancel();
         self.magnet.cancel();
+        self.links.clear();
     }
 
     fn steer(self: &Rc<Self>, pressed: &Pressed, control: bool, shift: bool) -> bool {
@@ -318,10 +329,18 @@ impl Spotlight {
     fn details(&self) -> Option<Act> {
         let ui = self.ctx.ui.upgrade()?;
 
-        match self.spot(&ui.global::<SpotlightData>()) {
-            Spot::Cover(index) => self.covers.borrow().get(index)?.details.clone(),
-            Spot::Row(_) | Spot::Tool(_) => None,
+        if matches!(self.spot(&ui.global::<SpotlightData>()), Spot::Tool(_)) {
+            return None;
         }
+        self.near(DETAILS_KEY)
+    }
+
+    fn near(&self, key: &str) -> Option<Act> {
+        self.tools
+            .borrow()
+            .iter()
+            .find(|tool| !tool.aside && tool.key == key)
+            .map(|tool| tool.act.clone())
     }
 
     fn spot(&self, data: &SpotlightData<'_>) -> Spot {
@@ -329,6 +348,8 @@ impl Spotlight {
             Spot::Tool(tool)
         } else if let Ok(row) = usize::try_from(data.get_row()) {
             Spot::Row(row)
+        } else if self.links.open() {
+            Spot::Card
         } else {
             Spot::Cover(usize::try_from(data.get_cover()).unwrap_or_default())
         }
@@ -339,7 +360,11 @@ impl Spotlight {
         let columns = usize::try_from(data.get_columns()).unwrap_or(1);
         let mut lines = Lines::default();
 
-        lines.covers(self.cover_rows.row_count().min(room));
+        if self.links.open() {
+            lines.card();
+        } else {
+            lines.covers(self.cover_rows.row_count().min(room));
+        }
         for (shape, count) in self.shapes.borrow().iter().copied() {
             let across = match shape {
                 Shape::Rows => 1,
@@ -354,6 +379,10 @@ impl Spotlight {
     }
 
     fn travel(&self, data: &SpotlightData<'_>, way: Way) {
+        if self.spot(data) == Spot::Card && self.turn_quality(data, way) {
+            return;
+        }
+
         let Some(spot) = self.lines(data).step(self.spot(data), way) else {
             return;
         };
@@ -367,6 +396,7 @@ impl Spotlight {
 
     fn stand(&self, data: &SpotlightData<'_>, spot: Spot) {
         let (row, tool) = match spot {
+            Spot::Card => (-1, -1),
             Spot::Cover(index) => {
                 data.set_cover(index as i32);
                 (-1, -1)
@@ -408,6 +438,7 @@ impl Spotlight {
         let input = parse(&query);
 
         self.moved.set(false);
+        data.set_linked(false);
         data.set_notice("".into());
         data.set_scoped(matches!(input, Input::Query(_)));
 
@@ -481,6 +512,10 @@ impl Spotlight {
                 self.list(data, groups, status);
                 return;
             }
+            Command::Link => {
+                self.look_up(data, value);
+                return;
+            }
             Command::Magnet if value.is_empty() => {
                 self.list(data, Vec::new(), "Paste a magnet link after /magnet.");
                 return;
@@ -544,7 +579,9 @@ impl Spotlight {
 
     fn begin(&self, data: &SpotlightData<'_>, wanted: Option<Spot>) {
         let first = wanted.unwrap_or_else(|| {
-            if self.covers.borrow().is_empty() && !self.choices.borrow().is_empty() {
+            if self.links.open() {
+                Spot::Card
+            } else if self.covers.borrow().is_empty() && !self.choices.borrow().is_empty() {
                 Spot::Row(0)
             } else {
                 Spot::Cover(0)
@@ -634,9 +671,21 @@ impl Spotlight {
                 .borrow()
                 .get(row)
                 .filter(|choice| !choice.act.verb().is_empty())
-                .map(|choice| Tool::near(choice.act.verb(), OPEN_KEY, choice.act.clone()))
-                .into_iter()
-                .collect();
+                .map(|choice| {
+                    let further = match choice.act {
+                        Act::PlayLink(index) => Some(Act::SaveLink(index)),
+                        _ => None,
+                    };
+
+                    [(OPEN_KEY, Some(choice.act.clone())), (DETAILS_KEY, further)]
+                        .into_iter()
+                        .filter_map(|(key, act)| act.map(|act| Tool::near(act.verb(), key, act)))
+                        .collect()
+                })
+                .unwrap_or_default();
+        }
+        if self.links.open() {
+            return self.link_tools();
         }
 
         let covers = self.covers.borrow();
@@ -1027,6 +1076,11 @@ impl Spotlight {
         match self.spot(&data) {
             Spot::Tool(index) => self.use_tool(index as i32),
             Spot::Row(index) => self.open_row(index as i32),
+            Spot::Card => {
+                if let Some(act) = self.near(OPEN_KEY) {
+                    self.perform(act);
+                }
+            }
             Spot::Cover(index) if !self.covers.borrow().is_empty() && self.fresh.get() => {
                 self.open_cover(index as i32);
             }
@@ -1124,6 +1178,14 @@ impl Spotlight {
                     self.send_magnet(&data, magnet.to_owned());
                 }
             }
+            Act::PlayLink(index) => self.play_link(index),
+            Act::SaveLink(index) => self.save_link(index),
+            Act::NextQuality => self.next_quality(&data),
+            Act::Browse(address) => {
+                self.close();
+                self.ctx.browse(address, "link");
+            }
+            Act::Retry => self.refresh(),
             Act::Nothing => {}
         }
     }

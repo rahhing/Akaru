@@ -340,27 +340,29 @@ fn show_tools(data: &SpotlightData<'_>, tools: &[SampleTool<'_>]) {
 fn show_rows(data: &SpotlightData<'_>, groups: &[(&str, bool, i32, &[SampleLine<'_>])]) {
     let mut index = -1;
 
-    data.set_groups(rows(groups.iter().map(|(heading, worded, across, lines)| {
-        SpotlightGroup {
-            heading: (*heading).into(),
-            worded: *worded,
-            across: *across,
-            rows: rows(
-                lines
-                    .iter()
-                    .map(|(title, detail, kind)| {
-                        index += 1;
-                        SpotlightRow {
-                            index,
-                            title: (*title).into(),
-                            detail: (*detail).into(),
-                            kind: (*kind).into(),
-                        }
-                    })
-                    .collect::<Vec<_>>(),
-            ),
-        }
-    })));
+    data.set_groups(rows(groups.iter().map(
+        |(heading, worded, across, lines)| {
+            SpotlightGroup {
+                heading: (*heading).into(),
+                worded: *worded,
+                across: *across,
+                rows: rows(
+                    lines
+                        .iter()
+                        .map(|(title, detail, kind)| {
+                            index += 1;
+                            SpotlightRow {
+                                index,
+                                title: (*title).into(),
+                                detail: (*detail).into(),
+                                kind: (*kind).into(),
+                            }
+                        })
+                        .collect::<Vec<_>>(),
+                ),
+            }
+        },
+    )));
 }
 
 fn show_welcome(shots: &Shots) {
@@ -399,32 +401,100 @@ fn show_welcome(shots: &Shots) {
     );
 }
 
-fn show_link(shots: &Shots) {
-    let data = shots.ui.global::<SpotlightData>();
+const LINK_TOOLS: [SampleTool<'static>; 3] = [
+    ("Play", "Enter", false),
+    ("Download", "Shift Enter", false),
+    ("Quality", "← →", true),
+];
 
+fn show_link(data: &SpotlightData<'_>, link: SpotlightLink, tools: &[SampleTool<'_>]) {
     data.set_query("https://video.example.org/watch?v=orbit".into());
     data.set_scoped(false);
     data.set_covers(ModelRc::default());
     data.set_row(-1);
     data.set_linked(true);
-    data.set_link(SpotlightLink {
+    data.set_link(link);
+    show_rows(data, &[]);
+    show_tools(data, tools);
+}
+
+fn links(shots: &Shots) {
+    let data = shots.ui.global::<SpotlightData>();
+    let video = SpotlightLink {
         title: "How the rings of Saturn were measured from a kitchen window".into(),
-        source: "Example Video · Small Observatory".into(),
+        source: "video.example.org · Small Observatory · 412 MB".into(),
         length: "14:32".into(),
         picture: lockers(),
-        qualities: strings(&["2160p", "1440p", "1080p", "720p", "480p", "Sound only"]),
+        qualities: strings(&["2160p", "1440p", "1080p", "720p", "480p", "Audio only"]),
         quality: 2,
         ..Default::default()
-    });
-    show_rows(&data, &[]);
-    show_tools(
+    };
+
+    show_link(
         &data,
+        SpotlightLink {
+            title: "Looking up the link".into(),
+            source: "video.example.org".into(),
+            waiting: true,
+            ..Default::default()
+        },
+        &[],
+    );
+    shots.take("78-spotlight-link-waiting.png");
+
+    show_link(&data, video.clone(), &LINK_TOOLS);
+    shots.take("78-spotlight-link.png");
+
+    show_link(
+        &data,
+        SpotlightLink {
+            source: "video.example.org · Small Observatory · In Downloads".into(),
+            qualities: ModelRc::default(),
+            ..video
+        },
         &[
             ("Play", "Enter", false),
-            ("Download", "Shift Enter", false),
-            ("Quality", "← →", true),
+            ("Show in Downloads", "Shift Enter", false),
         ],
     );
+    shots.take("78-spotlight-link-saved.png");
+
+    show_link(
+        &data,
+        SpotlightLink {
+            title: "Rings, moons and everything between".into(),
+            source: "video.example.org · First 100 of 214 videos".into(),
+            picture: lockers(),
+            ..Default::default()
+        },
+        &[
+            ("Play the first", "Enter", false),
+            ("Download all", "Shift Enter", false),
+        ],
+    );
+    show_rows(
+        &data,
+        &[(
+            "",
+            false,
+            1,
+            &[
+                ("How the rings were measured", "14:32", "play"),
+                ("Titan, seen from a rooftop", "9:05", "play"),
+                ("Why the rings are so thin", "21:48", "play"),
+                ("Enceladus and its fountains", "17:20", "play"),
+                ("A night at the telescope", "Live", "play"),
+            ],
+        )],
+    );
+    shots.take("78-spotlight-link-list.png");
+
+    data.set_linked(false);
+    data.set_status("This video requires a sign-in".into());
+    show_rows(&data, &[]);
+    show_tools(&data, &[("Open in browser", "Enter", false)]);
+    shots.take("78-spotlight-link-refused.png");
+    data.set_status("".into());
 }
 
 pub(super) fn show_found(shots: &Shots) {
@@ -458,10 +528,8 @@ pub(super) fn spotlight(shots: &Shots) {
     show_found(shots);
     shots.take("76-spotlight-results.png");
 
-    show_link(shots);
-    shots.take("78-spotlight-link.png");
+    links(shots);
 
-    data.set_linked(false);
     data.set_query("/".into());
     data.set_covers(ModelRc::default());
     data.set_row(0);

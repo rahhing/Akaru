@@ -1,7 +1,7 @@
 use std::{env, path::PathBuf, thread, time::Duration};
 
 use slint::{
-    ComponentHandle, Image, LogicalPosition, ModelRc, PhysicalSize, platform::WindowEvent,
+    ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, platform::WindowEvent,
 };
 
 use super::{

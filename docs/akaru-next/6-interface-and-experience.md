@@ -1306,14 +1306,24 @@ Keyboard shortcuts. S on the Search page goes to that page's own field instead.
   `/advanced` opens the advanced search, `/go` lists pages and settings, `/logs` shows recent logs,
   `/reload` reloads the page, `/spoilers` turns spoiler protection on or off, and `/magnet <link>`
   sends a link to the torrent client. A pasted magnet link offers the same.
+- **Links.** A pasted web address turns the panel into one card. It says "Looking up the link" and
+  names the site at once, then shows the picture, title, uploader, size and length with the
+  qualities as a line of words. The best quality the window can show is chosen; one picked by hand
+  is used for the next links too, until the app closes. Enter plays, Shift+Enter downloads, left and
+  right change the quality. A video that was saved before says "In Downloads" and leads there. A
+  playlist gets a smaller card with its videos as rows below: the actions of the card are for the
+  first one and for all, those of a row for that video. A link that cannot be used gives its reason
+  and offers Try again or Open in browser. `/link <address>` does the same. An address may be written
+  without `https://` when it has a path, so titles such as "Fate/Zero" stay a search. Where the
+  answers come from is described in [2.6.6](2-core-subsystems.md#266-pasted-web-links).
 - **Keys.** Arrows move as things stand on screen, from the covers through the rows to the actions.
   Enter does the shown action, Shift+Enter opens Details, Ctrl+Enter (⌘Enter) opens the Search page.
   Escape clears the text first and closes next.
 
 `pages/spotlight.rs` holds the behaviour and `ui/search/spotlight.slint` the drawing. The parts of
 each: `choice.rs` what can be chosen and what it does, `places.rs` pages and settings, `travel.rs` the
-way of the arrows, `command.rs` the commands; `spotlight-data.slint` the data between both sides,
-`spotlight-parts.slint` covers, rows, words and the bar.
+way of the arrows, `command.rs` the commands, `link.rs` pasted links; `spotlight-data.slint` the data
+between both sides, `spotlight-parts.slint` covers, rows, words, the link card and the bar.
 
 ### 6.5.16 Settings rows
 

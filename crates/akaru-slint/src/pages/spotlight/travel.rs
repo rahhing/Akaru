@@ -8,6 +8,7 @@ pub enum Way {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Spot {
+    Card,
     Cover(usize),
     Row(usize),
     Tool(usize),
@@ -20,6 +21,10 @@ pub struct Lines {
 }
 
 impl Lines {
+    pub fn card(&mut self) {
+        self.line(std::iter::once(Spot::Card));
+    }
+
     pub fn covers(&mut self, count: usize) {
         self.line((0..count).map(Spot::Cover));
     }
@@ -102,6 +107,24 @@ mod tests {
             (Spot::Tool(2), Way::Up, Spot::Row(4)),
             (Spot::Row(1), Way::Up, Spot::Cover(3)),
             (Spot::Cover(3), Way::Up, Spot::Cover(3)),
+        ] {
+            assert_eq!(lines.step(from, way), Some(to), "{from:?} {way:?}");
+        }
+    }
+
+    #[test]
+    fn a_card_stands_above_its_rows_and_tools() {
+        let mut lines = Lines::default();
+
+        lines.card();
+        lines.rows(2, 1);
+        lines.tools(2);
+
+        for (from, way, to) in [
+            (Spot::Card, Way::Up, Spot::Card),
+            (Spot::Card, Way::Down, Spot::Row(0)),
+            (Spot::Row(1), Way::Down, Spot::Tool(0)),
+            (Spot::Row(0), Way::Up, Spot::Card),
         ] {
             assert_eq!(lines.step(from, way), Some(to), "{from:?} {way:?}");
         }

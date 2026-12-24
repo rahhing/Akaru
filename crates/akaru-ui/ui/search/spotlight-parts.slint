@@ -1,3 +1,4 @@
+import { Breath } from "../components/basics.slint";
 import { CardLift, CardPicture } from "../components/carousel.slint";
 import { Controls } from "../components/controls.slint";
 import { GlowIcon, GlowText } from "../components/glow.slint";
@@ -387,7 +388,9 @@ export component LinkCard inherits Rectangle {
         height: root.picture-height;
         border-radius: Look.card-corner;
         clip: true;
-        background: Theme.ink.with-alpha(0.06);
+        background: Theme.ink.with-alpha(0.12 - 0.06 * breath.amount);
+
+        breath := Breath { active: root.link.waiting; }
 
         FillPicture {
             source: root.link.picture;

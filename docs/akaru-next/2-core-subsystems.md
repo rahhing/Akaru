@@ -611,6 +611,11 @@ The player loads both streams as one mpv edit decision list, including manual su
 as external tracks. An initial HTTP 403 triggers one fresh lookup. Live and saved web
 videos bypass tracking and Discord presence. Live videos can only be played.
 
+A saved video lies under `Web/<uploader>/<title> [<id>]` in the downloads folder with its
+picture and subtitles. A finished download replaces a file left there by an earlier one.
+The card in Spotlight is described in
+[6.5.15](6-interface-and-experience.md#6515-spotlight).
+
 ## 2.7 Auto-downloader
 
 `akaru-autodl` evaluates candidate releases against a rule's titles, groups, resolutions,

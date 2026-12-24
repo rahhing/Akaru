@@ -285,11 +285,13 @@ export component Checkbox inherits Rectangle {
     }
 }
 
-export component Waiting inherits Rectangle {
-    in property <string> status;
+export component Breath inherits Rectangle {
     in property <bool> active;
-    in property <bool> failed;
+    out property <float> amount: pulse.running ? 0.5 + 0.5 * cos(root.beat * 30deg) : 1;
     property <int> beat;
+
+    width: 0px;
+    height: 0px;
 
     pulse := Timer {
         interval: 160ms;
@@ -299,6 +301,14 @@ export component Waiting inherits Rectangle {
             root.beat = mod(root.beat + 1, 12);
         }
     }
+}
+
+export component Waiting inherits Rectangle {
+    in property <string> status;
+    in property <bool> active;
+    in property <bool> failed;
+
+    breath := Breath { active: root.active; }
 
     height: 56px;
     border-radius: Tokens.radius-lg;
@@ -319,7 +329,7 @@ export component Waiting inherits Rectangle {
                 height: 10px;
                 border-radius: 5px;
                 background: root.failed ? Hues.red-400 : root.active ? Theme.brand-400 : Theme.muted;
-                opacity: pulse.running ? 0.75 + 0.25 * cos(root.beat * 30deg) : 1;
+                opacity: 0.5 + 0.5 * breath.amount;
 
                 animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
             }
