@@ -15,13 +15,15 @@ use crate::{
 const HOVER_SETTLE: Duration = Duration::from_millis(140);
 const LEAVE_SETTLE: Duration = Duration::from_millis(700);
 
+type Offer = Box<dyn Fn(&str)>;
+
 pub(super) struct Backdrop {
     ui: Weak<AppWindow>,
     artwork: Rc<ArtworkStore>,
     draw: fn(&AppWindow, Image),
     candidates: Box<dyn Fn() -> Vec<String>>,
     subject: Box<dyn Fn(&str) -> Slide>,
-    offer: OnceCell<Box<dyn Fn(&str)>>,
+    offer: OnceCell<Offer>,
     spotlight_hovered: Cell<bool>,
     initial: RefCell<String>,
     shown: RefCell<String>,
