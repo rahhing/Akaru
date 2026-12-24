@@ -48,6 +48,18 @@ component TileEdge inherits Rectangle {
     }
 }
 
+component TileShade inherits Rectangle {
+    Rectangle {
+        background: @linear-gradient(0deg, #000000dd 0%, #00000059 38%, transparent 66%);
+    }
+
+    Rectangle {
+        y: 0px;
+        height: 72px;
+        background: @linear-gradient(180deg, #00000066 0%, transparent 100%);
+    }
+}
+
 component TileLabel inherits Text {
     color: #ffffffcc;
     font-size: 13px;
@@ -186,15 +198,7 @@ component EpisodeTile inherits Rectangle {
         background: @linear-gradient(90deg, #000000a8 0%, #00000052 46%, transparent 74%);
     }
 
-    Rectangle {
-        background: @linear-gradient(0deg, #000000dd 0%, #00000059 38%, transparent 66%);
-    }
-
-    Rectangle {
-        y: 0px;
-        height: 72px;
-        background: @linear-gradient(180deg, #00000066 0%, transparent 100%);
-    }
+    TileShade { }
 
     surface := TouchArea {
         mouse-cursor: pointer;
@@ -965,8 +969,11 @@ component MusicTile inherits PlainTile {
 
 component ReadingTile inherits PlainTile {
     property <bool> focused: FocusState.row-in(Feed.section) == MosaicData.reading-row;
+    property <bool> upright: root.height > root.width;
     property <length> cover-width: round(min((root.height - 48px) * 0.69, root.width * 0.44) / 1px) * 1px;
     property <length> cover-height: min(root.height - 48px, round(root.cover-width * 1.45 / 1px) * 1px);
+    property <length> words-x: root.upright ? 24px : root.cover-width + 48px;
+    property <color> ink: root.upright ? #ffffff : Theme.ink;
 
     accessible-role: button;
     accessible-label: MosaicData.reading.title + ", " + MosaicData.reading.detail;
@@ -974,11 +981,11 @@ component ReadingTile inherits PlainTile {
     accessible-action-default => { MosaicData.open-reading(); }
 
     Rectangle {
-        x: 24px;
-        y: 24px;
-        width: root.cover-width;
-        height: root.cover-height;
-        border-radius: 12px;
+        x: root.upright ? 0px : 24px;
+        y: self.x;
+        width: root.upright ? root.width : root.cover-width;
+        height: root.upright ? root.height : root.cover-height;
+        border-radius: root.upright ? MosaicLook.radius : 12px;
         clip: true;
         background: Theme.subtle-highlight;
 
@@ -987,20 +994,23 @@ component ReadingTile inherits PlainTile {
             height: parent.height;
             hovered: touch.has-hover;
             source: MosaicData.reading.cover;
+            words: root.upright ? WordsAt.foot(0.35) : WordsAt.side(0);
         }
+
+        if root.upright: TileShade { }
     }
 
     TileLabel {
-        x: root.cover-width + 48px;
+        x: root.words-x;
         y: 24px;
         width: root.width - self.x - 24px;
         height: 20px;
         text: "Reading";
-        color: Theme.ink.with-alpha(0.78);
+        color: root.ink.with-alpha(0.78);
     }
 
     VerticalLayout {
-        x: root.cover-width + 48px;
+        x: root.words-x;
         y: root.height - self.height - 24px;
         width: root.width - self.x - 24px;
         height: self.preferred-height;
@@ -1008,7 +1018,7 @@ component ReadingTile inherits PlainTile {
 
         Text {
             text: MosaicData.reading.title;
-            color: Theme.ink;
+            color: root.ink;
             font-size: 22px;
             font-weight: Tokens.weight-bold;
             letter-spacing: -0.4px;
@@ -1019,7 +1029,7 @@ component ReadingTile inherits PlainTile {
 
         Text {
             text: MosaicData.reading.detail;
-            color: Theme.ink.with-alpha(0.64);
+            color: root.ink.with-alpha(root.upright ? 0.78 : 0.64);
             font-size: 14px;
             overflow: elide;
         }
@@ -1029,7 +1039,7 @@ component ReadingTile inherits PlainTile {
 
             ProgressLine {
                 progress: MosaicData.reading.progress;
-                ink: Theme.ink;
+                ink: root.ink;
             }
         }
     }
