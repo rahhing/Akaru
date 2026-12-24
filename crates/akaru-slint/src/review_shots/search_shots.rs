@@ -10,17 +10,16 @@ use super::{Shots, lockers, motion::motion_shots, music_art, still, strings};
 use crate::{
     NavigationEdge, PageKind, Poster, SearchBest, SearchChip, SearchData, SearchMode, SearchMood,
     SearchShelfRow, SearchSide, ShellLayout, SpotlightCover, SpotlightData, SpotlightGroup,
-    SpotlightRow, pages::search::view,
+    SpotlightLink, SpotlightRow, SpotlightTool, pages::search::view,
 };
 
 const SIZES: [(u32, u32); 3] = [(1024, 640), (1440, 900), (1920, 1080)];
-const TITLES: [&str; 6] = [
+const TITLES: [&str; 5] = [
     "Orbit of Ash",
     "Paper Planets",
     "The Quiet Season of the Northern Lighthouse",
     "Night Train",
     "City Pop",
-    "Garden of Glass",
 ];
 
 fn rows<T: Clone + 'static>(rows: impl IntoIterator<Item = T>) -> ModelRc<T> {
@@ -315,28 +314,47 @@ fn show_covers(data: &SpotlightData<'_>, titles: &[&str]) {
     })));
     data.set_cover(0);
     data.set_row(-1);
+    data.set_tool(-1);
 }
 
-type SampleLine<'a> = (&'a str, &'a str, &'a str, &'a str);
+type SampleLine<'a> = (&'a str, &'a str, &'a str);
+type SampleTool<'a> = (&'a str, &'a str, bool);
 
-fn show_rows(data: &SpotlightData<'_>, groups: &[(&str, bool, &[SampleLine<'_>])]) {
+const SEARCH_TOOLS: [SampleTool<'static>; 4] = [
+    ("Resume", "Enter", false),
+    ("Details", "Shift Enter", false),
+    ("Search everywhere", "Ctrl Enter", true),
+    ("Advanced search", "Ctrl E", true),
+];
+
+fn show_tools(data: &SpotlightData<'_>, tools: &[SampleTool<'_>]) {
+    data.set_tools(rows(tools.iter().map(|(label, key, aside)| {
+        SpotlightTool {
+            label: (*label).into(),
+            key: (*key).into(),
+            aside: *aside,
+        }
+    })));
+}
+
+fn show_rows(data: &SpotlightData<'_>, groups: &[(&str, bool, i32, &[SampleLine<'_>])]) {
     let mut index = -1;
 
-    data.set_groups(rows(groups.iter().map(|(heading, wide, lines)| {
+    data.set_groups(rows(groups.iter().map(|(heading, worded, across, lines)| {
         SpotlightGroup {
             heading: (*heading).into(),
-            wide: *wide,
+            worded: *worded,
+            across: *across,
             rows: rows(
                 lines
                     .iter()
-                    .map(|(title, detail, kind, key)| {
+                    .map(|(title, detail, kind)| {
                         index += 1;
                         SpotlightRow {
                             index,
                             title: (*title).into(),
                             detail: (*detail).into(),
                             kind: (*kind).into(),
-                            key: (*key).into(),
                         }
                     })
                     .collect::<Vec<_>>(),
@@ -349,44 +367,62 @@ fn show_welcome(shots: &Shots) {
     let data = shots.ui.global::<SpotlightData>();
 
     data.set_query("".into());
-    data.set_placeholder("Search, or type / for commands".into());
+    data.set_placeholder("Search, paste a link, or type / for commands".into());
     data.set_scopes(strings(&["All", "My library", "Anime", "Manga", "Music"]));
     data.set_scope(0);
+    data.set_scoped(false);
+    data.set_linked(false);
     data.set_status("".into());
     data.set_notice("".into());
     show_covers(&data, &TITLES);
     show_rows(
         &data,
+        &[(
+            "Recent",
+            true,
+            1,
+            &[
+                ("night train", "", "search"),
+                ("paper planets", "", "search"),
+                ("the long way around", "", "search"),
+            ],
+        )],
+    );
+    show_tools(
+        &data,
         &[
-            (
-                "",
-                false,
-                &[
-                    ("Resume Orbit of Ash", "", "play", "Enter"),
-                    ("Details", "", "details", "Shift Enter"),
-                    ("Advanced search", "", "advanced", "Ctrl E"),
-                ],
-            ),
-            (
-                "Go to",
-                false,
-                &[
-                    ("Home", "", "home", ""),
-                    ("Libraries", "", "libraries", ""),
-                    ("Discover", "", "discover", ""),
-                    ("Search", "", "search", ""),
-                    ("Schedule", "", "schedule", ""),
-                    ("Downloads", "", "downloads", ""),
-                ],
-            ),
-            (
-                "Recent searches",
-                false,
-                &[
-                    ("night train", "", "search", ""),
-                    ("paper planets", "", "search", ""),
-                ],
-            ),
+            ("Resume", "Enter", false),
+            ("Details", "Shift Enter", false),
+            ("Commands", "/", true),
+            ("Advanced search", "Ctrl E", true),
+        ],
+    );
+}
+
+fn show_link(shots: &Shots) {
+    let data = shots.ui.global::<SpotlightData>();
+
+    data.set_query("https://video.example.org/watch?v=orbit".into());
+    data.set_scoped(false);
+    data.set_covers(ModelRc::default());
+    data.set_row(-1);
+    data.set_linked(true);
+    data.set_link(SpotlightLink {
+        title: "How the rings of Saturn were measured from a kitchen window".into(),
+        source: "Example Video · Small Observatory".into(),
+        length: "14:32".into(),
+        picture: lockers(),
+        qualities: strings(&["2160p", "1440p", "1080p", "720p", "480p", "Sound only"]),
+        quality: 2,
+        ..Default::default()
+    });
+    show_rows(&data, &[]);
+    show_tools(
+        &data,
+        &[
+            ("Play", "Enter", false),
+            ("Download", "Shift Enter", false),
+            ("Quality", "← →", true),
         ],
     );
 }
@@ -395,20 +431,21 @@ pub(super) fn show_found(shots: &Shots) {
     let data = shots.ui.global::<SpotlightData>();
 
     data.set_query("orb".into());
-    show_covers(&data, &TITLES[..5]);
+    data.set_scoped(true);
+    show_covers(&data, &TITLES);
     show_rows(
         &data,
         &[(
             "",
             false,
+            2,
             &[
-                ("Resume Orbit of Ash", "", "play", "Enter"),
-                ("Details", "", "details", "Shift Enter"),
-                ("Search everywhere for “orb”", "", "search", "Ctrl Enter"),
-                ("Advanced search", "", "advanced", "Ctrl E"),
+                ("Orbital", "Theme · Extension", "extension"),
+                ("Orbit settings", "Settings", "settings"),
             ],
         )],
     );
+    show_tools(&data, &SEARCH_TOOLS);
 }
 
 pub(super) fn spotlight(shots: &Shots) {
@@ -421,22 +458,31 @@ pub(super) fn spotlight(shots: &Shots) {
     show_found(shots);
     shots.take("76-spotlight-results.png");
 
+    show_link(shots);
+    shots.take("78-spotlight-link.png");
+
+    data.set_linked(false);
     data.set_query("/".into());
     data.set_covers(ModelRc::default());
     data.set_row(0);
+    show_tools(&data, &[("Choose", "Enter", false)]);
     show_rows(
         &data,
         &[(
-            "Commands",
+            "",
             false,
+            2,
             &[
-                ("/anime", "Search for anime", "command", ""),
-                ("/manga", "Search for manga", "command", ""),
-                ("/library", "Search my library", "command", ""),
-                ("/search", "Search everywhere", "command", ""),
-                ("/advanced", "Search with every filter", "command", ""),
-                ("/magnet", "Send a magnet link", "command", ""),
-                ("/logs", "Show recent logs", "command", ""),
+                ("/anime", "Search for anime", "command"),
+                ("/manga", "Search for manga", "command"),
+                ("/library", "Search my library", "command"),
+                ("/search", "Search everywhere", "command"),
+                ("/advanced", "Search with every filter", "command"),
+                ("/go", "Open a page or a setting", "command"),
+                ("/magnet", "Send a magnet link", "command"),
+                ("/logs", "Show recent logs", "command"),
+                ("/reload", "Reload this page", "command"),
+                ("/spoilers", "Turn spoiler protection on or off", "command"),
             ],
         )],
     );
@@ -444,15 +490,17 @@ pub(super) fn spotlight(shots: &Shots) {
 
     data.set_query("/logs".into());
     data.set_row(1);
+    show_tools(&data, &[]);
     show_rows(
         &data,
         &[(
             "Recent logs",
-            true,
+            false,
+            1,
             &[
-                ("INFO · Catalog", "Local library indexed", "log", ""),
-                ("INFO · akaru", "Application started", "log", ""),
-                ("WARN · akaru", "A server did not answer in time", "log", ""),
+                ("INFO · Catalog", "Local library indexed", "log"),
+                ("INFO · akaru", "Application started", "log"),
+                ("WARN · akaru", "A server did not answer in time", "log"),
             ],
         )],
     );
@@ -460,20 +508,21 @@ pub(super) fn spotlight(shots: &Shots) {
 
     data.set_query("/magnet magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567".into());
     data.set_row(0);
+    show_tools(&data, &[("Send", "Enter", false)]);
     show_rows(
         &data,
         &[(
             "",
             false,
+            1,
             &[(
                 "Send magnet link",
                 "Your torrent app starts the download",
                 "downloads",
-                "Enter",
             )],
         )],
     );
-    shots.take("78-spotlight-magnet.png");
+    shots.take("79-spotlight-magnet.png");
     data.set_open(false);
 }
 
@@ -658,6 +707,6 @@ fn spotlight_shows_fewer_covers_in_a_small_window() {
         shots.advance(Duration::from_millis(120));
     }
 
-    assert!((1..6).contains(&data.get_cover_room()));
+    assert!((1..5).contains(&data.get_cover_room()));
     assert_eq!(data.get_columns(), 1);
 }

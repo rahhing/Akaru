@@ -1,0 +1,464 @@
+import { CardLift, CardPicture } from "../components/carousel.slint";
+import { Controls } from "../components/controls.slint";
+import { GlowIcon, GlowText } from "../components/glow.slint";
+import { Motion } from "../components/motion.slint";
+import { FillPicture } from "../components/picture.slint";
+import { LiftForm, Look } from "../styles.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { KeyHint, SmallHeading } from "parts.slint";
+import { SpotlightCover, SpotlightGroup, SpotlightLink, SpotlightRow, SpotlightTool } from "spotlight-data.slint";
+
+export component CoverTile inherits Rectangle {
+    in property <SpotlightCover> cover;
+    in property <bool> chosen;
+    in property <length> picture-height;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.cover.detail == "" ? root.cover.title : root.cover.title + ", " + root.cover.detail;
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        y: lift.rise;
+        width: parent.width;
+        height: root.picture-height;
+        border-radius: Look.card-corner;
+        clip: true;
+        background: Theme.ink.with-alpha(0.06);
+        transform-scale: touch.pressed ? Motion.press-scale : root.chosen && Look.lift == LiftForm.zoom ? 1.035 : 1;
+        animate transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
+
+        CardPicture {
+            width: parent.width;
+            height: parent.height;
+            source: root.cover.cover;
+        }
+
+        if root.cover.cover.width == 0: Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: root.cover.title;
+            color: Theme.ink.with-alpha(0.6);
+            font-size: 13px;
+            font-weight: Tokens.weight-semibold;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+    }
+
+    lift := CardLift {
+        y: self.rise;
+        height: root.picture-height;
+        hovered: root.chosen;
+    }
+
+    GlowText {
+        y: root.picture-height + 12px;
+        width: parent.width;
+        height: 20px;
+        text: root.cover.title;
+        rest: 0.72;
+        font-size: 14px;
+        lit: root.chosen;
+        near: touch.has-hover;
+    }
+
+    Text {
+        y: root.picture-height + 32px;
+        width: parent.width;
+        height: 18px;
+        text: root.cover.detail;
+        color: Theme.ink.with-alpha(0.5);
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component RowSign inherits GlowIcon {
+    in property <string> kind;
+
+    source: root.kind == "play" ? @image-url("../assets/icons/play.svg")
+        : root.kind == "read" || root.kind == "manga" ? @image-url("../assets/icons/book-open.svg")
+        : root.kind == "details" ? @image-url("../assets/icons/notice-info.svg")
+        : root.kind == "advanced" ? @image-url("../assets/icons/type.svg")
+        : root.kind == "extension" ? @image-url("../assets/icons/extensions.svg")
+        : root.kind == "settings" ? @image-url("../assets/icons/settings.svg")
+        : root.kind == "command" ? @image-url("../assets/icons/zap.svg")
+        : root.kind == "log" ? @image-url("../assets/icons/scroll-text.svg")
+        : root.kind == "search" ? @image-url("../assets/icons/search.svg")
+        : root.kind == "home" ? @image-url("../assets/icons/home.svg")
+        : root.kind == "discover" ? @image-url("../assets/icons/discover.svg")
+        : root.kind == "lists" ? @image-url("../assets/icons/lists.svg")
+        : root.kind == "schedule" ? @image-url("../assets/icons/schedule.svg")
+        : root.kind == "novels" ? @image-url("../assets/icons/novels.svg")
+        : root.kind == "stats" ? @image-url("../assets/icons/stats.svg")
+        : root.kind == "music" ? @image-url("../assets/icons/music.svg")
+        : root.kind == "live-tv" ? @image-url("../assets/icons/live-tv.svg")
+        : root.kind == "rss" ? @image-url("../assets/icons/rss.svg")
+        : root.kind == "downloads" ? @image-url("../assets/icons/downloads.svg")
+        : @image-url("../assets/icons/libraries.svg");
+}
+
+component RowTile inherits Rectangle {
+    in property <SpotlightRow> entry;
+    in property <bool> chosen;
+    property <bool> still: root.entry.kind == "log";
+    property <length> free: root.width - title.x;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-enabled: !root.still;
+    accessible-label: root.entry.detail == "" ? root.entry.title : root.entry.title + ", " + root.entry.detail;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => { if !root.still { root.clicked(); } }
+
+    RowSign {
+        x: 0px;
+        kind: root.entry.kind;
+        size: 18px;
+        rest: 0.6;
+        lit: root.chosen;
+        near: touch.has-hover;
+    }
+
+    title := GlowText {
+        x: 32px;
+        width: min(self.text-width, root.entry.detail == "" ? root.free : root.free * 0.62);
+        height: parent.height;
+        text: root.entry.title;
+        font-size: 15px;
+        rest: 0.8;
+        lit: root.chosen;
+        near: touch.has-hover;
+    }
+
+    if root.entry.detail != "": Text {
+        x: title.x + title.width + 12px;
+        width: max(0px, root.width - self.x);
+        height: parent.height;
+        text: root.entry.detail;
+        color: Theme.ink.with-alpha(0.48);
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        enabled: !root.still;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component WordTile inherits Rectangle {
+    in property <string> text;
+    in property <bool> chosen;
+    callback clicked();
+
+    width: min(260px, label.text-width);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => { root.clicked(); }
+
+    label := GlowText {
+        text: root.text;
+        font-size: 14px;
+        font-weight: Tokens.weight-medium;
+        rest: 0.66;
+        lit: root.chosen;
+        near: touch.has-hover;
+    }
+
+    touch := TouchArea {
+        x: -8px;
+        width: parent.width + 16px;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component GroupPart inherits Rectangle {
+    in property <SpotlightGroup> group;
+    in property <int> columns;
+    in property <int> chosen;
+    callback picked(int);
+    callback follow(length, length);
+
+    property <int> across: clamp(root.group.across, 1, root.columns);
+    property <length> row-height: 42px;
+    property <length> title-height: root.group.heading == "" || root.group.worded ? 0px : 34px;
+    property <length> gap: 24px;
+
+    height: root.group.worded ? 40px : root.title-height + ceil(root.group.rows.length / root.across) * root.row-height;
+    clip: root.group.worded;
+
+    if root.group.heading != "" && !root.group.worded: SmallHeading {
+        x: 0px;
+        y: 8px;
+        width: parent.width;
+        text: root.group.heading;
+    }
+
+    if root.group.worded: HorizontalLayout {
+        x: 0px;
+        width: self.preferred-width;
+        spacing: 22px;
+
+        SmallHeading {
+            height: parent.height;
+            text: root.group.heading;
+            color: Theme.ink.with-alpha(0.42);
+            font-weight: Tokens.weight-medium;
+        }
+
+        for row in root.group.rows: WordTile {
+            text: row.title;
+            chosen: row.index == root.chosen;
+            clicked => { root.picked(row.index); }
+
+            function settle() { if self.chosen { root.follow(0px, root.height); } }
+            changed chosen => { self.settle(); }
+        }
+    }
+
+    if !root.group.worded: Rectangle {
+        y: root.title-height;
+        height: parent.height - self.y;
+
+        for row[place] in root.group.rows: RowTile {
+            function settle() { if self.chosen { root.follow(root.title-height + self.y, self.height); } }
+
+            x: mod(place, root.across) * (self.width + root.gap);
+            y: floor(place / root.across) * root.row-height;
+            width: (root.width - (root.across - 1) * root.gap) / root.across;
+            height: root.row-height;
+            entry: row;
+            chosen: row.index == root.chosen;
+            init => { self.settle(); }
+            changed chosen => { self.settle(); }
+            clicked => { root.picked(row.index); }
+        }
+    }
+}
+
+component ToolWord inherits Rectangle {
+    in property <SpotlightTool> tool;
+    in property <bool> chosen;
+    in property <bool> hinted;
+    callback clicked();
+
+    width: line.preferred-width;
+    accessible-role: button;
+    accessible-label: root.tool.label;
+    accessible-description: root.tool.key;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => { root.clicked(); }
+
+    line := HorizontalLayout {
+        width: self.preferred-width;
+        spacing: 8px;
+
+        if root.hinted && root.tool.key != "": KeyHint {
+            cross-axis-self-alignment: center;
+            text: root.tool.key;
+        }
+
+        GlowText {
+            text: root.tool.label;
+            font-size: 13px;
+            font-weight: Tokens.weight-medium;
+            rest: root.tool.aside ? 0.56 : 0.86;
+            lit: root.chosen;
+            near: touch.has-hover;
+        }
+    }
+
+    touch := TouchArea {
+        x: -8px;
+        width: parent.width + 16px;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ToolSide inherits HorizontalLayout {
+    in property <[SpotlightTool]> tools;
+    in property <bool> aside;
+    in property <int> chosen;
+    in property <bool> hinted;
+    callback picked(int);
+
+    width: self.preferred-width;
+
+    for tool[index] in root.tools: Rectangle {
+        property <bool> shown: tool.aside == root.aside;
+
+        width: self.shown ? word.width + 22px : 0px;
+
+        word := ToolWord {
+            x: root.aside ? 22px : 0px;
+            visible: parent.shown;
+            tool: tool;
+            chosen: index == root.chosen;
+            hinted: root.hinted;
+            clicked => { root.picked(index); }
+        }
+    }
+}
+
+export component ToolBar inherits Rectangle {
+    in property <[SpotlightTool]> tools;
+    in property <int> chosen;
+    in property <length> pad;
+    callback picked(int);
+
+    property <length> free: root.width - 2 * root.pad;
+    property <bool> hinted: wide-near.preferred-width + wide-far.preferred-width <= root.free;
+
+    clip: true;
+
+    Rectangle {
+        y: 0px;
+        height: 1px;
+        background: Theme.ink.with-alpha(0.09);
+    }
+
+    wide-near := ToolSide {
+        visible: false;
+        tools: root.tools;
+        hinted: true;
+    }
+
+    wide-far := ToolSide {
+        visible: false;
+        tools: root.tools;
+        aside: true;
+        hinted: true;
+    }
+
+    near := ToolSide {
+        x: root.pad;
+        tools: root.tools;
+        chosen: root.chosen;
+        hinted: root.hinted;
+        picked(index) => { root.picked(index); }
+    }
+
+    ToolSide {
+        x: max(near.x + near.width, parent.width - root.pad - self.width);
+        tools: root.tools;
+        aside: true;
+        chosen: root.chosen;
+        hinted: root.hinted;
+        picked(index) => { root.picked(index); }
+    }
+}
+
+export component LinkCard inherits Rectangle {
+    in property <SpotlightLink> link;
+    in property <bool> small;
+    callback quality-picked(int);
+
+    property <length> picture-width: root.small ? 148px : 264px;
+    property <length> picture-height: round(root.picture-width * 9 / 16 / 1px) * 1px;
+    property <length> text-x: root.picture-width + (root.small ? 16px : 24px);
+
+    height: root.picture-height + (root.small && root.link.qualities.length > 0 ? 46px : 0px);
+    accessible-role: groupbox;
+    accessible-label: root.link.title;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.picture-width;
+        height: root.picture-height;
+        border-radius: Look.card-corner;
+        clip: true;
+        background: Theme.ink.with-alpha(0.06);
+
+        FillPicture {
+            source: root.link.picture;
+            opacity: root.link.picture.width > 0 ? 1 : 0;
+            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+
+        if root.link.length != "": Rectangle {
+            x: parent.width - self.width - 8px;
+            y: parent.height - self.height - 8px;
+            width: length.preferred-width + 12px;
+            height: 22px;
+            border-radius: min(6px, Look.control-corner);
+            background: #000000b8;
+
+            length := Text {
+                text: root.link.length;
+                color: white;
+                font-size: 12px;
+                font-weight: Tokens.weight-semibold;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    title := Text {
+        x: root.text-x;
+        y: 0px;
+        width: parent.width - self.x;
+        height: min(self.preferred-height, root.small ? 42px : 50px);
+        text: root.link.title;
+        color: Theme.ink;
+        font-size: root.small ? 16px : 19px;
+        font-weight: Tokens.weight-semibold;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+
+    Text {
+        x: root.text-x;
+        y: title.height + 6px;
+        width: parent.width - self.x;
+        height: 20px;
+        text: root.link.source;
+        color: Theme.ink.with-alpha(0.56);
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    if root.link.qualities.length > 0: Flickable {
+        x: root.small ? 0px : root.text-x;
+        y: parent.height - self.height;
+        width: parent.width - self.x;
+        height: 36px;
+        content-width: max(self.width, qualities.width);
+
+        qualities := HorizontalLayout {
+            x: 0px;
+            width: self.preferred-width;
+            spacing: 24px;
+            accessible-role: radio-group;
+            accessible-label: "Quality";
+
+            for quality[index] in root.link.qualities: WordTile {
+                text: quality;
+                chosen: index == root.link.quality;
+                accessible-role: radio-button;
+                accessible-checked: self.chosen;
+                clicked => { root.quality-picked(index); }
+            }
+        }
+    }
+}

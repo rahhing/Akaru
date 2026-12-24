@@ -1262,28 +1262,37 @@ Keyboard shortcuts. S on the Search page goes to that page's own field instead.
 - **Form.** The floating bar widens into the search field, its links fade out, and a second panel
   drops out below it. Closing runs the same movement back, and either can be interrupted halfway
   (`Tokens.motion-spotlight`, 260 ms). With the navigation at the left, right or bottom, hidden, or
-  drawn by a style of its own, the field fades in at the top centre.
-- **Covers.** Titles stand as a row of covers, as many as fit, at most six. The selected cover is
-  slightly larger and carries the soft light. With no text the row holds Continue watching.
-- **Rows.** Below the covers stands a two-column list: the action of the selected title, Details,
-  Search everywhere, Advanced search, then places. With no text it lists every place, the recent
-  searches and the settings sections. Commands and logs use rows only.
+  drawn by a style of its own, the field fades in at the top centre. It is 860 px wide at most.
+- **Empty.** Continue watching stands as a row of five covers, the last five searches as one line of
+  words below. There is nothing else to read through: every page and setting is found by typing its
+  name or `/go`.
+- **Typing.** The covers show the titles found. Below them stand at most four pages or settings and
+  two extensions that fit the words, in two columns. A place whose whole name was typed is chosen
+  first.
 - **Results.** The library answers at once. Other sources are asked 250 ms after the last key. The
   covers of the last answer stay until a new one is there, and late answers are added behind what is
   shown, unless a source finds the exact title and nothing was selected yet. While an answer is
-  still missing, Enter searches for the text instead of opening an old cover, and the key shown in
-  the list moves with it.
-- **Reach.** The chips All, My library, Anime, Manga and Music limit the search. Tab moves through
-  them. Narrow windows show the chosen one only.
+  still missing, Enter searches for the text instead of opening an old cover, and the action shown at
+  the foot changes with it.
+- **Actions.** A bar at the foot always says what the keys do now: at its left the actions of the
+  chosen cover or row, such as Resume and Details, at its right those that are always there, such as
+  Search everywhere and Advanced search. They can be clicked and reached with the arrows.
+- **Chosen.** The name of the chosen cover, row, word or action glows like everywhere else. The
+  cover itself gets a brighter edge.
+- **Reach.** The words All, My library, Anime, Manga and Music appear once a title is typed and limit
+  the search. Tab moves through them. Narrow windows show the chosen one only.
 - **Commands.** `/` lists them: `/search`, `/anime`, `/manga` and `/library` search with that reach,
-  `/advanced` opens the advanced search, `/logs` shows recent logs, `/reload` reloads the page,
-  `/spoilers` turns spoiler protection on or off, and `/magnet <link>` sends a link to the torrent
-  client. A pasted magnet link offers the same.
-- **Keys.** Arrows move as things stand on screen, Enter does the shown action, Shift+Enter opens
-  Details, Ctrl+Enter (⌘Enter) opens the Search page. Escape clears the text first and closes next.
+  `/advanced` opens the advanced search, `/go` lists pages and settings, `/logs` shows recent logs,
+  `/reload` reloads the page, `/spoilers` turns spoiler protection on or off, and `/magnet <link>`
+  sends a link to the torrent client. A pasted magnet link offers the same.
+- **Keys.** Arrows move as things stand on screen, from the covers through the rows to the actions.
+  Enter does the shown action, Shift+Enter opens Details, Ctrl+Enter (⌘Enter) opens the Search page.
+  Escape clears the text first and closes next.
 
-`pages/spotlight.rs` holds the behaviour, `pages/spotlight/command.rs` the commands,
-`ui/search/spotlight.slint` the drawing.
+`pages/spotlight.rs` holds the behaviour and `ui/search/spotlight.slint` the drawing. The parts of
+each: `choice.rs` what can be chosen and what it does, `places.rs` pages and settings, `travel.rs` the
+way of the arrows, `command.rs` the commands; `spotlight-data.slint` the data between both sides,
+`spotlight-parts.slint` covers, rows, words and the bar.
 
 ### 6.5.16 Settings rows
 

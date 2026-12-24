@@ -5,6 +5,7 @@ pub enum Command {
     Library,
     Search,
     Advanced,
+    Go,
     Magnet,
     Logs,
     Reload,
@@ -42,6 +43,11 @@ pub const COMMANDS: &[Definition] = &[
         name: "advanced",
         label: "Search with every filter",
         command: Command::Advanced,
+    },
+    Definition {
+        name: "go",
+        label: "Open a page or a setting",
+        command: Command::Go,
     },
     Definition {
         name: "magnet",
@@ -116,6 +122,19 @@ pub fn parse(input: &str) -> Input<'_> {
     }
 }
 
+impl Input<'_> {
+    pub fn searches(&self) -> bool {
+        matches!(
+            self,
+            Self::Query(_)
+                | Self::Command(
+                    Command::Anime | Command::Manga | Command::Library | Command::Search,
+                    _
+                )
+        )
+    }
+}
+
 impl Command {
     pub fn takes_text(self) -> bool {
         !matches!(
@@ -148,6 +167,16 @@ mod tests {
             Input::Command(Command::Library, "library")
         );
         assert_eq!(parse("/search "), Input::Command(Command::Search, ""));
+        assert_eq!(parse("/go sett"), Input::Command(Command::Go, "sett"));
+    }
+
+    #[test]
+    fn only_titles_are_searched_for() {
+        assert!(parse("dune").searches());
+        assert!(parse("/manga dune").searches());
+        assert!(!parse("").searches());
+        assert!(!parse("/go dune").searches());
+        assert!(!parse("/logs").searches());
     }
 
     #[test]

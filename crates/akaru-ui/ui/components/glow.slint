@@ -5,7 +5,7 @@ import { Motion } from "motion.slint";
 
 export global GlowArt {
     out property <length> margin: 30px;
-    pure callback word(string, length) -> image;
+    pure callback word(string, length, length) -> image;
     pure callback sign(image, length) -> image;
 }
 
@@ -23,7 +23,6 @@ component Glow inherits Rectangle {
 
 component Halo inherits Image {
     image-fit: fill;
-    colorize: Theme.ink;
 }
 
 export component GlowText inherits Glow {
@@ -33,20 +32,22 @@ export component GlowText inherits Glow {
     in property <length> letter-spacing;
     in property <float> rest: 0.6;
     in property <float> touched: 0.92;
+    in property <color> ink: Theme.ink;
     in property <TextHorizontalAlignment> horizontal-alignment;
     out property <length> text-width: word.preferred-width;
-    property <length> shown-width: min(word.preferred-width, root.width);
-    property <length> start: root.horizontal-alignment == TextHorizontalAlignment.center ? (root.width - root.shown-width) / 2 : 0px;
+    property <bool> shortened: word.preferred-width > root.width + 0.5px;
+    property <image> halo: GlowArt.word(root.text, root.font-size, root.shortened ? root.width : 0px);
 
     preferred-width: word.preferred-width;
     preferred-height: word.preferred-height;
 
-    if root.glowing && root.light > 0 && root.text != "" && word.preferred-width <= root.width + 0.5px: Halo {
-        x: root.start - GlowArt.margin;
+    if root.glowing && root.light > 0 && root.text != "" && root.width > 0px: Halo {
+        x: root.horizontal-alignment == TextHorizontalAlignment.center ? (root.width - self.width) / 2 : -GlowArt.margin;
         y: (root.height - self.height) / 2;
-        width: root.shown-width + 2 * GlowArt.margin;
-        height: self.source.height * 1px;
-        source: GlowArt.word(root.text, root.font-size);
+        width: root.halo.width * 1px;
+        height: root.halo.height * 1px;
+        source: root.halo;
+        colorize: root.ink;
         opacity: root.light;
     }
 
@@ -54,7 +55,7 @@ export component GlowText inherits Glow {
         width: parent.width;
         height: parent.height;
         text: root.text;
-        color: Theme.ink.with-alpha(root.lit ? 1 : root.near ? root.touched : root.rest);
+        color: root.ink.with-alpha(root.lit ? 1 : root.near ? root.touched : root.rest);
         font-size: root.font-size;
         font-weight: root.font-weight;
         letter-spacing: root.letter-spacing;
@@ -74,6 +75,7 @@ export component GlowIcon inherits Glow {
     in property <length> size: 18px;
     in property <float> rest: 0.6;
     in property <float> touched: 0.92;
+    in property <color> ink: Theme.ink;
 
     width: root.size;
     height: root.size;
@@ -84,13 +86,14 @@ export component GlowIcon inherits Glow {
         width: root.size + 2 * GlowArt.margin;
         height: self.width;
         source: GlowArt.sign(root.source, root.size);
+        colorize: root.ink;
         opacity: root.light;
     }
 
     Icon {
         source: root.source;
         size: root.size;
-        tint: Theme.ink.with-alpha(root.lit ? 1 : root.near ? root.touched : root.rest);
+        tint: root.ink.with-alpha(root.lit ? 1 : root.near ? root.touched : root.rest);
 
         animate tint {
             duration: root.lit ? Motion.light-up : root.near ? Motion.light-near : Motion.light-down;

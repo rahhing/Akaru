@@ -15,6 +15,9 @@
 - Redesigned the title page, Search, Spotlight and Settings, and added an
   advanced search with filters. Settings went from about 20 panels to ten
   sections with live previews and a search.
+- Cleared Spotlight: five covers, one line of recent searches, and a bar at its foot
+  that says what the keys do now. Every page and setting is found by typing its name
+  or `/go` instead of standing in a long list.
 - Added a "Media sources" section to Settings. It holds the debrid accounts and
   leads to the Marketplace for torrent trackers, streaming sites, manga, novels
   and catalogs, with that kind already chosen.

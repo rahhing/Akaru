@@ -2185,7 +2185,16 @@ fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
     wait_for(&pump, "Spotlight again", || spotlight.get_open());
 
     assert_eq!(spotlight.get_query(), "");
-    assert!(spotlight.get_groups().row_count() >= 3);
+    assert!(!spotlight.get_scoped());
+    assert_eq!(spotlight.get_groups().row_count(), 0);
+    assert_eq!(
+        spotlight
+            .get_tools()
+            .iter()
+            .map(|tool| tool.label.to_string())
+            .collect::<Vec<_>>(),
+        ["Resume", "Details", "Commands", "Advanced search"]
+    );
 
     for character in "Orbit".chars() {
         press(character.to_string().into());
@@ -2199,19 +2208,23 @@ fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
     assert_eq!(spotlight.get_cover(), 0);
     assert_eq!(spotlight.get_row(), -1);
 
-    press(Key::DownArrow.into());
-
-    assert_eq!(spotlight.get_row(), 0);
+    assert!(spotlight.get_scoped());
 
     press(Key::DownArrow.into());
 
-    let row = spotlight.get_row();
-    let first = spotlight.get_groups().row_data(0).unwrap().rows;
+    let everywhere = spotlight
+        .get_tools()
+        .iter()
+        .position(|tool| tool.label == "Search everywhere")
+        .unwrap();
 
-    assert_eq!(
-        first.row_data(row as usize).unwrap().title,
-        "Search everywhere for “Orbit”"
-    );
+    while spotlight.get_tool() < everywhere as i32 {
+        let before = spotlight.get_tool();
+
+        press(Key::RightArrow.into());
+
+        assert_eq!(spotlight.get_tool(), before + 1);
+    }
 
     press(Key::Return.into());
     wait_for(&pump, "Global Search", || ui.get_page() == PageKind::Search);
