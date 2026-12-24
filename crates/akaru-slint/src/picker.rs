@@ -11,9 +11,32 @@ pub enum PickerError {
     #[cfg(target_os = "linux")]
     #[error("choose something on this device")]
     NotLocal(String),
+    #[cfg(mobile)]
+    #[error("choosing files isn’t possible on this device yet")]
+    Unavailable,
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(mobile)]
+pub async fn picture() -> Result<Option<PathBuf>, PickerError> {
+    Err(PickerError::Unavailable)
+}
+
+#[cfg(mobile)]
+pub async fn choose_folder(_title: &str) -> Result<Option<PathBuf>, PickerError> {
+    Err(PickerError::Unavailable)
+}
+
+#[cfg(mobile)]
+pub async fn settings_file() -> Result<Option<PathBuf>, PickerError> {
+    Err(PickerError::Unavailable)
+}
+
+#[cfg(mobile)]
+pub async fn settings_destination(_name: &str) -> Result<Option<PathBuf>, PickerError> {
+    Err(PickerError::Unavailable)
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub async fn picture() -> Result<Option<PathBuf>, PickerError> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title("Choose a profile picture")
@@ -27,7 +50,7 @@ pub async fn folder() -> Result<Option<PathBuf>, PickerError> {
     choose_folder("Choose a media folder").await
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub async fn choose_folder(title: &str) -> Result<Option<PathBuf>, PickerError> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title(title)
@@ -36,7 +59,7 @@ pub async fn choose_folder(title: &str) -> Result<Option<PathBuf>, PickerError> 
         .map(|folder| folder.path().to_owned()))
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub async fn settings_file() -> Result<Option<PathBuf>, PickerError> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title("Import settings")
@@ -46,7 +69,7 @@ pub async fn settings_file() -> Result<Option<PathBuf>, PickerError> {
         .map(|file| file.path().to_owned()))
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub async fn settings_destination(name: &str) -> Result<Option<PathBuf>, PickerError> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title("Export settings")

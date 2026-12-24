@@ -71,7 +71,42 @@ mod platform {
     }
 }
 
-#[cfg(any(test, not(target_os = "linux")))]
+#[cfg(target_os = "android")]
+mod platform {
+    use std::{env, path::PathBuf, sync::OnceLock};
+
+    static HOME: OnceLock<PathBuf> = OnceLock::new();
+
+    pub fn keep_data_in(folder: PathBuf) {
+        let _ = HOME.set(folder);
+    }
+
+    fn folder(name: &str) -> Option<(PathBuf, PathBuf)> {
+        HOME.get()
+            .map(|home| (home.join(name), home.join("previous").join(name)))
+    }
+
+    pub fn data() -> Option<(PathBuf, PathBuf)> {
+        folder("data")
+    }
+
+    pub fn cache() -> Option<(PathBuf, PathBuf)> {
+        folder("cache")
+    }
+
+    pub fn downloads() -> Option<(PathBuf, PathBuf)> {
+        folder("downloads")
+    }
+
+    pub fn runtime() -> PathBuf {
+        env::temp_dir()
+    }
+}
+
+#[cfg(target_os = "android")]
+pub use platform::keep_data_in;
+
+#[cfg(any(test, not(any(target_os = "linux", target_os = "android"))))]
 mod known_folders {
     use std::path::PathBuf;
 
@@ -88,7 +123,7 @@ mod known_folders {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 mod platform {
     use std::{env, path::PathBuf};
 

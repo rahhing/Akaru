@@ -1,8 +1,13 @@
 use std::{cell::RefCell, path::Path, ptr::NonNull, time::Duration};
 
 use block2::RcBlock;
+#[cfg(target_os = "ios")]
+use objc2::msg_send;
 use objc2::{AnyThread, rc::Retained, runtime::AnyObject};
+#[cfg(target_os = "macos")]
 use objc2_app_kit::NSImage;
+#[cfg(target_os = "ios")]
+use objc2_core_foundation::CGSize;
 use objc2_foundation::{NSArray, NSMutableDictionary, NSNumber, NSString};
 use objc2_media_player::{
     MPChangePlaybackPositionCommandEvent, MPMediaItemArtwork, MPMediaItemPropertyAlbumTitle,
@@ -13,6 +18,8 @@ use objc2_media_player::{
     MPRemoteCommandCenter, MPRemoteCommandEvent, MPRemoteCommandHandlerStatus,
     MPSkipIntervalCommandEvent,
 };
+#[cfg(target_os = "ios")]
+use objc2_ui_kit::UIImage;
 
 use crate::{
     AppWindow,
@@ -22,7 +29,7 @@ use crate::{
 
 #[derive(Debug, thiserror::Error)]
 pub enum ControlsError {
-    #[error("macOS Now Playing requires the main thread")]
+    #[error("Now Playing requires the main thread")]
     MainThread,
 }
 
@@ -236,6 +243,7 @@ fn relative(dispatch: Dispatch, direction: i64) -> impl Fn(&MPRemoteCommandEvent
     }
 }
 
+#[cfg(target_os = "macos")]
 fn artwork(path: &Path) -> Option<Retained<MPMediaItemArtwork>> {
     let path = NSString::from_str(path.to_str()?);
     let image = NSImage::initWithContentsOfFile(NSImage::alloc(), &path)?;
@@ -249,4 +257,20 @@ fn artwork(path: &Path) -> Option<Retained<MPMediaItemArtwork>> {
             &handler,
         )
     })
+}
+
+#[cfg(target_os = "ios")]
+fn artwork(path: &Path) -> Option<Retained<MPMediaItemArtwork>> {
+    let path = NSString::from_str(path.to_str()?);
+    let image = UIImage::initWithContentsOfFile(UIImage::alloc(), &path)?;
+    let size = unsafe { image.size() };
+    let handler = RcBlock::new(move |_: CGSize| NonNull::from(&*image));
+
+    unsafe {
+        msg_send![
+            MPMediaItemArtwork::alloc(),
+            initWithBoundsSize: size,
+            requestHandler: &*handler,
+        ]
+    }
 }

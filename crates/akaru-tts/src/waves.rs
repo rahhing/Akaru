@@ -95,6 +95,7 @@ pub(crate) fn snake(row: &mut [f32], alpha: f32, beta: f32) {
     apply(row, alpha, beta);
 }
 
+#[cfg(any(test, target_arch = "x86_64"))]
 #[inline(always)]
 fn apply_rows(rows: &mut [f32], alphas: &[f32], betas: &[f32]) {
     for row in rows.chunks_exact_mut(alphas.len()) {
@@ -112,6 +113,7 @@ fn apply_rows_wide(rows: &mut [f32], alphas: &[f32], betas: &[f32]) {
     apply_rows(rows, alphas, betas);
 }
 
+#[cfg(any(test, target_arch = "x86_64"))]
 pub(crate) fn snakes(rows: &mut [f32], alphas: &[f32], betas: &[f32]) {
     #[cfg(target_arch = "x86_64")]
     if is_x86_feature_detected!("avx512f") {

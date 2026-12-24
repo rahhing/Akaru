@@ -7,6 +7,9 @@ mod platform;
 #[cfg(target_os = "windows")]
 #[path = "windows.rs"]
 mod platform;
+#[cfg(mobile)]
+#[path = "mobile.rs"]
+mod platform;
 
 use std::cell::Cell;
 

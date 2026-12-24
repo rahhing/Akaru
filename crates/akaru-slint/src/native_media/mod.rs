@@ -1,8 +1,11 @@
-#[cfg(target_os = "macos")]
-#[path = "macos.rs"]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[path = "apple.rs"]
 mod platform;
 #[cfg(target_os = "windows")]
 #[path = "windows.rs"]
+mod platform;
+#[cfg(target_os = "android")]
+#[path = "android.rs"]
 mod platform;
 
 use std::{sync::Arc, time::Duration};

@@ -12,6 +12,8 @@ use std::{future::Future, path::PathBuf, sync::Arc, thread};
 use akaru_secrets::SecretStore;
 use akaru_store::{Store, StoreError};
 use akaru_types::{ProfileId, TitleKey};
+#[cfg(target_os = "android")]
+pub use data_directory::keep_data_in;
 pub use data_directory::{
     DataDirectoryError, cache_directory, data_directory, downloads_directory, pictures_directory,
     runtime_directory,

@@ -1,5 +1,7 @@
 use std::{collections::HashMap, fmt};
 
+#[cfg(any(target_os = "android", target_os = "ios"))]
+use keyring_core as keyring;
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -67,16 +69,40 @@ pub enum SecretError {
     PlatformWrite,
     #[error("couldn’t delete from your system’s password store")]
     PlatformDelete,
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "android",
+        target_os = "ios"
+    ))]
     #[error("couldn’t open your system’s password store")]
     KeyringEntry(#[source] keyring::Error),
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "android",
+        target_os = "ios"
+    ))]
     #[error("couldn’t read from your system’s password store")]
     KeyringRead(#[source] keyring::Error),
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "android",
+        target_os = "ios"
+    ))]
     #[error("couldn’t save to your system’s password store")]
     KeyringWrite(#[source] keyring::Error),
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "android",
+        target_os = "ios"
+    ))]
     #[error("couldn’t delete from your system’s password store")]
     KeyringDelete(#[source] keyring::Error),
 }
@@ -175,6 +201,61 @@ mod desktop {
 
 #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
 pub use desktop::DesktopSecretStore;
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+mod device {
+    use std::sync::Arc;
+
+    #[cfg(target_os = "android")]
+    use android_native_keyring_store::Store;
+    #[cfg(target_os = "ios")]
+    use apple_native_keyring_store::protected::Store;
+    use keyring_core::{CredentialStore, Entry, Error};
+
+    use super::{SecretError, SecretId, SecretStore, SecretValue};
+
+    const SERVICE: &str = "Akaru";
+
+    pub struct DeviceSecretStore(Arc<CredentialStore>);
+
+    impl DeviceSecretStore {
+        pub fn open() -> Result<Self, SecretError> {
+            let store: Arc<CredentialStore> = Store::new().map_err(SecretError::KeyringEntry)?;
+
+            Ok(Self(store))
+        }
+
+        fn entry(&self, id: &SecretId) -> Result<Entry, SecretError> {
+            Entry::new_in_store(&self.0, SERVICE, id.as_str()).map_err(SecretError::KeyringEntry)
+        }
+    }
+
+    impl SecretStore for DeviceSecretStore {
+        fn get(&self, id: &SecretId) -> Result<Option<SecretValue>, SecretError> {
+            match self.entry(id)?.get_secret() {
+                Ok(bytes) => Ok(Some(SecretValue::new(bytes))),
+                Err(Error::NoEntry) => Ok(None),
+                Err(error) => Err(SecretError::KeyringRead(error)),
+            }
+        }
+
+        fn set(&self, id: &SecretId, value: &SecretValue) -> Result<(), SecretError> {
+            self.entry(id)?
+                .set_secret(value.expose())
+                .map_err(SecretError::KeyringWrite)
+        }
+
+        fn delete(&self, id: &SecretId) -> Result<(), SecretError> {
+            match self.entry(id)?.delete_credential() {
+                Ok(()) | Err(Error::NoEntry) => Ok(()),
+                Err(error) => Err(SecretError::KeyringDelete(error)),
+            }
+        }
+    }
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub use device::DeviceSecretStore;
 
 #[cfg(test)]
 mod tests {

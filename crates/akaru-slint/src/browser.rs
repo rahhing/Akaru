@@ -1,3 +1,4 @@
+#[cfg(not(mobile))]
 use std::process::{Command, ExitStatus};
 
 use url::Url;
@@ -6,10 +7,15 @@ use url::Url;
 pub enum BrowserError {
     #[error("that link can’t be opened in a browser")]
     InvalidLink,
+    #[cfg(not(mobile))]
     #[error("your browser didn’t open")]
     Open(#[source] std::io::Error),
+    #[cfg(not(mobile))]
     #[error("your browser couldn’t open the link")]
     Exit(ExitStatus),
+    #[cfg(mobile)]
+    #[error("your browser didn’t open")]
+    Platform(#[from] slint::PlatformError),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +50,9 @@ fn web_link(address: &str) -> Result<Url, BrowserError> {
     if address.chars().any(char::is_control) {
         return Err(BrowserError::InvalidLink);
     }
+
     let url = Url::parse(address).map_err(|_| BrowserError::InvalidLink)?;
+
     if !matches!(url.scheme(), "http" | "https")
         || url.host().is_none()
         || !url.username().is_empty()
@@ -55,6 +63,12 @@ fn web_link(address: &str) -> Result<Url, BrowserError> {
     Ok(url)
 }
 
+#[cfg(mobile)]
+fn launch(url: &str) -> Result<(), BrowserError> {
+    Ok(crate::mobile::open_link(url)?)
+}
+
+#[cfg(not(mobile))]
 fn launch(url: &str) -> Result<(), BrowserError> {
     let status = launcher(url).status().map_err(BrowserError::Open)?;
 
@@ -81,7 +95,7 @@ fn launcher(url: &str) -> Command {
     command
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(mobile, target_os = "macos", target_os = "windows")))]
 fn launcher(url: &str) -> Command {
     let mut command = Command::new("xdg-open");
 
@@ -89,8 +103,14 @@ fn launcher(url: &str) -> Command {
     command
 }
 
+#[cfg(not(mobile))]
 fn copy(url: &str) -> Result<(), arboard::Error> {
     arboard::Clipboard::new()?.set_text(url)
+}
+
+#[cfg(mobile)]
+fn copy(url: &str) -> Result<(), slint::PlatformError> {
+    crate::mobile::copy(url)
 }
 
 #[cfg(test)]
@@ -100,6 +120,7 @@ mod tests {
     #[test]
     fn web_links_preserve_provider_auth_and_local_addresses() {
         let auth = "https://example.test/sign-in?flow=demo#account";
+
         assert_eq!(web_link(auth).unwrap().as_str(), auth);
         assert!(web_link("http://localhost:9000/sign-in").is_ok());
     }
@@ -113,6 +134,7 @@ mod tests {
             "not a link",
         ] {
             let error = web_link(address).unwrap_err();
+
             assert!(matches!(error, BrowserError::InvalidLink));
             assert!(!error.to_string().contains(address));
         }

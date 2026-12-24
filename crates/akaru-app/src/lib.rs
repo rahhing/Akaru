@@ -63,6 +63,8 @@ pub use akaru_calendar::{
     PopularRelease, PopularSchedule, ReleaseFilter, ReleaseFlags, ReleaseKind, TimeRange,
     merge_and_filter,
 };
+#[cfg(target_os = "android")]
+pub use akaru_core::keep_data_in;
 use akaru_core::{
     AppScope, ProfileSession, ViewScope, bridge::FirstLaunchImport, diagnostics::Diagnostics,
 };
@@ -91,6 +93,8 @@ pub use akaru_metadata::{AnimeQuery, LoadPolicy, LookupProvider};
 use akaru_metadata::{DEFAULT_TTL, MetadataPipeline};
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub use akaru_secrets::DesktopSecretStore;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub use akaru_secrets::DeviceSecretStore;
 pub use akaru_secrets::{MemorySecretStore, SecretError, SecretId, SecretStore, SecretValue};
 pub use akaru_servers::{EndpointError, PlayMethod, PreviewIndex, ServerError, TileSheets};
 pub use akaru_types::{
