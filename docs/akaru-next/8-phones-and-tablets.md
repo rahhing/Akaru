@@ -21,6 +21,9 @@ A tablet lying on its side keeps the desktop layout with larger targets and all 
 upright tablet uses the phone form with wider margins and larger type. Pages ask `Form`, never the
 window size or the operating system.
 
+A small window of Akaru on an iPad takes the form of a phone. Since iPadOS 26 the buttons that close
+and size such a window lie over its upper left corner; `Form.safe` begins below them.
+
 ## 8.2 Styles
 
 Seven of the nine styles have a phone form. Stage and Magazine need a wide window: they are left
@@ -56,11 +59,16 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - Two fingers enlarge a manga page up to four times, one finger then moves it, and the next page
   begins at its normal size.
 - The keyboard never covers the field that is written in: pages scroll, pop-ups and the chat of
-  Akaru Link move above it (`Form.keyboard`).
-- The chosen place in a bar rises a little with one springy move. Reduced motion removes it.
+  Akaru Link move above it (`Form.keyboard`). Return puts it away, except in that chat, and so does
+  scrolling a page. A library that is searched moves up, so that what it finds shows above the
+  keyboard.
+- The chosen place in a bar rises a little with one springy move. Reduced motion removes it. On an
+  iPhone and iPad, Reduce Motion of the system decides until something else is chosen in Settings.
+- What is scrolled past the clock fades out below it (`ClockShade`).
 - In the player a tap shows or hides the controls, two taps on a side jump 10 seconds, holding
   plays faster, a drag across seeks, a drag up on the right changes the volume, a pinch fills the
-  screen, and pulling the upright picture down leaves.
+  screen, and pulling the upright picture down leaves. A tablet on its side has the player of the
+  desktop, with the same gestures.
 - Leaving the app pauses the video. It stays paused when the app comes back. Music goes on.
 
 ## 8.4 What a phone leaves out
@@ -107,12 +115,28 @@ and the Android tools. It proves that the code fits those systems; it does not b
 
 | | Script | Needs |
 |---|---|---|
-| iPhone and iPad simulator | `scripts/mobile/run-ios-sim.sh` (`AKARU_DEVICE=ipad` for an iPad) | a Mac with Xcode and XcodeGen; MPVKit comes from its package |
+| iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; MPVKit comes from its package |
 | Android | `packaging/android/build-apk.sh OUTPUT.apk LIBMPV_DIRECTORY` | the Android SDK 35 and NDK, whose licence has to be accepted, and `libmpv.so` for the processor |
 
 The iPhone script builds `akaru-slint` as a static library, hands the frameworks it names to Xcode
-and starts `apple/Phone/main.m`, which only calls `akaru_start`. The Android script puts
-`libakaru.so` beside libmpv into an app without Java code of its own. Neither script has run yet.
+and starts `apple/Phone/main.m`, which only calls `akaru_start`. It takes a Simulator that is
+running, or the first iPhone it finds, and these variables:
+
+| Variable | What it does |
+|---|---|
+| `AKARU_DEVICE=ipad` | takes an iPad |
+| `AKARU_SIMULATOR=UDID` | takes this Simulator |
+| `AKARU_PROFILE=dev` | builds without optimising, which is quicker |
+| `AKARU_INSTALL_ONLY=1` | installs the app and does not start it |
+
+Without `--silent` a video plays through the speakers of the Mac. An argument Akaru does not know
+ends it at once.
+
+The app has run on an iPhone 18 Pro and an iPad Pro 11-inch (M5) with iOS 27.2 in the Simulator of
+Xcode 27.3. It has not run on a real iPhone or iPad yet, which also needs it signed.
+
+The Android script puts `libakaru.so` beside libmpv into an app without Java code of its own. It
+has not run yet.
 
 ## 8.6 Looking at it without a phone
 
@@ -154,5 +178,61 @@ run best without one: `unshare -rn` with the loopback device up. They take memor
 time, each in a process of its own.
 
 Video is played by libmpv without a window, and pictures are drawn in software, so blur and the
-video itself are missing in them. None of this replaces a phone: touch, sound, speed and the
-keyboard of a real iPhone, iPad or Android device are untested.
+video itself are missing in them. The Simulator shows both.
+
+## 8.7 A finger in the Simulator
+
+```sh
+AKARU_SIMULATOR=UDID scripts/mobile/test-ios-sim.sh
+AKARU_SIMULATOR=UDID AKARU_BUILT=1 scripts/mobile/test-ios-sim.sh PlayerTests StylesTests/testEveryStyleOnHome
+```
+
+`apple/Phone/Tests` uses the app with real touches through XCUITest. Slint hands its elements to iOS
+through AccessKit, so a test finds a button by the name VoiceOver reads out. The script builds the
+app, starts the Simulator without its window, runs all tests or the named ones, and leaves a picture
+of each step in `target/ios-app/phone/pictures/UDID`. `AKARU_BUILT=1` takes the app of the last
+build.
+
+| Tests | What the finger does |
+|---|---|
+| `PlacesTests` | opens every place from the bar and its sheet, every section of Settings, the filters of a search, Spotlight, notifications, the panels of Home, the marketplace, the tabs of Downloads, Live TV and the profiles, and goes back |
+| `LibraryTests` | searches a library, upright and turned, and opens what it finds |
+| `TitleTests` | reads the episodes and details of a title, saves it, marks it as watched, opens it from a card, holds a card, pulls a shelf, flicks a page, and changes an entry of My lists |
+| `WritingTests` | writes with the keys of the device, above the keyboard, and puts the keyboard away with return, by scrolling and by closing |
+| `PlayerTests` | plays a film of two minutes and sees that its picture moves, pauses, jumps, seeks, holds, changes subtitles and sound, opens the episodes, turns the device, fills the screen, leaves the app and comes back |
+| `TurningTests` | turns the device on every kind of page |
+| `WindowTests` | makes the window of Akaru small on an iPad and sees that nothing lies under its buttons |
+| `StylesTests` | puts on every style of a phone and looks at Home |
+| `KeepingTests` | goes through the first start, ends the app, and finds the profile and its style again |
+| `SystemTests` | Reduce Motion, light and dark of the system |
+
+Every test starts Akaru with `--silent`, so nothing is heard, and with `OnlyThisMac`, a small library
+that refuses each connection of the app that does not go to this Mac. Services made up on the same
+Mac can be reached, the internet cannot. The pictures of the made-up catalogue come from the
+internet, so a Simulator that has never loaded them shows none.
+
+A new test inherits `FingerTest`:
+
+```swift
+final class LibraryTests: FingerTest {
+  func testALibraryIsSearched() {
+    start("--route", "library")
+    wait(for: "All titles", seconds: 40)
+    write("orbit", in: "Search this library")
+    waitUntilGone("Continue watching")
+    keep("library search")
+    press("Orbit of Ash")
+    wait(for: "0 of 12 watched")
+  }
+}
+```
+
+`start` takes more arguments for Akaru; a class sets `arguments` and `environment` for all its
+tests. `wait(for:)` waits for words, `press`, `hold`, `drag` and `reach` move the finger, `write`
+fills a field, `keep` stores a picture and `tell` a list of all names with their places. `press`,
+`hold` and `write` wait until the thing stands still. `go(to:)` in `Bar.swift` opens a place through
+the sheet, `moves(in:)` in `Sight.swift` compares two pictures. `AKARU_HOME` in the environment gives
+a test an empty data folder of its own.
+
+None of this replaces a device: sound, speed, heat, the edges around the camera and the keyboard of
+a real iPhone, iPad or Android device are untested.
