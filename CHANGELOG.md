@@ -13,6 +13,9 @@
   invite was made or used.
 - Fixed offline mode refusing to play a saved episode of a show matched to TMDB.
 - Stopped an empty Home from offering to connect AniList when it is already connected.
+- Fixed the play button of Home naming another title than the one on show.
+- Told screen readers whether a switch, a box or a choice is on.
+- Showed the first letter of the name in the setup while it is typed.
 - Made the manga reader show two pages side by side when the window is wide enough,
   one page when it is not, and one long strip for webtoons. "Automatic" is the new
   default, and the other modes can still be chosen.

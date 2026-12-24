@@ -61,7 +61,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   (`phone/refresh.slint`). A tablet on its side has "Refresh this page" in More, as the desktop
   does.
 - Bars, sheets and pop-ups keep clear of the status bar, the island and the home line
-  (`Form.safe`).
+  (`Form.safe`). A page that scrolls under the clock is shaded there (`ClockShade`), and a small
+  window on an iPad leaves room for the window's own buttons.
 - Back is the sign at the thumb, or the back gesture and key of Android. It closes what is open
   first, then goes a page back, and on Home it leaves the app.
 - Two fingers enlarge a manga page up to four times, one finger then moves it, and the next page
@@ -70,8 +71,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   Akaru Link move above it (`Form.keyboard`).
 - The chosen place in a bar rises a little with one springy move. Reduced motion removes it.
 - "Animations" in Settings follows the device until somebody chooses otherwise: Reduce Motion on an
-  iPhone or iPad, or animations turned off on Android, make Akaru still. It is read when Akaru
-  starts and when a setting changes.
+  iPhone or iPad, or animations turned off on Android, make Akaru still. An iPhone or iPad says
+  when it changes; Android is asked when Akaru starts and when a setting changes.
 - In the player a tap shows or hides the controls, two taps on a side jump 10 seconds, holding
   doubles the speed, a drag across seeks, a drag up on the right changes the volume, a pinch fills
   the screen, and pulling the upright picture down leaves. "Speed" in its settings keeps another
