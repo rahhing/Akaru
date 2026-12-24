@@ -1070,6 +1070,7 @@ fn return_and_scrolling_put_the_keyboard_away() {
 
     let walk = Walk::new(PHONE);
     let link = walk.ui.global::<LinkData>();
+    let settings = walk.ui.global::<SettingsData>();
 
     walk.settle();
     for (page, kind, field) in [
@@ -1100,6 +1101,17 @@ fn return_and_scrolling_put_the_keyboard_away() {
 
         assert!(!walk.writes(), "{field}");
     }
+
+    walk.open(Page::Settings(SettingsTab::App), PageKind::Settings);
+    walk.write_in("Search settings");
+    settings.invoke_search_changed("a".into());
+    walk.wait(Duration::from_millis(500));
+
+    assert!(walk.writes());
+
+    walk.drag(LogicalPoint::new(195.0, 640.0), 0.0, -200.0);
+
+    assert!(!walk.writes(), "Search settings");
 
     link.set_party("party".into());
     link.set_chat_open(true);

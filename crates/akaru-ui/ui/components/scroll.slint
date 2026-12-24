@@ -1,6 +1,8 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Motion } from "motion.slint";
+import { Form } from "../form.slint";
+import { FieldFocus } from "../state.slint";
 
 component ScrollBar inherits Rectangle {
     in property <bool> flat;
@@ -103,6 +105,7 @@ export component ScrollView {
         height: parent.height;
         content-x <=> level.value;
         content-y <=> upright.value;
+        flicked => { if Form.touch { FieldFocus.editing = false; } }
 
         @children
     }

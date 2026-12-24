@@ -1,7 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { MenuRow } from "../data.slint";
-import { FocusState } from "../state.slint";
+import { FieldFocus, FocusState } from "../state.slint";
 import { Form } from "../form.slint";
 import { IconButton } from "buttons.slint";
 import { GlowText } from "glow.slint";
@@ -219,6 +219,7 @@ export component Modal inherits Rectangle {
                 content-height: body.preferred-height - 2px;
                 interactive: root.active && self.content-height > self.height;
                 mouse-drag-pan-enabled: false;
+                flicked => { if Form.touch { FieldFocus.editing = false; } }
 
                 body := VerticalLayout {
                     width: parent.width;
