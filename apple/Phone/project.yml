@@ -69,6 +69,8 @@ targets:
     platform: iOS
     sources:
       - Tests
+      - path: ../../fixtures/player/two-minutes.mkv
+        buildPhase: resources
     dependencies:
       - target: AkaruPhone
       - target: OnlyThisMac
