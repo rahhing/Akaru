@@ -189,7 +189,9 @@ async fn read_events(
 
 #[cfg(all(test, unix))]
 mod tests {
-    use std::{fs, os::unix::fs::PermissionsExt};
+    use std::{
+        fs, io::ErrorKind, os::unix::fs::PermissionsExt, path::Path, process::Command as Process,
+    };
 
     use tempfile::TempDir;
 
@@ -202,10 +204,18 @@ mod tests {
     fn fake(body: &str) -> (TempDir, Helper) {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("helper");
+        let script = format!("#!/bin/sh\ntest \"$1\" = ready && exit\nread -r request\n{body}\n");
 
-        fs::write(&path, format!("#!/bin/sh\nread -r request\n{body}\n")).unwrap();
+        fs::write(&path, script).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+        wait_until_written(&path);
         (directory, Helper::at(path))
+    }
+
+    fn wait_until_written(script: &Path) {
+        while let Err(error) = Process::new(script).arg("ready").status() {
+            assert_eq!(error.kind(), ErrorKind::ExecutableFileBusy);
+        }
     }
 
     #[tokio::test]
