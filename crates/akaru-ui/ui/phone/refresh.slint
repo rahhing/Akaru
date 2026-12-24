@@ -1,5 +1,5 @@
 import { Icon } from "../components/basics.slint";
-import { Motion } from "../components/motion.slint";
+import { Motion, Veil } from "../components/motion.slint";
 import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -51,8 +51,8 @@ export component PagePull inherits Rectangle {
         border-radius: 22px;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.1);
-        background: Theme.paper.with-alpha(0.8);
-        backdrop-blur: 28px;
+        background: Theme.paper.with-alpha(Veil.over(0.8));
+        backdrop-blur: Veil.blur;
         opacity: min(1, root.share * 1.6);
 
         Icon {

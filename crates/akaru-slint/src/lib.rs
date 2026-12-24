@@ -23,6 +23,7 @@ mod loader;
 mod media_controls;
 #[cfg(mobile)]
 mod mobile;
+mod mobile_data;
 #[cfg(target_os = "linux")]
 mod mpris;
 #[cfg(not(target_os = "linux"))]
@@ -39,6 +40,7 @@ mod playback_failure;
 mod power;
 mod presence;
 mod profiles;
+mod resting;
 mod rewatch;
 mod roam;
 mod router;
@@ -60,8 +62,8 @@ use akaru_app::DesktopSecretStore;
 #[cfg(mobile)]
 use akaru_app::DeviceSecretStore;
 use akaru_app::{
-    AniListId, App, Candidate, CustomItemId, ExtensionId, LocalLibraryError, MemorySecretStore,
-    ProfileError, StartConfig, StartupError, StartupOptions, TitleKey,
+    AniListId, App, Candidate, CustomItemId, Device, ExtensionId, LocalLibraryError,
+    MemorySecretStore, ProfileError, StartConfig, StartupError, StartupOptions, TitleKey,
 };
 use akaru_net::FetchError;
 use akaru_player::{StoryboardStore, storyboard};
@@ -300,6 +302,7 @@ pub fn start_session(
                             .or_else(|| std::env::var("TMDB_API_KEY").ok())
                     })
                     .flatten(),
+                device: device(options),
                 ..StartupOptions::default()
             },
         )
@@ -361,6 +364,20 @@ fn lighten_backups(app: &App) {
             eprintln!("akaru-slint: {error}");
         }
     }
+}
+
+#[cfg(not(mobile))]
+fn device(options: &Options) -> Device {
+    if options.touch {
+        Device::handheld()
+    } else {
+        Device::default()
+    }
+}
+
+#[cfg(mobile)]
+fn device(_options: &Options) -> Device {
+    mobile::device()
 }
 
 #[cfg(not(mobile))]
@@ -460,14 +477,18 @@ fn bind_session(
 
     let router = Router::new(ctx, ui, shell.clone(), video);
 
-    Ok(Session {
+    let session = Session {
         runtime,
         router,
         shell,
         artwork,
         app,
         _offline_data: offline_data,
-    })
+    };
+
+    resting::connect(ui, &session);
+
+    Ok(session)
 }
 
 fn open_window(options: &Options) -> Result<(), LaunchError> {

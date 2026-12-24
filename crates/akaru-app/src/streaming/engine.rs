@@ -1,9 +1,13 @@
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Weak},
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
+use akaru_device::Device;
 use akaru_torrent::{SessionOptions, TorrentEngine, TorrentSession, TorrentShelf, keep_newest};
 use parking_lot::Mutex;
 use tokio::{sync::Mutex as AsyncMutex, task::spawn_blocking, time::sleep};
@@ -27,8 +31,8 @@ impl Sparing {
         age: Duration::from_secs(7 * 24 * 60 * 60),
     };
 
-    pub(crate) fn of_this_device() -> Option<Self> {
-        cfg!(any(target_os = "ios", target_os = "android")).then_some(Self::PHONE)
+    pub(crate) fn of(device: &Device) -> Option<Self> {
+        device.is_handheld().then_some(Self::PHONE)
     }
 
     async fn tidy(self, folder: &Path) {
@@ -44,6 +48,7 @@ pub(crate) struct TorrentHost {
     shelf: TorrentShelf,
     current: Arc<AsyncMutex<Weak<TorrentSession>>>,
     for_the_whole_run: Mutex<Option<Arc<TorrentSession>>>,
+    shares: AtomicBool,
 }
 
 impl TorrentHost {
@@ -54,6 +59,7 @@ impl TorrentHost {
             shelf: TorrentShelf::default(),
             current: Arc::default(),
             for_the_whole_run: Mutex::default(),
+            shares: AtomicBool::new(true),
         }
     }
 
@@ -69,6 +75,7 @@ impl TorrentHost {
             None => self.start(scope, folder).await?,
         };
 
+        session.share(self.shares.load(Ordering::Relaxed));
         *current = Arc::downgrade(&session);
 
         match self.sparing {
@@ -83,6 +90,14 @@ impl TorrentHost {
         }
 
         Ok(session)
+    }
+
+    pub(crate) async fn share(&self, allowed: bool) {
+        self.shares.store(allowed, Ordering::Relaxed);
+
+        if let Some(session) = self.current.lock().await.upgrade() {
+            session.share(allowed);
+        }
     }
 
     async fn start(
@@ -276,7 +291,8 @@ mod tests {
     }
 
     #[test]
-    fn this_computer_is_not_treated_as_a_phone() {
-        assert_eq!(Sparing::of_this_device(), None);
+    fn only_a_device_in_the_hand_is_sparing() {
+        assert_eq!(Sparing::of(&Device::default()), None);
+        assert_eq!(Sparing::of(&Device::handheld()), Some(Sparing::PHONE));
     }
 }

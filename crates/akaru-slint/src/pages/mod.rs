@@ -218,6 +218,7 @@ impl Context {
 
         crate::notifications::Notifications::bind(&ctx, ui, !sample);
         crate::rewatch::bind(&ctx, ui);
+        crate::mobile_data::bind(&ctx, ui);
         notice::bind(&ctx, ui);
         read_aloud::bind(&ctx, ui);
         downloads::live::bind(&ctx, ui);

@@ -301,6 +301,7 @@ component EditorArtwork inherits Pane {
 
 export component MetadataEditorSheet inherits Modal {
     title: MetadataData.editor-heading;
+    own-list: true;
     panel-width: 780px;
     property <length> others: (Form.slim ? 246px : 225px) + (MetadataData.status == "" ? 0px : Form.slim ? 54px : 37px);
     close => {
@@ -664,6 +665,7 @@ component TitleQuery inherits TextField {
 
 export component MatchSheet inherits Modal {
     title: MetadataData.match-heading;
+    own-list: true;
     panel-width: MetadataData.artwork-mode ? 880px : 780px;
     property <int> columns: MetadataData.landscape ? (root.width < 640px ? 2 : 3) : (root.width < 540px ? 2 : root.width < 750px ? 3 : 4);
     close => {

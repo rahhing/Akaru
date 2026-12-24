@@ -6,7 +6,7 @@ import { ArtworkAccent } from "../../components/artwork-accent.slint";
 import { BackdropFeatures, BackdropFraming, PageArt } from "../../components/banner.slint";
 import { CardPicture, RailState, RailTouch, RailViewport, ShelfArrow } from "../../components/carousel.slint";
 import { FeatureAction, SpotlightCopy } from "../../components/hero.slint";
-import { Motion } from "../../components/motion.slint";
+import { Motion, Veil } from "../../components/motion.slint";
 import { FillPicture, PictureWords, WordsAt } from "../../components/picture.slint";
 import { AiringBadge, ConcealedCard, StatusPill } from "../../components/poster.slint";
 import { Episode, HomeRail, Poster } from "../../data.slint";
@@ -151,8 +151,8 @@ component StageTile inherits Rectangle {
         y: 0px;
         height: root.picture-height;
         border-radius: StageMetrics.corner;
-        background: Theme.paper.with-alpha(root.spreads ? 1 : 0.62);
-        backdrop-blur: root.spreads ? 0px : root.openness * 28px;
+        background: Theme.paper.with-alpha(Veil.over(root.spreads ? 1 : 0.62));
+        backdrop-blur: root.spreads ? 0px : root.openness * Veil.blur;
         drop-shadow-blur: 24px * root.openness;
         drop-shadow-offset-y: 8px * root.openness;
         drop-shadow-color: #00000066;
@@ -751,8 +751,8 @@ component EmptyStage inherits Rectangle {
     border-radius: StageMetrics.corner;
     border-width: 1px;
     border-color: Theme.ink.with-alpha(0.1);
-    background: Theme.paper.with-alpha(0.62);
-    backdrop-blur: 28px;
+    background: Theme.paper.with-alpha(Veil.over(0.62));
+    backdrop-blur: Veil.blur;
 
     VerticalLayout {
         x: 28px;

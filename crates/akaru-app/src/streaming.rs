@@ -10,6 +10,7 @@ pub use akaru_core::settings::{
     TitleStreamingSettings, TorrentClient, TorrentClientEndpoint,
 };
 pub use akaru_debrid::TorBoxLink;
+use akaru_device::Device;
 use akaru_debrid::{AccountStatus, DebridError, DebridProvider, LinkPoll, ProviderKind};
 pub use akaru_ext_seanime::types::Media as AnimeMedia;
 use akaru_ext_seanime::{ExtensionKind, ProviderError, types::FuzzyDate};
@@ -209,14 +210,14 @@ pub(crate) struct StreamingState {
 }
 
 impl StreamingState {
-    pub(crate) fn new(secrets: Arc<dyn SecretStore>) -> Self {
+    pub(crate) fn new(secrets: Arc<dyn SecretStore>, device: &Device) -> Self {
         Self {
             secrets,
             online: online::OnlineCache::default(),
             torrent_results: Mutex::default(),
             torrent_preferences: tokio::sync::Mutex::default(),
             torrents: engine::TorrentHost::new(
-                engine::Sparing::of_this_device(),
+                engine::Sparing::of(device),
                 SessionOptions::default,
             ),
             debrid: Mutex::default(),

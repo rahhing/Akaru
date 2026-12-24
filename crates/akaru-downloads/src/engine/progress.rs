@@ -1,28 +1,79 @@
 use std::time::{Duration, Instant};
 
 use super::{EngineInner, now_timestamp, update_job};
-use crate::model::{DownloadEvent, DownloadJob};
+use crate::model::{DownloadEvent, DownloadJob, DownloadProgress, Payload};
 
-const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(120);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pace {
+    pub tell: Duration,
+    pub keep: Duration,
+}
 
-pub(super) fn maybe_emit_progress(inner: &EngineInner, job: &DownloadJob, last_emit: &mut Instant) {
-    if last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
-        *last_emit = Instant::now();
+impl Default for Pace {
+    fn default() -> Self {
+        Self {
+            tell: Duration::from_millis(120),
+            keep: Duration::from_millis(120),
+        }
+    }
+}
 
-        emit_progress(inner, job);
+pub(super) struct Pulse {
+    told_at: Instant,
+    kept_at: Instant,
+    told: Option<DownloadProgress>,
+}
+
+impl Pulse {
+    pub(super) fn new() -> Self {
+        let now = Instant::now();
+
+        Self {
+            told_at: now,
+            kept_at: now,
+            told: None,
+        }
+    }
+}
+
+pub(super) fn maybe_emit_progress(inner: &EngineInner, job: &DownloadJob, pulse: &mut Pulse) {
+    let pace = *inner.pace.read();
+
+    if pulse.told_at.elapsed() >= pace.tell && pulse.told.as_ref() != Some(&job.progress) {
+        pulse.told_at = Instant::now();
+        pulse.told = Some(job.progress.clone());
+
+        tell_progress(inner, job);
+    }
+    if pulse.kept_at.elapsed() >= pace.keep {
+        pulse.kept_at = Instant::now();
+
+        keep_progress(inner, job);
     }
 }
 
 pub(super) fn emit_progress(inner: &EngineInner, job: &DownloadJob) {
+    keep_progress(inner, job);
+    tell_progress(inner, job);
+}
+
+fn keep_progress(inner: &EngineInner, job: &DownloadJob) {
     let _ = update_job(&inner.store, &job.global_key, |entry| {
         entry.progress = job.progress.clone();
-        if let (crate::Payload::WebVideo(current), crate::Payload::WebVideo(next)) =
+        if let (Payload::WebVideo(current), Payload::WebVideo(next)) =
             (&mut entry.payload, &job.payload)
         {
             current.joining = next.joining;
         }
         entry.updated_at = now_timestamp();
     });
+}
+
+fn tell_progress(inner: &EngineInner, job: &DownloadJob) {
+    if let Some(worker) = inner.active.lock().get(&job.global_key) {
+        *worker.progress.lock() = Some(job.progress.clone());
+    }
+
     let _ = inner
         .events
         .send(DownloadEvent::Updated(Box::new(job.clone())));

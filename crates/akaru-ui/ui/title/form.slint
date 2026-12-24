@@ -63,6 +63,7 @@ export component TitleForm inherits Rectangle {
         : root.section == 3 ? root.trailer-count * 60px
         : root.section == 4 ? details.preferred-height : 0px;
     property <bool> summoned;
+    property <int> returns: PagePlace.returns;
     property <length> keep-scroll;
     property <int> content-row: FocusState.row-in(Ids.title);
     property <bool> top-focused: FocusState.in-top-bar;
@@ -149,6 +150,7 @@ export component TitleForm inherits Rectangle {
         }
     }
     changed top-focused => { if root.top-focused { root.scroll-to(0px); } }
+    changed returns => { root.scroll-to(0px); }
     changed episode-focus => {
         StreamingData.focus-episode(root.episode-focus);
         if root.episode-focus >= 0 {

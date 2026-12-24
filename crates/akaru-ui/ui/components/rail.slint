@@ -8,7 +8,7 @@ import { MarkOrBack } from "back-sign.slint";
 import { CountBadge } from "nav-bar.slint";
 import { NavState } from "../navigation/model.slint";
 import { GlowIcon, GlowText } from "glow.slint";
-import { Motion } from "motion.slint";
+import { Motion, Veil } from "motion.slint";
 
 component RailItem inherits Rectangle {
     in property <NavItem> item;
@@ -134,8 +134,8 @@ export component Rail inherits Rectangle {
         border-width: ShellLayout.floating-navigation ? 1px : 0px;
         border-color: Theme.ink.with-alpha(0.1);
         border-radius: ShellLayout.floating-navigation ? 30px : 0px;
-        background: Theme.paper-lighter.with-alpha(1 - ShellLayout.navigation-blend);
-        backdrop-blur: ShellLayout.navigation-blur-radius;
+        background: Theme.paper-lighter.with-alpha(Veil.over(1 - ShellLayout.navigation-blend));
+        backdrop-blur: min(ShellLayout.navigation-blur-radius, Veil.blur);
         drop-shadow-blur: 24px;
         drop-shadow-color: #00000066;
     }

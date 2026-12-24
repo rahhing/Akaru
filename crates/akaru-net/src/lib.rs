@@ -9,8 +9,8 @@ mod stage;
 mod tls;
 
 pub use client::{
-    ClientProfile, FetchError, FetchRequest, FetchResponse, FetchStreamResponse, RedirectMode,
-    ScopedClient, akaru_user_agent, public_media_client, validate_public_url,
+    ClientProfile, FetchError, FetchRequest, FetchResponse, FetchStreamResponse, PROBE_CONNECTIONS,
+    RedirectMode, ScopedClient, akaru_user_agent, public_media_client, validate_public_url,
 };
 pub use guard::{AddressPolicy, is_public_address};
 pub use retry_after::RetryAfter;
