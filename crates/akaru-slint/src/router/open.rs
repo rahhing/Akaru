@@ -301,12 +301,12 @@ pub(super) async fn load(
                 return Ok((entry, Content::Immediate));
             }
 
-            if !app.is_offline_mode() {
-                let servers = app.restore_servers().await?;
+            let servers = app.restore_servers().await?;
 
-                if let Some(problem) = why_none_answers(&servers) {
-                    return Err(problem);
-                }
+            if !app.is_offline_mode()
+                && let Some(problem) = why_none_answers(&servers)
+            {
+                return Err(problem);
             }
 
             (
