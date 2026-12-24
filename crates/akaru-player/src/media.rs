@@ -51,7 +51,7 @@ impl MediaSource {
 
     pub fn with_separate_audio(mut self, audio: &str) -> Self {
         self.uri = format!(
-            "edl://%{}%{};!new_stream;%{}%{}",
+            "edl://!no_chapters;%{}%{};!new_stream;!no_chapters;%{}%{}",
             self.uri.len(),
             self.uri,
             audio.len(),
@@ -146,7 +146,10 @@ mod tests {
     fn separate_streams_keep_delimiters_inside_the_addresses() {
         let media = MediaSource::new("a;b,c").with_separate_audio("d;é");
 
-        assert_eq!(media.uri, "edl://%5%a;b,c;!new_stream;%4%d;é");
+        assert_eq!(
+            media.uri,
+            "edl://!no_chapters;%5%a;b,c;!new_stream;!no_chapters;%4%d;é"
+        );
     }
 
     #[test]
