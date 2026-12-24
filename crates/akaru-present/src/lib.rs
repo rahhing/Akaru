@@ -1,4 +1,6 @@
 pub mod capture;
+#[cfg(target_os = "ios")]
+pub mod floating;
 mod frost;
 pub mod host;
 mod presenter;

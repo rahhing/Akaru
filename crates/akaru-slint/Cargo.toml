@@ -226,10 +226,32 @@ objc2-core-foundation = {
     default-features = false,
     features = ["CFCGTypes", "std"]
 }
+objc2-av-foundation = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["AVSampleBufferDisplayLayer", "objc2-core-media", "objc2-quartz-core", "std"]
+}
+objc2-av-kit = {
+    version = "0.3.2",
+    default-features = false,
+    features = [
+        "AVPictureInPictureController",
+        "AVPictureInPictureController_AVSampleBufferDisplayLayerSupport",
+        "block2",
+        "objc2-av-foundation",
+        "objc2-core-media",
+        "std"
+    ]
+}
 objc2-avf-audio = {
     version = "0.3.2",
     default-features = false,
     features = ["AVAudioSession", "AVAudioSessionTypes", "std"]
+}
+objc2-core-media = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["CMFormatDescription", "CMSync", "CMTime", "CMTimeRange", "std"]
 }
 objc2-foundation = {
     version = "0.3.2",

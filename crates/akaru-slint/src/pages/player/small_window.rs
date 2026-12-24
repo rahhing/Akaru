@@ -1,9 +1,11 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-use akaru_player::{
-    PlaybackPhase, PlayerCommand, PlayerSnapshot, VideoFit, keymap::PlayerAction,
-};
+use akaru_player::{PlaybackPhase, PlayerCommand, PlayerSnapshot, VideoFit, keymap::PlayerAction};
+#[cfg(target_os = "ios")]
+use akaru_player::{SeekMode, SeekTarget};
 use akaru_present::DesktopPresenter;
+#[cfg(target_os = "ios")]
+use akaru_present::floating::write_into_the_picture;
 use akaru_ui::{AppWindow, VideoData};
 use slint::{ComponentHandle, Timer, TimerMode};
 
@@ -112,7 +114,10 @@ impl PlayerController {
         }
     }
 
-    fn presenter_for_small_window(&self, snapshot: &PlayerSnapshot) -> Option<Rc<DesktopPresenter>> {
+    fn presenter_for_small_window(
+        &self,
+        snapshot: &PlayerSnapshot,
+    ) -> Option<Rc<DesktopPresenter>> {
         let is_music = labels::audio(&self.playback.borrow(), snapshot);
 
         self.host
@@ -203,15 +208,21 @@ impl PlayerController {
             News::Opened => {
                 self.small_window.played.set(false);
                 self.small_window.closing.set(false);
+                self.write_into_the_picture(true);
                 self.disturb();
             }
-            News::Covered | News::Closed => self.pause_for_now(),
+            News::Covered => self.pause_for_now(),
+            News::Closed => {
+                self.write_into_the_picture(false);
+                self.pause_for_now();
+            }
             News::Uncovered => self.come_back(),
             News::Returned { in_one_move } => {
                 if self.small_window.played.take() && in_one_move {
                     self.send(PlayerCommand::Play);
                 }
 
+                self.write_into_the_picture(false);
                 self.disturb();
                 self.show_controls();
                 self.look_closely();
@@ -226,6 +237,21 @@ impl PlayerController {
 
         self.sync_small_window_soon();
     }
+
+    #[cfg(target_os = "ios")]
+    fn write_into_the_picture(&self, on: bool) {
+        write_into_the_picture(&self.session, on);
+
+        if self.session.snapshot().paused {
+            self.send(PlayerCommand::Seek {
+                target: SeekTarget::Relative(0.0),
+                mode: SeekMode::Exact,
+            });
+        }
+    }
+
+    #[cfg(not(target_os = "ios"))]
+    fn write_into_the_picture(&self, _on: bool) {}
 
     fn pause_for_now(&self) {
         if !self.session.snapshot().paused {

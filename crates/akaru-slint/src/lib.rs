@@ -496,7 +496,7 @@ fn bind_session(
     };
 
     resting::connect(ui, &session);
-    #[cfg(target_os = "android")]
+    #[cfg(mobile)]
     mobile::small_window::connect(ui, session.app.device());
 
     Ok(session)

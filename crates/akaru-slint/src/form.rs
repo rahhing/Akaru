@@ -169,8 +169,35 @@ pub fn show_seen(ui: &AppWindow, seen: bool) {
     if seen {
         ui.global::<ReminderData>().invoke_seen();
     } else if !ui.global::<VideoData>().get_small_window() {
-        pause_video(ui);
+        leave_video(ui);
     }
+}
+
+#[cfg(target_os = "ios")]
+fn leave_video(ui: &AppWindow) {
+    use crate::mobile::small_window;
+
+    if !small_window::may_still_open() {
+        pause_video(ui);
+        return;
+    }
+
+    let weak = ui.as_weak();
+
+    Timer::single_shot(small_window::OPENS_WITHIN, move || {
+        if let Some(ui) = weak.upgrade()
+            && !ui.global::<Motion>().get_seen()
+            && !ui.global::<VideoData>().get_small_window()
+        {
+            small_window::stay_closed();
+            pause_video(&ui);
+        }
+    });
+}
+
+#[cfg(not(target_os = "ios"))]
+fn leave_video(ui: &AppWindow) {
+    pause_video(ui);
 }
 
 fn pause_video(ui: &AppWindow) {
