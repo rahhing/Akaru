@@ -8,6 +8,7 @@ import { FocusRing, Icon } from "../components/basics.slint";
 import { Controls } from "../components/controls.slint";
 import { GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
+import { WordStrip } from "../components/tabs.slint";
 import { Look, SurfaceForm, TabForm } from "../styles.slint";
 import { TitleForms, ShownTitle } from "model.slint";
 
@@ -34,45 +35,7 @@ export global TabStyle {
     out property <bool> open: Look.tabs == TabForm.open;
 }
 
-export component ScrollGlide inherits Rectangle {
-    in property <length> position;
-    callback moved(length);
-    property <bool> active;
-    property <length> from;
-    property <length> to;
-    property <int> trips;
-    property <float> departed;
-    property <float> travelled: root.trips;
-
-    width: 0px;
-    height: 0px;
-
-    animate travelled { duration: Motion.base; easing: Tokens.ease-calm; }
-
-    changed travelled => {
-        if self.active {
-            self.moved(self.from + (self.to - self.from) * clamp((self.travelled - self.departed) / max(0.001, self.trips - self.departed), 0, 1));
-            if self.travelled >= self.trips { self.active = false; }
-        }
-    }
-
-    public function go(target: length) {
-        if !Motion.on {
-            self.active = false;
-            self.moved(target);
-        } else if target != (self.active ? self.to : self.position) {
-            self.from = self.position;
-            self.to = target;
-            self.departed = self.travelled;
-            self.trips += 1;
-            self.active = true;
-        }
-    }
-
-    public function stop() { self.active = false; }
-}
-
-export component SeasonStrip inherits Flickable {
+export component SeasonStrip inherits WordStrip {
     in property <[SeasonPill]> items;
     in property <[string]> labels;
     in-out property <int> current;
@@ -80,29 +43,10 @@ export component SeasonStrip inherits Flickable {
 
     out property <length> overhang: TabStyle.open ? 10px : 0px;
     property <bool> rich: root.items.length > 1;
-    property <length> target-x;
-    property <length> target-width;
 
     height: 64px;
-    content-width: max(self.width, pills.preferred-width);
-    content-height: self.height;
-    interactive: self.content-width > self.width;
-    mouse-drag-pan-enabled: self.interactive;
-
-    changed width => { self.reveal(); }
-
-    function reveal() {
-        if self.width <= 0px || self.target-width <= 0px { return; }
-        let left = self.target-x - 2px;
-        let right = self.target-x + self.target-width + 2px;
-        let next = clamp(self.content-x, self.width - right, -left);
-        glide.go(clamp(next, self.width - self.content-width, 0px));
-    }
-
-    glide := ScrollGlide {
-        position: root.content-x;
-        moved(place) => { root.content-x = place; }
-    }
+    reach: root.overhang;
+    content-width: pills.preferred-width;
 
     pills := HorizontalLayout {
         x: 0;
@@ -121,9 +65,7 @@ export component SeasonStrip inherits Flickable {
 
             function sync() {
                 if self.focused || (self.active && FocusState.index-in(Ids.title, Ids.title-seasons-row) < 0) {
-                    root.target-x = self.x;
-                    root.target-width = self.width;
-                    root.reveal();
+                    root.show(self.x - 2px, self.width + 4px);
                 }
             }
 
@@ -278,7 +220,7 @@ export component TitleTabs inherits Rectangle {
     }
 }
 
-export component SeasonLine inherits Flickable {
+export component SeasonLine inherits WordStrip {
     in property <bool> bare;
     in property <length> size: TabStyle.open ? 16px : 14.5px;
     callback selected(int);
@@ -286,30 +228,13 @@ export component SeasonLine inherits Flickable {
     property <bool> open: root.bare || TabStyle.open;
     out property <length> overhang: root.open ? 12px : 0px;
     property <[string]> labels: TitleData.header.seasons;
-    property <length> target-x;
-    property <length> target-width;
 
     height: root.bare ? 36px : 44px;
+    reach: root.overhang;
     preferred-width: words.preferred-width;
-    content-width: max(self.width, words.preferred-width);
-    content-height: self.height;
-    interactive: self.content-width > self.width;
-    mouse-drag-pan-enabled: self.interactive;
+    content-width: words.preferred-width;
     accessible-role: tab-list;
     accessible-label: "Seasons";
-
-    changed width => { self.reveal(); }
-
-    function reveal() {
-        if self.width <= 0px || self.target-width <= 0px { return; }
-        let next = clamp(self.content-x, self.width - self.target-x - self.target-width - 4px, 4px - self.target-x);
-        glide.go(clamp(next, self.width - self.content-width, 0px));
-    }
-
-    glide := ScrollGlide {
-        position: root.content-x;
-        moved(place) => { root.content-x = place; }
-    }
 
     words := HorizontalLayout {
         x: 0;
@@ -329,9 +254,7 @@ export component SeasonLine inherits Flickable {
 
             function sync() {
                 if self.focused || (self.active && FocusState.index-in(Ids.title, Ids.title-seasons-row) < 0) {
-                    root.target-x = self.x;
-                    root.target-width = self.width;
-                    root.reveal();
+                    root.show(self.x - 4px, self.width + 8px);
                 }
             }
 

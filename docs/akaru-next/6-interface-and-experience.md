@@ -582,7 +582,7 @@ Each slot uses the icon Seanime uses there.
 
 | Token | Value | Used for | Source |
 |---|---|---|---|
-| `spring-pill` | stiffness 500, damping 38, mass 1 (settles in about 300 ms) | the pill of segmented controls and tabs | `components/ui/tabs/static-tabs.tsx` |
+| `spring-pill` | stiffness 500, damping 38, mass 1 (settles in about 300 ms) | the sliding selection of the iOS app; on the desktop a chosen word only glows | `components/ui/tabs/static-tabs.tsx` |
 | `spring-page` | stiffness 260, damping 28, mass 0.7 (about 420 ms) | page enter: opacity 0 → 1, y 6 → 0 px | `components/shared/page-transition.ts` |
 | `spring-hero` | stiffness 100, damping 20, mass 1 (about 750 ms) | hero metadata sliding in from x −40 px | `app/(main)/discover/_components/discover-page-header.tsx` |
 | `press` | 150 ms, `cubic-bezier(0.25, 1, 0.5, 1)` | buttons: hover 1.01 (icon buttons 1.04), press 0.98 (0.96) | `components/ui/button/button.tsx` |
@@ -796,43 +796,36 @@ export component StyleNavigation inherits NavigationFrame {
 
 ### 6.5.2 Segmented controls and tabs
 
-**Segmented control** (`components/ui/tabs/static-tabs.tsx` inside a fully rounded, bordered
-container)
-- Triggers have 16 × 8 px padding.
-- The current trigger sits under a `subtle` pill that moves with `spring-pill`.
-- Used by:
-  - Discover's Anime | Manga;
-  - My lists;
-  - Extensions;
-  - every Akaru in-page tab set in [6.2.3](#623-inside-pages).
-- On Discover it is centred and overlaps the hero's bottom edge by 40 px
-  (`app/(main)/discover/page.tsx`).
+Every switch comes from `components/tabs.slint` and takes its form from the style's `Look.tabs`:
+`boxed` puts the words into a thin outlined capsule, `open` sets them free on the page with more room
+between them. The chosen word glows and the others are dimmed, as [6.5.1](#651-navigation-bar) says
+under "Everywhere". No pill, plate or line lies behind or under a word.
 
-**Chip tabs**
-- 40 px tall, 16 px padding, 12 px radius, 14 px / 500.
-- The current chip is `subtle` with a gray-700 border.
+| Part | For |
+|---|---|
+| `Segmented` | a fixed set of choices that always fits: the parts of a page, a sort order, a setting |
+| `SegmentedStrip` | the same switch where it can be wider than its place: the days of Live TV, the categories of a novel |
+| `WordStrip` | the scrolling row on its own, for words with their own form: the seasons of a title, the qualities of a web video |
+| `GenreChips` | genres, see [6.5.3](#653-genre-chips) |
 
-**Pill tabs** (`components/ui/tabs/tabs.tsx`)
-- A `paper` bar with 4 px padding, a border and a 12 px radius.
-- Triggers: 16 px text, 24 × 8 px padding, 8 px radius.
-- The current trigger is `subtle` with white text.
-
-**Underline tabs.** A 48 px bar with a 2 px `brand` indicator.
-
-**Title page view tabs**
-- 17.6 px text.
-- The icon shows only on the current tab.
-- Below 1024 px, inactive tabs scale to 0.95.
+- A switch is 42 px tall, with 16 px on both sides of a word. Its words are 14 px in a capsule and in
+  the dense style, 16 px on the open page; the chosen one is 600 weight, the others 500.
+- In the `open` form the first word stands exactly on the edge of the page's column.
+- A row that can scroll keeps 20 px of room beside its first and last word and 8 px above and below,
+  so the light of a word is never cut off. It scrolls only when its words need more space than there
+  is, and it glides to bring the chosen or focused word into view.
+- On Discover the switch is centred over the hero's bottom edge.
+- On a title page the tabs follow the title's form: 16 px words in `Refined`, 22 px in `Cinema`, and
+  words as large as a section heading in `Type`.
 
 ### 6.5.3 Genre chips
 
 `features/media/_components/media-genre-selector.tsx`
 
 - **Options:** "All" plus the genres.
-- **Look:** chip tabs with 16 px text, centred in a horizontally draggable row with 8 px gaps and
-  16 px vertical padding.
-- **Current chip:** the shared soft selection light behind 600 weight white text. There is no fill
-  and no border, and the light glides to the next choice.
+- **Look:** 40 px tall words of 16 px with 16 px on both sides, centred in a horizontally draggable
+  row with 8 px gaps and 16 px above and below.
+- **Current chip:** 600 weight white text that glows. There is no fill and no border.
 - **Placement:** on Discover's trending rail, between the header and the cards; in libraries,
   after the first list.
 - **Akaru:** the chips come from the page's source: AniList genres for anime, the server's genres

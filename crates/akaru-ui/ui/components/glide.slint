@@ -21,7 +21,10 @@ export component ScrollGlide inherits Rectangle {
         if root.travel == root.destination { root.gliding = false; }
     }
 
+    public function stop() { root.gliding = false; }
+
     public function to(target: length) {
+        if root.gliding && target == root.destination { return; }
         if !Motion.on || target == root.position {
             root.gliding = false;
             root.destination = target;

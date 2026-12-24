@@ -8,11 +8,11 @@ import { StreamingData } from "../streaming.slint";
 import { WatchOrderData } from "../watch-order.slint";
 import { FocusRing } from "../components/basics.slint";
 import { Button } from "../components/buttons.slint";
+import { ScrollGlide } from "../components/glide.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { PageLayout } from "../components/page-layout.slint";
 import { HeadBackdrop, HeadShapes } from "head.slint";
 import { TitleForms, ShownTitle } from "model.slint";
-import { ScrollGlide } from "parts.slint";
 import { CharacterTile, Details, TrailerList } from "sections.slint";
 
 export component TitleForm inherits Rectangle {
@@ -105,7 +105,7 @@ export component TitleForm inherits Rectangle {
     }
 
     function scroll-to(value: length) {
-        glide.go(clamp(value, min(0px, page.height - page.content-height), 0px));
+        glide.to(clamp(value, min(0px, page.height - page.content-height), 0px));
     }
 
     function reveal(top: length, span: length, inset: length) {

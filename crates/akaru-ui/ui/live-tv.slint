@@ -9,8 +9,8 @@ import { Motion, Reveal } from "components/motion.slint";
 import { ScrollGlide } from "components/glide.slint";
 import { ProgressLine } from "components/progress.slint";
 import { Row, RowRule, Surface, Surfaces } from "components/surface.slint";
-import { Segmented } from "components/tabs.slint";
-import { Look, SurfaceForm } from "styles.slint";
+import { Segmented, SegmentedStrip } from "components/tabs.slint";
+import { Look, SurfaceForm, TabForm } from "styles.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
@@ -771,7 +771,7 @@ export component LiveTvPage inherits Rectangle {
             vertical-stretch: 1;
 
             HorizontalLayout {
-                spacing: 10px;
+                spacing: Look.tabs == TabForm.boxed ? 10px : 24px;
                 height: 42px;
                 Button {
                     text: "Now";
@@ -782,22 +782,13 @@ export component LiveTvPage inherits Rectangle {
                     clicked => { LiveTvData.jump-now(); }
                 }
 
-                dates := Flickable {
+                SegmentedStrip {
                     horizontal-stretch: 1;
-                    content-width: choices.width;
-                    content-height: self.height;
-                    animate content-x { duration: Motion.base; easing: Tokens.ease-calm; }
-
-                    choices := Segmented {
-                        items: LiveTvData.days;
-                        section-id: Ids.live-tv;
-                        row-id: 3;
-                        current: LiveTvData.day;
-                        selected(index) => { LiveTvData.jump-day(index); }
-                        reveal(left, width) => {
-                            dates.content-x = clamp(dates.content-x, min(0px, dates.width - left - width), -left);
-                        }
-                    }
+                    items: LiveTvData.days;
+                    section-id: Ids.live-tv;
+                    row-id: 3;
+                    current <=> LiveTvData.day;
+                    selected(index) => { LiveTvData.jump-day(index); }
                 }
             }
 

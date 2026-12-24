@@ -4,6 +4,7 @@ import { Controls } from "../components/controls.slint";
 import { GlowIcon, GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
 import { FillPicture } from "../components/picture.slint";
+import { WordStrip } from "../components/tabs.slint";
 import { LiftForm, Look } from "../styles.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -441,12 +442,13 @@ export component LinkCard inherits Rectangle {
         overflow: elide;
     }
 
-    if root.link.qualities.length > 0: Flickable {
+    if root.link.qualities.length > 0: strip := WordStrip {
         x: root.small ? 0px : root.text-x;
         y: parent.height - self.height;
         width: parent.width - self.x;
         height: 36px;
-        content-width: max(self.width, qualities.width);
+        reach: 16px;
+        content-width: qualities.preferred-width;
 
         qualities := HorizontalLayout {
             x: 0px;
@@ -456,10 +458,15 @@ export component LinkCard inherits Rectangle {
             accessible-label: "Quality";
 
             for quality[index] in root.link.qualities: WordTile {
+                function follow() { if self.chosen { strip.show(self.x, self.width); } }
+
                 text: quality;
                 chosen: index == root.link.quality;
                 accessible-role: radio-button;
                 accessible-checked: self.chosen;
+                init => { self.follow(); }
+                changed chosen => { self.follow(); }
+                changed x => { self.follow(); }
                 clicked => { root.quality-picked(index); }
             }
         }

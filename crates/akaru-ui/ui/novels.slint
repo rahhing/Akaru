@@ -20,7 +20,7 @@ import { ChapterForm, ChapterLine, ChapterPager, TickBox } from "components/chap
 import { TextField } from "components/field.slint";
 import { GlowText } from "components/glow.slint";
 import { Motion } from "components/motion.slint";
-import { Segmented } from "components/tabs.slint";
+import { SegmentedStrip } from "components/tabs.slint";
 import { NoticeKind, NoticeLine, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
 import { WaitingGrid, WaitingRows, WaitingShelf } from "components/waiting.slint";
 import { PosterMetrics } from "components/poster.slint";
@@ -214,31 +214,13 @@ export component NovelPicker inherits Rectangle {
     }
 }
 
-component PillStrip inherits Flickable {
+component PillStrip inherits SegmentedStrip {
     callback top();
-    in property <[string]> items;
-    in property <int> row-id;
-    in-out property <int> current;
-    callback selected(int);
     property <bool> focused: FocusState.row-in(Ids.novels) == root.row-id;
-    changed focused => { if self.focused { root.top(); } }
-    height: Tokens.chip-height + 2px;
-    content-width: max(self.width, picker.width);
-    content-height: self.height;
-    mouse-drag-pan-enabled: true;
 
-    picker := Segmented {
-        items: root.items;
-        section-id: Ids.novels;
-        row-id: root.row-id;
-        current <=> root.current;
-        x: 0px;
-        selected(index) => { root.selected(index); }
-        reveal(left, span) => {
-            if left < -root.content-x { root.content-x = -left; }
-            else if left + span > -root.content-x + root.width { root.content-x = min(0px, root.width - left - span); }
-        }
-    }
+    section-id: Ids.novels;
+
+    changed focused => { if self.focused { root.top(); } }
 }
 
 component ChapterHeading inherits Text {

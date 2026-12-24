@@ -4,6 +4,7 @@ import { FocusState, Ids } from "../state.slint";
 import { FocusRing } from "basics.slint";
 import { Controls, Glass } from "buttons.slint";
 import { HeadingForm, Look, TabForm } from "../styles.slint";
+import { ScrollGlide } from "glide.slint";
 import { GlowText } from "glow.slint";
 import { Motion } from "motion.slint";
 
@@ -125,6 +126,76 @@ export component Segmented inherits Rectangle {
                 }
             }
         }
+    }
+}
+
+export component WordStrip inherits Rectangle {
+    in property <length> content-width;
+    in property <length> reach: 20px;
+    property <length> rise: min(root.reach, 8px);
+    property <bool> overflows: root.content-width > root.width;
+    property <length> kept-left;
+    property <length> kept-span;
+
+    function settle() {
+        if root.width <= 0px || root.kept-span <= 0px { return; }
+        let shown = clamp(scroll.content-x, root.width - root.kept-left - root.kept-span, -root.kept-left);
+        glide.to(clamp(shown, min(0px, root.width - root.content-width), 0px));
+    }
+
+    public function show(left: length, span: length) {
+        root.kept-left = left;
+        root.kept-span = span;
+        root.settle();
+    }
+
+    changed width => { root.settle(); }
+
+    glide := ScrollGlide {
+        position: scroll.content-x;
+        moved(place) => { scroll.content-x = place; }
+    }
+
+    scroll := Flickable {
+        x: -root.reach;
+        y: -root.rise;
+        width: root.width + 2 * root.reach;
+        height: root.height + 2 * root.rise;
+        content-width: max(self.width, root.content-width + 2 * root.reach);
+        content-height: self.height;
+        interactive: root.overflows;
+        mouse-drag-pan-enabled: root.overflows;
+
+        Rectangle {
+            x: root.reach;
+            y: root.rise;
+            width: max(root.width, root.content-width);
+            height: root.height;
+
+            @children
+        }
+    }
+}
+
+export component SegmentedStrip inherits WordStrip {
+    in property <[string]> items;
+    in property <int> section-id;
+    in property <int> row-id;
+    in-out property <int> current;
+    callback selected(int);
+
+    height: picker.height;
+    reach: TabLook.boxed ? 0px : 20px;
+    content-width: picker.width;
+
+    picker := Segmented {
+        x: 0px;
+        items: root.items;
+        section-id: root.section-id;
+        row-id: root.row-id;
+        current <=> root.current;
+        selected(index) => { root.selected(index); }
+        reveal(left, span) => { root.show(left, span); }
     }
 }
 
