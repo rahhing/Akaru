@@ -560,6 +560,8 @@ export component SeerrSheet inherits Modal {
     title: SeerrData.sheet-title;
     panel-width: 640px;
     dismiss-outside: true;
+    property <length> others: !Form.slim ? 560px
+        : 395px + (SeerrData.sheet-can-4k ? 44px : 0px) + (SeerrData.sheet-advanced ? 219px : 0px) + (SeerrData.sheet-message != "" ? 50px : 0px);
     close => {
         SeerrData.close-sheet();
     }
@@ -568,7 +570,7 @@ export component SeerrSheet inherits Modal {
         cover: SeerrData.sheet-poster;
         detail: SeerrData.sheet-subtitle;
         text: SeerrData.sheet-overview;
-        compact: root.height < 760px;
+        compact: Form.slim || root.room < 760px;
 
         if SeerrData.sheet-status != "": HorizontalLayout {
             alignment: start;
@@ -606,7 +608,7 @@ export component SeerrSheet inherits Modal {
 
     if SeerrData.sheet-pick-seasons: ScrollView {
         enabled: root.active;
-        height: min(240px, max(84px, root.height - 560px), SeerrData.sheet-seasons.length * 42px);
+        height: min(240px, max(84px, root.room - root.others), SeerrData.sheet-seasons.length * 42px);
         content-width: self.width;
 
         VerticalLayout {

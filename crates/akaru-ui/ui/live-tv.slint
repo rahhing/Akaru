@@ -623,7 +623,7 @@ component RecordingList inherits ListView {
                     horizontal-stretch: 1;
                     min-width: 0px;
                     title: row.title;
-                    detail: Form.slim && row.state != "" ? row.state + " · " + row.subtitle : row.subtitle;
+                    detail: !Form.slim || row.state == "" ? row.subtitle : row.subtitle == "" ? row.state : row.state + " · " + row.subtitle;
                 }
 
                 if !Form.slim: Text {
@@ -823,6 +823,7 @@ export component LiveTvPage inherits Rectangle {
 
 component RecordingSheet inherits Popout {
     sheet: true;
+    property <length> value-width: Form.slim ? 120px : 180px;
     in property <int> kind;
     in property <length> parent-height;
     property <bool> active: LiveTvData.dialog > 0 && !LiveTvData.dialog-busy;
@@ -916,6 +917,7 @@ component RecordingSheet inherits Popout {
                             color: Theme.foreground;
                             font-size: Tokens.text-sm;
                             vertical-alignment: center;
+                            wrap: Form.slim ? word-wrap : no-wrap;
                             overflow: elide;
                         }
 
@@ -936,7 +938,7 @@ component RecordingSheet inherits Popout {
                         }
 
                         if option.kind == 1: Rectangle {
-                            width: 180px;
+                            width: root.value-width;
                             height: 40px;
                             FocusRing { shown: FocusState.is(Ids.live-tv, 6, option.index); radius: Controls.corner(parent.height, false); spread: 0px; }
                             SelectField {
@@ -949,7 +951,7 @@ component RecordingSheet inherits Popout {
                         }
 
                         if option.kind == 2: Rectangle {
-                            width: 180px;
+                            width: root.value-width;
                             height: 40px;
                             FocusRing { shown: FocusState.is(Ids.live-tv, 6, option.index); radius: Controls.corner(parent.height, false); spread: 0px; }
                             TextField {

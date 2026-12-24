@@ -548,7 +548,7 @@ component PreviewSheet inherits Modal {
     }
 
     Pane {
-        height: min(changes.preferred-height, max(120px, root.height - 240px));
+        height: min(changes.preferred-height, max(120px, root.room - (Form.slim ? 270px : 240px)));
         clip: true;
 
         Flickable {

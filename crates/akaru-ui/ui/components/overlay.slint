@@ -182,7 +182,7 @@ export component Modal inherits Rectangle {
     callback close();
 
     property <length> above: Form.touch ? Form.safe.top : 0px;
-    property <length> room: root.height - root.above - (Form.touch ? max(Form.keyboard, Form.safe.bottom) : 0px);
+    out property <length> room: root.height - root.above - (Form.touch ? max(Form.keyboard, Form.safe.bottom) : 0px);
 
     arrival := Presence { open: root.active; }
     background: Overlay.dark.with-alpha(root.presence * root.backdrop-opacity);

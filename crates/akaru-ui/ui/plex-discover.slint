@@ -9,6 +9,7 @@ import { Modal } from "components/overlay.slint";
 import { HoverCard, Ids } from "state.slint";
 import { ProviderPosterShelf } from "components/poster.slint";
 import { TitleSummary } from "components/title-summary.slint";
+import { Form } from "form.slint";
 
 export struct PlexDiscoverCard { id: int, name: string, detail: string, summary: string, poster: image }
 export struct PlexDiscoverRail { name: string, entries: [Poster] }
@@ -91,7 +92,7 @@ export component PlexDiscoverDetails inherits Modal {
         cover: PlexDiscoverData.selected.poster;
         detail: PlexDiscoverData.selected.detail;
         text: PlexDiscoverData.selected.summary;
-        compact: root.height < 760px;
+        compact: !Form.slim && root.room < 760px;
     }
 
     HorizontalLayout {

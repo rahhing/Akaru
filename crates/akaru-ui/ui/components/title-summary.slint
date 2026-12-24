@@ -1,5 +1,6 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { Form } from "../form.slint";
 import { Thumb } from "thumb.slint";
 
 export component TitleSummary inherits HorizontalLayout {
@@ -40,6 +41,7 @@ export component TitleSummary inherits HorizontalLayout {
             wrap: word-wrap;
             overflow: elide;
             max-height: root.compact ? 60px : 130px;
+            max-lines: !Form.slim ? 0 : root.compact ? 4 : 8;
         }
     }
 }
