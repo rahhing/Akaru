@@ -191,7 +191,8 @@ export component SearchPage inherits Rectangle {
     property <length> question-height: round(root.question-size * 1.28 * (Form.slim ? 2 : 1) / 1px) * 1px;
     property <length> idle-field-y: root.question-top + root.question-height + 22px;
     property <length> typed-field-y: ShellLayout.page-top + 16px;
-    property <length> stage-field-y: root.mix(root.idle-field-y, root.typed-field-y, root.typed) + stage.content-y;
+    property <length> stage-field-top: root.mix(root.idle-field-y, root.typed-field-y, root.typed);
+    property <length> stage-field-y: root.stage-field-top + stage.content-y;
     property <length> stage-field-height: root.mix(76px, 64px, root.typed);
     property <bool> narrow: root.width < 1100px;
     property <length> filter-width: clamp(root.width * 0.2, 300px, 372px);
@@ -267,7 +268,7 @@ export component SearchPage inherits Rectangle {
 
         chips := VerticalLayout {
             x: root.margin;
-            y: root.stage-field-y - stage.content-y + root.stage-field-height + root.mix(20px, 16px, root.typed);
+            y: root.stage-field-top + root.stage-field-height + root.mix(20px, 16px, root.typed);
             width: root.column;
             height: self.preferred-height;
             spacing: 10px;
