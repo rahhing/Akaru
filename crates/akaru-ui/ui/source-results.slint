@@ -56,7 +56,7 @@ component ResultHeader inherits HorizontalLayout {
     if root.sortable && root.compact-sort: HorizontalLayout {
         spacing: 6px;
         SelectField {
-            width: Form.slim ? 112px : 154px;
+            width: Form.slim ? 124px : 154px;
             size: Tokens.button-md;
             accessible-label: "Sort by";
             model: root.sorts;
@@ -127,7 +127,8 @@ component PlayActions inherits HorizontalLayout {
         clicked => { StreamingData.download(root.index); }
     }
     Button {
-        text: root.stream.action;
+        text: Form.slim && StreamingData.tab == 3 && root.stream.secondary != "" ? "Play" : root.stream.action;
+        accessible-label: root.stream.action;
         icon: @image-url("assets/icons/play.svg");
         has-icon: true;
         size: Tokens.button-md;

@@ -112,7 +112,11 @@ component AutoRuleCard inherits Row {
             spacing: 4px;
 
             RowText { text: root.entry.title; }
-            SmallText { text: root.entry.enabled ? root.entry.detail : "Paused · " + root.entry.detail; }
+            SmallText {
+                text: root.entry.enabled ? root.entry.detail : "Paused · " + root.entry.detail;
+                wrap: Form.slim ? word-wrap : no-wrap;
+                max-lines: Form.slim ? 2 : 1;
+            }
         }
 
         VerticalLayout {
@@ -146,10 +150,52 @@ component AutoRuleCard inherits Row {
     }
 }
 
+component ListCardTools inherits HorizontalLayout {
+    in property <AutoListRow> entry;
+    in property <string> action;
+    in property <string> button;
+
+    spacing: 14px;
+
+    if root.entry.state != "": VerticalLayout {
+        alignment: center;
+
+        Tag {
+            text: root.entry.state;
+            warning: root.entry.tone == 3;
+        }
+    }
+
+    if root.entry.retry: VerticalLayout {
+        alignment: center;
+
+        Button {
+            text: "Retry";
+            size: Tokens.button-md;
+            intent: ButtonIntent.primary-subtle;
+            clicked => { AutoDownloaderData.action("retry", root.entry.id); }
+        }
+    }
+
+    if root.button != "": VerticalLayout {
+        alignment: center;
+
+        Button {
+            text: root.button;
+            size: Tokens.button-md;
+            intent: ButtonIntent.gray-outline;
+            clicked => { AutoDownloaderData.action(root.action, root.entry.id); }
+        }
+    }
+}
+
 component AutoListCard inherits Row {
     in property <AutoListRow> entry;
     in property <string> action;
     in property <string> button;
+
+    property <bool> tools-below: Form.slim && root.entry.state != "" && (root.entry.retry || root.button != "");
+    property <bool> tools-beside: !root.tools-below && (root.entry.state != "" || root.entry.retry || root.button != "");
 
     min-height: 70px;
     separate: true;
@@ -167,38 +213,29 @@ component AutoListCard inherits Row {
             alignment: center;
 
             RowText { text: root.entry.title; }
-            if root.entry.detail != "": SmallText { text: root.entry.detail; }
-        }
 
-        if root.entry.state != "": VerticalLayout {
-            alignment: center;
+            if root.entry.detail != "": SmallText {
+                text: root.entry.detail;
+                wrap: Form.slim ? word-wrap : no-wrap;
+                max-lines: Form.slim ? 2 : 1;
+            }
 
-            Tag {
-                text: root.entry.state;
-                warning: root.entry.tone == 3;
+            if root.tools-below: HorizontalLayout {
+                padding-top: 6px;
+                alignment: start;
+
+                ListCardTools {
+                    entry: root.entry;
+                    action: root.action;
+                    button: root.button;
+                }
             }
         }
 
-        if root.entry.retry: VerticalLayout {
-            alignment: center;
-
-            Button {
-                text: "Retry";
-                size: Tokens.button-md;
-                intent: ButtonIntent.primary-subtle;
-                clicked => { AutoDownloaderData.action("retry", root.entry.id); }
-            }
-        }
-
-        if root.button != "": VerticalLayout {
-            alignment: center;
-
-            Button {
-                text: root.button;
-                size: Tokens.button-md;
-                intent: ButtonIntent.gray-outline;
-                clicked => { AutoDownloaderData.action(root.action, root.entry.id); }
-            }
+        if root.tools-beside: ListCardTools {
+            entry: root.entry;
+            action: root.action;
+            button: root.button;
         }
     }
 }
@@ -369,7 +406,7 @@ export component AutoDownloaderPage inherits Rectangle {
                         }
 
                         if AutoDownloaderData.editor == 1: Button {
-                            text: AutoDownloaderData.busy ? "Testing…" : "Test this rule";
+                            text: AutoDownloaderData.busy ? "Testing…" : Form.slim ? "Test" : "Test this rule";
                             size: Tokens.button-lg;
                             intent: ButtonIntent.primary-subtle;
                             enabled: !AutoDownloaderData.busy;

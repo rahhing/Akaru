@@ -332,10 +332,10 @@ component TrackLine inherits Row {
     HorizontalLayout {
         padding-left: min(12px, root.inset);
         padding-right: min(10px, root.inset);
-        spacing: 12px;
+        spacing: Form.slim ? 8px : 12px;
 
         GlowText {
-            width: 28px;
+            width: Form.slim ? 24px : 28px;
             text: root.entry.position;
             lit: root.active;
         }
@@ -362,7 +362,7 @@ component TrackLine inherits Row {
         }
 
         Text {
-            width: 64px;
+            width: Form.slim ? 46px : 64px;
             horizontal-alignment: right;
             text: root.entry.duration;
             color: Theme.muted-highlight;

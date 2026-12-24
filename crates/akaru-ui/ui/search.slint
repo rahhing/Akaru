@@ -241,7 +241,7 @@ export component SearchPage inherits Rectangle {
             y: root.question-top - root.typed * 24px;
             width: root.column;
             height: root.question-height;
-            text: "What are you in the mood for?";
+            text: Form.slim ? "What are you\nin the mood for?" : "What are you in the mood for?";
             color: Theme.ink;
             opacity: 1 - min(1, root.typed * 4);
             font-size: root.question-size;
@@ -291,7 +291,7 @@ export component SearchPage inherits Rectangle {
             }
 
             if SearchData.active.length > 0: FlexboxLayout {
-                alignment: center;
+                alignment: Form.slim ? start : center;
                 spacing: 8px;
 
                 for chip[index] in SearchData.active: PillChip {
@@ -323,7 +323,7 @@ export component SearchPage inherits Rectangle {
             text: SearchData.notice;
             color: Theme.muted-highlight;
             font-size: 13px;
-            horizontal-alignment: center;
+            horizontal-alignment: Form.slim ? TextHorizontalAlignment.left : TextHorizontalAlignment.center;
             vertical-alignment: center;
             overflow: elide;
         }

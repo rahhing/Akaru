@@ -239,10 +239,12 @@ component SettingsSheet inherits Modal {
         text <=> DownloadsData.download-path;
     }
 
-    HorizontalLayout {
+    GridLayout {
         spacing: 12px;
 
         TextField {
+            row: 0;
+            col: 0;
             horizontal-stretch: 1;
             preferred-width: 0px;
             label: "Downloads at once";
@@ -250,6 +252,8 @@ component SettingsSheet inherits Modal {
         }
 
         TextField {
+            row: Form.slim ? 1 : 0;
+            col: Form.slim ? 0 : 1;
             horizontal-stretch: 1;
             preferred-width: 0px;
             label: "At once per server (Plex allows 1)";

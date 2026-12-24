@@ -76,7 +76,7 @@ component MetricCard inherits Surface {
         height: 18px;
         text: root.metric.name;
         color: Theme.muted-highlight;
-        font-size: 14px;
+        font-size: Form.slim ? 13px : 14px;
         font-weight: Tokens.weight-medium;
         overflow: elide;
     }
@@ -147,6 +147,41 @@ component PointLegend inherits HorizontalLayout {
         text: point.share == "" ? point.value : point.value + " · " + point.share;
         color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
+        vertical-alignment: center;
+    }
+}
+
+component PointLegends inherits VerticalLayout {
+    in property <[StatsPoint]> points;
+
+    horizontal-stretch: 1;
+    alignment: center;
+
+    for point in root.points: PointLegend { point: point; }
+}
+
+component RingPlot inherits Rectangle {
+    in property <float> progress: 1;
+    in property <StatsPlot> plot;
+
+    height: 172px;
+
+    Image {
+        source: root.plot.graphic;
+        colorize: Theme.brand-text;
+        width: parent.width;
+        height: parent.height;
+        opacity: root.progress;
+        transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.progress;
+        image-fit: contain;
+    }
+
+    Text {
+        text: root.plot.center;
+        color: Theme.ink;
+        font-weight: Tokens.weight-semibold;
+        font-size: Tokens.text-base;
+        horizontal-alignment: center;
         vertical-alignment: center;
     }
 }
@@ -312,33 +347,22 @@ export component ChartCard inherits Surface {
         spacing: root.comparison ? 10px : 14px;
         alignment: start;
         ChartTitle { plot: root.plot; }
-        if root.plot.kind == StatsPlotKind.ring: HorizontalLayout {
+        if root.plot.kind == StatsPlotKind.ring && !Form.slim: HorizontalLayout {
             spacing: 13px;
-            Rectangle {
-                width: min(174px, root.width * 0.43); height: 172px;
-                Image {
-                    source: root.plot.graphic;
-                    colorize: Theme.brand-text;
-                    width: parent.width;
-                    height: parent.height;
-                    opacity: root.progress;
-                    transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.progress;
-                    image-fit: contain;
-                }
-                Text {
-                    text: root.plot.center;
-                    color: Theme.ink;
-                    font-weight: Tokens.weight-semibold;
-                    font-size: Tokens.text-base;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
+
+            RingPlot {
+                width: min(174px, root.width * 0.43);
+                plot: root.plot;
+                progress: root.progress;
             }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                for point in root.plot.points: PointLegend { point: point; }
-            }
+
+            PointLegends { points: root.plot.points; }
+        }
+        if root.plot.kind == StatsPlotKind.ring && Form.slim: VerticalLayout {
+            spacing: 14px;
+
+            RingPlot { plot: root.plot; progress: root.progress; }
+            PointLegends { points: root.plot.points; }
         }
         if root.plot.kind == StatsPlotKind.ranking: VerticalLayout {
             spacing: 10px;

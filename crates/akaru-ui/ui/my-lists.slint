@@ -117,7 +117,6 @@ export global MyListsData {
 }
 
 component FilterMenu inherits PagePanel {
-    width: 464px;
     menu: true;
     title: "Filters";
     trapped: MyListsData.filters-open;
@@ -586,6 +585,7 @@ export component MyListsPage inherits Rectangle {
         }
 
         FilterMenu {
+            width: min(464px, root.content-width);
             presence: root.filter-presence;
             room: parent.height - 16px;
             x: parent.width - self.width - root.gutter;

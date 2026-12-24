@@ -140,6 +140,9 @@ component Card inherits Surface {
     in property <ExtensionCardData> card;
 
     property <bool> unavailable: root.card.blocked && !root.card.installed;
+    property <bool> trust-shown: !Form.slim || root.card.status == "" || root.card.update
+        || !(root.card.installed || root.card.blocked);
+    property <bool> status-shown: root.card.status != "" && !(Form.slim && root.card.update);
 
     height: 196px;
     hovered: hover.has-hover;
@@ -214,12 +217,12 @@ component Card inherits Surface {
                 spacing: 6px;
                 alignment: start;
 
-                VerticalLayout {
+                if root.trust-shown: VerticalLayout {
                     alignment: center;
                     Tag { text: root.card.trust; }
                 }
 
-                if root.card.status != "": VerticalLayout {
+                if root.status-shown: VerticalLayout {
                     alignment: center;
                     Tag { text: root.card.status; warning: root.card.blocked; }
                 }
@@ -575,7 +578,23 @@ component Preference inherits Row {
     }
 }
 
+component DocsButton inherits Button {
+    text: "Docs";
+    intent: ButtonIntent.gray-outline;
+    clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, false); }
+}
+
+component CodeButton inherits Button {
+    text: "Source code";
+    intent: ButtonIntent.gray-outline;
+    clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, true); }
+}
+
 component ExtensionSheet inherits Modal {
+    property <bool> links-below: Form.slim && (ExtensionsData.detail.docs || ExtensionsData.detail.code);
+    property <length> around: 300px + (Form.touch ? Form.safe.top + Form.safe.bottom : 0px)
+        + (root.links-below ? 16px : 0px) + (ExtensionsData.detail-notice != "" ? 36px : 0px);
+
     title: ExtensionsData.detail.name;
     panel-width: 640px;
     dismiss-outside: true;
@@ -605,29 +624,31 @@ component ExtensionSheet inherits Modal {
                 alignment: start;
 
                 Tag { text: ExtensionsData.detail.trust; }
-                if ExtensionsData.detail.status != "": Tag { text: ExtensionsData.detail.status; warning: ExtensionsData.detail.blocked; }
+                if ExtensionsData.detail.status != "" && !(Form.slim && ExtensionsData.detail-updatable): Tag { text: ExtensionsData.detail.status; warning: ExtensionsData.detail.blocked; }
             }
         }
 
-        if ExtensionsData.detail.docs: Button {
+        if ExtensionsData.detail.docs && !Form.slim: DocsButton {
             cross-axis-self-alignment: center;
-            text: "Docs";
-            intent: ButtonIntent.gray-outline;
             interactive: root.active;
-            clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, false); }
         }
 
-        if ExtensionsData.detail.code: Button {
+        if ExtensionsData.detail.code && !Form.slim: CodeButton {
             cross-axis-self-alignment: center;
-            text: "Source code";
-            intent: ButtonIntent.gray-outline;
             interactive: root.active;
-            clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, true); }
         }
     }
 
+    if root.links-below: HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+
+        if ExtensionsData.detail.docs: DocsButton { interactive: root.active; }
+        if ExtensionsData.detail.code: CodeButton { interactive: root.active; }
+    }
+
     ScrollView {
-        height: min(details.preferred-height, max(160px, root.height - 300px - (ExtensionsData.detail-notice != "" ? 36px : 0px)));
+        height: min(details.preferred-height, max(160px, root.height - root.around));
         content-width: self.width;
         content-height: details.preferred-height;
         content-y: ExtensionsData.focus-preferences ? min(0px, self.visible-height - self.content-height) : 0px;
