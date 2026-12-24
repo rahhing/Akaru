@@ -1,5 +1,6 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { Form } from "../form.slint";
 import { FocusState } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Button, ButtonIntent } from "buttons.slint";
@@ -130,7 +131,7 @@ export component RowNotice inherits Reveal {
 
     accessible-role: groupbox;
     accessible-label: root.text;
-    height: 52px;
+    height: Form.slim ? max(52px, words.preferred-height + 24px) : 52px;
 
     Rectangle {
         border-radius: min(14px, Look.panel-corner);
@@ -150,10 +151,11 @@ export component RowNotice inherits Reveal {
                 cross-axis-self-alignment: center;
             }
 
-            Text {
+            words := Text {
                 text: root.text;
                 color: Theme.ink.with-alpha(0.78);
                 font-size: Tokens.text-sm;
+                wrap: Form.slim ? word-wrap : no-wrap;
                 vertical-alignment: center;
                 overflow: elide;
                 horizontal-stretch: 1;

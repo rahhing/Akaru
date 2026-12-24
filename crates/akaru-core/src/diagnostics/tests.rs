@@ -7,7 +7,7 @@ use std::{
 use akaru_types::ServerBackend;
 use serde_json::{Value, json};
 use tempfile::tempdir;
-use tracing::{Span, debug, field, info, info_span, subscriber::with_default};
+use tracing::{Span, debug, error, field, info, info_span, subscriber::with_default, warn};
 use url::Url;
 
 use crate::{
@@ -194,6 +194,26 @@ fn sinks_share_redaction_and_bound_file_and_ring_retention() {
             assert_eq!(entry, *in_ring);
         }
     }
+}
+
+#[test]
+fn the_window_of_a_phone_logs_only_errors() {
+    let temp = tempdir().unwrap();
+    let (diagnostics, subscriber) = setup(temp.path(), LogConfig::default()).unwrap();
+
+    with_default(subscriber, || {
+        warn!(target: "winit::platform_impl::ios::window", "ignored on iOS");
+        error!(target: "winit::platform_impl::ios::window", "no window");
+        warn!(target: "winit::window", "no icon");
+    });
+
+    let messages: Vec<_> = diagnostics
+        .recent_logs()
+        .iter()
+        .map(|entry| entry.fields["message"].clone())
+        .collect();
+
+    assert_eq!(messages, ["no window", "no icon"]);
 }
 
 #[test]

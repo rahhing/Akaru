@@ -19,8 +19,9 @@ use super::{
     step,
 };
 use crate::{
-    AppWindow, Form, LinkData, MangaImage, MangaReaderData, MetadataData, NavState, Navigation,
-    PageKind, PlaybackFailure, SafeEdges, SpotlightData, TitleMenu, VideoData, appearance, form,
+    AppWindow, BackdropSpotlightData, DownloadsData, Form, HomeData, LinkData, MangaImage,
+    MangaReaderData, MetadataData, MyListsData, NavState, Navigation, PageKind, PlaybackFailure,
+    SafeEdges, SpotlightData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -35,6 +36,10 @@ const FRAME: Duration = Duration::from_millis(16);
 const PHONE: PhysicalSize = PhysicalSize {
     width: 390,
     height: 844,
+};
+const TURNED: PhysicalSize = PhysicalSize {
+    width: 844,
+    height: 390,
 };
 const TABLET: PhysicalSize = PhysicalSize {
     width: 834,
@@ -736,6 +741,11 @@ fn every_place_opens_with_a_finger_on_a_laid_tablet() {
 fn cards_open_and_hold(size: PhysicalSize) {
     let walk = Walk::new(size);
     let menu = || walk.ui.global::<TitleMenu>().get_open();
+    let titles = || {
+        walk.cards()
+            .into_iter()
+            .filter(|card| card.name != "Home menu")
+    };
     let mut missing = Vec::new();
 
     walk.settle();
@@ -750,7 +760,7 @@ fn cards_open_and_hold(size: PhysicalSize) {
             let mut held = false;
 
             walk.open(page.clone(), kind);
-            for card in walk.cards() {
+            for card in titles() {
                 walk.hold(card.at, Duration::from_millis(650));
                 walk.wait(Duration::from_millis(400));
 
@@ -787,7 +797,7 @@ fn cards_open_and_hold(size: PhysicalSize) {
             }
 
             let failure = || walk.ui.global::<PlaybackFailure>().get_visible();
-            let opened = walk.cards().into_iter().any(|card| {
+            let opened = titles().any(|card| {
                 walk.tap(card.at);
                 walk.ui.get_page() != kind || failure()
             });
@@ -977,6 +987,12 @@ fn the_keyboard_covers_no_field(size: PhysicalSize) {
         hidden.extend(walk.hidden_fields(&format!("{kind:?}")));
     }
 
+    walk.open(Page::MyLists(Default::default()), PageKind::MyLists);
+    walk.ui.global::<MyListsData>().set_editing(true);
+    walk.wait(Duration::from_millis(500));
+    hidden.extend(walk.hidden_fields("List entry"));
+    walk.ui.global::<MyListsData>().set_editing(false);
+
     walk.go_home();
     walk.ui.global::<SpotlightData>().set_open(true);
     walk.wait(Duration::from_millis(500));
@@ -1019,6 +1035,123 @@ fn the_keyboard_covers_no_field(size: PhysicalSize) {
 
     assert!(hidden.is_empty(), "{hidden:#?}");
     assert!(walk.fields.get() > 15, "{}", walk.fields.get());
+}
+
+#[test]
+fn the_play_button_keeps_to_the_title_on_show() {
+    if !runs_alone("the_play_button_keeps_to_the_title_on_show") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let picture = slint::Image::from_rgb8(slint::SharedPixelBuffer::new(16, 9));
+
+    for index in 1..=12 {
+        for size in ["1440/640", "360/540"] {
+            let url = format!("https://picsum.photos/seed/akaru-{index}/{size}");
+
+            walk.session.artwork.seed(&url, &picture);
+        }
+    }
+
+    walk.go_home();
+    walk.open(Page::title(synthetic_key("2")), PageKind::Title);
+    walk.go_home();
+
+    let title = walk.ui.global::<BackdropSpotlightData>().get_item().title;
+    let offer = walk.ui.global::<HomeData>().get_play_label();
+
+    assert_eq!(
+        (title.as_str(), offer.as_str()),
+        ("Glass Harbor", "Resume episode 2")
+    );
+}
+
+#[test]
+fn a_turned_phone_lists_every_place() {
+    if !runs_alone("a_turned_phone_lists_every_place") {
+        return;
+    }
+
+    let walk = Walk::new(TURNED);
+
+    walk.ui.global::<Form>().set_safe(SafeEdges {
+        left: 62.0,
+        right: 62.0,
+        bottom: 21.0,
+        ..Default::default()
+    });
+    walk.settle();
+    walk.show_places(true);
+
+    let places = [
+        "Home",
+        "Libraries",
+        "Discover",
+        "Schedule",
+        "Manga",
+        "Novels",
+        "Music",
+        "My lists",
+        "Downloads",
+        "Settings",
+        "Stats",
+        "Extensions",
+        "Match inbox",
+    ]
+    .map(|place| (place, walk.named(place)));
+
+    walk.take("turned", "places");
+    for (index, (place, rect)) in places.iter().enumerate() {
+        let rect = rect.unwrap_or_else(|| panic!("{place} is missing"));
+
+        assert!(rect.max_x() <= TURNED.width as f32, "{place}: {rect:?}");
+        assert!(rect.max_y() <= TURNED.height as f32, "{place}: {rect:?}");
+        for (other, beside) in &places[index + 1..] {
+            assert!(
+                beside.is_none_or(|beside| !beside.contains(rect.center())),
+                "{place} lies under {other}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_slim_phone_shows_the_tools_of_a_page() {
+    if !runs_alone("a_slim_phone_shows_the_tools_of_a_page") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let mut cut = Vec::new();
+
+    walk.settle();
+    for (page, kind, tools) in [
+        (
+            Page::Downloads(Default::default()),
+            PageKind::Downloads,
+            ["Check rules now", "Download settings", "Show episodes"].as_slice(),
+        ),
+        (
+            Page::Extensions(Default::default()),
+            PageKind::Extensions,
+            ["Add repository", "Refresh repositories"].as_slice(),
+        ),
+    ] {
+        walk.open(page, kind);
+        walk.ui.global::<DownloadsData>().set_tab(3);
+        walk.wait(Duration::from_millis(400));
+        walk.take("tools", &format!("{kind:?}"));
+        for tool in tools {
+            let right = walk.named(tool).map(|rect| rect.max_x());
+
+            if right.is_none_or(|right| right > PHONE.width as f32) {
+                cut.push(format!("{kind:?} {tool}: {right:?}"));
+            }
+        }
+    }
+
+    assert!(cut.is_empty(), "{cut:#?}");
 }
 
 #[test]

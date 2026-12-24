@@ -41,7 +41,7 @@ export component StyleNavigation inherits NavigationFrame {
         Rectangle {
             y: -28px;
             height: parent.height + 28px;
-            background: @linear-gradient(0deg, Theme.background.with-alpha(0.97 * (1 - root.menu-presence)) 74%, Theme.background.with-alpha(0) 100%);
+            background: @linear-gradient(0deg, Theme.background.with-alpha(1 - root.menu-presence) 74%, Theme.background.with-alpha(0) 100%);
         }
 
         TouchArea { }

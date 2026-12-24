@@ -1,11 +1,15 @@
 use std::{cell::Cell, path::PathBuf, time::Duration};
 
 use i_slint_core::{lengths::LogicalEdges, window::WindowInner, with_existing_context};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained};
-use objc2_foundation::NSObject;
+use objc2::{
+    DefinedClass, MainThreadMarker, MainThreadOnly, available, define_class, msg_send,
+    rc::Retained, sel,
+};
+use objc2_foundation::{NSNotificationCenter, NSObject};
 use objc2_ui_kit::{
-    UIAccessibilityIsReduceMotionEnabled, UIApplication, UIResponder, UIUserInterfaceStyle, UIView,
-    UIViewAutoresizing,
+    UIAccessibilityIsReduceMotionEnabled, UIAccessibilityReduceMotionStatusDidChangeNotification,
+    UIApplication, UIDevice, UIEdgeInsets, UIResponder, UIUserInterfaceIdiom, UIUserInterfaceStyle,
+    UIView, UIViewAutoresizing, UIViewLayoutRegion, UIViewLayoutRegionAdaptivityAxis,
 };
 use slint::{
     ComponentHandle, PlatformError, Timer, Weak,
@@ -19,7 +23,7 @@ use slint::{
     },
 };
 
-use crate::{AppWindow, Theme, VideoData};
+use crate::{AppWindow, Form, Theme, VideoData};
 
 const LOW: f64 = 500.0;
 
@@ -49,6 +53,13 @@ define_class!(
 
             self.tell();
         }
+
+        #[unsafe(method(motionChanged))]
+        fn calmed(&self) {
+            if let Some(ui) = self.ivars().ui.upgrade() {
+                ui.global::<Form>().invoke_changed_form();
+            }
+        }
     }
 );
 
@@ -66,6 +77,14 @@ impl Edges {
         );
         edges.setUserInteractionEnabled(false);
         view.addSubview(&edges);
+        unsafe {
+            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                &edges,
+                sel!(motionChanged),
+                Some(UIAccessibilityReduceMotionStatusDidChangeNotification),
+                None,
+            );
+        }
         edges.tell();
     }
 
@@ -73,7 +92,7 @@ impl Edges {
         let Some(ui) = self.ivars().ui.upgrade() else {
             return;
         };
-        let edges = self.safeAreaInsets();
+        let edges = self.insets();
 
         WindowInner::from_pub(ui.window()).set_window_item_safe_area(LogicalEdges::new(
             edges.top as f32,
@@ -83,6 +102,21 @@ impl Edges {
         ));
         show_status(&ui);
         self.settle();
+    }
+
+    fn insets(&self) -> UIEdgeInsets {
+        let pad =
+            UIDevice::currentDevice(self.mtm()).userInterfaceIdiom() == UIUserInterfaceIdiom::Pad;
+
+        if pad && available!(ios = 26.0) {
+            self.edgeInsetsForLayoutRegion(
+                &UIViewLayoutRegion::safeAreaLayoutRegionWithCornerAdaptation(
+                    UIViewLayoutRegionAdaptivityAxis::Vertical,
+                ),
+            )
+        } else {
+            self.safeAreaInsets()
+        }
     }
 
     fn settle(&self) {

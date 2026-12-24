@@ -375,7 +375,7 @@ export component PhonePlayerPage inherits Rectangle {
     property <bool> menu-open: VideoData.menu != VideoMenuKind.none;
     property <bool> tracks-open: VideoData.menu == VideoMenuKind.subtitles || VideoData.menu == VideoMenuKind.audio;
     property <bool> controlled: !root.upright && (VideoData.controls-visible || root.menu-open) && !VideoData.episodes-open && touch.wanted < 0;
-    property <bool> rests: VideoData.resting && !root.upright && !root.menu-open && !VideoData.episodes-open && VideoData.up-next == "";
+    property <bool> rests: VideoData.resting && !PlayerTouch.seeking && !root.upright && !root.menu-open && !VideoData.episodes-open && VideoData.up-next == "";
     property <bool> skippable: VideoData.skip-label != "" && VideoData.up-next == "" && !root.menu-open && (root.upright || !VideoData.episodes-open);
     property <string> episode: VideoData.episode-title;
     property <string> skip-words;
@@ -441,18 +441,21 @@ export component PhonePlayerPage inherits Rectangle {
             image-fit: PlayerTouch.filled ? cover : contain;
         }
 
+        touch := PictureTouch {
+            width: parent.width;
+            height: parent.height;
+            can-leave: root.upright;
+        }
+
         rest := Presence { open: root.rests; }
         if rest.mounted: PauseScreen {
             width: parent.width;
             height: parent.height;
             presence: rest.amount;
             skip-room: 0px;
-        }
-
-        touch := PictureTouch {
-            width: parent.width;
-            height: parent.height;
-            can-leave: root.upright;
+            brief: true;
+            inset: max(Form.safe.left, Form.safe.right);
+            middle: VideoData.style == PlayerStyle.big-type ? 0px : 292px;
         }
 
         StatusHint { room: parent.width - 32px; }
@@ -506,9 +509,16 @@ export component PhonePlayerPage inherits Rectangle {
     if listed.mounted: Rectangle {
         opacity: listed.amount;
 
-        TouchArea { clicked => { VideoData.toggle-episodes(); } }
+        TouchArea {
+            x: 0px;
+            width: parent.width - list.width;
+            accessible-role: button;
+            accessible-label: "Close the episode list";
+            accessible-action-default => { VideoData.toggle-episodes(); }
+            clicked => { VideoData.toggle-episodes(); }
+        }
 
-        Rectangle {
+        list := Rectangle {
             x: parent.width - self.width + (1 - listed.amount) * Motion.rise * 2;
             width: min(380px + Form.safe.right, root.width * 0.62);
             background: Overlay.dark.with-alpha(0.9);
@@ -528,6 +538,9 @@ export component PhonePlayerPage inherits Rectangle {
 
     shade := Presence { open: root.menu-open; }
     if shade.mounted: TouchArea {
+        accessible-role: button;
+        accessible-label: "Close the menu";
+        accessible-action-default => { VideoData.open-menu(VideoMenuKind.none); }
         clicked => { VideoData.open-menu(VideoMenuKind.none); }
 
         Rectangle { background: Overlay.dark.with-alpha(0.5 * shade.amount); }

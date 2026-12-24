@@ -8,7 +8,7 @@ import { CountBadge } from "../components/nav-bar.slint";
 import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { TitleMenu } from "../state.slint";
+import { PagePlace, TitleMenu } from "../state.slint";
 
 export component WideAction inherits Rectangle {
     in property <string> text;
@@ -227,6 +227,16 @@ export component UprightPicture inherits Rectangle {
         source: root.cover.width > 0 && (root.width < root.height * 1.2 || root.banner.width == 0) ? root.cover : root.banner;
         words: root.words;
     }
+}
+
+export component ClockShade inherits Rectangle {
+    property <float> covered: clamp(PagePlace.travelled / 48px, 0, 1);
+
+    y: 0px;
+    height: Form.safe.top + 16px;
+    background: @linear-gradient(180deg, Theme.background.with-alpha(0.94 * root.covered) 0%,
+        Theme.background.with-alpha(0.86 * root.covered) 55%, Theme.background.with-alpha(0.55 * root.covered) 72%,
+        Theme.background.with-alpha(0.2 * root.covered) 86%, Theme.background.with-alpha(0) 100%);
 }
 
 export component WordShade inherits Rectangle {

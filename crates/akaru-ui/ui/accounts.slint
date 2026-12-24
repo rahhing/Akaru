@@ -222,7 +222,7 @@ export component AccountsPage inherits Rectangle {
                     if Form.slim: Button {
                         keyboard: true;
                         text: "My lists";
-                        size: Form.target;
+                        size: Tokens.button-lg;
                         intent: ButtonIntent.gray-subtle;
                         clicked => { AccountsData.open-lists(); }
                     }

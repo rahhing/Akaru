@@ -78,6 +78,7 @@ import { GridMetrics } from "components/grid.slint";
 import { LibrariesPage, LibraryPage } from "libraries.slint";
 import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, BackdropSpotlightData, PlayerEpisode, PlayerFact, PlayerStyle, TitleData, TrackRow, VideoData } from "pages.slint";
 import { PlayerPage } from "player.slint";
+import { ClockShade } from "phone/parts.slint";
 import { PhonePlayerPage } from "phone/player.slint";
 import { PagePull } from "phone/refresh.slint";
 import { PlayerTouch } from "phone/touch.slint";
@@ -832,6 +833,8 @@ export component AppWindow inherits Window {
 
         }
 
+        if Form.touch && Form.safe.top > 0px && root.chrome: ClockShade { width: root.width; }
+
         NavigationHost {
             width: root.width;
             height: root.height;
@@ -919,7 +922,7 @@ export component AppWindow inherits Window {
             presence: profile-menu.amount;
             width: root.width;
             height: root.height;
-            anchor-x: Form.slim ? Form.margin : root.horizontal ? NavState.bar-end - 290px : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 302px - ShellLayout.right;
+            anchor-x: Form.phone ? Form.margin : root.horizontal ? NavState.bar-end - 290px : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 302px - ShellLayout.right;
             anchor-bottom: root.height - 12px - ShellLayout.bottom;
             below: ShellLayout.edge == NavigationEdge.top;
             anchor-top: NavState.bar-bottom + 12px;
@@ -1144,13 +1147,13 @@ export component AppWindow inherits Window {
             presence: notifications.amount;
             width: Form.slim ? root.width - 2 * Form.margin : min(390px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             available-height: min(450px, max(0px, root.height - ShellLayout.top - ShellLayout.bottom - 34px));
-            x: Form.slim ? Form.margin : root.horizontal ? clamp(NavState.bar-end - self.width, 16px, root.width - self.width - 12px) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
+            x: Form.phone ? root.width - self.width - Form.margin : root.horizontal ? clamp(NavState.bar-end - self.width, 16px, root.width - self.width - 12px) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
             y: (ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px) + self.rise;
         }
 
         NotificationStack {
-            width: min(360px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
-            x: root.width - self.width - 16px - (root.chrome ? ShellLayout.right : 0px);
+            width: Form.slim ? root.width - 2 * Form.margin : min(360px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
+            x: Form.phone ? root.width - self.width - Form.margin : root.width - self.width - 16px - (root.chrome ? ShellLayout.right : 0px);
             y: root.chrome ? ShellLayout.top + ShellLayout.page-top + 8px : Form.safe.top + 16px;
         }
 

@@ -293,6 +293,16 @@ component ExtensionSearch inherits TextField {
     edited(value) => { ExtensionsData.search-edited(value); }
 }
 
+component RefreshButton inherits IconButton {
+    icon: @image-url("assets/icons/refresh.svg");
+    tip: "Refresh repositories";
+    size: Tokens.button-lg;
+    intent: ButtonIntent.gray-outline;
+    enabled: !ExtensionsData.busy;
+    focused: FocusState.is(Ids.extensions, 2, 3);
+    clicked => { ExtensionsData.refresh(); }
+}
+
 export component ExtensionsPage inherits Rectangle {
     property <bool> filtered: ExtensionsData.search != "" || ExtensionsData.kind > 0;
     property <bool> unloaded: ExtensionsData.failed && ExtensionsData.can-retry && ExtensionsData.tab == 1
@@ -353,6 +363,8 @@ export component ExtensionsPage inherits Rectangle {
                         focused: FocusState.is(Ids.extensions, 2, 2);
                         clicked => { ExtensionsData.open-repositories(); }
                     }
+
+                    if Form.slim: RefreshButton { }
                 }
             }
 
@@ -379,7 +391,7 @@ export component ExtensionsPage inherits Rectangle {
 
                 SelectField {
                     cross-axis-self-alignment: center;
-                    width: 176px;
+                    width: Form.slim ? clamp(root.width - 2 * Form.margin - 198px, 130px, 176px) : 176px;
                     horizontal-stretch: 0;
                     accessible-label: "Kind";
                     model: ["All kinds", "Anime torrents", "Online streaming", "Manga", "Catalogs", "Metadata providers", "Trackers", "Release calendars", "Plugins", "Themes", "Novels", "Other"];
@@ -387,16 +399,7 @@ export component ExtensionsPage inherits Rectangle {
                     selected(index) => { ExtensionsData.kind-selected(index); }
                 }
 
-                IconButton {
-                    icon: @image-url("assets/icons/refresh.svg");
-                    tip: "Refresh repositories";
-                    size: Tokens.button-lg;
-                    intent: ButtonIntent.gray-outline;
-                    enabled: !ExtensionsData.busy;
-                    focused: FocusState.is(Ids.extensions, 2, 3);
-                    cross-axis-self-alignment: center;
-                    clicked => { ExtensionsData.refresh(); }
-                }
+                if !Form.slim: RefreshButton { cross-axis-self-alignment: center; }
             }
 
             if Form.slim: VerticalLayout {

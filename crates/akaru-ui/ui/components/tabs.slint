@@ -179,6 +179,7 @@ export component WordStrip inherits Rectangle {
 
 export component SegmentedStrip inherits WordStrip {
     in property <[string]> items;
+    in property <bool> interactive: true;
     in property <int> section-id;
     in property <int> row-id;
     in-out property <int> current;
@@ -191,6 +192,7 @@ export component SegmentedStrip inherits WordStrip {
     picker := Segmented {
         x: 0px;
         items: root.items;
+        interactive: root.interactive;
         section-id: root.section-id;
         row-id: root.row-id;
         current <=> root.current;

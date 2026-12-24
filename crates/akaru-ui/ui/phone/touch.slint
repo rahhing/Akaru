@@ -8,6 +8,7 @@ import { VolumeTone } from "../player/volume.slint";
 
 export global PlayerTouch {
     in-out property <bool> hurried;
+    in-out property <bool> seeking;
     in-out property <bool> filled;
     callback toggle-controls();
     callback keep-controls();
@@ -20,6 +21,7 @@ enum Drag { none, along, volume, away }
 
 export component PictureTouch inherits Rectangle {
     in property <bool> can-leave;
+    in property <length> ceiling: 18px + (Form.sideways ? Form.safe.top : 0px);
     property <Drag> drag;
     property <length> start-x;
     property <length> start-y;
@@ -74,6 +76,7 @@ export component PictureTouch inherits Rectangle {
         root.down = false;
         root.drag = Drag.none;
         root.wanted = -1;
+        PlayerTouch.seeking = false;
         PlayerStage.seek-fraction = -1;
     }
 
@@ -144,6 +147,7 @@ export component PictureTouch inherits Rectangle {
                     }
                     if root.drag == Drag.along {
                         root.wanted = clamp(root.from + across / root.width * 0.4, 0, 1);
+                        PlayerTouch.seeking = true;
                         VideoData.hover-at(root.wanted);
                     } else if root.drag == Drag.volume {
                         VolumeTone.step((root.last-y - self.mouse-y) / root.height * 110);
@@ -162,7 +166,7 @@ export component PictureTouch inherits Rectangle {
         animate presence { duration: Motion.quick; easing: Tokens.ease-calm; }
         visible: self.presence > 0;
         opacity: self.presence;
-        y: 18px + (Form.sideways ? Form.safe.top : 0px);
+        y: root.ceiling;
         width: speed.preferred-width + 28px;
         height: 34px;
         border-radius: 17px;

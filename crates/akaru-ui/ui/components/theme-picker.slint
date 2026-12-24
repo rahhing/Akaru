@@ -156,7 +156,9 @@ component PreviewOption inherits ActionTarget {
 
 export component ThemeGallery inherits Rectangle {
     in property <bool> positions;
-    in property <int> group;
+    in property <int> first;
+    in property <int> count;
+    in property <int> columns: 5;
     in property <int> focused-item: -1;
     property <length> gap: root.width < 740px ? 8px : 12px;
     property <int> placed: ShellLayout.match-style ? 0 : ShellLayout.edge == NavigationEdge.top ? 1 : ShellLayout.edge == NavigationEdge.left ? 2 : ShellLayout.edge == NavigationEdge.right ? 3 : 4;
@@ -176,10 +178,10 @@ export component ThemeGallery inherits Rectangle {
         }
     }
 
-    if !root.positions && root.group < SettingsData.themes.length: HorizontalLayout {
+    if !root.positions: HorizontalLayout {
         spacing: root.gap;
-        for index in SettingsData.themes[root.group].options.length: PreviewOption {
-            property <ThemeOption> option: SettingsData.themes[root.group].options[index];
+        for index in min(root.count, root.columns): PreviewOption {
+            property <ThemeOption> option: SettingsData.themes[floor((root.first + index) / 5)].options[mod(root.first + index, 5)];
             label: self.option.name;
             palette: self.option.preview;
             edge: ShellLayout.edge;
@@ -187,7 +189,7 @@ export component ThemeGallery inherits Rectangle {
             focused: root.focused-item == index;
             activated => { SettingsData.select-theme(self.option.id); }
         }
-        for index in max(0, 5 - SettingsData.themes[root.group].options.length): Rectangle { horizontal-stretch: 1; }
+        for index in max(0, root.columns - root.count): Rectangle { horizontal-stretch: 1; }
     }
 }
 

@@ -222,6 +222,7 @@ export component ShelfArrow inherits Rectangle {
     accessible-action-default => { root.turn(); }
 
     Rectangle {
+        visible: !Form.phone;
         width: 34px;
         height: 34px;
         border-radius: 17px;
@@ -235,6 +236,7 @@ export component ShelfArrow inherits Rectangle {
         }
     }
     touch := TouchArea {
+        enabled: !Form.phone;
         mouse-cursor: pointer;
         clicked => { root.turn(); }
     }

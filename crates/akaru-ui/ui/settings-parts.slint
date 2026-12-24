@@ -121,14 +121,31 @@ export component PlaceHeading inherits VerticalLayout {
         subtitle: root.subtitle;
     }
 
-    if !PageLayout.titled: Text {
+    if !PageLayout.titled: Rectangle {
         height: PageLayout.heading-height;
-        text: root.title;
-        color: Theme.ink;
-        font-size: PageLayout.heading-size;
-        font-weight: Look.page-weight;
-        vertical-alignment: center;
-        overflow: elide;
+
+        whole := Text {
+            visible: false;
+            x: 0px;
+            y: 0px;
+            width: 0px;
+            text: root.title;
+            font-size: PageLayout.heading-size;
+            font-weight: Look.page-weight;
+        }
+
+        Text {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            text: root.title;
+            color: Theme.ink;
+            font-size: PageLayout.heading-size * (Form.slim ? clamp((parent.width - 2px) / max(1px, whole.preferred-width), 0.7, 1) : 1);
+            font-weight: Look.page-weight;
+            vertical-alignment: center;
+            overflow: elide;
+        }
     }
 
     if !PageLayout.titled && root.subtitle != "": SettingsDescription { text: root.subtitle; }

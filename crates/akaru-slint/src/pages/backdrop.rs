@@ -1,5 +1,5 @@
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     collections::HashSet,
     rc::Rc,
     time::Duration,
@@ -21,6 +21,7 @@ pub(super) struct Backdrop {
     draw: fn(&AppWindow, Image),
     candidates: Box<dyn Fn() -> Vec<String>>,
     subject: Box<dyn Fn(&str) -> Slide>,
+    offer: OnceCell<Box<dyn Fn(&str)>>,
     spotlight_hovered: Cell<bool>,
     initial: RefCell<String>,
     shown: RefCell<String>,
@@ -54,6 +55,7 @@ impl Backdrop {
             draw,
             candidates: Box::new(candidates),
             subject: Box::new(subject),
+            offer: OnceCell::new(),
             spotlight_hovered: Cell::new(false),
             initial: RefCell::default(),
             shown: RefCell::default(),
@@ -73,8 +75,14 @@ impl Backdrop {
         })
     }
 
-    pub(super) fn connect_home(self: &Rc<Self>, ui: &AppWindow, initial: String) {
+    pub(super) fn connect_home(
+        self: &Rc<Self>,
+        ui: &AppWindow,
+        initial: String,
+        offer: impl Fn(&str) + 'static,
+    ) {
         self.home.set(true);
+        self.offer.get_or_init(|| Box::new(offer));
         self.update_neighbors(ui, &[], 0);
         self.connect(ui, initial);
     }
@@ -449,6 +457,9 @@ impl Backdrop {
         let mut subject = if nothing_chosen || (!self.home.get() && image.size().width == 0) {
             Slide::default()
         } else {
+            if let Some(offer) = self.offer.get() {
+                offer(url);
+            }
             (self.subject)(url)
         };
 
@@ -578,6 +589,7 @@ mod tests {
 
     use akaru_app::App;
     use slint::{Rgba8Pixel, SharedPixelBuffer};
+    use tokio::runtime::Runtime;
 
     use super::*;
     use crate::screenshot::review_shots::review_window;
@@ -590,14 +602,7 @@ mod tests {
         Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::new(width, 9))
     }
 
-    #[test]
-    fn a_following_picture_settles_on_the_last_chosen_title_and_never_returns_to_the_rotation() {
-        let (pump, ui, _context) = review_window(1024, 640);
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-
+    fn stage(ui: &AppWindow, runtime: &Runtime, candidates: &'static [&str]) -> Rc<Backdrop> {
         let app = Arc::new(App::synthetic().unwrap());
         let artwork = ArtworkStore::install(runtime.handle().clone(), app).unwrap();
 
@@ -605,20 +610,57 @@ mod tests {
             artwork.seed(url, &picture(width));
         }
 
-        let backdrop = Backdrop::new(
-            &ui,
+        Backdrop::new(
+            ui,
             artwork,
             |ui, image| ui.global::<crate::HomeData>().set_banner(image),
-            || vec![TURNING.to_owned()],
+            move || candidates.iter().map(ToString::to_string).collect(),
             |url| Slide {
                 title: url.into(),
                 ..Slide::default()
             },
-        );
+        )
+    }
+
+    fn runtime() -> Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+    }
+
+    #[test]
+    fn only_the_title_on_show_is_offered() {
+        let (pump, ui, _context) = review_window(1024, 640);
+        let runtime = runtime();
+
+        let backdrop = stage(&ui, &runtime, &[TURNING, FIRST, SECOND]);
+        let offered = Rc::new(RefCell::new(Vec::new()));
+        let heard = offered.clone();
+
+        backdrop.connect_home(&ui, TURNING.to_owned(), move |url| {
+            heard.borrow_mut().push(url.to_owned());
+        });
+        backdrop.refresh();
+        pump.pass(HOVER_SETTLE * 2);
+
+        let shown = ui.global::<BackdropSpotlightData>().get_item().title;
+
+        assert_eq!(shown, TURNING);
+        assert!(!offered.borrow().is_empty());
+        assert!(offered.borrow().iter().all(|url| url == TURNING));
+    }
+
+    #[test]
+    fn a_following_picture_settles_on_the_last_chosen_title_and_never_returns_to_the_rotation() {
+        let (pump, ui, _context) = review_window(1024, 640);
+        let runtime = runtime();
+
+        let backdrop = stage(&ui, &runtime, &[TURNING]);
         let banner = || ui.global::<crate::HomeData>().get_banner().size().width;
         let title = || ui.global::<BackdropSpotlightData>().get_item().title;
 
-        backdrop.connect_home(&ui, TURNING.to_owned());
+        backdrop.connect_home(&ui, TURNING.to_owned(), |_| {});
         backdrop.set_following(true);
 
         backdrop.follow(FIRST);

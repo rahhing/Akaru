@@ -560,6 +560,7 @@ export component ToggleSwitch inherits Rectangle {
 
     accessible-role: checkbox;
     accessible-label: root.label;
+    accessible-checkable: true;
     accessible-checked: root.checked;
     accessible-enabled: root.enabled && root.interactive;
     accessible-action-default => { if root.enabled && root.interactive { root.toggled(); } }

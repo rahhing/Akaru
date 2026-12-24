@@ -5,6 +5,7 @@ import { Motion } from "motion.slint";
 import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { ShellLayout } from "../settings-data.slint";
 import { Look, StyleOption, StylePreviewBlock, Styles } from "../styles.slint";
 
 export component StylePreview inherits Rectangle {
@@ -53,6 +54,7 @@ export component StyleTile inherits Rectangle {
 
     accessible-role: radio-button;
     accessible-label: root.option.name + ", " + root.option.line;
+    accessible-checkable: true;
     accessible-checked: root.current;
     accessible-action-default => { root.chosen(); }
 
@@ -156,6 +158,9 @@ export component StyleSheet inherits Rectangle {
     in property <bool> open;
     callback close();
 
+    property <length> above: Form.phone ? Form.safe.top : 0px;
+    property <length> room: root.height - root.above - (Form.phone ? ShellLayout.bottom-overlay : 0px);
+
     background: #000000.with-alpha(root.presence * 0.3);
 
     TouchArea {
@@ -166,9 +171,9 @@ export component StyleSheet inherits Rectangle {
 
     Rectangle {
         x: round((parent.width - self.width) / 2px) * 1px;
-        y: round((parent.height - self.height) / 2px) * 1px + (1 - root.presence) * Motion.rise;
-        width: min(780px, root.width - 48px, max(320px, (root.height - 340px) * 2 + 76px));
-        height: body.preferred-height;
+        y: root.above + round((root.room - self.height) / 2px) * 1px + (1 - root.presence) * Motion.rise;
+        width: min(780px, root.width - 48px, max(Form.sideways ? 420px : 320px, (root.height - 340px) * 2 + 76px));
+        height: Form.phone ? min(root.room - 24px, body.preferred-height) : body.preferred-height;
         border-radius: Look.panel-corner;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.12);
@@ -182,31 +187,37 @@ export component StyleSheet inherits Rectangle {
 
         TouchArea { }
 
-        body := VerticalLayout {
-            padding: 24px;
-            spacing: 14px;
+        Flickable {
+            content-width: self.width;
+            content-height: max(self.height, body.preferred-height);
+            interactive: body.preferred-height > self.height + 0.5px;
 
-            HorizontalLayout {
-                Text {
-                    text: "Style";
-                    color: Theme.ink;
-                    font-size: 22px;
-                    font-weight: Tokens.weight-semibold;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
+            body := VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+
+                HorizontalLayout {
+                    Text {
+                        text: "Style";
+                        color: Theme.ink;
+                        font-size: 22px;
+                        font-weight: Tokens.weight-semibold;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+
+                    Button {
+                        rounded: true;
+                        text: "Done";
+                        clicked => { root.close(); }
+                    }
                 }
 
-                Button {
-                    rounded: true;
-                    text: "Done";
-                    clicked => { root.close(); }
+                StyleGrid {
+                    height: self.preferred-height;
+                    focused: Styles.focused;
+                    enabled: root.open;
                 }
-            }
-
-            StyleGrid {
-                height: self.preferred-height;
-                focused: Styles.focused;
-                enabled: root.open;
             }
         }
 

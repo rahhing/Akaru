@@ -132,10 +132,9 @@ component StyleChoice inherits Rectangle {
 export component OnboardingPage inherits Rectangle {
     property <bool> skippable: (card.shown-step == 3 && OnboardingData.anilist != 2)
         || (card.shown-step == 4 && OnboardingData.servers.length == 0 && OnboardingData.folders.length == 0);
+    property <[string]> guides: ["Navigation", "Online", "Torrent", "Debrid"];
 
     card := StepCard {
-        property <[string]> guides: ["Navigation", "Online", "Torrent", "Debrid"];
-
         step: OnboardingData.step;
         panel-width: self.shown-step == 2 && root.height >= 840px ? 680px : 560px;
 
@@ -213,7 +212,7 @@ export component OnboardingPage inherits Rectangle {
 
                 StepHeading {
                     title: "Make it yours";
-                    detail: "Choose a name" + (Form.picks-files ? " and a picture" : "") + ". Each profile keeps its own servers, lists and settings.";
+                    detail: (Form.picks-files ? "Choose a name and a picture." : "Choose a name.") + " Each profile keeps its own servers, lists and settings.";
                 }
 
                 HorizontalLayout {
@@ -234,7 +233,7 @@ export component OnboardingPage inherits Rectangle {
 
                         name-field := TextField {
                             label: "Name";
-                            placeholder: "What should Akaru call you?";
+                            placeholder: Form.slim ? "Your name" : "What should Akaru call you?";
                             text <=> OnboardingData.name;
                             accepted => {
                                 OnboardingData.next();
@@ -451,24 +450,25 @@ export component OnboardingPage inherits Rectangle {
                         : "Look around in Discover. To add your own media later, open Settings and choose Media servers or Library.";
                 }
 
-                if Form.slim: SegmentedStrip {
-                    items: card.guides;
-                    current <=> OnboardingData.guide;
-                }
-
                 if !Form.slim: HorizontalLayout {
                     alignment: start;
 
                     Segmented {
                         keyboard: true;
-                        items: card.guides;
+                        items: root.guides;
                         current <=> OnboardingData.guide;
                         interactive: !OnboardingData.busy;
                     }
                 }
 
+                if Form.slim: SegmentedStrip {
+                    items: root.guides;
+                    current <=> OnboardingData.guide;
+                    interactive: !OnboardingData.busy;
+                }
+
                 Pane {
-                    height: 184px;
+                    height: Form.slim ? max(184px, self.preferred-height) : 184px;
 
                     VerticalLayout {
                         padding: 16px;
@@ -500,9 +500,9 @@ export component OnboardingPage inherits Rectangle {
                                 : "Install a torrent provider in Extensions and connect your debrid account in Settings under Media sources. Then open an anime, choose Play from and then Debrid.";
                         }
 
-                        HorizontalLayout {
-                            alignment: start;
-                            spacing: 8px;
+                        FlexboxLayout {
+                            spacing-horizontal: 8px;
+                            spacing-vertical: 8px;
 
                             Button {
                                 keyboard: true;

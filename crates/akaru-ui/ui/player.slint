@@ -36,7 +36,7 @@ export component PlayerPage inherits Rectangle {
     property <bool> full: !VideoData.compact;
     property <bool> shown: VideoData.controls-visible || root.menu-open || VideoData.episodes-open;
     property <float> presence: root.shown ? 1 : 0;
-    property <bool> rests: VideoData.resting && root.full && !root.embedded && !VideoData.episodes-open && !VideoData.facts-open && !VideoData.cast-open && !root.menu-open;
+    property <bool> rests: VideoData.resting && !PlayerTouch.seeking && root.full && !root.embedded && !VideoData.episodes-open && !VideoData.facts-open && !VideoData.cast-open && !root.menu-open;
     property <float> rest-presence: root.rests ? 1 : 0;
     property <bool> skip-open: VideoData.skip-label != "" && VideoData.up-next == "" && !root.menu-open && root.full && !preview.visible;
     property <float> skip-presence: root.skip-open ? 1 : 0;
@@ -139,14 +139,14 @@ export component PlayerPage inherits Rectangle {
         clicked => {
             if root.menu-open {
                 VideoData.open-menu(VideoMenuKind.none);
-            } else {
+            } else if !Form.touch {
                 root.claim-keys();
                 VideoData.toggle-pause();
             }
         }
         double-clicked => {
             if VideoData.compact { VideoData.toggle-pip(); }
-            else { VideoData.toggle-fullscreen(); }
+            else if !Form.touch { VideoData.toggle-fullscreen(); }
         }
         scroll-event(event) => {
             if event.delta-y == 0 { return reject; }
@@ -216,6 +216,14 @@ export component PlayerPage inherits Rectangle {
             }
         }
 
+        if Form.touch && root.full && !root.menu-open: PictureTouch {
+            x: root.frame.x;
+            y: root.frame.y;
+            width: root.frame.width;
+            height: root.frame.height;
+            ceiling: root.over;
+        }
+
         if root.rest-presence > 0: PauseScreen {
             width: root.width;
             height: root.height;
@@ -243,15 +251,6 @@ export component PlayerPage inherits Rectangle {
             forward: true;
             x: root.frame.x + root.frame.width * 0.8 - self.width / 2;
             y: root.frame.y + (root.frame.height - self.height) / 2;
-        }
-
-        if Form.touch && root.full: PictureTouch {
-            width: root.width;
-            height: root.height;
-        }
-
-        if Form.touch && root.menu-open: TouchArea {
-            clicked => { VideoData.open-menu(VideoMenuKind.none); }
         }
 
         if root.full: StyledControls {

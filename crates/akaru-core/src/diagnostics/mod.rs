@@ -22,6 +22,7 @@ use tracing::{
 };
 use tracing_subscriber::{
     Layer, Registry,
+    filter::Targets,
     layer::{Context, SubscriberExt},
     registry::LookupSpan,
 };
@@ -35,6 +36,7 @@ use crate::diagnostics::{redact::Redaction, rolling::RollingFile};
 const MAX_FIELD_BYTES: usize = 4096;
 const MAX_RECORD_BYTES: usize = 32 * 1024;
 const MAX_SPANS: usize = 12;
+const LOUD: &str = "winit::platform_impl::ios";
 
 #[derive(Clone, Debug)]
 pub struct LogConfig {
@@ -125,7 +127,11 @@ fn setup(
         sink,
         redact_file_paths: config.redact_file_paths,
     };
-    let subscriber = Registry::default().with(layer.with_filter(config.level));
+    let filter = Targets::new()
+        .with_default(config.level)
+        .with_target(LOUD, config.level.min(LevelFilter::ERROR));
+
+    let subscriber = Registry::default().with(layer.with_filter(filter));
 
     Ok((diagnostics, subscriber))
 }

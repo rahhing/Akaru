@@ -14,7 +14,6 @@ use crate::{
 
 const ALONE: &str = "own";
 const FOLDER: &str = "Harbour Lights";
-const NUMBER: &str = "AniList or TMDB number";
 const CHOOSE: &str = "Use this number";
 
 fn put_a_film_in(live: &Live) {
@@ -28,18 +27,23 @@ fn put_a_film_in(live: &Live) {
 fn name_the_film(live: &Live) {
     let inbox = live.ui.global::<MatchInboxData>();
     let changes = || live.ui.global::<InboxPreview>().get_changes().row_count();
+    let number = if live.size == TABLET {
+        "AniList or TMDB"
+    } else {
+        "AniList or TMDB number"
+    };
 
     live.press_named(SHARED_FILM);
     live.until("the chosen file", || inbox.get_selected() == 1);
     live.wait(MOVEMENT);
 
     if live.size.width < TABLET.width {
-        let strip = LogicalPoint::new(live.size.width as f32 * 0.8, live.field(NUMBER).unwrap().y);
+        let strip = LogicalPoint::new(live.size.width as f32 * 0.8, live.field(number).unwrap().y);
 
         live.drag(strip, -200.0, 0.0);
         live.wait(MOVEMENT);
     }
-    live.write(NUMBER, "1");
+    live.write(number, "1");
     live.press_named(CHOOSE);
     live.until("the change", || changes() == 1);
     live.wait(MOVEMENT);

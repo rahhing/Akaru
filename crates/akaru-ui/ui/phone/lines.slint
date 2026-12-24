@@ -166,10 +166,12 @@ export component PosterLine inherits Rectangle {
         }
 
         if root.poster.score-text != "" && root.lead == "": Text {
+            min-width: 24px;
             text: root.poster.score-text;
             color: Theme.ink.with-alpha(0.62);
             font-size: 14px;
             font-weight: Tokens.weight-medium;
+            horizontal-alignment: right;
             vertical-alignment: center;
         }
     }

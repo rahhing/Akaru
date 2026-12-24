@@ -281,7 +281,15 @@ impl HomeController {
 
         let data = ui.global::<HomeData>();
 
-        controller.backdrop.connect_home(ui, banner_url);
+        let weak = Rc::downgrade(&controller);
+
+        controller
+            .backdrop
+            .connect_home(ui, banner_url, move |url| {
+                if let Some(home) = weak.upgrade() {
+                    home.offer(url);
+                }
+            });
         data.set_actions_open(false);
         data.set_continue_watching(ModelRc::from(controller.resume.clone()));
         data.set_no_sources(no_sources);
@@ -563,11 +571,7 @@ impl HomeController {
         }
     }
 
-    fn spotlight_subject(&self, url: &str) -> crate::Slide {
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return crate::Slide::default();
-        };
-        let data = ui.global::<HomeData>();
+    fn spotlight_source(&self, url: &str) -> (Option<Episode>, Option<Poster>) {
         let protected = super::backdrop::protecting(&self.ctx);
         let followed = self.followed.get();
 
@@ -619,6 +623,16 @@ impl HomeController {
             poster = poster_where(&|_| true);
         }
 
+        (episode, poster)
+    }
+
+    fn offer(&self, url: &str) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<HomeData>();
+        let (episode, poster) = self.spotlight_source(url);
+
         data.set_play_note(
             episode
                 .as_ref()
@@ -639,6 +653,11 @@ impl HomeController {
                 },
             );
         }
+    }
+
+    fn spotlight_subject(&self, url: &str) -> crate::Slide {
+        let (episode, poster) = self.spotlight_source(url);
+
         if let Some(poster) = poster {
             return super::backdrop::poster_subject(&self.ctx, &poster);
         }
