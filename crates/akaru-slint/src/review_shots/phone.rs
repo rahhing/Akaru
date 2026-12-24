@@ -186,7 +186,9 @@ mod watching {
         phone
     }
 
-    fn log<T: 'static>() -> (Rc<RefCell<Vec<T>>>, Rc<RefCell<Vec<T>>>) {
+    type Log<T> = Rc<RefCell<Vec<T>>>;
+
+    fn log<T: 'static>() -> (Log<T>, Log<T>) {
         let log = Rc::new(RefCell::new(Vec::new()));
 
         (log.clone(), log)
