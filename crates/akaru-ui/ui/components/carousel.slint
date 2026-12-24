@@ -1,6 +1,6 @@
 import { FillPicture } from "picture.slint";
 import { QuietHeading } from "quiet.slint";
-import { BrowseMemory, FocusState, HoverCard, PageBackdrop, PagePlace } from "../state.slint";
+import { BrowseMemory, FieldFocus, FocusState, HoverCard, PageBackdrop, PagePlace } from "../state.slint";
 import { Icon } from "basics.slint";
 import { HeadingLink } from "heading-link.slint";
 import { Motion } from "motion.slint";
@@ -27,6 +27,7 @@ export component RailPage inherits Flickable {
         PagePlace.moved(self.content-y);
     }
     changed content-y => { PagePlace.moved(self.content-y); }
+    flicked => { if Form.touch { FieldFocus.editing = false; } }
 
     property <length> furthest: root.height > 0px ? min(0px, root.height - root.content-height) : 0px;
     property <length> furthest-before;

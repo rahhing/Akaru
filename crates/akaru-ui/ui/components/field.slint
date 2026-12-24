@@ -4,6 +4,7 @@ import { Popout, Presence } from "overlay.slint";
 import { GlowText } from "glow.slint";
 import { Motion } from "motion.slint";
 import { FieldFocus } from "../state.slint";
+import { Form } from "../form.slint";
 import { Icon } from "basics.slint";
 import { Controls, IconButton, ButtonIntent } from "buttons.slint";
 import { Look } from "../styles.slint";
@@ -35,6 +36,7 @@ export component TextField inherits VerticalLayout {
     in property <string> clear-name: "Clear";
     in property <bool> rounded;
     in property <bool> marked;
+    in property <bool> keeps-writing;
     property <bool> lit: input.has-focus || root.focused || root.marked;
     in property <length> size: Tokens.button-lg;
     in-out property <string> text;
@@ -120,6 +122,10 @@ export component TextField inherits VerticalLayout {
                     }
                     accepted => {
                         root.accepted();
+                        if Form.touch && self.has-focus && !root.keeps-writing {
+                            self.clear-focus();
+                            FieldFocus.editing = false;
+                        }
                     }
                     edited => {
                         root.edited(self.text);

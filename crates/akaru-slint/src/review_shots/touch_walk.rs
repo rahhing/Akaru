@@ -10,7 +10,7 @@ use i_slint_core::{
     platform::{InternalEvent, WindowEvent, WindowEventDispatchResult},
     window::WindowInner,
 };
-use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel, platform::Key};
 
 use super::{
     super::save,
@@ -262,8 +262,8 @@ impl Walk {
         self.settle();
     }
 
-    fn press_back(&self) -> bool {
-        let text: slint::SharedString = slint::platform::Key::Back.into();
+    fn press(&self, key: Key) -> bool {
+        let text: slint::SharedString = key.into();
         let window = self.ui.window();
 
         let taken = [
@@ -280,6 +280,23 @@ impl Walk {
         self.wait(Duration::from_millis(400));
 
         taken.contains(&true)
+    }
+
+    fn press_back(&self) -> bool {
+        self.press(Key::Back)
+    }
+
+    fn write_in(&self, field: &str) {
+        self.tap(self.words(field).unwrap().center());
+
+        assert!(self.writes(), "{field}");
+    }
+
+    fn writes(&self) -> bool {
+        every_item(&self.ui).iter().any(|item| {
+            item.downcast::<TextInput>()
+                .is_some_and(|input| input.as_pin_ref().has_focus())
+        })
     }
 
     fn words(&self, words: &str) -> Option<LogicalRect> {
@@ -925,6 +942,54 @@ fn the_keyboard_never_covers_the_field_that_is_written_in() {
 
     assert!(hidden.is_empty(), "{hidden:#?}");
     assert!(walk.fields.get() > 15, "{}", walk.fields.get());
+}
+
+#[test]
+fn return_and_scrolling_put_the_keyboard_away() {
+    if !runs_alone("return_and_scrolling_put_the_keyboard_away") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let link = walk.ui.global::<LinkData>();
+
+    walk.settle();
+    for (page, kind, field) in [
+        (
+            Page::library("all"),
+            PageKind::Library,
+            "Search this library",
+        ),
+        (
+            Page::Search {
+                conditions: Box::default(),
+                advanced: false,
+            },
+            PageKind::Search,
+            "Search by title",
+        ),
+    ] {
+        walk.open(page, kind);
+        if !walk.writes() {
+            walk.write_in(field);
+        }
+
+        assert!(walk.press(Key::Return));
+        assert!(!walk.writes(), "{field}");
+
+        walk.write_in(field);
+        walk.drag(LogicalPoint::new(195.0, 640.0), 0.0, -200.0);
+
+        assert!(!walk.writes(), "{field}");
+    }
+
+    link.set_party("party".into());
+    link.set_chat_open(true);
+    walk.wait(Duration::from_millis(500));
+    walk.write_in("Write a message");
+
+    assert!(walk.press(Key::Return));
+    assert!(walk.writes());
 }
 
 #[test]
