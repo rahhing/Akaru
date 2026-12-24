@@ -4,7 +4,7 @@ use std::sync::{
 };
 
 use akaru_anilist::AniList;
-use akaru_net::{AddressPolicy, ClientProfile, ScopedClient};
+use akaru_net::{AddressPolicy, ClientProfile, FetchError, ScopedClient};
 use akaru_servers::Endpoint;
 use akaru_trackers::{ClientConfig, OAuthTokens, TrackerAccount, TrackerClient, TrackerService};
 use akaru_tts::Synthesizer;
@@ -12,7 +12,7 @@ use url::Url;
 
 use crate::{
     App, SecretStore, StartConfig, StartError, TrackingError, TrackingProfile, TtsServiceError,
-    media::MediaOptions, tracking::Client, tts,
+    extensions::ExtensionsProfile, media::MediaOptions, tracking::Client, tts,
 };
 
 static SILENT: AtomicBool = AtomicBool::new(false);
@@ -21,11 +21,11 @@ pub(crate) fn is_silent() -> bool {
     SILENT.load(Ordering::Relaxed)
 }
 
-fn nearby() -> Result<ScopedClient, TrackingError> {
-    Ok(ScopedClient::new(ClientProfile {
+fn nearby() -> Result<ScopedClient, FetchError> {
+    ScopedClient::new(ClientProfile {
         address_policy: AddressPolicy::AllowPrivate,
         ..ClientProfile::default()
-    })?)
+    })
 }
 
 impl App {
@@ -54,6 +54,14 @@ impl App {
     }
 }
 
+impl ExtensionsProfile {
+    pub fn allow_nearby_repositories(&self) -> Result<(), FetchError> {
+        self.fetch_with(nearby()?);
+
+        Ok(())
+    }
+}
+
 impl TrackingProfile {
     pub fn keep_anilist_at(&self, endpoint: String) -> Result<(), TrackingError> {
         let anilist = AniList::with_client(
@@ -75,6 +83,7 @@ impl TrackingProfile {
         base: &str,
     ) -> Result<(), TrackingError> {
         let mut all = self.settings()?;
+
         let slot = match service {
             TrackerService::Mal => &mut all.mal,
             TrackerService::Trakt => &mut all.trakt,
