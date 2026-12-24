@@ -2,6 +2,7 @@ mod back;
 mod downloads;
 pub mod java;
 mod screen_reader;
+mod typing;
 
 use std::{ffi::c_int, fs, io, path::PathBuf, sync::OnceLock};
 
@@ -41,11 +42,15 @@ pub fn launch(app: AndroidApp) -> ! {
 
     let started = APP.get_or_init(|| app).clone();
     let outcome = start(started);
-    let status = i32::from(outcome.is_err());
+    let failed = outcome.is_err();
 
     let _reported = report(outcome);
 
-    _exit(status)
+    if failed && let Err(error) = java::with_akaru(|env, activity| activity.end(env)) {
+        eprintln!("akaru-slint: Android starts Akaru again: {error}");
+    }
+
+    _exit(i32::from(failed))
 }
 
 fn start(app: AndroidApp) -> Result<(), LaunchError> {
@@ -144,6 +149,9 @@ pub fn watch(ui: &AppWindow) {
         eprintln!("akaru-slint: Back is not heard: {error}");
     }
 
+    if let Err(error) = typing::listen() {
+        eprintln!("akaru-slint: a word counts only once it is complete: {error}");
+    }
     if let Err(error) = screen_reader::connect() {
         eprintln!("akaru-slint: screen readers can't read Akaru: {error}");
     }
