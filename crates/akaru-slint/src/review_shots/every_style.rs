@@ -20,8 +20,8 @@ use super::{
     SETTLE_STEP, dense, pages, settle, step, watch, window,
 };
 use crate::{
-    Form, HomeData, MusicData, NavState, PageKind, SafeEdges, appearance, form, navigation::Place,
-    styles,
+    AppWindow, Form, HomeData, MusicData, NavState, PageKind, SafeEdges, appearance, form,
+    navigation::Place, screenshot::Pump, styles,
 };
 
 const COLUMNS: u32 = 6;
@@ -543,13 +543,21 @@ fn notch(size: PhysicalSize) -> SafeEdges {
     }
 }
 
+pub(in crate::screenshot::review_shots) fn hold_in_hand(
+    pump: &Pump,
+    ui: &AppWindow,
+    size: PhysicalSize,
+) {
+    form::connect(ui, true);
+    step(pump, SETTLE_STEP);
+    ui.global::<Form>().set_safe(notch(size));
+}
+
 fn walk(style: &'static str, size: PhysicalSize, hands: Hands) -> Walk {
     let (pump, ui, _context) = window(size);
 
     if hands == Hands::Touch {
-        form::connect(&ui, true);
-        step(&pump, SETTLE_STEP);
-        ui.global::<Form>().set_safe(notch(size));
+        hold_in_hand(&pump, &ui, size);
     }
 
     styles::offer(&ui);

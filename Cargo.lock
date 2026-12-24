@@ -820,6 +820,7 @@ dependencies = [
  "akaru-discord",
  "akaru-focus",
  "akaru-framing",
+ "akaru-ids",
  "akaru-net",
  "akaru-player",
  "akaru-present",
@@ -866,6 +867,7 @@ dependencies = [
  "windows 0.101.0",
  "zbus 6.6.0",
  "zeroize",
+ "zip",
 ]
 
 [[package]]

@@ -22,7 +22,7 @@ mod cost;
 #[path = "idle_dense.rs"]
 mod dense;
 #[path = "every_style.rs"]
-mod every_style;
+pub(super) mod every_style;
 #[path = "hidden_titles.rs"]
 mod hidden_titles;
 #[path = "keyboard_session.rs"]

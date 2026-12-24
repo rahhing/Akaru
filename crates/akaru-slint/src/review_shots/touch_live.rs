@@ -1,0 +1,332 @@
+use std::{
+    ops::Deref,
+    path::Path,
+    sync::Arc,
+    thread,
+    time::{Duration, Instant},
+};
+
+use akaru_app::{App, MemorySecretStore, StartConfig};
+use i_slint_core::{
+    items::TextInput,
+    lengths::{LogicalPoint, LogicalRect},
+    platform::WindowEvent,
+};
+use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel};
+use tempfile::TempDir;
+use tokio::runtime::Runtime;
+
+use super::{
+    super::{super::super::setup, access::field_label},
+    KEYBOARD, PHONE, TABLET, Walk, every_item, in_its_own_process, label, placed, step,
+};
+use crate::{
+    Form, Motion, Options, PageKind, SafeEdges, bind_session, navigation::Page, prepare_profile,
+    router::Video, ui_runtime,
+};
+
+#[path = "touch_ask.rs"]
+mod ask;
+#[path = "touch_extend.rs"]
+mod extend;
+#[path = "touch_find.rs"]
+mod find;
+#[path = "touch_guard.rs"]
+mod guard;
+#[path = "touch_hear.rs"]
+mod hear;
+#[path = "touch_listen.rs"]
+mod listen;
+#[path = "touch_pair.rs"]
+mod pair;
+#[path = "touch_plex.rs"]
+mod plex;
+#[path = "touch_save.rs"]
+mod save;
+#[path = "touch_theatre.rs"]
+mod theatre;
+#[path = "touch_track.rs"]
+mod track;
+#[path = "touch_tune.rs"]
+mod tune;
+#[path = "touch_watch.rs"]
+mod watch;
+
+use theatre::{Brand, Theatre};
+
+const FRAME: Duration = Duration::from_millis(16);
+const REAL_PAUSE: Duration = Duration::from_millis(12);
+const PATIENCE: Duration = Duration::from_secs(25);
+const PRESS: Duration = Duration::from_millis(60);
+const ANSWER: Duration = Duration::from_millis(400);
+const MOVEMENT: Duration = Duration::from_millis(1200);
+const SHORT_MOVEMENT: Duration = Duration::from_millis(600);
+
+fn runs_alone(module: &str, test: &str) -> bool {
+    in_its_own_process(&format!("{}::live::{module}::{test}", super::MODULE))
+}
+
+fn config(folder: &Path) -> StartConfig {
+    StartConfig {
+        database_path: folder.join("accounts.redb"),
+        synthetic_catalog: false,
+    }
+}
+
+async fn another_app(folder: &Path) -> App {
+    App::start(config(folder), Arc::new(MemorySecretStore::default()))
+        .await
+        .unwrap()
+}
+
+struct Live {
+    walk: Walk,
+    app: Arc<App>,
+    folder: TempDir,
+}
+
+impl Deref for Live {
+    type Target = Walk;
+
+    fn deref(&self) -> &Walk {
+        &self.walk
+    }
+}
+
+impl Live {
+    fn new(size: PhysicalSize) -> Self {
+        let runtime = ui_runtime().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+
+        let app = runtime.block_on(another_app(folder.path()));
+
+        Self::with(size, runtime, app, folder)
+    }
+
+    fn with(size: PhysicalSize, runtime: Runtime, app: App, folder: TempDir) -> Self {
+        let app = Arc::new(app);
+        let mut options = Options::parse(
+            [
+                "--size".to_owned(),
+                format!("{}x{}", size.width, size.height),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+
+        options.touch = true;
+        runtime.block_on(async {
+            prepare_profile(&app).await.unwrap();
+            app.finish_profile_setup().await.unwrap();
+        });
+
+        let (pump, ui) = setup(&options).unwrap();
+        let session =
+            bind_session(&ui, &options, Video::Headless, runtime, app.clone(), None).unwrap();
+
+        ui.global::<Motion>().set_live(true);
+
+        Self {
+            walk: Walk::of(pump, ui, session, size),
+            app,
+            folder,
+        }
+    }
+
+    fn turn(&mut self, size: PhysicalSize) {
+        self.walk.size = size;
+        self.walk.pump.width = size.width as usize;
+        self.walk.pump.pixels.replace(vec![
+            Rgb8Pixel::default();
+            (size.width * size.height) as usize
+        ]);
+        self.walk.pump.window.set_size(size);
+        self.ui
+            .global::<Form>()
+            .set_safe(if size.width > size.height {
+                SafeEdges {
+                    left: 47.0,
+                    right: 47.0,
+                    bottom: 21.0,
+                    top: 0.0,
+                }
+            } else {
+                SafeEdges {
+                    top: 47.0,
+                    bottom: 34.0,
+                    ..Default::default()
+                }
+            });
+        self.wait(MOVEMENT);
+    }
+
+    fn theatre(&self) -> Theatre {
+        self.theatre_of(Brand::Jellyfin)
+    }
+
+    fn theatre_of(&self, brand: Brand) -> Theatre {
+        self.session
+            .runtime
+            .block_on(Theatre::start(self.folder.path(), brand))
+    }
+
+    fn start(&self, page: Page, kind: PageKind) {
+        self.session.router.start(page);
+        self.until("the first page", || self.ui.get_page() == kind);
+        self.rest();
+    }
+
+    fn until(&self, what: &str, ready: impl Fn() -> bool) {
+        let started = Instant::now();
+
+        while !ready() {
+            if started.elapsed() > PATIENCE {
+                self.take("stuck", &what.replace(' ', "-"));
+                panic!("waited for {what} among {:?}", self.offered());
+            }
+            step(&self.pump, FRAME);
+            thread::sleep(REAL_PAUSE);
+        }
+    }
+
+    fn rest(&self) {
+        self.live(ANSWER);
+        self.until("the pictures", || {
+            !self.session.router.loading() && self.session.artwork.pending() == 0
+        });
+        self.wait(MOVEMENT);
+    }
+
+    fn live(&self, length: Duration) {
+        let started = Instant::now();
+
+        while started.elapsed() < length {
+            step(&self.pump, FRAME);
+            thread::sleep(REAL_PAUSE);
+        }
+    }
+
+    fn press(&self, at: LogicalPoint) {
+        self.hold(at, PRESS);
+        self.wait(PRESS);
+    }
+
+    fn press_named(&self, name: &str) {
+        self.until(name, || self.named(name).is_some());
+        self.wait(SHORT_MOVEMENT);
+        self.press(self.named(name).unwrap().center());
+    }
+
+    fn placed_named(&self, name: &str) -> Option<LogicalRect> {
+        every_item(&self.ui)
+            .iter()
+            .find(|item| label(item) == name && item.is_visible())
+            .map(placed)
+    }
+
+    fn placed_text(&self, text: &str) -> Option<LogicalRect> {
+        every_item(&self.ui)
+            .iter()
+            .find(|item| {
+                item.downcast::<TextInput>()
+                    .is_some_and(|input| input.as_pin_ref().text() == text)
+            })
+            .map(placed)
+    }
+
+    fn field(&self, name: &str) -> Option<LogicalPoint> {
+        every_item(&self.ui)
+            .into_iter()
+            .find(|item| {
+                item.downcast::<TextInput>().is_some()
+                    && item.is_visible()
+                    && field_label(item) == name
+            })
+            .map(|item| placed(&item).center())
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        self.until(name, || self.field(name).is_some());
+        self.wait(SHORT_MOVEMENT);
+        self.press(self.field(name).unwrap());
+        self.show_keyboard(KEYBOARD);
+
+        for letter in text.chars() {
+            let text = slint::SharedString::from(letter);
+
+            for event in [
+                WindowEvent::KeyPressed { text: text.clone() },
+                WindowEvent::KeyReleased { text },
+            ] {
+                self.ui.window().dispatch_event(event);
+            }
+            step(&self.pump, FRAME);
+        }
+        self.show_keyboard(0.0);
+    }
+
+    fn starting(&self, start: &str) -> String {
+        let find = || {
+            self.offered()
+                .into_iter()
+                .find(|name| name.starts_with(start))
+        };
+
+        self.until(start, || find().is_some());
+        find().unwrap()
+    }
+
+    fn containing(&self, part: &str) -> String {
+        let find = || self.offered().into_iter().find(|name| name.contains(part));
+
+        self.until(part, || find().is_some());
+        find().unwrap()
+    }
+
+    fn written_fields(&self) -> Vec<String> {
+        every_item(&self.ui)
+            .iter()
+            .filter(|item| {
+                item.is_visible()
+                    && item
+                        .downcast::<TextInput>()
+                        .is_some_and(|input| input.as_pin_ref().enabled())
+            })
+            .map(field_label)
+            .collect()
+    }
+
+    fn lowest(&self, name: &str) -> LogicalPoint {
+        super::clickables(&every_item(&self.ui))
+            .into_iter()
+            .filter(|clickable| label(&clickable.control) == name)
+            .map(|clickable| clickable.rect.center())
+            .max_by(|a, b| a.y.total_cmp(&b.y))
+            .unwrap()
+    }
+
+    fn open_named(&self, name: &str) {
+        self.find_by_scrolling(name);
+        self.press_named(name);
+    }
+
+    fn find_by_scrolling(&self, name: &str) {
+        let middle =
+            LogicalPoint::new(self.size.width as f32 / 2.0, self.size.height as f32 * 0.62);
+        let lowest = self.size.height as f32 - super::BAR;
+        let reached = || {
+            self.named(name)
+                .is_some_and(|rect| rect.center().y < lowest && rect.center().y > 60.0)
+        };
+
+        for _ in 0..14 {
+            if reached() {
+                return;
+            }
+            self.drag(middle, 0.0, -180.0);
+            self.rest();
+        }
+
+        panic!("{name} is not among {:?}", self.offered());
+    }
+}

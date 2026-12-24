@@ -12,7 +12,7 @@ use slint::{
 };
 use tokio::runtime::Builder;
 
-use super::{Shots, review_window};
+use super::{Shots, idle::every_style::hold_in_hand, review_window};
 use crate::{
     AppWindow, BookParagraphData, BookReaderData, Options, PageKind, SettingsData, SettingsPanel,
     TtsData, TtsPanel, TtsVoiceRow,
@@ -154,6 +154,30 @@ fn review_read_aloud() {
         output,
         size: PhysicalSize::new(options.width, options.height),
     };
+
+    draw(&shots);
+}
+
+#[test]
+#[ignore = "renders the read aloud sheets of a phone"]
+fn review_read_aloud_phone() {
+    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").unwrap()).join("touch-aloud");
+    let size = PhysicalSize::new(390, 844);
+
+    std::fs::create_dir_all(&output).unwrap();
+
+    let (pump, ui, _context) = review_window(size.width, size.height);
+
+    hold_in_hand(&pump, &ui, size);
+    draw(&Shots {
+        pump,
+        ui,
+        output,
+        size,
+    });
+}
+
+fn draw(shots: &Shots) {
     let ui = &shots.ui;
     let data = ui.global::<TtsData>();
     let book = ui.global::<BookReaderData>();

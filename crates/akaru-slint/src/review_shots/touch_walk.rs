@@ -26,6 +26,9 @@ use crate::{
     synthetic_key,
 };
 
+#[path = "touch_live.rs"]
+mod live;
+
 const MODULE: &str = "screenshot::review_shots::idle::touch_walk";
 const FRAME: Duration = Duration::from_millis(16);
 const PHONE: PhysicalSize = PhysicalSize {
@@ -59,6 +62,10 @@ impl Walk {
     fn new(size: PhysicalSize) -> Self {
         let (pump, ui, session) = offline_session_of(size, true);
 
+        Self::of(pump, ui, session, size)
+    }
+
+    fn of(pump: Pump, ui: AppWindow, session: crate::Session, size: PhysicalSize) -> Self {
         ui.global::<Form>().set_safe(SafeEdges {
             top: 47.0,
             bottom: 34.0,

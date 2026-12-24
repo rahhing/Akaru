@@ -6,8 +6,8 @@ use slint::{
 };
 
 use super::{
-    Shots, lockers, match_row, motion::motion_shots, music_art, profile, review_window, save,
-    seerr_season, still, strings,
+    Shots, idle::every_style::hold_in_hand, lockers, match_row, motion::motion_shots, music_art,
+    profile, review_window, save, seerr_season, still, strings,
 };
 use crate::{
     AppWindow, BooksData, FocusState, HomeData, HoverCard, LinkChatRow, LinkData, LinkDeviceRow,
@@ -182,7 +182,21 @@ fn render(width: u32, height: u32) {
         PhysicalSize::new(width, height),
     )
     .unwrap();
+
+    draw(&shots);
+}
+
+fn render_in_hand(width: u32, height: u32) {
+    let size = PhysicalSize::new(width, height);
+    let shots = motion_shots(&format!("touch-{width}x{height}"), size).unwrap();
+
+    hold_in_hand(&shots.pump, &shots.ui, size);
+    draw(&shots);
+}
+
+fn draw(shots: &Shots) {
     let ui = &shots.ui;
+    let width = shots.size.width;
     let profiles = ui.global::<ProfilesData>();
     let people = [
         profile(1, "Local profile", 1, false, true),
@@ -436,9 +450,9 @@ fn render(width: u32, height: u32) {
     ui.set_page(PageKind::Player);
     shots.overlay("trailer");
     video.set_trailer(false);
-    settings_surfaces(&shots);
-    book_match(&shots);
-    player_popups(&shots);
+    settings_surfaces(shots);
+    book_match(shots);
+    player_popups(shots);
 }
 
 fn settings_surfaces(shots: &Shots) {
@@ -572,4 +586,22 @@ fn review_overlays_wide() {
 #[ignore = "renders large overlays"]
 fn review_overlays_large() {
     render(2560, 1440);
+}
+
+#[test]
+#[ignore = "renders the overlays of a phone"]
+fn review_overlays_phone() {
+    render_in_hand(390, 844);
+}
+
+#[test]
+#[ignore = "renders the overlays of the smallest phone"]
+fn review_overlays_small_phone() {
+    render_in_hand(360, 640);
+}
+
+#[test]
+#[ignore = "renders the overlays of an upright tablet"]
+fn review_overlays_tablet() {
+    render_in_hand(834, 1194);
 }

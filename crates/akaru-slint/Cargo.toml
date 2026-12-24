@@ -74,7 +74,10 @@ notify = { version = "9.0.1", default-features = false }
 zbus = { version = "6.6.0", default-features = false, features = ["proxy"] }
 
 [dev-dependencies]
+akaru-app = { workspace = true, features = ["stand-in"] }
+akaru-ids.workspace = true
 akaru-testkit.workspace = true
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = {

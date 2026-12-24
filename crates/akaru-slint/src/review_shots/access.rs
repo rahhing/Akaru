@@ -240,6 +240,10 @@ fn identity(item: &ItemRc) -> String {
     format!("{item:?}")
 }
 
+pub(super) fn field_label(item: &ItemRc) -> String {
+    label(&nearest_accessible_item(item.clone()))
+}
+
 pub(super) fn label(item: &ItemRc) -> String {
     item.accessible_string_property(AccessibleStringProperty::Label)
         .unwrap_or_default()
