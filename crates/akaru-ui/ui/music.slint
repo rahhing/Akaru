@@ -3,7 +3,7 @@ import { GridMetrics, GridPlace } from "components/grid.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SideStrip } from "components/side-strip.slint";
 import { Form } from "form.slint";
-import { Motion, Reveal } from "components/motion.slint";
+import { Motion, Reveal, Veil } from "components/motion.slint";
 import { ScrollView } from "components/scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -784,8 +784,8 @@ component MiniPlayer inherits Rectangle {
 
     width: 400px;
     height: 88px;
-    background: Theme.paper.with-alpha(0.62);
-    backdrop-blur: 28px;
+    background: Theme.paper.with-alpha(Veil.over(0.62));
+    backdrop-blur: Veil.blur;
     border-color: Theme.ink.with-alpha(0.12);
     border-width: 1px;
     border-radius: Look.panel-corner * 1.1;

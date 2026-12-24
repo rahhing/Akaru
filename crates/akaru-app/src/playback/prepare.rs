@@ -21,6 +21,7 @@ use crate::{
     TitleShaderPreferences, TmdbKind,
     catalog_graph::cached_roots,
     context::{capability, media_time, scope_keys},
+    little_data::smaller_version,
     media::{Media, MediaProfile},
     shader_preferences::server_title,
 };
@@ -208,7 +209,10 @@ impl MediaProfile {
             .map_or(item.progress, Duration::from);
 
         let start = item.duration.map_or(start, |duration| start.min(duration));
-        let request = PlaybackRequest {
+        let spares_data = options.version.is_none()
+            && options.max_bitrate.is_none()
+            && media.device().condition().prefers_small_streams();
+        let mut request = PlaybackRequest {
             item: id.clone(),
             kind: item.kind,
             version: options.version,
@@ -218,10 +222,26 @@ impl MediaProfile {
             burn_subtitles: options.burn_subtitles,
             start,
         };
+
         let (playback, enrichment) =
             tokio::join!(init.initialize(&request), aniskip_cues(self, &item));
-        let playback = playback?;
-        let selected = playback.selected.ok_or(ServerError::NoPlayableStream)?;
+        let mut playback = playback?;
+
+        let mut selected = playback
+            .selected
+            .clone()
+            .ok_or(ServerError::NoPlayableStream)?;
+
+        if spares_data && let Some(smaller) = smaller_version(&playback.versions, &selected) {
+            request.version = Some(smaller.clone());
+
+            if let Ok(found) = init.initialize(&request).await
+                && found.selected.as_ref() == Some(&smaller)
+            {
+                playback = found;
+                selected = smaller;
+            }
+        }
 
         let version = playback
             .versions

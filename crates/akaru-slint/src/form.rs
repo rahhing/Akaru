@@ -152,9 +152,17 @@ pub fn show_seen(ui: &AppWindow, seen: bool) {
         return;
     }
 
+    let form = ui.global::<Form>();
+
     motion.set_seen(seen);
 
-    if !seen && ui.global::<Form>().get_touch() {
+    if !form.get_touch() {
+        return;
+    }
+
+    form.invoke_shown(seen);
+
+    if !seen {
         pause_video(ui);
     }
 }

@@ -1,3 +1,4 @@
+mod device_state;
 mod downloads;
 pub mod java;
 mod screen_reader;
@@ -17,7 +18,7 @@ use slint::{
     },
 };
 
-pub use self::downloads::keep_going as keep_downloads_going;
+pub use self::{device_state::device, downloads::keep_going as keep_downloads_going};
 use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
 const EVERY_WAY: i32 = -1;

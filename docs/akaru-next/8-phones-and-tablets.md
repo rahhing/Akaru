@@ -99,8 +99,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   columns on its side, so it holds a `GridPlace` (`components/grid.slint`), which remembers the first
   title in sight whenever a finger scrolls and asks the page to go back to it when the form changes.
   A new page with titles in columns gets one too. It does nothing on the desktop.
-- Leaving the app pauses the video. It stays paused when the app comes back. Music and Read Aloud go
-  on, with their buttons on the lock screen, on headphones and in a car.
+- Leaving the app pauses the video. It stays paused when the app comes back. After a minute away
+  the film is let go, and it is opened again at its place when somebody returns. Music and Read
+  Aloud go on, with their buttons on the lock screen, on headphones and in a car.
 - A call pauses what plays, and it goes on afterwards. Pulling out headphones pauses it for good, and
   so does another player. During a short sound Android makes music quieter, while Read Aloud waits,
   so that no word is lost (`native_media/interruptions.rs`, `media_controls/attention.rs`).
@@ -174,9 +175,61 @@ Some things differ on a real phone from every simulator, and only this keeps the
   192 MB of pictures, half as much as a desktop.
 - `AndroidApp::set_window_flags` waits forever when it is called while Slint handles an event, which is
   nearly always, so the window is asked in Java (`AkaruActivity.keepScreenOn`).
+- A phone doesn't go on with a torrent that nobody watches. Its engine ends 45 seconds after the
+  last use, and of the episodes it streamed the newest stay, at most 2 GB and for a week
+  (`streaming/engine.rs` in `akaru-app`, `keep_newest` in `akaru-torrent`). A desktop keeps one
+  engine for the whole run and all it streamed.
+- Covers and seek pictures lie in the folder for caches of the system (`Library/Caches`, and `cache`
+  beside the files of the app on Android), which it may empty when room gets short. A phone fills it
+  with 256 MB of each at most.
 - Android has no home folder for an app, so the torrent engine is told where to keep its list of
   peers, and libass finds no fonts there, so subtitles bring Inter along. It knows Latin, Greek and
   Cyrillic letters; other writing needs the fonts that are inside of the video.
+
+### Power, mobile data and memory
+
+`akaru-device` is the one place that knows the state of the phone. `app.device().condition()` says
+whether Akaru is on show, whether somebody left it for longer than three seconds (`away`), whether
+the device saves power, is too hot, is on a metered network or in low data mode. `watch` tells every
+change, `watch_memory` every warning that memory is short. On a desktop `is_handheld` is false, the
+condition never changes, and nothing below happens.
+
+| | iPhone and iPad (`mobile/ios/device_state.rs`) | Android (`DeviceState.java`) |
+|---|---|---|
+| On show | `form::show_seen` from the window | the same, from the activity |
+| Saving power | `isLowPowerModeEnabled` | `isPowerSaveMode` |
+| Too hot | `thermalState` serious or critical | thermal status moderate or higher |
+| Metered, low data | `NWPathMonitor`: expensive, constrained | the capabilities of the network, Data Saver |
+| Memory short | the memory warning | `onTrimMemory`, `onLowMemory` |
+
+What Akaru does with it is asked of `Condition` by name (`spares_power`, `spares_data`,
+`preloading`, `shares_torrents`), so a rule stands in one place:
+
+- **Away**: Akaru Link closes its connection unless a party runs, the watch over the library folders
+  rests, looking for new episodes, refreshing AniList and trying to reach a server again wait, and a
+  paused film gives back its decoder, its stream and its preview pictures after a minute
+  (`pages/player/away.rs`). On return Link connects again and folders and servers are looked at
+  once. Music, Read Aloud, a party and what downloads go on.
+- **Saving power or too hot**: `Motion.calm` stops movement that only decorates, `Veil` draws a plain
+  surface where there was blur, only the next page is loaded ahead, seek pictures are made only when
+  asked for, and pauses between refreshes are four times as long.
+- **Metered or low data**: automatic downloads wait for Wi-Fi. A download somebody starts asks once,
+  and the answer is the switch "Download over mobile data" in Settings. A stream takes the largest
+  version that is not taller than 720 lines when the server has several and nobody chose one
+  (`little_data.rs`). It doesn't ask a server to convert a film.
+- **Not on show, saving power or metered**: a torrent uploads at most 16 KB a second. Nothing at all
+  isn't possible, the engine needs a little to stay in touch with others.
+- **Memory short**: `ArtworkStore` keeps 24 MB, the picture cache of the servers is emptied, and a
+  manga keeps two pages on each side. What is on show stays, because the interface holds it itself.
+
+A download tells the interface once a second on a phone, every five seconds when Akaru is not on
+show, and is written to the disk every five or fifteen seconds. If the app is ended in between, it
+goes on from the length of the file. Drawing video in software waits for mpv to announce a picture
+instead of asking every 16 ms, on every system.
+
+A new timer or loop on a phone has to say what ends it: `resting::follow` tells a page when Akaru is
+left and when somebody is back, `Device::pause_between_refreshes` is a pause that lasts until Akaru
+is on show.
 
 ### Building the apps
 

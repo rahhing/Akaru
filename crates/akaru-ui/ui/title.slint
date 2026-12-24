@@ -10,7 +10,7 @@ import { Button, ButtonIntent, IconButton, PressArea } from "components/buttons.
 import { GlowIcon, GlowText } from "components/glow.slint";
 import { SheetFocus } from "components/overlay.slint";
 import { SelectField } from "components/field.slint";
-import { Motion } from "components/motion.slint";
+import { Motion, Veil } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { MountedTitleForm } from "title/forms.slint";
 import { TitleForms, ShownTitle } from "title/model.slint";
@@ -127,8 +127,8 @@ component TitlePanel inherits Rectangle {
         x: root.anchor-right > 0px ? max(12px, root.anchor-right - self.width) : round((parent.width - self.width) / 2px) * 1px;
         y: (root.anchor-y > 0px ? clamp(root.anchor-y + 8px, ShellLayout.page-top, root.height - self.height - ShellLayout.bottom-overlay - 12px)
             : round((parent.height - self.height) / 2px) * 1px) + (1 - root.presence) * Motion.rise;
-        background: Theme.paper.with-alpha(0.62);
-        backdrop-blur: root.presence * 28px;
+        background: Theme.paper.with-alpha(Veil.over(0.62));
+        backdrop-blur: root.presence * Veil.blur;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.12);
         border-radius: root.menu ? 20px : 24px;

@@ -9,6 +9,7 @@ version.workspace = true
 glow = { version = "0.18.0", default-features = false }
 raw-window-handle = { version = "0.6.2", default-features = false }
 akaru-player.workspace = true
+parking_lot.workspace = true
 slint = {
     version = "1.19.1",
     default-features = false,
@@ -25,7 +26,6 @@ slint = {
 
 [target.'cfg(target_os = "linux")'.dependencies]
 khronos-egl = { version = "6.0.0", default-features = false, features = ["1_5", "dynamic"] }
-parking_lot.workspace = true
 wayland-backend = { version = "0.3.17", default-features = false, features = ["client_system"] }
 wayland-client = { version = "0.31.15", default-features = false }
 wayland-egl = { version = "0.32.11", default-features = false }

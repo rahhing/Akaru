@@ -7,7 +7,7 @@ import { Avatar, ProfilesData } from "../profiles.slint";
 import { MarkOrBack } from "back-sign.slint";
 import { Icon } from "basics.slint";
 import { GlowIcon, GlowText } from "glow.slint";
-import { Motion } from "motion.slint";
+import { Motion, Veil } from "motion.slint";
 import { Navigation, NavState } from "../navigation/model.slint";
 import { Look } from "../styles.slint";
 
@@ -140,8 +140,8 @@ export component NavBar inherits Rectangle {
     border-radius: self.height / 2;
     border-width: 1px;
     border-color: Theme.ink.with-alpha(ShellLayout.floating-navigation ? 0.16 : 0.1);
-    background: Theme.paper-lighter.with-alpha(1 - ShellLayout.navigation-blend);
-    backdrop-blur: ShellLayout.navigation-blur-radius;
+    background: Theme.paper-lighter.with-alpha(Veil.over(1 - ShellLayout.navigation-blend));
+    backdrop-blur: min(ShellLayout.navigation-blur-radius, Veil.blur);
     drop-shadow-blur: 26px;
     drop-shadow-offset-y: 10px;
     drop-shadow-color: #00000080;
@@ -359,8 +359,8 @@ export component NavMoreMenu inherits Rectangle {
         border-radius: Look.panel-corner;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.12);
-        background: Theme.paper.with-alpha(0.62);
-        backdrop-blur: root.presence * 28px;
+        background: Theme.paper.with-alpha(Veil.over(0.62));
+        backdrop-blur: root.presence * Veil.blur;
         drop-shadow-blur: 48px;
         drop-shadow-offset-y: 20px;
         drop-shadow-color: #000000a6;

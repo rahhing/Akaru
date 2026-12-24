@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use akaru_app::{App, MemorySecretStore, StartConfig, StartupOptions};
+use akaru_app::{App, Device, MemorySecretStore, StartConfig, StartupOptions};
 use akaru_stage::{Heard, Service, Setting, Stage};
 use i_slint_core::{
     items::TextInput,
@@ -52,6 +52,8 @@ mod own;
 mod pair;
 #[path = "touch_plex.rs"]
 mod plex;
+#[path = "touch_rest.rs"]
+mod rest;
 #[path = "touch_save.rs"]
 mod save;
 #[path = "touch_stream.rs"]
@@ -87,6 +89,7 @@ async fn start_app(folder: &Path) -> App {
         Arc::new(MemorySecretStore::default()),
         StartupOptions {
             online_metadata: true,
+            device: Device::handheld(),
             ..StartupOptions::default()
         },
     )
