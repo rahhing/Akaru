@@ -909,7 +909,7 @@ export component AppWindow inherits Window {
             presence: profile-menu.amount;
             width: root.width;
             height: root.height;
-            anchor-x: Form.slim ? Form.margin : root.horizontal ? NavState.bar-end - 290px : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 302px - ShellLayout.right;
+            anchor-x: Form.phone ? Form.margin : root.horizontal ? NavState.bar-end - 290px : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 302px - ShellLayout.right;
             anchor-bottom: root.height - 12px - ShellLayout.bottom;
             below: ShellLayout.edge == NavigationEdge.top;
             anchor-top: NavState.bar-bottom + 12px;
