@@ -25,6 +25,7 @@ public final class EpisodeReminders extends BroadcastReceiver {
     private static final String PLANNED = "planned";
     private static final int NOTICE = 3;
     private static final int PERMISSION = 3;
+    private static final long TEN_MINUTES = 10 * 60 * 1000;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -96,20 +97,28 @@ public final class EpisodeReminders extends BroadcastReceiver {
 
     private static void wakeAt(Context context, long next) {
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
-        PendingIntent wake = PendingIntent.getBroadcast(
-                context, 0, new Intent(context, EpisodeReminders.class), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent awake = wake(context, 0);
+        PendingIntent asleep = wake(context, 1);
 
         if (next == Long.MAX_VALUE) {
-            alarms.cancel(wake);
+            alarms.cancel(awake);
+            alarms.cancel(asleep);
         } else {
-            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, wake);
+            alarms.setWindow(AlarmManager.RTC_WAKEUP, next, TEN_MINUTES, awake);
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, asleep);
         }
+    }
+
+    private static PendingIntent wake(Context context, int phone) {
+        return PendingIntent.getBroadcast(
+                context, phone, new Intent(context, EpisodeReminders.class), PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static void show(Context context, JSONObject reminder, long at) throws JSONException {
         String text = reminder.getString("text");
         Intent title = new Intent(context, AkaruActivity.class)
-                .setAction(Intent.ACTION_VIEW)
+                .setAction(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
                 .setData(Uri.fromParts(SCHEME, reminder.getString("link"), null));
 
         notices(context).createNotificationChannel(new NotificationChannel(

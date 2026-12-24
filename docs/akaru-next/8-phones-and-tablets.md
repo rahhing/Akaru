@@ -280,7 +280,7 @@ AniList nothing that Home doesn't ask already.
 | Which episodes, their words, times and names | `crates/akaru-app/src/reminders.rs` |
 | When a new plan is made, the permission, a tap | `crates/akaru-slint/src/reminders.rs` |
 | iPhone and iPad | `mobile/ios/reminders.rs`: one `UNNotificationRequest` for each |
-| Android | `mobile/android/reminders.rs` and `EpisodeReminders.java`: the plan is stored, and one alarm waits for the next of them |
+| Android | `mobile/android/reminders.rs` and `EpisodeReminders.java`: the plan is stored, and an alarm waits for the next of them |
 
 - It tells about the titles the schedule marks as "Following": Watching and Planning on AniList and
   what is in the library, in the languages chosen there. Watched episodes are left out. Episodes of
@@ -293,8 +293,11 @@ AniList nothing that Home doesn't ask already.
   After a "no" the switch stays on, and a row below it says where to allow them and opens that page
   of the device.
 - A tap opens the title, also when Akaru was closed. The notification carries the `TitleKey`.
-- Android wakes for it with `setAndAllowWhileIdle`, which needs no permission for exact alarms. A
-  phone that rests may show it some minutes late. The alarm is set again after a restart.
+- Android wakes for it without the permission for exact alarms, so it may be late: up to ten
+  minutes, and up to an hour on a phone that has lain untouched for long. Two alarms wait for the
+  next episode, because `setWindow` keeps to the ten minutes and only `setAndAllowWhileIdle` wakes a
+  phone in its deep sleep. Whichever comes first shows it and sets both again. They are also set
+  again after a restart and after an update of Akaru.
 
 ## 8.6 Looking at it without a phone
 
