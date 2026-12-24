@@ -46,11 +46,13 @@ bind_java_type! {
 bind_java_type! {
     pub AkaruActivity => app.akaru.mobile.AkaruActivity,
     methods {
+        fn close_sign_in(),
         fn connect_screen_reader(),
         fn end(),
         fn listen_for_back() -> jboolean,
         fn listen_for_typing(),
         fn keep_screen_on(on: jboolean),
+        fn open_sign_in(address: JString) -> jboolean,
         fn show_bars(shown: jboolean),
         fn leave(),
     },

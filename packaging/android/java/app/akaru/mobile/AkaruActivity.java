@@ -1,7 +1,9 @@
 package app.akaru.mobile;
 
 import android.app.NativeActivity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.system.ErrnoException;
@@ -17,11 +19,14 @@ import android.window.OnBackInvokedDispatcher;
 public final class AkaruActivity extends NativeActivity {
     private static final String SLINT = "dev.slint.android.SlintAndroidJavaHelper";
     private static final String SLINT_INPUT = "dev.slint.android.SlintInputView";
+    private static final String AS_A_TAB = "android.support.customtabs.extra.SESSION";
 
     @SuppressWarnings("deprecation")
     private static final int WITHOUT_BARS = View.SYSTEM_UI_FLAG_FULLSCREEN
             | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
             | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+
+    private volatile boolean signsIn;
 
     static {
         System.loadLibrary("akaru");
@@ -98,6 +103,32 @@ public final class AkaruActivity extends NativeActivity {
         int kept = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
 
         runOnUiThread(() -> getWindow().setFlags(on ? kept : 0, kept));
+    }
+
+    boolean openSignIn(String address) {
+        Bundle tab = new Bundle();
+
+        tab.putBinder(AS_A_TAB, null);
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)).putExtras(tab));
+            signsIn = true;
+        } catch (ActivityNotFoundException error) {
+            return false;
+        }
+
+        return true;
+    }
+
+    void closeSignIn() {
+        if (!signsIn) {
+            return;
+        }
+
+        signsIn = false;
+        startActivity(
+                new Intent(this, AkaruActivity.class)
+                        .addFlags(
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
     }
 
     void end() {

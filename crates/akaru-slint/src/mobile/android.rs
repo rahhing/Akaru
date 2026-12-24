@@ -201,7 +201,21 @@ pub fn select_backend() -> Result<(), PlatformError> {
 }
 
 pub fn open_sign_in(address: &str) -> Result<(), PlatformError> {
-    open_link(address)
+    let opened = java::with_akaru(|env, activity| {
+        let address = env.new_string(address)?;
+
+        activity.open_sign_in(env, &address)
+    });
+
+    match opened {
+        Ok(true) => Ok(()),
+        _ => open_link(address),
+    }
+}
+
+pub fn close_sign_in() -> Result<(), PlatformError> {
+    java::with_akaru(|env, activity| activity.close_sign_in(env))
+        .map_err(|error| PlatformError::OtherError(error.into()))
 }
 
 pub fn open_link(address: &str) -> Result<(), PlatformError> {
