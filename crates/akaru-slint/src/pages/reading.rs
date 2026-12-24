@@ -348,6 +348,7 @@ mod tests {
             total,
             volumes,
             novel,
+            origin: None,
             details: MangaDetails::default(),
         };
 

@@ -16,9 +16,14 @@ import { MangaImage, MangaReaderData } from "reading.slint";
 
 export global ReaderLook {
     out property <[string]> modes: ["Long strip", "Single page", "Double page"];
+    out property <[string]> mode-choices: ["Automatic", "Long strip", "Single page", "Double page"];
+    out property <[string]> directions: ["Automatic", "Left to right", "Right to left"];
     out property <[string]> fits: ["Whole page", "Full width", "Fill screen", "Actual size"];
 
     public pure function mode-icon(mode: int) -> image {
+        if mode < 0 {
+            return @image-url("assets/icons/sparkles.svg");
+        }
         if mode == 1 {
             return @image-url("assets/icons/file.svg");
         }
@@ -69,6 +74,12 @@ component LoadProblem inherits VerticalLayout {
             clicked => { MangaReaderData.command("retry"); }
         }
     }
+}
+
+component StripSides inherits TouchArea {
+    callback step(int);
+
+    clicked => { root.step(self.mouse-x < self.width / 2 ? -1 : 1); }
 }
 
 component ComicImage inherits Rectangle {
@@ -124,12 +135,19 @@ component ReaderSettings inherits ReaderSheet {
                     FieldLabel { text: "Reading mode"; }
 
                     OptionRow {
-                        for label[index] in ReaderLook.modes: OptionTile {
+                        for label[index] in ReaderLook.mode-choices: OptionTile {
                             text: label;
-                            icon: ReaderLook.mode-icon(index);
-                            selected: MangaReaderData.mode == index;
+                            icon: ReaderLook.mode-icon(index - 1);
+                            selected: MangaReaderData.chosen-mode == index;
                             clicked => { MangaReaderData.command("mode:" + index); }
                         }
+                    }
+
+                    if MangaReaderData.chosen-mode == 0: Text {
+                        text: "Two pages side by side when the window is wide enough for them. Webtoons stay one long strip.";
+                        color: Theme.muted;
+                        font-size: Tokens.text-xs;
+                        wrap: word-wrap;
                     }
                 }
 
@@ -258,22 +276,20 @@ component ReaderSettings inherits ReaderSheet {
                     FieldLabel { text: "Reading direction"; }
 
                     OptionRow {
-                        OptionTile {
-                            text: "Left to right";
-                            icon: ReaderLook.direction-icon(false);
-                            icon-after: true;
-                            selected: !MangaReaderData.rtl;
-                            enabled: MangaReaderData.mode != 0;
-                            clicked => { MangaReaderData.command("rtl:0"); }
+                        for label[index] in ReaderLook.directions: OptionTile {
+                            text: label;
+                            icon: index == 0 ? ReaderLook.mode-icon(-1) : ReaderLook.direction-icon(index == 2);
+                            icon-after: index == 1;
+                            selected: MangaReaderData.chosen-direction == index;
+                            clicked => { MangaReaderData.command("direction:" + index); }
                         }
+                    }
 
-                        OptionTile {
-                            text: "Right to left";
-                            icon: ReaderLook.direction-icon(true);
-                            selected: MangaReaderData.rtl;
-                            enabled: MangaReaderData.mode != 0;
-                            clicked => { MangaReaderData.command("rtl:1"); }
-                        }
+                    if MangaReaderData.chosen-direction == 0: Text {
+                        text: "Japanese titles read from right to left, all others from left to right.";
+                        color: Theme.muted;
+                        font-size: Tokens.text-xs;
+                        wrap: word-wrap;
                     }
                 }
 
@@ -477,19 +493,20 @@ export component MangaReaderPage inherits Rectangle {
 
     pure function fitted(room: length) -> length {
         if MangaReaderData.fit == 0 {
-            return min(room, root.width / (root.first-ratio + (MangaReaderData.mode == 2 ? root.second-ratio : 0)));
+            return min(room, root.width / root.spread-ratio);
         }
         return MangaReaderData.fit == 2 ? max(room, root.pane-width / root.first-ratio) : 1px;
     }
     property <bool> reversed: MangaReaderData.rtl && MangaReaderData.mode != 0;
     property <length> strip-width: (Form.phone ? min(root.width, 820px) : min(root.width * 0.8, 820px)) * root.zoom;
     property <length> strip-gap: MangaReaderData.gap ? 10px : 0px;
-    property <length> contain-width: min(root.width, (root.height - root.top - root.bottom) * (root.first-ratio + (MangaReaderData.mode == 2 ? root.second-ratio : 0)) + (MangaReaderData.gap ? 4px : 0px));
+    property <length> contain-width: min(root.width, (root.height - root.top - root.bottom) * root.spread-ratio + (MangaReaderData.gap ? 4px : 0px));
     property <length> spread-width: (MangaReaderData.fit == 0 && !MangaReaderData.stretch ? root.contain-width : root.width) * root.zoom;
     property <length> pane-width: root.spread-width / max(1, MangaReaderData.spread.length);
     property <float> first-ratio: MangaReaderData.spread.length == 0 ? 1.0 : max(0.1, MangaReaderData.spread[0].width-ratio);
     property <float> second-ratio: MangaReaderData.spread.length < 2 ? first-ratio : max(0.1, MangaReaderData.spread[1].width-ratio);
-    property <length> fitted-height: root.pane-width / min(root.first-ratio, root.second-ratio);
+    property <float> spread-ratio: MangaReaderData.spread.length == 2 ? root.first-ratio + root.second-ratio : root.first-ratio;
+    property <length> fitted-height: root.spread-width / root.spread-ratio;
     property <length> native-height: MangaReaderData.spread.length == 0 ? 0px : MangaReaderData.spread[0].artwork.height * 1px * root.zoom;
     property <bool> shadowed: MangaReaderData.gap && MangaReaderData.gap-shadow;
 
@@ -506,7 +523,10 @@ export component MangaReaderPage inherits Rectangle {
     init => {
         root.previous-width = root.strip-width;
         root.previous-spread = root.spread-width;
+        MangaReaderData.reshaped(root.width, root.height);
     }
+    changed width => { MangaReaderData.reshaped(root.width, root.height); }
+    changed height => { MangaReaderData.reshaped(root.width, root.height); }
     changed spread-width => {
         if MangaReaderData.mode != 0 && Form.touch && root.previous-spread > 0px {
             let growth = root.spread-width / root.previous-spread;
@@ -544,11 +564,11 @@ export component MangaReaderPage inherits Rectangle {
     changed scroll-serial => {
         if MangaReaderData.mode == 0 {
             let from = strip.content-y;
-            strip.content-y = clamp(strip.content-y - MangaReaderData.scroll-delta * 1px, min(0px, strip.height - strip.content-height), 0px);
+            strip.content-y = clamp(strip.content-y - MangaReaderData.scroll-delta, min(0px, strip.height - strip.content-height), 0px);
             glide.moved(from, strip.content-y);
         } else {
             let from = paged.content-y;
-            paged.content-y = clamp(paged.content-y - MangaReaderData.scroll-delta * 1px, min(0px, paged.height - paged.content-height), 0px);
+            paged.content-y = clamp(paged.content-y - MangaReaderData.scroll-delta, min(0px, paged.height - paged.content-height), 0px);
             glide.moved(from, paged.content-y);
         }
     }
@@ -573,11 +593,12 @@ export component MangaReaderPage inherits Rectangle {
             height: root.height - root.top - root.bottom;
             content-width: Form.touch ? max(self.width, root.strip-width) : self.width;
             content-height: MangaReaderData.strip-length * root.strip-width + max(0, MangaReaderData.pages.length - 1) * root.strip-gap;
+            property <bool> at-end: self.content-y <= self.height - self.content-height + 1px;
 
             changed content-y => {
                 if self.visible && MangaReaderData.pages.length > 1 && root.strip-width > 0px {
                     MangaReaderData.scrolled(max(0px, -self.content-y), root.strip-width, root.strip-gap, self.height,
-                        self.content-y < 0px && self.content-y <= self.height - self.content-height + 1px);
+                        self.content-y < 0px && self.at-end);
                 }
             }
 
@@ -587,6 +608,12 @@ export component MangaReaderPage inherits Rectangle {
                 height: strip.content-height;
 
                 if Form.touch: TouchArea { clicked => { MangaReaderData.command("chrome"); } }
+                if !Form.touch: StripSides {
+                    step(direction) => {
+                        MangaReaderData.step(direction, max(0px, -strip.content-y),
+                            root.strip-width, root.strip-gap, strip.height, strip.at-end);
+                    }
+                }
 
                 for page[index] in MangaReaderData.pages: ComicImage {
                     x: max(0px, (root.width - root.strip-width) / 2);
@@ -627,7 +654,7 @@ export component MangaReaderPage inherits Rectangle {
 
                 for page in MangaReaderData.spread: ComicImage {
                     page: page;
-                    horizontal-stretch: 1;
+                    horizontal-stretch: max(0.1, page.width-ratio);
                     shadow: root.shadowed;
                     zoom: root.zoom;
                 }

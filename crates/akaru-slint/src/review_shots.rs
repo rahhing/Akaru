@@ -71,6 +71,8 @@ mod home_stage;
 mod idle;
 #[path = "review_shots/live_tv.rs"]
 mod live_tv_shots;
+#[path = "review_shots/manga_pages.rs"]
+mod manga_pages;
 #[path = "review_shots/media.rs"]
 mod media;
 #[path = "review_shots/mosaic_dock.rs"]

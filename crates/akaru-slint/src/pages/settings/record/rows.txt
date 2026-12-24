@@ -69,9 +69,9 @@ player.opengl | Video output | Use OpenGL for video | Try this if videos stay bl
 ## Reading
 
 read-aloud | Read aloud | Voices and highlighting | Download voices and choose how words are highlighted. | Button | false |  | 0 | 0 |  |  | Manage | tts text to speech narration voices audiobook
-manga.mode | Manga | Reading mode |  | Choice | false | Long strip | 0 | 0 | Long strip, Single page, Double page |  |  | webtoon scroll paged single double
+manga.mode | Manga | Reading mode | Automatic shows two pages when they fit. Webtoons stay one strip. | Choice | false | Automatic | 0 | 0 | Automatic, Long strip, Single page, Double page |  |  | webtoon scroll paged single double automatic two pages spread
 manga.fit |  | Page fit |  | Choice | false | Whole page | 0 | 0 | Whole page, Full width, Fill screen, Actual size |  |  | contain cover overflow larger edge width whole
-manga.rtl |  | Read right to left | For single and double pages. | Toggle | false |  | 0 | 0 |  |  |  | rtl direction
+manga.direction |  | Reading direction | Automatic reads Japanese titles from right to left. | Choice | false | Automatic | 0 | 0 | Automatic, Left to right, Right to left |  |  | rtl ltr direction japanese order
 more:manga |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
 books.mode | Books | Reading mode |  | Choice | false | Pages | 0 | 0 | Pages, Scroll |  |  | scroll paged paginated pages
 books.theme |  | Page theme |  | Choice | false | Dark | 0 | 0 | Dark, Sepia, Light |  |  | dark light sepia colour color night
@@ -234,9 +234,9 @@ player.opengl | Video output | Use OpenGL for video | Try this if videos stay bl
 ## Reading
 
 read-aloud | Read aloud | Voices and highlighting | Download voices and choose how words are highlighted. | Button | false |  | 0 | 0 |  |  | Manage | tts text to speech narration voices audiobook
-manga.mode | Manga | Reading mode |  | Choice | false | Long strip | 0 | 0 | Long strip, Single page, Double page |  |  | webtoon scroll paged single double
+manga.mode | Manga | Reading mode | Automatic shows two pages when they fit. Webtoons stay one strip. | Choice | false | Automatic | 0 | 0 | Automatic, Long strip, Single page, Double page |  |  | webtoon scroll paged single double automatic two pages spread
 manga.fit |  | Page fit |  | Choice | false | Whole page | 0 | 0 | Whole page, Full width, Fill screen, Actual size |  |  | contain cover overflow larger edge width whole
-manga.rtl |  | Read right to left | For single and double pages. | Toggle | false |  | 0 | 0 |  |  |  | rtl direction
+manga.direction |  | Reading direction | Automatic reads Japanese titles from right to left. | Choice | false | Automatic | 0 | 0 | Automatic, Left to right, Right to left |  |  | rtl ltr direction japanese order
 more:manga |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
 manga.stretch |  | Stretch pages | For a long strip. | Toggle | false |  | 0 | 0 |  | more:manga |  | 
 manga.gap |  | Show page gaps |  | Toggle | true |  | 0 | 0 |  | more:manga |  | 
@@ -423,9 +423,9 @@ player.opengl | Video output | Use OpenGL for video | Try this if videos stay bl
 ## Reading
 
 read-aloud | Read aloud | Voices and highlighting | Download voices and choose how words are highlighted. | Button | false |  | 0 | 0 |  |  | Manage | tts text to speech narration voices audiobook
-manga.mode | Manga | Reading mode |  | Choice | false | Double page | 2 | 0 | Long strip, Single page, Double page |  |  | webtoon scroll paged single double
+manga.mode | Manga | Reading mode | Automatic shows two pages when they fit. Webtoons stay one strip. | Choice | false | Double page | 3 | 0 | Automatic, Long strip, Single page, Double page |  |  | webtoon scroll paged single double automatic two pages spread
 manga.fit |  | Page fit |  | Choice | false | Actual size | 3 | 0 | Whole page, Full width, Fill screen, Actual size |  |  | contain cover overflow larger edge width whole
-manga.rtl |  | Read right to left | For single and double pages. | Toggle | true |  | 0 | 0 |  |  |  | rtl direction
+manga.direction |  | Reading direction | Automatic reads Japanese titles from right to left. | Choice | false | Right to left | 2 | 0 | Automatic, Left to right, Right to left |  |  | rtl ltr direction japanese order
 more:manga |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
 books.mode | Books | Reading mode |  | Choice | false | Scroll | 1 | 0 | Pages, Scroll |  |  | scroll paged paginated pages
 books.theme |  | Page theme |  | Choice | false | Light | 2 | 0 | Dark, Sepia, Light |  |  | dark light sepia colour color night
@@ -594,9 +594,9 @@ player.opengl | Video output | Use OpenGL for video | Try this if videos stay bl
 ## Reading
 
 read-aloud | Read aloud | Voices and highlighting | Download voices and choose how words are highlighted. | Button | false |  | 0 | 0 |  |  | Manage | tts text to speech narration voices audiobook
-manga.mode | Manga | Reading mode |  | Choice | false | Double page | 2 | 0 | Long strip, Single page, Double page |  |  | webtoon scroll paged single double
+manga.mode | Manga | Reading mode | Automatic shows two pages when they fit. Webtoons stay one strip. | Choice | false | Double page | 3 | 0 | Automatic, Long strip, Single page, Double page |  |  | webtoon scroll paged single double automatic two pages spread
 manga.fit |  | Page fit |  | Choice | false | Actual size | 3 | 0 | Whole page, Full width, Fill screen, Actual size |  |  | contain cover overflow larger edge width whole
-manga.rtl |  | Read right to left | For single and double pages. | Toggle | true |  | 0 | 0 |  |  |  | rtl direction
+manga.direction |  | Reading direction | Automatic reads Japanese titles from right to left. | Choice | false | Right to left | 2 | 0 | Automatic, Left to right, Right to left |  |  | rtl ltr direction japanese order
 more:manga |  | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
 manga.stretch |  | Stretch pages | For a long strip. | Toggle | true |  | 0 | 0 |  | more:manga |  | 
 manga.gap |  | Show page gaps |  | Toggle | false |  | 0 | 0 |  | more:manga |  | 

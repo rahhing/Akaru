@@ -44,9 +44,9 @@ pub use self::{
     sources::{OpdsCatalog, OpdsFeed, OpdsLink, OpdsPublication, parse_opds},
 };
 use crate::{
-    AniListEntry, AniListKind, AniListStatus, App, CachedImage, DownloadError, ExtensionId,
-    FileSetDownloadFile, FileSetDownloadRequest, ImageError, ImageFit, ImageSize, ProfileId,
-    ProfilePreferenceError, Timestamp, TitleKey, TrackingError, TrackingProfile,
+    AniListEntry, AniListKind, AniListStatus, App, CachedImage, Country, DownloadError,
+    ExtensionId, FileSetDownloadFile, FileSetDownloadRequest, ImageError, ImageFit, ImageSize,
+    ProfileId, ProfilePreferenceError, Timestamp, TitleKey, TrackingError, TrackingProfile,
     anilist::active_scope, context::ProfilePreference, extensions::ExtensionError,
 };
 
@@ -294,6 +294,7 @@ pub struct MangaTitle {
     pub total: Option<u32>,
     pub volumes: Option<u32>,
     pub novel: bool,
+    pub origin: Option<Country>,
     pub details: MangaDetails,
 }
 
@@ -335,6 +336,7 @@ impl MangaTitle {
             total: media.chapters,
             volumes: media.volumes,
             novel: summary.format == Some(MediaFormat::Novel),
+            origin: None,
             details: MangaDetails::default(),
         }
     }
@@ -342,10 +344,19 @@ impl MangaTitle {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub enum MangaMode {
-    #[default]
     Strip,
     Single,
     Double,
+    #[default]
+    Auto,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MangaDirection {
+    #[default]
+    Auto,
+    LeftToRight,
+    RightToLeft,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -360,7 +371,7 @@ pub enum MangaFit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct MangaReaderSettings {
     pub mode: MangaMode,
-    pub rtl: bool,
+    pub direction: MangaDirection,
     pub fit: MangaFit,
     pub stretch: bool,
     pub gap: bool,
@@ -381,11 +392,40 @@ struct MangaReaderSettingsV1 {
     offset: bool,
 }
 
+#[derive(Deserialize)]
+struct MangaReaderSettingsV2 {
+    first: MangaReaderSettingsV1,
+    gap_shadow: bool,
+    progress_bar: bool,
+}
+
+impl From<MangaReaderSettingsV1> for MangaReaderSettings {
+    fn from(old: MangaReaderSettingsV1) -> Self {
+        Self {
+            mode: match old.mode {
+                MangaMode::Strip => MangaMode::Auto,
+                chosen => chosen,
+            },
+            direction: if old.rtl {
+                MangaDirection::RightToLeft
+            } else {
+                MangaDirection::Auto
+            },
+            fit: old.fit,
+            stretch: old.stretch,
+            gap: old.gap,
+            zoom: old.zoom,
+            offset: old.offset,
+            ..Self::default()
+        }
+    }
+}
+
 impl Default for MangaReaderSettings {
     fn default() -> Self {
         Self {
-            mode: MangaMode::Strip,
-            rtl: false,
+            mode: MangaMode::Auto,
+            direction: MangaDirection::Auto,
             fit: MangaFit::Contain,
             stretch: false,
             gap: true,
@@ -398,28 +438,25 @@ impl Default for MangaReaderSettings {
 }
 
 impl Record for MangaReaderSettings {
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 
     fn upgrade(version: u16, payload: &[u8]) -> Result<Self, akaru_store::RecordError> {
-        if version != 1 {
-            return Err(akaru_store::RecordError::UnsupportedVersion {
-                found: version,
+        match version {
+            1 => Ok(akaru_store::RecordError::decode::<MangaReaderSettingsV1>(payload)?.into()),
+            2 => {
+                let old = akaru_store::RecordError::decode::<MangaReaderSettingsV2>(payload)?;
+
+                Ok(Self {
+                    gap_shadow: old.gap_shadow,
+                    progress_bar: old.progress_bar,
+                    ..old.first.into()
+                })
+            }
+            found => Err(akaru_store::RecordError::UnsupportedVersion {
+                found,
                 current: Self::VERSION,
-            });
+            }),
         }
-
-        let old = akaru_store::RecordError::decode::<MangaReaderSettingsV1>(payload)?;
-
-        Ok(Self {
-            mode: old.mode,
-            rtl: old.rtl,
-            fit: old.fit,
-            stretch: old.stretch,
-            gap: old.gap,
-            zoom: old.zoom,
-            offset: old.offset,
-            ..Self::default()
-        })
     }
 }
 
@@ -963,6 +1000,10 @@ impl ReadingProfile {
         let details = details.ok_or(ReadingError::UnknownManga)?;
 
         let presentation = crate::search::title_presentation(details.clone(), MediaKind::Manga);
+        let origin = details
+            .country_of_origin
+            .as_ref()
+            .and_then(|code| Country::from_code(&code.0));
         let (summary, description, synonyms) = details.into_parts(MediaKind::Manga);
 
         if summary.is_adult == Some(true) && !self.profile.allows_adult_content() {
@@ -971,6 +1012,7 @@ impl ReadingProfile {
 
         let mut title = MangaTitle::from_summary(&summary);
 
+        title.origin = origin;
         title.aliases.extend(synonyms);
         title.description = description.unwrap_or_default();
         title.details = MangaDetails {
@@ -1162,46 +1204,19 @@ mod tests {
     use akaru_types::AniListId;
 
     use super::{
-        MangaFit, MangaMode, MangaReaderSettings, MangaSearchResult, MangaTitle, best_manga_match,
+        Country, MangaDirection, MangaFit, MangaMode, MangaReaderSettings, MangaSearchResult,
+        MangaTitle, best_manga_match,
     };
 
     #[test]
-    fn version_one_reader_settings_keep_their_choices_and_gain_seanime_defaults() {
-        #[derive(serde::Serialize)]
-        struct Written(MangaMode, bool, MangaFit, bool, bool, u16, bool);
-
-        let payload = postcard::to_allocvec(&Written(
-            MangaMode::Double,
-            true,
-            MangaFit::Cover,
-            true,
-            false,
-            140,
-            true,
-        ))
-        .unwrap();
-
-        let upgraded = MangaReaderSettings::upgrade(1, &payload).unwrap();
-
-        assert_eq!(upgraded.mode, MangaMode::Double);
-        assert!(upgraded.rtl);
-        assert_eq!(upgraded.fit, MangaFit::Cover);
-        assert!(upgraded.stretch);
-        assert!(!upgraded.gap);
-        assert_eq!(upgraded.zoom, 140);
-        assert!(upgraded.offset);
-        assert!(upgraded.gap_shadow);
-        assert!(!upgraded.progress_bar);
-    }
-
-    #[test]
-    fn recorded_reader_settings_from_every_version_still_load() {
+    fn reader_settings_from_every_version_keep_their_choices() {
         let first = MangaReaderSettings::upgrade(1, &[2, 1, 3, 1, 0, 140, 1, 1]).unwrap();
-        let second: MangaReaderSettings =
-            RecordError::decode(&[1, 1, 1, 1, 0, 140, 1, 1, 0, 1]).unwrap();
+        let second = MangaReaderSettings::upgrade(2, &[1, 1, 1, 1, 0, 140, 1, 1, 0, 1]).unwrap();
+        let third: MangaReaderSettings =
+            RecordError::decode(&[1, 2, 1, 1, 0, 140, 1, 1, 0, 1]).unwrap();
         let customised = MangaReaderSettings {
             mode: MangaMode::Single,
-            rtl: true,
+            direction: MangaDirection::RightToLeft,
             fit: MangaFit::Larger,
             stretch: true,
             gap: false,
@@ -1211,7 +1226,7 @@ mod tests {
             progress_bar: true,
         };
 
-        assert_eq!(MangaReaderSettings::VERSION, 2);
+        assert_eq!(MangaReaderSettings::VERSION, 3);
         assert_eq!(
             first,
             MangaReaderSettings {
@@ -1223,6 +1238,24 @@ mod tests {
             }
         );
         assert_eq!(second, customised);
+        assert_eq!(third, customised);
+        assert!(MangaReaderSettings::upgrade(4, &[]).is_err());
+    }
+
+    #[test]
+    fn the_old_defaults_of_the_reader_become_automatic() {
+        let untouched = MangaReaderSettings::upgrade(2, &[0, 0, 0, 0, 1, 100, 0, 1, 0]).unwrap();
+
+        assert_eq!(untouched, MangaReaderSettings::default());
+        assert_eq!(untouched.mode, MangaMode::Auto);
+        assert_eq!(untouched.direction, MangaDirection::Auto);
+    }
+
+    #[test]
+    fn a_title_knows_where_it_was_first_published() {
+        assert_eq!(Country::from_code("JP"), Some(Country::Japan));
+        assert_eq!(Country::from_code("KR"), Some(Country::SouthKorea));
+        assert_eq!(Country::from_code("FR"), None);
     }
 
     #[test]
@@ -1238,6 +1271,7 @@ mod tests {
             total: None,
             volumes: None,
             novel: false,
+            origin: None,
             details: Default::default(),
         };
         let results = [

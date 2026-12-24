@@ -556,6 +556,7 @@ mod selections {
         pub season: Option<MediaSeason>,
         weighted_score: Option<i32>,
         pub is_adult: Option<bool>,
+        pub country_of_origin: Option<CountryCode>,
         description: Option<String>,
         #[cynic(flatten)]
         synonyms: Vec<String>,
@@ -1317,6 +1318,7 @@ fn public_title_selections_avoid_unsupported_inline_fragments() {
     });
 
     assert!(operation.query.contains("description"));
+    assert!(operation.query.contains("countryOfOrigin"));
     assert!(!operation.query.contains("..."));
 
     let operation = TrendingMangaQuery::build(());

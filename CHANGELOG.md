@@ -13,6 +13,15 @@
   invite was made or used.
 - Fixed offline mode refusing to play a saved episode of a show matched to TMDB.
 - Stopped an empty Home from offering to connect AniList when it is already connected.
+- Made the manga reader show two pages side by side when the window is wide enough,
+  one page when it is not, and one long strip for webtoons. "Automatic" is the new
+  default, and the other modes can still be chosen.
+- Read Japanese manga from right to left by default. The direction can be set in the
+  reader, in Settings or with the `d` key.
+- Showed a page that is already a double picture on its own instead of squeezing it
+  beside another one.
+- Let a click on the left or right side move through a long strip too, and said so
+  when there is no earlier page.
 - Kept the audio and subtitles somebody picks for a title and used them the next
   time, for a show across its episodes. The settings menu of the player leads
   back to the defaults.
