@@ -1,3 +1,4 @@
+mod device_state;
 mod screen_reader;
 
 use std::{fs, io, path::PathBuf, process, sync::OnceLock};
@@ -15,6 +16,7 @@ use slint::{
     },
 };
 
+pub use self::device_state::device;
 use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
 const EVERY_WAY: i32 = -1;
