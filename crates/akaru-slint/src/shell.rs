@@ -869,6 +869,15 @@ impl Shell {
         }
         .routed();
         let state = ui.global::<FocusState>();
+        let begins = routed.begins() && self.navigator.borrow_mut().begin(self.graph.content);
+
+        if begins {
+            state.set_visible(true);
+            self.sync_focus(&ui);
+
+            return true;
+        }
+
         let has_focus = self.navigator.borrow().focus().is_some();
 
         if routed.reveals_focus && !state.get_visible() && has_focus {

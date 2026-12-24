@@ -195,6 +195,10 @@ impl Navigator {
         self.focus()
     }
 
+    pub fn begin(&mut self, section: SectionId) -> bool {
+        self.cursor.is_none() && self.focus_on(Target::section(section)).is_some()
+    }
+
     pub fn prefer(&mut self, target: Target) -> bool {
         if self.user_moved {
             return false;

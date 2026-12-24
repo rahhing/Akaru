@@ -71,6 +71,12 @@ pub struct Routed {
     pub reveals_focus: bool,
 }
 
+impl Routed {
+    pub fn begins(&self) -> bool {
+        self.reveals_focus && matches!(self.intent, Some(Intent::Move(_) | Intent::Activate))
+    }
+}
+
 impl KeyEvent {
     pub const fn press(key: Key, device: Device) -> Self {
         Self {
@@ -207,6 +213,20 @@ mod tests {
         for (key, device) in revealing {
             assert!(reveals(key, device, DESKTOP), "{key:?} from {device:?}");
         }
+    }
+
+    #[test]
+    fn only_a_direction_or_a_choice_begins_on_a_page_without_focus() {
+        let begins = |key, device| route(KeyEvent::press(key, device), DESKTOP).begins();
+
+        assert!(begins(Key::Down, Device::Keyboard));
+        assert!(begins(Key::Left, Device::Gamepad));
+        assert!(begins(Key::GameA, Device::Gamepad));
+
+        assert!(!begins(Key::Enter, Device::Keyboard));
+        assert!(!begins(Key::GameB, Device::Gamepad));
+        assert!(!begins(Key::GameX, Device::Gamepad));
+        assert!(!begins(Key::Tab, Device::Keyboard));
     }
 
     #[test]

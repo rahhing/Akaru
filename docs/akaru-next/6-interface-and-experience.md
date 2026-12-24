@@ -1466,6 +1466,7 @@ of one.
 The heading of a shelf that leads somewhere is a `RailHeading`, or a `RailLink` behind the style's own
 heading text (`home/heading.slint`): an arrow, one keyboard stop and one press. `Feed.lists` says which
 shelves have a list and `Feed.open-list` opens it, so a new kind of list needs no change in a style.
+Escape closes the list and gives the focus back to the heading that opened it.
 
 Reading uses saved positions and the most recent chapter lists for the active profile. It can show
 unread chapters without querying a provider for every cover. A title with no selected source opens
@@ -2648,6 +2649,8 @@ else is Seanime's.
 
 **Reaching every control on the desktop**
 - Arrows move through a page's own rows (cards, shelves, settings). The bar is part of that graph.
+- A page opened with the pointer shows no focus. The first arrow key, or A on a controller, shows it
+  without moving: at the row the page prefers, otherwise at its first row that holds something.
 - Tab and Shift+Tab walk every button, field, tab and switch in reading order, also those that have
   no place in the graph. Arrows then move to the nearest control in that direction. Going past the
   edge, or Escape, hands the keyboard back to the rows.
@@ -2660,7 +2663,9 @@ else is Seanime's.
 - In a reader, Tab shows the bottom bar and walks its buttons.
 - New controls use the shared parts (`Button`, `IconButton`, `PressArea`, `SheetFocus`), which bring
   their own keys and ring. `review_shots/access.rs` opens every page, menu and sheet and fails when
-  something clickable has no name, no role or no way to focus it.
+  something clickable has no name, no role or no way to focus it. It knows controls by the names of
+  their elements, so it checks only in the live build or one made with `SLINT_EMIT_DEBUG_INFO=1` and
+  skips everywhere else.
 
 **Player**, Seanime's defaults (`features/video-core/video-core.atoms.ts`):
 

@@ -1,19 +1,19 @@
 use std::{collections::BTreeSet, num::NonZeroUsize, rc::Rc, sync::Arc};
 
 use akaru_app::{NovelKind, NovelList};
-use akaru_focus::{Flow, Row};
+use akaru_focus::{Flow, Row, RowId};
 use slint::{ComponentHandle, Image, Model, VecModel};
 use tokio::task::AbortHandle;
 
 use super::{
-    Card, Discovery, ImageSource, NovelRequest, NovelsController, arranged, catalogue::normalized,
-    discovery::ReadingHistory, model,
+    Card, Discovery, ImageSource, NovelRequest, NovelsController, Shelf, arranged,
+    catalogue::normalized, discovery::ReadingHistory, model,
 };
 use crate::{
     AppWindow, NovelsData, Poster,
     artwork::Kind,
     focus,
-    pages::{Controller, Saved, library::Window, notice},
+    pages::{Controller, Saved, library::Window, notice, reading},
 };
 
 pub(super) const BASE: i32 = 1_000_000;
@@ -35,6 +35,13 @@ pub(super) struct Grid {
     window: Window,
     pictured: BTreeSet<usize>,
     task: Option<AbortHandle>,
+}
+
+fn heading_of(shelves: &[Shelf], title: &str) -> Option<RowId> {
+    shelves
+        .iter()
+        .position(|shelf| shelf.title == title)
+        .map(|index| RowId(reading::LISTS + index as u64 + 1))
 }
 
 fn last_page(asked: u32, next: Option<u32>) -> u32 {
@@ -175,6 +182,7 @@ impl NovelsController {
             return false;
         };
         let data = ui.global::<NovelsData>();
+        let heading = heading_of(&self.shelves.borrow(), &data.get_grid_title());
 
         if let NovelRequest::Browse { expanded, .. } = &mut *self.request.borrow_mut() {
             *expanded = None;
@@ -184,6 +192,9 @@ impl NovelsController {
         self.sync_focus(&ui);
         self.restore.set(Some(grid.saved));
         self.restore_scroll();
+        if let Some(heading) = heading {
+            self.focus.borrow_mut().enter(&ui, heading, 0);
+        }
         true
     }
 
@@ -448,7 +459,9 @@ mod tests {
 
     use akaru_app::AniListId;
 
-    use super::{BARREN_PAGES, Card, Grid, ReadingHistory, Saved, Window};
+    use super::{
+        BARREN_PAGES, Card, Grid, ReadingHistory, RowId, Saved, Shelf, Window, heading_of, reading,
+    };
 
     fn cards(titles: &[&str]) -> Vec<Arc<Card>> {
         titles
@@ -481,6 +494,20 @@ mod tests {
             pictured: BTreeSet::new(),
             task: None,
         }
+    }
+
+    #[test]
+    fn a_closed_list_leads_back_to_the_heading_that_opened_it() {
+        let shelves = ["Continue reading", "Trending", "Popular"].map(|title| Shelf {
+            title: title.into(),
+            cards: Vec::new(),
+        });
+
+        assert_eq!(
+            heading_of(&shelves, "Popular"),
+            Some(RowId(reading::LISTS + 3))
+        );
+        assert_eq!(heading_of(&shelves, "Completed"), None);
     }
 
     #[test]

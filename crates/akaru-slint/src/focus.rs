@@ -272,6 +272,14 @@ impl PageFocus {
     pub fn handle(&mut self, ui: &AppWindow, pressed: &Pressed) -> Step {
         let routed = pressed.routed();
         let state = ui.global::<FocusState>();
+
+        if routed.begins() && self.navigator.begin(self.content) {
+            state.set_visible(true);
+            self.sync(ui);
+
+            return Step::Handled;
+        }
+
         let has_focus = self.navigator.focus().is_some();
 
         if routed.reveals_focus && !state.get_visible() && has_focus {

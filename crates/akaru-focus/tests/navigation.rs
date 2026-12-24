@@ -75,6 +75,25 @@ fn nothing_focused_leaves_navigation_to_the_platform() {
 }
 
 #[test]
+fn a_section_begins_at_its_first_filled_row_and_only_once() {
+    let mut navigator = Navigator::new();
+
+    navigator.set_section(content([]));
+
+    assert!(!navigator.begin(CONTENT));
+
+    navigator.set_section(content([rail_row(1, 0..0), rail_row(2, 20..30)]));
+
+    assert!(navigator.begin(CONTENT));
+    assert_eq!(navigator.focus(), Some(focus(2, 20)));
+
+    navigator.navigate(Direction::Right);
+
+    assert!(!navigator.begin(CONTENT));
+    assert_eq!(navigator.focus(), Some(focus(2, 21)));
+}
+
+#[test]
 fn vertical_movement_reaches_the_adjacent_row_and_consumes() {
     let mut navigator = shell();
 

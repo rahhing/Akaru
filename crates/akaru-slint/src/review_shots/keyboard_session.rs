@@ -172,6 +172,36 @@ fn arrows_reach_the_controls_of_the_tool_pages_and_the_bar() {
 }
 
 #[test]
+fn the_first_arrow_shows_where_a_page_begins() {
+    if !runs_alone("the_first_arrow_shows_where_a_page_begins") {
+        return;
+    }
+
+    let visiting = visit();
+
+    for (page, kind) in [
+        (Page::Home, PageKind::Home),
+        (Page::Discover, PageKind::Discover),
+        (Page::Schedule, PageKind::Schedule),
+        (Page::Manga, PageKind::Manga),
+        (Page::Novels, PageKind::Novels),
+        (Page::MyLists(Default::default()), PageKind::MyLists),
+        (Page::Books, PageKind::Books),
+        (Page::Extensions(Default::default()), PageKind::Extensions),
+    ] {
+        visiting.ui.global::<FocusState>().set_visible(false);
+        visiting.open(page, kind);
+        press(&visiting, Key::DownArrow);
+
+        let state = visiting.ui.global::<FocusState>();
+
+        assert!(state.get_visible(), "{kind:?}: the arrow shows nothing");
+        assert!(state.get_section() > 1, "{kind:?}: it begins in the bar");
+        assert!(state.get_row() >= 0 && state.get_index() >= 0, "{kind:?}");
+    }
+}
+
+#[test]
 fn a_sheet_keeps_the_keyboard_until_it_closes() {
     if !runs_alone("a_sheet_keeps_the_keyboard_until_it_closes") {
         return;
