@@ -7,18 +7,21 @@ import { PlayerStage } from "stage.slint";
 export component PauseScreen inherits Rectangle {
     in property <float> presence;
     in property <length> skip-room;
-    property <length> side: root.width < 1200px ? 28px : 52px;
+    in property <length> inset;
+    in property <length> middle;
+    in property <bool> brief;
+    property <length> side: max(root.inset, root.width < 1200px ? 28px : 52px);
     property <length> card-width: clamp(root.width * 0.177, 210px, 460px);
     property <bool> upcoming: VideoData.next-title != "" && VideoData.up-next == "" && !VideoData.live;
-    property <length> base: clamp(min(root.width * 0.054, root.height * 0.096), 44px, 150px);
-    property <length> headline: VideoData.episode-title.character-count > 34 ? root.base * 0.52
-        : VideoData.episode-title.character-count > 18 ? root.base * 0.74 : root.base;
+    property <length> base: root.brief ? 32px : clamp(min(root.width * 0.054, root.height * 0.096), 44px, 150px);
+    property <length> headline: max(22px, VideoData.episode-title.character-count > 34 ? root.base * 0.52
+        : VideoData.episode-title.character-count > 18 ? root.base * 0.74 : root.base);
     property <length> reading: root.width < 1200px ? 16px : 19px;
     property <length> rise: (1 - root.presence) * Motion.rise;
     property <length> lowest: root.height - PlayerStage.floor;
 
     function facts() -> string {
-        let series = VideoData.series-title;
+        let series = root.brief ? "" : VideoData.series-title;
         let left = VideoData.remaining == "" ? "" : (series == "" ? "" : "  ·  ") + VideoData.remaining;
         let end = VideoData.ends-at == "" ? "" : (series + left == "" ? "" : "  ·  ") + "ends at " + VideoData.ends-at;
         return series + left + end;
@@ -37,7 +40,8 @@ export component PauseScreen inherits Rectangle {
         property <length> centred: root.height * 0.41 - self.height / 2;
         x: root.side;
         y: clamp(self.centred, min(84px, PlayerStage.ceiling), max(84px, root.lowest - self.height - 12px)) + root.rise;
-        width: min(900px, root.width - 2 * root.side - (root.upcoming ? root.card-width + 32px : 0px));
+        width: min(900px, root.width - 2 * root.side - (root.upcoming ? root.card-width + 32px : 0px),
+            root.middle > 0px ? (root.width - root.middle) / 2 - root.side : 900px);
         height: self.preferred-height;
         spacing: 0px;
 
