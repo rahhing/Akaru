@@ -521,7 +521,7 @@ fn decode(
             let row = document
                 .data
                 .remove(&format!("row{index}"))
-                .ok_or(ReadingError::NoSavedNovels)?;
+                .ok_or(ReadingError::MissingNovelRow { row: index })?;
             let more = row.page_info.has_next_page.unwrap_or_default();
             let books = row
                 .media
@@ -543,7 +543,9 @@ fn decode(
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{CatalogueBook, NovelCatalogue, NovelKind, NovelList, Order, decode, document};
+    use super::{
+        CatalogueBook, NovelCatalogue, NovelKind, NovelList, Order, ReadingError, decode, document,
+    };
 
     #[test]
     fn one_document_holds_all_the_light_novel_rows() {
@@ -578,6 +580,20 @@ mod tests {
         assert_eq!(pages[0].books.len(), 1);
         assert_eq!(pages[0].next, Some(5));
         assert!(matches!(&pages[0].books[0],CatalogueBook::Light(title) if title.id.get()==2));
+    }
+
+    #[test]
+    fn a_reply_without_a_row_is_a_failure_and_not_an_empty_cache() {
+        let lists = [NovelList::Trending, NovelList::Popular];
+        let row = json!({"pageInfo":{"hasNextPage":false},"media":[]});
+
+        for (reply, missing) in [(json!({"data":{}}), 0), (json!({"data":{"row0":row}}), 1)] {
+            let body = serde_json::to_vec(&reply).unwrap();
+            let error = decode(&lists, 1, &body).unwrap_err();
+
+            assert!(matches!(error, ReadingError::MissingNovelRow { row } if row == missing));
+            assert!(!error.missing_novel_cache());
+        }
     }
 
     #[test]

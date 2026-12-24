@@ -61,6 +61,8 @@ pub enum ReadingError {
     NovelResponse(#[from] serde_json::Error),
     #[error("there’s no saved list of novels yet")]
     NoSavedNovels,
+    #[error("AniList left out a list of novels. Try again")]
+    MissingNovelRow { row: usize },
     #[error(transparent)]
     Tracking(#[from] TrackingError),
     #[error(transparent)]
