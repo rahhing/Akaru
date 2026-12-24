@@ -10,6 +10,7 @@
   the desktop with `--touch`; it has not run on a phone yet.
 - Fixed Akaru Link stopping the app when its window opened while Link was running, and when an
   invite was made or used.
+- Fixed offline mode refusing to play a saved episode of a show matched to TMDB.
 - Added web links to Spotlight. Paste one to play the video in Akaru or to save it to
   Downloads, in the quality you choose or as sound only. A playlist or a channel shows
   its videos, to play or save one of them or all at once.
