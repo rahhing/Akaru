@@ -158,10 +158,11 @@ export component StyleSheet inherits Rectangle {
     in property <bool> open;
     callback close();
 
-    property <length> above: Form.phone ? Form.safe.top : 0px;
+    property <length> above: Form.phone ? ShellLayout.page-top : 0px;
     property <length> room: root.height - root.above - (Form.phone ? ShellLayout.bottom-overlay : 0px);
 
     background: #000000.with-alpha(root.presence * 0.3);
+    animate above { duration: Motion.base; easing: Tokens.ease-calm; }
 
     TouchArea {
         enabled: root.open;
