@@ -52,7 +52,6 @@ pub(crate) use autodl::auto_download_rows;
 pub use controller::SettingsController;
 use device::Device;
 pub(crate) use downloads::download_rows;
-use downloads::mobile_data_row;
 use layout::{home_choices, home_rows};
 pub(crate) use look::appearance_rows;
 use playback::playback;
@@ -1140,10 +1139,10 @@ impl SettingsHub {
             SettingsPanel::Streaming => {
                 let mut rows = streaming_rows(&state.settings.streaming);
 
-                rows.extend(download_rows(&app.download_settings()));
-                if app.device().is_handheld() {
-                    rows.push(mobile_data_row(app.mobile_data()));
-                }
+                rows.extend(download_rows(
+                    &app.download_settings(),
+                    app.device().is_handheld().then(|| app.mobile_data()),
+                ));
                 rows.extend(auto_download_rows(
                     &app.auto_download_snapshot()
                         .map(|snapshot| snapshot.settings)
