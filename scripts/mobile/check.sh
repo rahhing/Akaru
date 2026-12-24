@@ -75,6 +75,7 @@ check() {
 
     export "CC_$name=$stubs/bin/cc" "CXX_$name=$stubs/bin/cc" "AR_$name=$stubs/bin/ar"
     cargo clippy --locked -p "$package" --target "$target" -- -D warnings
+    cargo clippy --locked -p "$package" --target "$target" --features stand-in -- -D warnings
 }
 
 cd -- "$root"

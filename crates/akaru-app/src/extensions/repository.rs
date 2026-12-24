@@ -425,11 +425,6 @@ impl Catalogs {
         client.fetch(request).await.map_err(ExtensionError::Fetch)
     }
 
-    #[cfg(feature = "stand-in")]
-    pub fn fetch_with(&self, client: ScopedClient) {
-        *self.client.lock() = Some(client);
-    }
-
     fn client(&self) -> Result<ScopedClient, ExtensionError> {
         let mut client = self.client.lock();
 

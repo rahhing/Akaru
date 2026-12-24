@@ -231,7 +231,7 @@ impl App {
 
         let link = Arc::new(
             Link::start(
-                akaru_link::LinkOptions::new(name.to_owned()),
+                link_options(name),
                 self.link.secrets.as_ref(),
                 &identity,
                 resources.clone(),
@@ -343,6 +343,17 @@ impl LinkPlayback {
 
         (reader, LinkReadCancel(cancel))
     }
+}
+
+fn link_options(name: &str) -> akaru_link::LinkOptions {
+    let mut options = akaru_link::LinkOptions::new(name.to_owned());
+
+    if akaru_net::is_closed_off() {
+        options.relay = akaru_link::RelayMode::Disabled;
+        options.discovery = false;
+    }
+
+    options
 }
 
 pub struct LinkReadCancel(watch::Sender<bool>);

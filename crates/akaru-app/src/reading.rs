@@ -457,11 +457,6 @@ impl Reading {
         }
     }
 
-    #[cfg(feature = "stand-in")]
-    pub(crate) async fn fetch_with(&self, client: ScopedClient) {
-        *self.client.lock().await = Some(client);
-    }
-
     async fn client(&self) -> Result<ScopedClient, ReadingError> {
         let mut client = self.client.lock().await;
 
@@ -767,11 +762,8 @@ impl App {
                 } else {
                     "jpg"
                 };
-                let (file, secret) = file.private_download(
-                    format!("{:06}.{extension}", index + 1),
-                    &profile,
-                    pages_are_public(),
-                )?;
+                let (file, secret) =
+                    file.private_download(format!("{:06}.{extension}", index + 1), &profile, true)?;
 
                 secrets.push(secret);
 
@@ -892,16 +884,6 @@ impl ReadingFile {
             auth: self.auth,
         })
     }
-}
-
-#[cfg(feature = "stand-in")]
-fn pages_are_public() -> bool {
-    !crate::stand_in::pages_are_nearby()
-}
-
-#[cfg(not(feature = "stand-in"))]
-const fn pages_are_public() -> bool {
-    true
 }
 
 fn http_url(raw: &str) -> Option<Url> {

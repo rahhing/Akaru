@@ -295,13 +295,6 @@ impl ExtensionStore {
     }
 }
 
-#[cfg(feature = "stand-in")]
-impl ExtensionsProfile {
-    pub fn fetch_with(&self, client: akaru_net::ScopedClient) {
-        self.store.catalogs.fetch_with(client);
-    }
-}
-
 impl App {
     pub fn extensions(&self) -> Result<ExtensionsProfile, ExtensionError> {
         let profile = self

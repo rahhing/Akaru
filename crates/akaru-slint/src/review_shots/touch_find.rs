@@ -1,9 +1,12 @@
 use akaru_app::SettingsTab;
+use akaru_stage::{
+    Service,
+    words::{EPISODES, FILM},
+};
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{
     Live, PHONE, TABLET, runs_alone,
-    theatre::{EPISODES, FILM},
     watch::{open_series, sign_in},
 };
 use crate::{PageKind, SearchData, SettingsData, SpotlightData, navigation::Page};
@@ -12,11 +15,10 @@ const ALONE: &str = "find";
 
 fn finds_a_film(size: PhysicalSize) {
     let live = Live::new(size);
-    let theatre = live.theatre();
     let search = live.ui.global::<SearchData>();
     let spotlight = live.ui.global::<SpotlightData>();
 
-    sign_in(&live, &theatre);
+    sign_in(&live, Service::Jellyfin);
     live.press_named("Search");
     live.until("a place to write", || {
         spotlight.get_open() || live.ui.get_page() == PageKind::Search
@@ -55,11 +57,10 @@ fn finds_a_film(size: PhysicalSize) {
 
 fn hides_what_was_not_watched(size: PhysicalSize) {
     let live = Live::new(size);
-    let theatre = live.theatre();
     let settings = live.ui.global::<SettingsData>();
     let hidden = "Play Episode 2, spoilers hidden";
 
-    sign_in(&live, &theatre);
+    sign_in(&live, Service::Jellyfin);
     live.session
         .router
         .open(Page::Settings(SettingsTab::Appearance));

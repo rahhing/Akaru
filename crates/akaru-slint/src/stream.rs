@@ -1,5 +1,3 @@
-#[cfg(test)]
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, SocketAddr},
@@ -9,7 +7,9 @@ use std::{
 };
 
 use akaru_app::{MediaError, PlaybackSession, RequestHeader, live_tv::LiveStreamAccess};
-use akaru_net::{FetchError, akaru_user_agent, public_media_client, validate_public_url};
+use akaru_net::{
+    FetchError, address_of, akaru_user_agent, place_of, public_media_client, validate_public_url,
+};
 use axum::{
     Router,
     body::Body,
@@ -28,9 +28,6 @@ const REDIRECTS: usize = 5;
 const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
 const MAX_RESOURCES: usize = 65_536;
 const MEDIA_TIMEOUT: Duration = Duration::from_secs(20);
-
-#[cfg(test)]
-pub static NEARBY_ALLOWED: AtomicBool = AtomicBool::new(false);
 
 pub struct StreamRelay {
     relay: Arc<Relay>,
@@ -217,7 +214,7 @@ impl Relay {
                     return Err(StreamError::Credentials);
                 }
 
-                ensure_public(url)?;
+                validate_public_url(url).map_err(StreamError::Public)?;
 
                 let same_origin = *origin == url.origin();
                 let fields = headers
@@ -267,7 +264,7 @@ impl Relay {
 
             let mut request = self
                 .client
-                .request(method.clone(), url.clone())
+                .request(method.clone(), place_of(url.clone()))
                 .header(header::ACCEPT_ENCODING, "identity");
 
             for field in [header::RANGE, header::IF_RANGE] {
@@ -347,15 +344,6 @@ impl Relay {
     fn manifest_uri(&self, base: &Url, uri: &str) -> Result<String, StreamError> {
         self.resource(base.join(uri).map_err(StreamError::Url)?, false)
     }
-}
-
-fn ensure_public(url: &Url) -> Result<(), StreamError> {
-    #[cfg(test)]
-    if NEARBY_ALLOWED.load(Ordering::Relaxed) {
-        return Ok(());
-    }
-
-    validate_public_url(url).map_err(StreamError::Public)
 }
 
 fn server_client() -> Result<Client, StreamError> {
@@ -455,7 +443,7 @@ async fn stream(
         }
 
         let manifest = std::str::from_utf8(&bytes).map_err(|_| StreamError::Manifest)?;
-        let rewritten = relay.manifest(upstream.url(), manifest)?;
+        let rewritten = relay.manifest(&address_of(upstream.url().clone()), manifest)?;
 
         forwarded.remove(header::CONTENT_LENGTH);
         forwarded.remove(header::CONTENT_RANGE);

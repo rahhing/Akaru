@@ -1,24 +1,23 @@
 use std::time::Duration;
 
 use akaru_app::SettingsTab;
+use akaru_stage::{
+    Service,
+    words::{CHANNELS, PROGRAMMES},
+};
 use slint::{ComponentHandle, Model, PhysicalSize};
 
-use super::{
-    Live, PHONE, TABLET, runs_alone,
-    theatre::{CHANNELS, PROGRAMMES},
-    watch::sign_in,
-};
+use super::{Live, PHONE, TABLET, runs_alone, watch::sign_in};
 use crate::{LiveTvData, PageKind, SettingsData, VideoData, navigation::Page};
 
 const ALONE: &str = "tune";
 
 fn watches_a_channel(size: PhysicalSize) {
     let live = Live::new(size);
-    let theatre = live.theatre();
     let guide = live.ui.global::<LiveTvData>();
     let video = live.ui.global::<VideoData>();
 
-    sign_in(&live, &theatre);
+    sign_in(&live, Service::Jellyfin);
     live.session
         .router
         .open(Page::Settings(SettingsTab::LiveTv));
@@ -55,13 +54,12 @@ fn watches_a_channel(size: PhysicalSize) {
     live.press_named("Back");
     live.until("the guide again", || live.ui.get_page() == PageKind::LiveTv);
     live.until("the tuner to be given back", || {
-        theatre
-            .reports()
-            .iter()
-            .any(|report| report.path == "/LiveStreams/Close")
+        !live
+            .told(Service::Jellyfin, "/LiveStreams/Close")
+            .is_empty()
     });
 
-    assert!(theatre.unknown().is_empty(), "{:#?}", theatre.unknown());
+    live.was_understood_by(Service::Jellyfin);
 }
 
 #[test]

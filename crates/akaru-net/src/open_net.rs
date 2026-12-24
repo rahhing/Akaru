@@ -10,7 +10,7 @@ pub const fn place_of(url: Url) -> Url {
     url
 }
 
-pub(crate) const fn outside(url: Url) -> Url {
+pub const fn address_of(url: Url) -> Url {
     url
 }
 

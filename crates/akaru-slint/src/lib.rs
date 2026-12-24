@@ -131,6 +131,15 @@ pub enum LaunchError {
     #[cfg(mobile)]
     #[error("the password store could not be opened")]
     Secrets(#[from] akaru_app::SecretError),
+    #[cfg(staged)]
+    #[error("--stage needs an address such as http://127.0.0.1:4700")]
+    Place(#[source] url::ParseError),
+    #[cfg(staged)]
+    #[error("the made-up services can't be used")]
+    Stage(#[from] akaru_net::StageError),
+    #[cfg(staged)]
+    #[error("the made-up trackers can't be used")]
+    Trackers(#[from] akaru_app::TrackingError),
 }
 
 pub struct Options {
@@ -148,6 +157,10 @@ pub struct Options {
     pub software: bool,
     pub silent: bool,
     pub touch: bool,
+    #[cfg(staged)]
+    pub stage: Option<url::Url>,
+    #[cfg(staged)]
+    pub every_tracker: bool,
 }
 
 pub struct Session {
@@ -282,6 +295,10 @@ pub fn start_session(
         .await?;
 
         prepare_profile(&app).await?;
+        #[cfg(staged)]
+        if options.every_tracker {
+            app.tracking()?.sign_in_to_every_tracker()?;
+        }
         if offline {
             let root = offline_library(&directory).map_err(LaunchError::DataDirectory)?;
 
@@ -432,6 +449,10 @@ fn bind_session(
 fn open_window(options: &Options) -> Result<(), LaunchError> {
     if options.silent {
         akaru_player::profile::play_silently();
+    }
+    #[cfg(staged)]
+    if let Some(stage) = options.stage.clone() {
+        akaru_net::send_everything_to(stage)?;
     }
 
     let instance = if options.offline() {
@@ -640,6 +661,10 @@ impl Default for Options {
             software: false,
             silent: false,
             touch: form::BUILT_FOR_TOUCH,
+            #[cfg(staged)]
+            stage: None,
+            #[cfg(staged)]
+            every_tracker: false,
         }
     }
 }
@@ -657,6 +682,14 @@ impl Options {
                 "--offline" => options.source = Source::Offline,
                 "--software" => options.software = true,
                 "--silent" => options.silent = true,
+                #[cfg(staged)]
+                "--stage" => {
+                    let place = value(&mut arguments, "--stage")?;
+
+                    options.stage = Some(url::Url::parse(&place).map_err(LaunchError::Place)?);
+                }
+                #[cfg(staged)]
+                "--every-tracker" => options.every_tracker = true,
                 "--touch" => options.touch = true,
                 "--screenshot" => {
                     options.screenshot =

@@ -1,112 +1,23 @@
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use akaru_testkit::{Request, Response, Server};
-use serde_json::{Value, json};
+use akaru_stage::{
+    Service,
+    words::{ANIME, EPISODES, HERO, LATER_EPISODE},
+};
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{
     Live, PHONE, TABLET, runs_alone,
-    theatre::{EPISODES, LATER_EPISODE},
-    track::{Changes, connect_anilist, first_entry, list_answer},
+    track::connect_anilist,
     watch::{open_series, sign_in},
 };
-use crate::{PageKind, SpotlightData, TitleData, browser, loader, navigation::Page};
+use crate::{PageKind, SpotlightData, TitleData, browser, loader::Source, navigation::Page};
 
 const ALONE: &str = "browse";
-const LISTED: &str = "Fixture Anime";
-const SEQUEL: &str = "Lanterns at Low Tide";
-const HERO: &str = "Isa Holm";
-const PLACEHOLDER: &str = "Placeholder title 2";
 const LINK: &str = "https://video.example/watch/42";
-const NAMES: [&str; 6] = [
-    LISTED,
-    SEQUEL,
-    "The Quiet Meridian",
-    "Paper Compass",
-    "Snow over Harbour Nine",
-    "A Letter to Tomorrow",
-];
-
-fn media(index: usize) -> Value {
-    json!({
-        "id": index + 1, "idMal": index + 900, "type": "ANIME", "format": "TV",
-        "status": "RELEASING", "title": {
-            "romaji": NAMES[index], "english": NAMES[index], "native": null,
-            "userPreferred": NAMES[index],
-        },
-        "description": "A made-up series for a test.", "episodes": 12, "duration": 24,
-        "chapters": null, "volumes": null, "genres": ["Drama", "Mystery"], "season": "WINTER",
-        "seasonYear": 2026, "startDate": {"year": 2026, "month": 1, "day": 2}, "endDate": null,
-        "weightedScore": 80 + index, "popularity": 900 - index, "isAdult": false,
-        "isFavourite": false, "nextAiringEpisode": null, "coverImage": null, "bannerImage": null,
-        "synonyms": [], "tags": [], "externalLinks": [], "streamingEpisodes": [],
-        "siteUrl": null, "studios": {"nodes": [], "edges": []}, "trailer": null, "rankings": [],
-        "relations": {"edges": []}, "characters": {"edges": []},
-    })
-}
-
-fn first_title() -> Value {
-    let mut title = media(0);
-
-    title["relations"] = json!({"edges": [{"relationType": "SEQUEL", "node": media(1)}]});
-    title["characters"] = json!({"edges": [
-        {"role": "MAIN", "node": {
-            "id": 7, "name": {"full": HERO, "native": null, "alternative": []},
-            "image": null, "age": "17",
-        }},
-    ]});
-    title
-}
-
-fn airing() -> Value {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-
-    let rows: Vec<_> = (0..NAMES.len())
-        .map(|index| {
-            json!({
-                "id": index + 70, "airingAt": now + 600 + 300 * index as u64,
-                "episode": index + 2, "mediaId": index + 1, "media": media(index),
-            })
-        })
-        .collect();
-
-    json!({
-        "pageInfo": {"currentPage": 1, "perPage": 50, "hasNextPage": false},
-        "airingSchedules": rows,
-    })
-}
-
-fn anilist_answer(request: &Request, entry: &mut Value, changes: &Changes) -> Response {
-    let asked = request.json();
-    let name = asked["operationName"].as_str().unwrap_or_default();
-    let id = asked["variables"]["id"].as_u64().unwrap_or(1) as usize;
-    let title = if id == 1 {
-        first_title()
-    } else {
-        media((id - 1) % NAMES.len())
-    };
-    let every: Vec<_> = (0..NAMES.len()).map(media).collect();
-
-    let answer = match name {
-        "TitleInfoById" | "BaseAnimeById" | "AnimeDetailsById" | "CompleteAnimeById"
-        | "WatchRelationsById" => json!({"data": {"Media": title}}),
-        "AnimeAiringSchedule" | "ListRecentAnime" => json!({"data": {"Page": airing()}}),
-        "ListAnime" | "ListCardsQuery" => json!({"data": {"Page": {
-            "pageInfo": {"currentPage": 1, "perPage": 50, "hasNextPage": false},
-            "media": every,
-        }}}),
-        _ => return list_answer(request, entry, changes),
-    };
-
-    Response::new(200, answer.to_string())
-}
 
 fn turns_the_seasons(size: PhysicalSize) {
     let live = Live::new(size);
-    let theatre = live.theatre();
     let page = live.ui.global::<TitleData>();
     let first = || {
         page.get_episodes()
@@ -116,8 +27,8 @@ fn turns_the_seasons(size: PhysicalSize) {
             .unwrap_or_default()
     };
 
-    theatre.add_a_season();
-    sign_in(&live, &theatre);
+    live.stage.add_a_season();
+    sign_in(&live, Service::Jellyfin);
     open_series(&live);
     live.press_named(&live.starting("Season 2"));
     live.until("the second season", || first() == LATER_EPISODE);
@@ -126,7 +37,7 @@ fn turns_the_seasons(size: PhysicalSize) {
     live.press_named(&live.starting("Season 1"));
     live.until("the first season", || first() == EPISODES[0]);
 
-    assert!(theatre.unknown().is_empty(), "{:#?}", theatre.unknown());
+    live.was_understood_by(Service::Jellyfin);
 }
 
 fn follows_the_feeds(size: PhysicalSize) {
@@ -134,36 +45,32 @@ fn follows_the_feeds(size: PhysicalSize) {
     let spotlight = live.ui.global::<SpotlightData>();
     let shown = |name: &str| live.offered().iter().any(|offer| offer.contains(name));
 
-    let list = live.session.runtime.block_on({
-        let mut entry = first_entry();
-
-        Server::start(move |request| anilist_answer(request, &mut entry, &Changes::default()))
-    });
-
-    live.app
-        .tracking()
-        .unwrap()
-        .keep_anilist_at(list.base.clone())
-        .unwrap();
+    live.stage.welcome(&[Service::AniList, Service::Dubs]);
+    live.session
+        .shell
+        .load_discover(live.session.runtime.handle(), Source::AniList, false);
     live.start(Page::Home, PageKind::Home);
     connect_anilist(&live);
     live.session.router.open(Page::Home);
     live.rest();
     live.take("live", "anilist-home");
 
+    assert!(live.named("Connect a media server").is_some());
+    assert!(live.named("Connect AniList").is_none());
+
     assert!(live.reach("Schedule"));
 
     live.until("the schedule", || live.ui.get_page() == PageKind::Schedule);
     live.rest();
     live.press_named("Following");
-    live.until("the followed titles", || shown(LISTED));
+    live.until("the followed titles", || shown(ANIME[0]));
     live.rest();
     live.take("live", "schedule-following");
-    live.press_named(&live.containing(LISTED));
+    live.press_named(&live.containing(ANIME[0]));
     live.until("the title page", || live.ui.get_page() == PageKind::Title);
     live.rest();
     live.press_named("Related");
-    live.until("the related titles", || shown(SEQUEL));
+    live.until("the related titles", || shown(ANIME[1]));
     live.rest();
     live.take("live", "related");
     live.press_named("Characters");
@@ -176,12 +83,7 @@ fn follows_the_feeds(size: PhysicalSize) {
 
     assert!(live.reach("Discover"));
 
-    live.session.shell.load_discover(
-        live.session.runtime.handle(),
-        loader::Source::Offline,
-        false,
-    );
-    live.until("the feeds", || live.named(PLACEHOLDER).is_some());
+    live.until("the feeds", || shown(ANIME[1]));
     live.rest();
     live.take("live", "discover");
     live.press_named("Manga");
@@ -189,7 +91,7 @@ fn follows_the_feeds(size: PhysicalSize) {
     live.take("live", "discover-manga");
     live.press_named("Anime");
     live.rest();
-    live.open_named(PLACEHOLDER);
+    live.open_named(&live.containing(ANIME[1]));
     live.until("a title of Discover", || {
         live.ui.get_page() == PageKind::Title
     });
@@ -207,6 +109,9 @@ fn follows_the_feeds(size: PhysicalSize) {
     live.live(Duration::from_millis(200));
 
     assert_eq!(browser::OPENED.lock().as_slice(), [LINK]);
+
+    live.was_understood_by(Service::AniList);
+    live.was_understood_by(Service::Dubs);
 }
 
 #[test]

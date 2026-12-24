@@ -1,4 +1,5 @@
 use std::{
+    net::Ipv4Addr,
     ops::Deref,
     path::Path,
     sync::Arc,
@@ -7,6 +8,7 @@ use std::{
 };
 
 use akaru_app::{App, MemorySecretStore, StartConfig};
+use akaru_stage::{Heard, Service, Setting, Stage};
 use i_slint_core::{
     items::TextInput,
     lengths::{LogicalPoint, LogicalRect},
@@ -14,7 +16,6 @@ use i_slint_core::{
 };
 use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel};
 use tempfile::TempDir;
-use tokio::runtime::Runtime;
 
 use super::{
     super::{
@@ -29,6 +30,8 @@ use crate::{
 
 #[path = "touch_ask.rs"]
 mod ask;
+#[path = "touch_begin.rs"]
+mod begin;
 #[path = "touch_browse.rs"]
 mod browse;
 #[path = "touch_extend.rs"]
@@ -51,16 +54,12 @@ mod plex;
 mod save;
 #[path = "touch_stream.rs"]
 mod stream;
-#[path = "touch_theatre.rs"]
-mod theatre;
 #[path = "touch_track.rs"]
 mod track;
 #[path = "touch_tune.rs"]
 mod tune;
 #[path = "touch_watch.rs"]
 mod watch;
-
-use theatre::{Brand, Theatre};
 
 const FRAME: Duration = Duration::from_millis(16);
 const REAL_PAUSE: Duration = Duration::from_millis(12);
@@ -74,22 +73,29 @@ fn runs_alone(module: &str, test: &str) -> bool {
     in_its_own_process_without_network(&format!("{}::live::{module}::{test}", super::MODULE))
 }
 
-fn config(folder: &Path) -> StartConfig {
-    StartConfig {
-        database_path: folder.join("accounts.redb"),
-        synthetic_catalog: false,
-    }
-}
+async fn start_app(folder: &Path) -> App {
+    let documents = folder.join("Documents");
+    let app = App::start(
+        StartConfig {
+            database_path: folder.join("accounts.redb"),
+            synthetic_catalog: false,
+        },
+        Arc::new(MemorySecretStore::default()),
+    )
+    .await
+    .unwrap();
 
-async fn another_app(folder: &Path) -> App {
-    App::start(config(folder), Arc::new(MemorySecretStore::default()))
-        .await
-        .unwrap()
+    prepare_profile(&app).await.unwrap();
+    std::fs::create_dir(&documents).unwrap();
+    app.add_library_root(documents).await.unwrap();
+
+    app
 }
 
 struct Live {
     walk: Walk,
     app: Arc<App>,
+    stage: Stage,
     folder: TempDir,
 }
 
@@ -103,16 +109,34 @@ impl Deref for Live {
 
 impl Live {
     fn new(size: PhysicalSize) -> Self {
+        let live = Self::untouched(size);
+
+        live.session
+            .runtime
+            .block_on(live.app.finish_profile_setup())
+            .unwrap();
+
+        live
+    }
+
+    fn untouched(size: PhysicalSize) -> Self {
         let runtime = ui_runtime().unwrap();
         let folder = tempfile::tempdir().unwrap();
 
-        let app = runtime.block_on(another_app(folder.path()));
+        let stage = runtime
+            .block_on(Stage::open(
+                (Ipv4Addr::LOCALHOST, 0).into(),
+                Setting {
+                    props: &folder.path().join("props"),
+                    voices: None,
+                    film_seconds: 40,
+                },
+            ))
+            .unwrap();
 
-        Self::with(size, runtime, app, folder)
-    }
+        akaru_net::send_everything_to(stage.base().clone()).unwrap();
 
-    fn with(size: PhysicalSize, runtime: Runtime, app: App, folder: TempDir) -> Self {
-        let app = Arc::new(app);
+        let app = Arc::new(runtime.block_on(start_app(folder.path())));
         let mut options = Options::parse(
             [
                 "--size".to_owned(),
@@ -123,10 +147,6 @@ impl Live {
         .unwrap();
 
         options.touch = true;
-        runtime.block_on(async {
-            prepare_profile(&app).await.unwrap();
-            app.finish_profile_setup().await.unwrap();
-        });
 
         let (pump, ui) = setup(&options).unwrap();
         let session =
@@ -137,6 +157,7 @@ impl Live {
         Self {
             walk: Walk::of(pump, ui, session, size),
             app,
+            stage,
             folder,
         }
     }
@@ -168,14 +189,26 @@ impl Live {
         self.wait(MOVEMENT);
     }
 
-    fn theatre(&self) -> Theatre {
-        self.theatre_of(Brand::Jellyfin)
+    fn told(&self, service: Service, path: &str) -> Vec<Heard> {
+        self.stage
+            .heard(service)
+            .into_iter()
+            .filter(|heard| heard.path == path && heard.method != "GET")
+            .collect()
     }
 
-    fn theatre_of(&self, brand: Brand) -> Theatre {
-        self.session
-            .runtime
-            .block_on(Theatre::start(self.folder.path(), brand))
+    fn unanswered(&self) -> Vec<Heard> {
+        self.stage
+            .heard_by_anyone()
+            .into_iter()
+            .filter(|heard| !heard.known)
+            .collect()
+    }
+
+    fn was_understood_by(&self, service: Service) {
+        let misunderstood = self.stage.misunderstood(service);
+
+        assert!(misunderstood.is_empty(), "{misunderstood:#?}");
     }
 
     fn start(&self, page: Page, kind: PageKind) {
@@ -190,7 +223,11 @@ impl Live {
         while !ready() {
             if started.elapsed() > PATIENCE {
                 self.take("stuck", &what.replace(' ', "-"));
-                panic!("waited for {what} among {:?}", self.offered());
+                panic!(
+                    "waited for {what} among {:?}, and nobody answered {:#?}",
+                    self.offered(),
+                    self.unanswered(),
+                );
             }
             step(&self.pump, FRAME);
             thread::sleep(REAL_PAUSE);

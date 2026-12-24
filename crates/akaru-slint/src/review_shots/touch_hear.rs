@@ -1,21 +1,20 @@
+use akaru_stage::{
+    Service,
+    words::{ALBUM, SONGS},
+};
 use slint::{ComponentHandle, Model, PhysicalSize};
 
-use super::{
-    Live, PHONE, TABLET, runs_alone,
-    theatre::{ALBUM, SONGS},
-    watch::sign_in,
-};
+use super::{Live, PHONE, TABLET, runs_alone, watch::sign_in};
 use crate::{MusicData, PageKind};
 
 const ALONE: &str = "hear";
 
 fn plays_an_album(size: PhysicalSize) {
     let live = Live::new(size);
-    let theatre = live.theatre();
     let music = live.ui.global::<MusicData>();
     let song = |index: usize| music.get_current().title == SONGS[index];
 
-    sign_in(&live, &theatre);
+    sign_in(&live, Service::Jellyfin);
 
     assert!(live.reach("Music"));
 
@@ -49,7 +48,7 @@ fn plays_an_album(size: PhysicalSize) {
     live.press_named("Close now playing");
     live.until("the closed player", || !music.get_expanded());
 
-    assert!(theatre.unknown().is_empty(), "{:#?}", theatre.unknown());
+    live.was_understood_by(Service::Jellyfin);
 }
 
 #[test]

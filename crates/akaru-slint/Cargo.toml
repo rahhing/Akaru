@@ -8,6 +8,9 @@ version.workspace = true
 [lib]
 name = "akaru_slint"
 
+[features]
+stand-in = ["akaru-app/stand-in"]
+
 [dependencies]
 ab_glyph = { version = "0.2.33", default-features = false, features = ["std"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
@@ -76,9 +79,8 @@ zbus = { version = "6.6.0", default-features = false, features = ["proxy"] }
 [dev-dependencies]
 akaru-app = { workspace = true, features = ["stand-in"] }
 akaru-ids.workspace = true
+akaru-stage = { workspace = true, features = ["link"] }
 akaru-testkit.workspace = true
-akaru-torrent.path = "../akaru-torrent"
-librqbit = { version = "9.1.0", default-features = false }
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]

@@ -1,9 +1,9 @@
+use akaru_stage::{Service, words::EPISODES};
 use i_slint_core::lengths::LogicalPoint;
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{
     Live, PHONE, TABLET, runs_alone,
-    theatre::EPISODES,
     watch::{open_series, sign_in},
 };
 use crate::{DownloadsData, PageKind, VideoData, navigation::Page};
@@ -17,7 +17,6 @@ fn saved_card(live: &Live) -> Option<LogicalPoint> {
 
 fn keeps_an_episode(size: PhysicalSize) {
     let live = Live::new(size);
-    let theatre = live.theatre();
     let downloads = live.ui.global::<DownloadsData>();
     let video = live.ui.global::<VideoData>();
     let fraction = || {
@@ -28,9 +27,9 @@ fn keeps_an_episode(size: PhysicalSize) {
             .fold(0.0, f32::max)
     };
 
-    sign_in(&live, &theatre);
+    sign_in(&live, Service::Jellyfin);
     open_series(&live);
-    theatre.send_slowly(true);
+    live.stage.send_slowly(true);
     live.find_by_scrolling("Download episode");
     live.press_named("Download episode");
     live.until("the ring", || {
@@ -51,6 +50,7 @@ fn keeps_an_episode(size: PhysicalSize) {
     });
     live.rest();
     live.take("live", "downloads");
+    live.stage.send_slowly(false);
     live.until("the saved episode", || {
         downloads.get_saved().row_count() == 1
     });
@@ -62,8 +62,8 @@ fn keeps_an_episode(size: PhysicalSize) {
     live.until("offline mode", || {
         downloads.get_offline_mode() && live.app.is_offline_mode()
     });
-    theatre.close();
-    theatre.forget();
+    live.stage.close(Service::Jellyfin);
+    live.stage.forget();
 
     match live.named("Open") {
         Some(button) => live.press(button.center()),
@@ -78,7 +78,9 @@ fn keeps_an_episode(size: PhysicalSize) {
     });
     live.take("live", "offline-player");
 
-    assert!(theatre.reports().is_empty(), "{:?}", theatre.reports());
+    let asked = live.stage.heard(Service::Jellyfin);
+
+    assert!(asked.is_empty(), "{asked:#?}");
 }
 
 #[test]

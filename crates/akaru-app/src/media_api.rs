@@ -67,8 +67,6 @@ impl App {
         server: ServerId,
         allow_lan_http: bool,
     ) -> Result<ServerSummary, MediaError> {
-        let allow_lan_http = allow_lan_http || cfg!(feature = "stand-in");
-
         self.with_media(|media, owner| async move {
             owner.select_plex(&media, id, server, allow_lan_http).await
         })

@@ -37,7 +37,7 @@ impl Opened {
 
 pub fn open(url: &str) -> Result<Opened, BrowserError> {
     let url = web_link(url)?;
-    match launch(url.as_str()) {
+    match launch(&url) {
         Ok(()) => Ok(Opened::Browser),
         Err(error) => match copy(url.as_str()) {
             Ok(()) => Ok(Opened::Copied),
@@ -67,20 +67,24 @@ fn web_link(address: &str) -> Result<Url, BrowserError> {
 pub static OPENED: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
 
 #[cfg(test)]
-fn launch(url: &str) -> Result<(), BrowserError> {
-    OPENED.lock().push(url.to_owned());
+fn launch(url: &Url) -> Result<(), BrowserError> {
+    OPENED.lock().push(url.to_string());
 
     Ok(())
 }
 
 #[cfg(all(mobile, not(test)))]
-fn launch(url: &str) -> Result<(), BrowserError> {
-    Ok(crate::mobile::open_link(url)?)
+fn launch(url: &Url) -> Result<(), BrowserError> {
+    let place = akaru_net::place_of(url.clone());
+
+    Ok(crate::mobile::open_link(place.as_str())?)
 }
 
 #[cfg(not(any(mobile, test)))]
-fn launch(url: &str) -> Result<(), BrowserError> {
-    let status = launcher(url).status().map_err(BrowserError::Open)?;
+fn launch(url: &Url) -> Result<(), BrowserError> {
+    let status = launcher(url.as_str())
+        .status()
+        .map_err(BrowserError::Open)?;
 
     if status.success() {
         Ok(())

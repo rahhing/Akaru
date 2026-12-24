@@ -16,6 +16,7 @@ rustls-rustcrypto = {
     default-features = false,
     features = ["std", "tls12", "zeroize"]
 }
+akaru-net.workspace = true
 akaru-player.workspace = true
 thiserror = { version = "2.0.21", default-features = false }
 tokio = {

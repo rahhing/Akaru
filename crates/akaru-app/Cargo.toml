@@ -6,7 +6,7 @@ publish.workspace = true
 version.workspace = true
 
 [features]
-stand-in = []
+stand-in = ["akaru-net/stand-in"]
 
 [dependencies]
 akaru-autodl.workspace = true

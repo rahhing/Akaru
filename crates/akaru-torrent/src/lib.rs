@@ -241,6 +241,11 @@ impl TorrentSession {
 
         options.client_name_and_version = Some(format!("Akaru/{}", env!("CARGO_PKG_VERSION")));
 
+        if akaru_net::is_closed_off() {
+            options.dht = None;
+            options.disable_local_service_discovery = true;
+        }
+
         let blocking_threads = options.runtime_worker_threads.unwrap_or(8).max(2);
 
         options.runtime_worker_threads = Some(blocking_threads);

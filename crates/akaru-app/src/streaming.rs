@@ -374,7 +374,9 @@ impl App {
 
         temporary.set(&id, &key)?;
 
-        let service = debrid_service(debrid_kind(provider), temporary, id.clone())?;
+        let client =
+            ScopedClient::new(ClientProfile::default()).map_err(StreamingError::Network)?;
+        let service = akaru_debrid::connect(debrid_kind(provider), client, temporary, id.clone());
         let status = service.account_status().await?;
 
         if !status.premium {
@@ -604,23 +606,6 @@ impl App {
             .await
             .cloned()
     }
-}
-
-fn debrid_service(
-    kind: ProviderKind,
-    secrets: Arc<dyn SecretStore>,
-    secret: SecretId,
-) -> Result<Box<dyn DebridProvider>, StreamingError> {
-    #[cfg(feature = "stand-in")]
-    if let Some((client, base)) = crate::stand_in::debrid() {
-        return Ok(akaru_debrid::connect_at(
-            kind, client, secrets, secret, base,
-        ));
-    }
-
-    let client = ScopedClient::new(ClientProfile::default()).map_err(StreamingError::Network)?;
-
-    Ok(akaru_debrid::connect(kind, client, secrets, secret))
 }
 
 fn provider_kind(source: StreamingSource) -> ExtensionKind {

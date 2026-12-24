@@ -1,31 +1,42 @@
 use std::time::Duration;
 
+use akaru_stage::{
+    Service,
+    words::{EPISODES, PASSWORD, SERIES, USER},
+};
 use i_slint_core::lengths::LogicalPoint;
 use slint::{ComponentHandle, Model, PhysicalSize};
 
-use super::{
-    Live, PHONE, TABLET, runs_alone,
-    theatre::{Brand, EPISODES, PASSWORD, Report, SERIES, Theatre, USER},
-};
+use super::{Live, PHONE, TABLET, runs_alone};
 use crate::{
     PageKind, PlayerStyle, SignInData, SignInStep, VideoData, VideoMenuKind, navigation::Page,
 };
 
 const ALONE: &str = "watch";
 
-pub(super) fn sign_in(live: &Live, theatre: &Theatre) {
+pub(super) fn connect(live: &Live, server: Service) {
     let sign_in = || live.ui.global::<SignInData>().get_step();
+    let brand = if server == Service::Emby {
+        "Emby"
+    } else {
+        "Jellyfin"
+    };
 
-    live.start(Page::SignIn, PageKind::SignIn);
-    live.press_named(theatre.brand.name());
+    live.press_named(brand);
     live.until("the server form", || sign_in() == SignInStep::Server);
-    live.write("Server address", &theatre.address);
+    live.write("Server address", &server.address());
     live.write("Username", USER);
     live.write("Password", PASSWORD);
     live.take("live", "sign-in");
     live.press_named("Sign in");
     live.until("the connection", || sign_in() == SignInStep::Connected);
     live.press_named("Continue");
+}
+
+pub(super) fn sign_in(live: &Live, server: Service) {
+    live.stage.welcome(&[server]);
+    live.start(Page::SignIn, PageKind::SignIn);
+    connect(live, server);
     live.until("Home", || live.ui.get_page() == PageKind::Home);
     live.rest();
     live.take("live", "home");
@@ -57,21 +68,12 @@ pub(super) fn open_series(live: &Live) {
     live.take("live", "title");
 }
 
-fn items(theatre: &Theatre, path: &str) -> Vec<Report> {
-    theatre
-        .reports()
-        .into_iter()
-        .filter(|report| report.path == path)
-        .collect()
-}
-
 fn watches_an_episode(size: PhysicalSize) {
     let live = Live::new(size);
-    let theatre = live.theatre();
     let video = live.ui.global::<VideoData>();
     let outside = LogicalPoint::new(size.width as f32 / 2.0, 90.0);
 
-    sign_in(&live, &theatre);
+    sign_in(&live, Service::Jellyfin);
     open_series(&live);
     play(&live, 0);
 
@@ -126,24 +128,25 @@ fn watches_an_episode(size: PhysicalSize) {
         .runtime
         .block_on(live.session.router.flush_reports());
 
-    let started: Vec<_> = items(&theatre, "/Sessions/Playing")
+    let started: Vec<_> = live
+        .told(Service::Jellyfin, "/Sessions/Playing")
         .iter()
         .map(|report| report.body["ItemId"].to_string())
         .collect();
-    let stopped = items(&theatre, "/Sessions/Playing/Stopped");
+    let stopped = live.told(Service::Jellyfin, "/Sessions/Playing/Stopped");
 
     assert_eq!(started, ["\"episode-0\"", "\"episode-1\""]);
     assert_eq!(stopped.len(), 2);
     assert!(stopped[0].body["PositionTicks"].as_u64().unwrap() > 200_000_000);
-    assert!(theatre.unknown().is_empty(), "{:#?}", theatre.unknown());
+
+    live.was_understood_by(Service::Jellyfin);
 }
 
 fn watches_from_emby(size: PhysicalSize) {
     let live = Live::new(size);
-    let theatre = live.theatre_of(Brand::Emby);
     let video = live.ui.global::<VideoData>();
 
-    sign_in(&live, &theatre);
+    sign_in(&live, Service::Emby);
     open_series(&live);
     play(&live, 0);
     live.press_named("Pause");
@@ -158,11 +161,12 @@ fn watches_from_emby(size: PhysicalSize) {
         .runtime
         .block_on(live.session.router.flush_reports());
 
-    let stopped = items(&theatre, "/Sessions/Playing/Stopped");
+    let stopped = live.told(Service::Emby, "/Sessions/Playing/Stopped");
 
     assert_eq!(stopped.len(), 1);
     assert_eq!(stopped[0].body["ItemId"], "episode-0");
-    assert!(theatre.unknown().is_empty(), "{:#?}", theatre.unknown());
+
+    live.was_understood_by(Service::Emby);
 }
 
 #[test]
@@ -190,11 +194,10 @@ fn every_look_of_the_player_works_on_a_phone_on_its_side() {
 
     let mut live = Live::new(PHONE);
 
-    let theatre = live.theatre();
     let sideways = PhysicalSize::new(PHONE.height, PHONE.width);
     let bare = LogicalPoint::new(PHONE.height as f32 / 2.0, 90.0);
 
-    sign_in(&live, &theatre);
+    sign_in(&live, Service::Jellyfin);
     open_series(&live);
 
     for (index, look) in [
@@ -260,7 +263,7 @@ fn every_look_of_the_player_works_on_a_phone_on_its_side() {
         live.rest();
     }
 
-    assert!(theatre.unknown().is_empty(), "{:#?}", theatre.unknown());
+    live.was_understood_by(Service::Jellyfin);
 }
 
 #[test]

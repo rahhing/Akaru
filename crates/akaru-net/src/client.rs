@@ -371,7 +371,7 @@ impl ScopedClient {
             status: status.as_u16(),
             status_text: reason_phrase(status),
             redirected: final_url != url,
-            url: stage::outside(final_url).into(),
+            url: stage::address_of(final_url).into(),
             headers,
             content_length,
             response,
@@ -481,6 +481,7 @@ fn classify(url: &str, source: reqwest::Error) -> FetchError {
         .and_then(|parsed| parsed.host_str().map(str::to_owned))
         .unwrap_or_else(|| "<unknown>".to_owned());
     let source = source.without_url();
+
     if source.is_timeout() {
         return FetchError::Timeout { url: host };
     }
@@ -523,6 +524,7 @@ mod tests {
             body: Some(b"synthetic-private-body".to_vec()),
             ..Default::default()
         };
+
         assert_eq!(
             format!("{request:?}"),
             "FetchRequest { redirect: Follow, timeout: None, .. }"
@@ -534,22 +536,28 @@ mod tests {
         let address =
             Url::parse("https://user:synthetic@example.invalid/private?token=synthetic#fragment")
                 .unwrap();
+
         crate::tls::ensure_crypto_provider();
+
         let source = reqwest::Client::new()
             .get("invalid URL")
             .build()
             .unwrap_err()
             .with_url(address.clone());
         let error = super::classify(address.as_str(), source);
+
         assert!(error.to_string().contains("example.invalid"));
+
         for rendered in [error.to_string(), format!("{error:?}")] {
             for marker in ["synthetic", "private", "fragment", "user:"] {
                 assert!(!rendered.contains(marker));
             }
         }
+
         let FetchError::Transport { source, .. } = error else {
             panic!("expected transport failure")
         };
+
         assert!(source.url().is_none());
     }
 

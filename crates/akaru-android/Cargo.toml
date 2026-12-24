@@ -9,6 +9,9 @@ version.workspace = true
 name = "akaru"
 crate-type = ["cdylib"]
 
+[features]
+stand-in = ["akaru-slint/stand-in"]
+
 [target.'cfg(target_os = "android")'.dependencies]
 akaru-slint.path = "../akaru-slint"
 slint = {

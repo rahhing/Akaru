@@ -824,9 +824,9 @@ dependencies = [
  "akaru-net",
  "akaru-player",
  "akaru-present",
+ "akaru-stage",
  "akaru-testkit",
  "akaru-theme",
- "akaru-torrent",
  "akaru-tts",
  "akaru-ui",
  "arboard",
@@ -839,7 +839,6 @@ dependencies = [
  "image",
  "jiff 1.1.1",
  "jni 0.22.5",
- "librqbit",
  "notify",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -927,6 +926,7 @@ dependencies = [
 name = "akaru-torrent"
 version = "3.0.0-dev.1"
 dependencies = [
+ "akaru-net",
  "akaru-player",
  "anyhow",
  "librqbit",

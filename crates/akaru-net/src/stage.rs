@@ -40,9 +40,9 @@ pub fn place_of(url: Url) -> Url {
     }
 }
 
-pub(crate) fn outside(url: Url) -> Url {
+pub fn address_of(url: Url) -> Url {
     match STAGE.get() {
-        Some(stage) => stage.outside(url),
+        Some(stage) => stage.address_of(url),
         None => url,
     }
 }
@@ -78,7 +78,7 @@ impl Stage {
         Url::parse(&format!("{}/{place}", self.prefix())).unwrap_or(url)
     }
 
-    fn outside(&self, url: Url) -> Url {
+    fn address_of(&self, url: Url) -> Url {
         let place = url
             .as_str()
             .strip_prefix(self.prefix())
@@ -129,7 +129,7 @@ mod tests {
             ),
         ] {
             assert_eq!(stage.place_of(url(outside)).as_str(), place);
-            assert_eq!(stage.outside(url(place)).as_str(), outside);
+            assert_eq!(stage.address_of(url(place)).as_str(), outside);
         }
     }
 
@@ -142,7 +142,7 @@ mod tests {
             "http://127.0.0.1:9000/file.mkv",
         ] {
             assert_eq!(stage.place_of(url(near)).as_str(), near);
-            assert_eq!(stage.outside(url(near)).as_str(), near);
+            assert_eq!(stage.address_of(url(near)).as_str(), near);
         }
     }
 
