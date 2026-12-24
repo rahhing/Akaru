@@ -52,6 +52,30 @@ fn name_the_film(live: &Live) {
     live.until("an empty inbox", || inbox.get_groups().row_count() == 0);
 }
 
+fn look_at_the_folders(live: &Live, picture: &str) {
+    let inbox = live.ui.global::<MatchInboxData>();
+
+    live.press_named("Library folders");
+    live.until("the folders", || inbox.get_manage_roots());
+    live.wait(MOVEMENT);
+    live.take("live", picture);
+
+    let folders: Vec<_> = inbox
+        .get_roots()
+        .iter()
+        .map(|root| (root.path, root.status))
+        .collect();
+
+    assert_eq!(folders, [(OWN_FOLDER.into(), Default::default())]);
+    assert!(live.named("Scan again").is_some());
+    assert!(live.named("Remove").is_none());
+
+    assert!(live.press_back());
+
+    live.until("the closed folders", || !inbox.get_manage_roots());
+    live.wait(MOVEMENT);
+}
+
 fn plays_from_its_own_folder(size: PhysicalSize) {
     let live = Live::new(size);
     let inbox = live.ui.global::<MatchInboxData>();
@@ -74,23 +98,9 @@ fn plays_from_its_own_folder(size: PhysicalSize) {
         format!("{OWN_FOLDER}/{FOLDER}")
     );
 
-    live.press_named("Library folders");
-    live.until("the folders", || inbox.get_manage_roots());
-    live.wait(MOVEMENT);
-    live.take("live", "own-folder");
-
-    let folders: Vec<_> = inbox.get_roots().iter().map(|root| root.path).collect();
-
-    assert_eq!(folders, [OWN_FOLDER]);
-    assert!(live.named("Scan again").is_some());
-    assert!(live.named("Remove").is_none());
-
-    assert!(live.press_back());
-
-    live.until("the closed folders", || !inbox.get_manage_roots());
-    live.wait(MOVEMENT);
-
+    look_at_the_folders(&live, "own-folder");
     name_the_film(&live);
+    look_at_the_folders(&live, "own-folder-read");
 
     live.session.router.open(Page::library("all"));
     live.rest();

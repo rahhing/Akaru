@@ -1,8 +1,9 @@
+import { MarkOrBack } from "../../components/back-sign.slint";
 import { Icon } from "../../components/basics.slint";
 import { GlowIcon, GlowText } from "../../components/glow.slint";
-import { AkaruLogo } from "../../components/logo.slint";
 import { Motion } from "../../components/motion.slint";
 import { NavItem } from "../../data.slint";
+import { Form } from "../../form.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { ProfilesData } from "../../profiles.slint";
@@ -163,13 +164,13 @@ export component StyleNavigation inherits NavigationFrame {
             background: Theme.ink.with-alpha(0.08);
         }
 
-        AkaruLogo {
+        MarkOrBack {
             x: root.narrow ? (parent.width - self.width) / 2 : 14px;
             y: root.top + 5px;
-            width: 26px;
+            size: 26px;
         }
 
-        if !root.cramped && !root.narrow: collapse := Rectangle {
+        if !root.cramped && !root.narrow && !Form.back-in-bar: collapse := Rectangle {
             x: parent.width - self.width - 8px;
             y: root.top + 4px;
             width: 28px;

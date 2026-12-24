@@ -1,6 +1,8 @@
 import { NavigationFrame } from "../../navigation/frame.slint";
 import { NavigationProfile, NavigationTools, NavigationWords, WindowHandle } from "../../navigation/parts.slint";
+import { BackSign } from "../../components/back-sign.slint";
 import { PageLayout } from "../../components/page-layout.slint";
+import { Form } from "../../form.slint";
 import { TopFall } from "../../home/top-fall.slint";
 import { ShellLayout } from "../../settings-data.slint";
 
@@ -31,6 +33,11 @@ export component StyleNavigation inherits NavigationFrame {
         side-padding: root.narrow ? 10px : 14px;
         font-size: root.narrow ? 14px : 15px;
         chosen(key) => { root.open(key); }
+    }
+
+    if Form.back-in-bar: BackSign {
+        x: (root.inset - self.width) / 2;
+        y: root.line - self.height / 2;
     }
 
     tools := HorizontalLayout {

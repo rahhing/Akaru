@@ -1,4 +1,4 @@
-import { AkaruLogo } from "../../components/logo.slint";
+import { MarkOrBack } from "../../components/back-sign.slint";
 import { Motion } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
 import { Form } from "../../form.slint";
@@ -34,10 +34,10 @@ export component StyleNavigation inherits NavigationFrame {
         drag => { root.drag(); }
         toggle-maximize => { root.toggle-maximize(); }
 
-        mark := AkaruLogo {
+        mark := MarkOrBack {
             x: max(ShellLayout.titlebar-leading + 12px, root.inset);
             y: root.line - self.height / 2;
-            width: 30px;
+            size: 30px;
         }
 
         words := NavigationWords {

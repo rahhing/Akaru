@@ -1,6 +1,6 @@
 use std::{cell::Cell, collections::BTreeSet, path::PathBuf, rc::Rc, time::Duration};
 
-use akaru_app::{AutoDownloaderTab, ProfileSettings, SettingsTab};
+use akaru_app::{AniListId, AutoDownloaderTab, ProfileSettings, SettingsTab};
 use i_slint_core::{
     InternalToken,
     accessibility::AccessibleStringProperty,
@@ -21,8 +21,8 @@ use super::{
 use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LinkData,
     MangaImage, MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation,
-    PageKind, PlaybackFailure, SafeEdges, SettingsData, SpotlightData, TitleMenu, VideoData,
-    appearance, form,
+    NavigationEdge, PageKind, PlaybackFailure, SafeEdges, SettingsData, ShellLayout, SpotlightData,
+    TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -63,6 +63,7 @@ const SLIDE_STEPS: u8 = 10;
 const PULL: f32 = 40.0;
 const SCREENS: usize = 3;
 const FEWEST_CHOICES: usize = 20;
+const A_MANGA: AniListId = AniListId::new(700007);
 
 fn runs_alone(test: &str) -> bool {
     in_its_own_process(&format!("{MODULE}::{test}"))
@@ -1461,6 +1462,75 @@ fn the_back_gesture_works_on_a_laid_tablet() {
     if runs_alone("the_back_gesture_works_on_a_laid_tablet") {
         back_closes_and_leaves(LAID_TABLET);
     }
+}
+
+fn ways_back_missing(walk: &Walk, look: &str) -> Vec<String> {
+    let form = walk.ui.global::<Form>();
+    let mut missing = Vec::new();
+
+    walk.go_home();
+
+    if walk.named("Back").is_some() {
+        missing.push(format!("{look}: Home leads back"));
+    }
+
+    for (page, kind) in [
+        (Page::library("all"), PageKind::Library),
+        (Page::title(synthetic_key("1")), PageKind::Title),
+        (Page::MangaTitle(A_MANGA), PageKind::MangaTitle),
+        (Page::Books, PageKind::Books),
+        (Page::Accounts, PageKind::Accounts),
+    ] {
+        walk.open(page, kind);
+
+        assert!(form.get_back_shown());
+
+        if !walk.tap_named("Back") {
+            missing.push(format!("{look}: {kind:?} has no sign"));
+        }
+
+        walk.settle();
+
+        if walk.ui.get_page() != PageKind::Home {
+            missing.push(format!("{look}: {kind:?} stays"));
+            walk.go_home();
+        }
+    }
+
+    missing
+}
+
+#[test]
+fn a_laid_tablet_leads_back_in_every_style_and_on_every_edge() {
+    if !runs_alone("a_laid_tablet_leads_back_in_every_style_and_on_every_edge") {
+        return;
+    }
+
+    let walk = Walk::new(LAID_TABLET);
+    let layout = walk.ui.global::<ShellLayout>();
+    let mut missing = Vec::new();
+
+    walk.settle();
+    for style in walk.looks() {
+        walk.wear(style);
+        missing.extend(ways_back_missing(&walk, style.key));
+
+        if layout.get_styled() {
+            continue;
+        }
+
+        for edge in [
+            NavigationEdge::Left,
+            NavigationEdge::Right,
+            NavigationEdge::Bottom,
+        ] {
+            layout.set_edge(edge);
+            walk.wait(Duration::from_millis(600));
+            missing.extend(ways_back_missing(&walk, &format!("{} {edge:?}", style.key)));
+        }
+    }
+
+    assert!(missing.is_empty(), "{missing:#?}");
 }
 
 #[test]

@@ -25,6 +25,7 @@ export global Form {
     out property <string> machine: self.touch ? "device" : "computer";
     out property <string> in-browser: self.touch ? "" : " in your browser";
     in-out property <bool> back-shown;
+    out property <bool> back-in-bar: self.touch && !self.phone && self.back-shown;
     in-out property <length> keyboard;
 
     callback changed-form();

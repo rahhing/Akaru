@@ -383,6 +383,10 @@ export component LinkModal inherits Modal {
         active: root.active;
         limit: Form.sideways ? 100000px : max(94px, min(Form.slim ? 440px : 330px, root.room - 284px));
 
+        if !Form.touch && LinkData.tab == 0 && LinkData.devices.length == 0: Detail {
+            text: "Pair a phone or another computer to share a library, watch together, or control playback.";
+        }
+
         if LinkData.tab == 0: VerticalLayout {
             spacing: 8px;
 
