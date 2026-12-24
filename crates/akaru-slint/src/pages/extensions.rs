@@ -387,7 +387,7 @@ impl ExtensionsController {
         let catalog = self.snapshot.borrow();
         let tab = data.get_tab();
         let kind = data.get_kind();
-        let search = data.get_search().to_lowercase();
+        let search = data.get_search().trim().to_lowercase();
         let mut sections: BTreeMap<
             usize,
             Vec<(&MarketplaceExtension, Option<&InstalledExtension>)>,
