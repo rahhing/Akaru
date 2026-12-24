@@ -308,6 +308,10 @@ pub fn start_session(
         if !offline && let Some(folder) = mobile::shared_folder() {
             keep_library_root(&app, folder).await?;
         }
+        #[cfg(target_os = "ios")]
+        if !offline {
+            lighten_backups(&app);
+        }
         if let Some(imported) = app.bridge_import()
             && let Err(error) = &imported.archive
         {
@@ -337,6 +341,15 @@ async fn keep_library_root(app: &App, folder: PathBuf) -> Result<(), LaunchError
     }
 
     Ok(())
+}
+
+#[cfg(target_os = "ios")]
+fn lighten_backups(app: &App) {
+    for folder in app.replaceable_folders().into_iter().flatten() {
+        if let Err(error) = mobile::keep_out_of_backups(&folder) {
+            eprintln!("akaru-slint: {error}");
+        }
+    }
 }
 
 #[cfg(not(mobile))]

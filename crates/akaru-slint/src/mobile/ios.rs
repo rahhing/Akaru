@@ -1,11 +1,18 @@
-use std::{cell::Cell, path::PathBuf, time::Duration};
+use std::{
+    cell::Cell,
+    fs, io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use i_slint_core::{lengths::LogicalEdges, window::WindowInner, with_existing_context};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, available, define_class, msg_send,
     rc::Retained, sel,
 };
-use objc2_foundation::{NSNotificationCenter, NSObject};
+use objc2_foundation::{
+    NSError, NSNotificationCenter, NSNumber, NSObject, NSURL, NSURLIsExcludedFromBackupKey,
+};
 use objc2_ui_kit::{
     UIAccessibilityIsReduceMotionEnabled, UIAccessibilityReduceMotionStatusDidChangeNotification,
     UIApplication, UIDevice, UIEdgeInsets, UIResponder, UIUserInterfaceIdiom, UIUserInterfaceStyle,
@@ -26,6 +33,16 @@ use slint::{
 use crate::{AppWindow, Form, Theme, VideoData};
 
 const LOW: f64 = 500.0;
+
+#[derive(Debug, thiserror::Error)]
+pub enum BackupError {
+    #[error("a folder that needs no backup could not be made")]
+    Folder(#[from] io::Error),
+    #[error("{0} is not a place a backup knows")]
+    Place(PathBuf),
+    #[error("a folder could not be kept out of backups")]
+    Refused(#[source] Retained<NSError>),
+}
 
 struct Seen {
     ui: Weak<AppWindow>,
@@ -200,6 +217,17 @@ pub fn dress(ui: &AppWindow) {
             window.setOverrideUserInterfaceStyle(style);
         }
     });
+}
+
+pub fn keep_out_of_backups(folder: &Path) -> Result<(), BackupError> {
+    fs::create_dir_all(folder)?;
+
+    let place =
+        NSURL::from_directory_path(folder).ok_or_else(|| BackupError::Place(folder.to_owned()))?;
+    let left_out = NSNumber::new_bool(true);
+
+    unsafe { place.setResourceValue_forKey_error(Some(&left_out), NSURLIsExcludedFromBackupKey) }
+        .map_err(BackupError::Refused)
 }
 
 pub fn shared_folder() -> Option<PathBuf> {

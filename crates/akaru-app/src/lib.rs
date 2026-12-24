@@ -924,6 +924,10 @@ impl App {
         self.scope.subscribe_events()
     }
 
+    pub fn replaceable_folders(&self) -> Result<[PathBuf; 2], DataDirectoryError> {
+        Ok([self.downloads.root(), tts::models_folder()?])
+    }
+
     pub async fn shutdown(&self) {
         self.stop_auto_downloader().await;
         self.link.stop().await;

@@ -5,6 +5,7 @@ mod pronunciation;
 
 use std::{
     io,
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -19,9 +20,9 @@ use akaru_tts::{
     Accelerator, Fit, HardwareProfile, InstallState, ModelId, ModelSpec, ModelStore,
     RequirementCheck, SpeechChunk, SpeechRequest, TtsError,
 };
-use parking_lot::Mutex;
 #[cfg(feature = "stand-in")]
 pub(crate) use engine::Engine;
+use parking_lot::Mutex;
 pub use playback::{SpeechPlayback, SpeechStream, SpeechWav};
 pub use pronunciation::TtsPronunciations;
 use serde::{Deserialize, Serialize};
@@ -37,10 +38,12 @@ pub(crate) struct ReadAloud {
     pub(crate) engine: Arc<Mutex<Option<engine::Engine>>>,
 }
 
+pub(crate) fn models_folder() -> Result<PathBuf, DataDirectoryError> {
+    Ok(data_directory()?.join("tts").join("models"))
+}
+
 fn store() -> Result<ModelStore, DataDirectoryError> {
-    Ok(ModelStore::new(
-        data_directory()?.join("tts").join("models"),
-    ))
+    Ok(ModelStore::new(models_folder()?))
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
