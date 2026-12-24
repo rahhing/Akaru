@@ -1,3 +1,7 @@
+mod device_state;
+mod downloads;
+mod motor;
+mod reminders;
 mod web_page;
 
 use std::{
@@ -10,15 +14,18 @@ use std::{
 use i_slint_core::{lengths::LogicalEdges, window::WindowInner};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, available, define_class, msg_send,
-    rc::Retained, sel,
+    rc::Retained, runtime::ProtocolObject, sel,
 };
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{
-    NSError, NSNotificationCenter, NSNumber, NSObject, NSURL, NSURLIsExcludedFromBackupKey,
+    NSError, NSNotificationCenter, NSNumber, NSObject, NSObjectProtocol, NSURL,
+    NSURLIsExcludedFromBackupKey,
 };
 use objc2_ui_kit::{
     UIAccessibilityIsReduceMotionEnabled, UIAccessibilityReduceMotionStatusDidChangeNotification,
-    UIApplication, UIDevice, UIEdgeInsets, UIResponder, UIUserInterfaceIdiom, UIUserInterfaceStyle,
-    UIView, UIViewAutoresizing, UIViewLayoutRegion, UIViewLayoutRegionAdaptivityAxis,
+    UIApplication, UIDevice, UIEdgeInsets, UIResponder, UIScreen, UIScrollView,
+    UIScrollViewDelegate, UIUserInterfaceIdiom, UIUserInterfaceStyle, UIView, UIViewAutoresizing,
+    UIViewLayoutRegion, UIViewLayoutRegionAdaptivityAxis,
 };
 use slint::{
     ComponentHandle, PlatformError, Timer, Weak,
@@ -32,10 +39,18 @@ use slint::{
     },
 };
 
-pub use self::web_page::{close_sign_in, open_link, open_sign_in};
-use crate::{AppWindow, Form, Theme, VideoData};
+pub use self::{
+    device_state::device,
+    downloads::{downloads_carried, keep_downloads_going, show_seen},
+    motor::tap,
+    reminders::reminders,
+    web_page::{close_sign_in, open_link, open_sign_in},
+};
+use crate::{AppWindow, Form, PagePlace, Theme, VideoData};
 
 const LOW: f64 = 500.0;
+const CLOCK_HEIGHT: f64 = 1.0;
+const SCROLLED: f64 = 2.0;
 const FILES_AT_ONCE: u64 = 4096;
 
 #[derive(Debug, thiserror::Error)]
@@ -159,6 +174,43 @@ impl Edges {
     }
 }
 
+define_class!(
+    #[unsafe(super(UIScrollView, UIView, UIResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AkaruClock"]
+    #[ivars = Weak<AppWindow>]
+    struct Clock;
+
+    unsafe impl NSObjectProtocol for Clock {}
+
+    unsafe impl UIScrollViewDelegate for Clock {
+        #[unsafe(method(scrollViewShouldScrollToTop:))]
+        fn tapped(&self, _clock: &UIScrollView) -> bool {
+            if let Some(ui) = self.ivars().upgrade() {
+                ui.global::<PagePlace>().invoke_return_to_top();
+            }
+
+            false
+        }
+    }
+);
+
+impl Clock {
+    fn lie_over(view: &UIView, ui: &AppWindow, main: MainThreadMarker) {
+        let clock = Self::alloc(main).set_ivars(ui.as_weak());
+        let frame = CGRect::new(CGPoint::ZERO, CGSize::new(view.bounds().size.width, CLOCK_HEIGHT));
+
+        let clock: Retained<Self> = unsafe { msg_send![super(clock), initWithFrame: frame] };
+
+        clock.setAutoresizingMask(UIViewAutoresizing::FlexibleWidth);
+        clock.setContentSize(CGSize::new(0.0, CLOCK_HEIGHT + SCROLLED));
+        clock.setContentOffset(CGPoint::new(0.0, SCROLLED));
+        clock.setScrollsToTop(true);
+        unsafe { clock.setDelegate(Some(ProtocolObject::from_ref(&*clock))) };
+        view.addSubview(&clock);
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn akaru_start() {
     let _finished = crate::main();
@@ -177,6 +229,8 @@ pub fn watch(ui: &AppWindow) {
 
         if let Some(view) = view(&window) {
             Edges::lie_over(view, &ui, main);
+            Clock::lie_over(view, &ui, main);
+            motor::tie_to(view);
         }
 
         dress(&ui);
@@ -259,6 +313,31 @@ pub fn keep_screen_on(on: bool) {
     if let Some(main) = MainThreadMarker::new() {
         UIApplication::sharedApplication(main).setIdleTimerDisabled(on);
     }
+}
+
+pub(super) fn screen_light(ui: &AppWindow) -> Option<f32> {
+    screen(ui).map(|screen| screen.brightness() as f32)
+}
+
+pub(super) fn light_screen(ui: &AppWindow, light: f32) {
+    if let Some(screen) = screen(ui) {
+        screen.setBrightness(light.into());
+    }
+}
+
+pub(super) fn give_light_back(ui: &AppWindow, usual: f32) {
+    light_screen(ui, usual);
+}
+
+fn screen(ui: &AppWindow) -> Option<Retained<UIScreen>> {
+    ui.window()
+        .with_winit_window(|window| {
+            view(window)?
+                .window()?
+                .windowScene()
+                .map(|scene| scene.screen())
+        })
+        .flatten()
 }
 
 pub fn lie_sideways(ui: &AppWindow, on: bool) {

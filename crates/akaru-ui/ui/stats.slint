@@ -4,7 +4,7 @@ import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Arrival, PageBody, PageHeading, PageScroll } from "pages-frame.slint";
-import { Motion } from "components/motion.slint";
+import { Motion, Veil } from "components/motion.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
@@ -303,13 +303,13 @@ component AxesPlot inherits Rectangle {
             animate hint-presence { duration: hover.has-hover ? Motion.quick : Motion.exit; easing: Tokens.ease-calm; }
             if self.hint-presence > 0: Rectangle {
                 opacity: parent.hint-presence;
-                backdrop-blur: parent.hint-presence * 28px;
+                backdrop-blur: parent.hint-presence * Veil.blur;
                 y: 4px + (1 - parent.hint-presence) * Motion.lift;
                 x: clamp(parent.anchor - self.width / 2, -parent.x, root.width - root.axis-width - parent.x - self.width);
                 width: hint.preferred-width + 16px;
                 height: 26px;
                 border-radius: 5px;
-                background: Theme.paper.with-alpha(0.62);
+                background: Theme.paper.with-alpha(Veil.over(0.62));
                 border-width: 1px;
                 border-color: Theme.ink.with-alpha(0.12);
                 hint := Text {
@@ -487,7 +487,7 @@ export component StatsPage inherits Rectangle {
             heading := PageHeading {
                 title: "Stats";
 
-                Button {
+                if !Form.phone: Button {
                     text: StatsData.busy ? "Updating…" : "Refresh";
                     icon: @image-url("assets/icons/refresh.svg");
                     has-icon: true;

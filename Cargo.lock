@@ -252,6 +252,7 @@ dependencies = [
  "akaru-calendar",
  "akaru-core",
  "akaru-debrid",
+ "akaru-device",
  "akaru-downloads",
  "akaru-ext-seanime",
  "akaru-html",
@@ -384,6 +385,14 @@ dependencies = [
  "time",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "akaru-device"
+version = "3.0.0-dev.1"
+dependencies = [
+ "parking_lot 0.13.0",
+ "tokio",
 ]
 
 [[package]]
@@ -768,6 +777,7 @@ version = "3.0.0-dev.1"
 dependencies = [
  "akaru-player",
  "glow",
+ "jni 0.22.5",
  "khronos-egl",
  "parking_lot 0.13.0",
  "raw-window-handle",
@@ -858,6 +868,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-av-foundation",
  "objc2-avf-audio",
+ "objc2-background-tasks",
  "objc2-core-foundation",
  "objc2-core-media",
  "objc2-core-video",
@@ -865,6 +876,7 @@ dependencies = [
  "objc2-media-player",
  "objc2-quartz-core 0.3.2",
  "objc2-ui-kit 0.3.2",
+ "objc2-user-notifications 0.3.2",
  "parking_lot 0.13.0",
  "raw-window-handle",
  "reqwest 0.13.5",
@@ -7900,6 +7912,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-background-tasks"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ddeb0eb84c1714d4f50e5dc29cca57628c12cc40445a099c0cf05f4ee538473"
+dependencies = [
+ "bitflags 2.13.2",
+ "block2 0.6.2",
+ "dispatch2",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
 name = "objc2-cloud-kit"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8341,6 +8366,8 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9df9128cbbfef73cda168416ccf7f837b62737d748333bfe9ab71c245d76613e"
 dependencies = [
+ "bitflags 2.13.2",
+ "block2 0.6.2",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
 ]

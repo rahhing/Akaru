@@ -51,6 +51,7 @@ bind_java_type! {
         fn listen_for_back() -> jboolean,
         fn listen_for_typing(),
         fn keep_screen_on(on: jboolean),
+        fn show_bars(shown: jboolean),
         fn leave(),
     },
     native_methods_export = false,
@@ -77,6 +78,21 @@ bind_java_type! {
     },
     methods {
         static fn ask_once(activity: AndroidActivity),
+    },
+}
+
+bind_java_type! {
+    pub EpisodeReminders => app.akaru.mobile.EpisodeReminders,
+    type_map = {
+        AndroidActivity => android.app.Activity,
+        AndroidContext => android.content.Context,
+    },
+    methods {
+        static fn may_notify(context: AndroidContext) -> jboolean,
+        static fn ask(activity: AndroidActivity) -> jboolean,
+        static fn replace_all(context: AndroidContext, reminders: JString),
+        static fn open_settings(context: AndroidContext),
+        static fn take_opened(activity: AndroidActivity) -> JString,
     },
 }
 
@@ -190,6 +206,7 @@ pub fn prepare(app: &AndroidApp) -> Result<(), Error> {
         SoundWatchAPI::get(env, &loader)?;
         DownloadServiceAPI::get(env, &loader)?;
         NoticesAPI::get(env, &loader)?;
+        EpisodeRemindersAPI::get(env, &loader)?;
         CONTEXT.get_or_init(|| context);
 
         Ok(())

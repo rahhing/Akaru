@@ -2,6 +2,7 @@ use std::{array, sync::Arc, time::Duration};
 
 use akaru_anilist::{AniList, AuthConfig, AuthError, PlaybackSession, ProgressTarget};
 use akaru_core::ProfileSession;
+use akaru_device::Device;
 use akaru_ids::Index;
 use akaru_net::{ClientProfile, ScopedClient};
 use akaru_store::{Record, Store, StoreError, TableSpec};
@@ -17,10 +18,7 @@ pub use akaru_trackers::{
 use akaru_types::MalId;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use tokio::{
-    sync::Notify,
-    time::{Instant, sleep_until},
-};
+use tokio::sync::Notify;
 
 use crate::{
     App, Continuity, ContinuityError, EpisodeRef, ProfileId, ScopeClosed, SecretStore, Timestamp,
@@ -159,11 +157,18 @@ pub(crate) struct TrackingHub {
     pub(crate) index: RwLock<Option<Arc<Index>>>,
     pub(crate) server_anime: RwLock<Option<Arc<crate::server_anime::ServerAnime>>>,
     synthetic: bool,
+    device: Device,
 }
 
 impl TrackingHub {
-    pub(crate) fn new(store: Arc<Store>, secrets: Arc<dyn SecretStore>, synthetic: bool) -> Self {
+    pub(crate) fn new(
+        store: Arc<Store>,
+        secrets: Arc<dyn SecretStore>,
+        synthetic: bool,
+        device: Device,
+    ) -> Self {
         Self {
+            device,
             store,
             secrets,
             active: Mutex::default(),
@@ -216,6 +221,7 @@ impl TrackingHub {
             store: self.store.clone(),
             secrets: self.secrets.clone(),
             synthetic: self.synthetic,
+            device: self.device.clone(),
             anilist: Mutex::default(),
             anilist_lists: Mutex::default(),
             anilist_wake: Notify::new(),
@@ -244,6 +250,7 @@ pub struct TrackingProfile {
     store: Arc<Store>,
     secrets: Arc<dyn SecretStore>,
     pub(crate) synthetic: bool,
+    pub(crate) device: Device,
     pub(crate) scope: akaru_core::ViewScope,
     pub(crate) anilist: Mutex<Option<Arc<AniList>>>,
     pub(crate) anilist_lists: Mutex<AniListViews>,
@@ -624,7 +631,7 @@ impl TrackingProfile {
             let delay = self.tracker_cycle(service).await.unwrap_or(RETRY_INTERVAL);
 
             tokio::select! {
-                () = sleep_until(Instant::now() + delay) => {},
+                () = self.device.pause_between_refreshes(delay) => {},
                 () = self.tracker_wake[service as usize].notified() => {},
             }
         }

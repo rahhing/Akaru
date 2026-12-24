@@ -20,6 +20,7 @@ use crate::{
 
 const PARALLEL_LOADS: usize = 8;
 const MEBIBYTE: usize = 1024 * 1024;
+const RESERVE: usize = 24 * MEBIBYTE;
 const BYTE_BUDGET: usize = if cfg!(mobile) { 192 } else { 384 } * MEBIBYTE;
 
 thread_local! {
@@ -422,10 +423,18 @@ impl ArtworkStore {
         }
     }
 
+    pub fn give_back(&self) {
+        self.shrink_to(RESERVE);
+    }
+
     fn evict(&self) {
+        self.shrink_to(BYTE_BUDGET);
+    }
+
+    fn shrink_to(&self, budget: usize) {
         let mut images = self.images.borrow_mut();
 
-        while self.bytes.get() > BYTE_BUDGET && images.len() > 1 {
+        while self.bytes.get() > budget && images.len() > 1 {
             let Some(oldest) = images
                 .iter()
                 .min_by_key(|(_, entry)| entry.used)

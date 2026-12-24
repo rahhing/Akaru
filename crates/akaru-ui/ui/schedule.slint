@@ -1,3 +1,4 @@
+import { Form } from "form.slint";
 import { Look, HeadingForm, SurfaceForm } from "styles.slint";
 import { Row, Surfaces } from "components/surface.slint";
 import { Segmented } from "components/tabs.slint";
@@ -14,13 +15,12 @@ import { FocusState, Ids } from "state.slint";
 import { NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
 import { Quiet } from "components/quiet.slint";
 import { ShellLayout } from "settings-data.slint";
-import { CalendarCellEntry, CalendarDayCell, ScheduleData } from "schedule/data.slint";
-import { DayButton, DateLabel, ReleaseLine, AiredCard, NextCard, WaitingReleases } from "schedule/cards.slint";
+import { CalendarCellEntry, CalendarDayCell, ReminderData, ScheduleData } from "schedule/data.slint";
+import { DayButton, DateLabel, ReleaseLine, AiredCard, NextCard, ReminderOffer, WaitingReleases } from "schedule/cards.slint";
 
-export { CalendarCellEntry, CalendarDayCell, ScheduleData }
+export { CalendarCellEntry, CalendarDayCell, ReminderData, ScheduleData }
 
 component SettingsPopover inherits PagePanel {
-    width: 320px;
     menu: true;
     title: "Calendar settings";
     close => { ScheduleData.close-settings(); }
@@ -200,7 +200,7 @@ export component SchedulePage inherits Rectangle {
         width: root.span - (root.stacked ? 0px : tools.width + 22px);
         height: self.preferred-height;
         title: "Schedule";
-        subtitle: ScheduleData.status-line;
+        subtitle: Form.slim ? "" : ScheduleData.status-line;
     }
     tools := Rectangle {
         width: root.stacked ? root.span : tabs.width + 24px + actions.width;
@@ -345,6 +345,11 @@ export component SchedulePage inherits Rectangle {
                 notice: ScheduleData.notice;
                 section-id: Ids.schedule;
             }
+            if ReminderData.offered: VerticalLayout {
+                padding-bottom: 18px;
+
+                ReminderOffer { narrow: root.list-width < 520px; }
+            }
             if ScheduleData.loading: WaitingReleases {
                 date-width: root.date-width;
                 row-height: root.row-height;
@@ -471,10 +476,11 @@ export component SchedulePage inherits Rectangle {
 
         SettingsPopover {
             presence: root.settings-presence;
+            width: Form.slim ? parent.width - 16px : 320px;
             room: parent.height - 16px;
-            x: parent.width - self.width - root.margin;
-            y: clamp(tools.absolute-position.y - parent.absolute-position.y + tools.height + 8px, 8px, max(8px, parent.height - self.height - 8px))
-                + (1 - self.presence) * Motion.rise;
+            x: parent.width - self.width - (Form.slim ? 8px : root.margin);
+            y: (Form.slim ? parent.height - self.height - 8px : clamp(tools.absolute-position.y - parent.absolute-position.y + tools.height + 8px, 8px, max(8px, parent.height - self.height - 8px)))
+                + (1 - self.presence) * Motion.rise + self.lowered;
         }
 
         if !ScheduleData.settings-open: TouchArea { }

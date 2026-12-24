@@ -6,7 +6,7 @@ import { FieldFocus, FocusState } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Button, ButtonIntent } from "buttons.slint";
 import { AkaruLogo } from "logo.slint";
-import { Motion } from "motion.slint";
+import { Motion, Veil } from "motion.slint";
 import { Popout } from "overlay.slint";
 import { MarkBox, PressPane } from "pane.slint";
 import { ScrollBar } from "scroll.slint";
@@ -96,8 +96,8 @@ export component StepCard inherits Rectangle {
     panel := Popout {
         sheet: true;
         presence: root.arrival;
-        background: Surfaces.boxed ? Theme.paper.with-alpha(0.62) : transparent;
-        backdrop-blur: Surfaces.boxed ? self.presence * 28px : 0px;
+        background: Surfaces.boxed ? Theme.paper.with-alpha(Veil.over(0.62)) : transparent;
+        backdrop-blur: Surfaces.boxed ? self.presence * Veil.blur : 0px;
         border-width: Surfaces.boxed ? 1px : 0px;
         drop-shadow-color: Surfaces.boxed ? #000000a6 : transparent;
         x: (parent.width - self.width) / 2;

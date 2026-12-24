@@ -1,6 +1,6 @@
 import { Form } from "form.slint";
 import { Motion } from "components/motion.slint";
-import { Popout } from "components/overlay.slint";
+import { PulledSheet } from "components/overlay.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { Button, IconButton } from "components/buttons.slint";
@@ -278,11 +278,13 @@ export component WatchOrderPanel inherits Rectangle {
 
     TouchArea { enabled: root.active; clicked => { WatchOrderData.dismiss(); } }
 
-    sheet := Popout {
-        sheet: true;
+    sheet := PulledSheet {
+        pulls: Form.slim && root.active;
+        own-list: true;
+        let-go => { WatchOrderData.dismiss(); }
         presence: root.presence;
         x: 24px;
-        y: 24px + self.rise;
+        y: 24px + self.rise + self.lowered;
         width: max(0px, parent.width - 48px);
         height: max(0px, parent.height - 48px);
         clip: true;

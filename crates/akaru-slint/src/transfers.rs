@@ -1,7 +1,12 @@
+#[cfg(any(target_os = "ios", test))]
+mod batch;
+
 use std::{cmp::Reverse, collections::BTreeMap};
 
 use akaru_app::{DownloadEvent, DownloadJob, DownloadState, WaitReason};
 
+#[cfg(any(target_os = "ios", test))]
+pub use self::batch::Batch;
 use crate::{pages::downloads, text};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -13,6 +18,7 @@ pub struct Notice {
 }
 
 impl Notice {
+    #[cfg(target_os = "android")]
     pub fn is_about_the_same(&self, other: &Self) -> bool {
         self.title == other.title && self.others == other.others
     }
@@ -66,6 +72,7 @@ impl Transfers {
         }
     }
 
+    #[cfg(any(target_os = "android", test))]
     pub fn keys(&self) -> Vec<String> {
         self.unfinished.keys().cloned().collect()
     }
@@ -280,5 +287,32 @@ mod tests {
         });
 
         assert!(transfers.notice().is_none());
+    }
+
+    #[test]
+    fn what_is_done_still_counts_until_the_whole_batch_is() {
+        let mut batch = Batch::default();
+
+        batch.look_at(&[
+            job("Episode 1", 1, DownloadState::Running),
+            job("Episode 2", 2, DownloadState::Queued),
+            job("Episode 3", 3, DownloadState::Completed),
+        ]);
+
+        assert!((batch.progress() - 0.35).abs() < 0.001);
+
+        batch.hear(&updated(job("Episode 1", 1, DownloadState::Completed)));
+
+        assert!((batch.progress() - 0.675).abs() < 0.001);
+
+        batch.hear(&updated(job("Episode 2", 2, DownloadState::Paused)));
+
+        assert!((batch.progress() - 1.0).abs() < 0.001);
+
+        batch.hear(&DownloadEvent::Removed {
+            global_key: "Episode 1".to_owned(),
+        });
+
+        assert_eq!(batch.progress(), 0.0);
     }
 }

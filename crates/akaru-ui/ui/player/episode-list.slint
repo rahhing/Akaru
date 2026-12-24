@@ -2,6 +2,7 @@ import { Overlay, Tokens } from "../generated/tokens.slint";
 import { FocusState, Ids } from "../state.slint";
 import { PlayerEpisode, VideoData } from "../pages.slint";
 import { Icon } from "../components/basics.slint";
+import { Form } from "../form.slint";
 import { FillPicture } from "../components/picture.slint";
 import { GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
@@ -97,7 +98,7 @@ export component EpisodeEntry inherits Rectangle {
             font-size: 13px;
         }
 
-        Text {
+        if root.episode.title != "" || !Form.touch: Text {
             height: min(self.preferred-height, 40px);
             text: root.episode.title;
             wrap: word-wrap;

@@ -1,7 +1,6 @@
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
-    time::Instant,
 };
 
 use akaru_types::Timestamp;
@@ -12,15 +11,16 @@ use super::{
     files::{delete_job_files, map_io_error},
     http_transfer::{download_attachments, download_http_with_resume},
     now_timestamp,
-    progress::{SpeedMeter, maybe_emit_progress},
+    progress::{Pulse, SpeedMeter, maybe_emit_progress},
     update_job,
 };
 use crate::{
     error::{DownloadEngineError, DownloadErrorClass},
     hls::{download_hls_vod, hls_output_extension},
     model::{
-        DownloadEvent, DownloadJob, DownloadState, EngineSettings, FileSetPayload, HlsVodPayload,
-        HttpFilePayload, Payload, QueueHaltReason, TorrentFilePayload, WaitReason,
+        DownloadEvent, DownloadJob, DownloadProgress, DownloadState, EngineSettings,
+        FileSetPayload, HlsVodPayload, HttpFilePayload, Payload, QueueHaltReason,
+        TorrentFilePayload, WaitReason,
     },
     storage::{part_temp_path, resolve_relative},
 };
@@ -63,7 +63,7 @@ pub(super) async fn run_worker(
                 Err(_) => {}
             }
         }
-        Err(WorkerStop::Cancelled) => {}
+        Err(WorkerStop::Cancelled) => keep_last_progress(&inner, &job),
         Err(WorkerStop::Failed { error, required }) => {
             if error == DownloadErrorClass::DiskFull {
                 let available = inner.disk_probe.available_bytes(&root).unwrap_or(0);
@@ -79,6 +79,7 @@ pub(super) async fn run_worker(
                 });
 
                 if let Ok(updated) = update_job(&inner.store, &global_key, |entry| {
+                    entry.progress = job.progress.clone();
                     entry.state = DownloadState::Waiting {
                         reason: WaitReason::DiskFull {
                             available_bytes: available,
@@ -117,6 +118,7 @@ pub(super) async fn run_worker(
                 };
 
                 if let Ok(updated) = update_job(&inner.store, &global_key, |entry| {
+                    entry.progress = job.progress.clone();
                     entry.state = DownloadState::Failed {
                         error,
                         attempts,
@@ -132,6 +134,23 @@ pub(super) async fn run_worker(
     }
 
     inner.notify.notify_one();
+}
+
+fn keep_last_progress(inner: &EngineInner, job: &DownloadJob) {
+    let stopped = DownloadProgress {
+        speed_bytes_per_sec: 0,
+        ..job.progress.clone()
+    };
+    let mut moved = false;
+
+    let kept = update_job(&inner.store, &job.global_key, |entry| {
+        moved = entry.progress != stopped;
+        entry.progress = stopped;
+    });
+
+    if moved && let Ok(updated) = kept {
+        let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
+    }
 }
 
 pub(super) enum WorkerStop {
@@ -167,12 +186,11 @@ async fn execute_payload(
     settings: &EngineSettings,
 ) -> Result<(), WorkerStop> {
     let mut speed_meter = SpeedMeter::new();
-    let mut last_emit = Instant::now();
+    let mut pulse = Pulse::new();
 
     match job.payload.clone() {
         Payload::WebVideo(web) => {
-            return super::web_video::execute(inner, job, web, root, settings, &mut last_emit)
-                .await;
+            return super::web_video::execute(inner, job, web, root, settings, &mut pulse).await;
         }
         Payload::HttpFile(http) => {
             execute_http_file(
@@ -182,12 +200,12 @@ async fn execute_payload(
                 root,
                 settings,
                 &mut speed_meter,
-                &mut last_emit,
+                &mut pulse,
             )
             .await?;
         }
         Payload::HlsVod(hls) => {
-            execute_hls_vod(inner, job, &hls, root, &mut speed_meter, &mut last_emit).await?;
+            execute_hls_vod(inner, job, &hls, root, &mut speed_meter, &mut pulse).await?;
         }
         Payload::FileSet(set) => {
             execute_file_set(
@@ -197,7 +215,7 @@ async fn execute_payload(
                 root,
                 settings,
                 &mut speed_meter,
-                &mut last_emit,
+                &mut pulse,
             )
             .await?;
         }
@@ -209,7 +227,7 @@ async fn execute_payload(
                 root,
                 settings,
                 &mut speed_meter,
-                &mut last_emit,
+                &mut pulse,
             )
             .await?;
         }
@@ -260,7 +278,7 @@ async fn execute_torrent(
     root: &Path,
     settings: &EngineSettings,
     speed: &mut SpeedMeter,
-    last_emit: &mut Instant,
+    pulse: &mut Pulse,
 ) -> Result<(), WorkerStop> {
     let target = resolve_relative(root, &torrent.relative_path)
         .map_err(|_| DownloadErrorClass::InvalidPath)?;
@@ -305,7 +323,7 @@ async fn execute_torrent(
                     job.progress.downloaded_bytes = current;
                     job.progress.speed_bytes_per_sec = rate;
 
-                    maybe_emit_progress(inner, job, last_emit);
+                    maybe_emit_progress(inner, job, pulse);
                 },
             )
             .await
@@ -343,7 +361,7 @@ async fn execute_http_file(
     root: &Path,
     settings: &EngineSettings,
     speed_meter: &mut SpeedMeter,
-    last_emit: &mut Instant,
+    pulse: &mut Pulse,
 ) -> Result<(), WorkerStop> {
     let parts: Vec<_> = http.parts().collect();
     let total_parts = u32::try_from(parts.len()).unwrap_or(u32::MAX);
@@ -369,7 +387,7 @@ async fn execute_http_file(
                 }
 
                 job.progress.speed_bytes_per_sec = speed;
-                maybe_emit_progress(inner, job, last_emit);
+                maybe_emit_progress(inner, job, pulse);
             },
         )
         .await?;
@@ -401,7 +419,7 @@ async fn execute_hls_vod(
     hls: &HlsVodPayload,
     root: &Path,
     speed_meter: &mut SpeedMeter,
-    last_emit: &mut Instant,
+    pulse: &mut Pulse,
 ) -> Result<(), DownloadErrorClass> {
     let initial_target =
         resolve_relative(root, &hls.relative_path).map_err(|_| DownloadErrorClass::InvalidPath)?;
@@ -418,7 +436,7 @@ async fn execute_hls_vod(
             job.progress.completed_units = completed_segs;
             job.progress.total_units = Some(total_segs);
             job.progress.speed_bytes_per_sec = speed;
-            maybe_emit_progress(inner, job, last_emit);
+            maybe_emit_progress(inner, job, pulse);
         },
     )
     .await?;
@@ -456,7 +474,7 @@ async fn execute_file_set(
     root: &Path,
     settings: &EngineSettings,
     speed_meter: &mut SpeedMeter,
-    last_emit: &mut Instant,
+    pulse: &mut Pulse,
 ) -> Result<(), WorkerStop> {
     let dir_rel = set.directory.trim_end_matches('/');
     let _ = resolve_relative(root, dir_rel).map_err(|_| DownloadErrorClass::InvalidPath)?;
@@ -482,7 +500,7 @@ async fn execute_file_set(
 
                 job.progress.downloaded_bytes = accumulated_bytes.saturating_add(current_bytes);
                 job.progress.speed_bytes_per_sec = speed;
-                maybe_emit_progress(inner, job, last_emit);
+                maybe_emit_progress(inner, job, pulse);
             },
         )
         .await?;
@@ -492,7 +510,7 @@ async fn execute_file_set(
         job.progress.completed_units = u32::try_from(index + 1).unwrap_or(u32::MAX);
         job.progress.total_units = Some(total_files);
         resolved.push(rel);
-        maybe_emit_progress(inner, job, last_emit);
+        maybe_emit_progress(inner, job, pulse);
     }
 
     job.resolved_primary_path = Some(dir_rel.to_owned());
