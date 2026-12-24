@@ -89,3 +89,4 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.akaru.mobile.only-this-mac
         GENERATE_INFOPLIST_FILE: YES
+        DEFINES_MODULE: NO
