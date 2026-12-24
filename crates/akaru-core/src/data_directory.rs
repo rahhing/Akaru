@@ -139,11 +139,20 @@ mod platform {
     }
 
     pub fn downloads() -> Option<(PathBuf, PathBuf)> {
-        let previous = known_folders::previous(dirs::video_dir()).or_else(|| {
+        let videos = videos();
+        let previous = known_folders::previous(videos.clone()).or_else(|| {
             known_folders::previous(dirs::data_dir()).map(|path| path.join("Downloads"))
         });
 
-        known_folders::downloads(dirs::video_dir(), dirs::data_dir()).zip(previous)
+        known_folders::downloads(videos, dirs::data_dir()).zip(previous)
+    }
+
+    fn videos() -> Option<PathBuf> {
+        if cfg!(target_os = "ios") {
+            None
+        } else {
+            dirs::video_dir()
+        }
     }
 
     pub fn runtime() -> PathBuf {
