@@ -586,6 +586,7 @@ export component MyListsPage inherits Rectangle {
 
         FilterMenu {
             presence: root.filter-presence;
+            room: parent.height - 16px;
             x: parent.width - self.width - root.gutter;
             y: clamp(toolbar.absolute-position.y - parent.absolute-position.y + toolbar.height + 8px, 8px, max(8px, parent.height - self.height - 8px))
                 + (1 - root.filter-presence) * Motion.rise;
@@ -599,6 +600,8 @@ export component MyListsPage inherits Rectangle {
         y: ShellLayout.page-top;
         height: parent.height - self.y - ShellLayout.bottom-overlay;
 
+        property <length> room: self.height - max(0px, Form.keyboard - ShellLayout.bottom-overlay);
+
         TouchArea {
             clicked => { MyListsData.close-editor(); }
             scroll-event => { accept }
@@ -608,10 +611,11 @@ export component MyListsPage inherits Rectangle {
             presence: root.editor-presence;
             notice: root.editor-notice;
             width: min(520px, parent.width - 32px);
-            x: !MyListsData.editor-anchored ? round((parent.width - self.width) / 2px) * 1px
+            room: parent.room - 24px;
+            x: Form.slim || !MyListsData.editor-anchored ? round((parent.width - self.width) / 2px) * 1px
                 : clamp(MyListsData.editor-x - parent.absolute-position.x + 12px, 12px, max(12px, parent.width - self.width - 12px));
-            y: (!MyListsData.editor-anchored ? max(12px, round((parent.height - self.height) / 2px) * 1px)
-                : clamp(MyListsData.editor-y - parent.absolute-position.y + 10px, 12px, max(12px, parent.height - self.height - 12px)))
+            y: (!MyListsData.editor-anchored ? max(12px, round((parent.room - self.height) / 2px) * 1px)
+                : clamp(MyListsData.editor-y - parent.absolute-position.y + 10px, 12px, max(12px, parent.room - self.height - 12px)))
                 + (1 - root.editor-presence) * Motion.rise;
         }
 

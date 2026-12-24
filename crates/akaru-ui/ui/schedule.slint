@@ -468,6 +468,7 @@ export component SchedulePage inherits Rectangle {
 
         SettingsPopover {
             presence: root.settings-presence;
+            room: parent.height - 16px;
             x: parent.width - self.width - root.margin;
             y: clamp(tools.absolute-position.y - parent.absolute-position.y + tools.height + 8px, 8px, max(8px, parent.height - self.height - 8px))
                 + (1 - self.presence) * Motion.rise;
