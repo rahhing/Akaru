@@ -109,7 +109,7 @@ export component AvatarPicker inherits Rectangle {
 
     Avatar {
         profile: root.profile;
-        letter: root.letter;
+        letter: root.letter != "" ? root.letter : root.profile.initial;
         size: root.size;
     }
 

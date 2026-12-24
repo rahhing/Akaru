@@ -1233,7 +1233,7 @@ export component StyleHome inherits HomeFrame {
             width: Feed.tools-width;
             height: 36px;
             border-radius: 18px;
-            background: Feed.reading ? transparent : #00000052;
+            background: Form.phone && Feed.reading ? transparent : #00000052;
             visible: !Feed.no-sources;
 
             HomeTools {
