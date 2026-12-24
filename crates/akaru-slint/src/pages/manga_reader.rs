@@ -3,6 +3,7 @@ mod paging;
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
+    ops::Range,
     rc::Rc,
     sync::Arc,
     time::Duration,
@@ -10,7 +11,7 @@ use std::{
 
 use akaru_app::{
     AniListId, Country, MangaChapter, MangaDirection, MangaFit, MangaMode, MangaPage,
-    MangaReaderSettings, MangaSource, PresenceMedia, ReadingError, ReadingProfile,
+    MangaReaderSettings, MangaSource, Preloading, PresenceMedia, ReadingError, ReadingProfile,
 };
 use akaru_focus::Focus;
 use futures_util::{StreamExt, stream};
@@ -27,10 +28,14 @@ use crate::{
     navigation::Page,
     pages::{Context, Controller, manga::chapter_label},
     presence::{NowReading, ReadingContext, ReadingKind, unix_now},
+    resting::when_memory_is_short,
 };
 
 const PAGE_RATIO: f32 = 0.69;
 const ORIGIN_PATIENCE: Duration = Duration::from_secs(2);
+const PAGES_KEPT: usize = 10;
+const PAGES_KEPT_WHEN_SHORT: usize = 2;
+const PRESENCE_REFRESH: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReaderRequest {
@@ -58,6 +63,7 @@ pub struct MangaReader {
     reading: ReadingContext,
     started_at: i64,
     presence_timer: slint::Timer,
+    short_of_memory: Cell<bool>,
     focus: RefCell<PageFocus>,
     load: RefCell<Option<tokio::task::AbortHandle>>,
     next: RefCell<Option<tokio::task::AbortHandle>>,
@@ -177,6 +183,7 @@ impl MangaReader {
             reading,
             started_at: unix_now(),
             presence_timer: slint::Timer::default(),
+            short_of_memory: Cell::default(),
             page: Cell::default(),
             start: Cell::default(),
             layout: Cell::new(surroundings.layout(settings.mode)),
@@ -204,18 +211,35 @@ impl MangaReader {
         reader.connect(&data);
         reader.load_chapter(reader.request.index, reader.request.resume);
 
-        let weak = reader.me.clone();
+        reader.watch_presence();
+        reader.watch_memory();
 
-        reader.presence_timer.start(
-            slint::TimerMode::Repeated,
-            Duration::from_secs(5),
-            move || {
+        Ok(reader)
+    }
+
+    fn watch_memory(&self) {
+        when_memory_is_short(self.ctx.app.device(), self.me.clone(), |reader| {
+            reader.short_of_memory.set(true);
+
+            if let Some(ui) = reader.ctx.ui.upgrade() {
+                reader.render(&ui.global::<MangaReaderData>());
+            }
+        });
+    }
+
+    fn watch_presence(&self) {
+        if self.ctx.app.device().is_handheld() {
+            return;
+        }
+
+        let weak = self.me.clone();
+
+        self.presence_timer
+            .start(slint::TimerMode::Repeated, PRESENCE_REFRESH, move || {
                 if let Some(reader) = weak.upgrade() {
                     reader.share_presence();
                 }
-            },
-        );
-        Ok(reader)
+            });
     }
 
     fn connect(&self, data: &MangaReaderData<'_>) {
@@ -420,7 +444,22 @@ impl MangaReader {
         *self.load.borrow_mut() = Some(task);
     }
 
+    fn pages_ahead(&self) -> Range<usize> {
+        if self.short_of_memory.get() {
+            return 1..2;
+        }
+
+        match self.ctx.app.device().condition().preloading() {
+            Preloading::Freely => 3..7,
+            Preloading::Nothing | Preloading::NextOnly => 1..3,
+        }
+    }
+
     fn prefetch_next(&self) {
+        if self.ctx.app.device().condition().preloading() == Preloading::Nothing {
+            return;
+        }
+
         let Some(next) = self.request.chapters.get(self.index.get() + 1) else {
             return;
         };
@@ -450,9 +489,10 @@ impl MangaReader {
         let page = self.page.get();
         let generation = self.generation.get();
         let total = self.chapter_pages.borrow().len();
-        let first = page.saturating_sub(3);
+        let ahead = self.pages_ahead();
 
-        let last = total.min(page + 7);
+        let first = page.saturating_sub(ahead.start);
+        let last = total.min(page + ahead.end);
 
         self.pending.borrow_mut().retain(|index, task| {
             let keep = (first..last).contains(index);
@@ -584,7 +624,13 @@ impl MangaReader {
 
         let mut images = self.page_images.borrow_mut();
 
-        images.retain(|index, _| index.abs_diff(page) <= 10);
+        let kept = if self.short_of_memory.get() {
+            PAGES_KEPT_WHEN_SHORT
+        } else {
+            PAGES_KEPT
+        };
+
+        images.retain(|index, _| index.abs_diff(page) <= kept);
 
         let page_at = |index| images.get(&index).cloned().unwrap_or_else(blank_page);
 
