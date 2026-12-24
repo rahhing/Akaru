@@ -171,6 +171,8 @@ impl Spotlight {
         callback!(on_cover_picked, |this, index| this.open_cover(index));
         callback!(on_row_picked, |this, index| this.open_row(index));
         callback!(on_tool_picked, |this, index| this.use_tool(index));
+        callback!(on_cover_room_changed, |this| this
+            .data(|_, data| this.fit_covers(data)));
         callback!(on_quality_picked, |this, index| this.data(|_, data| {
             this.pick_quality(data, index.max(0) as usize);
             data.set_refocus(data.get_refocus() + 1);
@@ -355,15 +357,29 @@ impl Spotlight {
         }
     }
 
-    fn lines(&self, data: &SpotlightData<'_>) -> Lines {
+    fn covers_shown(&self, data: &SpotlightData<'_>) -> usize {
         let room = usize::try_from(data.get_cover_room()).unwrap_or(1);
+
+        self.cover_rows.row_count().min(room)
+    }
+
+    fn fit_covers(&self, data: &SpotlightData<'_>) {
+        let last = self.covers_shown(data).saturating_sub(1) as i32;
+
+        if data.get_cover() > last {
+            data.set_cover(last);
+            self.show_tools(data);
+        }
+    }
+
+    fn lines(&self, data: &SpotlightData<'_>) -> Lines {
         let columns = usize::try_from(data.get_columns()).unwrap_or(1);
         let mut lines = Lines::default();
 
         if self.links.open() {
             lines.card();
         } else {
-            lines.covers(self.cover_rows.row_count().min(room));
+            lines.covers(self.covers_shown(data));
         }
         for (shape, count) in self.shapes.borrow().iter().copied() {
             let across = match shape {
@@ -660,8 +676,38 @@ impl Spotlight {
             })
             .collect::<Vec<_>>();
 
+        let before = self.tools.replace(tools);
+        let chosen = usize::try_from(data.get_tool())
+            .ok()
+            .and_then(|index| before.get(index));
+
         sync_rows(&self.tool_rows, &shown);
-        self.tools.replace(tools);
+        if let Some(chosen) = chosen {
+            let place = shown
+                .iter()
+                .position(|tool| tool.label.as_str() == chosen.label);
+
+            data.set_tool(place.map_or(-1, |place| place as i32));
+        }
+    }
+
+    fn chosen_row(&self, data: &SpotlightData<'_>) -> Option<Choice> {
+        let row = usize::try_from(data.get_row()).ok()?;
+
+        self.choices.borrow().get(row).cloned()
+    }
+
+    fn follow_row(&self, data: &SpotlightData<'_>, chosen: &Choice) {
+        let place = self
+            .choices
+            .borrow()
+            .iter()
+            .position(|choice| choice.kind == chosen.kind && choice.title == chosen.title);
+
+        match place {
+            Some(place) => data.set_row(place as i32),
+            None => self.begin(data, None),
+        }
     }
 
     fn near_tools(&self, data: &SpotlightData<'_>, searching: bool) -> Vec<Tool> {
@@ -842,14 +888,18 @@ impl Spotlight {
     }
 
     fn result_groups(&self) -> Vec<Group> {
-        let mut choices = self.found_places(self.asked.borrow().text());
+        let asked = self.asked.borrow();
+        let query = asked.text().to_lowercase();
+        let answers = |name: &str| self.fresh.get() || name.to_lowercase().contains(&query);
+
+        let mut choices = self.found_places(asked.text());
 
         choices.extend(
             self.found
                 .borrow()
                 .iter()
                 .filter_map(|hit| match &hit.hit {
-                    SearchHit::Extension { id, name, kind } => Some(
+                    SearchHit::Extension { id, name, kind } if answers(name) => Some(
                         Choice::new(
                             name.clone(),
                             "extension",
@@ -1003,11 +1053,16 @@ impl Spotlight {
         );
         data.set_notice(view::notice(&failures, &[]).into());
 
+        let chosen = self.chosen_row(data);
+
         if first {
             data.set_cover(0);
         }
         self.show_covers(covers);
         self.show_groups(self.result_groups());
+        if let Some(chosen) = chosen {
+            self.follow_row(data, &chosen);
+        }
         self.show_tools(data);
     }
 

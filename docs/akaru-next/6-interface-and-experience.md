@@ -1298,7 +1298,8 @@ Keyboard shortcuts. S on the Search page goes to that page's own field instead.
   chosen cover or row, such as Resume and Details, at its right those that are always there, such as
   Search everywhere and Advanced search. They can be clicked and reached with the arrows.
 - **Chosen.** The name of the chosen cover, row, word or action glows like everywhere else. The
-  cover itself gets a brighter edge.
+  cover itself gets a brighter edge. The choice stays with its title when later answers move the rows,
+  and a cover that no longer fits after the window got narrower cannot be chosen.
 - **Reach.** The words All, My library, Anime, Manga and Music appear once a title is typed and limit
   the search. Tab moves through them. Narrow windows show the chosen one only.
 - **Commands.** `/` lists them: `/search`, `/anime`, `/manga` and `/library` search with that reach,

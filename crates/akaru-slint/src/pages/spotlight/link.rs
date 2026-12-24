@@ -1,6 +1,7 @@
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    sync::Arc,
     time::Duration,
 };
 
@@ -39,6 +40,7 @@ pub struct Links {
     lookup: Latest,
     quality: Cell<usize>,
     wanted: Cell<Option<u32>>,
+    kept: Cell<bool>,
 }
 
 struct Saving {
@@ -55,6 +57,7 @@ impl Links {
     pub fn clear(&self) {
         self.lookup.cancel();
         self.asked.set(false);
+        self.kept.set(false);
         self.answer.take();
     }
 
@@ -114,18 +117,6 @@ pub fn web_link(text: &str) -> Option<WebLink> {
     })
 }
 
-fn site(link: &WebLink) -> String {
-    let address = link.as_str();
-    let host = address
-        .split_once("://")
-        .map_or(address, |(_, rest)| rest)
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or_default();
-
-    host.strip_prefix("www.").unwrap_or(host).to_owned()
-}
-
 fn facts(parts: impl IntoIterator<Item = String>) -> String {
     let parts = parts
         .into_iter()
@@ -176,9 +167,18 @@ fn asks_again(error: WebVideoError) -> bool {
     )
 }
 
-fn saved(app: &App, video: &WebVideo) -> bool {
-    app.local_copy_by_key(&web_video_download_key(video))
-        .is_some()
+async fn look_up(app: Arc<App>, link: WebLink) -> Result<(WebVideoFound, bool), WebVideoError> {
+    let found = app.look_up_web_video(&link).await?;
+    let WebVideoFound::Video(video) = &found else {
+        return Ok((found, false));
+    };
+
+    let key = web_video_download_key(video);
+    let kept = tokio::task::spawn_blocking(move || app.local_copy_by_key(&key).is_some())
+        .await
+        .unwrap_or_default();
+
+    Ok((found, kept))
 }
 
 impl Spotlight {
@@ -192,7 +192,7 @@ impl Spotlight {
         self.list(data, Vec::new(), "");
         data.set_link(SpotlightLink {
             title: "Looking up the link".into(),
-            source: site(&link).into(),
+            source: link.site().into(),
             waiting: true,
             ..Default::default()
         });
@@ -212,18 +212,19 @@ impl Spotlight {
         let asked = link.clone();
         let weak = Rc::downgrade(self);
 
-        self.links.lookup.run(
-            &self.ctx,
-            async move { app.look_up_web_video(&asked).await },
-            move |found| {
+        self.links
+            .lookup
+            .run(&self.ctx, look_up(app, asked), move |found| {
                 let Some(this) = weak.upgrade() else { return };
 
                 this.data(|_, data| match found {
-                    Ok(found) => this.show_found(data, found),
+                    Ok((found, kept)) => {
+                        this.links.kept.set(kept);
+                        this.show_found(data, found);
+                    }
                     Err(error) => this.show_refused(data, link, error),
                 });
-            },
-        );
+            });
     }
 
     fn show_refused(&self, data: &SpotlightData<'_>, link: WebLink, error: WebVideoError) {
@@ -285,7 +286,7 @@ impl Spotlight {
 
     fn video_card(&self, video: &WebVideo) -> SpotlightLink {
         let (picture, picture_url) = self.picture(Some(video));
-        let kept = saved(&self.ctx.app, video);
+        let kept = self.links.kept.get();
         let quality = self.links.quality.get();
         let aside = if kept {
             "In Downloads".to_owned()
@@ -300,7 +301,7 @@ impl Spotlight {
 
         SpotlightLink {
             title: video.title.as_str().into(),
-            source: facts([site(&video.link), video.uploader.clone(), aside]).into(),
+            source: facts([video.link.site().to_owned(), video.uploader.clone(), aside]).into(),
             length: length(video).into(),
             picture,
             picture_url: picture_url.into(),
@@ -319,7 +320,7 @@ impl Spotlight {
         let home = list
             .entries
             .first()
-            .map(|video| site(&video.link))
+            .map(|video| video.link.site().to_owned())
             .unwrap_or_default();
 
         SpotlightLink {
@@ -351,7 +352,7 @@ impl Spotlight {
             Some(Answer::Found(WebVideoFound::Video(video))) => {
                 let mut tools = vec![Tool::near("Play", OPEN_KEY, Act::PlayLink(None))];
 
-                if saved(&self.ctx.app, video) {
+                if self.links.kept.get() {
                     tools.push(Tool::near(
                         "Show in Downloads",
                         DETAILS_KEY,
@@ -391,9 +392,7 @@ impl Spotlight {
         let count = self
             .links
             .with(|found| match found {
-                WebVideoFound::Video(video) if !saved(&self.ctx.app, video) => {
-                    video.qualities.len()
-                }
+                WebVideoFound::Video(video) if !self.links.kept.get() => video.qualities.len(),
                 _ => 0,
             })
             .unwrap_or_default();
@@ -477,14 +476,10 @@ impl Spotlight {
             return;
         };
 
-        let request = if saved(&self.ctx.app, &video) {
-            PlayRequest::SavedWebVideo(web_video_download_key(&video))
-        } else {
-            PlayRequest::WebVideo(Box::new(WebPlayback { video, pick }))
-        };
+        let playback = Box::new(WebPlayback { video, pick });
 
         self.close();
-        self.ctx.open(Page::Player(request));
+        self.ctx.open(Page::Player(PlayRequest::WebVideo(playback)));
     }
 
     pub(super) fn save_link(&self, index: Option<usize>) {
@@ -581,7 +576,6 @@ mod tests {
     fn a_card_names_the_site_and_the_length() {
         let mut clip = video();
 
-        assert_eq!(site(&clip.link), "example.org");
         assert_eq!(length(&clip), "14:32");
         assert_eq!(facts(["a".into(), String::new(), "b".into()]), "a · b");
 

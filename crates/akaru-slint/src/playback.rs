@@ -5,17 +5,18 @@ use std::{
 };
 
 use akaru_app::{
-    ActivityCategory, App, CatalogError, CatalogPlayback, CustomItemId, EpisodeCard, EpisodeRef,
-    ExtensionId, LiveLink, MediaDuration, PlayLink, PlayLinkError, PlayMethod, PlayOptions,
-    PlayTarget, PlaybackEvent, PlaybackIdentity, PlaybackProgress, PlaybackSession, PresenceMedia,
-    TitleKey, TitleShaderPreferences, TrackingPlayback, TrackingProfile, WebPlayback,
-    WebVideoError,
+    ActivityCategory, App, AttachmentKind, CatalogError, CatalogPlayback, CustomItemId,
+    EpisodeCard, EpisodeRef, ExtensionId, LiveLink, LocalCopy, MediaDuration, PlayLink,
+    PlayLinkError, PlayMethod, PlayOptions, PlayTarget, PlaybackEvent, PlaybackIdentity,
+    PlaybackProgress, PlaybackSession, PresenceMedia, TitleKey, TitleShaderPreferences,
+    TrackingPlayback, TrackingProfile, WebPlayback, WebVideoError,
     link::{LinkAppError, LinkPlayback},
     live_tv::{ChannelEntry, LiveTvError, TunedChannel},
     streaming::{
         OnlineQuery, PreparedTorrent, ResolvedStream, StreamSelection, StreamingError,
         StreamingProvider, StreamingSource, TorrentSession,
     },
+    web_video_download_key,
 };
 use akaru_player::{
     ExternalSubtitle, MediaSource, PlaybackPhase, PlayerCommand, PlayerSession, PlayerSnapshot,
@@ -278,6 +279,32 @@ pub struct Remote {
     subtitles: Vec<(i32, String)>,
 }
 
+fn saved_web_media(copy: LocalCopy) -> Prepared {
+    let mut source = MediaSource::new(copy.primary_path.display().to_string())
+        .with_title(copy.metadata.title.clone());
+
+    for attachment in copy.attachments {
+        if let AttachmentKind::Subtitle { language, .. } = attachment.kind {
+            source = source.with_subtitle(ExternalSubtitle {
+                uri: attachment.path.display().to_string(),
+                title: language.clone(),
+                language,
+            });
+        }
+    }
+
+    web_media(
+        source,
+        copy.metadata.series_title.unwrap_or_default(),
+        copy.metadata.title,
+        copy.metadata.duration_ms.map(Duration::from_millis),
+        WebMedia {
+            live: false,
+            retry: None,
+        },
+    )
+}
+
 pub async fn prepare(
     app: &App,
     request: PlayRequest,
@@ -285,6 +312,10 @@ pub async fn prepare(
 ) -> Result<Prepared, PlayError> {
     match request {
         PlayRequest::WebVideo(playback) => {
+            if let Some(copy) = app.local_copy_by_key(&web_video_download_key(&playback.video)) {
+                return Ok(saved_web_media(copy));
+            }
+
             let playback = Box::new(app.ready_web_video(*playback).await?);
             let source = playback.source()?;
             let video = &playback.video;
@@ -300,31 +331,10 @@ pub async fn prepare(
                 },
             ))
         }
-        PlayRequest::SavedWebVideo(key) => {
-            let copy = app.local_copy_by_key(&key).ok_or(PlayError::MissingClip)?;
-            let mut source = MediaSource::new(copy.primary_path.display().to_string())
-                .with_title(copy.metadata.title.clone());
-
-            for attachment in copy.attachments {
-                if let akaru_app::AttachmentKind::Subtitle { language, .. } = attachment.kind {
-                    source = source.with_subtitle(ExternalSubtitle {
-                        uri: attachment.path.display().to_string(),
-                        title: language.clone(),
-                        language,
-                    });
-                }
-            }
-            Ok(web_media(
-                source,
-                copy.metadata.series_title.unwrap_or_default(),
-                copy.metadata.title,
-                copy.metadata.duration_ms.map(Duration::from_millis),
-                WebMedia {
-                    live: false,
-                    retry: None,
-                },
-            ))
-        }
+        PlayRequest::SavedWebVideo(key) => app
+            .local_copy_by_key(&key)
+            .map(saved_web_media)
+            .ok_or(PlayError::MissingClip),
         PlayRequest::AnotherEdition(offer) => {
             let playback = offer.prepare(app).await.map_err(PlayLinkError::from)?;
             remote(app, playback, None, None).await

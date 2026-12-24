@@ -204,7 +204,6 @@ export component GroupPart inherits Rectangle {
     property <length> gap: 24px;
 
     height: root.group.worded ? 40px : root.title-height + ceil(root.group.rows.length / root.across) * root.row-height;
-    clip: root.group.worded;
 
     if root.group.heading != "" && !root.group.worded: SmallHeading {
         x: 0px;
@@ -213,25 +212,46 @@ export component GroupPart inherits Rectangle {
         text: root.group.heading;
     }
 
-    if root.group.worded: HorizontalLayout {
-        x: 0px;
-        width: self.preferred-width;
-        spacing: 22px;
+    if root.group.worded: words := Rectangle {
+        property <length> start: name.preferred-width + 22px;
 
-        SmallHeading {
+        name := SmallHeading {
+            x: 0px;
+            width: min(self.preferred-width, parent.width);
             height: parent.height;
             text: root.group.heading;
             color: Theme.ink.with-alpha(0.42);
             font-weight: Tokens.weight-medium;
         }
 
-        for row in root.group.rows: WordTile {
-            text: row.title;
-            chosen: row.index == root.chosen;
-            clicked => { root.picked(row.index); }
+        strip := WordStrip {
+            x: words.start;
+            width: max(0px, parent.width - self.x);
+            height: parent.height;
+            reach: 16px;
+            content-width: line.preferred-width;
 
-            function settle() { if self.chosen { root.follow(0px, root.height); } }
-            changed chosen => { self.settle(); }
+            line := HorizontalLayout {
+                x: 0px;
+                width: self.preferred-width;
+                spacing: 22px;
+
+                for row in root.group.rows: WordTile {
+                    function settle() {
+                        if self.chosen {
+                            strip.show(self.x, self.width);
+                            root.follow(0px, root.height);
+                        }
+                    }
+
+                    text: row.title;
+                    chosen: row.index == root.chosen;
+                    init => { self.settle(); }
+                    changed chosen => { self.settle(); }
+                    changed x => { self.settle(); }
+                    clicked => { root.picked(row.index); }
+                }
+            }
         }
     }
 

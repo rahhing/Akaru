@@ -224,7 +224,10 @@ export component SpotlightOverlay inherits Rectangle {
         animate height { duration: root.settled ? Motion.base : 0ms; easing: Tokens.ease-calm; }
 
         changed wanted => { SpotlightData.scroll = max(SpotlightData.scroll, min(0px, self.settled-height - self.foot - self.wanted)); }
-        changed fitting => { SpotlightData.cover-room = self.fitting; }
+        changed fitting => {
+            SpotlightData.cover-room = self.fitting;
+            SpotlightData.cover-room-changed();
+        }
         changed columns => { SpotlightData.columns = self.columns; }
         init => {
             SpotlightData.cover-room = self.fitting;
