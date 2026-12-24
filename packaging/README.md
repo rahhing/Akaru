@@ -12,8 +12,8 @@ runtime libraries; record and include their notices for each distributable.
 
 Use the x64 mpv-dev archive from shinchiro or zhongfly and extract it to a directory
 containing `libmpv-2.dll`. The packaging script reads the DLL exports to make the import
-library and zips the release executable with the DLLs from that directory. Include any
-non-system DLLs the chosen mpv build needs.
+library and zips the release executable and the web video helper `akaru-ytdlp.exe` with the
+DLLs from that directory. Include any non-system DLLs the chosen mpv build needs.
 
 ```sh
 rustup target add x86_64-pc-windows-gnu
@@ -42,7 +42,8 @@ packaging/macos/build-app.sh /path/to/output
 ```
 
 The optional second argument is a directory containing `libmpv.dylib`. The script creates
-`akaru.app` with its Info.plist, an ICNS icon rendered from `assets/akaru-macos.svg`, which follows the macOS icon grid, and a
+`akaru.app` with its Info.plist, the web video helper beside the executable, an ICNS icon
+rendered from `assets/akaru-macos.svg`, which follows the macOS icon grid, and a
 `Contents/Frameworks` directory. It resolves linked non-system dylibs recursively and
 rewrites their load paths to the copies within the bundle. Launch Services reads the
 `akaru://` association after the app is installed or launched.
@@ -52,7 +53,7 @@ keychain, so the signature stays the same across rebuilds and macOS remembers ke
 access. Without one it is ad hoc signed, and `AKARU_CODESIGN_IDENTITY=-` forces that. For
 distribution, set
 `AKARU_CODESIGN_IDENTITY` to a Developer ID Application identity when building. The script
-signs the dylibs first and signs the app with hardened runtime. Archive with
+signs the dylibs and the helper first and signs the app with hardened runtime. Archive with
 `ditto -c -k --keepParent akaru.app Akaru.zip`, submit the zip using
 `xcrun notarytool submit Akaru.zip --keychain-profile <profile> --wait`, staple with
 `xcrun stapler staple akaru.app`, then recreate the distribution zip.
