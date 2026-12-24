@@ -9,11 +9,13 @@ use super::{DeviceError, DeviceMark, DeviceSpeech};
 
 const PATIENCE: Duration = Duration::from_secs(12);
 const GLANCE: Duration = Duration::from_millis(100);
+const QUIET: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
 struct Heard {
     speech: DeviceSpeech,
     news: u64,
+    ends_when_quiet: bool,
     ended: Option<Result<(), DeviceError>>,
 }
 
@@ -41,6 +43,10 @@ impl Hearing {
         });
     }
 
+    pub fn end_when_quiet(&self) {
+        self.tell(|heard| heard.ends_when_quiet = true);
+    }
+
     pub fn has_sound(&self) -> bool {
         !self.heard.lock().speech.samples.is_empty()
     }
@@ -57,7 +63,7 @@ impl Hearing {
         let mut heard = self.heard.lock();
 
         let mut news = heard.news;
-        let mut limit = Instant::now() + patience;
+        let mut told_at = Instant::now();
 
         loop {
             if let Some(ended) = heard.ended {
@@ -68,9 +74,17 @@ impl Hearing {
             }
             if heard.news != news {
                 news = heard.news;
-                limit = Instant::now() + patience;
+                told_at = Instant::now();
             }
-            if Instant::now() >= limit {
+
+            let silence = told_at.elapsed();
+            let is_over = heard.ends_when_quiet && silence >= QUIET;
+            let gave_up = silence >= patience;
+
+            if is_over || gave_up && !heard.speech.samples.is_empty() {
+                return Ok(std::mem::take(&mut heard.speech));
+            }
+            if gave_up {
                 return Err(DeviceError::NoAnswer);
             }
             self.told.wait_for(&mut heard, GLANCE.min(patience));

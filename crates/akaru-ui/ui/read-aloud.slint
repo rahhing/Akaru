@@ -37,6 +37,15 @@ export struct TtsModelRow {
     progress: float,
     status: string,
     retry: bool,
+    built-in: bool,
+    hidden: int,
+    more-voices: string,
+}
+
+export struct TtsTuning {
+    label: string,
+    key: string,
+    value: string,
 }
 
 export struct TtsCorrection {
@@ -77,7 +86,8 @@ export global TtsData {
         return linear(tone.red) * 0.2126 + linear(tone.green) * 0.7152 + linear(tone.blue) * 0.0722;
     }
     in-out property <string> speed;
-    in-out property <[string]> tuning;
+    in-out property <[TtsTuning]> tuning;
+    out property <bool> device-speaks: models.length > 0 && models[0].built-in;
     out property <bool> ready: active >= 0 && active < models.length && models[active].installed
         && voice >= 0 && voice < models[active].voices.length && models[active].issue == "";
     in-out property <bool> controls;
@@ -225,8 +235,8 @@ component Models inherits VerticalLayout {
             index: index;
         }
     }
-    Title { text: "How " + TtsData.model.name + " fits this " + Form.machine; height: 26px; }
-    Rectangle {
+    if TtsData.model.charts.length > 0: Title { text: "How " + TtsData.model.name + " fits this " + Form.machine; height: 26px; }
+    if TtsData.model.charts.length > 0: Rectangle {
         property <length> card: 192px;
         property <length> pitch: (self.width + root.gap) / root.charts-across;
         height: ceil(TtsData.model.charts.length / root.charts-across) * (self.card + root.gap) - root.gap;
@@ -321,6 +331,16 @@ component Voices inherits VerticalLayout {
             }
         }
     }
+    if TtsData.model.hidden > 0: HorizontalLayout {
+        alignment: start;
+        Button {
+            rounded: true;
+            text: "Voices in other languages";
+            size: Tokens.button-md;
+            clicked => { TtsData.command("every-voice", 0); }
+        }
+    }
+    if TtsData.model.more-voices != "": Detail { text: TtsData.model.more-voices; wrap: word-wrap; }
     if TtsData.model.voices.length == 0: Detail { text: "This model has no voices here. Choose another model."; }
 }
 
@@ -391,7 +411,7 @@ component ModelActions inherits HorizontalLayout {
         size: Tokens.button-md;
         clicked => { TtsData.deleting = -1; }
     }
-    if !model.downloading && (model.installed || model.partial): Button {
+    if !model.built-in && !model.downloading && (model.installed || model.partial): Button {
         rounded: true;
         text: "Delete";
         size: Tokens.button-md;
@@ -520,10 +540,10 @@ component Manage inherits VerticalLayout {
     if TtsData.pronouncing: Pronunciation { }
     if TtsData.advanced: VerticalLayout {
         spacing: 6px;
-        for label[index] in ["Device", "Processor threads", "Sentence pause", "Paragraph pause", "Sentences prepared ahead"]: Adjust {
-            label: label;
-            key: ["device", "threads", "sentence", "paragraph", "ahead"][index];
-            value: TtsData.tuning[index];
+        for tuning in TtsData.tuning: Adjust {
+            label: tuning.label;
+            key: tuning.key;
+            value: tuning.value;
         }
     }
 }
@@ -582,7 +602,7 @@ component ListeningSheet inherits Rectangle {
                         horizontal-stretch: 1;
                         spacing: 3px;
                         Title { text: root.models ? "Choose a model" : root.voices ? "Choose a voice" : "Read aloud"; font-size: clamp(Look.section-size, 18px, 26px); font-weight: Look.section-weight; }
-                        Detail { text: root.models ? (Form.slim ? "Download a model once." : "Download a model once to listen to novels on this " + Form.machine + ".")
+                        Detail { text: root.models ? (TtsData.device-speaks ? "This device can speak, or Akaru can." : Form.slim ? "Download a model once." : "Download a model once to listen to novels on this " + Form.machine + ".")
                             : root.voices ? TtsData.model.name + (Form.slim ? "" : " · Preview a voice before you start.")
                             : Form.slim ? "Voices and settings" : "Voices and listening settings for novels."; }
                     }

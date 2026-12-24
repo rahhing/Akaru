@@ -128,6 +128,7 @@ pub struct TtsModelView {
     pub voices: Vec<Voice>,
     pub familiar: usize,
     pub trouble: Option<DeviceError>,
+    pub more_voices: &'static str,
 }
 
 impl TtsModelView {
@@ -146,6 +147,7 @@ impl TtsModelView {
             voices: spec.voices.iter().map(Voice::from).collect(),
             familiar: spec.voices.len(),
             trouble: None,
+            more_voices: "",
         }
     }
 
@@ -173,6 +175,7 @@ impl TtsModelView {
             familiar: cast.familiar,
             voices: cast.voices,
             trouble,
+            more_voices: device.more_voices(),
         }
     }
 
@@ -384,10 +387,17 @@ impl App {
         .await
     }
 
-    pub fn rest_tts(&self) {
-        if let Some(mut engine) = self.tts.engine.try_lock() {
-            *engine = None;
-        }
+    pub async fn rest_tts(&self) -> Result<(), TtsServiceError> {
+        let engine = self.tts.engine.clone();
+        let device = self.tts.device.get().cloned();
+
+        Ok(tokio::task::spawn_blocking(move || {
+            *engine.lock() = None;
+            if let Some(device) = device {
+                device.rest();
+            }
+        })
+        .await?)
     }
 
     async fn with_engine<T: Send + 'static>(

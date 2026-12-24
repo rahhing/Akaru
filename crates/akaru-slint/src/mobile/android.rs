@@ -1,6 +1,7 @@
 mod downloads;
 pub mod java;
 mod screen_reader;
+mod voices;
 
 use std::{fs, io, path::PathBuf, process, sync::OnceLock};
 
@@ -17,7 +18,7 @@ use slint::{
     },
 };
 
-pub use self::downloads::keep_going as keep_downloads_going;
+pub use self::{downloads::keep_going as keep_downloads_going, voices::offer as offer_voices};
 use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
 const EVERY_WAY: i32 = -1;

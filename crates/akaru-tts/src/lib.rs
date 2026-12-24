@@ -18,7 +18,7 @@ pub use catalog::{
 };
 pub use device::{
     Cast, DeviceError, DeviceMark, DeviceSpeech, DeviceVoice, DeviceVoices, Grade, Hearing,
-    Speaker, choose, marks_from_android,
+    Speaker, choose, marks_from_android, sound_from_android, voice_from_android,
 };
 pub use hardware::{Fit, Gpu, HardwareProfile, RequirementCheck, RequirementKind, assess};
 pub use script::{Correction, Language, Script};

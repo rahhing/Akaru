@@ -1,3 +1,4 @@
+mod android;
 mod cast;
 mod hearing;
 mod marks;
@@ -9,6 +10,7 @@ mod tests;
 use std::sync::atomic::AtomicBool;
 
 pub use self::{
+    android::{sound_from_android, voice_from_android},
     cast::{Cast, choose},
     hearing::Hearing,
     marks::{DeviceMark, marks_from_android},
@@ -101,6 +103,10 @@ pub trait DeviceVoices: Send + Sync {
         voice: &str,
         cancelled: &AtomicBool,
     ) -> Result<DeviceSpeech, DeviceError>;
+
+    fn more_voices(&self) -> &'static str {
+        ""
+    }
 
     fn rest(&self) {}
 }

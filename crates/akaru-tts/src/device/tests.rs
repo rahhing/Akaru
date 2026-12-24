@@ -368,6 +368,25 @@ fn waiting_ends_with_the_speech_with_a_refusal_or_when_nothing_comes() {
 
     assert_eq!(refused.wait(&never), Err(DeviceError::Refused { code: -4 }));
 
+    let quiet = Hearing::default();
+
+    quiet.sound(RATE, [0.1]);
+    quiet.end_when_quiet();
+
+    assert_eq!(quiet.wait(&never).unwrap().samples, [0.1]);
+
+    let cut_off = Hearing::default();
+
+    cut_off.sound(RATE, [0.1]);
+
+    assert_eq!(
+        cut_off
+            .wait_for(&never, Duration::from_millis(50))
+            .unwrap()
+            .samples,
+        [0.1]
+    );
+
     let began = Instant::now();
     let silent = Hearing::default().wait_for(&never, Duration::from_millis(50));
 
