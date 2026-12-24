@@ -142,17 +142,26 @@ pub(crate) fn in_its_own_process(test: &str) -> bool {
 }
 
 pub(super) fn offline_session() -> (Pump, AppWindow, crate::Session) {
-    let options = Options::parse(
+    offline_session_of(WINDOW, false)
+}
+
+pub(super) fn offline_session_of(
+    window: PhysicalSize,
+    touch: bool,
+) -> (Pump, AppWindow, crate::Session) {
+    let mut options = Options::parse(
         [
             "--offline".to_owned(),
             "--size".to_owned(),
-            format!("{}x{}", WINDOW.width, WINDOW.height),
+            format!("{}x{}", window.width, window.height),
         ]
         .into_iter(),
     )
     .unwrap();
-    let (pump, ui) = setup(&options).unwrap();
 
+    options.touch = touch;
+
+    let (pump, ui) = setup(&options).unwrap();
     let session = crate::start_session(&ui, &options, Video::Still).unwrap();
 
     ui.global::<Motion>().set_live(true);

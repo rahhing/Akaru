@@ -33,6 +33,8 @@ mod pages;
 pub(super) mod session;
 #[path = "still.rs"]
 mod still;
+#[path = "touch_walk.rs"]
+mod touch_walk;
 
 pub(super) use every_style::labels;
 

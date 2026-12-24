@@ -1,0 +1,686 @@
+use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
+
+use akaru_app::ProfileSettings;
+use i_slint_core::{
+    input::{TouchHistory, TouchPhase},
+    items::{Flickable, ItemRc},
+    lengths::{LogicalPoint, LogicalRect, LogicalSize},
+    platform::{InternalEvent, WindowEvent},
+};
+use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel};
+
+use super::{
+    super::save,
+    access::{clickables, every_item, label, placed, shown},
+    session::{in_its_own_process, load, offline_session_of},
+    step,
+};
+use crate::{
+    AppWindow, Form, MangaImage, MangaReaderData, NavState, Navigation, PageKind, PlaybackFailure,
+    SafeEdges, TitleMenu, VideoData, appearance, form,
+    navigation::Page,
+    screenshot::Pump,
+    styles::{self, Style},
+    synthetic_key,
+};
+
+const MODULE: &str = "screenshot::review_shots::idle::touch_walk";
+const FRAME: Duration = Duration::from_millis(16);
+const PHONE: PhysicalSize = PhysicalSize {
+    width: 390,
+    height: 844,
+};
+const TABLET: PhysicalSize = PhysicalSize {
+    width: 834,
+    height: 1194,
+};
+const SMALLEST_CARD: f32 = 44.0;
+const BAR: f32 = 110.0;
+const SLIDE_STEPS: u8 = 10;
+
+fn runs_alone(test: &str) -> bool {
+    in_its_own_process(&format!("{MODULE}::{test}"))
+}
+
+struct Walk {
+    pump: Pump,
+    ui: AppWindow,
+    session: crate::Session,
+    size: PhysicalSize,
+}
+
+impl Walk {
+    fn new(size: PhysicalSize) -> Self {
+        let (pump, ui, session) = offline_session_of(size, true);
+
+        ui.global::<Form>().set_safe(SafeEdges {
+            top: 47.0,
+            bottom: 34.0,
+            ..Default::default()
+        });
+
+        Self {
+            pump,
+            ui,
+            session,
+            size,
+        }
+    }
+
+    fn wait(&self, length: Duration) {
+        for _ in 0..length.as_millis().div_ceil(FRAME.as_millis()) {
+            step(&self.pump, FRAME);
+        }
+    }
+
+    fn settle(&self) {
+        load(&self.pump, || {
+            !self.session.router.loading() && self.session.artwork.pending() == 0
+        });
+        self.wait(Duration::from_millis(1200));
+    }
+
+    fn wear(&self, style: &Style) {
+        let mut settings = ProfileSettings::default();
+
+        settings.appearance.style = style.key.into();
+        appearance::apply(&self.ui, &settings, &[]);
+        self.wait(Duration::from_millis(600));
+    }
+
+    fn open(&self, page: Page, kind: PageKind) {
+        self.session.router.open(page);
+        self.settle();
+
+        assert_eq!(self.ui.get_page(), kind);
+    }
+
+    fn go_home(&self) {
+        self.session.router.reset(Page::Home);
+        self.settle();
+
+        assert_eq!(self.ui.get_page(), PageKind::Home);
+    }
+
+    fn touch(&self, at: LogicalPoint, phase: TouchPhase) {
+        self.finger(0, at, phase);
+    }
+
+    fn finger(&self, id: i32, at: LogicalPoint, phase: TouchPhase) {
+        self.ui
+            .window()
+            .dispatch_event(WindowEvent::internal(InternalEvent::Touch {
+                id,
+                position: at,
+                phase,
+                event_time: None,
+                history: TouchHistory::default(),
+            }));
+        step(&self.pump, FRAME);
+    }
+
+    fn hold(&self, at: LogicalPoint, length: Duration) {
+        self.touch(at, TouchPhase::Started);
+        self.wait(length);
+        self.touch(at, TouchPhase::Ended);
+    }
+
+    fn tap(&self, at: LogicalPoint) {
+        self.hold(at, Duration::from_millis(60));
+        self.settle();
+    }
+
+    fn drag(&self, from: LogicalPoint, across: f32, down: f32) {
+        let at = |step: u8| {
+            let share = f32::from(step) / f32::from(SLIDE_STEPS);
+
+            LogicalPoint::new(from.x + across * share, from.y + down * share)
+        };
+
+        self.touch(from, TouchPhase::Started);
+        for step in 1..=SLIDE_STEPS {
+            self.touch(at(step), TouchPhase::Moved);
+        }
+        self.wait(Duration::from_millis(120));
+        self.touch(at(SLIDE_STEPS), TouchPhase::Ended);
+        self.wait(Duration::from_millis(400));
+    }
+
+    fn pinch(&self, centre: LogicalPoint, from: f32, to: f32) {
+        let fingers = |reach: f32| {
+            [
+                LogicalPoint::new(centre.x - reach, centre.y),
+                LogicalPoint::new(centre.x + reach, centre.y),
+            ]
+        };
+
+        for (id, at) in (0..).zip(fingers(from)) {
+            self.finger(id, at, TouchPhase::Started);
+        }
+        for step in 1..=SLIDE_STEPS {
+            let share = f32::from(step) / f32::from(SLIDE_STEPS);
+
+            for (id, at) in (0..).zip(fingers(from + (to - from) * share)) {
+                self.finger(id, at, TouchPhase::Moved);
+            }
+        }
+        for (id, at) in (0..).zip(fingers(to)) {
+            self.finger(id, at, TouchPhase::Ended);
+        }
+        self.wait(Duration::from_millis(400));
+    }
+
+    fn page_flick(&self) -> ItemRc {
+        self.flickables()
+            .max_by(|a, b| shown(a).area().total_cmp(&shown(b).area()))
+            .unwrap()
+    }
+
+    fn picture_width(&self) -> f32 {
+        let flick = self.page_flick();
+        let flick = flick.downcast::<Flickable>().unwrap();
+
+        flick.as_pin_ref().content_width().get()
+    }
+
+    fn moved_aside(&self) -> bool {
+        scroll_of(&self.page_flick()).0 < -40.0
+    }
+
+    fn back(&self) {
+        self.ui.global::<Form>().invoke_back();
+        self.settle();
+    }
+
+    fn named(&self, name: &str) -> Option<LogicalRect> {
+        clickables(&every_item(&self.ui))
+            .into_iter()
+            .find(|clickable| label(&clickable.control) == name)
+            .map(|clickable| clickable.rect)
+    }
+
+    fn offered(&self) -> Vec<String> {
+        clickables(&every_item(&self.ui))
+            .iter()
+            .map(|clickable| label(&clickable.control))
+            .collect()
+    }
+
+    fn tap_named(&self, name: &str) -> bool {
+        let Some(rect) = self.named(name) else {
+            return false;
+        };
+
+        self.tap(rect.center());
+        true
+    }
+
+    fn show_places(&self, shown: bool) {
+        self.ui.global::<NavState>().set_more_open(shown);
+        self.wait(Duration::from_millis(600));
+    }
+
+    fn reach(&self, place: &str) -> bool {
+        let other_name = match place {
+            "Home" => "Now",
+            "Music" => "Listen",
+            _ => place,
+        };
+
+        if self.tap_named(place) || self.tap_named(other_name) {
+            return true;
+        }
+
+        self.drag(LogicalPoint::new(300.0, 70.0), -220.0, 0.0);
+        if self.tap_named(place) {
+            return true;
+        }
+
+        self.show_places(true);
+        if self.tap_named(place) {
+            return true;
+        }
+
+        self.show_places(false);
+        self.tap_named("Read") && self.tap_named(place)
+    }
+
+    fn cards(&self) -> Vec<Card> {
+        clickables(&every_item(&self.ui))
+            .into_iter()
+            .map(|clickable| Card {
+                name: label(&clickable.control),
+                at: clickable.rect.center(),
+                size: clickable.rect.size,
+            })
+            .filter(|card| {
+                card.size.width >= SMALLEST_CARD
+                    && card.size.height >= SMALLEST_CARD
+                    && card.at.y < self.size.height as f32 - BAR
+            })
+            .collect()
+    }
+
+    fn flickables(&self) -> impl Iterator<Item = ItemRc> {
+        every_item(&self.ui).into_iter().filter(|item| {
+            item.downcast::<Flickable>()
+                .is_some_and(|flick| flick.as_pin_ref().interactive())
+                && !shown(item).is_empty()
+        })
+    }
+
+    fn page_scroller(&self) -> Option<ItemRc> {
+        self.flickables()
+            .filter(|item| {
+                let flick = item.downcast::<Flickable>().unwrap();
+                let rect = shown(item);
+
+                flick.as_pin_ref().content_height().get() > placed(item).size.height + 40.0
+                    && rect.size.height > self.size.height as f32 * 0.4
+            })
+            .max_by(|a, b| shown(a).area().total_cmp(&shown(b).area()))
+    }
+
+    fn shelf_card(&self) -> Option<Card> {
+        let lowest = self.size.height as f32 - 120.0;
+        let widest = self.size.width as f32 * 0.7;
+        let cards = self.cards();
+
+        cards
+            .iter()
+            .find(|card| {
+                card.size.width < widest
+                    && card.at.y < lowest
+                    && cards.iter().any(|next| {
+                        next.at.x > card.at.x + card.size.width * 0.8
+                            && (next.at.y - card.at.y).abs() < 1.0
+                            && !next.name.is_empty()
+                    })
+            })
+            .cloned()
+    }
+
+    fn place_of(&self, name: &str, near: LogicalPoint) -> Option<LogicalPoint> {
+        every_item(&self.ui)
+            .iter()
+            .filter(|item| label(item) == name)
+            .map(|item| placed(item).center())
+            .min_by(|a, b| (*a - near).length().total_cmp(&(*b - near).length()))
+    }
+
+    fn take(&self, style: &str, name: &str) {
+        let Some(folder) = std::env::var_os("AKARU_SHEETS").map(PathBuf::from) else {
+            return;
+        };
+        let folder = folder.join(format!("walk-{style}-{}", self.size.width));
+
+        std::fs::create_dir_all(&folder).unwrap();
+        save(&folder.join(format!("{name}.png")), &self.pump, self.size).unwrap();
+    }
+}
+
+fn page() -> MangaImage {
+    let pixels = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(720, 1080);
+
+    MangaImage {
+        artwork: slint::Image::from_rgb8(pixels),
+        loaded: true,
+        width_ratio: 720.0 / 1080.0,
+        strip_height: 1.5,
+        ..Default::default()
+    }
+}
+
+#[derive(Clone)]
+struct Card {
+    name: String,
+    at: LogicalPoint,
+    size: LogicalSize,
+}
+
+fn scroll_of(item: &ItemRc) -> (f32, f32) {
+    let flick = item.downcast::<Flickable>().unwrap();
+    let flick = flick.as_pin_ref();
+
+    (flick.content_x().get(), flick.content_y().get())
+}
+
+fn room_below(item: &ItemRc) -> f32 {
+    let flick = item.downcast::<Flickable>().unwrap();
+
+    flick.as_pin_ref().content_height().get() - placed(item).size.height - 1.0
+}
+
+fn pages() -> [(Page, PageKind); 14] {
+    [
+        (Page::Home, PageKind::Home),
+        (Page::Libraries, PageKind::Libraries),
+        (Page::library("all"), PageKind::Library),
+        (Page::Discover, PageKind::Discover),
+        (Page::title(synthetic_key("1")), PageKind::Title),
+        (Page::Schedule, PageKind::Schedule),
+        (Page::MyLists(Default::default()), PageKind::MyLists),
+        (Page::Manga, PageKind::Manga),
+        (Page::Novels, PageKind::Novels),
+        (Page::Books, PageKind::Books),
+        (Page::Music, PageKind::Music),
+        (Page::Downloads(Default::default()), PageKind::Downloads),
+        (Page::Stats, PageKind::Stats),
+        (
+            Page::Settings(akaru_app::SettingsTab::App),
+            PageKind::Settings,
+        ),
+    ]
+}
+
+fn each_page_scrolls(size: PhysicalSize) {
+    let walk = Walk::new(size);
+    let middle = size.width as f32 / 2.0;
+    let mut stuck = Vec::new();
+    let mut scrolled = 0;
+
+    walk.settle();
+    for style in styles::offered(true) {
+        walk.wear(style);
+
+        for (page, kind) in pages() {
+            walk.open(page, kind);
+
+            let Some(scroller) = walk.page_scroller() else {
+                continue;
+            };
+
+            if scroll_of(&scroller).1 < 0.0 {
+                for down in [0.38, 0.5, 0.62, 0.7] {
+                    let start = LogicalPoint::new(middle, size.height as f32 * down);
+
+                    walk.drag(start, 0.0, 240.0);
+                }
+            }
+
+            let before = scroll_of(&scroller).1;
+            let hidden = room_below(&scroller);
+
+            for down in [0.62, 0.5, 0.38] {
+                let start = LogicalPoint::new(middle, size.height as f32 * down);
+
+                walk.drag(start, 0.0, -160.0);
+            }
+
+            let after = scroll_of(&scroller).1;
+
+            walk.take(style.key, &format!("{kind:?}"));
+            if walk.ui.get_page() != kind {
+                stuck.push(format!("{} {kind:?} opened something", style.key));
+            } else if before - after < hidden.min(100.0) {
+                stuck.push(format!("{} {kind:?} moved {}", style.key, before - after));
+            } else {
+                scrolled += 1;
+            }
+        }
+    }
+
+    assert!(stuck.is_empty(), "{stuck:#?}");
+    assert!(scrolled > 0);
+}
+
+#[test]
+fn a_finger_scrolls_every_page_of_every_phone_style() {
+    if runs_alone("a_finger_scrolls_every_page_of_every_phone_style") {
+        each_page_scrolls(PHONE);
+    }
+}
+
+#[test]
+fn a_finger_scrolls_every_page_of_an_upright_tablet() {
+    if runs_alone("a_finger_scrolls_every_page_of_an_upright_tablet") {
+        each_page_scrolls(TABLET);
+    }
+}
+
+#[test]
+fn every_place_opens_with_a_finger() {
+    if !runs_alone("every_place_opens_with_a_finger") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let mut missing = Vec::new();
+
+    walk.settle();
+    for style in styles::offered(true) {
+        walk.wear(style);
+        walk.go_home();
+
+        let navigation = walk.ui.global::<Navigation>();
+        let places: Vec<_> = navigation
+            .get_places()
+            .iter()
+            .chain(navigation.get_others().iter())
+            .filter(|place| !place.hidden)
+            .collect();
+
+        assert!(places.len() > 5, "{}: {}", style.key, places.len());
+
+        for place in places {
+            walk.go_home();
+
+            if !walk.reach(&place.label) {
+                missing.push(format!(
+                    "{}: no {} in {:?}",
+                    style.key,
+                    place.label,
+                    walk.offered()
+                ));
+            } else if walk.ui.global::<Navigation>().get_current() != place.key {
+                missing.push(format!("{}: {} does nothing", style.key, place.label));
+            }
+
+            walk.show_places(false);
+        }
+    }
+
+    assert!(missing.is_empty(), "{missing:#?}");
+}
+
+#[test]
+fn a_card_opens_with_a_tap_and_shows_its_menu_when_held() {
+    if !runs_alone("a_card_opens_with_a_tap_and_shows_its_menu_when_held") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let menu = || walk.ui.global::<TitleMenu>().get_open();
+    let mut missing = Vec::new();
+
+    walk.settle();
+    for style in styles::offered(true) {
+        walk.wear(style);
+
+        for (page, kind) in [
+            (Page::Home, PageKind::Home),
+            (Page::library("all"), PageKind::Library),
+        ] {
+            let here = format!("{} {kind:?}", style.key);
+            let mut held = false;
+
+            walk.open(page.clone(), kind);
+            for card in walk.cards() {
+                walk.hold(card.at, Duration::from_millis(650));
+                walk.wait(Duration::from_millis(400));
+
+                if walk.ui.get_page() != kind {
+                    missing.push(format!("{here}: holding opens {}", card.name));
+                    walk.open(page.clone(), kind);
+                }
+                if menu() {
+                    held = true;
+                    break;
+                }
+            }
+
+            walk.take(style.key, &format!("held-{kind:?}"));
+            if !held {
+                missing.push(format!("{here}: no menu"));
+            }
+            walk.ui.global::<TitleMenu>().set_open(false);
+            walk.wait(Duration::from_millis(400));
+
+            let failure = || walk.ui.global::<PlaybackFailure>().get_visible();
+            let opened = walk.cards().into_iter().any(|card| {
+                walk.tap(card.at);
+                walk.ui.get_page() != kind || failure()
+            });
+
+            if !opened {
+                missing.push(format!("{here}: a tap opens nothing"));
+                continue;
+            }
+
+            if failure() {
+                walk.ui.global::<PlaybackFailure>().invoke_dismiss();
+                walk.wait(Duration::from_millis(400));
+                continue;
+            }
+
+            walk.back();
+            if walk.ui.get_page() != kind {
+                missing.push(format!("{here}: back is lost"));
+            }
+        }
+    }
+
+    assert!(missing.is_empty(), "{missing:#?}");
+}
+
+#[test]
+fn a_shelf_follows_the_finger_and_leaves_the_page_where_it_is() {
+    if !runs_alone("a_shelf_follows_the_finger_and_leaves_the_page_where_it_is") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let mut missing = Vec::new();
+    let mut moved = 0;
+
+    walk.settle();
+    for style in styles::offered(true) {
+        walk.wear(style);
+        walk.open(Page::Home, PageKind::Home);
+
+        let start = LogicalPoint::new(200.0, 560.0);
+
+        for _ in 0..4 {
+            if walk.shelf_card().is_some() {
+                break;
+            }
+            walk.drag(start, 0.0, -180.0);
+        }
+
+        let Some(card) = walk.shelf_card() else {
+            continue;
+        };
+        let before = walk.place_of(&card.name, card.at).unwrap();
+
+        walk.drag(card.at, -120.0, 6.0);
+
+        let expected = LogicalPoint::new(before.x - 120.0, before.y);
+        let after = walk.place_of(&card.name, expected).unwrap();
+
+        walk.take(style.key, "shelf");
+        if before.x - after.x < 60.0 {
+            missing.push(format!(
+                "{}: {} went {}",
+                style.key,
+                card.name,
+                before.x - after.x
+            ));
+        } else {
+            moved += 1;
+        }
+        if (after.y - before.y).abs() > 1.0 {
+            missing.push(format!("{}: the page moved too", style.key));
+        }
+        if walk.ui.get_page() != PageKind::Home {
+            missing.push(format!("{}: a card opened", style.key));
+        }
+    }
+
+    assert!(missing.is_empty(), "{missing:#?}");
+    assert!(moved > 2, "{moved}");
+}
+
+#[test]
+fn leaving_the_app_pauses_the_video_and_coming_back_does_not_start_it() {
+    let (_pump, ui, _context) = super::window(PHONE);
+    let video = ui.global::<VideoData>();
+    let presses = Rc::new(Cell::new(0));
+    let counted = presses.clone();
+
+    form::connect(&ui, true);
+    video.on_toggle_pause(move || counted.set(counted.get() + 1));
+    video.set_paused(false);
+
+    form::show_seen(&ui, false);
+
+    assert_eq!(presses.get(), 1);
+
+    video.set_paused(true);
+    form::show_seen(&ui, true);
+
+    assert_eq!(presses.get(), 1);
+}
+
+#[test]
+fn two_fingers_enlarge_a_manga_page_and_one_finger_moves_it() {
+    if !runs_alone("two_fingers_enlarge_a_manga_page_and_one_finger_moves_it") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let middle = LogicalPoint::new(195.0, 420.0);
+    let reader = walk.ui.global::<MangaReaderData>();
+    let turns = Rc::new(Cell::new(0));
+    let counted = turns.clone();
+
+    walk.settle();
+    reader.set_pages(ModelRc::new(VecModel::from(vec![page()])));
+    reader.set_spread(ModelRc::new(VecModel::from(vec![page()])));
+    reader.set_page_count(3);
+    reader.set_mode(1);
+    reader.set_zoom(1.0);
+    reader.on_turn(move |_| counted.set(counted.get() + 1));
+    walk.ui.set_page(PageKind::MangaReader);
+    walk.wait(Duration::from_millis(900));
+
+    let width = || walk.picture_width();
+    let before = width();
+
+    walk.pinch(middle, 60.0, 120.0);
+
+    assert!(width() > before * 1.7, "{} from {before}", width());
+
+    walk.drag(middle, -120.0, 0.0);
+
+    assert_eq!(turns.get(), 0);
+    assert!(walk.moved_aside());
+
+    walk.pinch(middle, 160.0, 40.0);
+
+    assert!((width() - before).abs() < 2.0, "{} from {before}", width());
+
+    walk.drag(middle, -120.0, 0.0);
+
+    assert_eq!(turns.get(), 1);
+
+    reader.set_strip_length(1.5);
+    reader.set_mode(0);
+    walk.wait(Duration::from_millis(400));
+    walk.pinch(middle, 60.0, 120.0);
+
+    assert!(width() > before * 1.7, "{} from {before}", width());
+
+    walk.drag(middle, -120.0, 0.0);
+
+    assert!(walk.moved_aside());
+}

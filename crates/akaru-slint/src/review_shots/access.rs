@@ -74,10 +74,10 @@ enum Reason {
     TheDesktopHasKeysForIt,
 }
 
-struct Clickable {
+pub(super) struct Clickable {
     item: ItemRc,
-    control: ItemRc,
-    rect: LogicalRect,
+    pub(super) control: ItemRc,
+    pub(super) rect: LogicalRect,
 }
 
 struct Cursor {
@@ -110,7 +110,7 @@ fn overlap(a: LogicalRect, b: LogicalRect) -> LogicalRect {
     a.intersection(&b).unwrap_or_default()
 }
 
-fn placed(item: &ItemRc) -> LogicalRect {
+pub(super) fn placed(item: &ItemRc) -> LogicalRect {
     let geometry = item.geometry();
 
     LogicalRect::new(item.map_to_window(geometry.origin), geometry.size)
@@ -123,7 +123,7 @@ fn ancestors(item: &ItemRc) -> impl Iterator<Item = ItemRc> {
     )
 }
 
-fn shown(item: &ItemRc) -> LogicalRect {
+pub(super) fn shown(item: &ItemRc) -> LogicalRect {
     ancestors(item)
         .filter(|parent| {
             parent.downcast::<Flickable>().is_some()
@@ -134,7 +134,7 @@ fn shown(item: &ItemRc) -> LogicalRect {
         .fold(placed(item), |rect, parent| overlap(rect, placed(&parent)))
 }
 
-fn every_item(ui: &AppWindow) -> Vec<ItemRc> {
+pub(super) fn every_item(ui: &AppWindow) -> Vec<ItemRc> {
     let root = WindowInner::from_pub(ui.window()).window_item_rc().unwrap();
     let mut items = vec![root.clone()];
 
@@ -176,7 +176,7 @@ fn samples(rect: LogicalRect) -> [LogicalPoint; 5] {
     ]
 }
 
-fn clickables(items: &[ItemRc]) -> Vec<Clickable> {
+pub(super) fn clickables(items: &[ItemRc]) -> Vec<Clickable> {
     let screens: Vec<_> = items
         .iter()
         .filter(|item| stops_clicks(item))
@@ -210,7 +210,7 @@ fn identity(item: &ItemRc) -> String {
     format!("{item:?}")
 }
 
-fn label(item: &ItemRc) -> String {
+pub(super) fn label(item: &ItemRc) -> String {
     item.accessible_string_property(AccessibleStringProperty::Label)
         .unwrap_or_default()
         .to_string()
