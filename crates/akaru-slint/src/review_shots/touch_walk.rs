@@ -19,9 +19,9 @@ use super::{
     step,
 };
 use crate::{
-    AppWindow, DownloadsData, Form, LinkData, MangaImage, MangaReaderData, MetadataData, NavState,
-    Navigation, PageKind, PlaybackFailure, SafeEdges, SpotlightData, TitleMenu, VideoData,
-    appearance, form,
+    AppWindow, BackdropSpotlightData, DownloadsData, Form, HomeData, LinkData, MangaImage,
+    MangaReaderData, MetadataData, NavState, Navigation, PageKind, PlaybackFailure, SafeEdges,
+    SpotlightData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -907,6 +907,36 @@ fn the_keyboard_never_covers_the_field_that_is_written_in() {
 
     assert!(hidden.is_empty(), "{hidden:#?}");
     assert!(walk.fields.get() > 15, "{}", walk.fields.get());
+}
+
+#[test]
+fn the_play_button_keeps_to_the_title_on_show() {
+    if !runs_alone("the_play_button_keeps_to_the_title_on_show") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let picture = slint::Image::from_rgb8(slint::SharedPixelBuffer::new(16, 9));
+
+    for index in 1..=12 {
+        for size in ["1440/640", "360/540"] {
+            let url = format!("https://picsum.photos/seed/akaru-{index}/{size}");
+
+            walk.session.artwork.seed(&url, &picture);
+        }
+    }
+
+    walk.go_home();
+    walk.open(Page::title(synthetic_key("2")), PageKind::Title);
+    walk.go_home();
+
+    let title = walk.ui.global::<BackdropSpotlightData>().get_item().title;
+    let offer = walk.ui.global::<HomeData>().get_play_label();
+
+    assert_eq!(
+        (title.as_str(), offer.as_str()),
+        ("Glass Harbor", "Resume episode 2")
+    );
 }
 
 #[test]
