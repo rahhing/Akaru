@@ -51,7 +51,13 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - A tap opens a card, holding it for 450 ms opens its menu.
 - A page scrolls from anywhere, also from a card; a shelf follows the finger sideways and leaves
   the page alone.
-- Back is the sign at the thumb, or the back gesture and key of Android.
+- Back is the sign at the thumb, or the back gesture and key of Android. It closes what is open
+  first, then goes a page back, and on Home it leaves the app.
+- Two fingers enlarge a manga page up to four times, one finger then moves it, and the next page
+  begins at its normal size.
+- The keyboard never covers the field that is written in: pages scroll, pop-ups and the chat of
+  Akaru Link move above it (`Form.keyboard`).
+- The chosen place in a bar rises a little with one springy move. Reduced motion removes it.
 - In the player a tap shows or hides the controls, two taps on a side jump 10 seconds, holding
   plays faster, a drag across seeks, a drag up on the right changes the volume, a pinch fills the
   screen, and pulling the upright picture down leaves.
@@ -67,6 +73,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Choosing files and folders: extra library folders, a profile picture from the device, the download folder, settings to and from a file, extensions from a folder | there is no file window yet. The folder Akaru has on the device is a library folder from the start |
 | Place and look of the navigation bar | on a phone the style decides; an iPad or tablet on its side keeps the settings |
 | The switch to OpenGL for video | it concerns desktop graphics drivers |
+| Opening Akaru through an `akaru://` link | neither system hands the link to Akaru yet |
+| Picture in picture of the system | the picture is drawn by Akaru itself, not by a video layer of the system |
 | Buttons on the lock screen of Android | they need a media session written in Java; iPhone and iPad have them |
 
 `settings/device.rs` holds the rows of Settings that are left out, `Form.picks-files` everything
@@ -93,6 +101,17 @@ is started by the system:
 `aarch64-apple-ios` and `aarch64-linux-android` on any computer, with stand-ins for the C compiler
 and the Android tools. It proves that the code fits those systems; it does not build an app.
 
+### Building the apps
+
+| | Script | Needs |
+|---|---|---|
+| iPhone and iPad simulator | `scripts/mobile/run-ios-sim.sh` (`AKARU_DEVICE=ipad` for an iPad) | a Mac with Xcode and XcodeGen; MPVKit comes from its package |
+| Android | `packaging/android/build-apk.sh OUTPUT.apk LIBMPV_DIRECTORY` | the Android SDK 35 and NDK, whose licence has to be accepted, and `libmpv.so` for the processor |
+
+The iPhone script builds `akaru-slint` as a static library, hands the frameworks it names to Xcode
+and starts `apple/Phone/main.m`, which only calls `akaru_start`. The Android script puts
+`libakaru.so` beside libmpv into an app without Java code of its own. Neither script has run yet.
+
 ## 8.6 Looking at it without a phone
 
 ```sh
@@ -101,5 +120,6 @@ cargo run -p akaru-slint -- --offline --touch --size 390x844
 
 `review_shots::phone` draws the player, `every_style` draws each page in each style at a chosen
 size, and `idle::touch_walk` starts a real session with made-up data and uses it with a finger:
-it scrolls every page in every phone style, opens every place, opens and holds a card, and pulls a
-shelf.
+it scrolls every page in every phone style and on an upright tablet, opens every place, opens and
+holds a card, pulls a shelf, enlarges a manga page, writes in every field with the keyboard shown,
+goes back, and leaves the app while a video plays.

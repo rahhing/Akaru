@@ -1,5 +1,8 @@
 # iOS build and FFI verification
 
+This page covers the SwiftUI app. The shared interface on phones has its own scripts, described in
+[part 8](8-phones-and-tablets.md#85-the-app-around-it).
+
 `crates/akaru-ffi` builds for `aarch64-apple-ios` and `aarch64-apple-ios-sim` so the SwiftUI
 frontend can link it as a static library via UniFFI 0.33 alongside MPVKit. Because this
 workspace develops primarily on Linux without an Apple SDK, cross-target verification uses
@@ -14,7 +17,7 @@ stub C tools (`cc` and `ar`) to run `cargo clippy` without linking an Apple bina
 | Process spawning | `akaru-player` | `external::launch` and `contract::encode` gate `std::process::Command` to `cfg(not(target_os = "ios"))` and return `ExternalPlayerError::Unsupported` / `ClipError::Unsupported`. | iOS apps cannot spawn external desktop player processes or `ffmpeg`. |
 | Built-in BitTorrent engine | `akaru-torrent` | Not gated: `librqbit` builds for iOS. The workspace patches `librqbit-dualstack-sockets` 0.7.0 with a copy in `crates/akaru-torrent/dualstack-sockets` whose `BindDevice::bind_sref` uses the Apple `IP_BOUND_IF` path (`bind_device_by_index_v4`/`_v6`) on iOS as well as macOS. | Upstream only selects the Apple path for `macos` and calls the Linux-only `Socket::bind_device` everywhere else, so iOS failed to compile. Drop the patch once upstream covers iOS. |
 | TTS hardware probing | `akaru-tts` | `crates/akaru-tts/src/hardware/platform.rs` gates desktop CLI probing (`sysctl`, `vm_stat`, `system_profiler`, `powershell.exe`) to `windows` and `macos`, and implements iOS detection in-process using `libc::sysctlbyname` (`hw.machine`, `hw.memsize`) and `os_proc_available_memory()`. | iOS cannot spawn helper binaries, while `sysctlbyname` and `os_proc_available_memory` are available in `libSystem`. |
-| Desktop shell, MPRIS, Discord IPC, presenters | `akaru-slint`, `akaru-discord`, `akaru-present` | Not dependencies of `akaru-app` or `akaru-ffi`. | Desktop-only UI and IPC crates stay outside the FFI dependency graph. |
+| Interface, MPRIS, Discord IPC, presenters | `akaru-slint`, `akaru-discord`, `akaru-present` | Not dependencies of `akaru-app` or `akaru-ffi`. | The SwiftUI app draws its own interface. |
 
 ## Running the iOS check
 

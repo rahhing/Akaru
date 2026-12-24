@@ -13,6 +13,11 @@ use slint::{
 
 use crate::AppWindow;
 
+#[unsafe(no_mangle)]
+pub extern "C" fn akaru_start() {
+    let _finished = crate::main();
+}
+
 pub fn shared_folder() -> Option<PathBuf> {
     std::env::home_dir().map(|home| home.join("Documents"))
 }

@@ -1,0 +1,54 @@
+name: AkaruPhone
+options:
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit.git
+    from: "1.1.1"
+configFiles:
+  Debug: ../../target/ios-app/phone/Rust.xcconfig
+  Release: ../../target/ios-app/phone/Rust.xcconfig
+targets:
+  AkaruPhone:
+    type: application
+    platform: iOS
+    sources:
+      - main.m
+      - ../../target/ios-app/phone/Assets.xcassets
+    dependencies:
+      - package: MPVKit
+        product: MPVKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.akaru.mobile
+        PRODUCT_NAME: Akaru
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_DEBUG_DYLIB: NO
+        MARKETING_VERSION: "3.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+    info:
+      path: ../../target/ios-app/phone/Info.plist
+      properties:
+        CFBundleDisplayName: Akaru
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CADisableMinimumFrameDurationOnPhone: true
+        UILaunchScreen: {}
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSLocalNetworkUsageDescription: Connect to media servers on your network.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoadsInMedia: true
+          NSAllowsLocalNetworking: true
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
