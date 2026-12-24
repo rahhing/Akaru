@@ -261,6 +261,8 @@ component ResultList inherits ListView {
     horizontal-scrollbar-policy: always-off;
     vertical-stretch: 1;
     in property <length> light-room;
+    property <length> plain: SourcePresentation.releases ? 116px : 96px;
+    property <length> paired: Form.touch ? max(root.plain, 106px) : root.plain;
     property <int> selected: StreamingData.focused-result;
     property <int> ordering: StreamingData.release-sort * (StreamingData.sort-descending ? 1 : -1);
     changed ordering => { self.content-y = 0px; }
@@ -272,7 +274,7 @@ component ResultList inherits ListView {
         }
     }
     for row[index] in StreamingData.rows: Rectangle {
-        height: (SourcePresentation.releases ? 116px : 96px) + (Form.slim ? 46px : 0px);
+        height: Form.slim ? root.plain + 46px : row.secondary != "" ? root.paired : root.plain;
         SourceResult {
             x: root.light-room;
             width: parent.width - 6px - 2 * root.light-room;
