@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use tokio::time::timeout;
+use tokio::select;
 
 use super::{Media, MediaProfile};
 
@@ -16,6 +16,7 @@ pub(super) fn keep_connected(
     profile: &Arc<MediaProfile>,
 ) -> impl Future<Output = ()> + Send + 'static {
     let wake = profile.retry_servers.clone();
+    let device = media.device().clone();
     let owners = Owners {
         media: Arc::downgrade(media),
         profile: Arc::downgrade(profile),
@@ -28,7 +29,11 @@ pub(super) fn keep_connected(
 
         while let Some(expects_a_server) = owners.expect_a_server() {
             let asked = if expects_a_server {
-                timeout(delay, wake.notified()).await.is_ok()
+                select! {
+                    () = wake.notified() => true,
+                    () = device.until_back() => true,
+                    () = device.pause_between_refreshes(delay) => false,
+                }
             } else {
                 wake.notified().await;
                 true

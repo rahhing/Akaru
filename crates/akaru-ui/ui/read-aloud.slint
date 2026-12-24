@@ -602,7 +602,7 @@ component ListeningSheet inherits Rectangle {
                         horizontal-stretch: 1;
                         spacing: 3px;
                         Title { text: root.models ? "Choose a model" : root.voices ? "Choose a voice" : "Read aloud"; font-size: clamp(Look.section-size, 18px, 26px); font-weight: Look.section-weight; }
-                        Detail { text: root.models ? (TtsData.device-speaks ? "This device can speak, or Akaru can." : Form.slim ? "Download a model once." : "Download a model once to listen to novels on this " + Form.machine + ".")
+                        Detail { text: root.models ? (TtsData.device-speaks ? "This device, or a download." : Form.slim ? "Download a model once." : "Download a model once to listen to novels on this " + Form.machine + ".")
                             : root.voices ? TtsData.model.name + (Form.slim ? "" : " · Preview a voice before you start.")
                             : Form.slim ? "Voices and settings" : "Voices and listening settings for novels."; }
                     }
@@ -657,7 +657,7 @@ component ListeningSheet inherits Rectangle {
                             downloading: root.models && TtsData.model.downloading;
                         }
                         if Form.slim: Rectangle { horizontal-stretch: 1; }
-                        if root.models: Button {
+                        if root.models && !(TtsData.model.built-in && !TtsData.model.installed): Button {
                             rounded: true;
                             size: parent.height;
                             text: TtsData.model.downloading ? "Cancel" : TtsData.model.installed ? "Choose voice" : TtsData.model.retry ? "Retry" : TtsData.model.partial ? "Resume" : "Download";

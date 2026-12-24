@@ -7,6 +7,7 @@ import { EmptyState, NoticeKind } from "components/empty-state.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
+import { SideStrip } from "components/side-strip.slint";
 import { WaitingShelf } from "components/waiting.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -171,6 +172,26 @@ component AdvancedChip inherits PillChip {
     clicked => { SearchData.advance(true); }
 }
 
+component ActiveChip inherits PillChip {
+    in property <SearchChip> chip;
+    in property <int> index;
+
+    size: 34px;
+    text: root.chip.label;
+    current: true;
+    removable: true;
+    clicked => { SearchData.active-removed(root.index); }
+    removed => { SearchData.active-removed(root.index); }
+}
+
+component ResetButton inherits Button {
+    size: 36px;
+    intent: ButtonIntent.gray-basic;
+    label-color: Theme.ink.with-alpha(0.7);
+    text: "Reset";
+    clicked => { SearchData.reset(); }
+}
+
 export component SearchPage inherits Rectangle {
     property <int> focus-request: SearchData.refocus;
     property <bool> input-active: field.editing;
@@ -275,10 +296,30 @@ export component SearchPage inherits Rectangle {
             property <int> active-focus: FocusState.index-in(Ids.search, SearchRows.active);
 
             property <bool> tools-apart: Form.roomy;
+            property <bool> one-row: Form.pocket;
 
-            FlexboxLayout {
-                alignment: Form.slim ? start : center;
-                spacing: Form.slim ? 8px : 10px;
+            if chips.one-row: areas := SideStrip {
+                scrolls: true;
+                spacing: 8px;
+
+                FiltersChip { quiet: root.advanced; focused: chips.focused == SearchData.areas.length; }
+
+                for area[index] in SearchData.areas: PillChip {
+                    text: area.label;
+                    current: SearchData.area == index;
+                    focused: chips.focused == index;
+                    clicked => {
+                        areas.reveal(self.x, self.width);
+                        SearchData.area-picked(index);
+                    }
+                }
+
+                AdvancedChip { focused: chips.focused == SearchData.areas.length + 1; }
+            }
+
+            if !chips.one-row: FlexboxLayout {
+                alignment: center;
+                spacing: 10px;
 
                 for area[index] in SearchData.areas: PillChip {
                     text: area.label;
@@ -299,28 +340,30 @@ export component SearchPage inherits Rectangle {
                 AdvancedChip { focused: chips.focused == SearchData.areas.length + 1; }
             }
 
-            if SearchData.active.length > 0: FlexboxLayout {
-                alignment: Form.slim ? start : center;
+            if SearchData.active.length > 0 && chips.one-row: SideStrip {
+                scrolls: true;
                 spacing: 8px;
 
-                for chip[index] in SearchData.active: PillChip {
-                    size: 34px;
-                    text: chip.label;
-                    current: true;
-                    removable: true;
+                for chip[index] in SearchData.active: ActiveChip {
+                    chip: chip;
+                    index: index;
                     focused: chips.active-focus == index;
-                    clicked => { SearchData.active-removed(index); }
-                    removed => { SearchData.active-removed(index); }
                 }
 
-                Button {
-                    size: 36px;
-                    intent: ButtonIntent.gray-basic;
-                    label-color: Theme.ink.with-alpha(0.7);
-                    text: "Reset";
-                    focused: chips.active-focus == SearchData.active.length;
-                    clicked => { SearchData.reset(); }
+                ResetButton { focused: chips.active-focus == SearchData.active.length; }
+            }
+
+            if SearchData.active.length > 0 && !chips.one-row: FlexboxLayout {
+                alignment: center;
+                spacing: 8px;
+
+                for chip[index] in SearchData.active: ActiveChip {
+                    chip: chip;
+                    index: index;
+                    focused: chips.active-focus == index;
                 }
+
+                ResetButton { focused: chips.active-focus == SearchData.active.length; }
             }
         }
 

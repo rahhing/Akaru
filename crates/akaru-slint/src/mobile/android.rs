@@ -1,9 +1,13 @@
+mod back;
+mod device_state;
 mod downloads;
 pub mod java;
+mod motor;
+mod reminders;
 mod screen_reader;
 mod voices;
 
-use std::{fs, io, path::PathBuf, process, sync::OnceLock};
+use std::{ffi::c_int, fs, io, path::PathBuf, sync::OnceLock};
 
 use akaru_player::StartupProfile;
 use akaru_ui::LABEL_FONT;
@@ -18,14 +22,24 @@ use slint::{
     },
 };
 
-pub use self::{downloads::keep_going as keep_downloads_going, voices::offer as offer_voices};
+pub use self::{
+    device_state::device, downloads::keep_going as keep_downloads_going, motor::tap,
+    reminders::reminders, voices::offer as offer_voices,
+};
 use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
 const EVERY_WAY: i32 = -1;
 const EITHER_SIDE: i32 = 6;
 const ANIMATION_LENGTH: &str = "animator_duration_scale";
+const BRIGHTNESS: &str = "screen_brightness";
+const BRIGHTEST: i32 = 255;
+const AS_THE_SYSTEM: f32 = -1.0;
 #[cfg(staged)]
 const ARGUMENTS: &str = "arguments";
+
+unsafe extern "C" {
+    safe fn _exit(status: c_int) -> !;
+}
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 static WINDOW: OnceLock<Weak<AppWindow>> = OnceLock::new();
@@ -41,11 +55,12 @@ pub fn launch(app: AndroidApp) -> ! {
 
     let _reported = report(outcome);
 
-    process::exit(status)
+    _exit(status)
 }
 
 fn start(app: AndroidApp) -> Result<(), LaunchError> {
     unsafe { akaru_player::use_java_machine(app.vm_as_ptr())? };
+    trust_like_android(&app).map_err(LaunchError::Certificates)?;
 
     let options = options(&app)?;
 
@@ -57,6 +72,21 @@ fn start(app: AndroidApp) -> Result<(), LaunchError> {
         .map_err(PlatformError::SetPlatformError)?;
 
     open_window(&options)
+}
+
+fn trust_like_android(app: &AndroidApp) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let context = env
+            .call_method(
+                activity,
+                jni_str!("getApplicationContext"),
+                jni_sig!("()Landroid/content/Context;"),
+                &[],
+            )?
+            .l()?;
+
+        rustls_platform_verifier::android::init_with_env(env, context)
+    })
 }
 
 #[cfg(not(staged))]
@@ -107,6 +137,10 @@ fn follow(event: &PollEvent<'_>) {
     let seen = match event {
         PollEvent::Main(MainEvent::Start) => true,
         PollEvent::Main(MainEvent::Stop) => false,
+        PollEvent::Main(MainEvent::Resume { .. }) => {
+            reminders::came_back();
+            return;
+        }
         _ => return,
     };
 
@@ -120,9 +154,11 @@ fn follow(event: &PollEvent<'_>) {
 pub fn watch(ui: &AppWindow) {
     WINDOW.get_or_init(|| ui.as_weak());
 
-    if let Some(app) = APP.get()
-        && let Err(error) = screen_reader::connect(app.clone(), ui)
-    {
+    if let Err(error) = back::listen(ui) {
+        eprintln!("akaru-slint: Back is not heard: {error}");
+    }
+
+    if let Err(error) = screen_reader::connect() {
         eprintln!("akaru-slint: screen readers can't read Akaru: {error}");
     }
 }
@@ -166,23 +202,14 @@ pub fn open_link(address: &str) -> Result<(), PlatformError> {
 }
 
 pub fn keep_screen_on(on: bool) {
-    let Some(app) = APP.get() else {
-        return;
-    };
-
-    let kept = with_activity(app, |env, activity| {
-        env.call_method(
-            activity,
-            jni_str!("keepScreenOn"),
-            jni_sig!("(Z)V"),
-            &[JValue::Bool(on)],
-        )?;
-
-        Ok(())
-    });
-
-    if let Err(error) = kept {
+    if let Err(error) = java::with_akaru(|env, activity| activity.keep_screen_on(env, on)) {
         eprintln!("akaru-slint: the screen could not be kept on: {error}");
+    }
+}
+
+pub fn show_bars(shown: bool) {
+    if let Err(error) = java::with_akaru(|env, activity| activity.show_bars(env, shown)) {
+        eprintln!("akaru-slint: the bars of the system stayed as they were: {error}");
     }
 }
 
@@ -194,14 +221,7 @@ pub fn reduces_motion() -> bool {
 
 fn animation_length(app: &AndroidApp) -> Result<f32, jni::errors::Error> {
     with_activity(app, |env, activity| {
-        let settings = env
-            .call_method(
-                activity,
-                jni_str!("getContentResolver"),
-                jni_sig!("()Landroid/content/ContentResolver;"),
-                &[],
-            )?
-            .l()?;
+        let settings = system_settings(env, activity)?;
         let name = env.new_string(ANIMATION_LENGTH)?;
 
         env.call_static_method(
@@ -216,6 +236,108 @@ fn animation_length(app: &AndroidApp) -> Result<f32, jni::errors::Error> {
         )?
         .f()
     })
+}
+
+pub(super) fn screen_light(_ui: &AppWindow) -> Option<f32> {
+    let light = system_light(APP.get()?)
+        .inspect_err(|error| {
+            eprintln!("akaru-slint: the brightness could not be read: {error}");
+        })
+        .ok()?;
+
+    Some(light.sqrt())
+}
+
+pub(super) fn light_screen(_ui: &AppWindow, light: f32) {
+    ask_for_light(light * light);
+}
+
+pub(super) fn give_light_back(_ui: &AppWindow, _usual: f32) {
+    ask_for_light(AS_THE_SYSTEM);
+}
+
+fn system_light(app: &AndroidApp) -> Result<f32, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let settings = system_settings(env, activity)?;
+        let name = env.new_string(BRIGHTNESS)?;
+
+        let steps = env
+            .call_static_method(
+                jni_str!("android/provider/Settings$System"),
+                jni_str!("getInt"),
+                jni_sig!("(Landroid/content/ContentResolver;Ljava/lang/String;I)I"),
+                &[
+                    JValue::Object(&settings),
+                    JValue::Object(&name),
+                    JValue::Int(BRIGHTEST),
+                ],
+            )?
+            .i()?;
+
+        Ok(steps.clamp(0, BRIGHTEST) as f32 / BRIGHTEST as f32)
+    })
+}
+
+fn ask_for_light(light: f32) {
+    let Some(app) = APP.get() else {
+        return;
+    };
+    let window = app.clone();
+
+    app.run_on_java_main_thread(Box::new(move || {
+        if let Err(error) = light_window(&window, light) {
+            eprintln!("akaru-slint: the brightness could not be changed: {error}");
+        }
+    }));
+}
+
+fn light_window(app: &AndroidApp, light: f32) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let window = env
+            .call_method(
+                activity,
+                jni_str!("getWindow"),
+                jni_sig!("()Landroid/view/Window;"),
+                &[],
+            )?
+            .l()?;
+        let attributes = env
+            .call_method(
+                &window,
+                jni_str!("getAttributes"),
+                jni_sig!("()Landroid/view/WindowManager$LayoutParams;"),
+                &[],
+            )?
+            .l()?;
+
+        env.set_field(
+            &attributes,
+            jni_str!("screenBrightness"),
+            jni_sig!("F"),
+            JValue::Float(light),
+        )?;
+        env.call_method(
+            &window,
+            jni_str!("setAttributes"),
+            jni_sig!("(Landroid/view/WindowManager$LayoutParams;)V"),
+            &[JValue::Object(&attributes)],
+        )?;
+
+        Ok(())
+    })
+}
+
+fn system_settings<'local>(
+    env: &mut Env<'local>,
+    activity: &JObject<'_>,
+) -> Result<JObject<'local>, jni::errors::Error> {
+    env.call_method(
+        activity,
+        jni_str!("getContentResolver"),
+        jni_sig!("()Landroid/content/ContentResolver;"),
+        &[],
+    )?
+    .l()
 }
 
 pub fn lie_sideways(_ui: &AppWindow, on: bool) {

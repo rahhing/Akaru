@@ -12,6 +12,7 @@ use crate::{
     artwork_store::ArtworkStore,
     bind::{bind, bind_ui},
     keys::Pressed,
+    motor,
     navigation::{Page, PlayRequest},
     pages::Command,
     shell::MANGA_TAB,
@@ -78,6 +79,10 @@ impl Router {
         menu.set_quick_enabled(true);
         bind!(weak, menu.on_quick, |router, owner, id, title, x, y| {
             let destination = router.card_destination(owner, id);
+
+            if let Some(ui) = router.ctx.ui.upgrade() {
+                motor::menu_opens(&ui);
+            }
 
             router
                 .metadata

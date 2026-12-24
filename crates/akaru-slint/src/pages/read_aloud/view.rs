@@ -156,7 +156,11 @@ fn device_row(view: &TtsModelView, shown: Shown) -> TtsModelRow {
 
     TtsModelRow {
         name: view.spec.name.into(),
-        summary: view.spec.summary.into(),
+        summary: if issue.is_empty() {
+            view.spec.summary.into()
+        } else {
+            "Easy on the battery, once this device can speak.".into()
+        },
         details: details.into(),
         voices,
         hidden,

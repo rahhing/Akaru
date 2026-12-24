@@ -2,7 +2,7 @@ import { Motion } from "../components/motion.slint";
 import { Icon } from "../components/basics.slint";
 import { ShelfHeading } from "../components/carousel.slint";
 import { NoticeAct, Notices, RowNotice } from "../components/empty-state.slint";
-import { EpisodeRail } from "../components/episode.slint";
+import { EpisodeMetrics, EpisodeRail } from "../components/episode.slint";
 import { WaitingShelf } from "../components/waiting.slint";
 import { HomeRail } from "../data.slint";
 import { Form } from "../form.slint";
@@ -144,7 +144,7 @@ export component PhoneRail inherits Rectangle {
             section-id: Feed.section;
             row-id: root.rail.row;
             viewport-width: root.viewport-width;
-            scale: Form.roomy ? 1 : 0.62;
+            scale: Form.roomy ? 1 : EpisodeMetrics.phone-scale;
             pan-page(delta) => { root.pan-page(delta); }
             open(id) => { HomeData.open-episode(id); }
             scrolled(row, offset) => { Feed.scrolled(row, offset); }

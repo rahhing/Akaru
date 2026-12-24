@@ -189,6 +189,7 @@ pub(super) fn introduction(title: &str) -> &'static str {
         "Downloads" => "These settings apply to every profile on this device.",
         "Auto downloader" => "Find new releases that match your rules.",
         "Profiles and trackers" => "Choose where to keep your watch and reading history.",
+        "Notifications" => "Choose what Akaru tells you about while it is closed.",
         "Discord" => "Choose what friends see on your Discord profile.",
         "Akaru Link" => "Pair devices to share a library or watch together.",
         "Backup" => "Move this profile’s settings, theme and shortcuts to another device.",

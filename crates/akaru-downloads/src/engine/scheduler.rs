@@ -6,6 +6,7 @@ use std::{
 
 use akaru_store::Store;
 use akaru_types::Timestamp;
+use parking_lot::Mutex;
 use tokio::time::sleep;
 use url::Url;
 
@@ -100,7 +101,9 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
                     WaitReason::ServerLimit { .. }
                     | WaitReason::HostLimit { .. }
                     | WaitReason::GlobalLimit
-                    | WaitReason::Offline,
+                    | WaitReason::Offline
+                    | WaitReason::NoWifi
+                    | WaitReason::LowData,
             } => runnable.push(job),
             DownloadState::Failed {
                 next_retry_at: Some(at),
@@ -143,7 +146,10 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
         let host = primary_host(&job.payload);
         let source_limit = job.source.per_source_limit(&meta.settings);
 
-        let wait_reason = if active_total >= meta.settings.global_concurrency {
+        let held_back = inner.rules.read().held_back(&job.global_key);
+        let wait_reason = if held_back.is_some() {
+            held_back
+        } else if active_total >= meta.settings.global_concurrency {
             Some(WaitReason::GlobalLimit)
         } else if by_source.get(&source_key).copied().unwrap_or(0) >= source_limit {
             Some(WaitReason::ServerLimit {
@@ -226,6 +232,7 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
                 token: token.clone(),
                 source_key: source_key.clone(),
                 host: host.clone(),
+                progress: Mutex::default(),
             });
 
             inner
@@ -337,6 +344,8 @@ pub(super) fn transition_queued_to_offline(inner: &EngineInner) -> Result<(), Do
                     reason: WaitReason::ServerLimit { .. }
                         | WaitReason::HostLimit { .. }
                         | WaitReason::GlobalLimit
+                        | WaitReason::NoWifi
+                        | WaitReason::LowData
                 }
         ) {
             job.state = DownloadState::Waiting {

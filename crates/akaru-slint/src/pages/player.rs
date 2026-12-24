@@ -18,9 +18,9 @@ use akaru_app::{
 };
 use akaru_focus::{Flow, Focus, ItemKey, Key, Row, RowId, Target};
 use akaru_player::{
-    Completion, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent, PlayerSession,
-    PlayerSnapshot, PreviewFrame, ProtocolStream, SeekMode, SeekTarget, SessionConfig,
-    ShaderPreset, StartupProfile, ThumbnailRequest, TrackTarget, VideoFit,
+    CacheProfile, Completion, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent,
+    PlayerSession, PlayerSnapshot, PreviewFrame, ProtocolStream, SeekMode, SeekTarget,
+    SessionConfig, ShaderPreset, StartupProfile, ThumbnailRequest, TrackTarget, VideoFit,
     display::DynamicRange,
     keymap::{PlayerAction, PlayerKeymap, VOLUME_STEP},
     markers::{self, SeekSegment as CoreSegment},
@@ -47,6 +47,7 @@ use crate::{
     playback::{self, Prepared, Remote, Renewal, StreamItem, Timeline},
 };
 
+mod away;
 mod capture;
 mod cast;
 mod chapters;
@@ -94,6 +95,12 @@ const CAPTURE_ROW: i32 = 11;
 const STATISTICS_ROW: i32 = 12;
 const SPEED_ROW: i32 = 13;
 const JUMP: i32 = 10;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Begin {
+    Playing,
+    Paused,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlayerSetupError {
@@ -160,9 +167,18 @@ pub struct Summary {
 impl PlayerHost {
     pub fn start(_ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
         let seeks = Arc::new(AtomicU8::new(0));
-        let profile = StartupProfile::render_api();
         #[cfg(target_os = "android")]
-        let profile = crate::mobile::with_subtitle_font(profile);
+        let profile = crate::mobile::with_subtitle_font(StartupProfile::surface_view());
+        #[cfg(not(target_os = "android"))]
+        let profile = StartupProfile::render_api();
+        let profile = StartupProfile {
+            cache: if cfg!(mobile) {
+                CacheProfile::IN_BURSTS
+            } else {
+                CacheProfile::STREAMING
+            },
+            ..profile
+        };
 
         let session = Arc::new(PlayerSession::start(config(profile, seeks.clone()))?);
 
@@ -359,6 +375,7 @@ impl PlayerHost {
 
         update_frost(video.get_frost_regions());
         video.set_video_moves(presenter.moves_video());
+        video.set_square_video(!presenter.path().rounds_corners());
         video.on_video_frame_changed(place_video);
         if presenter.path() != PresentationPath::Software {
             video.on_frost_changed(update_frost);
@@ -375,15 +392,25 @@ impl PlayerHost {
         self.presenter.replace(Some(presenter));
     }
 
-    fn try_software(&self, ui: &AppWindow) {
-        let Some(presenter) = self.presenter() else {
+    fn replace_failed(self: &Rc<Self>, ui: &AppWindow) {
+        let Some(presenter) = self
+            .presenter()
+            .filter(|presenter| presenter.failure().is_some())
+        else {
             return;
         };
 
-        if presenter.path() != PresentationPath::OpenGlUnderlay || presenter.failure().is_none() {
-            return;
+        match presenter.path() {
+            PresentationPath::AndroidSurfaceView => {
+                self.presenter.take();
+                self.attach(ui, PresenterPreference::OpenGl);
+            }
+            PresentationPath::OpenGlUnderlay => self.draw_with_the_processor(ui),
+            _ => {}
         }
+    }
 
+    fn draw_with_the_processor(&self, ui: &AppWindow) {
         match DesktopPresenter::attach_software(ui, &self.session) {
             Ok(software) => {
                 self.install_presenter(ui, software);
@@ -419,7 +446,7 @@ impl PlayerHost {
             return;
         };
 
-        data.set_subsurface(presenter.path() == PresentationPath::WaylandSubsurface);
+        data.set_subsurface(presenter.path().lies_below_window());
         presenter.set_visible(true);
 
         let weak = Rc::downgrade(&controller);
@@ -434,6 +461,12 @@ impl PlayerHost {
     fn redraws_with_video(&self) -> bool {
         self.presenter()
             .is_some_and(|presenter| presenter.path() == PresentationPath::OpenGlUnderlay)
+    }
+
+    fn tell_frame_rate(&self, snapshot: &PlayerSnapshot) {
+        if let Some(presenter) = self.presenter() {
+            presenter.set_frame_rate(snapshot.shown_frame_rate());
+        }
     }
 
     fn mark_baseline(&self, snapshot: &PlayerSnapshot) {
@@ -699,6 +732,7 @@ pub struct PlayerController {
     previous_entry: Cell<Option<i64>>,
     track_memory: RefCell<track_memory::Memory>,
     left: Cell<bool>,
+    away: away::Away,
     keymap: PlayerKeymap,
     chrome: RefCell<Chrome>,
     menu: Cell<VideoMenuKind>,
@@ -982,6 +1016,7 @@ impl PlayerController {
             previous_entry: Cell::new(None),
             track_memory: RefCell::default(),
             left: Cell::new(false),
+            away: away::Away::default(),
             keymap: PlayerKeymap::with_bindings(crate::shortcuts::player_bindings(
                 &ctx.app
                     .settings()
@@ -1074,25 +1109,18 @@ impl PlayerController {
             controller.load_part(part);
         }
 
-        let ticking = Rc::downgrade(&controller);
-
-        controller
-            .tick_timer
-            .start(TimerMode::Repeated, TICK, move || {
-                if let Some(controller) = ticking.upgrade() {
-                    controller.tick();
-                }
-            });
+        controller.start_ticking();
         controller.restart_hide_timer();
+        controller.follow_device();
 
         Ok(controller)
     }
 
     fn load_part(&self, index: usize) {
-        self.load_part_at(index, None);
+        self.load_part_at(index, None, Begin::Playing);
     }
 
-    fn load_part_at(&self, index: usize, position: Option<Duration>) {
+    fn load_part_at(&self, index: usize, position: Option<Duration>, begin: Begin) {
         if self.failure_shown.get() {
             self.ctx.failure.clear(&self.ctx);
         }
@@ -1106,10 +1134,12 @@ impl PlayerController {
         if let Some(position) = position {
             media = media.starting_at(position);
         }
-        if self.host.is_some() {
+        if self.host.is_some() || begin == Begin::Paused {
+            let pause = if begin == Begin::Paused { "yes" } else { "no" };
+
             media
                 .file_options
-                .push(("pause".to_owned(), "no".to_owned()));
+                .push(("pause".to_owned(), pause.to_owned()));
         }
 
         let previews = previews::Previews::open(
@@ -1121,6 +1151,12 @@ impl PlayerController {
             self.host.is_none(),
             form::is_touched(&self.ctx.ui),
         );
+
+        if self.ctx.app.device().condition().spares_power()
+            && let Some(previews) = &previews
+        {
+            previews.show_only_what_is_asked_for();
+        }
 
         self.part.set(index);
         self.selected.set(false);
@@ -1787,7 +1823,8 @@ impl PlayerController {
             ("Use OpenGL after restart", preferences.force_opengl),
         ];
 
-        let mut rows = values
+        let mut rows = self.speed_row().into_iter().collect::<Vec<_>>();
+        let switches = values
             .into_iter()
             .enumerate()
             .filter(|(index, _)| *index != 4 || preferences.force_opengl)
@@ -1797,11 +1834,11 @@ impl PlayerController {
                 detail: if selected { "On".into() } else { "Off".into() },
                 selected,
                 heading: false,
-            })
-            .collect::<Vec<_>>();
+            });
         let touched = form::is_touched(&self.ctx.ui);
         let shaded = self.shaders_supported();
 
+        rows.extend(switches);
         if shaded || !touched {
             rows.push(MenuRow {
                 key: SHADERS_ROW,
@@ -1823,8 +1860,6 @@ impl PlayerController {
             selected: false,
             heading: false,
         });
-
-        rows.extend(self.speed_row());
 
         let playback = self.playback.borrow();
 
@@ -2051,6 +2086,7 @@ impl PlayerController {
     }
 
     fn send(&self, command: PlayerCommand) {
+        self.look_closely();
         drop(self.session.send(command));
     }
 
@@ -2483,6 +2519,9 @@ impl PlayerController {
         };
 
         data.set_preview_time(clock::short_time(at).into());
+        if self.preview_timer.running() {
+            crate::motor::chapter_passes(&ui, data.get_preview_chapter().as_str(), &chapter);
+        }
         data.set_preview_chapter(chapter.into());
 
         if let Some(previews) = self.previews.borrow_mut().as_mut() {
@@ -2898,6 +2937,10 @@ impl PlayerController {
     }
 
     pub fn sync(&self) {
+        if self.away.is_parked() {
+            return;
+        }
+
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
@@ -2948,6 +2991,7 @@ impl PlayerController {
             .into()
         });
         data.set_can_seek(!live || (snapshot.seekable && !duration.is_zero()));
+        self.measure_reach(duration);
         data.set_muted(snapshot.muted);
         data.set_volume(snapshot.volume as f32);
         data.set_volume_limit(snapshot.volume_limit() as f32);
@@ -3033,7 +3077,7 @@ impl PlayerController {
     }
 
     fn tick(&self) {
-        if self.left.get() {
+        if self.left.get() || self.away.is_parked() {
             return;
         }
 
@@ -3149,13 +3193,14 @@ impl PlayerController {
         match &self.host {
             Some(host) => {
                 host.mark_baseline(&snapshot);
+                host.tell_frame_rate(&snapshot);
 
                 if !host.redraws_with_video() || self.pip_native() {
                     self.sync();
                 }
 
                 if let Some(ui) = self.ctx.ui.upgrade() {
-                    host.try_software(&ui);
+                    host.replace_failed(&ui);
 
                     let failure = host
                         .presenter()
@@ -3168,6 +3213,8 @@ impl PlayerController {
             }
             None => self.sync(),
         }
+
+        self.settle_tick(&snapshot);
     }
 
     fn change_track_column(&self, ui: &AppWindow, pressed: &Pressed) -> bool {
@@ -3433,6 +3480,10 @@ impl Controller for PlayerController {
     }
 
     fn back(&self) -> bool {
+        if self.keeps_the_lock() {
+            return true;
+        }
+
         if self.menu_open() {
             self.close_menu();
             return true;
@@ -3498,6 +3549,7 @@ impl Controller for PlayerController {
             {
                 form::fill_screen(&ui, false);
                 crate::mobile::lie_sideways(&ui, false);
+                self.give_light_back(&ui);
             }
         }
         if let Some(task) = self.tuning.borrow_mut().take() {

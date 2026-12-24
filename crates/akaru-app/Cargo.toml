@@ -14,6 +14,7 @@ akaru-anilist.path = "../akaru-anilist"
 akaru-calendar.workspace = true
 akaru-core.workspace = true
 akaru-debrid.workspace = true
+akaru-device.workspace = true
 akaru-parse.workspace = true
 akaru-torrent.path = "../akaru-torrent"
 akaru-tts.workspace = true
