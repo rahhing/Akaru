@@ -207,8 +207,8 @@ cargo run -p akaru-slint -- --offline --touch --size 390x844
 size, `overlays` draws every pop-up at three sizes, and `idle::touch_walk` starts a real session
 with made-up data and uses it with a finger, on a phone, an upright tablet and a tablet on its side:
 it scrolls every page in every style, opens every place, taps every choice, opens and holds a card,
-pulls a shelf, enlarges a manga page, writes in every field with the keyboard shown, goes back, and
-leaves the app while a video plays.
+pulls a shelf, enlarges a manga page, writes in every field with the keyboard shown, goes back,
+turns the device and turns it back without losing anything, and leaves the app while a video plays.
 
 The drawings made for the desktop can be held in the hand too. `AKARU_IN_HAND=390x844` opens any of
 the ignored `review_…` tests in `review_shots` with a phone's margins, look and finger, at that

@@ -14,14 +14,14 @@ use i_slint_core::{
     lengths::{LogicalPoint, LogicalRect},
     platform::WindowEvent,
 };
-use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel};
+use slint::{ComponentHandle, PhysicalSize};
 use tempfile::TempDir;
 
 use super::{
     super::{
         super::super::setup, access::field_label, session::in_its_own_process_without_network,
     },
-    LAID_TABLET, PHONE, TABLET, Walk, edges, every_item, label, placed, step,
+    LAID_TABLET, PHONE, TABLET, Walk, every_item, label, placed, step,
 };
 use crate::{
     Form, Motion, Options, PageKind, bind_session, navigation::Page, prepare_profile,
@@ -171,14 +171,7 @@ impl Live {
     }
 
     fn turn(&mut self, size: PhysicalSize) {
-        self.walk.size = size;
-        self.walk.pump.width = size.width as usize;
-        self.walk.pump.pixels.replace(vec![
-            Rgb8Pixel::default();
-            (size.width * size.height) as usize
-        ]);
-        self.walk.pump.window.set_size(size);
-        self.ui.global::<Form>().set_safe(edges(size));
+        self.walk.turn(size);
         self.wait(MOVEMENT);
     }
 
