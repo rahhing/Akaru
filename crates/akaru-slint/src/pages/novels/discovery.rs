@@ -111,14 +111,21 @@ impl Discovery {
     }
 
     pub(super) fn list(&self, shelf: &Shelf) -> Option<(NovelList, Option<u32>, Vec<Arc<Card>>)> {
-        self.rows
-            .iter()
-            .find(|row| {
-                shelf.cards.first().is_some_and(|first| {
-                    row.shelf.cards.iter().any(|card| Arc::ptr_eq(first, card))
-                })
-            })
+        let loaded = self.rows.iter().find(|row| {
+            shelf
+                .cards
+                .first()
+                .is_some_and(|first| row.shelf.cards.iter().any(|card| Arc::ptr_eq(first, card)))
+        });
+
+        loaded
             .map(|row| (row.key.clone(), row.next, row.shelf.cards.clone()))
+            .or_else(|| {
+                self.rows
+                    .iter()
+                    .find(|row| row.phase == Phase::Waiting && row.shelf.title == shelf.title)
+                    .map(|row| (row.key.clone(), Some(1), Vec::new()))
+            })
     }
 
     pub(super) fn shelves(
@@ -397,6 +404,11 @@ mod tests {
         assert!(discovery.started());
         assert!(discovery.waiting());
 
+        let shown = row(NovelList::Top, &[(1, "Another book")]).shelf;
+        let (list, next, cards) = discovery.list(&shown).expect("a list that is on its way");
+
+        assert_eq!((list, next, cards.len()), (NovelList::Top, Some(1), 0));
+
         discovery.accept(
             1,
             Ok(vec![CataloguePage {
@@ -416,10 +428,6 @@ mod tests {
         assert_eq!(discovery.rows[2].phase, Phase::Ready);
         assert_eq!(discovery.rows[2].shelf.cards[0].title, "Ink and Paper");
         assert_eq!(discovery.list(&discovery.rows[2].shelf).unwrap().1, Some(2));
-        assert!(
-            discovery
-                .list(&row(NovelList::Top, &[(1, "Another book")]).shelf)
-                .is_none()
-        );
+        assert!(discovery.list(&shown).is_none());
     }
 }

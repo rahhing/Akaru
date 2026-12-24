@@ -1,14 +1,18 @@
-use std::{env, fs, path::PathBuf, time::Duration};
+use std::{cell::Cell, env, fs, path::PathBuf, rc::Rc, time::Duration};
 
 use akaru_app::{NOVEL_GENRES, NovelCatalogue, NovelKind, ProfileSettings, WebNovel};
 use slint::{
     ComponentHandle, Image, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, VecModel,
 };
 
-use super::{Shots, art, review_window, save, strings};
+use super::{
+    Shots, art,
+    find::{all_labelled, click, click_labelled, middle},
+    review_window, save, strings,
+};
 use crate::{
-    Feature, FocusState, Ids, MangaShelf, Motion, Notice, NovelsData, PageKind, Poster, Slide,
-    appearance,
+    Feature, FocusState, Ids, MangaShelf, Motion, Notice, NovelsData, PageKind, Poster,
+    ShellLayout, Slide, appearance,
     navigation::Page,
     pages::{notice, novels::catalogue::show_details},
     styles,
@@ -121,6 +125,50 @@ fn capture(shots: &Shots, style: &str, name: &str) {
         shots.size,
     )
     .unwrap();
+}
+
+#[test]
+fn the_heading_of_a_loading_shelf_opens_its_list_in_every_style() {
+    let (pump, ui, _context) = review_window(1600, 2400);
+    let data = ui.global::<NovelsData>();
+    let titles = ["Trending", "Popular"];
+
+    let opened = Rc::new(Cell::new(0));
+    let seen = opened.clone();
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    styles::offer(&ui);
+    data.set_genres(strings(NOVEL_GENRES));
+    data.set_shelves(rows(
+        titles
+            .map(|title| MangaShelf {
+                title: title.into(),
+                ..Default::default()
+            })
+            .into(),
+    ));
+    data.set_shelf_states(rows(vec![1, 1]));
+    data.on_see_all(move |row| seen.set(row));
+    ui.set_page(PageKind::Novels);
+
+    for style in styles::STYLES {
+        let mut settings = ProfileSettings::default();
+
+        settings.appearance.style = style.key.into();
+        appearance::apply(&ui, &settings, &[]);
+        data.set_scroll(0.);
+        pump.pass(Duration::from_millis(100));
+
+        for (row, title) in (1..).zip(titles) {
+            for shelf in all_labelled(&ui, &format!("Show {title}")) {
+                click(&pump, &ui, middle(shelf));
+                pump.pass(Duration::from_millis(100));
+            }
+            click_labelled(&pump, &ui, &format!("Open {title}"));
+
+            assert_eq!(opened.replace(0), row, "{}: {title}", style.key);
+        }
+    }
 }
 
 #[test]
@@ -271,5 +319,13 @@ fn review_novel_discovery() {
         data.set_grid_cards(posters(&covers, 0, 45));
         data.set_grid(true);
         capture(&shots, style.key, "grid");
+        data.set_grid_cards(Default::default());
+        data.set_grid_busy(true);
+        capture(&shots, style.key, "grid-loading");
+        data.set_grid_busy(false);
+        data.set_grid_error(true);
+        capture(&shots, style.key, "grid-offline");
+        data.set_grid_error(false);
+        capture(&shots, style.key, "grid-empty");
     }
 }

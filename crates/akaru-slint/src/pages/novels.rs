@@ -416,7 +416,6 @@ pub struct NovelsController {
     preparing: Cell<usize>,
     patient: Cell<bool>,
     names: RefCell<BTreeSet<String>>,
-    wanted: RefCell<Option<String>>,
     provider_slots: RefCell<BTreeMap<usize, (String, i32)>>,
     generation: Cell<u64>,
     restore: Cell<Option<Saved>>,
@@ -481,7 +480,6 @@ impl NovelsController {
             preparing: Cell::default(),
             patient: Cell::default(),
             names: RefCell::default(),
-            wanted: RefCell::default(),
             provider_slots: RefCell::default(),
             generation: Cell::default(),
             restore: Cell::default(),
@@ -847,7 +845,6 @@ impl NovelsController {
         self.generation.set(self.generation.get().wrapping_add(1));
         self.pending.set(0);
         self.preparing.set(0);
-        self.wanted.take();
         self.names.replace(names(&query, &aliases));
         self.be_patient();
         self.provider_slots.borrow_mut().clear();
@@ -1170,7 +1167,6 @@ impl NovelsController {
             drop(discovery);
             self.restore_grid();
         }
-        self.open_wanted();
     }
 
     fn choose_features(&self) {

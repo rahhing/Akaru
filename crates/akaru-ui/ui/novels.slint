@@ -468,12 +468,16 @@ component NovelGrid inherits RailPage {
     property <int> columns: GridMetrics.columns(root.width - 2 * root.gutter);
     property <bool> ready: NovelsData.grid-more && !NovelsData.grid-error && !NovelsData.grid-busy;
     property <bool> near-end: root.ready && grid.y + grid.height + root.content-y < root.height + grid.pitch;
+    property <bool> bare: NovelsData.grid-cards.length == 0;
+    property <bool> without-novels: root.bare && !NovelsData.grid-more && !NovelsData.grid-error && !NovelsData.grid-busy;
+    property <int> waiting-rows: root.bare ? 3 : 1;
+    property <length> cards-end: grid.y + (root.bare ? 0px : grid.height + GridMetrics.gap);
     property <bool> back-focused: FocusState.is(Ids.novels, 61001, 0);
     property <bool> retry-focused: FocusState.is(Ids.novels, 61002, 0);
 
     content-width: root.width;
     content-height: grid.y + grid.height + Tokens.section-gap-wide + ShellLayout.bottom-overlay
-        + (NovelsData.grid-busy ? grid.pitch : NovelsData.grid-error ? Look.row-height : 0px);
+        + (NovelsData.grid-busy ? root.waiting-rows * grid.pitch : NovelsData.grid-error ? Look.row-height : 0px);
     content-y <=> NovelsData.grid-scroll;
     init => { NovelsData.columns = root.columns; if root.near-end { NovelsData.more(); } }
     changed columns => { NovelsData.columns = root.columns; }
@@ -518,20 +522,21 @@ component NovelGrid inherits RailPage {
 
     if NovelsData.grid-busy: WaitingGrid {
         x: grid.x;
-        y: grid.y + grid.height + GridMetrics.gap;
+        y: root.cards-end;
         width: grid.width;
         columns: root.columns;
-        rows: 1;
+        rows: root.waiting-rows;
         gap: GridMetrics.gap;
     }
 
-    if NovelsData.grid-error: RowNotice {
+    if NovelsData.grid-error || root.without-novels: RowNotice {
         x: grid.x;
-        y: grid.y + grid.height + GridMetrics.gap;
+        y: root.cards-end;
         width: grid.width;
-        text: "Couldn’t load more novels";
-        action: "Try again";
-        warning: true;
+        text: !NovelsData.grid-error ? "No novels in this genre yet"
+            : root.bare ? "Couldn’t load these novels" : "Couldn’t load more novels";
+        action: NovelsData.grid-error ? "Try again" : "";
+        warning: NovelsData.grid-error;
         focused: root.retry-focused;
         pressed => { NovelsData.more(); }
     }

@@ -94,33 +94,8 @@ impl Grid {
 
 impl NovelsController {
     pub(super) fn open_list(&self, row: i32) {
-        if self.unsettled() {
-            let title = self
-                .shelves
-                .borrow()
-                .get(row.saturating_sub(1) as usize)
-                .map(|shelf| shelf.title.clone());
-
-            self.wanted.replace(title);
-            return;
-        }
-
         self.restore.take();
         self.expand(row, 1);
-    }
-
-    pub(super) fn open_wanted(&self) {
-        let at = self.wanted.borrow().as_ref().and_then(|title| {
-            self.shelves
-                .borrow()
-                .iter()
-                .position(|shelf| shelf.title == *title && !shelf.cards.is_empty())
-        });
-
-        if let Some(index) = at {
-            self.wanted.take();
-            self.open_list(index as i32 + 1);
-        }
     }
 
     pub(super) fn expand(&self, row: i32, resume: u32) {
@@ -157,6 +132,7 @@ impl NovelsController {
             .collect();
 
         let page = last_page(1, next);
+        let incomplete = cards.is_empty() || resume > page;
         let grid = Grid {
             cards,
             hidden,
@@ -186,7 +162,7 @@ impl NovelsController {
         data.set_grid(true);
         self.sync_focus(&ui);
         self.focus.borrow_mut().enter(&ui, focus::row(GRID), 0);
-        if resume > page && next.is_some() {
+        if incomplete {
             self.more();
         }
     }
@@ -342,6 +318,17 @@ impl NovelsController {
         }
     }
 
+    fn enter_grid(&self, ui: &AppWindow) {
+        let mut focus = self.focus.borrow_mut();
+
+        if focus
+            .focus()
+            .is_some_and(|focus| focus.row == focus::row(BACK))
+        {
+            focus.enter(ui, focus::row(GRID), 0);
+        }
+    }
+
     pub(super) fn more(&self) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
@@ -393,6 +380,7 @@ impl NovelsController {
                 };
 
                 let mut added = Vec::new();
+                let opening = grid.cards.is_empty();
 
                 grid.task = None;
                 match result {
@@ -429,6 +417,8 @@ impl NovelsController {
                 let resume =
                     grid.next.is_some_and(|next| next <= grid.resume) && !data.get_grid_error();
 
+                let opened = opening && !grid.cards.is_empty();
+
                 drop(state);
 
                 let cards = data.get_grid_cards();
@@ -439,6 +429,9 @@ impl NovelsController {
                 data.set_grid_busy(false);
                 this.picture_grid(&ui);
                 this.sync_focus(&ui);
+                if opened {
+                    this.enter_grid(&ui);
+                }
                 if resume {
                     this.more();
                 } else {

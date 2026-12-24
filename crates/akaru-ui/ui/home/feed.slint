@@ -19,7 +19,8 @@ export global Feed {
         return self.catalogue && row > 0 && row == NovelsData.filter-before;
     }
     public pure function lists(rail: HomeRail) -> bool {
-        return rail.kind == 3 || (self.catalogue && rail.posters.length > 0);
+        return rail.kind == 3
+            || (self.catalogue && (rail.posters.length > 0 || (rail.loading && rail.title != "")));
     }
     public pure function list-focused(row: int) -> bool {
         return self.catalogue && FocusState.is(Ids.novels, Ids.lists-row + row, 0);

@@ -2788,9 +2788,10 @@ anime* for light novels and Korean, Chinese and Japanese web novels, then two ge
 filters every catalogue shelf below it. A shelf that is still loading, empty or failed says so in
 its own place and never moves the others. The heading of a catalogue shelf opens the whole list as
 a grid that loads more at its end and comes back to the same card. It holds the covers of four rows
-around the window, and ends after four pages in a row that bring no new title. A heading pressed
-while a new genre is still loading opens the new list as soon as it is there. The page waits at most
-1.2 seconds for the reader's own shelves; later ones are added above the catalogue.
+around the window, and ends after four pages in a row that bring no new title. A heading opens its
+list at once, also while its shelf is still loading or a new genre was just chosen; the grid then
+starts with waiting tiles. The page waits at most 1.2 seconds for the reader's own shelves; later
+ones are added above the catalogue.
 
 A catalogue entry opens a title page with score, year, author, chapters, genres, other names and
 similar novels. It looks for the novel in the installed providers and local files by itself. With an
