@@ -64,7 +64,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   the page alone.
 - Pulling a page down at its top refreshes it, on phones and upright tablets
   (`phone/refresh.slint`). A tablet on its side has "Refresh this page" in More, as the desktop
-  does.
+  does. A page with a sheet of its own open leaves the pull to the sheet
+  (`page-under-a-sheet` in `app.slint`).
 - Bars, sheets and pop-ups keep clear of the status bar, the island and the home line
   (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`). On an iPhone or
   iPad a tap at the clock leads every page back to its top (`Clock` in `mobile/ios.rs`), as a tap on

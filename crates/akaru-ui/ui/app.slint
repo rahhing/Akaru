@@ -266,6 +266,13 @@ export component AppWindow inherits Window {
             || page == PageKind.music;
     }
 
+    pure function page-under-a-sheet(page: PageKind) -> bool {
+        return page == PageKind.home ? HomeData.panel != 0
+            : page == PageKind.schedule ? ScheduleData.settings-open
+            : page == PageKind.my-lists ? MyListsData.filters-open || MyListsData.editing
+            : page == PageKind.title && (TitleData.source-drawer || TitleData.episode-info-open || TitleData.alert-open);
+    }
+
     function enter-again() {
         PageArt.carry();
         Motion.page-changing = true;
@@ -492,7 +499,7 @@ export component AppWindow inherits Window {
         }
 
         pages := PagePull {
-            offered: Form.phone && root.refreshable-page(root.shown-page);
+            offered: Form.phone && root.refreshable-page(root.shown-page) && !root.page-under-a-sheet(root.shown-page);
             refresh => { root.navigate(Navigation.refresh.key); }
             y: root.page-settled ? (1 - root.page-presence) * Motion.rise : (root.page-presence - 1) * Motion.lift;
             width: parent.width;
