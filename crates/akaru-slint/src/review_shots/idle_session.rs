@@ -12,6 +12,8 @@ use crate::{
 };
 
 const CHILD: &str = "AKARU_IDLE_SESSION_CHILD";
+#[cfg(target_os = "linux")]
+const ONLY_THIS_COMPUTER: &str = "ip link set lo up && exec \"$@\"";
 const MODULE: &str = "screenshot::review_shots::idle::session";
 const WINDOW: PhysicalSize = PhysicalSize {
     width: 1024,
@@ -113,11 +115,34 @@ fn runs_alone(test: &str) -> bool {
 }
 
 pub(crate) fn in_its_own_process(test: &str) -> bool {
+    is_the_child(Command::new(std::env::current_exe().unwrap()), test)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn in_its_own_process_without_network(test: &str) -> bool {
+    let mut command = Command::new("unshare");
+
+    command
+        .args(["--user", "--map-root-user", "--net", "--"])
+        .args(["sh", "-c", ONLY_THIS_COMPUTER, "sh"])
+        .arg(std::env::current_exe().unwrap());
+
+    is_the_child(command, test)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn in_its_own_process_without_network(test: &str) -> bool {
+    println!("{test} is skipped: only Linux can close off the network for it");
+
+    false
+}
+
+fn is_the_child(mut command: Command, test: &str) -> bool {
     let alone = std::env::var_os(CHILD).is_some();
 
     if !alone {
         let folder = tempfile::tempdir().unwrap();
-        let output = Command::new(std::env::current_exe().unwrap())
+        let output = command
             .args(["--exact", test, "--nocapture"])
             .env(CHILD, "1")
             .env("HOME", folder.path())

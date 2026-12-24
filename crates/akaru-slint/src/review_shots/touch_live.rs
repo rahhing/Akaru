@@ -17,8 +17,10 @@ use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
 use super::{
-    super::{super::super::setup, access::field_label},
-    KEYBOARD, PHONE, TABLET, Walk, every_item, in_its_own_process, label, placed, step,
+    super::{
+        super::super::setup, access::field_label, session::in_its_own_process_without_network,
+    },
+    KEYBOARD, PHONE, TABLET, Walk, every_item, label, placed, step,
 };
 use crate::{
     Form, Motion, Options, PageKind, SafeEdges, bind_session, navigation::Page, prepare_profile,
@@ -69,7 +71,7 @@ const MOVEMENT: Duration = Duration::from_millis(1200);
 const SHORT_MOVEMENT: Duration = Duration::from_millis(600);
 
 fn runs_alone(module: &str, test: &str) -> bool {
-    in_its_own_process(&format!("{}::live::{module}::{test}", super::MODULE))
+    in_its_own_process_without_network(&format!("{}::live::{module}::{test}", super::MODULE))
 }
 
 fn config(folder: &Path) -> StartConfig {
