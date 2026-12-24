@@ -16,10 +16,11 @@ use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
 use crate::{
-    AniListId, App, Availability, Card, EpisodeCard, EpisodeRef, LibraryQuery, LocalFileId,
+    AniListId, App, Availability, Card, ConnectionStatus, EpisodeCard, EpisodeRef, LibraryQuery,
     LocalLibraryError, MediaError, PlayOptions, PlaybackIdentity, PlaybackSession, PlaybackSource,
-    ServerId, ServerItemId, ServerSeason, ServerTitleView, SpecialCode, TitleKey, TitleKind,
-    TitleView, TmdbKey, TmdbKind, View,
+    ServerError, ServerId, ServerItemId, ServerSeason, ServerSummary, ServerTitleView, SpecialCode,
+    TitleKey, TitleKind, TitleView, TmdbKey, TmdbKind, View,
+    downloads::{saved_copy_id, saved_copy_key},
     media::MediaProfile,
     season_metadata::{is_generic_season_title, merge_season_metadata},
 };
@@ -265,11 +266,18 @@ impl App {
         let mut roots = Vec::new();
 
         if !self.synthetic_catalog
-            && let TitleKey::Server { .. } = &requested
+            && let TitleKey::Server { server, .. } = &requested
         {
-            let view = self
+            let view = match self
                 .load_graph_server(requested.clone(), local.as_ref())
-                .await?;
+                .await
+            {
+                Ok(view) => view,
+                Err(error) => self.saved_title(&requested).ok_or_else(|| {
+                    self.server_problem(server)
+                        .map_or(error, |problem| MediaError::Server(problem).into())
+                })?,
+            };
 
             roots.push(view);
         }
@@ -383,6 +391,10 @@ impl App {
 
             other.sort_by(|first, second| first.title.card.key.cmp(&second.title.card.key));
             roots.extend(other);
+
+            if roots.is_empty() {
+                roots.extend(self.saved_title(&key));
+            }
         }
 
         if let TitleKey::AniList(id) = key
@@ -707,10 +719,12 @@ impl App {
             .map(|profile| profile.summaries())
             .unwrap_or_default();
         let local = self.local_profile().ok();
+        let is_offline = self.is_offline_mode();
 
         let mut copies: Vec<_> = episode
             .availability
             .iter()
+            .filter(|source| is_within_reach(source, is_offline, &summaries))
             .filter_map(|availability| {
                 let (name, quality, location) = match availability {
                     Availability::LocalFile(id) => {
@@ -800,10 +814,7 @@ impl App {
                 .unwrap_or_else(|| "Downloads".to_owned());
 
             copies.push(EpisodeCopy {
-                availability: Availability::LocalFile(LocalFileId::new(format!(
-                    "download:{}",
-                    local.global_key
-                ))),
+                availability: Availability::LocalFile(saved_copy_id(&local.global_key)),
                 name: "This device".to_owned(),
                 quality,
                 location: CopyLocation::Local,
@@ -934,7 +945,7 @@ impl App {
         if let Some(chosen) = chosen {
             let is_downloaded_choice = matches!(
                 &chosen,
-                Availability::LocalFile(id) if id.as_str().starts_with("download:")
+                Availability::LocalFile(id) if saved_copy_key(id).is_some()
             );
 
             if !is_downloaded_choice
@@ -963,7 +974,34 @@ impl App {
             }
         }
 
-        Err(failure.unwrap_or(CatalogError::NoCopy))
+        Err(failure.unwrap_or_else(|| self.why_no_copy_is_left(episode)))
+    }
+
+    fn why_no_copy_is_left(&self, episode: &EpisodeCard) -> CatalogError {
+        let server = episode.availability.iter().find_map(|source| match source {
+            Availability::ServerItem { server, .. } => Some(server),
+            _ => None,
+        });
+
+        server
+            .and_then(|server| self.server_problem(server))
+            .map_or(CatalogError::NoCopy, |problem| {
+                MediaError::Server(problem).into()
+            })
+    }
+
+    fn server_problem(&self, server: &ServerId) -> Option<ServerError> {
+        if self.is_offline_mode() {
+            return Some(ServerError::Offline);
+        }
+
+        let (_, profile) = self.media_profile().ok()?;
+
+        profile
+            .summaries()
+            .into_iter()
+            .find(|summary| summary.id == *server)?
+            .problem()
     }
 
     async fn prepare_copy(
@@ -973,10 +1011,9 @@ impl App {
         mut options: PlayOptions,
     ) -> Result<CatalogPlayback, CatalogError> {
         match availability {
-            Availability::LocalFile(id) if id.as_str().starts_with("download:") => {
-                let global_key = id.as_str().strip_prefix("download:").unwrap_or(id.as_str());
-                let copy = self
-                    .local_copy_by_key(global_key)
+            Availability::LocalFile(id) if saved_copy_key(&id).is_some() => {
+                let copy = saved_copy_key(&id)
+                    .and_then(|key| self.local_copy_by_key(key))
                     .ok_or_else(|| CatalogError::UnknownCopy(Availability::LocalFile(id)))?;
                 let profile = self.active_profile().ok_or(MediaError::ProfileRequired)?;
                 let owner = self.media_profile().ok();
@@ -1542,6 +1579,20 @@ fn lan_endpoint(endpoint: &Url) -> bool {
                 || plex.is_some_and(|ip| !is_public_address(ip))
         }
         None => false,
+    }
+}
+
+fn is_within_reach(source: &Availability, is_offline: bool, servers: &[ServerSummary]) -> bool {
+    match source {
+        Availability::LocalFile(file) => saved_copy_key(file).is_none(),
+        Availability::ServerItem { server, .. } => {
+            !is_offline
+                && servers
+                    .iter()
+                    .find(|summary| summary.id == *server)
+                    .is_none_or(|summary| summary.status == ConnectionStatus::Online)
+        }
+        _ => true,
     }
 }
 

@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use super::model::DownloadError;
 use crate::{
-    App, Availability, EpisodeCard, PlaybackIdentity, ServerError, ServerSeason,
+    App, Availability, EpisodeCard, PlaybackIdentity, ServerSeason,
     media::{Media, MediaProfile},
 };
 
@@ -171,14 +171,52 @@ impl ServerDownloads<'_> {
         Ok(self.media.downloads.enqueue(request)?)
     }
 
-    async fn identity(&self, item: &mut Item) -> PlaybackIdentity {
-        let show = self
-            .media_profile
-            .playback_show(self.session, item, false)
-            .await;
-        let index = self.media.tracking.index.read().clone();
+    fn pictures(&self, item: &Item, show: Option<&Item>, video: &str) -> Vec<Attachment> {
+        let is_episode = item.kind == MediaKind::Episode;
+        let title = if is_episode { show } else { Some(item) };
+        let poster = title.and_then(|title| title.artwork.poster.as_deref());
+        let backdrop = title.and_then(|title| title.artwork.backdrop.as_deref());
+        let still = item.artwork.poster.as_deref().filter(|_| is_episode);
+        let beside = if is_episode {
+            video.rsplit_once('/').map_or(video, |(season, _)| season)
+        } else {
+            video
+        };
 
-        PlaybackIdentity::for_server(item, show.as_ref(), index.as_deref())
+        [
+            (
+                AttachmentKind::Poster,
+                poster,
+                media_folder_attachment_path(beside, "poster", "jpg"),
+            ),
+            (
+                AttachmentKind::Backdrop,
+                backdrop,
+                media_folder_attachment_path(beside, "backdrop", "jpg"),
+            ),
+            (
+                AttachmentKind::Thumb,
+                still,
+                sidecar_relative_path(video, "thumb", "jpg"),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(kind, path, relative_path)| {
+            let url = self.session.source.artwork_url(path?).ok()?;
+
+            Some(Attachment {
+                kind,
+                relative_path,
+                source: AttachmentSource::Http(HttpSource {
+                    auth: SourceAuth::Server(self.session.id.clone()),
+                    url: url.into(),
+                    headers: Vec::new(),
+                    expected_bytes: None,
+                    checksum: None,
+                }),
+            })
+        })
+        .collect()
     }
 
     pub async fn prepare(
@@ -203,7 +241,10 @@ impl ServerDownloads<'_> {
             return Err(DownloadError::NoDownloadableParts);
         }
 
-        let identity = self.identity(&mut item).await;
+        let show = media_profile.playback_show(session, &mut item, false).await;
+        let index = self.media.tracking.index.read().clone();
+
+        let identity = PlaybackIdentity::for_server(&item, show.as_ref(), index.as_deref());
         let global_key = format!("{}:{}", session.id, item.id);
         let tag = download_tag(&global_key);
         let server_name = media_profile
@@ -339,30 +380,8 @@ impl ServerDownloads<'_> {
             }
         }
 
-        if include_extras
-            && let Some(poster) = &item.artwork.poster
-            && let Ok(url) = session.source.endpoint().map_or_else(
-                || Err(ServerError::NoEndpoint),
-                |base| {
-                    base.join(poster.trim_start_matches('/')).map_err(|_| {
-                        ServerError::InvalidInput {
-                            field: "poster URL",
-                        }
-                    })
-                },
-            )
-        {
-            attachments.push(Attachment {
-                kind: AttachmentKind::Poster,
-                relative_path: media_folder_attachment_path(&primary_rel, "poster", "jpg"),
-                source: AttachmentSource::Http(HttpSource {
-                    auth: SourceAuth::Server(session.id.clone()),
-                    url: url.to_string(),
-                    headers: Vec::new(),
-                    expected_bytes: None,
-                    checksum: None,
-                }),
-            });
+        if include_extras {
+            attachments.extend(self.pictures(&item, show.as_ref(), &primary_rel));
         }
 
         Ok(EnqueueRequest {

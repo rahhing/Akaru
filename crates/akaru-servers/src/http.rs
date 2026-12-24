@@ -193,6 +193,7 @@ pub struct ServerHttp {
     policy: RetryPolicy,
     limit: Arc<RateLimit>,
     tls_root: Option<Arc<[u8]>>,
+    is_allowed: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
 impl ServerHttp {
@@ -224,7 +225,13 @@ impl ServerHttp {
             policy,
             limit: Arc::new(RateLimit::per_second(requests_per_second)),
             tls_root: None,
+            is_allowed: Arc::new(|| true),
         }
+    }
+
+    pub fn while_allowed(mut self, is_allowed: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        self.is_allowed = Arc::new(is_allowed);
+        self
     }
 
     async fn exchange(
@@ -258,6 +265,10 @@ impl ServerHttp {
         };
 
         self.limit.acquire().await;
+
+        if !(self.is_allowed)() {
+            return Err(ServerError::Offline);
+        }
 
         self.wire.send(wire).await.map_err(map_fetch_error)
     }

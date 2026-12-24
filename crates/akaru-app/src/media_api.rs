@@ -19,7 +19,7 @@ impl App {
 
     pub async fn restore_servers(&self) -> Result<Vec<ServerSummary>, MediaError> {
         self.with_media(|media, owner| async move {
-            owner.restore(&media).await?;
+            owner.restore_or_retry(&media).await?;
 
             Ok(owner.summaries())
         })

@@ -245,6 +245,12 @@ pub enum AttachmentKind {
     Chapters,
 }
 
+impl AttachmentKind {
+    pub(crate) fn belongs_to_the_folder(&self) -> bool {
+        matches!(self, Self::Poster | Self::Backdrop)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AttachmentSource {
     Http(HttpSource),

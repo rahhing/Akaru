@@ -1,9 +1,10 @@
 use std::{fs, net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
 use akaru_app::{
-    App, Availability, CatalogPlayback, DownloadState, EnqueueOutcome, EpisodeCard, EpisodeRef,
-    MediaBrowserKind, MediaDuration, PlayOptions, PlaybackEvent, PlaybackProgress, PlaybackSession,
-    ServerSeason, SpecialCode, StartConfig, TitleKey, TmdbKey, TmdbKind,
+    App, Availability, CatalogError, CatalogPlayback, ConnectionStatus, DomainEvent, DownloadState,
+    EnqueueOutcome, EpisodeCard, EpisodeRef, MediaBrowserKind, MediaDuration, MediaError,
+    PlayOptions, PlaybackEvent, PlaybackProgress, PlaybackSession, ServerError, ServerSeason,
+    ServerTitleView, SpecialCode, StartConfig, TitleKey, TitleKind, TmdbKey, TmdbKind,
 };
 use akaru_net::AddressPolicy;
 use akaru_secrets::MemorySecretStore;
@@ -29,7 +30,23 @@ fn show() -> Value {
         "Id": "show",
         "Name": "Lanterns",
         "Type": "Series",
-        "ProviderIds": { "Tmdb": "4711" }
+        "ProviderIds": { "Tmdb": "4711" },
+        "ImageTags": { "Primary": "tall" },
+        "BackdropImageTags": ["wide"]
+    })
+}
+
+fn film() -> Value {
+    json!({
+        "Id": "film",
+        "Name": "Low Tide",
+        "Type": "Movie",
+        "ProductionYear": 2021,
+        "ProviderIds": { "Tmdb": "12" },
+        "ImageTags": { "Primary": "tall" },
+        "BackdropImageTags": ["wide"],
+        "RunTimeTicks": 1_200_000_000_u64,
+        "UserData": { "Played": false, "PlaybackPositionTicks": 0 }
     })
 }
 
@@ -54,6 +71,7 @@ fn episode((season, number): (u32, u32)) -> Value {
         "SeasonId": format!("s{season}"),
         "ParentIndexNumber": season,
         "IndexNumber": number,
+        "ImageTags": { "Primary": "still" },
         "RunTimeTicks": 1_200_000_000_u64,
         "UserData": { "Played": false, "PlaybackPositionTicks": 0 }
     })
@@ -94,6 +112,7 @@ fn router(asked: Arc<Mutex<Vec<String>>>) -> Router {
             get(|AxumPath(id): AxumPath<String>| async move {
                 let row = match id.as_str() {
                     "show" => Some(show()),
+                    "film" => Some(film()),
                     "s0" | "s1" | "s2" => id[1..].parse().ok().map(season),
                     _ => EPISODES
                         .into_iter()
@@ -152,6 +171,14 @@ fn router(asked: Arc<Mutex<Vec<String>>>) -> Router {
         .route(
             "/Videos/{id}/stream",
             get(|AxumPath(id): AxumPath<String>| async move { id }),
+        )
+        .route(
+            "/Items/{id}/Images/Primary",
+            get(|AxumPath(id): AxumPath<String>| async move { format!("{id} upright") }),
+        )
+        .route(
+            "/Items/{id}/Images/Backdrop/0",
+            get(|AxumPath(id): AxumPath<String>| async move { format!("{id} wide") }),
         )
         .layer(from_fn(move |request: Request, next: Next| {
             asked.lock().push(request.uri().path().to_owned());
@@ -213,6 +240,29 @@ impl Home {
 
         app
     }
+
+    async fn stop_serving(&mut self) {
+        self.serving.abort();
+
+        let _ = (&mut self.serving).await;
+    }
+
+    async fn serve_again(&mut self) {
+        let listener = TcpListener::bind(self.address).await.unwrap();
+
+        self.serving = serve(listener, &self.asked);
+    }
+
+    async fn save_everything_and_close(&self) {
+        let app = self.sign_in().await;
+
+        save_everything(&app).await;
+        close(app).await;
+    }
+}
+
+async fn close(app: App) {
+    app.shutdown().await;
 }
 
 fn serve(listener: TcpListener, asked: &Arc<Mutex<Vec<String>>>) -> JoinHandle<()> {
@@ -254,6 +304,30 @@ fn item_id(episode: &EpisodeCard) -> String {
             _ => None,
         })
         .unwrap()
+}
+
+fn lanterns() -> TitleKey {
+    TitleKey::Tmdb(TmdbKey {
+        kind: TmdbKind::Tv,
+        id: 4711,
+    })
+}
+
+fn picture(address: Option<&str>) -> String {
+    let path = Url::parse(address.unwrap())
+        .unwrap()
+        .to_file_path()
+        .unwrap();
+
+    fs::read_to_string(path).unwrap()
+}
+
+fn all_episodes(view: &ServerTitleView) -> Vec<EpisodeCard> {
+    view.seasons
+        .snapshot()
+        .iter()
+        .flat_map(|season| season.episodes.snapshot())
+        .collect()
 }
 
 fn is_saved(app: &App, episode: &EpisodeCard) -> bool {
@@ -303,16 +377,18 @@ fn season_items(season: &ServerSeason) -> Vec<String> {
 }
 
 async fn save_everything(app: &App) {
-    let outcomes = app.download_title(server_key("show")).await.unwrap();
+    let mut outcomes = app.download_title(server_key("show")).await.unwrap();
 
-    assert_eq!(outcomes.len(), EPISODES.len());
+    outcomes.extend(app.download_title(server_key("film")).await.unwrap());
+
+    assert_eq!(outcomes.len(), EPISODES.len() + 1);
     assert!(
         outcomes
             .iter()
             .all(|outcome| matches!(outcome, EnqueueOutcome::Enqueued(_)))
     );
 
-    wait_saved(app, EPISODES.len()).await;
+    wait_saved(app, EPISODES.len() + 1).await;
 }
 
 fn assert_inside(path: &Path, directory: &Path) {
@@ -360,7 +436,7 @@ async fn every_season_is_saved_marked_and_played_as_its_own() {
     assert!(is_saved(&app, &first));
     assert!(!is_saved(&app, &second));
 
-    app.shutdown().await;
+    close(app).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -384,10 +460,7 @@ async fn a_saved_episode_keeps_the_identity_of_its_stream() {
 
         (job.canonical_title.clone(), job.canonical_episode.clone())
     };
-    let show = Some(TitleKey::Tmdb(TmdbKey {
-        kind: TmdbKind::Tv,
-        id: 4711,
-    }));
+    let show = Some(lanterns());
 
     assert_eq!(
         stored("s1e2"),
@@ -403,8 +476,7 @@ async fn a_saved_episode_keeps_the_identity_of_its_stream() {
         )
     );
 
-    home.serving.abort();
-    app.shutdown().await;
+    close(app).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -434,5 +506,227 @@ async fn a_saved_copy_and_its_stream_share_their_place() {
     assert!(!untouched.is_local_copy());
     assert_eq!(untouched.source.start_in_part, MediaDuration::default());
 
-    app.shutdown().await;
+    close(app).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_saved_show_opens_and_plays_without_its_server() {
+    let mut home = Home::new().await;
+    let place = MediaDuration::from_millis(45_000);
+    let app = home.sign_in().await;
+
+    save_everything(&app).await;
+
+    let view = app.catalog_title(server_key("show")).await.unwrap();
+
+    stop_at(&play(&app, &all_episodes(&view)[4]).await, place).await;
+    close(app).await;
+    home.stop_serving().await;
+
+    let app = home.open().await;
+
+    for requested in [server_key("s2e1"), lanterns()] {
+        let view = app.catalog_title(requested).await.unwrap();
+        let card = &view.title.card;
+        let seasons = view.seasons.snapshot();
+        let episodes = all_episodes(&view);
+
+        assert_eq!((&card.key, card.title.as_str()), (&lanterns(), "Lanterns"));
+        assert_eq!(picture(card.artwork.poster.as_deref()), "show upright");
+        assert_eq!(picture(card.artwork.backdrop.as_deref()), "show wide");
+        assert_eq!(
+            seasons
+                .iter()
+                .map(|season| (season.name.as_str(), season_items(season)))
+                .collect::<Vec<_>>(),
+            [
+                ("Specials", vec!["s0e1".to_owned()]),
+                ("Season 1", vec!["s1e1".to_owned(), "s1e2".to_owned()]),
+                ("Season 2", vec!["s2e1".to_owned(), "s2e2".to_owned()]),
+            ]
+        );
+
+        for episode in &episodes {
+            let copies = app.episode_copies(episode);
+            let session = play(&app, episode).await;
+
+            assert_eq!(copies.len(), 1);
+            assert_eq!(copies[0].name, "This device");
+            assert_eq!(played_file(&session), item_id(episode));
+            assert_eq!(
+                picture(episode.thumbnail.as_deref()),
+                format!("{} upright", item_id(episode))
+            );
+        }
+
+        assert_eq!(play(&app, &episodes[4]).await.source.start_in_part, place);
+        assert_eq!(
+            play(&app, &episodes[2]).await.source.start_in_part,
+            MediaDuration::default()
+        );
+    }
+
+    close(app).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_saved_movie_opens_and_plays_without_its_server() {
+    let mut home = Home::new().await;
+
+    home.save_everything_and_close().await;
+    home.stop_serving().await;
+
+    let app = home.open().await;
+    let view = app.catalog_title(server_key("film")).await.unwrap();
+    let card = &view.title.card;
+    let episodes = view.title.episodes.snapshot();
+
+    let session = play(&app, &episodes[0]).await;
+
+    assert_eq!((card.title.as_str(), card.year), ("Low Tide", 2021));
+    assert_eq!(card.kind, TitleKind::Movie);
+    assert_eq!(picture(card.artwork.poster.as_deref()), "film upright");
+    assert!(view.seasons.snapshot().is_empty());
+    assert_eq!(episodes.len(), 1);
+    assert_eq!(played_file(&session), "film");
+
+    close(app).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_title_that_is_not_saved_says_why_it_does_not_open_or_play() {
+    let mut home = Home::new().await;
+
+    let app = home.sign_in().await;
+
+    let view = app.catalog_title(server_key("show")).await.unwrap();
+    let episode = all_episodes(&view)[0].clone();
+    let failure = async |app: &App| {
+        app.prepare_catalog_playback(&episode, None, PlayOptions::default())
+            .await
+            .err()
+    };
+    let refusal = async |app: &App| app.catalog_title(server_key("show")).await.err();
+
+    app.set_offline_mode(true).unwrap();
+
+    for error in [refusal(&app).await, failure(&app).await] {
+        assert!(matches!(
+            error,
+            Some(CatalogError::Media(MediaError::Server(
+                ServerError::Offline
+            )))
+        ));
+    }
+
+    app.set_offline_mode(false).unwrap();
+    close(app).await;
+    home.stop_serving().await;
+
+    let app = home.open().await;
+
+    for error in [refusal(&app).await, failure(&app).await] {
+        assert!(matches!(
+            error,
+            Some(CatalogError::Media(MediaError::Server(
+                ServerError::Connect
+            )))
+        ));
+    }
+
+    close(app).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn offline_mode_asks_no_server_until_it_is_turned_off() {
+    let home = Home::new().await;
+    let app = home.sign_in().await;
+
+    save_everything(&app).await;
+
+    let use_everything = async |app: &App| {
+        let view = app.catalog_title(server_key("s1e1")).await.unwrap();
+
+        for episode in all_episodes(&view) {
+            assert_eq!(played_file(&play(app, &episode).await), item_id(&episode));
+        }
+
+        assert!(app.server_home(None).await.is_ok());
+        assert!(app.server_libraries(ServerId::new("home")).await.is_err());
+    };
+
+    app.set_offline_mode(true).unwrap();
+    home.asked.lock().clear();
+
+    use_everything(&app).await;
+
+    close(app).await;
+
+    let app = home.open().await;
+
+    use_everything(&app).await;
+
+    let servers = app.restore_servers().await.unwrap();
+    let mut events = app.subscribe_events();
+
+    assert_eq!(servers[0].status, ConnectionStatus::Offline);
+    assert_eq!(*home.asked.lock(), Vec::<String>::new());
+
+    app.set_offline_mode(false).unwrap();
+
+    let connected = timeout(Duration::from_secs(5), async {
+        loop {
+            if let DomainEvent::ServerConnected { server } = events.recv().await.unwrap() {
+                return server;
+            }
+        }
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(connected, ServerId::new("home"));
+    assert!(app.catalog_title(server_key("show")).await.is_ok());
+
+    close(app).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_that_was_off_at_the_start_is_tried_again() {
+    let mut home = Home::new().await;
+
+    close(home.sign_in().await).await;
+    home.stop_serving().await;
+
+    let app = home.open().await;
+    let status = async || app.restore_servers().await.unwrap()[0].status;
+
+    assert_eq!(status().await, ConnectionStatus::Offline);
+
+    home.serve_again().await;
+
+    assert_eq!(status().await, ConnectionStatus::Online);
+    assert!(app.catalog_title(server_key("show")).await.is_ok());
+
+    close(app).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_pictures_of_a_show_stay_until_its_last_episode_is_removed() {
+    let home = Home::new().await;
+    let app = home.sign_in().await;
+    let show = home.directory.path().join("downloads/Shows/Lanterns");
+
+    save_everything(&app).await;
+
+    for (season, number) in EPISODES {
+        assert!(show.join("poster.jpg").is_file());
+        assert!(show.join("backdrop.jpg").is_file());
+
+        app.remove_download(&format!("home:s{season}e{number}"))
+            .unwrap();
+    }
+
+    assert!(!show.exists());
+
+    close(app).await;
 }

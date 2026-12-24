@@ -59,7 +59,7 @@ pub(super) async fn run_worker(
                 Ok(updated) => {
                     let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
                 }
-                Err(DownloadEngineError::NotFound(_)) => delete_job_files(&root, &job),
+                Err(DownloadEngineError::NotFound(_)) => delete_job_files(&inner, &root, &job),
                 Err(_) => {}
             }
         }

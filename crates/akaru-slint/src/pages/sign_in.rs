@@ -547,6 +547,9 @@ fn problem(error: &SignInError) -> &'static str {
         | ServerError::MissingIdentity => {
             "The server didn’t answer. Check the address and that the server is running."
         }
+        ServerError::Offline => {
+            "Offline mode is on. Turn it off in Downloads to connect to a media server."
+        }
         ServerError::InvalidCertificate => {
             "This server’s security certificate isn’t trusted, so Akaru didn’t connect."
         }

@@ -146,6 +146,9 @@ impl Source for MediaBrowserClient {
     fn stream_headers(&self, url: &Url) -> ServerResult<Vec<(String, String)>> {
         self.connection.stream_headers(url)
     }
+    fn artwork_url(&self, path: &str) -> ServerResult<Url> {
+        self.connection.resource_url(path)
+    }
     async fn fetch_artwork(
         &self,
         path: &str,

@@ -12,6 +12,8 @@ impl App {
 
         if offline {
             self.link.suspend(&self.scope.runtime());
+        } else if let Ok((_, profile)) = self.media_profile() {
+            profile.retry_servers.notify_one();
         }
         if let Some(profile) = self.active_profile() {
             self.scope.emit(DomainEvent::SettingsChanged {

@@ -300,6 +300,9 @@ macro_rules! capabilities {
             ) -> ServerResult<Vec<(String, String)>> {
                 self.stream_headers(url)
             }
+            fn artwork_url(&self, _path: &str) -> ServerResult<Url> {
+                Err(ServerError::Unsupported { feature: "artwork" })
+            }
             async fn fetch_artwork(
                 &self, _path: &str, _width: u32, _height: u32, _cover: bool,
             ) -> ServerResult<FetchResponse> {

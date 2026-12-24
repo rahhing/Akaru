@@ -3,6 +3,7 @@ mod file_sets;
 mod model;
 mod offline;
 mod saved_episode;
+mod saved_titles;
 mod server_items;
 mod sync_rules;
 pub mod trip;
@@ -18,7 +19,7 @@ use akaru_downloads::{
     episode_relative_path, extension_from_url, movie_relative_path, normalize_extension,
     sidecar_relative_path,
 };
-use akaru_types::{EpisodeRef, ExtensionId, ProfileId, TitleKey};
+use akaru_types::{EpisodeRef, ExtensionId, LocalFileId, ProfileId, TitleKey};
 use tokio::sync::broadcast;
 
 pub(crate) use self::credentials::ServerCredentials;
@@ -30,6 +31,16 @@ pub use self::{
     saved_episode::SavedEpisode,
 };
 use crate::{App, EpisodeCard};
+
+const SAVED_COPY: &str = "download:";
+
+pub(crate) fn saved_copy_id(global_key: &str) -> LocalFileId {
+    LocalFileId::new(format!("{SAVED_COPY}{global_key}"))
+}
+
+pub(crate) fn saved_copy_key(file: &LocalFileId) -> Option<&str> {
+    file.as_str().strip_prefix(SAVED_COPY)
+}
 
 pub(crate) fn spawn_event_bridge(downloads: &Arc<DownloadEngine>, scope: &akaru_core::AppScope) {
     let mut rx = downloads.subscribe();

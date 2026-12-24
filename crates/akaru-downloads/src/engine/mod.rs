@@ -544,7 +544,7 @@ impl DownloadEngine {
             existing
         };
 
-        delete_job_files(&root, &removed);
+        delete_job_files(&self.inner, &root, &removed);
         clean_reading_requests(&self.inner, &removed);
 
         let _ = self.inner.events.send(DownloadEvent::Removed {
@@ -622,7 +622,7 @@ impl DownloadEngine {
                 worker.token.cancel();
             }
 
-            delete_job_files(&root, &job);
+            delete_job_files(&self.inner, &root, &job);
             clean_reading_requests(&self.inner, &job);
             deleted_files = true;
 

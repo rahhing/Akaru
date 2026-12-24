@@ -16,6 +16,8 @@ pub enum ServerError {
     ClientBuild,
     #[error("couldn’t load the security certificate for this server")]
     InvalidCertificate,
+    #[error("offline mode is on. Turn it off in Downloads to use your media servers")]
+    Offline,
     #[error("the media server took too long to answer. Try again")]
     Timeout,
     #[error("couldn’t reach the media server. Check that it is running")]
