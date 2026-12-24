@@ -1,6 +1,6 @@
 use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 
-use akaru_app::{AutoDownloaderTab, ProfileSettings};
+use akaru_app::{AutoDownloaderTab, ProfileSettings, SettingsTab};
 use i_slint_core::{
     InternalToken,
     accessibility::AccessibleStringProperty,
@@ -19,9 +19,10 @@ use super::{
     step,
 };
 use crate::{
-    AppWindow, BackdropSpotlightData, DownloadsData, Form, HomeData, LinkData, MangaImage,
-    MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation, PageKind,
-    PlaybackFailure, SafeEdges, SpotlightData, TitleMenu, VideoData, appearance, form,
+    AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LinkData,
+    MangaImage, MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation,
+    PageKind, PlaybackFailure, SafeEdges, SettingsData, SpotlightData, TitleMenu, VideoData,
+    appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -1069,6 +1070,7 @@ fn return_and_scrolling_put_the_keyboard_away() {
 
     let walk = Walk::new(PHONE);
     let link = walk.ui.global::<LinkData>();
+    let settings = walk.ui.global::<SettingsData>();
 
     walk.settle();
     for (page, kind, field) in [
@@ -1100,6 +1102,17 @@ fn return_and_scrolling_put_the_keyboard_away() {
         assert!(!walk.writes(), "{field}");
     }
 
+    walk.open(Page::Settings(SettingsTab::App), PageKind::Settings);
+    walk.write_in("Search settings");
+    settings.invoke_search_changed("a".into());
+    walk.wait(Duration::from_millis(500));
+
+    assert!(walk.writes());
+
+    walk.drag(LogicalPoint::new(195.0, 640.0), 0.0, -200.0);
+
+    assert!(!walk.writes(), "Search settings");
+
     link.set_party("party".into());
     link.set_chat_open(true);
     walk.wait(Duration::from_millis(500));
@@ -1107,6 +1120,29 @@ fn return_and_scrolling_put_the_keyboard_away() {
 
     assert!(walk.press(Key::Return));
     assert!(walk.writes());
+}
+
+#[test]
+fn a_closed_sheet_leaves_the_keyboard_away() {
+    if !runs_alone("a_closed_sheet_leaves_the_keyboard_away") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let extensions = walk.ui.global::<ExtensionsData>();
+
+    walk.settle();
+    walk.open(Page::Extensions(Default::default()), PageKind::Extensions);
+    walk.write_in("Search extensions");
+    extensions.set_modal("consent".into());
+    walk.wait(Duration::from_millis(600));
+
+    assert!(!walk.writes());
+
+    extensions.set_modal(Default::default());
+    walk.wait(Duration::from_millis(600));
+
+    assert!(!walk.writes());
 }
 
 #[test]
@@ -1356,4 +1392,41 @@ fn the_back_gesture_works_on_a_laid_tablet() {
     if runs_alone("the_back_gesture_works_on_a_laid_tablet") {
         back_closes_and_leaves(LAID_TABLET);
     }
+}
+
+#[test]
+fn one_step_back_leaves_what_was_opened_after_a_settings_section() {
+    if !runs_alone("one_step_back_leaves_what_was_opened_after_a_settings_section") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let settings = walk.ui.global::<SettingsData>();
+
+    walk.settle();
+    walk.open(Page::Settings(SettingsTab::App), PageKind::Settings);
+    walk.tap(walk.named("Accounts and sharing").unwrap().center());
+
+    assert!(settings.get_inside());
+
+    walk.open(Page::Accounts, PageKind::Accounts);
+    walk.back();
+
+    assert_eq!(walk.ui.get_page(), PageKind::Settings);
+    assert!(settings.get_inside());
+
+    walk.open(Page::title(synthetic_key("1")), PageKind::Title);
+    walk.back();
+
+    assert_eq!(walk.ui.get_page(), PageKind::Settings);
+    assert!(settings.get_inside());
+
+    walk.back();
+
+    assert_eq!(walk.ui.get_page(), PageKind::Settings);
+    assert!(!settings.get_inside());
+
+    walk.back();
+
+    assert_eq!(walk.ui.get_page(), PageKind::Home);
 }

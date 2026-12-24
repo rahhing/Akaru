@@ -2,7 +2,7 @@ import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { ShellLayout } from "../settings-data.slint";
-import { FocusState } from "../state.slint";
+import { FieldFocus, FocusState } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Button, ButtonIntent } from "buttons.slint";
 import { AkaruLogo } from "logo.slint";
@@ -141,6 +141,7 @@ export component StepArea inherits Rectangle {
         content-height: content.preferred-height;
         interactive: self.content-height > self.height + 0.5px;
         mouse-drag-pan-enabled: false;
+        flicked => { if Form.touch { FieldFocus.editing = false; } }
 
         content := VerticalLayout {
             x: root.shift;

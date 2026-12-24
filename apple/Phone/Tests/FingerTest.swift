@@ -239,12 +239,17 @@ class FingerTest: XCTestCase {
     until("the field \(name)", file: file, line: line) {
       let before = place
 
-      place = field(name)?.middle
+      place = field(name).map(spot(of:))
       return place != nil && place == before
     }
     if let place { at(place).tap() }
     waitForKeyboard(file: file, line: line)
     app.typeText(text)
+    until("\(text) in \(name)", file: file, line: line) {
+      guard let field = field(name), field.kind == .textField else { return true }
+
+      return field.value.contains(text)
+    }
   }
 
   func keep(_ name: String) {
