@@ -186,12 +186,30 @@ component BookParagraph inherits VerticalLayout {
     }
 }
 
+component PaperSample inherits Rectangle {
+    in property <int> theme;
+
+    width: 40px;
+    height: 40px;
+    border-radius: min(Tokens.radius-md, Controls.corner(self.height, false));
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.16);
+    background: BookLook.papers[root.theme];
+
+    Text {
+        text: "Aa";
+        color: BookLook.inks[root.theme];
+        font-family: "serif";
+        font-size: Tokens.text-base;
+    }
+}
+
 component ThemeTile inherits Rectangle {
     in property <int> theme;
     callback clicked();
 
     property <bool> selected: BookReaderData.theme == root.theme;
-    height: 64px;
+    height: Form.slim ? 72px : 64px;
     horizontal-stretch: 1;
     min-width: 0px;
     preferred-width: 0px;
@@ -203,26 +221,14 @@ component ThemeTile inherits Rectangle {
     accessible-checked: root.selected;
     accessible-action-default => { root.clicked(); }
 
-    HorizontalLayout {
+    if !Form.slim: HorizontalLayout {
         padding: 12px;
         spacing: 12px;
         alignment: center;
 
-        Rectangle {
-            width: 40px;
-            height: 40px;
+        PaperSample {
             cross-axis-self-alignment: center;
-            border-radius: min(Tokens.radius-md, Controls.corner(self.height, false));
-            border-width: 1px;
-            border-color: Theme.ink.with-alpha(0.16);
-            background: BookLook.papers[root.theme];
-
-            Text {
-                text: "Aa";
-                color: BookLook.inks[root.theme];
-                font-family: "serif";
-                font-size: Tokens.text-base;
-            }
+            theme: root.theme;
         }
 
         GlowText {
@@ -230,6 +236,23 @@ component ThemeTile inherits Rectangle {
             font-size: Tokens.text-sm;
             lit: root.selected;
             near: hit.has-hover;
+        }
+    }
+
+    if Form.slim: VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+
+        PaperSample {
+            cross-axis-self-alignment: center;
+            theme: root.theme;
+        }
+
+        GlowText {
+            text: BookLook.themes[root.theme];
+            font-size: Tokens.text-sm;
+            horizontal-alignment: center;
+            lit: root.selected;
         }
     }
 
@@ -345,7 +368,7 @@ component BookSettings inherits ReaderSheet {
                     raise => { BookReaderData.action("margin+"); }
                 }
 
-                StepRow {
+                if !Form.slim: StepRow {
                     text: "Text width";
                     value: round(BookReaderData.measure / 1px) + " px";
                     can-lower: BookReaderData.measure > 300px;
@@ -371,7 +394,9 @@ component BookSettings inherits ReaderSheet {
                 FieldLabel { text: "Read aloud"; }
 
                 Text {
-                    text: "Turn on Read aloud, then click a sentence to start there. Turn pages with the page edges or the arrow keys.";
+                    text: Form.touch
+                        ? "Turn on Read aloud, then tap a sentence to start there. Turn pages at the edges."
+                        : "Turn on Read aloud, then click a sentence to start there. Turn pages with the page edges or the arrow keys.";
                     color: Theme.muted;
                     font-size: Tokens.text-sm;
                     wrap: word-wrap;
@@ -396,7 +421,7 @@ component BookSettings inherits ReaderSheet {
                 }
             }
 
-            SettingsCard {
+            if !Form.touch: SettingsCard {
                 FieldLabel { text: "Keyboard shortcuts"; }
 
                 KeyHint { key: "→ / space"; text: "Next page"; }

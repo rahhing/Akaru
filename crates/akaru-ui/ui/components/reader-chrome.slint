@@ -24,9 +24,13 @@ export component ReaderSheet inherits Drawer {
 
 export component OptionRow inherits Rectangle {
     in property <length> item-height: 40px;
-    height: root.item-height;
+    height: Form.slim ? tiles.preferred-height : root.item-height;
 
-    HorizontalLayout { @children }
+    tiles := FlexboxLayout {
+        alignment: stretch;
+        flex-wrap: Form.slim ? wrap : no-wrap;
+        @children
+    }
 }
 
 export component PageGesture inherits TouchArea {
@@ -51,7 +55,7 @@ export component PageGesture inherits TouchArea {
         if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
             if abs(root.delta) >= 40px && abs(root.delta) > abs(root.mouse-y - root.pressed-y) {
                 root.turn(root.delta < 0px ? 1 : -1);
-            } else if abs(root.delta) < 6px && abs(root.mouse-y - root.pressed-y) < 6px {
+            } else if max(abs(root.delta), abs(root.mouse-y - root.pressed-y)) < max(6px, Form.tap-room) {
                 if Form.touch && root.mouse-x > root.width * 0.3 && root.mouse-x < root.width * 0.7 {
                     root.middle();
                 } else {
@@ -101,10 +105,10 @@ export component OptionTile inherits Rectangle {
     in property <bool> icon-after;
     callback clicked();
 
-    height: 40px;
+    height: Form.slim ? Form.target : 40px;
     horizontal-stretch: 1;
     min-width: 0px;
-    preferred-width: 0px;
+    preferred-width: Form.slim ? 126px : 0px;
     border-radius: Controls.corner(self.height, true);
     transform-scale: hit.pressed ? Motion.press-scale : 1;
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -115,12 +119,12 @@ export component OptionTile inherits Rectangle {
     accessible-action-default => { if root.enabled { root.clicked(); } }
 
     HorizontalLayout {
-        padding-left: 6px;
+        padding-left: Form.slim ? 0px : 6px;
         padding-right: 6px;
         spacing: 7px;
-        alignment: center;
+        alignment: Form.slim ? start : center;
 
-        if !root.icon-after: GlowIcon {
+        if !root.icon-after || Form.slim: GlowIcon {
             source: root.icon;
             size: 16px;
             lit: root.selected;
@@ -135,7 +139,7 @@ export component OptionTile inherits Rectangle {
             near: hit.has-hover && root.enabled;
         }
 
-        if root.icon-after: GlowIcon {
+        if root.icon-after && !Form.slim: GlowIcon {
             source: root.icon;
             size: 16px;
             lit: root.selected;
@@ -207,7 +211,7 @@ export component SwitchRow inherits HorizontalLayout {
 
     spacing: 10px;
     alignment: start;
-    height: 36px;
+    height: Form.slim ? Form.target : 36px;
 
     ToggleSwitch {
         cross-axis-self-alignment: center;

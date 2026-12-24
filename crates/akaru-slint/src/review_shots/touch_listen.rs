@@ -165,6 +165,17 @@ fn reads_from_the_tapped_line(size: PhysicalSize) {
     live.until("the pause", || !speech.get_playing());
     live.press_named("Stop reading aloud");
     live.until("the end", || !speech.get_controls());
+    live.rest();
+    live.press_named("Reader settings");
+    live.until("the settings", || reader.get_options());
+    live.wait(super::MOVEMENT);
+    live.take("live", "book-settings");
+    live.press_named("Scroll");
+    live.until("one long page", || reader.get_scroll());
+    live.press_named("Close");
+    live.until("the settings to close", || !reader.get_options());
+    live.rest();
+    live.take("live", "book-scroll");
 }
 
 #[test]

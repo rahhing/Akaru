@@ -144,7 +144,7 @@ component ReaderSettings inherits ReaderSheet {
                     }
 
                     if MangaReaderData.chosen-mode == 0: Text {
-                        text: "Two pages side by side when the window is wide enough for them. Webtoons stay one long strip.";
+                        text: "Two pages side by side when the " + (Form.touch ? "screen" : "window") + " is wide enough for them. Webtoons stay one long strip.";
                         color: Theme.muted;
                         font-size: Tokens.text-xs;
                         wrap: word-wrap;
@@ -252,9 +252,8 @@ component ReaderSettings inherits ReaderSheet {
             }
 
             SettingsCard {
-                HorizontalLayout {
-                    spacing: 24px;
-                    alignment: start;
+                FlexboxLayout {
+                    spacing-horizontal: 24px;
 
                     SwitchRow {
                         text: "Gap between pages";
@@ -293,14 +292,14 @@ component ReaderSettings inherits ReaderSheet {
                     }
                 }
 
-                SwitchRow {
+                if !Form.phone: SwitchRow {
                     text: "Progress bar";
                     checked: MangaReaderData.progress-bar;
                     toggled => { MangaReaderData.command("progress"); }
                 }
             }
 
-            SettingsCard {
+            if !Form.touch: SettingsCard {
                 Text {
                     text: "Keyboard shortcuts";
                     color: Theme.ink;
@@ -607,7 +606,7 @@ export component MangaReaderPage inherits Rectangle {
                 width: strip.content-width;
                 height: strip.content-height;
 
-                if Form.touch: TouchArea { clicked => { MangaReaderData.command("chrome"); } }
+                if Form.touch: TouchArea { clicked => { MangaReaderData.command("b"); } }
                 if !Form.touch: StripSides {
                     step(direction) => {
                         MangaReaderData.step(direction, max(0px, -strip.content-y),
@@ -642,7 +641,7 @@ export component MangaReaderPage inherits Rectangle {
             if root.enlarged: TouchArea {
                 width: paged.content-width;
                 height: paged.content-height;
-                clicked => { MangaReaderData.command("chrome"); }
+                clicked => { MangaReaderData.command("b"); }
             }
 
             HorizontalLayout {
@@ -669,7 +668,7 @@ export component MangaReaderPage inherits Rectangle {
             reversed: root.reversed;
             wheel-enabled: root.zoom <= 1 && MangaReaderData.fit != 1 && MangaReaderData.fit != 3;
             turn(direction) => { MangaReaderData.turn(direction); }
-            middle => { MangaReaderData.command("chrome"); }
+            middle => { MangaReaderData.command("b"); }
             property <int> place: MangaReaderData.page-count == 0 ? -1 : MangaReaderData.chapter-index * 4096 + MangaReaderData.page;
             property <int> previous-page;
             property <int> previous-chapter: -1;

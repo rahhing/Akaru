@@ -3,10 +3,10 @@ use akaru_stage::{
     words::{CHAPTERS, PAGES},
 };
 use i_slint_core::lengths::LogicalPoint;
-use slint::{ComponentHandle, Model, PhysicalSize};
+use slint::{ComponentHandle, Model, ModelRc, PhysicalSize};
 
 use super::{Live, PHONE, TABLET, runs_alone, stream::add_extensions, track::connect_anilist};
-use crate::{DownloadPhase, MangaData, MangaReaderData, PageKind, navigation::Page};
+use crate::{DownloadPhase, MangaData, MangaImage, MangaReaderData, PageKind, navigation::Page};
 
 const ALONE: &str = "manga";
 
@@ -14,7 +14,10 @@ fn reads_and_keeps(size: PhysicalSize) {
     let live = Live::new(size);
     let manga = live.ui.global::<MangaData>();
     let reader = live.ui.global::<MangaReaderData>();
-    let middle = LogicalPoint::new(size.width as f32 * 0.7, size.height as f32 * 0.5);
+    let (width, height) = (size.width as f32, size.height as f32);
+
+    let middle = LogicalPoint::new(width * 0.5, height * 0.5);
+    let left = LogicalPoint::new(width * 0.15, height * 0.5);
     let saved = || {
         manga
             .get_chapter_rows()
@@ -22,14 +25,12 @@ fn reads_and_keeps(size: PhysicalSize) {
             .find(|row| row.transfer.phase == DownloadPhase::Done)
             .map(|row| row.name.to_string())
     };
-
-    let loaded = || {
-        let pages = reader.get_pages();
-
+    let loaded = |pages: ModelRc<MangaImage>, count: usize| {
         live.ui.get_page() == PageKind::MangaReader
-            && pages.row_count() == PAGES
+            && pages.row_count() == count
             && pages.iter().next().is_some_and(|page| page.loaded)
     };
+    let reads = |page: i32| reader.get_page() == page && loaded(reader.get_spread(), 1);
 
     live.stage.welcome(&[Service::Pages]);
     live.stage.send_slowly(true);
@@ -63,16 +64,38 @@ fn reads_and_keeps(size: PhysicalSize) {
     live.take("live", "manga-saved");
     live.stage.close(Service::Pages);
     live.open_named(&saved().unwrap());
-    live.until("the first page", loaded);
+    live.until("the first page", || reads(0));
     live.rest();
     live.take("live", "manga-page");
-    live.drag(middle, 0.0, -380.0);
-    live.drag(middle, 0.0, -380.0);
-    live.drag(middle, 0.0, -380.0);
-    live.drag(middle, 0.0, -380.0);
-    live.until("the second page", || reader.get_page() > 0);
+
+    assert!(reader.get_rtl());
+
+    live.press(middle);
+    live.until("the page alone", || !reader.get_chrome());
     live.rest();
-    live.take("live", "manga-second-page");
+    live.take("live", "manga-page-alone");
+    live.drag(middle, width * 0.3, 0.0);
+    live.until("the second page", || reads(1));
+    live.press(left);
+    live.until("the third page", || reads(2));
+    live.press(middle);
+    live.until("the controls", || reader.get_chrome());
+    live.rest();
+    live.press_named("Reader settings");
+    live.until("the settings", || reader.get_controls());
+    live.wait(super::MOVEMENT);
+    live.take("live", "manga-settings");
+    live.press_named("Long strip");
+    live.until("the strip", || loaded(reader.get_pages(), PAGES));
+    live.press_named("Close");
+    live.until("the settings to close", || !reader.get_controls());
+    live.rest();
+    live.drag(middle, 0.0, height * 0.4);
+    live.drag(middle, 0.0, height * 0.4);
+    live.drag(middle, 0.0, height * 0.4);
+    live.until("an earlier page", || reader.get_page() < 2);
+    live.rest();
+    live.take("live", "manga-strip");
 }
 
 #[test]
