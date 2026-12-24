@@ -1,11 +1,13 @@
-use akaru_app::EngineSettings;
+use akaru_app::{EngineSettings, MobileData};
 
 use super::{
     SettingsHub, button,
     table::{Described, Setting, find, rows, store},
+    toggle,
 };
 use crate::{AppWindow, SettingRow};
 
+const MOBILE_DATA: &str = "downloads.mobile-data";
 const MEBIBYTE: u64 = 1024 * 1024;
 const GIBIBYTE: u64 = 1024 * MEBIBYTE;
 const FREE_SPACE_CHOICES_GIB: [u64; 5] = [1, 5, 10, 20, 50];
@@ -56,6 +58,11 @@ const LIMITS: &[Limit] = &[
 
 impl SettingsHub {
     pub(super) fn change_downloads(&self, ui: &AppWindow, id: &str, value: &str) -> bool {
+        if id == MOBILE_DATA {
+            self.allow_mobile_data(ui, value == "true");
+            return true;
+        }
+
         let Some(setting) = find(LIMITS, id) else {
             return false;
         };
@@ -66,6 +73,31 @@ impl SettingsHub {
         }
         true
     }
+
+    fn allow_mobile_data(&self, ui: &AppWindow, allowed: bool) {
+        let rule = if allowed {
+            MobileData::Allowed
+        } else {
+            MobileData::OnlyWifi
+        };
+
+        if let Err(error) = self.ctx.app.set_mobile_data(rule) {
+            self.message(ui, &format!("Could not save download settings: {error}"));
+        }
+
+        self.render(ui);
+    }
+}
+
+pub(super) fn mobile_data_row(rule: MobileData) -> SettingRow {
+    toggle(
+        MOBILE_DATA,
+        "",
+        "Download over mobile data",
+        "Automatic downloads always wait for Wi-Fi.",
+        rule == MobileData::Allowed,
+    )
+    .words("cellular wifi wi-fi metered roaming data")
 }
 
 fn free_space_label(bytes: u64) -> String {

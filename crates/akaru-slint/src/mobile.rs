@@ -1,5 +1,6 @@
 #[cfg(target_os = "android")]
 mod android;
+mod device;
 #[cfg(target_os = "ios")]
 mod ios;
 
@@ -8,13 +9,13 @@ use slint::PlatformError;
 
 #[cfg(target_os = "android")]
 pub use self::android::{
-    java, keep_downloads_going, keep_screen_on, launch, lie_sideways, open_link, open_sign_in,
-    reduces_motion, select_backend, shared_folder, watch, with_subtitle_font,
+    device, java, keep_downloads_going, keep_screen_on, launch, lie_sideways, open_link,
+    open_sign_in, reduces_motion, select_backend, shared_folder, watch, with_subtitle_font,
 };
 #[cfg(target_os = "ios")]
 pub use self::ios::{
-    allow_more_files, close_sign_in, dress, keep_out_of_backups, keep_screen_on, lie_sideways,
-    open_link, open_sign_in, reduces_motion, select_backend, shared_folder, watch,
+    allow_more_files, close_sign_in, device, dress, keep_out_of_backups, keep_screen_on,
+    lie_sideways, open_link, open_sign_in, reduces_motion, select_backend, shared_folder, watch,
 };
 
 pub fn copy(text: &str) -> Result<(), PlatformError> {

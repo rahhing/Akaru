@@ -47,6 +47,7 @@ use crate::{
     playback::{self, Prepared, Remote, Renewal, StreamItem, Timeline},
 };
 
+mod away;
 mod capture;
 mod cast;
 mod chapters;
@@ -95,6 +96,12 @@ const STATISTICS_ROW: i32 = 12;
 const SPEED_ROW: i32 = 13;
 const JUMP: i32 = 10;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Begin {
+    Playing,
+    Paused,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum PlayerSetupError {
     #[error("the player couldn’t start. Try again")]
@@ -113,7 +120,7 @@ pub struct PlayerHost {
     current: Rc<RefCell<Weak<PlayerController>>>,
     report: RefCell<Report>,
     seeks: Arc<AtomicU8>,
-    torrent: OnceCell<Arc<TorrentSession>>,
+    reads_torrents: Cell<bool>,
     link: OnceCell<Arc<RwLock<Option<LinkPlayback>>>>,
 }
 
@@ -175,18 +182,18 @@ impl PlayerHost {
             current: Rc::new(RefCell::new(Weak::new())),
             report: RefCell::new(Report::default()),
             seeks,
-            torrent: OnceCell::new(),
+            reads_torrents: Cell::new(false),
             link: OnceCell::new(),
         }))
     }
 
-    fn register_torrent(&self, torrent: &Arc<TorrentSession>) -> Result<(), PlayerSetupError> {
-        if self.torrent.get().is_none() {
+    fn register_torrent(&self, torrent: &TorrentSession) -> Result<(), PlayerSetupError> {
+        if !self.reads_torrents.get() {
             torrent
                 .register_protocol(&self.session)
                 .map_err(PlayerSetupError::TorrentProtocol)?;
 
-            let _ = self.torrent.set(torrent.clone());
+            self.reads_torrents.set(true);
         }
 
         Ok(())
@@ -710,6 +717,7 @@ pub struct PlayerController {
     previous_entry: Cell<Option<i64>>,
     track_memory: RefCell<track_memory::Memory>,
     left: Cell<bool>,
+    away: away::Away,
     keymap: PlayerKeymap,
     chrome: RefCell<Chrome>,
     menu: Cell<VideoMenuKind>,
@@ -993,6 +1001,7 @@ impl PlayerController {
             previous_entry: Cell::new(None),
             track_memory: RefCell::default(),
             left: Cell::new(false),
+            away: away::Away::default(),
             keymap: PlayerKeymap::with_bindings(crate::shortcuts::player_bindings(
                 &ctx.app
                     .settings()
@@ -1085,25 +1094,18 @@ impl PlayerController {
             controller.load_part(part);
         }
 
-        let ticking = Rc::downgrade(&controller);
-
-        controller
-            .tick_timer
-            .start(TimerMode::Repeated, TICK, move || {
-                if let Some(controller) = ticking.upgrade() {
-                    controller.tick();
-                }
-            });
+        controller.start_ticking();
         controller.restart_hide_timer();
+        controller.follow_device();
 
         Ok(controller)
     }
 
     fn load_part(&self, index: usize) {
-        self.load_part_at(index, None);
+        self.load_part_at(index, None, Begin::Playing);
     }
 
-    fn load_part_at(&self, index: usize, position: Option<Duration>) {
+    fn load_part_at(&self, index: usize, position: Option<Duration>, begin: Begin) {
         if self.failure_shown.get() {
             self.ctx.failure.clear(&self.ctx);
         }
@@ -1118,9 +1120,11 @@ impl PlayerController {
             media = media.starting_at(position);
         }
         if self.host.is_some() {
+            let pause = if begin == Begin::Paused { "yes" } else { "no" };
+
             media
                 .file_options
-                .push(("pause".to_owned(), "no".to_owned()));
+                .push(("pause".to_owned(), pause.to_owned()));
         }
 
         let previews = previews::Previews::open(
@@ -1132,6 +1136,12 @@ impl PlayerController {
             self.host.is_none(),
             form::is_touched(&self.ctx.ui),
         );
+
+        if self.ctx.app.device().condition().spares_power()
+            && let Some(previews) = &previews
+        {
+            previews.show_only_what_is_asked_for();
+        }
 
         self.part.set(index);
         self.selected.set(false);
@@ -2062,6 +2072,7 @@ impl PlayerController {
     }
 
     fn send(&self, command: PlayerCommand) {
+        self.look_closely();
         drop(self.session.send(command));
     }
 
@@ -2909,6 +2920,10 @@ impl PlayerController {
     }
 
     pub fn sync(&self) {
+        if self.away.is_parked() {
+            return;
+        }
+
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
@@ -3044,7 +3059,7 @@ impl PlayerController {
     }
 
     fn tick(&self) {
-        if self.left.get() {
+        if self.left.get() || self.away.is_parked() {
             return;
         }
 
@@ -3179,6 +3194,8 @@ impl PlayerController {
             }
             None => self.sync(),
         }
+
+        self.settle_tick(&snapshot);
     }
 
     fn change_track_column(&self, ui: &AppWindow, pressed: &Pressed) -> bool {

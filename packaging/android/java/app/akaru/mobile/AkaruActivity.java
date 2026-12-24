@@ -17,6 +17,8 @@ public final class AkaruActivity extends NativeActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        DeviceState.follow(this);
+
         super.onCreate(state);
 
         VideoSurface.attach(this);

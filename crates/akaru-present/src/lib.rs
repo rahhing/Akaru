@@ -8,6 +8,7 @@ pub mod subsurface;
 #[cfg(target_os = "android")]
 mod surface_view;
 pub mod underlay;
+mod wake;
 #[cfg(target_os = "linux")]
 pub mod wayland;
 

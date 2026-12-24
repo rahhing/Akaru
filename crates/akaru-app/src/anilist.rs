@@ -1,7 +1,3 @@
-pub use akaru_anilist::{
-    RateLimit as AniListRateLimit, RequestError as AniListRequestError,
-    discover_document as anilist_discover_document, rate_limit_status as anilist_rate_limit_status,
-};
 use std::{sync::Arc, time::Duration};
 
 use akaru_anilist::{AniList, Availability, RefreshReason};
@@ -13,10 +9,12 @@ pub use akaru_anilist::{
     ListKey as AniListKey, ListMedia as AniListMedia, ListScope as AniListScope,
     ListStatus as AniListStatus, MediaFormat as AniListFormat, MediaKind as AniListKind,
     MediaSeason as AniListSeason, MediaStatus as AniListReleaseStatus,
-    OperationId as AniListOperationId, PlaybackOutcome as AniListPlaybackOutcome, RewatchMode,
-    WatchThreshold,
+    OperationId as AniListOperationId, PlaybackOutcome as AniListPlaybackOutcome,
+    RateLimit as AniListRateLimit, RequestError as AniListRequestError, RewatchMode,
+    WatchThreshold, discover_document as anilist_discover_document,
+    rate_limit_status as anilist_rate_limit_status,
 };
-use tokio::time::{Instant, sleep_until};
+use tokio::time::Instant;
 
 use crate::{
     Timestamp, View,
@@ -164,8 +162,10 @@ impl TrackingProfile {
                 Err(_) => Instant::now() + ERROR_INTERVAL,
             };
 
+            let pause = next.saturating_duration_since(Instant::now());
+
             tokio::select! {
-                () = sleep_until(next) => {},
+                () = profile.device.pause_between_refreshes(pause) => {},
                 () = profile.anilist_wake.notified() => {},
             }
         }

@@ -1,7 +1,7 @@
 import { Icon } from "../components/basics.slint";
 import { MediaBackdrop } from "../components/banner.slint";
 import { GlowText } from "../components/glow.slint";
-import { Motion } from "../components/motion.slint";
+import { Motion, Veil } from "../components/motion.slint";
 import { Presence } from "../components/overlay.slint";
 import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
@@ -67,8 +67,8 @@ component WordSwitch inherits Rectangle {
 component PocketPlayer inherits Rectangle {
     height: 64px;
     border-radius: Look.panel-corner;
-    background: Theme.paper.with-alpha(0.8);
-    backdrop-blur: 28px;
+    background: Theme.paper.with-alpha(Veil.over(0.8));
+    backdrop-blur: Veil.blur;
     border-width: 1px;
     border-color: Theme.ink.with-alpha(0.1);
     clip: true;

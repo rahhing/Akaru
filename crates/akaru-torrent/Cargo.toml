@@ -22,7 +22,7 @@ thiserror = { version = "2.0.21", default-features = false }
 tokio = {
     version = "1.54.1",
     default-features = false,
-    features = ["io-util", "macros", "rt-multi-thread", "time"]
+    features = ["io-util", "macros", "rt-multi-thread", "sync", "time"]
 }
 tokio-util = { version = "0.7.20", default-features = false, features = ["rt"] }
 

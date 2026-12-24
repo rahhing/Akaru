@@ -1,0 +1,40 @@
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { Modal } from "components/overlay.slint";
+
+export global MobileDataQuestion {
+    in-out property <bool> asked;
+    in-out property <bool> agree-selected;
+    callback answer(bool);
+}
+
+export component MobileDataSheet inherits Modal {
+    title: "Download over mobile data?";
+    panel-width: 460px;
+    close => { MobileDataQuestion.answer(false); }
+    Text {
+        text: "You’re not on Wi-Fi. If you wait, downloads start as soon as there is Wi-Fi. You can change this in Settings.";
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button {
+            interactive: root.active;
+            text: "Wait for Wi-Fi";
+            intent: ButtonIntent.gray-outline;
+            focused: !MobileDataQuestion.agree-selected;
+            clicked => { MobileDataQuestion.answer(false); }
+        }
+        Button {
+            interactive: root.active;
+            text: "Use mobile data";
+            intent: ButtonIntent.white;
+            focused: MobileDataQuestion.agree-selected;
+            clicked => { MobileDataQuestion.answer(true); }
+        }
+    }
+}

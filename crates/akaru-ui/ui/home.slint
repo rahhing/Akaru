@@ -1,6 +1,6 @@
 import { PhoneHomes, StyleHomes } from "mounted-styles.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
-import { Motion } from "components/motion.slint";
+import { Motion, Veil } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -130,8 +130,8 @@ export component HomePage inherits Rectangle {
             border-radius: Look.panel-corner;
             border-width: 1px;
             border-color: Theme.ink.with-alpha(0.12);
-            background: Theme.paper.with-alpha(0.62);
-            backdrop-blur: root.panel-presence * 28px;
+            background: Theme.paper.with-alpha(Veil.over(0.62));
+            backdrop-blur: root.panel-presence * Veil.blur;
             drop-shadow-blur: 48px;
             drop-shadow-offset-y: 20px;
             drop-shadow-color: #000000a6;

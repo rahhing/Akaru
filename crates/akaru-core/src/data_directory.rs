@@ -91,7 +91,8 @@ mod platform {
     }
 
     pub fn cache() -> Option<(PathBuf, PathBuf)> {
-        folder("cache")
+        HOME.get()
+            .map(|home| (home.with_file_name("cache"), home.join("cache")))
     }
 
     pub fn downloads() -> Option<(PathBuf, PathBuf)> {
