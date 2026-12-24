@@ -132,6 +132,12 @@ pub enum LaunchError {
     #[cfg(mobile)]
     #[error("the password store could not be opened")]
     Secrets(#[from] akaru_app::SecretError),
+    #[cfg(target_os = "android")]
+    #[error("the player could not be tied to this device")]
+    Player(#[from] akaru_player::PlayerError),
+    #[cfg(all(staged, target_os = "android"))]
+    #[error("the arguments could not be read")]
+    Arguments(#[from] jni::errors::Error),
     #[cfg(staged)]
     #[error("--stage needs an address such as http://127.0.0.1:4700")]
     Place(#[source] url::ParseError),

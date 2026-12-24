@@ -119,6 +119,13 @@ opt-level = 3
 [profile.dev.package.gemm-f16]
 opt-level = 3
 
+[profile.emulator]
+inherits = "dev"
+debug = false
+
+[profile.emulator.package."*"]
+opt-level = 2
+
 [profile.release]
 codegen-units = 1
 lto = "thin"
