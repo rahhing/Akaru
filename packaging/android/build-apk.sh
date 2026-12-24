@@ -19,11 +19,17 @@ oldest=28
 newest=35
 profile="${AKARU_PROFILE:-release}"
 target="${AKARU_TARGET:-aarch64-linux-android}"
+features="${AKARU_FEATURES:-}"
 
 case "$target" in
     aarch64-linux-android) abi=arm64-v8a ;;
     x86_64-linux-android) abi=x86_64 ;;
     *) printf 'Unknown target: %s\n' "$target" >&2; exit 2 ;;
+esac
+
+case "$profile" in
+    dev | emulator) java_build=--debug ;;
+    *) java_build=--release ;;
 esac
 
 first() {
@@ -35,6 +41,7 @@ platform="$ANDROID_HOME/platforms/android-$newest/android.jar"
 tools="$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
 clang="$(first "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin)"
 name="${target//-/_}"
+version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -n 1)"
 
 test -f "$platform"
 test -x "$tools/aapt2"
@@ -50,29 +57,31 @@ export CARGO_INCREMENTAL=0
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
 
 cd -- "$root"
-cargo build --locked -p akaru-android --target "$target" --profile "$profile"
+cargo build --locked -p akaru-android --target "$target" --profile "$profile" \
+    --features "$features"
 
 work="$(mktemp -d "$(dirname -- "$apk")/.apk.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work/res/mipmap-xxxhdpi" "$work/apk/lib/$abi"
+mkdir -p "$work/apk/lib/$abi" "$work/classes"
 
-if command -v rsvg-convert >/dev/null; then
-    rsvg-convert -b '#000000' -w 192 -h 192 -o "$work/res/mipmap-xxxhdpi/akaru.png" assets/akaru.svg
-else
-    magick -background '#000000' -density 300 assets/akaru.svg -resize 192x192 "$work/res/mipmap-xxxhdpi/akaru.png"
-fi
+mapfile -d '' -t sources < <(find packaging/android/java -name '*.java' -print0)
+javac --release 17 -encoding UTF-8 -Xlint:all,-options -classpath "$platform" -d "$work/classes" "${sources[@]}"
 
-"$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
+mapfile -d '' -t classes < <(find "$work/classes" -name '*.class' -print0)
+"$tools/d8" "$java_build" --lib "$platform" --min-api "$oldest" \
+    --output "$work/apk" "${classes[@]}"
+
+"$tools/aapt2" compile --dir packaging/android/res -o "$work/res.zip"
 "$tools/aapt2" link -o "$work/unaligned.apk" -I "$platform" \
     --manifest packaging/android/AndroidManifest.xml \
     --min-sdk-version "$oldest" --target-sdk-version "$newest" \
-    --version-code "${AKARU_VERSION_CODE:-1}" --version-name 3.0.0 "$work/res.zip"
+    --version-code "${AKARU_VERSION_CODE:-1}" --version-name "$version" "$work/res.zip"
 
 install -m 644 "$CARGO_TARGET_DIR/$target/${profile/#dev/debug}/libakaru.so" "$libmpv"/*.so "$work/apk/lib/$abi/"
 shared="$clang/../sysroot/usr/lib/$target/libc++_shared.so"
 [[ -f "$work/apk/lib/$abi/libc++_shared.so" ]] || install -m 644 "$shared" "$work/apk/lib/$abi/"
 "$clang/llvm-strip" --strip-unneeded "$work/apk/lib/$abi/"*.so
-(cd -- "$work/apk" && zip -q -0 -r "$work/unaligned.apk" lib)
+(cd -- "$work/apk" && zip -q -0 -r "$work/unaligned.apk" classes.dex lib)
 
 "$tools/zipalign" -f -P 16 4 "$work/unaligned.apk" "$work/aligned.apk"
 

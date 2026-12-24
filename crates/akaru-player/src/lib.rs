@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod android;
 pub mod command;
 pub mod completion;
 pub mod contract;
@@ -20,6 +22,8 @@ pub mod storyboard;
 pub mod thumbnail;
 pub mod tracks;
 
+#[cfg(target_os = "android")]
+pub use crate::android::use_java_machine;
 pub use crate::{
     command::{
         PlayerCommand, SeekMode, SeekTarget, ShaderPreset, TrackTarget, VideoFit, VideoMargins,

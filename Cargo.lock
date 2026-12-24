@@ -28,6 +28,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "accesskit_android"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ad26b08e8e407a76aa8c80f23fcbfba890b83d22596e274989937589149082ec"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "jni 0.22.5",
+ "log",
+]
+
+[[package]]
 name = "accesskit_atspi_common"
 version = "0.21.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -817,6 +829,8 @@ name = "akaru-slint"
 version = "3.0.0-dev.1"
 dependencies = [
  "ab_glyph",
+ "accesskit",
+ "accesskit_android",
  "akaru-app",
  "akaru-discord",
  "akaru-focus",
