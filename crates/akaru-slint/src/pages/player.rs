@@ -1118,6 +1118,7 @@ impl PlayerController {
             index,
             &playback.parts[index].source,
             self.host.is_none(),
+            form::is_touched(&self.ctx.ui),
         );
 
         self.part.set(index);

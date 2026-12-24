@@ -182,16 +182,17 @@ export component PictureTouch inherits Rectangle {
         alignment: center;
         spacing: 10px;
 
-        if VideoData.thumbnails-ready && VideoData.preview-image.width > 0: HorizontalLayout {
+        if VideoData.thumbnails-ready: HorizontalLayout {
             alignment: center;
 
             Rectangle {
                 width: min(root.width * 0.42, 240px);
-                height: self.width * VideoData.preview-image.height / max(1, VideoData.preview-image.width);
+                height: self.width / max(0.1, VideoData.preview-ratio);
                 border-radius: 12px;
                 clip: true;
+                background: Overlay.dark.mix(Overlay.light, 88%);
 
-                Image {
+                if VideoData.preview-image.width > 0: Image {
                     width: parent.width;
                     height: parent.height;
                     source: VideoData.preview-image;

@@ -144,6 +144,14 @@ impl Origin {
             |remote| Self::server(remote, part, media),
         )
     }
+
+    fn sweep(&self, touched: bool) -> Sweep {
+        match (touched, self.network) {
+            (false, _) => self.sweep,
+            (true, false) => Sweep::Keyframes,
+            (true, true) => Sweep::HoveredOnly,
+        }
+    }
 }
 
 fn is_file(media: &MediaSource) -> bool {
@@ -339,6 +347,7 @@ impl Previews {
         part: usize,
         media: &MediaSource,
         needs_still: bool,
+        touched: bool,
     ) -> Option<Self> {
         if playback.trailer.is_some() {
             return Some(Self::unsaved(runtime, media, needs_still));
@@ -358,7 +367,7 @@ impl Previews {
         let origin = Origin::of(playback, part, media);
         let storyboard = store.open(origin.content);
 
-        storyboard.set_sweep(origin.sweep);
+        storyboard.set_sweep(origin.sweep(touched));
         storyboard.set_floor(origin.floor);
 
         let mut previews = Self::new(Arc::clone(&storyboard), origin.network);
@@ -660,7 +669,7 @@ mod tests {
     }
 
     impl Watching {
-        async fn start(transcodes: bool) -> Self {
+        async fn start(transcodes: bool, touched: bool) -> Self {
             let server = FakeServer {
                 transcodes,
                 streamed: Arc::default(),
@@ -712,6 +721,7 @@ mod tests {
                 0,
                 &playback.parts[0].source,
                 false,
+                touched,
             )
             .unwrap();
             let session =
@@ -761,7 +771,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_transcoded_title_reads_its_original_file_once_the_pointer_asks() {
-        let mut watching = Watching::start(true).await;
+        let mut watching = Watching::start(true, false).await;
 
         assert_eq!(
             watching
@@ -796,7 +806,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_directly_played_title_fills_its_previews_before_any_hover() {
-        let mut watching = Watching::start(false).await;
+        let mut watching = Watching::start(false, false).await;
 
         watching
             .until("the pictures", |previews| !previews.storyboard.is_empty())
@@ -805,9 +815,33 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn a_phone_reads_only_the_pictures_a_finger_asks_for() {
+        let mut watching = Watching::start(false, true).await;
+
+        watching
+            .until("the decoder", |previews| previews.thumbnailer.is_some())
+            .await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+
+        assert!(watching.streamed.lock().is_empty());
+
+        watching.until_pictured(HOVERED).await;
+
+        assert_eq!(watching.previews.storyboard.len(), 1);
+    }
+
+    #[test]
+    fn a_phone_reads_a_file_on_it_with_little_work() {
+        let file = Origin::file(Path::new("/films/northbound.mkv"));
+
+        assert_eq!(file.sweep(false), Sweep::Exact);
+        assert_eq!(file.sweep(true), Sweep::Keyframes);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn the_last_picture_stays_until_the_next_one_is_ready() {
         let elsewhere = Duration::from_secs(1);
-        let mut watching = Watching::start(true).await;
+        let mut watching = Watching::start(true, false).await;
 
         watching.until_pictured(HOVERED).await;
 

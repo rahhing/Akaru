@@ -1500,7 +1500,8 @@ piece of content, and a `Thumbnailer` that fills it in the background.
   exact frame of every slot. `Keyframes` (every network source) takes only the keyframe before the
   target, which covers everything from that keyframe to 5 s after the target. `HoveredOnly` reads
   nothing until the pointer asks. In every mode a hover with no picture within half a slot fetches
-  the exact frame, also after the sweep is complete.
+  the exact frame, also after the sweep is complete. A phone or tablet spares its battery and its
+  data: `Keyframes` for a file on it, `HoveredOnly` for every network source.
 - **Capture.** One software-rendered mpv per item, no audio and no subtitles, a 2 MiB demuxer
   cache, no read-ahead and no stream cache. HTTP is read in ranges of at most 1 MiB through a
   512 KiB buffer (`curl-max-request-size`, `curl-buffer-size`, and `request_size` for an mpv that
