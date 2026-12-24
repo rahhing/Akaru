@@ -1545,6 +1545,30 @@ fn a_laid_tablet_leads_back_in_every_style_and_on_every_edge() {
 }
 
 #[test]
+fn a_finger_from_the_left_edge_goes_back_on_a_laid_tablet() {
+    if !runs_alone("a_finger_from_the_left_edge_goes_back_on_a_laid_tablet") {
+        return;
+    }
+
+    let walk = Walk::new(LAID_TABLET);
+    let edge = LogicalPoint::new(4.0, LAID_TABLET.height as f32 * 0.6);
+
+    walk.settle();
+    walk.open(Page::title(synthetic_key("1")), PageKind::Title);
+    for (across, down) in [(30.0, 0.0), (80.0, -300.0)] {
+        walk.drag(edge, across, down);
+        walk.settle();
+
+        assert_eq!(walk.ui.get_page(), PageKind::Title, "{across} {down}");
+    }
+
+    walk.drag(edge, 160.0, 0.0);
+    walk.settle();
+
+    assert_eq!(walk.ui.get_page(), PageKind::Home);
+}
+
+#[test]
 fn a_title_still_starts_after_its_tablet_was_turned() {
     if !runs_alone("a_title_still_starts_after_its_tablet_was_turned") {
         return;

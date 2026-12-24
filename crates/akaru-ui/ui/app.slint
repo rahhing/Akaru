@@ -78,6 +78,7 @@ import { GridMetrics } from "components/grid.slint";
 import { LibrariesPage, LibraryPage } from "libraries.slint";
 import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, BackdropSpotlightData, PlayerEpisode, PlayerFact, PlayerStyle, TitleData, TrackRow, VideoData } from "pages.slint";
 import { PlayerPage } from "player.slint";
+import { EdgeBack } from "phone/edge.slint";
 import { ClockShade } from "phone/parts.slint";
 import { PhonePlayerPage } from "phone/player.slint";
 import { PagePull } from "phone/refresh.slint";
@@ -851,6 +852,11 @@ export component AppWindow inherits Window {
             open(key) => { root.navigate(key); }
             drag => { root.drag(); }
             toggle-maximize => { root.toggle-maximize(); }
+        }
+
+        if Form.back-in-bar: EdgeBack {
+            x: 0px;
+            height: root.height;
         }
 
         if root.window-buttons && root.chrome && ShellLayout.strip-height > 0px: WindowButtons {
