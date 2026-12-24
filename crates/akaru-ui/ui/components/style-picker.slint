@@ -2,6 +2,7 @@ import { FocusRing } from "basics.slint";
 import { Button, PressKeys } from "buttons.slint";
 import { GlowText } from "glow.slint";
 import { Motion, Veil } from "motion.slint";
+import { SheetGrip, SheetPull } from "overlay.slint";
 import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -170,10 +171,10 @@ export component StyleSheet inherits Rectangle {
         scroll-event => { return EventResult.accept; }
     }
 
-    Rectangle {
+    panel := Rectangle {
         x: round((parent.width - self.width) / 2px) * 1px;
-        y: root.above + round((root.room - self.height) / 2px) * 1px + (1 - root.presence) * Motion.rise;
-        width: min(780px, root.width - 48px, max(Form.sideways ? 420px : 320px, (root.room - 340px) * 2 + 76px));
+        y: root.above + (Form.slim ? root.room - self.height - 8px : round((root.room - self.height) / 2px) * 1px) + (1 - root.presence) * Motion.rise + pull.lowered;
+        width: min(780px, root.width - (Form.slim ? 16px : 48px), max(Form.sideways ? 420px : 320px, (root.room - 340px) * 2 + 76px));
         height: Form.touch ? min(root.room - 24px, body.preferred-height) : body.preferred-height;
         border-radius: Look.panel-corner;
         border-width: 1px;
@@ -188,39 +189,49 @@ export component StyleSheet inherits Rectangle {
 
         TouchArea { }
 
-        Flickable {
-            content-width: self.width;
-            content-height: max(self.height, body.preferred-height);
-            interactive: body.preferred-height > self.height + 0.5px;
+        pull := SheetPull {
+            height: panel.height;
+            enabled: Form.slim && root.open && pane.content-y > -1px;
+            let-go => { root.close(); }
 
-            body := VerticalLayout {
-                padding: 24px;
-                spacing: 14px;
+            pane := Flickable {
+                width: panel.width;
+                height: panel.height;
+                content-width: self.width;
+                content-height: max(self.height, body.preferred-height);
+                interactive: body.preferred-height > self.height + 0.5px;
 
-                HorizontalLayout {
-                    Text {
-                        text: "Style";
-                        color: Theme.ink;
-                        font-size: 22px;
-                        font-weight: Tokens.weight-semibold;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
+                body := VerticalLayout {
+                    padding: 24px;
+                    spacing: 14px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: "Style";
+                            color: Theme.ink;
+                            font-size: 22px;
+                            font-weight: Tokens.weight-semibold;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+
+                        Button {
+                            rounded: true;
+                            text: "Done";
+                            clicked => { root.close(); }
+                        }
                     }
 
-                    Button {
-                        rounded: true;
-                        text: "Done";
-                        clicked => { root.close(); }
+                    StyleGrid {
+                        height: self.preferred-height;
+                        focused: Styles.focused;
+                        enabled: root.open;
                     }
-                }
-
-                StyleGrid {
-                    height: self.preferred-height;
-                    focused: Styles.focused;
-                    enabled: root.open;
                 }
             }
         }
+
+        if Form.slim: SheetGrip { }
 
         if !root.open: TouchArea { }
     }

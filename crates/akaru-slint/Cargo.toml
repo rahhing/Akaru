@@ -196,22 +196,31 @@ objc2-core-foundation = {
 
 [target.'cfg(target_os = "android")'.dependencies]
 accesskit = { version = "0.25.2", default-features = false }
-accesskit_android = {
-    version = "0.10.0",
-    default-features = false,
-    features = ["embedded-dex"]
-}
+accesskit_android = { version = "0.10.0", default-features = false }
 slint = {
     version = "1.19.1",
     default-features = false,
     features = ["backend-android-activity-06"]
 }
 jni = { version = "0.22.5", default-features = false }
+rustls-platform-verifier = { version = "0.7.1", default-features = false }
 webbrowser = { version = "1.2.8", default-features = false }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 block2 = { version = "0.6.2", default-features = false, features = ["std"] }
 objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
+objc2-background-tasks = {
+    version = "0.3.2",
+    default-features = false,
+    features = [
+        "BGTask",
+        "BGTaskRequest",
+        "BGTaskScheduler",
+        "block2",
+        "dispatch2",
+        "std"
+    ]
+}
 objc2-core-foundation = {
     version = "0.3.2",
     default-features = false,
@@ -227,12 +236,14 @@ objc2-foundation = {
     default-features = false,
     features = [
         "NSArray",
+        "NSBundle",
         "NSDictionary",
         "NSError",
         "NSNotification",
         "NSObject",
         "NSOperation",
         "NSProcessInfo",
+        "NSProgress",
         "NSString",
         "NSURL",
         "NSValue",
@@ -260,17 +271,41 @@ objc2-ui-kit = {
         "UIAccessibility",
         "UIApplication",
         "UIDevice",
+        "UIFeedbackGenerator",
         "UIGeometry",
         "UIImage",
+        "UIImpactFeedbackGenerator",
         "UIInterface",
+        "UINotificationFeedbackGenerator",
         "UIResponder",
         "UIScene",
+        "UIScreen",
+        "UIScrollView",
+        "UISelectionFeedbackGenerator",
         "UIView",
         "UIViewController",
         "UIViewLayoutRegion",
         "UIWindow",
         "UIWindowScene",
+        "block2",
         "objc2-core-foundation",
+        "std"
+    ]
+}
+objc2-user-notifications = {
+    version = "0.3.2",
+    default-features = false,
+    features = [
+        "UNNotification",
+        "UNNotificationContent",
+        "UNNotificationRequest",
+        "UNNotificationResponse",
+        "UNNotificationSettings",
+        "UNNotificationSound",
+        "UNNotificationTrigger",
+        "UNUserNotificationCenter",
+        "bitflags",
+        "block2",
         "std"
     ]
 }

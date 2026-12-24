@@ -1,0 +1,317 @@
+use std::{
+    cell::{Cell, RefCell},
+    rc::{Rc, Weak},
+    sync::Arc,
+};
+
+use akaru_player::{PlayerError, PlayerSession, WindowOutput};
+use jni::{
+    EnvUnowned, JValue, JavaVM,
+    errors::LogErrorAndDefault,
+    jni_mangle, jni_sig, jni_str,
+    objects::{JClass, JObject},
+    refs::Global,
+};
+use parking_lot::Mutex;
+
+use crate::{PresentationPath, PresenterStatistics, VideoFrame, presenter::ReadyHook};
+
+const WHOLE_WINDOW: [i32; 4] = [0, 0, -1, -1];
+const ANY_FRAME_RATE: f64 = 0.0;
+
+type View = Global<JObject<'static>>;
+
+static VIEW: Mutex<Option<Arc<View>>> = Mutex::new(None);
+static CANVAS: Mutex<Option<Arc<Canvas>>> = Mutex::new(None);
+
+thread_local! {
+    static WAITING: RefCell<Weak<RefCell<Vec<ReadyHook>>>> = const { RefCell::new(Weak::new()) };
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SurfaceViewError {
+    #[error("the activity has no view for video")]
+    NoView,
+    #[error("the view for video did not answer: {0}")]
+    Java(#[from] jni::errors::Error),
+    #[error("mpv refused the surface of the view: {0}")]
+    Refused(PlayerError),
+}
+
+#[derive(Default)]
+struct Status {
+    drawn_on: bool,
+    failure: Option<SurfaceViewError>,
+}
+
+struct Canvas {
+    output: WindowOutput,
+    surface: Mutex<Option<View>>,
+    status: Mutex<Status>,
+}
+
+impl Canvas {
+    fn take(&self, surface: View) {
+        let outcome = self.output.show(surface.as_raw() as i64);
+
+        *self.surface.lock() = Some(surface);
+
+        {
+            let mut status = self.status.lock();
+
+            status.drawn_on = outcome.is_ok();
+            status.failure = outcome.err().map(SurfaceViewError::Refused);
+        }
+
+        let _closing = slint::invoke_from_event_loop(tell_waiting);
+    }
+
+    fn resize(&self, width: i32, height: i32) {
+        if let Err(error) = self.output.resize(width, height) {
+            eprintln!("akaru-present: the video kept its old size: {error}");
+        }
+    }
+
+    fn give_back(&self) {
+        self.status.lock().drawn_on = false;
+
+        if let Err(error) = self.output.release() {
+            eprintln!("akaru-present: mpv kept the surface: {error}");
+        }
+
+        self.surface.lock().take();
+    }
+}
+
+fn tell_waiting() {
+    let Some(waiting) = WAITING.with_borrow(Weak::upgrade) else {
+        return;
+    };
+    let ready = CANVAS
+        .lock()
+        .as_ref()
+        .is_some_and(|canvas| canvas.status.lock().drawn_on);
+
+    if ready {
+        for hook in waiting.take() {
+            hook();
+        }
+    }
+}
+
+fn canvas() -> Option<Arc<Canvas>> {
+    CANVAS.lock().clone()
+}
+
+#[jni_mangle("app.akaru.mobile.VideoSurface")]
+pub fn attached<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    view: JObject<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        *VIEW.lock() = Some(Arc::new(env.new_global_ref(view)?));
+
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+#[jni_mangle("app.akaru.mobile.VideoSurface")]
+pub fn detached<'local>(mut env: EnvUnowned<'local>, _class: JClass<'local>) {
+    env.with_env(|_| -> jni::errors::Result<()> {
+        VIEW.lock().take();
+
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+#[jni_mangle("app.akaru.mobile.VideoSurface")]
+pub fn created<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    surface: JObject<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let surface = env.new_global_ref(surface)?;
+
+        if let Some(canvas) = canvas() {
+            canvas.take(surface);
+        }
+
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+#[jni_mangle("app.akaru.mobile.VideoSurface")]
+pub fn changed<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    width: jni::sys::jint,
+    height: jni::sys::jint,
+) {
+    env.with_env(|_| -> jni::errors::Result<()> {
+        if let Some(canvas) = canvas() {
+            canvas.resize(width, height);
+        }
+
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+#[jni_mangle("app.akaru.mobile.VideoSurface")]
+pub fn destroyed<'local>(mut env: EnvUnowned<'local>, _class: JClass<'local>) {
+    env.with_env(|_| -> jni::errors::Result<()> {
+        if let Some(canvas) = canvas() {
+            canvas.give_back();
+        }
+
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+pub struct SurfaceViewPresenter {
+    view: Arc<View>,
+    canvas: Arc<Canvas>,
+    frame: Cell<Option<VideoFrame>>,
+    frame_rate: Cell<Option<f64>>,
+    waiting: Rc<RefCell<Vec<ReadyHook>>>,
+}
+
+impl SurfaceViewPresenter {
+    pub fn attach(session: &PlayerSession) -> Result<Self, SurfaceViewError> {
+        let view = VIEW.lock().clone().ok_or(SurfaceViewError::NoView)?;
+        let canvas = Arc::new(Canvas {
+            output: session.window_output(),
+            surface: Mutex::default(),
+            status: Mutex::default(),
+        });
+        let waiting = Rc::new(RefCell::default());
+
+        *CANVAS.lock() = Some(Arc::clone(&canvas));
+        WAITING.set(Rc::downgrade(&waiting));
+
+        Ok(Self {
+            view,
+            canvas,
+            frame: Cell::new(None),
+            frame_rate: Cell::new(None),
+            waiting,
+        })
+    }
+
+    pub fn path(&self) -> PresentationPath {
+        PresentationPath::AndroidSurfaceView
+    }
+
+    pub fn set_visible(&self, visible: bool) {
+        self.ask(|env, view| {
+            env.call_method(
+                view,
+                jni_str!("show"),
+                jni_sig!("(Z)V"),
+                &[JValue::Bool(visible)],
+            )
+            .map(drop)
+        });
+    }
+
+    pub(crate) fn set_video_frame(&self, frame: Option<VideoFrame>) {
+        if self.frame.replace(frame) == frame {
+            return;
+        }
+
+        let place = frame.map_or(WHOLE_WINDOW, pixels);
+
+        self.ask(|env, view| {
+            env.call_method(
+                view,
+                jni_str!("move"),
+                jni_sig!("(IIII)V"),
+                &place.map(JValue::Int),
+            )
+            .map(drop)
+        });
+    }
+
+    pub(crate) fn set_frame_rate(&self, frame_rate: Option<f64>) {
+        if self.frame_rate.replace(frame_rate) == frame_rate {
+            return;
+        }
+
+        self.ask(|env, view| {
+            env.call_method(
+                view,
+                jni_str!("expect"),
+                jni_sig!("(F)V"),
+                &[JValue::Float(frame_rate.unwrap_or(ANY_FRAME_RATE) as f32)],
+            )
+            .map(drop)
+        });
+    }
+
+    pub(crate) fn when_ready(&self, hook: ReadyHook) {
+        if self.canvas.status.lock().drawn_on {
+            hook();
+        } else {
+            self.waiting.borrow_mut().push(hook);
+        }
+    }
+
+    pub fn statistics(&self) -> PresenterStatistics {
+        PresenterStatistics::default()
+    }
+
+    pub fn failure(&self) -> Option<String> {
+        self.canvas
+            .status
+            .lock()
+            .failure
+            .as_ref()
+            .map(ToString::to_string)
+    }
+
+    fn ask(
+        &self,
+        request: impl FnOnce(&mut jni::Env<'_>, &JObject<'_>) -> jni::errors::Result<()>,
+    ) {
+        let outcome = JavaVM::singleton()
+            .and_then(|machine| machine.attach_current_thread(|env| request(env, &self.view)));
+
+        if let Err(error) = outcome {
+            self.canvas
+                .status
+                .lock()
+                .failure
+                .get_or_insert(SurfaceViewError::Java(error));
+        }
+    }
+}
+
+impl Drop for SurfaceViewPresenter {
+    fn drop(&mut self) {
+        CANVAS
+            .lock()
+            .take_if(|canvas| Arc::ptr_eq(canvas, &self.canvas));
+
+        self.canvas.give_back();
+        self.set_visible(false);
+    }
+}
+
+fn pixels(frame: VideoFrame) -> [i32; 4] {
+    let left = frame.x.round();
+    let top = frame.y.round();
+
+    [
+        left,
+        top,
+        (frame.x + frame.width).round() - left,
+        (frame.y + frame.height).round() - top,
+    ]
+    .map(|edge| edge as i32)
+}

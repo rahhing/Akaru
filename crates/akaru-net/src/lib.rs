@@ -1,6 +1,7 @@
 mod client;
 mod guard;
 mod retry_after;
+mod roots;
 #[cfg(feature = "stand-in")]
 mod stage;
 #[cfg(not(feature = "stand-in"))]

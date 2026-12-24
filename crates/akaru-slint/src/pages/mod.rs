@@ -170,6 +170,7 @@ pub struct Context {
     pub power: crate::power::Power,
     pub failure: crate::playback_failure::State,
     pub rewatch: crate::rewatch::State,
+    pub reminders: crate::reminders::Reminders,
     read_aloud: read_aloud::State,
     pub video_fit: Cell<akaru_player::VideoFit>,
     pub(crate) shelf: RefCell<Option<Rc<player::Shelf>>>,
@@ -205,6 +206,7 @@ impl Context {
             power: crate::power::Power::new(&runtime, sample),
             failure: Default::default(),
             rewatch: Default::default(),
+            reminders: Default::default(),
             read_aloud: Default::default(),
             video_fit: Cell::default(),
             shelf: RefCell::default(),
@@ -222,6 +224,13 @@ impl Context {
         notice::bind(&ctx, ui);
         read_aloud::bind(&ctx, ui);
         downloads::live::bind(&ctx, ui);
+        #[cfg(mobile)]
+        if !sample {
+            crate::motor::bind(ui, crate::mobile::tap);
+            #[cfg(target_os = "ios")]
+            follow_carried_downloads(&ctx);
+            crate::reminders::bind(&ctx, ui, crate::mobile::reminders());
+        }
         ctx
     }
 
@@ -338,6 +347,20 @@ impl Context {
 
         abort
     }
+}
+
+#[cfg(target_os = "ios")]
+fn follow_carried_downloads(ctx: &Rc<Context>) {
+    let weak = Rc::downgrade(ctx);
+    let mut carried = crate::mobile::downloads_carried();
+
+    let _follows = slint::spawn_local(async move {
+        while carried.changed().await.is_ok() {
+            let Some(ctx) = weak.upgrade() else { return };
+
+            ctx.power.downloads_carried(*carried.borrow_and_update());
+        }
+    });
 }
 
 pub fn logical_width(ui: &AppWindow) -> f32 {

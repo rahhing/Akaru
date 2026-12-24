@@ -86,6 +86,8 @@ impl MusicPlayback {
             rate: 1.0,
             #[cfg(not(target_os = "linux"))]
             audio: true,
+            #[cfg(target_os = "android")]
+            speech: false,
         };
 
         if let Some(service) = &playing.service {

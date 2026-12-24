@@ -9,7 +9,7 @@ use std::{
 };
 
 use akaru_app::{
-    CalendarPreferences, ReleaseFilter, SchedulePart, SearchScope, Timestamp, WeekStart,
+    CalendarPreferences, ReleaseFilter, SchedulePart, SearchScope, TimeRange, Timestamp, WeekStart,
     anilist_rate_limit_status,
 };
 use akaru_focus::{Direction, Flow, Focus, Intent, Row, Target};
@@ -20,16 +20,17 @@ use tokio::time::Instant;
 use self::feed::{Feed, Release};
 use crate::{
     AppWindow, CalendarCellEntry, CalendarDayCell, Ids, Notice, NoticeAct, NoticeKind,
-    ScheduleData,
+    ReminderData, ScheduleData,
     artwork::Kind,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
     pages::{Context, Controller, Saved, notice, search},
-    text,
+    reminders, text,
 };
 
 const CELL_COUNT: usize = 42;
+const DAYS_AHEAD: i64 = 30;
 const DAY_LIMIT: usize = 8;
 const WORTH_HIDING: usize = 4;
 const PARTS: [SchedulePart; 3] = [
@@ -80,6 +81,7 @@ impl ScheduleController {
         let data = ui.global::<ScheduleData>();
 
         data.set_settings_open(false);
+        ui.global::<ReminderData>().set_offered(false);
         controller.sync_preferences_ui(ui);
         controller.connect(ui);
         controller.load_month();
@@ -392,6 +394,9 @@ impl ScheduleController {
                     .loading
                     .set((refresh || paused) && feed.releases.is_empty());
                 controller.more_follows.set(refresh || paused);
+                if feed.tracked > 0 {
+                    reminders::offer_once(&controller.ctx);
+                }
                 controller.feed.replace(feed);
                 controller.render();
                 if let Some(ui) = controller.ctx.ui.upgrade() {
@@ -1167,6 +1172,15 @@ fn grid_dates(year: i16, month: i8, week_start: WeekStart) -> [Date; CELL_COUNT]
             .checked_add(i64::try_from(index).unwrap_or(0).days())
             .unwrap_or(start)
     })
+}
+
+pub(crate) fn coming_days(now: &ZonedDateTime) -> TimeRange {
+    let today = now.date();
+
+    TimeRange::new(
+        date_midnight_timestamp(today),
+        date_midnight_timestamp(today.checked_add(DAYS_AHEAD.days()).unwrap_or(today)),
+    )
 }
 
 pub(super) fn date_midnight_timestamp(date: Date) -> Timestamp {

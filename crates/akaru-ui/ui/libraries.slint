@@ -32,7 +32,7 @@ export component LibrariesPage inherits Rectangle {
     callback open-library(int);
     callback focus-backdrop(string);
 
-    property <bool> pictured: Look.artwork > 0;
+    property <bool> pictured: Look.artwork > 0 && !Form.phone;
     property <bool> has-spotlight: root.pictured && BackdropSpotlightData.item.title != "";
     property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.pictured && root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + PageLayout.heading-top;
     property <length> column-x: PageLayout.gutter(root.width);
@@ -50,7 +50,7 @@ export component LibrariesPage inherits Rectangle {
         y: 0;
         width: root.width;
         viewport-height: root.height;
-        source: root.banner;
+        source: Form.phone && Look.backdrop != BackdropForm.full ? @image-url("") : root.banner;
         under-list: Look.backdrop == BackdropForm.full;
         scroll: -page.content-y;
     }
@@ -181,7 +181,7 @@ export component LibraryPage inherits Rectangle {
     callback search-edited(string);
     callback field-claimed(int);
 
-    property <bool> pictured: Look.artwork > 0;
+    property <bool> pictured: Look.artwork > 0 && !Form.pocket;
     property <bool> has-spotlight: root.pictured && BackdropSpotlightData.item.title != "";
     property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.pictured && root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + PageLayout.heading-top;
     property <length> column-x: PageLayout.gutter(root.width);
@@ -229,7 +229,7 @@ export component LibraryPage inherits Rectangle {
         width: root.width;
         viewport-height: root.height;
         pointer-preview: HoverCard.open && HoverCard.poster.banner-url != "";
-        source: root.banner;
+        source: Form.pocket && Look.backdrop != BackdropForm.full ? @image-url("") : root.banner;
         under-list: Look.backdrop == BackdropForm.full;
         scroll: -page.content-y;
     }
@@ -286,7 +286,7 @@ export component LibraryPage inherits Rectangle {
             sorts := GenreChips {
                 x: -self.overhang;
                 y: 0px;
-                width: parent.width + self.overhang - (root.roomy && root.searchable ? 300px : 0px);
+                width: parent.width + self.overhang + self.trail - (root.roomy && root.searchable ? 300px : 0px);
                 genres: root.sorts;
                 current <=> root.sort;
                 section-id: Ids.library;
@@ -355,6 +355,7 @@ export component LibraryPage inherits Rectangle {
             rail: root.continue-watching;
             section-id: Ids.library;
             viewport-width: root.column-width;
+            scale: Form.slim ? EpisodeMetrics.phone-scale : ShellLayout.continue-card-scale * Look.card-size;
             open(id) => {
                 root.open-episode(id);
             }

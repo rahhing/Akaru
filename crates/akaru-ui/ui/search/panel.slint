@@ -1,8 +1,9 @@
+import { Form } from "../form.slint";
 import { ScrollView } from "../components/scroll.slint";
 import { Button, ButtonIntent, IconButton } from "../components/buttons.slint";
 import { SelectField, TextField } from "../components/field.slint";
 import { Motion } from "../components/motion.slint";
-import { Popout, Presence } from "../components/overlay.slint";
+import { Presence, PulledSheet } from "../components/overlay.slint";
 import { Look } from "../styles.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -180,12 +181,14 @@ export component FilterSheet inherits Rectangle {
         scroll-event => { return accept; }
     }
 
-    if motion.mounted: Popout {
-        sheet: true;
+    if motion.mounted: PulledSheet {
+        pulls: Form.slim && root.open;
+        own-list: true;
+        let-go => { SearchData.filters-open = false; }
         background: Theme.paper.with-alpha(0.92);
         presence: motion.amount;
         x: parent.width - self.width - 16px + self.rise;
-        y: root.top;
+        y: root.top + self.lowered;
         width: min(424px, parent.width - 32px);
         height: max(200px, parent.height - root.top - root.bottom - 16px);
         accessible-role: groupbox;

@@ -15,6 +15,7 @@ window size and the safe edges; everything else is derived.
 | `phone` | touch, and the window is upright, narrower than 700 px or lower than 500 px |
 | `slim` | a phone form narrower than 600 px |
 | `narrow` | a slim form narrower than 380 px: small iPhones and many Android phones. Rows of buttons use shorter words or a sign there |
+| `pocket` | a phone in the hand, upright (`slim`) or on its side (`sideways`) |
 | `roomy` | a phone form at least 600 px in both directions: an upright tablet |
 | `sideways` | a phone form lying on its side |
 
@@ -63,9 +64,25 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   the page alone.
 - Pulling a page down at its top refreshes it, on phones and upright tablets
   (`phone/refresh.slint`). A tablet on its side has "Refresh this page" in More, as the desktop
-  does.
+  does. A page with a sheet of its own open leaves the pull to the sheet
+  (`page-under-a-sheet` in `app.slint`).
 - Bars, sheets and pop-ups keep clear of the status bar, the island and the home line
-  (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`).
+  (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`). On an iPhone or
+  iPad a tap at the clock leads every page back to its top (`Clock` in `mobile/ios.rs`), as a tap on
+  the chosen place in a bar does.
+- A notification that pops up goes with a flick to a side or upwards.
+- A sheet stands at the lower edge of a slim phone, over the bar, and goes with a pull downwards
+  (`PulledSheet` in `components/overlay.slint`; `Modal`, `Drawer`, `PagePanel`, the source chooser
+  and the notifications are built on it, and the panels of Home and of a title and the choice of a
+  style take its `SheetPull`). The short line at its top says so. A sheet with a list of its own
+  sets `own-list` and is pulled at its head only, so that the list keeps the finger. A pull while
+  somebody writes only puts the keyboard away. On tablets and the desktop a sheet stays in the
+  middle and cannot be pulled.
+- A row of words or chips that is wider than a slim phone runs to the edge of the screen and is
+  pushed sideways (`SideStrip`, `GenreChips`). It never wraps into a second row; the filters of a
+  search do the same.
+- A library begins with its titles: no large picture above them on a phone (`pocket`), and none
+  above the list of libraries on any phone form.
 - Back is the sign at the thumb, or the back gesture and key of Android. On a tablet on its side it
   is an arrow at the start of the navigation (`components/back-sign.slint`): Akaru's mark turns into
   it, and a style without the mark has it in front of its first word or tile; a finger pulled in from
@@ -85,9 +102,15 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   when it changes; Android is asked when Akaru starts and when a setting changes.
 - In the player a tap shows or hides the controls, two taps on a side jump 10 seconds, holding
   doubles the speed, a drag across seeks, a drag up on the right changes the volume, a pinch fills
-  the screen, and pulling the upright picture down leaves. "Speed" in its settings keeps another
-  speed, because there are no keys for it. Neither is offered in a watch party, which sets the
-  speed itself to stay together.
+  the screen, and pulling the upright picture down leaves. A drag across the whole screen seeks at
+  most ten minutes, so that a place in a film can be met (`PlayerTouch.reach`). "Speed" is the first
+  row of its settings, because there are no keys for it. Neither is offered in a watch party, which
+  sets the speed itself to stay together.
+- With the device on its side a drag up on the left changes the brightness of the screen
+  (`mobile/light.rs`). The usual brightness comes back when the player closes or Akaru is left.
+- The lock among the buttons of the player on its side puts them away until "Unlock the controls" is
+  tapped, which shows for three seconds after a tap or after Back. While it is locked a finger
+  changes nothing.
 - The controls of the player stay while a finger is on one of them, and go 3.5 seconds after the
   last touch. Pressing the picture never counts as a pointer that moved, or the same tap would show
   and hide them.
@@ -100,14 +123,23 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   title in sight whenever a finger scrolls and asks the page to go back to it when the form changes.
   A new page with titles in columns gets one too. It does nothing on the desktop.
 - Leaving the app pauses the video. It stays paused when the app comes back. After a minute away
-  the film is let go, and it is opened again at its place when somebody returns. On an iPhone or
-  iPad music and Read Aloud go on, with their buttons on the lock screen.
-- On an iPhone or iPad a call pauses what plays, and it goes on afterwards. Pulling out headphones
-  pauses it too (`native_media/interruptions.rs`).
+  the film is let go, and it is opened again at its place when somebody returns. Music and Read Aloud
+  go on, with their buttons on the lock screen, on headphones and in a car.
+- A call pauses what plays, and it goes on afterwards. Pulling out headphones pauses it for good, and
+  so does another player. During a short sound Android makes music quieter, while Read Aloud waits,
+  so that no word is lost (`native_media/interruptions.rs`, `media_controls/attention.rs`).
 - On an iPhone or iPad the pages to sign in to AniList and Plex open inside of Akaru and close by
   themselves (`mobile/ios/web_page.rs`). Other links open in the browser.
 - The screen of an iPhone or iPad stays on while something downloads and Akaru is on show, because
-  a download would stop with it.
+  a download would stop with it. Where the system carries the downloads (8.5) it turns off as usual.
+- The motor of a phone answers with a light tap: firm when a held card opens its menu, a held
+  chapter or picture answers, or a pulled page lets go; a small step when a switch turns, a slider
+  with up to 24 steps moves by one, or a finger on the seek bar passes a chapter; a warning when a
+  video can't be played. A page calls `Motor.tap(MotorTap.…)` (`crates/akaru-ui/ui/motor.slint`),
+  `motor.rs` lets 50 ms pass between two of them, and `mobile/*/motor.rs` asks the system. Only a
+  finger causes one, never a film that plays by itself, and a slider whose value changes from
+  elsewhere stays silent. Akaru has no switch for it: iOS and Android each have one for all apps,
+  and both are kept to.
 
 ## 8.4 What a phone leaves out
 
@@ -129,8 +161,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Shaders on iPhone and iPad | the picture is worked out by the processor there, and shaders need the graphics chip |
 | "Shortcuts and backup" in Settings, and the cards with keys in the readers | a finger has no keys to choose. A keyboard on a tablet uses the usual ones |
 | The width of the text in a book on a slim phone, and the progress bar of a manga on a phone | the screen is as narrow as the text, and the bar at the thumb shows the progress |
-| Sound after leaving Akaru, and buttons on the lock screen, on Android | both need a media service written in Java |
-| Downloads while Akaru is not on show | both systems stop an app soon after it is left. A download goes on where it stopped when Akaru is opened again |
+| Downloads on an iPhone or iPad with iOS 18 or older while Akaru is not on show | those systems give an app half a minute after it is left. A download goes on where it stopped when Akaru is opened again |
+| Notifications about new episodes on a computer | Akaru would have to run all the time to show them |
 
 `settings/device.rs` holds the rows of Settings that are left out, `SettingsSections.offered` the
 section, and `Form.picks-files` everything that opens a file window.
@@ -143,11 +175,11 @@ is started by the system:
 | | iPhone and iPad | Android |
 |---|---|---|
 | Entry | `akaru_slint::main()` | `android_main` in `crates/akaru-android` calls `akaru_slint::launch` |
-| Window and drawing | winit with Skia on Metal | Slint's Android backend with Skia |
+| Window and drawing | winit with Skia on Metal | Slint's Android backend with Skia; films have a surface of their own |
 | Secrets | the Keychain, readable from the first unlocking on | the Android Keystore |
 | Data | `Library/Application Support/Akaru` | the app's internal storage |
 | Downloads | `Downloads` in the data folder | `downloads` in the internal storage |
-| Library folder | `Documents`, visible in Files | the app's folder on shared storage |
+| Library folder | `Documents`, visible in Files | the app's folder on shared storage, which `OwnFiles` shows in the Files app as Akaru |
 | Leaving the app | `Occluded` from winit | `Start` and `Stop` of the activity |
 
 `src/mobile/` holds everything that differs, behind the names the rest of the program uses
@@ -177,9 +209,30 @@ Some things differ on a real phone from every simulator, and only this keeps the
   last use, and of the episodes it streamed the newest stay, at most 2 GB and for a week
   (`streaming/engine.rs` in `akaru-app`, `keep_newest` in `akaru-torrent`). A desktop keeps one
   engine for the whole run and all it streamed.
+- Every byte that arrives keeps the radio of a phone awake for about ten seconds more. So a phone
+  loads a stream in bursts: it fills the buffer with two minutes, at most 128 MB, and rests until 70
+  seconds are left (`CacheProfile::IN_BURSTS` in `akaru-player`). With an episode of 4.8 Mbit/s the
+  radio is awake for about 109 of 300 seconds, where a buffer that is topped up all the time needs
+  299. A server that ends a connection nobody reads from gets a new request for the rest. Films above
+  about 15 Mbit/s fill 128 MB with less than 70 seconds and load without a rest.
 - Covers and seek pictures lie in the folder for caches of the system (`Library/Caches`, and `cache`
   beside the files of the app on Android), which it may empty when room gets short. A phone fills it
   with 256 MB of each at most.
+- `AndroidApp::set_window_flags` waits forever when it is called while Slint handles an event, which is
+  nearly always, so the window is asked in Java (`AkaruActivity.keepScreenOn`).
+- A Back key reaches an Android app twice: its press as a key, its release as a call to the
+  activity, which is also what the gesture of the system makes. Akaru listens to the call only
+  (`AkaruActivity.listenForBack`), and `Form.takes-back` lets the page drop the key. Before
+  Android 13 there is no such call, and the key goes to the page.
+- Akaru on Android leaves its process with `_exit`. The usual way takes apart the C++ parts while
+  the drawing threads of the system still use them, which Android counts as a crash.
+- Screen readers get the elements of Slint through AccessKit (`mobile/android/screen_reader.rs`),
+  since Slint has no bridge for Android. The Java class of AccessKit is built into the app, because
+  Android 9 can't load the copy the library brings along. Only code that is called from Java finds
+  the classes of the app, so the bridge is made in `AkaruActivity.connectScreenReader`.
+- A secure connection is checked by Android itself, with its own list of authorities. rustls asks it
+  through `org.rustls.platformverifier.CertificateVerifier`, whose names are given by the crate. Web
+  sockets read the same list from the files of the system.
 - Android has no home folder for an app, so the torrent engine is told where to keep its list of
   peers, and libass finds no fonts there, so subtitles bring Inter along. It knows Latin, Greek and
   Cyrillic letters; other writing needs the fonts that are inside of the video.
@@ -242,7 +295,8 @@ is on show.
 | | Script | Needs |
 |---|---|---|
 | iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; MPVKit comes from its package |
-| Android | `packaging/android/build-apk.sh OUTPUT.apk LIBMPV_DIRECTORY` | the Android SDK 35 and NDK, whose licence has to be accepted, and `libmpv.so` for the processor |
+| libmpv for Android | `scripts/mobile/fetch-libmpv-android.sh FOLDER` | nothing; it downloads version 1.1.0 of `dev.jdtech.mpv:libmpv` from Maven Central and checks it |
+| Android | `packaging/android/build-apk.sh OUTPUT.apk FOLDER/arm64-v8a` | the Android SDK 35 and NDK, whose licence has to be accepted, named by `ANDROID_HOME` and `ANDROID_NDK_HOME`, and a JDK |
 
 The iPhone script builds `akaru-slint` as a static library, hands the frameworks it names to Xcode
 and starts `apple/Phone/main.m`, which only calls `akaru_start`. It takes a Simulator that is
@@ -266,7 +320,134 @@ Xcode 27.3. It has not run on a real iPhone or iPad yet, which also needs it sig
 
 The Android script puts `libakaru.so` beside libmpv and compiles every Java file under
 `packaging/android/java` into the app. `AkaruActivity` there is the activity Android starts; what the
-Rust code can't ask of Android itself gets a class beside it.
+Rust code can't ask of Android itself gets a class beside it. The icon and the first picture of the
+app are in `packaging/android/res`. The script takes these variables:
+
+| Variable | What it does |
+|---|---|
+| `AKARU_TARGET=x86_64-linux-android` | builds for the emulator, with `FOLDER/x86_64` as the folder of libmpv |
+| `AKARU_PROFILE=emulator` | builds without optimising Akaru itself, which is quicker |
+| `AKARU_FEATURES=stand-in` | builds Akaru so that it can use the made-up services of 8.6 and takes arguments |
+| `AKARU_VERSION_CODE=2` | the number by which Android tells an update from the version before |
+| `AKARU_KEYSTORE=FILE`, `AKARU_KEYSTORE_PASSWORD=WORD` | signs with this key; without them the script makes one for tests |
+
+An app with `stand-in` reads the arguments for Akaru from the intent that starts it, with commas
+between them. Any other build ignores them:
+
+```sh
+adb shell "am start -S -n app.akaru.mobile/.AkaruActivity --esa arguments '--silent,--route,library'"
+```
+
+### Films on Android
+
+A film has a surface of its own below the interface (`VideoSurface.java`,
+`akaru-present/src/surface_view.rs`). libmpv draws into it by itself, and the interface is drawn only
+when something in it changes. That is what keeps a phone cool during a film.
+
+- The view is the first child of the outermost view of the window (`getDecorView`). Its place then
+  equals the place in the window on every Android; the content view ends at the bars before
+  Android 15. The window above is see-through while `VideoData.subsurface` is set.
+- Android gives and takes the surface on its own thread, and `WindowOutput` hands it to libmpv right
+  there. It never goes through Slint's loop: Android's thread waits for Slint's whenever the window
+  changes, so both would wait for each other. Nothing in Rust waits for Android's thread either.
+- When the surface goes, because Akaru is left or the screen goes dark, the video track is switched
+  off. No decoder runs then, and the place stays. With the next surface the track comes back at the
+  same place. Turning the device only gives the surface another size.
+- `StartupProfile::surface_view` lets the chip decode. If the chip can't hand its pictures over they
+  are copied, and what the chip doesn't know the processor decodes. The picture is scaled the
+  cheapest way. Dithering stays on: the surface has 8 bits for each colour, and dark gradients of a
+  film with 10 would show steps.
+- The screen hears how many pictures the film has each second (`Surface.setFrameRate`), so that a
+  screen with 120 pictures can show each one equally long.
+- The blur behind the controls doesn't reach the film; they stay dark glass. Beside the list of
+  episodes on a tablet the film has square corners, and the interface draws a ring over them.
+- If libmpv refuses the surface, the film is drawn into Slint's own window as on the desktop
+  (`GlUnderlayPresenter`), and without OpenGL by the processor.
+- The bars of Android are hidden while a film fills the screen (`Form.bars-changed`,
+  `AkaruActivity.showBars`). Slint's own full screen isn't used on phones: there it hides nothing and
+  only reports the safe edges as zero.
+
+### After Akaru is left on Android
+
+Android stops an app that is not on show unless one of its services stands in a notification. Akaru
+has two. The Java classes only hold what Android wants from a class; Rust decides, and
+`mobile/android/java.rs` names every method that either side calls.
+
+| | Music and Read Aloud | Downloads |
+|---|---|---|
+| Service | `PlaybackService`, type `mediaPlayback` | `DownloadService`, type `dataSync` |
+| Decided in | `native_media/android.rs` | `mobile/android/downloads.rs`, `transfers.rs` |
+| Begins | when the sound begins | when a download begins |
+| Ends | when the queue ends, and ten minutes after a pause | when no download is left that can go on |
+| Holds | the processor, while something plays | the processor and the Wi-Fi |
+
+- The buttons belong to a `MediaSession` (`MediaControls`), which the lock screen, headphones and a
+  car use too. `SoundWatch` hears of calls, other players and headphones that were pulled out.
+- Between two chapters of Read Aloud nothing plays. The service then waits twenty seconds for more,
+  because Android does not let an app that is not on show start one.
+- The notification of the downloads says the title, how far it is and how many more wait. "Pause" and
+  "Stop" both pause all of them and delete nothing; after "Pause" a notification with "Resume" stays.
+  It changes at most once a second, and with the screen off only for another title.
+- Android 15 gives `dataSync` six hours a day. Then the downloads wait, a notification says so, and
+  they go on when Akaru is opened. Android 14 also knows data transfer jobs without that limit, but
+  a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
+  do, and would leave Android 9 to 13 on the service anyway.
+- Akaru asks to show notifications when the first download begins, and once more at a later one after
+  a "no". Turning on "New episodes" asks for the same permission. Everything else works without them.
+  The buttons of music are shown either way.
+- Back at Home puts Akaru into the background (`AkaruActivity.finish`). Android 9 to 11 would end it
+  otherwise, and the music with it.
+- Swiping Akaru out of the list of open apps ends it, with its music and downloads. The downloads go
+  on at the next start.
+
+### After Akaru is left on an iPhone or iPad
+
+From iOS 26 on a download goes on after Akaru is left or the iPhone is locked, as a
+`BGContinuedProcessingTask` (`mobile/ios/downloads.rs`). The system shows it with the title, how far
+it is and a button to stop it.
+
+- Akaru asks for it when a download begins, because iOS grants it only to an app that is on show.
+  One task carries the whole queue. Its bar counts everything since the queue began, so it never
+  goes back when one download ends and the next begins (`transfers/batch.rs`).
+- Its name is the identifier of the app with `.downloads` behind it, and is in
+  `apple/Phone/project.yml` under `BGTaskSchedulerPermittedIdentifiers`. Without that entry iOS
+  refuses it.
+- iOS may end the task, and so may its owner. The downloads then stop with Akaru, keep what they
+  have, and go on when Akaru is opened, which asks for a new task.
+- Where there is no such task, on an older system, in the Simulator, or because iOS refused it,
+  Akaru takes the half minute every app may have after it is left.
+
+### New episodes
+
+"New episodes" in Settings, or the question the schedule asks once, lets a phone or tablet tell when
+an episode is out. Nothing runs for it: whenever Akaru has fresh data it hands the system the next
+60 notifications with their times, and the system shows them, also with Akaru closed. An iPhone keeps
+at most 64. The plan reaches 30 days ahead, as far as Home looks for "Airing next", so it asks
+AniList nothing that Home doesn't ask already.
+
+| | Where |
+|---|---|
+| Which episodes, their words, times and names | `crates/akaru-app/src/reminders.rs` |
+| When a new plan is made, the permission, a tap | `crates/akaru-slint/src/reminders.rs` |
+| iPhone and iPad | `mobile/ios/reminders.rs`: one `UNNotificationRequest` for each |
+| Android | `mobile/android/reminders.rs` and `EpisodeReminders.java`: the plan is stored, and an alarm waits for the next of them |
+
+- It tells about the titles the schedule marks as "Following": Watching and Planning on AniList and
+  what is in the library, in the languages chosen there. Watched episodes are left out. Episodes of
+  one title at the same time become one notification.
+- The name of an episode is in it only when Akaru hides no spoilers.
+- A new plan is made 15 seconds after the last change to a list, the library, a setting or the
+  profile, and when Akaru comes back on show. A plan that did not change is not handed over again.
+  Another profile brings its own switch and its own plan.
+- The switch is off until somebody turns it on, and only then the system asks for the permission.
+  After a "no" the switch stays on, and a row below it says where to allow them and opens that page
+  of the device.
+- A tap opens the title, also when Akaru was closed. The notification carries the `TitleKey`.
+- Android wakes for it without the permission for exact alarms, so it may be late: up to ten
+  minutes, and up to an hour on a phone that has lain untouched for long. Two alarms wait for the
+  next episode, because `setWindow` keeps to the ten minutes and only `setAndAllowWhileIdle` wakes a
+  phone in its deep sleep. Whichever comes first shows it and sets both again. They are also set
+  again after a restart and after an update of Akaru.
 
 ## 8.6 Looking at it without a phone
 
@@ -315,6 +496,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_ask` | asks Seerr for a season |
 | `touch_pair` | pairs with a computer over Akaru Link and plays from its library |
 | `touch_guard` | opens a profile with its PIN |
+| `touch_remind` | turns on "New episodes" from the schedule and in Settings, is refused and finds the way to the settings of the device, gets the plan, taps a notification, and feels a held card. The system in it is made up |
 
 They take memory, so run a few at a time. Each starts a process of its own, on Linux without any
 network but the computer itself.
@@ -354,6 +536,8 @@ what a service was asked, and `POST /stage/again` starts from the beginning; `cl
 A phone build with the feature takes `--stage http://127.0.0.1:4700` and, because no page connects
 the smaller trackers yet, `--every-tracker`, which signs in to all four. A desktop build never takes
 either, so made-up answers can't end up among real ones.
+
+An emulator reaches the services of the computer after `adb reverse tcp:4700 tcp:4700`.
 
 ## 8.7 A finger in the Simulator
 
@@ -453,6 +637,43 @@ stays on, and how many files the app may open.
 AniList sends its answer to port 43230 of the Mac, which all Simulators share. Run
 `TrackTests/testAniListIsConnectedInItsSheet` on one Simulator at a time, and give each a port of its
 own for the services with `AKARU_STAGE_PORT`.
+
+## 8.8 A finger in the Android emulator
+
+```sh
+export ANDROID_HOME=FOLDER AKARU_EMULATOR=NAME AKARU_APK=akaru.apk
+scripts/mobile/test-android.sh places_test
+AKARU_STAGE_PROGRAM=target/debug/akaru-stage scripts/mobile/test-android.sh flows_test.WatchTest
+```
+
+`AKARU_APK` is an app built with `AKARU_FEATURES=stand-in` for the processor of the emulator, and
+`AKARU_EMULATOR` a virtual device made with `avdmanager`. The script starts that device without a
+window and without sound, in a network of its own that has no way out, installs the app and a small
+helper, runs all tests or the named ones, and shuts the device down. It removes an Akaru that is
+already on the virtual device, with its data.
+
+| Variable | What it does |
+|---|---|
+| `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which `flows_test` needs; without it those tests are skipped |
+| `AKARU_PROPS=FOLDER`, `AKARU_VOICES=FOLDER`, `AKARU_STAGE_PORT=4710` | as in 8.5 |
+| `AKARU_EMULATOR_PORT=5610` | another port than 5600, for a second device at the same time |
+| `AKARU_GPU=host` | draws with the graphics chip of the computer; the default needs none |
+| `AKARU_PICTURES=FOLDER` | where the pictures go, instead of `target/android-tests/pictures` |
+
+The helper in `scripts/mobile/android/finger` is an instrumentation of its own. It reads the elements
+Akaru tells screen readers about, moves up to two fingers, and turns the device. The tests are Python
+and use nothing but its standard library: `FingerTest` in `finger_test.py` finds things by their
+names and waits until they stand still, as its namesake in 8.7 does, and `StageTest` in
+`stage_test.py` starts with an empty Akaru and the services.
+
+| Tests | What the finger does |
+|---|---|
+| `places_test` | opens every place, every section of Settings and every style of a phone, goes back with the key, turns the device, leaves and returns |
+| `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again |
+| `flows_test.WatchTest` | plays an episode, pauses, seeks, turns the device, leaves and returns |
+| `flows_test.SaveTest` | saves an episode and plays it with the server gone |
+| `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
+| `flows_test.ListenTest` | puts a book into Akaru's folder, fetches the voice and lets it read from a tapped line |
 
 None of this replaces a device: sound, speed, heat, the edges around the camera and the keyboard of
 a real iPhone, iPad or Android device are untested.
