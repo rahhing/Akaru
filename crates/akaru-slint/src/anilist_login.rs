@@ -107,7 +107,7 @@ pub async fn sign_in(
         async move { profile.anilist_complete(&grant, &callback).await }
     })?;
 
-    let opened = tokio::task::spawn_blocking(move || browser::open(&url))
+    let opened = tokio::task::spawn_blocking(move || browser::open_sign_in(&url))
         .await
         .map_err(LoginError::BrowserTask)??;
 
@@ -115,7 +115,11 @@ pub async fn sign_in(
         copied();
     }
 
-    receiver.finish(deadline).await
+    let answer = receiver.finish(deadline).await;
+
+    browser::close_sign_in();
+
+    answer
 }
 
 async fn listen() -> Result<TcpListener, LoginError> {

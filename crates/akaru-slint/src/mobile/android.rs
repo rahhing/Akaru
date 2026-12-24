@@ -87,6 +87,10 @@ pub fn select_backend() -> Result<(), PlatformError> {
     Ok(())
 }
 
+pub fn open_sign_in(address: &str) -> Result<(), PlatformError> {
+    open_link(address)
+}
+
 pub fn open_link(address: &str) -> Result<(), PlatformError> {
     webbrowser::open(address).map_err(|error| PlatformError::OtherError(error.into()))
 }

@@ -304,7 +304,7 @@ impl SignInController {
         let weak = Rc::downgrade(self);
 
         drop(self.ctx.spawn(
-            async move { tokio::task::spawn_blocking(move || browser::open(&link)).await },
+            async move { tokio::task::spawn_blocking(move || browser::open_sign_in(&link)).await },
             move |result| {
                 let Some(controller) = weak.upgrade() else {
                     return;
@@ -471,6 +471,7 @@ impl SignInController {
     }
 
     fn connected(&self, server: &ServerSummary) {
+        browser::close_sign_in();
         self.pending.borrow_mut().take();
         self.show(SignInStep::Connected);
         self.data(|data| {
@@ -489,6 +490,7 @@ impl SignInController {
         let data = ui.global::<SignInData>();
         let step = data.get_step();
 
+        browser::close_sign_in();
         self.pending.borrow_mut().take();
         data.set_busy(false);
         data.set_error(reason.into());

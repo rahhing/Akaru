@@ -35,8 +35,24 @@ impl Opened {
     }
 }
 
+type Launch = fn(&Url) -> Result<(), BrowserError>;
+
 pub fn open(url: &str) -> Result<Opened, BrowserError> {
+    open_through(launch, url)
+}
+
+pub fn open_sign_in(url: &str) -> Result<Opened, BrowserError> {
+    open_through(launch_sign_in, url)
+}
+
+pub fn close_sign_in() {
+    #[cfg(all(target_os = "ios", not(test)))]
+    let _closed = crate::mobile::close_sign_in();
+}
+
+fn open_through(launch: Launch, url: &str) -> Result<Opened, BrowserError> {
     let url = web_link(url)?;
+
     match launch(&url) {
         Ok(()) => Ok(Opened::Browser),
         Err(error) => match copy(url.as_str()) {
@@ -50,7 +66,9 @@ fn web_link(address: &str) -> Result<Url, BrowserError> {
     if address.chars().any(char::is_control) {
         return Err(BrowserError::InvalidLink);
     }
+
     let url = Url::parse(address).map_err(|_| BrowserError::InvalidLink)?;
+
     if !matches!(url.scheme(), "http" | "https")
         || url.host().is_none()
         || !url.username().is_empty()
@@ -76,6 +94,18 @@ fn launch(url: &Url) -> Result<(), BrowserError> {
     let place = akaru_net::place_of(url.clone());
 
     Ok(crate::mobile::open_link(place.as_str())?)
+}
+
+#[cfg(all(mobile, not(test)))]
+fn launch_sign_in(url: &Url) -> Result<(), BrowserError> {
+    let place = akaru_net::place_of(url.clone());
+
+    Ok(crate::mobile::open_sign_in(place.as_str())?)
+}
+
+#[cfg(any(not(mobile), test))]
+fn launch_sign_in(url: &Url) -> Result<(), BrowserError> {
+    launch(url)
 }
 
 #[cfg(not(any(mobile, test)))]
@@ -132,6 +162,7 @@ mod tests {
     #[test]
     fn web_links_preserve_provider_auth_and_local_addresses() {
         let auth = "https://example.test/sign-in?flow=demo#account";
+
         assert_eq!(web_link(auth).unwrap().as_str(), auth);
         assert!(web_link("http://localhost:9000/sign-in").is_ok());
     }
@@ -145,6 +176,7 @@ mod tests {
             "not a link",
         ] {
             let error = web_link(address).unwrap_err();
+
             assert!(matches!(error, BrowserError::InvalidLink));
             assert!(!error.to_string().contains(address));
         }

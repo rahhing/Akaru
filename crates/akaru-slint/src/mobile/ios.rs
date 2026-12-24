@@ -1,3 +1,5 @@
+mod web_page;
+
 use std::{
     cell::Cell,
     fs, io,
@@ -5,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use i_slint_core::{lengths::LogicalEdges, window::WindowInner, with_existing_context};
+use i_slint_core::{lengths::LogicalEdges, window::WindowInner};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, available, define_class, msg_send,
     rc::Retained, sel,
@@ -30,6 +32,7 @@ use slint::{
     },
 };
 
+pub use self::web_page::{close_sign_in, open_link, open_sign_in};
 use crate::{AppWindow, Form, Theme, VideoData};
 
 const LOW: f64 = 500.0;
@@ -239,10 +242,6 @@ pub fn select_backend() -> Result<(), PlatformError> {
         .backend_name("winit".into())
         .renderer_name("skia".into())
         .select()
-}
-
-pub fn open_link(address: &str) -> Result<(), PlatformError> {
-    with_existing_context(|context| i_slint_core::open_url(address, context))?
 }
 
 pub fn reduces_motion() -> bool {

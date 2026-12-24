@@ -304,7 +304,9 @@ impl AccountsController {
         let weak = Rc::downgrade(self);
 
         drop(self.ctx.spawn(
-            async move { tokio::task::spawn_blocking(move || browser::open(url.as_str())).await },
+            async move {
+                tokio::task::spawn_blocking(move || browser::open_sign_in(url.as_str())).await
+            },
             move |result| {
                 if let Some(controller) = weak.upgrade() {
                     match result {
