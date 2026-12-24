@@ -336,7 +336,7 @@ component HomeItem inherits Rectangle {
 
         Text {
             x: 42px;
-            width: parent.width - self.x - 155px;
+            width: parent.width - self.x - (Form.slim ? 146px : 155px);
             height: parent.height;
             text: root.setting.label;
             color: Theme.ink.with-alpha(root.setting.checked ? 1 : 0.56);
@@ -412,7 +412,7 @@ component PreferenceRow inherits Rectangle {
     property <float> picker: root.picking ? 1 : 0;
     property <bool> result: root.kind == SettingControl.result;
     property <bool> more: root.kind == SettingControl.disclosure;
-    property <bool> dropdown: root.kind == SettingControl.choice && root.setting.options.length > 4;
+    property <bool> dropdown: root.kind == SettingControl.choice && (root.setting.options.length > 4 || (Form.slim && root.setting.width > 1.4 * root.width));
     property <length> segment-width: root.setting.width > 0px ? root.setting.width
         : root.setting.options.length * 92px;
     property <length> desired-width: root.kind == SettingControl.toggle ? 52px
