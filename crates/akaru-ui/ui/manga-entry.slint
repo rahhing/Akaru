@@ -611,6 +611,7 @@ component PhoneEntry inherits RailPage {
             story: MangaData.description;
             cover: MangaData.cover;
             banner: MangaData.banner;
+            reading: true;
             progress-known: MangaData.available-count > 0 || MangaData.progress-text != "";
             property <int> read: MangaData.progress-text != "" ? MangaData.progress-text.to-float() : MangaData.read-count;
             property <int> total: MangaData.total-text.is-float() ? MangaData.total-text.to-float() : MangaData.available-count;

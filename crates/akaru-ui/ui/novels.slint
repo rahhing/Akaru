@@ -494,6 +494,7 @@ component PhoneNovelEntry inherits RailPage {
             story: NovelsData.description;
             cover: NovelsData.cover;
             banner: NovelsData.banner;
+            reading: true;
             progress-known: NovelsData.available-count > 0;
             progress: NovelsData.read-count / max(1, NovelsData.available-count);
             progress-caption: NovelsData.read-count + " of " + NovelsData.available-count + " read";

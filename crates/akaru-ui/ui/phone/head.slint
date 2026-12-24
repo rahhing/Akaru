@@ -101,6 +101,7 @@ export component PhoneHead inherits Rectangle {
     in property <string> score;
     in property <image> cover;
     in property <image> banner;
+    in property <bool> reading;
     in property <bool> progress-known;
     in property <float> progress;
     in property <string> progress-caption;
@@ -136,6 +137,7 @@ export component PhoneHead inherits Rectangle {
         UprightPicture {
             cover: root.cover;
             banner: root.banner;
+            reading: root.reading;
         }
 
         WordShade { reach: 0.5; }
@@ -171,6 +173,7 @@ export component PhoneHead inherits Rectangle {
         UprightPicture {
             cover: root.cover;
             banner: root.banner;
+            reading: root.reading;
         }
 
         Rectangle { background: @linear-gradient(180deg, Theme.background.with-alpha(0.36) 0%, Theme.background.with-alpha(0) 24%, Theme.background.with-alpha(0) 42%, Theme.background.with-alpha(0.82) 82%, Theme.background 100%); }
@@ -187,6 +190,7 @@ export component PhoneHead inherits Rectangle {
         UprightPicture {
             cover: root.cover;
             banner: root.banner;
+            reading: root.reading;
         }
     }
 

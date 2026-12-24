@@ -4,9 +4,9 @@ import { Tokens } from "../../../generated/tokens.slint";
 import { Feed } from "../../../home/feed.slint";
 import { HomeData } from "../../../pages.slint";
 import { NovelsData } from "../../../reading-data.slint";
-import { FeatureActions, FeatureSwipe } from "../../../phone/feature.slint";
+import { FeatureActions, FeaturePicture, FeatureSwipe } from "../../../phone/feature.slint";
 import { ListLink, PhoneFilters, PhoneHome, PhoneRail, PhoneReadingTools } from "../../../phone/home.slint";
-import { UprightPicture, WordShade, WordTabs } from "../../../phone/parts.slint";
+import { WordShade, WordTabs } from "../../../phone/parts.slint";
 
 component DeckCard inherits Rectangle {
     in property <image> cover;
@@ -19,7 +19,7 @@ component DeckCard inherits Rectangle {
     opacity: 1 - 0.5 * clamp(abs(root.turned), 0, 1);
     transform-scale: 1 - 0.06 * clamp(abs(root.turned), 0, 1);
 
-    UprightPicture {
+    FeaturePicture {
         cover: root.cover;
         banner: root.banner;
     }

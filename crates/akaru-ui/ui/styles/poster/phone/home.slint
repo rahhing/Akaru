@@ -2,28 +2,27 @@ import { Form } from "../../../form.slint";
 import { Theme } from "../../../generated/theme.slint";
 import { Tokens } from "../../../generated/tokens.slint";
 import { Feed } from "../../../home/feed.slint";
-import { FeatureActions, FeaturePlace, FeatureSwipe } from "../../../phone/feature.slint";
+import { FeatureActions, FeaturePicture, FeaturePlace, FeatureSwipe } from "../../../phone/feature.slint";
 import { PhoneHome, PhoneMasthead, PhoneReadingTools, PhoneShelf } from "../../../phone/home.slint";
-import { UprightPicture } from "../../../phone/parts.slint";
 
 component CoverStage inherits FeatureSwipe {
     in property <length> words-bottom;
 
     clip: true;
 
-    if root.several: UprightPicture {
+    if root.several: FeaturePicture {
         x: root.shift - root.width;
         cover: root.feature.previous-cover;
         banner: root.feature.previous;
     }
 
-    if root.several: UprightPicture {
+    if root.several: FeaturePicture {
         x: root.shift + root.width;
         cover: root.feature.next-cover;
         banner: root.feature.next;
     }
 
-    UprightPicture {
+    FeaturePicture {
         x: root.shift;
         cover: root.feature.item.cover;
         banner: root.feature.banner;

@@ -220,9 +220,27 @@ export component UprightPicture inherits Rectangle {
     in property <image> cover;
     in property <image> banner;
     in property <PictureWords> words: WordsAt.foot(0.4);
+    in property <bool> reading;
+
+    property <bool> missing: root.cover.width == 0 && root.banner.width == 0;
+    property <bool> waited;
 
     clip: true;
     background: Theme.paper;
+
+    changed missing => { root.waited = false; }
+
+    Timer {
+        interval: 500ms;
+        running: root.missing && !root.waited;
+        triggered => { root.waited = true; }
+    }
+
+    if root.missing && root.waited: Icon {
+        source: root.reading ? @image-url("../assets/icons/book-open.svg") : @image-url("../assets/icons/film.svg");
+        size: clamp(root.width / 5, 24px, 42px);
+        tint: Theme.muted;
+    }
 
     FillPicture {
         source: root.cover.width > 0 && (root.width < root.height * 1.2 || root.banner.width == 0) ? root.cover : root.banner;

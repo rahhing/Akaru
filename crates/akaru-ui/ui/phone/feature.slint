@@ -7,7 +7,9 @@ import { Tokens } from "../generated/tokens.slint";
 import { Feed } from "../home/feed.slint";
 import { HomeData } from "../pages.slint";
 import { FocusState } from "../state.slint";
-import { RoundAction, TitleTouch, WideAction } from "parts.slint";
+import { RoundAction, TitleTouch, UprightPicture, WideAction } from "parts.slint";
+
+export component FeaturePicture inherits UprightPicture { reading: Feed.reading; }
 
 export component FeatureSwipe inherits Rectangle {
     in property <Feature> feature;
