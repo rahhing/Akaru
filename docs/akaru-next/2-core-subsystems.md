@@ -864,7 +864,7 @@ so the title page, the hover preview and every other page load and show the whol
 - Scheduling decisions use a snapshot. A transition is dropped when the job was paused, removed or replaced in the meantime.
 - Pause, offline mode and removal write their own state. A cancelled worker writes nothing, so it cannot undo a later resume.
 - A failed job stays `failed` until a worker can take it. Writing `queued` or a concurrency wait first would lose the attempt count.
-- Only the scheduler clears a disk-full halt, and it wakes every job waiting for space together. When the needed size is unknown, it waits until more space is free than when the halt began. A web video that finds no room while its sound and picture are joined asks for the size of both once more.
+- Only the scheduler clears a disk-full halt, and it wakes every job waiting for space together. It does so when there is room, or when the job that ran out of it was paused or removed. When the needed size is unknown, it waits until more space is free than when the halt began. A web video that finds no room while its sound and picture are joined asks for the size of both once more.
 - A `.part` prefix survives until a valid, non-empty replacement chunk that fits on disk has arrived. A bad range reply gets one plain request.
 - Only 200 and 206 replies carry media. A short body stays resumable and is never published as a complete file.
 - Measuring a server part uses the same credential and address checks as the queue and follows no redirects.

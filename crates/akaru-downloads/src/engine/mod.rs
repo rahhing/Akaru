@@ -92,6 +92,12 @@ struct ActiveWorker {
     host: String,
 }
 
+#[derive(Clone)]
+struct QueueHalt {
+    global_key: String,
+    reason: QueueHaltReason,
+}
+
 struct EngineInner {
     store: Arc<Store>,
     default_root: PathBuf,
@@ -100,7 +106,7 @@ struct EngineInner {
     disk_probe: Arc<dyn DiskSpaceProbe>,
     runtime: Handle,
     meta: RwLock<EngineMeta>,
-    queue_halted: RwLock<Option<QueueHaltReason>>,
+    queue_halted: RwLock<Option<QueueHalt>>,
     active: Mutex<HashMap<String, Arc<ActiveWorker>>>,
     notify: Notify,
     events: broadcast::Sender<DownloadEvent>,
@@ -339,7 +345,11 @@ impl DownloadEngine {
     }
 
     pub fn queue_halt(&self) -> Option<QueueHaltReason> {
-        self.inner.queue_halted.read().clone()
+        self.inner
+            .queue_halted
+            .read()
+            .as_ref()
+            .map(|halt| halt.reason.clone())
     }
 
     pub fn enqueue(&self, request: EnqueueRequest) -> Result<EnqueueOutcome, DownloadEngineError> {
@@ -466,6 +476,8 @@ impl DownloadEngine {
             .inner
             .events
             .send(DownloadEvent::Updated(Box::new(job.clone())));
+
+        self.inner.notify.notify_one();
 
         Ok(job)
     }
@@ -625,12 +637,7 @@ impl DownloadEngine {
     }
 
     pub fn get(&self, global_key: &str) -> Result<Option<DownloadJob>, DownloadEngineError> {
-        let read = self.inner.store.read()?;
-        let Some(table) = read.open_if_exists(&JOBS)? else {
-            return Ok(None);
-        };
-
-        Ok(table.get(global_key)?)
+        load_job(&self.inner.store, global_key)
     }
 
     pub fn list(&self) -> Result<Vec<DownloadJob>, DownloadEngineError> {
@@ -959,6 +966,15 @@ fn settle_web_video(
     write.commit()?;
 
     Ok(job)
+}
+
+fn load_job(store: &Store, global_key: &str) -> Result<Option<DownloadJob>, DownloadEngineError> {
+    let read = store.read()?;
+    let Some(table) = read.open_if_exists(&JOBS)? else {
+        return Ok(None);
+    };
+
+    Ok(table.get(global_key)?)
 }
 
 fn update_job(

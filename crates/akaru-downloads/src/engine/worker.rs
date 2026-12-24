@@ -8,7 +8,7 @@ use akaru_types::Timestamp;
 use tokio::fs;
 
 use super::{
-    ActiveWorker, EngineInner,
+    ActiveWorker, EngineInner, QueueHalt,
     files::{delete_job_files, map_io_error},
     http_transfer::{download_attachments, download_http_with_resume},
     now_timestamp,
@@ -73,7 +73,10 @@ pub(super) async fn run_worker(
                     required_bytes: required,
                 };
 
-                *inner.queue_halted.write() = Some(halt.clone());
+                *inner.queue_halted.write() = Some(QueueHalt {
+                    global_key: global_key.clone(),
+                    reason: halt.clone(),
+                });
 
                 if let Ok(updated) = update_job(&inner.store, &global_key, |entry| {
                     entry.state = DownloadState::Waiting {

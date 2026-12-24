@@ -964,6 +964,63 @@ async fn response_size_halts_once_and_resuming_another_job_wakes_disk_waiters() 
 }
 
 #[tokio::test]
+async fn others_go_on_when_the_download_without_room_is_dropped() {
+    let drops: [fn(&DownloadEngine); 2] = [
+        |engine| engine.cancel("big").unwrap(),
+        |engine| assert_eq!(engine.pause("big").unwrap().state, DownloadState::Paused),
+    ];
+
+    for drop_it in drops {
+        let dir = tempdir().unwrap();
+        let addr = spawn_router(
+            Router::new()
+                .route("/big", get(|| async { vec![7_u8; 4096] }))
+                .route("/other", get(|| async { "other" })),
+        )
+        .await;
+        let reserve = EngineSettings::default().min_free_bytes;
+
+        let engine = DownloadEngine::with_probe(
+            Arc::new(Store::open(dir.path().join("room.redb")).unwrap()),
+            tokio::runtime::Handle::current(),
+            Some(dir.path().join("downloads")),
+            AddressPolicy::AllowPrivate,
+            Arc::new(MockProbe(AtomicU64::new(reserve + 1024))),
+        )
+        .unwrap();
+
+        engine.enqueue(loopback_request(addr, "big")).unwrap();
+        wait_for_state(&engine, "big", |state| {
+            matches!(
+                state,
+                DownloadState::Waiting {
+                    reason: WaitReason::DiskFull { .. }
+                }
+            )
+        })
+        .await;
+        engine.enqueue(loopback_request(addr, "other")).unwrap();
+        sleep(Duration::from_millis(100)).await;
+
+        assert!(engine.queue_halt().is_some());
+        assert_eq!(
+            engine.get("other").unwrap().unwrap().state,
+            DownloadState::Queued
+        );
+
+        drop_it(&engine);
+        wait_for_state(&engine, "other", |state| {
+            matches!(state, DownloadState::Completed)
+        })
+        .await;
+
+        assert!(engine.queue_halt().is_none());
+
+        engine.shutdown().await;
+    }
+}
+
+#[tokio::test]
 async fn cancelled_worker_cannot_undo_an_immediate_resume() {
     let dir = tempdir().unwrap();
     let started = Arc::new(Notify::new());
