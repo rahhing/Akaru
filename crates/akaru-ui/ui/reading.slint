@@ -1,13 +1,14 @@
 import { FillPicture } from "components/picture.slint";
 import { SpotlightMotion, SpotlightCopy } from "components/hero.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { StyleHomes } from "mounted-styles.slint";
+import { PhoneHomes, StyleHomes } from "mounted-styles.slint";
 import { HomeTools } from "home/parts.slint";
 import { RailPage, ShelfHeading } from "components/carousel.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, PressArea } from "components/buttons.slint";
 import { Motion, Reveal } from "components/motion.slint";
+import { Form } from "form.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusState, Ids } from "state.slint";
 import { PosterRail } from "components/poster.slint";
@@ -251,7 +252,12 @@ export component ReadingPage inherits Rectangle {
     property <bool> waiting: root.notice.kind == NoticeKind.loading;
     background: Theme.background;
 
-    if root.shelves.length > 0 || root.waiting: StyleHomes {
+    if (root.shelves.length > 0 || root.waiting) && Form.phone: PhoneHomes {
+        key: Styles.key;
+        scroll <=> root.scroll;
+    }
+
+    if (root.shelves.length > 0 || root.waiting) && !Form.phone: StyleHomes {
         key: Styles.key;
         scroll <=> root.scroll;
     }

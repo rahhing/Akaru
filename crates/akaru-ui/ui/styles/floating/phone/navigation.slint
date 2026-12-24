@@ -9,6 +9,7 @@ import { NavigationFrame } from "../../../navigation/frame.slint";
 import { Navigation, NavState } from "../../../navigation/model.slint";
 import { NavigationSheet } from "../../../navigation/parts.slint";
 import { HomeData } from "../../../pages.slint";
+import { Deed, DeedBar } from "../../../phone/deed.slint";
 import { ThumbSign } from "../../../phone/parts.slint";
 import { Avatar } from "../../../profiles.slint";
 import { Ids, PageKind, PagePlace } from "../../../state.slint";
@@ -146,7 +147,7 @@ component PlacesSheet inherits NavigationSheet {
 
 export component StyleNavigation inherits NavigationFrame {
     property <length> bar: Form.thumb-bar + Form.safe.bottom;
-    property <bool> open-menu: NavState.more-open;
+    property <bool> acting: Deed.offered && Deed.label != "" && !NavState.more-open;
     property <string> place: PagePlace.name != "" ? PagePlace.name : Navigation.current-link.label;
 
     room: { top: Form.safe.top, bottom: root.bar, left: 0px, right: 0px };
@@ -174,7 +175,14 @@ export component StyleNavigation inherits NavigationFrame {
 
         TouchArea { }
 
-        HorizontalLayout {
+        if root.acting: DeedBar {
+            x: Form.safe.left + Form.margin;
+            y: 0px;
+            width: root.width - Form.safe.left - Form.safe.right - 2 * Form.margin;
+            height: Form.thumb-bar;
+        }
+
+        if !root.acting: HorizontalLayout {
             y: 0px;
             height: Form.thumb-bar;
             padding-left: Form.safe.left + (Form.back-shown ? Form.margin - 12px : Form.margin);

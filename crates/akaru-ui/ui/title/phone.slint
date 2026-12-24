@@ -1,0 +1,247 @@
+import { IconButton } from "../components/buttons.slint";
+import { DownloadButton } from "../components/download-button.slint";
+import { DiscordData, IncognitoButton } from "../components/incognito.slint";
+import { Reveal } from "../components/motion.slint";
+import { DownloadPhase, EpisodeRow } from "../data.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { TitleData } from "../pages.slint";
+import { PhoneHead } from "../phone/head.slint";
+import { WideAction } from "../phone/parts.slint";
+import { TitleMenu } from "../state.slint";
+import { Look, TitleForm as FormName } from "../styles.slint";
+import { EpisodeBase, EpisodeStill } from "episodes.slint";
+import { TitleForm } from "form.slint";
+import { ShownTitle, TitleForms } from "model.slint";
+import { SeasonStrip, SourceButton, TitleTabs } from "parts.slint";
+
+component PhoneEpisode inherits EpisodeBase {
+    height: 84px;
+    border-radius: Look.row-corner;
+    background: root.pressed ? Theme.ink.with-alpha(0.08) : transparent;
+    controls-x: self.width - 40px;
+    reveal-right: words.x + words.width;
+    reveal-y: 6px;
+
+    still := EpisodeStill {
+        x: 0px;
+        y: 6px;
+        width: 128px;
+        height: 72px;
+        corner: min(10px, Look.card-corner);
+        item: root.item;
+        hidden: root.hide-art;
+    }
+
+    words := VerticalLayout {
+        x: still.width + 14px;
+        y: 0px;
+        width: parent.width - self.x - 46px;
+        height: parent.height;
+        alignment: center;
+        spacing: 4px;
+
+        Text {
+            text: (root.item.number > 0 && root.item.title != "" && !root.hide-name ? root.item.number + ". " : "") + root.name;
+            color: Theme.ink.with-alpha(root.item.watched ? 0.56 : 1);
+            font-size: 15.5px;
+            font-weight: Tokens.weight-semibold;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: 40px;
+        }
+
+        if root.timing != "": Text {
+            text: root.timing;
+            color: Theme.ink.with-alpha(0.5);
+            font-size: 13px;
+            overflow: elide;
+        }
+    }
+}
+
+component PhoneEpisodes inherits Rectangle {
+    in property <[EpisodeRow]> rows;
+    in property <length> offset;
+    in property <length> pitch;
+    in property <bool> leaving;
+
+    property <int> first: max(0, floor(self.offset / self.pitch) - 1);
+    property <int> slots: min(self.rows.length, ceil(self.height / self.pitch) + 3);
+
+    for slot in root.slots: holder := Rectangle {
+        property <int> index: root.first + mod(mod(slot - root.first, root.slots) + root.slots, root.slots);
+
+        x: 0px;
+        y: self.index * root.pitch - root.offset;
+        width: root.width;
+        height: root.pitch;
+
+        if holder.index < root.rows.length: PhoneEpisode {
+            y: 0px;
+            width: parent.width;
+            item: root.rows[holder.index];
+            index: holder.index;
+            leaving: root.leaving;
+        }
+    }
+}
+
+component PhoneTools inherits HorizontalLayout {
+    in property <bool> playing;
+    property <bool> saved: TitleData.saved(TitleData.header.id, TitleMenu.revision);
+
+    spacing: 10px;
+
+    if root.playing && ShownTitle.has-source: WideAction {
+        text: ShownTitle.play-label;
+        signed: true;
+        icon: @image-url("../assets/icons/play.svg");
+        primary: true;
+        clicked => { TitleData.play(); }
+    }
+
+    IconButton {
+        size: 50px;
+        icon-size: 21px;
+        glass: true;
+        icon: root.saved ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/plus.svg");
+        tip: root.saved ? "Remove from My lists" : "Save to My lists";
+        clicked => { TitleData.toggle-saved(); }
+    }
+
+    if ShownTitle.download && (!TitleData.film || ShownTitle.movie.transfer.phase == DownloadPhase.idle): IconButton {
+        size: 50px;
+        icon-size: 21px;
+        glass: true;
+        icon: @image-url("../assets/icons/downloads.svg");
+        tip: "Download";
+        clicked => { ShownTitle.save-video(); }
+    }
+
+    if TitleData.film && ShownTitle.movie.transfer.phase != DownloadPhase.idle: DownloadButton {
+        cross-axis-self-alignment: center;
+        status: ShownTitle.movie.transfer;
+        clicked => { ShownTitle.save-video(); }
+    }
+
+    if DiscordData.enabled: IncognitoButton {
+        size: 50px;
+        icon-size: 21px;
+        glass: !DiscordData.hidden;
+        clicked => { DiscordData.toggle(); }
+    }
+
+    if root.playing: more := IconButton {
+        size: 50px;
+        icon-size: 21px;
+        glass: true;
+        icon: @image-url("../assets/icons/ellipsis.svg");
+        tip: "More actions";
+        clicked => { TitleMenu.request(TitleData.header.id, TitleData.header.title, self.absolute-position.x, self.absolute-position.y + self.height + 6px); }
+    }
+
+    if !root.playing: Rectangle { horizontal-stretch: 1; }
+
+    if !root.playing: SourceButton { cross-axis-self-alignment: center; }
+}
+
+export component PhoneForm inherits TitleForm {
+    property <FormName> form: TitleForms.chosen;
+
+    picture-height: root.form == FormName.word ? head.art-height : 0px;
+    shade-strength: 0;
+    seasons-top: head.height + 16px;
+    seasons-height: ShownTitle.selectable ? 64px : 0px;
+    tabs-top: root.seasons-top + root.seasons-height + (ShownTitle.selectable ? 4px : 0px);
+    tabs-height: 48px;
+    body-top: root.tabs-top + root.tabs-height + 8px;
+    episodes-height: TitleData.episodes.length * self.pitch;
+    episode-span: self.pitch;
+    episode-top(index) => { root.body-top + index * root.pitch }
+
+    property <length> pitch: 88px;
+
+    init => { TitleData.can-expand = true; }
+
+    head := PhoneHead {
+        y: 0px;
+        width: root.width;
+        window-height: root.height;
+        form: root.form;
+        name: TitleData.header.title;
+        facts: ShownTitle.facts;
+        score: TitleData.header.score > 0 ? TitleData.header.score-text : "";
+        cover: TitleData.header.cover;
+        banner: TitleData.header.banner;
+        progress-known: ShownTitle.progress-known;
+        progress: ShownTitle.progress;
+        progress-caption: ShownTitle.progress-caption;
+        story: ShownTitle.story;
+        expanded: TitleData.expanded;
+        story-toggled => { TitleData.expanded = !TitleData.expanded; }
+
+        PhoneTools { playing: root.form != FormName.card; }
+    }
+
+    if ShownTitle.selectable: SeasonStrip {
+        x: root.gutter - 2px - self.overhang;
+        y: root.seasons-top;
+        width: root.width - self.x;
+        items: TitleData.header.season-items;
+        labels: TitleData.header.seasons;
+        current <=> TitleData.season;
+        selected(index) => {
+            TitleData.tab = 0;
+            TitleData.select-season(index);
+        }
+    }
+
+    if ShownTitle.section == 0: Rectangle {
+        x: root.gutter;
+        y: root.panel-y;
+        width: root.column-width;
+        height: root.panel-height;
+        clip: true;
+
+        Reveal {
+            if root.fading && root.incoming < 1: PhoneEpisodes {
+                rows: TitleData.previous-episodes;
+                pitch: root.pitch;
+                leaving: true;
+                opacity: 1 - root.incoming;
+            }
+
+            PhoneEpisodes {
+                rows: TitleData.episodes;
+                pitch: root.pitch;
+                offset: root.panel-offset;
+                opacity: root.incoming;
+            }
+        }
+    }
+
+    Rectangle {
+        y: root.tabs-y;
+        height: root.tabs-height;
+        background: Theme.background;
+        visible: root.tabs-y > root.tabs-top;
+    }
+
+    Flickable {
+        x: 0px;
+        y: root.tabs-y;
+        width: root.width;
+        height: root.tabs-height;
+        content-width: max(self.width, tabs.x + tabs.preferred-width);
+        content-height: self.height;
+
+        tabs := TitleTabs {
+            x: root.gutter;
+            width: self.preferred-width;
+            bare: true;
+            size: 18px;
+            gap: 22px;
+        }
+    }
+}

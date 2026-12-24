@@ -4,6 +4,7 @@ import { Tokens } from "../generated/tokens.slint";
 import { DownloadPhase, EpisodeRow } from "../data.slint";
 import { FocusState, Ids, Tip, TitleMenu } from "../state.slint";
 import { TitleData } from "../pages.slint";
+import { Form } from "../form.slint";
 import { SettingsData } from "../settings-data.slint";
 import { StreamingData } from "../streaming.slint";
 import { FocusRing, Icon } from "../components/basics.slint";
@@ -108,7 +109,7 @@ export component EpisodeBase inherits Rectangle {
             intent: ButtonIntent.gray-basic;
             icon: @image-url("../assets/icons/notice-info.svg");
             tip: "Episode information";
-            visible: root.item.summary != "" || root.item.file != "";
+            visible: !Form.touch && (root.item.summary != "" || root.item.file != "");
             enabled: !root.leaving;
             opacity: root.hot ? 1 : 0;
             animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -134,7 +135,7 @@ export component EpisodeBase inherits Rectangle {
             intent: ButtonIntent.gray-basic;
             icon: @image-url("../assets/icons/ellipsis.svg");
             tip: "Play from…";
-            visible: root.item.sources.length > 0 || StreamingData.available;
+            visible: !Form.touch && (root.item.sources.length > 0 || StreamingData.available);
             enabled: !root.leaving;
             opacity: root.hot ? 1 : 0;
             animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }

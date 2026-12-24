@@ -1,5 +1,5 @@
 use super::{Block, Look, Style};
-use crate::{HeadingForm, navigation_look::THUMB};
+use crate::{HeadingForm, TitleForm, navigation_look::THUMB};
 
 pub(super) const STYLE: Style = Style {
     key: "floating",
@@ -33,6 +33,7 @@ const DECK: Style = Style {
     ],
     look: Look {
         heading: HeadingForm::Masthead,
+        title_form: TitleForm::Card,
         ..Look::FLOATING
     },
     navigation: Some(THUMB),

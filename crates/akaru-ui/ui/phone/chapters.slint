@@ -1,0 +1,125 @@
+import { TickBox } from "../components/chapters.slint";
+import { DownloadButton } from "../components/download-button.slint";
+import { TextField } from "../components/field.slint";
+import { Motion } from "../components/motion.slint";
+import { Form } from "../form.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { MangaChapterRow } from "../reading-data.slint";
+import { Look } from "../styles.slint";
+
+export component PhoneChapter inherits Rectangle {
+    in property <MangaChapterRow> chapter;
+    in property <string> reading-state;
+    in property <bool> selecting;
+    callback read();
+    callback download();
+    callback toggle();
+
+    property <bool> started: !root.chapter.read && (root.chapter.page > 0 || root.reading-state == "In progress");
+    property <bool> held;
+    property <string> detail: (root.started && root.chapter.page > 0 ? "Page " + root.chapter.page : root.chapter.read ? "Read" : root.reading-state)
+        + (root.chapter.scanlator != "" ? (root.chapter.read || root.started || root.reading-state != "" ? " · " : "") + root.chapter.scanlator : "");
+
+    height: 60px;
+    border-radius: Look.row-corner;
+    background: touch.pressed ? Theme.ink.with-alpha(0.08) : transparent;
+    accessible-role: button;
+    accessible-label: root.chapter.name + (root.chapter.read ? ", read" : root.started ? ", in progress" : "");
+    accessible-action-default => { root.read(); }
+
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Timer {
+        interval: Form.hold;
+        running: touch.pressed && root.chapter.selectable && !root.held;
+        triggered => {
+            root.held = true;
+            root.toggle();
+        }
+    }
+
+    touch := TouchArea {
+        changed pressed => { if self.pressed { root.held = false; } }
+        clicked => {
+            if root.held { return; }
+            if root.selecting && root.chapter.selectable { root.toggle(); }
+            else { root.read(); }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        if root.selecting: Rectangle {
+            width: 28px;
+
+            if root.chapter.selectable: TickBox {
+                x: 0px;
+                width: 28px;
+                y: (parent.height - self.height) / 2;
+                checked: root.chapter.selected;
+                label: "Select " + root.chapter.name;
+                toggled => { root.toggle(); }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            alignment: center;
+            spacing: 3px;
+
+            Text {
+                text: root.chapter.name;
+                color: Theme.ink.with-alpha(root.chapter.read ? 0.52 : 1);
+                font-size: 16px;
+                font-weight: Tokens.weight-semibold;
+                overflow: elide;
+            }
+
+            if root.detail != "": Text {
+                text: root.detail;
+                color: Theme.ink.with-alpha(0.5);
+                font-size: 13px;
+                overflow: elide;
+            }
+        }
+
+        DownloadButton {
+            cross-axis-self-alignment: center;
+            status: root.chapter.transfer;
+            clicked => { root.download(); }
+        }
+    }
+}
+
+export component ChapterFinder inherits HorizontalLayout {
+    in property <string> query;
+    in property <bool> unread;
+    callback edited(string);
+    callback unread-toggled();
+
+    spacing: 16px;
+
+    TextField {
+        horizontal-stretch: 1;
+        min-width: 0px;
+        size: Form.target;
+        placeholder: "Search chapters";
+        icon: @image-url("../assets/icons/search.svg");
+        has-icon: true;
+        quiet: true;
+        text: root.query;
+        edited(text) => { root.edited(text); }
+    }
+
+    TickBox {
+        text: "Unread";
+        checked: root.unread;
+        cross-axis-self-alignment: center;
+        toggled => { root.unread-toggled(); }
+    }
+
+    @children
+}

@@ -1,11 +1,16 @@
 import { CinemaForm } from "cinema.slint";
+import { Form } from "../form.slint";
 import { TitleForms } from "model.slint";
+import { PhoneForm } from "phone.slint";
 import { RefinedForm } from "refined.slint";
 import { TypeForm } from "type.slint";
 import { TitleForm as FormName } from "../styles.slint";
 
 export component MountedTitleForm inherits Rectangle {
+    property <bool> upright: TitleForms.chosen == FormName.card || TitleForms.chosen == FormName.cover || TitleForms.chosen == FormName.row || TitleForms.chosen == FormName.word;
+
     if TitleForms.chosen == FormName.cinema: CinemaForm { }
     if TitleForms.chosen == FormName.type: TypeForm { }
-    if TitleForms.chosen == FormName.refined: RefinedForm { }
+    if TitleForms.chosen == FormName.refined || (root.upright && !Form.slim): RefinedForm { }
+    if root.upright && Form.slim: PhoneForm { }
 }

@@ -1,24 +1,29 @@
+import { Form } from "form.slint";
 import { Theme } from "generated/theme.slint";
 import { Icon, SectionHeader } from "components/basics.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { Surface, Surfaces } from "components/surface.slint";
 import { PageHeading } from "pages-frame.slint";
+import { SettingsData } from "settings-data.slint";
 import { Look, SurfaceForm } from "styles.slint";
 
 export global SettingsLayout {
     public pure function margin(width: length) -> length {
-        return round(max(PageLayout.gutter(width), (width - 1488px) / 2) / 1px) * 1px;
+        return Form.slim ? Form.margin : round(max(PageLayout.gutter(width), (width - 1488px) / 2) / 1px) * 1px;
     }
     public pure function sidebar(width: length) -> length {
-        return clamp(round((width - 1000px) / 4px) * 1px + 220px, 220px, 292px);
+        return Form.slim ? width - 2 * Form.margin : clamp(round((width - 1000px) / 4px) * 1px + 220px, 220px, 292px);
     }
     public pure function content-x(width: length) -> length {
-        return self.margin(width) + self.sidebar(width) + clamp(round((width - 780px) / 12px) * 1px, 18px, 48px);
+        return Form.slim ? Form.margin : self.margin(width) + self.sidebar(width) + clamp(round((width - 780px) / 12px) * 1px, 18px, 48px);
     }
     public pure function content-width(width: length) -> length {
         return min(1148px, width - self.content-x(width) - self.margin(width));
     }
     out property <length> scroll-lane: 16px;
+    out property <length> search-room: Form.slim && SettingsData.searching ? 66px : 0px;
+    out property <bool> list-shown: !Form.slim || !SettingsData.inside;
+    out property <bool> panel-shown: !Form.slim || SettingsData.inside || SettingsData.searching;
     out property <length> control: clamp(round(Look.row-height * 0.6 / 1px) * 1px, 32px, 36px);
     out property <length> row: max(44px, Look.row-height);
     out property <length> group-gap: self.space(Surfaces.boxed ? 18px : 28px);

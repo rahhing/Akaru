@@ -14,6 +14,7 @@ export { RewatchData }
 import { GlowArt } from "components/glow.slint";
 import { Form, SafeEdges } from "form.slint";
 export { Form, SafeEdges }
+import { Deed } from "phone/deed.slint";
 import { Motion } from "components/motion.slint";
 import { Popout, Presence } from "components/overlay.slint";
 import { SelectMenu, SelectPopup } from "components/field.slint";
@@ -200,6 +201,7 @@ export component AppWindow inherits Window {
     property <string> shown-name: root.page-name(root.shown-page);
     init => {
         Feed.page = root.shown-page;
+        Deed.page = root.shown-page;
         PagePlace.name = root.shown-name;
         root.measure();
         Form.safe = root.insets;
@@ -224,9 +226,10 @@ export component AppWindow inherits Window {
     property <bool> phone: Form.phone;
     changed phone => { Form.changed-form(); }
     property <bool> nested: root.shown-page == PageKind.title || root.shown-page == PageKind.library || root.shown-page == PageKind.manga-title
-        || root.shown-page == PageKind.settings-server-sign-in || (root.shown-page == PageKind.novels && NovelsData.entry) || root.shown-page == PageKind.books;
+        || root.shown-page == PageKind.settings-server-sign-in || (root.shown-page == PageKind.novels && NovelsData.entry) || root.shown-page == PageKind.books
+        || (root.shown-page == PageKind.settings && Form.slim && SettingsData.inside) || root.shown-page == PageKind.accounts;
     changed nested => { Form.back-shown = root.nested; }
-    changed shown-page => { Feed.page = root.shown-page; }
+    changed shown-page => { Feed.page = root.shown-page; Deed.page = root.shown-page; }
     changed shown-name => { PagePlace.name = root.shown-name; }
 
     pure function settings-page(page: PageKind) -> bool {
@@ -337,6 +340,7 @@ export component AppWindow inherits Window {
     property <bool> framed: root.framed-page(root.shown-page);
     changed page => {
         root.show-page();
+        SettingsData.inside = false;
         SelectMenu.choose(-1);
         Tip.open = false;
         NavState.more-open = false;
@@ -688,7 +692,7 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
-        if root.shown-page == PageKind.settings && SettingsData.panel == SettingsPanel.accounts && !SettingsData.searching: AccountsPage {
+        if root.shown-page == PageKind.settings && SettingsData.panel == SettingsPanel.accounts && !SettingsData.searching && SettingsLayout.panel-shown: AccountsPage {
             x: SettingsLayout.content-x(parent.width);
             y: ShellLayout.page-top;
             width: SettingsLayout.content-width(parent.width);
@@ -696,15 +700,15 @@ export component AppWindow inherits Window {
             embedded: true;
         }
 
-        if (root.shown-page == PageKind.settings && (SettingsData.panel != SettingsPanel.accounts || SettingsData.searching))
+        if (root.shown-page == PageKind.settings && SettingsLayout.panel-shown && (SettingsData.panel != SettingsPanel.accounts || SettingsData.searching))
             || (root.shown-page == PageKind.settings-server-sign-in && SettingsData.searching): SettingsContent {
             x: SettingsLayout.content-x(parent.width);
-            y: ShellLayout.page-top;
+            y: ShellLayout.page-top + SettingsLayout.search-room;
             width: SettingsLayout.content-width(parent.width);
             height: parent.height - self.y;
         }
 
-        if root.shown-page == PageKind.settings || root.shown-page == PageKind.settings-server-sign-in: SettingsSidebar {
+        if (root.shown-page == PageKind.settings && SettingsLayout.list-shown) || (root.shown-page == PageKind.settings-server-sign-in && !Form.slim): SettingsSidebar {
             x: SettingsLayout.margin(parent.width);
             y: ShellLayout.page-top;
             width: SettingsLayout.sidebar(parent.width);

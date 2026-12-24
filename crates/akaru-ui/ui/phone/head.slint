@@ -1,0 +1,259 @@
+import { Motion } from "../components/motion.slint";
+import { Form } from "../form.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { Look, TitleForm } from "../styles.slint";
+import { UprightPicture, WordShade } from "parts.slint";
+
+component Name inherits Text {
+    color: Theme.ink;
+    font-size: 32px;
+    font-weight: Tokens.weight-bold;
+    letter-spacing: -0.025 * self.font-size;
+    wrap: word-wrap;
+    overflow: elide;
+    max-height: self.font-size * 2.5;
+}
+
+component Facts inherits Text {
+    color: Theme.ink.with-alpha(0.66);
+    font-size: 14.5px;
+    wrap: word-wrap;
+    overflow: elide;
+    max-height: 38px;
+}
+
+component ProgressLine inherits HorizontalLayout {
+    in property <color> ink: Theme.ink;
+    in property <float> value;
+    in property <string> caption;
+
+    spacing: 12px;
+    height: 18px;
+
+    Rectangle {
+        horizontal-stretch: 1;
+
+        Rectangle {
+            height: 4px;
+            border-radius: 2px;
+            background: root.ink.with-alpha(0.26);
+
+            Rectangle {
+                x: 0px;
+                width: parent.width * clamp(root.value, 0, 1);
+                border-radius: 2px;
+                background: root.ink;
+            }
+        }
+    }
+
+    Text {
+        text: root.caption;
+        color: root.ink.with-alpha(0.7);
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+}
+
+component Story inherits Rectangle {
+    in property <string> text;
+    in property <bool> expanded;
+    callback toggled();
+
+    property <length> collapsed: 62px;
+    property <bool> lengthy: words.preferred-height > self.collapsed + 2px;
+
+    height: root.text == "" ? 0px : root.expanded ? words.preferred-height : min(root.collapsed, words.preferred-height);
+    clip: true;
+
+    animate height { duration: Motion.base; easing: Tokens.ease-calm; }
+
+    words := Text {
+        y: 0px;
+        width: parent.width;
+        height: root.expanded ? self.preferred-height : min(root.collapsed, self.preferred-height);
+        text: root.text;
+        color: Theme.ink.with-alpha(0.72);
+        font-size: 15px;
+        line-height-factor: 1.12;
+        wrap: word-wrap;
+        overflow: elide;
+        vertical-alignment: top;
+    }
+
+    TouchArea {
+        enabled: root.lengthy;
+        clicked => { root.toggled(); }
+    }
+}
+
+export component PhoneHead inherits Rectangle {
+    in property <TitleForm> form;
+    in property <length> window-height;
+    in property <string> name;
+    in property <[string]> facts;
+    in property <string> score;
+    in property <image> cover;
+    in property <image> banner;
+    in property <bool> progress-known;
+    in property <float> progress;
+    in property <string> progress-caption;
+    in property <string> story;
+    in property <bool> expanded;
+    out property <length> art-height: root.card ? round(min(root.window-height * 0.49, root.column * 1.2) / 1px) * 1px
+        : root.covering ? round(min(root.window-height * 0.6, root.width * 1.3) / 1px) * 1px
+        : root.worded ? round(min(root.window-height * 0.42, root.width * 0.86) / 1px) * 1px : 162px;
+    callback story-toggled();
+
+    property <bool> card: root.form == TitleForm.card;
+    property <bool> covering: root.form == TitleForm.cover;
+    property <bool> worded: root.form == TitleForm.word;
+    property <bool> listed: !root.card && !root.covering && !root.worded;
+    property <length> column: root.width - 2 * Form.margin;
+    property <length> art-top: root.card || root.listed ? ShellLayout.page-top + 10px : 0px;
+    property <string> line: (root.facts.length > 0 ? root.facts[0] : "")
+        + (root.facts.length > 1 ? " · " + root.facts[1] : "")
+        + (root.facts.length > 2 ? " · " + root.facts[2] : "")
+        + (root.score != "" ? " · " + root.score : "");
+
+    height: copy.y + copy.preferred-height;
+
+    if root.card: Rectangle {
+        x: Form.margin;
+        y: root.art-top;
+        width: root.column;
+        height: root.art-height;
+        border-radius: 28px;
+        clip: true;
+        background: Theme.paper;
+
+        UprightPicture {
+            cover: root.cover;
+            banner: root.banner;
+        }
+
+        WordShade { reach: 0.5; }
+
+        VerticalLayout {
+            padding: 20px;
+            alignment: end;
+            spacing: 7px;
+
+            Name {
+                text: root.name;
+                color: #ffffff;
+            }
+
+            Facts {
+                text: root.line;
+                color: #ffffffb3;
+            }
+
+            if root.progress-known: ProgressLine {
+                ink: #ffffff;
+                value: root.progress;
+                caption: root.progress-caption;
+            }
+        }
+    }
+
+    if root.covering: Rectangle {
+        y: 0px;
+        height: root.art-height;
+        clip: true;
+
+        UprightPicture {
+            cover: root.cover;
+            banner: root.banner;
+        }
+
+        Rectangle { background: @linear-gradient(180deg, Theme.background.with-alpha(0.36) 0%, Theme.background.with-alpha(0) 24%, Theme.background.with-alpha(0) 42%, Theme.background.with-alpha(0.82) 82%, Theme.background 100%); }
+    }
+
+    if root.listed: UprightPicture {
+        x: Form.margin;
+        y: root.art-top;
+        width: 108px;
+        height: root.art-height;
+        border-radius: min(10px, Look.card-corner);
+        cover: root.cover;
+        banner: root.banner;
+    }
+
+    if root.listed: VerticalLayout {
+        x: Form.margin + 124px;
+        y: root.art-top;
+        width: root.column - 124px;
+        height: root.art-height;
+        alignment: center;
+        spacing: 7px;
+
+        Name {
+            text: root.name;
+            font-size: 25px;
+            max-height: 92px;
+        }
+
+        Facts {
+            text: root.line;
+            font-size: 14px;
+        }
+
+        if root.progress-known: ProgressLine {
+            value: root.progress;
+            caption: root.progress-caption;
+        }
+    }
+
+    copy := VerticalLayout {
+        x: Form.margin;
+        y: root.covering ? root.art-height - 118px : root.worded ? root.art-height - 70px : root.art-top + root.art-height + 16px;
+        width: root.column;
+        height: self.preferred-height;
+        alignment: start;
+        spacing: 14px;
+
+        if root.covering: VerticalLayout {
+            spacing: 8px;
+
+            Name {
+                text: root.name;
+                font-size: 35px;
+                horizontal-alignment: center;
+            }
+
+            Facts {
+                text: root.line;
+                horizontal-alignment: center;
+            }
+        }
+
+        if root.worded: VerticalLayout {
+            spacing: 10px;
+
+            Name {
+                text: root.name;
+                font-size: 56px;
+                font-weight: 800;
+                letter-spacing: -0.05 * self.font-size;
+            }
+
+            Facts { text: root.line; }
+        }
+
+        if (root.covering || root.worded) && root.progress-known: ProgressLine {
+            value: root.progress;
+            caption: root.progress-caption;
+        }
+
+        @children
+
+        if root.story != "": Story {
+            text: root.story;
+            expanded: root.expanded;
+            toggled => { root.story-toggled(); }
+        }
+    }
+}

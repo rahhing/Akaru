@@ -15,6 +15,7 @@ import { RowLight, RowRule, Surfaces } from "components/surface.slint";
 import { AccentChoice, ActionTarget, ThemeGallery } from "components/theme-picker.slint";
 import { Look, Styles, TabForm } from "styles.slint";
 import { FieldFocus, FocusState, Ids } from "state.slint";
+import { Form } from "form.slint";
 import { SeerrSettingsPanel } from "seerr.slint";
 import { GroupHead, PlaceHeading, SettingsDescription, SettingsLayout, SettingsSurface } from "settings-parts.slint";
 import { AccentOption, AppearancePreview, NavigationEdge, SettingCard, SettingControl, SettingsData, SettingsPanel, SettingRow, ShellLayout, ThemeOption } from "settings-data.slint";
@@ -74,7 +75,7 @@ export component SettingsSidebar inherits Rectangle {
     property <int> active: SettingsData.section-index;
     property <int> focused: FocusState.index-in(Ids.settings, 0);
     property <bool> compact: root.height < 670px;
-    property <length> row-height: root.compact || Look.row-height < 50px ? 40px : 46px;
+    property <length> row-height: Form.slim ? 52px : root.compact || Look.row-height < 50px ? 40px : 46px;
     property <length> group-height: root.compact ? 30px : 42px;
     property <int> request: SettingsData.focus-search;
 
@@ -118,6 +119,7 @@ export component SettingsSidebar inherits Rectangle {
         y: search.y + search.height;
         width: parent.width;
         height: parent.height - self.y - ShellLayout.bottom-overlay;
+        visible: !Form.slim || !SettingsData.searching;
         content-width: self.width;
         content-height: max(self.height, SettingsSections.link-top(SettingsSections.links.length - 1, root.row-height, root.group-height) + root.row-height + 6px);
 
@@ -137,11 +139,11 @@ export component SettingsSidebar inherits Rectangle {
             target-width: side.width;
             target-height: root.row-height;
             target-y: SettingsSections.link-top(root.active, root.row-height, root.group-height);
-            shown: Look.tabs != TabForm.line && !SettingsData.searching;
+            shown: Look.tabs != TabForm.line && !SettingsData.searching && !Form.slim;
             selection: root.active;
         }
 
-        if Look.tabs == TabForm.line && !SettingsData.searching: Rectangle {
+        if Look.tabs == TabForm.line && !SettingsData.searching && !Form.slim: Rectangle {
             x: 0px;
             y: SettingsSections.link-top(root.active, root.row-height, root.group-height);
             width: 2px;
@@ -155,28 +157,39 @@ export component SettingsSidebar inherits Rectangle {
             width: side.width;
             height: root.row-height;
             label: section.label;
-            current: !SettingsData.searching && index == root.active;
+            current: !SettingsData.searching && !Form.slim && index == root.active;
             focused: root.focused == index;
-            activated => { SettingsData.select(section.panel); }
-            property <color> tone: Theme.ink.with-alpha(self.current || self.hot ? 1 : 0.64);
+            activated => {
+                SettingsData.select(section.panel);
+                SettingsData.inside = true;
+            }
+            property <color> tone: Theme.ink.with-alpha(self.current || self.hot || Form.slim ? 1 : 0.64);
             animate tone { duration: Motion.quick; easing: Tokens.ease-calm; }
 
             Icon {
-                x: side.width < 260px ? 8px : 14px;
-                y: (root.row-height - 18px) / 2;
-                size: 18px;
+                x: Form.slim ? 12px : side.width < 260px ? 8px : 14px;
+                y: (root.row-height - self.size) / 2;
+                size: Form.slim ? 22px : 18px;
                 source: section.icon;
                 tint: parent.tone;
             }
             Text {
-                x: side.width < 260px ? 34px : 46px;
+                x: Form.slim ? 50px : side.width < 260px ? 34px : 46px;
                 width: parent.width - self.x - 4px;
                 height: parent.height;
                 text: section.label;
                 color: parent.tone;
-                font-size: side.width < 260px ? 13px : 14.5px;
+                font-size: Form.slim ? 17px : side.width < 260px ? 13px : 14.5px;
                 font-weight: Tokens.weight-semibold;
                 vertical-alignment: center;
+            }
+
+            if Form.slim: Icon {
+                x: parent.width - 24px;
+                y: (root.row-height - self.size) / 2;
+                size: 18px;
+                source: @image-url("assets/icons/chevron-right.svg");
+                tint: Theme.ink.with-alpha(0.4);
             }
         }
     }

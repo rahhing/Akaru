@@ -6,6 +6,7 @@ import { PageHead, PageLayout } from "components/page-layout.slint";
 import { IconButton } from "components/buttons.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { Popout, SheetFocus } from "components/overlay.slint";
+import { Form } from "form.slint";
 import { ShellLayout } from "settings-data.slint";
 import { PagePlace } from "state.slint";
 import { Look } from "styles.slint";
@@ -16,12 +17,16 @@ export component PageHeading inherits HorizontalLayout {
     property <bool> named: PageLayout.titled || root.title != PagePlace.name;
     property <bool> reached: root.absolute-position.y + root.height > ShellLayout.page-top;
 
+    property <bool> explained: !Form.slim || row.preferred-width < Form.width * 0.5;
+    property <bool> bare: Form.slim && !root.named && (root.subtitle == "" || !root.explained);
+
     spacing: 12px;
     init => { PageHead.place(root.reached); }
     changed reached => { PageHead.place(root.reached); }
 
     VerticalLayout {
-        horizontal-stretch: 1;
+        horizontal-stretch: root.bare ? 0 : 1;
+        max-width: root.bare ? 0px : 9999px;
         spacing: root.named ? 4px : 0px;
         alignment: root.named ? stretch : center;
 
@@ -38,7 +43,7 @@ export component PageHeading inherits HorizontalLayout {
             overflow: elide;
         }
 
-        if root.subtitle != "": Text {
+        if root.subtitle != "" && root.explained: Text {
             text: root.subtitle;
             color: Theme.muted-highlight;
             font-size: Tokens.text-sm;
@@ -46,12 +51,13 @@ export component PageHeading inherits HorizontalLayout {
         }
     }
 
-    VerticalLayout {
-        horizontal-stretch: 0;
+    tools := VerticalLayout {
+        horizontal-stretch: root.bare ? 1 : 0;
         padding-top: PageLayout.tools-drop;
         alignment: start;
 
-        HorizontalLayout {
+        row := HorizontalLayout {
+            alignment: Form.slim ? start : stretch;
             spacing: root.spacing;
 
             @children

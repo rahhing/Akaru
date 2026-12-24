@@ -5,6 +5,10 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { FocusState, HoverCard, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
+import { Form } from "form.slint";
+import { ChapterFinder, PhoneChapter } from "phone/chapters.slint";
+import { PhoneHead } from "phone/head.slint";
+import { WideAction } from "phone/parts.slint";
 import { HeadShapes } from "title/head.slint";
 import { ReadingBackdrop, ReadingHead } from "title/reading.slint";
 import { ReadingShelf, ReadingPage } from "reading.slint";
@@ -12,7 +16,7 @@ import { PageLayout } from "components/page-layout.slint";
 import { Button, ButtonIntent, Controls } from "components/buttons.slint";
 import { ProgressLine } from "components/progress.slint";
 import { Row, Surfaces } from "components/surface.slint";
-import { Look } from "styles.slint";
+import { Look, TitleForm } from "styles.slint";
 import { ReaderSheet } from "components/reader-chrome.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { ChapterForm, ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
@@ -23,7 +27,7 @@ import { NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-st
 import { WaitingRows, WaitingShelf } from "components/waiting.slint";
 import { PosterMetrics } from "components/poster.slint";
 
-import { NovelsData, NovelSection } from "reading-data.slint";
+import { NovelsData, NovelSection, ReadingStory } from "reading-data.slint";
 export { NovelsData, NovelSection }
 
 component SectionCover inherits Rectangle {
@@ -467,6 +471,163 @@ component NovelEntry inherits Rectangle {
     }
 }
 
+component PhoneNovelEntry inherits RailPage {
+    x: 0px;
+    y: 0px;
+    content-width: self.width;
+    content-height: column.preferred-height;
+    content-y <=> NovelsData.scroll;
+
+    column := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: self.preferred-height;
+        alignment: start;
+        padding-bottom: 28px + ShellLayout.bottom-overlay;
+        spacing: 26px;
+
+        PhoneHead {
+            form: HeadShapes.chosen;
+            window-height: root.height;
+            name: NovelsData.title;
+            score: NovelsData.score-text;
+            facts: NovelsData.facts;
+            story: NovelsData.description;
+            cover: NovelsData.cover;
+            banner: NovelsData.banner;
+            progress-known: NovelsData.available-count > 0;
+            progress: NovelsData.read-count / max(1, NovelsData.available-count);
+            progress-caption: NovelsData.read-count + " of " + NovelsData.available-count + " read";
+            expanded: ReadingStory.expanded;
+            story-toggled => { ReadingStory.expanded = !ReadingStory.expanded; }
+
+            if HeadShapes.chosen != TitleForm.card && NovelsData.read-label != "": HorizontalLayout {
+                spacing: 10px;
+
+                WideAction {
+                    text: NovelsData.read-label;
+                    signed: true;
+                    primary: true;
+                    icon: @image-url("assets/icons/book-open.svg");
+                    clicked => { NovelsData.read(-1); }
+                }
+
+                if DiscordData.enabled: IncognitoButton {
+                    size: 50px;
+                    icon-size: 21px;
+                    glass: !DiscordData.hidden;
+                    clicked => { DiscordData.toggle(); }
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding-left: Form.margin;
+            padding-right: Form.margin;
+            spacing: 18px;
+
+            if NovelsData.groups.length > 1 || NovelsData.category-labels.length > 1 || NovelsData.parts.length > 1: VerticalLayout {
+                spacing: 10px;
+                if NovelsData.groups.length > 1: PillStrip {
+                    items: NovelsData.groups;
+                    row-id: 2;
+                    top => { root.glide-to(0px); }
+                    current <=> NovelsData.group;
+                    selected(index) => { NovelsData.choose-group(index); }
+                }
+                if NovelsData.category-labels.length > 1: PillStrip {
+                    items: NovelsData.category-labels;
+                    row-id: 5;
+                    top => { root.glide-to(0px); }
+                    current <=> NovelsData.category;
+                    selected(index) => { NovelsData.choose(NovelsData.categories[index].index); }
+                }
+                if NovelsData.parts.length > 1: PillStrip {
+                    items: NovelsData.parts;
+                    row-id: 3;
+                    top => { root.glide-to(0px); }
+                    current <=> NovelsData.part;
+                    selected(index) => { NovelsData.choose-part(index); }
+                }
+            }
+
+            if NovelsData.shelves.length > 0 && Notices.visible(NovelsData.notice): NoticeLine {
+                notice: NovelsData.notice;
+                section-id: Ids.novels;
+            }
+
+            if NovelsData.shelves.length == 0 && Notices.visible(NovelsData.notice): PageNotice {
+                height: 280px;
+                icon: @image-url("assets/icons/novels.svg");
+                notice: NovelsData.notice;
+                section-id: Ids.novels;
+            }
+
+            if NovelsData.shelves.length == 0 && !NovelsData.editions && NovelsData.notice.kind == NoticeKind.loading: WaitingRows {
+                count: 6;
+                row-height: 48px;
+            }
+
+            for slot in NovelsData.shelves.length == 0 && NovelsData.editions && NovelsData.notice.kind == NoticeKind.loading ? 2 : 0: WaitingShelf {
+                heading: true;
+                card-width: PosterMetrics.scaled-width(clamp(self.width / 7, 152px, 190px));
+            }
+
+            if !NovelsData.editions && NovelsData.notice.kind == NoticeKind.none: VerticalLayout {
+                spacing: 14px;
+
+                ShelfHeading { text: NovelsData.total == 1 ? "1 chapter" : NovelsData.total + " chapters"; }
+
+                ChapterFinder {
+                    query: NovelsData.filter;
+                    unread: NovelsData.unread;
+                    edited(text) => { NovelsData.search(text, NovelsData.unread); }
+                    unread-toggled => { NovelsData.search(NovelsData.filter, !NovelsData.unread); }
+                }
+
+                VerticalLayout {
+                    for chapter[index] in NovelsData.chapters: PhoneChapter {
+                        chapter: chapter;
+                        reading-state: NovelsData.states[index];
+                        read => { NovelsData.read(chapter.index); }
+                        download => { NovelsData.download(chapter.index); }
+                    }
+
+                    if NovelsData.chapters.length == 0: Text {
+                        text: NovelsData.unread || NovelsData.filter != "" ? "No chapters match these filters." : "No chapters yet.";
+                        color: Theme.muted-highlight;
+                        height: 72px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if NovelsData.pages > 1: ChapterPager {
+                    page: NovelsData.page;
+                    pages: NovelsData.pages;
+                    total: NovelsData.total;
+                    change(index) => { NovelsData.paginate(index); }
+                }
+            }
+
+            if NovelsData.shelves.length > 0: VerticalLayout {
+                spacing: 36px * Look.spacing;
+                for shelf[index] in NovelsData.shelves: ReadingShelf {
+                    shelf: shelf;
+                    novel: true;
+                    row-id: index + 3;
+                    order: min(index + 1, 2);
+                    viewport: root.height;
+                    reveal => { root.glide-to(16px - self.y - parent.y); }
+                    pan-page(delta) => { root.pan(delta); }
+                    need-art(id) => { NovelsData.artwork(id); }
+                    open(id) => { NovelsData.select(id); }
+                }
+            }
+        }
+    }
+}
+
 export component NovelsPage inherits Rectangle {
     background: Theme.background;
 
@@ -477,5 +638,6 @@ export component NovelsPage inherits Rectangle {
         scroll <=> NovelsData.scroll;
     }
 
-    if NovelsData.entry: NovelEntry { }
+    if NovelsData.entry && !Form.slim: NovelEntry { }
+    if NovelsData.entry && Form.slim: PhoneNovelEntry { }
 }

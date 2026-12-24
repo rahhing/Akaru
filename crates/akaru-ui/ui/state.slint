@@ -1,3 +1,4 @@
+import { Form } from "form.slint";
 import { Poster } from "data.slint";
 import { ShellLayout } from "settings-data.slint";
 
@@ -189,7 +190,7 @@ export global HoverCard {
     }
 
     public function show-for(poster: Poster, x: length, y: length, width: length, height: length, owner: int) {
-        if self.blocked-id == poster.id && self.blocked-owner == owner { return; }
+        if Form.touch || (self.blocked-id == poster.id && self.blocked-owner == owner) { return; }
         self.blocked-id = -1;
         self.blocked-owner = -1;
         self.rail-can-drag = false;

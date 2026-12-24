@@ -1,0 +1,67 @@
+import { Form } from "../form.slint";
+import { DiscordData } from "../components/incognito.slint";
+import { MangaData, NovelsData } from "../reading-data.slint";
+import { PageKind, TitleMenu } from "../state.slint";
+import { TitleData } from "../pages.slint";
+import { ShownTitle } from "../title/model.slint";
+import { RoundAction, WideAction } from "parts.slint";
+
+export global Deed {
+    in property <PageKind> page;
+    out property <bool> title: self.page == PageKind.title;
+    out property <bool> manga: self.page == PageKind.manga-title;
+    out property <bool> novel: self.page == PageKind.novels && NovelsData.entry;
+    out property <string> label: self.title ? (ShownTitle.has-source ? ShownTitle.play-label : "")
+        : self.manga ? MangaData.read-label : self.novel ? NovelsData.read-label : "";
+    out property <bool> offered: self.title || self.manga || self.novel;
+
+    public function run() {
+        if self.title { TitleData.play(); }
+        else if self.manga { if MangaData.can-read { MangaData.start(true); } }
+        else if self.novel { NovelsData.read(-1); }
+    }
+}
+
+export component DeedBar inherits HorizontalLayout {
+    spacing: 10px;
+    alignment: stretch;
+
+    RoundAction {
+        cross-axis-self-alignment: center;
+        icon: @image-url("../assets/icons/chevron-left.svg");
+        label: "Back";
+        clicked => { Form.back(); }
+    }
+
+    if Deed.label != "": WideAction {
+        cross-axis-self-alignment: center;
+        text: Deed.label;
+        signed: true;
+        primary: true;
+        icon: Deed.title ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/book-open.svg");
+        clicked => { Deed.run(); }
+    }
+
+    if Deed.label == "": Rectangle { horizontal-stretch: 1; }
+
+    if Deed.title: more := RoundAction {
+        cross-axis-self-alignment: center;
+        icon: @image-url("../assets/icons/ellipsis.svg");
+        label: "More actions";
+        clicked => { TitleMenu.request(TitleData.header.id, TitleData.header.title, self.absolute-position.x + self.width, self.absolute-position.y - 8px); }
+    }
+
+    if Deed.manga: RoundAction {
+        cross-axis-self-alignment: center;
+        icon: @image-url("../assets/icons/ellipsis.svg");
+        label: "Chapter sources and filters";
+        clicked => { MangaData.source-menu = true; }
+    }
+
+    if Deed.novel && DiscordData.enabled: RoundAction {
+        cross-axis-self-alignment: center;
+        icon: DiscordData.hidden ? @image-url("../assets/icons/eye-off.svg") : @image-url("../assets/icons/eye.svg");
+        label: "Private reading";
+        clicked => { DiscordData.toggle(); }
+    }
+}

@@ -5,6 +5,7 @@ import { Icon } from "basics.slint";
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { Form } from "../form.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { LiftForm, Look, SectionForm } from "../styles.slint";
 import { SectionRule } from "surface.slint";
@@ -99,15 +100,28 @@ export component RailTouch inherits TouchArea {
         && (!self.rail.attached || (self.pointer-x >= self.absolute-position.x && self.pointer-x < self.absolute-position.x + self.width));
     callback input(PointerEvent, length, length);
     callback activate();
+    property <bool> held;
     mouse-cursor: root.rail.dragging ? grabbing : pointer;
+
+    Timer {
+        interval: Form.hold;
+        running: Form.touch && root.pressed && !root.held && !root.rail.dragging
+            && max(abs(root.mouse-x - root.pressed-x), abs(root.mouse-y - root.pressed-y)) <= RailPointer.threshold;
+        triggered => {
+            root.held = true;
+            root.input({ button: PointerEventButton.right, kind: PointerEventKind.down }, root.absolute-position.x + root.mouse-x, root.absolute-position.y + root.mouse-y);
+        }
+    }
+
     pointer-event(event) => {
         self.pointer-x = self.absolute-position.x + self.mouse-x;
+        if event.kind == PointerEventKind.down { root.held = false; }
         if event.kind != PointerEventKind.move || self.pressed {
             root.input(event, self.pointer-x, self.absolute-position.y + self.mouse-y);
         }
     }
     clicked => {
-        if root.rail.dragging { return; }
+        if root.rail.dragging || root.held { return; }
         if root.rail.attached && max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) > RailPointer.threshold { return; }
         root.activate();
     }
