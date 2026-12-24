@@ -460,6 +460,7 @@ async fn metadata_fixture(
                                 "season": "SPRING",
                                 "weightedScore": null,
                                 "isAdult": false,
+                                "countryOfOrigin": "JP",
                                 "description": desc,
                                 "synonyms": [],
                                 "studios": null,
