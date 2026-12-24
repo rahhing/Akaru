@@ -22,7 +22,7 @@ export component PageHeading inherits Rectangle {
 
     property <bool> worded: root.named || root.subtitle != "";
     property <bool> tooled: tools.content > 0px;
-    property <length> gap: Form.slim && root.worded && root.tooled ? 14px : 0px;
+    property <length> gap: Form.slim && root.worded && tools.height > 0px ? 14px : 0px;
     property <length> beside: root.tooled ? tools.preferred-width + root.spacing : 0px;
     property <length> heading-size: PageLayout.heading-size * (Form.slim ? clamp((root.width - 2px) / max(1px, whole.preferred-width), 0.7, 1) : 1);
 
