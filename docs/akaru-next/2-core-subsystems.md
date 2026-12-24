@@ -1482,15 +1482,30 @@ piece of content, and a `Thumbnailer` that fills it in the background.
   2 to 10 seconds (a 24-minute episode gets 600 slots of 2.4 s, a two-hour film 720 of 10 s).
   Segmented online streams (HLS) use 10-second slots so that each frame costs at most one segment.
 - **Order.** Slots are filled coarse to fine in bit-reversed order (0, ½, ¼, ¾, …), so the whole
-  timeline is covered at low density within the first few captures. The hovered position takes
-  priority: for four seconds after a hover, the nearest empty slots within eight of it go first.
-- **Capture.** One software-rendered mpv per item with keyframe seeks, no audio and no subtitles,
-  a 2 MiB demuxer cache, no read-ahead and no stream cache, so each frame costs one keyframe of
-  network traffic. Frames are 320 px wide (at most 240 px tall) in the picture's own shape,
-  JPEG at quality 78. A slot whose keyframe is already stored is recorded without a second copy.
+  timeline is covered at low density within the first few captures. The hovered slot comes before
+  everything else for as long as the pointer rests on the bar, then the empty slots within eight of
+  it. A hover interrupts the background capture that is running, and that slot is done again later.
+- **Sweep.** `Sweep` says how much is read before anybody hovers. `Exact` (local files) decodes the
+  exact frame of every slot. `Keyframes` (every network source) takes only the keyframe before the
+  target, which covers everything from that keyframe to 5 s after the target. `HoveredOnly` reads
+  nothing until the pointer asks. In every mode a hover with no picture within half a slot fetches
+  the exact frame, also after the sweep is complete.
+- **Capture.** One software-rendered mpv per item, no audio and no subtitles, a 2 MiB demuxer
+  cache, no read-ahead and no stream cache. HTTP is read in ranges of at most 1 MiB through a
+  512 KiB buffer (`curl-max-request-size`, `curl-buffer-size`, and `request_size` for an mpv that
+  reads through FFmpeg), so leaving a position costs little. Frames are 320 px wide (at most 240 px
+  tall) in the picture's own shape, JPEG at quality 78. A slot whose keyframe is already stored is
+  recorded without a second copy.
+- **Events.** A capture waits for the reply to its own `seek`, then for `Seek`, then for
+  `PlaybackRestart`; a load waits for its own reply, then `StartFile`, then `FileLoaded`. Without
+  that order the end of the file before counts as a failed load, and the restart of an earlier seek
+  gives a slot the picture of another moment.
 - **Lookup.** The UI asks for the frame nearest the hovered time. The JPEG is decoded on the spot
-  (well under a millisecond at this size) and the last 48 decoded frames are kept, so a hover
-  never waits on the worker.
+  (well under a millisecond at this size) and the last 48 decoded frames are kept. A frame further
+  away than one slot is never shown. The player looks for a new frame every 40 ms while the pointer
+  is on the bar. While the next frame loads, the last one stays for 400 ms, so a moving
+  pointer does not make the bubble flicker, and an empty frame of the same size follows until 3 s
+  have passed.
 - **Persistence.** `StoryboardStore` keeps one append-only journal per content key under
   `<cache>/storyboards`, restored on a background thread, so a second viewing has every frame
   before playback starts. A torn final record is truncated on open. The folder is held to 1 GiB
@@ -1506,16 +1521,24 @@ piece of content, and a `Thumbnailer` that fills it in the background.
   and `tile_index` turn them into frames (tiles are cut out of each sheet and re-encoded), thinned
   to one per plan slot, and `Storyboard::add_index` stores them. The journal marks an indexed
   storyboard, so the next viewing restores it without asking the server again.
-- **Sources.** Local files, debrid links and online streams are generated locally, and so is a
-  server stream in direct play when its server has no index. A server stream that is remuxed or
-  transcoded is never opened a second time; it relies on the server index alone.
+- **Sources.** Local files, downloads, debrid links and online streams are generated locally, and
+  so is a server stream in direct play when its server has no index. For a server stream that is
+  remuxed or transcoded, `PlaybackSession::original_file` names the file behind it, which is read
+  through the same relay with `HoveredOnly`; the transcode itself is never opened a second time.
   Torrents are read through `TorrentSession::preview_protocol`, which serves only pieces already
   downloaded and never asks peers for more. A seek that hits a missing piece makes a read fail,
   and the worker treats any failed read during a capture as a miss rather than a frame; such
-  slots wait and retry with a growing delay (20 s up to 5 min). Live TV gets no storyboard.
+  slots wait and retry with a growing delay (20 s up to 5 min). Trailers and web videos are read
+  only while the pointer is on the bar and their frames stay in memory. Live TV and live web
+  videos get no storyboard.
 - **Courtesy.** For network sources the worker pauses while the player is buffering or seeking.
-  A source that cannot be opened backs off from 15 s up to 5 min. Media with no video track
-  (or only cover art) ends with `NoVideo` and the seek bar shows only the time.
+  A capture may take 5 s, or 8 s over a network. A source that cannot be opened backs off from 15 s
+  up to 5 min. A hover shortens either wait to 3 s, and drops a connection that has been stuck for
+  3 s. Media with no video track (or only cover art) ends with `NoVideo` and the seek bar shows
+  only the time.
+- **Trace.** The log says why a title has no previews: live, no video track, no known length, an
+  original file the server does not name, or a source that was slow or could not be opened, with
+  the wait before the next try. It never contains an address.
 - **Stills.** `Thumbnailer::request` still renders an exact frame at any size for the poster
   still, cached by content key, size and a 1-second bucket.
 
