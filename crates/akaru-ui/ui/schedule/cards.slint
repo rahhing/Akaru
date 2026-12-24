@@ -363,7 +363,7 @@ export component AiredCard inherits Rectangle {
             overflow: elide;
         }
         Text {
-            text: (root.focused || hit.has-hover) && root.broadcast != "" ? root.broadcast + " · " + root.entry.detail : root.entry.detail;
+            text: (Form.touch || root.focused || hit.has-hover) && root.broadcast != "" ? root.broadcast + " · " + root.entry.detail : root.entry.detail;
             font-size: 13px;
             color: root.entry.watched ? Theme.muted : Theme.muted-highlight;
             overflow: elide;

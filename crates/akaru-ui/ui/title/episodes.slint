@@ -44,6 +44,8 @@ export component EpisodeBase inherits Rectangle {
     out property <string> name: root.hide-name ? "Title hidden" : root.item.title != "" ? root.item.title : root.identity;
     out property <string> timing: ShownTitle.timing(root.item);
     out property <bool> hot: hit.has-hover || root.focused || controls.has-hover;
+    property <bool> kept: root.item.playable || root.transferring;
+    property <bool> offers: Form.touch ? root.kept : root.hot;
     out property <bool> pressed: hit.pressed && root.playable;
     property <string> menu-name: root.hide-name ? root.identity : root.name;
     property <bool> concealed: TitleMenu.hidden(6, root.item.key, root.menu-name, TitleMenu.revision);
@@ -89,11 +91,11 @@ export component EpisodeBase inherits Rectangle {
     if root.controls-plated: Rectangle {
         x: root.controls-x;
         y: root.controls-y;
-        width: 112px;
+        width: Form.touch ? 36px : 112px;
         height: 36px;
         border-radius: Controls.corner(self.height, true);
         background: #000a;
-        opacity: root.hot ? 1 : 0;
+        opacity: root.offers ? 1 : 0;
         animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
@@ -118,13 +120,13 @@ export component EpisodeBase inherits Rectangle {
                 ShownTitle.show-episode(root.item);
             }
         }
-        if root.item.playable || root.item.transfer.phase != DownloadPhase.idle: DownloadButton {
-            x: root.controls-across ? 76px + (36px - self.width) / 2 : (parent.width - self.width) / 2;
+        if root.kept: DownloadButton {
+            x: root.controls-across ? (Form.touch && root.controls-plated ? 0px : 76px) + (36px - self.width) / 2 : (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             status: root.item.transfer;
             tip: "Download episode";
             enabled: !root.leaving;
-            opacity: root.controls-plated && !root.hot && !root.transferring ? 0 : 1;
+            opacity: root.controls-plated && !root.offers && !root.transferring ? 0 : 1;
             animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
             clicked => { TitleData.download-episode(root.item.key); }
         }

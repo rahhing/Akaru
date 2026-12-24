@@ -268,7 +268,13 @@ pub(crate) fn bind_feeds(ui: &AppWindow) {
 }
 
 pub(crate) fn apply(ui: &AppWindow, style: &Style) {
-    style.look.show(ui);
+    let mut look = style.look;
+
+    if look.caption == CaptionForm::Hover && ui.global::<Form>().get_touch() {
+        look.caption = CaptionForm::Below;
+    }
+
+    look.show(ui);
     ui.global::<Styles>().set_key(style.key.into());
 }
 

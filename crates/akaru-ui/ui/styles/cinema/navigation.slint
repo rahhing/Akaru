@@ -1,6 +1,7 @@
 import { AkaruLogo } from "../../components/logo.slint";
 import { Motion } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
+import { Form } from "../../form.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { TopFall } from "../../home/top-fall.slint";
 import { NavigationFrame } from "../../navigation/frame.slint";
@@ -13,7 +14,7 @@ export component StyleNavigation inherits NavigationFrame {
     property <length> line: ShellLayout.lowered + 36px;
     property <length> inset: PageLayout.gutter(root.width);
     property <length> buttons-width: ShellLayout.window-buttons ? 132px : 0px;
-    property <bool> called: PagePlace.at-top || near.has-hover || NavState.more-open
+    property <bool> called: PagePlace.at-top || Form.touch || near.has-hover || NavState.more-open
         || FocusState.row-in(Ids.rail) >= 0;
     property <float> presence: root.called ? 1 : 0;
 

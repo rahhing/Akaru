@@ -399,7 +399,7 @@ component EpisodeTile inherits Rectangle {
     }
 
     if root.several && root.width >= 220px: HorizontalLayout {
-        property <bool> shown: surface.has-hover || previous.hovered || next.hovered;
+        property <bool> shown: Form.touch || surface.has-hover || previous.hovered || next.hovered;
 
         x: root.width - self.width - 12px;
         y: root.height - self.height - 10px;
