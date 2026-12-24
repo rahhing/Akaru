@@ -5,7 +5,7 @@ import { Motion } from "motion.slint";
 
 export global GlowArt {
     out property <length> margin: 30px;
-    pure callback word(string, length, length) -> image;
+    pure callback word(string, length, length, length) -> image;
     pure callback sign(image, length) -> image;
 }
 
@@ -36,7 +36,7 @@ export component GlowText inherits Glow {
     in property <TextHorizontalAlignment> horizontal-alignment;
     out property <length> text-width: word.preferred-width;
     property <bool> shortened: word.preferred-width > root.width + 0.5px;
-    property <image> halo: GlowArt.word(root.text, root.font-size, root.shortened ? root.width : 0px);
+    property <image> halo: GlowArt.word(root.text, root.font-size, word.preferred-width, root.shortened ? root.width : 0px);
 
     preferred-width: word.preferred-width;
     preferred-height: word.preferred-height;

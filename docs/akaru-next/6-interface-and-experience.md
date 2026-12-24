@@ -672,7 +672,8 @@ shared component library: the `akaru-slint` design-system module and `AkaruUI`.
 
 - **Glow:** the letters or the icon give off light themselves; there is no shape behind them. The
   light has the form of the word: three soft layers, tight to wide, drawn once per word by
-  `glow.rs` and kept. It rises over 520 ms on the chosen link, over 240 ms under the pointer, and
+  `glow.rs` and kept. It is told how wide the word is on the page, so tighter letters, another
+  weight and a foreign script all glow where they stand. It rises over 520 ms on the chosen link, over 240 ms under the pointer, and
   dies down over 620 ms. `GlowText` and `GlowIcon` in `components/glow.slint` are the only two parts
   that draw it.
 - **Everywhere:** every chosen thing in every style is marked this way and no other: tabs, seasons,

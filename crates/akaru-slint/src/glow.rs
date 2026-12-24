@@ -11,6 +11,7 @@ const KEPT: usize = 128;
 const COARSE_FROM: f32 = 4.0;
 const ELLIPSIS: char = '…';
 const BLOCK_LIGHT: f32 = 0.5;
+const ROUNDING: f32 = 1.0;
 
 const WORD: [Layer; 3] = [
     Layer::new(2.4, 0.58),
@@ -195,13 +196,35 @@ fn edge(at: usize, length: usize, margin: usize) -> f32 {
     share * share * (3.0 - 2.0 * share)
 }
 
+#[derive(Clone, Copy)]
+struct Setting {
+    size: f32,
+    width: f32,
+    room: f32,
+}
+
 struct Line {
     glyphs: Vec<Glyph>,
     blocks: Vec<f32>,
     end: f32,
 }
 
-fn letters(font: &FontRef<'_>, text: &str, size: f32, scale: PxScale, room: f32) -> Line {
+fn spacing(font: &FontRef<'_>, text: &str, setting: Setting, scale: PxScale) -> f32 {
+    let plain = Setting {
+        room: 0.0,
+        ..setting
+    };
+    let difference = setting.width - letters(font, text, plain, scale, 0.0).end;
+
+    if setting.width == 0.0 || difference.abs() <= ROUNDING {
+        0.0
+    } else {
+        difference / text.chars().count().max(1) as f32
+    }
+}
+
+fn letters(font: &FontRef<'_>, text: &str, setting: Setting, scale: PxScale, spacing: f32) -> Line {
+    let Setting { size, room, .. } = setting;
     let scaled = font.as_scaled(scale);
     let dots = scaled.h_advance(scaled.glyph_id(ELLIPSIS));
 
@@ -219,11 +242,12 @@ fn letters(font: &FontRef<'_>, text: &str, size: f32, scale: PxScale, room: f32)
             .glyphs
             .last()
             .map_or(0.0, |last| scaled.kern(last.id, glyph));
-        let advance = if missing {
-            size
-        } else {
-            scaled.h_advance(glyph)
-        };
+        let advance = spacing
+            + if missing {
+                size
+            } else {
+                scaled.h_advance(glyph)
+            };
 
         if room > 0.0 && line.end + kern + advance + dots > room {
             line.glyphs.push(
@@ -248,14 +272,22 @@ fn letters(font: &FontRef<'_>, text: &str, size: f32, scale: PxScale, room: f32)
     line
 }
 
-fn word(font: &FontRef<'_>, text: &str, size: f32, room: f32, margin: usize) -> Option<Image> {
+fn word(font: &FontRef<'_>, text: &str, setting: Setting, margin: usize) -> Option<Image> {
+    let size = setting.size;
     let units = font.units_per_em()?;
+
     let scale = PxScale::from(size * font.height_unscaled() / units);
     let scaled = font.as_scaled(scale);
-    let line = letters(font, text, size, scale, room);
+    let line = letters(
+        font,
+        text,
+        setting,
+        scale,
+        spacing(font, text, setting, scale),
+    );
 
     let mut mask = Mask::new(
-        line.end.ceil() as usize + 2 * margin,
+        line.end.max(0.0).ceil() as usize + 2 * margin,
         scaled.height().ceil() as usize + 2 * margin,
     );
     let baseline = margin as f32 + scaled.ascent();
@@ -311,14 +343,14 @@ fn sign(source: &Image, size: f32, margin: usize) -> Option<Image> {
     Some(mask.glowing(&SIGN, margin))
 }
 
-struct Shelf<K>(RefCell<Vec<(K, [u32; 2], Image)>>);
+struct Shelf<K, const N: usize>(RefCell<Vec<(K, [u32; N], Image)>>);
 
-impl<K: Clone + PartialEq> Shelf<K> {
+impl<K: Clone + PartialEq, const N: usize> Shelf<K, N> {
     fn new() -> Self {
         Self(RefCell::new(Vec::new()))
     }
 
-    fn take(&self, key: &K, size: [f32; 2], draw: impl FnOnce() -> Option<Image>) -> Image {
+    fn take(&self, key: &K, size: [f32; N], draw: impl FnOnce() -> Option<Image>) -> Image {
         let size = size.map(f32::to_bits);
         let kept = self
             .0
@@ -349,20 +381,18 @@ pub fn connect(ui: &AppWindow) {
     let margin = art.get_margin() as usize;
 
     if let Ok(font) = FontRef::try_from_slice(LABEL_FONT) {
-        let words = Shelf::<SharedString>::new();
+        let words = Shelf::<SharedString, 3>::new();
 
-        art.on_word(move |text, size, room| {
-            words.take(&text, [size, room], || {
-                word(&font, &text, size, room, margin)
+        art.on_word(move |text, size, width, room| {
+            words.take(&text, [size, width, room], || {
+                word(&font, &text, Setting { size, width, room }, margin)
             })
         });
     }
 
-    let signs = Shelf::<Image>::new();
+    let signs = Shelf::<Image, 1>::new();
 
-    art.on_sign(move |source, size| {
-        signs.take(&source, [size, 0.0], || sign(&source, size, margin))
-    });
+    art.on_sign(move |source, size| signs.take(&source, [size], || sign(&source, size, margin)));
 }
 
 #[cfg(test)]
@@ -370,6 +400,14 @@ mod tests {
     use super::*;
 
     const MARGIN: usize = 30;
+
+    fn sized(size: f32) -> Setting {
+        Setting {
+            size,
+            width: 0.0,
+            room: 0.0,
+        }
+    }
 
     fn alphas(image: &Image) -> (usize, Vec<u8>) {
         let pixels = image.to_rgba8().unwrap();
@@ -384,7 +422,7 @@ mod tests {
     fn a_word_shines_at_its_letters_and_fades_to_nothing_at_the_border() {
         let font = FontRef::try_from_slice(LABEL_FONT).unwrap();
 
-        let image = word(&font, "Schedule", 14.0, 0.0, MARGIN).unwrap();
+        let image = word(&font, "Schedule", sized(14.0), MARGIN).unwrap();
         let (width, alphas) = alphas(&image);
 
         let height = alphas.len() / width;
@@ -406,8 +444,10 @@ mod tests {
     fn a_word_is_as_wide_as_its_letters_and_two_margins() {
         let font = FontRef::try_from_slice(LABEL_FONT).unwrap();
 
-        let short = word(&font, "Home", 14.0, 0.0, MARGIN).unwrap().size();
-        let long = word(&font, "Libraries", 14.0, 0.0, MARGIN).unwrap().size();
+        let short = word(&font, "Home", sized(14.0), MARGIN).unwrap().size();
+        let long = word(&font, "Libraries", sized(14.0), MARGIN)
+            .unwrap()
+            .size();
 
         assert_eq!(short.height, long.height);
         assert!((38..=46).contains(&(short.width as usize - 2 * MARGIN)));
@@ -418,10 +458,14 @@ mod tests {
     fn a_shortened_word_glows_as_far_as_its_dots() {
         let font = FontRef::try_from_slice(LABEL_FONT).unwrap();
         let title = "The Irregular at Magic High School: Visitor Arc";
+        let narrow = Setting {
+            room: 180.0,
+            ..sized(15.0)
+        };
 
-        let whole = word(&font, title, 15.0, 0.0, MARGIN).unwrap().size();
-        let short = word(&font, title, 15.0, 180.0, MARGIN).unwrap().size();
-        let fits = word(&font, "Overlord", 15.0, 180.0, MARGIN).unwrap().size();
+        let whole = word(&font, title, sized(15.0), MARGIN).unwrap().size();
+        let short = word(&font, title, narrow, MARGIN).unwrap().size();
+        let fits = word(&font, "Overlord", narrow, MARGIN).unwrap().size();
 
         assert!(whole.width - 60 > 330);
         assert!((160..=181).contains(&(short.width - 60)));
@@ -429,10 +473,35 @@ mod tests {
     }
 
     #[test]
+    fn a_word_set_tighter_or_bolder_glows_where_its_letters_stand() {
+        let font = FontRef::try_from_slice(LABEL_FONT).unwrap();
+        let size = |setting| {
+            word(&font, "Characters", setting, MARGIN)
+                .unwrap()
+                .size()
+                .width as usize
+                - 2 * MARGIN
+        };
+
+        let plain = size(sized(22.0));
+        let set = |width: usize| {
+            size(Setting {
+                width: width as f32,
+                ..sized(22.0)
+            })
+        };
+
+        assert_eq!(set(plain), plain);
+        for width in [plain - 9, plain + 6] {
+            assert!(set(width).abs_diff(width) <= 1, "{width}");
+        }
+    }
+
+    #[test]
     fn letters_the_font_lacks_glow_as_soft_blocks_of_their_width() {
         let font = FontRef::try_from_slice(LABEL_FONT).unwrap();
 
-        let image = word(&font, "転生したら", 16.0, 0.0, MARGIN).unwrap();
+        let image = word(&font, "転生したら", sized(16.0), MARGIN).unwrap();
         let (width, alphas) = alphas(&image);
 
         let height = alphas.len() / width;
@@ -463,17 +532,17 @@ mod tests {
 
     #[test]
     fn a_glow_is_drawn_once_and_the_shelf_stays_small() {
-        let shelf = Shelf::<usize>::new();
+        let shelf = Shelf::<usize, 1>::new();
         let mut drawn = 0;
 
         for _ in 0..3 {
-            shelf.take(&1, [14.0, 0.0], || {
+            shelf.take(&1, [14.0], || {
                 drawn += 1;
                 None
             });
         }
         for key in 0..200 {
-            shelf.take(&key, [15.0, 0.0], || None);
+            shelf.take(&key, [15.0], || None);
         }
 
         assert_eq!(drawn, 1);
