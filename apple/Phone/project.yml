@@ -6,19 +6,21 @@ packages:
   MPVKit:
     url: https://github.com/mpvkit/MPVKit.git
     from: "1.1.1"
-configFiles:
-  Debug: ../../target/ios-app/phone/Rust.xcconfig
-  Release: ../../target/ios-app/phone/Rust.xcconfig
 targets:
   AkaruPhone:
     type: application
     platform: iOS
+    configFiles:
+      Debug: ../../target/ios-app/phone/Rust.xcconfig
+      Release: ../../target/ios-app/phone/Rust.xcconfig
     sources:
       - main.m
       - ../../target/ios-app/phone/Assets.xcassets
     dependencies:
       - package: MPVKit
         product: MPVKit
+      - sdk: IOSurface.framework
+      - sdk: OpenGLES.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.akaru.mobile
@@ -36,6 +38,12 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CADisableMinimumFrameDurationOnPhone: true
         UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default Configuration
+                UISceneDelegateClassName: SlintWindowSceneDelegate
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         NSLocalNetworkUsageDescription: Connect to media servers on your network.
@@ -52,3 +60,19 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+    scheme:
+      testTargets:
+        - AkaruPhoneTests
+  AkaruPhoneTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Tests
+    dependencies:
+      - target: AkaruPhone
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.akaru.mobile.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1,2"

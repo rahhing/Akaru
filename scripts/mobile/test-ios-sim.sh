@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+source scripts/mobile/ios-sim.sh
+
+choose_device
+pictures="${AKARU_PICTURES:-$phone/pictures/$device}"
+results="$phone/results/$device.xcresult"
+chosen=()
+for test in "$@"; do
+    chosen+=("-only-testing:AkaruPhoneTests/$test")
+done
+
+if [[ "${AKARU_BUILT:-0}" != 1 ]]; then
+    build_app build-for-testing
+fi
+start_device
+mkdir -p -- "$pictures" "$phone/results"
+rm -rf -- "$results"
+
+TEST_RUNNER_AKARU_PICTURES="$pictures" xcodebuild test-without-building \
+    -project apple/Phone/AkaruPhone.xcodeproj -scheme AkaruPhone -configuration Debug \
+    -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$phone/DerivedData" \
+    -resultBundlePath "$results" -parallel-testing-enabled NO -quiet \
+    ${chosen[@]+"${chosen[@]}"}
+
+echo "The pictures are in $pictures."
