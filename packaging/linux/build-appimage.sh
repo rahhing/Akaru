@@ -13,7 +13,6 @@ if [[ ! "$baseline" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
     printf 'Set AKARU_GLIBC_MAX to the glibc version of the oldest supported Linux baseline.\n' >&2
     exit 2
 fi
-# shellcheck source=check-glibc.sh
 source "$root/packaging/linux/check-glibc.sh"
 check_glibc "$baseline" "$binary"
 mkdir -p -- "$2"
@@ -24,6 +23,7 @@ trap 'rm -rf -- "$work"' EXIT
 cd -- "$work"
 "${LINUXDEPLOY:-linuxdeploy}" --appdir "$work/AppDir" --executable "$binary" \
     --desktop-file "$root/assets/akaru.desktop" --icon-file "$root/assets/akaru.svg"
+install -D -m 755 "$(dirname -- "$binary")/akaru-ytdlp" "$work/AppDir/usr/lib/akaru/akaru-ytdlp"
 while IFS= read -r -d '' candidate; do
     if [[ "$(od -An -tx1 -N4 -- "$candidate" | tr -d ' \n')" == 7f454c46 ]]; then
         check_glibc "$baseline" "$candidate"

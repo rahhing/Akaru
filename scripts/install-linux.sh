@@ -4,6 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 prefix="${AKARU_PREFIX:-$HOME/.local}"
 bin_dir="$prefix/bin"
+helper_dir="$prefix/lib/akaru"
 apps_dir="$prefix/share/applications"
 icons_dir="$prefix/share/icons/hicolor"
 
@@ -16,14 +17,16 @@ fi
 
 if [[ "${AKARU_SKIP_BUILD:-0}" != "1" ]]; then
     (cd "$root" && CARGO_TARGET_DIR="$target_dir" cargo build --locked "${profile_flags[@]}" -p akaru-slint)
+    (cd "$root" && CARGO_TARGET_DIR="$target_dir" cargo build --locked "${profile_flags[@]}" -p akaru-ytdlp)
 fi
 
-mkdir -p "$bin_dir" "$apps_dir"
-# Keep link symbols in Cargo's build output for diagnostics, not the installed copy.
+mkdir -p "$bin_dir" "$apps_dir" "$helper_dir"
 strip_flags=()
 if [[ "${AKARU_KEEP_SYMBOLS:-0}" != "1" ]]; then
     strip_flags=(-s)
 fi
+install "${strip_flags[@]}" -m 755 "$target_dir/release/akaru-ytdlp" "$helper_dir/.akaru-ytdlp.new"
+mv -f "$helper_dir/.akaru-ytdlp.new" "$helper_dir/akaru-ytdlp"
 install "${strip_flags[@]}" -m 755 "$target_dir/release/akaru-slint" "$bin_dir/.akaru-slint.new"
 mv -f "$bin_dir/.akaru-slint.new" "$bin_dir/akaru-slint"
 

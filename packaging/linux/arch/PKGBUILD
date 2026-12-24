@@ -1,4 +1,3 @@
-# Use packaging/linux/build-arch.sh to pair this template with a source snapshot.
 pkgname=akaru
 pkgver=3.0.0.dev.1
 pkgrel=10
@@ -9,8 +8,8 @@ license=('GPL-3.0-or-later')
 depends=('glibc' 'gcc-libs' 'mpv' 'fontconfig' 'libxkbcommon' 'libx11' 'wayland' 'libgl')
 makedepends=('cargo' 'librsvg')
 checkdepends=('ffmpeg')
-optdepends=('xdg-desktop-portal: system file chooser' 'kwallet: KDE credential storage' 'gnome-keyring: GNOME credential storage')
-# Cargo handles Rust LTO. Do not feed GCC's C bitcode to rust-lld.
+optdepends=('deno: faster and complete YouTube qualities' 'ffmpeg: join sound and picture for web videos'
+            'xdg-desktop-portal: system file chooser' 'kwallet: KDE credential storage' 'gnome-keyring: GNOME credential storage')
 options=('strip' '!debug' '!lto')
 source=('akaru-source.tar.gz' 'AKARU_SOURCE_REVISION')
 sha256sums=('SOURCE_SHA256' 'REVISION_SHA256')
@@ -27,6 +26,7 @@ build() {
     cd "$srcdir/akaru-source"
     export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$srcdir/target}"
     cargo build --frozen --release -p akaru-slint
+    cargo build --frozen --release -p akaru-ytdlp
 }
 
 check() {
@@ -39,6 +39,7 @@ package() {
     cd "$srcdir/akaru-source"
     local target="${CARGO_TARGET_DIR:-$srcdir/target}" size
     install -Dm755 "$target/release/akaru-slint" "$pkgdir/usr/bin/akaru-slint"
+    install -Dm755 "$target/release/akaru-ytdlp" "$pkgdir/usr/lib/akaru/akaru-ytdlp"
     install -Dm644 assets/akaru.desktop "$pkgdir/usr/share/applications/akaru.desktop"
     install -Dm644 assets/akaru.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/akaru.svg"
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

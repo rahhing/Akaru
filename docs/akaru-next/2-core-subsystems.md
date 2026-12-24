@@ -590,6 +590,27 @@ origin when provided, with the remaining provider headers scoped to the original
 External subtitles use the same relay. Signed URLs stay out of player paths. External player
 sharing and casting are outside the desktop playback relay's scope.
 
+### 2.6.6 Pasted web links
+
+Spotlight can look up an HTTP or HTTPS link through `App::look_up_web_video`.
+Magnet links and torrent files stay with the torrent handler. The app keeps the six
+most recent answers in memory for 20 minutes. Offline mode blocks even cached lookups.
+A playlist reports its total entry count and returns up to 100 playable entries within
+the reply size limit. Each entry has its own choices, just like a single video.
+
+The desktop app runs `akaru-ytdlp` once per request. Only this executable links
+`yt-dlp-rs`. Build it separately with `cargo build --locked -p akaru-ytdlp`.
+The client checks `AKARU_YTDLP`, the app directory, `../lib/akaru` and then `PATH`.
+It sends one JSON line, bounds replies and ends a lookup after 40 seconds. Closing
+the pipe stops the helper. The helper receives no account credentials, browser
+cookies or custom commands. On iOS the client reports that the helper is missing.
+
+The helper prefers Deno 2.3 or later, then Node 22 or later. Without either runtime
+it offers only HLS streams on YouTube. FFmpeg enables choices with separate sound.
+The player loads both streams as one mpv edit decision list, including manual subtitles
+as external tracks. An initial HTTP 403 triggers one fresh lookup. Live and saved web
+videos bypass tracking and Discord presence. Live videos can only be played.
+
 ## 2.7 Auto-downloader
 
 `akaru-autodl` evaluates candidate releases against a rule's titles, groups, resolutions,
@@ -794,6 +815,12 @@ so the title page, the hover preview and every other page load and show the whol
 **Engine (`crates/akaru-downloads`).** A self-contained Rust download engine independent of the UI, persisted in `akaru-store` (redb) records. The state machine persists snake-case string states (`queued`, `waiting`, `running`, `paused`, `failed`, `completed`) with typed `WaitReason` values (`ServerLimit`, `HostLimit`, `GlobalLimit`, `Offline`, `DiskFull`, `RateLimited`) and typed `DownloadErrorClass` values. 401, 403, 404 and other 4xx responses, invalid URLs or playlists, encrypted HLS, checksum mismatches and invalid paths are permanent. DNS failures, refused connections, timeouts, 5xx responses, 429 (`RateLimited`) and `CredentialsUnavailable` are retried with backoff, because a home server is often only briefly unreachable.
 
 **Payloads.**
+- `WebVideo` saves the page link and format IDs. Each attempt resolves fresh media
+  addresses. The helper keeps resumable streams in the job directory, reports
+  “Joining sound and picture” during a merge and saves manual subtitles. The engine
+  publishes the finished file at `Web/<uploader>/<title> [<id>].<ext>` with local
+  artwork and subtitle sidecars. One saved copy per link and video ID is shared
+  by its owners.
 - `HttpFile`: single files or ordered multi-part episodes (`HttpPartPayload`) fetched via `ScopedClient::fetch_stream` with HTTP `Range` `.part` resume across retries and restarts, and optional MD5/SHA-256 verification. URLs come from the `PlexClient` and `MediaBrowserClient` `DownloadResolve` implementations. Server credentials are never stored with a job: an `HttpSource` names its server (`SourceAuth::Server`), and the engine asks the app's `CredentialHeaders` provider for that server session's headers on every request. A server that is not connected fails the attempt with `CredentialsUnavailable`, which is retried. Torrent file selection is not a `Payload` variant because `akaru-torrent` does not expose per-file disk download, progress, or cancel APIs without `akaru-player`.
 - `HlsVod`: native M3U8 master and media playlist resolver selecting the highest-bandwidth playable variant and assembling MPEG-TS segments into `.ts` or fMP4 `#EXT-X-MAP` initialization + media segments into `.mp4` with byte-range support and AES-128 rejection, without requiring external `ffmpeg`.
 - `FileSet`: ordered multi-file chapters or books (fed via `App::enqueue_file_set`) tracked and reported by completed file count (`completed_units / total_units`).
