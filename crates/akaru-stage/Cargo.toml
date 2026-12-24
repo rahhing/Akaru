@@ -1,0 +1,28 @@
+[package]
+name = "akaru-stage"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[features]
+link = ["dep:akaru-app"]
+
+[dependencies]
+akaru-app = { workspace = true, optional = true }
+akaru-torrent.path = "../akaru-torrent"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+librqbit = { version = "9.1.0", default-features = false }
+parking_lot.workspace = true
+serde_json.workspace = true
+tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }
+thiserror.workspace = true
+tokio = {
+    version = "1.54.1",
+    default-features = false,
+    features = ["fs", "macros", "net", "rt-multi-thread", "time"]
+}
+url = { version = "2.5.9", default-features = false, features = ["std"] }

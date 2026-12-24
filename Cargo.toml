@@ -33,6 +33,7 @@ members = [
     "crates/akaru-seerr",
     "crates/akaru-servers",
     "crates/akaru-slint",
+    "crates/akaru-stage",
     "crates/akaru-store",
     "crates/akaru-testkit",
     "crates/akaru-theme",
@@ -83,6 +84,7 @@ akaru-player.path = "crates/akaru-player"
 akaru-secrets.path = "crates/akaru-secrets"
 akaru-seerr.path = "crates/akaru-seerr"
 akaru-servers.path = "crates/akaru-servers"
+akaru-stage.path = "crates/akaru-stage"
 akaru-store.path = "crates/akaru-store"
 akaru-testkit.path = "crates/akaru-testkit"
 akaru-trackers.path = "crates/akaru-trackers"

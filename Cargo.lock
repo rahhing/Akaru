@@ -873,6 +873,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "akaru-stage"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-app",
+ "akaru-torrent",
+ "axum",
+ "futures-util",
+ "image",
+ "jiff 1.1.1",
+ "librqbit",
+ "parking_lot 0.13.0",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "akaru-store"
 version = "3.0.0-dev.1"
 dependencies = [
