@@ -1,3 +1,4 @@
+import { Motor, MotorTap } from "../motor.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { Motion } from "../components/motion.slint";
 import { Form } from "../form.slint";
@@ -106,6 +107,7 @@ export component PictureTouch inherits Rectangle {
             if root.down && root.drag == Drag.none && !VideoData.paused && !VideoData.live && LinkData.party == "" {
                 root.held = true;
                 PlayerTouch.hurried = true;
+                Motor.tap(MotorTap.firm);
                 PlayerTouch.hurry(true);
             }
         }

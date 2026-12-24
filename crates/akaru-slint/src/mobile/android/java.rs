@@ -51,6 +51,21 @@ bind_java_type! {
 }
 
 bind_java_type! {
+    pub EpisodeReminders => app.akaru.mobile.EpisodeReminders,
+    type_map = {
+        AndroidActivity => android.app.Activity,
+        AndroidContext => android.content.Context,
+    },
+    methods {
+        static fn may_notify(context: AndroidContext) -> jboolean,
+        static fn ask(activity: AndroidActivity) -> jboolean,
+        static fn replace_all(context: AndroidContext, reminders: JString),
+        static fn open_settings(context: AndroidContext),
+        static fn take_opened(activity: AndroidActivity) -> JString,
+    },
+}
+
+bind_java_type! {
     pub MediaControls => app.akaru.mobile.MediaControls,
     type_map = {
         AndroidContext => android.content.Context,
@@ -160,6 +175,7 @@ pub fn prepare(app: &AndroidApp) -> Result<(), Error> {
         SoundWatchAPI::get(env, &loader)?;
         DownloadServiceAPI::get(env, &loader)?;
         NoticesAPI::get(env, &loader)?;
+        EpisodeRemindersAPI::get(env, &loader)?;
         CONTEXT.get_or_init(|| context);
 
         Ok(())

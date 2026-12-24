@@ -1,6 +1,8 @@
 mod device_state;
 mod downloads;
 pub mod java;
+mod motor;
+mod reminders;
 mod screen_reader;
 
 use std::{fs, io, path::PathBuf, process, sync::OnceLock};
@@ -18,7 +20,10 @@ use slint::{
     },
 };
 
-pub use self::{device_state::device, downloads::keep_going as keep_downloads_going};
+pub use self::{
+    device_state::device, downloads::keep_going as keep_downloads_going, motor::tap,
+    reminders::reminders,
+};
 use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
 const EVERY_WAY: i32 = -1;
@@ -126,6 +131,10 @@ fn follow(event: &PollEvent<'_>) {
     let seen = match event {
         PollEvent::Main(MainEvent::Start) => true,
         PollEvent::Main(MainEvent::Stop) => false,
+        PollEvent::Main(MainEvent::Resume { .. }) => {
+            reminders::came_back();
+            return;
+        }
         _ => return,
     };
 

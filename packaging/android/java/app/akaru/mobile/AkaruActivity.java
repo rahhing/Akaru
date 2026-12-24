@@ -1,6 +1,7 @@
 package app.akaru.mobile;
 
 import android.app.NativeActivity;
+import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -66,6 +67,12 @@ public final class AkaruActivity extends NativeActivity {
         int others = window.getSystemUiVisibility() & ~WITHOUT_BARS;
 
         window.setSystemUiVisibility(shown ? others : others | WITHOUT_BARS);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
     }
 
     @Override

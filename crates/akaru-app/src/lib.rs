@@ -33,6 +33,7 @@ mod playback_tracking;
 mod playlists;
 mod presence;
 mod reading;
+mod reminders;
 mod resting;
 mod routes;
 mod search;
@@ -155,6 +156,7 @@ pub use playback_tracking::{PlaybackIdentity, TrackingPlayback};
 pub use playlists::ServerPlaylist;
 pub use presence::{PresenceMedia, PresencePreferences, PrivateMedia};
 pub use reading::*;
+pub use reminders::{EpisodeReminders, Reminder};
 pub use routes::*;
 pub use search::{
     ActiveFilter, AdultChoice, BrowseSearchHit, BrowseSearchPage, Country, FILTERS, FilterId,

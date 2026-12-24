@@ -24,6 +24,7 @@ mod media_controls;
 #[cfg(mobile)]
 mod mobile;
 mod mobile_data;
+mod motor;
 #[cfg(target_os = "linux")]
 mod mpris;
 #[cfg(not(target_os = "linux"))]
@@ -39,6 +40,7 @@ mod playback_failure;
 mod power;
 mod presence;
 mod profiles;
+mod reminders;
 mod resting;
 mod rewatch;
 mod roam;
@@ -50,7 +52,7 @@ mod smart_backdrop;
 mod stream;
 mod styles;
 mod text;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(mobile, test))]
 mod transfers;
 mod wall_clock;
 #[cfg_attr(target_os = "android", path = "mobile/window_chrome.rs")]
@@ -588,7 +590,7 @@ fn run_window(
 
     let session = start_session(&ui, options, Video::Live)?;
 
-    #[cfg(target_os = "android")]
+    #[cfg(mobile)]
     mobile::keep_downloads_going(&session.app, session.runtime.handle());
 
     connect_window_controls(&ui);

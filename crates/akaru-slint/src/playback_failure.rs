@@ -15,7 +15,7 @@ use akaru_app::{
 use slint::ComponentHandle;
 
 use crate::{
-    PlaybackFailure,
+    PlaybackFailure, motor,
     navigation::{PlayRequest, StreamTarget},
     pages::Context,
     playback::{PlayError, Prepared},
@@ -159,6 +159,7 @@ fn show(ctx: &Rc<Context>, cause: Cause, source: Option<FailedSource>) {
     sheet.set_reason(reason.into());
     sheet.set_advice(advice.into());
     sheet.set_visible(true);
+    motor::fails(&ui);
 
     let Some((key, failed, start, current)) = source else {
         return;
