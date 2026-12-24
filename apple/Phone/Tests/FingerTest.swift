@@ -9,6 +9,13 @@ struct Thing {
 
   var middle: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
 
+  func spot(above foot: CGFloat) -> CGPoint {
+    guard frame.minY < foot - 12, frame.maxY > foot else { return middle }
+
+    return CGPoint(x: frame.midX, y: (frame.minY + foot) / 2)
+  }
+
+  @MainActor
   init(_ snapshot: any XCUIElementSnapshot) {
     name = snapshot.label
     value = snapshot.value.map { "\($0)" } ?? ""
@@ -21,8 +28,10 @@ struct Thing {
 @MainActor
 class FingerTest: XCTestCase {
   let app = XCUIApplication()
+  let bar: CGFloat = 104
 
   var arguments: [String] { ["--offline"] }
+  var environment: [String: String] { [:] }
 
   override func setUp() async throws {
     continueAfterFailure = false
@@ -38,7 +47,8 @@ class FingerTest: XCTestCase {
     }
 
     app.launchArguments = ["--silent"] + arguments + more
-    app.launchEnvironment = ["DYLD_INSERT_LIBRARIES": fence]
+    app.launchEnvironment = environment
+    app.launchEnvironment["DYLD_INSERT_LIBRARIES"] = fence
     app.launch()
   }
 
@@ -60,10 +70,29 @@ class FingerTest: XCTestCase {
     return found
   }
 
+  func spot(of thing: Thing) -> CGPoint {
+    spot(of: thing, above: keyboard?.minY ?? screen.maxY - bar)
+  }
+
+  private func spot(of thing: Thing, above foot: CGFloat) -> CGPoint {
+    let spot = thing.spot(above: foot)
+
+    return CGPoint(x: min(max(spot.x, screen.minX + 4), screen.maxX - 4), y: spot.y)
+  }
+
   func shown(_ name: String) -> [Thing] {
     let screen = screen
+    let keys = keyboard?.minY
+    let free = CGRect(
+      x: screen.minX, y: screen.minY, width: screen.width,
+      height: (keys ?? screen.maxY) - screen.minY)
 
-    return things.filter { $0.name == name && !$0.frame.isEmpty && screen.contains($0.middle) }
+    return things.filter { thing in
+      guard thing.name == name, !thing.frame.isEmpty else { return false }
+
+      return thing.frame.intersects(free)
+        && free.contains(spot(of: thing, above: keys ?? screen.maxY - bar))
+    }
   }
 
   func says(_ words: String) -> Bool {
@@ -79,6 +108,7 @@ class FingerTest: XCTestCase {
     while !ready() {
       guard Date() < end else {
         keep("stuck \(what)")
+        tell("stuck \(what)")
         XCTFail("waited for \(what)", file: file, line: line)
         return
       }
@@ -111,8 +141,10 @@ class FingerTest: XCTestCase {
     var found: Thing?
 
     until(name, seconds: seconds, file: file, line: line) {
+      let before = found?.frame
+
       found = shown(name).last(where: fits)
-      return found != nil
+      return found != nil && found?.frame == before
     }
 
     return found
@@ -121,7 +153,7 @@ class FingerTest: XCTestCase {
   func press(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
     guard let thing = find(name, file: file, line: line) else { return }
 
-    at(thing.middle).tap()
+    at(spot(of: thing)).tap()
   }
 
   func reach(
@@ -129,12 +161,15 @@ class FingerTest: XCTestCase {
     _ fits: (Thing) -> Bool = { _ in true }
   ) {
     let screen = screen
-    let clear = screen.insetBy(dx: 0, dy: screen.height * 0.18)
+    let clear = CGRect(
+      x: screen.minX, y: screen.minY + screen.height * 0.15, width: screen.width,
+      height: screen.height * 0.85 - bar - 12)
     var tries = 0
 
     while !things.contains(where: { $0.name == name && fits($0) && clear.contains($0.middle) }) {
       guard tries < 20 else {
         keep("no \(name)")
+        tell("no \(name)")
         XCTFail("found no \(name)", file: file, line: line)
         return
       }
@@ -149,7 +184,7 @@ class FingerTest: XCTestCase {
   ) {
     guard let thing = find(name, file: file, line: line) else { return }
 
-    at(thing.middle).press(forDuration: seconds)
+    at(spot(of: thing)).press(forDuration: seconds)
   }
 
   func at(_ point: CGPoint) -> XCUICoordinate {
@@ -171,13 +206,44 @@ class FingerTest: XCTestCase {
       thenHoldForDuration: flung ? 0 : 0.2)
   }
 
-  func write(
-    _ text: String, in field: String, file: StaticString = #filePath, line: UInt = #line
-  ) {
-    press(field, file: file, line: line)
-    until("the keyboard for \(field)", seconds: 8, file: file, line: line) {
-      app.keyboards.firstMatch.exists
+  var keyboard: CGRect? {
+    let keys = app.keyboards.firstMatch
+
+    guard keys.exists else { return nil }
+
+    let frame = keys.frame
+
+    return frame.minY < screen.maxY - 60 ? frame : nil
+  }
+
+  func waitForKeyboard(file: StaticString = #filePath, line: UInt = #line) {
+    until("the keyboard", seconds: 8, file: file, line: line) { keyboard != nil }
+  }
+
+  func waitUntilKeyboardLeaves(file: StaticString = #filePath, line: UInt = #line) {
+    until("the end of the keyboard", seconds: 8, file: file, line: line) { keyboard == nil }
+  }
+
+  func field(_ name: String) -> Thing? {
+    things.last { thing in
+      [.textField, .secureTextField].contains(thing.kind)
+        && (thing.name == name || thing.name.hasPrefix("\(name),"))
     }
+  }
+
+  func write(
+    _ text: String, in name: String, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    var place: CGPoint?
+
+    until("the field \(name)", file: file, line: line) {
+      let before = place
+
+      place = field(name)?.middle
+      return place != nil && place == before
+    }
+    if let place { at(place).tap() }
+    waitForKeyboard(file: file, line: line)
     app.typeText(text)
   }
 

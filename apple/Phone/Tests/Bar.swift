@@ -33,4 +33,17 @@ extension FingerTest {
 
     at(chosen.middle).tap()
   }
+
+  var episodeFits: Bool {
+    let episodes = ["Glass Harbor": "episode 2", "Orbit of Ash": "episode 3"]
+    let things = things
+
+    guard let offer = things.first(where: { $0.name.hasPrefix("Resume episode") }),
+      let featured = things.first(where: {
+        $0.kind == .button && episodes[$0.name] != nil && $0.frame.width > 300
+      }), let episode = episodes[featured.name]
+    else { return true }
+
+    return offer.name.hasSuffix(episode)
+  }
 }
