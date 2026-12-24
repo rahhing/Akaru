@@ -83,7 +83,14 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   and hide them.
 - In both readers a tap in the middle shows or hides the controls, and a swipe or a tap at the side
   turns the page.
-- Leaving the app pauses the video. It stays paused when the app comes back. Music goes on.
+- Leaving the app pauses the video. It stays paused when the app comes back. On an iPhone or iPad
+  music and Read Aloud go on, with their buttons on the lock screen.
+- On an iPhone or iPad a call pauses what plays, and it goes on afterwards. Pulling out headphones
+  pauses it too (`native_media/interruptions.rs`).
+- On an iPhone or iPad the pages to sign in to AniList and Plex open inside of Akaru and close by
+  themselves (`mobile/ios/web_page.rs`). Other links open in the browser.
+- The screen of an iPhone or iPad stays on while something downloads and Akaru is on show, because
+  a download would stop with it.
 
 ## 8.4 What a phone leaves out
 
@@ -104,7 +111,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Shaders on iPhone and iPad | the picture is worked out by the processor there, and shaders need the graphics chip |
 | "Shortcuts and backup" in Settings, and the cards with keys in the readers | a finger has no keys to choose. A keyboard on a tablet uses the usual ones |
 | The width of the text in a book on a slim phone, and the progress bar of a manga on a phone | the screen is as narrow as the text, and the bar at the thumb shows the progress |
-| Buttons on the lock screen of Android | they need a media session written in Java; iPhone and iPad have them |
+| Sound after leaving Akaru, and buttons on the lock screen, on Android | both need a media service written in Java |
+| Downloads while Akaru is not on show | both systems stop an app soon after it is left. A download goes on where it stopped when Akaru is opened again |
 
 `settings/device.rs` holds the rows of Settings that are left out, `SettingsSections.offered` the
 section, and `Form.picks-files` everything that opens a file window.
@@ -118,8 +126,9 @@ is started by the system:
 |---|---|---|
 | Entry | `akaru_slint::main()` | `android_main` in `crates/akaru-android` calls `akaru_slint::launch` |
 | Window and drawing | winit with Skia on Metal | Slint's Android backend with Skia |
-| Secrets | the Keychain | the Android Keystore |
-| Data | the app's own container | the app's internal storage |
+| Secrets | the Keychain, readable from the first unlocking on | the Android Keystore |
+| Data | `Library/Application Support/Akaru` | the app's internal storage |
+| Downloads | `Downloads` in the data folder | `downloads` in the internal storage |
 | Library folder | `Documents`, visible in Files | the app's folder on shared storage |
 | Leaving the app | `Occluded` from winit | `Start` and `Stop` of the activity |
 
@@ -129,6 +138,26 @@ is started by the system:
 `scripts/mobile/check.sh [ios|android]` lets clippy check the whole program for
 `aarch64-apple-ios` and `aarch64-linux-android` on any computer, with stand-ins for the C compiler
 and the Android tools. It proves that the code fits those systems; it does not build an app.
+
+Some things differ on a real phone from every simulator, and only this keeps them in order:
+
+- An iPhone moves the folder of an app, for example with an update or a new language. A path that is
+  stored goes through `akaru_core::remembered_path` and comes back through `present_path`, which
+  keep it relative to that folder. The library folder and the places in one's own manga and books
+  are stored that way.
+- An app on an iPhone may write only into `Documents`, `Library` and `tmp`. A simulator allows more.
+- Downloads and voices can be fetched again, so they stay out of the backup of an iPhone
+  (`App::replaceable_folders`).
+- iOS puts an app to sleep a few seconds after it is left, and Akaru has to be awake to hear the
+  answer of a sign-in. A question to a server that was under way then goes unheard, so a sign-in
+  that waits for a server asks again up to five times.
+- iOS opens a link only from the main thread, so `mobile/ios/web_page.rs` goes there first.
+- An iPhone gives an app 256 open files, and a torrent with a whole season may need more. Akaru asks
+  for 4,096 at its start. It also ends an app that takes too much memory, so a phone keeps at most
+  192 MB of pictures, half as much as a desktop.
+- Android has no home folder for an app, so the torrent engine is told where to keep its list of
+  peers, and libass finds no fonts there, so subtitles bring Inter along. It knows Latin, Greek and
+  Cyrillic letters; other writing needs the fonts that are inside of the video.
 
 ### Building the apps
 
@@ -172,7 +201,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_extend` | adds a repository, installs an extension, and reads a web novel from it |
 | `touch_listen` | starts Read Aloud from a tapped line of a book, and scrolls the book instead of turning its pages |
 | `touch_hear`, `touch_tune` | plays an album with its words, and a channel of Live TV |
-| `touch_track` | edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
+| `touch_track` | connects AniList through the browser and with a token, edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
 | `touch_browse` | turns the seasons of a series, follows the schedule to a title with its related titles and characters, opens a title of Discover, and pastes a web link into Spotlight |
 | `touch_find` | finds a film with search and its filters, and hides spoilers |
 | `touch_ask` | asks Seerr for a season |

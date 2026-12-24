@@ -12,6 +12,7 @@
 - Fixed Akaru Link stopping the app when its window opened while Link was running, and when an
   invite was made or used.
 - Fixed offline mode refusing to play a saved episode of a show matched to TMDB.
+- Kept a sign-in with Plex or Quick Connect waiting when the server misses a question or two.
 - Stopped an empty Home from offering to connect AniList when it is already connected.
 - Fixed the play button of Home naming another title than the one on show.
 - Told screen readers whether a switch, a box or a choice is on.
