@@ -18,9 +18,16 @@ export component WideAction inherits Rectangle {
     in property <bool> focused;
     callback clicked();
 
+    property <length> room: root.width - 28px;
+    property <bool> drawn: root.signed && whole.preferred-width * 0.86 + 27px <= root.room;
+    property <length> lead: root.drawn ? 27px : 0px;
+    property <float> share: clamp((root.room - root.lead) / max(1px, whole.preferred-width), 0.8, 1);
+    property <length> content: min(root.room, root.lead + ceil(whole.preferred-width * root.share / 1px) * 1px + 1px);
+
     height: 50px;
     horizontal-stretch: 1;
     min-width: 0px;
+    preferred-width: whole.preferred-width + 28px + (root.signed ? 27px : 0px);
     border-radius: Controls.corner(self.height, true);
     background: root.primary ? Theme.ink : Theme.ink.with-alpha(0.12);
     transform-scale: touch.pressed ? Motion.press-scale : 1;
@@ -30,28 +37,32 @@ export component WideAction inherits Rectangle {
 
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-    HorizontalLayout {
-        alignment: center;
-        spacing: 9px;
-        padding-left: 14px;
-        padding-right: 14px;
+    whole := Text {
+        visible: false;
+        width: 0px;
+        text: root.text;
+        font-size: 16px;
+        font-weight: Tokens.weight-semibold;
+    }
 
-        if root.signed: Icon {
-            source: root.icon;
-            size: 18px;
-            tint: root.primary ? Theme.background : Theme.ink;
-            cross-axis-self-alignment: center;
-        }
+    if root.drawn: Icon {
+        x: (root.width - root.content) / 2;
+        source: root.icon;
+        size: 18px;
+        tint: root.primary ? Theme.background : Theme.ink;
+    }
 
-        Text {
-            min-width: 0px;
-            text: root.text;
-            color: root.primary ? Theme.background : Theme.ink;
-            font-size: 16px;
-            font-weight: Tokens.weight-semibold;
-            vertical-alignment: center;
-            overflow: elide;
-        }
+    Text {
+        x: (root.width + root.content) / 2 - self.width;
+        width: root.content - root.lead;
+        height: root.height;
+        text: root.text;
+        color: root.primary ? Theme.background : Theme.ink;
+        font-size: 16px * root.share;
+        font-weight: Tokens.weight-semibold;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
     }
 
     FocusRing {
