@@ -1,4 +1,4 @@
-use std::{cell::Cell, env, path::PathBuf, rc::Rc};
+use std::{cell::Cell, env, path::PathBuf, rc::Rc, time::Duration};
 
 use akaru_app::ProfileSettings;
 use slint::{
@@ -500,4 +500,51 @@ fn the_reading_opening_routes_actions_to_the_active_page() {
     click_labelled(&pump, &ui, "Details");
 
     assert_eq!(event.get(), 30 + feature.item.id);
+}
+
+#[test]
+fn a_title_without_a_wide_picture_slides_out_of_the_opening() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let novels = ui.global::<NovelsData>();
+    let section = ui.global::<Ids>().get_novels();
+    let slides = browse::slides();
+
+    let feature = |index: usize, banner: Image| Feature {
+        item: slides[index].clone(),
+        index: index as i32,
+        count: slides.len() as i32,
+        reading: true,
+        section,
+        banner,
+        ..Default::default()
+    };
+    let places = |title: &str| all_labelled(&ui, title);
+
+    ui.global::<Motion>().set_live(true);
+    novels.set_shelves(rows(vec![HomeRail {
+        row: 1,
+        title: "Trending".into(),
+        posters: rows(vec![Poster::default()]),
+        ..Default::default()
+    }]));
+    novels.set_feature(feature(0, Image::default()));
+    ui.set_page(PageKind::Novels);
+    pump.pass(Duration::from_secs(1));
+
+    let resting = labelled(&ui, &slides[0].title);
+
+    novels.set_feature(feature(1, slides[1].banner.clone()));
+    pump.pass(Duration::from_millis(80));
+
+    let leaving = places(&slides[0].title);
+
+    assert_eq!(leaving.len(), 1);
+    assert!(leaving[0].origin.x < resting.origin.x);
+
+    pump.pass(Duration::from_secs(1));
+
+    let arrived = labelled(&ui, &slides[1].title);
+
+    assert!(places(&slides[0].title).is_empty());
+    assert_eq!(arrived.origin.x, resting.origin.x);
 }

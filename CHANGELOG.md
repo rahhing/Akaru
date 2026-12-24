@@ -62,7 +62,8 @@
 - Kept every cover in place while the lists of a Novels page arrive one after another,
   and fetched the top of the page before the rows below it.
 - Loaded the pictures beside the opening of Novels and Manga ahead, so a turn no longer
-  shows the cover before the wide picture.
+  shows the cover before the wide picture, and let a title without a wide picture slide
+  out instead of vanishing.
 - Gave titles without a banner a soft backdrop cut from their cover.
 - Stopped Search from offering pages that do not match the words, and a busy day
   in the Schedule from hiding fewer than four releases.
