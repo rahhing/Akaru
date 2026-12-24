@@ -280,11 +280,13 @@ goes on from the length of the file. Drawing video in software waits for mpv to 
 instead of asking every 16 ms, on every system.
 
 The radio of a phone stays awake for some seconds after every request, so while a film plays nothing
-asks at a fixed pace of its own. The server hears the place in the film every 30 seconds instead of
-every 10, and at once when it is paused, moved or ended (`playback/reporting.rs`); a film the server
-converts stays at 10, because Jellyfin stops converting after a minute without a word. The place on
-the device itself is still written every 10 seconds. The bell doesn't look for new episodes, open
-connections are probed once a minute instead of every 15 seconds, and idle ones close after 20.
+asks at a fixed pace of its own. The server hears the place in the film together with a burst of the
+stream, because the radio is awake then anyway (`stream_loading.rs`, `playback/reporting.rs`), and
+otherwise once a minute. It hears at once when the film is paused, moved or ended. Plex, and a
+server that repacks or converts the film, hear at least every 30 seconds, because Jellyfin stops
+converting after a minute without a word; a film that Plex converts stays at 10. The place on the
+device itself is still written every 10 seconds. The bell doesn't look for new episodes, and open
+connections are probed once a minute instead of every 15 seconds.
 
 A new timer or loop on a phone has to say what ends it: `resting::follow` tells a page when Akaru is
 left and when somebody is back, `Device::pause_between_refreshes` is a pause that lasts until Akaru

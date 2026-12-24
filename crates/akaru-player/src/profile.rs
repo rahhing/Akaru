@@ -55,32 +55,37 @@ pub struct CacheProfile {
     pub demuxer_back_bytes: u64,
     pub readahead_seconds: u32,
     pub refill_below_seconds: Option<u32>,
+    pub piece_bytes: Option<u64>,
 }
 
 impl CacheProfile {
     pub const IN_BURSTS: Self = Self {
         demuxer_max_bytes: 128 * 1024 * 1024,
         demuxer_back_bytes: 24 * 1024 * 1024,
-        readahead_seconds: 120,
-        refill_below_seconds: Some(70),
+        readahead_seconds: 150,
+        refill_below_seconds: Some(60),
+        piece_bytes: Some(1024 * 1024),
     };
     pub const STREAMING: Self = Self {
         demuxer_max_bytes: 150 * 1024 * 1024,
         demuxer_back_bytes: 50 * 1024 * 1024,
         readahead_seconds: 60,
         refill_below_seconds: None,
+        piece_bytes: None,
     };
     pub const MINIMAL: Self = Self {
         demuxer_max_bytes: 8 * 1024 * 1024,
         demuxer_back_bytes: 0,
         readahead_seconds: 2,
         refill_below_seconds: None,
+        piece_bytes: None,
     };
     pub const PREVIEW: Self = Self {
         demuxer_max_bytes: 2 * 1024 * 1024,
         demuxer_back_bytes: 0,
         readahead_seconds: 0,
         refill_below_seconds: None,
+        piece_bytes: None,
     };
 }
 
@@ -112,6 +117,7 @@ pub const COMMON_OPTIONS: &[(&str, &str)] = &[
 ];
 
 pub const LUA_OPTIONS: &[&str] = &["osc", "ytdl"];
+pub(crate) const IN_PIECES: &str = "stream-lavf-o";
 
 impl StartupProfile {
     pub fn headless() -> Self {
@@ -253,6 +259,12 @@ impl StartupProfile {
             ));
             options.push(("demuxer-hysteresis-secs".into(), left.to_string()));
         }
+        if let Some(bytes) = self.cache.piece_bytes {
+            options.push((
+                IN_PIECES.into(),
+                format!("multiple_requests=1,request_size={bytes}"),
+            ));
+        }
 
         options.push((
             "hr-seek".into(),
@@ -331,9 +343,13 @@ mod tests {
 
         let options = profile.options();
 
-        assert_eq!(value(&options, "cache-secs"), Some("120"));
-        assert_eq!(value(&options, "demuxer-readahead-secs"), Some("120"));
-        assert_eq!(value(&options, "demuxer-hysteresis-secs"), Some("70"));
+        assert_eq!(value(&options, "cache-secs"), Some("150"));
+        assert_eq!(value(&options, "demuxer-readahead-secs"), Some("150"));
+        assert_eq!(value(&options, "demuxer-hysteresis-secs"), Some("60"));
+        assert_eq!(
+            value(&options, "stream-lavf-o"),
+            Some("multiple_requests=1,request_size=1048576")
+        );
     }
 
     #[test]

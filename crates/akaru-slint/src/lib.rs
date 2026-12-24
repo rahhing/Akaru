@@ -51,6 +51,7 @@ mod shell;
 mod shortcuts;
 mod smart_backdrop;
 mod stream;
+mod stream_loading;
 mod styles;
 mod text;
 #[cfg(any(mobile, test))]

@@ -39,8 +39,8 @@ use slint::{
 
 use super::{Command, Context, Controller};
 use crate::{
-    AppWindow, FocusState, Ids, Look, MenuRow, PlayerForm, PlayerStyle, SeekSegment, VideoData,
-    VideoFrostRect, VideoMenuKind,
+    AppWindow, FocusState, Form, Ids, Look, MenuRow, PlayerForm, PlayerStyle, SeekSegment,
+    VideoData, VideoFrostRect, VideoMenuKind,
     focus::{self, PageFocus},
     form,
     keys::Pressed,
@@ -165,18 +165,14 @@ pub struct Summary {
 }
 
 impl PlayerHost {
-    pub fn start(_ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
+    pub fn start(ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
         let seeks = Arc::new(AtomicU8::new(0));
         #[cfg(target_os = "android")]
         let profile = crate::mobile::with_subtitle_font(StartupProfile::surface_view());
         #[cfg(not(target_os = "android"))]
         let profile = StartupProfile::render_api();
         let profile = StartupProfile {
-            cache: if cfg!(mobile) {
-                CacheProfile::IN_BURSTS
-            } else {
-                CacheProfile::STREAMING
-            },
+            cache: cache(ui, CacheProfile::STREAMING),
             ..profile
         };
 
@@ -889,6 +885,14 @@ fn config(profile: StartupProfile, seeks: Arc<AtomicU8>) -> SessionConfig {
     }))
 }
 
+fn cache(ui: &AppWindow, on_a_desk: CacheProfile) -> CacheProfile {
+    if ui.global::<Form>().get_touch() {
+        CacheProfile::IN_BURSTS
+    } else {
+        on_a_desk
+    }
+}
+
 fn register_link(
     player: &PlayerSession,
     slot: Arc<RwLock<Option<LinkPlayback>>>,
@@ -930,13 +934,17 @@ impl PlayerController {
         let (session, host) = match surface {
             Surface::Live(host) => (host.session.clone(), Some(host)),
             #[cfg(test)]
-            Surface::Headless => (
-                Arc::new(PlayerSession::start(config(
-                    StartupProfile::headless(),
-                    seeks.clone(),
-                ))?),
-                None,
-            ),
+            Surface::Headless => {
+                let profile = StartupProfile {
+                    cache: cache(ui, CacheProfile::MINIMAL),
+                    ..StartupProfile::headless()
+                };
+
+                (
+                    Arc::new(PlayerSession::start(config(profile, seeks.clone()))?),
+                    None,
+                )
+            }
             Surface::Still => {
                 let mut profile = StartupProfile::headless();
 

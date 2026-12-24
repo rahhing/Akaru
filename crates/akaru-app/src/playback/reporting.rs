@@ -1,5 +1,5 @@
 use std::{
-    sync::Arc,
+    sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
 
@@ -19,9 +19,12 @@ use crate::{
 
 const REPORT_INTERVAL: Duration = Duration::from_secs(10);
 const REPORT_INTERVAL_IN_THE_HAND: Duration = Duration::from_secs(25);
+const REPORT_INTERVAL_BETWEEN_BURSTS: Duration = Duration::from_secs(55);
 
 pub(super) struct Reporting {
-    interval: Duration,
+    handheld: bool,
+    method: PlayMethod,
+    loading: bool,
     last: Option<(PlaybackState, Instant)>,
     end: Option<PlaybackEvent>,
     delivered_below: bool,
@@ -34,11 +37,9 @@ pub(super) struct Reporting {
 impl Reporting {
     pub(super) fn new(device: &Device, method: PlayMethod) -> Self {
         Self {
-            interval: if device.is_handheld() && method != PlayMethod::Transcode {
-                REPORT_INTERVAL_IN_THE_HAND
-            } else {
-                REPORT_INTERVAL
-            },
+            handheld: device.is_handheld(),
+            method,
+            loading: false,
             last: None,
             end: None,
             delivered_below: false,
@@ -57,6 +58,8 @@ impl PlaybackSession {
         progress: PlaybackProgress,
     ) -> Result<(), MediaError> {
         let mut reporting = self.reporting.clone().lock_owned().await;
+
+        reporting.loading = self.loading.load(Ordering::Relaxed);
 
         if self
             .profile
@@ -183,12 +186,27 @@ impl Reporting {
         }
     }
 
-    fn is_due(&self, event: PlaybackEvent, state: PlaybackState, reached: Option<bool>) -> bool {
+    fn interval(&self, server_waits_for_minutes: bool) -> Duration {
+        match self.method {
+            _ if self.loading || !self.handheld => REPORT_INTERVAL,
+            PlayMethod::DirectPlay if server_waits_for_minutes => REPORT_INTERVAL_BETWEEN_BURSTS,
+            PlayMethod::Transcode if !server_waits_for_minutes => REPORT_INTERVAL,
+            _ => REPORT_INTERVAL_IN_THE_HAND,
+        }
+    }
+
+    fn is_due(
+        &self,
+        event: PlaybackEvent,
+        state: PlaybackState,
+        reached: Option<bool>,
+        interval: Duration,
+    ) -> bool {
         match (event, self.last) {
             (PlaybackEvent::Started, Some(_)) => false,
             (PlaybackEvent::Playing | PlaybackEvent::Paused, Some((previous, last))) => {
                 state != previous
-                    || last.elapsed() >= self.interval
+                    || last.elapsed() >= interval
                     || self.pending_progress.is_some()
                     || reached == Some(true) && !self.crossed && self.delivered_below
             }
@@ -208,7 +226,9 @@ impl Reporting {
         owner.ensure_current(session)?;
 
         if self.end.is_none() {
-            if !self.is_due(event, update.state, reached) {
+            let interval = self.interval(!session.supports(ServerFeature::ServerDecidesWatched));
+
+            if !self.is_due(event, update.state, reached, interval) {
                 return Ok(());
             }
 
@@ -370,8 +390,17 @@ mod tests {
         }
     }
 
+    fn is_told(reporting: &Reporting, server_waits_for_minutes: bool) -> bool {
+        reporting.is_due(
+            PlaybackEvent::Playing,
+            PlaybackState::Playing,
+            None,
+            reporting.interval(server_waits_for_minutes),
+        )
+    }
+
     fn goes_on(reporting: &Reporting) -> bool {
-        reporting.is_due(PlaybackEvent::Playing, PlaybackState::Playing, None)
+        is_told(reporting, true)
     }
 
     #[test]
@@ -384,31 +413,57 @@ mod tests {
     }
 
     #[test]
-    fn a_phone_tells_the_server_every_third_time_it_looks() {
+    fn a_phone_tells_the_server_once_a_minute_while_its_radio_rests() {
         let phone = Device::handheld();
 
-        assert!(!goes_on(&sent(&phone, PlayMethod::DirectPlay, 10)));
-        assert!(!goes_on(&sent(&phone, PlayMethod::DirectStream, 20)));
-        assert!(goes_on(&sent(&phone, PlayMethod::DirectPlay, 30)));
-        assert!(goes_on(&sent(&phone, PlayMethod::DirectPlay, 29)));
+        assert!(!goes_on(&sent(&phone, PlayMethod::DirectPlay, 50)));
+        assert!(goes_on(&sent(&phone, PlayMethod::DirectPlay, 59)));
     }
 
     #[test]
-    fn a_film_the_server_converts_is_told_as_often_as_on_a_computer() {
-        assert!(goes_on(&sent(
-            &Device::handheld(),
-            PlayMethod::Transcode,
-            10
-        )));
+    fn a_phone_tells_the_server_like_a_computer_while_the_stream_loads_anyway() {
+        let loading = |ago| Reporting {
+            loading: true,
+            ..sent(&Device::handheld(), PlayMethod::DirectPlay, ago)
+        };
+
+        assert!(!goes_on(&loading(9)));
+        assert!(goes_on(&loading(10)));
+    }
+
+    #[test]
+    fn a_server_that_may_not_wait_for_a_minute_is_told_every_third_time_a_phone_looks() {
+        let phone = Device::handheld();
+        let to_plex = |ago| is_told(&sent(&phone, PlayMethod::DirectPlay, ago), false);
+        let repacked = |ago| goes_on(&sent(&phone, PlayMethod::DirectStream, ago));
+
+        assert!(!to_plex(20));
+        assert!(to_plex(30));
+
+        assert!(!repacked(20));
+        assert!(repacked(30));
+    }
+
+    #[test]
+    fn a_film_the_server_converts_is_told_twice_in_the_minute_it_waits() {
+        let phone = Device::handheld();
+        let converted = |ago| goes_on(&sent(&phone, PlayMethod::Transcode, ago));
+        let converted_by_plex = |ago| is_told(&sent(&phone, PlayMethod::Transcode, ago), false);
+
+        assert!(!converted(20));
+        assert!(converted(30));
+
+        assert!(converted_by_plex(10));
     }
 
     #[test]
     fn a_pause_a_jump_and_the_end_are_told_at_once_on_a_phone() {
         let reporting = sent(&Device::handheld(), PlayMethod::DirectPlay, 1);
+        let is_told = |event, state| reporting.is_due(event, state, None, reporting.interval(true));
 
-        assert!(reporting.is_due(PlaybackEvent::Paused, PlaybackState::Paused, None));
-        assert!(reporting.is_due(PlaybackEvent::Seeked, PlaybackState::Playing, None));
-        assert!(reporting.is_due(PlaybackEvent::Stopped, PlaybackState::Stopped, None));
-        assert!(reporting.is_due(PlaybackEvent::Completed, PlaybackState::Stopped, None));
+        assert!(is_told(PlaybackEvent::Paused, PlaybackState::Paused));
+        assert!(is_told(PlaybackEvent::Seeked, PlaybackState::Playing));
+        assert!(is_told(PlaybackEvent::Stopped, PlaybackState::Stopped));
+        assert!(is_told(PlaybackEvent::Completed, PlaybackState::Stopped));
     }
 }

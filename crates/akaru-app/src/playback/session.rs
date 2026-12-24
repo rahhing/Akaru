@@ -1,5 +1,8 @@
 use std::{
-    sync::{Arc, Weak},
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -49,6 +52,7 @@ pub struct PlaybackSession {
     pub(super) update: PlaybackUpdate,
     pub(super) plex_threshold: Option<u8>,
     pub(super) reporting: Arc<Mutex<Reporting>>,
+    pub(super) loading: AtomicBool,
     pub(super) tracking: Option<Arc<TrackingPlayback>>,
     pub(super) shader_preferences: Option<TitleShaderPreferences>,
     pub(super) local_target: Option<LocalPlaybackTarget>,
@@ -270,6 +274,7 @@ impl PlaybackSession {
             episode_location,
             plex_threshold: None,
             reporting: Arc::new(Mutex::new(reporting)),
+            loading: AtomicBool::new(false),
             tracking,
             episode: None,
             artwork: ArtworkSet::default(),
@@ -306,6 +311,10 @@ impl PlaybackSession {
         } else {
             90
         });
+    }
+
+    pub fn set_loading(&self, loading: bool) {
+        self.loading.store(loading, Ordering::Relaxed);
     }
 
     pub fn plex_watch_threshold(&self) -> Option<u8> {
