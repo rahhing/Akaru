@@ -4,8 +4,6 @@ mod anilist_login;
 mod appearance;
 mod artwork;
 mod artwork_store;
-mod backdrop_analysis;
-mod backdrop_geometry;
 mod bench;
 mod bind;
 mod browser;
@@ -16,6 +14,7 @@ mod desktop_instance;
 mod diff_model;
 mod focus;
 mod frames;
+mod framing;
 mod glow;
 mod keys;
 mod latest;
@@ -324,6 +323,11 @@ fn bind_session(
     offline_data: Option<tempfile::TempDir>,
 ) -> Result<Session, LaunchError> {
     smart_backdrop::bind(ui);
+    if matches!(video, Video::Live) {
+        framing::bind_behind(ui);
+    } else {
+        framing::bind(ui);
+    }
 
     let artwork = ArtworkStore::install(runtime.handle().clone(), app.clone())?;
     let frames = match &offline_data {

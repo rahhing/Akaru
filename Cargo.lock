@@ -484,6 +484,14 @@ name = "akaru-focus"
 version = "3.0.0-dev.1"
 
 [[package]]
+name = "akaru-framing"
+version = "3.0.0-dev.1"
+dependencies = [
+ "image",
+ "serde_json",
+]
+
+[[package]]
 name = "akaru-html"
 version = "3.0.0-dev.1"
 dependencies = [
@@ -787,6 +795,7 @@ dependencies = [
  "akaru-app",
  "akaru-discord",
  "akaru-focus",
+ "akaru-framing",
  "akaru-net",
  "akaru-player",
  "akaru-present",

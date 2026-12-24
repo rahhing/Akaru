@@ -5,7 +5,7 @@ import { Button, ButtonIntent } from "../../components/buttons.slint";
 import { CardPicture, RailTouch, RailViewport, ShelfArrow } from "../../components/carousel.slint";
 import { ScrollGlide } from "../../components/glide.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
-import { TurningPicture } from "../../components/picture.slint";
+import { TurningPicture, WordsAt } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
 import { QuietHeading, WaitingWords } from "../../components/quiet.slint";
 import { Episode, HomeRail, Poster } from "../../data.slint";
@@ -191,6 +191,7 @@ component EpisodeTile inherits Rectangle {
 
     FadingPicture {
         source: root.hide-art || root.concealed ? @image-url("") : root.episode.thumbnail;
+        words: root.large ? WordsAt.corner(0.6, 0.6) : WordsAt.foot(0.45);
         hovered: surface.has-hover;
     }
 
@@ -459,8 +460,8 @@ component FeatureTile inherits Rectangle {
 
     FadingPicture {
         source: Feed.artwork.width > 0 ? Feed.artwork : Feed.feature.item.cover;
+        words: WordsAt.corner(0.6, 0.6);
         dimmed: Feed.portrait;
-        focus-y: 0.3;
         hovered: surface.has-hover;
     }
 
@@ -934,7 +935,7 @@ component MusicTile inherits PlainTile {
 
     FadingPicture {
         source: MusicData.current.image;
-        focus-y: 0.5;
+        words: WordsAt.foot(0.4);
         hovered: touch.has-hover;
     }
 

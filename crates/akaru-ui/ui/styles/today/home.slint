@@ -5,7 +5,7 @@ import { Button } from "../../components/buttons.slint";
 import { RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
-import { FillPicture, TurningPicture } from "../../components/picture.slint";
+import { FillPicture, TurningPicture, WordsAt } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
 import { Quiet, QuietHeading, WaitingWords } from "../../components/quiet.slint";
 import { Episode, Poster } from "../../data.slint";
@@ -250,6 +250,7 @@ component ResumePanel inherits Rectangle {
 
     if root.turning: TurningPicture {
         source: root.source;
+        words: WordsAt.foot(0.5);
         dimmed: root.portrait;
         shade: Theme.paper;
     }
@@ -258,6 +259,7 @@ component ResumePanel inherits Rectangle {
         width: root.width;
         height: root.height;
         source: root.source;
+        words: WordsAt.foot(0.5);
         hidden: root.hide-art;
         hovered: root.hovered;
         pressed: root.pressed;

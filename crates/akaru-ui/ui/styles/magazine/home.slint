@@ -4,7 +4,7 @@ import { RailState, RailTouch, RailViewport } from "../../components/carousel.sl
 import { EpisodeCard, EpisodeMetrics, EpisodeRail } from "../../components/episode.slint";
 import { FeatureAction, FeatureButtons, FeatureCover, FeaturePanel, SlideFacts, SpotlightCopy, SpotlightMotion } from "../../components/hero.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
-import { TurningPicture } from "../../components/picture.slint";
+import { TurningPicture, WordsAt } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
 import { QuietHeading, WaitingWords } from "../../components/quiet.slint";
 import { SectionRule } from "../../components/surface.slint";
@@ -215,6 +215,7 @@ export component Opening inherits FeaturePanel {
 
             TurningPicture {
                 source: root.banner.width > 0 ? root.banner : root.item.cover;
+                words: WordsAt.side(clamp((title.width - root.picture-x) / parent.width, 0, 0.6));
                 dimmed: root.portrait;
             }
 

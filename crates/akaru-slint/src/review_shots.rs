@@ -2152,6 +2152,7 @@ fn offscreen_window() -> (Pump, AppWindow, SlintContext) {
 
     window.set_size(PhysicalSize::new(640, 400));
     crate::glow::connect(&ui);
+    crate::framing::bind(&ui);
     ui.show().unwrap();
 
     (pump, ui, context)
@@ -2744,6 +2745,7 @@ pub(crate) fn review_window(width: u32, height: u32) -> (Pump, AppWindow, SlintC
     ui.set_window_buttons(true);
     crate::styles::bind_feeds(&ui);
     crate::glow::connect(&ui);
+    crate::framing::bind(&ui);
     crate::styles::apply(&ui, crate::styles::of("floating"));
     ui.show().unwrap();
 

@@ -6,7 +6,7 @@ import { Feature, Slide } from "../data.slint";
 import { Controls } from "controls.slint";
 import { Motion } from "motion.slint";
 import { CardPicture, ShelfArrow } from "carousel.slint";
-import { TurningPicture } from "picture.slint";
+import { TurningPicture, WordsAt } from "picture.slint";
 import { WaitingWords } from "quiet.slint";
 import { FocusState, HoverCard } from "../state.slint";
 import { BackdropSpotlightData } from "../pages.slint";
@@ -474,7 +474,6 @@ export component BackdropSpotlight inherits Rectangle {
                             source: root.slide.cover;
                             width: parent.width;
                             height: parent.height;
-                            focus-y: 0.3;
                         }
                         accessible-role: button;
                         accessible-label: "Open " + root.slide.title;
@@ -626,14 +625,14 @@ component FeatureCard inherits FeaturePanel {
 
     if root.feature.reading: CardPicture {
         source: root.item.cover;
-        focus-y: 0.3;
+        behind: true;
 
         Rectangle { background: #16171a.with-alpha(0.67); }
     }
 
     CardPicture {
         source: root.banner;
-        focus-y: 0.3;
+        words: WordsAt.corner(0.55, 0.62);
     }
 
     if root.prominence > 0: Rectangle {

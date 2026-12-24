@@ -48,22 +48,42 @@ fn fixture(scene: Scene) -> Image {
             Scene::Lettering => unreachable!(),
         };
         for &(cx, cy, radius, channel) in faces {
-            let dx = (x - cx) * 100 / radius;
-            let dy = (y - cy) * 100 / radius;
-            if dx * dx + dy * dy < 10000 {
-                *p = if (dx.abs() - 34).abs() < 12 && (dy + 20).abs() < 12
-                    || dx.abs() < 36 && (dy - 38).abs() < 7
-                {
-                    gray(14)
-                } else if dy < -56 {
-                    gray(240)
-                } else {
-                    ink[channel]
-                };
+            let across = (x - cx) as f32 / radius as f32;
+            let down = (y - cy) as f32 / radius as f32;
+
+            if let Some(pixel) = figure(across, down, ink[channel]) {
+                *p = pixel;
             }
         }
     }
     Image::from_rgba8(buffer)
+}
+
+fn figure(x: f32, y: f32, hair: Rgba8Pixel) -> Option<Rgba8Pixel> {
+    let within = |from: f32, to: f32, wide: f32, high: f32| {
+        (from / wide).powi(2) + (to / high).powi(2) < 1.0
+    };
+    let paint = |r, g, b| Some(Rgba8Pixel::new(r, g, b, 255));
+    let eye = x.abs() - 0.34;
+    let fringe = 0.16 * ((x * 3.0).rem_euclid(2.0) - 1.0).abs() - 0.35;
+
+    if within(eye, y - 0.12, 0.06, 0.07) {
+        paint(250, 250, 250)
+    } else if within(eye, y - 0.2, 0.17, 0.22) {
+        paint(24, 24, 32)
+    } else if x.abs() < 0.16 && (y - 0.68).abs() < 0.035 {
+        paint(120, 60, 60)
+    } else if within(x, y - 0.15, 0.78, 0.86) && y > fringe {
+        paint(242, 208, 184)
+    } else if within(x, y + 0.1, 1.1, 1.1) {
+        Some(hair)
+    } else if x.abs() < 0.3 && (0.8..1.4).contains(&y) {
+        paint(226, 188, 164)
+    } else if within(x, y - 2.9, 1.9, 1.9) {
+        paint(58, 60, 72)
+    } else {
+        None
+    }
 }
 
 fn check(scene: Scene, width: u32, height: u32) {

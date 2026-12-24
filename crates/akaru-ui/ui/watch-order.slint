@@ -4,6 +4,7 @@ import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { Button, IconButton } from "components/buttons.slint";
 import { FocusRing, Icon } from "components/basics.slint";
+import { FillPicture, WordsAt } from "components/picture.slint";
 import { Segmented } from "components/tabs.slint";
 import { EmptyState, NoticeKind } from "components/empty-state.slint";
 import { HoverCard, Tip } from "state.slint";
@@ -129,11 +130,9 @@ component OrderNode inherits Rectangle {
     Rectangle {
         border-radius: root.border-radius;
         clip: true;
-        if root.node.banner.width > 0: Image {
+        if root.node.banner.width > 0: FillPicture {
             source: root.node.banner;
-            width: parent.width;
-            height: parent.height;
-            image-fit: cover;
+            words: WordsAt.side(0.6);
             opacity: root.hot ? 0.55 : 0.42;
             animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
@@ -170,12 +169,7 @@ component OrderNode inherits Rectangle {
         clip: true;
         background: Theme.ink.with-alpha(0.08);
         opacity: root.node.state == 2 && !root.flagged ? 0.75 : 1;
-        if root.node.cover.width > 0: Image {
-            source: root.node.cover;
-            width: parent.width;
-            height: parent.height;
-            image-fit: cover;
-        }
+        if root.node.cover.width > 0: FillPicture { source: root.node.cover; }
         if root.node.cover.width == 0: Icon {
             source: @image-url("assets/icons/film.svg");
             size: 20 * root.u;

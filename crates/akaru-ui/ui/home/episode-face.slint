@@ -1,5 +1,6 @@
 import { Icon } from "../components/basics.slint";
 import { CardPicture, RailState, RailTouch } from "../components/carousel.slint";
+import { PictureWords } from "../components/picture.slint";
 import { ConcealedCard } from "../components/poster.slint";
 import { Episode } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
@@ -63,6 +64,7 @@ export component EpisodeFace inherits Rectangle {
 
 export component EpisodePicture inherits Rectangle {
     in property <image> source;
+    in property <PictureWords> words;
     in property <bool> hidden;
     in property <bool> hovered;
     in property <bool> pressed;
@@ -76,6 +78,7 @@ export component EpisodePicture inherits Rectangle {
         hovered: root.hovered;
         pressed: root.pressed;
         source: root.hidden ? @image-url("") : root.source;
+        words: root.words;
     }
 
     if root.hidden: Rectangle {

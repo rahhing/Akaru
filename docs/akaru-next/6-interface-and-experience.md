@@ -883,15 +883,31 @@ Below 1024 px the title page banner also has a 70 % dim over the whole image.
 - Libraries, library pages, Discover and Live TV use the full-width backdrop, fed by their own items.
 - Album and artist pages use the title page banner.
 
-**Framing (`backdrop_geometry.rs`, `backdrop_analysis.rs`)**
-- Each picture is measured once, when it is decoded: 24 weights say how much detail each tile of a
-  6 × 4 grid holds. Resizing only uses these weights and never touches the picture again.
-- The crop centres what holds the middle 84 % of the detail at 60 % of the width, clear of the text.
-- When the window shows less of a wide picture than its detail covers, the crop goes to the part with
-  the most detail, so it shows one figure whole and not the gap between two. The change is gradual
-  while the window is resized.
-- A tall subject keeps its head: the crop then stays at the upper edge, or the picture shrinks a
-  little and blends into its blurred copy at the sides.
+**Placing pictures (`crates/akaru-framing`)**
+
+Every picture that is cut to its frame is placed by what it shows: cards, banners, tiles, covers and
+the artwork behind a page, in every style.
+
+- **Looking.** A small network of 154,946 weights (310 kB, trained for this app) looks at each picture
+  once, scaled to about 28 fields of 32 px. It marks the heads, drawn or photographed, and
+  everything that is not background. It runs in plain Rust in 2 to 6 ms, on its own thread, and the
+  answer is kept for 4,096 pictures (`framing.rs`). Until it is there a picture stands where it always
+  stood; a change of place is never drawn while the picture is in view.
+- **Heads.** A head is a patch above 0.7 with at least one field above 0.88. Patches that touch are
+  told apart where the certainty between them drops.
+- **Placing** (`place.rs`). One function tries the possible cuts and takes the best. In this order it
+  counts: heads that are whole, no body with its head cut off, heads clear of the words, heads a
+  little above the middle, and as much of the rest as fits. A picture without heads is placed by the
+  things in it, and their upper part counts more than their feet.
+- **Words.** A page says where its text lies on the picture with `WordsAt`: `corner`, `foot`, `side`
+  or `above-shelves`. The last also says which share of the height the shelves leave in view, so the
+  figure stands above them.
+- **Behind a page** (`compose`). A wide window may show the picture smaller than itself; the free side
+  is filled by its blurred copy. The head stays below the navigation and above the shelves.
+- **Upright covers behind a wide area** are never enlarged until only a chin is left. `behind: true`
+  on `FillPicture` draws them as a soft, blurred version, made once and kept.
+- **Use.** `FillPicture` for one picture and `TurningPicture` for one that changes. A raw `Image` with
+  `image-fit: cover` stays only where the frame has the shape of the picture.
 
 ### 6.5.5 Hero
 

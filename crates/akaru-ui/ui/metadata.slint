@@ -1,5 +1,6 @@
 import { Motion } from "components/motion.slint";
 import { Look } from "styles.slint";
+import { FillPicture } from "components/picture.slint";
 import { Segmented } from "components/tabs.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -257,12 +258,7 @@ component EditorArtwork inherits Pane {
             border-radius: Look.card-corner / 2;
             background: Theme.gray-900;
 
-            if root.preview.width > 0: Image {
-                source: root.preview;
-                width: parent.width;
-                height: parent.height;
-                image-fit: cover;
-            }
+            if root.preview.width > 0: FillPicture { source: root.preview; }
             if root.preview.width == 0: Icon {
                 source: @image-url("assets/icons/film.svg");
                 size: 20px;
@@ -517,12 +513,7 @@ component ResultRow inherits Pane {
             clip: true;
             background: Theme.gray-800;
 
-            Image {
-                source: root.result.poster;
-                width: parent.width;
-                height: parent.height;
-                image-fit: cover;
-            }
+            FillPicture { source: root.result.poster; }
         }
 
         VerticalLayout {
@@ -606,13 +597,12 @@ component ArtworkChoice inherits Rectangle {
 
         animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-        if root.choice.poster.width > 0: Image {
+        if root.choice.poster.width > 0: FillPicture {
             source: root.choice.poster;
             x: 2px;
             y: 2px;
             width: parent.width - 4px;
             height: parent.height - 4px;
-            image-fit: cover;
         }
 
         if root.choice.current: Rectangle {

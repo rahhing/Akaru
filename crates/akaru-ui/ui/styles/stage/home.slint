@@ -5,7 +5,7 @@ import { BackdropFeatures, BackdropFraming, PageArt } from "../../components/ban
 import { CardPicture, RailState, RailTouch, RailViewport, ShelfArrow, ShelfHeading } from "../../components/carousel.slint";
 import { FeatureAction, SpotlightCopy } from "../../components/hero.slint";
 import { Motion } from "../../components/motion.slint";
-import { FillPicture } from "../../components/picture.slint";
+import { FillPicture, PictureWords, WordsAt } from "../../components/picture.slint";
 import { AiringBadge, ConcealedCard, StatusPill } from "../../components/poster.slint";
 import { Episode, HomeRail, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
@@ -22,6 +22,7 @@ export global StageMetrics {
     out property <length> scroll-per-shelf: 340px;
     out property <length> corner: 18px;
     out property <int> memory: 700000;
+    out property <PictureWords> behind-shelves: WordsAt.above-shelves(0, 0.6);
 
     public pure function whole(length: length) -> length {
         return round(length / 1px) * 1px;
@@ -89,14 +90,22 @@ component StageArtwork inherits Rectangle {
     if root.blend < 1: Rectangle {
         background: Theme.background;
 
-        FillPicture { source: root.even; }
+        FillPicture {
+            source: root.even;
+            words: StageMetrics.behind-shelves;
+            behind: true;
+        }
     }
 
     if root.blend > 0: Rectangle {
         background: Theme.background;
         opacity: root.blend;
 
-        FillPicture { source: root.odd; }
+        FillPicture {
+            source: root.odd;
+            words: StageMetrics.behind-shelves;
+            behind: true;
+        }
     }
 
     Rectangle {
@@ -115,6 +124,7 @@ component StageTile inherits Rectangle {
     in property <float> openness;
     in property <bool> spreads;
     in property <image> picture;
+    in property <PictureWords> words;
     in property <bool> pictureless;
     in property <string> title;
     in property <string> line;
@@ -174,6 +184,7 @@ component StageTile inherits Rectangle {
                 height: parent.height;
                 pressed: touch.pressed && !root.rail.dragging;
                 source: root.picture;
+                words: root.words;
             }
         }
 
@@ -412,6 +423,7 @@ component EpisodeTile inherits StageTile {
 
     owner: 0;
     spreads: true;
+    words: WordsAt.corner(0.66, 0.55);
     picture: root.hide-art ? @image-url("") : root.episode.thumbnail;
     pictureless: !root.hide-art && root.episode.thumbnail-url == "" && root.episode.thumbnail.width == 0;
     title: root.hide-name && root.episode.anonymous-series ? "Unwatched episode" : root.episode.series;

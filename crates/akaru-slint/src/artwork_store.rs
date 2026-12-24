@@ -454,13 +454,20 @@ async fn load_pixels(
 ) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
     let kind = job.kind;
     let pixels = load_whole(app, cache, job, server).await?;
-    let Kind::Card(width) = kind else {
-        return Some(pixels);
-    };
 
-    tokio::task::spawn_blocking(move || width.shrink(&pixels).unwrap_or(pixels))
-        .await
-        .ok()
+    tokio::task::spawn_blocking(move || match kind {
+        Kind::Card(width) => width.shrink(&pixels).unwrap_or(pixels),
+        Kind::Banner | Kind::Still => {
+            crate::framing::subject(&pixels);
+            if kind == Kind::Banner {
+                crate::smart_backdrop::prewarm(&pixels);
+            }
+            pixels
+        }
+        Kind::Cover | Kind::Square => pixels,
+    })
+    .await
+    .ok()
 }
 
 async fn load_whole(
@@ -478,13 +485,12 @@ async fn load_whole(
         .artwork(artwork.server, artwork.path, server_image_size(kind))
         .await
         .ok()?;
-    let pixels = SharedPixelBuffer::clone_from_slice(image.rgba(), image.width(), image.height());
 
-    if kind == Kind::Banner {
-        crate::smart_backdrop::prewarm(&pixels);
-    }
-
-    Some(pixels)
+    Some(SharedPixelBuffer::clone_from_slice(
+        image.rgba(),
+        image.width(),
+        image.height(),
+    ))
 }
 
 #[cfg(test)]

@@ -1,73 +1,123 @@
-use std::{
-    collections::VecDeque,
-    hash::{DefaultHasher, Hash, Hasher},
-};
+use std::collections::VecDeque;
 
+use akaru_framing::{Surface, compose};
+use image::{
+    RgbImage,
+    imageops::{self, FilterType},
+};
 use parking_lot::Mutex;
-use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer};
+use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
 
-use crate::{
-    AppWindow, BackdropFeatures, BackdropFrame, BackdropFraming, backdrop_analysis,
-    backdrop_geometry,
-};
+use crate::{AppWindow, BackdropFeatures, BackdropFrame, BackdropFraming, PictureFraming, framing};
 
 const CAPACITY: usize = 16;
-const AMBIENT_SAMPLE_WIDTH: u32 = 64;
-const AMBIENT_WIDTH: u32 = 384;
-type Map = [f32; 24];
+const SAMPLED: u32 = 64;
+const ENLARGED: u32 = 6;
+const AMBIENT_WIDTH: u32 = SAMPLED * ENLARGED;
+const AMBIENT_BLUR: f32 = 2.4;
+const SOFT_BLUR: f32 = 3.2;
+
 type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
 #[derive(Clone)]
 struct Features {
-    detail: Map,
     ambient: Pixels,
     top_ambient: Pixels,
 }
 
-static MAPS: Mutex<VecDeque<(u64, Features)>> = Mutex::new(VecDeque::new());
+struct Recent<T>(VecDeque<(u64, T)>);
 
-fn ambient_sample_height(width: u32, height: u32) -> u32 {
-    let w = AMBIENT_SAMPLE_WIDTH;
-    (w as f32 * height as f32 / width as f32)
-        .round()
-        .clamp(8.0, w as f32) as u32
+impl<T: Clone> Recent<T> {
+    const fn new() -> Self {
+        Self(VecDeque::new())
+    }
+
+    fn find(&mut self, key: u64) -> Option<T> {
+        let index = self.0.iter().position(|(known, _)| *known == key)?;
+        let entry = self.0.remove(index)?;
+        let value = entry.1.clone();
+
+        self.0.push_back(entry);
+        Some(value)
+    }
+
+    fn keep(&mut self, key: u64, value: T) {
+        if self.0.iter().any(|(known, _)| *known == key) {
+            return;
+        }
+
+        if self.0.len() >= CAPACITY {
+            self.0.pop_front();
+        }
+        self.0.push_back((key, value));
+    }
 }
 
-fn signature(pixels: &Pixels) -> u64 {
-    let (width, height) = (pixels.width(), pixels.height());
+static AMBIENT: Mutex<Recent<Features>> = Mutex::new(Recent::new());
+static SOFT: Mutex<Recent<Pixels>> = Mutex::new(Recent::new());
+
+fn remembered<T: Clone>(
+    recent: &Mutex<Recent<T>>,
+    pixels: &Pixels,
+    make: impl FnOnce(&Pixels) -> T,
+) -> T {
+    let key = framing::key(pixels);
+    let known = recent.lock().find(key);
+
+    known.unwrap_or_else(|| {
+        let value = make(pixels);
+
+        recent.lock().keep(key, value.clone());
+        value
+    })
+}
+
+fn sampled_height(pixels: &Pixels, most: u32) -> u32 {
+    let height = SAMPLED as f32 * pixels.height() as f32 / pixels.width() as f32;
+
+    height.round().clamp(8.0, most as f32) as u32
+}
+
+fn centre(place: u32, places: u32, size: u32) -> u32 {
+    ((2 * u64::from(place) + 1) * u64::from(size) / (2 * u64::from(places))) as u32
+}
+
+fn blurred(pixels: &Pixels, height: u32, blur: f32) -> RgbImage {
+    let (across, down) = (pixels.width(), pixels.height());
     let bytes = pixels.as_bytes();
-    let mut hash = DefaultHasher::new();
 
-    (width, height).hash(&mut hash);
-    if bytes.len() <= 16 * 1024 {
-        bytes.hash(&mut hash);
-    } else {
-        let mut sample = |x: u32, y: u32| {
-            let start = 4 * (y as usize * width as usize + x as usize);
-            let value = u32::from_ne_bytes(bytes[start..start + 4].try_into().unwrap());
+    let small = RgbImage::from_fn(SAMPLED, height, |x, y| {
+        let mut sum = [0u32; 3];
 
-            hash.write_u32(value);
-        };
+        for step in 0..4 {
+            let left = centre(2 * x + step % 2, 2 * SAMPLED, across);
+            let top = centre(2 * y + step / 2, 2 * height, down);
 
-        use backdrop_analysis::{HEIGHT, WIDTH, sample as center};
+            let at = (top as usize * across as usize + left as usize) * 4;
 
-        for y in 0..HEIGHT {
-            let sy = center(y, HEIGHT, height);
-            for x in 0..WIDTH {
-                sample(center(x, WIDTH, width), sy);
+            for (sum, shade) in sum.iter_mut().zip(&bytes[at..at + 3]) {
+                *sum += u32::from(*shade) * u32::from(bytes[at + 3]);
             }
         }
+        image::Rgb(sum.map(|value| ((value + 510) / 1020) as u8))
+    });
 
-        let w = 2 * AMBIENT_SAMPLE_WIDTH as usize;
-        let h = 2 * ambient_sample_height(width, height) as usize;
-        for y in 0..h {
-            let sy = center(y, h, height);
-            for x in 0..w {
-                sample(center(x, w, width), sy);
-            }
-        }
+    imageops::resize(
+        &imageops::fast_blur(&small, blur),
+        AMBIENT_WIDTH,
+        height * ENLARGED,
+        FilterType::Triangle,
+    )
+}
+
+fn softened(pixels: &Pixels) -> Pixels {
+    let soft = blurred(pixels, sampled_height(pixels, 2 * SAMPLED), SOFT_BLUR);
+    let mut result = Pixels::new(soft.width(), soft.height());
+
+    for (out, rgb) in result.make_mut_slice().iter_mut().zip(soft.pixels()) {
+        *out = Rgba8Pixel::new(rgb[0], rgb[1], rgb[2], 255);
     }
-    hash.finish()
+    result
 }
 
 fn smooth_alpha(t: f32) -> u8 {
@@ -76,34 +126,9 @@ fn smooth_alpha(t: f32) -> u8 {
 }
 
 fn ambient_textures(pixels: &Pixels) -> (Pixels, Pixels) {
-    let (width, height) = (pixels.width() as usize, pixels.height() as usize);
-    let w = AMBIENT_SAMPLE_WIDTH;
+    let blurred = blurred(pixels, sampled_height(pixels, SAMPLED), AMBIENT_BLUR);
+    let (w, h) = blurred.dimensions();
 
-    let h = ambient_sample_height(width as u32, height as u32);
-    let bytes = pixels.as_bytes();
-
-    let small = image::RgbImage::from_fn(w, h, |x, y| {
-        let mut sum = [0u32; 3];
-
-        use backdrop_analysis::sample;
-
-        for dy in 0..2 {
-            let sy = sample(2 * y as usize + dy, 2 * h as usize, height as u32) as usize;
-            for dx in 0..2 {
-                let sx = sample(2 * x as usize + dx, 2 * w as usize, width as u32) as usize;
-                let i = (sy * width + sx) * 4;
-                for c in 0..3 {
-                    sum[c] += u32::from(bytes[i + c]) * u32::from(bytes[i + 3]);
-                }
-            }
-        }
-        image::Rgb(sum.map(|value| ((value + 510) / 1020) as u8))
-    });
-    let blurred = image::imageops::fast_blur(&small, 2.4);
-    let scale = AMBIENT_WIDTH / AMBIENT_SAMPLE_WIDTH;
-    let (w, h) = (w * scale, h * scale);
-
-    let blurred = image::imageops::resize(&blurred, w, h, image::imageops::FilterType::Triangle);
     let mut result = Pixels::new(w, h);
 
     let alpha = std::array::from_fn::<_, { AMBIENT_WIDTH as usize }, _>(|x| {
@@ -138,57 +163,28 @@ fn ambient_textures(pixels: &Pixels) -> (Pixels, Pixels) {
     (result, top)
 }
 
-fn interest(pixels: &Pixels) -> Features {
-    let (width, height) = (pixels.width(), pixels.height());
+fn features_of(pixels: &Pixels) -> Features {
+    remembered(&AMBIENT, pixels, |pixels| {
+        let (ambient, top_ambient) = ambient_textures(pixels);
 
-    if width == 0 || height == 0 {
-        return Features {
-            detail: [0.0; 24],
-            ambient: Pixels::new(0, 0),
-            top_ambient: Pixels::new(0, 0),
-        };
-    }
-
-    let key = signature(pixels);
-    let mut cache = MAPS.lock();
-
-    if let Some(index) = cache.iter().position(|(id, _)| *id == key)
-        && let Some(entry) = cache.remove(index)
-    {
-        let features = entry.1.clone();
-
-        cache.push_back(entry);
-        return features;
-    }
-
-    drop(cache);
-
-    let bytes = pixels.as_bytes();
-    let detail = backdrop_analysis::analyze_rgba(width, height, |x, y| {
-        let n = 4 * (y as usize * width as usize + x as usize);
-        [bytes[n], bytes[n + 1], bytes[n + 2], bytes[n + 3]]
-    });
-    let (ambient, top_ambient) = ambient_textures(pixels);
-
-    let map = Features {
-        detail,
-        ambient,
-        top_ambient,
-    };
-    let mut cache = MAPS.lock();
-
-    if !cache.iter().any(|(id, _)| *id == key) {
-        if cache.len() >= CAPACITY {
-            cache.pop_front();
+        Features {
+            ambient,
+            top_ambient,
         }
-        cache.push_back((key, map.clone()));
-    }
-    map
+    })
+}
+
+fn soften(image: &Image) -> Image {
+    image
+        .to_rgba8()
+        .filter(|pixels| pixels.width() > 0 && pixels.height() > 0)
+        .map(|pixels| Image::from_rgba8(remembered(&SOFT, &pixels, softened)))
+        .unwrap_or_default()
 }
 
 pub(crate) fn prewarm(pixels: &Pixels) {
     if pixels.width() > pixels.height() {
-        let _ = interest(pixels);
+        features_of(pixels);
     }
 }
 
@@ -198,7 +194,7 @@ fn source_features(image: &Image) -> Option<Features> {
     if size.width <= size.height || size.height == 0 {
         return None;
     }
-    image.to_rgba8().map(|pixels| interest(&pixels))
+    image.to_rgba8().map(|pixels| features_of(&pixels))
 }
 
 fn artwork_accent(pixels: &Pixels) -> slint::Color {
@@ -231,60 +227,43 @@ fn features(image: Image) -> BackdropFeatures {
     BackdropFeatures {
         accent: artwork_accent(&map.ambient),
         aspect: size.width as f32 / size.height as f32,
-        weights: map.detail.into(),
         ambient: Image::from_rgba8(map.ambient),
         top_strip: Image::from_rgba8(map.top_ambient),
     }
 }
 
 fn frame(
-    art: BackdropFeatures,
-    width: f32,
-    height: f32,
+    image: &Image,
+    (width, height): (f32, f32),
     safe_top: f32,
     menu_end: f32,
 ) -> BackdropFrame {
-    if !art.aspect.is_finite()
-        || art.aspect <= 1.0
-        || !width.is_finite()
-        || !height.is_finite()
-        || width <= 0.0
-        || height <= 0.0
-    {
+    let size = image.size();
+    let picture = size.width as f32 / size.height as f32;
+    let aspect = width / height;
+
+    if !(picture.is_finite() && picture > 1.0 && aspect.is_finite() && aspect > 0.0) {
         return BackdropFrame::default();
     }
 
-    let surface_aspect = width / height;
-
-    if !surface_aspect.is_finite() || (surface_aspect <= art.aspect && menu_end <= 0.0) {
+    let Some(pixels) = image.to_rgba8() else {
         return BackdropFrame::default();
-    }
-
-    let mut detail = Map::default();
-
-    if art.weights.row_count() != detail.len() {
-        return BackdropFrame::default();
-    }
-    for (i, weight) in detail.iter_mut().enumerate() {
-        let Some(value) = art.weights.row_data(i) else {
-            return BackdropFrame::default();
-        };
-
-        *weight = value;
-    }
-
-    let crop = backdrop_geometry::compose(
-        &detail,
-        art.aspect,
-        surface_aspect,
-        safe_top / height,
-        menu_end / width,
+    };
+    let at = compose(
+        &framing::subject(&pixels),
+        picture,
+        Surface {
+            aspect,
+            bar: safe_top / height,
+            menu: menu_end / width,
+        },
     );
+
     BackdropFrame {
-        x: crop.x,
-        y: crop.y,
-        width: crop.width,
-        height: crop.height,
+        x: at.x,
+        y: at.y,
+        width: at.width,
+        height: at.height,
     }
 }
 
@@ -293,10 +272,16 @@ pub(crate) fn bind(ui: &AppWindow) {
     ui.global::<BackdropFraming>().on_cover_strip(|cover| {
         cover
             .to_rgba8()
-            .map(|pixels| Image::from_rgba8(interest(&pixels).top_ambient))
+            .filter(|pixels| pixels.width() > 0 && pixels.height() > 0)
+            .map(|pixels| Image::from_rgba8(features_of(&pixels).top_ambient))
             .unwrap_or_default()
     });
-    ui.global::<BackdropFraming>().on_frame(frame);
+    ui.global::<BackdropFraming>()
+        .on_frame(|image, width, height, safe_top, menu_end| {
+            frame(&image, (width, height), safe_top, menu_end)
+        });
+    ui.global::<PictureFraming>()
+        .on_soften(|image| soften(&image));
 }
 
 #[cfg(test)]
@@ -304,22 +289,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resize_reframes_near_fit_art_without_stretching() {
-        let art = features(Image::from_rgba8(Pixels::new(320, 180)));
+    fn a_backdrop_keeps_its_shape_while_the_window_is_resized() {
+        let art = Image::from_rgba8(Pixels::new(320, 180));
 
-        for width in [360.0, 640.0, 360.0] {
-            let frame = frame(art.clone(), width, 180.0, 0.0, 0.0);
+        for (width, menu) in [(360.0, 0.0), (640.0, 0.0), (288.0, 190.0), (944.0, 420.0)] {
+            let at = frame(&art, (width, 180.0), 24.0, menu);
 
-            assert!(frame.width > 0.0 && frame.height >= 1.0);
-            assert!((frame.width * width / frame.height - 320.0).abs() < 0.01);
+            assert!(at.width >= 0.6999 && at.height >= 0.9999, "{at:?}");
+            assert!((at.width * width / (at.height * 180.0) - 16.0 / 9.0).abs() < 0.01);
+        }
+        for width in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(frame(&art, (width, 180.0), 0.0, 0.0).width, 0.0);
         }
 
-        let narrow = frame(art.clone(), 288.0, 180.0, 24.0, 190.0);
+        let cover = Image::from_rgba8(Pixels::new(180, 320));
 
-        assert!(narrow.width >= 1.0 && narrow.height >= 1.0);
-        for width in [0.0, -1.0, f32::NAN, f32::INFINITY, 320.0] {
-            assert_eq!(frame(art.clone(), width, 180.0, 0.0, 0.0).width, 0.0);
-        }
+        assert_eq!(frame(&cover, (640.0, 180.0), 0.0, 0.0).width, 0.0);
     }
 
     #[test]
@@ -337,61 +322,6 @@ mod tests {
         assert_eq!(
             (accent.red(), accent.green(), accent.blue()),
             (144, 144, 240)
-        );
-    }
-
-    #[test]
-    fn wide_art_does_not_jump_when_the_menu_scrolls_away() {
-        let mut weights = [0.0; 24];
-
-        for i in [5, 11, 17, 23] {
-            weights[i] = 1.0;
-        }
-
-        let art = BackdropFeatures {
-            aspect: 3.0,
-            weights: weights.into(),
-            ..Default::default()
-        };
-        let a = frame(art.clone(), 944.0, 448.0, 1.0, 650.0);
-        let b = frame(art, 944.0, 448.0, 0.0, 650.0);
-
-        assert!(a.x < -0.3);
-        assert_eq!((a.x, a.width), (b.x, b.width));
-        assert!((a.y - b.y).abs() <= 1.0 / 448.0);
-    }
-
-    #[test]
-    fn incomplete_feature_grid_falls_back_to_cover() {
-        let art = BackdropFeatures {
-            aspect: 16.0 / 9.0,
-            weights: [1.0; 23].into(),
-            ..Default::default()
-        };
-
-        assert_eq!(frame(art, 640.0, 180.0, 0.0, 0.0).width, 0.0);
-    }
-
-    #[test]
-    fn different_upper_detail_invalidates_banner_features() {
-        let mut art = Pixels::new(480, 320);
-
-        let empty = signature(&art);
-        let original = interest(&art);
-
-        for row in 0..9 {
-            art.make_mut_slice()[row * 480 + 320..row * 480 + 400]
-                .fill(Rgba8Pixel::new(240, 240, 240, 255));
-        }
-
-        assert_ne!(signature(&art), empty);
-
-        let changed = interest(&art);
-
-        assert_ne!(changed.detail, original.detail);
-        assert_ne!(
-            changed.top_ambient.as_bytes(),
-            original.top_ambient.as_bytes()
         );
     }
 
@@ -427,6 +357,47 @@ mod tests {
         assert_eq!(p(63, 8).a, 255);
         assert_eq!(p(41, 8).a, 0);
         assert!((1..255).contains(&p(25, 8).a));
+    }
+
+    #[test]
+    fn an_upright_cover_becomes_a_soft_picture_of_the_same_shape() {
+        let mut cover = Pixels::new(200, 300);
+
+        for (i, p) in cover.make_mut_slice().iter_mut().enumerate() {
+            let shade = if (i / 200 / 10 + i % 200 / 10) % 2 == 0 {
+                0
+            } else {
+                240
+            };
+
+            *p = Rgba8Pixel::new(shade, 40, 40, 255);
+        }
+
+        let soft = softened(&cover);
+        let shades = soft.as_slice().iter().map(|p| p.r);
+        let (least, most) = (shades.clone().min().unwrap(), shades.max().unwrap());
+
+        assert_eq!((soft.width(), soft.height()), (384, 576));
+        assert!(most - least < 90, "{least} to {most}");
+        assert!(soft.as_slice().iter().all(|p| p.a == 255));
+        assert_eq!(soften(&Image::default()).size().width, 0);
+    }
+
+    #[test]
+    fn the_least_used_picture_is_forgotten_first() {
+        let mut recent = Recent::new();
+
+        for key in 0..CAPACITY as u64 {
+            recent.keep(key, key);
+        }
+
+        assert_eq!(recent.find(0), Some(0));
+
+        recent.keep(100, 100);
+
+        assert_eq!(recent.find(1), None);
+        assert_eq!(recent.find(0), Some(0));
+        assert_eq!(recent.find(100), Some(100));
     }
 
     #[test]

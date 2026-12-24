@@ -4,6 +4,7 @@ import { Controls } from "../../components/controls.slint";
 import { FeatureAction, FeatureCover } from "../../components/hero.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
+import { WordsAt } from "../../components/picture.slint";
 import { Quiet } from "../../components/quiet.slint";
 import { Episode, Slide } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
@@ -467,6 +468,7 @@ export component StyleHome inherits HomeFrame {
 
         HomePicture {
             source: Feed.artwork;
+            words: WordsAt.above-shelves(0.5, 0.66);
             opacity: LeadPicture.veiled ? 0 : 1;
 
             animate opacity { duration: LeadPicture.veiled ? 0ms : Motion.base; easing: Tokens.ease-calm; }

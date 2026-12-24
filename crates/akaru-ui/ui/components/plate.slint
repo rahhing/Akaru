@@ -4,6 +4,7 @@ import { BackdropForm, Look } from "../styles.slint";
 import { CardPicture } from "carousel.slint";
 import { FeatureCover } from "hero.slint";
 import { Motion } from "motion.slint";
+import { WordsAt } from "picture.slint";
 
 export global Plates {
     out property <bool> shown: Look.backdrop == BackdropForm.plate;
@@ -45,7 +46,7 @@ export component PagePlate inherits Rectangle {
         CardPicture {
             opacity: 0.32;
             source: root.cover;
-            focus-y: 0.3;
+            behind: true;
         }
 
         FeatureCover {
@@ -63,7 +64,7 @@ export component PagePlate inherits Rectangle {
 
         CardPicture {
             source: root.banner;
-            focus-y: 0.3;
+            words: WordsAt.side(0.3);
         }
 
         Rectangle {

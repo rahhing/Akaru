@@ -44,7 +44,11 @@
 - Gave Music the covers and columns of every other page, so its size follows
   the card size in Settings, and showed the year and length of a manga or novel
   under its cover.
-- Framed very wide pictures on one whole figure instead of the gap between two.
+- Placed every cropped picture by what it shows, in every style: a small network finds
+  the heads and figures in it, so a card, banner, tile or backdrop keeps heads whole,
+  clear of the text and above the shelves. It runs on the device in a few milliseconds.
+- Drew an upright cover behind a wide area as a soft, blurred picture instead of
+  enlarging it until only a chin was left.
 - Stopped Search from offering pages that do not match the words, and a busy day
   in the Schedule from hiding fewer than four releases.
 - Gave the only shelf of a Mosaic page a row of its own instead of two covers
