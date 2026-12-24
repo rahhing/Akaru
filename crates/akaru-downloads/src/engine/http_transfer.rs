@@ -341,6 +341,7 @@ pub(super) async fn download_attachments(
         }
 
         match &attachment.source {
+            AttachmentSource::WebSubtitle => continue,
             AttachmentSource::InlineBytes(bytes) => {
                 if fs::write(&target, bytes).await.is_ok() {
                     written.push(attachment.relative_path.clone());

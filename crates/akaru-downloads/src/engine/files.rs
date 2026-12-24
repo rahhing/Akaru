@@ -27,13 +27,14 @@ pub(super) fn resolve_local_copy(root: &Path, job: &DownloadJob) -> Option<Local
 
     let mut attachments = Vec::new();
 
-    for (idx, rel) in job.resolved_attachment_paths.iter().enumerate() {
+    for rel in &job.resolved_attachment_paths {
         if let Ok(path) = resolve_relative(root, rel)
             && path.exists()
         {
             let kind = job
                 .attachments
-                .get(idx)
+                .iter()
+                .find(|att| att.relative_path == *rel)
                 .map_or(AttachmentKind::Thumb, |att| att.kind.clone());
 
             attachments.push(LocalAttachment { kind, path });
@@ -84,6 +85,11 @@ pub(super) fn delete_job_files(root: &Path, job: &DownloadJob) {
     }
 
     match &job.payload {
+        Payload::WebVideo(web) => {
+            if let Ok(target) = resolve_relative(root, &web.relative_path) {
+                let _ = std::fs::remove_dir_all(super::web_video::staging(&target, job));
+            }
+        }
         Payload::HttpFile(http) => {
             for part in http.parts() {
                 paths_to_delete.insert(part.relative_path.clone());
@@ -118,8 +124,10 @@ pub(super) fn delete_job_files(root: &Path, job: &DownloadJob) {
         }
     }
 
-    for attachment in &job.attachments {
-        paths_to_delete.insert(attachment.relative_path.clone());
+    if !matches!(job.payload, Payload::WebVideo(_)) {
+        for attachment in &job.attachments {
+            paths_to_delete.insert(attachment.relative_path.clone());
+        }
     }
 
     for rel in paths_to_delete {

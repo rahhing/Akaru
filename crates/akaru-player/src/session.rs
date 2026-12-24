@@ -534,6 +534,11 @@ impl EventLoop {
                 level,
                 text,
             } => {
+                if self.working.phase == PlaybackPhase::Loading
+                    && (text.contains("403 Forbidden") || text.contains("HTTP error 403"))
+                {
+                    self.working.http_forbidden = true;
+                }
                 self.emit(PlayerEvent::Log {
                     severity: LogSeverity::from_mpv(&level),
                     prefix,
@@ -551,6 +556,7 @@ impl EventLoop {
                 userdata, error, ..
             } => self.reply(userdata, error),
             MpvEvent::StartFile { playlist_entry_id } => {
+                self.working.http_forbidden = false;
                 self.working.playlist_entry_id = Some(playlist_entry_id);
                 self.set_phase(PlaybackPhase::Loading);
                 self.emit(PlayerEvent::FileStarted { playlist_entry_id });

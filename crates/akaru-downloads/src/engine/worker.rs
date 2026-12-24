@@ -161,6 +161,10 @@ async fn execute_payload(
     let mut last_emit = Instant::now();
 
     match job.payload.clone() {
+        Payload::WebVideo(web) => {
+            return super::web_video::execute(inner, job, web, root, settings, &mut last_emit)
+                .await;
+        }
         Payload::HttpFile(http) => {
             execute_http_file(
                 inner,

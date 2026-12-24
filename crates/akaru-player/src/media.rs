@@ -48,6 +48,17 @@ impl MediaSource {
         self
     }
 
+    pub fn with_separate_audio(mut self, audio: &str) -> Self {
+        self.uri = format!(
+            "edl://%{}%{};!new_stream;%{}%{}",
+            self.uri.len(),
+            self.uri,
+            audio.len(),
+            audio
+        );
+        self
+    }
+
     pub fn with_subtitle(mut self, subtitle: ExternalSubtitle) -> Self {
         self.external_subtitles.push(subtitle);
         self
@@ -129,6 +140,13 @@ pub(crate) fn encode_key_value_list(options: &[(String, String)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn separate_streams_keep_delimiters_inside_the_addresses() {
+        let media = MediaSource::new("a;b,c").with_separate_audio("d;é");
+
+        assert_eq!(media.uri, "edl://%5%a;b,c;!new_stream;%4%d;é");
+    }
 
     #[test]
     fn encodes_values_with_length_prefixes() {

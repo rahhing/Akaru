@@ -282,6 +282,9 @@ fn schedule_transition(
     if job.state != snapshot.state || job.created_at != snapshot.created_at {
         return Ok(None);
     }
+    if let Payload::WebVideo(web) = &mut job.payload {
+        web.joining = false;
+    }
     job.state = state;
     job.updated_at = now;
     table.insert(key, &job)?;
@@ -403,6 +406,7 @@ fn transition_disk_full_to_queued(inner: &EngineInner) -> Result<(), DownloadEng
 fn primary_host(payload: &Payload) -> String {
     let url = match payload {
         Payload::HttpFile(http) => Some(http.primary.source.url.as_str()),
+        Payload::WebVideo(web) => Some(web.url.as_str()),
         Payload::HlsVod(hls) => Some(hls.playlist_url.as_str()),
         Payload::FileSet(set) => set.files.first().map(|entry| entry.source.url.as_str()),
         Payload::TorrentFile(_) | Payload::InlineFile { .. } => None,

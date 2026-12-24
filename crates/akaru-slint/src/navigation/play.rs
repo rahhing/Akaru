@@ -96,6 +96,8 @@ pub enum PlayRequest {
     AnotherEdition(akaru_app::CopyRetry),
     Trailer(Box<akaru_app::Trailer>),
     Local(PathBuf),
+    WebVideo(Box<akaru_app::WebPlayback>),
+    SavedWebVideo(String),
     Catalog {
         episode: Box<EpisodeCard>,
         chosen: Option<Availability>,

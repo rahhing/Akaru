@@ -72,6 +72,10 @@ packaging/linux/check-arch-package.sh /path/to/empty-package-work/akaru-*.pkg.ta
 sudo pacman -U /path/to/empty-package-work/akaru-*.pkg.tar.zst
 ```
 
+The recipe builds the web video helper separately and installs it at
+`/usr/lib/akaru/akaru-ytdlp`. Deno 2.3 or later enables the full set of YouTube
+qualities. Node 22 or later also works. FFmpeg joins separate audio and video.
+
 The verifier uses `bsdtar`, `readelf`, and `desktop-file-validate` to check a
 locally built package's source revision, core file layout, and architecture,
 then prints its sizes and checksum without executing it or modifying the
@@ -97,9 +101,11 @@ glibc symbols. Still run the packaged app on the baseline before publishing.
 
 ```sh
 cargo build --locked -p akaru-slint --release
-# Example only: use the actual version of your support baseline.
+cargo build --locked -p akaru-ytdlp --release
 AKARU_GLIBC_MAX=2.35 packaging/linux/build-appimage.sh target/release/akaru-slint /path/to/output
 ```
+
+Both builders expect `akaru-ytdlp` beside the supplied `akaru-slint` executable.
 
 For Flatpak, use the matching `org.freedesktop.Sdk` and `org.freedesktop.Platform` on your
 architecture. Build Akaru and libmpv against that SDK and stage libmpv with its

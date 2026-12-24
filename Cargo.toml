@@ -42,6 +42,8 @@ members = [
     "crates/akaru-tts",
     "crates/akaru-types",
     "crates/akaru-ui",
+    "crates/akaru-web-video",
+    "crates/akaru-ytdlp",
     "tools/akaru-ext",
     "tools/akaru-i18n",
     "tools/akaru-ids-build",
@@ -85,6 +87,7 @@ akaru-testkit.path = "crates/akaru-testkit"
 akaru-trackers.path = "crates/akaru-trackers"
 akaru-types.path = "crates/akaru-types"
 akaru-ui.path = "crates/akaru-ui"
+akaru-web-video.path = "crates/akaru-web-video"
 
 parking_lot = { version = "0.13.0", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }

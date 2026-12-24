@@ -5,12 +5,13 @@ mod progress;
 mod satra2;
 mod scheduler;
 mod sync_rules;
+mod web_video;
 mod worker;
 
 use std::{
     collections::{BTreeMap, HashMap},
     future::Future,
-    path::PathBuf,
+    path::{Path, PathBuf},
     pin::Pin,
     sync::{
         Arc,
@@ -385,7 +386,10 @@ impl DownloadEngine {
             Payload::HttpFile(http) => {
                 Some(1 + u32::try_from(http.additional_parts.len()).unwrap_or(0))
             }
-            Payload::HlsVod(_) | Payload::TorrentFile(_) | Payload::InlineFile { .. } => None,
+            Payload::WebVideo(_)
+            | Payload::HlsVod(_)
+            | Payload::TorrentFile(_)
+            | Payload::InlineFile { .. } => None,
         };
         let state = if offline {
             DownloadState::Waiting {
@@ -865,9 +869,24 @@ fn recover_on_startup(store: &Store, offline_mode: bool) -> Result<(), DownloadE
 fn find_existing_job(
     table: &akaru_store::WriteTable<'_, &str, DownloadJob>,
     request: &EnqueueRequest,
-) -> Result<Option<DownloadJob>, akaru_store::StoreError> {
+) -> Result<Option<DownloadJob>, DownloadEngineError> {
     if let Some(exact) = table.get(request.global_key.as_str())? {
         return Ok(Some(exact));
+    }
+
+    if let Payload::WebVideo(web) = &request.payload {
+        let stem = Path::new(&web.relative_path).with_extension("");
+
+        for row in table.range(..)? {
+            let (_, job) = row?;
+
+            if let Payload::WebVideo(other) = job.payload
+                && Path::new(&other.relative_path).with_extension("") == stem
+            {
+                return Err(DownloadEngineError::PathInUse);
+            }
+        }
+        return Ok(None);
     }
 
     let Some(title) = &request.canonical_title else {
@@ -929,6 +948,7 @@ fn expected_payload_bytes(payload: &Payload) -> Option<u64> {
 
             Some(sum)
         }
+        Payload::WebVideo(web) => web.bytes,
         Payload::HlsVod(_) => None,
         Payload::TorrentFile(torrent) => Some(torrent.bytes),
         Payload::InlineFile { bytes, .. } => Some(bytes.len() as u64),
