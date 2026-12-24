@@ -404,6 +404,51 @@ mod watching {
     }
 
     #[test]
+    fn a_locked_player_answers_only_to_its_lock() {
+        let phone = playing(SIDEWAYS);
+        let touch = phone.ui.global::<PlayerTouch>();
+        let video = phone.ui.global::<VideoData>();
+        let (answers, seen) = log();
+        let unlock = (
+            SIDEWAYS.width as f32 / 2.0,
+            SIDEWAYS.height as f32 - 24.0 - 24.0,
+        );
+
+        video.on_jump({
+            let answers = answers.clone();
+
+            move |_| answers.borrow_mut().push("jump")
+        });
+        video.on_seek_to({
+            let answers = answers.clone();
+
+            move |_| answers.borrow_mut().push("seek")
+        });
+        touch.on_toggle_controls(move || answers.borrow_mut().push("controls"));
+
+        phone.take("player-sideways-lock-offered");
+        touch.set_locked(true);
+        phone.take("player-sideways-locked");
+        phone.swipe(phone.at(0.35, 0.5), phone.at(0.6, 0.5));
+        phone.tap(phone.at(0.12, 0.5));
+        phone.tap(phone.at(0.12, 0.5));
+        phone.wait(Duration::from_millis(400));
+
+        assert!(seen.borrow().is_empty(), "{seen:?}");
+        assert!(touch.get_locked());
+
+        phone.wait(Duration::from_secs(4));
+        phone.tap(unlock);
+
+        assert!(touch.get_locked(), "the first tap only shows the way out");
+
+        phone.wait(Duration::from_millis(400));
+        phone.tap(unlock);
+
+        assert!(!touch.get_locked());
+    }
+
+    #[test]
     fn pulling_the_upright_picture_down_leaves_the_player() {
         let phone = playing(UPRIGHT);
         let (leaves, seen) = log();

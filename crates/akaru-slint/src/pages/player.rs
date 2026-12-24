@@ -2947,6 +2947,7 @@ impl PlayerController {
             .into()
         });
         data.set_can_seek(!live || (snapshot.seekable && !duration.is_zero()));
+        self.measure_reach(duration);
         data.set_muted(snapshot.muted);
         data.set_volume(snapshot.volume as f32);
         data.set_volume_limit(snapshot.volume_limit() as f32);
@@ -3432,6 +3433,10 @@ impl Controller for PlayerController {
     }
 
     fn back(&self) -> bool {
+        if self.keeps_the_lock() {
+            return true;
+        }
+
         if self.menu_open() {
             self.close_menu();
             return true;

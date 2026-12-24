@@ -10,6 +10,9 @@ export global PlayerTouch {
     in-out property <bool> hurried;
     in-out property <bool> seeking;
     in-out property <bool> filled;
+    in-out property <bool> locked;
+    in-out property <int> asked-to-unlock;
+    in-out property <float> reach: 0.4;
     in-out property <length> free-top;
     callback toggle-controls();
     callback keep-controls();
@@ -147,7 +150,7 @@ export component PictureTouch inherits Rectangle {
                         if root.drag == Drag.none { root.down = false; }
                     }
                     if root.drag == Drag.along {
-                        root.wanted = clamp(root.from + across / root.width * 0.4, 0, 1);
+                        root.wanted = clamp(root.from + across / root.width * PlayerTouch.reach, 0, 1);
                         PlayerTouch.seeking = true;
                         VideoData.hover-at(root.wanted);
                     } else if root.drag == Drag.volume {
