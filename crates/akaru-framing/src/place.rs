@@ -17,6 +17,8 @@ const PLAIN_LEAN: f32 = 0.06;
 const LEAST_SEEN: f32 = 0.2;
 const TOP_FIRST: f32 = 0.7;
 const CUT_HEAD: f32 = 1.6;
+const NARROW: f32 = 0.2;
+const ROOMY: f32 = 0.4;
 const USABLE: RangeInclusive<f32> = 1e-4..=1e4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -45,6 +47,12 @@ impl Quiet {
 
     fn is_empty(&self) -> bool {
         self.right <= self.left || self.bottom <= self.top
+    }
+
+    fn middle_beside(&self) -> f32 {
+        let beside = ((1.0 - self.right - NARROW) / (ROOMY - NARROW)).clamp(0.0, 1.0);
+
+        0.5 + beside * self.right / 2.0
     }
 }
 
@@ -132,7 +140,7 @@ impl Scene {
             Axis::Down if self.quiet.is_empty() => 0.43,
             Axis::Down => 0.38,
             Axis::Across if self.quiet.is_empty() || self.quiet.left > 0.2 => 0.5,
-            Axis::Across => (self.quiet.right + 1.0) / 2.0,
+            Axis::Across => self.quiet.middle_beside(),
         }
     }
 
@@ -629,6 +637,28 @@ mod tests {
         assert!(shown(kept, head).3 <= shown(free, head).3);
         assert!(shown(kept, head).3 <= 0.55, "{:?}", shown(kept, head));
         assert!(shown(kept, head).1 >= -1e-3);
+    }
+
+    #[test]
+    fn words_along_the_whole_foot_leave_the_subject_in_the_middle() {
+        let foot = Room {
+            quiet: Quiet {
+                left: 0.0,
+                top: 0.55,
+                right: 1.0,
+                bottom: 1.0,
+            },
+            ..room(1.3)
+        };
+        let animal = Subject::new(Vec::new(), |x, _| f32::from((0.1..0.72).contains(&x)));
+        let face = head(0.45, 0.1, 0.1, 0.2);
+
+        let at = place(&animal, 2.0, foot);
+        let (from, _, to, _) = shown(place(&figure(face), 2.0, foot), face);
+
+        assert!(at.x + 0.1 * at.width >= -0.03, "{at:?}");
+        assert!(at.x + 0.72 * at.width <= 1.03, "{at:?}");
+        assert!((0.4..0.6).contains(&((from + to) / 2.0)), "{from} to {to}");
     }
 
     #[test]
