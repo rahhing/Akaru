@@ -46,7 +46,7 @@ const PICKER_ITEM: i32 = 2;
 const STORY_ITEM: i32 = 3;
 const CREDIT_ITEM: i32 = 4;
 const EDITIONS_ROW: i32 = 3;
-const PATIENCE: Duration = Duration::from_millis(1200);
+pub(crate) const PATIENCE: Duration = Duration::from_millis(1200);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum NovelRequest {
@@ -965,17 +965,30 @@ impl NovelsController {
                 return;
             };
 
+            let was_unsettled = this.unsettled();
+
             this.patient.set(false);
-            if this.preparing.get() > 0
-                && let Some(ui) = this.ctx.ui.upgrade()
-            {
+            if was_unsettled && let Some(ui) = this.ctx.ui.upgrade() {
                 this.render(&ui);
             }
         });
     }
 
     fn unsettled(&self) -> bool {
-        (self.preparing.get() > 0 && self.patient.get()) || !self.discovery.borrow().started()
+        let is_patient = self.patient.get();
+        let waits_for_own_books = is_patient && self.preparing.get() > 0;
+        let goes_without_catalogue =
+            !is_patient && self.restore.get().is_none() && self.has_other_books();
+
+        waits_for_own_books || !(goes_without_catalogue || self.discovery.borrow().started())
+    }
+
+    fn has_other_books(&self) -> bool {
+        self.sources
+            .borrow()
+            .values()
+            .flatten()
+            .any(|shelf| !shelf.cards.is_empty())
     }
 
     fn load(

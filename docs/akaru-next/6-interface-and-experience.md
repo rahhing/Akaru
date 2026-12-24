@@ -2797,7 +2797,9 @@ a grid that loads more at its end and comes back to the same card. It holds the 
 around the window, and ends after four pages in a row that bring no new title. A heading opens its
 list at once, also while its shelf is still loading or a new genre was just chosen; the grid then
 starts with waiting tiles. The page waits at most 1.2 seconds for the reader's own shelves; later
-ones are added above the catalogue.
+ones are added above the catalogue. From then on it does not wait for a slow catalogue either, as
+long as it has other books to show: the shelves of the catalogue stay as waiting rows until they
+load.
 
 A catalogue entry opens a title page with score, year, author, chapters, genres, other names and
 similar novels. It looks for the novel in the installed providers and local files by itself. With an

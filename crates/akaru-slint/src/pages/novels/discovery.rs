@@ -7,6 +7,8 @@ use slint::Model;
 use tokio::task::AbortHandle;
 
 use super::{CONTINUE, Card, NovelRequest, NovelsController, Shelf, catalogue::normalized, model};
+#[cfg(test)]
+use crate::AppWindow;
 use crate::{
     NovelsData,
     navigation::Page,
@@ -97,6 +99,23 @@ impl Discovery {
         (index > 0)
             .then(|| NOVEL_GENRES.get(index as usize).copied())
             .flatten()
+    }
+
+    fn waiting_for(keys: Vec<NovelList>, kind: NovelKind) -> Self {
+        let rows = keys
+            .into_iter()
+            .map(|key| List {
+                phase: Phase::Waiting,
+                shelf: Shelf {
+                    title: key.title(kind).into(),
+                    cards: Vec::new(),
+                },
+                next: None,
+                key,
+            })
+            .collect();
+
+        Self { rows, task: None }
     }
 
     pub(super) fn started(&self) -> bool {
@@ -215,21 +234,19 @@ impl NovelsController {
         } else {
             vec![NovelList::Search(query.into())]
         };
-        let rows = keys
-            .into_iter()
-            .map(|key| List {
-                phase: Phase::Waiting,
-                shelf: Shelf {
-                    title: key.title(kind).into(),
-                    cards: Vec::new(),
-                },
-                next: None,
-                key,
-            })
-            .collect();
 
-        self.discovery.replace(Discovery { rows, task: None });
+        self.discovery.replace(Discovery::waiting_for(keys, kind));
         self.fetch_lists(kind);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wait_for_a_slow_catalogue(&self, ui: &AppWindow) {
+        let kind = NovelKind::LightNovel;
+        let keys = NovelCatalogue::rows(kind, None);
+
+        self.discovery.replace(Discovery::waiting_for(keys, kind));
+        self.be_patient();
+        self.render(ui);
     }
 
     fn fetch_lists(&self, kind: NovelKind) {
