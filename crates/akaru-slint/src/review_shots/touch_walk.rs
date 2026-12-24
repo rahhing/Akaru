@@ -2213,6 +2213,32 @@ fn a_title_still_starts_after_its_tablet_was_turned() {
 }
 
 #[test]
+fn the_back_key_leaves_a_settings_section_and_then_settings() {
+    if !runs_alone("the_back_key_leaves_a_settings_section_and_then_settings") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let settings = walk.ui.global::<SettingsData>();
+
+    walk.settle();
+
+    for section in ["Accounts and sharing", "Look and feel"] {
+        walk.open(Page::Settings(SettingsTab::App), PageKind::Settings);
+        walk.tap(walk.named(section).unwrap().center());
+
+        assert!(settings.get_inside());
+
+        assert!(walk.press_back());
+        assert_eq!(walk.ui.get_page(), PageKind::Settings);
+        assert!(!settings.get_inside());
+
+        assert!(walk.press_back());
+        assert_eq!(walk.ui.get_page(), PageKind::Home);
+    }
+}
+
+#[test]
 fn one_step_back_leaves_what_was_opened_after_a_settings_section() {
     if !runs_alone("one_step_back_leaves_what_was_opened_after_a_settings_section") {
         return;
@@ -2527,6 +2553,30 @@ fn the_filters_of_a_search_stay_in_one_row_on_a_phone() {
 
     assert_eq!(first.min_y(), last.min_y());
     assert!(last.max_x() <= PHONE.width as f32, "{last:?}");
+}
+
+#[test]
+fn a_phone_without_a_server_shows_its_statistics_once() {
+    if !runs_alone("a_phone_without_a_server_shows_its_statistics_once") {
+        return;
+    }
+
+    let mut walk = Walk::new(PHONE);
+    let shows = |walk: &Walk, words: &str| walk.words(words).is_some();
+
+    walk.settle();
+    walk.open(Page::Stats, PageKind::Stats);
+    walk.wait(Duration::from_secs(1));
+    walk.take("stats", "once");
+
+    assert!(shows(&walk, "Watched in Akaru"));
+    assert!(shows(&walk, "Show episodes"));
+    assert!(!shows(&walk, "Overview"));
+
+    walk.turn(TABLET);
+    walk.settle();
+
+    assert!(shows(&walk, "Overview"));
 }
 
 #[test]

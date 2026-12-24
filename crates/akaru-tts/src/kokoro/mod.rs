@@ -22,13 +22,13 @@ use candle_nn::VarBuilder;
 pub(crate) use self::assets::{DICTIONARIES, FILES, MISAKI_REVISION, VOICES};
 use self::{alignment::Config, english::Lexicon};
 use crate::{
-    ModelSpec, Script, SpeechChunk, SpeechRequest, Synthesizer, TtsError, WordTiming, delivery,
+    ModelSpec, SPEECH_RATE, Script, SpeechChunk, SpeechRequest, Synthesizer, TtsError, WordTiming,
+    delivery, speech::SILENT_LINE,
 };
 
-const SAMPLE_RATE: u32 = 24_000;
+const SAMPLE_RATE: u32 = SPEECH_RATE;
 const FRAMES_PER_SECOND: usize = 40;
 const SAMPLES_PER_FRAME: usize = SAMPLE_RATE as usize / FRAMES_PER_SECOND;
-const SILENT_LINE: Duration = Duration::from_millis(450);
 const MAX_PHONEMES: usize = 510;
 
 #[derive(Debug, thiserror::Error)]

@@ -6,9 +6,33 @@
   the nine styles have their own Home and bar on a phone, Deck is the one it starts with, and
   a tablet on its side keeps all nine. Pages, readers and the player follow the finger, a held
   title opens its menu, and nothing hides under the keyboard. It runs in the simulators of an
-  iPhone and an iPad, in tests that use every large part of it with a simulated finger against
-  made-up services, and in a window on the desktop with `--touch`. It has not run on a real
-  phone or on Android yet.
+  iPhone and an iPad, in the emulator of Android phones and tablets, in tests that use every
+  large part of it with a simulated finger against made-up services, and in a window on the
+  desktop with `--touch`. It has not run on a real phone yet.
+- Added Akaru for Android 9 and later. The graphics chip shows the films, sound and downloads
+  go on when Akaru is left, with their buttons on the lock screen, and the Files app shows
+  Akaru's own folder.
+- Showed films on iPhone and iPad through the video layer of the system, which takes about a
+  third less work of the processor than before.
+- Let a phone load films in bursts and rest its radio in between, so it is awake for about 90
+  of 300 seconds instead of all the time.
+- Let Akaru rest when a phone leaves it: connections close, a film that was paused lets go of
+  its stream after a minute, and everything is back on return.
+- Kept downloads on a phone for Wi-Fi. Akaru asks once before it uses mobile data, and Settings
+  has a switch for it. On mobile data it plays a smaller version of a film when the server has
+  one.
+- Stopped decorative motion and blur, and loaded less ahead, while a phone saves power.
+- Told on a phone when an episode of a followed title is out, also while Akaru is closed, for
+  those who turn on "New episodes" in Settings.
+- Let Read Aloud speak with the voices of the phone, which are ready at once and easy on the
+  battery.
+- Moved the pop-ups and small menus of a phone to the thumb, where a pull downwards closes them.
+- Added a lock against stray touches to the player on a phone, a drag on the left for the
+  brightness, and finer seeking through a long film.
+- Let a held episode be marked as watched or unwatched on Plex, Jellyfin and Emby.
+- Answered a held card, a turned switch and a passed chapter with a light tap of the phone.
+- Sent the pictures and the text of a list to the graphics chip once instead of at every step
+  while it scrolls, on every system.
 - Fixed Akaru Link stopping the app when its window opened while Link was running, and when an
   invite was made or used.
 - Fixed offline mode refusing to play a saved episode of a show matched to TMDB.

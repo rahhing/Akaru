@@ -83,6 +83,7 @@ final class BrowseTests: StageTest {
 
     let opened = safari.wait(for: .runningForeground, timeout: 15)
 
+    rest(2)
     keep("safari with the link")
     safari.terminate()
     app.activate()

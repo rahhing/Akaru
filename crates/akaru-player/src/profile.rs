@@ -55,32 +55,37 @@ pub struct CacheProfile {
     pub demuxer_back_bytes: u64,
     pub readahead_seconds: u32,
     pub refill_below_seconds: Option<u32>,
+    pub piece_bytes: Option<u64>,
 }
 
 impl CacheProfile {
     pub const IN_BURSTS: Self = Self {
         demuxer_max_bytes: 128 * 1024 * 1024,
         demuxer_back_bytes: 24 * 1024 * 1024,
-        readahead_seconds: 120,
-        refill_below_seconds: Some(70),
+        readahead_seconds: 150,
+        refill_below_seconds: Some(60),
+        piece_bytes: Some(1024 * 1024),
     };
     pub const STREAMING: Self = Self {
         demuxer_max_bytes: 150 * 1024 * 1024,
         demuxer_back_bytes: 50 * 1024 * 1024,
         readahead_seconds: 60,
         refill_below_seconds: None,
+        piece_bytes: None,
     };
     pub const MINIMAL: Self = Self {
         demuxer_max_bytes: 8 * 1024 * 1024,
         demuxer_back_bytes: 0,
         readahead_seconds: 2,
         refill_below_seconds: None,
+        piece_bytes: None,
     };
     pub const PREVIEW: Self = Self {
         demuxer_max_bytes: 2 * 1024 * 1024,
         demuxer_back_bytes: 0,
         readahead_seconds: 0,
         refill_below_seconds: None,
+        piece_bytes: None,
     };
 }
 
@@ -112,6 +117,7 @@ pub const COMMON_OPTIONS: &[(&str, &str)] = &[
 ];
 
 pub const LUA_OPTIONS: &[&str] = &["osc", "ytdl"];
+pub(crate) const IN_PIECES: &str = "stream-lavf-o";
 
 impl StartupProfile {
     pub fn headless() -> Self {
@@ -153,6 +159,21 @@ impl StartupProfile {
                 ("gpu-context".into(), "android".into()),
                 ("opengl-es".into(), "yes".into()),
             ],
+            ..Self::render_api()
+        }
+    }
+
+    pub fn avfoundation_layer() -> Self {
+        Self {
+            name: "avfoundation-layer",
+            video_output: VideoOutput::Named("avfoundation".into()),
+            extra: [
+                ("avfoundation-presentation", "host"),
+                ("avfoundation-composite-osd", "no"),
+                ("video-rotate", "no"),
+            ]
+            .map(|(name, value)| (name.into(), value.into()))
+            .into(),
             ..Self::render_api()
         }
     }
@@ -200,6 +221,11 @@ impl StartupProfile {
     pub fn with_option(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.extra.push((name.into(), value.into()));
         self
+    }
+
+    pub(crate) fn plays_aloud(&self) -> bool {
+        !matches!(self.audio_output, AudioOutput::Disabled | AudioOutput::Null)
+            && !SILENT.load(Ordering::Relaxed)
     }
 
     pub fn options(&self) -> Vec<(String, String)> {
@@ -253,6 +279,12 @@ impl StartupProfile {
             ));
             options.push(("demuxer-hysteresis-secs".into(), left.to_string()));
         }
+        if let Some(bytes) = self.cache.piece_bytes {
+            options.push((
+                IN_PIECES.into(),
+                format!("multiple_requests=1,request_size={bytes}"),
+            ));
+        }
 
         options.push((
             "hr-seek".into(),
@@ -285,6 +317,7 @@ mod tests {
             StartupProfile::headless(),
             StartupProfile::render_api(),
             StartupProfile::surface_view(),
+            StartupProfile::avfoundation_layer(),
             StartupProfile::audio_only(),
             StartupProfile::thumbnail(),
         ] {
@@ -331,9 +364,13 @@ mod tests {
 
         let options = profile.options();
 
-        assert_eq!(value(&options, "cache-secs"), Some("120"));
-        assert_eq!(value(&options, "demuxer-readahead-secs"), Some("120"));
-        assert_eq!(value(&options, "demuxer-hysteresis-secs"), Some("70"));
+        assert_eq!(value(&options, "cache-secs"), Some("150"));
+        assert_eq!(value(&options, "demuxer-readahead-secs"), Some("150"));
+        assert_eq!(value(&options, "demuxer-hysteresis-secs"), Some("60"));
+        assert_eq!(
+            value(&options, "stream-lavf-o"),
+            Some("multiple_requests=1,request_size=1048576")
+        );
     }
 
     #[test]
@@ -355,6 +392,18 @@ mod tests {
         assert_eq!(value(&options, "profile"), Some("fast"));
         assert_eq!(value(&options, "dither"), Some("fruit"));
         assert!(cheap < smooth);
+    }
+
+    #[test]
+    fn avfoundation_profile_leaves_the_frames_as_they_are() {
+        let options = StartupProfile::avfoundation_layer().options();
+
+        assert_eq!(value(&options, "vo"), Some("avfoundation"));
+        assert_eq!(value(&options, "avfoundation-presentation"), Some("host"));
+        assert_eq!(value(&options, "avfoundation-composite-osd"), Some("no"));
+        assert_eq!(value(&options, "video-rotate"), Some("no"));
+        assert_eq!(value(&options, "hwdec"), Some("auto-safe"));
+        assert_eq!(value(&options, "video-timing-offset"), None);
     }
 
     #[test]

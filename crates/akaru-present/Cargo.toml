@@ -33,7 +33,38 @@ objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
 objc2-av-foundation = {
     version = "0.3.2",
     default-features = false,
-    features = ["AVSampleBufferDisplayLayer", "objc2-core-media", "objc2-quartz-core", "std"]
+    features = ["AVAnimation", "AVSampleBufferDisplayLayer", "objc2-quartz-core", "std"]
+}
+objc2-core-foundation = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["CFCGTypes", "std"]
+}
+objc2-foundation = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["NSArray", "NSNotification", "NSObject", "NSString", "std"]
+}
+objc2-quartz-core = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["CALayer", "CAMetalLayer", "CATransaction", "objc2-core-foundation", "std"]
+}
+objc2-ui-kit = {
+    version = "0.3.2",
+    default-features = false,
+    features = [
+        "UIApplication",
+        "UIBlurEffect",
+        "UIColor",
+        "UIResponder",
+        "UIView",
+        "UIVisualEffect",
+        "UIVisualEffectView",
+        "objc2-core-foundation",
+        "objc2-quartz-core",
+        "std"
+    ]
 }
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -1,4 +1,3 @@
-use akaru_player::PlayerSession;
 use objc2::rc::Retained;
 use objc2_av_foundation::AVSampleBufferDisplayLayer;
 
@@ -6,10 +5,15 @@ use crate::DesktopPresenter;
 
 impl DesktopPresenter {
     pub fn floating_layer(&self) -> Option<Retained<AVSampleBufferDisplayLayer>> {
-        None
+        match self {
+            Self::AvFoundation(presenter) => Some(presenter.display_layer()),
+            Self::Software(_) | Self::OpenGl { .. } => None,
+        }
     }
 
-    pub fn stay_on(&self, _on: bool) {}
+    pub fn stay_on(&self, on: bool) {
+        if let Self::AvFoundation(presenter) = self {
+            presenter.set_floating(on);
+        }
+    }
 }
-
-pub fn write_into_the_picture(_session: &PlayerSession, _on: bool) {}

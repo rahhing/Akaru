@@ -251,8 +251,8 @@ pub fn capture(path: &Path, options: &Options) -> Result<(), CaptureError> {
 
     pump.settle(|| session.artwork.pending() == 0);
 
-    if let Some(length) = options.scroll_bench {
-        pump.scroll_bench(&ui, length, || session.artwork.pending());
+    if let Some(plan) = &options.scroll_bench {
+        pump.scroll_bench(&ui, plan.length, || session.artwork.pending());
     }
 
     pump.run_for(FINAL_SETTLE);

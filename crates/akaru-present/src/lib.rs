@@ -1,8 +1,14 @@
-pub mod capture;
 #[cfg(target_os = "ios")]
-pub mod floating;
+pub mod avfoundation;
+pub mod capture;
+#[cfg(any(target_os = "ios", test))]
+mod fitting;
+#[cfg(target_os = "ios")]
+mod floating;
 mod frost;
 pub mod host;
+#[cfg(any(target_os = "android", test))]
+mod lending;
 mod presenter;
 pub mod software;
 #[cfg(target_os = "linux")]

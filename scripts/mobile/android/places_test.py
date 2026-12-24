@@ -3,7 +3,7 @@ from finger_test import ON_ITS_SIDE, UPRIGHT, FingerTest
 PLACES = [
     ("Stats", "Time spent watching"),
     ("Extensions", "No extensions installed"),
-    ("Match inbox", "Files Akaru couldn’t place on its own"),
+    ("Match inbox", "Library folders"),
     ("Libraries", "On this device"),
     ("Discover", "Placeholder title 1"),
     ("Schedule", "Following"),
@@ -104,6 +104,24 @@ class PlacesTest(FingerTest):
         self.wait("Glass Harbor", 40)
         self.go_back()
         self.until("the home screen of the device", lambda: not self.things)
+
+
+class WritingTest(FingerTest):
+    def test_each_letter_counts_at_once(self):
+        self.start()
+        self.wait("Glass Harbor", 40)
+        self.press("Search")
+        self.wait_for_keyboard()
+        self.rest(1)
+        self.tap_out("orb")
+        self.until("three letters", lambda: self.field("Search").value.lower() == "orb")
+        self.wait("Orbit of Ash")
+        self.rest(0.8)
+        self.keep("three letters")
+        self.tap_out("it")
+        self.until("five letters", lambda: self.field("Search").value.lower() == "orbit")
+        self.press("Details")
+        self.wait("0 of 12 watched")
 
 
 class TurningTest(FingerTest):

@@ -20,7 +20,8 @@ use akaru_focus::{Flow, Focus, ItemKey, Key, Row, RowId, Target};
 use akaru_player::{
     CacheProfile, Completion, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent,
     PlayerSession, PlayerSnapshot, PreviewFrame, ProtocolStream, SeekMode, SeekTarget,
-    SessionConfig, ShaderPreset, StartupProfile, ThumbnailRequest, TrackTarget, VideoFit,
+    SessionConfig, ShaderPreset, SnapshotChanges, StartupProfile, ThumbnailRequest, TrackTarget,
+    VideoFit,
     display::DynamicRange,
     keymap::{PlayerAction, PlayerKeymap, VOLUME_STEP},
     markers::{self, SeekSegment as CoreSegment},
@@ -36,11 +37,12 @@ use slint::{
     ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer,
     TimerMode, VecModel,
 };
+use tokio::sync::Notify;
 
 use super::{Command, Context, Controller};
 use crate::{
-    AppWindow, FocusState, Ids, Look, MenuRow, PlayerForm, PlayerStyle, SeekSegment, VideoData,
-    VideoFrostRect, VideoMenuKind,
+    AppWindow, FocusState, Form, Ids, Look, MenuRow, PlayerForm, PlayerStyle, SeekSegment,
+    VideoData, VideoFrostRect, VideoMenuKind,
     focus::{self, PageFocus},
     form,
     keys::Pressed,
@@ -120,12 +122,11 @@ pub struct PlayerHost {
     attaching: Cell<bool>,
     attach_error: RefCell<Option<PlayerSetupError>>,
     current: Rc<RefCell<Weak<PlayerController>>>,
+    frame: Cell<[f32; 5]>,
     report: RefCell<Report>,
     seeks: Arc<AtomicU8>,
     reads_torrents: Cell<bool>,
     link: OnceCell<Arc<RwLock<Option<LinkPlayback>>>>,
-    #[cfg(mobile)]
-    placed: Rc<Cell<Option<VideoFrame>>>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -169,18 +170,29 @@ pub struct Summary {
 }
 
 impl PlayerHost {
-    pub fn start(_ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
+    pub fn start(ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
+        Self::with(
+            ui,
+            if cfg!(target_os = "ios") {
+                StartupProfile::avfoundation_layer()
+            } else if cfg!(target_os = "android") {
+                StartupProfile::surface_view()
+            } else {
+                StartupProfile::render_api()
+            },
+        )
+    }
+
+    pub fn for_a_trailer(ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
+        Self::with(ui, StartupProfile::render_api())
+    }
+
+    fn with(ui: &AppWindow, profile: StartupProfile) -> Result<Rc<Self>, PlayerSetupError> {
         let seeks = Arc::new(AtomicU8::new(0));
         #[cfg(target_os = "android")]
-        let profile = crate::mobile::with_subtitle_font(StartupProfile::surface_view());
-        #[cfg(not(target_os = "android"))]
-        let profile = StartupProfile::render_api();
+        let profile = crate::mobile::with_subtitle_font(profile);
         let profile = StartupProfile {
-            cache: if cfg!(mobile) {
-                CacheProfile::IN_BURSTS
-            } else {
-                CacheProfile::STREAMING
-            },
+            cache: cache(ui, CacheProfile::STREAMING),
             ..profile
         };
 
@@ -192,12 +204,11 @@ impl PlayerHost {
             attaching: Cell::new(false),
             attach_error: RefCell::new(None),
             current: Rc::new(RefCell::new(Weak::new())),
+            frame: Cell::default(),
             report: RefCell::new(Report::default()),
             seeks,
             reads_torrents: Cell::new(false),
             link: OnceCell::new(),
-            #[cfg(mobile)]
-            placed: Rc::default(),
         }))
     }
 
@@ -328,7 +339,7 @@ impl PlayerHost {
         self.presenter.borrow().clone()
     }
 
-    fn install_presenter(&self, ui: &AppWindow, presenter: DesktopPresenter) {
+    fn install_presenter(self: &Rc<Self>, ui: &AppWindow, presenter: DesktopPresenter) {
         let dispatch = self.current.clone();
 
         presenter.set_visible(false);
@@ -339,68 +350,108 @@ impl PlayerHost {
         });
 
         let video = ui.global::<VideoData>();
-        let presenter = Rc::new(presenter);
-        let weak = Rc::downgrade(&presenter);
-        let update_frost = move |regions: ModelRc<VideoFrostRect>| {
-            if let Some(presenter) = weak.upgrade() {
-                let regions: Vec<_> = regions
-                    .iter()
-                    .filter(|region| {
-                        region.width > 0.0 && region.height > 0.0 && region.strength > 0.0
-                    })
-                    .map(|region| FrostRegion {
-                        x: region.x,
-                        y: region.y,
-                        width: region.width,
-                        height: region.height,
-                        radius: region.radius,
-                        scale: region.scale,
-                        strength: region.strength,
-                    })
-                    .collect();
-
-                presenter.set_frost_regions((!regions.is_empty()).then(|| regions.into()));
-            }
-        };
-
-        let framed = Rc::downgrade(&presenter);
-        let window = ui.as_weak();
-        #[cfg(mobile)]
-        let placed = self.placed.clone();
-
-        let place_video = move |x: f32, y: f32, width: f32, height: f32, corner: f32| {
-            if let (Some(presenter), Some(ui)) = (framed.upgrade(), window.upgrade()) {
-                let scale = ui.window().scale_factor();
-                let size = ui.window().size().to_logical(scale);
-                let frame = framed_video(
-                    [x, y, width, height, corner],
-                    [size.width, size.height],
-                    scale,
-                );
-
-                #[cfg(mobile)]
-                placed.set(frame);
-                presenter.set_video_frame(frame);
-            }
-        };
-
-        update_frost(video.get_frost_regions());
-        video.set_video_moves(presenter.moves_video());
-        video.set_square_video(!presenter.path().rounds_corners());
-        video.on_video_frame_changed(place_video);
-        if presenter.path() != PresentationPath::Software {
-            video.on_frost_changed(update_frost);
-        }
-
         let weak = ui.as_weak();
 
+        video.set_video_moves(presenter.moves_video());
         presenter.on_software_frame(move |image| {
             if let Some(ui) = weak.upgrade() {
                 ui.global::<VideoData>().set_still(image);
             }
         });
 
-        self.presenter.replace(Some(presenter));
+        if !presenter.path().tells_of_frames() {
+            self.hear_news();
+        }
+
+        self.presenter.replace(Some(Rc::new(presenter)));
+        self.place_video(ui);
+        self.frost(&video.get_frost_regions());
+    }
+
+    fn follow_stage(self: &Rc<Self>, ui: &AppWindow) {
+        let video = ui.global::<VideoData>();
+        let window = ui.as_weak();
+        let framed = Rc::downgrade(self);
+        let frosted = Rc::downgrade(self);
+
+        video.on_video_frame_changed(move |x, y, width, height, corner| {
+            if let (Some(host), Some(ui)) = (framed.upgrade(), window.upgrade()) {
+                host.frame.set([x, y, width, height, corner]);
+                host.place_video(&ui);
+            }
+        });
+        video.on_frost_changed(move |regions| {
+            if let Some(host) = frosted.upgrade() {
+                host.frost(&regions);
+            }
+        });
+    }
+
+    fn place_video(&self, ui: &AppWindow) {
+        if let Some(presenter) = self.presenter() {
+            presenter.set_video_frame(self.framed(ui));
+        }
+    }
+
+    fn framed(&self, ui: &AppWindow) -> Option<VideoFrame> {
+        let scale = ui.window().scale_factor();
+        let size = ui.window().size().to_logical(scale);
+
+        framed_video(self.frame.get(), [size.width, size.height], scale)
+    }
+
+    fn frost(&self, regions: &ModelRc<VideoFrostRect>) {
+        let Some(presenter) = self.presenter() else {
+            return;
+        };
+        let regions: Vec<_> = regions
+            .iter()
+            .filter(|region| region.width > 0.0 && region.height > 0.0 && region.strength > 0.0)
+            .map(|region| FrostRegion {
+                x: region.x,
+                y: region.y,
+                width: region.width,
+                height: region.height,
+                radius: region.radius,
+                scale: region.scale,
+                strength: region.strength,
+            })
+            .collect();
+
+        presenter.set_frost_regions((!regions.is_empty()).then(|| regions.into()));
+    }
+
+    fn hear_news(self: &Rc<Self>) {
+        let news = Arc::new(Notify::new());
+        let bell = Arc::clone(&news);
+        let host = Rc::downgrade(self);
+        let told = SnapshotChanges::PHASE
+            | SnapshotChanges::PAUSE
+            | SnapshotChanges::BUFFERING
+            | SnapshotChanges::SEEKING
+            | SnapshotChanges::TRACKS
+            | SnapshotChanges::VIDEO;
+
+        self.session.snapshots().watch(move |changes| {
+            if changes.intersects(told) {
+                bell.notify_one();
+            }
+        });
+
+        let _task = slint::spawn_local(async move {
+            loop {
+                news.notified().await;
+
+                let Some(host) = host.upgrade() else {
+                    return;
+                };
+                let controller = host.current.borrow().upgrade();
+
+                if let Some(controller) = controller.filter(|page| !page.left.get()) {
+                    controller.sync();
+                }
+            }
+        });
     }
 
     fn replace_failed(self: &Rc<Self>, ui: &AppWindow) {
@@ -416,12 +467,14 @@ impl PlayerHost {
                 self.presenter.take();
                 self.attach(ui, PresenterPreference::OpenGl);
             }
-            PresentationPath::OpenGlUnderlay => self.draw_with_the_processor(ui),
+            PresentationPath::AvFoundationLayer | PresentationPath::OpenGlUnderlay => {
+                self.draw_with_the_processor(ui);
+            }
             _ => {}
         }
     }
 
-    fn draw_with_the_processor(&self, ui: &AppWindow) {
+    fn draw_with_the_processor(self: &Rc<Self>, ui: &AppWindow) {
         match DesktopPresenter::attach_software(ui, &self.session) {
             Ok(software) => {
                 self.install_presenter(ui, software);
@@ -458,6 +511,7 @@ impl PlayerHost {
         };
 
         data.set_subsurface(presenter.path().lies_below_window());
+        data.set_square_video(!presenter.path().rounds_corners());
         presenter.set_visible(true);
 
         let weak = Rc::downgrade(&controller);
@@ -656,6 +710,7 @@ struct Chrome {
     segments: Option<Arc<[CoreSegment]>>,
     spans: Vec<chapters::Span>,
     chapter_targets: Vec<Duration>,
+    previewed_part: Option<usize>,
     still_request: Option<Rc<()>>,
 }
 
@@ -902,6 +957,14 @@ fn config(profile: StartupProfile, seeks: Arc<AtomicU8>) -> SessionConfig {
     }))
 }
 
+fn cache(ui: &AppWindow, on_a_desk: CacheProfile) -> CacheProfile {
+    if ui.global::<Form>().get_touch() {
+        CacheProfile::IN_BURSTS
+    } else {
+        on_a_desk
+    }
+}
+
 fn register_link(
     player: &PlayerSession,
     slot: Arc<RwLock<Option<LinkPlayback>>>,
@@ -943,13 +1006,17 @@ impl PlayerController {
         let (session, host) = match surface {
             Surface::Live(host) => (host.session.clone(), Some(host)),
             #[cfg(test)]
-            Surface::Headless => (
-                Arc::new(PlayerSession::start(config(
-                    StartupProfile::headless(),
-                    seeks.clone(),
-                ))?),
-                None,
-            ),
+            Surface::Headless => {
+                let profile = StartupProfile {
+                    cache: cache(ui, CacheProfile::MINIMAL),
+                    ..StartupProfile::headless()
+                };
+
+                (
+                    Arc::new(PlayerSession::start(config(profile, seeks.clone()))?),
+                    None,
+                )
+            }
             Surface::Still => {
                 let mut profile = StartupProfile::headless();
 
@@ -1105,6 +1172,7 @@ impl PlayerController {
         if let Some(host) = &controller.host {
             *host.current.borrow_mut() = Rc::downgrade(&controller);
             *host.report.borrow_mut() = Report::default();
+            host.follow_stage(ui);
 
             let preference = if preferences.force_opengl {
                 PresenterPreference::OpenGl
@@ -1929,7 +1997,12 @@ impl PlayerController {
         self.host
             .as_ref()
             .and_then(|host| host.presenter())
-            .is_none_or(|presenter| presenter.path() != PresentationPath::Software)
+            .is_none_or(|presenter| {
+                !matches!(
+                    presenter.path(),
+                    PresentationPath::AvFoundationLayer | PresentationPath::Software
+                )
+            })
     }
 
     fn restore_shader(&self) {
@@ -2535,19 +2608,25 @@ impl PlayerController {
         let data = ui.global::<VideoData>();
         let at = duration.mul_f64(f64::from(fraction.clamp(0.0, 1.0)));
 
-        let chapter = {
-            let chrome = self.chrome.borrow();
-            let index = chrome.spans.partition_point(|span| span.end <= at);
-            chrome
-                .spans
-                .get(index)
-                .map(|span| span.label.clone())
-                .unwrap_or_default()
+        let (is_another_part, chapter) = {
+            let mut chrome = self.chrome.borrow_mut();
+
+            let part = chrome.spans.partition_point(|span| span.end <= at);
+            let last_part = chrome.previewed_part.replace(part);
+
+            (
+                last_part.is_some_and(|last| last != part),
+                chrome
+                    .spans
+                    .get(part)
+                    .map(|span| span.label.clone())
+                    .unwrap_or_default(),
+            )
         };
 
         data.set_preview_time(clock::short_time(at).into());
-        if self.preview_timer.running() {
-            crate::motor::chapter_passes(&ui, data.get_preview_chapter().as_str(), &chapter);
+        if is_another_part && self.preview_timer.running() {
+            crate::motor::chapter_passes(&ui);
         }
         data.set_preview_chapter(chapter.into());
 
@@ -2791,9 +2870,24 @@ impl PlayerController {
     fn restore_fit(&self) {
         let fit = self.ctx.video_fit.get();
 
-        if fit != VideoFit::default() {
+        if !self.fitted_by_presenter(fit) && fit != VideoFit::default() {
             self.send(PlayerCommand::SetVideoFit(fit));
         }
+    }
+
+    fn fit_video(&self, fit: VideoFit) {
+        self.ctx.video_fit.set(fit);
+
+        if !self.fitted_by_presenter(fit) {
+            self.send(PlayerCommand::SetVideoFit(fit));
+        }
+    }
+
+    fn fitted_by_presenter(&self, fit: VideoFit) -> bool {
+        self.host
+            .as_ref()
+            .and_then(|host| host.presenter())
+            .is_some_and(|presenter| presenter.fit_video(fit))
     }
 
     fn return_to_settings(&self, row: i32) {
@@ -2922,8 +3016,7 @@ impl PlayerController {
                     .ok()
                     .and_then(|index| VideoFit::ALL.get(index).copied())
                 {
-                    self.ctx.video_fit.set(fit);
-                    self.send(PlayerCommand::SetVideoFit(fit));
+                    self.fit_video(fit);
                 }
 
                 self.return_to_settings(PICTURE_ROW);
@@ -3024,6 +3117,7 @@ impl PlayerController {
         data.set_volume_limit(snapshot.volume_limit() as f32);
         if let Some(presenter) = self.host.as_ref().and_then(|host| host.presenter()) {
             data.set_video_moves(presenter.moves_video());
+            presenter.follow_film();
         }
         clock::publish(&data, &snapshot, live);
         self.sync_tracks(&data, &snapshot);

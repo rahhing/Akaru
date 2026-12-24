@@ -44,6 +44,7 @@ export global HomeData {
     }
 
     in-out property <bool> backdrop-enabled: true;
+    in-out property <bool> offline;
     in-out property <bool> managed-layout;
     in-out property <bool> no-sources;
     in-out property <bool> lists-connected;
@@ -183,6 +184,7 @@ export global TitleData {
     in-out property <int> source-index;
     callback play-from(int);
     callback download-episode(int);
+    callback mark-episode(int, bool);
     callback download-season();
     callback choose-copy(int, bool);
     callback close-sources();

@@ -4,8 +4,6 @@ use akaru_player::{PlaybackPhase, PlayerCommand, PlayerSnapshot, VideoFit, keyma
 #[cfg(target_os = "ios")]
 use akaru_player::{SeekMode, SeekTarget};
 use akaru_present::DesktopPresenter;
-#[cfg(target_os = "ios")]
-use akaru_present::floating::write_into_the_picture;
 use akaru_ui::{AppWindow, VideoData};
 use slint::{ComponentHandle, Timer, TimerMode};
 
@@ -176,7 +174,7 @@ impl PlayerController {
     }
 
     fn picture_place(&self, ui: &AppWindow) -> [f32; 4] {
-        let placed = self.host.as_ref().and_then(|host| host.placed.get());
+        let placed = self.host.as_ref().and_then(|host| host.framed(ui));
 
         placed.map_or_else(
             || {
@@ -240,7 +238,7 @@ impl PlayerController {
 
     #[cfg(target_os = "ios")]
     fn write_into_the_picture(&self, on: bool) {
-        write_into_the_picture(&self.session, on);
+        drop(self.session.write_into_the_picture(on));
 
         if self.session.snapshot().paused {
             self.send(PlayerCommand::Seek {

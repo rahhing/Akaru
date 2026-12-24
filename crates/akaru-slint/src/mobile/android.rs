@@ -6,6 +6,8 @@ mod motor;
 mod reminders;
 mod screen_reader;
 pub mod small_window;
+mod typing;
+mod voices;
 
 use std::{ffi::c_int, fs, io, path::PathBuf, sync::OnceLock};
 
@@ -24,7 +26,7 @@ use slint::{
 
 pub use self::{
     device_state::device, downloads::keep_going as keep_downloads_going, motor::tap,
-    reminders::reminders,
+    reminders::reminders, voices::offer as offer_voices,
 };
 use crate::{
     AppWindow, LaunchError, Options, VideoData, form, loader::cache_directory, open_window, report,
@@ -53,11 +55,15 @@ pub fn launch(app: AndroidApp) -> ! {
 
     let started = APP.get_or_init(|| app).clone();
     let outcome = start(started);
-    let status = i32::from(outcome.is_err());
+    let failed = outcome.is_err();
 
     let _reported = report(outcome);
 
-    _exit(status)
+    if failed && let Err(error) = java::with_akaru(|env, activity| activity.end(env)) {
+        eprintln!("akaru-slint: Android starts Akaru again: {error}");
+    }
+
+    _exit(i32::from(failed))
 }
 
 fn start(app: AndroidApp) -> Result<(), LaunchError> {
@@ -164,6 +170,9 @@ pub fn watch(ui: &AppWindow) {
         eprintln!("akaru-slint: Back is not heard: {error}");
     }
 
+    if let Err(error) = typing::listen() {
+        eprintln!("akaru-slint: a word counts only once it is complete: {error}");
+    }
     if let Err(error) = screen_reader::connect() {
         eprintln!("akaru-slint: screen readers can't read Akaru: {error}");
     }
@@ -200,7 +209,21 @@ pub fn select_backend() -> Result<(), PlatformError> {
 }
 
 pub fn open_sign_in(address: &str) -> Result<(), PlatformError> {
-    open_link(address)
+    let opened = java::with_akaru(|env, activity| {
+        let address = env.new_string(address)?;
+
+        activity.open_sign_in(env, &address)
+    });
+
+    match opened {
+        Ok(true) => Ok(()),
+        _ => open_link(address),
+    }
+}
+
+pub fn close_sign_in() -> Result<(), PlatformError> {
+    java::with_akaru(|env, activity| activity.close_sign_in(env))
+        .map_err(|error| PlatformError::OtherError(error.into()))
 }
 
 pub fn open_link(address: &str) -> Result<(), PlatformError> {

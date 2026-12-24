@@ -53,7 +53,7 @@ final class ListenTests: StageTest {
     XCTContext.runActivity(named: words) { _ in }
   }
 
-  func testReadAloudStartsAtTheTappedLine() throws {
+  private func openTheBook() throws {
     try Epub(title: book, lines: lines).write(to: documents.appending(path: "\(book).epub"))
     begin()
     go(to: "Manga")
@@ -65,7 +65,39 @@ final class ListenTests: StageTest {
     tell("book")
     remember([heading] + lines.prefix(3))
     press("Read aloud")
+    wait(for: "Stop reading aloud")
     rest(0.8)
+  }
+
+  func testTheDeviceReadsFromTheTappedLine() throws {
+    try openTheBook()
+    keep("the device is ready")
+    tell("the device is ready")
+    press("Play")
+    listen()
+    press("Reader settings")
+    until("the settings of the book") { shown("Pages").contains(where: \.isChosen) }
+    rest(0.8)
+    keep("book settings")
+    tell("book settings")
+    press("Scroll")
+    until("one long page") { shown("Scroll").contains(where: \.isChosen) }
+    press("Close")
+    until("the closed settings") { shown("Scroll").isEmpty }
+    rest(0.8)
+    keep("book as one long page")
+  }
+
+  func testADownloadedVoiceReadsFromTheTappedLine() throws {
+    try openTheBook()
+    press("Read aloud settings")
+    rest(0.8)
+    keep("read aloud settings")
+    tell("read aloud settings")
+    press("Compare models")
+    rest(0.8)
+    press("Kokoro 82M")
+    rest(0.5)
     keep("voice models")
     tell("voice models")
     press("Download")
@@ -82,7 +114,10 @@ final class ListenTests: StageTest {
     keep("voices")
     tell("voices")
     press("Start listening")
+    listen()
+  }
 
+  private func listen() {
     let asked = Date()
 
     wait(for: "Stop reading aloud")
@@ -119,16 +154,5 @@ final class ListenTests: StageTest {
     press("Stop reading aloud")
     waitUntilGone("Stop reading aloud")
     XCTAssertEqual(state()?.title, "")
-    press("Reader settings")
-    until("the settings of the book") { shown("Pages").contains(where: \.isChosen) }
-    rest(0.8)
-    keep("book settings")
-    tell("book settings")
-    press("Scroll")
-    until("one long page") { shown("Scroll").contains(where: \.isChosen) }
-    press("Close")
-    until("the closed settings") { shown("Scroll").isEmpty }
-    rest(0.8)
-    keep("book as one long page")
   }
 }

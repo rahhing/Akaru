@@ -174,7 +174,7 @@ fn inventory() -> Vec<SettingRow> {
         reading_rows(state.manga, state.books),
         source_rows(&sources, &streaming, Some([true; 4])),
         streaming_rows(&streaming),
-        download_rows(&downloads),
+        download_rows(&downloads, None),
         auto_download_rows(&Default::default(), &streaming),
         app_rows(presence),
         link_rows(&link, &roots),

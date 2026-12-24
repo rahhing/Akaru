@@ -2,6 +2,8 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { Modal } from "components/overlay.slint";
+import { NoticeAct, Notices } from "components/empty-state.slint";
+import { Form } from "form.slint";
 
 export global PlaybackFailure {
     in-out property <bool> visible;
@@ -9,6 +11,7 @@ export global PlaybackFailure {
     in-out property <string> advice;
     in-out property <string> alternative;
     in-out property <bool> choose-source;
+    in-out property <bool> offline;
     callback dismiss();
     callback retry();
 }
@@ -19,16 +22,20 @@ export component PlaybackFailureSheet inherits Modal {
     property <bool> choose-source: PlaybackFailure.choose-source;
     property <string> retained-alternative;
     property <bool> retained-choice;
+    property <bool> goes-online: Form.touch && PlaybackFailure.offline;
+    property <bool> retained-way-online;
     function remember() {
         if root.active {
             root.retained-alternative = root.alternative;
             root.retained-choice = root.choose-source;
+            root.retained-way-online = root.goes-online;
         }
     }
     init => { root.remember(); }
     changed active => { root.remember(); }
     changed alternative => { root.remember(); }
     changed choose-source => { root.remember(); }
+    changed goes-online => { root.remember(); }
     panel-width: 460px;
     dismiss-outside: true;
     close => { PlaybackFailure.dismiss(); }
@@ -57,6 +64,15 @@ export component PlaybackFailureSheet inherits Modal {
             text: root.retained-choice ? "Choose source" : "Try that copy";
             intent: ButtonIntent.white;
             clicked => { PlaybackFailure.retry(); }
+        }
+        if root.retained-way-online: Button {
+            interactive: root.active;
+            text: "Go online";
+            intent: ButtonIntent.white;
+            clicked => {
+                PlaybackFailure.dismiss();
+                Notices.act(NoticeAct.downloads);
+            }
         }
     }
 }

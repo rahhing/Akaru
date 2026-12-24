@@ -1,274 +1,217 @@
 use std::{
-    cell::{Cell, RefCell},
-    fmt,
+    path::{Path, PathBuf},
     rc::Rc,
-    time::{Duration, Instant},
+    thread,
+    time::{Duration, Instant as Clock},
 };
 
-use slint::{ComponentHandle, RenderingState, SetRenderingNotifierError, Timer, TimerMode};
+use i_slint_core::{animations::Instant, lengths::LogicalEdges, window::WindowInner};
+use image::{ExtendedColorType, ImageError};
+use slint::{ComponentHandle, PlatformError, Timer, TimerMode, Weak};
 
-use crate::{AppWindow, LibraryData, artwork_store::ArtworkStore};
+use crate::{AppWindow, Form, LibraryData, Styles, artwork_store::ArtworkStore};
+
+mod finger;
+mod frames;
+
+use finger::Step;
+pub use finger::{Finger, FingerError};
+pub use frames::{Frames, Spread};
 
 const SETTLE: Duration = Duration::from_secs(3);
+const PAUSE: Duration = Duration::from_millis(500);
 const TICK: Duration = Duration::from_millis(1);
-pub const SPEED: f32 = 3000.0;
-const LATE_FACTOR: f64 = 1.5;
+const STEPS_A_SECOND: u32 = 60;
+const PHONE_EDGES: LogicalEdges = LogicalEdges::new(47.0, 34.0, 0.0, 0.0);
 
-#[derive(Default)]
-struct Samples {
-    running: bool,
-    render_started: Option<Instant>,
-    presented: Vec<Instant>,
-    renders: Vec<Duration>,
+pub const SPEED: f32 = 3000.0;
+
+#[derive(Debug, thiserror::Error)]
+enum PictureError {
+    #[error("the window could not be drawn into a picture")]
+    Draw(#[from] PlatformError),
+    #[error("the picture of the scroll benchmark could not be written")]
+    Save(#[from] ImageError),
+}
+
+#[derive(Clone)]
+pub struct Plan {
+    pub length: Duration,
+    pub first: Option<Finger>,
+    pub finger: Finger,
+    pub steps_a_second: u32,
+    pub style: Option<String>,
+    pub pictures: Option<PathBuf>,
 }
 
 pub struct ScrollBench {
-    samples: Rc<RefCell<Samples>>,
-    settle: Timer,
+    plan: Plan,
+    frames: Rc<Frames>,
+    artwork: Rc<ArtworkStore>,
+    next: Timer,
     tick: Timer,
-    started: Cell<Option<Instant>>,
 }
 
-pub struct Report {
-    seconds: f64,
-    distance: f32,
-    frames: usize,
-    intervals: Spread,
-    renders: Spread,
-    late: usize,
-    artwork_pending: usize,
-}
-
-pub struct Spread {
-    median: Duration,
-    p95: Duration,
-    p99: Duration,
-    max: Duration,
+impl Default for Plan {
+    fn default() -> Self {
+        Self {
+            length: Duration::from_secs(8),
+            first: None,
+            finger: Finger::default(),
+            steps_a_second: STEPS_A_SECOND,
+            style: None,
+            pictures: None,
+        }
+    }
 }
 
 impl ScrollBench {
     pub fn start(
         ui: &AppWindow,
-        length: Duration,
+        plan: &Plan,
+        frames: Rc<Frames>,
         artwork: Rc<ArtworkStore>,
-    ) -> Result<Rc<Self>, SetRenderingNotifierError> {
-        let samples = Rc::new(RefCell::new(Samples::default()));
-        let recorder = Rc::clone(&samples);
-
-        ui.window()
-            .set_rendering_notifier(move |state, _api| record(&recorder, state))?;
-
+    ) -> Rc<Self> {
         let bench = Rc::new(Self {
-            samples,
-            settle: Timer::default(),
+            plan: plan.clone(),
+            frames,
+            artwork,
+            next: Timer::default(),
             tick: Timer::default(),
-            started: Cell::new(None),
-        });
-        let weak_bench = Rc::downgrade(&bench);
-        let handle = ui.as_weak();
-
-        bench.settle.start(TimerMode::SingleShot, SETTLE, move || {
-            let (Some(bench), Some(ui)) = (weak_bench.upgrade(), handle.upgrade()) else {
-                return;
-            };
-
-            bench.run(&ui, length, artwork.clone());
         });
 
-        Ok(bench)
+        if let Some(style) = &plan.style {
+            ui.global::<Styles>().invoke_choose(style.into());
+        }
+        if ui.global::<Form>().get_touch() {
+            WindowInner::from_pub(ui.window()).set_window_item_safe_area(PHONE_EDGES);
+        }
+
+        bench.after(ui, SETTLE, Self::prepare);
+        bench
     }
 
-    fn run(self: &Rc<Self>, ui: &AppWindow, length: Duration, artwork: Rc<ArtworkStore>) {
-        let started = Instant::now();
+    fn after(self: &Rc<Self>, ui: &AppWindow, wait: Duration, then: fn(&Rc<Self>, &AppWindow)) {
         let weak_bench = Rc::downgrade(self);
         let handle = ui.as_weak();
 
-        self.started.set(Some(started));
-        self.samples.borrow_mut().running = true;
-
-        self.tick.start(TimerMode::Repeated, TICK, move || {
-            let (Some(bench), Some(ui)) = (weak_bench.upgrade(), handle.upgrade()) else {
-                return;
-            };
-            let elapsed = started.elapsed();
-
-            ui.global::<LibraryData>()
-                .set_scroll(-(SPEED * elapsed.as_secs_f32()));
-            ui.window().request_redraw();
-
-            if elapsed >= length {
-                bench.finish(elapsed, artwork.pending());
+        self.next.start(TimerMode::SingleShot, wait, move || {
+            if let (Some(bench), Some(ui)) = (weak_bench.upgrade(), handle.upgrade()) {
+                then(&bench, &ui);
             }
         });
     }
 
-    fn finish(&self, elapsed: Duration, artwork_pending: usize) {
+    fn prepare(self: &Rc<Self>, ui: &AppWindow) {
+        let Some(first) = &self.plan.first else {
+            self.show(ui);
+            return;
+        };
+        let steps = first.steps(self.size(ui), self.plan.steps_a_second);
+        let lasts = steps.iter().map(|step| step.lasts).sum::<Duration>();
+
+        move_finger(ui.as_weak(), steps, lasts);
+        self.after(ui, lasts + SETTLE, Self::show);
+    }
+
+    fn show(self: &Rc<Self>, ui: &AppWindow) {
+        self.keep_picture(ui, "start.png");
+        self.after(ui, PAUSE, Self::run);
+    }
+
+    fn run(self: &Rc<Self>, ui: &AppWindow) {
+        println!("measuring for {:.1} s", self.plan.length.as_secs_f64());
+        self.frames.count();
+
+        if ui.global::<Form>().get_touch() {
+            let steps = self
+                .plan
+                .finger
+                .steps(self.size(ui), self.plan.steps_a_second);
+
+            move_finger(ui.as_weak(), steps, self.plan.length);
+        } else {
+            self.scroll_library(ui);
+        }
+
+        self.after(ui, self.plan.length, Self::finish);
+    }
+
+    fn scroll_library(&self, ui: &AppWindow) {
+        let started = Clock::now();
+        let handle = ui.as_weak();
+
+        self.tick.start(TimerMode::Repeated, TICK, move || {
+            if let Some(ui) = handle.upgrade() {
+                ui.global::<LibraryData>()
+                    .set_scroll(-(SPEED * started.elapsed().as_secs_f32()));
+                ui.window().request_redraw();
+            }
+        });
+    }
+
+    fn finish(self: &Rc<Self>, ui: &AppWindow) {
         self.tick.stop();
 
-        let mut samples = self.samples.borrow_mut();
-
-        samples.running = false;
-
-        match Report::from_samples(&samples, elapsed, artwork_pending) {
+        match self.frames.report() {
             Some(report) => println!("{report}"),
             None => println!("no frames were rendered while scrolling"),
         }
+        println!("artwork requests still pending: {}", self.artwork.pending());
+        self.keep_picture(ui, "end.png");
 
         let _ignored = slint::quit_event_loop();
     }
-}
 
-fn record(samples: &RefCell<Samples>, state: RenderingState) {
-    let mut samples = samples.borrow_mut();
+    fn keep_picture(&self, ui: &AppWindow, name: &str) {
+        let Some(folder) = &self.plan.pictures else {
+            return;
+        };
 
-    if !samples.running {
-        return;
-    }
-
-    match state {
-        RenderingState::BeforeRendering => samples.render_started = Some(Instant::now()),
-        RenderingState::AfterRendering => {
-            let now = Instant::now();
-
-            if let Some(started) = samples.render_started.take() {
-                samples.renders.push(now - started);
-            }
-            samples.presented.push(now);
+        if let Err(error) = picture(ui, &folder.join(name)) {
+            eprintln!("akaru-slint: {error}");
         }
-        _ => {}
+    }
+
+    fn size(&self, ui: &AppWindow) -> slint::LogicalSize {
+        ui.window().size().to_logical(ui.window().scale_factor())
     }
 }
 
-impl Report {
-    fn from_samples(samples: &Samples, elapsed: Duration, artwork_pending: usize) -> Option<Self> {
-        let intervals: Vec<Duration> = samples
-            .presented
-            .windows(2)
-            .map(|pair| pair[1] - pair[0])
-            .collect();
-        let interval_spread = Spread::of(intervals.clone())?;
-        let late_threshold = interval_spread.median.mul_f64(LATE_FACTOR);
+fn picture(ui: &AppWindow, file: &Path) -> Result<(), PictureError> {
+    let shown = ui.window().take_snapshot()?;
 
-        Some(Self {
-            seconds: elapsed.as_secs_f64(),
-            distance: SPEED * elapsed.as_secs_f32(),
-            frames: samples.presented.len(),
-            late: intervals
-                .iter()
-                .filter(|interval| **interval > late_threshold)
-                .count(),
-            intervals: interval_spread,
-            renders: Spread::of(samples.renders.clone())?,
-            artwork_pending,
-        })
-    }
+    image::save_buffer(
+        file,
+        shown.as_bytes(),
+        shown.width(),
+        shown.height(),
+        ExtendedColorType::Rgba8,
+    )?;
+
+    Ok(())
 }
 
-impl Spread {
-    pub fn of(mut values: Vec<Duration>) -> Option<Self> {
-        values.sort_unstable();
+fn move_finger(ui: Weak<AppWindow>, steps: Vec<Step>, length: Duration) {
+    thread::spawn(move || {
+        let started = Clock::now();
+        let mut due = started;
 
-        let at = |fraction: f64| {
-            let index = ((values.len() - 1) as f64 * fraction).round() as usize;
+        for step in steps.into_iter().cycle() {
+            let moved = ui.upgrade_in_event_loop(move |ui| {
+                let now = Instant::now(WindowInner::from_pub(ui.window()).context());
 
-            values[index]
-        };
+                if let Some(event) = step.event(now) {
+                    ui.window().dispatch_event(event);
+                }
+            });
 
-        Some(Self {
-            median: *values.get(values.len() / 2)?,
-            p95: at(0.95),
-            p99: at(0.99),
-            max: *values.last()?,
-        })
-    }
-}
+            if moved.is_err() || started.elapsed() >= length {
+                return;
+            }
 
-impl fmt::Display for Spread {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "median {:.2} ms, p95 {:.2} ms, p99 {:.2} ms, max {:.2} ms",
-            milliseconds(self.median),
-            milliseconds(self.p95),
-            milliseconds(self.p99),
-            milliseconds(self.max),
-        )
-    }
-}
-
-impl fmt::Display for Report {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(
-            formatter,
-            "scrolled {:.0} px in {:.2} s at {SPEED:.0} px/s",
-            self.distance, self.seconds
-        )?;
-        writeln!(
-            formatter,
-            "frames: {} ({:.1} per second)",
-            self.frames,
-            self.frames as f64 / self.seconds
-        )?;
-        writeln!(formatter, "frame interval: {}", self.intervals)?;
-        writeln!(formatter, "render time: {}", self.renders)?;
-        writeln!(
-            formatter,
-            "late frames (over {LATE_FACTOR}x the median interval): {}",
-            self.late
-        )?;
-        write!(
-            formatter,
-            "artwork requests still pending: {}",
-            self.artwork_pending
-        )
-    }
-}
-
-fn milliseconds(duration: Duration) -> f64 {
-    duration.as_secs_f64() * 1000.0
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn milliseconds_list(values: &[u64]) -> Vec<Duration> {
-        values.iter().copied().map(Duration::from_millis).collect()
-    }
-
-    #[test]
-    fn spread_reports_percentiles_of_sorted_values() {
-        let spread = Spread::of(milliseconds_list(&[9, 1, 5, 3, 7, 2, 8, 4, 6, 10]))
-            .expect("ten values have a spread");
-
-        assert_eq!(spread.median, Duration::from_millis(6));
-        assert_eq!(spread.p95, Duration::from_millis(10));
-        assert_eq!(spread.max, Duration::from_millis(10));
-    }
-
-    #[test]
-    fn an_empty_sample_has_no_spread() {
-        assert!(Spread::of(Vec::new()).is_none());
-    }
-
-    #[test]
-    fn late_frames_are_counted_against_the_median_interval() {
-        let origin = Instant::now();
-        let samples = Samples {
-            running: false,
-            render_started: None,
-            presented: [0, 7, 14, 21, 35, 42]
-                .iter()
-                .map(|offset| origin + Duration::from_millis(*offset))
-                .collect(),
-            renders: milliseconds_list(&[2, 2, 3, 2, 2, 2]),
-        };
-
-        let report = Report::from_samples(&samples, Duration::from_secs(1), 0)
-            .expect("six frames make a report");
-
-        assert_eq!(report.frames, 6);
-        assert_eq!(report.late, 1);
-        assert_eq!(report.intervals.max, Duration::from_millis(14));
-    }
+            due += step.lasts;
+            thread::sleep(due.saturating_duration_since(Clock::now()));
+        }
+    });
 }
