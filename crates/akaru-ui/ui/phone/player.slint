@@ -95,6 +95,7 @@ component PhoneEpisodes inherits Rectangle {
 
 component UprightControls inherits Rectangle {
     in property <length> picture-end;
+    out property <length> moves-end: main.y + main.height;
     property <length> inner: root.width - 2 * Form.margin;
     property <bool> loud: VideoData.style == PlayerStyle.big-type;
 
@@ -195,6 +196,7 @@ component UprightControls inherits Rectangle {
 
 component SidewaysControls inherits Rectangle {
     in property <float> presence;
+    in property <float> titled: 1;
     property <length> left: max(20px, Form.safe.left);
     property <length> right: max(20px, Form.safe.right);
     property <length> foot: max(12px, Form.safe.bottom);
@@ -224,9 +226,12 @@ component SidewaysControls inherits Rectangle {
         spacing: 12px;
 
         PlayerSheet {
-            width: back.preferred-width;
+            width: 52px + (back.preferred-width - 52px) * root.titled;
+            clip: root.titled < 1;
 
             back := HorizontalLayout {
+                x: 0px;
+                width: self.preferred-width;
                 padding-left: 2px;
                 padding-right: root.loud ? 2px : 18px;
                 spacing: 6px;
@@ -236,6 +241,7 @@ component SidewaysControls inherits Rectangle {
                 if !root.loud: VerticalLayout {
                     alignment: center;
                     max-width: root.width * 0.42;
+                    opacity: root.titled;
 
                     Text {
                         text: VideoData.episode-title;
@@ -286,6 +292,7 @@ component SidewaysControls inherits Rectangle {
     }
 
     if root.loud: VerticalLayout {
+        opacity: root.titled;
         x: root.left;
         y: line.y - self.height - 2px;
         width: root.width - root.left - root.right - 250px;
@@ -395,18 +402,24 @@ export component PhonePlayerPage inherits Rectangle {
         if root.upright { PlayerTouch.list-episodes(); }
     }
 
+    function leave-room(moves-end: length) {
+        PlayerTouch.free-top = !root.upright ? 0px : Form.slim ? root.picture-top + root.picture-height : moves-end;
+    }
+
     init => {
         VideoData.tight = true;
         VideoData.pointer-on-controls = false;
         PlayerStage.seek-fraction = -1;
         PlayerStage.pressed = false;
         root.skip-words = VideoData.skip-label;
+        root.leave-room(0px);
         root.place();
         root.list();
     }
     changed frame => { root.place(); }
     changed upright => {
         PlayerStage.pressed = false;
+        if !root.upright { root.leave-room(0px); }
         root.list();
     }
     changed pressed => {
@@ -465,6 +478,9 @@ export component PhonePlayerPage inherits Rectangle {
     }
 
     if root.upright: UprightControls {
+        init => { root.leave-room(self.moves-end); }
+        changed moves-end => { root.leave-room(self.moves-end); }
+
         width: root.width;
         height: root.height;
         picture-end: root.picture-top + root.picture-height;
@@ -476,6 +492,7 @@ export component PhonePlayerPage inherits Rectangle {
         width: root.width;
         height: root.height;
         presence: controls.amount;
+        titled: 1 - rest.amount;
     }
 
     preview := SeekPreview {

@@ -353,6 +353,7 @@ export component AppWindow inherits Window {
 
     property <bool> editing: FieldFocus.editing;
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
+    property <length> link-chat-top: root.page == PageKind.player && Form.phone && Form.keyboard == 0px ? max(ShellLayout.top, PlayerTouch.free-top) : ShellLayout.top;
     out property <bool> chrome: root.framed-page(root.page);
     property <bool> standalone: root.page == PageKind.sign-in || root.page == PageKind.profiles || root.page == PageKind.onboarding;
     property <float> bar-presence: root.page == PageKind.search && SearchData.advanced ? 0 : 1;
@@ -1049,7 +1050,7 @@ export component AppWindow inherits Window {
             x: ShellLayout.left + 16px;
             y: root.height - max(Form.keyboard, root.link-chat-bottom) - self.height - 16px + self.rise;
             width: min(400px, root.width - ShellLayout.left - ShellLayout.right - 32px);
-            height: min(500px, root.height - ShellLayout.top - max(Form.keyboard, root.link-chat-bottom) - 32px);
+            height: min(500px, root.height - root.link-chat-top - max(Form.keyboard, root.link-chat-bottom) - 32px);
         }
 
         link := Presence {
