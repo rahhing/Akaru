@@ -13,7 +13,10 @@ use i_slint_core::{
 use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, Rgb8Pixel, VecModel, platform::Key};
 
 use super::{
-    super::save,
+    super::{
+        overlay_order::{FRONT_TO_BACK, Overlay},
+        save,
+    },
     access::{buried_controls, clickables, every_item, label, placed, shown},
     session::{in_its_own_process, load, offline_session_of, seed_pictures},
     step,
@@ -1648,6 +1651,92 @@ fn a_turn_and_back_changes_nothing_on_a_tablet() {
 fn a_turn_and_back_changes_nothing_on_a_laid_tablet() {
     if runs_alone("a_turn_and_back_changes_nothing_on_a_laid_tablet") {
         a_turn_changes_nothing(LAID_TABLET, TABLET);
+    }
+}
+
+fn what_is_open_turns_along(size: PhysicalSize, turned: PhysicalSize, closing: &[&str]) {
+    let mut walk = Walk::new(size);
+    let mut changed = Vec::new();
+    let mut closed = Vec::new();
+
+    let looks = |walk: &Walk| {
+        let names: BTreeSet<_> = walk.offered().into_iter().collect();
+
+        (names, walk.pump.pixels.borrow().clone())
+    };
+    let open = |walk: &Walk, overlay: &Overlay| {
+        (overlay.open)(&walk.ui);
+        walk.wait(TURN);
+    };
+    let close = |walk: &Walk, overlay: &Overlay| {
+        walk.press_back();
+        walk.settle();
+
+        assert!(!(overlay.is_open)(&walk.ui), "{}", overlay.name);
+    };
+
+    walk.settle();
+    for overlay in &FRONT_TO_BACK {
+        open(&walk, overlay);
+        walk.turn(turned);
+        walk.wait(TURN);
+        walk.take("open", &format!("{}-turned", overlay.name));
+
+        if (overlay.is_open)(&walk.ui) {
+            let (kept, picture) = looks(&walk);
+
+            close(&walk, overlay);
+            open(&walk, overlay);
+            walk.take("open", &format!("{}-fresh", overlay.name));
+
+            let (fresh, fresh_picture) = looks(&walk);
+            let told = |what, name: &str| format!("{} {what} {name}", overlay.name);
+
+            changed.extend(fresh.difference(&kept).map(|name| told("lost", name)));
+            changed.extend(kept.difference(&fresh).map(|name| told("gained", name)));
+
+            if !same_picture(&picture, &fresh_picture) {
+                changed.push(told("looks", "different"));
+            }
+
+            close(&walk, overlay);
+        } else {
+            closed.push(overlay.name);
+        }
+
+        walk.turn(size);
+        walk.wait(TURN);
+    }
+
+    assert!(changed.is_empty(), "{changed:#?}");
+    assert_eq!(closed, closing);
+}
+
+#[test]
+fn what_is_open_turns_along_with_a_phone() {
+    if runs_alone("what_is_open_turns_along_with_a_phone") {
+        what_is_open_turns_along(PHONE, TURNED, &[]);
+    }
+}
+
+#[test]
+fn what_is_open_turns_along_with_a_turned_phone() {
+    if runs_alone("what_is_open_turns_along_with_a_turned_phone") {
+        what_is_open_turns_along(TURNED, PHONE, &[]);
+    }
+}
+
+#[test]
+fn what_is_open_turns_along_with_a_tablet() {
+    if runs_alone("what_is_open_turns_along_with_a_tablet") {
+        what_is_open_turns_along(TABLET, LAID_TABLET, &["more menu"]);
+    }
+}
+
+#[test]
+fn what_is_open_turns_along_with_a_laid_tablet() {
+    if runs_alone("what_is_open_turns_along_with_a_laid_tablet") {
+        what_is_open_turns_along(LAID_TABLET, TABLET, &["more menu"]);
     }
 }
 

@@ -6,13 +6,13 @@ use crate::{
     PlaybackFailure, RewatchData, Router, ShellLayout, SpotlightData, TitleMenu, TtsData, TtsPanel,
 };
 
-struct Overlay {
-    name: &'static str,
-    open: fn(&AppWindow),
-    is_open: fn(&AppWindow) -> bool,
+pub(super) struct Overlay {
+    pub name: &'static str,
+    pub open: fn(&AppWindow),
+    pub is_open: fn(&AppWindow) -> bool,
 }
 
-const FRONT_TO_BACK: [Overlay; 11] = [
+pub(super) const FRONT_TO_BACK: [Overlay; 11] = [
     Overlay {
         name: "more menu",
         open: |ui| ui.global::<NavState>().set_more_open(true),

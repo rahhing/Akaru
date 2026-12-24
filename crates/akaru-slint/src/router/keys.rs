@@ -111,9 +111,7 @@ impl Router {
             return handled;
         }
 
-        let by_finger = ui.global::<Form>().get_touch() && !ui.global::<FocusState>().get_visible();
-
-        if by_finger && closes(pressed) {
+        if by_finger(&ui) && closes(pressed) {
             return controller.back() || self.back();
         }
 
@@ -171,6 +169,10 @@ impl Router {
     }
 
     fn return_to_bar(&self, ui: &AppWindow, key: i32) {
+        if by_finger(ui) {
+            return;
+        }
+
         ui.global::<FocusState>().set_visible(true);
         self.focus_bar(ui, key);
     }
@@ -360,6 +362,10 @@ impl Router {
 
 fn tabs(pressed: &Pressed) -> bool {
     pressed.focus_key() == Key::Tab
+}
+
+fn by_finger(ui: &AppWindow) -> bool {
+    ui.global::<Form>().get_touch() && !ui.global::<FocusState>().get_visible()
 }
 
 fn closes(pressed: &Pressed) -> bool {
