@@ -228,9 +228,9 @@ component HeadFacts inherits HorizontalLayout {
     in property <string> score;
     in property <[string]> facts;
     in property <length> size: 14px;
+    property <int> last: root.facts.length - 1;
 
     height: root.score == "" && root.facts.length == 0 ? 0px : ceil(root.size * 1.28 / 1px) * 1px;
-    alignment: start;
 
     if root.score != "": Fact {
         text: root.score;
@@ -238,11 +238,27 @@ component HeadFacts inherits HorizontalLayout {
         color: Theme.ink;
     }
 
-    for fact[index] in root.facts: Fact {
-        text: fact;
+    for index in max(0, root.last): Fact {
+        text: root.facts[index];
         font-size: root.size;
-        overflow: index == root.facts.length - 1 || fact.character-count > 32 ? elide : clip;
+        max-width: self.text.character-count > 32 ? root.width * 0.4 : 10000px;
+        overflow: self.text.character-count > 32 ? elide : clip;
         visible: self.width >= min(self.preferred-width, 72px);
+    }
+
+    if root.last >= 0: Rectangle {
+        min-width: 0px;
+        preferred-width: 72px;
+        horizontal-stretch: 1;
+
+        Fact {
+            x: 0px;
+            width: parent.width;
+            text: root.facts[root.last];
+            font-size: root.size;
+            overflow: elide;
+            visible: self.width >= min(self.preferred-width, 72px);
+        }
     }
 }
 

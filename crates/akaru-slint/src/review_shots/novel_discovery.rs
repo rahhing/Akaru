@@ -16,7 +16,7 @@ use crate::{
     ShellLayout, Slide, appearance,
     navigation::Page,
     pages::{notice, novels::catalogue::show_details},
-    styles,
+    styles, text,
 };
 
 const TITLES: [&str; 16] = [
@@ -202,6 +202,51 @@ fn a_preview_leaves_when_the_list_scrolls() {
 
     assert!(data.get_grid_scroll() < 0.);
     assert!(!preview.get_open());
+}
+
+#[test]
+fn the_genres_make_room_for_the_other_facts_of_a_novel() {
+    let (pump, ui, _context) = review_window(1600, 900);
+    let data = ui.global::<NovelsData>();
+    let facts = [
+        "2012",
+        "Winter Quill, A Writer Under Another Name",
+        "8 Volumes (Complete)",
+        "Action, Adventure, Comedy, Drama, Fantasy, Historical, Mystery, Romance, Supernatural",
+    ];
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    styles::offer(&ui);
+    data.set_title(TITLES[0].into());
+    data.set_score_text("8.15 · 294 votes".into());
+    data.set_facts(text::facts(facts.map(String::from)));
+    data.set_entry(true);
+    ui.set_page(PageKind::Novels);
+
+    for style in styles::STYLES {
+        let mut settings = ProfileSettings::default();
+
+        settings.appearance.style = style.key.into();
+        appearance::apply(&ui, &settings, &[]);
+        pump.pass(Duration::from_millis(100));
+
+        let places = facts
+            .iter()
+            .flat_map(|fact| all_labelled(&ui, fact))
+            .collect::<Vec<_>>();
+        let gaps = places
+            .windows(2)
+            .map(|pair| pair[1].min_x() - pair[0].max_x())
+            .collect::<Vec<_>>();
+
+        assert!(places.len() >= 3, "{}: {places:?}", style.key);
+        assert!(
+            gaps.iter()
+                .all(|gap| *gap > 4. && (gap - gaps[0]).abs() <= 1.),
+            "{}: {gaps:?}",
+            style.key
+        );
+    }
 }
 
 #[test]
