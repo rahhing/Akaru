@@ -78,6 +78,7 @@ import { GridMetrics } from "components/grid.slint";
 import { LibrariesPage, LibraryPage } from "libraries.slint";
 import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, BackdropSpotlightData, PlayerEpisode, PlayerFact, PlayerStyle, TitleData, TrackRow, VideoData } from "pages.slint";
 import { PlayerPage } from "player.slint";
+import { ClockShade } from "phone/parts.slint";
 import { PhonePlayerPage } from "phone/player.slint";
 import { PlayerTouch } from "phone/touch.slint";
 export { PlayerTouch }
@@ -821,6 +822,8 @@ export component AppWindow inherits Window {
         }
 
         }
+
+        if Form.touch && Form.safe.top > 0px && root.chrome: ClockShade { width: root.width; }
 
         NavigationHost {
             width: root.width;
