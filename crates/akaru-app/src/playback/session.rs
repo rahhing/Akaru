@@ -405,6 +405,24 @@ impl PlaybackSession {
             })
             .await
     }
+
+    pub async fn original_file(&self, part: u32) -> Result<Option<Url>, MediaError> {
+        let (profile, session) = self.connection()?;
+        let item = self.update.item.clone();
+        let version = self.source.version.clone();
+
+        profile
+            .run(async move {
+                let Some(previews) = session.source.seek_previews() else {
+                    return Ok(None);
+                };
+
+                Ok(previews
+                    .original_file(&item, &version, part as usize)
+                    .await?)
+            })
+            .await
+    }
 }
 
 #[derive(Deserialize)]

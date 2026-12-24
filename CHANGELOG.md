@@ -11,6 +11,12 @@
   beside another one.
 - Let a click on the left or right side move through a long strip too, and said so
   when there is no earlier page.
+- Brought back the picture above the seek bar for videos from a server, a debrid service
+  or an online source. One slow answer used to end the pictures for the rest of the
+  video, and some showed another moment.
+- Showed those pictures for transcoded videos too, when the server has none of its own,
+  and for web videos. The place under the pointer now comes first, and the pictures of a
+  whole episode take far less data.
 - Kept the audio and subtitles somebody picks for a title and used them the next
   time, for a show across its episodes. The settings menu of the player leads
   back to the defaults.

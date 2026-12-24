@@ -5,7 +5,7 @@ mod plan;
 mod tests;
 
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     path::PathBuf,
     sync::{
         Arc, Weak,
@@ -32,6 +32,8 @@ const DECODED_FRAMES: usize = 48;
 const FOCUS_SPAN: Duration = Duration::from_secs(4);
 const FOCUS_RADIUS: u32 = 8;
 const RETRY_AFTER: Duration = Duration::from_secs(20);
+const HOVERED_RETRY_AFTER: Duration = Duration::from_secs(3);
+const KEYFRAME_REACH: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -41,6 +43,22 @@ pub enum StoryboardStatus {
     Complete,
     NoVideo,
     Unavailable,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sweep {
+    #[default]
+    Exact,
+    Keyframes,
+    HoveredOnly,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Shot {
+    pub slot: u32,
+    pub target: Duration,
+    pub exact: bool,
+    pub hovered: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -58,22 +76,44 @@ fn from_millis(ms: u32) -> Duration {
 }
 
 struct Deferral {
+    failed_at: Instant,
     retry_at: Instant,
     attempts: u32,
+}
+
+#[derive(Clone, Copy)]
+struct Rest {
+    since: Instant,
+    until: Instant,
+}
+
+impl Rest {
+    fn is_over(self, now: Instant, hovered: bool) -> bool {
+        self.until <= now || (hovered && self.since + HOVERED_RETRY_AFTER <= now)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Capture {
+    target_ms: u32,
+    at_ms: u32,
 }
 
 #[derive(Default)]
 struct State {
     frames: BTreeMap<u32, Arc<[u8]>>,
-    targets: Vec<u32>,
+    captures: Vec<Capture>,
     duration: Option<Duration>,
     floor: Duration,
     plan: Option<Plan>,
     covered: Vec<bool>,
+    sweep: Sweep,
+    exact: BTreeSet<u32>,
+    returned: Vec<u32>,
     deferred: BTreeMap<u32, Deferral>,
     cursor: u32,
     focus: Option<(u32, Instant)>,
-    resume_at: Option<Instant>,
+    rest: Option<Rest>,
     status: StoryboardStatus,
     indexed: bool,
 }
@@ -85,27 +125,47 @@ impl State {
         };
         let plan = Plan::new(duration, self.floor);
 
-        self.covered = vec![false; plan.slots() as usize];
-        for target in &self.targets {
-            self.covered[plan.slot_of(from_millis(*target)) as usize] = true;
-        }
         self.plan = Some(plan);
+        self.covered = vec![false; plan.slots() as usize];
+        for capture in std::mem::take(&mut self.captures) {
+            self.note(capture);
+        }
+
         self.cursor = 0;
+        self.exact.clear();
+        self.returned.clear();
         self.deferred.clear();
         if self.status == StoryboardStatus::Complete {
             self.status = StoryboardStatus::Filling;
         }
     }
 
-    fn note(&mut self, target_ms: u32) {
-        self.targets.push(target_ms);
+    fn note(&mut self, capture: Capture) {
+        self.captures.push(capture);
 
-        if let Some(plan) = self.plan {
-            let slot = plan.slot_of(from_millis(target_ms));
+        let Some(plan) = self.plan else {
+            return;
+        };
+        let target = from_millis(capture.target_ms);
 
-            self.covered[slot as usize] = true;
-            self.deferred.remove(&slot);
-        }
+        let slot = plan.slot_of(target);
+        let (first, last) = if capture.at_ms == capture.target_ms {
+            (slot, slot)
+        } else {
+            let earliest = target
+                .saturating_sub(KEYFRAME_REACH)
+                .min(from_millis(capture.at_ms));
+
+            (
+                plan.slot_of(earliest),
+                plan.slot_of(target + KEYFRAME_REACH),
+            )
+        };
+
+        self.covered[first as usize..=last as usize].fill(true);
+        self.covered[slot as usize] = true;
+        self.deferred
+            .retain(|deferred, _| !(first..=last).contains(deferred));
     }
 
     fn open(&self, slot: u32, now: Instant) -> bool {
@@ -116,34 +176,55 @@ impl State {
                 .is_none_or(|deferral| deferral.retry_at <= now)
     }
 
-    fn focused(&self, plan: Plan, now: Instant) -> Option<u32> {
-        let (focus_ms, since) = self.focus?;
+    fn hovered(&self, plan: Plan, now: Instant) -> Option<u32> {
+        self.focus
+            .filter(|(_, since)| now.duration_since(*since) <= FOCUS_SPAN)
+            .map(|(at_ms, _)| plan.slot_of(from_millis(at_ms)))
+    }
 
-        if now.duration_since(since) > FOCUS_SPAN {
-            return None;
-        }
+    fn is_pictured(&self, plan: Plan, slot: u32) -> bool {
+        let target = millis(plan.target(slot));
 
-        let center = plan.slot_of(from_millis(focus_ms));
+        self.nearest(target)
+            .is_some_and(|(at_ms, _)| at_ms.abs_diff(target) <= millis(plan.interval() / 2))
+    }
 
-        (0..=FOCUS_RADIUS).find_map(|distance| {
-            [center.checked_sub(distance), center.checked_add(distance)]
-                .into_iter()
-                .flatten()
-                .find(|slot| *slot < plan.slots() && self.open(*slot, now))
+    fn hovered_shot(&self, plan: Plan, now: Instant) -> Option<Shot> {
+        let slot = self.hovered(plan, now)?;
+        let is_waiting = self.rest.is_some_and(|rest| !rest.is_over(now, true))
+            || self
+                .deferred
+                .get(&slot)
+                .is_some_and(|deferral| deferral.failed_at + HOVERED_RETRY_AFTER > now);
+
+        (!is_waiting && !self.exact.contains(&slot) && !self.is_pictured(plan, slot)).then(|| {
+            Shot {
+                slot,
+                target: plan.target(slot),
+                exact: true,
+                hovered: true,
+            }
         })
     }
 
-    fn next(&mut self, now: Instant) -> Option<(u32, Duration)> {
-        if self.status != StoryboardStatus::Filling
-            || self.resume_at.is_some_and(|resume_at| resume_at > now)
-        {
-            return None;
+    fn sweep_slot(&mut self, plan: Plan, now: Instant) -> Option<u32> {
+        if let Some(center) = self.hovered(plan, now) {
+            let neighbour = (0..=FOCUS_RADIUS).find_map(|distance| {
+                [center.checked_sub(distance), center.checked_add(distance)]
+                    .into_iter()
+                    .flatten()
+                    .find(|slot| *slot < plan.slots() && self.open(*slot, now))
+            });
+
+            if neighbour.is_some() {
+                return neighbour;
+            }
         }
 
-        let plan = self.plan?;
-
-        if let Some(slot) = self.focused(plan, now) {
-            return Some((slot, plan.target(slot)));
+        while let Some(slot) = self.returned.pop() {
+            if self.open(slot, now) {
+                return Some(slot);
+            }
         }
 
         while self.cursor < plan.sweep_len() {
@@ -153,24 +234,60 @@ impl State {
             if let Some(slot) = plan.sweep_slot(position)
                 && self.open(slot, now)
             {
-                return Some((slot, plan.target(slot)));
+                return Some(slot);
             }
         }
 
-        if let Some(slot) = self
-            .deferred
+        self.deferred
             .iter()
             .find(|(_, deferral)| deferral.retry_at <= now)
             .map(|(slot, _)| *slot)
-        {
-            return Some((slot, plan.target(slot)));
+    }
+
+    fn next(&mut self, now: Instant) -> Option<Shot> {
+        if matches!(
+            self.status,
+            StoryboardStatus::NoVideo | StoryboardStatus::Unavailable
+        ) {
+            return None;
         }
 
-        if self.deferred.is_empty() && self.covered.iter().all(|covered| *covered) {
+        let plan = self.plan?;
+
+        if let Some(shot) = self.hovered_shot(plan, now) {
+            return Some(shot);
+        }
+
+        if self.status == StoryboardStatus::Complete
+            || self.sweep == Sweep::HoveredOnly
+            || self.rest.is_some_and(|rest| !rest.is_over(now, false))
+        {
+            return None;
+        }
+
+        if let Some(slot) = self.sweep_slot(plan, now) {
+            return Some(Shot {
+                slot,
+                target: plan.target(slot),
+                exact: self.sweep == Sweep::Exact,
+                hovered: false,
+            });
+        }
+
+        if self.covered.iter().all(|covered| *covered) {
             self.status = StoryboardStatus::Complete;
         }
 
         None
+    }
+
+    fn is_superseded(&self, shot: Shot, now: Instant) -> bool {
+        self.plan
+            .and_then(|plan| self.hovered_shot(plan, now))
+            .is_some_and(|wanted| {
+                wanted.slot != shot.slot
+                    && (!shot.hovered || wanted.slot.abs_diff(shot.slot) > FOCUS_RADIUS)
+            })
     }
 
     fn nearest(&self, at_ms: u32) -> Option<(u32, Arc<[u8]>)> {
@@ -228,6 +345,13 @@ impl Storyboard {
         self.state.lock().status
     }
 
+    pub fn is_filling(&self) -> bool {
+        !matches!(
+            self.status(),
+            StoryboardStatus::NoVideo | StoryboardStatus::Unavailable
+        )
+    }
+
     pub fn plan(&self) -> Option<Plan> {
         self.state.lock().plan
     }
@@ -264,6 +388,10 @@ impl Storyboard {
             state.floor = interval;
             state.replan();
         }
+    }
+
+    pub fn set_sweep(&self, sweep: Sweep) {
+        self.state.lock().sweep = sweep;
     }
 
     pub fn add_index(&self, index: ServerIndex) {
@@ -306,19 +434,19 @@ impl Storyboard {
         self.find_frame(at, None)
     }
 
-    /// The hover tooltip must not reuse a distant still while its target is loading.
     pub fn hover_frame(&self, at: Duration) -> Option<PreviewFrame> {
-        let span = self
-            .plan()
-            .map_or(MAX_INTERVAL, |plan| plan.interval().min(MAX_INTERVAL));
+        let span = self.plan().map_or(MAX_INTERVAL, |plan| plan.interval());
+
         self.find_frame(at, Some(span))
     }
 
     fn find_frame(&self, at: Duration, tolerance: Option<Duration>) -> Option<PreviewFrame> {
         let (at_ms, jpeg) = self.state.lock().nearest(millis(at))?;
+
         if tolerance.is_some_and(|span| at_ms.abs_diff(millis(at)) > millis(span)) {
             return None;
         }
+
         let mut decoded = self.decoded.lock();
 
         if let Some(index) = decoded.iter().position(|(ms, _)| *ms == at_ms) {
@@ -362,7 +490,10 @@ impl Storyboard {
             if let Some(jpeg) = &record.jpeg {
                 state.frames.insert(record.at_ms, Arc::clone(jpeg));
             }
-            state.note(record.target_ms);
+            state.note(Capture {
+                target_ms: record.target_ms,
+                at_ms: record.at_ms,
+            });
         }
         self.version.fetch_add(1, Ordering::AcqRel);
         self.append(&record);
@@ -379,7 +510,7 @@ impl Storyboard {
         }
     }
 
-    pub(crate) fn next_slot(&self) -> Option<(u32, Duration)> {
+    pub(crate) fn next_shot(&self) -> Option<Shot> {
         if !self.is_restored() || self.is_held() {
             return None;
         }
@@ -393,31 +524,67 @@ impl Storyboard {
         }
 
         let state = self.state.lock();
+        let now = Instant::now();
+
+        let is_hovered = state
+            .focus
+            .is_some_and(|(_, since)| now.duration_since(since) <= FOCUS_SPAN);
 
         state.plan.is_none()
             && state.status == StoryboardStatus::Filling
-            && state
-                .resume_at
-                .is_none_or(|resume_at| resume_at <= Instant::now())
+            && (is_hovered || state.sweep != Sweep::HoveredOnly)
+            && state.rest.is_none_or(|rest| rest.is_over(now, is_hovered))
+    }
+
+    pub(crate) fn is_superseded(&self, shot: Shot) -> bool {
+        self.state.lock().is_superseded(shot, Instant::now())
+    }
+
+    pub(crate) fn put_back(&self, shot: Shot) {
+        if !shot.hovered {
+            self.state.lock().returned.push(shot.slot);
+        }
+    }
+
+    pub(crate) fn mark_exact(&self, shot: Shot) {
+        if shot.exact {
+            self.state.lock().exact.insert(shot.slot);
+        }
     }
 
     pub(crate) fn defer(&self, slot: u32) {
+        let now = Instant::now();
         let mut state = self.state.lock();
 
-        let deferral = state.deferred.entry(slot).or_insert(Deferral {
-            retry_at: Instant::now(),
-            attempts: 0,
-        });
+        let attempts = state
+            .deferred
+            .get(&slot)
+            .map_or(0, |deferral| deferral.attempts);
         let wait = RETRY_AFTER
-            .saturating_mul(1 << deferral.attempts.min(8))
+            .saturating_mul(1 << attempts.min(8))
             .min(LONGEST_RETRY);
 
-        deferral.attempts += 1;
-        deferral.retry_at = Instant::now() + wait;
+        state.deferred.insert(
+            slot,
+            Deferral {
+                failed_at: now,
+                retry_at: now + wait,
+                attempts: attempts + 1,
+            },
+        );
     }
 
     pub(crate) fn back_off(&self, wait: Duration) {
-        self.state.lock().resume_at = Some(Instant::now() + wait);
+        let now = Instant::now();
+
+        self.state.lock().rest = Some(Rest {
+            since: now,
+            until: now + wait,
+        });
+    }
+
+    pub(crate) fn recover(&self) {
+        self.state.lock().rest = None;
     }
 
     pub(crate) fn finish(&self, status: StoryboardStatus) {
@@ -440,7 +607,10 @@ impl Storyboard {
                 if let Some(jpeg) = record.jpeg {
                     state.frames.insert(record.at_ms, jpeg);
                 }
-                state.targets.push(record.target_ms);
+                state.captures.push(Capture {
+                    target_ms: record.target_ms,
+                    at_ms: record.at_ms,
+                });
             }
             state.replan();
         }

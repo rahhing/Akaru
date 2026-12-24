@@ -30,7 +30,7 @@ use tokio::{sync::mpsc, task::JoinHandle};
 use crate::{
     navigation::{PlayRequest, StreamTarget},
     pages::Context,
-    stream::{StreamError, StreamRelay},
+    stream::{RelayAddresses, StreamError, StreamRelay},
 };
 
 const UPDATE_INTERVAL: Duration = Duration::from_secs(10);
@@ -345,7 +345,7 @@ pub struct Part {
 
 pub struct Remote {
     playback: Arc<PlaybackSession>,
-    _relay: Option<StreamRelay>,
+    relay: Option<StreamRelay>,
     subtitles: Vec<(i32, String)>,
 }
 
@@ -1074,7 +1074,7 @@ pub(crate) async fn remote(
         web: None,
         remote: Some(Remote {
             playback,
-            _relay: relay,
+            relay,
             subtitles,
         }),
     })
@@ -1130,6 +1130,10 @@ impl Remote {
 
     pub(crate) fn key(&self) -> &TitleKey {
         self.playback.key()
+    }
+
+    pub(crate) fn relay_addresses(&self) -> Option<RelayAddresses> {
+        self.relay.as_ref().map(StreamRelay::addresses)
     }
 
     fn index(&self, track: &Track) -> Option<i32> {

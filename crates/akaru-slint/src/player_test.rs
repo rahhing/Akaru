@@ -594,3 +594,47 @@ fn a_held_key_stops_at_full_volume() {
     video.invoke_set_volume(400.0);
     reach(150.0);
 }
+
+fn the_seek_bar_shows_pictures(style: PlayerStyle) {
+    let stage = Stage::open(style);
+    let video = stage.video();
+    let across = WIDTH as f32 / 2.0;
+
+    let line = (700..HEIGHT as i32)
+        .step_by(4)
+        .find(|&y| {
+            stage.move_pointer(across, y as f32);
+            stage.pump.step();
+            !video.get_preview_time().is_empty()
+        })
+        .expect("a seek bar under the pointer");
+
+    wait_for(&stage.pump, "the hovered picture", || {
+        video.get_thumbnails_ready() && video.get_preview_image().size().width > 0
+    });
+
+    let size = video.get_preview_image().size();
+    let ratio = size.width as f32 / size.height as f32;
+
+    assert!((video.get_preview_ratio() - ratio).abs() < 0.01);
+
+    stage.move_pointer(across, line as f32 - 400.0);
+    wait_for(&stage.pump, "the picture to leave", || {
+        !video.get_thumbnails_ready()
+    });
+}
+
+#[test]
+fn the_islands_seek_bar_shows_pictures() {
+    the_seek_bar_shows_pictures(PlayerStyle::Islands);
+}
+
+#[test]
+fn the_floating_seek_bar_shows_pictures() {
+    the_seek_bar_shows_pictures(PlayerStyle::Floating);
+}
+
+#[test]
+fn the_big_type_seek_bar_shows_pictures() {
+    the_seek_bar_shows_pictures(PlayerStyle::BigType);
+}

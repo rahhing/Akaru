@@ -143,8 +143,8 @@ export component SeekPreview inherits Rectangle {
     in property <Point> page;
     in property <length> page-width;
     out property <VideoFrostRect> frost: root.visible ? caption.frost : {};
-    property <bool> framed: VideoData.thumbnails-ready && VideoData.preview-image.width > 0;
-    property <float> ratio: root.framed ? VideoData.preview-image.width / max(1, VideoData.preview-image.height) : 16 / 9;
+    property <bool> framed: VideoData.thumbnails-ready;
+    property <float> ratio: max(0.1, VideoData.preview-ratio);
     property <length> frame-height: min(180px, 268px / root.ratio);
     property <length> frame-width: ceil(root.frame-height * root.ratio / 1px) * 1px;
     property <length> anchor: PlayerStage.seek-x - root.page.x + PlayerStage.seek-width * max(0, PlayerStage.seek-fraction);
@@ -176,8 +176,9 @@ export component SeekPreview inherits Rectangle {
         Rectangle {
             border-radius: 16px;
             clip: true;
+            background: Overlay.light.with-alpha(0.12);
 
-            FillPicture {
+            if VideoData.preview-image.width > 0: FillPicture {
                 width: parent.width;
                 height: parent.height;
                 source: VideoData.preview-image;
