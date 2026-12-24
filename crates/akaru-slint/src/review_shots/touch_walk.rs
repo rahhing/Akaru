@@ -37,6 +37,10 @@ const PHONE: PhysicalSize = PhysicalSize {
     width: 390,
     height: 844,
 };
+const TURNED: PhysicalSize = PhysicalSize {
+    width: 844,
+    height: 390,
+};
 const TABLET: PhysicalSize = PhysicalSize {
     width: 834,
     height: 1194,
@@ -903,6 +907,55 @@ fn the_keyboard_never_covers_the_field_that_is_written_in() {
 
     assert!(hidden.is_empty(), "{hidden:#?}");
     assert!(walk.fields.get() > 15, "{}", walk.fields.get());
+}
+
+#[test]
+fn a_turned_phone_lists_every_place() {
+    if !runs_alone("a_turned_phone_lists_every_place") {
+        return;
+    }
+
+    let walk = Walk::new(TURNED);
+
+    walk.ui.global::<Form>().set_safe(SafeEdges {
+        left: 62.0,
+        right: 62.0,
+        bottom: 21.0,
+        ..Default::default()
+    });
+    walk.settle();
+    walk.show_places(true);
+
+    let places = [
+        "Home",
+        "Libraries",
+        "Discover",
+        "Schedule",
+        "Manga",
+        "Novels",
+        "Music",
+        "My lists",
+        "Downloads",
+        "Settings",
+        "Stats",
+        "Extensions",
+        "Match inbox",
+    ]
+    .map(|place| (place, walk.named(place)));
+
+    walk.take("turned", "places");
+    for (index, (place, rect)) in places.iter().enumerate() {
+        let rect = rect.unwrap_or_else(|| panic!("{place} is missing"));
+
+        assert!(rect.max_x() <= TURNED.width as f32, "{place}: {rect:?}");
+        assert!(rect.max_y() <= TURNED.height as f32, "{place}: {rect:?}");
+        for (other, beside) in &places[index + 1..] {
+            assert!(
+                beside.is_none_or(|beside| !beside.contains(rect.center())),
+                "{place} lies under {other}"
+            );
+        }
+    }
 }
 
 #[test]

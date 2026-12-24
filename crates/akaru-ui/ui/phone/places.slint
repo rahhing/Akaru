@@ -64,11 +64,10 @@ export component PlacesSheet inherits NavigationSheet {
     property <length> apart: 24px;
 
     others := FlexboxLayout {
-        x: Form.margin;
-        y: words.y - self.height - 18px;
-        width: root.width - 2 * Form.margin + root.apart;
+        x: root.split ? signs.x + signs.preferred-width + root.apart : Form.margin;
+        y: root.split ? signs.y + (signs.height - self.height) / 2 : words.y - self.height - 18px;
+        width: root.width - self.x - Form.margin + root.apart;
         height: self.preferred-height;
-        visible: !root.split;
         spacing-vertical: 2px;
 
         for item in Navigation.others: Rectangle {
@@ -104,7 +103,7 @@ export component PlacesSheet inherits NavigationSheet {
         }
     }
 
-    HorizontalLayout {
+    signs := HorizontalLayout {
         x: Form.margin - 10px;
         y: root.height - root.foot - 54px;
         width: root.width - 2 * self.x;
