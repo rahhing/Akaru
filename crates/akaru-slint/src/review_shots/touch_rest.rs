@@ -152,7 +152,10 @@ fn asks_before_using_mobile_data(size: PhysicalSize) {
     live.rest();
     live.take("live", "waiting");
 
-    assert!(live.placed_text("Waiting for Wi-Fi").is_some());
+    assert_eq!(
+        downloads.get_queue().row_data(0).unwrap().status,
+        "Waiting for Wi-Fi"
+    );
 
     live.session
         .router

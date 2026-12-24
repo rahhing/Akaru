@@ -1108,7 +1108,7 @@ impl PlayerController {
         if let Some(position) = position {
             media = media.starting_at(position);
         }
-        if self.host.is_some() {
+        if self.host.is_some() || begin == Begin::Paused {
             let pause = if begin == Begin::Paused { "yes" } else { "no" };
 
             media
