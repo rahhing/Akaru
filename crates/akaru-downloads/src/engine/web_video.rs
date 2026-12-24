@@ -49,12 +49,6 @@ pub(super) async fn execute(
     {
         return Err(WorkerStop::disk_full(required));
     }
-    if fs::try_exists(&target)
-        .await
-        .map_err(|e| map_io_error(&e))?
-    {
-        return Err(DownloadErrorClass::InvalidPath.into());
-    }
     fs::create_dir_all(&dir)
         .await
         .map_err(|e| map_io_error(&e))?;
@@ -142,7 +136,7 @@ pub(super) async fn execute(
             _ => continue,
         };
 
-        if !fs::try_exists(&path).await.unwrap_or(true) && fs::rename(source, path).await.is_ok() {
+        if fs::rename(source, path).await.is_ok() {
             job.resolved_attachment_paths.push(relative.clone());
         }
     }

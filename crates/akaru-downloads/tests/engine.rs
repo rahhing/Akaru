@@ -1883,6 +1883,15 @@ printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
         return;
     }
 
+    let saved = root.join("Web/Videos/Sample [1].mp4");
+    let poster = saved.with_extension("poster.jpg");
+    let text = saved.with_extension("en.vtt");
+
+    fs::create_dir_all(saved.parent().unwrap()).unwrap();
+    for left_behind in [&saved, &poster, &text] {
+        fs::write(left_behind, "from an earlier download").unwrap();
+    }
+
     let store = Arc::new(Store::open(dir.path().join("db.redb")).unwrap());
     let engine = DownloadEngine::open(
         store,
@@ -1961,11 +1970,6 @@ printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
 
     engine.resume(key).unwrap();
     wait_for_state(&engine, key, |state| *state == DownloadState::Completed).await;
-
-    let saved = root.join("Web/Videos/Sample [1].mp4");
-
-    let poster = saved.with_extension("poster.jpg");
-    let text = saved.with_extension("en.vtt");
 
     assert_eq!(fs::read(&saved).unwrap(), b"123456");
     assert_eq!(fs::read(&poster).unwrap(), [1, 2, 3]);
