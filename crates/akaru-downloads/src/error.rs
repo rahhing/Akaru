@@ -227,6 +227,8 @@ pub enum DownloadEngineError {
     Fetch(#[from] FetchError),
     #[error("that download no longer exists")]
     NotFound(String),
+    #[error("another download already uses that file name")]
+    PathInUse,
     #[error("that rule no longer exists")]
     SyncRuleNotFound(u64),
     #[error("these download settings can’t be used")]

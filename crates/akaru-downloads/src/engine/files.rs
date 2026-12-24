@@ -124,8 +124,10 @@ pub(super) fn delete_job_files(root: &Path, job: &DownloadJob) {
         }
     }
 
-    for attachment in &job.attachments {
-        paths_to_delete.insert(attachment.relative_path.clone());
+    if !matches!(job.payload, Payload::WebVideo(_)) {
+        for attachment in &job.attachments {
+            paths_to_delete.insert(attachment.relative_path.clone());
+        }
     }
 
     for rel in paths_to_delete {

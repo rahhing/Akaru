@@ -1840,7 +1840,9 @@ fn old_download_records_keep_their_variant_indices() {
 async fn web_video_pauses_and_reuses_the_partial_file() {
     use std::{env, os::unix::fs::PermissionsExt, process::Command};
 
-    use akaru_downloads::WebVideoPayload;
+    use akaru_downloads::{
+        Attachment, AttachmentKind, AttachmentSource, DownloadEngineError, WebVideoPayload,
+    };
     use akaru_web_video::{WebChoice, WebLink};
 
     let dir = tempdir().unwrap();
@@ -1862,6 +1864,7 @@ if [ ! -e "$path.part" ]; then
 fi
 printf 456 >> "$path.part"
 mv "$path.part" "$path"
+printf WEBVTT > "${path%.*}.en.vtt"
 printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
 "#,
         )
@@ -1891,28 +1894,50 @@ printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
     let mut events = engine.subscribe();
     let key = "web:sample";
 
-    engine
-        .enqueue(EnqueueRequest {
-            profile_id: ProfileId::new("p1"),
-            global_key: key.into(),
-            canonical_title: None,
-            canonical_episode: None,
-            source: SourceKind::WebVideo { site: "Web".into() },
-            metadata: meta_episode("Sample", "Videos", 1, 1),
-            payload: Payload::WebVideo(WebVideoPayload {
-                url: WebLink::parse("https://example.org/sample").unwrap(),
-                choice: WebChoice {
-                    id: "sample".into(),
-                    format: "1".into(),
-                    audio: None,
+    let mut request = EnqueueRequest {
+        profile_id: ProfileId::new("p1"),
+        global_key: key.into(),
+        canonical_title: None,
+        canonical_episode: None,
+        source: SourceKind::WebVideo { site: "Web".into() },
+        metadata: meta_episode("Sample", "Videos", 1, 1),
+        payload: Payload::WebVideo(WebVideoPayload {
+            url: WebLink::parse("https://example.org/sample").unwrap(),
+            choice: WebChoice {
+                id: "sample".into(),
+                format: "1".into(),
+                audio: None,
+            },
+            relative_path: "Web/Videos/Sample [1].mp4".into(),
+            bytes: Some(6),
+            joining: false,
+        }),
+        attachments: vec![
+            Attachment {
+                kind: AttachmentKind::Poster,
+                relative_path: "Web/Videos/Sample [1].poster.jpg".into(),
+                source: AttachmentSource::InlineBytes(vec![1, 2, 3]),
+            },
+            Attachment {
+                kind: AttachmentKind::Subtitle {
+                    index: 0,
+                    language: Some("en".into()),
+                    codec: "vtt".into(),
+                    forced: false,
                 },
-                relative_path: "Web/Videos/Sample [1].mp4".into(),
-                bytes: Some(6),
-                joining: false,
-            }),
-            attachments: Vec::new(),
-        })
-        .unwrap();
+                relative_path: "Web/Videos/Sample [1].en.vtt".into(),
+                source: AttachmentSource::WebSubtitle,
+            },
+        ],
+    };
+
+    engine.enqueue(request.clone()).unwrap();
+    request.global_key = "web:different".into();
+
+    assert!(matches!(
+        engine.enqueue(request),
+        Err(DownloadEngineError::PathInUse)
+    ));
 
     timeout(Duration::from_secs(5), async {
         while let Ok(event) = events.recv().await {
@@ -1939,9 +1964,16 @@ printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
 
     let saved = root.join("Web/Videos/Sample [1].mp4");
 
+    let poster = saved.with_extension("poster.jpg");
+    let text = saved.with_extension("en.vtt");
+
     assert_eq!(fs::read(&saved).unwrap(), b"123456");
+    assert_eq!(fs::read(&poster).unwrap(), [1, 2, 3]);
+    assert_eq!(fs::read(&text).unwrap(), b"WEBVTT");
 
     engine.cancel(key).unwrap();
 
     assert!(!saved.exists());
+    assert!(!poster.exists());
+    assert!(!text.exists());
 }

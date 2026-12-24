@@ -36,25 +36,6 @@ pub(super) async fn execute(
     let file = dir
         .join("video")
         .with_extension(target.extension().ok_or(DownloadErrorClass::InvalidPath)?);
-    let subtitles: Vec<_> = job
-        .attachments
-        .iter()
-        .filter_map(|att| {
-            if let (
-                AttachmentSource::WebSubtitle,
-                AttachmentKind::Subtitle {
-                    language: Some(lang),
-                    codec,
-                    ..
-                },
-            ) = (&att.source, &att.kind)
-            {
-                Some((lang.clone(), codec.clone(), att.relative_path.clone()))
-            } else {
-                None
-            }
-        })
-        .collect();
     let required = web
         .bytes
         .unwrap_or(0)
@@ -85,7 +66,14 @@ pub(super) async fn execute(
             url: web.url,
             choice: web.choice,
             file: file.clone(),
-            subtitles: subtitles.iter().map(|(lang, _, _)| lang.clone()).collect(),
+            subtitles: job
+                .attachments
+                .iter()
+                .filter_map(|att| match &att.kind {
+                    AttachmentKind::Subtitle { language, .. } => language.clone(),
+                    _ => None,
+                })
+                .collect(),
         };
         let result = Helper::default()
             .download(request, |progress| {
@@ -130,22 +118,35 @@ pub(super) async fn execute(
         actual
     };
 
-    for (lang, codec, relative) in subtitles {
-        let path =
-            resolve_relative(root, &relative).map_err(|_| DownloadErrorClass::InvalidPath)?;
-        let sub = file.with_extension(format!(
-            "{}.{}",
-            crate::sanitize_component(&lang, 24),
-            crate::normalize_extension(&codec)
-        ));
+    let staged = super::http_transfer::download_attachments(inner, &job.attachments, &dir).await;
 
-        if fs::try_exists(&sub).await.unwrap_or(false) {
-            fs::rename(sub, path).await.map_err(|e| map_io_error(&e))?;
+    for attachment in &job.attachments {
+        let relative = &attachment.relative_path;
+        let path = resolve_relative(root, relative).map_err(|_| DownloadErrorClass::InvalidPath)?;
+        let source = match (&attachment.source, &attachment.kind) {
+            (
+                AttachmentSource::WebSubtitle,
+                AttachmentKind::Subtitle {
+                    language: Some(lang),
+                    codec,
+                    ..
+                },
+            ) => file.with_extension(format!(
+                "{}.{}",
+                crate::sanitize_component(lang, 24),
+                crate::normalize_extension(codec)
+            )),
+            _ if staged.contains(relative) => {
+                resolve_relative(&dir, relative).map_err(|_| DownloadErrorClass::InvalidPath)?
+            }
+            _ => continue,
+        };
+
+        if !fs::try_exists(&path).await.unwrap_or(true) && fs::rename(source, path).await.is_ok() {
+            job.resolved_attachment_paths.push(relative.clone());
         }
     }
 
-    job.resolved_attachment_paths =
-        super::http_transfer::download_attachments(inner, &job.attachments, root).await;
     fs::rename(file, &target)
         .await
         .map_err(|e| map_io_error(&e))?;
