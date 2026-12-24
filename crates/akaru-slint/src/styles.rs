@@ -217,17 +217,19 @@ fn find<'a>(styles: &'a [Style], key: &str) -> &'a Style {
 }
 
 pub(crate) fn fitting(ui: &AppWindow, key: &str) -> &'static Style {
-    for_form(key, ui.global::<Form>().get_phone())
+    for_form(STYLES, key, ui.global::<Form>().get_phone())
 }
 
-fn for_form(key: &str, phone: bool) -> &'static Style {
+fn for_form(styles: &'static [Style], key: &str, phone: bool) -> &'static Style {
+    let style = find(styles, key);
+
     if !phone {
-        return of(key);
+        return style;
     }
 
-    of(key)
+    style
         .phone
-        .or(STYLES[0].phone)
+        .or(styles[0].phone)
         .expect("the first style has a phone form")
 }
 
@@ -356,10 +358,31 @@ mod tests {
 
     #[test]
     fn a_style_without_a_phone_form_shows_the_first_one_on_a_phone() {
-        assert_eq!(for_form("stage", false).key, "stage");
-        assert_eq!(for_form("stage", true).key, "floating");
-        assert_eq!(for_form("stage", true).name, "Deck");
-        assert!(offered(true).count() < offered(false).count());
+        static STYLES: [Style; 2] = [
+            Style {
+                key: "both",
+                phone: Some(&Style {
+                    key: "both",
+                    name: "In the hand",
+                    ..Style::PLAIN
+                }),
+                ..Style::PLAIN
+            },
+            Style {
+                key: "wide",
+                ..Style::PLAIN
+            },
+        ];
+
+        assert_eq!(for_form(&STYLES, "wide", false).key, "wide");
+        assert_eq!(for_form(&STYLES, "wide", true).key, "both");
+        assert_eq!(for_form(&STYLES, "wide", true).name, "In the hand");
+        assert_eq!(for_form(&STYLES, "both", false).name, "");
+    }
+
+    #[test]
+    fn a_phone_starts_with_deck() {
+        assert_eq!(for_form(STYLES, "", true).name, "Deck");
         assert_eq!(by_name("Deck").map(|style| style.key), Some("floating"));
     }
 
