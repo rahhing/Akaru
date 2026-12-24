@@ -283,12 +283,15 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
 - The notification of the downloads says the title, how far it is and how many more wait. "Pause" and
   "Stop" both pause all of them and delete nothing; after "Pause" a notification with "Resume" stays.
   It changes at most once a second, and with the screen off only for another title.
+- A phone that loses its Wi-Fi for a moment keeps the service for a minute. After that the downloads
+  that need Wi-Fi go on when Akaru is opened.
 - Android 15 gives `dataSync` six hours a day. Then the downloads wait, a notification says so, and
   they go on when Akaru is opened. Android 14 also knows data transfer jobs without that limit, but
   a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
   do, and would leave Android 9 to 13 on the service anyway.
-- Akaru asks to show notifications when the first download begins, and once more at a later one after
-  a "no". Everything works without them. The buttons of music are shown either way.
+- Akaru asks to show notifications when the first download begins. After a "no" it doesn't ask again;
+  a question that was only closed comes back with the next download. Everything works without them.
+  The buttons of music are shown either way.
 - Back at Home puts Akaru into the background. Android 9 to 11 would end it otherwise, and the music
   with it.
 - Swiping Akaru out of the list of open apps ends it, with its music and downloads. The downloads go

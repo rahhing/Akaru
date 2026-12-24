@@ -1,8 +1,15 @@
-use std::{cmp::Reverse, collections::BTreeMap};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet},
+};
 
 use akaru_app::{DownloadEvent, DownloadJob, DownloadState, WaitReason};
 
 use crate::{pages::downloads, text};
+
+const WITHOUT_WIFI: DownloadState = DownloadState::Waiting {
+    reason: WaitReason::NoWifi,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Notice {
@@ -36,14 +43,15 @@ struct Transfer {
 #[derive(Debug, Default)]
 pub struct Transfers {
     unfinished: BTreeMap<String, Transfer>,
+    without_wifi: BTreeSet<String>,
     halted: bool,
 }
 
 impl Transfers {
     pub fn of(jobs: Vec<DownloadJob>, halted: bool) -> Self {
         let mut transfers = Self {
-            unfinished: BTreeMap::new(),
             halted,
+            ..Self::default()
         };
 
         for job in &jobs {
@@ -58,6 +66,7 @@ impl Transfers {
             DownloadEvent::Updated(job) => self.follow(job),
             DownloadEvent::Removed { global_key } => {
                 self.unfinished.remove(global_key);
+                self.without_wifi.remove(global_key);
             }
             DownloadEvent::QueueHalted(_) => self.halted = true,
             DownloadEvent::QueueResumed => self.halted = false,
@@ -67,7 +76,16 @@ impl Transfers {
     }
 
     pub fn keys(&self) -> Vec<String> {
-        self.unfinished.keys().cloned().collect()
+        self.unfinished
+            .keys()
+            .chain(&self.without_wifi)
+            .cloned()
+            .collect()
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    pub fn waits_for_wifi(&self) -> bool {
+        !self.halted && !self.without_wifi.is_empty()
     }
 
     pub fn notice(&self) -> Option<Notice> {
@@ -86,6 +104,12 @@ impl Transfers {
     }
 
     fn follow(&mut self, job: &DownloadJob) {
+        if job.state == WITHOUT_WIFI {
+            self.without_wifi.insert(job.global_key.clone());
+        } else {
+            self.without_wifi.remove(&job.global_key);
+        }
+
         if !goes_on(&job.state) {
             self.unfinished.remove(&job.global_key);
             return;
@@ -269,6 +293,25 @@ mod tests {
         transfers.hear(&DownloadEvent::QueueResumed);
 
         assert!(transfers.notice().is_some());
+    }
+
+    #[test]
+    fn a_download_without_wifi_waits_until_it_runs_or_is_paused() {
+        let mut transfers = Transfers::of(vec![job("Episode 1", 1, DownloadState::Running)], false);
+
+        assert!(!transfers.waits_for_wifi());
+
+        for state in [DownloadState::Running, DownloadState::Paused] {
+            transfers.hear(&updated(job("Episode 1", 1, WITHOUT_WIFI)));
+
+            assert!(transfers.waits_for_wifi());
+            assert!(transfers.notice().is_none());
+            assert_eq!(transfers.keys(), ["Episode 1"]);
+
+            transfers.hear(&updated(job("Episode 1", 1, state)));
+
+            assert!(!transfers.waits_for_wifi());
+        }
     }
 
     #[test]
