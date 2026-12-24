@@ -451,6 +451,7 @@ export component StatsPage inherits Rectangle {
     changed connected-ready => { if root.connected-ready { connected.restart(); } }
 
     scroll := PageScroll {
+        leading: true;
         y: ShellLayout.page-top;
         height: parent.height - self.y;
         content-width: self.width;

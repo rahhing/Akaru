@@ -79,6 +79,7 @@ import { LibrariesPage, LibraryPage } from "libraries.slint";
 import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, BackdropSpotlightData, PlayerEpisode, PlayerFact, PlayerStyle, TitleData, TrackRow, VideoData } from "pages.slint";
 import { PlayerPage } from "player.slint";
 import { PhonePlayerPage } from "phone/player.slint";
+import { PagePull } from "phone/refresh.slint";
 import { PlayerTouch } from "phone/touch.slint";
 export { PlayerTouch }
 import { VideoMenuKind } from "player/kinds.slint";
@@ -250,6 +251,13 @@ export component AppWindow inherits Window {
 
     pure function framed-page(page: PageKind) -> bool {
         return page != PageKind.player && page != PageKind.sign-in && page != PageKind.profiles && page != PageKind.onboarding && page != PageKind.manga-reader && page != PageKind.book-reader;
+    }
+
+    pure function refreshable-page(page: PageKind) -> bool {
+        return page == PageKind.home || page == PageKind.libraries || page == PageKind.library || page == PageKind.discover
+            || page == PageKind.title || page == PageKind.my-lists || page == PageKind.stats || page == PageKind.schedule
+            || page == PageKind.manga || page == PageKind.manga-title || page == PageKind.novels || page == PageKind.books
+            || page == PageKind.music;
     }
 
     function enter-again() {
@@ -476,7 +484,9 @@ export component AppWindow inherits Window {
             opacity: root.carried-weight;
         }
 
-        pages := Rectangle {
+        pages := PagePull {
+            offered: Form.phone && root.refreshable-page(root.shown-page);
+            refresh => { root.navigate(Navigation.refresh.key); }
             y: root.page-settled ? (1 - root.page-presence) * Motion.rise : (root.page-presence - 1) * Motion.lift;
             width: parent.width;
             height: parent.height;

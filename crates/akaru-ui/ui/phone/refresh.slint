@@ -1,0 +1,67 @@
+import { Icon } from "../components/basics.slint";
+import { Motion } from "../components/motion.slint";
+import { Form } from "../form.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { PagePlace } from "../state.slint";
+
+export component PagePull inherits Rectangle {
+    in property <bool> offered;
+    callback refresh();
+
+    property <length> room: 64px;
+    property <length> pulled;
+    property <length> drawn: root.pulled;
+    property <float> share: root.drawn / root.room;
+    property <bool> ready: root.pulled >= root.room;
+    property <bool> free: true;
+
+    animate drawn { duration: root.free ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+
+    function let-go() {
+        root.free = true;
+        root.pulled = 0px;
+    }
+
+    SwipeGestureHandler {
+        enabled: root.offered && PagePlace.travelled < 1px;
+        handle-swipe-down: true;
+        moved => {
+            if self.swiping {
+                root.free = false;
+                root.pulled = clamp((self.current-position.y - self.pressed-position.y) / 2, 0px, root.room);
+            }
+        }
+        swiped => {
+            let asked = root.ready;
+
+            root.let-go();
+            if asked { root.refresh(); }
+        }
+        cancelled => { root.let-go(); }
+
+        @children
+    }
+
+    if root.drawn > 0px: Rectangle {
+        x: round((root.width - self.width) / 2px) * 1px;
+        y: Form.safe.top - 44px + root.share * 60px;
+        width: 44px;
+        height: 44px;
+        border-radius: 22px;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.1);
+        background: Theme.paper.with-alpha(0.8);
+        backdrop-blur: 28px;
+        opacity: min(1, root.share * 1.6);
+
+        Icon {
+            source: @image-url("../assets/icons/refresh.svg");
+            size: 22px;
+            tint: Theme.ink.with-alpha(root.ready ? 1 : 0.5);
+            transform-rotation: Motion.on ? root.share * 270deg : 0deg;
+
+            animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+    }
+}

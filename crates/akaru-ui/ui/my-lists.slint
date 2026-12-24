@@ -400,6 +400,7 @@ export component MyListsPage inherits Rectangle {
     arrival := Arrival { }
 
     scroll := PageScroll {
+        leading: true;
         width: parent.width;
         y: ShellLayout.page-top;
         height: parent.height - self.y;

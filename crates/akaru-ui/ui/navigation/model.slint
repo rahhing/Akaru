@@ -1,5 +1,4 @@
 import { NavItem } from "../data.slint";
-import { Form } from "../form.slint";
 import { Ids } from "../state.slint";
 import { ProfileCard, ProfilesData } from "../profiles.slint";
 import { AutoDownloaderData } from "../autodl.slint";
@@ -43,7 +42,7 @@ export global Navigation {
     out property <NavItem> lists: { key: 5, label: "My lists", icon: @image-url("../assets/icons/lists.svg") };
     out property <NavItem> discover: { key: 6, label: "Discover", icon: @image-url("../assets/icons/discover.svg") };
     out property <NavItem> search: { key: 7, label: "Search", icon: @image-url("../assets/icons/search.svg") };
-    out property <NavItem> refresh: { key: 8, label: "Refresh this page", icon: @image-url("../assets/icons/refresh.svg"), hidden: Form.phone };
+    out property <NavItem> refresh: { key: 8, label: "Refresh this page", icon: @image-url("../assets/icons/refresh.svg") };
     out property <NavItem> manga: { key: 9, label: "Manga", icon: @image-url("../assets/icons/book-open.svg") };
     out property <NavItem> novels: { key: 10, label: "Novels", icon: @image-url("../assets/icons/novels.svg") };
     out property <NavItem> extensions: { key: 20, label: "Extensions", icon: @image-url("../assets/icons/extensions.svg"), badge: self.badge(ExtensionsData.update-count) };

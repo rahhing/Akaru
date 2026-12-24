@@ -254,6 +254,7 @@ export component SchedulePage inherits Rectangle {
     }
 
     page := PageScroll {
+        leading: true;
         y: max(heading.y + heading.height, tools.y + tools.height) + (root.compact ? 16px : 26px);
         width: root.width;
         height: max(0px, root.height - self.y);

@@ -109,6 +109,7 @@ export component PageBody inherits VerticalLayout {
 
 export component PageScroll inherits ScrollView {
     in property <length> bottom-inset;
+    in property <bool> leading;
     property <length> start;
     property <length> target;
     property <length> last;
@@ -118,6 +119,13 @@ export component PageScroll inherits ScrollView {
 
     bar-top: max(0px, ShellLayout.page-top - root.absolute-position.y);
     bar-bottom: root.bottom-inset;
+
+    init => { root.report(); }
+    changed content-y => { root.report(); }
+
+    function report() {
+        if root.leading && Form.phone { PagePlace.moved(root.content-y); }
+    }
 
     transition := Arrival {
         changed progress => {
