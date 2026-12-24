@@ -244,6 +244,9 @@ export component TitleForm inherits Rectangle {
                     CharacterTile { width: parent.width; member: person; }
                     FocusRing { shown: root.panel-focus == index + (entry.has-order ? 1 : 0); spread: 0px; }
                     if root.section == 1: TouchArea {
+                        accessible-role: button;
+                        accessible-label: person.name;
+                        accessible-action-default => { TitleData.open-related(index); }
                         mouse-cursor: pointer;
                         clicked => { TitleData.open-related(index); }
                     }
