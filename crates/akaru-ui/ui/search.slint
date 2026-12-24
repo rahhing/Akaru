@@ -158,6 +158,7 @@ component ResultToolbar inherits HorizontalLayout {
 export component SearchPage inherits Rectangle {
     property <int> focus-request: SearchData.refocus;
     property <bool> input-active: field.editing;
+    property <bool> filtering: SearchData.filters-open;
     property <bool> advanced: SearchData.advanced;
     property <float> big: root.advanced ? 1 : 0;
     property <float> typed: SearchData.mode == SearchMode.idle ? 0 : 1;
@@ -198,6 +199,7 @@ export component SearchPage inherits Rectangle {
 
     changed input-active => { SearchData.field-active = self.input-active; }
     changed focus-request => { field.activate(); }
+    changed filtering => { if root.filtering && Form.touch { field.release(); } }
     init => {
         field.activate();
         SearchData.field-active = root.input-active;
