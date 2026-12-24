@@ -20,8 +20,8 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, Form, HomeData, LinkData, MangaImage,
-    MangaReaderData, MetadataData, NavState, Navigation, PageKind, PlaybackFailure, SafeEdges,
-    SpotlightData, TitleMenu, VideoData, appearance, form,
+    MangaReaderData, MetadataData, MyListsData, NavState, Navigation, PageKind, PlaybackFailure,
+    SafeEdges, SpotlightData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -657,6 +657,11 @@ fn a_card_opens_with_a_tap_and_shows_its_menu_when_held() {
 
     let walk = Walk::new(PHONE);
     let menu = || walk.ui.global::<TitleMenu>().get_open();
+    let titles = || {
+        walk.cards()
+            .into_iter()
+            .filter(|card| card.name != "Home menu")
+    };
     let mut missing = Vec::new();
 
     walk.settle();
@@ -671,7 +676,7 @@ fn a_card_opens_with_a_tap_and_shows_its_menu_when_held() {
             let mut held = false;
 
             walk.open(page.clone(), kind);
-            for card in walk.cards() {
+            for card in titles() {
                 walk.hold(card.at, Duration::from_millis(650));
                 walk.wait(Duration::from_millis(400));
 
@@ -693,7 +698,7 @@ fn a_card_opens_with_a_tap_and_shows_its_menu_when_held() {
             walk.wait(Duration::from_millis(400));
 
             let failure = || walk.ui.global::<PlaybackFailure>().get_visible();
-            let opened = walk.cards().into_iter().any(|card| {
+            let opened = titles().any(|card| {
                 walk.tap(card.at);
                 walk.ui.get_page() != kind || failure()
             });
@@ -864,6 +869,12 @@ fn the_keyboard_never_covers_the_field_that_is_written_in() {
         walk.open(page, kind);
         hidden.extend(walk.hidden_fields(&format!("{kind:?}")));
     }
+
+    walk.open(Page::MyLists(Default::default()), PageKind::MyLists);
+    walk.ui.global::<MyListsData>().set_editing(true);
+    walk.wait(Duration::from_millis(500));
+    hidden.extend(walk.hidden_fields("List entry"));
+    walk.ui.global::<MyListsData>().set_editing(false);
 
     walk.go_home();
     walk.ui.global::<SpotlightData>().set_open(true);
