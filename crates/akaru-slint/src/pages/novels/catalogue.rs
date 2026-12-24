@@ -5,7 +5,7 @@ use slint::ComponentHandle;
 
 use super::{Card, ImageSource, NovelRequest, NovelsController, SIMILAR, Shelf};
 use crate::{
-    NovelsData, browser,
+    NovelsData,
     pages::{notice, reading},
     text,
 };
@@ -161,25 +161,7 @@ impl NovelsController {
             return;
         }
 
-        let weak = self.me.clone();
-
-        self.ctx.spawn(
-            async move { tokio::task::spawn_blocking(move || browser::open(&url)).await },
-            move |result| {
-                let Some(this) = weak.upgrade() else {
-                    return;
-                };
-
-                match result {
-                    Ok(Ok(opened)) => {
-                        if let Some(message) = opened.notice("MangaUpdates link") {
-                            this.ctx.toast(&message);
-                        }
-                    }
-                    _ => this.ctx.toast("Couldn’t open the link. Try again."),
-                }
-            },
-        );
+        self.ctx.browse(url, "MangaUpdates link");
     }
 }
 

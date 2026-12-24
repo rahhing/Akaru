@@ -49,7 +49,7 @@ use slint::{ComponentHandle, Image, Timer};
 use tokio::runtime::Handle;
 
 use crate::{
-    AppWindow, Episode,
+    AppWindow, Episode, browser,
     cards::Cards,
     diff_model::DiffModel,
     focus::PageFocus,
@@ -284,6 +284,22 @@ impl Context {
 
     pub fn toast(&self, text: &str) {
         self.notices.push(text, None, crate::NoticeTone::Info);
+    }
+
+    pub fn browse(self: &Rc<Self>, address: String, name: &'static str) {
+        let ctx = self.clone();
+
+        self.spawn(
+            async move { tokio::task::spawn_blocking(move || browser::open(&address)).await },
+            move |opened| match opened {
+                Ok(Ok(opened)) => {
+                    if let Some(notice) = opened.notice(name) {
+                        ctx.toast(&notice);
+                    }
+                }
+                _ => ctx.toast("Couldn’t open the link. Try again."),
+            },
+        );
     }
 
     pub fn toast_success(&self, text: &str) {

@@ -19,7 +19,6 @@ use crate::{
     AppWindow, DownloadPhase, DownloadStatus, Feature, Feed, HoverCard, Ids, MangaChapterRow,
     MangaData, MangaRow, Notice, NoticeAct, NoticeKind, Poster, Slide, TitlePersonRow,
     artwork::Kind,
-    browser,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
@@ -1502,20 +1501,9 @@ impl MangaController {
         let Some(id) = self.id else {
             return;
         };
-        let url = format!("https://anilist.co/manga/{id}");
-        let ctx = self.ctx.clone();
 
-        self.ctx.spawn(
-            async move { tokio::task::spawn_blocking(move || browser::open(&url)).await },
-            move |result| match result {
-                Ok(Ok(opened)) => {
-                    if let Some(notice) = opened.notice("AniList link") {
-                        ctx.toast(&notice);
-                    }
-                }
-                _ => ctx.toast("Couldn’t open AniList. Try again."),
-            },
-        );
+        self.ctx
+            .browse(format!("https://anilist.co/manga/{id}"), "AniList link");
     }
 
     fn set_rows(&self, mut rows: VisibleRows) {
