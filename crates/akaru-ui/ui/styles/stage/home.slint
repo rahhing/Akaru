@@ -390,7 +390,7 @@ component PosterTile inherits StageTile {
 
             FeatureAction {
                 label: "Details";
-                compact: Feed.reading && root.open-width - root.copy-start - 2 * root.inset < 340px;
+                compact: root.plays && Feed.reading && root.open-width - root.copy-start - 2 * root.inset < 340px;
                 primary: Feed.reading && !root.plays;
                 starts: false;
                 focused: root.focused && !root.plays;

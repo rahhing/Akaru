@@ -239,7 +239,7 @@ export component FeatureButtons inherits HorizontalLayout {
     }
     FeatureAction {
         size: root.size;
-        compact: root.compact;
+        compact: root.compact && root.actionable;
         on-page: root.on-page;
         label: "Details";
         primary: !root.actionable;

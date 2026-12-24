@@ -97,6 +97,10 @@ component TitleWord inherits Rectangle {
     property <length> free: root.width - root.aside;
     property <bool> roomy: root.free >= 620px;
     property <bool> actionable: !Feed.reading || (root.episode.badge != "" && root.episode.badge != "Details");
+    property <length> beside-title: (!root.actionable ? 110px : Feed.reading ? 340px : 250px)
+        + (root.number != "" ? 80px : 24px)
+        + (root.roomy && root.episode.progress > 0 ? 174px : 0px)
+        + (root.roomy && root.episode.left != "" ? 96px : 0px);
     property <float> unfolded: root.selected ? 1 : 0;
 
     animate unfolded { duration: root.selected ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
@@ -170,7 +174,7 @@ component TitleWord inherits Rectangle {
             padding-left: root.number != "" ? 10px : 24px;
 
             FactText {
-                max-width: max(80px, root.free - (root.roomy ? 620px : 440px));
+                max-width: max(80px, root.free - root.beside-title);
                 text: root.episode-title;
             }
         }
