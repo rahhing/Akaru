@@ -15,10 +15,12 @@ use akaru_web_video::{
 };
 use yt_dlp_rs::{
     DownloadOptions, DownloadPhase, DownloadProgress, Error as PortError, ExtractResult,
-    HttpOptions, MergeFiles, PartFiles, YoutubeDl, YoutubeOptions,
+    HttpOptions, MergeFiles, PartFiles, PlaylistInfo, VideoInfo, YoutubeDl, YoutubeOptions,
 };
 
 use self::formats::Support;
+
+const LISTED: usize = 100;
 
 fn main() {
     let mut line = Vec::new();
@@ -209,14 +211,19 @@ fn lookup(support: &Support, result: ExtractResult, url: WebLink) -> Result<Even
     match result {
         ExtractResult::Video(info) => support.video(&info, url).map(Event::Video),
         ExtractResult::Playlist(list) => {
-            let count = list.entries.len();
-            let mut entries = Vec::new();
+            let found = entries(&list);
+            let count = found.len();
+            let mut videos = Vec::new();
+            let mut refused = Error::NoVideos;
             let mut size = 0;
 
-            for info in list.entries.iter().take(100) {
-                let link = WebLink::parse(info.webpage_url.as_str()).unwrap_or_else(|| url.clone());
-                let Ok(video) = support.video(info, link) else {
-                    continue;
+            for info in found.into_iter().take(LISTED) {
+                let video = match support.entry(info, &url) {
+                    Ok(video) => video,
+                    Err(error) => {
+                        refused = error;
+                        continue;
+                    }
                 };
 
                 size += serde_json::to_vec(&video)
@@ -225,19 +232,26 @@ fn lookup(support: &Support, result: ExtractResult, url: WebLink) -> Result<Even
                 if size > MAX_LINE as usize - 16384 {
                     break;
                 }
-                entries.push(video);
+                videos.push(video);
             }
-            if entries.is_empty() {
-                return Err(Error::Unsupported);
+            if videos.is_empty() {
+                return Err(refused);
             }
             Ok(Event::List(WebList {
                 title: list.title,
                 site: list.extractor_key,
-                entries,
+                entries: videos,
                 count,
             }))
         }
     }
+}
+
+fn entries(list: &PlaylistInfo) -> Vec<&VideoInfo> {
+    list.entries
+        .iter()
+        .chain(list.nested.iter().flat_map(entries))
+        .collect()
 }
 
 struct Meter {
@@ -386,32 +400,59 @@ fn classify(error: PortError) -> Error {
 mod tests {
     use super::*;
 
-    #[test]
-    fn playlists_keep_the_full_count_and_only_return_playable_entries() {
-        let support = Support {
+    fn support() -> Support {
+        Support {
             javascript: true,
             ffmpeg: true,
-        };
-        let link = WebLink::parse("https://example.org/list").unwrap();
-        let clip: serde_json::Value = serde_json::from_str(include_str!("qualities.json")).unwrap();
-        let mut missing = clip.clone();
+        }
+    }
 
-        missing["formats"] = serde_json::json!([]);
-        missing["ext"] = serde_json::json!("html");
-
-        let list = serde_json::from_value(serde_json::json!({
-            "_type": "playlist",
+    fn list(entries: &serde_json::Value) -> PlaylistInfo {
+        serde_json::from_value(serde_json::json!({
             "id": "list",
             "title": "Short films",
-            "webpage_url": link,
+            "webpage_url": "https://example.org/list",
             "extractor": "generic",
             "extractor_key": "Generic",
-            "entries": [clip, missing]
+            "entries": entries
         }))
-        .unwrap();
-        let Event::List(list) = lookup(&support, list, link).unwrap() else {
-            panic!()
-        };
+        .unwrap()
+    }
+
+    fn clip() -> serde_json::Value {
+        serde_json::from_str(include_str!("qualities.json")).unwrap()
+    }
+
+    fn listed(id: &str, link: &str, site: &str) -> serde_json::Value {
+        let mut entry = clip();
+
+        entry["id"] = id.into();
+        entry["title"] = format!("Film {id}").into();
+        entry["ext"] = "".into();
+        entry["url"] = link.into();
+        entry["webpage_url"] = link.into();
+        entry["formats"] = serde_json::json!([]);
+        entry["__yt_dlp_rs_url_transparent"] = serde_json::json!({ "url": link, "ie_key": site });
+        entry
+    }
+
+    fn found(list: PlaylistInfo) -> Result<WebList, Error> {
+        let link = WebLink::parse("https://example.org/list").unwrap();
+
+        match lookup(&support(), ExtractResult::Playlist(list), link)? {
+            Event::List(list) => Ok(list),
+            _ => panic!("a list was expected"),
+        }
+    }
+
+    #[test]
+    fn playlists_keep_the_full_count_and_only_return_playable_entries() {
+        let mut missing = clip();
+
+        missing["formats"] = serde_json::json!([]);
+        missing["ext"] = "html".into();
+
+        let list = found(list(&serde_json::json!([clip(), missing]))).unwrap();
 
         assert_eq!(list.title, "Short films");
         assert_eq!(list.site, "Generic");
@@ -419,6 +460,53 @@ mod tests {
         assert_eq!(list.entries.len(), 1);
         assert_eq!(list.entries[0].link.as_str(), "https://example.org/watch");
         assert_eq!(list.entries[0].qualities[0].choice.id, "clip");
+    }
+
+    #[test]
+    fn a_list_that_only_names_its_videos_keeps_the_link_of_each() {
+        let watch = "https://www.youtube.com/watch?v=orbit";
+        let more = "https://www.youtube.com/playlist?list=more";
+
+        let mut channel = list(&serde_json::json!([]));
+
+        channel.nested = vec![
+            list(&serde_json::json!([listed("orbit", watch, "Youtube")])),
+            list(&serde_json::json!([
+                listed("more", more, "YoutubeTab"),
+                listed("list", "https://example.org/list", "Example"),
+            ])),
+        ];
+
+        let list = found(channel).unwrap();
+        let video = &list.entries[0];
+
+        assert_eq!(list.count, 3);
+        assert_eq!(list.entries.len(), 1);
+        assert!(video.only_listed());
+        assert_eq!(video.link.as_str(), watch);
+        assert_eq!(
+            (video.site.as_str(), video.id.as_str()),
+            ("Youtube", "orbit")
+        );
+        assert_eq!(
+            video.picture.as_ref().map(WebLink::as_str),
+            Some("https://i.ytimg.com/vi/orbit/mqdefault.jpg")
+        );
+    }
+
+    #[test]
+    fn a_list_without_a_video_says_so() {
+        let more = listed(
+            "more",
+            "https://www.youtube.com/playlist?list=more",
+            "YoutubeTab",
+        );
+
+        assert_eq!(found(list(&serde_json::json!([]))), Err(Error::NoVideos));
+        assert_eq!(
+            found(list(&serde_json::json!([more]))),
+            Err(Error::NoVideos)
+        );
     }
 
     #[test]

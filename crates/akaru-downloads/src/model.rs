@@ -192,10 +192,30 @@ pub struct TorrentFilePayload {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct WebVideoPayload {
     pub url: WebLink,
+    pub plan: WebVideoPlan,
+    pub joining: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WebVideoPlan {
+    UpTo(u32),
+    File(WebVideoFile),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct WebVideoFile {
     pub choice: WebChoice,
     pub relative_path: String,
     pub bytes: Option<u64>,
-    pub joining: bool,
+}
+
+impl WebVideoPayload {
+    pub fn file(&self) -> Option<&WebVideoFile> {
+        match &self.plan {
+            WebVideoPlan::File(file) => Some(file),
+            WebVideoPlan::UpTo(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]

@@ -86,7 +86,9 @@ pub(super) fn delete_job_files(root: &Path, job: &DownloadJob) {
 
     match &job.payload {
         Payload::WebVideo(web) => {
-            if let Ok(target) = resolve_relative(root, &web.relative_path) {
+            if let Some(file) = web.file()
+                && let Ok(target) = resolve_relative(root, &file.relative_path)
+            {
                 let _ = std::fs::remove_dir_all(super::web_video::staging(&target, job));
             }
         }

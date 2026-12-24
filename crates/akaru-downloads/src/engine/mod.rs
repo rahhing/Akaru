@@ -45,9 +45,10 @@ use crate::{
         DownloadEvent, DownloadItemMetadata, DownloadJob, DownloadMediaKind, DownloadOwnerRecord,
         DownloadProgress, DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest,
         HttpSource, LocalCopy, OfflineProgressOp, Payload, QueueHaltReason, SourceAuth,
-        SyncRuleLink, SyncRuleRecord, WaitReason,
+        SyncRuleLink, SyncRuleRecord, WaitReason, WebVideoFile, WebVideoPlan,
     },
     storage::{DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag},
+    web_video::WebVideoDetails,
 };
 
 const JOBS: TableSpec<&str, DownloadJob> = TableSpec::new("download_jobs_v1");
@@ -875,16 +876,8 @@ fn find_existing_job(
     }
 
     if let Payload::WebVideo(web) = &request.payload {
-        let stem = Path::new(&web.relative_path).with_extension("");
-
-        for row in table.range(..)? {
-            let (_, job) = row?;
-
-            if let Payload::WebVideo(other) = job.payload
-                && Path::new(&other.relative_path).with_extension("") == stem
-            {
-                return Err(DownloadEngineError::PathInUse);
-            }
+        if let Some(file) = web.file() {
+            ensure_free_path(table, &request.global_key, file)?;
         }
         return Ok(None);
     }
@@ -915,6 +908,57 @@ fn find_existing_job(
     }
 
     Ok(None)
+}
+
+fn ensure_free_path(
+    table: &akaru_store::WriteTable<'_, &str, DownloadJob>,
+    global_key: &str,
+    file: &WebVideoFile,
+) -> Result<(), DownloadEngineError> {
+    let stem = |file: &WebVideoFile| Path::new(&file.relative_path).with_extension("");
+    let wanted = stem(file);
+
+    for row in table.range(..)? {
+        let (_, job) = row?;
+
+        if let Payload::WebVideo(other) = &job.payload
+            && job.global_key != global_key
+            && other.file().is_some_and(|other| stem(other) == wanted)
+        {
+            return Err(DownloadEngineError::PathInUse);
+        }
+    }
+
+    Ok(())
+}
+
+fn settle_web_video(
+    store: &Store,
+    global_key: &str,
+    details: WebVideoDetails,
+) -> Result<DownloadJob, DownloadEngineError> {
+    let write = store.write()?;
+    let mut table = write.open(&JOBS)?;
+
+    let mut job = table
+        .get(global_key)?
+        .ok_or_else(|| DownloadEngineError::NotFound(global_key.to_owned()))?;
+
+    ensure_free_path(&table, global_key, &details.file)?;
+
+    job.metadata = details.metadata;
+    job.attachments = details.attachments;
+    job.progress.total_bytes = details.file.bytes;
+    job.updated_at = now_timestamp();
+    if let Payload::WebVideo(web) = &mut job.payload {
+        web.plan = WebVideoPlan::File(details.file);
+    }
+
+    table.insert(global_key, &job)?;
+    drop(table);
+    write.commit()?;
+
+    Ok(job)
 }
 
 fn update_job(
@@ -948,7 +992,7 @@ fn expected_payload_bytes(payload: &Payload) -> Option<u64> {
 
             Some(sum)
         }
-        Payload::WebVideo(web) => web.bytes,
+        Payload::WebVideo(web) => web.file().and_then(|file| file.bytes),
         Payload::HlsVod(_) => None,
         Payload::TorrentFile(torrent) => Some(torrent.bytes),
         Payload::InlineFile { bytes, .. } => Some(bytes.len() as u64),

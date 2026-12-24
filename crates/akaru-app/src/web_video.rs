@@ -4,12 +4,11 @@ use std::{
 };
 
 use akaru_downloads::{
-    Attachment, AttachmentKind, AttachmentSource, DownloadItemMetadata, DownloadMediaKind,
-    EnqueueOutcome, EnqueueRequest, HttpSource, Payload, SourceAuth, SourceKind, WebVideoPayload,
-    extension_from_url, normalize_extension, sanitize_component, sidecar_relative_path,
+    AttachmentKind, EnqueueOutcome, EnqueueRequest, Payload, SourceKind, WebVideoDetails,
+    WebVideoPayload, WebVideoPlan, listed_metadata,
 };
 use akaru_player::{ExternalSubtitle, MediaSource};
-use akaru_web_video::{Helper, WebChoice, WebLink, WebVideo, WebVideoError, WebVideoFound};
+use akaru_web_video::{Helper, WebLink, WebPick, WebVideo, WebVideoError, WebVideoFound};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
@@ -18,6 +17,7 @@ use crate::{App, DownloadError};
 
 const MAX_AGE: Duration = Duration::from_secs(20 * 60);
 const CAPACITY: usize = 6;
+const SITE_WITHOUT_OWN_IDS: &str = "Generic";
 
 #[derive(Default)]
 pub(crate) struct Cache(Mutex<VecDeque<(WebLink, Instant, WebVideoFound)>>);
@@ -45,12 +45,12 @@ impl Cache {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WebPlayback {
     pub video: WebVideo,
-    pub choice: WebChoice,
+    pub pick: WebPick,
 }
 
 impl WebPlayback {
     pub fn source(&self) -> Result<MediaSource, WebVideoError> {
-        let quality = self.video.quality(&self.choice)?;
+        let quality = self.video.picked(&self.pick)?;
         let mut source =
             MediaSource::new(quality.video.as_str()).with_title(self.video.title.clone());
 
@@ -74,81 +74,45 @@ impl WebPlayback {
 }
 
 pub fn web_video_download_key(video: &WebVideo) -> String {
+    let place = if video.site == SITE_WITHOUT_OWN_IDS {
+        video.link.as_str()
+    } else {
+        &video.site
+    };
     let mut digest = Sha256::new();
 
-    digest.update(video.link.as_str().as_bytes());
+    digest.update(place.as_bytes());
     digest.update([0]);
     digest.update(video.id.as_bytes());
 
     format!("web:{}", URL_SAFE_NO_PAD.encode(digest.finalize()))
 }
 
-fn component(value: &str, bytes: usize) -> String {
-    let mut clean = sanitize_component(value, bytes);
-
-    clean.truncate(clean.floor_char_boundary(bytes));
-    sanitize_component(&clean, bytes)
-}
-
 fn request(
     video: &WebVideo,
-    choice: &WebChoice,
+    pick: &WebPick,
     profile_id: crate::ProfileId,
 ) -> Result<EnqueueRequest, WebVideoError> {
     if video.live {
         return Err(WebVideoError::LiveOnly);
     }
 
-    let quality = video.quality(choice)?;
-    let uploader = if video.uploader.is_empty() {
-        &video.site
-    } else {
-        &video.uploader
-    };
-    let folder = component(uploader, 120);
-    let title = component(&video.title, 130);
-    let id = component(&video.id, 56);
-    let ext = normalize_extension(&quality.container);
-    let relative_path = format!("Web/{folder}/{title} [{id}].{ext}");
-    let mut attachments = Vec::new();
+    let (metadata, plan, attachments) = match pick {
+        WebPick::UpTo(height) if video.only_listed() => (
+            listed_metadata(video),
+            WebVideoPlan::UpTo(*height),
+            Vec::new(),
+        ),
+        _ => {
+            let details = WebVideoDetails::of(video, video.picked(pick)?);
 
-    if let Some(picture) = &video.picture {
-        let extension = extension_from_url(picture.as_str(), "jpg");
-        let extension = match extension.as_str() {
-            "jpg" | "png" | "webp" | "avif" | "jpeg" => &extension,
-            _ => "jpg",
-        };
-
-        attachments.push(Attachment {
-            kind: AttachmentKind::Poster,
-            relative_path: sidecar_relative_path(&relative_path, "poster", extension),
-            source: AttachmentSource::Http(HttpSource {
-                auth: SourceAuth::Anonymous,
-                url: picture.as_str().into(),
-                headers: Vec::new(),
-                expected_bytes: None,
-                checksum: None,
-            }),
-        });
-    }
-    if !quality.audio_only {
-        for (index, subtitle) in video.subtitles.iter().enumerate() {
-            attachments.push(Attachment {
-                kind: AttachmentKind::Subtitle {
-                    index: index as i32,
-                    language: Some(subtitle.language.clone()),
-                    codec: subtitle.extension.clone(),
-                    forced: false,
-                },
-                relative_path: sidecar_relative_path(
-                    &relative_path,
-                    &subtitle.language,
-                    &subtitle.extension,
-                ),
-                source: AttachmentSource::WebSubtitle,
-            });
+            (
+                details.metadata,
+                WebVideoPlan::File(details.file),
+                details.attachments,
+            )
         }
-    }
+    };
 
     Ok(EnqueueRequest {
         profile_id,
@@ -158,27 +122,10 @@ fn request(
         source: SourceKind::WebVideo {
             site: video.site.clone(),
         },
-        metadata: DownloadItemMetadata {
-            title: video.title.clone(),
-            series_title: Some(uploader.clone()),
-            media_kind: DownloadMediaKind::Movie,
-            season: None,
-            episode: None,
-            chapter: None,
-            year: None,
-            duration_ms: video.length.map(|t| t.as_millis() as u64),
-            server_id: None,
-            server_item_id: None,
-            library_id: None,
-            library_title: Some("Web".into()),
-            media_source_id: None,
-            quality_label: Some(quality.label.clone()),
-        },
+        metadata,
         payload: Payload::WebVideo(WebVideoPayload {
             url: video.link.clone(),
-            choice: choice.clone(),
-            relative_path,
-            bytes: quality.bytes,
+            plan,
             joining: false,
         }),
         attachments,
@@ -214,6 +161,21 @@ impl App {
         Ok(found)
     }
 
+    pub async fn ready_web_video(
+        &self,
+        playback: WebPlayback,
+    ) -> Result<WebPlayback, WebVideoError> {
+        self.web_video_online()?;
+        if !playback.video.only_listed() {
+            return Ok(playback);
+        }
+
+        match self.look_up_web_video(&playback.video.link).await? {
+            WebVideoFound::Video(video) => Ok(WebPlayback { video, ..playback }),
+            WebVideoFound::List(_) => Err(WebVideoError::Unsupported),
+        }
+    }
+
     pub async fn refresh_web_video(
         &self,
         playback: &WebPlayback,
@@ -228,10 +190,10 @@ impl App {
                 .ok_or(WebVideoError::Removed)?,
             _ => return Err(WebVideoError::Removed),
         };
-        let old = playback.video.quality(&playback.choice)?;
+        let old = playback.video.picked(&playback.pick)?;
 
         let choice = video
-            .quality(&playback.choice)
+            .picked(&playback.pick)
             .ok()
             .or_else(|| {
                 video
@@ -243,7 +205,10 @@ impl App {
             .choice
             .clone();
 
-        Ok(WebPlayback { video, choice })
+        Ok(WebPlayback {
+            video,
+            pick: WebPick::Quality(choice),
+        })
     }
 
     pub fn web_video_poster(&self, job: &crate::DownloadJob) -> Option<String> {
@@ -260,14 +225,14 @@ impl App {
     pub fn download_web_video(
         &self,
         video: &WebVideo,
-        choice: &WebChoice,
+        pick: &WebPick,
     ) -> Result<EnqueueOutcome, DownloadError> {
         self.web_video_online()?;
 
         let profile = self
             .active_profile()
             .ok_or(DownloadError::ProfileRequired)?;
-        let request = request(video, choice, profile.id)?;
+        let request = request(video, pick, profile.id)?;
 
         self.enqueue_download(request)
     }
@@ -277,7 +242,7 @@ impl App {
 mod tests {
     use std::sync::Arc;
 
-    use akaru_web_video::{WebQuality, WebSubtitle};
+    use akaru_web_video::{WebChoice, WebQuality, WebSubtitle};
 
     use super::*;
 
@@ -314,21 +279,30 @@ mod tests {
         }
     }
 
+    fn first(video: &WebVideo) -> WebPick {
+        WebPick::Quality(video.qualities[0].choice.clone())
+    }
+
+    fn path(job: &EnqueueRequest) -> Option<&str> {
+        match &job.payload {
+            Payload::WebVideo(web) => web.file().map(|file| file.relative_path.as_str()),
+            _ => None,
+        }
+    }
+
     #[test]
     fn only_playback_keeps_stream_addresses() {
         let video = video();
-        let choice = video.qualities[0].choice.clone();
+        let pick = first(&video);
 
-        let job = request(&video, &choice, crate::ProfileId::new("one")).unwrap();
+        let job = request(&video, &pick, crate::ProfileId::new("one")).unwrap();
         let stored = serde_json::to_string(&(&job.payload, &job.attachments)).unwrap();
-        let playback = WebPlayback { video, choice };
+        let playback = WebPlayback { video, pick };
         let source = playback.source().unwrap();
 
         assert!(!stored.contains("temporary"));
         assert_eq!(job.attachments.len(), 2);
-        assert!(
-            matches!(job.payload, Payload::WebVideo(ref web) if web.relative_path == "Web/Clips/Short _ film [1].mp4")
-        );
+        assert_eq!(path(&job), Some("Web/Clips/Short _ film [1].mp4"));
         assert!(source.uri.contains("!new_stream"));
         assert_eq!(source.external_subtitles.len(), 1);
         assert_eq!(source.http_headers, playback.video.qualities[0].headers);
@@ -341,12 +315,43 @@ mod tests {
         video.live = true;
 
         assert_eq!(
-            request(
-                &video,
-                &video.qualities[0].choice,
-                crate::ProfileId::new("one")
-            ),
+            request(&video, &first(&video), crate::ProfileId::new("one")),
             Err(WebVideoError::LiveOnly)
+        );
+    }
+
+    #[test]
+    fn a_listed_video_waits_for_its_file_and_keeps_one_key() {
+        let whole = video();
+        let listed = WebVideo {
+            link: WebLink::parse("https://example.org/watch?from=list").unwrap(),
+            qualities: Vec::new(),
+            ..video()
+        };
+
+        let job = request(&listed, &WebPick::UpTo(1080), crate::ProfileId::new("one")).unwrap();
+
+        assert_eq!(path(&job), None);
+        assert!(job.attachments.is_empty());
+        assert_eq!(job.metadata.title, "Short / film");
+        assert_eq!(job.global_key, web_video_download_key(&whole));
+        assert_eq!(
+            request(&listed, &first(&whole), crate::ProfileId::new("one")),
+            Err(WebVideoError::QualityMissing)
+        );
+    }
+
+    #[test]
+    fn files_without_an_own_id_are_told_apart_by_their_link() {
+        let named = |link: &str| WebVideo {
+            site: SITE_WITHOUT_OWN_IDS.into(),
+            link: WebLink::parse(link).unwrap(),
+            ..video()
+        };
+
+        assert_ne!(
+            web_video_download_key(&named("https://one.example/video.mp4")),
+            web_video_download_key(&named("https://two.example/video.mp4"))
         );
     }
 
@@ -376,7 +381,7 @@ mod tests {
             Err(WebVideoError::Offline)
         );
         assert!(matches!(
-            app.download_web_video(&video, &video.qualities[0].choice),
+            app.download_web_video(&video, &first(&video)),
             Err(DownloadError::WebVideo(WebVideoError::Offline))
         ));
     }

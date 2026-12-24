@@ -72,11 +72,35 @@ pub struct WebVideo {
 }
 
 impl WebVideo {
+    pub fn only_listed(&self) -> bool {
+        self.qualities.is_empty()
+    }
+
     pub fn quality(&self, choice: &WebChoice) -> Result<&WebQuality, WebVideoError> {
         self.qualities
             .iter()
             .find(|q| &q.choice == choice)
             .ok_or(WebVideoError::QualityMissing)
+    }
+
+    pub fn picked(&self, pick: &WebPick) -> Result<&WebQuality, WebVideoError> {
+        match pick {
+            WebPick::Quality(choice) => self.quality(choice),
+            WebPick::UpTo(height) => self
+                .qualities
+                .get(self.fitting(*height))
+                .ok_or(WebVideoError::QualityMissing),
+        }
+    }
+
+    pub fn fitting(&self, height: u32) -> usize {
+        let watched = |quality: &WebQuality| !quality.audio_only;
+
+        self.qualities
+            .iter()
+            .position(|quality| watched(quality) && quality.height.is_none_or(|own| own <= height))
+            .or_else(|| self.qualities.iter().rposition(watched))
+            .unwrap_or_default()
     }
 }
 
@@ -85,6 +109,13 @@ pub struct WebChoice {
     pub id: String,
     pub format: String,
     pub audio: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WebPick {
+    Quality(WebChoice),
+    UpTo(u32),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -176,6 +207,8 @@ pub enum WebVideoError {
     StartFailed,
     #[error("Akaru can’t play links from this site")]
     Unsupported,
+    #[error("There are no videos behind this link")]
+    NoVideos,
     #[error("This video requires a sign-in")]
     SignIn,
     #[error("This video isn’t available in your country")]
@@ -247,6 +280,7 @@ mod tests {
             HelperMissing,
             StartFailed,
             Unsupported,
+            NoVideos,
             SignIn,
             Country,
             Removed,
@@ -272,6 +306,72 @@ mod tests {
             assert_eq!(decoded, event);
             assert!((1..80).contains(&reason.to_string().len()));
         }
+    }
+
+    fn quality(label: &str, height: Option<u32>, audio_only: bool) -> WebQuality {
+        WebQuality {
+            choice: WebChoice {
+                id: "clip".into(),
+                format: label.into(),
+                audio: None,
+            },
+            label: label.into(),
+            height,
+            bytes: None,
+            video: WebLink::parse("https://example.org/clip.mp4").unwrap(),
+            audio: None,
+            audio_only,
+            headers: Vec::new(),
+            container: "mp4".into(),
+        }
+    }
+
+    fn video(qualities: Vec<WebQuality>) -> WebVideo {
+        WebVideo {
+            link: WebLink::parse("https://example.org/watch?v=1").unwrap(),
+            id: "clip".into(),
+            site: "Example".into(),
+            title: "Clip".into(),
+            uploader: String::new(),
+            picture: None,
+            length: None,
+            live: false,
+            qualities,
+            subtitles: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_best_quality_up_to_a_height_is_picked() {
+        let clip = video(vec![
+            quality("2160p", Some(2160), false),
+            quality("1080p", Some(1080), false),
+            quality("360p", Some(360), false),
+            quality("Audio only", None, true),
+        ]);
+        let sound = video(vec![quality("Audio only", None, true)]);
+        let listed = video(Vec::new());
+
+        for (height, label) in [
+            (u32::MAX, "2160p"),
+            (1440, "1080p"),
+            (1080, "1080p"),
+            (720, "360p"),
+            (144, "360p"),
+        ] {
+            assert_eq!(clip.picked(&WebPick::UpTo(height)).unwrap().label, label);
+        }
+
+        assert_eq!(sound.fitting(1080), 0);
+        assert_eq!(
+            clip.picked(&WebPick::Quality(clip.qualities[2].choice.clone())),
+            Ok(&clip.qualities[2])
+        );
+        assert!(listed.only_listed());
+        assert_eq!(
+            listed.picked(&WebPick::UpTo(1080)),
+            Err(WebVideoError::QualityMissing)
+        );
     }
 
     #[test]

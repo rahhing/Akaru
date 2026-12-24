@@ -1305,11 +1305,13 @@ Keyboard shortcuts. S on the Search page goes to that page's own field instead.
   qualities as a line of words. The best quality the window can show is chosen; one picked by hand
   is used for the next links too, until the app closes. Enter plays, Shift+Enter downloads, left and
   right change the quality. A video that was saved before says "In Downloads" and leads there. A
-  playlist gets a smaller card with its videos as rows below: the actions of the card are for the
-  first one and for all, those of a row for that video. A link that cannot be used gives its reason
-  and offers Try again or Open in browser. `/link <address>` does the same. An address may be written
-  without `https://` when it has a path, so titles such as "Fate/Zero" stay a search. Where the
-  answers come from is described in [2.6.6](2-core-subsystems.md#266-pasted-web-links).
+  playlist or a channel gets a smaller card with its videos as rows below: the actions of the card
+  are for the first one and for all shown, those of a row for that video. A long list names its
+  number, "Download the first 100". The videos of a list take the best quality the window can show.
+  A link that cannot be used gives its reason and offers Try again or Open in browser.
+  `/link <address>` does the same. An address may be written without `https://` when it has a path,
+  so titles such as "Fate/Zero" stay a search. Where the answers come from is described in
+  [2.6.6](2-core-subsystems.md#266-pasted-web-links).
 - **Keys.** Arrows move as things stand on screen, from the covers through the rows to the actions.
   Enter does the shown action, Shift+Enter opens Details, Ctrl+Enter (⌘Enter) opens the Search page.
   Escape clears the text first and closes next.

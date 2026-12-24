@@ -3,22 +3,54 @@ use std::{
     time::Instant,
 };
 
-use akaru_web_video::{Helper, Request, Step, WebVideoError};
+use akaru_web_video::{Helper, Request, Step, WebLink, WebPick, WebVideoError, WebVideoFound};
 use tokio::fs;
 
 use super::{
     EngineInner,
     files::map_io_error,
     progress::{emit_progress, maybe_emit_progress},
+    settle_web_video,
     worker::WorkerStop,
 };
 use crate::{
-    AttachmentKind, AttachmentSource, DownloadErrorClass, DownloadJob, EngineSettings, Payload,
-    WebVideoPayload, download_tag, resolve_relative,
+    AttachmentKind, AttachmentSource, DownloadEngineError, DownloadErrorClass, DownloadJob,
+    EngineSettings, Payload, WebVideoDetails, WebVideoFile, WebVideoPayload, WebVideoPlan,
+    download_tag, resolve_relative,
 };
 
 pub(super) fn staging(target: &Path, job: &DownloadJob) -> PathBuf {
     target.with_file_name(format!(".web-{}.part", download_tag(&job.global_key)))
+}
+
+async fn settle(
+    inner: &EngineInner,
+    job: &mut DownloadJob,
+    url: &WebLink,
+    height: u32,
+) -> Result<WebVideoFile, DownloadErrorClass> {
+    let refused = DownloadErrorClass::WebVideo;
+
+    let video = match Helper::default().look_up(url).await.map_err(refused)? {
+        WebVideoFound::Video(video) if video.live => {
+            return Err(refused(WebVideoError::LiveOnly));
+        }
+        WebVideoFound::Video(video) => video,
+        WebVideoFound::List(_) => return Err(refused(WebVideoError::Unsupported)),
+    };
+    let quality = video.picked(&WebPick::UpTo(height)).map_err(refused)?;
+
+    let details = WebVideoDetails::of(&video, quality);
+    let file = details.file.clone();
+
+    *job =
+        settle_web_video(&inner.store, &job.global_key, details).map_err(|error| match error {
+            DownloadEngineError::PathInUse => DownloadErrorClass::InvalidPath,
+            _ => refused(WebVideoError::Disk),
+        })?;
+    emit_progress(inner, job);
+
+    Ok(file)
 }
 
 pub(super) async fn execute(
@@ -29,17 +61,21 @@ pub(super) async fn execute(
     settings: &EngineSettings,
     last_emit: &mut Instant,
 ) -> Result<(), WorkerStop> {
-    let target =
-        resolve_relative(root, &web.relative_path).map_err(|_| DownloadErrorClass::InvalidPath)?;
+    let planned = match web.plan {
+        WebVideoPlan::File(file) => file,
+        WebVideoPlan::UpTo(height) => settle(inner, job, &web.url, height).await?,
+    };
+    let target = resolve_relative(root, &planned.relative_path)
+        .map_err(|_| DownloadErrorClass::InvalidPath)?;
     let dir = staging(&target, job);
 
     let file = dir
         .join("video")
         .with_extension(target.extension().ok_or(DownloadErrorClass::InvalidPath)?);
-    let required = web
+    let required = planned
         .bytes
         .unwrap_or(0)
-        .saturating_mul(if web.choice.audio.is_some() { 2 } else { 1 })
+        .saturating_mul(if planned.choice.audio.is_some() { 2 } else { 1 })
         .saturating_sub(job.progress.downloaded_bytes);
 
     if inner
@@ -58,7 +94,7 @@ pub(super) async fn execute(
     } else {
         let request = Request::Download {
             url: web.url,
-            choice: web.choice,
+            choice: planned.choice,
             file: file.clone(),
             subtitles: job
                 .attachments
@@ -77,7 +113,7 @@ pub(super) async fn execute(
                     payload.joining = joining;
                 }
                 job.progress.downloaded_bytes = progress.bytes;
-                job.progress.total_bytes = progress.total.or(web.bytes);
+                job.progress.total_bytes = progress.total.or(planned.bytes);
                 job.progress.speed_bytes_per_sec = progress.speed;
                 if joining {
                     emit_progress(inner, job);
@@ -149,6 +185,6 @@ pub(super) async fn execute(
 
     job.progress.downloaded_bytes = bytes;
     job.progress.total_bytes = Some(bytes);
-    job.resolved_primary_path = Some(web.relative_path);
+    job.resolved_primary_path = Some(planned.relative_path);
     Ok(())
 }

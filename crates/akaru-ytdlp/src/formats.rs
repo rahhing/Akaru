@@ -6,6 +6,8 @@ use akaru_web_video::{
 use serde_json::{Map, Value};
 use yt_dlp_rs::{StreamKind, SubtitleFormat, VideoFormat, VideoInfo};
 
+const REFERENCE: &str = "__yt_dlp_rs_url_transparent";
+
 pub struct Support {
     pub javascript: bool,
     pub ffmpeg: bool,
@@ -298,37 +300,90 @@ impl Support {
     }
 
     pub fn video(&self, info: &VideoInfo, link: WebLink) -> Result<WebVideo, Error> {
-        let live = live(info);
-        let uploader = ["uploader", "channel", "creator"]
-            .iter()
-            .find_map(|k| info.extra.get(*k)?.as_str())
-            .unwrap_or_default();
-        let length = info
-            .metadata
-            .duration
-            .and_then(|d| Duration::try_from_secs_f64(d.as_f64()).ok())
-            .filter(|d| !live && !d.is_zero());
-
         Ok(WebVideo {
-            link,
-            id: info.id.clone(),
-            site: info.extractor_key.clone(),
-            title: info.title.clone(),
-            uploader: uploader.into(),
-            picture: info.metadata.thumbnail.as_deref().and_then(WebLink::parse),
-            length,
-            live,
             qualities: self.qualities(info)?,
-            subtitles: subtitles(info)
-                .filter_map(|(language, s)| {
-                    Some(WebSubtitle {
-                        language: language.into(),
-                        url: WebLink::parse(s.url.as_str())?,
-                        extension: s.ext.clone(),
-                    })
-                })
-                .collect(),
+            ..described(info, link, &info.extractor_key)
         })
+    }
+
+    pub fn entry(&self, info: &VideoInfo, list: &WebLink) -> Result<WebVideo, Error> {
+        let own = WebLink::parse(info.webpage_url.as_str()).unwrap_or_else(|| list.clone());
+
+        self.video(info, own).or_else(|error| {
+            let Some((link, site)) = reference(info).filter(|(link, _)| link != list) else {
+                return Err(error);
+            };
+
+            if is_list(site) {
+                Err(Error::NoVideos)
+            } else {
+                Ok(described(info, link, site))
+            }
+        })
+    }
+}
+
+fn reference(info: &VideoInfo) -> Option<(WebLink, &str)> {
+    let target = info.extra.get(REFERENCE)?;
+    let link = WebLink::parse(target.get("url")?.as_str()?)?;
+    let site = target
+        .get("ie_key")
+        .and_then(Value::as_str)
+        .unwrap_or(&info.extractor_key);
+
+    Some((link, site))
+}
+
+fn is_list(site: &str) -> bool {
+    ["Tab", "Playlist"].iter().any(|kind| site.ends_with(kind))
+}
+
+fn preview(site: &str, id: &str) -> Option<WebLink> {
+    (site == "Youtube" && safe_id(id))
+        .then(|| WebLink::parse(&format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg")))
+        .flatten()
+}
+
+fn described(info: &VideoInfo, link: WebLink, site: &str) -> WebVideo {
+    let live = live(info);
+    let uploader = ["uploader", "channel", "creator"]
+        .iter()
+        .find_map(|k| info.extra.get(*k)?.as_str())
+        .unwrap_or_default();
+    let length = info
+        .metadata
+        .duration
+        .and_then(|d| Duration::try_from_secs_f64(d.as_f64()).ok())
+        .filter(|d| !live && !d.is_zero());
+
+    WebVideo {
+        id: info.id.clone(),
+        site: site.into(),
+        title: if info.title.is_empty() {
+            link.as_str().into()
+        } else {
+            info.title.clone()
+        },
+        uploader: uploader.into(),
+        picture: info
+            .metadata
+            .thumbnail
+            .as_deref()
+            .and_then(WebLink::parse)
+            .or_else(|| preview(site, &info.id)),
+        link,
+        length,
+        live,
+        qualities: Vec::new(),
+        subtitles: subtitles(info)
+            .filter_map(|(language, s)| {
+                Some(WebSubtitle {
+                    language: language.into(),
+                    url: WebLink::parse(s.url.as_str())?,
+                    extension: s.ext.clone(),
+                })
+            })
+            .collect(),
     }
 }
 

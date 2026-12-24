@@ -102,7 +102,8 @@ pub use akaru_types::{
     TitleKind, TmdbKey, TmdbKind, TorrentCandidateId, VersionId,
 };
 pub use akaru_web_video::{
-    WebChoice, WebLink, WebList, WebQuality, WebSubtitle, WebVideo, WebVideoError, WebVideoFound,
+    WebChoice, WebLink, WebList, WebPick, WebQuality, WebSubtitle, WebVideo, WebVideoError,
+    WebVideoFound,
 };
 pub use anilist::*;
 pub use binge::{BingeCountdown, NextAction, QueueItem, ResolvedNext, automatic_skip, skip_target};

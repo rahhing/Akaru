@@ -285,10 +285,7 @@ pub async fn prepare(
 ) -> Result<Prepared, PlayError> {
     match request {
         PlayRequest::WebVideo(playback) => {
-            if app.is_offline_mode() {
-                return Err(WebVideoError::Offline.into());
-            }
-
+            let playback = Box::new(app.ready_web_video(*playback).await?);
             let source = playback.source()?;
             let video = &playback.video;
 
@@ -1563,7 +1560,9 @@ mod timeline_tests {
 
 #[cfg(test)]
 mod web_video_tests {
-    use akaru_app::{MemorySecretStore, StartConfig, WebChoice, WebLink, WebQuality, WebVideo};
+    use akaru_app::{
+        MemorySecretStore, StartConfig, WebChoice, WebLink, WebPick, WebQuality, WebVideo,
+    };
 
     use super::*;
 
@@ -1607,7 +1606,10 @@ mod web_video_tests {
             subtitles: Vec::new(),
         };
 
-        let request = PlayRequest::WebVideo(Box::new(WebPlayback { video, choice }));
+        let request = PlayRequest::WebVideo(Box::new(WebPlayback {
+            video,
+            pick: WebPick::Quality(choice),
+        }));
         let prepared = prepare(&app, request, None).await.unwrap();
 
         assert!(prepared.is_live());

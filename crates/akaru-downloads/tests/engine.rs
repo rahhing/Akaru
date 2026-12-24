@@ -1841,7 +1841,8 @@ async fn web_video_pauses_and_reuses_the_partial_file() {
     use std::{env, os::unix::fs::PermissionsExt, process::Command};
 
     use akaru_downloads::{
-        Attachment, AttachmentKind, AttachmentSource, DownloadEngineError, WebVideoPayload,
+        Attachment, AttachmentKind, AttachmentSource, DownloadEngineError, WebVideoFile,
+        WebVideoPayload, WebVideoPlan,
     };
     use akaru_web_video::{WebChoice, WebLink};
 
@@ -1912,13 +1913,15 @@ printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
         metadata: meta_episode("Sample", "Videos", 1, 1),
         payload: Payload::WebVideo(WebVideoPayload {
             url: WebLink::parse("https://example.org/sample").unwrap(),
-            choice: WebChoice {
-                id: "sample".into(),
-                format: "1".into(),
-                audio: None,
-            },
-            relative_path: "Web/Videos/Sample [1].mp4".into(),
-            bytes: Some(6),
+            plan: WebVideoPlan::File(WebVideoFile {
+                choice: WebChoice {
+                    id: "sample".into(),
+                    format: "1".into(),
+                    audio: None,
+                },
+                relative_path: "Web/Videos/Sample [1].mp4".into(),
+                bytes: Some(6),
+            }),
             joining: false,
         }),
         attachments: vec![
@@ -1980,4 +1983,147 @@ printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
     assert!(!saved.exists());
     assert!(!poster.exists());
     assert!(!text.exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_listed_web_video_finds_its_file_when_it_starts() {
+    use std::{env, os::unix::fs::PermissionsExt, process::Command};
+
+    use akaru_downloads::{WebVideoPayload, WebVideoPlan, listed_metadata};
+    use akaru_web_video::{Event, WebChoice, WebLink, WebQuality, WebVideo};
+
+    const CHILD: &str = "AKARU_TEST_LISTED_WEB_VIDEO";
+
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("downloads");
+    let script = dir.path().join("helper");
+
+    let listed = WebVideo {
+        link: WebLink::parse("https://example.org/watch").unwrap(),
+        id: "rings".into(),
+        site: "Example".into(),
+        title: "Rings".into(),
+        uploader: String::new(),
+        picture: None,
+        length: None,
+        live: false,
+        qualities: Vec::new(),
+        subtitles: Vec::new(),
+    };
+
+    if env::var_os(CHILD).is_none() {
+        let quality = |height: u32| WebQuality {
+            choice: WebChoice {
+                id: "rings".into(),
+                format: height.to_string(),
+                audio: None,
+            },
+            label: format!("{height}p"),
+            height: Some(height),
+            bytes: Some(6),
+            video: WebLink::parse("https://example.org/rings.mp4").unwrap(),
+            audio: None,
+            audio_only: false,
+            headers: Vec::new(),
+            container: "mp4".into(),
+        };
+        let whole = WebVideo {
+            title: "The rings of Saturn".into(),
+            uploader: "Small Observatory".into(),
+            qualities: vec![quality(2160), quality(720)],
+            ..listed
+        };
+
+        let answer = serde_json::to_string(&Event::Video(whole)).unwrap();
+
+        fs::write(dir.path().join("video"), format!("{answer}\n")).unwrap();
+        fs::write(
+            &script,
+            r#"#!/bin/sh
+read -r request
+case "$request" in
+    *look_up*) cat "$(dirname "$0")/video" ;;
+    *'"format":"720"'*)
+        path=$(printf '%s' "$request" | sed -n 's/.*"file":"\([^"]*\)".*/\1/p')
+        printf 123456 > "$path"
+        printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
+        ;;
+esac
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+
+        let status = Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "a_listed_web_video_finds_its_file_when_it_starts",
+            ])
+            .env(CHILD, "1")
+            .env("AKARU_YTDLP", &script)
+            .status()
+            .unwrap();
+
+        assert!(status.success());
+
+        return;
+    }
+
+    let store = Arc::new(Store::open(dir.path().join("db.redb")).unwrap());
+    let engine = DownloadEngine::open(
+        store,
+        tokio::runtime::Handle::current(),
+        Some(root.clone()),
+        AddressPolicy::PublicOnly,
+    )
+    .unwrap();
+    let request = |key: &str| EnqueueRequest {
+        profile_id: ProfileId::new("p1"),
+        global_key: key.into(),
+        canonical_title: None,
+        canonical_episode: None,
+        source: SourceKind::WebVideo {
+            site: "Example".into(),
+        },
+        metadata: listed_metadata(&listed),
+        payload: Payload::WebVideo(WebVideoPayload {
+            url: listed.link.clone(),
+            plan: WebVideoPlan::UpTo(1080),
+            joining: false,
+        }),
+        attachments: Vec::new(),
+    };
+    let saved = root.join("Web/Small Observatory/The rings of Saturn [rings].mp4");
+
+    engine.enqueue(request("web:rings")).unwrap();
+    wait_for_state(&engine, "web:rings", |state| {
+        *state == DownloadState::Completed
+    })
+    .await;
+
+    let job = engine.get("web:rings").unwrap().unwrap();
+
+    assert_eq!(fs::read(&saved).unwrap(), b"123456");
+    assert_eq!(job.metadata.title, "The rings of Saturn");
+    assert_eq!(job.metadata.quality_label.as_deref(), Some("720p"));
+
+    engine.enqueue(request("web:other")).unwrap();
+    wait_for_state(&engine, "web:other", |state| {
+        matches!(
+            state,
+            DownloadState::Failed {
+                error: DownloadErrorClass::InvalidPath,
+                ..
+            }
+        )
+    })
+    .await;
+    engine.cancel("web:other").unwrap();
+
+    assert!(saved.exists());
+
+    engine.cancel("web:rings").unwrap();
+
+    assert!(!saved.exists());
 }

@@ -2152,6 +2152,17 @@ fn ring_video() -> akaru_app::WebVideo {
 }
 
 #[cfg(unix)]
+fn listed_ring(id: &str) -> akaru_app::WebVideo {
+    akaru_app::WebVideo {
+        link: akaru_app::WebLink::parse(&format!("https://example.org/{id}/watch")).unwrap(),
+        id: id.into(),
+        title: format!("Ring {id}"),
+        qualities: Vec::new(),
+        ..ring_video()
+    }
+}
+
+#[cfg(unix)]
 fn stand_in_helper() -> (tempfile::TempDir, std::path::PathBuf) {
     use std::{fs, os::unix::fs::PermissionsExt};
 
@@ -2159,7 +2170,7 @@ fn stand_in_helper() -> (tempfile::TempDir, std::path::PathBuf) {
     let list = akaru_app::WebList {
         title: "All rings".into(),
         site: "Example".into(),
-        entries: vec![video.clone(), video.clone()],
+        entries: vec![listed_ring("a"), listed_ring("b")],
         count: 3,
     };
 
@@ -2170,9 +2181,16 @@ fn stand_in_helper() -> (tempfile::TempDir, std::path::PathBuf) {
         value["type"] = kind.into();
         fs::write(directory.path().join(name), format!("{value}\n")).unwrap();
     };
+    let whole = |id: &str| akaru_app::WebVideo {
+        qualities: video.qualities.clone(),
+        ..listed_ring(id)
+    };
 
     answer("video", "video", serde_json::to_value(&video).unwrap());
     answer("list", "list", serde_json::to_value(&list).unwrap());
+    for id in ["a", "b"] {
+        answer(id, "video", serde_json::to_value(whole(id)).unwrap());
+    }
     fs::write(
         &program,
         r#"#!/bin/sh
@@ -2184,6 +2202,8 @@ case "$request" in
         printf saved > "$file"
         printf '{"type":"done","file":"%s","bytes":5,"subtitles":[]}\n' "$file"
         ;;
+    */a/watch*) cat "$here/a" ;;
+    */b/watch*) cat "$here/b" ;;
     */watch*) cat "$here/video" ;;
     */list*) cat "$here/list" ;;
     *) echo '{"type":"failed","reason":"sign_in"}' ;;
@@ -2201,7 +2221,7 @@ esac
 fn a_pasted_link_becomes_a_card_that_plays_and_saves() {
     use slint::platform::{Key, WindowEvent};
 
-    use crate::{SpotlightData, start_session};
+    use crate::{SpotlightData, VideoData, start_session};
 
     const CHILD: &str = "AKARU_LINK_FLOW_CHILD";
 
@@ -2275,6 +2295,12 @@ fn a_pasted_link_becomes_a_card_that_plays_and_saves() {
             .collect::<Vec<_>>()
     };
 
+    let kept = |video: &akaru_app::WebVideo| {
+        session
+            .app
+            .local_copy_by_key(&akaru_app::web_video_download_key(video))
+    };
+
     session.router.start(Page::Home);
     pump.step();
     summon();
@@ -2317,12 +2343,7 @@ fn a_pasted_link_becomes_a_card_that_plays_and_saves() {
     hold(Key::Shift, false);
     wait_for(&pump, "the closed Spotlight", || !spotlight.get_open());
 
-    wait_for(&pump, "the saved file", || {
-        session
-            .app
-            .local_copy_by_key(&akaru_app::web_video_download_key(&ring_video()))
-            .is_some()
-    });
+    wait_for(&pump, "the saved file", || kept(&ring_video()).is_some());
     summon();
     paste("https://example.org/watch");
     wait_for(&pump, "the saved video", || {
@@ -2341,13 +2362,22 @@ fn a_pasted_link_becomes_a_card_that_plays_and_saves() {
         "example.org · First 2 of 3 videos"
     );
     assert_eq!(spotlight.get_groups().row_count(), 1);
-    assert_eq!(labels(), ["Play the first", "Download all"]);
+    assert_eq!(labels(), ["Play the first", "Download the first 2"]);
 
     press(Key::DownArrow);
 
     assert_eq!(spotlight.get_row(), 0);
     assert_eq!(labels(), ["Play", "Download"]);
 
+    hold(Key::Shift, true);
+    press(Key::Return);
+    hold(Key::Shift, false);
+    wait_for(&pump, "the closed Spotlight", || !spotlight.get_open());
+
+    wait_for(&pump, "the saved ring of the list", || {
+        kept(&listed_ring("a")).is_some_and(|copy| copy.metadata.title == "Ring a")
+    });
+    summon();
     paste("/link example.org/members/1");
     wait_for(&pump, "the refusal", || !spotlight.get_status().is_empty());
 
@@ -2355,12 +2385,17 @@ fn a_pasted_link_becomes_a_card_that_plays_and_saves() {
     assert!(spotlight.get_status().contains("sign-in"));
     assert_eq!(labels(), ["Open in browser"]);
 
-    paste("https://example.org/watch");
-    wait_for(&pump, "the video again", || {
+    paste("https://example.org/list");
+    wait_for(&pump, "the playlist again", || {
         spotlight.get_linked() && !spotlight.get_link().waiting
     });
+    press(Key::DownArrow);
+    press(Key::DownArrow);
     press(Key::Return);
     wait_for(&pump, "the player", || ui.get_page() == PageKind::Player);
+    wait_for(&pump, "the title of the video", || {
+        ui.global::<VideoData>().get_episode_title() == "Ring b"
+    });
 
     assert!(!spotlight.get_open());
 

@@ -1038,11 +1038,10 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
         key: job.global_key.as_str().into(),
         title: title.into(),
         subtitle: subtitle.into(),
-        status: if running && matches!(&job.payload, Payload::WebVideo(web) if web.joining) {
-            "Joining sound and picture".into()
-        } else {
-            format_download_state(&job.state).into()
-        },
+        status: web_step(job)
+            .filter(|_| running)
+            .unwrap_or_else(|| format_download_state(&job.state))
+            .into(),
         progress,
         progress_text: progress_text.into(),
         speed: speed.into(),
@@ -1052,6 +1051,18 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
         waiting,
         leaving: false,
         warning,
+    }
+}
+
+fn web_step(job: &DownloadJob) -> Option<String> {
+    let Payload::WebVideo(web) = &job.payload else {
+        return None;
+    };
+
+    if web.file().is_none() {
+        Some("Looking up the video".to_owned())
+    } else {
+        web.joining.then(|| "Joining sound and picture".to_owned())
     }
 }
 

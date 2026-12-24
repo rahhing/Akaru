@@ -5,8 +5,8 @@ use std::{
 };
 
 use akaru_app::{
-    App, DownloadError, DownloadsTab, EnqueueOutcome, WebChoice, WebLink, WebList, WebPlayback,
-    WebQuality, WebVideo, WebVideoError, WebVideoFound, web_video_download_key,
+    App, DownloadError, DownloadsTab, EnqueueOutcome, WebLink, WebList, WebPick, WebPlayback,
+    WebVideo, WebVideoError, WebVideoFound, web_video_download_key,
 };
 use slint::{ComponentHandle, Image, TimerMode};
 
@@ -153,15 +153,14 @@ fn extent(list: &WebList) -> String {
     }
 }
 
-fn fitting(video: &WebVideo, height: u32) -> usize {
-    let watched = |quality: &WebQuality| !quality.audio_only;
+fn save_all(list: &WebList) -> String {
+    let shown = list.entries.len();
 
-    video
-        .qualities
-        .iter()
-        .position(|quality| watched(quality) && quality.height.is_none_or(|own| own <= height))
-        .or_else(|| video.qualities.iter().rposition(watched))
-        .unwrap_or_default()
+    if shown < list.count {
+        format!("Download the first {shown}")
+    } else {
+        "Download all".to_owned()
+    }
 }
 
 fn asks_again(error: WebVideoError) -> bool {
@@ -239,7 +238,7 @@ impl Spotlight {
     fn show_found(&self, data: &SpotlightData<'_>, found: WebVideoFound) {
         let groups = match &found {
             WebVideoFound::Video(video) => {
-                self.links.quality.set(fitting(video, self.height()));
+                self.links.quality.set(video.fitting(self.height()));
                 Vec::new()
             }
             WebVideoFound::List(list) => {
@@ -368,9 +367,9 @@ impl Spotlight {
                 }
                 tools
             }
-            Some(Answer::Found(WebVideoFound::List(_))) => vec![
+            Some(Answer::Found(WebVideoFound::List(list))) => vec![
                 Tool::near("Play the first", OPEN_KEY, Act::PlayLink(None)),
-                Tool::near("Download all", DETAILS_KEY, Act::SaveLink(None)),
+                Tool::near(save_all(list), DETAILS_KEY, Act::SaveLink(None)),
             ],
             Some(Answer::Refused(link, error)) => {
                 let browse = Act::Browse(link.as_str().to_owned());
@@ -445,43 +444,43 @@ impl Spotlight {
         self.show_tools(data);
     }
 
-    fn chosen(&self, index: Option<usize>) -> Vec<(WebVideo, WebChoice)> {
-        let height = self.height();
-        let with_choice = |video: &WebVideo, quality: usize| {
-            let quality = video.qualities.get(quality)?;
-
-            Some((video.clone(), quality.choice.clone()))
-        };
+    fn chosen(&self, index: Option<usize>) -> Vec<(WebVideo, WebPick)> {
+        let height = WebPick::UpTo(self.height());
 
         self.links
             .with(|found| match (found, index) {
-                (WebVideoFound::Video(video), _) => with_choice(video, self.links.quality.get())
-                    .into_iter()
-                    .collect(),
+                (WebVideoFound::Video(video), _) => {
+                    let quality = video.qualities.get(self.links.quality.get());
+
+                    quality
+                        .map(|quality| (video.clone(), WebPick::Quality(quality.choice.clone())))
+                        .into_iter()
+                        .collect()
+                }
                 (WebVideoFound::List(list), Some(index)) => list
                     .entries
                     .get(index)
-                    .and_then(|video| with_choice(video, fitting(video, height)))
+                    .map(|video| (video.clone(), height))
                     .into_iter()
                     .collect(),
                 (WebVideoFound::List(list), None) => list
                     .entries
                     .iter()
-                    .filter_map(|video| with_choice(video, fitting(video, height)))
+                    .map(|video| (video.clone(), height.clone()))
                     .collect(),
             })
             .unwrap_or_default()
     }
 
     pub(super) fn play_link(&self, index: Option<usize>) {
-        let Some((video, choice)) = self.chosen(index).into_iter().next() else {
+        let Some((video, pick)) = self.chosen(index).into_iter().next() else {
             return;
         };
 
         let request = if saved(&self.ctx.app, &video) {
             PlayRequest::SavedWebVideo(web_video_download_key(&video))
         } else {
-            PlayRequest::WebVideo(Box::new(WebPlayback { video, choice }))
+            PlayRequest::WebVideo(Box::new(WebPlayback { video, pick }))
         };
 
         self.close();
@@ -509,7 +508,7 @@ impl Spotlight {
                     Saving::of(
                         videos
                             .iter()
-                            .map(|(video, choice)| app.download_web_video(video, choice)),
+                            .map(|(video, pick)| app.download_web_video(video, pick)),
                     )
                 })
                 .await
@@ -538,25 +537,7 @@ impl Spotlight {
 mod tests {
     use super::*;
 
-    fn quality(label: &str, height: Option<u32>, audio_only: bool) -> WebQuality {
-        WebQuality {
-            choice: WebChoice {
-                id: "clip".into(),
-                format: label.into(),
-                audio: None,
-            },
-            label: label.into(),
-            height,
-            bytes: None,
-            video: WebLink::parse("https://example.org/clip.mp4").unwrap(),
-            audio: None,
-            audio_only,
-            headers: Vec::new(),
-            container: "mp4".into(),
-        }
-    }
-
-    fn video(qualities: Vec<WebQuality>) -> WebVideo {
+    fn video() -> WebVideo {
         WebVideo {
             link: WebLink::parse("https://www.example.org/watch?v=1").unwrap(),
             id: "clip".into(),
@@ -566,7 +547,7 @@ mod tests {
             picture: None,
             length: Some(Duration::from_millis(872_400)),
             live: false,
-            qualities,
+            qualities: Vec::new(),
             subtitles: Vec::new(),
         }
     }
@@ -597,25 +578,8 @@ mod tests {
     }
 
     #[test]
-    fn the_first_quality_fits_the_window() {
-        let clip = video(vec![
-            quality("2160p", Some(2160), false),
-            quality("1080p", Some(1080), false),
-            quality("360p", Some(360), false),
-            quality("Audio only", None, true),
-        ]);
-        let sound = video(vec![quality("Audio only", None, true)]);
-
-        for (height, index) in [(u32::MAX, 0), (1440, 1), (1080, 1), (720, 2), (144, 2)] {
-            assert_eq!(fitting(&clip, height), index, "{height}");
-        }
-
-        assert_eq!(fitting(&sound, 1080), 0);
-    }
-
-    #[test]
     fn a_card_names_the_site_and_the_length() {
-        let mut clip = video(Vec::new());
+        let mut clip = video();
 
         assert_eq!(site(&clip.link), "example.org");
         assert_eq!(length(&clip), "14:32");
@@ -628,19 +592,20 @@ mod tests {
 
     #[test]
     fn a_long_list_says_how_much_of_it_is_shown() {
-        for (shown, count, words) in [
-            (1, 1, "1 video"),
-            (2, 2, "2 videos"),
-            (2, 214, "First 2 of 214 videos"),
+        for (shown, count, words, download) in [
+            (1, 1, "1 video", "Download all"),
+            (2, 2, "2 videos", "Download all"),
+            (2, 214, "First 2 of 214 videos", "Download the first 2"),
         ] {
             let list = WebList {
                 title: "Clips".into(),
                 site: "Example".into(),
-                entries: vec![video(Vec::new()); shown],
+                entries: vec![video(); shown],
                 count,
             };
 
             assert_eq!(extent(&list), words);
+            assert_eq!(save_all(&list), download);
         }
     }
 

@@ -596,7 +596,21 @@ Spotlight can look up an HTTP or HTTPS link through `App::look_up_web_video`.
 Magnet links and torrent files stay with the torrent handler. The app keeps the six
 most recent answers in memory for 20 minutes. Offline mode blocks even cached lookups.
 A playlist reports its total entry count and returns up to 100 playable entries within
-the reply size limit. Each entry has its own choices, just like a single video.
+the reply size limit. The tabs of a YouTube channel are joined into one such list.
+
+Some sites hand over each entry of a list with all its choices, just like a single video.
+Others, YouTube among them, only name it: title, link and at most a picture and a length.
+`WebVideo::only_listed` tells such an entry, which has no choices yet. A list is therefore
+played and saved with `WebPick::UpTo(height)`, the best quality up to a height, instead of
+`WebPick::Quality`. `App::ready_web_video` looks an entry up just before it plays. A download
+job of an entry starts as `WebVideoPlan::UpTo`: when its turn comes, the engine looks the video
+up, picks the quality and settles name, path, picture and subtitles as `WebVideoPlan::File`, so
+a hundred videos join the queue at once and a paused one keeps its file. An entry that is itself
+a list is left out.
+
+A video is known by its site and its id, so a short link, a full one and the entry of a
+playlist all lead to the same download. Files from plain web pages have no lasting id and are
+known by their link.
 
 The desktop app runs `akaru-ytdlp` once per request. Only this executable links
 `yt-dlp-rs`. Build it separately with `cargo build --locked -p akaru-ytdlp`.
