@@ -397,12 +397,12 @@ export component ReminderOffer inherits Rectangle {
     }
 
     block := GridLayout {
-        padding-top: 12px;
-        padding-bottom: 12px;
+        padding-top: root.narrow ? 12px : 8px;
+        padding-bottom: 8px;
         padding-left: Surfaces.inset;
         padding-right: Surfaces.boxed ? 8px : 0px;
         spacing-horizontal: 12px;
-        spacing-vertical: 8px;
+        spacing-vertical: 6px;
 
         words := Text {
             col: 0;
@@ -423,7 +423,7 @@ export component ReminderOffer inherits Rectangle {
 
             Button {
                 text: "Turn on";
-                size: Tokens.button-md;
+                size: Form.target;
                 rounded: true;
                 intent: ButtonIntent.gray-subtle;
                 clicked => { ReminderData.answer(true); }
@@ -431,7 +431,7 @@ export component ReminderOffer inherits Rectangle {
 
             Button {
                 text: "Not now";
-                size: Tokens.button-md;
+                size: Form.target;
                 rounded: true;
                 intent: ButtonIntent.gray-basic;
                 clicked => { ReminderData.answer(false); }
