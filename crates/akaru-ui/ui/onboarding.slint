@@ -10,7 +10,7 @@ import { Pane } from "components/pane.slint";
 import { Surfaces } from "components/surface.slint";
 import { StyleGrid } from "components/style-picker.slint";
 import { ChoiceRow, StepArea, StepCard, StepHeading, StepMessage } from "components/step-card.slint";
-import { Segmented } from "components/tabs.slint";
+import { Segmented, SegmentedStrip } from "components/tabs.slint";
 import { AvatarPicker, ProfileCard } from "profiles.slint";
 import { Styles } from "styles.slint";
 
@@ -131,6 +131,7 @@ component StyleChoice inherits Rectangle {
 export component OnboardingPage inherits Rectangle {
     property <bool> skippable: (card.shown-step == 3 && OnboardingData.anilist != 2)
         || (card.shown-step == 4 && OnboardingData.servers.length == 0 && OnboardingData.folders.length == 0);
+    property <[string]> guides: ["Navigation", "Online", "Torrent", "Debrid"];
 
     card := StepCard {
         step: OnboardingData.step;
@@ -166,7 +167,7 @@ export component OnboardingPage inherits Rectangle {
                     spacing: 10px;
 
                     Added {
-                        text: "A profile with your name and picture";
+                        text: Form.picks-files ? "A profile with your name and picture" : "A profile with your name";
                     }
 
                     Added {
@@ -209,7 +210,7 @@ export component OnboardingPage inherits Rectangle {
 
                 StepHeading {
                     title: "Make it yours";
-                    detail: "Choose a name and a picture. Each profile keeps its own servers, lists and settings.";
+                    detail: (Form.picks-files ? "Choose a name and a picture." : "Choose a name.") + " Each profile keeps its own servers, lists and settings.";
                 }
 
                 HorizontalLayout {
@@ -229,7 +230,7 @@ export component OnboardingPage inherits Rectangle {
 
                         name-field := TextField {
                             label: "Name";
-                            placeholder: "What should Akaru call you?";
+                            placeholder: Form.slim ? "Your name" : "What should Akaru call you?";
                             text <=> OnboardingData.name;
                             accepted => {
                                 OnboardingData.next();
@@ -446,19 +447,25 @@ export component OnboardingPage inherits Rectangle {
                         : "Look around in Discover. To add your own media later, open Settings and choose Media servers or Library.";
                 }
 
-                HorizontalLayout {
+                if !Form.slim: HorizontalLayout {
                     alignment: start;
 
                     Segmented {
                         keyboard: true;
-                        items: ["Navigation", "Online", "Torrent", "Debrid"];
+                        items: root.guides;
                         current <=> OnboardingData.guide;
                         interactive: !OnboardingData.busy;
                     }
                 }
 
+                if Form.slim: SegmentedStrip {
+                    items: root.guides;
+                    current <=> OnboardingData.guide;
+                    interactive: !OnboardingData.busy;
+                }
+
                 Pane {
-                    height: 184px;
+                    height: Form.slim ? max(184px, self.preferred-height) : 184px;
 
                     VerticalLayout {
                         padding: 16px;
@@ -490,9 +497,9 @@ export component OnboardingPage inherits Rectangle {
                                 : "Install a torrent provider in Extensions and connect your debrid account in Settings under Media sources. Then open an anime, choose Play from and then Debrid.";
                         }
 
-                        HorizontalLayout {
-                            alignment: start;
-                            spacing: 8px;
+                        FlexboxLayout {
+                            spacing-horizontal: 8px;
+                            spacing-vertical: 8px;
 
                             Button {
                                 keyboard: true;
