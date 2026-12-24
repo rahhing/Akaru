@@ -25,7 +25,7 @@ final class SoundWatch extends BroadcastReceiver implements AudioManager.OnAudio
 
     static native void unplugged();
 
-    boolean take(boolean speech) {
+    int take(boolean speech) {
         AudioAttributes attributes = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(speech
@@ -37,6 +37,7 @@ final class SoundWatch extends BroadcastReceiver implements AudioManager.OnAudio
         request = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(attributes)
                 .setWillPauseWhenDucked(speech)
+                .setAcceptsDelayedFocusGain(true)
                 .setOnAudioFocusChangeListener(this)
                 .build();
 
@@ -46,7 +47,7 @@ final class SoundWatch extends BroadcastReceiver implements AudioManager.OnAudio
             listening = true;
         }
 
-        return audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        return audio.requestAudioFocus(request);
     }
 
     void leave() {

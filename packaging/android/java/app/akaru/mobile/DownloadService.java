@@ -15,6 +15,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 
 public final class DownloadService extends Service {
+    static final int BEGIN = -1;
     static final int PAUSE = 0;
     static final int STOP = 1;
     static final int GO_ON = 2;
@@ -84,9 +85,17 @@ public final class DownloadService extends Service {
         MAIN.post(() -> Notices.manager(context).notify(NOTICE, resting.build()));
     }
 
+    static void forget(Context context) {
+        MAIN.post(() -> {
+            if (running == null) {
+                Notices.manager(context).cancel(NOTICE);
+            }
+        });
+    }
+
     private static Notification.Builder notice(Context context, String title, String detail) {
         return new Notification.Builder(context, Notices.DOWNLOADS)
-                .setSmallIcon(R.drawable.mark)
+                .setSmallIcon(R.drawable.notice)
                 .setContentTitle(title)
                 .setContentText(detail)
                 .setCategory(Notification.CATEGORY_PROGRESS)
@@ -133,17 +142,16 @@ public final class DownloadService extends Service {
             return START_NOT_STICKY;
         }
 
-        if (intent.hasExtra("wish")) {
-            asked(intent.getIntExtra("wish", PAUSE));
+        int wish = intent.getIntExtra("wish", BEGIN);
 
-            if (running == null) {
-                stopSelf();
-            }
-            return START_NOT_STICKY;
+        if (wish == BEGIN || wish == GO_ON) {
+            wanted |= wish == GO_ON;
+            running = this;
+            show();
         }
-
-        running = this;
-        show();
+        if (wish != BEGIN) {
+            asked(wish);
+        }
         if (!wanted) {
             end();
         }
@@ -159,7 +167,10 @@ public final class DownloadService extends Service {
 
     @Override
     public void onDestroy() {
-        running = null;
+        if (running == this) {
+            running = null;
+        }
+
         awake.release();
         wifi.release();
     }

@@ -21,13 +21,16 @@ final class MediaControls extends MediaSession.Callback {
     static final int NEXT = 3;
     static final int PREVIOUS = 4;
     static final int DISMISS = 5;
+    static final int FORWARD = 6;
+    static final int REWIND = 7;
+
+    static final ExecutorService IN_ORDER = Executors.newSingleThreadExecutor();
 
     private static final int PICTURE_SIDE = 640;
 
     private final Context context;
     private final long owner;
     private final MediaSession session;
-    private final ExecutorService inOrder = Executors.newSingleThreadExecutor();
 
     private String title = "";
     private String artist = "";
@@ -50,7 +53,7 @@ final class MediaControls extends MediaSession.Callback {
     static native void sought(long owner, long milliseconds);
 
     void describe(String title, String artist, String album, String file, long milliseconds) {
-        inOrder.execute(() -> {
+        IN_ORDER.execute(() -> {
             this.title = title;
             this.artist = artist;
             this.album = album;
@@ -67,7 +70,7 @@ final class MediaControls extends MediaSession.Callback {
     }
 
     void tell(boolean playing, long actions, long milliseconds, float speed) {
-        inOrder.execute(() -> {
+        IN_ORDER.execute(() -> {
             this.playing = playing;
             this.actions = actions;
 
@@ -82,16 +85,15 @@ final class MediaControls extends MediaSession.Callback {
     }
 
     void answer(boolean active) {
-        inOrder.execute(() -> session.setActive(active));
+        IN_ORDER.execute(() -> session.setActive(active));
     }
 
     void stay() {
-        inOrder.execute(() -> PlaybackService.stay(context, notice(), playing));
+        IN_ORDER.execute(() -> PlaybackService.stay(context, notice(), playing));
     }
 
     void close() {
-        inOrder.execute(session::release);
-        inOrder.shutdown();
+        IN_ORDER.execute(session::release);
     }
 
     @Override
@@ -120,13 +122,23 @@ final class MediaControls extends MediaSession.Callback {
     }
 
     @Override
+    public void onFastForward() {
+        pressed(owner, FORWARD);
+    }
+
+    @Override
+    public void onRewind() {
+        pressed(owner, REWIND);
+    }
+
+    @Override
     public void onSeekTo(long milliseconds) {
         sought(owner, milliseconds);
     }
 
     private Notification notice() {
         Notification.Builder notice = new Notification.Builder(context, Notices.PLAYBACK)
-                .setSmallIcon(R.drawable.mark)
+                .setSmallIcon(R.drawable.notice)
                 .setContentTitle(title)
                 .setContentText(artist)
                 .setSubText(album)

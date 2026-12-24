@@ -45,13 +45,30 @@ public final class PlaybackService extends Service {
     }
 
     static void leave() {
-        MAIN.post(() -> {
+        MediaControls.IN_ORDER.execute(() -> MAIN.post(() -> {
             wanted = false;
 
             if (running != null) {
                 running.end();
             }
-        });
+        }));
+    }
+
+    static void waitForMore(Context context, String title) {
+        Notification waiting = new Notification.Builder(context, Notices.PLAYBACK)
+                .setSmallIcon(R.drawable.notice)
+                .setContentTitle(title)
+                .setContentIntent(Notices.openAkaru(context))
+                .setShowWhen(false)
+                .build();
+
+        MediaControls.IN_ORDER.execute(() -> MAIN.post(() -> {
+            if (running != null) {
+                notice = waiting;
+                playing = false;
+                running.show();
+            }
+        }));
     }
 
     static PendingIntent button(Context context, long owner, int button) {
@@ -97,7 +114,10 @@ public final class PlaybackService extends Service {
 
     @Override
     public void onDestroy() {
-        running = null;
+        if (running == this) {
+            running = null;
+        }
+
         awake.release();
     }
 
