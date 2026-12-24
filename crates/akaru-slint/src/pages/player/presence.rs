@@ -10,7 +10,7 @@ use crate::{
 
 impl PlayerController {
     pub(super) fn show_presence(&self, playback: &Prepared, snapshot: &PlayerSnapshot) {
-        if playback.trailer.is_some() {
+        if playback.trailer.is_some() || playback.web.is_some() {
             self.ctx.presence.clear();
             return;
         }

@@ -7,6 +7,8 @@ use crate::{MediaError, ServerError};
 #[derive(Debug, thiserror::Error)]
 pub enum DownloadError {
     #[error(transparent)]
+    WebVideo(#[from] akaru_web_video::WebVideoError),
+    #[error(transparent)]
     Engine(#[from] DownloadEngineError),
     #[error(transparent)]
     Media(#[from] MediaError),

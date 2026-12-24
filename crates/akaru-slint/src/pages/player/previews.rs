@@ -28,7 +28,7 @@ struct Origin {
 }
 
 fn origin(playback: &Prepared, part: usize, media: &MediaSource) -> Option<Origin> {
-    if playback.live.is_some() {
+    if playback.live.is_some() || playback.web.is_some() {
         return None;
     }
 
