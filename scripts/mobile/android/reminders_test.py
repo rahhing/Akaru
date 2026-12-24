@@ -11,9 +11,12 @@ PROMISE = "Akaru tells you when an episode is out"
 REFUSAL = "Allow notifications for Akaru in the settings of this device"
 REASON = "This device doesn’t allow them yet"
 ALLOW, REFUSE = "Allow", "Don’t allow"
+BOOT = "cat /proc/sys/kernel/random/boot_id"
 PLANNING = 25
 MINUTE = 60
+UNTIL_THE_FIRST_AIRS = 10 * MINUTE
 PAST_THE_WINDOW = 25 * MINUTE
+PAST_A_KEPT_SCHEDULE = 4 * 60 * MINUTE
 
 
 class RemindersTest(StageTest):
@@ -60,9 +63,13 @@ class RemindersTest(StageTest):
 
         return [
             alarm
-            for alarm in re.split(r"(?=RTC_WAKEUP #|ELAPSED\w* #|RTC #)", waiting)
+            for alarm in re.split(r"(?=(?:RTC|ELAPSED)\w* \W\d+: )", waiting)
             if "EpisodeReminders" in alarm
         ]
+
+    @property
+    def planned(self):
+        return max(re.findall(r"origWhen=(\S+ \S+)", "".join(self.alarms)), default="")
 
     @property
     def notices(self):
@@ -138,18 +145,42 @@ class RemindersTest(StageTest):
 
     def test_a_restart_keeps_the_plan(self):
         self.turn_on()
-        self.device.close()
-        self.device.adb("reboot")
-        self.device.adb("wait-for-device")
-        self.until("the restart", self.is_up, 90)
-        self.device.open()
-        self.device.adb("reverse", *[f"tcp:{self.stage.rsplit(':')[-1]}"] * 2)
+        self.restart()
         self.set_clock(0)
         self.until("the alarm after the restart", lambda: self.alarms, 60)
-        self.assertFalse(self.runs)
+        self.let_it_air()
 
-    def is_up(self):
-        return self.device.shell("getprop sys.boot_completed").strip() == "1"
+    def restart(self):
+        port = f"tcp:{self.stage.rsplit(':')[-1]}"
+        before = self.device.shell(BOOT)
+
+        def is_up():
+            try:
+                return (
+                    self.device.shell(BOOT) != before
+                    and self.device.shell("getprop sys.boot_completed").strip() == "1"
+                )
+            except RuntimeError:
+                return False
+
+        self.device.close()
+        self.device.adb("reboot")
+        self.until("the restart", is_up, 90)
+        self.device.open()
+        self.device.adb("reverse", port, port)
+
+    def test_a_changed_schedule_moves_the_reminder(self):
+        self.set_clock(-PAST_A_KEPT_SCHEDULE)
+        self.turn_on()
+
+        self.set_clock(0)
+
+        earliest = int(time.time()) + UNTIL_THE_FIRST_AIRS
+        earliest = self.device.shell(f"date -d @{earliest} '+%F %T'").strip()
+
+        self.assertLess(self.planned, earliest)
+        self.come_back()
+        self.until("the new time", lambda: self.planned >= earliest, 2 * PLANNING)
 
     def test_a_refusal_says_where_to_allow_them(self):
         self.follow_a_title()
