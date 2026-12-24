@@ -6,11 +6,13 @@ use std::{
     time::Instant,
 };
 
-use akaru_player::{PlayerError, PlayerSession, display::DisplayMatchSettings};
+use akaru_player::{PlayerError, PlayerSession, VideoFit, display::DisplayMatchSettings};
 #[cfg(not(target_os = "android"))]
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, Image, PlatformError};
 
+#[cfg(target_os = "ios")]
+use crate::metal::{MetalError, MetalPresenter};
 #[cfg(target_os = "linux")]
 use crate::subsurface::{SubsurfaceError, WaylandFeedback, WaylandSubsurfacePresenter};
 use crate::{
@@ -61,6 +63,9 @@ pub enum DesktopPresenterError {
     Underlay(#[from] UnderlayError),
     #[error("the software video presenter could not start: {0}")]
     Software(#[source] PlayerError),
+    #[cfg(target_os = "ios")]
+    #[error(transparent)]
+    Metal(#[from] MetalError),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +79,8 @@ pub struct VideoRect {
 pub enum DesktopPresenter {
     #[cfg(target_os = "linux")]
     Wayland(WaylandSubsurfacePresenter),
+    #[cfg(target_os = "ios")]
+    Metal(MetalPresenter),
     Software(SoftwarePresenter),
     OpenGl {
         presenter: GlUnderlayPresenter,
@@ -95,6 +102,13 @@ impl DesktopPresenter {
             .await
             .map_err(DesktopPresenterError::Window)?;
 
+        #[cfg(target_os = "ios")]
+        if preference == PresenterPreference::Auto {
+            let presenter = MetalPresenter::attach(component, session)?;
+
+            drop(session.set_render_output(None));
+            return Ok(Self::Metal(presenter));
+        }
         if DRAWS_WITH_METAL {
             return Self::attach_software(component, session);
         }
@@ -136,6 +150,10 @@ impl DesktopPresenter {
         component: &C,
         session: &Arc<PlayerSession>,
     ) -> Result<Self, DesktopPresenterError> {
+        if DRAWS_WITH_METAL {
+            drop(session.draw_on_request());
+        }
+
         let presenter = SoftwarePresenter::attach(component, session)
             .map_err(DesktopPresenterError::Software)?;
 
@@ -153,6 +171,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.path(),
+            #[cfg(target_os = "ios")]
+            Self::Metal(_) => PresentationPath::MetalLayer,
             Self::OpenGl { presenter, .. } => presenter.path(),
             Self::Software(_) => PresentationPath::Software,
         }
@@ -162,6 +182,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => Some(presenter.renderer_name().into()),
+            #[cfg(target_os = "ios")]
+            Self::Metal(_) => Some("Metal".into()),
             Self::OpenGl { presenter, .. } => presenter.renderer_name(),
             Self::Software(_) => Some("libmpv software".into()),
         }
@@ -171,6 +193,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.when_ready(hook),
+            #[cfg(target_os = "ios")]
+            Self::Metal(_) => hook(),
             Self::OpenGl { presenter, .. } => presenter.when_ready(hook),
             Self::Software(presenter) => presenter.when_ready(Box::new(hook)),
         }
@@ -180,6 +204,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.on_frame(hook),
+            #[cfg(target_os = "ios")]
+            Self::Metal(_) => drop(hook),
             Self::OpenGl { presenter, .. } => presenter.on_frame(hook),
             Self::Software(presenter) => presenter.on_frame(Box::new(hook)),
         }
@@ -189,6 +215,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.set_visible(visible),
+            #[cfg(target_os = "ios")]
+            Self::Metal(presenter) => presenter.set_visible(visible),
             Self::OpenGl { presenter, .. } => presenter.set_visible(visible),
             Self::Software(presenter) => presenter.set_visible(visible),
         }
@@ -198,6 +226,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(_) => false,
+            #[cfg(target_os = "ios")]
+            Self::Metal(_) => false,
             Self::OpenGl { presenter, .. } => presenter.supports_capture(),
             Self::Software(_) => true,
         }
@@ -207,6 +237,11 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(_) => {
+                drop(capture);
+                false
+            }
+            #[cfg(target_os = "ios")]
+            Self::Metal(_) => {
                 drop(capture);
                 false
             }
@@ -222,6 +257,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(_) => {}
+            #[cfg(target_os = "ios")]
+            Self::Metal(_) => {}
             Self::OpenGl { presenter, .. } => presenter.stop_capture(),
             Self::Software(presenter) => presenter.stop_capture(),
         }
@@ -231,6 +268,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.set_frost_regions(regions),
+            #[cfg(target_os = "ios")]
+            Self::Metal(presenter) => presenter.set_frost_regions(regions),
             Self::OpenGl { presenter, .. } => presenter.set_frost_regions(regions),
             Self::Software(_) => {}
         }
@@ -240,6 +279,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.set_video_frame(frame),
+            #[cfg(target_os = "ios")]
+            Self::Metal(presenter) => presenter.set_video_frame(frame),
             Self::OpenGl { presenter, .. } => presenter.set_video_frame(frame),
             Self::Software(_) => {}
         }
@@ -249,8 +290,30 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.moves_video(),
+            #[cfg(target_os = "ios")]
+            Self::Metal(_) => true,
             Self::OpenGl { presenter, .. } => presenter.moves_video(),
             Self::Software(_) => true,
+        }
+    }
+
+    pub fn fit_video(&self, fit: VideoFit) -> bool {
+        #[cfg(target_os = "ios")]
+        if let Self::Metal(presenter) = self {
+            presenter.fit_video(fit);
+            return true;
+        }
+
+        #[cfg(not(target_os = "ios"))]
+        let _ = fit;
+
+        false
+    }
+
+    pub fn follow_film(&self) {
+        #[cfg(target_os = "ios")]
+        if let Self::Metal(presenter) = self {
+            presenter.follow_film();
         }
     }
 
@@ -268,6 +331,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.statistics(),
+            #[cfg(target_os = "ios")]
+            Self::Metal(presenter) => presenter.statistics(),
             Self::OpenGl { presenter, .. } => presenter.statistics(),
             Self::Software(presenter) => presenter.statistics(),
         }
@@ -277,6 +342,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.first_video_frame(),
+            #[cfg(target_os = "ios")]
+            Self::Metal(presenter) => presenter.first_video_frame(),
             Self::OpenGl { presenter, .. } => presenter.first_video_frame(),
             Self::Software(presenter) => presenter.first_video_frame(),
         }
@@ -286,6 +353,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.failure(),
+            #[cfg(target_os = "ios")]
+            Self::Metal(presenter) => presenter.failure(),
             Self::OpenGl { presenter, .. } => presenter.failure(),
             Self::Software(presenter) => presenter.failure(),
         }

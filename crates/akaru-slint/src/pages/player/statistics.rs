@@ -155,6 +155,7 @@ impl PlayerHost {
         let path = match presenter.path() {
             PresentationPath::WaylandSubsurface => "The desktop (Wayland)",
             PresentationPath::OpenGlUnderlay => "The app window (OpenGL)",
+            PresentationPath::MetalLayer => "The graphics chip (Metal)",
             PresentationPath::Software => "The processor",
             _ => "The desktop",
         };

@@ -1,6 +1,10 @@
 pub mod capture;
+#[cfg(any(target_os = "ios", test))]
+mod fitting;
 mod frost;
 pub mod host;
+#[cfg(target_os = "ios")]
+pub mod metal;
 mod presenter;
 pub mod software;
 #[cfg(target_os = "linux")]
