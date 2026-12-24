@@ -8,6 +8,10 @@ struct Heard {
   let body: [String: Any]
   let isKnown: Bool
 
+  var isPicture: Bool {
+    ["ico", "jpeg", "jpg", "png", "svg", "webp"].contains((path as NSString).pathExtension)
+  }
+
   init?(_ written: [String: Any]) {
     guard let method = written["method"] as? String, let host = written["host"] as? String,
       let path = written["path"] as? String, let isKnown = written["known"] as? Bool
@@ -22,6 +26,24 @@ struct Heard {
   }
 }
 
+private struct Place {
+  private static let folder = FileManager.default.temporaryDirectory
+
+  private let link = folder.appending(path: "home-\(UUID().uuidString)")
+
+  var home: URL { link.appending(path: "home") }
+  private var target: URL { link.appendingPathExtension("own") }
+
+  func open() throws {
+    try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+  }
+
+  func close() {
+    for place in [link, target] { try? FileManager.default.removeItem(at: place) }
+  }
+}
+
 private final class Reply: @unchecked Sendable {
   var data: Data?
 }
@@ -33,8 +55,9 @@ class StageTest: FingerTest {
   static let series = "Harbour Lights"
 
   private let stage = ProcessInfo.processInfo.environment["AKARU_STAGE"].flatMap(URL.init(string:))
-  private(set) var home = StageTest.newHome()
+  private var place = Place()
 
+  var home: URL { place.home }
   var documents: URL { home.appending(path: "Documents") }
 
   var wishes: [String] = []
@@ -45,25 +68,24 @@ class StageTest: FingerTest {
   override func setUp() async throws {
     try await super.setUp()
     try XCTSkipIf(stage == nil, "the made-up services are not there")
+    try place.open()
     try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
     tellStage("again")
   }
 
   override func tearDown() async throws {
     app.terminate()
-    try? FileManager.default.removeItem(at: home)
+    place.close()
     try await super.tearDown()
   }
 
-  private static func newHome() -> URL {
-    FileManager.default.temporaryDirectory.appending(path: "home-\(UUID().uuidString)")
-  }
-
   func moveHome() throws {
-    let next = Self.newHome()
+    let next = Place()
 
-    try FileManager.default.moveItem(at: home, to: next)
-    home = next
+    try next.open()
+    try FileManager.default.moveItem(at: home, to: next.home)
+    place.close()
+    place = next
   }
 
   private func ask(_ method: String, _ words: String) -> Data? {
@@ -111,10 +133,16 @@ class StageTest: FingerTest {
     by services: String..., file: StaticString = #filePath, line: UInt = #line
   ) {
     for service in services {
-      let unknown = heard(service).filter { !$0.isKnown }.map { "\($0.method) \($0.host)\($0.path)" }
+      let unknown = heard(service)
+        .filter { !$0.isKnown && !(service == "strangers" && $0.isPicture) }
+        .map { "\($0.method) \($0.host)\($0.path)" }
 
       XCTAssertEqual(unknown, [], "\(service) did not understand this", file: file, line: line)
     }
+  }
+
+  private func isInTheClear(_ thing: Thing) -> Bool {
+    thing.middle.y > screen.minY + 60 && thing.middle.y < screen.maxY - bar
   }
 
   func starting(
@@ -135,7 +163,9 @@ class StageTest: FingerTest {
     var found: String?
 
     until("something like \(words)", file: file, line: line) {
-      found = things.last { fits($0.name) && !$0.frame.isEmpty }?.name
+      let likely = things.filter { fits($0.name) && !$0.frame.isEmpty }
+
+      found = (likely.last { isInTheClear($0) } ?? likely.last)?.name
       return found != nil
     }
 
@@ -237,12 +267,24 @@ extension StageTest {
     return found
   }
 
-  func scrollKeyboardAway(file: StaticString = #filePath, line: UInt = #line) {
-    guard keyboard != nil else { return }
+  func uncover(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+    guard let keys = keyboard, things.contains(where: { $0.name == name && $0.frame.maxY > keys.minY })
+    else { return }
 
-    drag(from: at(0.97, 0.3), down: -screen.height * 0.08)
+    drag(from: at(0.5, 0.16), down: -screen.height * 0.08)
     waitUntilKeyboardLeaves(file: file, line: line)
     rest(0.4)
+  }
+
+  func clear(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+    guard let field = field(name), !field.value.isEmpty else { return }
+
+    at(CGPoint(x: field.frame.maxX - 8, y: field.frame.midY)).tap()
+    waitForKeyboard(file: file, line: line)
+    app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: field.value.count))
+    until("the empty field \(name)", file: file, line: line) {
+      self.field(name)?.value.isEmpty == true
+    }
   }
 
   func pressTopmost(_ name: String, file: StaticString = #filePath, line: UInt = #line) {

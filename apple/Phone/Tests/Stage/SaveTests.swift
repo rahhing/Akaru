@@ -9,6 +9,18 @@ final class SaveTests: StageTest {
     home.appending(path: "Library/Application Support/Akaru/Downloads")
   }
 
+  private func openSavedSeries() {
+    let card = topmost("Delete saved copy")
+
+    if let open = shown("Open").first {
+      at(spot(of: open)).tap()
+    } else if let card {
+      at(CGPoint(x: screen.width * 0.4, y: card.frame.midY)).tap()
+    }
+    until("the title page") { shows(ending: " watched") }
+    rest(1)
+  }
+
   func testASavedEpisodePlaysWithoutTheServer() throws {
     begin(withServer: "Jellyfin")
     XCTAssertEqual(state()?.files, 4096)
@@ -43,20 +55,26 @@ final class SaveTests: StageTest {
     keep("offline mode")
     tellStage("close/jellyfin")
     tellStage("forget")
-
-    if let open = shown("Open").first {
-      at(spot(of: open)).tap()
-    } else if let card = topmost("Delete saved copy") {
-      at(CGPoint(x: screen.width * 0.4, y: card.frame.midY)).tap()
-    }
-    until("the title page") { shows(ending: " watched") }
-    rest(1)
+    openSavedSeries()
     keep("offline series")
     tell("offline series")
     play(0)
     waitForFilm(after: 0.03)
     rest(0.5)
     keep("offline film")
+    leaveFilm()
+
+    app.terminate()
+    try moveHome()
+    start()
+    until("the bar of Home", seconds: 40) { title()?.name == "Home" }
+    rest(1)
+    go(to: "Downloads")
+    pressTopmost("Saved")
+    openSavedSeries()
+    keep("offline series after the move")
+    play(0)
+    waitForFilm(after: 0.03)
     leaveFilm()
     XCTAssertEqual(heard("jellyfin").map(\.path), [], "the server was asked")
     checkUnderstood(by: "strangers")
