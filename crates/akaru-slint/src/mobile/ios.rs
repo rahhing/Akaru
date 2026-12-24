@@ -1,3 +1,4 @@
+mod motor;
 mod reminders;
 mod web_page;
 
@@ -34,6 +35,7 @@ use slint::{
 };
 
 pub use self::{
+    motor::tap,
     reminders::reminders,
     web_page::{close_sign_in, open_link, open_sign_in},
 };
@@ -181,6 +183,7 @@ pub fn watch(ui: &AppWindow) {
 
         if let Some(view) = view(&window) {
             Edges::lie_over(view, &ui, main);
+            motor::tie_to(view);
         }
 
         dress(&ui);

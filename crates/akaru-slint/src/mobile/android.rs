@@ -1,3 +1,4 @@
+mod motor;
 mod reminders;
 
 use std::{fs, io, path::PathBuf, process, sync::OnceLock};
@@ -13,7 +14,7 @@ use slint::{
     },
 };
 
-pub use self::reminders::reminders;
+pub use self::{motor::tap, reminders::reminders};
 use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
 const EVERY_WAY: i32 = -1;

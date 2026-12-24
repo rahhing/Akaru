@@ -52,6 +52,8 @@ mod own;
 mod pair;
 #[path = "touch_plex.rs"]
 mod plex;
+#[path = "touch_remind.rs"]
+mod remind;
 #[path = "touch_save.rs"]
 mod save;
 #[path = "touch_stream.rs"]

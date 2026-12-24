@@ -225,6 +225,7 @@ impl Context {
         downloads::live::bind(&ctx, ui);
         #[cfg(mobile)]
         if !sample {
+            crate::motor::bind(ui, crate::mobile::tap);
             crate::reminders::bind(&ctx, ui, crate::mobile::reminders());
         }
         ctx

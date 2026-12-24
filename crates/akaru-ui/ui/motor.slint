@@ -1,0 +1,6 @@
+export enum MotorTap { step, firm, fail }
+
+export global Motor {
+    in-out property <bool> holding;
+    callback tap(MotorTap);
+}

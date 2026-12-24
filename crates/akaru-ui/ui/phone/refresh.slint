@@ -1,3 +1,4 @@
+import { Motor, MotorTap } from "../motor.slint";
 import { Icon } from "../components/basics.slint";
 import { Motion } from "../components/motion.slint";
 import { Form } from "../form.slint";
@@ -36,7 +37,10 @@ export component PagePull inherits Rectangle {
             let asked = root.ready;
 
             root.let-go();
-            if asked { root.refresh(); }
+            if asked {
+                Motor.tap(MotorTap.firm);
+                root.refresh();
+            }
         }
         cancelled => { root.let-go(); }
 

@@ -23,6 +23,7 @@ mod loader;
 mod media_controls;
 #[cfg(mobile)]
 mod mobile;
+mod motor;
 #[cfg(target_os = "linux")]
 mod mpris;
 #[cfg(not(target_os = "linux"))]

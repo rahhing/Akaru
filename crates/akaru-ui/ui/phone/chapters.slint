@@ -1,3 +1,4 @@
+import { Motor, MotorTap } from "../motor.slint";
 import { TickBox } from "../components/chapters.slint";
 import { DownloadButton } from "../components/download-button.slint";
 import { TextField } from "../components/field.slint";
@@ -32,6 +33,7 @@ export component PhoneChapter inherits Rectangle {
         running: touch.pressed && root.chapter.selectable && !root.held;
         triggered => {
             root.held = true;
+            Motor.tap(MotorTap.firm);
             root.toggle();
         }
     }
