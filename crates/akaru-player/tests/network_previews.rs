@@ -192,3 +192,34 @@ fn a_hover_after_the_sweep_fetches_the_exact_picture() {
     assert_eq!(step, 56 / STEP);
     assert!(waited < Duration::from_secs(4), "{waited:?}");
 }
+
+#[test]
+fn a_hover_does_not_wait_for_a_stuck_background_request() {
+    let server = FilmServer::start(film(), LATENCY, BANDWIDTH);
+    let storyboard = Storyboard::in_memory(ContentKey::from_identity("stuck"));
+
+    let thumbnailer = Thumbnailer::open(
+        MediaSource::new(server.uri.clone()),
+        Arc::clone(&storyboard),
+        ThumbnailerOptions {
+            frame_timeout: Duration::from_secs(60),
+            ..ThumbnailerOptions::default()
+        },
+    )
+    .unwrap();
+
+    wait_until(Duration::from_secs(15), "the first pictures", || {
+        storyboard.len() >= 2
+    });
+
+    server.stall_next(1);
+
+    wait_until(Duration::from_secs(10), "the stall", || {
+        server.stalls_left() == 0
+    });
+    thread::sleep(Duration::from_secs(4));
+
+    let (step, _) = hover_until_shown(&storyboard, &thumbnailer, 57);
+
+    assert_eq!(step, 57 / STEP);
+}

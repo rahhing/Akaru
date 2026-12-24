@@ -345,6 +345,13 @@ impl Storyboard {
         self.state.lock().status
     }
 
+    pub fn is_filling(&self) -> bool {
+        !matches!(
+            self.status(),
+            StoryboardStatus::NoVideo | StoryboardStatus::Unavailable
+        )
+    }
+
     pub fn plan(&self) -> Option<Plan> {
         self.state.lock().plan
     }

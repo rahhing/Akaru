@@ -33,6 +33,7 @@ const SMALL_REQUESTS: [(&str, &str); 3] = [
     ("curl-buffer-size", "524288"),
     ("stream-lavf-o", "request_size=1048576"),
 ];
+const STUCK_AFTER: Duration = Duration::from_secs(3);
 const EXACT_MARGIN: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
@@ -487,7 +488,8 @@ impl ThumbnailWorker {
     }
 
     fn fill(&mut self, storyboard: &Storyboard, shot: Shot) {
-        let deadline = Instant::now() + self.options.frame_timeout;
+        let started = Instant::now();
+        let deadline = started + self.options.frame_timeout;
 
         match self.ensure_loaded(deadline) {
             Ok(Probe::Video(_)) => {}
@@ -536,7 +538,10 @@ impl ThumbnailWorker {
                 storyboard.record(shot.target, at, jpeg);
                 storyboard.mark_exact(shot);
             }
-            Err(PlayerError::ThumbnailCancelled) => storyboard.put_back(shot),
+            Err(PlayerError::ThumbnailCancelled) => {
+                self.loaded = started.elapsed() < STUCK_AFTER;
+                storyboard.put_back(shot);
+            }
             Err(error) => {
                 tracing::debug!(%error, slot = shot.slot, "a seek preview is tried again later");
                 self.loaded = false;
