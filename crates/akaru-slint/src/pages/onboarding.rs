@@ -13,7 +13,7 @@ use crate::{
     focus::{self, PageFocus},
     navigation::Page,
     picker,
-    profiles::{NEW_PROFILE, Profiles, problem},
+    profiles::{NEW_PROFILE, Profiles, initial, problem},
 };
 
 const WELCOME: i32 = 0;
@@ -88,6 +88,8 @@ impl OnboardingController {
 
     fn connect(self: &Rc<Self>, ui: &AppWindow) {
         let data = ui.global::<OnboardingData>();
+
+        data.on_initial(|name| initial(&name).into());
 
         let weak = Rc::downgrade(self);
 

@@ -14,7 +14,7 @@ import { SectionRule } from "surface.slint";
 enum Axis { undecided, horizontal, vertical }
 
 global RailPointer {
-    out property <length> threshold: 4px;
+    out property <length> threshold: Form.tap-room;
     in-out property <int> serial;
     in-out property <int> hovered;
 }
@@ -123,7 +123,7 @@ export component RailTouch inherits TouchArea {
     }
     clicked => {
         if root.rail.dragging || root.held { return; }
-        if root.rail.attached && max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) > RailPointer.threshold { return; }
+        if (root.rail.attached || Form.touch) && max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) > RailPointer.threshold { return; }
         root.activate();
     }
 }

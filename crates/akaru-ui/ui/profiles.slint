@@ -68,6 +68,7 @@ global AvatarLook {
 
 export component Avatar inherits Rectangle {
     in property <ProfileCard> profile;
+    in property <string> letter: root.profile.initial;
     in property <length> size: 32px;
     in property <length> corner: root.size / 2;
 
@@ -78,7 +79,7 @@ export component Avatar inherits Rectangle {
     background: root.profile.has-avatar ? Theme.gray-800 : AvatarLook.fill(root.profile.hue);
 
     if !root.profile.has-avatar: Text {
-        text: root.profile.initial;
+        text: root.letter;
         color: Overlay.light;
         font-size: root.size * 0.42;
         font-weight: Tokens.weight-semibold;
@@ -91,6 +92,7 @@ export component Avatar inherits Rectangle {
 
 export component AvatarPicker inherits Rectangle {
     in property <ProfileCard> profile;
+    in property <string> letter: root.profile.initial;
     in property <length> size: 96px;
     in property <bool> enabled: true;
     callback clicked();
@@ -107,6 +109,7 @@ export component AvatarPicker inherits Rectangle {
 
     Avatar {
         profile: root.profile;
+        letter: root.letter;
         size: root.size;
     }
 

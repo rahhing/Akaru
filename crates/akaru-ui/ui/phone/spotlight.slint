@@ -53,7 +53,11 @@ export component PhoneSpotlight inherits Rectangle {
         swiped => { root.let-go(self.current-position.x - self.pressed-position.x); }
         cancelled => { root.let-go(0px); }
 
-        TouchArea { clicked => { root.open(root.slide.id); } }
+        TouchArea {
+            clicked => {
+                if max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) <= Form.tap-room { root.open(root.slide.id); }
+            }
+        }
     }
 
     VerticalLayout {

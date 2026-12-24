@@ -48,7 +48,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 ## 8.3 Touch
 
 - A target is at least 44 px high. `strict` touch tests measure every page.
-- A tap opens a card, holding it for 450 ms opens its menu.
+- A tap opens a card, holding it for 450 ms opens its menu. A finger may slip 10 px and it is still
+  a tap (`Form.tap-room`); anything longer is a pull and opens nothing.
 - A page scrolls from anywhere, also from a card; a shelf follows the finger sideways and leaves
   the page alone.
 - Back is the sign at the thumb, or the back gesture and key of Android. It closes what is open

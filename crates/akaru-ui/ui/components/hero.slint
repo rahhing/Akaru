@@ -315,7 +315,7 @@ export component FeatureSurface inherits TouchArea {
         }
     }
     clicked => {
-        if max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) <= 5px { root.tapped(self.mouse-x); }
+        if max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) <= max(5px, Form.tap-room) { root.tapped(self.mouse-x); }
     }
     scroll-event(event) => {
         let horizontal = abs(event.delta-x) > abs(event.delta-y);

@@ -651,7 +651,7 @@ pub fn problem(error: &ProfileError) -> String {
     }
 }
 
-fn initial(name: &str) -> String {
+pub fn initial(name: &str) -> String {
     name.trim()
         .chars()
         .next()

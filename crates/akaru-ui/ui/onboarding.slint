@@ -29,6 +29,7 @@ export global OnboardingData {
     in-out property <string> folder;
     in-out property <string> notice;
     in-out property <bool> busy;
+    pure callback initial(string) -> string;
     callback next();
     callback back();
     callback choose-picture();
@@ -219,6 +220,7 @@ export component OnboardingPage inherits Rectangle {
 
                     AvatarPicker {
                         profile: OnboardingData.profile;
+                        letter: OnboardingData.initial(OnboardingData.name);
                         size: 104px;
                         enabled: !OnboardingData.busy && Form.picks-files;
                         clicked => { OnboardingData.choose-picture(); }

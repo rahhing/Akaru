@@ -46,6 +46,7 @@ const KEYBOARD: f32 = 336.0;
 const TALLEST_BUTTON: f32 = 60.0;
 const LINE: f32 = 15.0;
 const SLIDE_STEPS: u8 = 10;
+const PULL: f32 = 40.0;
 const SCREENS: usize = 3;
 const FEWEST_CHOICES: usize = 20;
 
@@ -686,6 +687,21 @@ fn a_card_opens_with_a_tap_and_shows_its_menu_when_held() {
             }
             walk.ui.global::<TitleMenu>().set_open(false);
             walk.wait(Duration::from_millis(400));
+
+            let pulled = walk
+                .cards()
+                .into_iter()
+                .filter(|card| card.size.height > TALLEST_BUTTON)
+                .find(|card| {
+                    walk.drag(card.at, 0.0, PULL);
+                    walk.drag(card.at, PULL, 0.0);
+                    walk.ui.get_page() != kind
+                });
+
+            if let Some(card) = pulled {
+                missing.push(format!("{here}: a pull opens {}", card.name));
+                walk.open(page.clone(), kind);
+            }
 
             let failure = || walk.ui.global::<PlaybackFailure>().get_visible();
             let opened = walk.cards().into_iter().any(|card| {
