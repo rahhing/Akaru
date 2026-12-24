@@ -1,3 +1,6 @@
+mod downloads;
+pub mod java;
+
 use std::{fs, io, path::PathBuf, process, sync::OnceLock};
 
 use akaru_player::StartupProfile;
@@ -11,6 +14,7 @@ use slint::{
     },
 };
 
+pub use self::downloads::keep_going as keep_downloads_going;
 use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
 const EVERY_WAY: i32 = -1;
@@ -35,6 +39,10 @@ pub fn launch(app: AndroidApp) -> ! {
 }
 
 fn start(app: AndroidApp) -> Result<(), LaunchError> {
+    if let Err(error) = java::prepare(&app) {
+        eprintln!("akaru-slint: nothing goes on after Akaru is left: {error}");
+    }
+
     slint::android::init_with_event_listener(app, follow)
         .map_err(PlatformError::SetPlatformError)?;
 
@@ -47,6 +55,8 @@ fn follow(event: &PollEvent<'_>) {
         PollEvent::Main(MainEvent::Stop) => false,
         _ => return,
     };
+
+    downloads::show_seen(seen);
 
     if let Some(window) = WINDOW.get() {
         let _unseen = window.upgrade_in_event_loop(move |ui| form::show_seen(&ui, seen));
