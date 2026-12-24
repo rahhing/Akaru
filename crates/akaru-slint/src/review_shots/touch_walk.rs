@@ -2297,6 +2297,35 @@ fn a_sheet_of_a_phone_stands_at_the_thumb_and_goes_with_a_pull() {
 }
 
 #[test]
+fn a_panel_of_home_stands_at_the_thumb_and_goes_with_a_pull() {
+    if !runs_alone("a_panel_of_home_stands_at_the_thumb_and_goes_with_a_pull") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let home = walk.ui.global::<HomeData>();
+
+    walk.settle();
+    home.invoke_open_panel(2);
+    walk.wait(Duration::from_millis(600));
+    walk.take("sheet", "home");
+
+    let grip = walk.grip();
+
+    assert_eq!(home.get_panel(), 2);
+    assert!(grip.y > PHONE.height as f32 / 3.0, "{grip:?}");
+
+    walk.drag(grip, 0.0, 40.0);
+
+    assert_eq!(home.get_panel(), 2, "a short pull");
+
+    walk.drag(grip, 0.0, 180.0);
+    walk.wait(Duration::from_millis(600));
+
+    assert_eq!(home.get_panel(), 0, "a long pull");
+}
+
+#[test]
 fn a_list_in_a_sheet_scrolls_and_leaves_the_sheet_open() {
     if !runs_alone("a_list_in_a_sheet_scrolls_and_leaves_the_sheet_open") {
         return;

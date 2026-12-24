@@ -46,16 +46,15 @@ export component Popout inherits Rectangle {
     @children
 }
 
-export component PulledSheet inherits Popout {
-    in property <bool> pulls;
-    in property <bool> own-list;
+export component SheetPull inherits SwipeGestureHandler {
     out property <length> lowered: root.pulled;
     callback let-go();
 
     property <length> pulled;
     property <bool> free: true;
 
-    sheet: true;
+    y: 0px;
+    handle-swipe-down: true;
     animate lowered { duration: root.free ? Motion.base : 0ms; easing: Tokens.ease-calm; }
 
     function settle() {
@@ -63,25 +62,42 @@ export component PulledSheet inherits Popout {
         root.pulled = 0px;
     }
 
-    SwipeGestureHandler {
-        y: 0px;
+    moved => {
+        if root.swiping {
+            root.free = false;
+            root.pulled = max(0px, root.pulled + root.current-position.y - root.pressed-position.y);
+        }
+    }
+    swiped => {
+        let far = root.pulled >= 72px;
+
+        if far && Form.keyboard == 0px { root.let-go(); }
+        FieldFocus.editing = false;
+        root.settle();
+    }
+    cancelled => { root.settle(); }
+}
+
+export component SheetGrip inherits Rectangle {
+    y: 8px;
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: Theme.ink.with-alpha(0.22);
+}
+
+export component PulledSheet inherits Popout {
+    in property <bool> pulls;
+    in property <bool> own-list;
+    out property <length> lowered: pull.lowered;
+    callback let-go();
+
+    sheet: true;
+
+    pull := SheetPull {
         height: root.own-list ? 64px : root.height;
         enabled: root.pulls;
-        handle-swipe-down: true;
-        moved => {
-            if self.swiping {
-                root.free = false;
-                root.pulled = max(0px, root.pulled + self.current-position.y - self.pressed-position.y);
-            }
-        }
-        swiped => {
-            let far = root.pulled >= 72px;
-
-            if far && Form.keyboard == 0px { root.let-go(); }
-            FieldFocus.editing = false;
-            root.settle();
-        }
-        cancelled => { root.settle(); }
+        let-go => { root.let-go(); }
 
         Rectangle {
             y: 0px;
@@ -92,14 +108,7 @@ export component PulledSheet inherits Popout {
         }
     }
 
-    if Form.slim && (root.pulls || root.pulled > 0px): Rectangle {
-        x: (root.width - self.width) / 2;
-        y: 8px;
-        width: 36px;
-        height: 4px;
-        border-radius: 2px;
-        background: Theme.ink.with-alpha(0.22);
-    }
+    if Form.slim && (root.pulls || pull.lowered > 0px): SheetGrip { }
 }
 
 export component StatusPopout inherits Rectangle {
