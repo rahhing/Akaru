@@ -62,6 +62,7 @@ pub enum SearchSource {
     Server { id: ServerId, name: String },
     AniListAnime,
     AniListManga,
+    MangaUpdates,
     InstalledExtensions,
     MediaServers,
     Requests,
@@ -135,6 +136,8 @@ pub enum SearchError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum SearchSourceError {
+    #[error(transparent)]
+    Novels(#[from] crate::ReadingError),
     #[error("the source did not respond in time")]
     Timeout,
     #[error(transparent)]
@@ -172,7 +175,6 @@ pub enum SearchTitleError {
 struct RankedHit {
     hit: SearchHit,
     aliases: Vec<String>,
-    // Local sources already test relevance before producing a result.
     rank: Option<u8>,
 }
 
@@ -248,8 +250,6 @@ impl Provider {
     }
 }
 
-/// Optional display data for an AniList-linked title. Playback and library
-/// availability remain independent of metadata lookups.
 #[derive(Clone, Debug, Default)]
 pub struct TitlePresentation {
     pub title: Option<String>,
@@ -309,8 +309,6 @@ impl App {
         let mut response = merge(&filters.query, results);
 
         if matches!(scope, SearchScope::All | SearchScope::Servers) {
-            // Bind the entire response to the original profile. Do not
-            // reactivate the current media profile for every result.
             let media = self
                 .media
                 .as_ref()
@@ -1349,7 +1347,6 @@ fn normalize_into(value: &str, normalized: &mut String) {
                 normalized.push(' ');
             }
             first = false;
-            // Keep contextual Unicode casing (for example final Greek sigma).
             normalized.push_str(&word.to_lowercase());
         }
     }
@@ -1394,9 +1391,6 @@ fn rank<'a>(
     best
 }
 
-// Keep the first ranked card and route, not a new order derived from IDs.
-// server_title_hits admits movie and series roots only. Never merge manga,
-// requests or extension hits, even if they happen to carry the same number.
 fn collapse_roots(response: &mut SearchResponse, canonical: impl Fn(&TitleKey) -> TitleKey) {
     let mut groups = Vec::<SearchGroup>::new();
     let mut winners = BTreeMap::<TitleKey, (usize, usize)>::new();
