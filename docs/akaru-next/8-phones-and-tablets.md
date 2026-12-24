@@ -426,9 +426,17 @@ when something in it changes. That is what keeps a phone cool during a film.
 - Android gives and takes the surface on its own thread, and `WindowOutput` hands it to libmpv right
   there. It never goes through Slint's loop: Android's thread waits for Slint's whenever the window
   changes, so both would wait for each other. Nothing in Rust waits for Android's thread either.
-- When the surface goes, because Akaru is left or the screen goes dark, the video track is switched
-  off. No decoder runs then, and the place stays. With the next surface the track comes back at the
-  same place. Turning the device only gives the surface another size.
+- From Android 10 on the film lies in a layer of its own (`FilmLayer.java`) that hangs below the view.
+  The view loses its surface whenever Akaru is left or the screen goes dark; the layer is only taken
+  off and stays for 90 seconds, and with it libmpv's window, the decoder and everything loaded ahead.
+  Back in that time the picture is there at once. Turning the device only gives the layer another
+  size.
+- After those 90 seconds, and on Android 9 right away, the video track is switched off. No decoder
+  runs then, and the place stays. With the next surface the track comes back at the same place, but
+  libmpv has thrown away what it had loaded and loads it again.
+- One view serves every film. `Lending` keeps apart who wants its surface and who has it, and `show`
+  always begins with a new surface, so that a film never starts on the one of the film before.
+- A trailer has a player of its own, and the processor draws it.
 - `StartupProfile::surface_view` lets the chip decode. If the chip can't hand its pictures over they
   are copied, and what the chip doesn't know the processor decodes. The picture is scaled the
   cheapest way. Dithering stays on: the surface has 8 bits for each colour, and dark gradients of a

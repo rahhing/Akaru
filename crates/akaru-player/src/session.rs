@@ -298,6 +298,7 @@ struct EventLoop {
     next_group: u64,
     hold: ErrorEndFileHold<PlayerEvent>,
     audio: AudioRecoveryState,
+    plays_aloud: bool,
     condemned: bool,
 }
 
@@ -326,6 +327,7 @@ impl EventLoop {
             next_group: 1,
             hold: ErrorEndFileHold::default(),
             audio: AudioRecoveryState::new(Instant::now()),
+            plays_aloud: config.profile.plays_aloud(),
             condemned: false,
         }
     }
@@ -744,7 +746,9 @@ impl EventLoop {
         match property {
             ObservedProperty::CurrentAo => {
                 if let Some(output) = value.as_str() {
-                    match self.audio.set_current_output_null(output == "null", now) {
+                    let is_lost = output == "null" && self.plays_aloud;
+
+                    match self.audio.set_current_output_null(is_lost, now) {
                         AudioOutputTransition::FellBackToNull => {
                             self.emit(PlayerEvent::AudioOutputFellBack)
                         }
