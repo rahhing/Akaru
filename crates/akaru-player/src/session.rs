@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     ffi::{CStr, c_void},
     io,
     sync::{
@@ -12,12 +12,14 @@ use std::{
 };
 
 use crate::{
-    command::{CommandPlan, LocalUpdate, MpvOp, PlayerCommand, amplify, compile},
+    command::{
+        ADD_SUBTITLE, CommandPlan, LocalUpdate, MpvOp, PlayerCommand, amplify, compile, subtitle_op,
+    },
     completion::{Completer, Completion, completion_pair},
     error::{MpvErrorCode, PlayerError},
     events::{LogSeverity, PlayerEvent, PlayerListener},
     loudness::FULL_VOLUME,
-    media::{LoadMode, MediaSource},
+    media::{ExternalSubtitle, LoadMode, MediaSource},
     mpv::{EndFileReason, MpvEvent, MpvHandle, NodeValue, PropertyValue, ProtocolStream},
     policy::{
         AudioOutputTransition, AudioRecoveryState, AudioReloadReason, ErrorEndFileHold,
@@ -31,6 +33,9 @@ use crate::{
     },
     tracks::{CarriedTrack, TrackPreferences, select_tracks},
 };
+
+const ADDRESS_REFUSED: [&str; 3] = ["403 Forbidden", "HTTP error 403", "HTTP error 410"];
+const SIDE_FILE_REFUSED: &str = "Can not open external file";
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -226,6 +231,7 @@ impl Drop for PlayerSession {
 enum GroupDone {
     Caller(Completer<()>),
     AudioReload(u64),
+    SideFile { entry: i64 },
     Internal,
 }
 
@@ -233,6 +239,12 @@ struct Group {
     remaining: usize,
     failure: Option<PlayerError>,
     done: GroupDone,
+    side_files: VecDeque<ExternalSubtitle>,
+}
+
+struct SideFiles {
+    entry: i64,
+    waiting: VecDeque<ExternalSubtitle>,
 }
 
 struct PendingOp {
@@ -255,6 +267,7 @@ struct EventLoop {
     track_preferences: Option<TrackPreferences>,
     carried_tracks: Vec<CarriedTrack>,
     selection_pending: bool,
+    side_files: Option<SideFiles>,
     pending: HashMap<u64, PendingOp>,
     groups: HashMap<u64, Group>,
     next_userdata: u64,
@@ -284,6 +297,7 @@ impl EventLoop {
             track_preferences: config.track_preferences,
             carried_tracks: config.carried_tracks,
             selection_pending: false,
+            side_files: None,
             pending: HashMap::new(),
             groups: HashMap::new(),
             next_userdata: 1,
@@ -357,6 +371,8 @@ impl EventLoop {
     }
 
     fn submit(&mut self, plan: CommandPlan, done: GroupDone) {
+        let mut waiting = VecDeque::new();
+
         match plan.local {
             Some(LocalUpdate::Markers(markers)) => {
                 self.working.markers = Arc::from(markers);
@@ -364,7 +380,12 @@ impl EventLoop {
                 self.changes
                     .insert(SnapshotChanges::MARKERS | SnapshotChanges::CHAPTERS);
             }
-            Some(LocalUpdate::Loading(markers)) => {
+            Some(LocalUpdate::Loading {
+                markers,
+                side_files,
+            }) => {
+                self.side_files = None;
+                waiting = side_files.into();
                 self.working.markers = Arc::from(markers);
                 self.working.chapters = Arc::from(Vec::new());
                 self.working.rebuild_segments();
@@ -380,14 +401,12 @@ impl EventLoop {
         }
 
         if plan.ops.is_empty() {
-            Self::finish_group(
-                Group {
-                    remaining: 0,
-                    failure: None,
-                    done,
-                },
-                &mut self.audio,
-            );
+            self.finish_group(Group {
+                remaining: 0,
+                failure: None,
+                done,
+                side_files: waiting,
+            });
             return;
         }
 
@@ -399,6 +418,7 @@ impl EventLoop {
             remaining: 0,
             failure: None,
             done,
+            side_files: waiting,
         };
         let now = Instant::now();
 
@@ -428,12 +448,18 @@ impl EventLoop {
             };
             match result {
                 Ok(()) => {
+                    let kind = if label == ADD_SUBTITLE {
+                        OperationKind::SideFile
+                    } else {
+                        OperationKind::Write
+                    };
+
                     group.remaining += 1;
                     self.pending.insert(
                         userdata,
                         PendingOp {
                             group: group_id,
-                            kind: OperationKind::Write,
+                            kind,
                             submitted: now,
                             label,
                             tolerate_failure,
@@ -451,7 +477,7 @@ impl EventLoop {
         }
 
         if group.remaining == 0 {
-            Self::finish_group(group, &mut self.audio);
+            self.finish_group(group);
         } else {
             self.groups.insert(group_id, group);
         }
@@ -476,17 +502,40 @@ impl EventLoop {
         self.changes.insert(changes);
     }
 
-    fn finish_group(group: Group, audio: &mut AudioRecoveryState) {
+    fn finish_group(&mut self, group: Group) {
         match group.done {
             GroupDone::Caller(completer) => completer.complete(group.failure.map_or(Ok(()), Err)),
             GroupDone::AudioReload(generation) => {
-                audio.complete_reload(generation);
+                self.audio.complete_reload(generation);
             }
+            GroupDone::SideFile { entry } => self.add_side_file(entry),
             GroupDone::Internal => {}
         }
     }
 
-    fn reply(&mut self, userdata: u64, error: i32) {
+    fn add_side_file(&mut self, entry: i64) {
+        let Some(files) = self
+            .side_files
+            .as_mut()
+            .filter(|files| files.entry == entry)
+        else {
+            return;
+        };
+
+        if let Some(subtitle) = files.waiting.pop_front() {
+            let plan = CommandPlan {
+                ops: vec![subtitle_op(&subtitle)],
+                local: None,
+            };
+
+            self.submit(plan, GroupDone::SideFile { entry });
+        } else {
+            self.side_files = None;
+            self.selection_pending = self.track_preferences.is_some();
+        }
+    }
+
+    fn reply(&mut self, userdata: u64, error: i32, result: &NodeValue) {
         let Some(op) = self.pending.remove(&userdata) else {
             return;
         };
@@ -506,11 +555,20 @@ impl EventLoop {
                 .failure
                 .get_or_insert_with(|| op_failure(op.is_property, op.label, code));
         }
+        if !group.side_files.is_empty()
+            && let Some(entry) = result.get("playlist_entry_id").and_then(NodeValue::as_i64)
+        {
+            self.side_files = Some(SideFiles {
+                entry,
+                waiting: std::mem::take(&mut group.side_files),
+            });
+        }
+
         group.remaining = group.remaining.saturating_sub(1);
         if group.remaining == 0
             && let Some(group) = self.groups.remove(&op.group)
         {
-            Self::finish_group(group, &mut self.audio);
+            self.finish_group(group);
         }
     }
 
@@ -534,6 +592,11 @@ impl EventLoop {
                 level,
                 text,
             } => {
+                if ADDRESS_REFUSED.iter().any(|words| text.contains(words)) {
+                    self.working.address_refused = true;
+                } else if text.contains(SIDE_FILE_REFUSED) {
+                    self.working.address_refused = false;
+                }
                 self.emit(PlayerEvent::Log {
                     severity: LogSeverity::from_mpv(&level),
                     prefix,
@@ -542,15 +605,16 @@ impl EventLoop {
             }
             MpvEvent::PropertyChange { userdata, value } => self.property_changed(userdata, &value),
             MpvEvent::CommandReply {
+                userdata,
+                error,
+                result,
+            } => self.reply(userdata, error, &result),
+            MpvEvent::SetPropertyReply { userdata, error }
+            | MpvEvent::GetPropertyReply {
                 userdata, error, ..
-            }
-            | MpvEvent::SetPropertyReply { userdata, error } => {
-                self.reply(userdata, error);
-            }
-            MpvEvent::GetPropertyReply {
-                userdata, error, ..
-            } => self.reply(userdata, error),
+            } => self.reply(userdata, error, &NodeValue::None),
             MpvEvent::StartFile { playlist_entry_id } => {
+                self.working.address_refused = false;
                 self.working.playlist_entry_id = Some(playlist_entry_id);
                 self.set_phase(PlaybackPhase::Loading);
                 self.emit(PlayerEvent::FileStarted { playlist_entry_id });
@@ -594,6 +658,9 @@ impl EventLoop {
                 });
                 self.selection_pending = self.track_preferences.is_some();
                 self.emit(PlayerEvent::FileLoaded);
+                if let Some(entry) = self.working.playlist_entry_id {
+                    self.add_side_file(entry);
+                }
             }
             MpvEvent::Idle => {}
             MpvEvent::VideoReconfig => self.emit(PlayerEvent::VideoReconfigured),

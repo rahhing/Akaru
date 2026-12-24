@@ -4,6 +4,7 @@ import { EpisodeRow } from "../data.slint";
 import { TitleData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { Surfaces } from "../components/surface.slint";
+import { GlowText } from "../components/glow.slint";
 import { Reveal } from "../components/motion.slint";
 import { EpisodeForm, Look } from "../styles.slint";
 import { EpisodeBase, EpisodeStill } from "episodes.slint";
@@ -18,7 +19,6 @@ component EpisodeTile inherits EpisodeBase {
     height: TitleMetrics.row;
     border-radius: TitleMetrics.tiled ? Look.card-corner : Look.row-corner;
     background: root.hot ? Theme.ink.with-alpha(TitleMetrics.tiled ? 0.14 : 0.10)
-        : root.current ? Theme.ink.with-alpha(TitleMetrics.tiled ? 0.11 : 0.072)
         : TitleMetrics.tiled ? Surfaces.fill : transparent;
     controls-x: self.width - (TitleMetrics.tiled ? 44px : 38px);
     reveal-right: words.x + words.width;
@@ -41,7 +41,7 @@ component EpisodeTile inherits EpisodeBase {
         y: 20px;
         width: parent.width - self.x - 60px;
         height: 84px;
-        clip: true;
+
         Text {
             y: 0px;
             width: parent.width - (root.protected-episode ? 66px : 0px);
@@ -53,16 +53,15 @@ component EpisodeTile inherits EpisodeBase {
             font-weight: Tokens.weight-medium;
             overflow: elide;
         }
-        Text {
+        GlowText {
             y: 21px;
             x: 0;
             width: parent.width - (root.protected-episode ? 66px : 0px);
             height: 21px;
             text: root.name;
-            color: Theme.ink;
             font-size: 15.5px;
-            font-weight: Tokens.weight-semibold;
-            overflow: elide;
+            rest: 1;
+            lit: root.current;
         }
         if !root.hide-summary && root.item.summary != "": Text {
             y: 46px;

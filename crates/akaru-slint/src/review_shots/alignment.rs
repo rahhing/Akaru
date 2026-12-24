@@ -16,8 +16,8 @@ use crate::{
     AutoDownloaderData, AutoField, AutoListRow, BackdropForm, CalendarCellEntry, Episode,
     EpisodeForm, EpisodeRow, ExtensionsData, FocusState, HomeRail, LibrariesData, LibraryData,
     LibraryTile, ListRow, ListSection, Look, Motion, MyListsData, PageKind, ScheduleData,
-    ShellLayout, StatsData, StatsMetric, StatsSource, SurfaceForm, TabForm, TitleData, TitleForm,
-    TitleMenu, WatchOrderData,
+    ShellLayout, StatsData, StatsMetric, StatsSource, SurfaceForm, TitleData, TitleForm, TitleMenu,
+    WatchOrderData,
     styles::{self, STYLES},
 };
 
@@ -624,12 +624,7 @@ fn episodes_start_and_end_on_the_page_edge_in_every_style() {
 
         let boxed = grid && look.surface == SurfaceForm::Tile;
         let tab = labelled(&shots.ui, if cards { "Related" } else { "Episodes" });
-        let left = tab.origin.x
-            - if look.tabs == TabForm::Tile {
-                12.0
-            } else {
-                0.0
-            };
+        let left = tab.origin.x;
         let right = SIZE.width as f32 - shell.get_right() - (left - shell.get_left());
         let first = starting_with(&shots.ui, "Play Episode 1,");
         let second = starting_with(&shots.ui, "Play Episode 2,");

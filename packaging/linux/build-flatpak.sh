@@ -26,6 +26,7 @@ desktop="$work/build/files/share/applications/$app_id.desktop"
 mkdir -p -- "$(dirname "$desktop")" "$work/build/files/lib"
 sed "s/^Icon=akaru$/Icon=$app_id/" "$root/assets/akaru.desktop" > "$desktop"
 cp -a -- "$libraries"/. "$work/build/files/lib/"
+install -D -m 755 "$(dirname -- "$binary")/akaru-ytdlp" "$work/build/files/lib/akaru/akaru-ytdlp"
 flatpak build-finish "$work/build" --command=akaru-slint \
     --share=ipc --share=network --socket=wayland --socket=fallback-x11 --socket=pulseaudio \
     --device=dri --filesystem=xdg-videos:create \

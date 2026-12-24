@@ -1,11 +1,9 @@
 use std::{env, path::PathBuf, thread, time::Duration};
 
-use slint::{
-    ComponentHandle, Image, LogicalPosition, ModelRc, PhysicalSize, platform::WindowEvent,
-};
+use slint::{ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, platform::WindowEvent};
 
 use super::{
-    super::{super::FRAME, find::labelled, music_art, still},
+    super::{super::FRAME, art, find::labelled, music_art, still},
     QUIET, SIZE, Shots, WATCHED_FOR,
     pages::rows,
     settle, stays_idle, watch, window,
@@ -87,13 +85,6 @@ const TODAY: &str = "today";
 const CONTINUE_ROW: i32 = 1;
 const RECENT_ROW: i32 = 3;
 const FOCUS_RING: f32 = 3.;
-
-fn art(kind: &str, index: usize, spare: impl FnOnce() -> Image) -> Image {
-    env::var_os("AKARU_REVIEW_ART")
-        .map(|folder| PathBuf::from(folder).join(format!("{kind}{index}.jpg")))
-        .and_then(|path| Image::load_from_path(&path).ok())
-        .unwrap_or_else(spare)
-}
 
 fn poster(index: usize, line: &str) -> Poster {
     let pick = index % TITLES.len();

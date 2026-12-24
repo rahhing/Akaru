@@ -17,6 +17,7 @@ export global PageHead {
 
 export global PageLayout {
     in-out property <length> window-width: 1440px;
+    in-out property <length> page-width: self.window-width;
     out property <length> heading-top: 20px;
     out property <length> heading-size: min(Look.page-size, max(30px, round(self.window-width * 0.1 / 1px) * 1px));
     out property <length> heading-height: max(40px, round(self.heading-size * 1.14 / 1px) * 1px);
@@ -30,6 +31,10 @@ export global PageLayout {
 
     public pure function gutter(width: length) -> length {
         return Form.phone ? Form.margin : max(16px, round(clamp(round(width * 0.04 / 1px) * 1px, 36px, 104px) * Look.page-margin / 1px) * 1px);
+    }
+
+    public pure function reach(width: length) -> length {
+        return width >= self.page-width - 2 * self.gutter(self.page-width) - 2px ? max(0px, (self.page-width - width) / 2) : 0px;
     }
 
     public pure function shelf-gap(width: length) -> length {

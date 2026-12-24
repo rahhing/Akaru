@@ -207,7 +207,6 @@ fn home_shots(size: PhysicalSize) {
     let ui = &shots.ui;
     let home = ui.global::<HomeData>();
 
-    crate::smart_backdrop::bind(ui);
     ui.set_page(PageKind::Home);
     fill_home(ui);
     shots.strip("home-enter", 14);
@@ -245,7 +244,6 @@ fn list_shots(size: PhysicalSize) {
     let shots = motion_shots(&format!("browse-{}", size.width), size).unwrap();
     let ui = &shots.ui;
 
-    crate::smart_backdrop::bind(ui);
     show_features(ui, slides());
     feature(ui, &slides(), 1);
     fill_libraries(ui);
@@ -310,7 +308,6 @@ fn review_browse_edges() {
     let shots = motion_shots("browse-edges", PhysicalSize::new(1440, 900)).unwrap();
     let ui = &shots.ui;
 
-    crate::smart_backdrop::bind(ui);
     ui.set_page(PageKind::Home);
     fill_home(ui);
     for (edge, name) in [
@@ -328,7 +325,6 @@ fn review_browse_edges() {
 fn review_browse_home_large() {
     let shots = motion_shots("browse-2560", PhysicalSize::new(2560, 1440)).unwrap();
 
-    crate::smart_backdrop::bind(&shots.ui);
     shots.ui.set_page(PageKind::Home);
     fill_home(&shots.ui);
     settled(&shots, "home.png");

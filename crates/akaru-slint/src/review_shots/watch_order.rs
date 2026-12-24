@@ -189,9 +189,11 @@ fn check_scene(width: u32, height: u32) {
     press("p".into());
 
     assert_eq!(&*played.borrow(), &[2]);
+    assert!(!ui.global::<FocusState>().get_visible());
 
     press(Key::RightArrow.into());
 
+    assert!(ui.global::<FocusState>().get_visible());
     assert_eq!(rows.row_data(data.get_focused() as usize).unwrap().key, 3);
 
     press(Key::Return.into());

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use akaru_net::FetchRequest;
+use akaru_net::{FetchRequest, ScopedClient};
 use md5::Md5;
 use sha2::{Digest, Sha256};
 use tokio::{
@@ -324,6 +324,7 @@ pub(super) fn request_headers(
 
 pub(super) async fn download_attachments(
     inner: &EngineInner,
+    client: &ScopedClient,
     attachments: &[Attachment],
     root: &Path,
 ) -> Vec<String> {
@@ -341,6 +342,7 @@ pub(super) async fn download_attachments(
         }
 
         match &attachment.source {
+            AttachmentSource::WebSubtitle => continue,
             AttachmentSource::InlineBytes(bytes) => {
                 if fs::write(&target, bytes).await.is_ok() {
                     written.push(attachment.relative_path.clone());
@@ -360,7 +362,7 @@ pub(super) async fn download_attachments(
                     ..FetchRequest::default()
                 };
 
-                if let Ok(response) = inner.client.fetch(request).await
+                if let Ok(response) = client.fetch(request).await
                     && response.is_success()
                     && fs::write(&target, &response.body).await.is_ok()
                 {

@@ -1,6 +1,7 @@
 mod books;
 mod epub;
 mod local;
+mod novels;
 pub(crate) mod sources;
 
 use std::{
@@ -37,6 +38,7 @@ pub use self::{
     },
     epub::{Book, BookBlock, BookBlockKind, BookPosition, BookSpine, BookTocEntry},
     local::{LocalReadingItem, local_pages},
+    novels::{CatalogueBook, CataloguePage, NOVEL_GENRES, NovelCatalogue, NovelList, WebNovel},
     sources::{OpdsCatalog, OpdsFeed, OpdsLink, OpdsPublication, parse_opds},
 };
 use crate::{
@@ -51,6 +53,14 @@ const MANGA_MATCHES: TableSpec<&str, MangaMatch> = TableSpec::new("manga_reader_
 
 #[derive(Debug, thiserror::Error)]
 pub enum ReadingError {
+    #[error(transparent)]
+    MangaUpdates(#[from] akaru_metadata::mangaupdates::Error),
+    #[error(transparent)]
+    NovelRequest(#[from] akaru_anilist::RequestError),
+    #[error("couldn’t read this list of novels")]
+    NovelResponse(#[from] serde_json::Error),
+    #[error("there’s no saved list of novels yet")]
+    NoSavedNovels,
     #[error(transparent)]
     Tracking(#[from] TrackingError),
     #[error(transparent)]

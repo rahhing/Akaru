@@ -2113,6 +2113,296 @@ fn search_shows_the_newest_text_and_keeps_it_through_advanced_search() {
     session.runtime.block_on(session.app.shutdown());
 }
 
+#[cfg(unix)]
+fn ring_video() -> akaru_app::WebVideo {
+    use akaru_app::{WebChoice, WebLink, WebQuality, WebVideo};
+
+    let quality = |label: &str, height: Option<u32>, bytes| WebQuality {
+        choice: WebChoice {
+            id: "orbit".into(),
+            format: label.replace(' ', "-"),
+            audio: None,
+        },
+        label: label.into(),
+        height,
+        bytes: Some(bytes),
+        video: WebLink::parse("https://example.org/orbit.mp4").unwrap(),
+        audio: None,
+        audio_only: height.is_none(),
+        headers: Vec::new(),
+        container: "mp4".into(),
+    };
+
+    WebVideo {
+        link: WebLink::parse("https://example.org/watch").unwrap(),
+        id: "orbit".into(),
+        site: "Example".into(),
+        title: "The rings of Saturn".into(),
+        uploader: "Small Observatory".into(),
+        picture: None,
+        length: Some(Duration::from_secs(872)),
+        live: false,
+        qualities: vec![
+            quality("1080p", Some(1080), 90_000_000),
+            quality("360p", Some(360), 12_000_000),
+            quality("Audio only", None, 3_000_000),
+        ],
+        subtitles: Vec::new(),
+    }
+}
+
+#[cfg(unix)]
+fn listed_ring(id: &str) -> akaru_app::WebVideo {
+    akaru_app::WebVideo {
+        link: akaru_app::WebLink::parse(&format!("https://example.org/{id}/watch")).unwrap(),
+        id: id.into(),
+        title: format!("Ring {id}"),
+        qualities: Vec::new(),
+        ..ring_video()
+    }
+}
+
+#[cfg(unix)]
+fn stand_in_helper() -> (tempfile::TempDir, std::path::PathBuf) {
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    let video = ring_video();
+    let list = akaru_app::WebList {
+        title: "All rings".into(),
+        site: "Example".into(),
+        entries: vec![listed_ring("a"), listed_ring("b")],
+        count: 3,
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let program = directory.path().join("helper");
+
+    let answer = |name: &str, kind: &str, mut value: serde_json::Value| {
+        value["type"] = kind.into();
+        fs::write(directory.path().join(name), format!("{value}\n")).unwrap();
+    };
+    let whole = |id: &str| akaru_app::WebVideo {
+        qualities: video.qualities.clone(),
+        ..listed_ring(id)
+    };
+
+    answer("video", "video", serde_json::to_value(&video).unwrap());
+    answer("list", "list", serde_json::to_value(&list).unwrap());
+    for id in ["a", "b"] {
+        answer(id, "video", serde_json::to_value(whole(id)).unwrap());
+    }
+    fs::write(
+        &program,
+        r#"#!/bin/sh
+read -r request
+here=$(dirname "$0")
+case "$request" in
+    *'"type":"download"'*)
+        file=$(printf '%s' "$request" | sed 's/.*"file":"\([^"]*\)".*/\1/')
+        printf saved > "$file"
+        printf '{"type":"done","file":"%s","bytes":5,"subtitles":[]}\n' "$file"
+        ;;
+    */a/watch*) cat "$here/a" ;;
+    */b/watch*) cat "$here/b" ;;
+    */watch*) cat "$here/video" ;;
+    */list*) cat "$here/list" ;;
+    *) echo '{"type":"failed","reason":"sign_in"}' ;;
+esac
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+
+    (directory, program)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pasted_link_becomes_a_card_that_plays_and_saves() {
+    use slint::platform::{Key, WindowEvent};
+
+    use crate::{SpotlightData, VideoData, start_session};
+
+    const CHILD: &str = "AKARU_LINK_FLOW_CHILD";
+
+    if std::env::var_os(CHILD).is_none() {
+        let (_directory, program) = stand_in_helper();
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "screenshot::skeleton_test::a_pasted_link_becomes_a_card_that_plays_and_saves",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("AKARU_YTDLP", program)
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        return;
+    }
+
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+
+    let session = start_session(&ui, &options, Video::Headless).unwrap();
+    let spotlight = ui.global::<SpotlightData>();
+    let hold = |key: Key, down: bool| {
+        let text = key.into();
+
+        ui.window().dispatch_event(if down {
+            WindowEvent::KeyPressed { text }
+        } else {
+            WindowEvent::KeyReleased { text }
+        });
+    };
+    let press = |key: Key| {
+        hold(key, true);
+        hold(key, false);
+        pump.step();
+    };
+    let summon = || {
+        let modifier = if cfg!(target_os = "macos") {
+            Key::Meta
+        } else {
+            Key::Control
+        };
+
+        hold(modifier, true);
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: "j".into() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: "j".into() });
+        hold(modifier, false);
+        pump.step();
+    };
+    let paste = |link: &str| {
+        spotlight.set_query(link.into());
+        spotlight.invoke_edited();
+        pump.step();
+    };
+    let labels = || {
+        spotlight
+            .get_tools()
+            .iter()
+            .map(|tool| tool.label.to_string())
+            .collect::<Vec<_>>()
+    };
+
+    let kept = |video: &akaru_app::WebVideo| {
+        session
+            .app
+            .local_copy_by_key(&akaru_app::web_video_download_key(video))
+    };
+
+    session.router.start(Page::Home);
+    pump.step();
+    summon();
+    wait_for(&pump, "Spotlight", || spotlight.get_open());
+
+    paste("https://example.org/watch");
+
+    assert!(spotlight.get_linked());
+    assert!(spotlight.get_link().waiting);
+    assert!(!spotlight.get_scoped());
+    assert!(labels().is_empty());
+
+    wait_for(&pump, "the video", || !spotlight.get_link().waiting);
+
+    let card = spotlight.get_link();
+
+    assert_eq!(card.title, "The rings of Saturn");
+    assert_eq!(card.length, "14:32");
+    assert_eq!(card.qualities.row_count(), 3);
+    assert_eq!(card.quality, 0);
+    assert!(
+        card.source
+            .starts_with("example.org · Small Observatory · ")
+    );
+    assert_eq!(labels(), ["Play", "Download", "Quality"]);
+
+    press(Key::RightArrow);
+
+    assert_eq!(spotlight.get_link().quality, 1);
+    assert_ne!(spotlight.get_link().source, card.source);
+
+    press(Key::RightArrow);
+    press(Key::RightArrow);
+
+    assert_eq!(spotlight.get_link().quality, 2);
+
+    press(Key::LeftArrow);
+    hold(Key::Shift, true);
+    press(Key::Return);
+    hold(Key::Shift, false);
+    wait_for(&pump, "the closed Spotlight", || !spotlight.get_open());
+
+    wait_for(&pump, "the saved file", || kept(&ring_video()).is_some());
+    summon();
+    paste("https://example.org/watch");
+    wait_for(&pump, "the saved video", || {
+        spotlight.get_linked() && !spotlight.get_link().waiting
+    });
+
+    assert!(spotlight.get_link().source.ends_with("In Downloads"));
+    assert_eq!(spotlight.get_link().qualities.row_count(), 0);
+    assert_eq!(labels(), ["Play", "Show in Downloads"]);
+
+    paste("https://example.org/list");
+    wait_for(&pump, "the playlist", || !spotlight.get_link().waiting);
+
+    assert_eq!(
+        spotlight.get_link().source,
+        "example.org · First 2 of 3 videos"
+    );
+    assert_eq!(spotlight.get_groups().row_count(), 1);
+    assert_eq!(labels(), ["Play the first", "Download the first 2"]);
+
+    press(Key::DownArrow);
+
+    assert_eq!(spotlight.get_row(), 0);
+    assert_eq!(labels(), ["Play", "Download"]);
+
+    hold(Key::Shift, true);
+    press(Key::Return);
+    hold(Key::Shift, false);
+    wait_for(&pump, "the closed Spotlight", || !spotlight.get_open());
+
+    wait_for(&pump, "the saved ring of the list", || {
+        kept(&listed_ring("a")).is_some_and(|copy| copy.metadata.title == "Ring a")
+    });
+    summon();
+    paste("/link example.org/members/1");
+    wait_for(&pump, "the refusal", || !spotlight.get_status().is_empty());
+
+    assert!(!spotlight.get_linked());
+    assert!(spotlight.get_status().contains("sign-in"));
+    assert_eq!(labels(), ["Open in browser"]);
+
+    paste("https://example.org/list");
+    wait_for(&pump, "the playlist again", || {
+        spotlight.get_linked() && !spotlight.get_link().waiting
+    });
+    press(Key::DownArrow);
+    press(Key::DownArrow);
+    press(Key::Return);
+    wait_for(&pump, "the player", || ui.get_page() == PageKind::Player);
+    wait_for(&pump, "the title of the video", || {
+        ui.global::<VideoData>().get_episode_title() == "Ring b"
+    });
+
+    assert!(!spotlight.get_open());
+
+    session.router.leave();
+    session.runtime.block_on(session.app.shutdown());
+}
+
 #[test]
 fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
     use slint::platform::{Key, WindowEvent};
@@ -2185,7 +2475,16 @@ fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
     wait_for(&pump, "Spotlight again", || spotlight.get_open());
 
     assert_eq!(spotlight.get_query(), "");
-    assert!(spotlight.get_groups().row_count() >= 3);
+    assert!(!spotlight.get_scoped());
+    assert_eq!(spotlight.get_groups().row_count(), 0);
+    assert_eq!(
+        spotlight
+            .get_tools()
+            .iter()
+            .map(|tool| tool.label.to_string())
+            .collect::<Vec<_>>(),
+        ["Resume", "Details", "Commands", "Advanced search"]
+    );
 
     for character in "Orbit".chars() {
         press(character.to_string().into());
@@ -2199,19 +2498,23 @@ fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
     assert_eq!(spotlight.get_cover(), 0);
     assert_eq!(spotlight.get_row(), -1);
 
-    press(Key::DownArrow.into());
-
-    assert_eq!(spotlight.get_row(), 0);
+    assert!(spotlight.get_scoped());
 
     press(Key::DownArrow.into());
 
-    let row = spotlight.get_row();
-    let first = spotlight.get_groups().row_data(0).unwrap().rows;
+    let everywhere = spotlight
+        .get_tools()
+        .iter()
+        .position(|tool| tool.label == "Search everywhere")
+        .unwrap();
 
-    assert_eq!(
-        first.row_data(row as usize).unwrap().title,
-        "Search everywhere for “Orbit”"
-    );
+    while spotlight.get_tool() < everywhere as i32 {
+        let before = spotlight.get_tool();
+
+        press(Key::RightArrow.into());
+
+        assert_eq!(spotlight.get_tool(), before + 1);
+    }
 
     press(Key::Return.into());
     wait_for(&pump, "Global Search", || ui.get_page() == PageKind::Search);

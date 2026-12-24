@@ -1,0 +1,72 @@
+export struct SpotlightCover {
+    id: int,
+    title: string,
+    detail: string,
+    cover-url: string,
+    cover: image,
+}
+
+export struct SpotlightRow {
+    index: int,
+    title: string,
+    detail: string,
+    kind: string,
+}
+
+export struct SpotlightGroup {
+    heading: string,
+    worded: bool,
+    across: int,
+    rows: [SpotlightRow],
+}
+
+export struct SpotlightTool {
+    label: string,
+    key: string,
+    aside: bool,
+}
+
+export struct SpotlightLink {
+    title: string,
+    source: string,
+    length: string,
+    picture-url: string,
+    picture: image,
+    qualities: [string],
+    quality: int,
+    waiting: bool,
+}
+
+export global SpotlightData {
+    in-out property <bool> open;
+    in-out property <string> query;
+    in-out property <string> placeholder;
+    in-out property <bool> scoped;
+    in-out property <[string]> scopes;
+    in-out property <int> scope;
+    in-out property <[SpotlightCover]> covers;
+    in-out property <[SpotlightGroup]> groups;
+    in-out property <[SpotlightTool]> tools;
+    in-out property <bool> linked;
+    in-out property <SpotlightLink> link;
+    in-out property <int> cover: 0;
+    in-out property <int> row: -1;
+    in-out property <int> tool: -1;
+    in-out property <bool> waiting;
+    in-out property <string> status;
+    in-out property <string> notice;
+    in-out property <length> scroll;
+    in-out property <int> refocus;
+    in-out property <int> cover-room: 5;
+    in-out property <int> columns: 2;
+    callback edited();
+    callback submitted();
+    callback steered(string, bool, bool) -> bool;
+    callback scope-picked(int);
+    callback cover-picked(int);
+    callback row-picked(int);
+    callback tool-picked(int);
+    callback quality-picked(int);
+    callback cover-room-changed();
+    callback dismiss();
+}

@@ -10,19 +10,20 @@ use std::{
 };
 
 use akaru_app::{
-    DownloadError, DownloadFilter, DownloadJob, DownloadState, DownloadsTab, SyncRuleRecord,
-    TitleKey, VectorDiff, ViewUpdate, WaitReason, format_download_state,
+    DownloadError, DownloadFilter, DownloadJob, DownloadState, DownloadsTab, Payload,
+    SyncRuleRecord, TitleKey, VectorDiff, ViewUpdate, WaitReason, format_download_state,
 };
 use akaru_focus::Focus;
-use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::{
     AppWindow, DownloadQueueRow, DownloadsData, Ids, Motion, SavedDownloadCard, SyncRuleDraft,
     SyncRuleRow,
+    artwork::Kind,
     bind::{bind, bind_ui},
     diff_model::{DiffModel, sync_rows},
     focus::{self, Exit, PageFocus},
-    navigation::Page,
+    navigation::{Page, PlayRequest},
     pages::{Context, Controller},
 };
 
@@ -65,6 +66,7 @@ pub struct DownloadsController {
     focus: RefCell<PageFocus>,
     rules: RefCell<Vec<SyncRuleRecord>>,
     saved_keys: RefCell<BTreeMap<String, TitleKey>>,
+    web_covers: RefCell<BTreeMap<String, String>>,
     queue_model: Rc<DiffModel<DownloadQueueRow>>,
     saved_model: Rc<VecModel<SavedDownloadCard>>,
     rules_model: Rc<VecModel<SyncRuleRow>>,
@@ -92,6 +94,7 @@ impl DownloadsController {
             )),
             rules: RefCell::new(Vec::new()),
             saved_keys: RefCell::new(BTreeMap::new()),
+            web_covers: RefCell::default(),
             queue_model: queue_model.clone(),
             saved_model: saved_model.clone(),
             rules_model: rules_model.clone(),
@@ -282,7 +285,11 @@ impl DownloadsController {
                 return;
             };
 
-            if let Some((chapter, title, target)) =
+            if controller.web_covers.borrow().contains_key(key.as_str()) {
+                controller
+                    .ctx
+                    .open(Page::Player(PlayRequest::SavedWebVideo(key.to_string())));
+            } else if let Some((chapter, title, target)) =
                 controller.ctx.app.saved_manga_chapter(key.as_str())
             {
                 controller.ctx.open(Page::MangaReader(
@@ -666,10 +673,11 @@ impl DownloadsController {
 
         let mut saved_cards = Vec::new();
         let mut saved_key_map = BTreeMap::new();
+        let mut web_covers = BTreeMap::new();
 
         for (group_key, items) in saved_groups {
             let first = &items[0];
-            let title = first
+            let mut title = first
                 .metadata
                 .series_title
                 .clone()
@@ -682,7 +690,7 @@ impl DownloadsController {
                         .unwrap_or(j.progress.downloaded_bytes)
                 })
                 .sum();
-            let detail = if matches!(
+            let mut detail = if matches!(
                 first.metadata.media_kind,
                 akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
             ) {
@@ -701,12 +709,24 @@ impl DownloadsController {
                 saved_key_map.insert(group_key.clone(), title_key.clone());
             }
 
+            let cover = if matches!(first.payload, Payload::WebVideo(_)) {
+                let url = self.ctx.app.web_video_poster(first).unwrap_or_default();
+                let image = self.ctx.cards.artwork.image(&url, Kind::Cover);
+
+                web_covers.insert(group_key.clone(), url);
+                detail = format!("{title} · {detail}");
+                title.clone_from(&first.metadata.title);
+                image
+            } else {
+                Image::default()
+            };
+
             saved_cards.push(SavedDownloadCard {
                 key: group_key.into(),
                 title: title.into(),
                 detail: detail.into(),
                 size: crate::text::size(bytes).into(),
-                cover: Image::default(),
+                cover,
             });
         }
 
@@ -739,6 +759,7 @@ impl DownloadsController {
 
         *self.rules.borrow_mut() = rules;
         *self.saved_keys.borrow_mut() = saved_key_map;
+        *self.web_covers.borrow_mut() = web_covers;
 
         let data = ui.global::<DownloadsData>();
         let offline = self.ctx.app.is_offline_mode();
@@ -828,6 +849,17 @@ impl Controller for DownloadsController {
 
     fn activate(&self, _ui: &AppWindow, _focus: Focus) -> bool {
         false
+    }
+
+    fn artwork(&self, url: &str, image: &Image) {
+        let covers = self.web_covers.borrow();
+
+        for (index, mut row) in self.saved_model.iter().enumerate() {
+            if covers.get(row.key.as_str()).is_some_and(|path| path == url) {
+                row.cover = image.clone();
+                self.saved_model.set_row_data(index, row);
+            }
+        }
     }
 
     fn leave(&self) {
@@ -1006,7 +1038,10 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
         key: job.global_key.as_str().into(),
         title: title.into(),
         subtitle: subtitle.into(),
-        status: format_download_state(&job.state).into(),
+        status: web_step(job)
+            .filter(|_| running)
+            .unwrap_or_else(|| format_download_state(&job.state))
+            .into(),
         progress,
         progress_text: progress_text.into(),
         speed: speed.into(),
@@ -1019,11 +1054,25 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
     }
 }
 
+fn web_step(job: &DownloadJob) -> Option<String> {
+    let Payload::WebVideo(web) = &job.payload else {
+        return None;
+    };
+
+    if web.file().is_none() {
+        Some("Looking up the video".to_owned())
+    } else {
+        web.joining.then(|| "Joining sound and picture".to_owned())
+    }
+}
+
 fn saved_group_key(job: &DownloadJob) -> String {
-    if matches!(
-        job.metadata.media_kind,
-        akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
-    ) {
+    if matches!(job.payload, Payload::WebVideo(_))
+        || matches!(
+            job.metadata.media_kind,
+            akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
+        )
+    {
         return job.global_key.clone();
     }
 

@@ -8,15 +8,15 @@ use akaru_types::Timestamp;
 use tokio::fs;
 
 use super::{
-    ActiveWorker, EngineInner,
-    files::map_io_error,
+    ActiveWorker, EngineInner, QueueHalt,
+    files::{delete_job_files, map_io_error},
     http_transfer::{download_attachments, download_http_with_resume},
     now_timestamp,
     progress::{SpeedMeter, maybe_emit_progress},
     update_job,
 };
 use crate::{
-    error::DownloadErrorClass,
+    error::{DownloadEngineError, DownloadErrorClass},
     hls::{download_hls_vod, hls_output_extension},
     model::{
         DownloadEvent, DownloadJob, DownloadState, EngineSettings, FileSetPayload, HlsVodPayload,
@@ -44,7 +44,7 @@ pub(super) async fn run_worker(
 
     match result {
         Ok(()) => {
-            if let Ok(updated) = update_job(&inner.store, &global_key, |entry| {
+            let kept = update_job(&inner.store, &global_key, |entry| {
                 entry.state = DownloadState::Completed;
                 entry.progress = job.progress.clone();
                 entry.progress.speed_bytes_per_sec = 0;
@@ -53,8 +53,14 @@ pub(super) async fn run_worker(
                 entry.resolved_attachment_paths = job.resolved_attachment_paths.clone();
                 entry.completed_at = Some(now_timestamp());
                 entry.updated_at = now_timestamp();
-            }) {
-                let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
+            });
+
+            match kept {
+                Ok(updated) => {
+                    let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
+                }
+                Err(DownloadEngineError::NotFound(_)) => delete_job_files(&root, &job),
+                Err(_) => {}
             }
         }
         Err(WorkerStop::Cancelled) => {}
@@ -67,7 +73,10 @@ pub(super) async fn run_worker(
                     required_bytes: required,
                 };
 
-                *inner.queue_halted.write() = Some(halt.clone());
+                *inner.queue_halted.write() = Some(QueueHalt {
+                    global_key: global_key.clone(),
+                    reason: halt.clone(),
+                });
 
                 if let Ok(updated) = update_job(&inner.store, &global_key, |entry| {
                     entry.state = DownloadState::Waiting {
@@ -161,6 +170,10 @@ async fn execute_payload(
     let mut last_emit = Instant::now();
 
     match job.payload.clone() {
+        Payload::WebVideo(web) => {
+            return super::web_video::execute(inner, job, web, root, settings, &mut last_emit)
+                .await;
+        }
         Payload::HttpFile(http) => {
             execute_http_file(
                 inner,
@@ -233,7 +246,7 @@ async fn execute_payload(
         }
     }
 
-    let attachment_paths = download_attachments(inner, &job.attachments, root).await;
+    let attachment_paths = download_attachments(inner, &inner.client, &job.attachments, root).await;
 
     job.resolved_attachment_paths = attachment_paths;
 

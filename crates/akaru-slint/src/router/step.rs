@@ -103,8 +103,12 @@ impl Router {
 
 #[cfg(test)]
 mod tests {
+    use akaru_player::keymap::Modifiers;
+    use slint::{ComponentHandle, platform::Key};
+
     use crate::{
-        Options,
+        NovelsData, Options,
+        keys::Pressed,
         navigation::{Page, Place},
         router::{Router, Video},
         screenshot::review_shots::review_window,
@@ -114,6 +118,34 @@ mod tests {
         router
             .pending_step()
             .map(|step| step.history.current().clone())
+    }
+
+    #[test]
+    fn back_closes_what_a_page_has_open_before_it_leaves_the_page() {
+        let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+        let (_pump, ui, _context) = review_window(1280, 900);
+
+        let session = crate::start_session(&ui, &options, Video::Headless).unwrap();
+        let router = &session.router;
+        let novels = ui.global::<NovelsData>();
+        let back = Pressed {
+            modifiers: Modifiers {
+                alt: true,
+                ..Modifiers::default()
+            },
+            ..Pressed::plain(char::from(Key::LeftArrow))
+        };
+
+        router.reset(Page::Home);
+        router.open(Page::Novels);
+        novels.set_picker_open(true);
+
+        assert!(router.key(&back));
+        assert!(!novels.get_picker_open());
+        assert_eq!(router.current(), Page::Novels);
+
+        assert!(router.key(&back));
+        assert_eq!(router.current(), Page::Home);
     }
 
     #[test]

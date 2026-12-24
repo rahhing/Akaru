@@ -1,11 +1,13 @@
+import { RailHeading } from "../../home/heading.slint";
+import { NovelFilters } from "../../home/reading-tools.slint";
 import { Feed } from "../../home/feed.slint";
 import { AudienceScore, Icon } from "../../components/basics.slint";
 import { ArtworkAccent } from "../../components/artwork-accent.slint";
 import { BackdropFeatures, BackdropFraming, PageArt } from "../../components/banner.slint";
-import { CardPicture, RailState, RailTouch, RailViewport, ShelfArrow, ShelfHeading } from "../../components/carousel.slint";
+import { CardPicture, RailState, RailTouch, RailViewport, ShelfArrow } from "../../components/carousel.slint";
 import { FeatureAction, SpotlightCopy } from "../../components/hero.slint";
 import { Motion } from "../../components/motion.slint";
-import { FillPicture } from "../../components/picture.slint";
+import { FillPicture, PictureWords, WordsAt } from "../../components/picture.slint";
 import { AiringBadge, ConcealedCard, StatusPill } from "../../components/poster.slint";
 import { Episode, HomeRail, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
@@ -22,6 +24,7 @@ export global StageMetrics {
     out property <length> scroll-per-shelf: 340px;
     out property <length> corner: 18px;
     out property <int> memory: 700000;
+    out property <PictureWords> behind-shelves: WordsAt.above-shelves(0, 0.6);
 
     public pure function whole(length: length) -> length {
         return round(length / 1px) * 1px;
@@ -89,14 +92,22 @@ component StageArtwork inherits Rectangle {
     if root.blend < 1: Rectangle {
         background: Theme.background;
 
-        FillPicture { source: root.even; }
+        FillPicture {
+            source: root.even;
+            words: StageMetrics.behind-shelves;
+            behind: true;
+        }
     }
 
     if root.blend > 0: Rectangle {
         background: Theme.background;
         opacity: root.blend;
 
-        FillPicture { source: root.odd; }
+        FillPicture {
+            source: root.odd;
+            words: StageMetrics.behind-shelves;
+            behind: true;
+        }
     }
 
     Rectangle {
@@ -115,6 +126,7 @@ component StageTile inherits Rectangle {
     in property <float> openness;
     in property <bool> spreads;
     in property <image> picture;
+    in property <PictureWords> words;
     in property <bool> pictureless;
     in property <string> title;
     in property <string> line;
@@ -174,6 +186,7 @@ component StageTile inherits Rectangle {
                 height: parent.height;
                 pressed: touch.pressed && !root.rail.dragging;
                 source: root.picture;
+                words: root.words;
             }
         }
 
@@ -377,7 +390,7 @@ component PosterTile inherits StageTile {
 
             FeatureAction {
                 label: "Details";
-                compact: Feed.reading && root.open-width - root.copy-start - 2 * root.inset < 340px;
+                compact: root.plays && Feed.reading && root.open-width - root.copy-start - 2 * root.inset < 340px;
                 primary: Feed.reading && !root.plays;
                 starts: false;
                 focused: root.focused && !root.plays;
@@ -412,6 +425,7 @@ component EpisodeTile inherits StageTile {
 
     owner: 0;
     spreads: true;
+    words: WordsAt.corner(0.66, 0.55);
     picture: root.hide-art ? @image-url("") : root.episode.thumbnail;
     pictureless: !root.hide-art && root.episode.thumbnail-url == "" && root.episode.thumbnail.width == 0;
     title: root.hide-name && root.episode.anonymous-series ? "Unwatched episode" : root.episode.series;
@@ -809,14 +823,11 @@ component StageAct inherits Rectangle {
     property <bool> empty: root.bare && !root.rail.loading;
     property <bool> ordinary: !root.staged && !root.bare;
 
-    if !root.ordinary: ShelfHeading {
+    if !root.ordinary: RailHeading {
         x: root.gutter;
         y: -StageMetrics.heading-space;
         width: max(0px, root.width - 2 * root.gutter - 174px - Feed.tools-width);
-        text: root.rail.title;
-        waiting: Feed.waiting;
-        expandable: root.rail.kind == 3;
-        open => { HomeData.open-library(root.rail.row); }
+        rail: root.rail;
     }
 
     if root.staged: StageShelf {
@@ -885,7 +896,8 @@ export component StyleHome inherits HomeFrame {
     property <length> peek: clamp(root.foot * 0.16, 56px, 260px);
     property <length> resting-top: root.acts > 1 ? root.foot - root.peek - root.pitch
         : (ShellLayout.page-top + root.foot - root.picture-height) / 2;
-    property <length> row-top: StageMetrics.whole(max(ShellLayout.page-top + StageMetrics.heading-space + 8px, root.resting-top));
+    property <length> filter-height: Feed.filters(root.act + 1) ? Tokens.chip-height + Tokens.chip-gap * 2 : 0px;
+    property <length> row-top: StageMetrics.whole(max(ShellLayout.page-top + StageMetrics.heading-space + 8px + root.filter-height, root.resting-top));
     property <length> picture-height: StageMetrics.card-height(root.height,
         root.foot - ShellLayout.page-top - 2 * StageMetrics.heading-space - StageMetrics.shelf-space - 20px, ShellLayout.media-card-scale);
     property <length> pitch: root.picture-height + StageMetrics.caption-height(root.picture-height) + StageMetrics.shelf-space;
@@ -1066,6 +1078,12 @@ export component StyleHome inherits HomeFrame {
         height: controls.height + 8px;
         border-radius: self.height / 2;
         background: Theme.background.with-alpha(0.5);
+    }
+
+    if root.filter-height > 0px: NovelFilters {
+        x: root.column-x;
+        y: root.heading-top - root.filter-height;
+        width: root.column-width;
     }
 
     controls := HorizontalLayout {

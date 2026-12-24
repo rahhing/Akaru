@@ -6,7 +6,7 @@ import { EpisodeForm, Look } from "../styles.slint";
 import { Icon } from "basics.slint";
 import { ButtonIntent, Controls, IconButton, PressArea } from "buttons.slint";
 import { RowRule, Surfaces } from "surface.slint";
-import { TabLight } from "tabs.slint";
+import { GlowIcon, GlowText } from "glow.slint";
 import { MangaChapterRow } from "../reading.slint";
 
 export global ChapterForm {
@@ -241,24 +241,24 @@ component PagerButton inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     border-radius: Controls.corner(self.height, true);
-    background: hit.has-hover && root.enabled && !root.current ? Theme.ink.with-alpha(0.06) : transparent;
     transform-scale: hit.pressed ? Motion.press-scale : 1;
-    animate transform-scale, background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     opacity: root.enabled ? 1 : 0.4;
 
-    Text {
+    if root.text != "": GlowText {
+        width: parent.width;
+        height: parent.height;
         text: root.text;
-        color: root.current ? Theme.ink : Theme.muted-highlight;
         font-size: Tokens.text-sm;
-        font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-regular;
-
-        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        horizontal-alignment: center;
+        lit: root.current;
+        near: (hit.has-hover || hit.focused) && root.enabled;
     }
 
-    if root.text == "": Icon {
+    if root.text == "": GlowIcon {
         source: root.icon;
         size: 15px;
-        tint: Theme.muted-highlight;
+        near: (hit.has-hover || hit.focused) && root.enabled;
     }
 
     hit := PressArea {
@@ -289,13 +289,6 @@ export component ChapterPager inherits HorizontalLayout {
 
     Rectangle {
         width: root.shown-pages * root.pitch - 4px;
-
-        TabLight {
-            selection: root.page;
-            target-x: (root.page - root.first-page) * root.pitch;
-            target-width: 44px;
-            target-height: 36px;
-        }
 
         for offset in root.shown-pages: PagerButton {
             x: offset * root.pitch;

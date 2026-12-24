@@ -1,14 +1,17 @@
 import { Feed } from "../../home/feed.slint";
 import { FocusRing } from "../../components/basics.slint";
+import { GlowText } from "../../components/glow.slint";
 import { Controls } from "../../components/controls.slint";
 import { FeatureAction, FeatureCover } from "../../components/hero.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
+import { WordsAt } from "../../components/picture.slint";
 import { Quiet } from "../../components/quiet.slint";
-import { Episode, Slide } from "../../data.slint";
+import { Episode, HomeRail, Slide } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { HomePicture } from "../../home/feature.slint";
+import { RailLink } from "../../home/heading.slint";
 import { FirstSteps, HomeFrame, HomeScroll, HomeShelf, HomeTools, RevealedRow } from "../../home/parts.slint";
 import { HomeData } from "../../pages.slint";
 import { SettingsData, ShellLayout } from "../../settings-data.slint";
@@ -95,6 +98,10 @@ component TitleWord inherits Rectangle {
     property <length> free: root.width - root.aside;
     property <bool> roomy: root.free >= 620px;
     property <bool> actionable: !Feed.reading || (root.episode.badge != "" && root.episode.badge != "Details");
+    property <length> beside-title: (!root.actionable ? 110px : Feed.reading ? 340px : 250px)
+        + (root.number != "" ? 80px : 24px)
+        + (root.roomy && root.episode.progress > 0 ? 174px : 0px)
+        + (root.roomy && root.episode.left != "" ? 96px : 0px);
     property <float> unfolded: root.selected ? 1 : 0;
 
     animate unfolded { duration: root.selected ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
@@ -111,19 +118,23 @@ component TitleWord inherits Rectangle {
         }
     }
 
-    WordText {
+    GlowText {
+        x: -0.045 * root.word;
         y: root.shift;
         width: min(root.free, WordMetrics.reach(parent.width)) - self.x;
         height: root.line;
-        word: root.word;
         text: root.name;
-        color: Theme.ink.with-alpha(root.selected ? 1 : touch.has-hover ? WordInk.title + 0.24 : WordInk.title);
+        font-size: root.word;
+        font-weight: 800;
+        letter-spacing: -0.045 * root.word;
+        lit: root.selected;
+        near: touch.has-hover;
+        rest: WordInk.title;
+        touched: WordInk.title + 0.24;
         accessible-role: button;
         accessible-label: root.name;
         accessible-description: root.number;
         accessible-action-default => { Feed.open-episode(root.episode.id); }
-
-        animate color { duration: Motion.base; easing: Tokens.ease-calm; }
     }
 
     if root.unfolded > 0: HorizontalLayout {
@@ -168,7 +179,7 @@ component TitleWord inherits Rectangle {
             padding-left: root.number != "" ? 10px : 24px;
 
             FactText {
-                max-width: max(80px, root.free - (root.roomy ? 620px : 440px));
+                max-width: max(80px, root.free - root.beside-title);
                 text: root.episode-title;
             }
         }
@@ -197,6 +208,29 @@ component TitleWord inherits Rectangle {
 
             FactText { text: root.episode.left; }
         }
+    }
+}
+
+component LeadHeading inherits Rectangle {
+    in property <HomeRail> rail;
+
+    if Feed.lists(root.rail): RailLink {
+        x: 0px;
+        rail: root.rail;
+        text-width: label.width;
+        icon-size: 16px;
+    }
+
+    label := Text {
+        x: 0px;
+        width: min(self.preferred-width, root.width - 24px);
+        height: parent.height;
+        text: root.rail.title;
+        color: Theme.ink.with-alpha(0.72);
+        font-size: 16px;
+        font-weight: Tokens.weight-semibold;
+        overflow: elide;
+        vertical-alignment: center;
     }
 }
 
@@ -467,6 +501,7 @@ export component StyleHome inherits HomeFrame {
 
         HomePicture {
             source: Feed.artwork;
+            words: WordsAt.above-shelves(0.5, 0.66);
             opacity: LeadPicture.veiled ? 0 : 1;
 
             animate opacity { duration: LeadPicture.veiled ? 0ms : Motion.base; easing: Tokens.ease-calm; }
@@ -576,6 +611,14 @@ export component StyleHome inherits HomeFrame {
                 font-size: Tokens.text-sm;
                 horizontal-alignment: center;
             }
+        }
+
+        if root.listing && !Feed.waiting: LeadHeading {
+            x: root.column-x;
+            y: tools.y;
+            width: max(0px, tools.x - self.x - 24px);
+            height: tools.height;
+            rail: root.rails[0];
         }
 
         tools := HomeTools {

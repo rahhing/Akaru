@@ -29,6 +29,7 @@ akaru-app.workspace = true
 akaru-tts.workspace = true
 akaru-discord.workspace = true
 akaru-focus.workspace = true
+akaru-framing.workspace = true
 akaru-net.workspace = true
 akaru-player.workspace = true
 akaru-ui.workspace = true

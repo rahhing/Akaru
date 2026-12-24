@@ -58,6 +58,7 @@ export global MangaData {
     callback choose-feature(int);
     callback act();
     in-out property <image> banner;
+    in-out property <bool> bannerless;
     in-out property <length> scroll;
     in-out property <bool> title-page;
     in-out property <string> title;
@@ -141,6 +142,26 @@ export struct NovelSection {
 }
 
 export global NovelsData {
+    in-out property <bool> grid;
+    in-out property <[Poster]> grid-cards;
+    in-out property <string> grid-title;
+    in-out property <length> grid-scroll;
+    in-out property <bool> grid-busy;
+    in-out property <bool> grid-more;
+    in-out property <bool> grid-error;
+    in-out property <int> columns;
+    callback see-all(int);
+    callback close-grid();
+    callback grid-window(int, int);
+    callback more();
+    in-out property <[string]> genres;
+    in-out property <int> genre;
+    in-out property <int> filter-before;
+    in-out property <[int]> shelf-states;
+    callback filter-genre(int);
+    in-out property <string> credit-url;
+    in-out property <string> other-names;
+    callback credit();
     in-out property <Feature> feature;
     callback choose-feature(int);
     callback act();
@@ -158,6 +179,7 @@ export global NovelsData {
     in-out property <string> description;
     in-out property <image> cover;
     in-out property <image> banner;
+    in-out property <bool> bannerless;
     in-out property <[string]> groups;
     in-out property <int> group;
     in-out property <[NovelSection]> categories;

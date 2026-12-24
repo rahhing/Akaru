@@ -9,6 +9,7 @@ import { Modal, Popout, Presence } from "components/overlay.slint";
 import { AkaruLogo } from "components/logo.slint";
 import { MenuRow } from "components/menu-row.slint";
 import { Pane } from "components/pane.slint";
+import { FillPicture } from "components/picture.slint";
 import { StepMessage, StepTitle } from "components/step-card.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusState, Ids } from "state.slint";
@@ -85,12 +86,7 @@ export component Avatar inherits Rectangle {
         vertical-alignment: center;
     }
 
-    if root.profile.has-avatar: Image {
-        width: parent.width;
-        height: parent.height;
-        source: root.profile.avatar;
-        image-fit: cover;
-    }
+    if root.profile.has-avatar: FillPicture { source: root.profile.avatar; }
 }
 
 export component AvatarPicker inherits Rectangle {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added web links to Spotlight. Paste one to play the video in Akaru or to save it to
+  Downloads, in the quality you choose or as sound only. A playlist or a channel shows
+  its videos, to play or save one of them or all at once.
 - Added nine styles for the whole app: Floating (the default), Poster, Cinema,
   Stage, Mosaic, Magazine, Big type, Compact and Today. Each has its own Home
   and its own navigation. A style is one folder of Slint files and one Rust
@@ -15,6 +18,11 @@
 - Redesigned the title page, Search, Spotlight and Settings, and added an
   advanced search with filters. Settings went from about 20 panels to ten
   sections with live previews and a search.
+- Marked every chosen thing in every style the way the top bar does: its words and
+  signs glow, and no plate, tile or moving line stands behind them any more.
+- Cleared Spotlight: five covers, one line of recent searches, and a bar at its foot
+  that says what the keys do now. Every page and setting is found by typing its name
+  or `/go` instead of standing in a long list.
 - Added a "Media sources" section to Settings. It holds the debrid accounts and
   leads to the Marketplace for torrent trackers, streaming sites, manga, novels
   and catalogs, with that kind already chosen.
@@ -39,7 +47,17 @@
 - Gave Music the covers and columns of every other page, so its size follows
   the card size in Settings, and showed the year and length of a manga or novel
   under its cover.
-- Framed very wide pictures on one whole figure instead of the gap between two.
+- Placed every cropped picture by what it shows, in every style: a small network finds
+  the heads and figures in it, so a card, banner, tile or backdrop keeps heads whole,
+  clear of the text and above the shelves. It runs on the device in a few milliseconds.
+- Cut the black bars off film stills, so a card never shows a letterbox.
+- Drew an upright cover behind a wide area as a soft, blurred picture instead of
+  enlarging it until only a chin was left.
+- Turned both Novels tabs into Discover pages: an opening, genres, and shelves such as
+  Trending, Popular, Top rated, New and "Became an anime". Every heading opens its
+  whole list. Web novels get their covers, scores and descriptions from MangaUpdates,
+  light novels from AniList, and both are found in Search without any provider.
+- Gave titles without a banner a soft backdrop cut from their cover.
 - Stopped Search from offering pages that do not match the words, and a busy day
   in the Schedule from hiding fewer than four releases.
 - Gave the only shelf of a Mosaic page a row of its own instead of two covers
@@ -59,8 +77,13 @@
 - Stopped the progress and score of a title from printing over each other on
   small covers.
 - Ended long manga and novel titles in Big type before the cover beside them.
+- Ran the lines of the top bar and between the sections of a page in Magazine to
+  both edges of the window. They used to stop short of them.
 - Gave the profile button of Mosaic the colour of its profile, like every other
   navigation.
+- Fixed subtitles that come as a file of their own, from Plex, Jellyfin, online sources
+  or saved videos. They never appeared, because they reached the player before the
+  video had opened.
 - Fixed the empty episode list of an anime opened from Discover or the Schedule.
   It was always empty for a show in your library with a single season, and
   sometimes for a show that is not in it.

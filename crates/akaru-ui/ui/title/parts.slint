@@ -8,7 +8,7 @@ import { FocusRing, Icon } from "../components/basics.slint";
 import { Controls } from "../components/controls.slint";
 import { GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
-import { TabLight } from "../components/tabs.slint";
+import { WordStrip } from "../components/tabs.slint";
 import { Look, SurfaceForm, TabForm } from "../styles.slint";
 import { TitleForms, ShownTitle } from "model.slint";
 
@@ -32,56 +32,10 @@ export global TitleMetrics {
 }
 
 export global TabStyle {
-    out property <bool> line: Look.tabs == TabForm.line;
-    out property <bool> word: Look.tabs == TabForm.word;
-    out property <bool> tile: Look.tabs == TabForm.tile;
-    out property <bool> open: self.line || self.word;
-    out property <bool> glowing: self.word || Look.tabs == TabForm.glow;
-
-    public pure function marked(bare: bool) -> bool {
-        return self.line || (self.tile && !bare);
-    }
+    out property <bool> open: Look.tabs == TabForm.open;
 }
 
-export component ScrollGlide inherits Rectangle {
-    in property <length> position;
-    callback moved(length);
-    property <bool> active;
-    property <length> from;
-    property <length> to;
-    property <int> trips;
-    property <float> departed;
-    property <float> travelled: root.trips;
-
-    width: 0px;
-    height: 0px;
-
-    animate travelled { duration: Motion.base; easing: Tokens.ease-calm; }
-
-    changed travelled => {
-        if self.active {
-            self.moved(self.from + (self.to - self.from) * clamp((self.travelled - self.departed) / max(0.001, self.trips - self.departed), 0, 1));
-            if self.travelled >= self.trips { self.active = false; }
-        }
-    }
-
-    public function go(target: length) {
-        if !Motion.on {
-            self.active = false;
-            self.moved(target);
-        } else if target != (self.active ? self.to : self.position) {
-            self.from = self.position;
-            self.to = target;
-            self.departed = self.travelled;
-            self.trips += 1;
-            self.active = true;
-        }
-    }
-
-    public function stop() { self.active = false; }
-}
-
-export component SeasonStrip inherits Flickable {
+export component SeasonStrip inherits WordStrip {
     in property <[SeasonPill]> items;
     in property <[string]> labels;
     in-out property <int> current;
@@ -89,44 +43,10 @@ export component SeasonStrip inherits Flickable {
 
     out property <length> overhang: TabStyle.open ? 10px : 0px;
     property <bool> rich: root.items.length > 1;
-    property <length> light-x;
-    property <length> light-width;
-    property <length> target-x;
-    property <length> target-width;
 
     height: 64px;
-    content-width: max(self.width, pills.preferred-width);
-    content-height: self.height;
-    interactive: self.content-width > self.width;
-    mouse-drag-pan-enabled: self.interactive;
-
-    changed width => { self.reveal(); }
-
-    function reveal() {
-        if self.width <= 0px || self.target-width <= 0px { return; }
-        let left = self.target-x - 2px;
-        let right = self.target-x + self.target-width + 2px;
-        let next = clamp(self.content-x, self.width - right, -left);
-        glide.go(clamp(next, self.width - self.content-width, 0px));
-    }
-
-    glide := ScrollGlide {
-        position: root.content-x;
-        moved(place) => { root.content-x = place; }
-    }
-
-    TabLight {
-        x: 0;
-        y: 0;
-        width: root.content-width;
-        height: root.height;
-        inset: root.overhang;
-        selection: root.current;
-        target-x: root.light-x;
-        target-y: 2px;
-        target-width: root.light-width;
-        target-height: 60px;
-    }
+    reach: root.overhang;
+    content-width: pills.preferred-width;
 
     pills := HorizontalLayout {
         x: 0;
@@ -144,14 +64,8 @@ export component SeasonStrip inherits Flickable {
             property <bool> focused: FocusState.is(Ids.title, Ids.title-seasons-row, index);
 
             function sync() {
-                if self.active {
-                    root.light-x = self.x;
-                    root.light-width = self.width;
-                }
                 if self.focused || (self.active && FocusState.index-in(Ids.title, Ids.title-seasons-row) < 0) {
-                    root.target-x = self.x;
-                    root.target-width = self.width;
-                    root.reveal();
+                    root.show(self.x - 2px, self.width + 4px);
                 }
             }
 
@@ -165,10 +79,10 @@ export component SeasonStrip inherits Flickable {
             width: row.preferred-width;
             border-radius: Controls.corner(self.height, false);
             border-width: TabStyle.open ? 0px : 1px;
-            border-color: Theme.ink.with-alpha(touch.has-hover ? 0.13 : 0.07);
-            background: Theme.ink.with-alpha(TabStyle.open ? 0 : touch.has-hover ? 0.08 : 0.04);
+            border-color: Theme.ink.with-alpha(touch.has-hover ? 0.16 : 0.07);
+            background: Theme.ink.with-alpha(TabStyle.open ? 0 : 0.04);
             transform-scale: touch.pressed ? Motion.press-scale : 1;
-            animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+            animate border-color, background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
             accessible-role: AccessibleRole.tab;
             accessible-label: self.label + (self.item.detail != "" ? ", " + self.item.detail : "");
@@ -209,14 +123,13 @@ export component SeasonStrip inherits Flickable {
                 VerticalLayout {
                     alignment: center;
                     spacing: 2px;
-                    Text {
+                    GlowText {
                         text: trigger.label;
                         max-width: 190px;
                         font-size: 14.5px;
-                        font-weight: Tokens.weight-semibold;
-                        color: Theme.ink.with-alpha(trigger.active || trigger.focused ? 1 : touch.has-hover ? 0.9 : TabStyle.word ? 0.46 : 0.63);
-                        overflow: elide;
-                        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+                        rest: TabStyle.open ? 0.46 : 0.63;
+                        lit: trigger.active;
+                        near: trigger.focused || touch.has-hover;
                     }
                     if trigger.item.detail != "": Text {
                         text: trigger.item.detail;
@@ -248,28 +161,17 @@ export component TitleTabs inherits Rectangle {
     in property <int> weight: Tokens.weight-semibold;
     in property <length> gap: 26px;
     callback chosen();
-    in property <float> rest: TabStyle.word ? 0.46 : 0.6;
+    in property <float> rest: TabStyle.open ? 0.46 : 0.6;
     in property <bool> bare;
-    property <length> light-x;
-    property <length> light-width;
     height: 48px;
     visible: root.selected >= 0;
     accessible-role: tab-list;
     accessible-label: "Title sections";
 
-    if !root.bare && !TabStyle.word: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
-    if TabStyle.marked(root.bare): TabLight {
-        inset: 12px;
-        selection: root.selected;
-        target-x: root.light-x - 12px;
-        target-width: root.light-width + 24px;
-        target-y: 1px;
-        target-height: root.height - (TabStyle.line ? 1px : 2px);
-    }
+    if !root.bare && !TabStyle.open: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
 
     HorizontalLayout {
         alignment: start;
-        padding-left: TabStyle.tile ? 12px : 0px;
         for label[index] in ["Episodes", "Related", "Characters", "Trailers", "Details"]: tab := Rectangle {
             property <bool> active: index == root.selected;
             property <bool> focused: FocusState.is(Ids.title, Ids.title-tabs-row, index);
@@ -280,16 +182,6 @@ export component TitleTabs inherits Rectangle {
                 TitleData.select-tab(index);
                 root.chosen();
             }
-            function place() {
-                if self.active {
-                    root.light-x = self.x;
-                    root.light-width = caption.text-width;
-                }
-            }
-            init => { self.place(); }
-            changed active => { self.place(); }
-            changed x => { self.place(); }
-            changed width => { self.place(); }
 
             accessible-role: AccessibleRole.tab;
             accessible-label: label;
@@ -306,7 +198,6 @@ export component TitleTabs inherits Rectangle {
                 letter-spacing: root.bare ? root.size * -0.04 : 0px;
                 font-weight: root.weight;
                 rest: root.rest;
-                glowing: TabStyle.glowing;
                 lit: tab.active;
                 near: tab.focused || touch.has-hover;
                 transform-scale: touch.pressed ? Motion.press-scale : 1;
@@ -329,53 +220,21 @@ export component TitleTabs inherits Rectangle {
     }
 }
 
-export component SeasonLine inherits Flickable {
+export component SeasonLine inherits WordStrip {
     in property <bool> bare;
-    in property <length> size: TabStyle.word ? 16px : 14.5px;
+    in property <length> size: TabStyle.open ? 16px : 14.5px;
     callback selected(int);
 
     property <bool> open: root.bare || TabStyle.open;
     out property <length> overhang: root.open ? 12px : 0px;
     property <[string]> labels: TitleData.header.seasons;
-    property <length> light-x;
-    property <length> light-width;
-    property <length> target-x;
-    property <length> target-width;
 
     height: root.bare ? 36px : 44px;
+    reach: root.overhang;
     preferred-width: words.preferred-width;
-    content-width: max(self.width, words.preferred-width);
-    content-height: self.height;
-    interactive: self.content-width > self.width;
-    mouse-drag-pan-enabled: self.interactive;
+    content-width: words.preferred-width;
     accessible-role: tab-list;
     accessible-label: "Seasons";
-
-    changed width => { self.reveal(); }
-
-    function reveal() {
-        if self.width <= 0px || self.target-width <= 0px { return; }
-        let next = clamp(self.content-x, self.width - self.target-x - self.target-width - 4px, 4px - self.target-x);
-        glide.go(clamp(next, self.width - self.content-width, 0px));
-    }
-
-    glide := ScrollGlide {
-        position: root.content-x;
-        moved(place) => { root.content-x = place; }
-    }
-
-    if TabStyle.marked(root.bare): TabLight {
-        x: 0;
-        y: 0;
-        width: root.content-width;
-        height: root.height;
-        inset: root.overhang;
-        selection: TitleData.season;
-        target-x: root.light-x;
-        target-y: TabStyle.line ? 0px : 4px;
-        target-width: root.light-width;
-        target-height: root.height - 2 * self.target-y;
-    }
 
     words := HorizontalLayout {
         x: 0;
@@ -394,14 +253,8 @@ export component SeasonLine inherits Flickable {
             property <bool> focused: FocusState.is(Ids.title, Ids.title-seasons-row, index);
 
             function sync() {
-                if self.active {
-                    root.light-x = self.x;
-                    root.light-width = self.width;
-                }
                 if self.focused || (self.active && FocusState.index-in(Ids.title, Ids.title-seasons-row) < 0) {
-                    root.target-x = self.x;
-                    root.target-width = self.width;
-                    root.reveal();
+                    root.show(self.x - 4px, self.width + 8px);
                 }
             }
 
@@ -436,8 +289,7 @@ export component SeasonLine inherits Flickable {
                 height: parent.height;
                 text: label;
                 font-size: root.size;
-                rest: root.bare ? 0.5 : TabStyle.word ? 0.46 : 0.63;
-                glowing: TabStyle.glowing;
+                rest: root.bare ? 0.5 : TabStyle.open ? 0.46 : 0.63;
                 lit: word.active;
                 near: word.focused || touch.has-hover;
             }

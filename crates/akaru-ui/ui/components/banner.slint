@@ -10,13 +10,13 @@ export struct BackdropFrame {
 }
 
 export struct BackdropFeatures {
-    accent: color, aspect: float, weights: [float], ambient: image, top-strip: image,
+    accent: color, aspect: float, ambient: image, top-strip: image,
 }
 
 export global BackdropFraming {
     pure callback features(image) -> BackdropFeatures;
     pure callback cover-strip(image) -> image;
-    pure callback frame(BackdropFeatures, length, length, length, length) -> BackdropFrame;
+    pure callback frame(image, length, length, length, length) -> BackdropFrame;
 }
 
 export global BackdropLayout {
@@ -64,7 +64,6 @@ export global PageArt {
 component BackdropArt inherits Rectangle {
     in property <image> source;
     in property <length> menu-end: 0px;
-    in property <float> menu-strength: 1;
     in property <length> surface-width;
     in property <length> surface-height;
     in property <length> bleed-left;
@@ -74,8 +73,8 @@ component BackdropArt inherits Rectangle {
     out property <color> accent: root.features.accent;
     property <BackdropFeatures> features: BackdropFraming.features(root.source);
     property <length> safe-top: self.menu-end > 0px
-        ? min(ShellLayout.page-top * 0.72, self.surface-height * 0.15) * self.menu-strength : 0px;
-    property <BackdropFrame> framing: BackdropFraming.frame(root.features,
+        ? min(ShellLayout.page-top * 0.72, self.surface-height * 0.15) : 0px;
+    property <BackdropFrame> framing: BackdropFraming.frame(root.source,
         root.surface-width, root.surface-height, root.safe-top, root.menu-end);
     property <bool> framed: self.framing.width > 0 && self.framing.height > 0;
     property <float> aspect: max(1, self.source.width) / max(1, self.source.height);
@@ -237,7 +236,6 @@ export component MediaBackdrop inherits Rectangle {
     in property <length> menu-end: 0px;
     in property <length> viewport-height;
     in property <length> scroll;
-    in property <bool> fixed-menu: false;
     in property <bool> pointer-preview;
     in property <bool> extends-under-navigation: true;
     in property <bool> carried;
@@ -247,7 +245,6 @@ export component MediaBackdrop inherits Rectangle {
     property <image> front;
     property <image> back;
     property <bool> front-active: true;
-    property <float> menu-strength: root.fixed-menu ? 1 : clamp(1 - root.scroll / ShellLayout.page-top, 0, 1);
     property <float> image-strength: Look.artwork * (root.scroll > 100px ? root.pointer-preview ? 0.55 : 0.05 : 1);
     property <float> front-weight: root.front-active && root.suitable(root.front) ? 1 : 0;
     property <float> back-weight: !root.front-active && root.suitable(root.back) ? 1 : 0;
@@ -350,7 +347,6 @@ export component MediaBackdrop inherits Rectangle {
         back-art := BackdropArt {
             source: root.back;
             menu-end: root.menu-end;
-            menu-strength: root.menu-strength;
             x: root.bleed-left - root.side-left;
             surface-width: root.width + root.side-left + root.side-right;
             surface-height: root.paint-height;
@@ -364,7 +360,6 @@ export component MediaBackdrop inherits Rectangle {
         front-art := BackdropArt {
             source: root.front;
             menu-end: root.menu-end;
-            menu-strength: root.menu-strength;
             x: root.bleed-left - root.side-left;
             surface-width: root.width + root.side-left + root.side-right;
             surface-height: root.paint-height;

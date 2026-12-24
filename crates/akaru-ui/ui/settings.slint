@@ -8,7 +8,8 @@ import { Icon } from "components/basics.slint";
 import { ColorPicker } from "components/color-picker.slint";
 import { ArtworkAccent } from "components/artwork-accent.slint";
 import { Motion } from "components/motion.slint";
-import { Segmented, TabLight } from "components/tabs.slint";
+import { Segmented } from "components/tabs.slint";
+import { GlowIcon, GlowText } from "components/glow.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { StyleGrid, StyleGridSize } from "components/style-picker.slint";
 import { RowLight, RowRule, Surfaces } from "components/surface.slint";
@@ -133,55 +134,38 @@ export component SettingsSidebar inherits Rectangle {
             font-weight: Tokens.weight-semibold;
         }
 
-        TabLight {
-            width: side.width;
-            height: side.content-height;
-            target-width: side.width;
-            target-height: root.row-height;
-            target-y: SettingsSections.link-top(root.active, root.row-height, root.group-height);
-            shown: Look.tabs != TabForm.line && !SettingsData.searching && !Form.slim;
-            selection: root.active;
-        }
-
-        if Look.tabs == TabForm.line && !SettingsData.searching && !Form.slim: Rectangle {
-            x: 0px;
-            y: SettingsSections.link-top(root.active, root.row-height, root.group-height);
-            width: 2px;
-            height: root.row-height;
-            background: Theme.ink;
-        }
-
         for section[index] in SettingsSections.links: ActionTarget {
             x: 0px;
             y: SettingsSections.link-top(index, root.row-height, root.group-height);
             width: side.width;
             height: root.row-height;
             label: section.label;
+            bare: true;
             current: !SettingsData.searching && !Form.slim && index == root.active;
             focused: root.focused == index;
             activated => {
                 SettingsData.select(section.panel);
                 SettingsData.inside = true;
             }
-            property <color> tone: Theme.ink.with-alpha(self.current || self.hot || Form.slim ? 1 : 0.64);
-            animate tone { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-            Icon {
+            GlowIcon {
                 x: Form.slim ? 12px : side.width < 260px ? 8px : 14px;
                 y: (root.row-height - self.size) / 2;
                 size: Form.slim ? 22px : 18px;
                 source: section.icon;
-                tint: parent.tone;
+                rest: 0.64;
+                lit: parent.current;
+                near: parent.hot;
             }
-            Text {
+            GlowText {
                 x: Form.slim ? 50px : side.width < 260px ? 34px : 46px;
                 width: parent.width - self.x - 4px;
                 height: parent.height;
                 text: section.label;
-                color: parent.tone;
                 font-size: Form.slim ? 17px : side.width < 260px ? 13px : 14.5px;
-                font-weight: Tokens.weight-semibold;
-                vertical-alignment: center;
+                rest: Form.slim ? 1 : 0.64;
+                lit: parent.current;
+                near: parent.hot;
             }
 
             if Form.slim: Icon {
@@ -587,7 +571,7 @@ component PreferenceRow inherits Rectangle {
         }
         if root.kind == SettingControl.choice && !root.dropdown: Segmented {
             x: root.stacked ? 0px : parent.width - self.width;
-            span: Look.tabs == TabForm.glow || Look.tabs == TabForm.tile ? parent.width : 0px;
+            span: Look.tabs == TabForm.boxed ? parent.width : 0px;
             size: parent.height;
             items: root.setting.options;
             current: root.setting.selected;
@@ -723,8 +707,7 @@ component CardRow inherits Rectangle {
         y: line.y + 3px;
         width: parent.width - 2 * self.x;
         height: line.height - 6px;
-        hovered: root.focused >= 0;
-        selected: root.lit;
+        hovered: root.focused >= 0 || root.lit;
     }
 
     line := PreferenceRow {

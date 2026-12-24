@@ -582,7 +582,7 @@ Each slot uses the icon Seanime uses there.
 
 | Token | Value | Used for | Source |
 |---|---|---|---|
-| `spring-pill` | stiffness 500, damping 38, mass 1 (settles in about 300 ms) | the pill of segmented controls and tabs | `components/ui/tabs/static-tabs.tsx` |
+| `spring-pill` | stiffness 500, damping 38, mass 1 (settles in about 300 ms) | the sliding selection of the iOS app; on the desktop a chosen word only glows | `components/ui/tabs/static-tabs.tsx` |
 | `spring-page` | stiffness 260, damping 28, mass 0.7 (about 420 ms) | page enter: opacity 0 → 1, y 6 → 0 px | `components/shared/page-transition.ts` |
 | `spring-hero` | stiffness 100, damping 20, mass 1 (about 750 ms) | hero metadata sliding in from x −40 px | `app/(main)/discover/_components/discover-page-header.tsx` |
 | `press` | 150 ms, `cubic-bezier(0.25, 1, 0.5, 1)` | buttons: hover 1.01 (icon buttons 1.04), press 0.98 (0.96) | `components/ui/button/button.tsx` |
@@ -672,10 +672,16 @@ shared component library: the `akaru-slint` design-system module and `AkaruUI`.
 
 - **Glow:** the letters or the icon give off light themselves; there is no shape behind them. The
   light has the form of the word: three soft layers, tight to wide, drawn once per word by
-  `glow.rs` and kept. It rises over 520 ms on the chosen link, over 240 ms under the pointer, and
+  `glow.rs` and kept. It is told how wide the word is on the page, so tighter letters, another
+  weight and a foreign script all glow where they stand. It rises over 520 ms on the chosen link, over 240 ms under the pointer, and
   dies down over 620 ms. `GlowText` and `GlowIcon` in `components/glow.slint` are the only two parts
-  that draw it; tabs in the `glow` and `word` forms use them too. Long lists keep the soft plate
-  (`TabLight`).
+  that draw it.
+- **Everywhere:** every chosen thing in every style is marked this way and no other: tabs, seasons,
+  chips, rows of a menu, places in Settings, pages of a reader, tiles of the Mosaic dock. Its words
+  and signs glow, and no plate, tile or moving line appears behind or below them. In a list of
+  choices the pointer and the keyboard bring the dim glow, and the keyboard adds a thin outline.
+  The edge of a card, tile or picture answers the pointer and the keyboard only, never the choice. A
+  row with several parts keeps a faint surface while the pointer is on it, never for being chosen.
 - **Badges:** 18 px high with 11 px bold text, at the icon's top right corner; at the end of the row
   in a side bar with names.
 - **Pressing the current link** glides the page back to its top. The page is not loaded again.
@@ -759,7 +765,9 @@ export component StyleNavigation inherits NavigationFrame {
 - The window buttons stand on a small plate with the surface of the bar whenever a picture lies behind
   the top right corner (`PageArt.pictured`) or the page has scrolled under them. On a plain page they
   have no plate. A component that paints its own picture up there, as `HomePicture` does, says so in
-  `PageArt.home-pictured`. A page that scrolls under the buttons reports it with `PagePlace.moved`.
+  `PageArt.home-pictured`. A new page forgets it. A page that swaps its opening for something else
+  without a new page, as Novels does for one novel or a full list, sets it back itself. A page that
+  scrolls under the buttons reports it with `PagePlace.moved`.
 - A look whose tools stand directly on the page puts `TopFall` behind them. It reaches deeper by itself
   over the picture of Home, and ends before the words of every other page. A style whose words start
   right under the navigation on Home as well sets `words-below`.
@@ -791,43 +799,36 @@ export component StyleNavigation inherits NavigationFrame {
 
 ### 6.5.2 Segmented controls and tabs
 
-**Segmented control** (`components/ui/tabs/static-tabs.tsx` inside a fully rounded, bordered
-container)
-- Triggers have 16 × 8 px padding.
-- The current trigger sits under a `subtle` pill that moves with `spring-pill`.
-- Used by:
-  - Discover's Anime | Manga;
-  - My lists;
-  - Extensions;
-  - every Akaru in-page tab set in [6.2.3](#623-inside-pages).
-- On Discover it is centred and overlaps the hero's bottom edge by 40 px
-  (`app/(main)/discover/page.tsx`).
+Every switch comes from `components/tabs.slint` and takes its form from the style's `Look.tabs`:
+`boxed` puts the words into a thin outlined capsule, `open` sets them free on the page with more room
+between them. The chosen word glows and the others are dimmed, as [6.5.1](#651-navigation-bar) says
+under "Everywhere". No pill, plate or line lies behind or under a word.
 
-**Chip tabs**
-- 40 px tall, 16 px padding, 12 px radius, 14 px / 500.
-- The current chip is `subtle` with a gray-700 border.
+| Part | For |
+|---|---|
+| `Segmented` | a fixed set of choices that always fits: the parts of a page, a sort order, a setting |
+| `SegmentedStrip` | the same switch where it can be wider than its place: the days of Live TV, the categories of a novel |
+| `WordStrip` | the scrolling row on its own, for words with their own form: the seasons of a title, the qualities of a web video |
+| `GenreChips` | genres, see [6.5.3](#653-genre-chips) |
 
-**Pill tabs** (`components/ui/tabs/tabs.tsx`)
-- A `paper` bar with 4 px padding, a border and a 12 px radius.
-- Triggers: 16 px text, 24 × 8 px padding, 8 px radius.
-- The current trigger is `subtle` with white text.
-
-**Underline tabs.** A 48 px bar with a 2 px `brand` indicator.
-
-**Title page view tabs**
-- 17.6 px text.
-- The icon shows only on the current tab.
-- Below 1024 px, inactive tabs scale to 0.95.
+- A switch is 42 px tall, with 16 px on both sides of a word. Its words are 14 px in a capsule and in
+  the dense style, 16 px on the open page; the chosen one is 600 weight, the others 500.
+- In the `open` form the first word stands exactly on the edge of the page's column.
+- A row that can scroll keeps 20 px of room beside its first and last word and 8 px above and below,
+  so the light of a word is never cut off. It scrolls only when its words need more space than there
+  is, and it glides to bring the chosen or focused word into view.
+- On Discover the switch is centred over the hero's bottom edge.
+- On a title page the tabs follow the title's form: 16 px words in `Refined`, 22 px in `Cinema`, and
+  words as large as a section heading in `Type`.
 
 ### 6.5.3 Genre chips
 
 `features/media/_components/media-genre-selector.tsx`
 
 - **Options:** "All" plus the genres.
-- **Look:** chip tabs with 16 px text, centred in a horizontally draggable row with 8 px gaps and
-  16 px vertical padding.
-- **Current chip:** the shared soft selection light behind 600 weight white text. There is no fill
-  and no border, and the light glides to the next choice.
+- **Look:** 40 px tall words of 16 px with 16 px on both sides, centred in a horizontally draggable
+  row with 8 px gaps and 16 px above and below.
+- **Current chip:** 600 weight white text that glows. There is no fill and no border.
 - **Placement:** on Discover's trending rail, between the header and the cards; in libraries,
   after the first list.
 - **Akaru:** the chips come from the page's source: AniList genres for anime, the server's genres
@@ -878,15 +879,36 @@ Below 1024 px the title page banner also has a 70 % dim over the whole image.
 - Libraries, library pages, Discover and Live TV use the full-width backdrop, fed by their own items.
 - Album and artist pages use the title page banner.
 
-**Framing (`backdrop_geometry.rs`, `backdrop_analysis.rs`)**
-- Each picture is measured once, when it is decoded: 24 weights say how much detail each tile of a
-  6 × 4 grid holds. Resizing only uses these weights and never touches the picture again.
-- The crop centres what holds the middle 84 % of the detail at 60 % of the width, clear of the text.
-- When the window shows less of a wide picture than its detail covers, the crop goes to the part with
-  the most detail, so it shows one figure whole and not the gap between two. The change is gradual
-  while the window is resized.
-- A tall subject keeps its head: the crop then stays at the upper edge, or the picture shrinks a
-  little and blends into its blurred copy at the sides.
+**Placing pictures (`crates/akaru-framing`)**
+
+Every picture that is cut to its frame is placed by what it shows: cards, banners, tiles, covers and
+the artwork behind a page, in every style.
+
+- **Looking.** A small network of 154,946 weights (310 kB, trained for this app) looks at each picture
+  once, scaled to about 28 fields of 32 px. It marks the heads, drawn or photographed, and
+  everything that is not background. It runs in plain Rust in 2 to 6 ms, on its own thread, and the
+  answer is kept for 4,096 pictures (`framing.rs`). Banners and stills are looked at while they load and
+  stand right from the start. A cover is looked at once it is cut to another shape, so it may move
+  once while it still fades in.
+- **Black bars.** Bars that belong to a banner or a still are cut off as it is loaded (`bars.rs`), so a
+  film's letterbox never shows inside a card. A bar takes 1 to 26 % of a side, is black throughout and
+  ends at a line of which at least 40 % is lit, so a night scene stays whole.
+- **Heads.** A head is a patch above 0.7 with at least one field above 0.88. Patches that touch are
+  told apart where the certainty between them drops.
+- **Placing** (`place.rs`). One function tries the possible cuts and takes the best. In this order it
+  counts: heads that are whole, no body with its head cut off, heads clear of the words, heads a
+  little above the middle, and as much of the rest as fits. A picture without heads is placed by the
+  things in it, and their upper part counts more than their feet.
+- **Words.** A page says where its text lies on the picture with `WordsAt`: `corner`, `foot`, `side`
+  or `above-shelves`. The last also says which share of the height the shelves leave in view, so the
+  figure stands above them. Words that end by 60 % of the width move the subject into the space beside
+  them. Words that leave less than 20 % free, such as `foot`, keep it in the middle.
+- **Behind a page** (`compose`). A wide window may show the picture smaller than itself; the free side
+  is filled by its blurred copy. The head stays below the navigation and above the shelves.
+- **Upright covers behind a wide area** are never enlarged until only a chin is left. `behind: true`
+  on `FillPicture` draws them as a soft, blurred version, made once and kept.
+- **Use.** `FillPicture` for one picture and `TurningPicture` for one that changes. A raw `Image` with
+  `image-fit: cover` stays only where the frame has the shape of the picture.
 
 ### 6.5.5 Hero
 
@@ -1262,28 +1284,50 @@ Keyboard shortcuts. S on the Search page goes to that page's own field instead.
 - **Form.** The floating bar widens into the search field, its links fade out, and a second panel
   drops out below it. Closing runs the same movement back, and either can be interrupted halfway
   (`Tokens.motion-spotlight`, 260 ms). With the navigation at the left, right or bottom, hidden, or
-  drawn by a style of its own, the field fades in at the top centre.
-- **Covers.** Titles stand as a row of covers, as many as fit, at most six. The selected cover is
-  slightly larger and carries the soft light. With no text the row holds Continue watching.
-- **Rows.** Below the covers stands a two-column list: the action of the selected title, Details,
-  Search everywhere, Advanced search, then places. With no text it lists every place, the recent
-  searches and the settings sections. Commands and logs use rows only.
+  drawn by a style of its own, the field fades in at the top centre. It is 860 px wide at most.
+- **Empty.** Continue watching stands as a row of five covers, the last five searches as one line of
+  words below. There is nothing else to read through: every page and setting is found by typing its
+  name or `/go`.
+- **Typing.** The covers show the titles found. Below them stand at most four pages or settings and
+  two extensions that fit the words, in two columns. A place whose whole name was typed is chosen
+  first.
 - **Results.** The library answers at once. Other sources are asked 250 ms after the last key. The
   covers of the last answer stay until a new one is there, and late answers are added behind what is
   shown, unless a source finds the exact title and nothing was selected yet. While an answer is
-  still missing, Enter searches for the text instead of opening an old cover, and the key shown in
-  the list moves with it.
-- **Reach.** The chips All, My library, Anime, Manga and Music limit the search. Tab moves through
-  them. Narrow windows show the chosen one only.
+  still missing, Enter searches for the text instead of opening an old cover, and the action shown at
+  the foot changes with it.
+- **Actions.** A bar at the foot always says what the keys do now: at its left the actions of the
+  chosen cover or row, such as Resume and Details, at its right those that are always there, such as
+  Search everywhere and Advanced search. They can be clicked and reached with the arrows.
+- **Chosen.** The name of the chosen cover, row, word or action glows like everywhere else. The
+  cover the keys stand on also gets a brighter edge. The choice stays with its title when later answers move the rows,
+  and a cover that no longer fits after the window got narrower cannot be chosen.
+- **Reach.** The words All, My library, Anime, Manga and Music appear once a title is typed and limit
+  the search. Tab moves through them. Narrow windows show the chosen one only.
 - **Commands.** `/` lists them: `/search`, `/anime`, `/manga` and `/library` search with that reach,
-  `/advanced` opens the advanced search, `/logs` shows recent logs, `/reload` reloads the page,
-  `/spoilers` turns spoiler protection on or off, and `/magnet <link>` sends a link to the torrent
-  client. A pasted magnet link offers the same.
-- **Keys.** Arrows move as things stand on screen, Enter does the shown action, Shift+Enter opens
-  Details, Ctrl+Enter (⌘Enter) opens the Search page. Escape clears the text first and closes next.
+  `/advanced` opens the advanced search, `/go` lists pages and settings, `/logs` shows recent logs,
+  `/reload` reloads the page, `/spoilers` turns spoiler protection on or off, and `/magnet <link>`
+  sends a link to the torrent client. A pasted magnet link offers the same.
+- **Links.** A pasted web address turns the panel into one card. It says "Looking up the link" and
+  names the site at once, then shows the picture, title, uploader, size and length with the
+  qualities as a line of words. The best quality the window can show is chosen; one picked by hand
+  is used for the next links too, until the app closes. Enter plays, Shift+Enter downloads, left and
+  right change the quality. A video that was saved before says "In Downloads" and leads there. A
+  playlist or a channel gets a smaller card with its videos as rows below: the actions of the card
+  are for the first one and for all shown, those of a row for that video. A long list names its
+  number, "Download the first 100". The videos of a list take the best quality the window can show.
+  A link that cannot be used gives its reason and offers Try again or Open in browser.
+  `/link <address>` does the same. An address may be written without `https://` when it has a path,
+  so titles such as "Fate/Zero" stay a search. Where the answers come from is described in
+  [2.6.6](2-core-subsystems.md#266-pasted-web-links).
+- **Keys.** Arrows move as things stand on screen, from the covers through the rows to the actions.
+  Enter does the shown action, Shift+Enter opens Details, Ctrl+Enter (⌘Enter) opens the Search page.
+  Escape clears the text first and closes next.
 
-`pages/spotlight.rs` holds the behaviour, `pages/spotlight/command.rs` the commands,
-`ui/search/spotlight.slint` the drawing.
+`pages/spotlight.rs` holds the behaviour and `ui/search/spotlight.slint` the drawing. The parts of
+each: `choice.rs` what can be chosen and what it does, `places.rs` pages and settings, `travel.rs` the
+way of the arrows, `command.rs` the commands, `link.rs` pasted links; `spotlight-data.slint` the data
+between both sides, `spotlight-parts.slint` covers, rows, words, the link card and the bar.
 
 ### 6.5.16 Settings rows
 
@@ -1312,7 +1356,7 @@ Built from the parts above, for domains Seanime does not have:
 | Source row | torrent result card | One row per source in the "Play from" drawer. The selected row has a brand-200 border. Contents:<ul><li>the source kind's icon in a 96 px box;</li><li>quality badges: resolution, HDR, codec, audio;</li><li>size;</li><li>server or provider;</li><li>availability.</li></ul> |
 | Library tile | episode card | 2:1, with the library's artwork, its name and item count, and the server's name in `muted`. |
 | Square card | poster card | 1:1, for albums, artists and playlists, with the title and artist below. |
-| Track row | episode row | 54 px tall: number, title, artists in `muted`, duration. The playing track has the soft light. |
+| Track row | episode row | 54 px tall: number, title, artists in `muted`, duration. The name of the playing track glows. |
 | Guide cell | Schedule day cell | Ink at 4.5 %, 10 px radius; the title at 15 px / 600 and the time at 13 px in `muted`. The programme on air is ink at 9.5 %. |
 | Channel tile | poster card | A 16:9 logo plate on `paper`, a number badge at the bottom left, and a "Now" line below. |
 | Download row | torrent list row | Title, part, status in words, a 4 px progress bar, speed and time left, in a flat box. Red only when it failed. |
@@ -1453,6 +1497,15 @@ waits 350 ms before it appears, so a banner that is still loading never flashes 
 both the values `portrait` and `artwork` from `FeaturePanel` or `Feed` rather than comparing sizes in
 the style.
 
+A title page without a banner gets its backdrop from the cover: `HeadBackdrop` takes `cover` and
+`bannerless`, and `PictureFraming.widen` cuts a soft 16:9 picture out of the cover around its subject.
+A page sets `bannerless` once it knows that no banner will come, so a cover never flashes in front
+of one.
+
+The heading of a shelf that leads somewhere is a `RailHeading`, or a `RailLink` behind the style's own
+heading text (`home/heading.slint`): an arrow, one keyboard stop and one press. `Feed.lists` says which
+shelves have a list and `Feed.open-list` opens it, so a new kind of list needs no change in a style.
+
 Reading uses saved positions and the most recent chapter lists for the active profile. It can show
 unread chapters without querying a provider for every cover. A title with no selected source opens
 Details. A title with a source can start or resume in the reader.
@@ -1470,6 +1523,11 @@ and stay still when motion is reduced. A new style is included as soon as it is 
 `every_style_sheets_regular` and `_compact` are ignored tests that write pictures into the folder
 `AKARU_SHEETS`: `<key>-<width>.png` with all pages side by side, and `<key>-<width>/` with each page
 in full size. `AKARU_REVIEW_STYLE=poster,cinema` limits all four to those styles.
+
+What the app draws for itself, the glow, the place of a picture in its frame and the size of a
+backdrop, is connected to a window by `drawing::connect`. The app and every test window call it, so
+a picture from a test shows what the app shows. The app studies pictures behind the scenes
+(`Placing::Behind`), a test at once (`Placing::AtOnce`).
 
 **How to add a style**
 
@@ -1556,7 +1614,7 @@ asks which style is shown.
 | `card-corner`, `panel-corner`, `row-corner`, `control-corner` | Corners; a control corner of 999 px is a pill |
 | `surface` | Groups, rows and text cards: `glass` with a thin edge, `tile` in one flat tone, `line` with rules between rows, `bare` |
 | `control` | Buttons and fields: `pill`, `block`, or `plain` without a box. The main action stays filled |
-| `tabs` | The chosen tab: `glow` of its letters, `line` under it, `word` by brightness and glow, `tile` behind it |
+| `tabs` | Whether tabs stand in a thin frame (`boxed`) or free on the page (`open`). The letters of the chosen one glow in both |
 | `heading`, `page-size`, `page-weight`, `page-tracking` | The head of a page. With `masthead` the navigation prints the title |
 | `section`, `section-size`, `section-weight` | Headings of shelves and groups |
 | `spacing`, `page-margin`, `card-size` | Factors on the distance between sections, the page margin and the person's own card size |
@@ -1584,6 +1642,11 @@ asks which style is shown.
 
 Content in a `Surface` or `Row` is indented by `Surfaces.inset`, which is zero in a style without
 boxes, so that text there starts level with its heading.
+
+A style with ruled sections draws a `SectionRule` above each heading. Where the section is as wide as
+the page, the line runs on to both edges of the page (`PageLayout.reach`), like the lines of the top
+bar, so that it never stops in the open. Inside a narrower column, and between the rows of a list, a
+line is as wide as what it divides.
 
 The bar, menus and settings of the manga and book readers follow the style. The paper, the text and the
 page do not: they keep the settings of the reader. The TV guide takes its row height from
@@ -1737,9 +1800,9 @@ default and is what the sections above and below describe.
 - **Shared model:** `ShownTitle` holds the derived texts and commands. `TitleForms` holds the chosen
   form and what it tells the controller: the order of its focus rows, its episode columns, whether
   the episodes run sideways and whether they stand apart from the tabs.
-- **Tabs, seasons and corners** follow `Look` in every form. The haze and the tile keep a plate
-  around each season; the line and the word drop the plate, and the word also drops the rule under
-  the tabs. The marker is `TabLight`, the same one the other pages use.
+- **Tabs, seasons and corners** follow `Look` in every form. With `tabs` at `boxed` a thin outlined
+  tile stands around each season and a rule under the tabs; `open` drops both. The chosen season
+  and tab glow like everywhere else.
 - **Episode tiles:** in `refined`, a style with the `tile` surface puts every episode in its own
   tile, spaced by `Look.grid-gap`.
 - **Episode table:** in `refined`, `Look.episodes` set to `table` draws one line per episode
@@ -1790,8 +1853,8 @@ are being resumed. Returning to the page keeps the season it was left on.
 **Finding a source**
 - The source button opens a blurred menu with the copies in the library. **Play from…** in a row
   opens the same choice for that episode.
-- With streaming available the choice is a sheet with Library, Online, Torrent and Debrid, using
-  the soft light for the selected tab. Quiet placeholders stand in for rows during a search.
+- With streaming available the choice is a sheet with Library, Online, Torrent and Debrid, whose
+  chosen tab glows. Quiet placeholders stand in for rows during a search.
 - Panels keep their content until they have left the screen.
 - **Play** uses the default policy ([part 2, section 2.6.1](2-core-subsystems.md#261-source-resolution)).
 
@@ -2201,8 +2264,7 @@ Seanime's webview slots are not available, because Akaru has no web view.
 - A sidebar on the left, 292 px wide and 220 px in narrow windows, with a search field and ten
   places in three groups: **Akaru** (Look and feel, Home), **Media** (Library and servers,
   Media sources, Playback, Reading, Streaming and downloads) and **You** (Accounts and sharing, Shortcuts and
-  backup, About). The current place is marked the way the style marks tabs:
-  soft light, line, flat tile or brightness only.
+  backup, About). The name and the sign of the current place glow; nothing stands behind them.
 - Content up to 1148 px wide. The groups, their headings, rows, corners and distances follow the
   chosen style through the shared parts: cards in Floating, Poster, Mosaic and Today, open groups
   without a box in the others. A row has a name, one short sentence when it helps
@@ -2706,8 +2768,8 @@ press U. Escape closes the open preview, picker or settings sheet first, then re
 that opened the reader.
 
 Both readers share their motion. The bottom bar fades and slides out with B and returns when
-the pointer reaches the bottom edge. Settings and pickers open as blurred sheets, and choices
-use the soft light. In paged mode a drag moves the page with the pointer; a drag of 40 px, a
+the pointer reaches the bottom edge. Settings and pickers open as blurred sheets, and the chosen
+words in them glow. In paged mode a drag moves the page with the pointer; a drag of 40 px, a
 click on either half or a wheel step turns it, and the new page slides in. Key scrolling glides.
 Dragging the scrubber previews a page and only the release moves to it. The stored position
 changes once, at the turn: every slide, glide and zoom only shifts what is drawn. In Pages mode
@@ -2719,11 +2781,27 @@ the side it was opened from. A page or chapter that cannot load says so and offe
 motion makes all of them instant, and nothing redraws while a page is still.
 
 
-**Novels** sits beside Manga in the navigation. **Light novels** groups AniList novels
-by reading status and includes trending novels, local EPUBs and installed light novel providers.
-Opening an AniList card shows title details and searches local and provider editions.
-**Web novels** shows featured titles from web novel providers. Both tabs offer search, including
-for providers without featured titles. The Extensions button opens the installed providers page.
+**Novels** sits beside Manga in the navigation. Both of its tabs are Discover pages in the chosen
+style: an opening with the novels trending now, the shelves the reader is part of (reading status,
+local EPUBs, installed providers), one row of genres, and the shelves of the
+[novel catalogue](2-core-subsystems.md): Trending, Popular, Top rated, New, then *Became an
+anime* for light novels and Korean, Chinese and Japanese web novels, then two genres. The genre row
+filters every catalogue shelf below it. A shelf that is still loading, empty or failed says so in
+its own place and never moves the others. The heading of a catalogue shelf opens the whole list as
+a grid that loads more at its end and comes back to the same card. It holds the covers of four rows
+around the window, and ends after four pages in a row that bring no new title. A heading opens its
+list at once, also while its shelf is still loading or a new genre was just chosen; the grid then
+starts with waiting tiles. The page waits at most 1.2 seconds for the reader's own shelves; later
+ones are added above the catalogue.
+
+A catalogue entry opens a title page with score, year, author, chapters, genres, other names and
+similar novels. It looks for the novel in the installed providers and local files by itself. With an
+edition of the same name, or a volume of it, the button says **Read** and opens the one in progress,
+else the first unread one. Results under another name are never taken on their own: the button says
+**Choose an edition** and leads to them, and the choice is remembered. Without any result **Find a
+source** opens the novel sources of the Marketplace. Web novel entries name MangaUpdates and open its
+page; Discord knows only novels that are read, so these have no privacy button. The search in the row of tabs
+asks the catalogue and the providers. The Extensions button opens the installed providers page.
 
 A provider title shows the cover, backdrop, author, publication status, genres and synopsis.
 When a provider declares category groups, a horizontally scrollable segmented pill row above
@@ -3091,8 +3169,10 @@ without a page show a toast that names the destination.
   back, records its scroll offset and focused item, and returning restores both, as
   [6.8.4](#684-transitions-and-scroll) requires. Escape (Back on a remote) asks the page first
   (close a menu, leave fullscreen, step back inside sign-in) and pops the stack only if the page
-  does not consume it. Alt+Left and Alt+Right move through history from any page.
-  Pressed again while the page still loads, they go on from that page.
+  does not consume it. Alt+Left and the back button of a mouse ask the page in the same way, so
+  the whole list of a novel shelf closes before its page is left. Otherwise Alt+Left and Alt+Right
+  move through history from any page. Pressed again while the page still loads, they go on from
+  that page.
 - **Deferred navigation.** Pages request navigation through `Context::open` and
   `Context::back`. These run on a zero-delay timer, so a controller is never replaced inside one of
   its own callbacks.
@@ -3242,7 +3322,8 @@ from the server bookmark. Offline titles open the clip supplied with `--clip` or
   `~/.local/share/akaru-next/interface/accounts.redb`. Tokens stay in the desktop keyring
   through `DesktopSecretStore`. Startup restores servers for the active profile, and a first
   launch goes to sign-in. Success opens the connected Home page. `--offline` and ordinary
-  screenshots use a temporary profile database and an in-memory secret store.
+  screenshots use a temporary folder for the profile database and the downloads, and an in-memory
+  secret store.
 
 
 ### 6.13.8 Tokens

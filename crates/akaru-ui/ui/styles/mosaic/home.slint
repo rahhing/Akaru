@@ -1,3 +1,6 @@
+import { NovelsData } from "../../reading-data.slint";
+import { RailLink } from "../../home/heading.slint";
+import { NovelFilters } from "../../home/reading-tools.slint";
 import { FeatureCover } from "../../components/hero.slint";
 import { Feed } from "../../home/feed.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
@@ -5,7 +8,7 @@ import { Button, ButtonIntent } from "../../components/buttons.slint";
 import { CardPicture, RailTouch, RailViewport, ShelfArrow } from "../../components/carousel.slint";
 import { ScrollGlide } from "../../components/glide.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
-import { TurningPicture } from "../../components/picture.slint";
+import { TurningPicture, WordsAt } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
 import { QuietHeading, WaitingWords } from "../../components/quiet.slint";
 import { Episode, HomeRail, Poster } from "../../data.slint";
@@ -46,6 +49,18 @@ component TileEdge inherits Rectangle {
     }
 }
 
+component TileShade inherits Rectangle {
+    Rectangle {
+        background: @linear-gradient(0deg, #000000dd 0%, #00000059 38%, transparent 66%);
+    }
+
+    Rectangle {
+        y: 0px;
+        height: 72px;
+        background: @linear-gradient(180deg, #00000066 0%, transparent 100%);
+    }
+}
+
 component TileLabel inherits Text {
     color: #ffffffcc;
     font-size: 13px;
@@ -55,9 +70,8 @@ component TileLabel inherits Text {
 }
 
 component TileHeading inherits Rectangle {
-    in property <string> text;
-    in property <bool> expandable;
-    callback open();
+    in property <HomeRail> rail;
+    in property <string> text: root.rail.title;
 
     height: 26px;
 
@@ -65,7 +79,7 @@ component TileHeading inherits Rectangle {
 
     label := Text {
         x: 0px;
-        width: min(self.preferred-width, max(0px, root.width - (root.expandable ? 24px : 0px)));
+        width: min(self.preferred-width, max(0px, root.width - (Feed.lists(root.rail) ? 24px : 0px)));
         text: root.text;
         color: Theme.ink;
         font-size: 18px;
@@ -75,26 +89,11 @@ component TileHeading inherits Rectangle {
         vertical-alignment: center;
     }
 
-    if root.expandable: Rectangle {
+    if Feed.lists(root.rail): RailLink {
         x: 0px;
-        width: label.width + 24px;
-        accessible-role: button;
-        accessible-label: "Open " + root.text;
-        accessible-action-default => { root.open(); }
-
-        Icon {
-            x: label.width + (touch.has-hover ? 8px : 6px);
-            size: 16px;
-            source: @image-url("../../assets/icons/chevron-right.svg");
-            tint: Theme.ink.with-alpha(touch.has-hover ? 0.95 : 0.48);
-
-            animate x, tint { duration: Motion.quick; easing: Tokens.ease-calm; }
-        }
-
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.open(); }
-        }
+        rail: root.rail;
+        text-width: label.width;
+        icon-size: 16px;
     }
 }
 
@@ -192,6 +191,7 @@ component EpisodeTile inherits Rectangle {
 
     FadingPicture {
         source: root.hide-art || root.concealed ? @image-url("") : root.episode.thumbnail;
+        words: root.large ? WordsAt.corner(0.6, 0.6) : WordsAt.foot(0.45);
         hovered: surface.has-hover;
     }
 
@@ -199,15 +199,7 @@ component EpisodeTile inherits Rectangle {
         background: @linear-gradient(90deg, #000000a8 0%, #00000052 46%, transparent 74%);
     }
 
-    Rectangle {
-        background: @linear-gradient(0deg, #000000dd 0%, #00000059 38%, transparent 66%);
-    }
-
-    Rectangle {
-        y: 0px;
-        height: 72px;
-        background: @linear-gradient(180deg, #00000066 0%, transparent 100%);
-    }
+    TileShade { }
 
     surface := TouchArea {
         mouse-cursor: pointer;
@@ -379,9 +371,7 @@ component EpisodeTile inherits Rectangle {
             Rectangle {
                 border-radius: 10px;
                 border-width: 1px;
-                border-color: #ffffff.with-alpha(thumb.current ? 0.55 : 0.12);
-
-                animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+                border-color: #ffffff.with-alpha(0.12);
             }
 
             FocusRing {
@@ -460,8 +450,8 @@ component FeatureTile inherits Rectangle {
 
     FadingPicture {
         source: Feed.artwork.width > 0 ? Feed.artwork : Feed.feature.item.cover;
+        words: WordsAt.corner(0.6, 0.6);
         dimmed: Feed.portrait;
-        focus-y: 0.3;
         hovered: surface.has-hover;
     }
 
@@ -598,10 +588,8 @@ component CoversTile inherits PlainTile {
     TileHeading {
         x: MosaicLook.padding;
         y: MosaicLook.padding - 2px;
-        width: root.inner - 48px;
-        text: root.rail.title;
-        expandable: root.rail.kind == 3;
-        open => { HomeData.open-library(root.rail.row); }
+        width: root.inner;
+        rail: root.rail;
     }
 
     if root.rail.posters.length > 0: FeedPosters {
@@ -821,9 +809,7 @@ component NoteTile inherits PlainTile {
         x: MosaicLook.padding;
         y: MosaicLook.padding - 2px;
         width: root.width - 2 * MosaicLook.padding - 48px;
-        text: root.rail.title;
-        expandable: root.rail.kind == 3;
-        open => { HomeData.open-library(root.rail.row); }
+        rail: root.rail;
     }
 
     VerticalLayout {
@@ -935,7 +921,7 @@ component MusicTile inherits PlainTile {
 
     FadingPicture {
         source: MusicData.current.image;
-        focus-y: 0.5;
+        words: WordsAt.foot(0.4);
         hovered: touch.has-hover;
     }
 
@@ -984,8 +970,11 @@ component MusicTile inherits PlainTile {
 
 component ReadingTile inherits PlainTile {
     property <bool> focused: FocusState.row-in(Feed.section) == MosaicData.reading-row;
+    property <bool> upright: root.height > root.width;
     property <length> cover-width: round(min((root.height - 48px) * 0.69, root.width * 0.44) / 1px) * 1px;
     property <length> cover-height: min(root.height - 48px, round(root.cover-width * 1.45 / 1px) * 1px);
+    property <length> words-x: root.upright ? 24px : root.cover-width + 48px;
+    property <color> ink: root.upright ? #ffffff : Theme.ink;
 
     accessible-role: button;
     accessible-label: MosaicData.reading.title + ", " + MosaicData.reading.detail;
@@ -993,11 +982,11 @@ component ReadingTile inherits PlainTile {
     accessible-action-default => { MosaicData.open-reading(); }
 
     Rectangle {
-        x: 24px;
-        y: 24px;
-        width: root.cover-width;
-        height: root.cover-height;
-        border-radius: 12px;
+        x: root.upright ? 0px : 24px;
+        y: self.x;
+        width: root.upright ? root.width : root.cover-width;
+        height: root.upright ? root.height : root.cover-height;
+        border-radius: root.upright ? MosaicLook.radius : 12px;
         clip: true;
         background: Theme.subtle-highlight;
 
@@ -1006,20 +995,23 @@ component ReadingTile inherits PlainTile {
             height: parent.height;
             hovered: touch.has-hover;
             source: MosaicData.reading.cover;
+            words: root.upright ? WordsAt.foot(0.35) : WordsAt.side(0);
         }
+
+        if root.upright: TileShade { }
     }
 
     TileLabel {
-        x: root.cover-width + 48px;
+        x: root.words-x;
         y: 24px;
         width: root.width - self.x - 24px;
         height: 20px;
         text: "Reading";
-        color: Theme.ink.with-alpha(0.78);
+        color: root.ink.with-alpha(0.78);
     }
 
     VerticalLayout {
-        x: root.cover-width + 48px;
+        x: root.words-x;
         y: root.height - self.height - 24px;
         width: root.width - self.x - 24px;
         height: self.preferred-height;
@@ -1027,7 +1019,7 @@ component ReadingTile inherits PlainTile {
 
         Text {
             text: MosaicData.reading.title;
-            color: Theme.ink;
+            color: root.ink;
             font-size: 22px;
             font-weight: Tokens.weight-bold;
             letter-spacing: -0.4px;
@@ -1038,7 +1030,7 @@ component ReadingTile inherits PlainTile {
 
         Text {
             text: MosaicData.reading.detail;
-            color: Theme.ink.with-alpha(0.64);
+            color: root.ink.with-alpha(root.upright ? 0.78 : 0.64);
             font-size: 14px;
             overflow: elide;
         }
@@ -1048,7 +1040,7 @@ component ReadingTile inherits PlainTile {
 
             ProgressLine {
                 progress: MosaicData.reading.progress;
-                ink: Theme.ink;
+                ink: root.ink;
             }
         }
     }
@@ -1082,6 +1074,9 @@ component Slot inherits Rectangle {
 
 export component StyleHome inherits HomeFrame {
     property <MosaicBoard> board: MosaicData.arrange(root.column-width, root.height, ShellLayout.media-card-scale);
+    property <int> split: Feed.catalogue ? NovelsData.filter-before - 1 : -1;
+    property <length> filter-top: root.split > 0 && root.split < root.board.shelves.length ? root.board.shelves[root.split].y : 0px;
+    property <length> filter-height: root.filter-top > 0px ? Tokens.chip-height + Tokens.section-gap : 0px;
     property <length> top: ShellLayout.page-top + 8px + (root.steps-shown ? root.steps-height + 16px : 0px) + (root.tools-apart ? Form.target + 14px : 0px);
     property <bool> tools-apart: Form.phone && Feed.novel;
     property <bool> steps-shown: Feed.no-sources;
@@ -1106,7 +1101,7 @@ export component StyleHome inherits HomeFrame {
         y: 0px;
         width: root.width;
         height: root.height;
-        content-height: root.top + root.board.height + (Feed.status != "" ? 44px : 0px) + 36px + ShellLayout.bottom-overlay;
+        content-height: root.top + root.board.height + root.filter-height + (Feed.status != "" ? 44px : 0px) + 36px + ShellLayout.bottom-overlay;
 
         if root.steps-shown: FirstSteps {
             x: root.column-x;
@@ -1117,14 +1112,23 @@ export component StyleHome inherits HomeFrame {
             changed height => { root.steps-height = self.height; }
         }
 
+        if root.filter-height > 0px: NovelFilters {
+            x: root.column-x;
+            y: root.top + root.filter-top + Tokens.section-gap / 2;
+            width: root.column-width;
+        }
+
         for rail[index] in root.rails: slot := Slot {
             place: root.board.shelves[index];
             origin-x: root.column-x;
-            origin-y: root.top;
+            origin-y: root.top + (self.place.y >= root.filter-top ? root.filter-height : 0px);
             scroll: page.content-y;
             viewport: page.height;
             current: root.content-row == rail.row;
-            reveal(top, height) => { page.reveal(top, height); }
+            reveal(top, height) => {
+                if index == root.split { page.reveal(top - root.filter-height, height + root.filter-height); }
+                else { page.reveal(top, height); }
+            }
 
             Reveal {
                 order: index;

@@ -409,7 +409,7 @@ fn styles_come_first_and_are_walked_and_chosen_as_a_grid() {
 }
 
 #[test]
-fn underlined_choices_are_as_wide_as_their_names_and_end_with_the_switches() {
+fn choices_without_a_box_are_as_wide_as_their_names_and_end_with_the_switches() {
     let (pump, ui, _context) = review_window(1440, 900);
     let runtime = Runtime::new().unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -421,19 +421,17 @@ fn underlined_choices_are_as_wide_as_their_names_and_end_with_the_switches() {
 
     hub.show(&ui, SettingsPanel::Player);
 
-    for form in [TabForm::Line, TabForm::Word] {
-        ui.global::<Look>().set_tabs(form);
-        pump.run_for(Duration::from_millis(200));
+    ui.global::<Look>().set_tabs(TabForm::Open);
+    pump.run_for(Duration::from_millis(200));
 
-        let long = largest("Match the style", LogicalRect::width);
-        let short = largest("Islands", LogicalRect::width);
-        let last = largest("Big type", LogicalRect::max_x);
-        let switch = largest("Pause screen", LogicalRect::max_x);
+    let long = largest("Match the style", LogicalRect::width);
+    let short = largest("Islands", LogicalRect::width);
+    let last = largest("Big type", LogicalRect::max_x);
+    let switch = largest("Pause screen", LogicalRect::max_x);
 
-        assert!(long > short + 20., "{form:?}: {long} and {short}");
-        assert!(
-            (last - CHOICE_PADDING - switch).abs() < 4.,
-            "{form:?}: {last} and {switch}"
-        );
-    }
+    assert!(long > short + 20., "{long} and {short}");
+    assert!(
+        (last - CHOICE_PADDING - switch).abs() < 4.,
+        "{last} and {switch}"
+    );
 }

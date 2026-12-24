@@ -151,6 +151,7 @@ license:Boxicons |  | Boxicons |  | Button | false |  | 0 | 0 |  |  | View |
 license:Ionicons |  | Ionicons |  | Button | false |  | 0 | 0 |  |  | View | 
 license:Material Design Icons |  | Material Design Icons |  | Button | false |  | 0 | 0 |  |  | View | 
 license:Remix Icon |  | Remix Icon |  | Button | false |  | 0 | 0 |  |  | View | 
+license:yt-dlp-rs and EJS |  | yt-dlp-rs and EJS |  | Button | false |  | 0 | 0 |  |  | View | 
 
 # A new profile with every option open
 
@@ -337,6 +338,7 @@ license:Boxicons |  | Boxicons |  | Button | false |  | 0 | 0 |  |  | View |
 license:Ionicons |  | Ionicons |  | Button | false |  | 0 | 0 |  |  | View | 
 license:Material Design Icons |  | Material Design Icons |  | Button | false |  | 0 | 0 |  |  | View | 
 license:Remix Icon |  | Remix Icon |  | Button | false |  | 0 | 0 |  |  | View | 
+license:yt-dlp-rs and EJS |  | yt-dlp-rs and EJS |  | Button | false |  | 0 | 0 |  |  | View | 
 
 # Every setting changed
 
@@ -497,6 +499,7 @@ license:Boxicons |  | Boxicons |  | Button | false |  | 0 | 0 |  |  | View |
 license:Ionicons |  | Ionicons |  | Button | false |  | 0 | 0 |  |  | View | 
 license:Material Design Icons |  | Material Design Icons |  | Button | false |  | 0 | 0 |  |  | View | 
 license:Remix Icon |  | Remix Icon |  | Button | false |  | 0 | 0 |  |  | View | 
+license:yt-dlp-rs and EJS |  | yt-dlp-rs and EJS |  | Button | false |  | 0 | 0 |  |  | View | 
 
 # Every setting changed with every option open
 
@@ -689,3 +692,4 @@ license:Boxicons |  | Boxicons |  | Button | false |  | 0 | 0 |  |  | View |
 license:Ionicons |  | Ionicons |  | Button | false |  | 0 | 0 |  |  | View | 
 license:Material Design Icons |  | Material Design Icons |  | Button | false |  | 0 | 0 |  |  | View | 
 license:Remix Icon |  | Remix Icon |  | Button | false |  | 0 | 0 |  |  | View | 
+license:yt-dlp-rs and EJS |  | yt-dlp-rs and EJS |  | Button | false |  | 0 | 0 |  |  | View | 

@@ -6,7 +6,7 @@ import { Feature, Slide } from "../data.slint";
 import { Controls } from "controls.slint";
 import { Motion } from "motion.slint";
 import { CardPicture, ShelfArrow } from "carousel.slint";
-import { TurningPicture } from "picture.slint";
+import { TurningPicture, WordsAt } from "picture.slint";
 import { WaitingWords } from "quiet.slint";
 import { FocusState, HoverCard } from "../state.slint";
 import { BackdropSpotlightData } from "../pages.slint";
@@ -239,7 +239,7 @@ export component FeatureButtons inherits HorizontalLayout {
     }
     FeatureAction {
         size: root.size;
-        compact: root.compact;
+        compact: root.compact && root.actionable;
         on-page: root.on-page;
         label: "Details";
         primary: !root.actionable;
@@ -262,8 +262,9 @@ export component FeatureCover inherits Rectangle {
     property <image> pictured: root.slides ? root.source : root.held;
     property <float> presence: root.placed && root.shown ? 1 : 0;
     property <float> ratio: root.pictured.width / max(1, root.pictured.height);
+    property <length> crisp: max(160px, root.pictured.width * 1.7px);
 
-    width: round(min(root.limit, root.available * root.ratio) / 1px) * 1px;
+    width: round(min(root.limit, root.crisp, root.available * root.ratio) / 1px) * 1px;
     height: round(root.width / max(0.01, root.ratio) / 1px) * 1px;
     clip: true;
     border-radius: Look.card-corner;
@@ -474,7 +475,6 @@ export component BackdropSpotlight inherits Rectangle {
                             source: root.slide.cover;
                             width: parent.width;
                             height: parent.height;
-                            focus-y: 0.3;
                         }
                         accessible-role: button;
                         accessible-label: "Open " + root.slide.title;
@@ -626,14 +626,14 @@ component FeatureCard inherits FeaturePanel {
 
     if root.feature.reading: CardPicture {
         source: root.item.cover;
-        focus-y: 0.3;
+        behind: true;
 
         Rectangle { background: #16171a.with-alpha(0.67); }
     }
 
     CardPicture {
         source: root.banner;
-        focus-y: 0.3;
+        words: WordsAt.corner(0.55, 0.62);
     }
 
     if root.prominence > 0: Rectangle {

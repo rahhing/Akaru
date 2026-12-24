@@ -7,6 +7,7 @@ pub struct ExternalSubtitle {
     pub uri: String,
     pub title: Option<String>,
     pub language: Option<String>,
+    pub shown: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -45,6 +46,17 @@ impl MediaSource {
 
     pub fn with_header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.http_headers.push((name.into(), value.into()));
+        self
+    }
+
+    pub fn with_separate_audio(mut self, audio: &str) -> Self {
+        self.uri = format!(
+            "edl://!no_chapters;%{}%{};!new_stream;!no_chapters;%{}%{}",
+            self.uri.len(),
+            self.uri,
+            audio.len(),
+            audio
+        );
         self
     }
 
@@ -129,6 +141,16 @@ pub(crate) fn encode_key_value_list(options: &[(String, String)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn separate_streams_keep_delimiters_inside_the_addresses() {
+        let media = MediaSource::new("a;b,c").with_separate_audio("d;é");
+
+        assert_eq!(
+            media.uri,
+            "edl://!no_chapters;%5%a;b,c;!new_stream;!no_chapters;%4%d;é"
+        );
+    }
 
     #[test]
     fn encodes_values_with_length_prefixes() {

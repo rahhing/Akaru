@@ -860,6 +860,10 @@ impl FilterSpec {
             SearchSlot::Library | SearchSlot::Servers => self.accepts.is_some(),
             SearchSlot::Requests => matches!(self.id, FilterId::Year | FilterId::Score),
             SearchSlot::Music => matches!(self.id, FilterId::Year | FilterId::Library),
+            SearchSlot::WebNovels => matches!(
+                self.id,
+                FilterId::Genre | FilterId::Year | FilterId::Score | FilterId::Format
+            ),
             SearchSlot::Extensions => false,
         }
     }

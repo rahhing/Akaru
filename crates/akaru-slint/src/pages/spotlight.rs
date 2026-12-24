@@ -5,39 +5,49 @@ use std::{
 };
 
 use akaru_app::{
-    DownloadsTab, ExtensionsTab, LiveTvTab, MyListsTab, SearchArea, SearchConditions, SearchHit,
-    SearchScope, SearchSlot, SettingsTab, StageHit, TitleKey, TitleKind, arrange, seerr::MediaKind,
+    SearchArea, SearchConditions, SearchHit, SearchScope, SearchSlot, StageHit, TitleKind, arrange,
 };
 use akaru_focus::Key;
 use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::{
     AppWindow, HomeData, HoverCard, SearchData, SpotlightCover, SpotlightData, SpotlightGroup,
-    SpotlightRow,
+    SpotlightRow, SpotlightTool,
     artwork::Kind,
-    cards::{Fetch, kind_name},
+    cards::Fetch,
     diff_model::sync_rows,
     keys::Pressed,
     latest::Latest,
     navigation::Page,
     pages::{
         Context,
-        search::{Finder, query_page, remember, view},
+        search::{Finder, remember, view},
         seerr,
     },
+    shortcuts::ADVANCED_KEY,
 };
 
+mod choice;
 mod command;
+mod link;
+mod places;
+mod travel;
 
+use choice::{Act, Choice, Cover, Group, Shape, Tool};
 use command::{COMMANDS, Command, Input, parse};
+use link::Links;
+use travel::{Lines, Spot, Way};
 
 const DEBOUNCE: Duration = Duration::from_millis(250);
-const COVERS: usize = 6;
-const EXTENSIONS: usize = 4;
+const COVERS: usize = 5;
+const EXTENSIONS: usize = 2;
 const PLACES: usize = 4;
+const RECENTS: usize = 5;
+const FEW_RECENTS: usize = 3;
 const LOGS: usize = 40;
 
-const PLACEHOLDER: &str = "Search, or type / for commands";
+const PLACEHOLDER: &str = "Search, paste a link, or type / for commands";
+const HELP: &str = "Type a title, a page or a setting, or paste a link.";
 const OPEN_KEY: &str = "Enter";
 const DETAILS_KEY: &str = "Shift Enter";
 const SEARCH_KEY: &str = if cfg!(target_os = "macos") {
@@ -90,116 +100,17 @@ impl Reach {
     }
 }
 
-#[derive(Clone)]
-enum Act {
-    Open(Page),
-    Play(TitleKey, String),
-    Request(MediaKind, u32),
-    Complete(String),
-    Repeat(String),
-    Everywhere,
-    Advanced,
-    Logs,
-    Reload,
-    Spoilers,
-    SendMagnet,
-    Nothing,
-}
-
-struct Choice {
-    title: String,
-    detail: String,
-    kind: &'static str,
-    key: &'static str,
-    act: Act,
-}
-
-impl Choice {
-    fn new(title: impl Into<String>, kind: &'static str, act: Act) -> Self {
-        Self {
-            title: title.into(),
-            detail: String::new(),
-            kind,
-            key: "",
-            act,
-        }
-    }
-
-    fn detail(mut self, detail: impl Into<String>) -> Self {
-        self.detail = detail.into();
-        self
-    }
-
-    fn key(mut self, key: &'static str) -> Self {
-        self.key = key;
-        self
-    }
-}
-
-struct Group {
-    heading: &'static str,
-    wide: bool,
-    choices: Vec<Choice>,
-}
-
-impl Group {
-    fn new(heading: &'static str, choices: Vec<Choice>) -> Self {
-        Self {
-            heading,
-            wide: false,
-            choices,
-        }
-    }
-}
-
-struct Cover {
-    view: SpotlightCover,
-    label: String,
-    kind: &'static str,
-    open: Act,
-    details: Option<Act>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Way {
-    Up,
-    Down,
-    Left,
-    Right,
-}
-
-fn step(lines: &[usize], line: usize, place: usize, way: Way) -> (usize, usize) {
-    let last = lines
-        .get(line)
-        .copied()
-        .unwrap_or_default()
-        .saturating_sub(1);
-    let across = |next: usize| {
-        let from = lines[line].max(1);
-        let to = lines[next];
-
-        let place = if from == to { place } else { place * to / from };
-
-        (next, place.min(to.saturating_sub(1)))
-    };
-
-    match way {
-        Way::Left => (line, place.saturating_sub(1)),
-        Way::Right => (line, (place + 1).min(last)),
-        Way::Up if line > 0 => across(line - 1),
-        Way::Down if line + 1 < lines.len() => across(line + 1),
-        Way::Up | Way::Down => (line, place),
-    }
-}
-
 pub struct Spotlight {
     ctx: Rc<Context>,
     current: RefCell<Page>,
     covers: RefCell<Vec<Cover>>,
-    acts: RefCell<Vec<Act>>,
+    choices: RefCell<Vec<Choice>>,
+    shapes: RefCell<Vec<(Shape, usize)>>,
+    tools: RefCell<Vec<Tool>>,
     cover_rows: Rc<VecModel<SpotlightCover>>,
     groups: Rc<VecModel<SpotlightGroup>>,
     rows: RefCell<Vec<Rc<VecModel<SpotlightRow>>>>,
+    tool_rows: Rc<VecModel<SpotlightTool>>,
     reaches: RefCell<Vec<Reach>>,
     asked: RefCell<SearchConditions>,
     answers: RefCell<Vec<(SearchSlot, Option<Vec<StageHit>>)>>,
@@ -210,6 +121,7 @@ pub struct Spotlight {
     finder: Finder,
     timer: Timer,
     magnet: Latest,
+    links: Links,
 }
 
 impl Spotlight {
@@ -218,10 +130,13 @@ impl Spotlight {
             ctx: ctx.clone(),
             current: RefCell::new(Page::Home),
             covers: RefCell::default(),
-            acts: RefCell::default(),
+            choices: RefCell::default(),
+            shapes: RefCell::default(),
+            tools: RefCell::default(),
             cover_rows: Rc::default(),
             groups: Rc::default(),
             rows: RefCell::default(),
+            tool_rows: Rc::default(),
             reaches: RefCell::new(REACHES.to_vec()),
             asked: RefCell::default(),
             answers: RefCell::default(),
@@ -232,6 +147,7 @@ impl Spotlight {
             finder: Finder::default(),
             timer: Timer::default(),
             magnet: Latest::default(),
+            links: Links::default(),
         });
         let data = ui.global::<SpotlightData>();
 
@@ -247,12 +163,20 @@ impl Spotlight {
         data.set_placeholder(PLACEHOLDER.into());
         data.set_covers(ModelRc::from(this.cover_rows.clone()));
         data.set_groups(ModelRc::from(this.groups.clone()));
+        data.set_tools(ModelRc::from(this.tool_rows.clone()));
         callback!(on_edited, |this| this.refresh());
         callback!(on_dismiss, |this| this.close());
         callback!(on_submitted, |this| this.submit());
         callback!(on_scope_picked, |this, index| this.pick_scope(index));
         callback!(on_cover_picked, |this, index| this.open_cover(index));
         callback!(on_row_picked, |this, index| this.open_row(index));
+        callback!(on_tool_picked, |this, index| this.use_tool(index));
+        callback!(on_cover_room_changed, |this| this
+            .data(|_, data| this.fit_covers(data)));
+        callback!(on_quality_picked, |this, index| this.data(|_, data| {
+            this.pick_quality(data, index.max(0) as usize);
+            data.set_refocus(data.get_refocus() + 1);
+        }));
 
         let weak = Rc::downgrade(&this);
 
@@ -346,7 +270,8 @@ impl Spotlight {
                 data.set_query("".into());
                 self.refresh();
             }
-            Key::Tab => self.pick_scope(data.get_scope() + 1),
+            Key::Tab if data.get_scoped() => self.pick_scope(data.get_scope() + 1),
+            Key::Tab => self.travel(&data, Way::Down),
             Key::Left | Key::Right | Key::Enter => {
                 let modifiers = pressed.modifiers;
                 let control = modifiers.control || modifiers.meta;
@@ -361,6 +286,7 @@ impl Spotlight {
     }
 
     pub fn artwork(&self, url: &str, image: &Image) {
+        self.link_picture(url, image);
         for index in 0..self.cover_rows.row_count() {
             if let Some(mut cover) = self.cover_rows.row_data(index)
                 && cover.cover_url == url
@@ -385,6 +311,7 @@ impl Spotlight {
         self.timer.stop();
         self.finder.cancel();
         self.magnet.cancel();
+        self.links.clear();
     }
 
     fn steer(self: &Rc<Self>, pressed: &Pressed, control: bool, shift: bool) -> bool {
@@ -392,84 +319,110 @@ impl Spotlight {
             (Key::Left, false, false) => self.data(|_, data| self.travel(data, Way::Left)),
             (Key::Right, false, false) => self.data(|_, data| self.travel(data, Way::Right)),
             (Key::Enter, true, _) => self.perform(Act::Everywhere),
-            (Key::Enter, false, true) => {
-                let details = self.chosen(|cover| cover.details.clone()).flatten();
-
-                match details {
-                    Some(details) => self.perform(details),
-                    None => self.submit(),
-                }
-            }
+            (Key::Enter, false, true) => match self.details() {
+                Some(details) => self.perform(details),
+                None => self.submit(),
+            },
             _ => return false,
         }
         true
     }
 
-    fn chosen<T>(&self, read: impl FnOnce(&Cover) -> T) -> Option<T> {
+    fn details(&self) -> Option<Act> {
         let ui = self.ctx.ui.upgrade()?;
-        let index = ui.global::<SpotlightData>().get_cover();
 
-        self.covers
+        if matches!(self.spot(&ui.global::<SpotlightData>()), Spot::Tool(_)) {
+            return None;
+        }
+        self.near(DETAILS_KEY)
+    }
+
+    fn near(&self, key: &str) -> Option<Act> {
+        self.tools
             .borrow()
-            .get(usize::try_from(index).ok()?)
-            .map(read)
+            .iter()
+            .find(|tool| !tool.aside && tool.key == key)
+            .map(|tool| tool.act.clone())
+    }
+
+    fn spot(&self, data: &SpotlightData<'_>) -> Spot {
+        if let Ok(tool) = usize::try_from(data.get_tool()) {
+            Spot::Tool(tool)
+        } else if let Ok(row) = usize::try_from(data.get_row()) {
+            Spot::Row(row)
+        } else if self.links.open() {
+            Spot::Card
+        } else {
+            Spot::Cover(usize::try_from(data.get_cover()).unwrap_or_default())
+        }
+    }
+
+    fn covers_shown(&self, data: &SpotlightData<'_>) -> usize {
+        let room = usize::try_from(data.get_cover_room()).unwrap_or(1);
+
+        self.cover_rows.row_count().min(room)
+    }
+
+    fn fit_covers(&self, data: &SpotlightData<'_>) {
+        let last = self.covers_shown(data).saturating_sub(1) as i32;
+
+        if data.get_cover() > last {
+            data.set_cover(last);
+            self.show_tools(data);
+        }
+    }
+
+    fn lines(&self, data: &SpotlightData<'_>) -> Lines {
+        let columns = usize::try_from(data.get_columns()).unwrap_or(1);
+        let mut lines = Lines::default();
+
+        if self.links.open() {
+            lines.card();
+        } else {
+            lines.covers(self.covers_shown(data));
+        }
+        for (shape, count) in self.shapes.borrow().iter().copied() {
+            let across = match shape {
+                Shape::Rows => 1,
+                Shape::Pairs => columns,
+                Shape::Words => count,
+            };
+
+            lines.rows(count, across);
+        }
+        lines.tools(self.tools.borrow().len());
+        lines
     }
 
     fn travel(&self, data: &SpotlightData<'_>, way: Way) {
-        let covers = self
-            .cover_rows
-            .row_count()
-            .min(usize::try_from(data.get_cover_room()).unwrap_or(1));
-        let columns = usize::try_from(data.get_columns()).unwrap_or(1).max(1);
-        let mut lines = Vec::new();
-        let mut firsts = Vec::new();
-        let mut first = 0;
-
-        if covers > 0 {
-            lines.push(covers);
-        }
-        for group in self.groups.iter() {
-            let count = group.rows.row_count();
-            let across = if group.wide { 1 } else { columns };
-
-            for start in (0..count).step_by(across) {
-                lines.push(across.min(count - start));
-                firsts.push(first + start);
-            }
-            first += count;
-        }
-
-        if lines.is_empty() {
+        if self.spot(data) == Spot::Card && self.turn_quality(data, way) {
             return;
         }
 
-        let above = usize::from(covers > 0);
-        let (line, place) = match usize::try_from(data.get_row()) {
-            Err(_) if covers == 0 => {
-                data.set_row(0);
-                return;
-            }
-            Err(_) => (0, usize::try_from(data.get_cover()).unwrap_or_default()),
-            Ok(row) => {
-                let line = firsts
-                    .partition_point(|first| *first <= row)
-                    .saturating_sub(1);
-
-                (line + above, row - firsts[line])
-            }
+        let Some(spot) = self.lines(data).step(self.spot(data), way) else {
+            return;
         };
 
-        let (line, place) = step(&lines, line, place, way);
-
         self.moved.set(true);
-        match line.checked_sub(above) {
-            Some(line) => data.set_row((firsts[line] + place) as i32),
-            None => {
-                data.set_row(-1);
-                data.set_cover(place as i32);
-                self.show_actions(data);
-            }
+        self.stand(data, spot);
+        if !matches!(spot, Spot::Tool(_)) {
+            self.show_tools(data);
         }
+    }
+
+    fn stand(&self, data: &SpotlightData<'_>, spot: Spot) {
+        let (row, tool) = match spot {
+            Spot::Card => (-1, -1),
+            Spot::Cover(index) => {
+                data.set_cover(index as i32);
+                (-1, -1)
+            }
+            Spot::Row(index) => (index as i32, -1),
+            Spot::Tool(index) => (data.get_row(), index as i32),
+        };
+
+        data.set_row(row);
+        data.set_tool(tool);
     }
 
     fn pick_scope(self: &Rc<Self>, index: i32) {
@@ -498,10 +451,14 @@ impl Spotlight {
         let data = ui.global::<SpotlightData>();
         let query = data.get_query();
 
-        self.moved.set(false);
-        data.set_notice("".into());
+        let input = parse(&query);
 
-        match parse(&query) {
+        self.moved.set(false);
+        data.set_linked(false);
+        data.set_notice("".into());
+        data.set_scoped(matches!(input, Input::Query(_)));
+
+        match input {
             Input::Empty => self.welcome(&ui, &data),
             Input::Query(query) => self.search(&data, query, self.reach(&data)),
             Input::Commands(prefix) => {
@@ -525,7 +482,7 @@ impl Spotlight {
                     })
                     .collect();
 
-                self.list(&data, vec![Group::new("Commands", choices)], "");
+                self.list(&data, vec![Group::new("", Shape::Pairs, choices)], "");
             }
             Input::Command(command, value) => self.command(&data, command, value),
             Input::UnexpectedArgument(_) => {
@@ -551,6 +508,30 @@ impl Spotlight {
             Command::Manga => Reach::Manga,
             Command::Library => Reach::Library,
             Command::Search => Reach::All,
+            Command::Go => {
+                let groups = [
+                    ("Pages", places::pages(self.ctx.app.live_tv_enabled())),
+                    ("Settings", places::settings()),
+                ]
+                .into_iter()
+                .map(|(heading, places)| {
+                    Group::new(heading, Shape::Pairs, places::fitting(places, value))
+                })
+                .filter(|group| !group.choices.is_empty())
+                .collect::<Vec<_>>();
+                let status = if groups.is_empty() {
+                    "There is no such page or setting."
+                } else {
+                    ""
+                };
+
+                self.list(data, groups, status);
+                return;
+            }
+            Command::Link => {
+                self.look_up(data, value);
+                return;
+            }
             Command::Magnet if value.is_empty() => {
                 self.list(data, Vec::new(), "Paste a magnet link after /magnet.");
                 return;
@@ -598,30 +579,38 @@ impl Spotlight {
     }
 
     fn single(&self, data: &SpotlightData<'_>, choice: Choice) {
-        self.list(data, vec![Group::new("", vec![choice.key(OPEN_KEY)])], "");
+        self.list(data, vec![Group::new("", Shape::Rows, vec![choice])], "");
     }
 
     fn list(&self, data: &SpotlightData<'_>, groups: Vec<Group>, status: &str) {
         self.covers.borrow_mut().clear();
         self.found.borrow_mut().clear();
         self.cover_rows.set_vec(Vec::new());
-        data.set_cover(0);
         data.set_waiting(false);
         data.set_status(status.into());
         data.set_scroll(0.0);
-
-        let row = if groups.iter().any(|group| !group.choices.is_empty()) {
-            0
-        } else {
-            -1
-        };
-
         self.show_groups(groups);
-        data.set_row(row);
+        self.begin(data, None);
+    }
+
+    fn begin(&self, data: &SpotlightData<'_>, wanted: Option<Spot>) {
+        let first = wanted.unwrap_or_else(|| {
+            if self.links.open() {
+                Spot::Card
+            } else if self.covers.borrow().is_empty() && !self.choices.borrow().is_empty() {
+                Spot::Row(0)
+            } else {
+                Spot::Cover(0)
+            }
+        });
+
+        self.stand(data, first);
+        self.show_tools(data);
     }
 
     fn show_groups(&self, groups: Vec<Group>) {
-        let mut acts = Vec::new();
+        let mut choices = Vec::new();
+        let mut shapes = Vec::new();
         let mut rows = self.rows.borrow_mut();
         let mut shown = Vec::new();
 
@@ -632,29 +621,151 @@ impl Spotlight {
         for (group, model) in groups.into_iter().zip(rows.iter()) {
             let lines = group
                 .choices
-                .into_iter()
-                .map(|choice| {
-                    acts.push(choice.act);
-                    SpotlightRow {
-                        index: acts.len() as i32 - 1,
-                        title: choice.title.into(),
-                        detail: choice.detail.into(),
-                        kind: choice.kind.into(),
-                        key: choice.key.into(),
-                    }
+                .iter()
+                .enumerate()
+                .map(|(place, choice)| SpotlightRow {
+                    index: (choices.len() + place) as i32,
+                    title: choice.title.as_str().into(),
+                    detail: choice.detail.as_str().into(),
+                    kind: choice.kind.into(),
                 })
                 .collect::<Vec<_>>();
 
             sync_rows(model, &lines);
+            shapes.push((group.shape, lines.len()));
             shown.push(SpotlightGroup {
                 heading: group.heading.into(),
-                wide: group.wide,
+                worded: group.shape == Shape::Words,
+                across: if group.shape == Shape::Pairs { 2 } else { 1 },
                 rows: ModelRc::from(model.clone()),
             });
+            choices.extend(group.choices);
         }
 
-        self.acts.replace(acts);
+        self.choices.replace(choices);
+        self.shapes.replace(shapes);
         sync_rows(&self.groups, &shown);
+    }
+
+    fn show_tools(&self, data: &SpotlightData<'_>) {
+        let query = data.get_query();
+        let input = parse(&query);
+        let searching = input.searches();
+        let mut tools = self.near_tools(data, searching);
+
+        if searching {
+            if !tools.iter().any(|tool| matches!(tool.act, Act::Everywhere)) {
+                tools.push(Tool::aside(
+                    self.search_label(),
+                    SEARCH_KEY,
+                    Act::Everywhere,
+                ));
+            }
+            tools.push(Tool::aside("Advanced search", ADVANCED_KEY, Act::Advanced));
+        } else if input == Input::Empty {
+            tools.push(Tool::aside("Commands", "/", Act::Complete("/".to_owned())));
+            tools.push(Tool::aside("Advanced search", ADVANCED_KEY, Act::Advanced));
+        }
+
+        let shown = tools
+            .iter()
+            .map(|tool| SpotlightTool {
+                label: tool.label.as_str().into(),
+                key: tool.key.into(),
+                aside: tool.aside,
+            })
+            .collect::<Vec<_>>();
+
+        let before = self.tools.replace(tools);
+        let chosen = usize::try_from(data.get_tool())
+            .ok()
+            .and_then(|index| before.get(index));
+
+        sync_rows(&self.tool_rows, &shown);
+        if let Some(chosen) = chosen {
+            let place = shown
+                .iter()
+                .position(|tool| tool.label.as_str() == chosen.label);
+
+            data.set_tool(place.map_or(-1, |place| place as i32));
+        }
+    }
+
+    fn chosen_row(&self, data: &SpotlightData<'_>) -> Option<Choice> {
+        let row = usize::try_from(data.get_row()).ok()?;
+
+        self.choices.borrow().get(row).cloned()
+    }
+
+    fn follow_row(&self, data: &SpotlightData<'_>, chosen: &Choice) {
+        let place = self
+            .choices
+            .borrow()
+            .iter()
+            .position(|choice| choice.kind == chosen.kind && choice.title == chosen.title);
+
+        match place {
+            Some(place) => data.set_row(place as i32),
+            None => self.begin(data, None),
+        }
+    }
+
+    fn near_tools(&self, data: &SpotlightData<'_>, searching: bool) -> Vec<Tool> {
+        if let Ok(row) = usize::try_from(data.get_row()) {
+            return self
+                .choices
+                .borrow()
+                .get(row)
+                .filter(|choice| !choice.act.verb().is_empty())
+                .map(|choice| {
+                    let further = match choice.act {
+                        Act::PlayLink(index) => Some(Act::SaveLink(index)),
+                        _ => None,
+                    };
+
+                    [(OPEN_KEY, Some(choice.act.clone())), (DETAILS_KEY, further)]
+                        .into_iter()
+                        .filter_map(|(key, act)| act.map(|act| Tool::near(act.verb(), key, act)))
+                        .collect()
+                })
+                .unwrap_or_default();
+        }
+        if self.links.open() {
+            return self.link_tools();
+        }
+
+        let covers = self.covers.borrow();
+        let cover = usize::try_from(data.get_cover())
+            .ok()
+            .and_then(|index| covers.get(index))
+            .filter(|_| self.fresh.get());
+
+        match cover {
+            Some(cover) => [
+                Some(Tool::near(
+                    cover.label.clone(),
+                    OPEN_KEY,
+                    cover.open.clone(),
+                )),
+                cover
+                    .details
+                    .clone()
+                    .map(|details| Tool::near("Details", DETAILS_KEY, details)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+            None if searching => vec![Tool::near(self.search_label(), OPEN_KEY, Act::Everywhere)],
+            None => Vec::new(),
+        }
+    }
+
+    fn search_label(&self) -> &'static str {
+        if self.asked.borrow().library.is_some() {
+            "Search my library"
+        } else {
+            "Search everywhere"
+        }
     }
 
     fn show_covers(&self, covers: Vec<Cover>) {
@@ -675,51 +786,41 @@ impl Spotlight {
         self.covers.replace(covers);
     }
 
-    fn show_actions(&self, data: &SpotlightData<'_>) {
-        match parse(&data.get_query()) {
-            Input::Empty => self.show_groups(self.welcome_groups()),
-            _ => self.show_groups(self.result_groups()),
-        }
-    }
-
-    fn cover_choices(&self) -> Vec<Choice> {
-        let fresh = self.fresh.get();
-
-        self.chosen(|cover| {
-            let mut choices =
-                vec![
-                    Choice::new(cover.label.clone(), cover.kind, cover.open.clone())
-                        .key(if fresh { OPEN_KEY } else { "" }),
-                ];
-
-            if let Some(details) = &cover.details {
-                choices.push(
-                    Choice::new("Details", "details", details.clone()).key(if fresh {
-                        DETAILS_KEY
-                    } else {
-                        ""
-                    }),
-                );
-            }
-            choices
-        })
-        .unwrap_or_default()
-    }
-
     fn welcome(&self, ui: &AppWindow, data: &SpotlightData<'_>) {
         self.fresh.set(true);
         self.found.borrow_mut().clear();
         self.show_covers(self.continue_watching(ui));
-        data.set_waiting(false);
-        data.set_status("".into());
-        data.set_cover(0);
-        self.show_groups(self.welcome_groups());
-        data.set_scroll(0.0);
-        data.set_row(if self.covers.borrow().is_empty() {
-            0
+
+        let room = if data.get_columns() > 1 {
+            RECENTS
         } else {
-            -1
+            FEW_RECENTS
+        };
+        let recents = self
+            .ctx
+            .app
+            .search_memory()
+            .unwrap_or_default()
+            .recent
+            .into_iter()
+            .take(room)
+            .map(|query| Choice::new(query.clone(), "search", Act::Repeat(query)))
+            .collect::<Vec<_>>();
+        let status = if self.covers.borrow().is_empty() {
+            HELP
+        } else {
+            ""
+        };
+
+        data.set_waiting(false);
+        data.set_status(status.into());
+        data.set_scroll(0.0);
+        self.show_groups(if recents.is_empty() {
+            Vec::new()
+        } else {
+            vec![Group::new("Recent", Shape::Words, recents)]
         });
+        self.begin(data, None);
     }
 
     fn continue_watching(&self, ui: &AppWindow) -> Vec<Cover> {
@@ -754,8 +855,7 @@ impl Spotlight {
                 };
 
                 Some(Cover {
-                    label: format!("Resume {}", episode.series),
-                    kind: "play",
+                    label: "Resume".to_owned(),
                     open: Act::Open(Page::resume(key.clone(), Some(episode.series.to_string()))),
                     details: Some(Act::Open(Page::Title(key))),
                     view: SpotlightCover {
@@ -771,135 +871,60 @@ impl Spotlight {
             .collect()
     }
 
-    fn welcome_groups(&self) -> Vec<Group> {
-        let mut first = self.cover_choices();
+    fn found_places(&self, query: &str) -> Vec<Choice> {
+        let named = |places: Vec<Choice>, name: &'static str| {
+            places
+                .into_iter()
+                .map(move |place| place.detail(name))
+                .collect::<Vec<_>>()
+        };
+        let mut places = named(places::pages(self.ctx.app.live_tv_enabled()), "Page");
 
-        first.push(
-            Choice::new("Advanced search", "advanced", Act::Advanced)
-                .key(crate::shortcuts::ADVANCED_KEY),
-        );
-
-        let recents = self
-            .ctx
-            .app
-            .search_memory()
-            .unwrap_or_default()
-            .recent
+        places.extend(named(places::settings(), "Settings"));
+        places::fitting(places, query)
             .into_iter()
-            .map(|query| Choice::new(query.clone(), "search", Act::Repeat(query)))
-            .collect::<Vec<_>>();
-        let mut groups = vec![Group::new("", first), Group::new("Go to", self.places())];
-
-        if !recents.is_empty() {
-            groups.push(Group::new("Recent searches", recents));
-        }
-        groups.push(Group::new("Settings", settings()));
-        groups
-    }
-
-    fn places(&self) -> Vec<Choice> {
-        [
-            ("Home", "home", Page::Home),
-            ("Libraries", "libraries", Page::Libraries),
-            ("Discover", "discover", Page::Discover),
-            ("Search", "search", query_page("", SearchScope::All)),
-            ("Schedule", "schedule", Page::Schedule),
-            ("Manga", "manga", Page::Manga),
-            ("Novels", "novels", Page::Novels),
-            ("Books", "books", Page::Books),
-            (
-                "Downloads",
-                "downloads",
-                Page::Downloads(DownloadsTab::Queue),
-            ),
-            ("My lists", "lists", Page::MyLists(MyListsTab::Anime)),
-            ("Live TV", "live-tv", Page::LiveTv(LiveTvTab::Guide)),
-            ("Music", "music", Page::Music),
-            ("Stats", "stats", Page::Stats),
-            (
-                "Extensions",
-                "extension",
-                Page::Extensions(ExtensionsTab::Installed),
-            ),
-            (
-                "Auto downloader",
-                "rss",
-                Page::AutoDownloader(Default::default()),
-            ),
-        ]
-        .into_iter()
-        .filter(|(_, _, page)| !matches!(page, Page::LiveTv(_)) || self.ctx.app.live_tv_enabled())
-        .map(|(label, kind, page)| Choice::new(label, kind, Act::Open(page)))
-        .collect()
+            .take(PLACES)
+            .collect()
     }
 
     fn result_groups(&self) -> Vec<Group> {
-        let conditions = self.asked.borrow();
-        let text = conditions.text();
-        let mut first = self.cover_choices();
+        let asked = self.asked.borrow();
+        let query = asked.text().to_lowercase();
+        let answers = |name: &str| self.fresh.get() || name.to_lowercase().contains(&query);
 
-        let lead = first.is_empty() || !self.fresh.get();
-        let library = conditions.library.is_some();
+        let mut choices = self.found_places(asked.text());
 
-        first.push(
-            Choice::new(
-                if library {
-                    format!("Search my library for “{text}”")
-                } else {
-                    format!("Search everywhere for “{text}”")
-                },
-                "search",
-                Act::Everywhere,
-            )
-            .key(if lead { OPEN_KEY } else { SEARCH_KEY }),
+        choices.extend(
+            self.found
+                .borrow()
+                .iter()
+                .filter_map(|hit| match &hit.hit {
+                    SearchHit::Extension { id, name, kind } if answers(name) => Some(
+                        Choice::new(
+                            name.clone(),
+                            "extension",
+                            Act::Open(Page::InstalledExtension(id.clone())),
+                        )
+                        .detail(kind.clone()),
+                    ),
+                    _ => None,
+                })
+                .take(EXTENSIONS),
         );
-        first.push(
-            Choice::new("Advanced search", "advanced", Act::Advanced)
-                .key(crate::shortcuts::ADVANCED_KEY),
-        );
 
-        let wanted = text.to_lowercase();
-        let fits = |choice: &Choice| {
-            choice
-                .title
-                .to_lowercase()
-                .split_whitespace()
-                .any(|word| word.starts_with(&wanted))
-                || choice.title.to_lowercase().starts_with(&wanted)
-        };
-        let places = self
-            .places()
-            .into_iter()
-            .chain(settings())
-            .filter(fits)
-            .take(PLACES)
-            .collect::<Vec<_>>();
-        let extensions = self
-            .found
+        if choices.is_empty() {
+            Vec::new()
+        } else {
+            vec![Group::new("", Shape::Pairs, choices)]
+        }
+    }
+
+    fn named_place(&self, query: &str) -> Option<Spot> {
+        self.choices
             .borrow()
             .iter()
-            .filter_map(|hit| match &hit.hit {
-                SearchHit::Extension { id, name, kind } => Some(
-                    Choice::new(
-                        name.clone(),
-                        "extension",
-                        Act::Open(Page::InstalledExtension(id.clone())),
-                    )
-                    .detail(kind.clone()),
-                ),
-                _ => None,
-            })
-            .take(EXTENSIONS)
-            .collect::<Vec<_>>();
-        let mut groups = vec![Group::new("", first)];
-
-        if !places.is_empty() {
-            groups.push(Group::new("Go to", places));
-        }
-        if !extensions.is_empty() {
-            groups.push(Group::new("Extensions", extensions));
-        }
-        groups
+            .position(|choice| choice.title.eq_ignore_ascii_case(query))
+            .map(Spot::Row)
     }
 
     fn search(self: &Rc<Self>, data: &SpotlightData<'_>, query: &str, reach: Reach) {
@@ -917,9 +942,12 @@ impl Spotlight {
         self.answers
             .replace(slots.iter().map(|slot| (*slot, None)).collect());
         data.set_status("".into());
-        data.set_row(-1);
         data.set_waiting(self.covers.borrow().is_empty());
         self.show_groups(self.result_groups());
+        self.begin(
+            data,
+            Some(self.named_place(query).unwrap_or(Spot::Cover(0))),
+        );
 
         if slots.is_empty() {
             self.settle(data);
@@ -1025,11 +1053,17 @@ impl Spotlight {
         );
         data.set_notice(view::notice(&failures, &[]).into());
 
+        let chosen = self.chosen_row(data);
+
         if first {
             data.set_cover(0);
         }
         self.show_covers(covers);
         self.show_groups(self.result_groups());
+        if let Some(chosen) = chosen {
+            self.follow_row(data, &chosen);
+        }
+        self.show_tools(data);
     }
 
     fn cover(&self, hit: &StageHit) -> Option<Cover> {
@@ -1043,46 +1077,43 @@ impl Spotlight {
         };
 
         match &hit.hit {
-            SearchHit::Title { card, route } => {
-                let page = Page::from_route(route.clone()).ok()?;
+            SearchHit::Title { card, .. } => {
+                let page = view::destination(hit)?;
                 let title = card.title.clone();
                 let playable = hit.owned && hit.credit.is_none() && card.kind != TitleKind::Manga;
 
-                let (label, kind, open, details) = if playable {
+                let (label, open, details) = if playable {
                     let resumes = view::card_label(&self.ctx, card).starts_with("Resume");
 
                     (
-                        format!("{} {title}", if resumes { "Resume" } else { "Play" }),
-                        "play",
+                        if resumes { "Resume" } else { "Play" },
                         Act::Play(card.key.clone(), title),
                         Some(Act::Open(page)),
                     )
                 } else if card.kind == TitleKind::Manga {
-                    (format!("Read {title}"), "read", Act::Open(page), None)
+                    ("Read", Act::Open(page), None)
                 } else {
-                    (format!("Open {title}"), "details", Act::Open(page), None)
+                    ("Open", Act::Open(page), None)
                 };
 
                 if hit.credit.is_none() {
                     view.detail = if card.year > 0 {
-                        format!("{} · {}", kind_name(card.kind), card.year)
+                        format!("{} · {}", view::format_name(hit, card), card.year)
                     } else {
-                        kind_name(card.kind).to_owned()
+                        view::format_name(hit, card).to_owned()
                     }
                     .into();
                 }
 
                 Some(Cover {
                     view,
-                    label,
-                    kind,
+                    label: label.to_owned(),
                     open,
                     details,
                 })
             }
             SearchHit::Request(summary) => Some(Cover {
-                label: format!("Request {}", summary.title),
-                kind: "details",
+                label: "Request".to_owned(),
                 open: Act::Request(summary.kind, summary.tmdb_id),
                 details: None,
                 view,
@@ -1096,16 +1127,32 @@ impl Spotlight {
             return;
         };
         let data = ui.global::<SpotlightData>();
-        let row = data.get_row();
 
-        if row >= 0 {
-            self.open_row(row);
-        } else if !self.covers.borrow().is_empty() && self.fresh.get() {
-            self.open_cover(data.get_cover());
-        } else if !matches!(parse(&data.get_query()), Input::Empty)
-            && !self.acts.borrow().is_empty()
-        {
-            self.perform(Act::Everywhere);
+        match self.spot(&data) {
+            Spot::Tool(index) => self.use_tool(index as i32),
+            Spot::Row(index) => self.open_row(index as i32),
+            Spot::Card => {
+                if let Some(act) = self.near(OPEN_KEY) {
+                    self.perform(act);
+                }
+            }
+            Spot::Cover(index) if !self.covers.borrow().is_empty() && self.fresh.get() => {
+                self.open_cover(index as i32);
+            }
+            Spot::Cover(_) if parse(&data.get_query()).searches() => {
+                self.perform(Act::Everywhere);
+            }
+            Spot::Cover(_) => {}
+        }
+    }
+
+    fn use_tool(self: &Rc<Self>, index: i32) {
+        let act = usize::try_from(index)
+            .ok()
+            .and_then(|index| self.tools.borrow().get(index).map(|tool| tool.act.clone()));
+
+        if let Some(act) = act {
+            self.perform(act);
         }
     }
 
@@ -1123,9 +1170,12 @@ impl Spotlight {
     }
 
     fn open_row(self: &Rc<Self>, index: i32) {
-        let act = usize::try_from(index)
-            .ok()
-            .and_then(|index| self.acts.borrow().get(index).cloned());
+        let act = usize::try_from(index).ok().and_then(|index| {
+            self.choices
+                .borrow()
+                .get(index)
+                .map(|choice| choice.act.clone())
+        });
 
         if let Some(act) = act {
             self.perform(act);
@@ -1137,14 +1187,7 @@ impl Spotlight {
             return;
         };
         let data = ui.global::<SpotlightData>();
-        let searched = matches!(
-            parse(&data.get_query()),
-            Input::Query(_)
-                | Input::Command(
-                    Command::Anime | Command::Manga | Command::Library | Command::Search,
-                    _
-                )
-        );
+        let searched = parse(&data.get_query()).searches();
         let asked = if searched {
             self.asked.borrow().clone()
         } else {
@@ -1190,6 +1233,14 @@ impl Spotlight {
                     self.send_magnet(&data, magnet.to_owned());
                 }
             }
+            Act::PlayLink(index) => self.play_link(index),
+            Act::SaveLink(index) => self.save_link(index),
+            Act::NextQuality => self.next_quality(&data),
+            Act::Browse(address) => {
+                self.close();
+                self.ctx.browse(address, "link");
+            }
+            Act::Retry => self.refresh(),
             Act::Nothing => {}
         }
     }
@@ -1233,10 +1284,7 @@ impl Spotlight {
         } else {
             self.list(
                 data,
-                vec![Group {
-                    wide: true,
-                    ..Group::new("Recent logs", entries)
-                }],
+                vec![Group::new("Recent logs", Shape::Rows, entries)],
                 "",
             );
         }
@@ -1265,50 +1313,5 @@ impl Spotlight {
                 }
             },
         );
-    }
-}
-
-fn settings() -> Vec<Choice> {
-    [
-        ("Look and feel", SettingsTab::Appearance),
-        ("Home settings", SettingsTab::Home),
-        ("Library and servers", SettingsTab::LocalLibrary),
-        ("Media sources", SettingsTab::MediaSources),
-        ("Playback", SettingsTab::Player),
-        ("Reading", SettingsTab::Manga),
-        ("Streaming and downloads", SettingsTab::OnlineStreaming),
-        ("Accounts and sharing", SettingsTab::Discord),
-        ("Shortcuts and backup", SettingsTab::KeyboardShortcuts),
-        ("About Akaru", SettingsTab::About),
-        ("Profiles and accounts", SettingsTab::ProfilesAndAccounts),
-        ("Media servers", SettingsTab::MediaServers),
-        ("Live TV settings", SettingsTab::LiveTv),
-        ("Requests", SettingsTab::Requests),
-        ("Auto downloader settings", SettingsTab::AutoDownloader),
-        ("Akaru Link", SettingsTab::AkaruLink),
-    ]
-    .into_iter()
-    .map(|(label, tab)| Choice::new(label, "settings", Act::Open(Page::Settings(tab))))
-    .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Way, step};
-
-    #[test]
-    fn arrows_walk_covers_and_rows_as_they_stand_on_screen() {
-        let lines = [6, 2, 2, 1];
-
-        assert_eq!(step(&lines, 0, 0, Way::Right), (0, 1));
-        assert_eq!(step(&lines, 0, 5, Way::Right), (0, 5));
-        assert_eq!(step(&lines, 0, 0, Way::Left), (0, 0));
-        assert_eq!(step(&lines, 0, 1, Way::Down), (1, 0));
-        assert_eq!(step(&lines, 0, 4, Way::Down), (1, 1));
-        assert_eq!(step(&lines, 1, 1, Way::Down), (2, 1));
-        assert_eq!(step(&lines, 2, 1, Way::Down), (3, 0));
-        assert_eq!(step(&lines, 3, 0, Way::Down), (3, 0));
-        assert_eq!(step(&lines, 1, 1, Way::Up), (0, 3));
-        assert_eq!(step(&lines, 0, 3, Way::Up), (0, 3));
     }
 }

@@ -2,6 +2,7 @@ import { FillPicture } from "picture.slint";
 import { QuietHeading } from "quiet.slint";
 import { BrowseMemory, FocusState, HoverCard, PageBackdrop, PagePlace } from "../state.slint";
 import { Icon } from "basics.slint";
+import { HeadingLink } from "heading-link.slint";
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -130,6 +131,7 @@ export component RailTouch inherits TouchArea {
 export component ShelfHeading inherits Rectangle {
     in property <string> text;
     in property <bool> expandable;
+    in property <bool> focused;
     in property <bool> waiting;
     in property <length> trailing: root.expandable ? 26px : 0px;
     out property <length> text-middle: title.y + title.height / 2;
@@ -159,25 +161,13 @@ export component ShelfHeading inherits Rectangle {
         vertical-alignment: center;
     }
 
-    if root.expandable: Rectangle {
+    if root.expandable: HeadingLink {
         x: 0px;
         y: title.y + (title.height - self.height) / 2;
-        width: title.width + 26px;
-        height: 36px;
-        accessible-role: button;
-        accessible-label: "Open " + root.text;
-        accessible-action-default => { root.open(); }
-        Icon {
-            x: title.width + (touch.has-hover ? 10px : 8px);
-            size: 18px;
-            source: @image-url("../assets/icons/chevron-right.svg");
-            tint: Theme.ink.with-alpha(touch.has-hover ? 0.95 : 0.48);
-            animate x, tint { duration: Motion.quick; easing: Tokens.ease-calm; }
-        }
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.open(); }
-        }
+        text: root.text;
+        text-width: title.width;
+        focused: root.focused;
+        open => { root.open(); }
     }
 }
 
@@ -260,6 +250,7 @@ export component RailViewport inherits Rectangle {
     in property <length> pitch;
     in property <length> card-width;
     in property <length> bleed: Form.phone ? Form.margin : 0px;
+    property <length> trail: Form.phone ? root.bleed : 0px;
     out property <bool> hovered: surface.has-hover;
     property <bool> scrollable: root.width > 0px && root.limit < 0px;
     property <bool> dragging: root.axis != Axis.undecided;
@@ -416,7 +407,7 @@ export component RailViewport inherits Rectangle {
 
     Rectangle {
         x: -root.bleed;
-        width: root.width + 2 * root.bleed;
+        width: root.width + root.bleed + root.trail;
         clip: true;
 
         surface := RailTouch {
@@ -443,7 +434,7 @@ export component RailViewport inherits Rectangle {
             }
 
             Rectangle {
-                x: root.content-x + root.bleed;
+                x: root.bleed + root.content-x;
                 y: 0px;
                 width: root.content-width;
                 height: root.height;

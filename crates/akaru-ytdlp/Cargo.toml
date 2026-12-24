@@ -1,0 +1,11 @@
+[package]
+name = "akaru-ytdlp"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+akaru-web-video.workspace = true
+serde_json.workspace = true
+yt-dlp-rs = { git = "https://github.com/aagedal/yt-dlp-rs", tag = "v1.0.2" }

@@ -1,5 +1,6 @@
 import { FeatureCover } from "../../components/hero.slint";
 import { Reveal } from "../../components/motion.slint";
+import { WordsAt } from "../../components/picture.slint";
 import { Theme } from "../../generated/theme.slint";
 import { HomeFeature, HomePicture } from "../../home/feature.slint";
 import { OpeningFrame } from "../../home/opening.slint";
@@ -19,7 +20,11 @@ export component StyleOpening inherits OpeningFrame {
         width: root.width + ShellLayout.left + ShellLayout.right;
         height: root.viewport;
 
-        HomePicture { source: root.artwork; dimmed: root.portrait; }
+        HomePicture {
+            source: root.artwork;
+            words: WordsAt.above-shelves(0.5, root.shelves-top / root.viewport);
+            dimmed: root.portrait;
+        }
         FeatureCover {
             shown: root.portrait;
             source: root.item.cover;

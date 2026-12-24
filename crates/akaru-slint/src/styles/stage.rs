@@ -29,7 +29,7 @@ pub(super) const STYLE: Style = Style {
         card_corner: 16.0,
         row_corner: 14.0,
         surface: SurfaceForm::Bare,
-        tabs: TabForm::Word,
+        tabs: TabForm::Open,
         page_size: 34.0,
         section_size: 24.0,
         spacing: 1.2,

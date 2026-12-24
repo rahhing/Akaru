@@ -3,7 +3,8 @@ import { FocusState, Ids } from "../state.slint";
 import { PlayerEpisode, VideoData } from "../pages.slint";
 import { Icon } from "../components/basics.slint";
 import { FillPicture } from "../components/picture.slint";
-import { Motion, SoftLight } from "../components/motion.slint";
+import { GlowText } from "../components/glow.slint";
+import { Motion } from "../components/motion.slint";
 import { VideoFrostRect } from "kinds.slint";
 import { GlyphButton } from "parts.slint";
 import { Panel } from "menus.slint";
@@ -106,10 +107,11 @@ export component EpisodeEntry inherits Rectangle {
             font-weight: Tokens.weight-semibold;
         }
 
-        if root.episode.current: Text {
+        if root.episode.current: GlowText {
             text: "Playing now";
-            color: Overlay.light;
+            ink: Overlay.light;
             font-size: 13px;
+            lit: true;
         }
     }
 
@@ -245,18 +247,6 @@ export component EpisodeList inherits Rectangle {
                 font-size: 15px;
             }
 
-            SoftLight {
-                y: -root.drawn-offset;
-                width: parent.width;
-                height: parent.height;
-                selection: VideoData.current-episode;
-                shown: VideoData.current-episode >= 0;
-                target-x: 4px;
-                target-y: max(0, VideoData.current-episode) * root.pitch + 4px;
-                target-width: VideoData.current-episode >= 0 ? parent.width - 8px : 0px;
-                target-height: root.pitch - 8px;
-            }
-
             for slot in max(0, view.count): EpisodeEntry {
                 property <int> index: view.first + slot;
                 y: self.index * root.pitch - root.drawn-offset;
@@ -296,26 +286,23 @@ export component EpisodeList inherits Rectangle {
                     width: parent.width - 20px;
                     height: 42px;
                     border-radius: PlayerStage.row-corner;
-                    background: Overlay.light.with-alpha(season-touch.has-hover || index == root.season-focus ? 0.12 : 0);
                     border-width: index == root.season-focus ? 1px : 0px;
                     border-color: Overlay.light.with-alpha(0.4);
                     accessible-role: button;
                     accessible-label: season;
 
-                    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
                     accessible-action-default => { season-touch.choose(); }
 
-                    Text {
+                    GlowText {
                         x: 12px;
                         width: parent.width - 48px;
                         height: parent.height;
                         text: season;
-                        overflow: elide;
-                        color: Overlay.light.with-alpha(index == VideoData.season ? 1 : 0.8);
+                        ink: Overlay.light;
                         font-size: 15px;
-                        font-weight: index == VideoData.season ? Tokens.weight-semibold : Tokens.weight-regular;
-                        vertical-alignment: center;
+                        rest: 0.7;
+                        lit: index == VideoData.season;
+                        near: season-touch.has-hover || index == root.season-focus;
                     }
 
                     if index == VideoData.season: Icon {

@@ -5,16 +5,18 @@ use std::{
 };
 
 use akaru_app::{
-    ActivityCategory, App, CatalogError, CatalogPlayback, CustomItemId, EpisodeCard, EpisodeRef,
-    ExtensionId, LiveLink, MediaDuration, PlayLink, PlayLinkError, PlayMethod, PlayOptions,
-    PlayTarget, PlaybackEvent, PlaybackIdentity, PlaybackProgress, PlaybackSession, PresenceMedia,
-    TitleKey, TitleShaderPreferences, TrackingPlayback, TrackingProfile,
+    ActivityCategory, App, AttachmentKind, CatalogError, CatalogPlayback, CustomItemId,
+    EpisodeCard, EpisodeRef, ExtensionId, LiveLink, LocalCopy, MediaDuration, PlayLink,
+    PlayLinkError, PlayMethod, PlayOptions, PlayTarget, PlaybackEvent, PlaybackIdentity,
+    PlaybackProgress, PlaybackSession, PresenceMedia, TitleKey, TitleShaderPreferences,
+    TrackingPlayback, TrackingProfile, WebPlayback, WebVideoError,
     link::{LinkAppError, LinkPlayback},
     live_tv::{ChannelEntry, LiveTvError, TunedChannel},
     streaming::{
         OnlineQuery, PreparedTorrent, ResolvedStream, StreamSelection, StreamingError,
         StreamingProvider, StreamingSource, TorrentSession,
     },
+    web_video_download_key,
 };
 use akaru_player::{
     ExternalSubtitle, MediaSource, PlaybackPhase, PlayerCommand, PlayerSession, PlayerSnapshot,
@@ -32,9 +34,13 @@ use crate::{
 
 const UPDATE_INTERVAL: Duration = Duration::from_secs(10);
 const COMPLETION_PERCENT: u8 = 90;
+const BETWEEN_RENEWALS: Duration = Duration::from_secs(10 * 60);
+const END_MARGIN: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlayError {
+    #[error(transparent)]
+    WebVideo(#[from] WebVideoError),
     #[error("this file can’t be played here")]
     MissingClip,
     #[error("the file is no longer there. Check that its drive is connected")]
@@ -86,7 +92,74 @@ pub struct Prepared {
     pub streaming: Option<Box<StreamingPlayback>>,
     pub live: Option<Box<LivePlayback>>,
     pub link: Option<Box<LinkPlayback>>,
-    pub trailer: Option<StreamRelay>,
+    pub trailer: Option<Box<StreamRelay>>,
+    pub web: Option<Box<WebMedia>>,
+}
+
+pub struct WebMedia {
+    live: bool,
+    stream: Option<WebStream>,
+}
+
+struct WebStream {
+    playback: Box<WebPlayback>,
+    renewed: Option<Instant>,
+}
+
+pub struct Renewal {
+    playback: Box<WebPlayback>,
+    position: Option<Duration>,
+    subtitle: Option<String>,
+}
+
+impl WebMedia {
+    pub fn renewal(&self, snapshot: &PlayerSnapshot, start: Option<Duration>) -> Option<Renewal> {
+        let stream = self.stream.as_ref()?;
+        let rested = stream
+            .renewed
+            .is_none_or(|at| at.elapsed() >= BETWEEN_RENEWALS);
+        let cut_short = snapshot
+            .duration
+            .is_some_and(|whole| snapshot.position + END_MARGIN < whole);
+
+        if !snapshot.address_refused || !rested {
+            return None;
+        }
+
+        let position = match snapshot.phase {
+            PlaybackPhase::Failed => start,
+            PlaybackPhase::Ended if self.live => None,
+            PlaybackPhase::Ended if cut_short => Some(snapshot.position),
+            _ => return None,
+        };
+
+        Some(Renewal {
+            playback: stream.playback.clone(),
+            position,
+            subtitle: snapshot
+                .tracks_of(TrackKind::Subtitle)
+                .find(|track| track.is_selected)
+                .and_then(|track| track.language.clone()),
+        })
+    }
+}
+
+impl Renewal {
+    pub async fn prepare(self, app: &App) -> Result<Prepared, PlayError> {
+        let refreshed = Box::new(app.refresh_web_video(&self.playback).await?);
+        let mut prepared = prepare(app, PlayRequest::WebVideo(refreshed), None).await?;
+
+        if let Some(stream) = prepared.web.as_mut().and_then(|web| web.stream.as_mut()) {
+            stream.renewed = Some(Instant::now());
+        }
+        for part in &mut prepared.parts {
+            part.source.start = self.position;
+            for subtitle in &mut part.source.external_subtitles {
+                subtitle.shown = self.subtitle.is_some() && subtitle.language == self.subtitle;
+            }
+        }
+        Ok(prepared)
+    }
 }
 
 pub struct LivePlayback {
@@ -269,12 +342,66 @@ pub struct Remote {
     subtitles: Vec<(i32, String)>,
 }
 
+fn saved_web_media(copy: LocalCopy) -> Prepared {
+    let mut source = MediaSource::new(copy.primary_path.display().to_string())
+        .with_title(copy.metadata.title.clone());
+
+    for attachment in copy.attachments {
+        if let AttachmentKind::Subtitle { language, .. } = attachment.kind {
+            source = source.with_subtitle(ExternalSubtitle {
+                uri: attachment.path.display().to_string(),
+                title: language.clone(),
+                language,
+                shown: false,
+            });
+        }
+    }
+
+    web_media(
+        source,
+        copy.metadata.series_title.unwrap_or_default(),
+        copy.metadata.title,
+        copy.metadata.duration_ms.map(Duration::from_millis),
+        WebMedia {
+            live: false,
+            stream: None,
+        },
+    )
+}
+
 pub async fn prepare(
     app: &App,
     request: PlayRequest,
     clip: Option<PathBuf>,
 ) -> Result<Prepared, PlayError> {
     match request {
+        PlayRequest::WebVideo(playback) => {
+            if let Some(copy) = app.local_copy_by_key(&web_video_download_key(&playback.video)) {
+                return Ok(saved_web_media(copy));
+            }
+
+            let playback = Box::new(app.ready_web_video(*playback).await?);
+            let source = playback.source()?;
+            let video = &playback.video;
+
+            Ok(web_media(
+                source,
+                video.uploader.clone(),
+                video.title.clone(),
+                video.length,
+                WebMedia {
+                    live: video.live,
+                    stream: Some(WebStream {
+                        playback,
+                        renewed: None,
+                    }),
+                },
+            ))
+        }
+        PlayRequest::SavedWebVideo(key) => app
+            .local_copy_by_key(&key)
+            .map(saved_web_media)
+            .ok_or(PlayError::MissingClip),
         PlayRequest::AnotherEdition(offer) => {
             let playback = offer.prepare(app).await.map_err(PlayLinkError::from)?;
             remote(app, playback, None, None).await
@@ -302,7 +429,8 @@ pub async fn prepare(
                 streaming: None,
                 live: None,
                 link: None,
-                trailer: Some(relay),
+                trailer: Some(Box::new(relay)),
+                web: None,
             })
         }
         PlayRequest::Catalog {
@@ -347,6 +475,7 @@ pub async fn prepare(
                         live: None,
                         link: None,
                         trailer: None,
+                        web: None,
                     })
                 }
                 CatalogPlayback::Server(playback) => {
@@ -440,6 +569,7 @@ pub async fn prepare(
                 live: None,
                 link: Some(Box::new(playback)),
                 trailer: None,
+                web: None,
             })
         }
         PlayRequest::PartyLocal { file, .. } => {
@@ -520,6 +650,7 @@ async fn live_prepared(tuned: TunedChannel) -> Result<Prepared, PlayError> {
         })),
         link: None,
         trailer: None,
+        web: None,
     })
 }
 
@@ -608,6 +739,7 @@ async fn streaming(
                     uri,
                     title: None,
                     language,
+                    shown: subtitle.preferred,
                 });
             }
 
@@ -691,7 +823,37 @@ async fn streaming(
         live: None,
         link: None,
         trailer: None,
+        web: None,
     })
+}
+
+fn web_media(
+    source: MediaSource,
+    series: String,
+    episode: String,
+    duration: Option<Duration>,
+    web: WebMedia,
+) -> Prepared {
+    Prepared {
+        series,
+        episode,
+        parts: vec![Part {
+            source,
+            offset: Duration::ZERO,
+            duration,
+        }],
+        initial_part: 0,
+        local: None,
+        remote: None,
+        tracking: None,
+        presence: Box::default(),
+        shader_preferences: None,
+        streaming: None,
+        live: None,
+        link: None,
+        trailer: None,
+        web: Some(Box::new(web)),
+    }
 }
 
 async fn local(
@@ -755,6 +917,7 @@ async fn local(
         live: None,
         link: None,
         trailer: None,
+        web: None,
     })
 }
 
@@ -814,6 +977,7 @@ pub(crate) async fn remote(
             uri,
             title: None,
             language: subtitle.language.clone(),
+            shown: playback.source.subtitle_stream == Some(subtitle.index),
         });
     }
 
@@ -886,6 +1050,7 @@ pub(crate) async fn remote(
         live: None,
         link: None,
         trailer: None,
+        web: None,
         remote: Some(Remote {
             playback,
             _relay: relay,
@@ -895,6 +1060,10 @@ pub(crate) async fn remote(
 }
 
 impl Prepared {
+    pub fn is_live(&self) -> bool {
+        self.live.is_some() || self.web.as_ref().is_some_and(|web| web.live)
+    }
+
     pub fn shader_preferences(&self) -> Option<&TitleShaderPreferences> {
         self.remote
             .as_ref()
@@ -1011,7 +1180,7 @@ pub struct Timeline {
 
 impl Timeline {
     pub fn new(ctx: &std::rc::Rc<Context>, prepared: &Prepared) -> Option<Self> {
-        if prepared.trailer.is_some() {
+        if prepared.trailer.is_some() || prepared.web.is_some() {
             return None;
         }
 
@@ -1053,7 +1222,7 @@ impl Timeline {
         activity: Option<(Arc<TrackingProfile>, Option<ActivityCategory>)>,
         mut rewatch: Option<tokio::sync::oneshot::Sender<()>>,
     ) -> Option<(Self, tokio::task::JoinHandle<()>)> {
-        if prepared.trailer.is_some() {
+        if prepared.trailer.is_some() || prepared.web.is_some() {
             return None;
         }
 
@@ -1465,5 +1634,139 @@ mod timeline_tests {
 
         assert_eq!(player_file_path(url.as_str()).unwrap(), path);
         assert!(player_file_path("https://example.invalid/episode.mkv").is_err());
+    }
+}
+
+#[cfg(test)]
+mod web_video_tests {
+    use akaru_app::{
+        MemorySecretStore, StartConfig, WebChoice, WebLink, WebPick, WebQuality, WebVideo,
+    };
+    use akaru_player::{SessionConfig, StartupProfile};
+
+    use super::*;
+
+    #[test]
+    fn an_expired_stream_is_renewed_where_it_stopped() {
+        let video = WebVideo {
+            link: WebLink::parse("https://example.org/watch").unwrap(),
+            site: "Web".into(),
+            id: "1".into(),
+            uploader: String::new(),
+            title: "Film".into(),
+            picture: None,
+            length: None,
+            live: false,
+            qualities: Vec::new(),
+            subtitles: Vec::new(),
+        };
+        let mut web = WebMedia {
+            live: false,
+            stream: Some(WebStream {
+                playback: Box::new(WebPlayback {
+                    video,
+                    pick: WebPick::UpTo(1080),
+                }),
+                renewed: None,
+            }),
+        };
+        let minute = Duration::from_secs(60);
+        let session = PlayerSession::start(SessionConfig::new(StartupProfile::headless())).unwrap();
+        let mut snapshot = (*session.snapshot()).clone();
+        let place = |web: &WebMedia, snapshot: &PlayerSnapshot| {
+            web.renewal(snapshot, Some(minute))
+                .map(|renewal| renewal.position)
+        };
+
+        snapshot.phase = PlaybackPhase::Ended;
+        snapshot.position = 12 * minute;
+        snapshot.duration = Some(40 * minute);
+
+        assert_eq!(place(&web, &snapshot), None);
+
+        snapshot.address_refused = true;
+
+        assert_eq!(place(&web, &snapshot), Some(Some(12 * minute)));
+
+        snapshot.phase = PlaybackPhase::Failed;
+
+        assert_eq!(place(&web, &snapshot), Some(Some(minute)));
+
+        snapshot.phase = PlaybackPhase::Ended;
+        snapshot.position = 40 * minute;
+
+        assert_eq!(place(&web, &snapshot), None);
+
+        web.live = true;
+
+        assert_eq!(place(&web, &snapshot), Some(None));
+
+        web.stream.as_mut().unwrap().renewed = Some(Instant::now());
+
+        assert_eq!(place(&web, &snapshot), None);
+    }
+
+    #[tokio::test]
+    async fn live_web_video_keeps_its_titles_and_has_no_timeline() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::start(
+            StartConfig {
+                database_path: dir.path().join("test.redb"),
+                synthetic_catalog: false,
+            },
+            Arc::new(MemorySecretStore::default()),
+        )
+        .await
+        .unwrap();
+        let choice = WebChoice {
+            id: "1".into(),
+            format: "1".into(),
+            audio: None,
+        };
+        let video = WebVideo {
+            link: WebLink::parse("https://example.org/live").unwrap(),
+            site: "Web".into(),
+            id: "1".into(),
+            uploader: "Channel".into(),
+            title: "Live film".into(),
+            picture: None,
+            length: None,
+            live: true,
+            qualities: vec![WebQuality {
+                choice: choice.clone(),
+                label: "Video".into(),
+                height: None,
+                bytes: None,
+                video: WebLink::parse("https://example.org/stream.m3u8").unwrap(),
+                audio: None,
+                audio_only: false,
+                headers: Vec::new(),
+                container: "mp4".into(),
+            }],
+            subtitles: Vec::new(),
+        };
+
+        let request = PlayRequest::WebVideo(Box::new(WebPlayback {
+            video,
+            pick: WebPick::Quality(choice),
+        }));
+        let prepared = prepare(&app, request, None).await.unwrap();
+
+        assert!(prepared.is_live());
+        assert_eq!(prepared.series, "Channel");
+        assert_eq!(prepared.episode, "Live film");
+        assert!(prepared.parts[0].duration.is_none());
+        assert!(prepared.remote.is_none());
+        assert!(prepared.tracking.is_none());
+        assert!(
+            Timeline::start(
+                &tokio::runtime::Handle::current(),
+                &prepared,
+                None,
+                None,
+                None
+            )
+            .is_none()
+        );
     }
 }

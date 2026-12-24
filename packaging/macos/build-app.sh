@@ -31,7 +31,9 @@ export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only
 
 cd -- "$root"
 cargo build --locked -p akaru-slint --release
+cargo build --locked -p akaru-ytdlp --release
 install -m 755 "$CARGO_TARGET_DIR/release/akaru-slint" "$contents/MacOS/akaru-slint"
+install -m 755 "$CARGO_TARGET_DIR/release/akaru-ytdlp" "$contents/MacOS/akaru-ytdlp"
 install -m 644 "$root/packaging/macos/Info.plist" "$contents/Info.plist"
 install -m 644 "$root/LICENSE" "$contents/Resources/LICENSE"
 "$root/packaging/copy-asset-notices.sh" "$contents/Resources/ThirdPartyLicenses"
@@ -63,22 +65,19 @@ if [[ -z "$identity" ]]; then
         | awk -F'"' '/"Apple Development: /{print $2; exit}')"
     identity="-"
 fi
+sign() {
+    local code
+    for code in "$contents/Frameworks/"*.dylib "$contents/MacOS/akaru-ytdlp" "$work/akaru.app"; do
+        codesign --force "$@" "$code"
+    done
+}
 if [[ -n "$local_identity" ]]; then
     echo "Signing with $local_identity"
-    for library in "$contents/Frameworks/"*.dylib; do
-        codesign --force --sign "$local_identity" "$library"
-    done
-    codesign --force --sign "$local_identity" "$work/akaru.app"
+    sign --sign "$local_identity"
 elif [[ "$identity" == "-" ]]; then
-    for library in "$contents/Frameworks/"*.dylib; do
-        codesign --force --sign - "$library"
-    done
-    codesign --force --sign - "$work/akaru.app"
+    sign --sign -
 else
-    for library in "$contents/Frameworks/"*.dylib; do
-        codesign --force --timestamp --options runtime --sign "$identity" "$library"
-    done
-    codesign --force --timestamp --options runtime --sign "$identity" "$work/akaru.app"
+    sign --timestamp --options runtime --sign "$identity"
 fi
 codesign --verify --deep --strict "$work/akaru.app"
 mv -- "$work/akaru.app" "$output/"

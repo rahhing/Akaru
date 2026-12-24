@@ -43,7 +43,7 @@ use crate::{
     VideoFrostRect, VideoMenuKind,
     focus::{self, PageFocus},
     keys::Pressed,
-    playback::{self, Prepared, Remote, StreamItem, Timeline},
+    playback::{self, Prepared, Remote, Renewal, StreamItem, Timeline},
 };
 
 mod capture;
@@ -738,7 +738,7 @@ struct Binge {
 const LIVE_EDGE: Duration = Duration::from_secs(10);
 
 fn publish_kind(data: &VideoData<'_>, prepared: &Prepared) {
-    let live = prepared.live.is_some();
+    let live = prepared.is_live();
 
     data.set_live(live);
     data.set_trailer(prepared.trailer.is_some());
@@ -749,7 +749,7 @@ fn publish_kind(data: &VideoData<'_>, prepared: &Prepared) {
         .as_ref()
         .is_some_and(|stream| stream.item.next_card().is_some());
 
-    data.set_can_advance(live || prepared.remote.is_some() || stream_next);
+    data.set_can_advance(prepared.live.is_some() || prepared.remote.is_some() || stream_next);
 }
 
 fn action_row(key: i32, label: &str) -> MenuRow {
@@ -1138,6 +1138,11 @@ impl PlayerController {
             position.is_some(),
         );
 
+        if self.track_memory.borrow().saved.is_some() {
+            for subtitle in &mut media.external_subtitles {
+                subtitle.shown = false;
+            }
+        }
         self.apply_shader(false);
         drop(self.session.load(media));
     }
@@ -1290,7 +1295,7 @@ impl PlayerController {
 
         let playback = self.playback.borrow();
 
-        if playback.trailer.is_some() {
+        if playback.trailer.is_some() || playback.web.is_some() {
             return;
         }
 
@@ -1405,7 +1410,7 @@ impl PlayerController {
     }
 
     fn play_next(&self) {
-        if self.playback.borrow().trailer.is_some() {
+        if self.playback.borrow().trailer.is_some() || self.playback.borrow().web.is_some() {
             return;
         }
         if self.step_live_channel(1) {
@@ -2859,7 +2864,7 @@ impl PlayerController {
         let snapshot = self.session.snapshot();
         let playback = self.playback.borrow();
         let uri = &playback.parts[self.part.get()].source.uri;
-        let live = playback.live.is_some();
+        let live = playback.is_live();
         let shaders = self.shaders.borrow();
 
         let sdr = Self::is_sdr_frame(&snapshot, uri);
@@ -2954,6 +2959,38 @@ impl PlayerController {
         }
     }
 
+    fn renew_web_stream(&self, renewal: Renewal) {
+        let app = self.ctx.app.clone();
+        let weak = self.me.clone();
+
+        self.ctx
+            .toast("This link has expired. Akaru is getting a new one.");
+
+        let task = self
+            .ctx
+            .spawn(async move { renewal.prepare(&app).await }, move |result| {
+                let Some(controller) = weak.upgrade().filter(|c| !c.left.get()) else {
+                    return;
+                };
+
+                controller.tuning.borrow_mut().take();
+                match result {
+                    Ok(prepared) => controller.replace_playback(prepared),
+                    Err(error) => {
+                        controller.ctx.toast(&crate::text::explain(&error));
+                        crate::playback_failure::stopped(
+                            &controller.ctx,
+                            &controller.playback.borrow(),
+                            0,
+                            Duration::ZERO,
+                        );
+                    }
+                }
+            });
+
+        self.tuning.replace(Some(task));
+    }
+
     fn tick(&self) {
         if self.left.get() {
             return;
@@ -2968,13 +3005,22 @@ impl PlayerController {
         let part = &playback.parts[index];
         let current = snapshot.path.as_deref() == Some(&part.source.uri);
 
-        if snapshot.phase == PlaybackPhase::Failed
+        let failed = snapshot.phase == PlaybackPhase::Failed
             && (current
                 || (snapshot.playlist_entry_id.is_some()
-                    && snapshot.playlist_entry_id != self.previous_entry.get()))
-            && !self.failure_shown.replace(true)
-        {
-            crate::playback_failure::stopped(&self.ctx, &playback, index, snapshot.position);
+                    && snapshot.playlist_entry_id != self.previous_entry.get()));
+        let renewal = playback
+            .web
+            .as_ref()
+            .filter(|_| current || failed)
+            .and_then(|web| web.renewal(&snapshot, part.source.start));
+
+        if (failed || renewal.is_some()) && !self.failure_shown.replace(true) {
+            if let Some(renewal) = renewal {
+                self.renew_web_stream(renewal);
+            } else {
+                crate::playback_failure::stopped(&self.ctx, &playback, index, snapshot.position);
+            }
         }
 
         self.ctx.power.player(

@@ -10,7 +10,7 @@ import { SheetFocus, StatusPopout } from "components/overlay.slint";
 import { ReaderScrubber } from "components/reader-scrubber.slint";
 import { BarButton, FieldLabel, KeyHint, OptionRow, OptionTile, PageGesture, ReaderSheet, ReaderSurface, ScrollGlide, SettingsCard, Stepper, SwitchRow } from "components/reader-chrome.slint";
 import { Motion } from "components/motion.slint";
-import { TabLight } from "components/tabs.slint";
+import { GlowText } from "components/glow.slint";
 import { Look } from "styles.slint";
 import { MangaImage, MangaReaderData } from "reading.slint";
 
@@ -123,9 +123,6 @@ component ReaderSettings inherits ReaderSheet {
                     FieldLabel { text: "Reading mode"; }
 
                     OptionRow {
-                        count: 3;
-                        current: MangaReaderData.mode;
-
                         for label[index] in ReaderLook.modes: OptionTile {
                             text: label;
                             icon: ReaderLook.mode-icon(index);
@@ -153,9 +150,6 @@ component ReaderSettings inherits ReaderSheet {
                     FieldLabel { text: "Page fit"; }
 
                     OptionRow {
-                        count: 4;
-                        current: MangaReaderData.fit;
-
                         for label[index] in ReaderLook.fits: OptionTile {
                             text: label;
                             icon: ReaderLook.fit-icon(index);
@@ -201,8 +195,6 @@ component ReaderSettings inherits ReaderSheet {
                     FieldLabel { text: "Page width"; }
 
                     OptionRow {
-                        current: MangaReaderData.stretch ? 1 : 0;
-
                         OptionTile {
                             text: "None";
                             icon: @image-url("assets/icons/minimize-2.svg");
@@ -265,8 +257,6 @@ component ReaderSettings inherits ReaderSheet {
                     FieldLabel { text: "Reading direction"; }
 
                     OptionRow {
-                        current: MangaReaderData.rtl ? 1 : 0;
-
                         OptionTile {
                             text: "Left to right";
                             icon: ReaderLook.direction-icon(false);
@@ -337,7 +327,6 @@ component ProgressSegments inherits Rectangle {
             border-top-left-radius: self.hot ? min(Tokens.radius-md, Look.control-corner) : 0px;
             border-top-right-radius: self.hot ? min(Tokens.radius-md, Look.control-corner) : 0px;
             background: self.hot ? Theme.gray-800
-                : self.active ? Theme.ink.with-alpha(0.14)
                 : index < root.current ? Theme.ink.with-alpha(0.045)
                 : transparent;
             animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -345,14 +334,16 @@ component ProgressSegments inherits Rectangle {
             accessible-label: "Page " + (index + 1);
             accessible-action-default => { root.chosen(index); }
 
-            if root.numbered || segment.hot || (segment.active && !group.has-hover): Text {
+            if root.numbered || segment.hot || (segment.active && !group.has-hover): GlowText {
+                x: (parent.width - self.width) / 2;
+                width: self.text-width;
+                height: parent.height;
                 text: index + 1;
-                color: segment.active || segment.hot ? Theme.ink : group.has-hover ? Theme.muted : transparent;
                 font-size: Tokens.text-xs;
                 horizontal-alignment: center;
-                vertical-alignment: center;
-
-                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+                rest: group.has-hover ? 0.5 : 0;
+                lit: segment.active;
+                near: segment.hot;
             }
 
             cell := TouchArea {
@@ -388,33 +379,24 @@ component PagePicker inherits ReaderSurface {
                 self.content-y = clamp((2 - floor(root.current / root.columns)) * (root.cell + 4px), min(0px, self.height - self.content-height), 0px);
             }
 
-            TabLight {
-                target-width: root.cell;
-                target-height: root.cell;
-                target-x: mod(root.current, root.columns) * (root.cell + 4px);
-                target-y: floor(root.current / root.columns) * (root.cell + 4px);
-                selection: root.current;
-            }
             for index in root.count: Rectangle {
                 x: mod(index, root.columns) * (root.cell + 4px);
                 y: floor(index / root.columns) * (root.cell + 4px);
                 width: root.cell;
                 height: root.cell;
                 border-radius: Look.row-corner;
-                background: pick.has-hover ? Theme.ink.with-alpha(0.08) : transparent;
-                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
                 accessible-role: button;
                 accessible-label: "Page " + (index + 1);
                 accessible-action-default => { if root.active { root.chosen(index); } }
 
-                Text {
+                GlowText {
+                    width: parent.width;
+                    height: parent.height;
                     text: index + 1;
-                    color: index == root.current ? Theme.ink : Theme.ink.with-alpha(0.65);
                     font-size: Tokens.text-sm;
                     horizontal-alignment: center;
-                    vertical-alignment: center;
-
-                    animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+                    lit: index == root.current;
+                    near: pick.has-hover || pick.focused;
                 }
                 pick := PressArea {
                     radius: parent.border-radius;

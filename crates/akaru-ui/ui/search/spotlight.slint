@@ -1,66 +1,22 @@
 import { Form } from "../form.slint";
 import { PageScroll } from "../pages-frame.slint";
-import { FocusRing, Icon } from "../components/basics.slint";
+import { Icon } from "../components/basics.slint";
 import { IconButton, ButtonIntent } from "../components/buttons.slint";
-import { CardLift, CardPicture } from "../components/carousel.slint";
 import { Controls } from "../components/controls.slint";
 import { AkaruLogo } from "../components/logo.slint";
 import { Motion } from "../components/motion.slint";
-import { TabLight } from "../components/tabs.slint";
-import { LiftForm, Look } from "../styles.slint";
+import { Look } from "../styles.slint";
 import { NavState } from "../navigation/model.slint";
 import { Theme } from "../generated/theme.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { ShellLayout } from "../settings-data.slint";
-import { KeyHint, PillChip, QueryField, SearchLook, SmallHeading } from "parts.slint";
+import { PillChip, QueryField, SearchLook } from "parts.slint";
+import {
+    SpotlightCover, SpotlightData, SpotlightGroup, SpotlightLink, SpotlightRow, SpotlightTool
+} from "spotlight-data.slint";
+import { CoverTile, GroupPart, LinkCard, ToolBar } from "spotlight-parts.slint";
 
-export struct SpotlightCover {
-    id: int,
-    title: string,
-    detail: string,
-    cover-url: string,
-    cover: image,
-}
-
-export struct SpotlightRow {
-    index: int,
-    title: string,
-    detail: string,
-    kind: string,
-    key: string,
-}
-
-export struct SpotlightGroup {
-    heading: string,
-    wide: bool,
-    rows: [SpotlightRow],
-}
-
-export global SpotlightData {
-    in-out property <bool> open;
-    in-out property <string> query;
-    in-out property <string> placeholder;
-    in-out property <[string]> scopes;
-    in-out property <int> scope;
-    in-out property <[SpotlightCover]> covers;
-    in-out property <[SpotlightGroup]> groups;
-    in-out property <int> cover: 0;
-    in-out property <int> row: -1;
-    in-out property <bool> waiting;
-    in-out property <string> status;
-    in-out property <string> notice;
-    in-out property <length> scroll;
-    in-out property <int> refocus;
-    in-out property <int> cover-room: 6;
-    in-out property <int> columns: 2;
-    callback edited();
-    callback submitted();
-    callback steered(string, bool, bool) -> bool;
-    callback scope-picked(int);
-    callback cover-picked(int);
-    callback row-picked(int);
-    callback dismiss();
-}
+export { SpotlightCover, SpotlightData, SpotlightGroup, SpotlightLink, SpotlightRow, SpotlightTool }
 
 export component SpotlightPresence inherits Rectangle {
     in property <bool> open;
@@ -77,164 +33,6 @@ export component SpotlightPresence inherits Rectangle {
     }
 }
 
-component CoverTile inherits Rectangle {
-    in property <SpotlightCover> cover;
-    in property <bool> chosen;
-    in property <length> picture-height;
-    callback clicked();
-
-    accessible-role: button;
-    accessible-label: root.cover.detail == "" ? root.cover.title : root.cover.title + ", " + root.cover.detail;
-    accessible-action-default => { root.clicked(); }
-
-    Rectangle {
-        y: lift.rise;
-        width: parent.width;
-        height: root.picture-height;
-        border-radius: Look.card-corner;
-        clip: true;
-        background: Theme.ink.with-alpha(0.06);
-        transform-scale: touch.pressed ? Motion.press-scale : root.chosen && Look.lift == LiftForm.zoom ? 1.035 : 1;
-        animate transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
-
-        CardPicture {
-            width: parent.width;
-            height: parent.height;
-            source: root.cover.cover;
-        }
-
-        if root.cover.cover.width == 0: Text {
-            x: 12px;
-            width: parent.width - 24px;
-            text: root.cover.title;
-            color: Theme.ink.with-alpha(0.6);
-            font-size: 13px;
-            font-weight: Tokens.weight-semibold;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            wrap: word-wrap;
-            overflow: elide;
-        }
-    }
-
-    lift := CardLift {
-        y: self.rise;
-        height: root.picture-height;
-        hovered: root.chosen;
-    }
-
-    Text {
-        y: root.picture-height + 12px;
-        width: parent.width;
-        height: 20px;
-        text: root.cover.title;
-        color: Theme.ink.with-alpha(root.chosen || touch.has-hover ? 1 : SearchLook.words ? 0.55 : 0.82);
-        font-size: 15px;
-        font-weight: Tokens.weight-semibold;
-        vertical-alignment: center;
-        overflow: elide;
-
-        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
-    }
-
-    Text {
-        y: root.picture-height + 33px;
-        width: parent.width;
-        height: 18px;
-        text: root.cover.detail;
-        color: Theme.ink.with-alpha(0.56);
-        font-size: 13px;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
-component RowTile inherits Rectangle {
-    in property <SpotlightRow> entry;
-    in property <bool> chosen;
-    property <bool> still: root.entry.kind == "log";
-    property <string> shortcut: Form.touch ? "" : root.entry.key;
-    callback clicked();
-
-    border-radius: Look.row-corner;
-    background: Theme.ink.with-alpha(touch.pressed ? 0.1 : touch.has-hover ? 0.055 : 0);
-    accessible-role: button;
-    accessible-enabled: !root.still;
-    accessible-label: root.entry.detail == "" ? root.entry.title : root.entry.title + ", " + root.entry.detail;
-    accessible-action-default => { if !root.still { root.clicked(); } }
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-    Icon {
-        x: 16px;
-        size: 18px;
-        tint: Theme.ink.with-alpha(root.chosen || touch.has-hover ? 0.95 : 0.66);
-        source: root.entry.kind == "play" ? @image-url("../assets/icons/play.svg")
-            : root.entry.kind == "read" || root.entry.kind == "manga" ? @image-url("../assets/icons/book-open.svg")
-            : root.entry.kind == "details" ? @image-url("../assets/icons/notice-info.svg")
-            : root.entry.kind == "advanced" ? @image-url("../assets/icons/type.svg")
-            : root.entry.kind == "extension" ? @image-url("../assets/icons/extensions.svg")
-            : root.entry.kind == "settings" ? @image-url("../assets/icons/settings.svg")
-            : root.entry.kind == "command" ? @image-url("../assets/icons/zap.svg")
-            : root.entry.kind == "log" ? @image-url("../assets/icons/scroll-text.svg")
-            : root.entry.kind == "search" ? @image-url("../assets/icons/search.svg")
-            : root.entry.kind == "home" ? @image-url("../assets/icons/home.svg")
-            : root.entry.kind == "discover" ? @image-url("../assets/icons/discover.svg")
-            : root.entry.kind == "lists" ? @image-url("../assets/icons/lists.svg")
-            : root.entry.kind == "schedule" ? @image-url("../assets/icons/schedule.svg")
-            : root.entry.kind == "novels" ? @image-url("../assets/icons/novels.svg")
-            : root.entry.kind == "stats" ? @image-url("../assets/icons/stats.svg")
-            : root.entry.kind == "music" ? @image-url("../assets/icons/music.svg")
-            : root.entry.kind == "live-tv" ? @image-url("../assets/icons/live-tv.svg")
-            : root.entry.kind == "rss" ? @image-url("../assets/icons/rss.svg")
-            : root.entry.kind == "downloads" ? @image-url("../assets/icons/downloads.svg")
-            : @image-url("../assets/icons/libraries.svg");
-
-        animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
-    }
-
-    VerticalLayout {
-        x: 50px;
-        width: max(0px, parent.width - 50px - (root.shortcut == "" ? 16px : key.width + 24px));
-        height: parent.height;
-        alignment: center;
-        spacing: 2px;
-
-        Text {
-            text: root.entry.title;
-            color: Theme.ink.with-alpha(root.chosen || touch.has-hover ? 1 : SearchLook.words ? 0.55 : 0.86);
-            font-size: 15px;
-            font-weight: Tokens.weight-semibold;
-            overflow: elide;
-
-            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
-        }
-
-        if root.entry.detail != "": Text {
-            text: root.entry.detail;
-            color: Theme.ink.with-alpha(0.56);
-            font-size: 13px;
-            overflow: elide;
-        }
-    }
-
-    key := KeyHint {
-        x: parent.width - self.width - 12px;
-        visible: root.shortcut != "";
-        text: root.shortcut;
-    }
-
-    touch := TouchArea {
-        enabled: !root.still;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
 export component SpotlightOverlay inherits Rectangle {
     in property <float> presence;
     in property <bool> from-bar;
@@ -246,8 +44,8 @@ export component SpotlightOverlay inherits Rectangle {
     property <length> aside: max(ShellLayout.window-buttons ? 142px : 16px, ShellLayout.titlebar-leading + 16px);
     property <bool> tight: root.width - 2 * root.aside < 560px;
     property <bool> low: root.height < 460px;
-    property <length> field-height: root.low ? 48px : 60px;
-    property <length> field-width: root.tight ? max(0px, root.width - 24px) : min(1060px, root.width - 2 * root.aside);
+    property <length> field-height: root.low ? 48px : 56px;
+    property <length> field-width: root.tight ? max(0px, root.width - 24px) : min(860px, root.width - 2 * root.aside);
     property <length> field-x: (root.width - root.field-width) / 2;
     property <length> field-y: root.tight ? (ShellLayout.window-buttons ? 44px : Form.safe.top + 10px)
         : max(8px, ShellLayout.bar-middle - root.field-height / 2);
@@ -305,29 +103,35 @@ export component SpotlightOverlay inherits Rectangle {
         }
 
         inner := Rectangle {
-            property <length> chips-width: root.field-width < 700px ? (root.field-width < 440px ? 0px : one.width + 12px) : all.preferred-width + 14px;
+            property <bool> roomy: root.field-width >= 700px;
+            property <bool> narrow: root.field-width < 440px;
+            property <length> scopes-width: !SpotlightData.scoped || self.narrow ? 0px : self.roomy ? all.preferred-width + 14px : one.width + 12px;
+            property <float> scopes-seen: SpotlightData.scoped ? 1 : 0;
+
             opacity: root.from-bar ? root.late : 1;
 
+            animate scopes-seen { duration: Motion.base; easing: Tokens.ease-calm; }
+
             if !root.low: AkaruLogo {
-                x: 8px;
+                x: 6px;
                 width: 44px;
                 border-radius: Controls.corner(self.height, true);
             }
 
             Icon {
-                x: root.low ? 18px : 70px;
+                x: root.low ? 18px : 62px;
                 size: 20px;
                 source: @image-url("../assets/icons/search.svg");
                 tint: Theme.ink.with-alpha(0.9);
             }
 
             field := QueryField {
-                x: root.low ? 50px : 104px;
-                width: max(0px, parent.width - self.x - 58px - inner.chips-width);
+                x: root.low ? 50px : 96px;
+                width: max(0px, parent.width - self.x - 56px - inner.scopes-width);
                 height: parent.height;
-                size: root.low ? 16px : 20px;
+                size: root.low ? 16px : 19px;
                 weight: Tokens.weight-medium;
-                placeholder: self.width < 280px ? "Search" : SpotlightData.placeholder;
+                placeholder: self.width < 420px ? "Search" : SpotlightData.placeholder;
                 query <=> SpotlightData.query;
                 edited => { SpotlightData.edited(); }
                 submitted => { SpotlightData.submitted(); }
@@ -335,23 +139,29 @@ export component SpotlightOverlay inherits Rectangle {
             }
 
             all := HorizontalLayout {
-                visible: root.field-width >= 700px;
-                x: parent.width - self.width - 58px;
+                visible: inner.roomy && inner.scopes-seen > 0;
+                opacity: inner.scopes-seen;
+                x: parent.width - self.width - 56px;
                 width: self.preferred-width;
-                height: 38px;
-                spacing: 8px;
+                height: 36px;
+                spacing: Controls.plain ? 12px : 6px;
 
                 for name[index] in SpotlightData.scopes: PillChip {
+                    size: 36px;
+                    bare: true;
                     text: name;
                     current: index == SpotlightData.scope;
-                    interactive: SpotlightData.open;
+                    interactive: SpotlightData.open && SpotlightData.scoped;
                     clicked => { SpotlightData.scope-picked(index); }
                 }
             }
 
             one := PillChip {
-                visible: root.field-width < 700px && root.field-width >= 440px;
-                x: parent.width - self.width - 58px;
+                visible: !inner.roomy && !inner.narrow && inner.scopes-seen > 0;
+                opacity: inner.scopes-seen;
+                x: parent.width - self.width - 56px;
+                size: 36px;
+                bare: true;
                 text: SpotlightData.scope >= 0 && SpotlightData.scope < SpotlightData.scopes.length ? SpotlightData.scopes[SpotlightData.scope] : "";
                 current: true;
                 interactive: SpotlightData.open && self.visible;
@@ -359,9 +169,9 @@ export component SpotlightOverlay inherits Rectangle {
             }
 
             IconButton {
-                x: parent.width - self.width - 11px;
-                size: 38px;
-                icon-size: 18px;
+                x: parent.width - self.width - 10px;
+                size: 36px;
+                icon-size: 17px;
                 intent: ButtonIntent.gray-basic;
                 icon: @image-url("../assets/icons/close.svg");
                 tip: "Close";
@@ -372,30 +182,33 @@ export component SpotlightOverlay inherits Rectangle {
     }
 
     panel := Rectangle {
-        property <length> pad: root.field-width < 560px ? 14px : 22px;
+        property <length> pad: root.field-width < 560px ? 16px : 24px;
         property <length> inside: root.field-width - 2 * self.pad;
         property <length> gap: Form.slim ? 12px : 18px;
         property <float> places: (self.inside + self.gap) / (self.tile-limit + self.gap);
-        property <length> top: root.field-y + root.field-height + 12px;
+        property <length> top: root.field-y + root.field-height + 10px;
         property <length> room: max(0px, root.height - self.top - ShellLayout.bottom - 18px);
-        property <bool> covered: SpotlightData.covers.length > 0 || SpotlightData.waiting;
-        property <length> tile-limit: clamp((self.room - 250px) * 0.69, 84px, 154px);
-        property <int> fitting: clamp(Form.slim ? ceil(self.places) : floor(self.places), 1, 6);
+        property <length> foot: SpotlightData.tools.length == 0 ? 0px : root.low ? 40px : 46px;
+        property <bool> covered: !SpotlightData.linked && (SpotlightData.covers.length > 0 || SpotlightData.waiting);
+        property <length> tile-limit: clamp((self.room - self.foot - 130px) * 0.69, 72px, 148px);
+        property <int> fitting: clamp(Form.slim ? ceil(self.places) : floor(self.places), 1, 5);
         property <length> tile: min(self.tile-limit, (self.inside - (self.fitting - 1) * self.gap) / self.fitting);
         property <length> step: self.fitting > 1 ? (self.inside - self.tile) / (self.fitting - 1) : 0px;
         property <length> picture: round(self.tile * 1.45 / 1px) * 1px;
-        property <length> covers-height: self.covered ? self.picture + 52px + 17px : 0px;
-        property <length> message-height: SpotlightData.status == "" ? 0px : 52px;
+        property <length> covers-height: self.covered ? self.picture + 50px : 0px;
+        property <length> link-height: SpotlightData.linked ? card.height : 0px;
+        property <length> message-height: SpotlightData.status == "" ? 0px : 40px;
         property <length> notice-height: SpotlightData.notice == "" ? 0px : 30px;
-        property <length> head: self.covers-height + self.message-height + self.notice-height;
+        property <length> head: self.covers-height + self.link-height + self.message-height + self.notice-height;
+        property <length> between: self.head > 0px && SpotlightData.groups.length > 0 ? 14px : 0px;
         property <int> columns: root.field-width >= 640px ? 2 : 1;
-        property <bool> stacked: self.room < 330px;
-        property <length> wanted: 2 * self.pad + self.head + list.preferred-height;
+        property <length> filled: self.head + self.between + list.preferred-height;
+        property <length> wanted: self.filled > 0px ? self.filled + 2 * self.pad - (SpotlightData.groups.length > 0 ? 8px : 0px) : 0px;
+        property <length> settled-height: min(self.room, self.wanted + self.foot);
 
         x: root.field-x;
         y: self.top - (1 - root.seen) * 18px;
         width: root.field-width;
-        property <length> settled-height: min(self.room, self.wanted);
         height: self.settled-height;
         border-radius: root.low ? Look.panel-corner : SearchLook.spotlight-corner;
         border-width: 1px;
@@ -412,8 +225,11 @@ export component SpotlightOverlay inherits Rectangle {
 
         animate height { duration: root.settled ? Motion.base : 0ms; easing: Tokens.ease-calm; }
 
-        changed wanted => { SpotlightData.scroll = max(SpotlightData.scroll, self.settled-height - self.wanted); }
-        changed fitting => { SpotlightData.cover-room = self.fitting; }
+        changed wanted => { SpotlightData.scroll = max(SpotlightData.scroll, min(0px, self.settled-height - self.foot - self.wanted)); }
+        changed fitting => {
+            SpotlightData.cover-room = self.fitting;
+            SpotlightData.cover-room-changed();
+        }
         changed columns => { SpotlightData.columns = self.columns; }
         init => {
             SpotlightData.cover-room = self.fitting;
@@ -423,11 +239,10 @@ export component SpotlightOverlay inherits Rectangle {
         TouchArea { }
 
         PageScroll {
-            property <int> chosen-row: SpotlightData.row;
             x: 0px;
             y: 0px;
             width: parent.width;
-            height: parent.height;
+            height: parent.height - panel.foot;
             content-width: self.width;
             content-height: panel.wanted;
             content-y <=> SpotlightData.scroll;
@@ -438,20 +253,11 @@ export component SpotlightOverlay inherits Rectangle {
                 width: parent.width;
                 height: panel.wanted;
 
-                if panel.covered: covers := Rectangle {
+                if panel.covered: Rectangle {
                     x: panel.pad;
                     y: panel.pad;
                     width: panel.inside;
                     height: panel.covers-height;
-
-                    TabLight {
-                        selection: SpotlightData.cover;
-                        shown: SpotlightData.row < 0 && SpotlightData.covers.length > 0;
-                        target-x: SpotlightData.cover * panel.step - 6px;
-                        target-y: -6px;
-                        target-width: panel.tile + 12px;
-                        target-height: panel.picture + 60px;
-                    }
 
                     if SpotlightData.covers.length == 0: Rectangle {
                         for place in panel.fitting: Rectangle {
@@ -469,24 +275,28 @@ export component SpotlightOverlay inherits Rectangle {
                         x: index * panel.step;
                         y: 0px;
                         width: panel.tile;
-                        height: panel.picture + 52px;
+                        height: panel.covers-height;
                         picture-height: panel.picture;
                         cover: cover;
-                        chosen: index == SpotlightData.cover && SpotlightData.row < 0;
+                        chosen: index == SpotlightData.cover && SpotlightData.row < 0 && SpotlightData.tool < 0;
                         clicked => { SpotlightData.cover-picked(index); }
-                    }
-
-                    Rectangle {
-                        y: panel.picture + 60px;
-                        height: 1px;
-                        background: Theme.ink.with-alpha(0.1);
                     }
                 }
 
+                card := LinkCard {
+                    visible: SpotlightData.linked;
+                    x: panel.pad;
+                    y: panel.pad;
+                    width: panel.inside;
+                    small: root.field-width < 560px || SpotlightData.groups.length > 0;
+                    link: SpotlightData.link;
+                    quality-picked(index) => { SpotlightData.quality-picked(index); }
+                }
+
                 if SpotlightData.status != "": Text {
-                    x: panel.pad + 16px;
-                    y: panel.pad + panel.covers-height;
-                    width: panel.inside - 32px;
+                    x: panel.pad;
+                    y: panel.pad + panel.covers-height + panel.link-height;
+                    width: panel.inside;
                     height: panel.message-height;
                     text: SpotlightData.status;
                     color: Theme.ink.with-alpha(0.72);
@@ -497,9 +307,9 @@ export component SpotlightOverlay inherits Rectangle {
                 }
 
                 if SpotlightData.notice != "": Text {
-                    x: panel.pad + 16px;
-                    y: panel.pad + panel.covers-height + panel.message-height;
-                    width: panel.inside - 32px;
+                    x: panel.pad;
+                    y: panel.pad + panel.covers-height + panel.link-height + panel.message-height;
+                    width: panel.inside;
                     height: panel.notice-height;
                     text: SpotlightData.notice;
                     color: Theme.ink.with-alpha(0.56);
@@ -508,83 +318,42 @@ export component SpotlightOverlay inherits Rectangle {
                     overflow: elide;
                 }
 
-                light := TabLight {
-                    inset: 16px;
-                    x: panel.pad;
-                    y: panel.pad + panel.head;
-                    width: panel.inside;
-                    height: list.preferred-height;
-                    selection: SpotlightData.row;
-                    shown: SpotlightData.row >= 0;
-                }
-
                 list := VerticalLayout {
                     x: panel.pad;
-                    y: panel.pad + panel.head;
+                    y: panel.pad + panel.head + panel.between;
                     width: panel.inside;
                     height: self.preferred-height;
 
-                    for group in SpotlightData.groups: section := Rectangle {
-                        property <int> across: group.wide ? 1 : panel.columns;
-                        property <length> row-height: 54px;
-                        property <length> title-height: group.heading == "" ? 0px : 38px;
-                        height: self.title-height + ceil(group.rows.length / self.across) * self.row-height;
-
-                        if group.heading != "": SmallHeading {
-                            x: 16px;
-                            y: 13px;
-                            width: parent.width - 32px;
-                            text: group.heading;
-                        }
-
-                        for row[place] in group.rows: tile := RowTile {
-                            property <length> spot-x: mod(place, section.across) * (section.width + 12px) / section.across;
-                            property <length> spot-y: section.title-height + floor(place / section.across) * section.row-height;
-                            property <length> spot: section.y + self.spot-y;
-
-                            function light-up() {
-                                if self.chosen {
-                                    light.target-x = self.spot-x;
-                                    light.target-y = self.spot + 3px;
-                                    light.target-width = self.width;
-                                    light.target-height = self.height;
-                                }
-                            }
-
-                            x: self.spot-x;
-                            y: self.spot-y + 3px;
-                            width: (section.width - (section.across - 1) * 12px) / section.across;
-                            height: section.row-height - 6px;
-                            entry: row;
-                            chosen: row.index == SpotlightData.row;
-                            changed chosen => { self.light-up(); }
-                            changed spot => { self.light-up(); }
-                            changed spot-x => { self.light-up(); }
-                            init => { self.light-up(); }
-                            clicked => { SpotlightData.row-picked(row.index); }
-                        }
+                    for group in SpotlightData.groups: section := GroupPart {
+                        group: group;
+                        columns: panel.columns;
+                        chosen: SpotlightData.row;
+                        picked(index) => { SpotlightData.row-picked(index); }
+                        follow(place, height) => { root.follow(self.y + place, height); }
                     }
                 }
-
-                property <length> lit: light.target-y;
-                changed lit => { root.follow(); }
             }
+        }
+
+        if panel.foot > 0px: ToolBar {
+            y: parent.height - self.height;
+            height: panel.foot;
+            pad: panel.pad;
+            tools: SpotlightData.tools;
+            chosen: SpotlightData.tool;
+            picked(index) => { SpotlightData.tool-picked(index); }
         }
     }
 
-    function follow() {
-        if SpotlightData.row < 0 {
-            SpotlightData.scroll = 0px;
-            return;
-        }
-
-        let top = panel.pad + panel.head + light.target-y;
-        let bottom = top + light.target-height + panel.pad;
+    function follow(place: length, height: length) {
+        let top = panel.pad + panel.head + panel.between + place;
+        let bottom = top + height + panel.pad;
+        let seen = panel.settled-height - panel.foot;
 
         if top + SpotlightData.scroll < 8px {
             SpotlightData.scroll = min(0px, 8px - top);
-        } else if bottom + SpotlightData.scroll > panel.settled-height {
-            SpotlightData.scroll = max(panel.settled-height - panel.wanted, panel.settled-height - bottom);
+        } else if bottom + SpotlightData.scroll > seen {
+            SpotlightData.scroll = max(seen - panel.wanted, seen - bottom);
         }
     }
 

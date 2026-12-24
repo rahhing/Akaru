@@ -590,6 +590,71 @@ origin when provided, with the remaining provider headers scoped to the original
 External subtitles use the same relay. Signed URLs stay out of player paths. External player
 sharing and casting are outside the desktop playback relay's scope.
 
+The player session adds subtitle files one after another once their video has loaded, because
+mpv refuses them while a file is still opening. They keep the order of
+`MediaSource::external_subtitles`, one that cannot be loaded is left out, and
+`ExternalSubtitle::shown` marks the one to show at once. A slow subtitle server never holds up
+the video.
+
+### 2.6.6 Pasted web links
+
+Spotlight can look up an HTTP or HTTPS link through `App::look_up_web_video`.
+Magnet links and torrent files stay with the torrent handler. The app keeps the six
+most recent answers in memory for 20 minutes. Offline mode blocks even cached lookups.
+A playlist reports its total entry count and returns up to 100 playable entries within
+the reply size limit. The tabs of a YouTube channel are joined into one such list.
+
+Some sites hand over each entry of a list with all its choices, just like a single video.
+Others, YouTube among them, only name it: title, link and at most a picture and a length.
+`WebVideo::only_listed` tells such an entry, which has no choices yet. A list is therefore
+played and saved with `WebPick::UpTo(height)`, the best quality up to a height, instead of
+`WebPick::Quality`. `App::ready_web_video` looks an entry up just before it plays. A download
+job of an entry starts as `WebVideoPlan::UpTo`: when its turn comes, the engine looks the video
+up, picks the quality and settles name, path, picture and subtitles as `WebVideoPlan::File`, so
+a hundred videos join the queue at once and a paused one keeps its file. An entry that is itself
+a list is left out.
+
+A video is known by its site and its id, so a short link, a full one and the entry of a
+playlist all lead to the same download. Files from plain web pages have no lasting id
+(`WebVideo::has_own_id`) and are known by their link. Their file name carries a short tag of
+that link instead of the id.
+
+A quality is named the way sites name it. The site's own note wins, and otherwise the size of
+the picture inside a 16:9 frame decides, so a wide film of 1920 by 818 and an upright clip of
+1080 by 1920 are both `1080p`. A subtitle track keeps the name the site gives it.
+
+The desktop app runs `akaru-ytdlp` once per request. Only this executable links
+`yt-dlp-rs`. Build it separately with `cargo build --locked -p akaru-ytdlp`. Built in the same
+command as the app, it would switch `serde_json` to keep the order of keys in both.
+The client checks `AKARU_YTDLP`, the app directory, `../lib/akaru` and then `PATH`.
+It sends one JSON line, bounds replies and ends a lookup after 40 seconds. Closing
+the pipe stops the helper. A lookup ends at once. A download first finishes the piece it is
+writing, or ends FFmpeg and removes the half-made file, and after three seconds the client
+kills it. A lock beside the unfinished file makes a resumed download wait for that. The helper
+receives no account credentials, browser cookies or custom commands. On iOS the client
+reports that the helper is missing.
+
+The helper asks for exactly the picture and the sound that were chosen, by their names, and
+refuses the job when the site no longer offers both, so a video is never saved without its
+sound. It fetches the subtitles before the video. A pause can then fall anywhere without
+losing them.
+
+The helper prefers Deno 2.3 or later, then Node 22 or later. Without either runtime
+it offers only HLS streams on YouTube. FFmpeg enables choices with separate sound.
+The player loads both streams as one mpv edit decision list, including manual subtitles
+as external tracks. The addresses of a site expire, often after a few hours. When one is
+refused (HTTP 403 or 410), on opening or in the middle after a long pause, the app looks the
+link up again and continues at the same place with the same subtitle, at most once every ten
+minutes. Live and saved web videos bypass tracking and Discord presence. Live videos can only
+be played.
+
+A saved video lies under `Web/<uploader>/<title> [<id>]` in the downloads folder with its
+picture and subtitles. The picture is only fetched from a public address, because the page
+names it. A finished download replaces a file left there by an earlier one. The
+site of the link stands in for a missing uploader, and also for one that is an e-mail address.
+The card in Spotlight is described in
+[6.5.15](6-interface-and-experience.md#6515-spotlight).
+
 ## 2.7 Auto-downloader
 
 `akaru-autodl` evaluates candidate releases against a rule's titles, groups, resolutions,
@@ -794,6 +859,13 @@ so the title page, the hover preview and every other page load and show the whol
 **Engine (`crates/akaru-downloads`).** A self-contained Rust download engine independent of the UI, persisted in `akaru-store` (redb) records. The state machine persists snake-case string states (`queued`, `waiting`, `running`, `paused`, `failed`, `completed`) with typed `WaitReason` values (`ServerLimit`, `HostLimit`, `GlobalLimit`, `Offline`, `DiskFull`, `RateLimited`) and typed `DownloadErrorClass` values. 401, 403, 404 and other 4xx responses, invalid URLs or playlists, encrypted HLS, checksum mismatches and invalid paths are permanent. DNS failures, refused connections, timeouts, 5xx responses, 429 (`RateLimited`) and `CredentialsUnavailable` are retried with backoff, because a home server is often only briefly unreachable.
 
 **Payloads.**
+- `WebVideo` saves the page link and format IDs. Each attempt resolves fresh media
+  addresses. The helper keeps resumable streams in the job directory, reports
+  “Joining sound and picture” during a merge and saves manual subtitles. The engine
+  publishes the finished file at `Web/<uploader>/<title> [<id>].<ext>` with local
+  artwork and subtitle sidecars. A marker file `moving` lies in the job directory while
+  the files move, so an interrupted move is finished by the next attempt. One saved copy
+  per link and video ID is shared by its owners.
 - `HttpFile`: single files or ordered multi-part episodes (`HttpPartPayload`) fetched via `ScopedClient::fetch_stream` with HTTP `Range` `.part` resume across retries and restarts, and optional MD5/SHA-256 verification. URLs come from the `PlexClient` and `MediaBrowserClient` `DownloadResolve` implementations. Server credentials are never stored with a job: an `HttpSource` names its server (`SourceAuth::Server`), and the engine asks the app's `CredentialHeaders` provider for that server session's headers on every request. A server that is not connected fails the attempt with `CredentialsUnavailable`, which is retried. Torrent file selection is not a `Payload` variant because `akaru-torrent` does not expose per-file disk download, progress, or cancel APIs without `akaru-player`.
 - `HlsVod`: native M3U8 master and media playlist resolver selecting the highest-bandwidth playable variant and assembling MPEG-TS segments into `.ts` or fMP4 `#EXT-X-MAP` initialization + media segments into `.mp4` with byte-range support and AES-128 rejection, without requiring external `ffmpeg`.
 - `FileSet`: ordered multi-file chapters or books (fed via `App::enqueue_file_set`) tracked and reported by completed file count (`completed_units / total_units`).
@@ -806,7 +878,7 @@ so the title page, the hover preview and every other page load and show the whol
 - Scheduling decisions use a snapshot. A transition is dropped when the job was paused, removed or replaced in the meantime.
 - Pause, offline mode and removal write their own state. A cancelled worker writes nothing, so it cannot undo a later resume.
 - A failed job stays `failed` until a worker can take it. Writing `queued` or a concurrency wait first would lose the attempt count.
-- Only the scheduler clears a disk-full halt, and it wakes every job waiting for space together. When the needed size is unknown, it waits until more space is free than when the halt began.
+- Only the scheduler clears a disk-full halt, and it wakes every job waiting for space together. It does so when there is room, or when the job that ran out of it was paused or removed. When the needed size is unknown, it waits until more space is free than when the halt began. A web video that finds no room while its sound and picture are joined asks for the size of both once more.
 - A `.part` prefix survives until a valid, non-empty replacement chunk that fits on disk has arrived. A bad range reply gets one plain request.
 - Only 200 and 206 replies carry media. A short body stays resumable and is never published as a complete file.
 - Measuring a server part uses the same credential and address checks as the queue and follows no redirects.
@@ -964,10 +1036,24 @@ the same authenticated keys.
 - **Books and novels** use a native reflowable EPUB reader. The library collects local files, EPUBs
   from Jellyfin and Emby Books libraries, and EPUB or CBZ acquisitions from OPDS catalogs. OPDS
   Basic authentication uses per-profile credentials held in SecretStore. Linked AniList light
-  novels advance chapter or volume progress through the reading queue. The Novels catalog combines
-  AniList entries of format `NOVEL`, trending titles, local EPUBs and provider shelves. Native novel
+  novels advance chapter or volume progress through the reading queue. Native novel
   extensions supply categorized HTML chapters, which the reader can also save as EPUBs through
   Downloads. Reading positions are keyed by provider, work and chapter in the active profile.
+- **Novel catalogue** (`App::novel_catalogue`, `reading/novels.rs`) fills the Novels pages before any
+  provider is installed. `NovelCatalogue::rows` names the shelves of a kind and `pages` fetches
+  them. Light novels come from AniList: all catalogue shelves of a page travel in one GraphQL
+  document, so they cost one request of its shared limit. The reader's own lists are asked for apart
+  from it, and only for titles whose details aren't saved yet. Web novels come from
+  [MangaUpdates](https://api.mangaupdates.com/v1) (`akaru-metadata/src/mangaupdates.rs`), which knows
+  Korean, Chinese and Japanese web novels, their covers, scores, genres, other names and
+  recommendations. Its status is free text of any length, of which the first line is kept. It needs
+  no key. It cannot filter by Japanese origin, so that shelf looks through up to three pages until it
+  has eight novels, and `CataloguePage::next` names the page that follows. Requests are 1.1 seconds
+  apart for the whole app, name only the software and stop as soon as offline mode is turned on. Both
+  sources keep their answers for 30 days: a saved page shows at once, is renewed in the background
+  once it is older than six hours (a single novel after three days), and is all that is asked for
+  offline. Adult genres are always left out, "Mature" unless the tracking
+  account allows adult content.
 
 ### Read-aloud for books and novels
 

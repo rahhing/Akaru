@@ -11,7 +11,8 @@ import { FocusState, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { Button, ButtonIntent, Controls, IconButton } from "components/buttons.slint";
-import { Segmented, TabLight } from "components/tabs.slint";
+import { Segmented } from "components/tabs.slint";
+import { GlowText } from "components/glow.slint";
 import { Row, Surfaces } from "components/surface.slint";
 import { CaptionForm, Look } from "styles.slint";
 import { PageHeading, SheetTitle } from "pages-frame.slint";
@@ -333,13 +334,10 @@ component TrackLine inherits Row {
         padding-right: min(10px, root.inset);
         spacing: 12px;
 
-        Text {
+        GlowText {
             width: 28px;
             text: root.entry.position;
-            color: root.active ? Theme.ink : Theme.muted-highlight;
-            vertical-alignment: center;
-
-            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+            lit: root.active;
         }
 
         VerticalLayout {
@@ -347,14 +345,12 @@ component TrackLine inherits Row {
             alignment: center;
             spacing: 3px;
 
-            Text {
+            GlowText {
                 text: root.entry.title;
-                color: Theme.ink.with-alpha(root.active ? 1 : 0.82);
                 font-size: 15px;
                 font-weight: root.active ? Tokens.weight-semibold : Tokens.weight-medium;
-                overflow: elide;
-
-                animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+                rest: 0.82;
+                lit: root.active;
             }
 
             if root.entry.subtitle != "" && root.height >= 44px: Text {
@@ -415,14 +411,6 @@ export component TrackList inherits Rectangle {
         if self.selected >= 0 {
             root.reveal(self.selected * MusicLook.track, MusicLook.track);
         }
-    }
-
-    TabLight {
-        shown: MusicData.visible && root.playing >= 0 && root.playing < root.entries.length;
-        selection: root.playing;
-        target-y: max(0, root.playing) * MusicLook.track;
-        target-width: parent.width;
-        target-height: MusicLook.track;
     }
 
     for slot[index] in root.slots: TrackLine {

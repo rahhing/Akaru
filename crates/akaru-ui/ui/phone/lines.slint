@@ -14,6 +14,7 @@ import { Feed } from "../home/feed.slint";
 import { HomeData } from "../pages.slint";
 import { FocusState, TitleMenu } from "../state.slint";
 import { Look } from "../styles.slint";
+import { PhoneFilters } from "home.slint";
 
 component LineWords inherits VerticalLayout {
     in property <string> heading;
@@ -203,6 +204,8 @@ export component PhoneLines inherits VerticalLayout {
     padding-bottom: 26px;
     alignment: start;
 
+    if Feed.filters(root.rail.row): PhoneFilters { before: root.rail.row; }
+
     HorizontalLayout {
         padding-left: Form.margin;
         padding-right: Form.margin;
@@ -213,8 +216,9 @@ export component PhoneLines inherits VerticalLayout {
             horizontal-stretch: 1;
             text: root.rail.title;
             waiting: Feed.waiting;
-            expandable: root.rail.kind == 3;
-            open => { HomeData.open-library(root.rail.row); }
+            expandable: Feed.lists(root.rail);
+            focused: Feed.list-focused(root.rail.row);
+            open => { Feed.open-list(root.rail); }
         }
 
         if root.count > root.least: more := Text {

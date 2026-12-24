@@ -2,29 +2,61 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Motion } from "motion.slint";
 
+export struct PictureWords { left: float, top: float, right: float, bottom: float, seen: float }
+
+export struct PictureSpot { x: float, y: float, width: float, height: float }
+
+export global PictureFraming {
+    in-out property <int> found;
+    pure callback place(image, length, length, PictureWords, int) -> PictureSpot;
+    pure callback soften(image) -> image;
+    pure callback widen(image) -> image;
+}
+
+export global WordsAt {
+    public pure function corner(across: float, up: float) -> PictureWords {
+        return { left: 0, top: 1 - up, right: across, bottom: 1 };
+    }
+
+    public pure function foot(up: float) -> PictureWords {
+        return { left: 0, top: 1 - up, right: 1, bottom: 1 };
+    }
+
+    public pure function side(across: float) -> PictureWords {
+        return { left: 0, top: 0, right: across, bottom: 1 };
+    }
+
+    public pure function above-shelves(across: float, shelves: float) -> PictureWords {
+        return { left: 0, top: shelves * 0.35, right: across, bottom: 1, seen: shelves };
+    }
+}
+
 export component FillPicture inherits Rectangle {
     in property <image> source;
-    in property <float> focus-y: 0.28;
+    in property <PictureWords> words;
     in property <length> corner;
-    property <bool> taller-than-frame: root.source.width > 0 && root.height > 0px
-        && root.source.height * root.width / 1px > root.source.width * root.height / 1px;
+    in property <bool> behind;
+    property <image> soft: root.behind && root.source.height > root.source.width ? PictureFraming.soften(root.source)
+        : @image-url("");
+    property <PictureSpot> spot: PictureFraming.place(root.source, root.width, root.height, root.words, PictureFraming.found);
+    property <bool> placed: root.spot.width > 0;
 
     border-radius: root.corner;
     clip: true;
 
     Image {
-        x: 0px;
-        y: root.taller-than-frame ? (parent.height - self.height) * root.focus-y : 0px;
-        width: parent.width;
-        height: root.taller-than-frame ? root.width * root.source.height / max(1, root.source.width) : parent.height;
-        source: root.source;
-        image-fit: cover;
+        x: root.spot.x * parent.width;
+        y: root.spot.y * parent.height;
+        width: root.placed ? root.spot.width * parent.width : parent.width;
+        height: root.placed ? root.spot.height * parent.height : parent.height;
+        source: root.soft.width > 0 ? root.soft : root.source;
+        image-fit: root.placed ? fill : cover;
     }
 }
 
 export component TurningPicture inherits Rectangle {
     in property <image> source;
-    in property <float> focus-y: 0.3;
+    in property <PictureWords> words;
     in property <bool> dimmed;
     in property <color> shade: Theme.background;
     in property <duration> lingers: 1200ms;
@@ -65,13 +97,15 @@ export component TurningPicture inherits Rectangle {
 
     if root.strength > 0 && root.mix < 1: FillPicture {
         source: root.even;
-        focus-y: root.focus-y;
+        words: root.words;
+        behind: root.width > root.height;
         opacity: root.strength;
     }
 
     if root.strength > 0 && root.mix > 0: FillPicture {
         source: root.odd;
-        focus-y: root.focus-y;
+        words: root.words;
+        behind: root.width > root.height;
         opacity: root.mix * root.strength;
     }
 

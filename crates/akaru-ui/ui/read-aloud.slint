@@ -6,7 +6,7 @@ import { SheetFocus } from "components/overlay.slint";
 import { Motion } from "components/motion.slint";
 import { ProgressLine } from "components/progress.slint";
 import { Row, Surface, Surfaces } from "components/surface.slint";
-import { TabLight } from "components/tabs.slint";
+import { GlowText } from "components/glow.slint";
 import { Look } from "styles.slint";
 import { ReaderSurface } from "components/reader-chrome.slint";
 import { Icon } from "components/basics.slint";
@@ -170,7 +170,14 @@ component ModelCard inherits Surface {
         HorizontalLayout {
             height: 22px;
             spacing: 8px;
-            Title { text: root.model.name; horizontal-stretch: 1; }
+            GlowText {
+                horizontal-stretch: 1;
+                text: root.model.name;
+                font-size: Tokens.text-base;
+                rest: 0.82;
+                lit: root.chosen;
+                near: touch.has-hover;
+            }
             Choice { chosen: root.chosen; y: (parent.height - self.height) / 2; }
         }
         Detail { text: root.model.details; height: 18px; font-size: 13px; }
@@ -204,13 +211,6 @@ component Models inherits VerticalLayout {
     Rectangle {
         height: 166px;
         property <length> pitch: (self.width + 10px) / max(1, TtsData.models.length);
-        TabLight {
-            selection: TtsData.selected;
-            target-width: parent.pitch - 10px;
-            target-height: parent.height;
-            target-x: TtsData.selected * parent.pitch;
-        }
-
         for model[index] in TtsData.models: ModelCard {
             x: index * parent.pitch;
             width: parent.pitch - 10px;
@@ -257,13 +257,6 @@ component Voices inherits VerticalLayout {
     Adjust { label: "Reading speed"; value: TtsData.speed; key: "speed"; }
     Rectangle {
         height: TtsData.model.voices.length * 70px;
-        TabLight {
-            selection: TtsData.voice;
-            shown: TtsData.voice >= 0;
-            target-width: parent.width;
-            target-height: 62px;
-            target-y: TtsData.voice * 70px;
-        }
         for voice[index] in TtsData.model.voices: line := Row {
             y: index * 70px;
             height: 62px;
@@ -285,7 +278,13 @@ component Voices inherits VerticalLayout {
                     horizontal-stretch: 1;
                     alignment: center;
                     spacing: 3px;
-                    Title { text: voice.name; }
+                    GlowText {
+                        text: voice.name;
+                        font-size: Tokens.text-base;
+                        rest: 0.82;
+                        lit: TtsData.voice == index;
+                        near: hit.has-hover;
+                    }
                     Detail { text: voice.detail; }
                 }
                 Button {

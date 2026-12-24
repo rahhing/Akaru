@@ -1,3 +1,4 @@
+import { Icon } from "../components/basics.slint";
 import { ShelfHeading } from "../components/carousel.slint";
 import { NoticeAct, Notices, RowNotice } from "../components/empty-state.slint";
 import { EpisodeRail } from "../components/episode.slint";
@@ -8,7 +9,7 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Feed } from "../home/feed.slint";
 import { FeedPosters, FirstSteps, HomeFrame, HomeScroll } from "../home/parts.slint";
-import { ReadingTools } from "../home/reading-tools.slint";
+import { NovelFilters, ReadingTools } from "../home/reading-tools.slint";
 import { HomeData } from "../pages.slint";
 import { FocusState } from "../state.slint";
 import { Look } from "../styles.slint";
@@ -167,6 +168,18 @@ export component PhoneRail inherits Rectangle {
     }
 }
 
+export component PhoneFilters inherits VerticalLayout {
+    in property <int> before;
+
+    if Feed.filters(root.before): HorizontalLayout {
+        padding-left: Form.margin;
+        padding-right: Form.margin;
+        padding-bottom: 6px;
+
+        NovelFilters { }
+    }
+}
+
 export component PhoneShelf inherits VerticalLayout {
     in property <HomeRail> rail;
     callback pan-page(length);
@@ -179,6 +192,8 @@ export component PhoneShelf inherits VerticalLayout {
     padding-bottom: 28px;
     spacing: 13px;
 
+    if Feed.filters(root.rail.row): PhoneFilters { before: root.rail.row; }
+
     HorizontalLayout {
         padding-left: Form.margin;
         padding-right: Form.margin;
@@ -186,13 +201,51 @@ export component PhoneShelf inherits VerticalLayout {
         ShelfHeading {
             text: root.rail.title;
             waiting: Feed.waiting;
-            expandable: root.rail.kind == 3;
-            open => { HomeData.open-library(root.rail.row); }
+            expandable: Feed.lists(root.rail);
+            focused: Feed.list-focused(root.rail.row);
+            open => { Feed.open-list(root.rail); }
         }
     }
 
     PhoneRail {
         rail: root.rail;
         pan-page(delta) => { root.pan-page(delta); }
+    }
+}
+
+export component ListLink inherits HorizontalLayout {
+    in property <HomeRail> rail;
+
+    padding-left: Form.margin;
+    padding-right: Form.margin;
+    padding-top: 14px;
+    alignment: start;
+
+    Rectangle {
+        width: words.preferred-width + 24px;
+        height: Form.target;
+        accessible-role: button;
+        accessible-label: "Show all of " + root.rail.title;
+        accessible-action-default => { Feed.open-list(root.rail); }
+
+        words := Text {
+            x: 0px;
+            text: "Show all";
+            color: Theme.ink.with-alpha(touch.pressed ? 1 : 0.7);
+            font-size: 16px;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+        }
+
+        Icon {
+            x: words.width + 6px;
+            source: @image-url("../assets/icons/chevron-right.svg");
+            size: 17px;
+            tint: words.color;
+        }
+
+        touch := TouchArea {
+            clicked => { Feed.open-list(root.rail); }
+        }
     }
 }

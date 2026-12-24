@@ -76,17 +76,15 @@ export component StyleNavigation inherits NavigationFrame {
     }
 
     Rectangle {
-        x: root.gutter;
+        x: 0px;
         y: root.bar-y;
-        width: parent.width - 2 * root.gutter;
         height: 1px;
         background: Theme.ink.with-alpha(0.24 * (1 - root.pinned));
     }
 
     Rectangle {
-        x: root.gutter * (1 - root.pinned);
+        x: 0px;
         y: root.bar-y + root.bar-height - 1px + root.pinned * Masthead.pinned-top;
-        width: parent.width - 2 * self.x;
         height: 1px;
         background: Theme.ink.with-alpha(0.24 - 0.1 * root.pinned);
     }

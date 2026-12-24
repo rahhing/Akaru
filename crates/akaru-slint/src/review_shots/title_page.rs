@@ -23,9 +23,10 @@ use super::{
     still, strings,
 };
 use crate::{
-    AppWindow, EpisodeForm, EpisodeRow, FocusState, Ids, Look, MangaData, Motion, NovelsData,
-    PageKind, ReadingStory, SeasonPill, ShellLayout, ShownTitle, StreamingData, TitleData,
-    TitleForm, TitleForms, TitleHeader, WatchOrderData, appearance, styles, text,
+    AppWindow, EpisodeForm, EpisodeRow, Feature, FocusState, Ids, Look, MangaData, MangaShelf,
+    Motion, NovelsData, PageKind, Poster, ReadingStory, SeasonPill, ShellLayout, ShownTitle, Slide,
+    StreamingData, TitleData, TitleForm, TitleForms, TitleHeader, WatchOrderData, appearance,
+    styles, text,
 };
 
 pub(super) const FORMS: [TitleForm; 3] = [TitleForm::Refined, TitleForm::Cinema, TitleForm::Type];
@@ -88,6 +89,7 @@ pub(super) fn show_series(ui: &AppWindow, banner: Image) {
             .into(),
         cover: music_art(1, false),
         banner,
+        banner_url: "fixture:banner".into(),
         playable: true,
         seasons: strings(&["Season 1", "Season 2"]),
         season_items: ModelRc::new(VecModel::from(vec![
@@ -264,6 +266,40 @@ fn text_stays_readable_on_a_white_backdrop_in_every_form() {
     }
 }
 
+fn wear(pump: &Pump, ui: &AppWindow, style: &str) {
+    let mut settings = ProfileSettings::default();
+
+    settings.appearance.style = style.into();
+    appearance::apply(ui, &settings, &[]);
+    settle(pump);
+}
+
+fn assert_undimmed(pump: &Pump, ui: &AppWindow, style: &str, text: &str) {
+    let name = labelled(ui, text);
+    let pixels = pump.pixels.borrow();
+
+    let left = name.origin.x.max(0.0) as usize;
+    let brightest = |line: usize| {
+        pixels[line * pump.width + left..][..name.size.width as usize]
+            .iter()
+            .map(|pixel| pixel.g)
+            .max()
+            .unwrap_or_default()
+    };
+    let lettered = (name.origin.y as usize..name.max_y() as usize)
+        .map(brightest)
+        .filter(|shade| *shade > 120)
+        .collect::<Vec<_>>();
+    let full = lettered.iter().filter(|shade| **shade >= 245).count();
+
+    assert!(!lettered.is_empty(), "{style}: no letters");
+    assert!(
+        full * 10 >= lettered.len() * 9,
+        "{style}: {full} of {} lines are white",
+        lettered.len()
+    );
+}
+
 #[test]
 fn no_navigation_darkens_the_name_of_a_title() {
     let (pump, ui, _context) = review_window(2000, 1125);
@@ -273,37 +309,96 @@ fn no_navigation_darkens_the_name_of_a_title() {
     styles::offer(&ui);
 
     for style in styles::STYLES {
-        let mut settings = ProfileSettings::default();
+        wear(&pump, &ui, style.key);
+        assert_undimmed(&pump, &ui, style.key, "Northern Wind");
+    }
+}
 
-        settings.appearance.style = style.key.into();
-        appearance::apply(&ui, &settings, &[]);
-        for _ in 0..4 {
-            pump.step();
-        }
+fn light_beside(pump: &Pump, ui: &AppWindow, text: &str) -> (u8, u8) {
+    let name = all_starting_with(ui, text)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| labelled(ui, &format!("4. {text}")));
+    let pixels = pump.pixels.borrow();
 
-        let name = labelled(&ui, "Northern Wind");
-        let pixels = pump.pixels.borrow();
+    let (left, middle) = (name.origin.x as usize, name.center().y as usize);
+    let light = |column: usize| {
+        (middle - 3..=middle + 3)
+            .map(|line| pixels[line * pump.width + column].g)
+            .max()
+            .unwrap_or_default()
+    };
 
-        let left = name.origin.x.max(0.0) as usize;
-        let brightest = |line: usize| {
-            pixels[line * pump.width + left..][..name.size.width as usize]
-                .iter()
-                .map(|pixel| pixel.g)
-                .max()
-                .unwrap_or_default()
-        };
-        let lettered = (name.origin.y as usize..name.max_y() as usize)
-            .map(brightest)
-            .filter(|shade| *shade > 120)
-            .collect::<Vec<_>>();
-        let full = lettered.iter().filter(|shade| **shade >= 245).count();
+    let right = (left..name.max_x() as usize)
+        .rfind(|column| light(*column) > 220)
+        .expect("letters");
+    let ground = light(right + 40);
+
+    (
+        light(left - 3).saturating_sub(ground),
+        light(right + 4).saturating_sub(ground),
+    )
+}
+
+#[test]
+fn the_name_of_the_chosen_episode_glows_on_both_sides() {
+    let (pump, ui, _context) = review_window(2000, 1125);
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    show_series(&ui, still(120));
+    styles::offer(&ui);
+
+    let episodes = ui.global::<TitleData>().get_episodes();
+    let mut chosen = episodes.row_data(3).expect("a fourth episode");
+
+    chosen.title = "Lantern Hour".into();
+    episodes.set_row_data(3, chosen);
+
+    for style in styles::STYLES {
+        wear(&pump, &ui, style.key);
+
+        let (before, after) = light_beside(&pump, &ui, "Lantern Hour");
 
         assert!(
-            full * 10 >= lettered.len() * 9,
-            "{}: {full} of {} lines are white",
-            style.key,
-            lettered.len()
+            after > 12 && before * 2 > after,
+            "{}: {before} before the name, {after} after it",
+            style.key
         );
+    }
+}
+
+#[test]
+fn no_navigation_darkens_the_name_of_a_novel_opened_from_its_page() {
+    let (pump, ui, _context) = review_window(2000, 1125);
+    let data = ui.global::<NovelsData>();
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    styles::offer(&ui);
+    data.set_feature(Feature {
+        item: Slide {
+            title: "Paper Wings".into(),
+            banner: still(120),
+            ..Default::default()
+        },
+        reading: true,
+        count: 1,
+        banner: still(120),
+        ..Default::default()
+    });
+    data.set_shelves(ModelRc::new(VecModel::from(vec![MangaShelf {
+        title: "Trending".into(),
+        entries: ModelRc::new(VecModel::from(vec![Poster::default()])),
+    }])));
+    data.set_title("Northern Wind".into());
+    ui.set_page(PageKind::Novels);
+
+    for style in styles::STYLES {
+        data.set_entry(false);
+        wear(&pump, &ui, style.key);
+        data.set_entry(true);
+        settle(&pump);
+
+        assert_undimmed(&pump, &ui, style.key, "Northern Wind");
     }
 }
 

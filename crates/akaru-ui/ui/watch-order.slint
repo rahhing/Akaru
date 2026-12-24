@@ -4,9 +4,11 @@ import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { Button, IconButton } from "components/buttons.slint";
 import { FocusRing, Icon } from "components/basics.slint";
+import { GlowText } from "components/glow.slint";
+import { FillPicture, WordsAt } from "components/picture.slint";
 import { Segmented } from "components/tabs.slint";
 import { EmptyState, NoticeKind } from "components/empty-state.slint";
-import { HoverCard, Tip } from "state.slint";
+import { FocusState, HoverCard, Tip } from "state.slint";
 
 export struct WatchOrderNode {
     key: int,
@@ -113,13 +115,11 @@ component OrderNode inherits Rectangle {
     property <color> positive: Theme.status-success;
     property <length> u: 1px * root.factor;
     property <bool> flagged: root.node.next || root.node.current;
-    property <string> kicker: root.node.next ? "Up next" : "";
+    property <string> kicker: root.node.next ? "Up next" : root.node.current ? "This title" : "";
 
     border-radius: 10 * root.u;
-    border-width: root.node.next ? 1.5px : 1px;
-    border-color: root.node.next ? root.accent.with-alpha(0.85)
-        : root.node.current ? Theme.ink.with-alpha(0.45)
-        : Theme.ink.with-alpha(root.hot ? 0.36 : 0.16);
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(root.hot ? 0.36 : 0.16);
     background: Theme.popup;
     accessible-role: button;
     accessible-label: (root.node.next ? "Up next, " : root.node.current ? "Current, " : "") + root.node.title + ", " + root.node.detail + ", " + root.node.status;
@@ -129,11 +129,9 @@ component OrderNode inherits Rectangle {
     Rectangle {
         border-radius: root.border-radius;
         clip: true;
-        if root.node.banner.width > 0: Image {
+        if root.node.banner.width > 0: FillPicture {
             source: root.node.banner;
-            width: parent.width;
-            height: parent.height;
-            image-fit: cover;
+            words: WordsAt.side(0.6);
             opacity: root.hot ? 0.55 : 0.42;
             animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
@@ -141,8 +139,7 @@ component OrderNode inherits Rectangle {
             background: @linear-gradient(90deg, Theme.popup.with-alpha(0.94) 0%, Theme.popup.with-alpha(0.80) 45%, Theme.popup.with-alpha(root.node.banner.width > 0 ? 0.45 : 0.80) 100%);
         }
         Rectangle {
-            background: root.node.next ? root.accent.with-alpha(root.hot ? 0.12 : 0.07)
-                : Theme.ink.with-alpha(root.hot ? 0.07 : root.node.current ? 0.06 : 0.03);
+            background: Theme.ink.with-alpha(root.hot ? 0.07 : 0.03);
             animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
         if root.node.fraction > 0: Rectangle {
@@ -170,12 +167,7 @@ component OrderNode inherits Rectangle {
         clip: true;
         background: Theme.ink.with-alpha(0.08);
         opacity: root.node.state == 2 && !root.flagged ? 0.75 : 1;
-        if root.node.cover.width > 0: Image {
-            source: root.node.cover;
-            width: parent.width;
-            height: parent.height;
-            image-fit: cover;
-        }
+        if root.node.cover.width > 0: FillPicture { source: root.node.cover; }
         if root.node.cover.width == 0: Icon {
             source: @image-url("assets/icons/film.svg");
             size: 20 * root.u;
@@ -191,12 +183,10 @@ component OrderNode inherits Rectangle {
         spacing: 4 * root.u;
         alignment: center;
 
-        if root.kicker != "": Text {
+        if root.kicker != "": GlowText {
             text: root.kicker;
-            color: root.node.next ? root.accent : Theme.foreground;
             font-size: Tokens.text-xs * root.factor;
-            font-weight: Tokens.weight-semibold;
-            overflow: elide;
+            lit: true;
         }
         Text {
             text: root.node.title;
@@ -228,7 +218,7 @@ component OrderNode inherits Rectangle {
         width: parent.width + 2 * self.spread;
         height: parent.height + 2 * self.spread;
         radius: root.border-radius;
-        shown: root.focused;
+        shown: root.focused && FocusState.visible;
     }
 }
 

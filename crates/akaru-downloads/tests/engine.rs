@@ -964,6 +964,63 @@ async fn response_size_halts_once_and_resuming_another_job_wakes_disk_waiters() 
 }
 
 #[tokio::test]
+async fn others_go_on_when_the_download_without_room_is_dropped() {
+    let drops: [fn(&DownloadEngine); 2] = [
+        |engine| engine.cancel("big").unwrap(),
+        |engine| assert_eq!(engine.pause("big").unwrap().state, DownloadState::Paused),
+    ];
+
+    for drop_it in drops {
+        let dir = tempdir().unwrap();
+        let addr = spawn_router(
+            Router::new()
+                .route("/big", get(|| async { vec![7_u8; 4096] }))
+                .route("/other", get(|| async { "other" })),
+        )
+        .await;
+        let reserve = EngineSettings::default().min_free_bytes;
+
+        let engine = DownloadEngine::with_probe(
+            Arc::new(Store::open(dir.path().join("room.redb")).unwrap()),
+            tokio::runtime::Handle::current(),
+            Some(dir.path().join("downloads")),
+            AddressPolicy::AllowPrivate,
+            Arc::new(MockProbe(AtomicU64::new(reserve + 1024))),
+        )
+        .unwrap();
+
+        engine.enqueue(loopback_request(addr, "big")).unwrap();
+        wait_for_state(&engine, "big", |state| {
+            matches!(
+                state,
+                DownloadState::Waiting {
+                    reason: WaitReason::DiskFull { .. }
+                }
+            )
+        })
+        .await;
+        engine.enqueue(loopback_request(addr, "other")).unwrap();
+        sleep(Duration::from_millis(100)).await;
+
+        assert!(engine.queue_halt().is_some());
+        assert_eq!(
+            engine.get("other").unwrap().unwrap().state,
+            DownloadState::Queued
+        );
+
+        drop_it(&engine);
+        wait_for_state(&engine, "other", |state| {
+            matches!(state, DownloadState::Completed)
+        })
+        .await;
+
+        assert!(engine.queue_halt().is_none());
+
+        engine.shutdown().await;
+    }
+}
+
+#[tokio::test]
 async fn cancelled_worker_cannot_undo_an_immediate_resume() {
     let dir = tempdir().unwrap();
     let started = Arc::new(Notify::new());
@@ -1816,4 +1873,421 @@ async fn a_rate_limit_waits_the_given_seconds_but_ignores_a_given_date() {
     }
 
     engine.shutdown().await;
+}
+
+#[test]
+fn old_download_records_keep_their_variant_indices() {
+    use akaru_store::RecordError;
+
+    let source = RecordError::decode::<SourceKind>(&[6]).unwrap();
+    let payload = RecordError::decode::<Payload>(&[4, 1, 7, 1, b'a']).unwrap();
+
+    assert_eq!(source, SourceKind::Torrent);
+    assert_eq!(
+        payload,
+        Payload::InlineFile {
+            bytes: vec![7],
+            relative_path: "a".into()
+        }
+    );
+}
+
+#[cfg(unix)]
+fn runs_with_helper(test: &str, helper: &str) -> bool {
+    use std::{env, os::unix::fs::PermissionsExt, process::Command};
+
+    const CHILD: &str = "AKARU_TEST_WITH_HELPER";
+
+    if env::var_os(CHILD).is_some() {
+        return true;
+    }
+
+    let dir = tempdir().unwrap();
+    let script = dir.path().join("helper");
+    let body = format!(
+        r#"#!/bin/sh
+read -r request
+path=$(printf '%s' "$request" | sed -n 's/.*"file":"\([^"]*\)".*/\1/p')
+test -n "$path" || exit 1
+{helper}
+"#
+    );
+
+    fs::write(&script, body).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+
+    let status = Command::new(env::current_exe().unwrap())
+        .args(["--exact", test])
+        .env(CHILD, "1")
+        .env("AKARU_YTDLP", &script)
+        .status()
+        .unwrap();
+
+    assert!(status.success());
+
+    false
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn joining_waits_until_there_is_room_for_the_result() {
+    use akaru_downloads::{WebVideoFile, WebVideoPayload, WebVideoPlan};
+    use akaru_web_video::{WebChoice, WebLink};
+
+    let helper = r#"
+echo run >> "$path.runs"
+if [ "$(wc -l < "$path.runs")" -gt 1 ]; then
+    printf 123456 > "$path"
+    printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
+    exit
+fi
+echo '{"type":"progress","bytes":4096,"total":4096,"speed":0,"step":"joining"}'
+read -r stop
+"#;
+
+    if !runs_with_helper("joining_waits_until_there_is_room_for_the_result", helper) {
+        return;
+    }
+
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("downloads");
+    let reserve = EngineSettings::default().min_free_bytes;
+    let probe = Arc::new(MockProbe(AtomicU64::new(reserve + 1024)));
+
+    let engine = DownloadEngine::with_probe(
+        Arc::new(Store::open(dir.path().join("db.redb")).unwrap()),
+        tokio::runtime::Handle::current(),
+        Some(root.clone()),
+        AddressPolicy::PublicOnly,
+        probe.clone(),
+    )
+    .unwrap();
+
+    engine
+        .enqueue(EnqueueRequest {
+            profile_id: ProfileId::new("p1"),
+            global_key: "web:long".into(),
+            canonical_title: None,
+            canonical_episode: None,
+            source: SourceKind::WebVideo { site: "Web".into() },
+            metadata: meta_episode("Long", "Videos", 1, 1),
+            payload: Payload::WebVideo(WebVideoPayload {
+                url: WebLink::parse("https://example.org/long").unwrap(),
+                plan: WebVideoPlan::File(WebVideoFile {
+                    choice: WebChoice {
+                        id: "long".into(),
+                        format: "1".into(),
+                        audio: Some("2".into()),
+                    },
+                    relative_path: "Web/Videos/Long [1].mp4".into(),
+                    bytes: None,
+                }),
+                joining: false,
+            }),
+            attachments: Vec::new(),
+        })
+        .unwrap();
+    wait_for_state(&engine, "web:long", |state| {
+        matches!(
+            state,
+            DownloadState::Waiting {
+                reason: WaitReason::DiskFull {
+                    required_bytes: Some(4096),
+                    ..
+                }
+            }
+        )
+    })
+    .await;
+
+    engine.update_settings(engine.settings()).unwrap();
+    sleep(Duration::from_millis(100)).await;
+
+    assert!(engine.queue_halt().is_some());
+
+    probe.0.store(reserve + 8192, Ordering::SeqCst);
+    engine.update_settings(engine.settings()).unwrap();
+    wait_for_state(&engine, "web:long", |state| {
+        *state == DownloadState::Completed
+    })
+    .await;
+
+    assert_eq!(
+        fs::read(root.join("Web/Videos/Long [1].mp4")).unwrap(),
+        b"123456"
+    );
+
+    engine.shutdown().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn web_video_pauses_and_reuses_the_partial_file() {
+    use akaru_downloads::{
+        Attachment, AttachmentKind, AttachmentSource, DownloadEngineError, WebVideoFile,
+        WebVideoPayload, WebVideoPlan,
+    };
+    use akaru_web_video::{WebChoice, WebLink};
+
+    let helper = r#"
+if [ ! -e "$path.part" ]; then
+    printf 123 > "$path.part"
+    echo '{"type":"progress","bytes":3,"total":6,"speed":1,"step":"joining"}'
+    read -r stop
+    exit 1
+fi
+printf 456 >> "$path.part"
+mv "$path.part" "$path"
+printf WEBVTT > "${path%.*}.en.vtt"
+printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
+"#;
+
+    if !runs_with_helper("web_video_pauses_and_reuses_the_partial_file", helper) {
+        return;
+    }
+
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("downloads");
+    let saved = root.join("Web/Videos/Sample [1].mp4");
+    let poster = saved.with_extension("poster.jpg");
+    let text = saved.with_extension("en.vtt");
+
+    fs::create_dir_all(saved.parent().unwrap()).unwrap();
+    for left_behind in [&saved, &poster, &text] {
+        fs::write(left_behind, "from an earlier download").unwrap();
+    }
+
+    let store = Arc::new(Store::open(dir.path().join("db.redb")).unwrap());
+    let engine = DownloadEngine::open(
+        store,
+        tokio::runtime::Handle::current(),
+        Some(root.clone()),
+        AddressPolicy::PublicOnly,
+    )
+    .unwrap();
+    let mut events = engine.subscribe();
+    let key = "web:sample";
+
+    let mut request = EnqueueRequest {
+        profile_id: ProfileId::new("p1"),
+        global_key: key.into(),
+        canonical_title: None,
+        canonical_episode: None,
+        source: SourceKind::WebVideo { site: "Web".into() },
+        metadata: meta_episode("Sample", "Videos", 1, 1),
+        payload: Payload::WebVideo(WebVideoPayload {
+            url: WebLink::parse("https://example.org/sample").unwrap(),
+            plan: WebVideoPlan::File(WebVideoFile {
+                choice: WebChoice {
+                    id: "sample".into(),
+                    format: "1".into(),
+                    audio: None,
+                },
+                relative_path: "Web/Videos/Sample [1].mp4".into(),
+                bytes: Some(6),
+            }),
+            joining: false,
+        }),
+        attachments: vec![
+            Attachment {
+                kind: AttachmentKind::Poster,
+                relative_path: "Web/Videos/Sample [1].poster.jpg".into(),
+                source: AttachmentSource::InlineBytes(vec![1, 2, 3]),
+            },
+            Attachment {
+                kind: AttachmentKind::Subtitle {
+                    index: 0,
+                    language: Some("en".into()),
+                    codec: "vtt".into(),
+                    forced: false,
+                },
+                relative_path: "Web/Videos/Sample [1].en.vtt".into(),
+                source: AttachmentSource::WebSubtitle,
+            },
+        ],
+    };
+
+    engine.enqueue(request.clone()).unwrap();
+    request.global_key = "web:different".into();
+
+    assert!(matches!(
+        engine.enqueue(request),
+        Err(DownloadEngineError::PathInUse)
+    ));
+
+    timeout(Duration::from_secs(5), async {
+        while let Ok(event) = events.recv().await {
+            if let DownloadEvent::Updated(job) = event
+                && job.progress.downloaded_bytes == 3
+            {
+                assert!(matches!(&job.payload, Payload::WebVideo(web) if web.joining));
+
+                return;
+            }
+        }
+        panic!()
+    })
+    .await
+    .unwrap();
+
+    let paused = engine.pause(key).unwrap();
+
+    assert_eq!(paused.state, DownloadState::Paused);
+    assert_eq!(paused.progress.fraction(), 0.5);
+
+    engine.resume(key).unwrap();
+    wait_for_state(&engine, key, |state| *state == DownloadState::Completed).await;
+
+    assert_eq!(fs::read(&saved).unwrap(), b"123456");
+    assert_eq!(fs::read(&poster).unwrap(), [1, 2, 3]);
+    assert_eq!(fs::read(&text).unwrap(), b"WEBVTT");
+
+    engine.cancel(key).unwrap();
+
+    assert!(!saved.exists());
+    assert!(!poster.exists());
+    assert!(!text.exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_listed_web_video_finds_its_file_when_it_starts() {
+    use std::{env, os::unix::fs::PermissionsExt, process::Command};
+
+    use akaru_downloads::{WebVideoPayload, WebVideoPlan, listed_metadata};
+    use akaru_web_video::{Event, WebChoice, WebLink, WebQuality, WebVideo};
+
+    const CHILD: &str = "AKARU_TEST_LISTED_WEB_VIDEO";
+
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("downloads");
+    let script = dir.path().join("helper");
+
+    let listed = WebVideo {
+        link: WebLink::parse("https://example.org/watch").unwrap(),
+        id: "rings".into(),
+        site: "Example".into(),
+        title: "Rings".into(),
+        uploader: String::new(),
+        picture: None,
+        length: None,
+        live: false,
+        qualities: Vec::new(),
+        subtitles: Vec::new(),
+    };
+
+    if env::var_os(CHILD).is_none() {
+        let quality = |height: u32| WebQuality {
+            choice: WebChoice {
+                id: "rings".into(),
+                format: height.to_string(),
+                audio: None,
+            },
+            label: format!("{height}p"),
+            height: Some(height),
+            bytes: Some(6),
+            video: WebLink::parse("https://example.org/rings.mp4").unwrap(),
+            audio: None,
+            audio_only: false,
+            headers: Vec::new(),
+            container: "mp4".into(),
+        };
+        let whole = WebVideo {
+            title: "The rings of Saturn".into(),
+            uploader: "Small Observatory".into(),
+            qualities: vec![quality(2160), quality(720)],
+            ..listed
+        };
+
+        let answer = serde_json::to_string(&Event::Video(whole)).unwrap();
+
+        fs::write(dir.path().join("video"), format!("{answer}\n")).unwrap();
+        fs::write(
+            &script,
+            r#"#!/bin/sh
+read -r request
+case "$request" in
+    *look_up*) cat "$(dirname "$0")/video" ;;
+    *'"format":"720"'*)
+        path=$(printf '%s' "$request" | sed -n 's/.*"file":"\([^"]*\)".*/\1/p')
+        printf 123456 > "$path"
+        printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
+        ;;
+esac
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+
+        let status = Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "a_listed_web_video_finds_its_file_when_it_starts",
+            ])
+            .env(CHILD, "1")
+            .env("AKARU_YTDLP", &script)
+            .status()
+            .unwrap();
+
+        assert!(status.success());
+
+        return;
+    }
+
+    let store = Arc::new(Store::open(dir.path().join("db.redb")).unwrap());
+    let engine = DownloadEngine::open(
+        store,
+        tokio::runtime::Handle::current(),
+        Some(root.clone()),
+        AddressPolicy::PublicOnly,
+    )
+    .unwrap();
+    let request = |key: &str| EnqueueRequest {
+        profile_id: ProfileId::new("p1"),
+        global_key: key.into(),
+        canonical_title: None,
+        canonical_episode: None,
+        source: SourceKind::WebVideo {
+            site: "Example".into(),
+        },
+        metadata: listed_metadata(&listed),
+        payload: Payload::WebVideo(WebVideoPayload {
+            url: listed.link.clone(),
+            plan: WebVideoPlan::UpTo(1080),
+            joining: false,
+        }),
+        attachments: Vec::new(),
+    };
+    let saved = root.join("Web/Small Observatory/The rings of Saturn [rings].mp4");
+
+    engine.enqueue(request("web:rings")).unwrap();
+    wait_for_state(&engine, "web:rings", |state| {
+        *state == DownloadState::Completed
+    })
+    .await;
+
+    let job = engine.get("web:rings").unwrap().unwrap();
+
+    assert_eq!(fs::read(&saved).unwrap(), b"123456");
+    assert_eq!(job.metadata.title, "The rings of Saturn");
+    assert_eq!(job.metadata.quality_label.as_deref(), Some("720p"));
+
+    engine.enqueue(request("web:other")).unwrap();
+    wait_for_state(&engine, "web:other", |state| {
+        matches!(
+            state,
+            DownloadState::Failed {
+                error: DownloadErrorClass::InvalidPath,
+                ..
+            }
+        )
+    })
+    .await;
+    engine.cancel("web:other").unwrap();
+
+    assert!(saved.exists());
+
+    engine.cancel("web:rings").unwrap();
+
+    assert!(!saved.exists());
 }

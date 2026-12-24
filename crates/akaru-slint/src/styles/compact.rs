@@ -68,7 +68,7 @@ pub(super) const STYLE: Style = Style {
         control_corner: 8.0,
         surface: SurfaceForm::Line,
         control: ControlForm::Block,
-        tabs: TabForm::Line,
+        tabs: TabForm::Open,
         heading: HeadingForm::Dense,
         page_size: 18.0,
         page_weight: SEMIBOLD,

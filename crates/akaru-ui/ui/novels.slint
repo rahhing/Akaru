@@ -19,13 +19,16 @@ import { ProgressLine } from "components/progress.slint";
 import { Row, Surfaces } from "components/surface.slint";
 import { Look, TitleForm } from "styles.slint";
 import { ReaderSheet } from "components/reader-chrome.slint";
-import { FocusRing, Icon } from "components/basics.slint";
+import { GridMetrics, VirtualGrid } from "components/grid.slint";
+import { FocusRing, Icon, PageTitle } from "components/basics.slint";
+import { PageArt } from "components/banner.slint";
 import { ChapterForm, ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
 import { TextField } from "components/field.slint";
+import { GlowText } from "components/glow.slint";
 import { Motion } from "components/motion.slint";
-import { Segmented } from "components/tabs.slint";
-import { NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
-import { WaitingRows, WaitingShelf } from "components/waiting.slint";
+import { SegmentedStrip } from "components/tabs.slint";
+import { NoticeKind, NoticeLine, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
+import { WaitingGrid, WaitingRows, WaitingShelf } from "components/waiting.slint";
 import { PosterMetrics } from "components/poster.slint";
 
 import { NovelsData, NovelSection, ReadingStory } from "reading-data.slint";
@@ -104,7 +107,7 @@ component SectionCard inherits Row {
     separate: true;
     in property <bool> active;
     background: transparent;
-    hovered: hit.has-hover || root.active;
+    in property <bool> selected;
     pressed: hit.pressed;
     accessible-role: button;
     accessible-label: root.section.title + ", " + root.section.read + " of " + root.section.total + " read";
@@ -121,12 +124,12 @@ component SectionCard inherits Row {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 6px;
-            Text {
+            GlowText {
                 text: root.section.title;
-                color: Theme.ink;
                 font-size: Tokens.text-base;
-                font-weight: Tokens.weight-semibold;
-                overflow: elide;
+                rest: 0.8;
+                lit: root.selected;
+                near: hit.has-hover || root.active;
             }
             HorizontalLayout {
                 spacing: 8px;
@@ -217,31 +220,13 @@ export component NovelPicker inherits Rectangle {
     }
 }
 
-component PillStrip inherits Flickable {
+component PillStrip inherits SegmentedStrip {
     callback top();
-    in property <[string]> items;
-    in property <int> row-id;
-    in-out property <int> current;
-    callback selected(int);
     property <bool> focused: FocusState.row-in(Ids.novels) == root.row-id;
-    changed focused => { if self.focused { root.top(); } }
-    height: Tokens.chip-height + 2px;
-    content-width: max(self.width, picker.width);
-    content-height: self.height;
-    mouse-drag-pan-enabled: true;
 
-    picker := Segmented {
-        items: root.items;
-        section-id: Ids.novels;
-        row-id: root.row-id;
-        current <=> root.current;
-        x: 0px;
-        selected(index) => { root.selected(index); }
-        reveal(left, span) => {
-            if left < -root.content-x { root.content-x = -left; }
-            else if left + span > -root.content-x + root.width { root.content-x = min(0px, root.width - left - span); }
-        }
-    }
+    section-id: Ids.novels;
+
+    changed focused => { if self.focused { root.top(); } }
 }
 
 component ChapterHeading inherits Text {
@@ -337,6 +322,8 @@ component NovelEntry inherits Rectangle {
         width: root.width;
         viewport-height: root.height;
         source: NovelsData.banner;
+        cover: NovelsData.cover;
+        bannerless: NovelsData.bannerless;
         scroll: -page.content-y;
         head-bottom: column.y + column.padding-top + head.height;
         head-end: head.text-end;
@@ -372,6 +359,7 @@ component NovelEntry inherits Rectangle {
                 name: NovelsData.title;
                 score: NovelsData.score-text;
                 facts: NovelsData.facts;
+                note: NovelsData.other-names;
                 story: NovelsData.description;
                 cover: NovelsData.cover;
                 banner: NovelsData.banner;
@@ -391,12 +379,20 @@ component NovelEntry inherits Rectangle {
                     clicked => { NovelsData.read(-1); }
                 }
 
-                if DiscordData.enabled: IncognitoButton {
+                if DiscordData.enabled && DiscordData.bound: IncognitoButton {
                     size: head.actions-size;
                     icon-size: head.glyph;
                     glass: !DiscordData.hidden;
                     clicked => { DiscordData.toggle(); }
                     focused: FocusState.is(Ids.novels, 1, 1);
+                }
+
+                if NovelsData.credit-url != "": Button {
+                    text: "Details from MangaUpdates";
+                    size: head.actions-size;
+                    rounded: true;
+                    focused: FocusState.is(Ids.novels, 1, 4);
+                    clicked => { NovelsData.credit(); }
                 }
 
                 if NovelsData.categories.length > 1: SectionPicker {
@@ -629,10 +625,96 @@ component PhoneNovelEntry inherits RailPage {
     }
 }
 
+component NovelGrid inherits RailPage {
+    property <length> gutter: PageLayout.gutter(root.width);
+    property <int> columns: GridMetrics.columns(root.width - 2 * root.gutter);
+    property <bool> ready: NovelsData.grid-more && !NovelsData.grid-error && !NovelsData.grid-busy;
+    property <bool> near-end: root.ready && grid.y + grid.height + root.content-y < root.height + grid.pitch;
+    property <bool> bare: NovelsData.grid-cards.length == 0;
+    property <bool> without-novels: root.bare && !NovelsData.grid-more && !NovelsData.grid-error && !NovelsData.grid-busy;
+    property <int> waiting-rows: root.bare ? 3 : 1;
+    property <length> cards-end: grid.y + (root.bare ? 0px : grid.height + GridMetrics.gap);
+    property <bool> back-focused: FocusState.is(Ids.novels, 61001, 0);
+    property <bool> retry-focused: FocusState.is(Ids.novels, 61002, 0);
+
+    content-width: root.width;
+    content-height: grid.y + grid.height + Tokens.section-gap-wide + ShellLayout.bottom-overlay
+        + (NovelsData.grid-busy ? root.waiting-rows * grid.pitch : NovelsData.grid-error ? Look.row-height : 0px);
+    content-y <=> NovelsData.grid-scroll;
+    init => { NovelsData.columns = root.columns; if root.near-end { NovelsData.more(); } }
+    changed content-y => { HoverCard.open = false; }
+    changed columns => { NovelsData.columns = root.columns; }
+    changed near-end => { if self.near-end { NovelsData.more(); } }
+    changed back-focused => { if root.back-focused { root.glide-to(0px); } }
+    changed retry-focused => { if root.retry-focused { root.reveal(grid.y + grid.height, Look.row-height); } }
+
+    head := HorizontalLayout {
+        x: root.gutter;
+        y: ShellLayout.page-top + Tokens.section-gap;
+        width: root.width - 2 * root.gutter;
+        height: self.preferred-height;
+        spacing: Tokens.chip-gap;
+        alignment: start;
+
+        if !Form.phone: Button {
+            text: "Back";
+            icon: @image-url("assets/icons/chevron-left.svg");
+            has-icon: true;
+            focused: root.back-focused;
+            cross-axis-self-alignment: center;
+            clicked => { NovelsData.close-grid(); }
+        }
+        PageTitle { text: NovelsData.grid-title; }
+    }
+
+    grid := VirtualGrid {
+        x: root.gutter;
+        y: head.y + head.height + Tokens.section-gap;
+        width: root.width - 2 * root.gutter;
+        posters: NovelsData.grid-cards;
+        columns: root.columns;
+        section-id: Ids.novels;
+        row-id: Ids.novel-grid-row;
+        owner: 6;
+        viewport-top: -root.content-y - self.y;
+        viewport-height: root.height;
+        open(id) => { NovelsData.select(id); }
+        window-changed(first, last) => { NovelsData.grid-window(first, last); }
+        reveal(top, height) => { root.reveal(self.y + top, height); }
+    }
+
+    if NovelsData.grid-busy: WaitingGrid {
+        x: grid.x;
+        y: root.cards-end;
+        width: grid.width;
+        columns: root.columns;
+        rows: root.waiting-rows;
+        gap: GridMetrics.gap;
+    }
+
+    if NovelsData.grid-error || root.without-novels: RowNotice {
+        x: grid.x;
+        y: root.cards-end;
+        width: grid.width;
+        text: !NovelsData.grid-error ? "No novels in this genre yet"
+            : root.bare ? "Couldn’t load these novels" : "Couldn’t load more novels";
+        action: NovelsData.grid-error ? "Try again" : "";
+        warning: NovelsData.grid-error;
+        focused: root.retry-focused;
+        pressed => { NovelsData.more(); }
+    }
+}
+
 export component NovelsPage inherits Rectangle {
+    property <bool> beyond-landing: NovelsData.entry || NovelsData.grid;
+    property <bool> listing: NovelsData.grid;
+
+    changed listing => { HoverCard.open = false; }
+    changed beyond-landing => { if root.beyond-landing { PageArt.home-pictured = false; } }
     background: Theme.background;
 
-    if !NovelsData.entry: ReadingPage {
+    if NovelsData.grid: NovelGrid { }
+    if !root.beyond-landing: ReadingPage {
         novel: true;
         notice: NovelsData.notice;
         shelves: NovelsData.shelves;

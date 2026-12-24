@@ -19,7 +19,6 @@ use crate::{
     AppWindow, DownloadPhase, DownloadStatus, Feature, Feed, HoverCard, Ids, MangaChapterRow,
     MangaData, MangaRow, Notice, NoticeAct, NoticeKind, Poster, Slide, TitlePersonRow,
     artwork::Kind,
-    browser,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
@@ -783,6 +782,7 @@ impl MangaController {
         data.set_query(title.title.as_str().into());
         data.set_cover(self.ctx.cards.artwork.image(&title.cover, Kind::Cover));
         data.set_banner(self.ctx.cards.artwork.image(&title.banner, Kind::Banner));
+        data.set_bannerless(title.banner.is_empty() || title.banner == title.cover);
         data.set_progress_text(
             entry
                 .map(|entry| entry.progress.to_string())
@@ -1501,20 +1501,9 @@ impl MangaController {
         let Some(id) = self.id else {
             return;
         };
-        let url = format!("https://anilist.co/manga/{id}");
-        let ctx = self.ctx.clone();
 
-        self.ctx.spawn(
-            async move { tokio::task::spawn_blocking(move || browser::open(&url)).await },
-            move |result| match result {
-                Ok(Ok(opened)) => {
-                    if let Some(notice) = opened.notice("AniList link") {
-                        ctx.toast(&notice);
-                    }
-                }
-                _ => ctx.toast("Couldn’t open AniList. Try again."),
-            },
-        );
+        self.ctx
+            .browse(format!("https://anilist.co/manga/{id}"), "AniList link");
     }
 
     fn set_rows(&self, mut rows: VisibleRows) {
@@ -2114,7 +2103,7 @@ impl Controller for MangaController {
             if let Some(chapter) = chapter {
                 self.select(chapter as i32);
             }
-        } else if row == 60000 {
+        } else if row == reading::TOOLS as usize {
             self.ctx.open(Page::Books);
         } else if row == 0 {
             let feature = ui.global::<MangaData>().get_feature();

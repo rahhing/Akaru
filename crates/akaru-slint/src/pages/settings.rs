@@ -67,7 +67,7 @@ use table::{Described, Setting, find};
 
 const MORE: &str = "more:";
 const EXPORT_NAME: &str = "akaru-settings.json";
-const LICENSES: [(&str, &str); 11] = [
+const LICENSES: [(&str, &str); 12] = [
     (
         "Anime4K",
         include_str!("../../../../assets/licenses/Anime4K-MIT.txt"),
@@ -111,6 +111,10 @@ const LICENSES: [(&str, &str); 11] = [
     (
         "Remix Icon",
         include_str!("../../../../assets/licenses/remixicon-1.0.txt"),
+    ),
+    (
+        "yt-dlp-rs and EJS",
+        include_str!("../../../../assets/licenses/yt-dlp-rs-Unlicense.txt"),
     ),
 ];
 

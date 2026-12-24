@@ -1,0 +1,19 @@
+[package]
+name = "akaru-web-video"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+url = { version = "2.5.9", default-features = false, features = ["std"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tokio = { version = "1.55.0", default-features = false, features = ["io-util", "process", "rt", "time"] }
+
+[dev-dependencies]
+tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }
+tokio = { version = "1.55.0", default-features = false, features = ["macros", "test-util"] }

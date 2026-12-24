@@ -45,7 +45,7 @@ pub(super) const STYLE: Style = Style {
         control_corner: 4.0,
         surface: SurfaceForm::Line,
         control: ControlForm::Block,
-        tabs: TabForm::Line,
+        tabs: TabForm::Open,
         heading: HeadingForm::Masthead,
         section: SectionForm::Ruled,
         section_size: 28.0,

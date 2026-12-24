@@ -125,6 +125,12 @@ impl Replay {
 
                         assert_eq!(request.body, expected);
                     }
+                    ExpectBody::Json(expected) => {
+                        let actual: Value = serde_json::from_slice(&request.body).unwrap();
+
+                        assert_eq!(request.headers["content-type"], "application/json");
+                        assert_eq!(actual, expected);
+                    }
                     ExpectBody::Raw(content_type, bytes) => {
                         assert_eq!(request.headers["content-type"], content_type);
                         assert_eq!(request.body, bytes);
@@ -293,6 +299,7 @@ enum ExpectBody {
     Empty,
     Form(Vec<(&'static str, String)>),
     Multipart(Vec<(&'static str, Vec<u8>, bool)>),
+    Json(Value),
     Raw(&'static str, Vec<u8>),
 }
 

@@ -10,7 +10,8 @@ use tokio::time::sleep;
 use url::Url;
 
 use super::{
-    ActiveWorker, EngineInner, JOBS, expected_payload_bytes, now_timestamp, worker::run_worker,
+    ActiveWorker, EngineInner, JOBS, QueueHalt, expected_payload_bytes, load_job, now_timestamp,
+    worker::run_worker,
 };
 use crate::{
     error::DownloadEngineError,
@@ -59,18 +60,23 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
 
     let halt = inner.queue_halted.read().clone();
 
-    if let Some(QueueHaltReason::DiskFull {
-        required_bytes,
-        available_bytes,
+    if let Some(QueueHalt {
+        global_key,
+        reason:
+            QueueHaltReason::DiskFull {
+                required_bytes,
+                available_bytes,
+            },
     }) = halt
     {
         let Ok(available) = inner.disk_probe.available_bytes(&root) else {
             return Some(Duration::from_secs(5));
         };
-        let recovered = match required_bytes {
+        let fits = match required_bytes {
             Some(bytes) => available >= bytes.saturating_add(meta.settings.min_free_bytes),
             None => available > available_bytes && available >= meta.settings.min_free_bytes,
         };
+        let recovered = fits || !needs_room(&inner.store, &global_key);
 
         if !recovered || transition_disk_full_to_queued(inner).is_err() {
             return Some(Duration::from_secs(5));
@@ -196,7 +202,10 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
                 None
             };
 
-            *inner.queue_halted.write() = Some(halt.clone());
+            *inner.queue_halted.write() = Some(QueueHalt {
+                global_key: job.global_key.clone(),
+                reason: halt.clone(),
+            });
             if let Some(updated) = updated {
                 let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
             }
@@ -253,6 +262,21 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
     earliest_retry.map(|ms| Duration::from_millis(u64::try_from(ms.max(10)).unwrap_or(1000)))
 }
 
+fn needs_room(store: &Store, global_key: &str) -> bool {
+    load_job(store, global_key).is_ok_and(|job| {
+        job.is_some_and(|job| {
+            matches!(
+                job.state,
+                DownloadState::Running
+                    | DownloadState::Failed { .. }
+                    | DownloadState::Waiting {
+                        reason: WaitReason::DiskFull { .. }
+                    }
+            )
+        })
+    })
+}
+
 fn load_all_jobs(store: &Store) -> Result<Vec<DownloadJob>, DownloadEngineError> {
     let read = store.read()?;
     let Some(table) = read.open_if_exists(&JOBS)? else {
@@ -281,6 +305,9 @@ fn schedule_transition(
 
     if job.state != snapshot.state || job.created_at != snapshot.created_at {
         return Ok(None);
+    }
+    if let Payload::WebVideo(web) = &mut job.payload {
+        web.joining = false;
     }
     job.state = state;
     job.updated_at = now;
@@ -403,6 +430,7 @@ fn transition_disk_full_to_queued(inner: &EngineInner) -> Result<(), DownloadEng
 fn primary_host(payload: &Payload) -> String {
     let url = match payload {
         Payload::HttpFile(http) => Some(http.primary.source.url.as_str()),
+        Payload::WebVideo(web) => Some(web.url.as_str()),
         Payload::HlsVod(hls) => Some(hls.playlist_url.as_str()),
         Payload::FileSet(set) => set.files.first().map(|entry| entry.source.url.as_str()),
         Payload::TorrentFile(_) | Payload::InlineFile { .. } => None,

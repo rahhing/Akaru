@@ -11,6 +11,7 @@ import { SelectField, TextField } from "components/field.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { Motion } from "components/motion.slint";
 import { Modal, Presence } from "components/overlay.slint";
+import { FillPicture } from "components/picture.slint";
 import { Segmented } from "components/tabs.slint";
 import { Controls } from "components/controls.slint";
 import { EmptyState } from "components/empty-state.slint";
@@ -754,12 +755,7 @@ export component DownloadsPage inherits Rectangle {
                             clip: true;
                             background: Theme.subtle-highlight;
 
-                            if card.cover.width > 0: Image {
-                                width: parent.width;
-                                height: parent.height;
-                                source: card.cover;
-                                image-fit: cover;
-                            }
+                            if card.cover.width > 0: FillPicture { source: card.cover; }
 
                             if card.cover.width == 0: Icon {
                                 x: 13px;

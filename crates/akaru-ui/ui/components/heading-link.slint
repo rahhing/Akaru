@@ -1,0 +1,44 @@
+import { FocusRing } from "basics.slint";
+import { Controls } from "controls.slint";
+import { GlowIcon } from "glow.slint";
+import { Motion } from "motion.slint";
+import { Tokens } from "../generated/tokens.slint";
+
+export component HeadingLink inherits Rectangle {
+    in property <string> text;
+    in property <length> text-width;
+    in property <length> icon-size: 18px;
+    in property <bool> focused;
+    callback open();
+
+    width: root.text-width + root.icon-size + 8px;
+    height: 36px;
+    accessible-role: button;
+    accessible-label: "Open " + root.text;
+    accessible-action-default => { root.open(); }
+
+    GlowIcon {
+        x: root.text-width + (touch.has-hover ? 10px : 8px);
+        source: @image-url("../assets/icons/chevron-right.svg");
+        size: root.icon-size;
+        rest: 0.48;
+        lit: root.focused;
+        near: touch.has-hover;
+
+        animate x { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    FocusRing {
+        x: -10px;
+        width: parent.width + 18px;
+        height: parent.height;
+        radius: Controls.corner(36px, true);
+        spread: 0px;
+        shown: root.focused;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open(); }
+    }
+}

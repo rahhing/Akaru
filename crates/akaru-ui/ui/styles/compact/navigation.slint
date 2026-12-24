@@ -1,4 +1,5 @@
 import { Icon } from "../../components/basics.slint";
+import { GlowIcon, GlowText } from "../../components/glow.slint";
 import { AkaruLogo } from "../../components/logo.slint";
 import { Motion } from "../../components/motion.slint";
 import { NavItem } from "../../data.slint";
@@ -39,27 +40,25 @@ component SideLink inherits NavigationTarget {
     tip-side: TipSide.right;
     height: SideMetrics.row;
     border-radius: 6px;
-    background: Theme.ink.with-alpha(root.current || root.focused ? 0.1 : root.hovered ? 0.055 : 0);
 
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-    Icon {
+    GlowIcon {
         x: root.narrow ? (root.width - self.width) / 2 : 10px;
         source: root.item.icon;
         size: 16px;
-        tint: root.ink;
+        rest: 0.64;
+        lit: root.lit;
+        near: root.near;
     }
 
-    if !root.narrow: Text {
+    if !root.narrow: GlowText {
         x: 37px;
         width: max(0px, root.width - self.x - (root.item.badge == "" ? 8px : 18px + 8px * root.item.badge.character-count));
         height: parent.height;
         text: root.item.label;
-        color: root.ink;
         font-size: 13px;
-        font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
-        overflow: elide;
-        vertical-alignment: center;
+        rest: 0.64;
+        lit: root.lit;
+        near: root.near;
     }
 
     if !root.narrow && root.item.badge != "": Text {

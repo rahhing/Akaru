@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use akaru_app::{WatchEntry, WatchOrder, WatchState};
 
 use super::*;
-use crate::{WatchOrderData, WatchOrderLabel, WatchOrderNode};
+use crate::{FocusState, WatchOrderData, WatchOrderLabel, WatchOrderNode};
 
 const NODE_W: f32 = 292.;
 const NODE_H: f32 = 124.;
@@ -496,6 +496,7 @@ impl Scene {
             };
 
             data.set_focused(next as i32);
+            ui.global::<FocusState>().set_visible(true);
             scene.camera.borrow_mut().center(&layout, next);
             drop(layout);
             scene.publish_camera(&data);

@@ -1,4 +1,4 @@
-import { FillPicture } from "../components/picture.slint";
+import { FillPicture, WordsAt } from "../components/picture.slint";
 import { Motion } from "../components/motion.slint";
 import { SlideFacts } from "../components/hero.slint";
 import { Slide } from "../data.slint";
@@ -35,7 +35,7 @@ export component PhoneSpotlight inherits Rectangle {
         width: root.width;
         height: root.height;
         source: root.slide.cover.width > 0 && !Form.sideways ? root.slide.cover : root.slide.banner;
-        focus-y: 0.24;
+        words: WordsAt.foot(0.45);
         opacity: 0.35 + 0.65 * root.seen;
     }
 

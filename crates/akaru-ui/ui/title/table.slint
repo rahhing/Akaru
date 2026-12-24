@@ -3,6 +3,7 @@ import { Tokens } from "../generated/tokens.slint";
 import { EpisodeRow } from "../data.slint";
 import { Look } from "../styles.slint";
 import { Icon } from "../components/basics.slint";
+import { GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
 import { Surfaces } from "../components/surface.slint";
 import { EpisodeBase } from "episodes.slint";
@@ -33,7 +34,7 @@ component TableRow inherits EpisodeBase {
     property <length> name-end: (root.item.date != "" ? root.date-x : root.length-x) - 16px;
 
     border-radius: Look.row-corner;
-    background: Theme.ink.with-alpha(root.hot ? 0.10 : root.current ? 0.072 : 0);
+    background: Theme.ink.with-alpha(root.hot ? 0.07 : 0);
     controls-x: self.width - TableMetrics.controls - 2px;
     controls-y: (self.height - 36px) / 2;
     controls-across: true;
@@ -52,15 +53,18 @@ component TableRow inherits EpisodeBase {
         width: TableMetrics.number - 8px;
         text: root.item.number > 0 ? root.item.number : "";
     }
-    Cell {
+    GlowText {
         x: root.name-x;
         width: max(0px, root.name-end - self.x - (root.protected-episode ? 76px : 0px));
+        height: TableMetrics.row;
         text: root.name;
         font-size: 14px;
-        font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
-        color: Theme.ink.with-alpha(root.hot || root.current ? 1 : root.item.watched ? 0.56 : 0.9);
-
-        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        font-weight: Tokens.weight-medium;
+        rest: root.item.watched ? 0.56 : 0.9;
+        touched: 1;
+        lit: root.current;
+        near: root.hot;
+        glowing: root.current;
     }
     Cell {
         x: root.date-x;

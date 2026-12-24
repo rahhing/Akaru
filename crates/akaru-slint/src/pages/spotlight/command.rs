@@ -1,3 +1,5 @@
+use super::link::web_link;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Anime,
@@ -5,6 +7,8 @@ pub enum Command {
     Library,
     Search,
     Advanced,
+    Go,
+    Link,
     Magnet,
     Logs,
     Reload,
@@ -42,6 +46,16 @@ pub const COMMANDS: &[Definition] = &[
         name: "advanced",
         label: "Search with every filter",
         command: Command::Advanced,
+    },
+    Definition {
+        name: "go",
+        label: "Open a page or a setting",
+        command: Command::Go,
+    },
+    Definition {
+        name: "link",
+        label: "Play or download from a web link",
+        command: Command::Link,
     },
     Definition {
         name: "magnet",
@@ -85,6 +99,8 @@ pub fn parse(input: &str) -> Input<'_> {
             .is_some_and(|prefix| prefix.eq_ignore_ascii_case("magnet:?"))
         {
             Input::Command(Command::Magnet, input.trim())
+        } else if web_link(input.trim()).is_some() {
+            Input::Command(Command::Link, input.trim())
         } else {
             Input::Query(input.trim())
         };
@@ -113,6 +129,19 @@ pub fn parse(input: &str) -> Input<'_> {
         Input::Commands(name)
     } else {
         Input::UnknownCommand
+    }
+}
+
+impl Input<'_> {
+    pub fn searches(&self) -> bool {
+        matches!(
+            self,
+            Self::Query(_)
+                | Self::Command(
+                    Command::Anime | Command::Manga | Command::Library | Command::Search,
+                    _
+                )
+        )
     }
 }
 
@@ -148,6 +177,16 @@ mod tests {
             Input::Command(Command::Library, "library")
         );
         assert_eq!(parse("/search "), Input::Command(Command::Search, ""));
+        assert_eq!(parse("/go sett"), Input::Command(Command::Go, "sett"));
+    }
+
+    #[test]
+    fn only_titles_are_searched_for() {
+        assert!(parse("dune").searches());
+        assert!(parse("/manga dune").searches());
+        assert!(!parse("").searches());
+        assert!(!parse("/go dune").searches());
+        assert!(!parse("/logs").searches());
     }
 
     #[test]
@@ -168,6 +207,14 @@ mod tests {
         assert_eq!(
             parse("magnet:?xt=urn:btih:example"),
             Input::Command(Command::Magnet, "magnet:?xt=urn:btih:example")
+        );
+        assert_eq!(
+            parse(" https://example.org/watch?v=1 "),
+            Input::Command(Command::Link, "https://example.org/watch?v=1")
+        );
+        assert_eq!(
+            parse("/link example.org/watch"),
+            Input::Command(Command::Link, "example.org/watch")
         );
     }
 }

@@ -26,6 +26,8 @@ import { ArtworkAccent } from "components/artwork-accent.slint";
 export { ArtworkAccent }
 import { ArtworkGlow, BackdropFeatures, BackdropFrame, BackdropFraming, MediaBackdrop, PageArt } from "components/banner.slint";
 export { BackdropFeatures, BackdropFrame, BackdropFraming }
+import { PictureFraming, PictureSpot, PictureWords } from "components/picture.slint";
+export { PictureFraming, PictureSpot, PictureWords }
 import { MangaChapterRow, MangaData, MangaImage, MangaPage, MangaReaderData, MangaRow, MangaShelf } from "reading.slint";
 import { NovelPicker, NovelSection, NovelsData, NovelsPage } from "novels.slint";
 import { ReadingStory } from "reading-data.slint";
@@ -111,10 +113,10 @@ import { ReleaseFacts, StreamRow, StreamingData } from "streaming.slint";
 
 export { ReleaseFacts, StreamRow, StreamingData }
 
-import { SearchBest, SearchChip, SearchData, SearchFilterGroup, SearchMode, SearchMood, SearchPage, SearchShelfRow, SearchSide, SentenceWord, SpotlightCover, SpotlightData, SpotlightGroup, SpotlightOverlay, SpotlightPresence, SpotlightRow } from "search.slint";
+import { SearchBest, SearchChip, SearchData, SearchFilterGroup, SearchMode, SearchMood, SearchPage, SearchShelfRow, SearchSide, SentenceWord, SpotlightCover, SpotlightData, SpotlightGroup, SpotlightLink, SpotlightOverlay, SpotlightPresence, SpotlightRow, SpotlightTool } from "search.slint";
 import { LiveTvData, LiveTvDialog, LiveTvPage, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel } from "live-tv.slint";
 
-export { SearchBest, SearchChip, SearchData, SearchFilterGroup, SearchMode, SearchMood, SearchShelfRow, SearchSide, SentenceWord, SpotlightCover, SpotlightData, SpotlightGroup, SpotlightRow }
+export { SearchBest, SearchChip, SearchData, SearchFilterGroup, SearchMode, SearchMood, SearchShelfRow, SearchSide, SentenceWord, SpotlightCover, SpotlightData, SpotlightGroup, SpotlightLink, SpotlightRow, SpotlightTool }
 export { LiveTvData, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel }
 
 import { SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SeerrSheet } from "seerr.slint";
@@ -202,12 +204,16 @@ export component AppWindow inherits Window {
             : page == PageKind.accounts ? "Profiles & accounts" : root.settings-page(page) ? "Settings" : "";
     }
 
+    property <length> page-area: viewport.width;
+    changed page-area => { PageLayout.page-width = self.page-area; }
+
     property <string> shown-name: root.page-name(root.shown-page);
     init => {
         Feed.page = root.shown-page;
         Deed.page = root.shown-page;
         PagePlace.name = root.shown-name;
         root.measure();
+        PageLayout.page-width = root.page-area;
         Form.safe = root.insets;
         Form.back-shown = root.nested;
     }
@@ -230,7 +236,7 @@ export component AppWindow inherits Window {
     property <bool> phone: Form.phone;
     changed phone => { Form.changed-form(); }
     property <bool> nested: root.shown-page == PageKind.title || root.shown-page == PageKind.library || root.shown-page == PageKind.manga-title
-        || root.shown-page == PageKind.settings-server-sign-in || (root.shown-page == PageKind.novels && NovelsData.entry) || root.shown-page == PageKind.books
+        || root.shown-page == PageKind.settings-server-sign-in || (root.shown-page == PageKind.novels && (NovelsData.entry || NovelsData.grid)) || root.shown-page == PageKind.books
         || (root.shown-page == PageKind.settings && Form.slim && SettingsData.inside) || root.shown-page == PageKind.accounts;
     changed nested => { Form.back-shown = root.nested; }
     changed shown-page => { Feed.page = root.shown-page; Deed.page = root.shown-page; }

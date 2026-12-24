@@ -54,6 +54,7 @@ pub use trailers::Trailer;
 mod units;
 mod views;
 mod watch_order;
+mod web_video;
 use std::{path::PathBuf, sync::Arc};
 
 pub use actions::{ActionError, ActionOutcome, ActionUnavailable, ItemAction, MediaAction};
@@ -103,6 +104,10 @@ pub use akaru_types::{
     MediaDuration, OnlineEpisodeRef, PeerFileRef, PersonKey, PluginId, PluginPageId, ProfileId,
     SeasonMetadata, ServerBackend, ServerId, ServerItemId, SpecialCode, Timestamp, TitleKey,
     TitleKind, TmdbKey, TmdbKind, TorrentCandidateId, VersionId,
+};
+pub use akaru_web_video::{
+    WebChoice, WebLink, WebList, WebPick, WebQuality, WebSubtitle, WebVideo, WebVideoError,
+    WebVideoFound,
 };
 pub use anilist::*;
 pub use binge::{BingeCountdown, NextAction, QueueItem, ResolvedNext, automatic_skip, skip_target};
@@ -183,6 +188,7 @@ pub use tts::{
 pub use units::{count_text, size_text};
 pub use views::{Subscription, Vector, VectorDiff, View, ViewSubscription, ViewUpdate};
 pub use watch_order::{LibrarySpan, ListProgress, WatchEntry, WatchOrder, WatchState};
+pub use web_video::{WebPlayback, web_video_download_key};
 
 use crate::{
     catalog::Catalog,
@@ -224,6 +230,7 @@ pub struct App {
     link: link::LinkHub,
     reading: reading::Reading,
     lookups: title_metadata::Lookups,
+    web_videos: web_video::Cache,
     tts: tts::ReadAloud,
 }
 
@@ -283,14 +290,7 @@ impl App {
         options: MediaOptions,
         local: LocalLibrary,
     ) -> Result<Self, StartError> {
-        let fallback_root = config
-            .database_path
-            .parent()
-            .map(|parent| parent.join("downloads"))
-            .unwrap_or_else(|| std::env::temp_dir().join("akaru-downloads"));
-        let root = akaru_downloads::default_downloads_root()
-            .ok()
-            .or(Some(fallback_root));
+        let root = Some(downloads_root(&config));
 
         Self::from_scope_with_downloads(
             scope,
@@ -415,6 +415,7 @@ impl App {
             link: link::LinkHub::new(secrets),
             reading: reading::Reading::new(),
             lookups: title_metadata::Lookups::default(),
+            web_videos: web_video::Cache::default(),
             tts: tts::ReadAloud::default(),
             scope,
         }
@@ -935,6 +936,19 @@ fn empty_local_library(scope: &AppScope) -> LocalLibrary {
         None,
         Vec::new(),
     )
+}
+
+fn downloads_root(config: &StartConfig) -> PathBuf {
+    let beside_the_database = || match config.database_path.parent() {
+        Some(parent) => parent.join("downloads"),
+        None => std::env::temp_dir().join("akaru-downloads"),
+    };
+
+    if config.synthetic_catalog {
+        beside_the_database()
+    } else {
+        akaru_downloads::default_downloads_root().unwrap_or_else(|_| beside_the_database())
+    }
 }
 
 fn open_downloads(

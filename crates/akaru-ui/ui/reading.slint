@@ -1,4 +1,4 @@
-import { FillPicture } from "components/picture.slint";
+import { FillPicture, WordsAt } from "components/picture.slint";
 import { SpotlightMotion, SpotlightCopy } from "components/hero.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { PhoneHomes, StyleHomes } from "mounted-styles.slint";
@@ -122,6 +122,7 @@ export component ReadingSpotlight inherits Rectangle {
         width: root.width;
         height: root.height;
         source: root.item.banner;
+        words: WordsAt.corner(0.55, 0.7);
         opacity: self.source.width > 0 ? 1 : 0;
         animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
     }
@@ -138,7 +139,7 @@ export component ReadingSpotlight inherits Rectangle {
         background: Theme.ink.with-alpha(0.08);
         clip: true;
         Icon { source: @image-url("assets/icons/book-open.svg"); size: 44px; tint: Theme.muted-highlight; }
-        Image { width: parent.width; height: parent.height; image-fit: cover; source: root.item.cover; }
+        FillPicture { source: root.item.cover; }
     }
 
     hit := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }

@@ -346,6 +346,58 @@ fn nothing_shows_through_the_pinned_masthead() {
     assert!(passed_under, "nothing bright came near the bar");
 }
 
+fn lines_end_at_the_edges(shots: &Shots, page_start: usize) -> Vec<bool> {
+    let page_end = shots.pump.width - 1;
+    let middle = (page_start + page_end) / 2;
+    let half = (page_end - page_start) / 4;
+    let background = row_of(shots, shots.size.height as usize - 1)[page_end];
+
+    (0..shots.size.height as usize)
+        .map(|y| row_of(shots, y))
+        .filter(|row| {
+            row[middle] != background
+                && row[middle..middle + half]
+                    .iter()
+                    .all(|pixel| *pixel == row[middle])
+        })
+        .map(|row| row[page_start] != background && row[page_end] != background)
+        .collect()
+}
+
+#[test]
+fn the_lines_of_a_magazine_page_run_to_the_edges_of_the_window() {
+    let shots = stage();
+    let home = shots.ui.global::<HomeData>();
+
+    let at_the_top = lines_end_at_the_edges(&shots, 0);
+
+    home.set_scroll(-700.);
+    shots.advance(Duration::from_secs(1));
+
+    let scrolled = lines_end_at_the_edges(&shots, 0);
+
+    home.set_scroll(0.);
+    dress(&shots.ui, NavigationPosition::Left);
+    for _ in 0..4 {
+        shots.advance(Duration::from_millis(400));
+    }
+
+    let bar = shots.ui.global::<ShellLayout>().get_left().ceil() as usize;
+    let beside_a_bar = lines_end_at_the_edges(&shots, bar);
+
+    assert!(bar > 0);
+    assert!(at_the_top.len() >= 3, "{at_the_top:?}");
+    assert!(scrolled.len() >= 2, "{scrolled:?}");
+    assert!(!beside_a_bar.is_empty());
+
+    assert!(at_the_top.iter().all(|reached| *reached), "{at_the_top:?}");
+    assert!(scrolled.iter().all(|reached| *reached), "{scrolled:?}");
+    assert!(
+        beside_a_bar.iter().all(|reached| *reached),
+        "{beside_a_bar:?}"
+    );
+}
+
 #[test]
 fn a_bar_somebody_placed_replaces_the_masthead() {
     let (pump, ui, _context) = review_window(WINDOW.width, WINDOW.height);
@@ -556,7 +608,6 @@ fn magazine_shots(size: PhysicalSize, bar: NavigationPosition) {
     let state = ui.global::<FocusState>();
     let screen = size.height as f32;
 
-    crate::smart_backdrop::bind(ui);
     dress(ui, bar);
     full_home(ui);
     settled(&shots, "top.png");

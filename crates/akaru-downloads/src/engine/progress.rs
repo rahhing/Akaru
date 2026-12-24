@@ -9,14 +9,23 @@ pub(super) fn maybe_emit_progress(inner: &EngineInner, job: &DownloadJob, last_e
     if last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
         *last_emit = Instant::now();
 
-        let _ = update_job(&inner.store, &job.global_key, |entry| {
-            entry.progress = job.progress.clone();
-            entry.updated_at = now_timestamp();
-        });
-        let _ = inner
-            .events
-            .send(DownloadEvent::Updated(Box::new(job.clone())));
+        emit_progress(inner, job);
     }
+}
+
+pub(super) fn emit_progress(inner: &EngineInner, job: &DownloadJob) {
+    let _ = update_job(&inner.store, &job.global_key, |entry| {
+        entry.progress = job.progress.clone();
+        if let (crate::Payload::WebVideo(current), crate::Payload::WebVideo(next)) =
+            (&mut entry.payload, &job.payload)
+        {
+            current.joining = next.joining;
+        }
+        entry.updated_at = now_timestamp();
+    });
+    let _ = inner
+        .events
+        .send(DownloadEvent::Updated(Box::new(job.clone())));
 }
 
 pub(super) struct SpeedMeter {

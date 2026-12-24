@@ -5,10 +5,11 @@ import { PageHeading } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
-import { InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow } from "data.slint";
+import { InboxFileRow, InboxGroupRow, InboxScanRow } from "data.slint";
 import { Ids } from "state.slint";
 import { MatchInboxData } from "pages.slint";
 import { Checkbox, Icon } from "components/basics.slint";
+import { GlowText } from "components/glow.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
 import { Pane, PressPane } from "components/pane.slint";
@@ -484,7 +485,6 @@ export component MatchInboxPage inherits Rectangle {
 
                 for group[index] in root.groups: Pane {
                     height: group-layout.preferred-height;
-                    marked: group.active;
 
                     group-layout := VerticalLayout {
                         padding: 16px;
@@ -495,12 +495,11 @@ export component MatchInboxPage inherits Rectangle {
                         VerticalLayout {
                             spacing: 3px;
 
-                            Text {
+                            GlowText {
                                 text: group.folder;
-                                color: Theme.ink;
                                 font-size: 16px;
-                                font-weight: Tokens.weight-semibold;
-                                overflow: elide;
+                                lit: group.active;
+                                rest: 0.92;
                             }
 
                             Text {

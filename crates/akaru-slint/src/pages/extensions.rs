@@ -21,7 +21,7 @@ use slint::{
 
 use crate::{
     AppWindow, ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData,
-    ExtensionRepositoryData, ExtensionsData, Ids, browser,
+    ExtensionRepositoryData, ExtensionsData, Ids,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::{ExtensionShelf, Page},
@@ -830,26 +830,7 @@ impl ExtensionsController {
             return;
         }
 
-        let url = url.to_owned();
-        let weak = self.me.clone();
-
-        self.ctx.spawn(
-            async move { tokio::task::spawn_blocking(move || browser::open(&url)).await },
-            move |result| {
-                let Some(this) = weak.upgrade() else {
-                    return;
-                };
-
-                match result {
-                    Ok(Ok(opened)) => {
-                        if let Some(notice) = opened.notice("extension link") {
-                            this.ctx.toast(&notice);
-                        }
-                    }
-                    _ => this.ctx.toast("Couldn’t open the link. Try again."),
-                }
-            },
-        );
+        self.ctx.browse(url.to_owned(), "extension link");
     }
 
     fn update_all(&self) {

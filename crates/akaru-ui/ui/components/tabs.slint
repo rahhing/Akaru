@@ -3,60 +3,15 @@ import { Tokens } from "../generated/tokens.slint";
 import { FocusState, Ids } from "../state.slint";
 import { FocusRing } from "basics.slint";
 import { Controls, Glass } from "buttons.slint";
-import { Look, TabForm } from "../styles.slint";
+import { HeadingForm, Look, TabForm } from "../styles.slint";
+import { ScrollGlide } from "glide.slint";
 import { GlowText } from "glow.slint";
-import { Motion, SoftLight } from "motion.slint";
-
-export component TabLight inherits Rectangle {
-    in property <int> selection;
-    in property <length> target-x;
-    in property <length> target-y;
-    in property <length> target-width;
-    in property <length> target-height;
-    in property <length> inset;
-    in property <bool> shown: true;
-    property <bool> placed;
-
-    function place() {
-        if root.target-width > 0px { root.placed = true; }
-    }
-    init => { root.place(); }
-    changed target-width => { root.place(); }
-
-    if Look.tabs == TabForm.glow: SoftLight {
-        width: root.width;
-        height: root.height;
-        selection: root.selection;
-        target-x: root.target-x;
-        target-y: root.target-y;
-        target-width: root.target-width;
-        target-height: root.target-height;
-        shown: root.shown;
-    }
-
-    if Look.tabs == TabForm.line || Look.tabs == TabForm.tile: Rectangle {
-        property <bool> line: Look.tabs == TabForm.line;
-
-        x: root.target-x + (self.line ? root.inset : 0px);
-        y: root.target-y + (self.line ? root.target-height - self.height : 0px);
-        width: max(0px, root.target-width - (self.line ? 2 * root.inset : 0px));
-        height: self.line ? 2px : root.target-height;
-        border-radius: self.line ? 0px : Controls.corner(root.target-height, true);
-        background: self.line ? Theme.ink : Theme.ink.with-alpha(0.12);
-        opacity: root.shown && root.placed ? 1 : 0;
-        animate x, width { duration: root.placed ? Motion.glide : 0ms; easing: Tokens.ease-glide; }
-        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
-    }
-}
+import { Motion } from "motion.slint";
 
 global TabLook {
-    out property <bool> boxed: Look.tabs == TabForm.glow || Look.tabs == TabForm.tile;
-    out property <bool> glowing: Look.tabs == TabForm.glow || Look.tabs == TabForm.word;
-    out property <float> rest: Look.tabs == TabForm.word ? 0.46 : 0.6;
-
-    public pure function touched(strength: float) -> brush {
-        return Look.tabs == TabForm.tile ? Theme.ink.with-alpha(strength) : transparent;
-    }
+    out property <bool> boxed: Look.tabs == TabForm.boxed;
+    out property <float> rest: self.boxed ? 0.6 : 0.46;
+    out property <length> size: self.boxed || Look.heading == HeadingForm.dense ? Tokens.text-sm : Tokens.text-base;
 }
 
 export component Segmented inherits Rectangle {
@@ -87,28 +42,15 @@ export component Segmented inherits Rectangle {
         root.selected(index);
     }
 
-    property <length> pill-x;
-    property <length> pill-width;
-
     height: root.size;
     width: root.span > 0px ? root.span : triggers.preferred-width - 2 * root.flush;
     opacity: root.enabled ? 1 : 0.5;
     border-radius: Controls.corner(self.height, true);
-    border-width: root.outlined && Look.tabs == TabForm.glow ? 1px : 0px;
+    border-width: root.outlined && TabLook.boxed ? 1px : 0px;
     border-color: Theme.ink.with-alpha(root.glass ? 0.13 : 0.08);
     background: !TabLook.boxed ? transparent : root.glass ? Glass.tint
-        : root.filled || (Look.tabs == TabForm.tile && root.outlined) ? Theme.ink.with-alpha(0.045) : transparent;
+        : root.filled ? Theme.ink.with-alpha(0.045) : transparent;
     backdrop-blur: root.glass && TabLook.boxed && root.blur-enabled && Glass.blurred ? Glass.blur : 0px;
-
-    if !TabLook.glowing: TabLight {
-        inset: Tokens.segment-padding-x;
-        width: parent.width;
-        height: parent.height;
-        target-x: root.pill-x + triggers.x;
-        target-y: 1px;
-        target-width: root.pill-width;
-        target-height: root.height - 2px;
-    }
 
     triggers := HorizontalLayout {
         x: root.span > 0px ? 0px : -root.flush;
@@ -123,10 +65,6 @@ export component Segmented inherits Rectangle {
             property <bool> focused: index == root.stop || tab-focus.has-focus || FocusState.is(root.section-id, root.row-id, index);
 
             function sync() {
-                if self.is-current {
-                    root.pill-x = self.x;
-                    root.pill-width = self.width;
-                }
                 if self.focused || (self.is-current && FocusState.index-in(root.section-id, root.row-id) < 0) {
                     root.reveal(self.x, self.width);
                 }
@@ -147,9 +85,6 @@ export component Segmented inherits Rectangle {
             width: root.span > 0px ? (root.span - 4px) / max(1, root.items.length) : text.text-width + 2 * Tokens.segment-padding-x;
             height: root.part-height;
             border-radius: Controls.corner(self.height, true);
-            background: touch.pressed ? TabLook.touched(0.13)
-                : self.focused || (touch.has-hover && !self.is-current) ? TabLook.touched(0.08) : transparent;
-            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
             accessible-role: tab;
             accessible-label: label;
             accessible-item-selectable: true;
@@ -159,11 +94,10 @@ export component Segmented inherits Rectangle {
 
             text := GlowText {
                 text: label;
-                font-size: Look.tabs == TabForm.word ? Tokens.text-base : Tokens.text-sm;
+                font-size: TabLook.size;
                 font-weight: trigger.is-current ? Tokens.weight-semibold : Tokens.weight-medium;
                 horizontal-alignment: center;
                 rest: TabLook.rest;
-                glowing: TabLook.glowing;
                 lit: trigger.is-current;
                 near: trigger.focused || touch.has-hover;
             }
@@ -195,6 +129,76 @@ export component Segmented inherits Rectangle {
     }
 }
 
+export component WordStrip inherits Rectangle {
+    in property <length> content-width;
+    in property <length> reach: 20px;
+    property <length> rise: min(root.reach, 8px);
+    property <bool> overflows: root.content-width > root.width;
+    property <length> kept-left;
+    property <length> kept-span;
+
+    function settle() {
+        if root.width <= 0px || root.kept-span <= 0px { return; }
+        let shown = clamp(scroll.content-x, root.width - root.kept-left - root.kept-span, -root.kept-left);
+        glide.to(clamp(shown, min(0px, root.width - root.content-width), 0px));
+    }
+
+    public function show(left: length, span: length) {
+        root.kept-left = left;
+        root.kept-span = span;
+        root.settle();
+    }
+
+    changed width => { root.settle(); }
+
+    glide := ScrollGlide {
+        position: scroll.content-x;
+        moved(place) => { scroll.content-x = place; }
+    }
+
+    scroll := Flickable {
+        x: -root.reach;
+        y: -root.rise;
+        width: root.width + 2 * root.reach;
+        height: root.height + 2 * root.rise;
+        content-width: max(self.width, root.content-width + 2 * root.reach);
+        content-height: self.height;
+        interactive: root.overflows;
+        mouse-drag-pan-enabled: root.overflows;
+
+        Rectangle {
+            x: root.reach;
+            y: root.rise;
+            width: max(root.width, root.content-width);
+            height: root.height;
+
+            @children
+        }
+    }
+}
+
+export component SegmentedStrip inherits WordStrip {
+    in property <[string]> items;
+    in property <int> section-id;
+    in property <int> row-id;
+    in-out property <int> current;
+    callback selected(int);
+
+    height: picker.height;
+    reach: TabLook.boxed ? 0px : 20px;
+    content-width: picker.width;
+
+    picker := Segmented {
+        x: 0px;
+        items: root.items;
+        section-id: root.section-id;
+        row-id: root.row-id;
+        current <=> root.current;
+        selected(index) => { root.selected(index); }
+        reveal(left, span) => { root.show(left, span); }
+    }
+}
+
 component Chip inherits Rectangle {
     in property <string> text;
     in property <bool> current;
@@ -204,7 +208,6 @@ component Chip inherits Rectangle {
     width: label.text-width + 2 * Tokens.chip-padding;
     height: Tokens.chip-height;
     border-radius: Controls.corner(self.height, true);
-    background: TabLook.touched(touch.pressed ? 0.14 : root.focused || touch.has-hover ? 0.07 : 0);
     transform-scale: touch.pressed ? Motion.press-scale : 1;
     accessible-role: button;
     accessible-label: root.text;
@@ -212,15 +215,14 @@ component Chip inherits Rectangle {
     accessible-item-selected: root.current;
     accessible-action-default => { root.clicked(); }
 
-    animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     label := GlowText {
         text: root.text;
-        font-size: Tokens.text-base;
+        font-size: Look.heading == HeadingForm.dense ? Tokens.text-sm : Tokens.text-base;
         font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
         horizontal-alignment: center;
         rest: TabLook.rest;
-        glowing: TabLook.glowing;
         lit: root.current;
         near: touch.has-hover || root.focused;
     }
@@ -259,19 +261,6 @@ export component GenreChips inherits Flickable {
     content-width: max(self.width, chips.preferred-width);
     content-height: self.height;
 
-    property <length> light-x;
-    property <length> light-width;
-    if !TabLook.glowing: TabLight {
-        inset: Tokens.chip-padding;
-        width: root.content-width;
-        height: root.height;
-        target-x: root.light-x;
-        target-y: 16px;
-        target-width: root.light-width;
-        target-height: Tokens.chip-height;
-        shown: root.current >= 0 && root.current < root.genres.length;
-    }
-
     chips := HorizontalLayout {
         width: root.content-width;
         height: root.height;
@@ -284,16 +273,11 @@ export component GenreChips inherits Flickable {
 
         for genre[index] in root.genres: Chip {
             function place() {
-                if self.current {
-                    root.light-x = self.x;
-                    root.light-width = self.width;
-                }
                 if self.focused {
                     root.content-x = clamp(root.content-x, min(0px, root.width - self.x - self.width - 8px), max(8px - self.x, root.width - root.content-width));
                 }
             }
             init => { self.place(); }
-            changed current => { self.place(); }
             changed focused => { self.place(); }
             changed width => { self.place(); }
             changed x => { self.place(); }

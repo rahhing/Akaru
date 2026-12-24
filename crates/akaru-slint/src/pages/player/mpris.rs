@@ -152,6 +152,7 @@ impl PlayerController {
             can_play: true,
             can_seek: snapshot.seekable,
             can_next: playback.trailer.is_none()
+                && playback.web.is_none()
                 && (playing.has_next_episode
                     || (playback.streaming.is_none() && self.ctx.app.has_queued_items())),
             can_previous: playing.can_go_previous(),
@@ -411,6 +412,7 @@ impl PlayerController {
                 }) {
                     return;
                 }
+
                 let prepared = match prepared {
                     Ok(Some(prepared)) => prepared,
                     Ok(None) => return,
@@ -537,6 +539,7 @@ impl PlayerController {
 
         if duration.is_some_and(|duration| position > duration) {
             let can_advance = playback.trailer.is_none()
+                && playback.web.is_none()
                 && (playing.has_next_episode
                     || (playback.streaming.is_none() && self.ctx.app.has_queued_items()));
 

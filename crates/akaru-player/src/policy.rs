@@ -62,6 +62,7 @@ pub const WRITE_HANG_LIMIT: Duration = Duration::from_secs(6);
 pub enum OperationKind {
     Write,
     Read,
+    SideFile,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

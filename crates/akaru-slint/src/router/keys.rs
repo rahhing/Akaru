@@ -84,7 +84,7 @@ impl Router {
         let editing = ui.global::<FieldFocus>().get_editing() && pressed.mouse_history().is_none();
 
         match self.settings.global(pressed) {
-            Some(GlobalAction::HistoryBack) if !editing => return self.back(),
+            Some(GlobalAction::HistoryBack) if !editing => return self.page_back() || self.back(),
             Some(GlobalAction::HistoryForward) if !editing => return self.forward(),
             _ => {}
         }
@@ -123,6 +123,12 @@ impl Router {
             self.settle_field(&ui, &controller);
         }
         handled
+    }
+
+    fn page_back(&self) -> bool {
+        let controller = self.active.borrow().clone();
+
+        !self.loading() && controller.is_some_and(|controller| controller.back())
     }
 
     fn more_menu_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {

@@ -1,4 +1,5 @@
 import { Reveal } from "../../components/motion.slint";
+import { WordsAt } from "../../components/picture.slint";
 import { Theme } from "../../generated/theme.slint";
 import { HomeFeature, HomePicture } from "../../home/feature.slint";
 import { OpeningFrame } from "../../home/opening.slint";
@@ -21,8 +22,8 @@ export component StyleOpening inherits OpeningFrame {
 
         HomePicture {
             source: root.artwork;
+            words: WordsAt.above-shelves(0.5, root.shelves-top / root.art-height);
             dimmed: root.portrait;
-            focus-y: 0.34;
         }
         Rectangle {
             background: @linear-gradient(90deg, Theme.background 4%, Theme.background.with-alpha(0.78) 34%, Theme.background.with-alpha(0) 72%);

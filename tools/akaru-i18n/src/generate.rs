@@ -169,11 +169,18 @@ fn xcstrings(source: &Catalog, catalogs: &Catalogs) -> Value {
                 })
                 .collect::<BTreeMap<_, _>>();
 
-            let mut entry = json!({ "extractionState": "manual", "localizations": localizations });
+            let comment = source
+                .comments
+                .get(key)
+                .map(|text| ("comment", json!(text)));
 
-            if let Some(comment) = source.comments.get(key) {
-                entry["comment"] = json!(comment);
-            }
+            let entry = [
+                ("extractionState", json!("manual")),
+                ("localizations", json!(localizations)),
+            ]
+            .into_iter()
+            .chain(comment)
+            .collect::<BTreeMap<_, _>>();
 
             (key, entry)
         })

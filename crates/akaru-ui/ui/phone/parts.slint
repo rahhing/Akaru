@@ -2,7 +2,7 @@ import { FocusRing, Icon } from "../components/basics.slint";
 import { Controls } from "../components/controls.slint";
 import { GlowIcon, GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
-import { FillPicture } from "../components/picture.slint";
+import { FillPicture, PictureWords, WordsAt } from "../components/picture.slint";
 import { CountBadge } from "../components/nav-bar.slint";
 import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
@@ -191,13 +191,14 @@ export component WordTabs inherits Flickable {
 export component UprightPicture inherits Rectangle {
     in property <image> cover;
     in property <image> banner;
+    in property <PictureWords> words: WordsAt.foot(0.4);
 
     clip: true;
     background: Theme.paper;
 
     FillPicture {
         source: root.cover.width > 0 && (root.width < root.height * 1.2 || root.banner.width == 0) ? root.cover : root.banner;
-        focus-y: 0.22;
+        words: root.words;
     }
 }
 

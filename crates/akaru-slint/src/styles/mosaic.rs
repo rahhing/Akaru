@@ -44,7 +44,7 @@ pub(super) const STYLE: Style = Style {
         control_corner: 12.0,
         surface: SurfaceForm::Tile,
         control: ControlForm::Block,
-        tabs: TabForm::Tile,
+        tabs: TabForm::Boxed,
         heading: HeadingForm::Dense,
         page_size: 24.0,
         section: SectionForm::Small,
@@ -328,7 +328,34 @@ fn arranged(ui: &AppWindow, space: Space) -> MosaicBoard {
     let wanted: Vec<_> = shelves.iter().map(|(_, wish)| *wish).collect();
 
     let (sources, wishes): (Vec<_>, Vec<_>) = gather(&wanted, extras).into_iter().unzip();
-    let tiles = if feed.get_waiting() {
+    let before = ui.global::<crate::NovelsData>().get_filter_before();
+
+    let split = if feed.get_novel() && before > 1 {
+        sources
+            .iter()
+            .position(|source| *source == Source::Shelf((before - 1) as usize))
+    } else {
+        None
+    };
+    let tiles = if let Some(at) = split {
+        let mut tiles = board::arrange(&wishes[..at], space);
+
+        let y = tiles
+            .iter()
+            .map(|tile| tile.area.bottom())
+            .fold(0., f32::max)
+            + board::GAP;
+
+        tiles.extend(
+            board::arrange(&wishes[at..], space)
+                .into_iter()
+                .map(|mut tile| {
+                    tile.area.y += y;
+                    tile
+                }),
+        );
+        tiles
+    } else if feed.get_waiting() {
         board::arrange_waiting(&wishes, space)
     } else {
         board::arrange(&wishes, space)

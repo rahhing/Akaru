@@ -3,7 +3,7 @@ import { Button, ButtonIntent } from "../components/buttons.slint";
 import { CardPicture, ShelfHeading } from "../components/carousel.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { PageLayout } from "../components/page-layout.slint";
-import { FillPicture } from "../components/picture.slint";
+import { FillPicture, WordsAt } from "../components/picture.slint";
 import { PosterCard, PosterMetrics, PosterRail } from "../components/poster.slint";
 import { RowLight } from "../components/surface.slint";
 import { WaitingGrid } from "../components/waiting.slint";
@@ -35,14 +35,12 @@ export component BestMatch inherits Rectangle {
 
         backdrop := CardPicture {
             source: root.best.cover;
+            behind: true;
             width: parent.width;
             height: parent.height;
         }
 
-        Rectangle {
-            background: Theme.background.with-alpha(0.62);
-            backdrop-blur: 40px;
-        }
+        Rectangle { background: Theme.background.with-alpha(0.62); }
 
         Rectangle {
             x: root.pad;
@@ -61,6 +59,7 @@ export component BestMatch inherits Rectangle {
 
     CardPicture {
         source: root.best.wide;
+        words: WordsAt.foot(0.5);
         width: parent.width;
         height: parent.height;
     }
@@ -313,6 +312,7 @@ export component MoodTile inherits Rectangle {
         width: parent.width;
         height: parent.height;
         source: root.mood.art;
+        words: WordsAt.foot(0.36);
         hovered: touch.has-hover;
         pressed: touch.pressed;
     }

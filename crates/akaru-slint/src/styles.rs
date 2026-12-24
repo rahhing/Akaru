@@ -83,7 +83,7 @@ impl Look {
         control_corner: PILL,
         surface: SurfaceForm::Glass,
         control: ControlForm::Pill,
-        tabs: TabForm::Glow,
+        tabs: TabForm::Boxed,
         heading: HeadingForm::Plain,
         page_size: 30.0,
         page_weight: BOLD,
@@ -244,14 +244,24 @@ pub(crate) fn shown(ui: &AppWindow) -> &'static Style {
 pub(crate) fn bind_feeds(ui: &AppWindow) {
     let feed = ui.global::<Feed>();
 
-    feed.on_as_rails(|shelves| {
+    feed.on_as_rails(|shelves, states| {
         shelves.model_tracker().track_row_count_changes();
 
         let rails = (0..shelves.row_count())
             .filter_map(|index| {
                 let shelf = shelves.row_data_tracked(index)?;
+                let phase = states.row_data_tracked(index).unwrap_or_default();
+
                 Some(HomeRail {
                     row: index as i32 + 1,
+                    loading: phase == 1,
+                    failed: phase == 2,
+                    empty: if phase == 2 {
+                        "This list couldn’t be loaded"
+                    } else {
+                        "No novels in this genre yet"
+                    }
+                    .into(),
                     title: shelf.title,
                     posters: shelf.entries,
                     ..Default::default()

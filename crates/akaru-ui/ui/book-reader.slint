@@ -8,7 +8,7 @@ import { Button, ButtonIntent, CapsuleToolbar, Controls, IconButton, PressArea }
 import { Icon } from "components/basics.slint";
 import { SheetFocus, StatusPopout } from "components/overlay.slint";
 import { Motion } from "components/motion.slint";
-import { TabLight } from "components/tabs.slint";
+import { GlowText } from "components/glow.slint";
 import { Look } from "styles.slint";
 import { ReaderScrubber } from "components/reader-scrubber.slint";
 import { BarButton, FieldLabel, KeyHint, OptionRow, OptionTile, PageGesture, ReaderSheet, ReaderSurface, ScrollGlide, SettingsCard, Stepper } from "components/reader-chrome.slint";
@@ -196,9 +196,8 @@ component ThemeTile inherits Rectangle {
     min-width: 0px;
     preferred-width: 0px;
     border-radius: min(20px, Controls.corner(self.height, true));
-    background: hit.has-hover && !root.selected ? Theme.ink.with-alpha(0.06) : transparent;
     transform-scale: hit.pressed ? Motion.press-scale : 1;
-    animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     accessible-role: radio-button;
     accessible-label: BookLook.themes[root.theme];
     accessible-checked: root.selected;
@@ -226,12 +225,11 @@ component ThemeTile inherits Rectangle {
             }
         }
 
-        Text {
+        GlowText {
             text: BookLook.themes[root.theme];
-            color: root.selected ? Theme.ink : Theme.ink.with-alpha(0.62);
-            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             font-size: Tokens.text-sm;
-            vertical-alignment: center;
+            lit: root.selected;
+            near: hit.has-hover;
         }
     }
 
@@ -287,8 +285,6 @@ component BookSettings inherits ReaderSheet {
                     FieldLabel { text: "Reading mode"; }
 
                     OptionRow {
-                        current: BookReaderData.scroll ? 1 : 0;
-
                         OptionTile {
                             text: "Pages";
                             icon: BookLook.mode-icon(false);
@@ -311,8 +307,6 @@ component BookSettings inherits ReaderSheet {
                     FieldLabel { text: "Theme"; }
 
                     OptionRow {
-                        current: BookReaderData.theme;
-                        count: 3;
                         item-height: 64px;
 
                         for name[index] in BookLook.themes: ThemeTile {
@@ -437,32 +431,23 @@ component ContentsPicker inherits ReaderSurface {
                 self.content-y = clamp(-(BookReaderData.toc-index - 3) * root.line, min(0px, self.height - self.content-height), 0px);
             }
 
-            TabLight {
-                target-y: BookReaderData.toc-index * root.line;
-                target-height: root.line;
-                target-width: list.width;
-                selection: BookReaderData.toc-index;
-            }
-
             for entry[index] in BookReaderData.contents: Rectangle {
                 y: index * root.line;
                 width: list.width;
                 height: root.line;
                 border-radius: Look.row-corner;
-                background: pick.has-hover ? Theme.ink.with-alpha(0.08) : transparent;
-                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
                 accessible-role: button;
                 accessible-label: entry;
                 accessible-action-default => { if root.active { root.chosen(index); } }
 
-                Text {
+                GlowText {
                     x: 12px;
                     width: parent.width - 24px;
+                    height: parent.height;
                     text: entry;
-                    color: index == BookReaderData.toc-index ? Theme.ink : Theme.ink.with-alpha(0.66);
                     font-size: Tokens.text-sm;
-                    vertical-alignment: center;
-                    overflow: elide;
+                    lit: index == BookReaderData.toc-index;
+                    near: pick.has-hover || pick.focused;
                 }
 
                 pick := PressArea {

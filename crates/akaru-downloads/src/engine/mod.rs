@@ -5,12 +5,13 @@ mod progress;
 mod satra2;
 mod scheduler;
 mod sync_rules;
+mod web_video;
 mod worker;
 
 use std::{
     collections::{BTreeMap, HashMap},
     future::Future,
-    path::PathBuf,
+    path::{Path, PathBuf},
     pin::Pin,
     sync::{
         Arc,
@@ -44,9 +45,10 @@ use crate::{
         DownloadEvent, DownloadItemMetadata, DownloadJob, DownloadMediaKind, DownloadOwnerRecord,
         DownloadProgress, DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest,
         HttpSource, LocalCopy, OfflineProgressOp, Payload, QueueHaltReason, SourceAuth,
-        SyncRuleLink, SyncRuleRecord, WaitReason,
+        SyncRuleLink, SyncRuleRecord, WaitReason, WebVideoFile, WebVideoPlan,
     },
     storage::{DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag},
+    web_video::WebVideoDetails,
 };
 
 const JOBS: TableSpec<&str, DownloadJob> = TableSpec::new("download_jobs_v1");
@@ -90,6 +92,12 @@ struct ActiveWorker {
     host: String,
 }
 
+#[derive(Clone)]
+struct QueueHalt {
+    global_key: String,
+    reason: QueueHaltReason,
+}
+
 struct EngineInner {
     store: Arc<Store>,
     default_root: PathBuf,
@@ -98,7 +106,7 @@ struct EngineInner {
     disk_probe: Arc<dyn DiskSpaceProbe>,
     runtime: Handle,
     meta: RwLock<EngineMeta>,
-    queue_halted: RwLock<Option<QueueHaltReason>>,
+    queue_halted: RwLock<Option<QueueHalt>>,
     active: Mutex<HashMap<String, Arc<ActiveWorker>>>,
     notify: Notify,
     events: broadcast::Sender<DownloadEvent>,
@@ -337,7 +345,11 @@ impl DownloadEngine {
     }
 
     pub fn queue_halt(&self) -> Option<QueueHaltReason> {
-        self.inner.queue_halted.read().clone()
+        self.inner
+            .queue_halted
+            .read()
+            .as_ref()
+            .map(|halt| halt.reason.clone())
     }
 
     pub fn enqueue(&self, request: EnqueueRequest) -> Result<EnqueueOutcome, DownloadEngineError> {
@@ -385,7 +397,10 @@ impl DownloadEngine {
             Payload::HttpFile(http) => {
                 Some(1 + u32::try_from(http.additional_parts.len()).unwrap_or(0))
             }
-            Payload::HlsVod(_) | Payload::TorrentFile(_) | Payload::InlineFile { .. } => None,
+            Payload::WebVideo(_)
+            | Payload::HlsVod(_)
+            | Payload::TorrentFile(_)
+            | Payload::InlineFile { .. } => None,
         };
         let state = if offline {
             DownloadState::Waiting {
@@ -461,6 +476,8 @@ impl DownloadEngine {
             .inner
             .events
             .send(DownloadEvent::Updated(Box::new(job.clone())));
+
+        self.inner.notify.notify_one();
 
         Ok(job)
     }
@@ -620,12 +637,7 @@ impl DownloadEngine {
     }
 
     pub fn get(&self, global_key: &str) -> Result<Option<DownloadJob>, DownloadEngineError> {
-        let read = self.inner.store.read()?;
-        let Some(table) = read.open_if_exists(&JOBS)? else {
-            return Ok(None);
-        };
-
-        Ok(table.get(global_key)?)
+        load_job(&self.inner.store, global_key)
     }
 
     pub fn list(&self) -> Result<Vec<DownloadJob>, DownloadEngineError> {
@@ -865,9 +877,16 @@ fn recover_on_startup(store: &Store, offline_mode: bool) -> Result<(), DownloadE
 fn find_existing_job(
     table: &akaru_store::WriteTable<'_, &str, DownloadJob>,
     request: &EnqueueRequest,
-) -> Result<Option<DownloadJob>, akaru_store::StoreError> {
+) -> Result<Option<DownloadJob>, DownloadEngineError> {
     if let Some(exact) = table.get(request.global_key.as_str())? {
         return Ok(Some(exact));
+    }
+
+    if let Payload::WebVideo(web) = &request.payload {
+        if let Some(file) = web.file() {
+            ensure_free_path(table, &request.global_key, file)?;
+        }
+        return Ok(None);
     }
 
     let Some(title) = &request.canonical_title else {
@@ -896,6 +915,67 @@ fn find_existing_job(
     }
 
     Ok(None)
+}
+
+fn ensure_free_path(
+    table: &akaru_store::WriteTable<'_, &str, DownloadJob>,
+    global_key: &str,
+    file: &WebVideoFile,
+) -> Result<(), DownloadEngineError> {
+    let stem =
+        |file: &WebVideoFile| Path::new(&file.relative_path.to_lowercase()).with_extension("");
+    let wanted = stem(file);
+
+    for row in table.range(..)? {
+        let (_, job) = row?;
+
+        if let Payload::WebVideo(other) = &job.payload
+            && job.global_key != global_key
+            && other.file().is_some_and(|other| stem(other) == wanted)
+        {
+            return Err(DownloadEngineError::PathInUse);
+        }
+    }
+
+    Ok(())
+}
+
+fn settle_web_video(
+    store: &Store,
+    global_key: &str,
+    details: WebVideoDetails,
+) -> Result<DownloadJob, DownloadEngineError> {
+    let write = store.write()?;
+    let mut table = write.open(&JOBS)?;
+
+    let mut job = table
+        .get(global_key)?
+        .ok_or_else(|| DownloadEngineError::NotFound(global_key.to_owned()))?;
+
+    ensure_free_path(&table, global_key, &details.file)?;
+
+    job.metadata = details.metadata;
+    job.attachments = details.attachments;
+    job.progress.total_bytes = details.file.bytes;
+    job.updated_at = now_timestamp();
+    if let Payload::WebVideo(web) = &mut job.payload {
+        web.plan = WebVideoPlan::File(details.file);
+    }
+
+    table.insert(global_key, &job)?;
+    drop(table);
+    write.commit()?;
+
+    Ok(job)
+}
+
+fn load_job(store: &Store, global_key: &str) -> Result<Option<DownloadJob>, DownloadEngineError> {
+    let read = store.read()?;
+    let Some(table) = read.open_if_exists(&JOBS)? else {
+        return Ok(None);
+    };
+
+    Ok(table.get(global_key)?)
 }
 
 fn update_job(
@@ -929,6 +1009,7 @@ fn expected_payload_bytes(payload: &Payload) -> Option<u64> {
 
             Some(sum)
         }
+        Payload::WebVideo(web) => web.file().and_then(|file| file.bytes),
         Payload::HlsVod(_) => None,
         Payload::TorrentFile(torrent) => Some(torrent.bytes),
         Payload::InlineFile { bytes, .. } => Some(bytes.len() as u64),

@@ -33,6 +33,7 @@ akaru-servers.workspace = true
 akaru-store.workspace = true
 akaru-trackers.workspace = true
 akaru-types.workspace = true
+akaru-web-video.workspace = true
 base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 eyeball-im = { version = "0.9.1", default-features = false }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }

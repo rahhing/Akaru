@@ -49,7 +49,8 @@ esac
 
 cd -- "$root"
 cargo build --locked -p akaru-slint --release --target "$target"
-cp -- "$CARGO_TARGET_DIR/$target/release/akaru-slint.exe" "$work/Akaru/"
+cargo build --locked -p akaru-ytdlp --release --target "$target"
+cp -- "$CARGO_TARGET_DIR/$target/release/akaru-slint.exe" "$CARGO_TARGET_DIR/$target/release/akaru-ytdlp.exe" "$work/Akaru/"
 cp -- "$mpv/"*.dll "$work/Akaru/"
 cp -- "$root/LICENSE" "$work/Akaru/"
 "$root/packaging/copy-asset-notices.sh" "$work/Akaru/AssetLicenses"

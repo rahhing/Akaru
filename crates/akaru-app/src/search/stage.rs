@@ -31,6 +31,7 @@ pub enum SearchSlot {
     Servers,
     Anime,
     Manga,
+    WebNovels,
     Music,
     Extensions,
     Requests,
@@ -42,6 +43,7 @@ impl SearchSlot {
         Self::Servers,
         Self::Anime,
         Self::Manga,
+        Self::WebNovels,
         Self::Music,
         Self::Extensions,
         Self::Requests,
@@ -53,6 +55,7 @@ impl SearchSlot {
             Self::Servers => "your servers",
             Self::Anime => "anime on AniList",
             Self::Manga => "manga on AniList",
+            Self::WebNovels => "web novels on MangaUpdates",
             Self::Music => "music",
             Self::Extensions => "extensions",
             Self::Requests => "requests",
@@ -60,7 +63,7 @@ impl SearchSlot {
     }
 
     fn pages(self) -> bool {
-        matches!(self, Self::Anime | Self::Manga)
+        matches!(self, Self::Anime | Self::Manga | Self::WebNovels)
     }
 }
 
@@ -111,7 +114,8 @@ impl SearchShelf {
                 &[SearchSlot::Library, SearchSlot::Servers, SearchSlot::Anime]
             }
             Self::Shows => &[SearchSlot::Library, SearchSlot::Servers],
-            Self::Manga | Self::Novels => &[SearchSlot::Manga],
+            Self::Manga => &[SearchSlot::Manga],
+            Self::Novels => &[SearchSlot::Manga, SearchSlot::WebNovels],
             Self::Music => &[SearchSlot::Music],
             Self::Requests => &[SearchSlot::Requests],
             Self::Extensions => &[SearchSlot::Extensions],
@@ -123,6 +127,7 @@ impl SearchShelf {
 pub enum HitIdentity {
     Title(TitleKey),
     Manga(AniListId),
+    WebNovel(u64),
     Extension(String),
     Request { show: bool, tmdb: u32 },
 }
@@ -500,6 +505,10 @@ impl App {
                 SearchSource::AniListManga,
                 with_timeout(self.anilist_hits(conditions, AniListKind::Manga, page)).await,
             ),
+            SearchSlot::WebNovels => (
+                SearchSource::MangaUpdates,
+                with_timeout(self.web_novel_hits(conditions, page)).await,
+            ),
             SearchSlot::Extensions => (
                 SearchSource::InstalledExtensions,
                 self.extension_hits(conditions).map(|hits| (hits, false)),
@@ -582,6 +591,16 @@ impl App {
                         area,
                         SearchArea::Everything | SearchArea::Manga | SearchArea::Novels
                     )
+            }
+            SearchSlot::WebNovels => {
+                remote
+                    && !owned
+                    && typed
+                    && matches!(area, SearchArea::Everything | SearchArea::Novels)
+                    && (conditions.formats.is_empty()
+                        || conditions
+                            .formats
+                            .contains(&super::conditions::ReleaseFormat::Novel))
             }
             SearchSlot::Music => {
                 online
@@ -894,6 +913,82 @@ impl App {
             .collect();
 
         Ok((hits, has_more))
+    }
+
+    async fn web_novel_hits(
+        &self,
+        conditions: &SearchConditions,
+        page: u16,
+    ) -> Result<(Vec<StageHit>, bool), SearchSourceError> {
+        let catalogue = self.novel_catalogue(crate::NovelKind::WebNovel).await?;
+        let lists = [crate::NovelList::Search(conditions.text().to_owned())];
+        let genre = conditions.genres.with.first().map(String::as_str);
+
+        let mut pages = catalogue.pages(&lists, genre, u32::from(page)).await?;
+
+        let Some(results) = pages.pop() else {
+            return Ok((Vec::new(), false));
+        };
+        let needle = normalize(conditions.text());
+        let mut scratch = String::new();
+
+        let hits = results
+            .books
+            .into_iter()
+            .filter_map(|book| {
+                let crate::CatalogueBook::Web(book) = book else {
+                    return None;
+                };
+                let rank = rank(&needle, &book.title, std::iter::empty(), &mut scratch);
+                let card = Card {
+                    key: TitleKey::Custom {
+                        source: crate::ExtensionId::new("mangaupdates"),
+                        item: crate::CustomItemId::new(book.id.to_string()),
+                    },
+                    title: book.title,
+                    kind: TitleKind::Manga,
+                    year: book.year.parse().unwrap_or_default(),
+                    score: book
+                        .score
+                        .parse::<f32>()
+                        .ok()
+                        .map(|score| (score * 10.).round() as u8),
+                    artwork: ArtworkSet {
+                        poster: Some(book.cover),
+                        ..Default::default()
+                    },
+                    genres: book.genres,
+                    episode_count: 0,
+                    watched: false,
+                    progress: None,
+                    playable_sources: Vec::new(),
+                    episode: None,
+                };
+
+                if !conditions.accepts(&Candidate {
+                    card: &card,
+                    owned: false,
+                    list: None,
+                }) {
+                    return None;
+                }
+
+                let mut hit = plain_hit(
+                    HitIdentity::WebNovel(book.id),
+                    SearchShelf::Novels,
+                    rank,
+                    SearchHit::Title {
+                        card: Box::new(card),
+                        route: Route::Novels,
+                    },
+                );
+
+                hit.popularity = book.votes;
+                Some(hit)
+            })
+            .collect();
+
+        Ok((hits, results.next.is_some()))
     }
 
     fn extension_hits(

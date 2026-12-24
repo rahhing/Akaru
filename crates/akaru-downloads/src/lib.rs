@@ -3,6 +3,7 @@ mod error;
 mod hls;
 mod model;
 mod storage;
+mod web_video;
 
 pub use engine::{CredentialHeaders, DownloadEngine, summarize_by_title};
 pub use error::{DownloadEngineError, DownloadErrorClass, HlsError, IoErrorKind, StorageError};
@@ -17,7 +18,7 @@ pub use model::{
     HlsVariantPolicy, HlsVodPayload, HttpFilePayload, HttpPartPayload, HttpSource, LocalAttachment,
     LocalCopy, NewOfflineOp, OfflineOpAction, OfflineOpScope, OfflineProgressOp, Payload,
     QueueHaltReason, SourceAuth, SourceKind, SourcePreferenceTier, SyncRuleLink, SyncRuleRecord,
-    TorrentFilePayload, WaitReason,
+    TorrentFilePayload, WaitReason, WebVideoFile, WebVideoPayload, WebVideoPlan,
 };
 pub use storage::{
     DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag, episode_relative_path,
@@ -25,3 +26,4 @@ pub use storage::{
     normalize_extension, part_relative_path, pick_best_candidate, rank_candidates,
     resolve_relative, sanitize_component, sidecar_relative_path,
 };
+pub use web_video::{WebVideoDetails, listed_metadata};

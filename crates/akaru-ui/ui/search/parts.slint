@@ -1,7 +1,7 @@
 import { Icon, FocusRing } from "../components/basics.slint";
 import { Controls } from "../components/controls.slint";
 import { Motion } from "../components/motion.slint";
-import { TabLight } from "../components/tabs.slint";
+import { GlowIcon, GlowText } from "../components/glow.slint";
 import { Look, TabForm } from "../styles.slint";
 import { ArtworkAccent } from "../components/artwork-accent.slint";
 import { Theme } from "../generated/theme.slint";
@@ -14,7 +14,7 @@ export global SearchLook {
     out property <length> best-size: clamp(Look.page-size * 1.4, 28px, 64px);
     out property <length> best-corner: Look.panel-corner * 1.3;
     out property <length> spotlight-corner: Look.panel-corner * 1.5;
-    out property <bool> words: Look.tabs == TabForm.word;
+    out property <bool> words: Look.tabs == TabForm.open;
     out property <float> quiet-ink: self.words ? 0.5 : 0.72;
 
     public pure function question-size(room: length) -> length {
@@ -76,6 +76,7 @@ export component PillChip inherits Rectangle {
     in property <bool> interactive: true;
     in property <string> hint;
     in property <length> size: 38px;
+    in property <bool> bare: Controls.plain;
     callback clicked();
     callback removed();
 
@@ -84,8 +85,8 @@ export component PillChip inherits Rectangle {
     height: root.size;
     width: ceil((row.preferred-width) / 2px) * 2px;
     border-radius: Controls.corner(self.height, true);
-    background: Controls.plain ? transparent : Theme.ink.with-alpha(touch.pressed ? 0.15 : root.hot ? 0.1 : 0.055);
-    border-width: Controls.plain ? 0px : 1px;
+    background: root.bare ? transparent : Theme.ink.with-alpha(touch.pressed ? 0.1 : 0.055);
+    border-width: root.bare ? 0px : 1px;
     border-color: Theme.ink.with-alpha(root.hot ? 0.18 : 0.09);
     accessible-role: button;
     accessible-label: root.text;
@@ -96,15 +97,6 @@ export component PillChip inherits Rectangle {
 
     animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-    TabLight {
-        shown: root.current;
-        inset: Controls.plain ? 4px : 14px;
-        target-x: 0px;
-        target-y: 0px;
-        target-width: root.width;
-        target-height: root.height;
-    }
-
     touch := TouchArea {
         enabled: root.interactive;
         mouse-cursor: pointer;
@@ -112,28 +104,29 @@ export component PillChip inherits Rectangle {
     }
 
     row := HorizontalLayout {
-        padding-left: Controls.plain ? 4px : root.icon == "" ? 16px : 14px;
+        padding-left: root.bare ? 4px : root.icon == "" ? 16px : 14px;
         padding-right: root.removable ? 4px : 16px;
         spacing: 7px;
 
-        if root.icon != "": Icon {
+        if root.icon != "": GlowIcon {
             cross-axis-self-alignment: center;
             size: 15px;
-            tint: Theme.ink.with-alpha(0.7);
+            rest: 0.7;
+            lit: root.current;
+            near: root.hot;
             source: root.icon == "filters" ? @image-url("../assets/icons/sliders-horizontal.svg")
                 : root.icon == "saved" ? @image-url("../assets/icons/star.svg")
                 : root.icon == "advanced" ? @image-url("../assets/icons/type.svg")
                 : @image-url("../assets/icons/plus.svg");
         }
 
-        label := Text {
+        label := GlowText {
             text: root.text;
-            color: Theme.ink.with-alpha(root.crossed ? 0.5 : root.current ? 1 : root.hot ? 0.92 : SearchLook.quiet-ink);
             font-size: root.size < 38px ? 13px : Tokens.text-sm;
             font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
-            vertical-alignment: center;
-
-            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+            rest: root.crossed ? 0.5 : SearchLook.quiet-ink;
+            lit: root.current && !root.crossed;
+            near: root.hot;
 
             if root.crossed: Rectangle {
                 y: round(parent.height / 2 / 1px) * 1px;

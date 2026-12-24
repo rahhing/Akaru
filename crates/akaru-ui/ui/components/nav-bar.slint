@@ -278,7 +278,6 @@ component MenuEntry inherits Rectangle {
     visible: !root.item.hidden;
     height: root.item.hidden ? 0px : 42px;
     border-radius: Look.panel-corner * 0.65;
-    background: Theme.ink.with-alpha(entry-touch.pressed ? 0.14 : entry-touch.has-hover || self.focused ? 0.09 : 0);
     accessible-role: button;
     accessible-label: root.item.label;
     accessible-description: root.item.badge;
@@ -289,31 +288,29 @@ component MenuEntry inherits Rectangle {
     }
 
     transform-scale: entry-touch.pressed ? Motion.press-scale : 1;
-    animate transform-scale, background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     HorizontalLayout {
         padding-left: 13px;
         padding-right: 13px;
         spacing: 13px;
 
-        Icon {
+        GlowIcon {
             y: (parent.height - self.height) / 2;
             source: root.item.icon;
             size: 18px;
-            tint: root.current ? Theme.ink : Theme.ink.with-alpha(0.76);
-
-            animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+            rest: 0.76;
+            lit: root.current;
+            near: entry-touch.has-hover || root.focused;
         }
 
-        Text {
+        GlowText {
             horizontal-stretch: 1;
             text: root.item.label;
-            color: root.current ? Theme.ink : Theme.ink.with-alpha(0.76);
             font-size: 14px;
-            font-weight: Tokens.weight-semibold;
-            vertical-alignment: center;
-
-            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+            rest: 0.76;
+            lit: root.current;
+            near: entry-touch.has-hover || root.focused;
         }
 
         if root.item.badge != "": VerticalLayout {

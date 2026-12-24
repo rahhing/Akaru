@@ -730,7 +730,6 @@ fn stage_shots(size: PhysicalSize, edge: NavigationEdge) {
         focus.set_visible(true);
     };
 
-    crate::smart_backdrop::bind(ui);
     ui.global::<ShellLayout>().set_edge(edge);
     fill(ui);
     home.set_banner(picture("h1", lockers));

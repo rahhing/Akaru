@@ -9,7 +9,7 @@ const PICTURE: Look = Look {
     panel_corner: 22.0,
     row_corner: 14.0,
     surface: SurfaceForm::Bare,
-    tabs: TabForm::Word,
+    tabs: TabForm::Open,
     page_size: 40.0,
     page_weight: SEMIBOLD,
     page_tracking: -0.01,
@@ -57,7 +57,6 @@ const PHONE: Style = Style {
         Block(26.0, 78.0, 16.0, 7.0, 0.8),
     ],
     look: Look {
-        tabs: TabForm::Glow,
         page_size: 34.0,
         spacing: 1.0,
         page_margin: 1.0,

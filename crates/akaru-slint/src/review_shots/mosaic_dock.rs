@@ -137,29 +137,29 @@ fn the_dock_fits_and_pages_end_above_it_in_a_wide_window() {
 }
 
 #[test]
-fn only_the_tile_of_the_open_page_is_larger() {
+fn only_the_tile_of_the_open_page_shows_its_name() {
     let dock = Dock::new(1440, 900);
-    let larger = || -> Vec<String> {
-        let small = dock.tile("Settings").height();
+    let named = || -> Vec<String> {
+        let folded = dock.tile("Settings").width();
 
         dock.links()
             .iter()
-            .filter(|link| dock.tile(&link.label).height() > small + TOUCHING)
+            .filter(|link| dock.tile(&link.label).width() > folded + TOUCHING)
             .map(|link| link.label.to_string())
             .collect()
     };
 
-    assert_eq!(larger(), ["Home"]);
+    assert_eq!(named(), ["Home"]);
 
     dock.go(PageKind::Discover, 6);
     dock.board.rest();
 
-    assert_eq!(larger(), ["Discover"]);
+    assert_eq!(named(), ["Discover"]);
 
     dock.go(PageKind::Stats, STATS);
     dock.board.rest();
 
-    assert_eq!(larger(), ["More"]);
+    assert_eq!(named(), ["More"]);
 }
 
 #[test]
