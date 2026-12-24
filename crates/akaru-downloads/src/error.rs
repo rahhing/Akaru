@@ -3,6 +3,7 @@ use std::{io, path::PathBuf};
 use akaru_net::FetchError;
 use akaru_store::StoreError;
 use akaru_types::ServerId;
+use akaru_web_video::WebVideoError;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -87,10 +88,18 @@ pub enum DownloadErrorClass {
     MissingSource,
     #[error("the server isn’t connected. Sign in to it again")]
     CredentialsUnavailable { server: ServerId },
+    #[error(transparent)]
+    WebVideo(WebVideoError),
 }
 
 impl DownloadErrorClass {
     pub fn is_permanent(&self) -> bool {
+        if let Self::WebVideo(error) = self {
+            return !matches!(
+                error,
+                WebVideoError::TimedOut | WebVideoError::NoAnswer | WebVideoError::Stopped
+            );
+        }
         matches!(
             self,
             Self::Unauthorized

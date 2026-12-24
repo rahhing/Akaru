@@ -5,6 +5,7 @@ mod progress;
 mod satra2;
 mod scheduler;
 mod sync_rules;
+mod web_video;
 mod worker;
 
 use std::{
@@ -385,7 +386,10 @@ impl DownloadEngine {
             Payload::HttpFile(http) => {
                 Some(1 + u32::try_from(http.additional_parts.len()).unwrap_or(0))
             }
-            Payload::HlsVod(_) | Payload::TorrentFile(_) | Payload::InlineFile { .. } => None,
+            Payload::WebVideo(_)
+            | Payload::HlsVod(_)
+            | Payload::TorrentFile(_)
+            | Payload::InlineFile { .. } => None,
         };
         let state = if offline {
             DownloadState::Waiting {
@@ -929,6 +933,7 @@ fn expected_payload_bytes(payload: &Payload) -> Option<u64> {
 
             Some(sum)
         }
+        Payload::WebVideo(web) => web.bytes,
         Payload::HlsVod(_) => None,
         Payload::TorrentFile(torrent) => Some(torrent.bytes),
         Payload::InlineFile { bytes, .. } => Some(bytes.len() as u64),

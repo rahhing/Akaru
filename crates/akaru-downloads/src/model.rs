@@ -5,6 +5,7 @@ use akaru_types::{
     DebridProvider, EpisodeRef, ExtensionId, ProfileId, ServerBackend, ServerId, ServerItemId,
     Timestamp, TitleKey,
 };
+use akaru_web_video::{WebChoice, WebLink};
 use serde::{Deserialize, Serialize};
 
 use crate::error::DownloadErrorClass;
@@ -30,6 +31,9 @@ pub enum SourceKind {
     },
     Direct,
     Torrent,
+    WebVideo {
+        site: String,
+    },
 }
 
 impl SourceKind {
@@ -42,6 +46,7 @@ impl SourceKind {
             Self::Book { source } => format!("book:{source}"),
             Self::Direct => "direct".to_owned(),
             Self::Torrent => "torrent".to_owned(),
+            Self::WebVideo { site } => format!("web:{site}"),
         }
     }
 
@@ -62,6 +67,7 @@ impl SourceKind {
             Self::OnlineStream { provider } | Self::Manga { provider } => provider.to_string(),
             Self::Book { source } => source.clone(),
             Self::Torrent => "Torrent".to_owned(),
+            Self::WebVideo { site } => site.clone(),
             Self::Direct => "Direct".to_owned(),
         }
     }
@@ -184,6 +190,15 @@ pub struct TorrentFilePayload {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct WebVideoPayload {
+    pub url: WebLink,
+    pub choice: WebChoice,
+    pub relative_path: String,
+    pub bytes: Option<u64>,
+    pub joining: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Payload {
     HttpFile(HttpFilePayload),
     HlsVod(HlsVodPayload),
@@ -193,6 +208,7 @@ pub enum Payload {
         bytes: Vec<u8>,
         relative_path: String,
     },
+    WebVideo(WebVideoPayload),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -213,6 +229,7 @@ pub enum AttachmentKind {
 pub enum AttachmentSource {
     Http(HttpSource),
     InlineBytes(Vec<u8>),
+    WebSubtitle,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -445,7 +462,7 @@ impl SourcePreferenceTier {
             SourceKind::OnlineStream { .. } => Self::OnlineStream,
             SourceKind::Manga { .. } => Self::Manga,
             SourceKind::Book { .. } => Self::Book,
-            SourceKind::Direct | SourceKind::Torrent => Self::Direct,
+            SourceKind::Direct | SourceKind::Torrent | SourceKind::WebVideo { .. } => Self::Direct,
         }
     }
 }
