@@ -71,7 +71,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - A notification that pops up goes with a flick to a side or upwards.
 - A sheet stands at the lower edge of a slim phone, over the bar, and goes with a pull downwards
   (`PulledSheet` in `components/overlay.slint`; `Modal`, `Drawer`, `PagePanel`, the source chooser
-  and the notifications are built on it, and the panels of Home take its `SheetPull`). The short line at its top says so. A sheet with a list of its own
+  and the notifications are built on it, and the panels of Home and of a title and the choice of a
+  style take its `SheetPull`). The short line at its top says so. A sheet with a list of its own
   sets `own-list` and is pulled at its head only, so that the list keeps the finger. A pull while
   somebody writes only puts the keyboard away. On tablets and the desktop a sheet stays in the
   middle and cannot be pulled.

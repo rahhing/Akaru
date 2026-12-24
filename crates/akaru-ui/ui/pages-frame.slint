@@ -185,7 +185,7 @@ export component PagePanel inherits PulledSheet {
     callback close();
 
     sheet: !root.menu;
-    pulls: Form.slim && root.trapped && pane.content-y > -1px;
+    pulls: Form.slim && (root.trapped || root.menu) && pane.content-y > -1px;
     let-go => { root.close(); }
     height: min(root.room, body.preferred-height);
     accessible-role: groupbox;

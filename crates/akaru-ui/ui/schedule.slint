@@ -21,7 +21,6 @@ import { DayButton, DateLabel, ReleaseLine, AiredCard, NextCard, WaitingReleases
 export { CalendarCellEntry, CalendarDayCell, ScheduleData }
 
 component SettingsPopover inherits PagePanel {
-    width: 320px;
     menu: true;
     title: "Calendar settings";
     close => { ScheduleData.close-settings(); }
@@ -472,9 +471,10 @@ export component SchedulePage inherits Rectangle {
 
         SettingsPopover {
             presence: root.settings-presence;
+            width: Form.slim ? parent.width - 16px : 320px;
             room: parent.height - 16px;
-            x: parent.width - self.width - root.margin;
-            y: clamp(tools.absolute-position.y - parent.absolute-position.y + tools.height + 8px, 8px, max(8px, parent.height - self.height - 8px))
+            x: parent.width - self.width - (Form.slim ? 8px : root.margin);
+            y: (Form.slim ? parent.height - self.height - 8px : clamp(tools.absolute-position.y - parent.absolute-position.y + tools.height + 8px, 8px, max(8px, parent.height - self.height - 8px)))
                 + (1 - self.presence) * Motion.rise + self.lowered;
         }
 

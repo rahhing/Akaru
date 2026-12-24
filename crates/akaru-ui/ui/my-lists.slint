@@ -602,11 +602,11 @@ export component MyListsPage inherits Rectangle {
         }
 
         FilterMenu {
-            width: min(464px, root.content-width);
+            width: Form.slim ? parent.width - 16px : min(464px, root.content-width);
             presence: root.filter-presence;
             room: parent.height - 16px;
-            x: parent.width - self.width - root.gutter;
-            y: clamp(toolbar.absolute-position.y - parent.absolute-position.y + toolbar.height + 8px, 8px, max(8px, parent.height - self.height - 8px))
+            x: parent.width - self.width - (Form.slim ? 8px : root.gutter);
+            y: (Form.slim ? parent.height - self.height - 8px : clamp(toolbar.absolute-position.y - parent.absolute-position.y + toolbar.height + 8px, 8px, max(8px, parent.height - self.height - 8px)))
                 + (1 - root.filter-presence) * Motion.rise + self.lowered;
         }
 
