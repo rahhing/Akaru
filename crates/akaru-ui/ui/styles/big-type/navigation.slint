@@ -289,10 +289,10 @@ component PlacesMenu inherits NavigationSheet {
 
 export component StyleNavigation inherits NavigationFrame {
     property <length> gutter: PageLayout.gutter(root.width);
-    property <length> middle: 43px;
+    property <length> middle: ShellLayout.lowered + 43px;
     property <length> end: ShellLayout.window-buttons ? max(root.gutter, 146px) : root.gutter;
 
-    room: { top: 84px, buttons-middle: root.middle };
+    room: { top: root.middle + 41px, buttons-middle: root.middle };
     bar-x: tools.x;
     bar-width: tools.width;
     bar-y: root.middle - 19px;
@@ -303,7 +303,7 @@ export component StyleNavigation inherits NavigationFrame {
     tools-in-menu: root.width < 560px;
 
     if root.menu-presence == 0: TopFall {
-        height: 88px;
+        height: root.middle + 45px;
         solid: 0.76;
         words-below: true;
     }
@@ -312,7 +312,7 @@ export component StyleNavigation inherits NavigationFrame {
         x: 0px;
         y: 0px;
         width: root.width - (ShellLayout.window-buttons ? 134px : 0px);
-        height: 84px;
+        height: root.middle + 41px;
         drag => { root.drag(); }
         toggle-maximize => { root.toggle-maximize(); }
     }
@@ -322,7 +322,7 @@ export component StyleNavigation inherits NavigationFrame {
         height: root.height;
         presence: root.menu-presence;
         gutter: root.gutter;
-        top: 108px;
+        top: root.middle + 65px;
         chosen(key) => {
             NavState.more-open = false;
             root.open(key);

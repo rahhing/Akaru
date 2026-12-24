@@ -129,7 +129,7 @@ component ResultToolbar inherits HorizontalLayout {
     min-height: 40px;
     spacing: 12px;
 
-    SectionHeader {
+    if !root.filters || !Form.slim: SectionHeader {
         cross-axis-self-alignment: center;
         horizontal-stretch: 1;
         text: SearchData.area-heading;
@@ -158,6 +158,7 @@ component ResultToolbar inherits HorizontalLayout {
 export component SearchPage inherits Rectangle {
     property <int> focus-request: SearchData.refocus;
     property <bool> input-active: field.editing;
+    property <bool> filtering: SearchData.filters-open;
     property <bool> advanced: SearchData.advanced;
     property <float> big: root.advanced ? 1 : 0;
     property <float> typed: SearchData.mode == SearchMode.idle ? 0 : 1;
@@ -179,10 +180,10 @@ export component SearchPage inherits Rectangle {
     property <bool> narrow: root.width < 1100px;
     property <length> filter-width: clamp(root.width * 0.2, 300px, 372px);
     property <length> big-top: max(16px, ShellLayout.strip-height);
-    property <length> big-size: root.width < 1100px ? Tokens.text-5xl : Tokens.text-big-type;
+    property <length> big-size: Form.slim ? Tokens.text-4xl : root.width < 1100px ? Tokens.text-5xl : Tokens.text-big-type;
     property <length> big-field-y: root.big-top + 60px;
     property <length> big-field-height: root.big-size * 1.38;
-    property <length> count-width: 150px;
+    property <length> count-width: Form.slim ? 0px : 150px;
     property <bool> noticed: SearchData.mode != SearchMode.idle && SearchData.notice != "";
     property <length> notice-room: root.noticed ? 32px : 0px;
 
@@ -198,6 +199,7 @@ export component SearchPage inherits Rectangle {
 
     changed input-active => { SearchData.field-active = self.input-active; }
     changed focus-request => { field.activate(); }
+    changed filtering => { if root.filtering && Form.touch { field.release(); } }
     init => {
         field.activate();
         SearchData.field-active = root.input-active;
@@ -571,11 +573,11 @@ export component SearchPage inherits Rectangle {
             background: Theme.ink.with-alpha(0.18);
         }
 
-        Text {
+        count := Text {
             x: parent.width - root.gutter - self.width;
-            y: root.big-field-y;
-            width: root.count-width;
-            height: root.big-field-height;
+            y: Form.slim ? words.y : root.big-field-y;
+            width: Form.slim ? self.preferred-width : root.count-width;
+            height: Form.slim ? 28px : root.big-field-height;
             text: SearchData.total;
             color: Theme.ink.with-alpha(0.56);
             font-size: 15px;
@@ -586,7 +588,7 @@ export component SearchPage inherits Rectangle {
         words := VerticalLayout {
             x: root.gutter;
             y: root.big-field-y + root.big-field-height + 28px;
-            width: parent.width - 2 * root.gutter;
+            width: parent.width - 2 * root.gutter - (Form.slim ? count.width + 16px : 0px);
             height: self.preferred-height;
             Sentence { size: root.narrow ? 20px : Tokens.text-sentence; }
         }
@@ -709,7 +711,7 @@ export component SearchPage inherits Rectangle {
 
     FilterSheet {
         open: SearchData.filters-open && (!root.advanced || root.narrow);
-        top: root.advanced ? 60px : ShellLayout.page-top;
+        top: root.advanced ? Form.safe.top + 60px : ShellLayout.page-top;
         bottom: root.bottom-space;
     }
 }

@@ -139,23 +139,20 @@ export component ThumbSign inherits Rectangle {
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
-export component WordTabs inherits Flickable {
+export component WordTabs inherits Rectangle {
     in property <[string]> words;
     in property <int> current;
     in property <length> font-size: 20px;
     in property <length> margin: Form.margin;
     callback chosen(int);
 
+    property <length> rise: 16px;
+
     height: Form.target;
-    content-width: max(root.width, row.preferred-width);
-    content-height: root.height;
-    interactive: row.preferred-width > root.width;
 
     function show(x: length, width: length) {
-        root.content-x = clamp((root.width - width) / 2 - x, root.width - root.content-width, 0px);
+        strip.content-x = clamp((root.width - width) / 2 - x, root.width - strip.content-width, 0px);
     }
-
-    animate content-x { duration: glide.running ? Motion.base : 0ms; easing: Tokens.ease-calm; }
 
     glide := Timer {
         interval: 260ms;
@@ -163,43 +160,55 @@ export component WordTabs inherits Flickable {
         triggered => { self.running = false; }
     }
 
-    row := HorizontalLayout {
-        x: 0px;
-        width: self.preferred-width;
-        height: root.height;
-        padding-left: root.margin;
-        padding-right: root.margin;
-        spacing: 22px;
+    strip := Flickable {
+        y: -root.rise;
+        width: root.width;
+        height: root.height + 2 * root.rise;
+        content-width: max(root.width, row.preferred-width);
+        content-height: self.height;
+        interactive: row.preferred-width > root.width;
 
-        for word[index] in root.words: Rectangle {
-            property <float> raised: index == root.current ? 1 : 0;
+        animate content-x { duration: glide.running ? Motion.base : 0ms; easing: Tokens.ease-calm; }
 
-            width: name.text-width;
-            accessible-role: tab;
-            accessible-label: word;
-            accessible-item-selectable: true;
-            accessible-item-selected: index == root.current;
-            accessible-action-default => { root.chosen(index); }
+        row := HorizontalLayout {
+            x: 0px;
+            y: root.rise;
+            width: self.preferred-width;
+            height: root.height;
+            padding-left: root.margin;
+            padding-right: root.margin;
+            spacing: 22px;
 
-            animate raised { duration: Motion.glide; easing: Tokens.ease-glide; }
+            for word[index] in root.words: Rectangle {
+                property <float> raised: index == root.current ? 1 : 0;
 
-            name := GlowText {
-                transform-scale: 1 + 0.05 * parent.raised;
-                text: word;
-                font-size: root.font-size;
-                font-weight: Tokens.weight-semibold;
-                letter-spacing: -0.018 * root.font-size;
-                rest: 0.45;
-                lit: index == root.current;
-            }
+                width: name.text-width;
+                accessible-role: tab;
+                accessible-label: word;
+                accessible-item-selectable: true;
+                accessible-item-selected: index == root.current;
+                accessible-action-default => { root.chosen(index); }
 
-            TouchArea {
-                x: -11px;
-                width: parent.width + 22px;
-                clicked => {
-                    glide.running = true;
-                    root.show(parent.x, parent.width);
-                    root.chosen(index);
+                animate raised { duration: Motion.glide; easing: Tokens.ease-glide; }
+
+                name := GlowText {
+                    transform-scale: 1 + 0.05 * parent.raised;
+                    text: word;
+                    font-size: root.font-size;
+                    font-weight: Tokens.weight-semibold;
+                    letter-spacing: -0.018 * root.font-size;
+                    rest: 0.45;
+                    lit: index == root.current;
+                }
+
+                TouchArea {
+                    x: -11px;
+                    width: parent.width + 22px;
+                    clicked => {
+                        glide.running = true;
+                        root.show(parent.x, parent.width);
+                        root.chosen(index);
+                    }
                 }
             }
         }

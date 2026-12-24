@@ -115,7 +115,8 @@ and the Android tools. It proves that the code fits those systems; it does not b
 
 The iPhone script builds `akaru-slint` as a static library, hands the frameworks it names to Xcode
 and starts `apple/Phone/main.m`, which only calls `akaru_start`. The Android script puts
-`libakaru.so` beside libmpv into an app without Java code of its own. Neither script has run yet.
+`libakaru.so` beside libmpv into an app without Java code of its own. The iPhone script has run in
+the simulators of an iPhone and an iPad. The Android script has not run yet.
 
 ## 8.6 Looking at it without a phone
 
@@ -146,7 +147,7 @@ with a finger, once at 390x844 and once at 834x1194:
 | `touch_extend` | adds a repository, installs an extension, and reads a web novel from it |
 | `touch_listen` | starts Read Aloud from a tapped line of a book |
 | `touch_hear`, `touch_tune` | plays an album with its words, and a channel of Live TV |
-| `touch_track` | edits a list entry, and watching reaches AniList, MyAnimeList, Trakt, Simkl and MDBList |
+| `touch_track` | edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
 | `touch_browse` | turns the seasons of a series, follows the schedule to a title with its related titles and characters, opens a title of Discover, and pastes a web link into Spotlight |
 | `touch_find` | finds a film with search and its filters, and hides spoilers |
 | `touch_ask` | asks Seerr for a season |

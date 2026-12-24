@@ -115,12 +115,12 @@ component SideRule inherits Rectangle {
 export component StyleNavigation inherits NavigationFrame {
     property <bool> cramped: root.width < 1000px;
     property <bool> narrow: root.cramped || ShellLayout.navigation-labels == NavigationLabels.icons-only;
-    property <bool> tall: root.height - ShellLayout.titlebar-inset >= 800px;
-    property <bool> short: root.height - ShellLayout.titlebar-inset < 580px;
+    property <bool> tall: root.height - ShellLayout.head >= 800px;
+    property <bool> short: root.height - ShellLayout.head < 580px;
     property <[NavItem]> tools: [Navigation.downloads, Navigation.notifications, Navigation.settings];
     property <length> column: root.narrow ? SideMetrics.narrow : SideMetrics.wide;
     property <length> inner: root.column - 2 * SideMetrics.padding;
-    property <length> top: ShellLayout.titlebar-inset + 10px;
+    property <length> top: ShellLayout.head + 10px;
 
     function follow(y: length) {
         if places.content-y + y < 0px { places.content-y = min(0px, -y); }

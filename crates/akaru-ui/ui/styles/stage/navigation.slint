@@ -86,7 +86,7 @@ export component StyleNavigation inherits NavigationFrame {
     property <bool> opened: root.pinned || (ShellLayout.expand-navigation && !root.covered && (root.focused || root.lingering));
     property <float> presence: root.opened ? 1 : 0;
     property <length> shown-width: ColumnMetrics.closed + (ColumnMetrics.open - ColumnMetrics.closed) * root.presence;
-    property <length> head: ShellLayout.titlebar-inset + 20px;
+    property <length> head: ShellLayout.head + 20px;
     property <length> foot: 16px;
     property <int> links: Navigation.places.length + Navigation.tools.length + 2;
     property <length> pitch: clamp(floor((root.height - root.head - root.foot - 70px) / root.links / 1px) * 1px, 32px, 50px);

@@ -11,7 +11,7 @@ import { NavigationProfile, NavigationTools, NavigationWords, WindowHandle } fro
 export component StyleNavigation inherits NavigationFrame {
     property <bool> doubled: root.width < 600px;
     property <length> line: 56px;
-    property <length> height-of-bar: root.doubled ? 2 * root.line - 12px : root.line;
+    property <length> height-of-bar: ShellLayout.lowered + (root.doubled ? 2 * root.line - 12px : root.line);
     property <length> gutter: PageLayout.gutter(root.width);
     property <length> leading: max(root.gutter, ShellLayout.titlebar-leading + 12px);
     property <length> trailing: ShellLayout.window-buttons ? 134px : root.gutter;
@@ -52,13 +52,13 @@ export component StyleNavigation inherits NavigationFrame {
 
         AkaruLogo {
             x: root.leading;
-            y: (root.line - self.height) / 2;
+            y: ShellLayout.lowered + (root.line - self.height) / 2;
             width: 28px;
         }
 
         tabs := NavigationWords {
             x: root.leading + 40px;
-            y: (root.line - self.height) / 2;
+            y: ShellLayout.lowered + (root.line - self.height) / 2;
             room: (root.doubled ? root.width - root.trailing : end.x) - self.x - 24px;
             chosen(key) => { root.open(key); }
         }

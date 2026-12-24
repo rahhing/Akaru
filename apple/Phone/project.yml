@@ -38,6 +38,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CADisableMinimumFrameDurationOnPhone: true
         UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
           UISceneConfigurations:
@@ -70,9 +71,21 @@ targets:
       - Tests
     dependencies:
       - target: AkaruPhone
+      - target: OnlyThisMac
+        link: false
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.akaru.mobile.tests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "6.0"
         TARGETED_DEVICE_FAMILY: "1,2"
+  OnlyThisMac:
+    type: framework
+    platform: iOS
+    sources:
+      - OnlyThisMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.akaru.mobile.only-this-mac
+        GENERATE_INFOPLIST_FILE: YES

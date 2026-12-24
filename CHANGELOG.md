@@ -5,9 +5,10 @@
 - Added a version of the whole interface for phones and tablets, made for a finger. Seven of
   the nine styles have their own Home and bar on a phone, Deck is the one it starts with, and
   a tablet on its side keeps all nine. Pages, readers and the player follow the finger, a held
-  title opens its menu, and nothing hides under the keyboard. It runs in tests, which use
-  every large part of it with a simulated finger against made-up services, and in a window on
-  the desktop with `--touch`; it has not run on a phone yet.
+  title opens its menu, and nothing hides under the keyboard. It runs in the simulators of an
+  iPhone and an iPad, in tests that use every large part of it with a simulated finger against
+  made-up services, and in a window on the desktop with `--touch`. It has not run on a real
+  phone or on Android yet.
 - Fixed Akaru Link stopping the app when its window opened while Link was running, and when an
   invite was made or used.
 - Fixed offline mode refusing to play a saved episode of a show matched to TMDB.

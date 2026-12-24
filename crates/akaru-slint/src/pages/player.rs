@@ -39,9 +39,10 @@ use slint::{
 
 use super::{Command, Context, Controller};
 use crate::{
-    AppWindow, FocusState, Form, Ids, Look, MenuRow, PlayerForm, PlayerStyle, SeekSegment, VideoData,
-    VideoFrostRect, VideoMenuKind,
+    AppWindow, FocusState, Form, Ids, Look, MenuRow, PlayerForm, PlayerStyle, SeekSegment,
+    VideoData, VideoFrostRect, VideoMenuKind,
     focus::{self, PageFocus},
+    form,
     keys::Pressed,
     playback::{self, Prepared, Remote, Renewal, StreamItem, Timeline},
 };
@@ -638,7 +639,7 @@ struct WindowMode {
 impl WindowMode {
     fn capture(ui: &AppWindow) -> Self {
         Self {
-            fullscreen: ui.window().is_fullscreen(),
+            fullscreen: form::fills_screen(ui),
             maximized: ui.window().is_maximized(),
         }
     }
@@ -646,8 +647,8 @@ impl WindowMode {
     fn restore(self, ui: &AppWindow) {
         let window = ui.window();
 
-        if window.is_fullscreen() != self.fullscreen {
-            window.set_fullscreen(self.fullscreen);
+        if form::fills_screen(ui) != self.fullscreen {
+            form::fill_screen(ui, self.fullscreen);
         }
         if window.is_maximized() != self.maximized {
             window.set_maximized(self.maximized);
@@ -2300,9 +2301,7 @@ impl PlayerController {
                 self.toggle_pip();
                 self.set_fullscreen(&ui, true);
             }
-            PlayerAction::ToggleFullscreen => {
-                self.set_fullscreen(&ui, !ui.window().is_fullscreen())
-            }
+            PlayerAction::ToggleFullscreen => self.set_fullscreen(&ui, !form::fills_screen(&ui)),
             PlayerAction::Escape if self.pip_compact() => self.toggle_pip(),
             PlayerAction::Escape if self.player_fullscreen(&ui) => self.set_fullscreen(&ui, false),
             PlayerAction::Escape => self.ctx.back(),
@@ -2329,15 +2328,14 @@ impl PlayerController {
     }
 
     fn player_fullscreen(&self, ui: &AppWindow) -> bool {
-        !self.entry_mode.fullscreen && ui.window().is_fullscreen()
+        !self.entry_mode.fullscreen && form::fills_screen(ui)
     }
 
     fn set_fullscreen(&self, ui: &AppWindow, fullscreen: bool) {
         if !fullscreen && !self.entry_mode.fullscreen {
             self.entry_mode.restore(ui);
         } else {
-            ui.window().set_fullscreen(fullscreen);
-            ui.global::<VideoData>().set_fullscreen(fullscreen);
+            form::fill_screen(ui, fullscreen);
         }
         #[cfg(mobile)]
         crate::mobile::lie_sideways(ui, fullscreen);
@@ -2415,12 +2413,11 @@ impl PlayerController {
             HIDE_AFTER
         };
 
-        self.hide_timer
-            .start(TimerMode::SingleShot, rest, move || {
-                if let Some(controller) = me.upgrade() {
-                    controller.hide_controls();
-                }
-            });
+        self.hide_timer.start(TimerMode::SingleShot, rest, move || {
+            if let Some(controller) = me.upgrade() {
+                controller.hide_controls();
+            }
+        });
     }
 
     fn hide_controls(&self) {
@@ -3461,7 +3458,10 @@ impl Controller for PlayerController {
         if let Some(ui) = self.ctx.ui.upgrade() {
             up_next::clear(&ui.global::<VideoData>());
             #[cfg(mobile)]
-            crate::mobile::lie_sideways(&ui, false);
+            {
+                form::fill_screen(&ui, false);
+                crate::mobile::lie_sideways(&ui, false);
+            }
         }
         if let Some(task) = self.tuning.borrow_mut().take() {
             task.abort();

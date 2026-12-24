@@ -309,9 +309,7 @@ impl ThumbnailWorker {
 
         let core = Arc::new(MpvHandle::create()?);
 
-        for (name, value) in profile.options() {
-            core.set_option(&name, &value)?;
-        }
+        core.set_options(&profile)?;
         core.initialize()?;
 
         let read_failures = Arc::new(AtomicU64::new(0));

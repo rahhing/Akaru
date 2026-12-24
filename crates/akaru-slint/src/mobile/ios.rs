@@ -1,21 +1,171 @@
-use std::path::PathBuf;
+use std::{cell::Cell, path::PathBuf, time::Duration};
 
-use i_slint_core::with_existing_context;
-use objc2::MainThreadMarker;
-use objc2_ui_kit::{UIAccessibilityIsReduceMotionEnabled, UIApplication};
+use i_slint_core::{lengths::LogicalEdges, window::WindowInner, with_existing_context};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained};
+use objc2_foundation::NSObject;
+use objc2_ui_kit::{
+    UIAccessibilityIsReduceMotionEnabled, UIApplication, UIResponder, UIUserInterfaceStyle, UIView,
+    UIViewAutoresizing,
+};
 use slint::{
-    ComponentHandle, PlatformError,
+    ComponentHandle, PlatformError, Timer, Weak,
     winit_030::{
         WinitWindowAccessor,
-        winit::platform::ios::{ValidOrientations, WindowExtIOS},
+        winit::{
+            platform::ios::{ValidOrientations, WindowExtIOS},
+            raw_window_handle::{HasWindowHandle, RawWindowHandle},
+            window::Window,
+        },
     },
 };
 
-use crate::AppWindow;
+use crate::{AppWindow, Theme, VideoData};
+
+const LOW: f64 = 500.0;
+
+struct Seen {
+    ui: Weak<AppWindow>,
+    settled: Cell<bool>,
+}
+
+define_class!(
+    #[unsafe(super(UIView, UIResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AkaruEdges"]
+    #[ivars = Seen]
+    struct Edges;
+
+    impl Edges {
+        #[unsafe(method(safeAreaInsetsDidChange))]
+        fn moved(&self) {
+            let _: () = unsafe { msg_send![super(self), safeAreaInsetsDidChange] };
+
+            self.tell();
+        }
+
+        #[unsafe(method(layoutSubviews))]
+        fn resized(&self) {
+            let _: () = unsafe { msg_send![super(self), layoutSubviews] };
+
+            self.tell();
+        }
+    }
+);
+
+impl Edges {
+    fn lie_over(view: &UIView, ui: &AppWindow, main: MainThreadMarker) {
+        let edges = Self::alloc(main).set_ivars(Seen {
+            ui: ui.as_weak(),
+            settled: Cell::new(false),
+        });
+        let edges: Retained<Self> =
+            unsafe { msg_send![super(edges), initWithFrame: view.bounds()] };
+
+        edges.setAutoresizingMask(
+            UIViewAutoresizing::FlexibleWidth | UIViewAutoresizing::FlexibleHeight,
+        );
+        edges.setUserInteractionEnabled(false);
+        view.addSubview(&edges);
+        edges.tell();
+    }
+
+    fn tell(&self) {
+        let Some(ui) = self.ivars().ui.upgrade() else {
+            return;
+        };
+        let edges = self.safeAreaInsets();
+
+        WindowInner::from_pub(ui.window()).set_window_item_safe_area(LogicalEdges::new(
+            edges.top as f32,
+            edges.bottom as f32,
+            edges.left as f32,
+            edges.right as f32,
+        ));
+        show_status(&ui);
+        self.settle();
+    }
+
+    fn settle(&self) {
+        let Some(window) = self
+            .window()
+            .filter(|window| window.windowScene().is_some())
+        else {
+            return;
+        };
+
+        if !self.ivars().settled.replace(true) {
+            Timer::single_shot(Duration::ZERO, move || {
+                let root = window.rootViewController();
+
+                window.setRootViewController(None);
+                window.setRootViewController(root.as_deref());
+            });
+        }
+    }
+}
 
 #[unsafe(no_mangle)]
 pub extern "C" fn akaru_start() {
     let _finished = crate::main();
+}
+
+pub fn watch(ui: &AppWindow) {
+    let weak = ui.as_weak();
+
+    let _waiting = slint::spawn_local(async move {
+        let (Some(ui), Some(main)) = (weak.upgrade(), MainThreadMarker::new()) else {
+            return;
+        };
+        let Ok(window) = ui.window().winit_window().await else {
+            return;
+        };
+
+        if let Some(view) = view(&window) {
+            Edges::lie_over(view, &ui, main);
+        }
+
+        dress(&ui);
+    });
+}
+
+fn view(window: &Window) -> Option<&UIView> {
+    let RawWindowHandle::UiKit(handle) = window.window_handle().ok()?.as_raw() else {
+        return None;
+    };
+
+    Some(unsafe { handle.ui_view.cast::<UIView>().as_ref() })
+}
+
+fn show_status(ui: &AppWindow) {
+    let filled = ui.global::<VideoData>().get_fullscreen();
+
+    ui.window().with_winit_window(|window| {
+        let low = window
+            .outer_size()
+            .to_logical::<f64>(window.scale_factor())
+            .height
+            < LOW;
+
+        window.set_prefers_status_bar_hidden(filled || low);
+    });
+}
+
+pub fn dress(ui: &AppWindow) {
+    let ground = ui.global::<Theme>().get_background();
+    let bright = [ground.red(), ground.green(), ground.blue()]
+        .into_iter()
+        .all(|part| part > 127);
+    let style = if bright {
+        UIUserInterfaceStyle::Light
+    } else {
+        UIUserInterfaceStyle::Dark
+    };
+
+    ui.window().with_winit_window(|window| {
+        if let Some(window) = view(window).and_then(|view| view.window()) {
+            window.setOverrideUserInterfaceStyle(style);
+        }
+    });
 }
 
 pub fn shared_folder() -> Option<PathBuf> {
@@ -53,6 +203,13 @@ pub fn lie_sideways(ui: &AppWindow, on: bool) {
     ui.window().with_winit_window(|window| {
         window.set_valid_orientations(orientations);
         window.set_prefers_home_indicator_hidden(on);
-        window.set_prefers_status_bar_hidden(on);
+
+        if let Some(root) = view(window)
+            .and_then(|view| view.window())
+            .and_then(|window| window.rootViewController())
+        {
+            root.setNeedsUpdateOfSupportedInterfaceOrientations();
+        }
     });
+    show_status(ui);
 }

@@ -24,6 +24,7 @@ export component PageHeading inherits Rectangle {
     property <bool> tooled: tools.content > 0px;
     property <length> gap: Form.slim && root.worded && root.tooled ? 14px : 0px;
     property <length> beside: root.tooled ? tools.preferred-width + root.spacing : 0px;
+    property <length> heading-size: PageLayout.heading-size * (Form.slim ? clamp((root.width - 2px) / max(1px, whole.preferred-width), 0.7, 1) : 1);
 
     property <length> filled: Form.slim ? (root.worded ? words.preferred-height : 0px) + root.gap + tools.height
         : max(words.preferred-height, PageLayout.tools-drop + tools.height);
@@ -33,6 +34,15 @@ export component PageHeading inherits Rectangle {
     vertical-stretch: 0;
     init => { PageHead.place(root.reached); }
     changed reached => { PageHead.place(root.reached); }
+
+    whole := Text {
+        visible: false;
+        width: 0px;
+        text: root.title;
+        font-size: PageLayout.heading-size;
+        font-weight: Look.page-weight;
+        letter-spacing: Look.page-tracking * PageLayout.heading-size;
+    }
 
     words := VerticalLayout {
         x: 0px;
@@ -47,10 +57,10 @@ export component PageHeading inherits Rectangle {
             height: root.named ? PageLayout.heading-height : 0px;
             text: root.title;
             color: Theme.ink;
-            font-size: PageLayout.heading-size;
+            font-size: root.heading-size;
             visible: root.named;
             font-weight: Look.page-weight;
-            letter-spacing: Look.page-tracking * PageLayout.heading-size;
+            letter-spacing: Look.page-tracking * root.heading-size;
             vertical-alignment: center;
             overflow: elide;
         }

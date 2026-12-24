@@ -5,21 +5,21 @@ import { TopFall } from "../../home/top-fall.slint";
 import { ShellLayout } from "../../settings-data.slint";
 
 export component StyleNavigation inherits NavigationFrame {
-    property <length> line: 40px;
+    property <length> line: ShellLayout.lowered + 40px;
     property <length> inset: PageLayout.gutter(root.width);
     property <bool> narrow: root.width < 1200px;
 
-    room: { top: 80px, buttons-middle: root.line };
-    bar-height: 72px;
+    room: { top: root.line + 40px, buttons-middle: root.line };
+    bar-height: root.line + 32px;
     fit: words.fit;
 
-    TopFall { height: 116px; }
+    TopFall { height: root.line + 76px; }
 
     WindowHandle {
         y: 0px;
         width: root.width - (ShellLayout.window-buttons ? 132px : 0px);
         x: 0px;
-        height: 72px;
+        height: root.line + 32px;
         drag => { root.drag(); }
         toggle-maximize => { root.toggle-maximize(); }
     }

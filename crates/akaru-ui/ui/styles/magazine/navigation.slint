@@ -29,14 +29,15 @@ global Masthead {
 export component StyleNavigation inherits NavigationFrame {
     property <length> gutter: PageLayout.gutter(root.width);
     property <bool> named: PagePlace.name != "";
-    property <length> name-height: root.named ? Masthead.name-height(root.height) : Masthead.pinned-top;
-    property <length> travel: root.name-height - Masthead.pinned-top;
+    property <length> pinned-top: ShellLayout.lowered + Masthead.pinned-top;
+    property <length> name-height: root.named ? ShellLayout.lowered + Masthead.name-height(root.height) : root.pinned-top;
+    property <length> travel: root.name-height - root.pinned-top;
     property <float> pinned: root.named ? clamp(PagePlace.travelled / root.travel, 0, 1) : 1;
     property <length> left-edge: max(root.gutter, root.pinned * (ShellLayout.titlebar-leading + 8px));
     property <length> right-edge: root.width - max(root.gutter, root.pinned * (Masthead.window-buttons + 8px));
 
     room: {
-        top: root.named ? root.name-height + Masthead.line + 20px : Masthead.pinned + 8px,
+        top: root.named ? root.name-height + Masthead.line + 20px : ShellLayout.lowered + Masthead.pinned + 8px,
         buttons-middle: Masthead.pinned / 2,
     };
     bar-x: root.left-edge;
@@ -47,15 +48,15 @@ export component StyleNavigation inherits NavigationFrame {
 
     if root.pinned > 0: Rectangle {
         y: 0px;
-        height: Masthead.pinned;
+        height: ShellLayout.lowered + Masthead.pinned;
         background: Theme.background.with-alpha(root.pinned);
     }
 
     if root.named && root.pinned < 1: Text {
         x: max(root.gutter, Masthead.window-buttons, ShellLayout.titlebar-leading) + 8px;
-        y: root.bar-y - root.name-height;
+        y: root.bar-y - root.name-height + ShellLayout.lowered;
         width: parent.width - 2 * self.x;
-        height: root.name-height - 4px;
+        height: root.name-height - ShellLayout.lowered - 4px;
         text: PagePlace.name;
         color: Theme.ink;
         opacity: 1 - root.pinned;

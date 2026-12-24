@@ -1,3 +1,5 @@
+import { Form } from "form.slint";
+
 export enum NavigationEdge { left, right, top, bottom }
 export enum NavigationLabels { icons-only, on-hover, always }
 export enum NavigationLook { classic, floating }
@@ -36,11 +38,13 @@ export global ShellLayout {
     in-out property <float> media-card-scale: 1;
     in-out property <length> titlebar-inset;
     in-out property <length> titlebar-leading;
+    out property <length> head: Form.touch ? Form.safe.top : self.titlebar-inset;
+    out property <length> lowered: Form.touch && !Form.phone ? self.head : 0px;
     out property <bool> floating-top: self.edge == NavigationEdge.top;
     in-out property <bool> window-buttons: true;
-    out property <length> strip-height: self.window-buttons ? 48px : self.titlebar-inset;
-    out property <length> bar-middle: 43px;
-    out property <length> page-top: self.styled ? self.room.top : self.floating-top ? 84px : self.strip-height;
+    out property <length> strip-height: self.window-buttons ? 48px : self.head;
+    out property <length> bar-middle: 43px + max(0px, self.lowered - 10px);
+    out property <length> page-top: self.styled ? self.room.top : self.floating-top ? self.bar-middle + 41px : self.strip-height;
     out property <length> buttons-middle: self.styled && self.room.buttons-middle > 0px ? self.room.buttons-middle
         : !self.styled && self.floating-top ? self.bar-middle : self.strip-height / 2;
     out property <length> bar-height: 60px;

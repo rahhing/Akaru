@@ -83,9 +83,7 @@ impl PlayerSession {
         let id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
         let core = Arc::new(MpvHandle::create()?);
 
-        for (name, value) in config.profile.options() {
-            core.set_option(&name, &value)?;
-        }
+        core.set_options(&config.profile)?;
         core.initialize()?;
         core.request_log_messages(config.profile.log_level.as_mpv())?;
         for property in ObservedProperty::ALL {

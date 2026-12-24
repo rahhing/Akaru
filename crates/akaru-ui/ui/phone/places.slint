@@ -61,21 +61,22 @@ export component PlacesSheet inherits NavigationSheet {
     property <bool> split: Form.sideways;
     property <length> line: round(clamp((root.room - 60px - (root.split ? 0px : others.preferred-height + 22px)) / (root.split ? root.count / 2 : root.count), 38px, Form.roomy ? 68px : 54px) / 1px) * 1px;
     property <length> size: round(root.line * 0.66 / 1px) * 1px;
+    property <length> apart: 24px;
 
     others := FlexboxLayout {
         x: Form.margin;
         y: words.y - self.height - 18px;
-        width: root.width - 2 * Form.margin;
+        width: root.width - 2 * Form.margin + root.apart;
         height: self.preferred-height;
         visible: !root.split;
-        spacing-horizontal: 24px;
         spacing-vertical: 2px;
 
         for item in Navigation.others: Rectangle {
-            width: item.hidden ? 0px : word.width;
+            width: item.hidden ? 0px : word.width + root.apart;
             height: item.hidden ? 0px : 36px;
 
             word := PlaceWord {
+                x: 0px;
                 item: item;
                 height: 36px;
                 size: Form.roomy ? 20px : 17px;

@@ -324,15 +324,17 @@ component ToolSide inherits HorizontalLayout {
     in property <bool> hinted;
     callback picked(int);
 
+    property <length> gap: Form.slim ? 16px : 22px;
+
     width: self.preferred-width;
 
     for tool[index] in root.tools: Rectangle {
         property <bool> shown: tool.aside == root.aside;
 
-        width: self.shown ? word.width + 22px : 0px;
+        width: self.shown ? word.width + root.gap : 0px;
 
         word := ToolWord {
-            x: root.aside ? 22px : 0px;
+            x: root.aside ? root.gap : 0px;
             visible: parent.shown;
             tool: tool;
             chosen: index == root.chosen;
