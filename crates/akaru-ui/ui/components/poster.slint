@@ -1,4 +1,4 @@
-import { Motion } from "motion.slint";
+import { Motion, Veil } from "motion.slint";
 import { CardLift, CardPicture, PlayHint, RailState, RailTouch, RailViewport, ShelfHeading } from "carousel.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { ShellLayout } from "../settings-data.slint";
@@ -496,8 +496,8 @@ export component HoverPopup inherits Rectangle {
     }
 
     in property <float> presence: 1;
-    background: Theme.paper.with-alpha(0.62);
-    backdrop-blur: root.presence * 28px;
+    background: Theme.paper.with-alpha(Veil.over(0.62));
+    backdrop-blur: root.presence * Veil.blur;
     border-radius: Look.panel-corner;
     border-width: 1px;
     border-color: Theme.ink.with-alpha(0.12);

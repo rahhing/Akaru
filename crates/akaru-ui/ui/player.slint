@@ -3,6 +3,7 @@ import { Overlay, Tokens } from "generated/tokens.slint";
 import { VideoData } from "pages.slint";
 import { Icon } from "components/basics.slint";
 import { FillPicture } from "components/picture.slint";
+import { Glass } from "components/buttons.slint";
 import { Motion } from "components/motion.slint";
 import { CompactControls } from "player/compact.slint";
 import { CastStrip, FactSheet } from "player/details.slint";
@@ -166,7 +167,7 @@ export component PlayerPage inherits Rectangle {
         if root.shrink > 0 && root.still-blurs: Rectangle {
             width: root.width;
             height: root.height;
-            backdrop-blur: 64px;
+            backdrop-blur: Glass.clear ? 64px : 0px;
         }
 
         Rectangle {

@@ -1,7 +1,7 @@
 import { MarkOrBack } from "../../components/back-sign.slint";
 import { FocusRing } from "../../components/basics.slint";
 import { GlowIcon, GlowText } from "../../components/glow.slint";
-import { Motion } from "../../components/motion.slint";
+import { Motion, Veil } from "../../components/motion.slint";
 import { CountBadge } from "../../components/nav-bar.slint";
 import { NoticeData } from "../../components/notifications.slint";
 import { NavItem } from "../../data.slint";
@@ -150,8 +150,8 @@ export component StyleNavigation inherits NavigationFrame {
         x: root.shown-width - self.width;
         width: ColumnMetrics.open;
         opacity: root.presence;
-        background: Theme.paper.with-alpha(max(0.9, 1 - ShellLayout.navigation-blend));
-        backdrop-blur: root.presence * ShellLayout.navigation-blur-radius;
+        background: Theme.paper.with-alpha(Veil.over(max(0.9, 1 - ShellLayout.navigation-blend)));
+        backdrop-blur: root.presence * min(ShellLayout.navigation-blur-radius, Veil.blur);
 
         Rectangle {
             x: parent.width - 1px;

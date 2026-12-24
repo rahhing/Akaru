@@ -1,7 +1,7 @@
 import { FocusRing } from "basics.slint";
 import { Button, PressKeys } from "buttons.slint";
 import { GlowText } from "glow.slint";
-import { Motion } from "motion.slint";
+import { Motion, Veil } from "motion.slint";
 import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -178,8 +178,8 @@ export component StyleSheet inherits Rectangle {
         border-radius: Look.panel-corner;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.12);
-        background: Theme.paper.with-alpha(0.62);
-        backdrop-blur: root.presence * 28px;
+        background: Theme.paper.with-alpha(Veil.over(0.62));
+        backdrop-blur: root.presence * Veil.blur;
         drop-shadow-blur: 48px;
         drop-shadow-offset-y: 20px;
         drop-shadow-color: #000000a6;
