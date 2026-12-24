@@ -63,8 +63,12 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   iPhone or iPad, or animations turned off on Android, make Akaru still. It is read when Akaru
   starts and when a setting changes.
 - In the player a tap shows or hides the controls, two taps on a side jump 10 seconds, holding
-  plays faster, a drag across seeks, a drag up on the right changes the volume, a pinch fills the
-  screen, and pulling the upright picture down leaves.
+  doubles the speed, a drag across seeks, a drag up on the right changes the volume, a pinch fills
+  the screen, and pulling the upright picture down leaves. "Speed" in its settings keeps another
+  speed, because there are no keys for it. Neither is offered in a watch party, which sets the
+  speed itself to stay together.
+- In both readers a tap in the middle shows or hides the controls, and a swipe or a tap at the side
+  turns the page.
 - Leaving the app pauses the video. It stays paused when the app comes back. Music goes on.
 
 ## 8.4 What a phone leaves out
@@ -81,10 +85,14 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | The switch to OpenGL for video | it concerns desktop graphics drivers |
 | Opening Akaru through an `akaru://` link | neither system hands the link to Akaru yet |
 | Picture in picture of the system | the picture is drawn by Akaru itself, not by a video layer of the system |
+| Saving a picture of the video | the device takes pictures of its screen itself, and Akaru doesn't write into its photos |
+| Shaders on iPhone and iPad | the picture is worked out by the processor there, and shaders need the graphics chip |
+| "Shortcuts and backup" in Settings, and the cards with keys in the readers | a finger has no keys to choose. A keyboard on a tablet uses the usual ones |
+| The width of the text in a book on a slim phone, and the progress bar of a manga on a phone | the screen is as narrow as the text, and the bar at the thumb shows the progress |
 | Buttons on the lock screen of Android | they need a media session written in Java; iPhone and iPad have them |
 
-`settings/device.rs` holds the rows of Settings that are left out, `Form.picks-files` everything
-that opens a file window.
+`settings/device.rs` holds the rows of Settings that are left out, `SettingsSections.offered` the
+section, and `Form.picks-files` everything that opens a file window.
 
 ## 8.5 The app around it
 
@@ -140,13 +148,13 @@ with a finger, once at 390x844 and once at 834x1194:
 |---|---|
 | `touch_begin` | goes through the first start: a name, a style, a media server, Home |
 | `touch_visit` | opens every place and both kinds of novels with all services there, and nothing asked stays without an answer |
-| `touch_watch` | signs in to Jellyfin or Emby, plays an episode, skips the opening, changes subtitles, goes to the next one; every look of the player on its side |
+| `touch_watch` | signs in to Jellyfin or Emby, plays an episode, skips the opening, changes the subtitles, finds them kept in the next one, plays it faster; every look of the player on its side |
 | `touch_plex` | signs in to Plex, plays an episode, and the server hears how far it came |
 | `touch_stream` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
 | `touch_save` | saves an episode and plays it with the server gone |
-| `touch_manga` | opens a manga from the list, saves a chapter, and reads it with the source gone |
+| `touch_manga` | opens a manga from the list, saves a chapter, reads it with the source gone, turns its pages with a swipe and a tap, and makes it one long strip |
 | `touch_extend` | adds a repository, installs an extension, and reads a web novel from it |
-| `touch_listen` | starts Read Aloud from a tapped line of a book |
+| `touch_listen` | starts Read Aloud from a tapped line of a book, and scrolls the book instead of turning its pages |
 | `touch_hear`, `touch_tune` | plays an album with its words, and a channel of Live TV |
 | `touch_track` | edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
 | `touch_browse` | turns the seasons of a series, follows the schedule to a title with its related titles and characters, opens a title of Discover, and pastes a web link into Spotlight |

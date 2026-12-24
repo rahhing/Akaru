@@ -13,6 +13,7 @@ use crate::{
 };
 
 const ALONE: &str = "watch";
+const ONLY_ON_A_COMPUTER: [&str; 2] = ["Picture in picture", "Save a picture of the video"];
 
 pub(super) fn connect(live: &Live, server: Service) {
     let sign_in = || live.ui.global::<SignInData>().get_step();
@@ -68,10 +69,41 @@ pub(super) fn open_series(live: &Live) {
     live.take("live", "title");
 }
 
+fn open_settings(live: &Live) {
+    let video = live.ui.global::<VideoData>();
+
+    live.press_named("Settings");
+    live.until("the settings", || {
+        video.get_menu() == VideoMenuKind::Settings
+    });
+    live.wait(Duration::from_millis(700));
+}
+
+fn plays_faster(live: &Live) {
+    let video = live.ui.global::<VideoData>();
+
+    live.press_named("Speed 1×");
+    live.until("the speeds", || video.get_menu() == VideoMenuKind::Speed);
+    live.wait(Duration::from_millis(700));
+    live.take("live", "player-speeds");
+    live.press_named(&live.containing("1.5×"));
+    live.until("the film again", || video.get_menu() == VideoMenuKind::None);
+    live.wait(Duration::from_millis(700));
+    open_settings(live);
+
+    assert_eq!(live.containing("Speed"), "Speed 1.5×");
+}
+
 fn watches_an_episode(size: PhysicalSize) {
     let live = Live::new(size);
     let video = live.ui.global::<VideoData>();
     let outside = LogicalPoint::new(size.width as f32 / 2.0, 90.0);
+    let german = || {
+        video
+            .get_subtitle_tracks()
+            .iter()
+            .any(|track| track.chosen && track.name.contains("German"))
+    };
 
     sign_in(&live, Service::Jellyfin);
     open_series(&live);
@@ -103,12 +135,7 @@ fn watches_an_episode(size: PhysicalSize) {
     live.wait(Duration::from_millis(700));
     live.take("live", "subtitles");
     live.press_named("Subtitles, German SRT");
-    live.until("the German subtitles", || {
-        video
-            .get_subtitle_tracks()
-            .iter()
-            .any(|track| track.chosen && track.name.contains("German"))
-    });
+    live.until("the German subtitles", german);
     live.press(outside);
     live.until("the closed menu", || {
         video.get_menu() == VideoMenuKind::None
@@ -120,6 +147,21 @@ fn watches_an_episode(size: PhysicalSize) {
     });
     live.wait(Duration::from_millis(900));
     live.take("live", "second-episode");
+    live.until("the kept subtitles", german);
+    open_settings(&live);
+    live.take("live", "player-settings");
+
+    for row in ONLY_ON_A_COMPUTER {
+        assert!(!live.offered().iter().any(|name| name.contains(row)));
+    }
+
+    plays_faster(&live);
+    live.press_named(&live.containing("Audio and subtitles"));
+    live.until("the usual subtitles", || !german());
+    live.press(outside);
+    live.until("the closed settings", || {
+        video.get_menu() == VideoMenuKind::None
+    });
     live.press_named("Back");
     live.until("the title page again", || {
         live.ui.get_page() == PageKind::Title

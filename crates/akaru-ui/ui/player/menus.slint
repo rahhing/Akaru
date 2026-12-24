@@ -1,3 +1,4 @@
+import { Form } from "../form.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { FocusState, Ids } from "../state.slint";
 import { MenuRow } from "../data.slint";
@@ -49,9 +50,10 @@ export component Panel inherits Rectangle {
 export component RowsMenu inherits Panel {
     in property <length> available;
     property <int> focused-index: FocusState.index-in(Ids.player, Ids.player-menu-row);
+    property <length> pitch: Form.touch ? Form.target : 40px;
 
     width: 320px;
-    height: min(list.preferred-height, root.available, 504px);
+    height: min(list.preferred-height, root.available, Form.touch ? 620px : 504px);
     clip: true;
 
     scroll := Flickable {
@@ -61,7 +63,7 @@ export component RowsMenu inherits Panel {
         property <int> selected: root.focused-index;
         changed selected => {
             if self.selected >= 0 {
-                let top = self.selected * 40px;
+                let top = self.selected * root.pitch;
                 let visible = -self.content-y;
                 let offset = top < visible ? top : max(visible, top + 64px - self.height);
                 self.content-y = -clamp(offset, 0px, max(0px, self.content-height - self.height));
@@ -73,7 +75,7 @@ export component RowsMenu inherits Panel {
             padding: 12px;
 
             if VideoData.menu-rows.length == 0: Text {
-                height: 40px;
+                height: root.pitch;
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 text: "Nothing to choose here";
@@ -82,7 +84,7 @@ export component RowsMenu inherits Panel {
             }
 
             for row[index] in VideoData.menu-rows: Rectangle {
-                height: row.heading ? 32px : 40px;
+                height: row.heading ? 32px : root.pitch;
                 border-radius: PlayerStage.row-corner;
                 border-width: index == root.focused-index && !row.heading ? 1px : 0px;
                 border-color: Overlay.light.with-alpha(0.35);
@@ -257,9 +259,10 @@ component Tuner inherits Rectangle {
     in property <string> more;
     in property <int> first-item;
     in property <bool> interactive;
+    in property <length> knob;
     callback change(int);
 
-    height: 66px;
+    height: 26px + root.knob;
 
     Text {
         x: 0px;
@@ -276,13 +279,13 @@ component Tuner inherits Rectangle {
 
     Rectangle {
         y: 26px;
-        height: 40px;
-        border-radius: 20px;
+        height: root.knob;
+        border-radius: self.height / 2;
         background: Overlay.light.with-alpha(0.08);
 
         GlyphButton {
             x: 0px;
-            size: 40px;
+            size: root.knob;
             glyph: 16px;
             label: root.less;
             icon: @image-url("../assets/icons/minus.svg");
@@ -292,8 +295,8 @@ component Tuner inherits Rectangle {
         }
 
         Text {
-            x: 40px;
-            width: parent.width - 80px;
+            x: root.knob;
+            width: parent.width - 2 * root.knob;
             text: root.value;
             overflow: elide;
             color: Overlay.light;
@@ -305,7 +308,7 @@ component Tuner inherits Rectangle {
 
         GlyphButton {
             x: parent.width - self.width;
-            size: 40px;
+            size: root.knob;
             glyph: 16px;
             label: root.more;
             icon: @image-url("../assets/icons/plus.svg");
@@ -324,10 +327,12 @@ export component TracksMenu inherits Panel {
     property <bool> reads: !root.single || VideoData.menu != VideoMenuKind.audio;
     property <length> column: root.single ? root.width - 36px : root.width / 2 - 30px;
     property <int> rows: max(1, root.hears ? VideoData.audio-tracks.length : 0, root.reads ? VideoData.subtitle-tracks.length : 0);
-    property <length> list-height: clamp(root.rows * 54px, 54px, max(54px, min(root.available, 560px) - 174px));
+    property <length> knob: Form.touch ? Form.target : 40px;
+    property <length> foot: 68px + root.knob;
+    property <length> list-height: clamp(root.rows * 54px, 54px, max(54px, min(root.available, 560px) - 66px - root.foot));
 
     width: min(640px, root.room);
-    height: root.list-height + 174px;
+    height: root.list-height + 66px + root.foot;
     border-radius: PlayerStage.panel-corner * 1.4;
 
     if root.hears: TrackColumn {
@@ -368,7 +373,7 @@ export component TracksMenu inherits Panel {
 
     Rectangle {
         x: 20px;
-        y: root.height - 108px;
+        y: root.height - root.foot;
         width: root.width - 40px;
         height: 1px;
         background: Overlay.light.with-alpha(0.1);
@@ -376,9 +381,9 @@ export component TracksMenu inherits Panel {
 
     HorizontalLayout {
         x: 20px;
-        y: root.height - 90px;
+        y: root.height - root.foot + 18px;
         width: root.width - 40px;
-        height: 66px;
+        height: 26px + root.knob;
         spacing: 12px;
 
         if root.reads: Tuner {
@@ -389,6 +394,7 @@ export component TracksMenu inherits Panel {
             more: "Bigger subtitles";
             first-item: 0;
             interactive: root.open;
+            knob: root.knob;
             change(step) => { VideoData.change-subtitle-size(step); }
         }
 
@@ -400,6 +406,7 @@ export component TracksMenu inherits Panel {
             more: "Subtitles later";
             first-item: 2;
             interactive: root.open;
+            knob: root.knob;
             change(step) => { VideoData.change-subtitle-delay(step); }
         }
 
@@ -411,6 +418,7 @@ export component TracksMenu inherits Panel {
             more: "Audio later";
             first-item: 4;
             interactive: root.open;
+            knob: root.knob;
             change(step) => { VideoData.change-audio-delay(step); }
         }
     }

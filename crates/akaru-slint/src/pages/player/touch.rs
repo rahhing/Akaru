@@ -1,12 +1,16 @@
 use std::{cell::Cell, rc::Rc};
 
 use akaru_player::{PlayerCommand, VideoFit};
-use akaru_ui::{AppWindow, PlayerTouch, VideoData};
-use slint::ComponentHandle;
+use akaru_ui::{AppWindow, LinkData, MenuRow, PlayerTouch, VideoData};
+use slint::{ComponentHandle, SharedString};
 
-use super::PlayerController;
+use super::{PlayerController, SPEED_ROW};
+use crate::form;
 
 const HURRIED: f64 = 2.0;
+const USUAL: f64 = 1.0;
+const SPEEDS: [f64; 7] = [0.5, 0.75, USUAL, 1.25, 1.5, 1.75, 2.0];
+const SAME_SPEED: f64 = 0.001;
 
 #[derive(Default)]
 pub(super) struct State {
@@ -72,10 +76,61 @@ impl PlayerController {
 
         if on && !snapshot.paused && self.touch.speed_before.get().is_none() {
             self.touch.speed_before.set(Some(snapshot.speed));
-            self.send(PlayerCommand::SetSpeed(HURRIED));
+            self.send(PlayerCommand::SetSpeed(snapshot.speed * HURRIED));
         } else if !on && let Some(speed) = self.touch.speed_before.take() {
             self.send(PlayerCommand::SetSpeed(speed));
         }
+    }
+
+    pub(super) fn speed_row(&self) -> Option<MenuRow> {
+        let offered = form::is_touched(&self.ctx.ui)
+            && self.playback.borrow().live.is_none()
+            && !self.watches_together();
+
+        offered.then(|| MenuRow {
+            key: SPEED_ROW,
+            label: "Speed".into(),
+            detail: speed_name(self.session.snapshot().speed),
+            selected: false,
+            heading: false,
+        })
+    }
+
+    pub(super) fn speed_menu_rows(&self) -> Vec<MenuRow> {
+        let current = self.session.snapshot().speed;
+
+        SPEEDS
+            .iter()
+            .zip(0..)
+            .map(|(speed, key)| MenuRow {
+                key,
+                label: speed_name(*speed),
+                detail: if *speed == USUAL {
+                    "Normal".into()
+                } else {
+                    SharedString::new()
+                },
+                selected: (speed - current).abs() < SAME_SPEED,
+                heading: false,
+            })
+            .collect()
+    }
+
+    pub(super) fn pick_speed(&self, key: i32) {
+        let chosen = usize::try_from(key)
+            .ok()
+            .and_then(|index| SPEEDS.get(index));
+
+        if let Some(speed) = chosen {
+            self.send(PlayerCommand::SetSpeed(*speed));
+        }
+    }
+
+    fn watches_together(&self) -> bool {
+        self.ctx
+            .ui
+            .upgrade()
+            .is_some_and(|ui| !ui.global::<LinkData>().get_party().is_empty())
     }
 
     fn fill(&self, on: bool) {
@@ -87,5 +142,25 @@ impl PlayerController {
 
         self.ctx.video_fit.set(fit);
         self.send(PlayerCommand::SetVideoFit(fit));
+    }
+}
+
+fn speed_name(speed: f64) -> SharedString {
+    slint::format!("{}×", (speed * 100.0).round() / 100.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SPEEDS, speed_name};
+
+    #[test]
+    fn a_speed_is_named_without_needless_digits() {
+        let names: Vec<_> = SPEEDS.into_iter().map(speed_name).collect();
+
+        assert_eq!(
+            names,
+            ["0.5×", "0.75×", "1×", "1.25×", "1.5×", "1.75×", "2×"]
+        );
+        assert_eq!(speed_name(1.1 + 0.1), "1.2×");
     }
 }

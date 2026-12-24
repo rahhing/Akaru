@@ -39,8 +39,8 @@ use slint::{
 
 use super::{Command, Context, Controller};
 use crate::{
-    AppWindow, FocusState, Form, Ids, Look, MenuRow, PlayerForm, PlayerStyle, SeekSegment,
-    VideoData, VideoFrostRect, VideoMenuKind,
+    AppWindow, FocusState, Ids, Look, MenuRow, PlayerForm, PlayerStyle, SeekSegment, VideoData,
+    VideoFrostRect, VideoMenuKind,
     focus::{self, PageFocus},
     form,
     keys::Pressed,
@@ -91,6 +91,7 @@ const PIP_ROW: i32 = 9;
 const CAST_ROW: i32 = 10;
 const CAPTURE_ROW: i32 = 11;
 const STATISTICS_ROW: i32 = 12;
+const SPEED_ROW: i32 = 13;
 const JUMP: i32 = 10;
 
 #[derive(Debug, thiserror::Error)]
@@ -1788,18 +1789,22 @@ impl PlayerController {
                 heading: false,
             })
             .collect::<Vec<_>>();
+        let touched = form::is_touched(&self.ctx.ui);
+        let shaded = self.shaders_supported();
 
-        rows.push(MenuRow {
-            key: SHADERS_ROW,
-            label: "Shaders".into(),
-            detail: if self.shaders_supported() {
-                self.shaders.borrow().preset.name.into()
-            } else {
-                "Not available".into()
-            },
-            selected: false,
-            heading: false,
-        });
+        if shaded || !touched {
+            rows.push(MenuRow {
+                key: SHADERS_ROW,
+                label: "Shaders".into(),
+                detail: if shaded {
+                    self.shaders.borrow().preset.name.into()
+                } else {
+                    "Not available".into()
+                },
+                selected: false,
+                heading: false,
+            });
+        }
 
         rows.push(MenuRow {
             key: PICTURE_ROW,
@@ -1808,6 +1813,8 @@ impl PlayerController {
             selected: false,
             heading: false,
         });
+
+        rows.extend(self.speed_row());
 
         let playback = self.playback.borrow();
 
@@ -1836,7 +1843,7 @@ impl PlayerController {
         }
         drop(chrome);
 
-        if data.get_tight() && !data.get_compact() {
+        if data.get_tight() && !data.get_compact() && !touched {
             rows.push(action_row(PIP_ROW, "Picture in picture"));
         }
 
@@ -1847,7 +1854,7 @@ impl PlayerController {
             if playback.live.is_none() && self.playing_title().is_some() {
                 rows.push(action_row(CAST_ROW, "Characters"));
             }
-            if filmed {
+            if filmed && !touched {
                 rows.push(action_row(CAPTURE_ROW, "Save a picture of the video"));
             }
             rows.push(action_row(STATISTICS_ROW, "Playback details"));
@@ -2322,7 +2329,7 @@ impl PlayerController {
             PlayerAction::ToggleEpisodes => self.toggle_episodes(),
             PlayerAction::CharacterStrip => self.toggle_cast(),
             PlayerAction::Statistics => self.toggle_statistics(),
-            PlayerAction::Screenshot => self.save_picture(),
+            PlayerAction::Screenshot if !form::is_touched(&self.ctx.ui) => self.save_picture(),
             _ => self.show_controls(),
         }
     }
@@ -2402,12 +2409,7 @@ impl PlayerController {
 
     fn restart_hide_timer(&self) {
         let me = self.me.clone();
-        let touched = self
-            .ctx
-            .ui
-            .upgrade()
-            .is_some_and(|ui| ui.global::<Form>().get_touch());
-        let rest = if touched {
+        let rest = if form::is_touched(&self.ctx.ui) {
             HIDE_AFTER_TOUCH
         } else {
             HIDE_AFTER
@@ -2657,6 +2659,8 @@ impl PlayerController {
             rows
         } else if kind == VideoMenuKind::Shaders {
             self.shader_menu_rows()
+        } else if kind == VideoMenuKind::Speed {
+            self.speed_menu_rows()
         } else {
             self.fit_menu_rows()
         };
@@ -2745,6 +2749,7 @@ impl PlayerController {
             VideoMenuKind::Settings
             | VideoMenuKind::Shaders
             | VideoMenuKind::Picture
+            | VideoMenuKind::Speed
             | VideoMenuKind::Chapters => SETTINGS,
             _ => SUBTITLES,
         };
@@ -2797,6 +2802,8 @@ impl PlayerController {
                     self.toggle_statistics();
                 } else if key == PICTURE_ROW {
                     self.open_menu(VideoMenuKind::Picture);
+                } else if key == SPEED_ROW {
+                    self.open_menu(VideoMenuKind::Speed);
                 } else if key == SHADERS_ROW {
                     if self.shaders_supported() {
                         self.open_menu(VideoMenuKind::Shaders);
@@ -2828,6 +2835,10 @@ impl PlayerController {
                 }
 
                 self.return_to_settings(PICTURE_ROW);
+            }
+            VideoMenuKind::Speed => {
+                self.pick_speed(key);
+                self.close_menu();
             }
             _ => {}
         }

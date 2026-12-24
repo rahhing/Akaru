@@ -1,6 +1,7 @@
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { Motion } from "../components/motion.slint";
 import { Form } from "../form.slint";
+import { LinkData } from "../link.slint";
 import { VideoData } from "../pages.slint";
 import { PlayerStage } from "../player/stage.slint";
 import { VolumeTone } from "../player/volume.slint";
@@ -90,7 +91,7 @@ export component PictureTouch inherits Rectangle {
         running: false;
         triggered => {
             self.running = false;
-            if root.down && root.drag == Drag.none && !VideoData.paused && !VideoData.live {
+            if root.down && root.drag == Drag.none && !VideoData.paused && !VideoData.live && LinkData.party == "" {
                 root.held = true;
                 PlayerTouch.hurried = true;
                 PlayerTouch.hurry(true);
