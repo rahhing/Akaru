@@ -98,7 +98,7 @@ component HugeTitle inherits Rectangle {
 
         if !Feed.reading: Text {
             max-width: max(0px, root.width - 2 * Form.margin - 252px);
-            text: root.facts;
+            text: Form.slim && root.number != "" && root.episode.left != "" ? root.number + "\n" + root.episode.left : root.facts;
             color: Theme.ink.with-alpha(0.8);
             font-size: 14px;
             font-weight: Tokens.weight-medium;
