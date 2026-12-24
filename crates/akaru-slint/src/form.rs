@@ -33,6 +33,8 @@ pub fn connect(ui: &AppWindow, touch: bool) {
     let written_in = ui.as_weak();
     let left = ui.as_weak();
 
+    #[cfg(target_os = "android")]
+    form.on_bars_changed(crate::mobile::show_bars);
     ui.set_window_buttons(false);
     form.on_back(move || {
         if let Some(ui) = weak.upgrade() {
@@ -130,7 +132,7 @@ pub fn is_touched(ui: &Weak<AppWindow>) -> bool {
 }
 
 pub fn fills_screen(ui: &AppWindow) -> bool {
-    if cfg!(target_os = "ios") {
+    if BUILT_FOR_TOUCH {
         ui.global::<VideoData>().get_fullscreen()
     } else {
         ui.window().is_fullscreen()
@@ -138,7 +140,7 @@ pub fn fills_screen(ui: &AppWindow) -> bool {
 }
 
 pub fn fill_screen(ui: &AppWindow, on: bool) {
-    if !cfg!(target_os = "ios") {
+    if !BUILT_FOR_TOUCH {
         ui.window().set_fullscreen(on);
     }
 

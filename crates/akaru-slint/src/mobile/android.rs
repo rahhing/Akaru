@@ -8,7 +8,7 @@ use akaru_player::StartupProfile;
 use akaru_ui::LABEL_FONT;
 #[cfg(staged)]
 use jni::objects::{JObjectArray, JString};
-use jni::{Env, JValue, JavaVM, jni_sig, jni_str, objects::JObject, refs::Global};
+use jni::{Env, JValue, JavaVM, jni_sig, jni_str, objects::JObject, refs::Global, strings::JNIStr};
 use slint::{
     ComponentHandle, PlatformError, Weak,
     android::{
@@ -165,24 +165,24 @@ pub fn open_link(address: &str) -> Result<(), PlatformError> {
 }
 
 pub fn keep_screen_on(on: bool) {
-    let Some(app) = APP.get() else {
-        return;
-    };
-
-    let kept = with_activity(app, |env, activity| {
-        env.call_method(
-            activity,
-            jni_str!("keepScreenOn"),
-            jni_sig!("(Z)V"),
-            &[JValue::Bool(on)],
-        )?;
-
-        Ok(())
-    });
-
-    if let Err(error) = kept {
+    if let Err(error) = ask_activity(jni_str!("keepScreenOn"), on) {
         eprintln!("akaru-slint: the screen could not be kept on: {error}");
     }
+}
+
+pub fn show_bars(shown: bool) {
+    if let Err(error) = ask_activity(jni_str!("showBars"), shown) {
+        eprintln!("akaru-slint: the bars of the system stayed as they were: {error}");
+    }
+}
+
+fn ask_activity(wish: &JNIStr, on: bool) -> Result<(), jni::errors::Error> {
+    APP.get().map_or(Ok(()), |app| {
+        with_activity(app, |env, activity| {
+            env.call_method(activity, wish, jni_sig!("(Z)V"), &[JValue::Bool(on)])
+                .map(drop)
+        })
+    })
 }
 
 pub fn reduces_motion() -> bool {
