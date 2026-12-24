@@ -4,7 +4,6 @@ import zipfile
 from finger_test import ON_ITS_SIDE, UPRIGHT
 from stage_test import StageTest
 
-TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
 BOOK = "The Island Beyond the Reef"
 LINES = [
     "In the last hour before dawn the wind returned. It came in little breaths at first, just "
@@ -63,7 +62,7 @@ class WatchTest(StageTest):
         self.open_series()
         self.keep("series")
         self.play(0)
-        self.rest(1)
+        self.see_film()
         self.keep("film")
         self.pause()
         self.seek(0.6)
@@ -72,6 +71,7 @@ class WatchTest(StageTest):
         self.turn(ON_ITS_SIDE)
         self.rest(1.2)
         self.show_controls()
+        self.see_film()
         self.keep("film on its side")
         self.turn(UPRIGHT)
         self.rest(0.8)
@@ -94,7 +94,12 @@ class SaveTest(StageTest):
         self.begin("Jellyfin")
         self.open_series()
         self.tap(*self.reach("Download episode").frame.middle)
-        self.rest(1)
+        self.rest(1.5)
+        if self.shown("Use mobile data"):
+            self.keep("asks about mobile data")
+            self.press("Use mobile data")
+            self.wait_until_gone("Use mobile data")
+        self.rest(0.5)
         self.go_back()
         self.go_back()
         self.go_to("Downloads")
@@ -113,26 +118,13 @@ class SaveTest(StageTest):
         self.until("the title page", lambda: self.shows(" watched"))
         self.rest(1)
         self.play(0)
-        self.rest(0.5)
+        self.see_film()
         self.keep("film without the server")
         self.leave_film()
         self.assertEqual([question["path"] for question in self.heard("jellyfin")], [])
 
 
 class ReadTest(StageTest):
-    def connect_anilist(self):
-        self.go_to("Settings")
-        self.press("Accounts and sharing")
-        self.press("Profiles and accounts, Manage")
-        self.wait("Media servers")
-        self.rest(0.8)
-        self.press("Paste a token instead")
-        self.write(TOKEN, "Token")
-        self.press("Sign in")
-        self.wait("Sign out")
-        self.wait_until_keyboard_leaves()
-        self.rest(0.6)
-
     def test_a_manga_chapter_is_read(self):
         self.begin()
         self.install("Harbour Manga", "manga")
@@ -243,23 +235,13 @@ class HearTest(StageTest):
     album = "Low Orbit"
     second = "The Last Frequency"
 
-    def press_beginning(self, words):
-        name = self.until(
-            words,
-            lambda: next(
-                (thing.name for thing in self.things if thing.name.startswith(words)), ""
-            ),
-        )
-
-        self.press(name)
-
     def test_an_album_plays(self):
         self.begin("Jellyfin")
         self.go_to("Music")
         self.press("Albums")
         self.rest(1)
         self.keep("albums")
-        self.press_beginning(self.album)
+        self.press(self.starting(self.album))
         self.wait(self.second)
         self.rest(1)
         self.keep("album")
@@ -298,7 +280,7 @@ class HearTest(StageTest):
         self.wait("Island One")
         self.rest(1)
         self.keep("live tv")
-        self.press_beginning("Morning Ferry")
+        self.press(self.starting("Morning Ferry"))
         self.wait("Close")
         self.rest(0.8)
         self.keep("programme")
@@ -307,7 +289,7 @@ class HearTest(StageTest):
         self.press("Channels")
         self.press("Watch Island One")
         self.until("the channel", lambda: self.shown("Pause") or self.shown("Back"), 30)
-        self.rest(4)
+        self.see_film()
         self.keep("channel")
         self.press_control("Back")
         self.wait("Channels")

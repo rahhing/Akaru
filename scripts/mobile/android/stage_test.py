@@ -9,6 +9,7 @@ from finger_test import FingerTest
 
 EPISODES = ["Opening Signal", "Second Signal", "The Long Pier", "Low Water"]
 SHARED = f"/sdcard/Android/data/{APP}/files"
+TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
 
 
 @unittest.skipUnless(os.environ.get("AKARU_STAGE"), "the made-up services are not there")
@@ -18,10 +19,11 @@ class StageTest(FingerTest):
     password = "test-password"
     series = "Harbour Lights"
     stage = os.environ.get("AKARU_STAGE", "")
+    wishes = ()
 
     @property
     def arguments(self):
-        return "--stage", self.stage
+        return "--stage", self.stage, *self.wishes
 
     def setUp(self):
         super().setUp()
@@ -34,7 +36,9 @@ class StageTest(FingerTest):
             return answer.read()
 
     def tell_stage(self, words):
-        self.ask_stage("POST", words)
+        answer = self.ask_stage("POST", words)
+
+        return json.loads(answer) if answer.strip() else None
 
     def heard(self, service):
         return json.loads(self.ask_stage("GET", f"heard/{service}"))
@@ -57,7 +61,68 @@ class StageTest(FingerTest):
 
             self.assertEqual(unknown, [], f"{service} did not understand this")
 
+    def starting(self, words):
+        def look():
+            found = [
+                thing
+                for thing in self.things
+                if thing.name.startswith(words) and not thing.frame.is_empty
+            ]
+            clear = [
+                thing
+                for thing in found
+                if 60 < thing.frame.middle[1] < self.screen.bottom - self.bar
+            ]
+
+            return (clear or found or [None])[-1]
+
+        return self.until(f"something like {words}", look).name
+
+    def topmost(self, name):
+        def look():
+            return min(self.shown(name), key=lambda thing: thing.frame.y, default=None)
+
+        return self.until(f"the first {name}", self.settled(look))
+
+    def uncover(self, name):
+        found = [thing for thing in self.things if thing.name == name]
+        keys = self.keyboard
+
+        if not keys or (found and all(thing.frame.bottom <= keys.y for thing in found)):
+            return
+        self.drag(self.at(0.5, 0.16), down=-self.screen.height * 0.08)
+        self.wait_until_keyboard_leaves()
+        self.rest(0.4)
+
+    def connect_anilist(self):
+        self.go_to("Settings")
+        self.press("Accounts and sharing")
+        self.press("Profiles and accounts, Manage")
+        self.wait("Media servers")
+        self.rest(0.8)
+        self.press("Paste a token instead")
+        self.write(TOKEN, "Token")
+        self.press("Sign in")
+        self.wait("Sign out")
+        self.wait_until_keyboard_leaves()
+        self.rest(0.6)
+
+    def connect_plex(self):
+        self.press("Plex")
+        self.until("the page of Plex in the browser", lambda: not self.things, 20)
+        self.rest(2)
+        self.keep("plex in the browser")
+        self.come_back()
+        self.wait("Continue", 30)
+        self.rest(0.6)
+        self.keep("plex connected")
+        self.press("Continue")
+
     def connect(self, brand):
+        if brand == "Plex":
+            self.connect_plex()
+            return
+
         self.press(brand)
         self.write(f"https://{brand.lower()}.example", "Server address")
         self.write(self.user, "Username")
@@ -141,6 +206,24 @@ class StageTest(FingerTest):
 
         self.until("the film", plays, 30)
 
+    @property
+    def film_place(self):
+        width, height = self.screen.width, self.screen.height
+        film = min(height, width * 9 / 16) * 0.5
+        middle = height / 2 if width > height or self.is_tablet else 30 + width * 9 / 32
+
+        return Frame(width * 0.2, middle - film / 2, width * 0.6, film)
+
+    def see_film(self):
+        def is_lit():
+            before = self.look(self.film_place)
+            self.rest(0.5)
+            after = self.look(self.film_place)
+
+            return max(after) > 60 and self.difference(before, after) > 0.3
+
+        self.until("a moving picture", is_lit, 20)
+
     def wait_for_next(self, episode):
         def plays():
             self.show_controls()
@@ -206,7 +289,7 @@ class StageTest(FingerTest):
     def share(self, name, content):
         place = f"{SHARED}/{name}"
 
-        self.device.shell(f"mkdir -p {SHARED}")
+        self.device.shell(f"mkdir -p '{os.path.dirname(place)}'")
         self.device.adb("shell", f"cat > '{place}'", input=content)
 
     def clear_field(self, name):

@@ -9,7 +9,10 @@ use slint::android::AndroidApp;
 
 use super::{APP, with_activity};
 use crate::{
-    mobile::android::{back::heard_back, downloads::heard_wish, screen_reader::heard_connection},
+    mobile::android::{
+        back::heard_back, downloads::heard_wish, screen_reader::heard_connection,
+        typing::heard_slint,
+    },
     native_media::{heard_button, heard_focus, heard_place, heard_unplugging},
 };
 
@@ -44,7 +47,9 @@ bind_java_type! {
     pub AkaruActivity => app.akaru.mobile.AkaruActivity,
     methods {
         fn connect_screen_reader(),
+        fn end(),
         fn listen_for_back() -> jboolean,
+        fn listen_for_typing(),
         fn keep_screen_on(on: jboolean),
         fn show_bars(shown: jboolean),
         fn leave(),
@@ -54,6 +59,10 @@ bind_java_type! {
         static fn went_back {
             sig = (),
             fn = heard_back,
+        },
+        static fn slint_is_there {
+            sig = (slint: JClass),
+            fn = heard_slint,
         },
         static fn screen_reader_connects {
             sig = (),

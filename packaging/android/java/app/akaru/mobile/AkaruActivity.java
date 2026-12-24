@@ -4,13 +4,20 @@ import android.app.NativeActivity;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.window.OnBackInvokedDispatcher;
 
 public final class AkaruActivity extends NativeActivity {
+    private static final String SLINT = "dev.slint.android.SlintAndroidJavaHelper";
+    private static final String SLINT_INPUT = "dev.slint.android.SlintInputView";
+
     @SuppressWarnings("deprecation")
     private static final int WITHOUT_BARS = View.SYSTEM_UI_FLAG_FULLSCREEN
             | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -22,10 +29,13 @@ public final class AkaruActivity extends NativeActivity {
 
     private static native void screenReaderConnects();
 
+    private static native void slintIsThere(Class<?> slint);
+
     private static native void wentBack();
 
     @Override
     protected void onCreate(Bundle state) {
+        nameTemporaryFolder();
         DeviceState.follow(this);
         super.onCreate(state);
         VideoSurface.attach(this);
@@ -35,6 +45,14 @@ public final class AkaruActivity extends NativeActivity {
     protected void onDestroy() {
         VideoSurface.detached();
         super.onDestroy();
+    }
+
+    private void nameTemporaryFolder() {
+        try {
+            Os.setenv("TMPDIR", getCacheDir().getPath(), true);
+        } catch (ErrnoException error) {
+            Log.w("Akaru", "The temporary folder has no name", error);
+        }
     }
 
     void connectScreenReader() {
@@ -56,10 +74,34 @@ public final class AkaruActivity extends NativeActivity {
         return true;
     }
 
+    void listenForTyping() {
+        runOnUiThread(this::findSlint);
+    }
+
+    private void findSlint() {
+        ViewGroup views = findViewById(android.R.id.content);
+
+        for (int place = 0; place < views.getChildCount(); place++) {
+            Class<?> view = views.getChildAt(place).getClass();
+
+            if (view.getName().equals(SLINT_INPUT)) {
+                try {
+                    slintIsThere(view.getClassLoader().loadClass(SLINT));
+                } catch (ClassNotFoundException error) {
+                    Log.w("Akaru", "Slint has changed", error);
+                }
+            }
+        }
+    }
+
     void keepScreenOn(boolean on) {
         int kept = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
 
         runOnUiThread(() -> getWindow().setFlags(on ? kept : 0, kept));
+    }
+
+    void end() {
+        finishAndRemoveTask();
     }
 
     void showBars(boolean shown) {

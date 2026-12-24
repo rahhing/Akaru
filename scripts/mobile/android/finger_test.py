@@ -230,6 +230,13 @@ class FingerTest(unittest.TestCase):
 
         self.until(f"{text} in {name}", is_written)
 
+    def tap_out(self, text):
+        for letter in text:
+            key = self.until(f"the key {letter}", lambda: self.device.keys().get(letter))
+
+            self.tap(*key.middle)
+            self.rest(0.15)
+
     def wait_for_keyboard(self):
         self.until("the keyboard", lambda: self.things and self.keyboard, 8)
 
