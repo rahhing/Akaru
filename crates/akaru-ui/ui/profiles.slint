@@ -110,7 +110,7 @@ export component AvatarPicker inherits Rectangle {
         size: root.size;
     }
 
-    Rectangle {
+    if Form.picks-files: Rectangle {
         x: parent.width - self.width + 2px;
         y: parent.height - self.height + 2px;
         width: 36px;
@@ -331,13 +331,13 @@ export component ProfileEditor inherits Modal {
             spacing: 8px;
 
             Text {
-                text: "Profile picture";
+                text: Form.picks-files ? "Profile picture" : ProfilesData.current.name;
                 color: Theme.ink;
                 font-size: Tokens.text-sm;
                 font-weight: Tokens.weight-semibold;
             }
 
-            Text {
+            if Form.picks-files: Text {
                 text: "PNG, JPEG or WebP. Akaru crops it to a circle.";
                 color: Theme.muted-highlight;
                 font-size: Tokens.text-xs;
