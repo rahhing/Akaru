@@ -71,6 +71,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Discord presence | Discord offers it to desktop programs only |
 | Playing pasted web links | the helper is a program of its own, which iOS and Android do not allow. Spotlight offers to open the link in the browser |
 | Choosing files and folders: extra library folders, a profile picture from the device, the download folder, settings to and from a file, extensions from a folder | there is no file window yet. The folder Akaru has on the device is a library folder from the start |
+| Sharing one's own library over Akaru Link | a phone has no folders to share. It opens what a paired computer shares and joins its parties |
+| Private watching | on the desktop it hides what is played from Discord, which phones do not have |
 | Place and look of the navigation bar | on a phone the style decides; an iPad or tablet on its side keeps the settings |
 | The switch to OpenGL for video | it concerns desktop graphics drivers |
 | Opening Akaru through an `akaru://` link | neither system hands the link to Akaru yet |
@@ -119,7 +121,38 @@ cargo run -p akaru-slint -- --offline --touch --size 390x844
 ```
 
 `review_shots::phone` draws the player, `every_style` draws each page in each style at a chosen
-size, and `idle::touch_walk` starts a real session with made-up data and uses it with a finger:
-it scrolls every page in every phone style and on an upright tablet, opens every place, opens and
-holds a card, pulls a shelf, enlarges a manga page, writes in every field with the keyboard shown,
-goes back, and leaves the app while a video plays.
+size, `overlays` draws every pop-up at three sizes, and `idle::touch_walk` starts a real session
+with made-up data and uses it with a finger: it scrolls every page in every phone style and on an
+upright tablet, opens every place, taps every choice, opens and holds a card, pulls a shelf,
+enlarges a manga page, writes in every field with the keyboard shown, goes back, and leaves the app
+while a video plays.
+
+`idle::touch_walk::live` goes further. Each of its tests starts the whole app with its own empty
+data folder, stands a made-up service up on the same computer, and does one thing from beginning to
+end with a finger, once at 390x844 and once at 834x1194:
+
+| File | What the finger does |
+|---|---|
+| `touch_watch` | signs in to Jellyfin or Emby, plays an episode, skips the opening, changes subtitles, goes to the next one; every look of the player on its side |
+| `touch_plex` | signs in to Plex, plays an episode, and the server hears how far it came |
+| `touch_stream` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
+| `touch_save` | saves an episode and plays it with the server gone |
+| `touch_manga` | opens a manga from the list, saves a chapter, and reads it with the source gone |
+| `touch_extend` | adds a repository, installs an extension, and reads a web novel from it |
+| `touch_listen` | starts Read Aloud from a tapped line of a book |
+| `touch_hear`, `touch_tune` | plays an album with its words, and a channel of Live TV |
+| `touch_track` | edits a list entry, and watching reaches AniList, MyAnimeList, Trakt, Simkl and MDBList |
+| `touch_browse` | turns the seasons of a series, follows the schedule to a title with its related titles and characters, opens a title of Discover, and pastes a web link into Spotlight |
+| `touch_find` | finds a film with search and its filters, and hides spoilers |
+| `touch_ask` | asks Seerr for a season |
+| `touch_pair` | pairs with a computer over Akaru Link and plays from its library |
+| `touch_guard` | opens a profile with its PIN |
+
+The feature `stand-in` of `akaru-app` points a service at an address on the same computer. Only the
+tests of `akaru-slint` turn it on; the app is never built with it. The tests need no network, and
+run best without one: `unshare -rn` with the loopback device up. They take memory, so run a few at a
+time, each in a process of its own.
+
+Video is played by libmpv without a window, and pictures are drawn in software, so blur and the
+video itself are missing in them. None of this replaces a phone: touch, sound, speed and the
+keyboard of a real iPhone, iPad or Android device are untested.

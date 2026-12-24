@@ -5,8 +5,11 @@
 - Added a version of the whole interface for phones and tablets, made for a finger. Seven of
   the nine styles have their own Home and bar on a phone, Deck is the one it starts with, and
   a tablet on its side keeps all nine. Pages, readers and the player follow the finger, a held
-  title opens its menu, and nothing hides under the keyboard. It runs in tests and in a window
-  on the desktop with `--touch`; it has not run on a phone yet.
+  title opens its menu, and nothing hides under the keyboard. It runs in tests, which use
+  every large part of it with a simulated finger against made-up services, and in a window on
+  the desktop with `--touch`; it has not run on a phone yet.
+- Fixed Akaru Link stopping the app when its window opened while Link was running, and when an
+  invite was made or used.
 - Added web links to Spotlight. Paste one to play the video in Akaru or to save it to
   Downloads, in the quality you choose or as sound only. A playlist or a channel shows
   its videos, to play or save one of them or all at once.
