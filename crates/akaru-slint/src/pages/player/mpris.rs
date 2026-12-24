@@ -164,6 +164,8 @@ impl PlayerController {
             rate: snapshot.speed,
             #[cfg(not(target_os = "linux"))]
             audio: is_audio,
+            #[cfg(target_os = "android")]
+            speech: false,
         };
         let jumped = (!snapshot.seeking && std::mem::take(&mut playing.seek_on_load)) || seeked;
 

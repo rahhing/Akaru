@@ -15,6 +15,7 @@ use url::Url;
 
 use crate::{
     happy_eyeballs::connect_host,
+    roots::system_certificates,
     server::{EndpointError, VerifiedEndpoint},
     stage,
     tls::ensure_crypto_provider,
@@ -80,7 +81,10 @@ pub async fn open(
         .port_or_known_default()
         .ok_or(EndpointError::InvalidUrl)?;
     let config = WebSocketConfig::default().max_message_size(Some(2 * 1024 * 1024));
-    let connector = extra_root.map(socket_connector).transpose()?;
+    let own_connector = extra_root.is_some() || cfg!(target_os = "android");
+    let connector = own_connector
+        .then(|| socket_connector(extra_root))
+        .transpose()?;
 
     tokio::time::timeout(Duration::from_secs(8), async {
         let stream = connect_host(host, port)
@@ -96,13 +100,16 @@ pub async fn open(
     .map_err(|_| SocketError::Connect)?
 }
 
-fn socket_connector(der: &[u8]) -> Result<Connector, SocketError> {
+fn socket_connector(extra_root: Option<&[u8]>) -> Result<Connector, SocketError> {
     let mut store = RootCertStore::empty();
 
-    store.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
-    store
-        .add(CertificateDer::from(der))
-        .map_err(|_| SocketError::InvalidCertificate)?;
+    store.add_parsable_certificates(system_certificates());
+
+    if let Some(der) = extra_root {
+        store
+            .add(CertificateDer::from(der))
+            .map_err(|_| SocketError::InvalidCertificate)?;
+    }
 
     let config = ClientConfig::builder()
         .with_root_certificates(store)

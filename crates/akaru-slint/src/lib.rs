@@ -27,7 +27,6 @@ mod mobile_data;
 #[cfg(target_os = "linux")]
 mod mpris;
 #[cfg(not(target_os = "linux"))]
-#[cfg_attr(target_os = "android", path = "mobile/media.rs")]
 mod native_media;
 mod navigation;
 mod navigation_look;
@@ -51,6 +50,8 @@ mod smart_backdrop;
 mod stream;
 mod styles;
 mod text;
+#[cfg(any(target_os = "android", test))]
+mod transfers;
 mod wall_clock;
 #[cfg_attr(target_os = "android", path = "mobile/window_chrome.rs")]
 mod window_chrome;
@@ -141,6 +142,9 @@ pub enum LaunchError {
     #[cfg(target_os = "android")]
     #[error("the player could not be tied to this device")]
     Player(#[from] akaru_player::PlayerError),
+    #[cfg(target_os = "android")]
+    #[error("Android's certificates could not be reached")]
+    Certificates(#[source] jni::errors::Error),
     #[cfg(all(staged, target_os = "android"))]
     #[error("the arguments could not be read")]
     Arguments(#[from] jni::errors::Error),
@@ -583,6 +587,9 @@ fn run_window(
     }
 
     let session = start_session(&ui, options, Video::Live)?;
+
+    #[cfg(target_os = "android")]
+    mobile::keep_downloads_going(&session.app, session.runtime.handle());
 
     connect_window_controls(&ui);
     window_chrome::connect(&ui);

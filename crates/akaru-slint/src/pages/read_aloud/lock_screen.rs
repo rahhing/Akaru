@@ -53,6 +53,8 @@ fn properties(ui: &AppWindow) -> Properties {
         volume: 1.0,
         rate: 1.0,
         audio: true,
+        #[cfg(target_os = "android")]
+        speech: true,
     }
 }
 

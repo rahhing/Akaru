@@ -1,4 +1,6 @@
 mod device_state;
+mod downloads;
+pub mod java;
 mod screen_reader;
 
 use std::{fs, io, path::PathBuf, process, sync::OnceLock};
@@ -12,11 +14,11 @@ use slint::{
     ComponentHandle, PlatformError, Weak,
     android::{
         AndroidApp,
-        android_activity::{MainEvent, PollEvent, WindowManagerFlags},
+        android_activity::{MainEvent, PollEvent},
     },
 };
 
-pub use self::device_state::device;
+pub use self::{device_state::device, downloads::keep_going as keep_downloads_going};
 use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
 const EVERY_WAY: i32 = -1;
@@ -47,13 +49,33 @@ pub fn launch(app: AndroidApp) -> ! {
 
 fn start(app: AndroidApp) -> Result<(), LaunchError> {
     unsafe { akaru_player::use_java_machine(app.vm_as_ptr())? };
+    trust_like_android(&app).map_err(LaunchError::Certificates)?;
 
     let options = options(&app)?;
+
+    if let Err(error) = java::prepare(&app) {
+        eprintln!("akaru-slint: nothing goes on after Akaru is left: {error}");
+    }
 
     slint::android::init_with_event_listener(app, follow)
         .map_err(PlatformError::SetPlatformError)?;
 
     open_window(&options)
+}
+
+fn trust_like_android(app: &AndroidApp) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let context = env
+            .call_method(
+                activity,
+                jni_str!("getApplicationContext"),
+                jni_sig!("()Landroid/content/Context;"),
+                &[],
+            )?
+            .l()?;
+
+        rustls_platform_verifier::android::init_with_env(env, context)
+    })
 }
 
 #[cfg(not(staged))]
@@ -106,6 +128,8 @@ fn follow(event: &PollEvent<'_>) {
         PollEvent::Main(MainEvent::Stop) => false,
         _ => return,
     };
+
+    downloads::show_seen(seen);
 
     if let Some(window) = WINDOW.get() {
         let _unseen = window.upgrade_in_event_loop(move |ui| form::show_seen(&ui, seen));
@@ -164,19 +188,21 @@ pub fn keep_screen_on(on: bool) {
     let Some(app) = APP.get() else {
         return;
     };
-    let (added, removed) = if on {
-        (
-            WindowManagerFlags::KEEP_SCREEN_ON,
-            WindowManagerFlags::empty(),
-        )
-    } else {
-        (
-            WindowManagerFlags::empty(),
-            WindowManagerFlags::KEEP_SCREEN_ON,
-        )
-    };
 
-    app.set_window_flags(added, removed);
+    let kept = with_activity(app, |env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("keepScreenOn"),
+            jni_sig!("(Z)V"),
+            &[JValue::Bool(on)],
+        )?;
+
+        Ok(())
+    });
+
+    if let Err(error) = kept {
+        eprintln!("akaru-slint: the screen could not be kept on: {error}");
+    }
 }
 
 pub fn reduces_motion() -> bool {
