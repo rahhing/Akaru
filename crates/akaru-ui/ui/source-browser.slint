@@ -303,7 +303,7 @@ export component SourceBrowser inherits Rectangle {
                             short: true;
                             height: min(aside.ideal-height, sheet.height * 0.4);
                         }
-                        if StreamingData.tab > 0: SourceResults { compact-sort: sheet.width < 980px; }
+                        if StreamingData.tab > 0: SourceResults { compact-sort: sheet.width < (Form.touch ? 1080px : 980px); }
                         @children
                     }
                 }
