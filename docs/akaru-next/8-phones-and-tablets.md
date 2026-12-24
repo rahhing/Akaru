@@ -188,8 +188,9 @@ Some things differ on a real phone from every simulator, and only this keeps the
 
 `akaru-device` is the one place that knows the state of the phone. `app.device().condition()` says
 whether Akaru is on show, whether somebody left it for longer than three seconds (`away`), whether
-the device saves power, is too hot, is on a metered network or in low data mode. `watch` tells every
-change, `watch_memory` every warning that memory is short. On a desktop `is_handheld` is false, the
+the device saves power, is too hot, is on a metered network or in low data mode. While a film goes on
+in a small window (`small_window`) nobody has left, but `shown` is still false, so the interface
+rests and the film doesn't. `watch` tells every change, `watch_memory` every warning that memory is short. On a desktop `is_handheld` is false, the
 condition never changes, and nothing below happens.
 
 | | iPhone and iPad (`mobile/ios/device_state.rs`) | Android (`DeviceState.java`) |
@@ -206,7 +207,7 @@ What Akaru does with it is asked of `Condition` by name (`spares_power`, `spares
 - **Away**: Akaru Link closes its connection unless a party runs, the watch over the library folders
   rests, looking for new episodes, refreshing AniList and trying to reach a server again wait, and a
   paused film gives back its decoder, its stream and its preview pictures after a minute
-  (`pages/player/away.rs`). On return Link connects again and folders and servers are looked at
+  (`pages/player/away.rs`). A film from a paired computer stays open, and Link with it. On return Link connects again and folders and servers are looked at
   once. Music, Read Aloud, a party and what downloads go on.
 - **Saving power or too hot**: `Motion.calm` stops movement that only decorates, `Veil` draws a plain
   surface where there was blur, only the next page is loaded ahead, seek pictures are made only when
@@ -224,6 +225,13 @@ A download tells the interface once a second on a phone, every five seconds when
 show, and is written to the disk every five or fifteen seconds. If the app is ended in between, it
 goes on from the length of the file. Drawing video in software waits for mpv to announce a picture
 instead of asking every 16 ms, on every system.
+
+The radio of a phone stays awake for some seconds after every request, so while a film plays nothing
+asks at a fixed pace of its own. The server hears the place in the film every 30 seconds instead of
+every 10, and at once when it is paused, moved or ended (`playback/reporting.rs`); a film the server
+converts stays at 10, because Jellyfin stops converting after a minute without a word. The place on
+the device itself is still written every 10 seconds. The bell doesn't look for new episodes, open
+connections are probed once a minute instead of every 15 seconds, and idle ones close after 20.
 
 A new timer or loop on a phone has to say what ends it: `resting::follow` tells a page when Akaru is
 left and when somebody is back, `Device::pause_between_refreshes` is a pause that lasts until Akaru
