@@ -24,6 +24,13 @@ final class StylesTests: FingerTest {
     if let button = find(name, { $0.kind == .button }) { at(spot(of: button)).tap() }
   }
 
+  private func openInTheNavigation(_ place: String) {
+    let menu = ["Menu", "Home", "Libraries"].first { !shown($0).isEmpty }
+
+    if let menu, shown(place).allSatisfy({ $0.kind != .button }) { pressButton(menu) }
+    pressButton(place)
+  }
+
   func testTheBackSignOfEveryStyleOnATurnedTablet() throws {
     let styles = [
       "Poster", "Cinema", "Big type", "Mosaic", "Stage", "Magazine", "Compact", "Today", "Floating",
@@ -37,7 +44,7 @@ final class StylesTests: FingerTest {
     for name in styles {
       choose(name)
       XCTAssertTrue(shown("Back").isEmpty, "\(name) goes back from Home")
-      pressButton("Libraries")
+      openInTheNavigation("Libraries")
       wait(for: "All titles")
       rest(0.8)
       XCTAssertTrue(shown("Back").isEmpty, "\(name) goes back from a place of its bar")
@@ -49,7 +56,7 @@ final class StylesTests: FingerTest {
       pressButton("Back")
       until("the libraries in \(name)") { shown("Back").isEmpty && !shown("All titles").isEmpty }
       rest(0.6)
-      pressButton("Home")
+      openInTheNavigation("Home")
       until("Home in \(name)") { !shown("Home menu").isEmpty }
       rest(0.6)
     }

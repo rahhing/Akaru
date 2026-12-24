@@ -211,9 +211,7 @@ class FingerTest: XCTestCase {
   var keyboard: CGRect? {
     let keys = app.keyboards.firstMatch
 
-    guard keys.exists else { return nil }
-
-    let frame = keys.frame
+    guard keys.exists, let frame = try? keys.snapshot().frame else { return nil }
 
     return frame.minY < screen.maxY - 60 ? frame : nil
   }
@@ -236,6 +234,7 @@ class FingerTest: XCTestCase {
   func write(
     _ text: String, in name: String, file: StaticString = #filePath, line: UInt = #line
   ) {
+    let words = text.trimmingCharacters(in: .newlines)
     var place: CGPoint?
 
     until("the field \(name)", file: file, line: line) {
@@ -247,10 +246,10 @@ class FingerTest: XCTestCase {
     if let place { at(place).tap() }
     waitForKeyboard(file: file, line: line)
     app.typeText(text)
-    until("\(text) in \(name)", file: file, line: line) {
+    until("\(words) in \(name)", file: file, line: line) {
       guard let field = field(name), field.kind == .textField else { return true }
 
-      return field.value.contains(text)
+      return field.value.contains(words)
     }
   }
 

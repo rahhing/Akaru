@@ -302,13 +302,13 @@ build.
 | Tests | What the finger does |
 |---|---|
 | `PlacesTests` | opens every place from the bar and its sheet, every section of Settings, the filters of a search, Spotlight, notifications, the panels of Home, the marketplace, the tabs of Downloads, Live TV and the profiles, and goes back |
-| `LibraryTests` | searches a library, upright and turned, opens what it finds, and opens a card low on the page after writing on the side and turning back |
+| `LibraryTests` | searches a library, upright and turned, opens what it finds, opens a card low on the page after writing on the side and turning back, and goes on writing while the device is turned |
 | `TitleTests` | reads the episodes and details of a title, saves it, marks it as watched, opens it from a card, holds a card, pulls a shelf, flicks a page, and changes an entry of My lists |
 | `WritingTests` | writes with the keys of the device, above the keyboard, and puts the keyboard away with return, by scrolling and by closing |
 | `PlayerTests` | plays a film of two minutes and sees that its picture moves, pauses, jumps, seeks, holds, changes subtitles and sound, opens the episodes, turns the device, fills the screen, leaves the app and comes back |
-| `TurningTests` | turns the device on every kind of page |
+| `TurningTests` | turns the device on every kind of page, and finds the play button of a title in each position |
 | `WindowTests` | makes the window of Akaru small on an iPad and sees that nothing lies under its buttons |
-| `StylesTests` | puts on every style of a phone and looks at Home; on an iPad on its side it opens a title in every style and goes back with the Back sign |
+| `StylesTests` | puts on every style of a phone and looks at Home; on an iPad on its side it opens a library in every style and goes back with the Back sign |
 | `KeepingTests` | goes through the first start, ends the app, and finds the profile and its style again |
 | `SystemTests` | Reduce Motion, light and dark of the system |
 

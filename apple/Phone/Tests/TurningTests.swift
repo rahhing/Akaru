@@ -26,8 +26,21 @@ final class TurningTests: FingerTest {
       ("library", "Glass Harbor"),
       ("discover", "Placeholder title 1"),
       ("schedule", "Following"),
-      ("title", "Play episode 1"),
+      ("title", "0 of 12 watched"),
     ])
+  }
+
+  func testATurnedTitleStillStarts() {
+    start("--route", "title")
+    until("the play button") { !shown("Play").isEmpty }
+    XCUIDevice.shared.orientation = .landscapeLeft
+    until("the turn") { screen.width > screen.height }
+    until("the play button on the side") { !shown("Play").isEmpty }
+    rest(0.6)
+    keep("turned title")
+    XCUIDevice.shared.orientation = .portrait
+    until("the way back") { screen.height > screen.width }
+    until("the play button again") { !shown("Play").isEmpty }
   }
 
   func testListsAndReading() {
