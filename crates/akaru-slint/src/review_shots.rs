@@ -354,6 +354,7 @@ fn library_shots(shots: &Shots) {
     shots.take("13-library-continue-watching.png");
 
     let data = shots.ui.global::<LibraryData>();
+    let pictured = !shots.ui.global::<crate::Form>().get_slim();
 
     assert!(data.get_continue_watching().episodes.row_count() > 0);
     assert!(&data.get_banner() == initial, "initial library backdrop");
@@ -364,9 +365,10 @@ fn library_shots(shots: &Shots) {
     };
     let idle = banner_pixel();
 
-    assert!(
+    assert_eq!(
         idle.b > idle.r.saturating_add(35),
-        "idle artwork is visible"
+        pictured,
+        "idle artwork is visible, except on a slim phone"
     );
 
     let backdrop = shots.ui.global::<crate::PageBackdrop>();
@@ -385,9 +387,10 @@ fn library_shots(shots: &Shots) {
 
     let hovered = banner_pixel();
 
-    assert!(
+    assert_eq!(
         hovered.r > hovered.b.saturating_add(35),
-        "hover artwork is visible after the fade"
+        pictured,
+        "hover artwork is visible after the fade, except on a slim phone"
     );
 
     backdrop.invoke_leave();
