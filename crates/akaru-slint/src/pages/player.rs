@@ -39,7 +39,7 @@ use slint::{
 
 use super::{Command, Context, Controller};
 use crate::{
-    AppWindow, FocusState, Ids, Look, MenuRow, PlayerForm, PlayerStyle, SeekSegment, VideoData,
+    AppWindow, FocusState, Form, Ids, Look, MenuRow, PlayerForm, PlayerStyle, SeekSegment, VideoData,
     VideoFrostRect, VideoMenuKind,
     focus::{self, PageFocus},
     keys::Pressed,
@@ -75,6 +75,7 @@ use sound_and_text::Tuning;
 
 const SAME_EDGE: f32 = 0.5;
 const HIDE_AFTER: Duration = Duration::from_secs(1);
+const HIDE_AFTER_TOUCH: Duration = Duration::from_millis(3500);
 const REVEAL_DISTANCE: f32 = 15.0;
 const FLASH_FOR: Duration = Duration::from_millis(400);
 const TICK: Duration = Duration::from_millis(250);
@@ -2409,9 +2410,19 @@ impl PlayerController {
 
     fn restart_hide_timer(&self) {
         let me = self.me.clone();
+        let touched = self
+            .ctx
+            .ui
+            .upgrade()
+            .is_some_and(|ui| ui.global::<Form>().get_touch());
+        let rest = if touched {
+            HIDE_AFTER_TOUCH
+        } else {
+            HIDE_AFTER
+        };
 
         self.hide_timer
-            .start(TimerMode::SingleShot, HIDE_AFTER, move || {
+            .start(TimerMode::SingleShot, rest, move || {
                 if let Some(controller) = me.upgrade() {
                     controller.hide_controls();
                 }
