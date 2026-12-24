@@ -233,6 +233,8 @@ export component AppWindow inherits Window {
         bottom: root.safe-area-insets.bottom,
     };
     changed insets => { Form.safe = root.insets; }
+    property <length> keyboard: root.virtual-keyboard-size.height > 0px ? max(0px, root.height - root.virtual-keyboard-position.y) : 0px;
+    changed keyboard => { Form.keyboard = root.keyboard; }
     property <bool> phone: Form.phone;
     changed phone => { Form.changed-form(); }
     property <bool> nested: root.shown-page == PageKind.title || root.shown-page == PageKind.library || root.shown-page == PageKind.manga-title
@@ -1037,9 +1039,9 @@ export component AppWindow inherits Window {
             active: chat.open;
             presence: chat.amount;
             x: ShellLayout.left + 16px;
-            y: root.height - root.link-chat-bottom - self.height - 16px + self.rise;
+            y: root.height - max(Form.keyboard, root.link-chat-bottom) - self.height - 16px + self.rise;
             width: min(400px, root.width - ShellLayout.left - ShellLayout.right - 32px);
-            height: min(500px, root.height - ShellLayout.top - root.link-chat-bottom - 32px);
+            height: min(500px, root.height - ShellLayout.top - max(Form.keyboard, root.link-chat-bottom) - 32px);
         }
 
         link := Presence {

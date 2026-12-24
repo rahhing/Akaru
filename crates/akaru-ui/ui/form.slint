@@ -21,6 +21,7 @@ export global Form {
     out property <duration> hold: 450ms;
     out property <bool> picks-files: !self.touch;
     in-out property <bool> back-shown;
+    in-out property <length> keyboard;
 
     callback changed-form();
     callback back();

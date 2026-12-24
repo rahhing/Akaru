@@ -2,6 +2,7 @@ import { Theme } from "../generated/theme.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { MenuRow } from "../data.slint";
 import { FocusState } from "../state.slint";
+import { Form } from "../form.slint";
 import { IconButton } from "buttons.slint";
 import { GlowText } from "glow.slint";
 import { Motion } from "motion.slint";
@@ -180,6 +181,9 @@ export component Modal inherits Rectangle {
     in property <float> presence: arrival.amount;
     callback close();
 
+    property <length> above: Form.touch ? Form.safe.top : 0px;
+    property <length> room: root.height - root.above - (Form.touch ? max(Form.keyboard, Form.safe.bottom) : 0px);
+
     arrival := Presence { open: root.active; }
     background: Overlay.dark.with-alpha(root.presence * root.backdrop-opacity);
     accessible-role: groupbox;
@@ -196,9 +200,9 @@ export component Modal inherits Rectangle {
         sheet: true;
         presence: root.presence;
         x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2 + self.rise;
+        y: root.above + (root.room - self.height) / 2 + self.rise;
         width: min(root.panel-width, parent.width - 32px);
-        height: min(root.height - 32px, body.preferred-height);
+        height: min(root.room - 32px, body.preferred-height);
         border-width: root.outlined ? 1px : 0px;
         TouchArea { enabled: root.active; }
 
