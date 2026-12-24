@@ -382,7 +382,7 @@ export component BackdropSpotlight inherits Rectangle {
     property <length> cover-width: root.editorial ? clamp(root.width * 0.084, 92px, 156px) : min(Tokens.hero-cover-width, max(110px, (root.height - root.top-inset - 35px) * 0.64));
     property <length> cover-height: root.cover-width * 14 / 9;
     property <bool> filling: root.editorial && Look.title-form == TitleForm.cinema && Look.backdrop == BackdropForm.full;
-    property <bool> has-cover: root.slide.cover.width > 0 && !root.filling;
+    property <bool> has-cover: !root.filling && (root.slide.cover.width > 0 || (Form.touch && root.editorial));
     property <length> cover-space: root.has-cover ? root.cover-width + Tokens.hero-gap : 0px;
     property <length> copy-width: min(root.editorial ? clamp(root.width * 0.44, 260px, 530px) : Tokens.hero-synopsis-max, max(120px, root.width - 2 * root.content-x - (root.filling ? 0px : root.cover-width + Tokens.hero-gap)));
 
