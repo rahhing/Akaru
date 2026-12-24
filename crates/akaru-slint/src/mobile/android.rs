@@ -1,3 +1,5 @@
+mod downloads;
+pub mod java;
 mod screen_reader;
 
 use std::{fs, io, path::PathBuf, process, sync::OnceLock};
@@ -11,10 +13,11 @@ use slint::{
     ComponentHandle, PlatformError, Weak,
     android::{
         AndroidApp,
-        android_activity::{MainEvent, PollEvent, WindowManagerFlags},
+        android_activity::{MainEvent, PollEvent},
     },
 };
 
+pub use self::downloads::keep_going as keep_downloads_going;
 use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
 const EVERY_WAY: i32 = -1;
@@ -45,6 +48,10 @@ fn start(app: AndroidApp) -> Result<(), LaunchError> {
     trust_like_android(&app).map_err(LaunchError::Certificates)?;
 
     let options = options(&app)?;
+
+    if let Err(error) = java::prepare(&app) {
+        eprintln!("akaru-slint: nothing goes on after Akaru is left: {error}");
+    }
 
     slint::android::init_with_event_listener(app, follow)
         .map_err(PlatformError::SetPlatformError)?;
@@ -118,6 +125,8 @@ fn follow(event: &PollEvent<'_>) {
         _ => return,
     };
 
+    downloads::show_seen(seen);
+
     if let Some(window) = WINDOW.get() {
         let _unseen = window.upgrade_in_event_loop(move |ui| form::show_seen(&ui, seen));
     }
@@ -175,19 +184,21 @@ pub fn keep_screen_on(on: bool) {
     let Some(app) = APP.get() else {
         return;
     };
-    let (added, removed) = if on {
-        (
-            WindowManagerFlags::KEEP_SCREEN_ON,
-            WindowManagerFlags::empty(),
-        )
-    } else {
-        (
-            WindowManagerFlags::empty(),
-            WindowManagerFlags::KEEP_SCREEN_ON,
-        )
-    };
 
-    app.set_window_flags(added, removed);
+    let kept = with_activity(app, |env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("keepScreenOn"),
+            jni_sig!("(Z)V"),
+            &[JValue::Bool(on)],
+        )?;
+
+        Ok(())
+    });
+
+    if let Err(error) = kept {
+        eprintln!("akaru-slint: the screen could not be kept on: {error}");
+    }
 }
 
 pub fn reduces_motion() -> bool {
