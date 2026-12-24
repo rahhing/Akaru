@@ -198,7 +198,10 @@ define_class!(
 impl Clock {
     fn lie_over(view: &UIView, ui: &AppWindow, main: MainThreadMarker) {
         let clock = Self::alloc(main).set_ivars(ui.as_weak());
-        let frame = CGRect::new(CGPoint::ZERO, CGSize::new(view.bounds().size.width, CLOCK_HEIGHT));
+        let frame = CGRect::new(
+            CGPoint::ZERO,
+            CGSize::new(view.bounds().size.width, CLOCK_HEIGHT),
+        );
 
         let clock: Retained<Self> = unsafe { msg_send![super(clock), initWithFrame: frame] };
 

@@ -401,7 +401,7 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
 |---|---|---|
 | Service | `PlaybackService`, type `mediaPlayback` | `DownloadService`, type `dataSync` |
 | Decided in | `native_media/android.rs` | `mobile/android/downloads.rs`, `transfers.rs` |
-| Begins | when the sound begins | when a download begins |
+| Begins | when the sound begins | when a download really runs, not while it waits for Wi-Fi |
 | Ends | when the queue ends, and ten minutes after a pause | when no download is left that can go on |
 | Holds | the processor, while something plays | the processor and the Wi-Fi |
 
@@ -412,17 +412,23 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
 - The notification of the downloads says the title, how far it is and how many more wait. "Pause" and
   "Stop" both pause all of them and delete nothing; after "Pause" a notification with "Resume" stays.
   It changes at most once a second, and with the screen off only for another title.
+- A phone that loses its Wi-Fi for a moment keeps the service for a minute. After that the downloads
+  that need Wi-Fi go on when Akaru is opened.
 - Android 15 gives `dataSync` six hours a day. Then the downloads wait, a notification says so, and
   they go on when Akaru is opened. Android 14 also knows data transfer jobs without that limit, but
   a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
   do, and would leave Android 9 to 13 on the service anyway.
-- Akaru asks to show notifications when the first download begins, and once more at a later one after
-  a "no". Turning on "New episodes" asks for the same permission. Everything else works without them.
-  The buttons of music are shown either way.
+- Akaru asks to show notifications when the first download begins. After a "no" it doesn't ask again;
+  a question that was only closed comes back with the next download. Turning on "New episodes" asks
+  for the same permission. Everything else works without them. The buttons of music are shown either
+  way.
 - Back at Home puts Akaru into the background (`AkaruActivity.finish`). Android 9 to 11 would end it
   otherwise, and the music with it.
 - Swiping Akaru out of the list of open apps ends it, with its music and downloads. The downloads go
-  on at the next start.
+  on at the next start. Both services carry `stopWithTask`; without it Android starts them again on
+  their own, with no window and nothing to do.
+- While music plays and Akaru is not on show, the player is looked at three times a second and not
+  ten times (`UNSEEN_LOOK` in `pages/music/transport.rs`).
 
 ### After Akaru is left on an iPhone or iPad
 
@@ -678,7 +684,7 @@ already on the virtual device, with its data.
 
 | Variable | What it does |
 |---|---|
-| `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which `flows_test` needs; without it those tests are skipped |
+| `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which `flows_test` and `background_test` need; without it those tests are skipped |
 | `AKARU_PROPS=FOLDER`, `AKARU_VOICES=FOLDER`, `AKARU_STAGE_PORT=4710` | as in 8.5 |
 | `AKARU_EMULATOR_PORT=5610` | another port than 5600, for a second device at the same time |
 | `AKARU_GPU=host` | draws with the graphics chip of the computer; the default needs none |
@@ -698,6 +704,10 @@ names and waits until they stand still, as its namesake in 8.7 does, and `StageT
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
 | `flows_test.ListenTest` | puts a book into Akaru's folder, fetches the voice and lets it read from a tapped line |
+| `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video |
+| `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
+| `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
+| `background_test.RestTest` | leaves Akaru and measures that it does nearly nothing |
 
 None of this replaces a device: sound, speed, heat, the edges around the camera and the keyboard of
 a real iPhone, iPad or Android device are untested.

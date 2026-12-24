@@ -25,6 +25,7 @@ const MUSIC_AUDIO_OUTPUT: AudioOutput = AudioOutput::Auto;
 const MUSIC_AUDIO_OUTPUT: AudioOutput = AudioOutput::Null;
 
 const PLAYING_LOOK: Duration = Duration::from_millis(100);
+const UNSEEN_LOOK: Duration = Duration::from_millis(300);
 const RESTING_LOOK: Duration = Duration::from_secs(1);
 const SETTLES_WITHIN: Duration = Duration::from_millis(1500);
 
@@ -828,6 +829,7 @@ impl Transport {
         look_after(
             self.session.is_some() && !(self.view.stopped && self.timeline.is_none()),
             self.view.paused,
+            self.app.device().condition().shown,
             since_stirred,
         )
     }
@@ -861,13 +863,15 @@ impl Transport {
     }
 }
 
-fn look_after(open: bool, paused: bool, since_stirred: Duration) -> Option<Duration> {
+fn look_after(open: bool, paused: bool, shown: bool, since_stirred: Duration) -> Option<Duration> {
     let settling = since_stirred < SETTLES_WITHIN;
 
-    open.then_some(if settling || !paused {
+    open.then_some(if settling || (!paused && shown) {
         PLAYING_LOOK
-    } else {
+    } else if paused {
         RESTING_LOOK
+    } else {
+        UNSEEN_LOOK
     })
 }
 
@@ -974,17 +978,32 @@ pub fn start(
 mod tests {
     use std::time::Duration;
 
-    use super::{PLAYING_LOOK, RESTING_LOOK, SETTLES_WITHIN, look_after};
+    use super::{PLAYING_LOOK, RESTING_LOOK, SETTLES_WITHIN, UNSEEN_LOOK, look_after};
 
     #[test]
     fn the_player_is_only_watched_while_something_can_change() {
         let just_now = Duration::ZERO;
 
-        assert_eq!(look_after(false, true, just_now), None);
-        assert_eq!(look_after(false, false, just_now), None);
+        assert_eq!(look_after(false, true, true, just_now), None);
+        assert_eq!(look_after(false, false, true, just_now), None);
 
-        assert_eq!(look_after(true, false, SETTLES_WITHIN), Some(PLAYING_LOOK));
-        assert_eq!(look_after(true, true, just_now), Some(PLAYING_LOOK));
-        assert_eq!(look_after(true, true, SETTLES_WITHIN), Some(RESTING_LOOK));
+        assert_eq!(
+            look_after(true, false, true, SETTLES_WITHIN),
+            Some(PLAYING_LOOK)
+        );
+        assert_eq!(look_after(true, true, true, just_now), Some(PLAYING_LOOK));
+        assert_eq!(
+            look_after(true, true, true, SETTLES_WITHIN),
+            Some(RESTING_LOOK)
+        );
+
+        assert_eq!(
+            look_after(true, false, false, SETTLES_WITHIN),
+            Some(UNSEEN_LOOK)
+        );
+        assert_eq!(
+            look_after(true, true, false, SETTLES_WITHIN),
+            Some(RESTING_LOOK)
+        );
     }
 }
