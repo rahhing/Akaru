@@ -26,7 +26,7 @@ final class TurningTests: FingerTest {
       ("library", "Glass Harbor"),
       ("discover", "Placeholder title 1"),
       ("schedule", "Following"),
-      ("title", "0 of 12 watched"),
+      ("title", "Play episode 1"),
     ])
   }
 

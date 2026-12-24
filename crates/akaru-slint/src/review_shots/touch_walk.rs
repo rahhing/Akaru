@@ -10,7 +10,7 @@ use i_slint_core::{
     platform::{InternalEvent, WindowEvent, WindowEventDispatchResult},
     window::WindowInner,
 };
-use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel, platform::Key};
+use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, Rgb8Pixel, VecModel, platform::Key};
 
 use super::{
     super::save,
@@ -22,7 +22,7 @@ use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LinkData,
     MangaImage, MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation,
     NavigationEdge, PageKind, PlaybackFailure, SafeEdges, SettingsData, ShellLayout, SpotlightData,
-    TitleMenu, VideoData, appearance, form,
+    TitleData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -117,6 +117,17 @@ impl Walk {
             size,
             fields: Cell::new(0),
         }
+    }
+
+    fn turn(&mut self, size: PhysicalSize) {
+        self.size = size;
+        self.pump.width = size.width as usize;
+        self.pump.pixels.replace(vec![
+            Rgb8Pixel::default();
+            (size.width * size.height) as usize
+        ]);
+        self.pump.window.set_size(size);
+        self.ui.global::<Form>().set_safe(edges(size));
     }
 
     fn wait(&self, length: Duration) {
@@ -497,7 +508,7 @@ impl Walk {
 }
 
 fn page() -> MangaImage {
-    let pixels = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(720, 1080);
+    let pixels = slint::SharedPixelBuffer::<Rgb8Pixel>::new(720, 1080);
 
     MangaImage {
         artwork: slint::Image::from_rgb8(pixels),
@@ -1531,6 +1542,25 @@ fn a_laid_tablet_leads_back_in_every_style_and_on_every_edge() {
     }
 
     assert!(missing.is_empty(), "{missing:#?}");
+}
+
+#[test]
+fn a_title_still_starts_after_its_tablet_was_turned() {
+    if !runs_alone("a_title_still_starts_after_its_tablet_was_turned") {
+        return;
+    }
+
+    let mut walk = Walk::new(TABLET);
+
+    walk.settle();
+    walk.open(Page::title(synthetic_key("1")), PageKind::Title);
+    walk.turn(LAID_TABLET);
+    walk.settle();
+
+    let label = walk.ui.global::<TitleData>().get_header().play_label;
+
+    assert!(!walk.ui.global::<Form>().get_phone());
+    assert!(walk.named(&label).is_some(), "{label}");
 }
 
 #[test]
