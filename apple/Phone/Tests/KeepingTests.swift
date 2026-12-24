@@ -36,7 +36,7 @@ final class KeepingTests: FingerTest {
     wait(for: "Add your media")
     rest(0.6)
     keep("first start sources")
-    press("Continue")
+    press("Skip for now")
     wait(for: "Where to start")
     rest(0.6)
     keep("first start guide")

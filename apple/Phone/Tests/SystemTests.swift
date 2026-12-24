@@ -45,7 +45,7 @@ final class SystemTests: FingerTest {
 
   func testTheLightThemeHasALightKeyboard() {
     start("--route", "settings")
-    wait(for: "Shortcuts and backup", seconds: 40)
+    wait(for: "Accounts and sharing", seconds: 40)
     if !isTablet { press("Look and feel") }
     wait(for: "Cards to swipe through")
     reach("Paper", across: isTablet ? 0.7 : 0.5) { $0.kind == .button }

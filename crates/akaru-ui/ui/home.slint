@@ -69,7 +69,7 @@ export component HomePage inherits Rectangle {
     property <int> shown-panel;
     property <float> panel-presence: root.panel != 0 ? 1 : 0;
     property <float> style-sheet: root.choosing ? 1 : 0;
-    property <length> above: Form.phone ? Form.safe.top : 0px;
+    property <length> above: Form.phone ? ShellLayout.page-top : 0px;
     property <length> room: root.height - root.above - (Form.phone ? ShellLayout.bottom-overlay : 0px);
 
     animate style-presence { duration: root.settled ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }

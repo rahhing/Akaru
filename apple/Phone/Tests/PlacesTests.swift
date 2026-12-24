@@ -40,12 +40,11 @@ final class PlacesTests: FingerTest {
       ("Reading", "Choose a voice for books and novels."),
       ("Streaming and downloads", "Prefer dubbed episodes"),
       ("Accounts and sharing", "Profiles and trackers"),
-      ("Shortcuts and backup", "Restore the default shortcuts"),
       ("About", "Third-party licenses"),
     ]
 
     start("--route", "settings")
-    wait(for: "Shortcuts and backup", seconds: 40)
+    wait(for: "Accounts and sharing", seconds: 40)
 
     for (section, words) in sections {
       press(section)
@@ -56,7 +55,7 @@ final class PlacesTests: FingerTest {
       if !isTablet {
         press("Back")
         waitUntilGone(words)
-        wait(for: "Shortcuts and backup")
+        wait(for: "Accounts and sharing")
       }
     }
   }
