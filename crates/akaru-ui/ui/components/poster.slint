@@ -347,6 +347,7 @@ export component PosterRail inherits Rectangle {
     in property <int> lanes: 1;
     in property <length> viewport-top;
     in property <length> viewport-height;
+    in property <length> bleed <=> strip.bleed;
     callback need-art(int);
     callback pointer-preview(int);
     callback open(int);

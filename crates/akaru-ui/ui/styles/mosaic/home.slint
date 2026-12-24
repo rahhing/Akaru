@@ -597,6 +597,9 @@ component CoversTile inherits PlainTile {
         width: root.inner;
         gap: MosaicLook.card-gap;
         card-width: root.card-width;
+        dense: Form.phone;
+        detailed: false;
+        bleed: Form.phone ? MosaicLook.padding : 0px;
         posters: root.rail.posters;
         row-id: root.rail.row;
         pan-page(delta) => { root.pan-page(delta); }
