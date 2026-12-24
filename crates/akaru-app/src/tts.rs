@@ -1,13 +1,14 @@
 mod download;
 mod engine;
+mod haste;
 mod playback;
 mod pronunciation;
 
 use std::{
     io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -17,8 +18,9 @@ use akaru_net::FetchError;
 use akaru_player::PlayerError;
 use akaru_store::{Record, TableSpec};
 use akaru_tts::{
-    Accelerator, Fit, HardwareProfile, InstallState, ModelId, ModelSpec, ModelStore,
-    RequirementCheck, SpeechChunk, SpeechRequest, TtsError,
+    Accelerator, Cast, DeviceError, DeviceVoices, Fit, HardwareProfile, InstallState, Language,
+    ModelFamily, ModelId, ModelSpec, ModelStore, RequirementCheck, Speaker, SpeechChunk,
+    SpeechRequest, TtsError, Voice,
 };
 #[cfg(feature = "stand-in")]
 pub(crate) use engine::Engine;
@@ -36,6 +38,7 @@ use crate::{
 pub(crate) struct ReadAloud {
     downloads: download::Downloads,
     pub(crate) engine: Arc<Mutex<Option<engine::Engine>>>,
+    device: OnceLock<Arc<dyn DeviceVoices>>,
 }
 
 pub(crate) fn models_folder() -> Result<PathBuf, DataDirectoryError> {
@@ -122,6 +125,60 @@ pub struct TtsModelView {
     pub state: InstallState,
     pub fit: Fit,
     pub checks: Vec<RequirementCheck>,
+    pub voices: Vec<Voice>,
+    pub familiar: usize,
+    pub trouble: Option<DeviceError>,
+}
+
+impl TtsModelView {
+    pub fn downloadable(
+        spec: &'static ModelSpec,
+        state: InstallState,
+        hardware: &HardwareProfile,
+    ) -> Self {
+        let (fit, checks) = akaru_tts::assess(spec, hardware);
+
+        Self {
+            spec,
+            state,
+            fit,
+            checks,
+            voices: spec.voices.iter().map(Voice::from).collect(),
+            familiar: spec.voices.len(),
+            trouble: None,
+        }
+    }
+
+    pub fn of_device(device: &dyn DeviceVoices, language: Option<&str>) -> Self {
+        let languages = language
+            .into_iter()
+            .chain([Language::English.code()])
+            .map(str::to_owned)
+            .chain(device.languages())
+            .collect::<Vec<_>>();
+        let (cast, trouble) = match device.voices() {
+            Ok(voices) => (Cast::of(voices, &languages), None),
+            Err(trouble) => (Cast::default(), Some(trouble)),
+        };
+
+        Self {
+            spec: akaru_tts::model(ModelId::Device),
+            state: if cast.voices.is_empty() {
+                InstallState::Missing
+            } else {
+                InstallState::Installed
+            },
+            fit: Fit::Comfortable,
+            checks: Vec::new(),
+            familiar: cast.familiar,
+            voices: cast.voices,
+            trouble,
+        }
+    }
+
+    pub fn is_of_device(&self) -> bool {
+        self.spec.family == ModelFamily::Device
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -227,24 +284,34 @@ impl App {
         .unwrap_or_default()
     }
 
-    pub fn tts_models(&self, hardware: &HardwareProfile) -> Vec<TtsModelView> {
+    pub fn offer_device_voices(&self, voices: Arc<dyn DeviceVoices>) {
+        let _offered_before = self.tts.device.set(voices);
+    }
+
+    pub async fn tts_models(
+        &self,
+        hardware: &HardwareProfile,
+        language: Option<String>,
+    ) -> Vec<TtsModelView> {
         let store = store().ok();
+        let state = |spec| {
+            store
+                .as_ref()
+                .map_or(InstallState::Missing, |store| store.state(spec))
+        };
+        let downloadable = |spec| TtsModelView::downloadable(spec, state(spec), hardware);
 
-        akaru_tts::catalog()
-            .iter()
-            .map(|spec| {
-                let (fit, checks) = akaru_tts::assess(spec, hardware);
+        let Some(device) = self.tts.device.get().cloned() else {
+            return akaru_tts::catalog().iter().map(downloadable).collect();
+        };
 
-                TtsModelView {
-                    spec,
-                    state: store
-                        .as_ref()
-                        .map_or(InstallState::Missing, |store| store.state(spec)),
-                    fit,
-                    checks,
-                }
-            })
-            .collect()
+        tokio::task::spawn_blocking(move || {
+            TtsModelView::of_device(device.as_ref(), language.as_deref())
+        })
+        .await
+        .into_iter()
+        .chain([downloadable(akaru_tts::model(ModelId::Kokoro82m))])
+        .collect()
     }
 
     pub async fn download_tts_model(
@@ -289,23 +356,26 @@ impl App {
         let guard = CancelOnDrop::default();
         let cancelled = guard.0.clone();
 
-        self.with_engine(move |slot, wanted| {
+        self.with_engine(move |slot, wanted, load| {
             if cancelled.load(Ordering::Relaxed) {
                 return Err(TtsError::Cancelled.into());
             }
             engine::synthesize(
                 slot,
-                wanted,
+                engine::Wanted {
+                    haste: haste::Haste::of(request.unhurried),
+                    ..wanted
+                },
                 |synth| synth.synthesize_with_progress(&request, &cancelled, &mut prefix),
-                akaru_tts::load_synthesizer,
+                load,
             )
         })
         .await
     }
 
     pub async fn prepare_tts(&self) -> Result<TtsRuntime, TtsServiceError> {
-        self.with_engine(|slot, wanted| {
-            let engine = engine::ready(slot, wanted, akaru_tts::load_synthesizer)?;
+        self.with_engine(|slot, wanted, load| {
+            let engine = engine::ready(slot, wanted, load)?;
 
             Ok(TtsRuntime {
                 graphics_card: engine.graphics_card(),
@@ -314,9 +384,19 @@ impl App {
         .await
     }
 
+    pub fn rest_tts(&self) {
+        if let Some(mut engine) = self.tts.engine.try_lock() {
+            *engine = None;
+        }
+    }
+
     async fn with_engine<T: Send + 'static>(
         &self,
-        work: impl FnOnce(&mut Option<engine::Engine>, engine::Wanted) -> Result<T, TtsServiceError>
+        work: impl FnOnce(
+            &mut Option<engine::Engine>,
+            engine::Wanted,
+            &engine::Load<'_>,
+        ) -> Result<T, TtsServiceError>
         + Send
         + 'static,
     ) -> Result<T, TtsServiceError> {
@@ -324,12 +404,14 @@ impl App {
         let id = settings.model.ok_or(TtsServiceError::NoModel)?;
         let engine = Arc::clone(&self.tts.engine);
         let store = store()?;
+        let device = self.tts.device.get().cloned();
 
         tokio::task::spawn_blocking(move || {
             let spec = akaru_tts::model(id);
             let mut slot = engine.lock();
+            let by_device = spec.family == ModelFamily::Device;
 
-            if store.state(spec) != InstallState::Installed {
+            if !by_device && store.state(spec) != InstallState::Installed {
                 return Err(TtsError::NotInstalled(id).into());
             }
 
@@ -338,8 +420,22 @@ impl App {
                 engine::Wanted {
                     spec,
                     directory: store.directory(id),
-                    threads: settings.advanced.threads.filter(|count| *count > 0),
-                    accelerator: settings.advanced.device.into(),
+                    threads: settings
+                        .advanced
+                        .threads
+                        .filter(|count| *count > 0 && !by_device),
+                    accelerator: if by_device {
+                        Accelerator::Automatic
+                    } else {
+                        settings.advanced.device.into()
+                    },
+                    haste: haste::Haste::SomebodyWaits,
+                },
+                &|spec: &'static ModelSpec, directory: &Path, accelerator| match &device {
+                    Some(device) if spec.family == ModelFamily::Device => {
+                        Ok(Box::new(Speaker::new(device.clone())?))
+                    }
+                    _ => akaru_tts::load_synthesizer(spec, directory, accelerator),
                 },
             )
         })

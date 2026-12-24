@@ -280,6 +280,7 @@ dependencies = [
  "base64 0.23.1",
  "eyeball-im",
  "futures-util",
+ "libc",
  "minisign",
  "natord",
  "parking_lot 0.13.0",
