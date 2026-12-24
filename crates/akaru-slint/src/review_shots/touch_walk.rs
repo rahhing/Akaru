@@ -28,9 +28,10 @@ use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LibraryData,
     LinkData, LinkFileRow, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow,
     MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation,
-    NavigationEdge, NovelsData, PageKind, PagePlace, PlaybackFailure, Poster, ProfilesData,
-    SafeEdges, SearchData, SearchMode, SettingsData, ShellLayout, SpotlightData, Styles, TitleData,
-    TitleMenu, VideoData, appearance, form,
+    NavigationEdge, NoticeData, NoticeRow, NovelsData, PageKind, PagePlace, PlaybackFailure,
+    Poster, ProfilesData, SafeEdges, ScheduleData, SearchChip, SearchData, SearchMode,
+    SettingsData, ShellLayout, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
+    form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -2326,6 +2327,103 @@ fn a_panel_of_home_stands_at_the_thumb_and_goes_with_a_pull() {
 }
 
 #[test]
+fn the_small_menus_of_a_page_stand_at_the_thumb_and_go_with_a_pull() {
+    if !runs_alone("the_small_menus_of_a_page_stand_at_the_thumb_and_go_with_a_pull") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let schedule = walk.ui.global::<ScheduleData>();
+    let lists = walk.ui.global::<MyListsData>();
+
+    let pull = |name: &str| {
+        walk.wait(Duration::from_millis(600));
+        walk.take("sheet", name);
+
+        let grip = walk.grip();
+
+        assert!(grip.y > PHONE.height as f32 / 5.0, "{name}: {grip:?}");
+
+        walk.drag(grip, 0.0, 180.0);
+        walk.wait(Duration::from_millis(600));
+    };
+
+    walk.settle();
+    walk.open(Page::Schedule, PageKind::Schedule);
+    schedule.invoke_toggle_settings();
+    pull("schedule");
+
+    assert!(!schedule.get_settings_open());
+
+    walk.open(Page::MyLists(Default::default()), PageKind::MyLists);
+    lists.set_filters_open(true);
+    pull("lists");
+
+    assert!(!lists.get_filters_open());
+
+    let title = walk.ui.global::<TitleData>();
+
+    walk.open(Page::title(synthetic_key("1")), PageKind::Title);
+    title.set_episode_info_open(true);
+    pull("episode");
+
+    assert!(!title.get_episode_info_open());
+
+    let home = walk.ui.global::<HomeData>();
+    let style_panel = walk.ui.global::<Styles>().get_panel();
+
+    walk.go_home();
+    home.set_panel(style_panel);
+    walk.wait(Duration::from_millis(600));
+    walk.take("sheet", "style");
+
+    let done = walk.named("Done").unwrap();
+    let head = LogicalPoint::new(PHONE.width as f32 / 3.0, done.center().y);
+
+    walk.drag(head, 0.0, 180.0);
+    walk.wait(Duration::from_millis(600));
+
+    assert_eq!(home.get_panel(), 0);
+}
+
+#[test]
+fn a_flick_puts_a_notification_away() {
+    if !runs_alone("a_flick_puts_a_notification_away") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let notices = walk.ui.global::<NoticeData>();
+    let dismissed = Rc::new(Cell::new(0));
+    let kept = dismissed.clone();
+    let heading = "Glass Harbor is on your list";
+
+    let flick = |id: i32, across: f32, down: f32| {
+        notices.set_toasts(ModelRc::new(VecModel::from(vec![NoticeRow {
+            id,
+            slot: id,
+            heading: heading.into(),
+            ..Default::default()
+        }])));
+        walk.wait(Duration::from_millis(600));
+        walk.drag(walk.words(heading).unwrap().center(), across, down);
+        notices.set_toasts(ModelRc::default());
+        walk.wait(Duration::from_millis(600));
+
+        dismissed.take()
+    };
+
+    walk.settle();
+    notices.on_dismiss(move |id| kept.set(id));
+
+    assert_eq!(flick(1, 24.0, 0.0), 0, "a slip");
+    assert_eq!(flick(2, 0.0, 120.0), 0, "a pull down");
+    assert_eq!(flick(3, 120.0, 0.0), 3, "to the right");
+    assert_eq!(flick(4, -120.0, 0.0), 4, "to the left");
+    assert_eq!(flick(5, 0.0, -40.0), 5, "up");
+}
+
+#[test]
 fn a_list_in_a_sheet_scrolls_and_leaves_the_sheet_open() {
     if !runs_alone("a_list_in_a_sheet_scrolls_and_leaves_the_sheet_open") {
         return;
@@ -2390,6 +2488,45 @@ fn a_phone_searches_with_one_row_of_choices() {
     let advanced = walk.named("Advanced").unwrap();
 
     assert_eq!(filters.min_y(), advanced.min_y());
+}
+
+#[test]
+fn the_filters_of_a_search_stay_in_one_row_on_a_phone() {
+    if !runs_alone("the_filters_of_a_search_stay_in_one_row_on_a_phone") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let search = walk.ui.global::<SearchData>();
+    let page = Page::Search {
+        conditions: Default::default(),
+        advanced: false,
+    };
+    let chip = |label: &str| SearchChip {
+        label: label.into(),
+        ..Default::default()
+    };
+    let chosen = ["Finished", "Fantasy", "Adventure", "From 2015 to 2024"];
+
+    walk.settle();
+    walk.open(page, PageKind::Search);
+    search.set_active(ModelRc::new(VecModel::from(
+        chosen.map(chip).into_iter().collect::<Vec<_>>(),
+    )));
+    walk.wait(Duration::from_millis(600));
+    walk.take("search", "filters");
+
+    let first = walk.named(chosen[0]).unwrap();
+    let third = walk.named(chosen[2]).unwrap();
+
+    assert_eq!(first.min_y(), third.min_y());
+
+    walk.drag(first.center(), -250.0, 0.0);
+
+    let last = walk.named(chosen[3]).unwrap();
+
+    assert_eq!(first.min_y(), last.min_y());
+    assert!(last.max_x() <= PHONE.width as f32, "{last:?}");
 }
 
 #[test]
