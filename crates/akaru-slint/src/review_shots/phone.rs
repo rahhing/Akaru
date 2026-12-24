@@ -379,6 +379,34 @@ mod watching {
         on_every_laid_screen(drags_seek_and_change_the_volume);
     }
 
+    fn drags_on_the_left_change_the_brightness(size: PhysicalSize) {
+        let phone = playing(size);
+        let touch = phone.ui.global::<PlayerTouch>();
+        let (steps, seen) = log();
+        let (low, high) = (phone.at(0.2, 0.77), phone.at(0.204, 0.31));
+
+        touch.on_brighten(move |by| steps.borrow_mut().push(by));
+        phone.ui.global::<VideoData>().set_controls_visible(false);
+        phone.rest();
+        phone.swipe(low, high);
+
+        assert!(seen.borrow().is_empty(), "a screen that cannot be dimmed");
+
+        touch.set_dims(true);
+        touch.set_light(0.6);
+        phone.press(low);
+        phone.slide(low, high);
+        phone.take(&format!("player-{}-brightness", size.width));
+        phone.lift(high);
+
+        assert!(seen.borrow().iter().sum::<f32>() > 0.3, "{seen:?}");
+    }
+
+    #[test]
+    fn dragging_up_on_the_left_brightens_the_screen() {
+        on_every_laid_screen(drags_on_the_left_change_the_brightness);
+    }
+
     fn a_pinch_fills(size: PhysicalSize) {
         let phone = playing(size);
         let (fills, seen) = log();
@@ -401,6 +429,51 @@ mod watching {
     #[test]
     fn pinching_fills_the_screen_and_back() {
         on_every_laid_screen(a_pinch_fills);
+    }
+
+    #[test]
+    fn a_locked_player_answers_only_to_its_lock() {
+        let phone = playing(SIDEWAYS);
+        let touch = phone.ui.global::<PlayerTouch>();
+        let video = phone.ui.global::<VideoData>();
+        let (answers, seen) = log();
+        let unlock = (
+            SIDEWAYS.width as f32 / 2.0,
+            SIDEWAYS.height as f32 - 24.0 - 24.0,
+        );
+
+        video.on_jump({
+            let answers = answers.clone();
+
+            move |_| answers.borrow_mut().push("jump")
+        });
+        video.on_seek_to({
+            let answers = answers.clone();
+
+            move |_| answers.borrow_mut().push("seek")
+        });
+        touch.on_toggle_controls(move || answers.borrow_mut().push("controls"));
+
+        phone.take("player-sideways-lock-offered");
+        touch.set_locked(true);
+        phone.take("player-sideways-locked");
+        phone.swipe(phone.at(0.35, 0.5), phone.at(0.6, 0.5));
+        phone.tap(phone.at(0.12, 0.5));
+        phone.tap(phone.at(0.12, 0.5));
+        phone.wait(Duration::from_millis(400));
+
+        assert!(seen.borrow().is_empty(), "{seen:?}");
+        assert!(touch.get_locked());
+
+        phone.wait(Duration::from_secs(4));
+        phone.tap(unlock);
+
+        assert!(touch.get_locked(), "the first tap only shows the way out");
+
+        phone.wait(Duration::from_millis(400));
+        phone.tap(unlock);
+
+        assert!(!touch.get_locked());
     }
 
     #[test]

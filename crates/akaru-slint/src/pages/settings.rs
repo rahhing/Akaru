@@ -19,7 +19,9 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use tokio::task::JoinHandle;
 
 use crate::{
-    AppWindow, Motion, SettingControl, SettingRow, SettingsData, SettingsPanel, appearance,
+    AppWindow, Motion, ReminderData, SettingControl, SettingRow, SettingsData, SettingsPanel,
+    appearance,
+    bind::bind_ui,
     browser,
     keys::Pressed,
     navigation::Page,
@@ -41,6 +43,7 @@ mod playback;
 mod reading;
 #[cfg(test)]
 pub(crate) mod record;
+mod reminders;
 mod search;
 mod sections;
 mod sharing;
@@ -58,6 +61,7 @@ pub(crate) use look::appearance_rows;
 use playback::playback;
 pub(crate) use playback::player_rows;
 pub(crate) use reading::reading_rows;
+use reminders::reminder_rows;
 use search::results;
 use sections::{SECTION_ORDER, anchor, section};
 pub(crate) use sections::{heading, present};
@@ -415,6 +419,11 @@ impl SettingsHub {
 
     fn bind(self: &Rc<Self>, ui: &AppWindow) {
         let data = ui.global::<SettingsData>();
+
+        let weak = Rc::downgrade(self);
+        let reminders = ui.global::<ReminderData>();
+
+        bind_ui!(weak, reminders.on_changed, |hub, ui| hub.render(&ui));
 
         let weak = Rc::downgrade(self);
 
@@ -1160,7 +1169,12 @@ impl SettingsHub {
                 link.enabled |= all || held("link.enabled");
 
                 let mut rows = app_rows(presence);
+                let after_the_accounts = 1;
 
+                rows.splice(
+                    after_the_accounts..after_the_accounts,
+                    reminder_rows(self.ctx.reminders.standing(&self.ctx)),
+                );
                 rows.extend(link_rows(&link, &state.roots));
                 rows
             }
@@ -1234,6 +1248,7 @@ impl SettingsHub {
             || self.change_auto_downloads(id, value)
             || self.change_streaming(ui, id, value)
             || self.change_sharing(ui, id, value)
+            || self.change_reminders(id, value)
     }
 
     fn change_profile<S>(
@@ -1740,6 +1755,7 @@ impl SettingsHub {
                 settings.custom_root = None;
                 self.save_downloads(ui, settings);
             }
+            reminders::OPEN_SETTINGS => self.ctx.reminders.open_settings(),
             "transfer.export" => self.export(ui),
             "transfer.import" => self.import(ui),
             _ => {}

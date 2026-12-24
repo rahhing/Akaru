@@ -16,12 +16,10 @@ use crate::{
     tls::ensure_crypto_provider,
 };
 
-const KEEP_IDLE_CONNECTIONS: Duration =
-    Duration::from_secs(if cfg!(any(target_os = "ios", target_os = "android")) {
-        20
-    } else {
-        90
-    });
+const IN_THE_HAND: bool = cfg!(any(target_os = "ios", target_os = "android"));
+const KEEP_IDLE_CONNECTIONS: Duration = Duration::from_secs(if IN_THE_HAND { 20 } else { 90 });
+
+pub const PROBE_CONNECTIONS: Duration = Duration::from_secs(if IN_THE_HAND { 60 } else { 15 });
 const HEADERS_MANAGED_BY_CLIENT: [&str; 5] = [
     "accept-encoding",
     "connection",
@@ -396,6 +394,7 @@ pub fn public_media_client(timeout: Duration) -> Result<Client, FetchError> {
         .dns_resolver(GuardedResolver::new(AddressPolicy::PublicOnly))
         .connect_timeout(timeout)
         .read_timeout(timeout)
+        .tcp_keepalive(PROBE_CONNECTIONS)
         .tls_backend_rustls()
         .build()
         .map_err(FetchError::ClientBuild)
@@ -423,6 +422,7 @@ fn build_client(
         .dns_resolver(GuardedResolver::new(profile.address_policy))
         .connect_timeout(profile.connect_timeout)
         .pool_idle_timeout(KEEP_IDLE_CONNECTIONS)
+        .tcp_keepalive(PROBE_CONNECTIONS)
         .redirect(redirect)
         .tls_backend_rustls()
         .build()

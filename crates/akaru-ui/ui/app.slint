@@ -82,6 +82,8 @@ import { PlayerPage } from "player.slint";
 import { EdgeBack } from "phone/edge.slint";
 import { ClockShade } from "phone/parts.slint";
 import { PhonePlayerPage } from "phone/player.slint";
+import { Motor, MotorTap } from "motor.slint";
+export { Motor, MotorTap }
 import { PagePull } from "phone/refresh.slint";
 import { PlayerTouch } from "phone/touch.slint";
 export { PlayerTouch }
@@ -94,7 +96,7 @@ export { TitleForms, ShownTitle }
 import { ProfileCard, ProfileEditor, ProfileMenu, ProfilePickerPage, ProfilesData } from "profiles.slint";
 import { DownloadQueueRow, DownloadsData, DownloadsPage, SavedDownloadCard, SyncRuleDraft, SyncRuleRow } from "downloads.slint";
 import { OnboardingData, OnboardingPage, SetupDestination } from "onboarding.slint";
-import { CalendarCellEntry, CalendarDayCell, ScheduleData, SchedulePage } from "schedule.slint";
+import { CalendarCellEntry, CalendarDayCell, ReminderData, ScheduleData, SchedulePage } from "schedule.slint";
 import { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, ExtensionsOverlay, ExtensionsPage } from "extensions.slint";
 
 import { PhoneMusic } from "phone/music.slint";
@@ -106,7 +108,7 @@ import { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, Navi
 import { SettingsContent, SettingsLayout, SettingsSheets, SettingsSidebar } from "settings.slint";
 
 export { AccentOption, AppearancePreview, NavigationEdge, NavigationLabels, NavigationLook, NavigationStyleOption, SettingCard, SettingControl, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
-export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, SetupDestination, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, StatsData, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
+export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, SetupDestination, ProfileCard, ProfilesData, ReminderData, SavedDownloadCard, ScheduleData, StatsData, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
 export { NovelSection, NovelsData }
 export { MangaChapterRow, MangaData, MangaImage, MangaReaderData, MangaRow, ReadingStory }
@@ -244,9 +246,12 @@ export component AppWindow inherits Window {
     }
     property <bool> phone: Form.phone;
     changed phone => { Form.changed-form(); }
+    property <bool> bars: root.page != PageKind.player || root.trailer-sheet || (Form.phone && !Form.sideways && !VideoData.fullscreen);
+    changed bars => { Form.bars-changed(root.bars); }
     property <bool> nested: root.shown-page == PageKind.title || root.shown-page == PageKind.library || root.shown-page == PageKind.manga-title
         || root.shown-page == PageKind.settings-server-sign-in || (root.shown-page == PageKind.novels && (NovelsData.entry || NovelsData.grid)) || root.shown-page == PageKind.books
-        || (root.shown-page == PageKind.settings && Form.slim && SettingsData.inside) || root.shown-page == PageKind.accounts;
+        || (root.shown-page == PageKind.settings && Form.slim && SettingsData.inside) || root.shown-page == PageKind.accounts
+        || (root.shown-page == PageKind.music && MusicData.mode != MusicMode.library);
     changed nested => { Form.back-shown = root.nested; }
     changed shown-page => { Feed.page = root.shown-page; Deed.page = root.shown-page; }
     changed shown-name => { PagePlace.name = root.shown-name; }
@@ -264,6 +269,13 @@ export component AppWindow inherits Window {
             || page == PageKind.title || page == PageKind.my-lists || page == PageKind.stats || page == PageKind.schedule
             || page == PageKind.manga || page == PageKind.manga-title || page == PageKind.novels || page == PageKind.books
             || page == PageKind.music;
+    }
+
+    pure function page-under-a-sheet(page: PageKind) -> bool {
+        return page == PageKind.home ? HomeData.panel != 0
+            : page == PageKind.schedule ? ScheduleData.settings-open
+            : page == PageKind.my-lists ? MyListsData.filters-open || MyListsData.editing
+            : page == PageKind.title && (TitleData.source-drawer || TitleData.episode-info-open || TitleData.alert-open);
     }
 
     function enter-again() {
@@ -418,6 +430,7 @@ export component AppWindow inherits Window {
             Tip.open = false;
         }
         capture-key-pressed(event) => {
+            if event.text == Key.Back && !Form.takes-back { return accept; }
             if SelectMenu.open {
                 SelectMenu.key(event.text);
                 return accept;
@@ -492,7 +505,7 @@ export component AppWindow inherits Window {
         }
 
         pages := PagePull {
-            offered: Form.phone && root.refreshable-page(root.shown-page);
+            offered: Form.phone && root.refreshable-page(root.shown-page) && !root.page-under-a-sheet(root.shown-page);
             refresh => { root.navigate(Navigation.refresh.key); }
             y: root.page-settled ? (1 - root.page-presence) * Motion.rise : (root.page-presence - 1) * Motion.lift;
             width: parent.width;
@@ -1160,7 +1173,7 @@ export component AppWindow inherits Window {
             width: Form.slim ? root.width - 2 * Form.margin : min(390px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             available-height: min(450px, max(0px, root.height - ShellLayout.top - ShellLayout.bottom - 34px));
             x: Form.phone ? root.width - self.width - Form.margin : root.horizontal ? clamp(NavState.bar-end - self.width, 16px, root.width - self.width - 12px) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
-            y: (ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px) + self.rise;
+            y: (ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px) + self.rise + self.lowered;
         }
 
         NotificationStack {

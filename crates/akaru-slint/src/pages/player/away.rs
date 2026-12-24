@@ -108,13 +108,15 @@ impl PlayerController {
         }
 
         let paused = snapshot.paused && !self.is_shared_with_others();
+        let can_be_reopened = self.playback.borrow().link.is_none();
 
         match self.away.next(self.tick_timer.interval(), paused) {
             Next::Look { after } if self.tick_timer.interval() != after => {
                 self.tick_timer.set_interval(after);
             }
             Next::Look { .. } => {}
-            Next::Park => self.park(snapshot),
+            Next::Park if can_be_reopened => self.park(snapshot),
+            Next::Park => self.tick_timer.set_interval(CALM_TICK),
         }
     }
 

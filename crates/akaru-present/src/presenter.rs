@@ -13,6 +13,8 @@ use slint::{ComponentHandle, Image, PlatformError};
 
 #[cfg(target_os = "linux")]
 use crate::subsurface::{SubsurfaceError, WaylandFeedback, WaylandSubsurfacePresenter};
+#[cfg(target_os = "android")]
+use crate::surface_view::SurfaceViewPresenter;
 use crate::{
     FrameCapture, FrostRegion, GlUnderlayPresenter, PresentationPath, PresenterStatistics,
     UnderlayError, VideoFrame, software::SoftwarePresenter,
@@ -61,6 +63,9 @@ pub enum DesktopPresenterError {
     Underlay(#[from] UnderlayError),
     #[error("the software video presenter could not start: {0}")]
     Software(#[source] PlayerError),
+    #[cfg(target_os = "android")]
+    #[error("mpv could not change where it draws: {0}")]
+    Output(#[source] PlayerError),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +79,8 @@ pub struct VideoRect {
 pub enum DesktopPresenter {
     #[cfg(target_os = "linux")]
     Wayland(WaylandSubsurfacePresenter),
+    #[cfg(target_os = "android")]
+    SurfaceView(SurfaceViewPresenter),
     Software(SoftwarePresenter),
     OpenGl {
         presenter: GlUnderlayPresenter,
@@ -112,7 +119,23 @@ impl DesktopPresenter {
         } else {
             None
         };
-        #[cfg(not(target_os = "linux"))]
+
+        #[cfg(target_os = "android")]
+        {
+            if preference == PresenterPreference::Auto {
+                match SurfaceViewPresenter::attach(session) {
+                    Ok(presenter) => return Ok(Self::SurfaceView(presenter)),
+                    Err(error) => eprintln!("akaru-present: the window shows the video: {error}"),
+                }
+            }
+
+            session
+                .window_output()
+                .hand_to_render_api()
+                .map_err(DesktopPresenterError::Output)?;
+        }
+
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
         let _ = preference;
 
         let presenter =
@@ -153,6 +176,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.path(),
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(presenter) => presenter.path(),
             Self::OpenGl { presenter, .. } => presenter.path(),
             Self::Software(_) => PresentationPath::Software,
         }
@@ -162,6 +187,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => Some(presenter.renderer_name().into()),
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(_) => Some("SurfaceView".into()),
             Self::OpenGl { presenter, .. } => presenter.renderer_name(),
             Self::Software(_) => Some("libmpv software".into()),
         }
@@ -171,6 +198,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.when_ready(hook),
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(presenter) => presenter.when_ready(Box::new(hook)),
             Self::OpenGl { presenter, .. } => presenter.when_ready(hook),
             Self::Software(presenter) => presenter.when_ready(Box::new(hook)),
         }
@@ -180,6 +209,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.on_frame(hook),
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(_) => drop(hook),
             Self::OpenGl { presenter, .. } => presenter.on_frame(hook),
             Self::Software(presenter) => presenter.on_frame(Box::new(hook)),
         }
@@ -189,6 +220,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.set_visible(visible),
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(presenter) => presenter.set_visible(visible),
             Self::OpenGl { presenter, .. } => presenter.set_visible(visible),
             Self::Software(presenter) => presenter.set_visible(visible),
         }
@@ -198,6 +231,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(_) => false,
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(_) => false,
             Self::OpenGl { presenter, .. } => presenter.supports_capture(),
             Self::Software(_) => true,
         }
@@ -207,6 +242,11 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(_) => {
+                drop(capture);
+                false
+            }
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(_) => {
                 drop(capture);
                 false
             }
@@ -222,6 +262,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(_) => {}
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(_) => {}
             Self::OpenGl { presenter, .. } => presenter.stop_capture(),
             Self::Software(presenter) => presenter.stop_capture(),
         }
@@ -231,6 +273,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.set_frost_regions(regions),
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(_) => {}
             Self::OpenGl { presenter, .. } => presenter.set_frost_regions(regions),
             Self::Software(_) => {}
         }
@@ -240,15 +284,29 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.set_video_frame(frame),
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(presenter) => presenter.set_video_frame(frame),
             Self::OpenGl { presenter, .. } => presenter.set_video_frame(frame),
             Self::Software(_) => {}
         }
+    }
+
+    pub fn set_frame_rate(&self, frame_rate: Option<f64>) {
+        #[cfg(target_os = "android")]
+        if let Self::SurfaceView(presenter) = self {
+            presenter.set_frame_rate(frame_rate);
+        }
+
+        #[cfg(not(target_os = "android"))]
+        let _ = frame_rate;
     }
 
     pub fn moves_video(&self) -> bool {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.moves_video(),
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(_) => true,
             Self::OpenGl { presenter, .. } => presenter.moves_video(),
             Self::Software(_) => true,
         }
@@ -268,6 +326,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.statistics(),
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(presenter) => presenter.statistics(),
             Self::OpenGl { presenter, .. } => presenter.statistics(),
             Self::Software(presenter) => presenter.statistics(),
         }
@@ -277,6 +337,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.first_video_frame(),
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(_) => None,
             Self::OpenGl { presenter, .. } => presenter.first_video_frame(),
             Self::Software(presenter) => presenter.first_video_frame(),
         }
@@ -286,6 +348,8 @@ impl DesktopPresenter {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.failure(),
+            #[cfg(target_os = "android")]
+            Self::SurfaceView(presenter) => presenter.failure(),
             Self::OpenGl { presenter, .. } => presenter.failure(),
             Self::Software(presenter) => presenter.failure(),
         }

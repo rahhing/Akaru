@@ -260,7 +260,9 @@ export component GenreChips inherits Flickable {
     in property <int> row-id;
     in property <int> focus-offset;
     in property <LayoutAlignment> chip-alignment: center;
-    out property <length> overhang: TabLook.boxed ? 8px : 8px + Tokens.chip-padding;
+    out property <length> overhang: Form.slim ? Form.margin : TabLook.boxed ? 8px : 8px + Tokens.chip-padding;
+    out property <length> trail: Form.slim ? Form.margin : 0px;
+    property <length> side: TabLook.boxed && !Form.slim ? root.overhang : root.overhang - Tokens.chip-padding;
     in-out property <int> current;
     callback selected(int);
 
@@ -277,8 +279,8 @@ export component GenreChips inherits Flickable {
         spacing: Tokens.chip-gap;
         padding-top: 16px;
         padding-bottom: 16px;
-        padding-left: 8px;
-        padding-right: 8px;
+        padding-left: root.side;
+        padding-right: root.side;
 
         for genre[index] in root.genres: Chip {
             function place() {

@@ -346,7 +346,7 @@ export component AutoDownloaderPage inherits Rectangle {
                     vertical-stretch: 0;
                     height: self.preferred-height;
                     title: "Auto downloader";
-                    subtitle: "Downloads new episodes for you, following your rules";
+                    subtitle: Form.slim ? "" : "Downloads new episodes for you, following your rules";
 
                     HorizontalLayout {
                         height: 40px;
