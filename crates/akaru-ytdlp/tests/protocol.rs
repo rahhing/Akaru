@@ -134,7 +134,7 @@ fn unsupported_addresses_are_rejected_before_extraction() {
 }
 
 #[cfg(target_os = "linux")]
-fn serve_a_film_with_separate_sound() -> WebLink {
+fn serve_a_film(answer: impl Fn(&str) -> Vec<u8> + Send + 'static) -> WebLink {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
 
@@ -144,46 +144,123 @@ fn serve_a_film_with_separate_sound() -> WebLink {
 
             let mut lines = BufReader::new(socket.try_clone().unwrap()).lines();
 
-            let asked = lines.next().unwrap().unwrap();
+            let Some(Ok(asked)) = lines.next() else {
+                continue;
+            };
 
             for line in lines.by_ref() {
-                if line.unwrap().is_empty() {
+                if line.is_ok_and(|line| line.is_empty()) {
                     break;
                 }
             }
 
-            let part = |name: &str| {
-                format!(
-                    "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:4,\n{name}.ts\n#EXT-X-ENDLIST\n"
-                )
-            };
-            let body = if asked.contains("/film.m3u8") {
-                "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"sound\",NAME=\"Sound\",DEFAULT=YES,URI=\"sound.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.2\",AUDIO=\"sound\"\npicture.m3u8\n".to_owned()
-            } else if asked.contains("/sound.m3u8") {
-                part("sound")
-            } else if asked.contains("/picture.m3u8") {
-                part("picture")
-            } else {
-                "G".repeat(188 * 8)
-            };
-
+            let body = answer(&asked);
             let kind = if asked.contains(".m3u8") {
                 "application/vnd.apple.mpegurl"
             } else {
                 "video/mp2t"
             };
+
             let _ = write!(
                 socket,
                 "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
             );
             if !asked.starts_with("HEAD") {
-                let _ = socket.write_all(body.as_bytes());
+                let _ = socket.write_all(&body);
             }
         }
     });
 
     WebLink::parse(&format!("http://{address}/film.m3u8")).unwrap()
+}
+
+#[cfg(target_os = "linux")]
+fn pieces(names: impl Iterator<Item = String>) -> String {
+    let pieces: String = names
+        .map(|name| format!("#EXTINF:4,\n{name}.ts\n"))
+        .collect();
+
+    format!(
+        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-PLAYLIST-TYPE:VOD\n{pieces}#EXT-X-ENDLIST\n"
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn separate_sound(asked: &str) -> Vec<u8> {
+    if asked.contains("/film.m3u8") {
+        "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"sound\",NAME=\"Sound\",DEFAULT=YES,URI=\"sound.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.2\",AUDIO=\"sound\"\npicture.m3u8\n".into()
+    } else if let Some(name) = ["sound", "picture"]
+        .into_iter()
+        .find(|name| asked.contains(&format!("/{name}.m3u8")))
+    {
+        pieces([name.to_owned()].into_iter()).into()
+    } else {
+        "G".repeat(188 * 8).into()
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_film_paused_again_and_again_holds_each_piece_once() {
+    const PIECES: u8 = 60;
+
+    let piece = |number: u8| [&b"G"[..], &[number; 187]].concat().repeat(8);
+    let url = serve_a_film(move |asked| {
+        let number = asked
+            .split(['/', '.'])
+            .find_map(|part| part.strip_prefix("piece")?.parse().ok());
+
+        let Some(number) = number else {
+            return pieces((0..PIECES).map(|number| format!("piece{number}"))).into();
+        };
+
+        thread::sleep(Duration::from_millis(15));
+        piece(number)
+    });
+    let directory =
+        PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("paused-{}", std::process::id()));
+    let file = directory.join("film.mp4");
+
+    fs::create_dir_all(&directory).unwrap();
+
+    let Event::Video(video) = send(&Request::LookUp { url: url.clone() }) else {
+        panic!()
+    };
+    let request = serde_json::to_string(&Request::Download {
+        url,
+        choice: video.qualities[0].choice.clone(),
+        file: file.clone(),
+        subtitles: Vec::new(),
+    })
+    .unwrap();
+
+    let mut pauses = 0;
+
+    while !file.exists() {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_akaru-ytdlp"))
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+
+        let mut input = child.stdin.take();
+        let output = BufReader::new(child.stdout.take().unwrap());
+
+        writeln!(input.as_mut().unwrap(), "{request}").unwrap();
+        for _ in output.lines() {
+            pauses += usize::from(input.take().is_some());
+        }
+
+        assert!(child.wait().unwrap().success());
+        assert!(pauses < 30);
+    }
+
+    assert!(pauses > 1);
+    assert!(fs::read(&file).unwrap() == (0..PIECES).flat_map(piece).collect::<Vec<_>>());
+
+    fs::remove_dir_all(directory).unwrap();
 }
 
 #[cfg(target_os = "linux")]
@@ -220,7 +297,7 @@ fn an_abandoned_helper_ends_its_ffmpeg() {
         writeln!(input, "{}", serde_json::to_string(request).unwrap()).unwrap();
         (child, input, output)
     };
-    let url = serve_a_film_with_separate_sound();
+    let url = serve_a_film(separate_sound);
 
     let (mut looking, input, output) = start(&Request::LookUp { url: url.clone() });
     let answer = output.lines().next().unwrap().unwrap();
