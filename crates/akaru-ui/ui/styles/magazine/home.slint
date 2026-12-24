@@ -309,10 +309,11 @@ export component Opening inherits FeaturePanel {
 component SectionTitle inherits Rectangle {
     in property <HomeRail> rail;
     in property <length> inset;
+    in property <bool> ruled: true;
 
     height: 54px;
 
-    SectionRule { }
+    if root.ruled: SectionRule { }
 
     if Feed.waiting: QuietHeading {
         y: title.y + round((title.height - self.height) / 2px) * 1px;
@@ -752,6 +753,7 @@ component Section inherits Rectangle {
     in property <int> spread;
     in property <length> heading-inset;
     in property <length> viewport;
+    in property <bool> ruled: true;
     callback pan-page(length);
 
     property <bool> episodes: root.rail.kind == 1;
@@ -762,6 +764,7 @@ component Section inherits Rectangle {
         y: 0px;
         rail: root.rail;
         inset: root.heading-inset;
+        ruled: root.ruled;
     }
 
     if root.waiting: Skeleton {
@@ -910,6 +913,7 @@ export component StyleHome inherits HomeFrame {
                         rail: rail;
                         spread: spread;
                         heading-inset: index == 0 ? Feed.heading-inset : 0px;
+                        ruled: index > 0 || root.featured || Feed.no-sources;
                         viewport: root.height;
                         pan-page(delta) => { page.pan(delta); }
                     }
