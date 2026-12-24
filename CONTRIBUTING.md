@@ -21,6 +21,7 @@ while something is missing.
 | To add | Read |
 |---|---|
 | A style: Home, navigation and the look of every page | [6.6.1.1](docs/akaru-next/6-interface-and-experience.md#6611-styles) |
+| A phone form of a style | [8.2](docs/akaru-next/8-phones-and-tablets.md#82-styles) |
 | A navigation look | [6.5.1.1](docs/akaru-next/6-interface-and-experience.md#6511-how-to-add-a-navigation-look) |
 | A page, a link in the bar or a sheet | [6.13.1.1](docs/akaru-next/6-interface-and-experience.md#61311-how-to-add-a-page-a-link-or-a-sheet) |
 | A setting | [6.6.15.2](docs/akaru-next/6-interface-and-experience.md#66152-how-to-add-a-setting) |
@@ -30,6 +31,12 @@ while something is missing.
 
 Build pages from the shared parts in `akaru-ui/ui/components`. They already follow the style, the
 colours, the text size and reduced motion.
+
+Every page also appears on phones and tablets, where a finger uses it. Look at it there too, with
+`--touch --size 390x844` for a phone and `--touch --size 1194x834` for a tablet, and read
+[8.3](docs/akaru-next/8-phones-and-tablets.md#83-touch) for what a finger needs. The tests of
+[8.6](docs/akaru-next/8-phones-and-tablets.md#86-looking-at-it-without-a-phone) open every page at
+these sizes.
 
 Keep a formatting or file move separate from a behavior change when possible.
 Explain what a change fixes and how you checked it. If you change a build,

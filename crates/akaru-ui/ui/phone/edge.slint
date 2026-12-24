@@ -1,6 +1,8 @@
 import { Form } from "../form.slint";
 
 export component EdgeBack inherits TouchArea {
+    out property <length> below-signs: Form.safe.top + 80px;
+
     width: 16px;
     pointer-event(event) => {
         if event.kind == PointerEventKind.up && self.mouse-x - self.pressed-x > max(60px, abs(self.mouse-y - self.pressed-y)) {

@@ -39,6 +39,10 @@ cargo run --locked --release -p akaru-slint
 The first command builds the helper that plays and saves links pasted into Spotlight.
 Everything else works without it.
 
+`--touch --size 390x844` shows Akaru the way a phone does, in a window of the desktop. A Mac runs it
+in the simulators of an iPhone and an iPad; Android has not run yet. See
+[Phones and tablets](docs/akaru-next/8-phones-and-tablets.md).
+
 ### Check
 
 ```bash
@@ -69,16 +73,19 @@ changes without implying that a build has been published.
 | Path | Contents |
 |---|---|
 | `crates/akaru-app` | The facade every interface talks to |
-| `crates/akaru-slint` | The desktop interface |
+| `crates/akaru-slint`, `crates/akaru-ui` | The interface of desktops, phones and tablets |
+| `crates/akaru-android` | The start of Akaru on Android |
 | `crates/akaru-player`, `crates/akaru-present` | The libmpv player and its video presenters |
 | `crates/akaru-plex`, `crates/akaru-mediabrowser`, `crates/akaru-servers` | Plex, Jellyfin and Emby |
 | `crates/akaru-anilist`, `crates/akaru-trackers`, `crates/akaru-metadata` | AniList, trackers and metadata |
 | `crates/akaru-library`, `crates/akaru-torrent`, `crates/akaru-debrid` | Local files, torrents and debrid |
 | `crates/akaru-ext-runtime`, `crates/akaru-ext-seanime`, `crates/akaru-market` | Extensions and the marketplace |
 | `crates/akaru-ffi` | The UniFFI boundary for Swift |
-| `apple/` | The SwiftUI packages |
+| `apple/Phone` | The iPhone and iPad app around the shared interface, and its Simulator tests |
+| `apple/` | The SwiftUI app and its packages |
 | `tools/` | Developer tools: marketplace translation, i18n, ID tables, running extensions |
 | `marketplace/` | The default Akaru marketplace index |
+| `crates/akaru-stage` | Made-up services to try and test Akaru against |
 | `fixtures/` | Recorded server responses and test media |
 | `docs/akaru-next/` | The architecture and roadmap |
 

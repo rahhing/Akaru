@@ -114,6 +114,7 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Place and look of the navigation bar | on a phone the style decides; an iPad or tablet on its side keeps the settings |
 | The switch to OpenGL for video | it concerns desktop graphics drivers |
 | Opening Akaru through an `akaru://` link | neither system hands the link to Akaru yet |
+| Larger text from the settings of the device | the interface has one text size everywhere, also on the desktop. The readers have their own |
 | Picture in picture of the system | the picture is drawn by Akaru itself, not by a video layer of the system |
 | The button for the full screen on a tablet on its side | Akaru fills the screen already |
 | Saving a picture of the video | the device takes pictures of its screen itself, and Akaru doesn't write into its photos |

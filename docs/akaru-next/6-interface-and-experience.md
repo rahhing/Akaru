@@ -467,6 +467,7 @@ score:
 **Text size** (a departure; Seanime has no setting):
 - On phones and TVs, text follows the system text size setting, limited to 0.85–1.5×.
 - On desktop, interface zoom does this job ([6.11](#611-interface-settings)).
+- The shared interface has neither of the two yet.
 
 ### 6.4.5 Shape, depth and effects
 

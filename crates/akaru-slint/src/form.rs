@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use i_slint_core::{InternalToken, items::ScrollBehavior, window::WindowInner};
-use slint::{ComponentHandle, Timer, Weak};
+use slint::{ComponentHandle, LogicalPosition, LogicalSize, Timer, Weak};
 
 use crate::{AppWindow, Form, Motion, VideoData, keys::MOUSE_BACK};
 
@@ -46,26 +46,29 @@ pub fn connect(ui: &AppWindow, touch: bool) {
         let Some(ui) = left.upgrade() else {
             return;
         };
-        let edge = ui.global::<Form>().get_height();
+        let place = ui.window().virtual_keyboard(InternalToken);
         let ui = ui.as_weak();
 
         Timer::single_shot(KEYBOARD_REST, move || {
-            if let Some(ui) = ui.upgrade() {
-                forget_keyboard_below(&ui, edge);
+            if let Some(ui) = ui.upgrade()
+                && stayed_away(&ui, place)
+            {
+                forget_keyboard(&ui);
             }
         });
     });
 }
 
-fn forget_keyboard_below(ui: &AppWindow, edge: f32) {
-    let window = ui.window();
-    let is_below = window
-        .virtual_keyboard(InternalToken)
-        .is_some_and(|(place, _)| place.y >= edge);
+fn stayed_away(ui: &AppWindow, place: Option<(LogicalPosition, LogicalSize)>) -> bool {
+    let is_out_of_sight = ui.global::<Form>().get_keyboard() == 0.0;
+    let has_not_moved = ui.window().virtual_keyboard(InternalToken) == place;
 
-    if is_below {
-        window.set_virtual_keyboard(Default::default(), Default::default(), InternalToken);
-    }
+    is_out_of_sight || has_not_moved
+}
+
+fn forget_keyboard(ui: &AppWindow) {
+    ui.window()
+        .set_virtual_keyboard(Default::default(), Default::default(), InternalToken);
 }
 
 fn show_focused_field(ui: &AppWindow) {
