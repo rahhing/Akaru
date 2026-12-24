@@ -1,3 +1,5 @@
+#[cfg(test)]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, SocketAddr},
@@ -26,6 +28,9 @@ const REDIRECTS: usize = 5;
 const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
 const MAX_RESOURCES: usize = 65_536;
 const MEDIA_TIMEOUT: Duration = Duration::from_secs(20);
+
+#[cfg(test)]
+pub static NEARBY_ALLOWED: AtomicBool = AtomicBool::new(false);
 
 pub struct StreamRelay {
     relay: Arc<Relay>,
@@ -212,7 +217,7 @@ impl Relay {
                     return Err(StreamError::Credentials);
                 }
 
-                validate_public_url(url).map_err(StreamError::Public)?;
+                ensure_public(url)?;
 
                 let same_origin = *origin == url.origin();
                 let fields = headers
@@ -342,6 +347,15 @@ impl Relay {
     fn manifest_uri(&self, base: &Url, uri: &str) -> Result<String, StreamError> {
         self.resource(base.join(uri).map_err(StreamError::Url)?, false)
     }
+}
+
+fn ensure_public(url: &Url) -> Result<(), StreamError> {
+    #[cfg(test)]
+    if NEARBY_ALLOWED.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+
+    validate_public_url(url).map_err(StreamError::Public)
 }
 
 fn server_client() -> Result<Client, StreamError> {

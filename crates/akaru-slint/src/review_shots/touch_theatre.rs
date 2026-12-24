@@ -40,6 +40,8 @@ pub(super) const LENGTH: u64 = 40;
 pub(super) const CHANNELS: [&str; 2] = ["Island One", "Tide TV"];
 pub(super) const PROGRAMMES: [&str; 3] = ["Morning Ferry", "The Harbour Report", "Night Tides"];
 
+pub(super) const OPEN_CLIP: &str = "/open/clip.mkv";
+
 const TOKEN: &str = "test-token";
 const HOUR: i64 = 3600;
 const TICKS: u64 = 10_000_000;
@@ -717,6 +719,10 @@ async fn answer(State(stage): State<Arc<Stage>>, request: Request) -> Response {
             "AccessToken": TOKEN,
             "User": {"Id": "viewer", "Policy": {"IsAdministrator": true}},
         }));
+    }
+
+    if path == OPEN_CLIP {
+        return part_of(&request, &stage.clip, false);
     }
 
     let token = request.headers().get("x-emby-token");

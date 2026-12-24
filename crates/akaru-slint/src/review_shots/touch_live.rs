@@ -43,6 +43,8 @@ mod pair;
 mod plex;
 #[path = "touch_save.rs"]
 mod save;
+#[path = "touch_stream.rs"]
+mod stream;
 #[path = "touch_theatre.rs"]
 mod theatre;
 #[path = "touch_track.rs"]
@@ -303,6 +305,15 @@ impl Live {
             .map(|clickable| clickable.rect.center())
             .max_by(|a, b| a.y.total_cmp(&b.y))
             .unwrap()
+    }
+
+    fn press_topmost(&self, name: &str) {
+        let topmost = super::clickables(&every_item(&self.ui))
+            .into_iter()
+            .find(|clickable| label(&clickable.control) == name)
+            .unwrap();
+
+        self.press(topmost.rect.center());
     }
 
     fn open_named(&self, name: &str) {

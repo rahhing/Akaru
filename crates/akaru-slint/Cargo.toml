@@ -77,6 +77,8 @@ zbus = { version = "6.6.0", default-features = false, features = ["proxy"] }
 akaru-app = { workspace = true, features = ["stand-in"] }
 akaru-ids.workspace = true
 akaru-testkit.workspace = true
+akaru-torrent.path = "../akaru-torrent"
+librqbit = { version = "9.1.0", default-features = false }
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]

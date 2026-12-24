@@ -44,9 +44,9 @@ fn catalogue() -> Arc<Index> {
     )
 }
 
-type Changes = Arc<Mutex<Vec<Value>>>;
+pub(super) type Changes = Arc<Mutex<Vec<Value>>>;
 
-fn first_entry() -> Value {
+pub(super) fn first_entry() -> Value {
     let collection: Value = serde_json::from_str(COLLECTION).unwrap();
     let mut entry = collection["data"]["MediaListCollection"]["lists"][0]["entries"][0].clone();
 
@@ -57,7 +57,7 @@ fn first_entry() -> Value {
     entry
 }
 
-fn list_answer(request: &Request, entry: &mut Value, changes: &Changes) -> Response {
+pub(super) fn list_answer(request: &Request, entry: &mut Value, changes: &Changes) -> Response {
     let request = request.json();
     let list = |entries: Value| {
         json!({"data": {"MediaListCollection": {
@@ -104,7 +104,7 @@ fn tracker_answer(request: &Request) -> Response {
     }
 }
 
-fn connect_anilist(live: &Live) {
+pub(super) fn connect_anilist(live: &Live) {
     let accounts = live.ui.global::<AccountsData>();
 
     live.session.router.open(Page::Accounts);
