@@ -104,6 +104,19 @@ pub struct TorrentSession {
     cursors: Arc<Semaphore>,
 }
 
+fn keep_peers_in(folder: &Path, options: &mut SessionOptions) {
+    let peers = options
+        .dht
+        .as_mut()
+        .and_then(|dht| dht.persistence.as_mut());
+
+    if let Some(peers) = peers {
+        peers
+            .config_filename
+            .get_or_insert_with(|| folder.join("peers.json"));
+    }
+}
+
 pub fn magnet_from_torrent(bytes: &[u8]) -> Option<String> {
     let torrent = librqbit_core::torrent_metainfo::torrent_from_bytes(bytes).ok()?;
     let trackers = torrent
@@ -244,6 +257,10 @@ impl TorrentSession {
         if akaru_net::is_closed_off() {
             options.dht = None;
             options.disable_local_service_discovery = true;
+        }
+
+        if cfg!(target_os = "android") {
+            keep_peers_in(&directory, &mut options);
         }
 
         let blocking_threads = options.runtime_worker_threads.unwrap_or(8).max(2);
@@ -602,5 +619,30 @@ impl<S: AsyncSeek + Unpin> Seek for Reader<S> {
         self.prefetch.seek(result);
 
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_list_of_peers_lies_beside_the_torrents() {
+        let mut options = SessionOptions::default();
+        let mut without_peers = SessionOptions {
+            dht: None,
+            ..Default::default()
+        };
+
+        keep_peers_in(Path::new("/cache"), &mut options);
+        keep_peers_in(Path::new("/cache"), &mut without_peers);
+
+        let kept = options
+            .dht
+            .and_then(|dht| dht.persistence)
+            .and_then(|peers| peers.config_filename);
+
+        assert_eq!(kept, Some("/cache/peers.json".into()));
+        assert!(without_peers.dht.is_none());
     }
 }
