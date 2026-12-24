@@ -1,5 +1,6 @@
 use akaru_app::{App, DownloadItemMetadata, DownloadJob, DownloadMediaKind, Payload, TitleKey};
 
+use super::place;
 use crate::text;
 
 pub(super) fn group_key(job: &DownloadJob) -> String {
@@ -59,7 +60,7 @@ impl Label {
     }
 
     fn of_group(first: &DownloadItemMetadata, count: usize) -> Self {
-        let place = text::place_in_show(first.season, first.episode);
+        let place = place(first);
 
         let detail = match first.media_kind {
             DownloadMediaKind::MangaChapter | DownloadMediaKind::Book => first.title.clone(),
@@ -89,6 +90,8 @@ fn is_web_video(job: &DownloadJob) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use akaru_app::ServerItemId;
+
     use super::*;
 
     fn item(kind: DownloadMediaKind, title: &str, series: Option<&str>) -> DownloadItemMetadata {
@@ -122,6 +125,7 @@ mod tests {
         let episode = DownloadItemMetadata {
             season: Some(2),
             episode: Some(3),
+            server_item_id: Some(ServerItemId::new("s2e3")),
             ..item(
                 DownloadMediaKind::Episode,
                 "Rust and Roses",
@@ -134,6 +138,24 @@ mod tests {
 
         assert_eq!(alone, label("Lanterns", "Season 2 · Episode 3 · 720p"));
         assert_eq!(with_others, label("Lanterns", "27 episodes"));
+    }
+
+    #[test]
+    fn only_a_server_knows_the_season() {
+        let torrent = DownloadItemMetadata {
+            season: Some(1),
+            episode: Some(3),
+            ..item(
+                DownloadMediaKind::Episode,
+                "Rust and Roses",
+                Some("Lanterns Season 2"),
+            )
+        };
+
+        assert_eq!(
+            Label::of_group(&torrent, 1),
+            label("Lanterns Season 2", "Episode 3 · 720p")
+        );
     }
 
     #[test]

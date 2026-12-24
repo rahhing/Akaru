@@ -11,8 +11,8 @@ use std::{
 };
 
 use akaru_app::{
-    DownloadError, DownloadFilter, DownloadJob, DownloadState, DownloadsTab, Payload,
-    SyncRuleRecord, VectorDiff, ViewUpdate, WaitReason, format_download_state,
+    DownloadError, DownloadFilter, DownloadItemMetadata, DownloadJob, DownloadState, DownloadsTab,
+    Payload, SyncRuleRecord, VectorDiff, ViewUpdate, WaitReason, format_download_state,
 };
 use akaru_focus::Focus;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -961,13 +961,17 @@ fn toggle_settings(ui: &AppWindow) {
     data.set_settings_open(!data.get_settings_open());
 }
 
+fn place(item: &DownloadItemMetadata) -> String {
+    text::place_in_show(item.server_season(), item.episode)
+}
+
 fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
     let title = match &job.metadata.series_title {
         Some(series) => format!("{series} · {}", job.metadata.title),
         None => job.metadata.title.clone(),
     };
     let subtitle = text::joined([
-        Some(text::place_in_show(job.metadata.season, job.metadata.episode).as_str()),
+        Some(place(&job.metadata).as_str()),
         Some(&job.source.display_name()),
         job.metadata.quality(),
     ]);

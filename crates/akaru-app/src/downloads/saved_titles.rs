@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::Path,
+};
 
 use akaru_core::ViewScope;
 use akaru_downloads::{
@@ -83,6 +86,7 @@ impl SavedTitle {
                 DownloadMediaKind::Movie | DownloadMediaKind::Episode
             )
         });
+        number_seasons_like_the_server(&mut copies);
         copies.sort_by_key(|copy| {
             let season = season_of(copy);
 
@@ -258,6 +262,27 @@ fn are_two_shows(first: Option<&TitleKey>, second: Option<&TitleKey>) -> bool {
         )
 }
 
+fn number_seasons_like_the_server(copies: &mut [LocalCopy]) {
+    let seasons: HashMap<TitleKey, u32> = copies
+        .iter()
+        .filter_map(|copy| {
+            Some((
+                copy.canonical_title.clone()?,
+                copy.metadata.server_season()?,
+            ))
+        })
+        .collect();
+
+    for copy in copies {
+        if copy.metadata.server_item_id.is_none()
+            && let Some(title) = &copy.canonical_title
+            && let Some(season) = seasons.get(title)
+        {
+            copy.metadata.season = Some(*season);
+        }
+    }
+}
+
 fn season_of(copy: &LocalCopy) -> u32 {
     copy.metadata.season.unwrap_or(1)
 }
@@ -412,6 +437,34 @@ mod tests {
                 .iter()
                 .map(|season| season.number)
                 .eq([Some(1), Some(2)])
+        );
+    }
+
+    #[test]
+    fn a_torrent_joins_the_season_its_server_knows() {
+        let scope = AppScope::in_memory(Arc::new(MemorySecretStore::default())).unwrap();
+        let mut torrent = first_episode_of(1, &anime(2));
+
+        torrent.global_key = "torrent:2".to_owned();
+        torrent.canonical_episode = Some(EpisodeRef::Main { number: 2 });
+        torrent.metadata.episode = Some(2);
+        torrent.metadata.server_id = None;
+        torrent.metadata.server_item_id = None;
+
+        let copies = vec![torrent, first_episode_of(2, &anime(2))];
+
+        let view = SavedTitle::find(copies, &anime(2), None)
+            .unwrap()
+            .view(|| scope.view_scope());
+        let seasons = view.seasons.snapshot();
+        let episodes = seasons[0].episodes.snapshot();
+
+        assert_eq!((seasons.len(), seasons[0].number), (1, Some(2)));
+        assert!(
+            episodes
+                .iter()
+                .map(|episode| &episode.reference)
+                .eq([1, 2].map(|number| EpisodeRef::Main { number }).iter())
         );
     }
 
