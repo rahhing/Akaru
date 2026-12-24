@@ -52,7 +52,13 @@ export component FirstSteps inherits Surface {
         }
 
         Text {
-            text: "Home shows what is on your media servers, in your folders and on AniList. Connect one of them to start.";
+            text: HomeData.lists-connected
+                ? Form.picks-files
+                    ? "Connect a media server or add a folder, and your films and shows appear here."
+                    : "Connect a media server, and your films and shows appear here."
+                : Form.picks-files
+                    ? "Home shows what is on your media servers, in your folders and on AniList. Connect one of them to start."
+                    : "Home shows what is on your media servers and on AniList. Connect one of them to start.";
             color: Theme.muted-highlight;
             font-size: 15px;
             wrap: word-wrap;
@@ -78,7 +84,7 @@ export component FirstSteps inherits Surface {
                 clicked => { root.add-source(1); }
             }
 
-            Button {
+            if !HomeData.lists-connected: Button {
                 text: "Connect AniList";
                 size: Tokens.button-lg;
                 rounded: true;
@@ -98,7 +104,7 @@ export component FirstSteps inherits Surface {
                 clicked => { root.add-source(0); }
             }
 
-            Button {
+            if !HomeData.lists-connected: Button {
                 text: "Connect AniList";
                 size: Tokens.button-xl;
                 rounded: true;

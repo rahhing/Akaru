@@ -11,8 +11,8 @@ use std::{
 };
 
 use akaru_app::{
-    HomeLibrary, HomePageLayout, HomeSection, HomeView, LocalLibraryError, QueueItem, RailKind,
-    ServerLibraryQuery, TitleKey, TodayRow, VectorDiff, ViewUpdate,
+    AniListScope, HomeLibrary, HomePageLayout, HomeSection, HomeView, LocalLibraryError, QueueItem,
+    RailKind, ServerLibraryQuery, TitleKey, TodayRow, VectorDiff, ViewUpdate,
 };
 use akaru_focus::{Direction, Flow, Focus, Intent, Row, RowId, Target};
 use futures_util::{StreamExt, stream};
@@ -98,6 +98,23 @@ enum FolderError {
     Library(#[from] LocalLibraryError),
 }
 
+fn holds_no_files(ctx: &Context, folders_are_chosen: bool) -> bool {
+    if folders_are_chosen {
+        ctx.app.library_roots().is_ok_and(|roots| roots.is_empty())
+    } else {
+        ctx.app
+            .local_library_inventory()
+            .is_ok_and(|held| held.file_count == 0)
+    }
+}
+
+fn has_anilist(ctx: &Context) -> bool {
+    ctx.app
+        .tracking()
+        .and_then(|profile| profile.anilist_active_scope())
+        .is_ok_and(|scope| scope == AniListScope::Account)
+}
+
 pub struct HomeController {
     airing: airing::State,
     day: day::State,
@@ -157,7 +174,7 @@ impl HomeController {
             .unwrap_or_default();
         let first_rail = ids.get_home_rail_row();
         let no_sources = ctx.app.servers().is_ok_and(|servers| servers.is_empty())
-            && ctx.app.library_roots().is_ok_and(|roots| roots.is_empty());
+            && holds_no_files(ctx, ui.global::<Form>().get_picks_files());
 
         let rails = view
             .rails
@@ -268,6 +285,7 @@ impl HomeController {
         data.set_actions_open(false);
         data.set_continue_watching(ModelRc::from(controller.resume.clone()));
         data.set_no_sources(no_sources);
+        data.set_lists_connected(has_anilist(ctx));
         data.set_managed_layout(true);
         data.set_panel(0);
         data.set_status(failure.unwrap_or_default().into());

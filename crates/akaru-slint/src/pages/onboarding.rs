@@ -7,7 +7,7 @@ use tokio::task::AbortHandle;
 
 use super::{Context, Controller};
 use crate::{
-    AppWindow, Ids, OnboardingData, SetupDestination,
+    AppWindow, Form, Ids, OnboardingData, SetupDestination,
     anilist_login::{self, LoginError},
     browser::Opened,
     focus::{self, PageFocus},
@@ -258,12 +258,18 @@ impl OnboardingController {
             .into_iter()
             .map(|server| server.name.into())
             .collect();
+        let folders_are_chosen = self
+            .ctx
+            .ui
+            .upgrade()
+            .is_some_and(|ui| ui.global::<Form>().get_picks_files());
         let folders: Vec<SharedString> = self
             .ctx
             .app
             .library_roots()
             .unwrap_or_default()
             .into_iter()
+            .filter(|_| folders_are_chosen)
             .map(|root| root.directory.display().to_string().into())
             .collect();
 
