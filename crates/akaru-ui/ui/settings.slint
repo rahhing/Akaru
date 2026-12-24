@@ -765,6 +765,7 @@ component PreferenceCard inherits SettingsSurface {
         : root.name == "Backup" ? @image-url("assets/icons/switch.svg")
         : root.name == "Auto downloader" ? @image-url("assets/icons/rss.svg")
         : root.name == "Streaming" || root.name == "Player" ? @image-url("assets/icons/play.svg")
+        : root.name == "Notifications" ? @image-url("assets/icons/bell.svg")
         : root.name == "Akaru Link" ? @image-url("assets/icons/signal-tower.svg")
         : root.name == "Debrid" ? @image-url("assets/icons/zap.svg")
         : root.name == "Trackers and other sources" ? @image-url("assets/icons/extensions.svg")
@@ -1120,6 +1121,7 @@ component ClientSheet inherits Modal {
 
 component LicenseSheet inherits Modal {
     title: SettingsData.license-title;
+    own-list: true;
     trapped: true;
     property <string> license: SettingsData.license;
     property <string> retained;

@@ -4,7 +4,8 @@ import { KeptNumber, Slots } from "components/kept.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SideStrip } from "components/side-strip.slint";
 import { Form } from "form.slint";
-import { Motion, Reveal } from "components/motion.slint";
+import { RoundAction, WideAction } from "phone/parts.slint";
+import { Motion, Reveal, Veil } from "components/motion.slint";
 import { ScrollView } from "components/scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -464,6 +465,46 @@ export component TrackList inherits Rectangle {
     }
 }
 
+component PhoneAlbumActions inherits HorizontalLayout {
+    in property <bool> artist;
+
+    property <bool> playable: root.artist ? MusicData.header.title != "" : MusicData.tracks.length > 0;
+
+    spacing: 8px;
+
+    if root.playable: WideAction {
+        text: root.artist ? "Instant mix" : "Play";
+        icon: @image-url("assets/icons/play.svg");
+        signed: true;
+        primary: true;
+        clicked => { MusicData.action(root.artist ? MusicAction.mix : MusicAction.play, -1); }
+    }
+
+    if root.playable: RoundAction {
+        icon: @image-url("assets/icons/switch.svg");
+        label: "Shuffle";
+        clicked => { MusicData.action(MusicAction.shuffle, -1); }
+    }
+
+    if !root.artist: RoundAction {
+        icon: @image-url("assets/icons/sparkles.svg");
+        label: "Instant mix";
+        clicked => { MusicData.action(MusicAction.mix, -1); }
+    }
+
+    if root.playable && !root.artist: RoundAction {
+        icon: @image-url("assets/icons/skip-forward.svg");
+        label: "Play next";
+        clicked => { MusicData.action(MusicAction.play-next, -1); }
+    }
+
+    if root.playable && !root.artist: RoundAction {
+        icon: @image-url("assets/icons/plus.svg");
+        label: "Add to queue";
+        clicked => { MusicData.action(MusicAction.add, -1); }
+    }
+}
+
 component AlbumActions inherits SideStrip {
     in property <bool> artist;
 
@@ -579,7 +620,7 @@ export component MusicPage inherits Rectangle {
                     }
                 }
 
-                if !root.library: Button {
+                if !root.library && !Form.touch: Button {
                     text: "Back";
                     icon: @image-url("assets/icons/arrow-left.svg");
                     has-icon: true;
@@ -627,7 +668,7 @@ export component MusicPage inherits Rectangle {
                     }
                 }
 
-                if !root.library && Form.slim && MusicData.header.title != "": AlbumActions { artist: root.artist; }
+                if !root.library && Form.slim && MusicData.header.title != "": PhoneAlbumActions { artist: root.artist; }
             }
 
             Rectangle { height: 7px * Look.spacing; }
@@ -791,8 +832,8 @@ component MiniPlayer inherits Rectangle {
 
     width: 400px;
     height: 88px;
-    background: Theme.paper.with-alpha(0.62);
-    backdrop-blur: 28px;
+    background: Theme.paper.with-alpha(Veil.over(0.62));
+    backdrop-blur: Veil.blur;
     border-color: Theme.ink.with-alpha(0.12);
     border-width: 1px;
     border-radius: Look.panel-corner * 1.1;

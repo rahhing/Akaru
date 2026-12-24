@@ -3,8 +3,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+use akaru_device::Device;
 use akaru_downloads::{NewOfflineOp, OfflineOpAction, OfflineOpScope};
-use akaru_servers::{PlaybackState, PlaybackUpdate, ServerFeature, ServerSession};
+use akaru_servers::{PlayMethod, PlaybackState, PlaybackUpdate, ServerFeature, ServerSession};
 
 use super::{
     model::{PlaybackEvent, PlaybackProgress},
@@ -17,9 +18,10 @@ use crate::{
 };
 
 const REPORT_INTERVAL: Duration = Duration::from_secs(10);
+const REPORT_INTERVAL_IN_THE_HAND: Duration = Duration::from_secs(25);
 
-#[derive(Default)]
 pub(super) struct Reporting {
+    interval: Duration,
     last: Option<(PlaybackState, Instant)>,
     end: Option<PlaybackEvent>,
     delivered_below: bool,
@@ -27,6 +29,25 @@ pub(super) struct Reporting {
     watched: bool,
     settled: bool,
     pending_progress: Option<u64>,
+}
+
+impl Reporting {
+    pub(super) fn new(device: &Device, method: PlayMethod) -> Self {
+        Self {
+            interval: if device.is_handheld() && method != PlayMethod::Transcode {
+                REPORT_INTERVAL_IN_THE_HAND
+            } else {
+                REPORT_INTERVAL
+            },
+            last: None,
+            end: None,
+            delivered_below: false,
+            crossed: false,
+            watched: false,
+            settled: false,
+            pending_progress: None,
+        }
+    }
 }
 
 impl PlaybackSession {
@@ -162,6 +183,19 @@ impl Reporting {
         }
     }
 
+    fn is_due(&self, event: PlaybackEvent, state: PlaybackState, reached: Option<bool>) -> bool {
+        match (event, self.last) {
+            (PlaybackEvent::Started, Some(_)) => false,
+            (PlaybackEvent::Playing | PlaybackEvent::Paused, Some((previous, last))) => {
+                state != previous
+                    || last.elapsed() >= self.interval
+                    || self.pending_progress.is_some()
+                    || reached == Some(true) && !self.crossed && self.delivered_below
+            }
+            _ => true,
+        }
+    }
+
     async fn report_online(
         &mut self,
         owner: &MediaProfile,
@@ -174,18 +208,7 @@ impl Reporting {
         owner.ensure_current(session)?;
 
         if self.end.is_none() {
-            let send = match (event, self.last) {
-                (PlaybackEvent::Started, Some(_)) => false,
-                (PlaybackEvent::Playing | PlaybackEvent::Paused, Some((previous, last))) => {
-                    update.state != previous
-                        || last.elapsed() >= REPORT_INTERVAL
-                        || self.pending_progress.is_some()
-                        || reached == Some(true) && !self.crossed && self.delivered_below
-                }
-                _ => true,
-            };
-
-            if !send {
+            if !self.is_due(event, update.state, reached) {
                 return Ok(());
             }
 
@@ -331,5 +354,61 @@ impl MediaProfile {
         }
 
         cached(Duration::MAX).unwrap_or(90)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sent(device: &Device, method: PlayMethod, ago: u64) -> Reporting {
+        Reporting {
+            last: Instant::now()
+                .checked_sub(Duration::from_secs(ago))
+                .map(|sent| (PlaybackState::Playing, sent)),
+            ..Reporting::new(device, method)
+        }
+    }
+
+    fn goes_on(reporting: &Reporting) -> bool {
+        reporting.is_due(PlaybackEvent::Playing, PlaybackState::Playing, None)
+    }
+
+    #[test]
+    fn a_computer_tells_the_server_every_ten_seconds() {
+        let computer = Device::default();
+
+        assert!(!goes_on(&sent(&computer, PlayMethod::DirectPlay, 9)));
+        assert!(goes_on(&sent(&computer, PlayMethod::DirectPlay, 10)));
+        assert!(goes_on(&sent(&computer, PlayMethod::Transcode, 10)));
+    }
+
+    #[test]
+    fn a_phone_tells_the_server_every_third_time_it_looks() {
+        let phone = Device::handheld();
+
+        assert!(!goes_on(&sent(&phone, PlayMethod::DirectPlay, 10)));
+        assert!(!goes_on(&sent(&phone, PlayMethod::DirectStream, 20)));
+        assert!(goes_on(&sent(&phone, PlayMethod::DirectPlay, 30)));
+        assert!(goes_on(&sent(&phone, PlayMethod::DirectPlay, 29)));
+    }
+
+    #[test]
+    fn a_film_the_server_converts_is_told_as_often_as_on_a_computer() {
+        assert!(goes_on(&sent(
+            &Device::handheld(),
+            PlayMethod::Transcode,
+            10
+        )));
+    }
+
+    #[test]
+    fn a_pause_a_jump_and_the_end_are_told_at_once_on_a_phone() {
+        let reporting = sent(&Device::handheld(), PlayMethod::DirectPlay, 1);
+
+        assert!(reporting.is_due(PlaybackEvent::Paused, PlaybackState::Paused, None));
+        assert!(reporting.is_due(PlaybackEvent::Seeked, PlaybackState::Playing, None));
+        assert!(reporting.is_due(PlaybackEvent::Stopped, PlaybackState::Stopped, None));
+        assert!(reporting.is_due(PlaybackEvent::Completed, PlaybackState::Stopped, None));
     }
 }

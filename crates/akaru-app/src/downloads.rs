@@ -15,7 +15,7 @@ use akaru_downloads::{
     Attachment, AttachmentKind, AttachmentSource, DownloadEngine, DownloadEvent,
     DownloadItemMetadata, DownloadJob, DownloadMediaKind, DownloadState, EngineSettings,
     EnqueueOutcome, EnqueueRequest, HlsVariantPolicy, HlsVodPayload, HttpFilePayload, HttpSource,
-    LocalCopy, Payload, QueueHaltReason, SourceAuth, SourceKind, download_tag,
+    LocalCopy, MobileData, Payload, QueueHaltReason, SourceAuth, SourceKind, download_tag,
     episode_relative_path, extension_from_url, movie_relative_path, normalize_extension,
     sidecar_relative_path,
 };
@@ -98,6 +98,14 @@ impl App {
 
     pub fn set_download_settings(&self, settings: EngineSettings) -> Result<(), DownloadError> {
         Ok(self.downloads.update_settings(settings)?)
+    }
+
+    pub fn mobile_data(&self) -> MobileData {
+        self.downloads.mobile_data()
+    }
+
+    pub fn set_mobile_data(&self, mobile_data: MobileData) -> Result<(), DownloadError> {
+        Ok(self.downloads.set_mobile_data(mobile_data)?)
     }
 
     pub fn queue_halt(&self) -> Option<QueueHaltReason> {
@@ -366,6 +374,8 @@ pub fn format_download_state(state: &DownloadState) -> String {
             akaru_downloads::WaitReason::RateLimited { .. } => {
                 "Waiting, the server is busy".to_owned()
             }
+            akaru_downloads::WaitReason::NoWifi => "Waiting for Wi-Fi".to_owned(),
+            akaru_downloads::WaitReason::LowData => "Waiting, the device is saving data".to_owned(),
         },
         DownloadState::Running => "Downloading".to_owned(),
         DownloadState::Paused => "Paused".to_owned(),

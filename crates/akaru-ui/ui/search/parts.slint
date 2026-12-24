@@ -1,3 +1,4 @@
+import { Motor, MotorTap } from "../motor.slint";
 import { Icon, FocusRing } from "../components/basics.slint";
 import { Controls } from "../components/controls.slint";
 import { Motion } from "../components/motion.slint";
@@ -303,6 +304,7 @@ export component RangeSlider inherits Rectangle {
     property <int> shown-high: root.held >= 0 ? root.draft-high : root.high;
     property <bool> open: root.shown-low <= root.least && root.shown-high >= root.most;
     property <length> travel: max(1px, root.width - 18px);
+    property <bool> coarse: (root.most - root.least) / root.step <= 24;
     out property <int> value-low: root.shown-low;
     out property <int> value-high: root.shown-high;
 
@@ -327,11 +329,13 @@ export component RangeSlider inherits Rectangle {
 
     function follow(x: length) {
         let value = root.value-at(x);
+        let before = root.held == 0 ? root.draft-low : root.draft-high;
         if root.held == 0 {
             root.draft-low = min(value, root.draft-high);
         } else if root.held == 1 {
             root.draft-high = max(value, root.draft-low);
         }
+        if root.coarse && before != (root.held == 0 ? root.draft-low : root.draft-high) { Motor.tap(MotorTap.step); }
     }
 
     Rectangle {

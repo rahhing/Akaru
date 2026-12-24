@@ -342,7 +342,7 @@ export component DownloadsPage inherits Rectangle {
                     vertical-stretch: 0;
                     height: self.preferred-height;
                     title: "Downloads";
-                    subtitle: DownloadsData.summary;
+                    subtitle: Form.slim ? "" : DownloadsData.summary;
 
                     HorizontalLayout {
                         height: 40px;

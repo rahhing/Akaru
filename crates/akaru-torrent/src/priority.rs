@@ -9,11 +9,10 @@ use std::{
 };
 
 use akaru_player::snapshot::{PlaybackStatistics, SnapshotCell};
-use librqbit::{Api, api::TorrentIdOrHash};
+use librqbit::api::TorrentIdOrHash;
 use tokio::{
     io::AsyncSeekExt,
     runtime::Handle,
-    sync::Semaphore,
     task::JoinHandle,
     time::{self, MissedTickBehavior},
 };
@@ -79,10 +78,8 @@ fn window_bytes(statistics: &PlaybackStatistics, duration: Option<Duration>, fil
 
 #[derive(Clone)]
 struct PrefetchSource {
-    api: Api,
     file: Arc<ReadyFile>,
     snapshots: Arc<SnapshotCell>,
-    budget: Arc<Semaphore>,
     cancellation: CancellationToken,
 }
 
@@ -102,7 +99,11 @@ impl PrefetchSource {
         }
 
         let hash = self.file.torrent.info_hash();
-        let (pieces, _) = self.api.api_dump_haves(TorrentIdOrHash::Hash(hash)).ok()?;
+        let (pieces, _) = self
+            .file
+            .api
+            .api_dump_haves(TorrentIdOrHash::Hash(hash))
+            .ok()?;
 
         geometry.prefetch_start(position, window, |piece| {
             pieces.get(piece as usize).is_some_and(|bit| *bit)
@@ -126,7 +127,7 @@ impl PrefetchSource {
 
             let Some(next) = self
                 .next_position(&uri, position.load(Ordering::Relaxed))
-                .filter(|_| self.budget.available_permits() != 0)
+                .filter(|_| self.file.cursors.available_permits() != 0)
             else {
                 stream = None;
                 stream_position = None;
@@ -139,7 +140,7 @@ impl PrefetchSource {
             }
 
             if stream.is_none() {
-                let Ok(mut slots) = Arc::clone(&self.budget).try_acquire_many_owned(2) else {
+                let Ok(mut slots) = Arc::clone(&self.file.cursors).try_acquire_many_owned(2) else {
                     continue;
                 };
                 let slot = slots.split(1).expect("two reserved cursor slots");
@@ -180,17 +181,13 @@ pub(crate) struct Prefetch {
 impl Prefetch {
     pub(crate) fn new(
         runtime: Handle,
-        api: Api,
         file: Arc<ReadyFile>,
         snapshots: Arc<SnapshotCell>,
-        budget: Arc<Semaphore>,
         cancellation: CancellationToken,
     ) -> Self {
         let source = PrefetchSource {
-            api,
             file,
             snapshots,
-            budget,
             cancellation,
         };
         let position = Arc::new(AtomicU64::new(0));

@@ -18,6 +18,7 @@ export global EpisodeMetrics {
     out property <length> detail-size: self.tight ? 12px : 13px;
     out property <length> caption-height: self.tight ? 46px : 48px;
     out property <length> gap: Look.grid-gap;
+    out property <float> phone-scale: 0.62;
 
     public pure function per-view(viewport-width: length) -> int {
         return clamp(round((viewport-width + EpisodeMetrics.gap) / (322px + EpisodeMetrics.gap)), 1, 8);
@@ -327,6 +328,7 @@ export component EpisodeRailSection inherits VerticalLayout {
     in property <int> section-id;
     in property <length> viewport-width;
     in property <length> heading-inset;
+    in property <float> scale: ShellLayout.continue-card-scale * Look.card-size;
     callback open(int);
     callback scrolled(int, length);
     callback pan-page(length);
@@ -346,7 +348,7 @@ export component EpisodeRailSection inherits VerticalLayout {
         section-id: root.section-id;
         row-id: root.rail.row;
         viewport-width: root.viewport-width;
-        scale: ShellLayout.continue-card-scale * Look.card-size;
+        scale: root.scale;
         pan-page(delta) => { root.pan-page(delta); }
         open(id) => { root.open(id); }
         scrolled(row, offset) => { root.scrolled(row, offset); }

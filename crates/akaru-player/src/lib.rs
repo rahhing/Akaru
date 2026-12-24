@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod android;
 pub mod command;
 pub mod completion;
 pub mod contract;
@@ -19,7 +21,11 @@ pub mod snapshot;
 pub mod storyboard;
 pub mod thumbnail;
 pub mod tracks;
+#[cfg(target_os = "android")]
+pub mod window;
 
+#[cfg(target_os = "android")]
+pub use crate::{android::use_java_machine, window::WindowOutput};
 pub use crate::{
     command::{
         PlayerCommand, SeekMode, SeekTarget, ShaderPreset, TrackTarget, VideoFit, VideoMargins,
@@ -29,7 +35,7 @@ pub use crate::{
     events::{LogSeverity, PlayerEvent, PlayerListener},
     media::{ExternalSubtitle, LoadMode, MediaSource},
     mpv::{ProtocolStream, ReadSeek},
-    profile::StartupProfile,
+    profile::{CacheProfile, StartupProfile},
     render::{GlRenderContext, GlRenderOptions, GlTarget, RgbaFrame, SwFormat, SwRenderContext},
     session::{PlayerSession, RenderSource, SessionConfig},
     snapshot::{PlaybackPhase, PlayerSnapshot, SessionId, SnapshotChanges},

@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+
+: "${ANDROID_HOME:?ANDROID_HOME has to name the folder of the Android SDK}"
+: "${AKARU_APK:?AKARU_APK has to name an app of build-apk.sh with AKARU_FEATURES=stand-in}"
+
+if [[ -z "${AKARU_INSIDE:-}" ]]; then
+    exec unshare --user --net --map-current-user --keep-caps \
+        env AKARU_INSIDE=1 "$BASH" "$0" "$@"
+fi
+
+port="${AKARU_EMULATOR_PORT:-5600}"
+device="${AKARU_EMULATOR:?AKARU_EMULATOR has to name a virtual device}"
+stage_port="${AKARU_STAGE_PORT:-4700}"
+output="${CARGO_TARGET_DIR:-$PWD/target}/android-tests"
+
+export ANDROID_SERIAL="emulator-$port"
+export ANDROID_ADB_SERVER_PORT=5037
+export AKARU_PICTURES="${AKARU_PICTURES:-$output/pictures}"
+export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+export PYTHONDONTWRITEBYTECODE=1
+
+mkdir -p -- "$output" "$AKARU_PICTURES"
+unset DISPLAY WAYLAND_DISPLAY
+
+close_off() {
+    ip link set lo up
+    ip link add name inside type dummy
+    ip address add 192.0.2.1/32 dev inside
+    ip address add fd00::1/128 dev inside nodad
+    ip link set inside up
+}
+
+leave() {
+    adb emu kill >/dev/null 2>&1 || true
+    adb kill-server >/dev/null 2>&1 || true
+    [[ -z "${services:-}" ]] || kill "$services" 2>/dev/null || true
+    [[ -z "${emulator:-}" ]] || wait "$emulator" 2>/dev/null || true
+}
+
+start_device() {
+    emulator -avd "$device" -port "$port" -no-window -no-audio -no-boot-anim -no-metrics \
+        -no-snapshot -memory 3072 -gpu "${AKARU_GPU:-swiftshader}" \
+        > "$output/emulator.log" 2>&1 &
+    emulator=$!
+    echo 700 > "/proc/$emulator/oom_score_adj"
+
+    until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null)" == 1 ]]; do
+        kill -0 "$emulator" 2>/dev/null || { tail "$output/emulator.log" >&2; exit 1; }
+        sleep 0.5
+    done
+}
+
+open_stage() {
+    [[ -n "${AKARU_STAGE_PROGRAM:-}" ]] || return 0
+
+    local address="127.0.0.1:$stage_port"
+    local folders=()
+
+    [[ -z "${AKARU_PROPS:-}" ]] || folders+=(--props "$AKARU_PROPS")
+    [[ -z "${AKARU_VOICES:-}" ]] || folders+=(--voices "$AKARU_VOICES")
+    "$AKARU_STAGE_PROGRAM" --listen "$address" "${folders[@]}" > "$output/stage.log" 2>&1 &
+    services=$!
+    export AKARU_STAGE="http://$address"
+
+    until curl --fail --silent --output /dev/null "$AKARU_STAGE/stage/heard/strangers"; do
+        kill -0 "$services" 2>/dev/null || { tail "$output/stage.log" >&2; exit 1; }
+        sleep 0.2
+    done
+    adb reverse "tcp:$stage_port" "tcp:$stage_port" >/dev/null
+}
+
+trap leave EXIT
+close_off
+scripts/mobile/android/build-finger.sh "$output/finger.apk"
+start_device
+open_stage
+for app in app.akaru.finger app.akaru.mobile; do
+    adb uninstall "$app" >/dev/null 2>&1 || true
+done
+adb install -g "$output/finger.apk" >/dev/null
+adb install -g "$AKARU_APK" >/dev/null
+
+if (( $# == 0 )); then
+    set -- places_test flows_test
+fi
+PYTHONPATH=scripts/mobile/android python3 -m unittest -v "$@"
+printf 'The pictures are in %s\n' "$AKARU_PICTURES"

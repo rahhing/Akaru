@@ -184,7 +184,7 @@ export component EpisodeStill inherits Rectangle {
             tint: Theme.muted;
             cross-axis-self-alignment: center;
         }
-        Text {
+        if root.hidden || !Form.slim: Text {
             text: root.hidden ? "Picture hidden" : "No picture";
             horizontal-alignment: center;
             color: Theme.muted-highlight;

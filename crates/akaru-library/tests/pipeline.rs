@@ -704,6 +704,37 @@ fn recursive_watch_handles_new_folders() {
 }
 
 #[test]
+fn a_resting_watch_notices_nothing_until_it_is_refreshed() {
+    let temp = fixture();
+    let root = root(temp.path());
+    let library = Arc::new(engine(vec![series(1, "Lantern Atlas", 12)]));
+
+    let watch = library
+        .watch(
+            root,
+            WatchSettings {
+                debounce: Duration::from_millis(40),
+                poll_interval: Duration::from_millis(70),
+                polling_only: false,
+            },
+        )
+        .unwrap();
+
+    until(|| watch.mode() == WatchMode::Events);
+
+    assert!(watch.rest());
+
+    std::thread::sleep(Duration::from_millis(300));
+    write(temp.path(), "Lantern Atlas - 01.mkv", []);
+    std::thread::sleep(Duration::from_millis(400));
+
+    assert!(library.files_for_title(&title(1)).unwrap().is_empty());
+    assert!(watch.refresh());
+
+    until(|| library.files_for_title(&title(1)).unwrap().len() == 1);
+}
+
+#[test]
 fn polling_tracks_offline_and_reconnected_shares() {
     let temp = fixture();
     let share = temp.path().join("share");

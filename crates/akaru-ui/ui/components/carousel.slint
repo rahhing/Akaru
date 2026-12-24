@@ -1,3 +1,4 @@
+import { Motor } from "../motor.slint";
 import { FillPicture } from "picture.slint";
 import { QuietHeading } from "quiet.slint";
 import { BrowseMemory, FieldFocus, FocusState, HoverCard, PageBackdrop, PagePlace } from "../state.slint";
@@ -111,7 +112,9 @@ export component RailTouch inherits TouchArea {
             && max(abs(root.mouse-x - root.pressed-x), abs(root.mouse-y - root.pressed-y)) <= RailPointer.threshold;
         triggered => {
             root.held = true;
+            Motor.holding = true;
             root.input({ button: PointerEventButton.right, kind: PointerEventKind.down }, root.absolute-position.x + root.mouse-x, root.absolute-position.y + root.mouse-y);
+            Motor.holding = false;
         }
     }
 

@@ -3,6 +3,7 @@ use std::{
     time::Duration,
 };
 
+use akaru_device::Device;
 use akaru_downloads::{AttachmentKind, DownloadEngine, LocalCopy};
 use akaru_servers::{
     MediaKind, PlayMethod, PlaybackState, PlaybackUpdate, PreviewIndex, ServerFeature,
@@ -29,6 +30,7 @@ use crate::{
 
 #[derive(Clone)]
 pub(crate) struct LocalPlaybackTarget {
+    pub(crate) device: Device,
     pub(crate) downloads: Arc<DownloadEngine>,
     pub(crate) profile_id: ProfileId,
     pub(crate) server_id: Option<ServerId>,
@@ -246,6 +248,7 @@ impl PlaybackSession {
             .server_item_id
             .clone()
             .unwrap_or_else(|| ServerItemId::new(source.version.as_str()));
+        let reporting = Reporting::new(&local_target.device, source.method);
 
         Self {
             update: PlaybackUpdate {
@@ -266,7 +269,7 @@ impl PlaybackSession {
             key,
             episode_location,
             plex_threshold: None,
-            reporting: Arc::new(Mutex::new(Reporting::default())),
+            reporting: Arc::new(Mutex::new(reporting)),
             tracking,
             episode: None,
             artwork: ArtworkSet::default(),

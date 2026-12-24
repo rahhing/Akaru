@@ -1,3 +1,4 @@
+import { Icon } from "../components/basics.slint";
 import { Motion } from "../components/motion.slint";
 import { KeptNumber, Slots } from "../components/kept.slint";
 import { Presence } from "../components/overlay.slint";
@@ -7,10 +8,10 @@ import { PlayerStyle, VideoData } from "../pages.slint";
 import { AudioButton, BackButton, EpisodesButton, FullscreenButton, JumpButton, NextButton, PlayButton, PreviousButton, SettingsButton, SubtitlesButton } from "../player/buttons.slint";
 import { CastStrip, FactSheet } from "../player/details.slint";
 import { EpisodeEntry } from "../player/episode-list.slint";
-import { JumpRipple, PauseFlash, SeekPreview, StatusHint, Toast } from "../player/hints.slint";
+import { HintGlass, JumpRipple, PauseFlash, SeekPreview, StatusHint, Toast } from "../player/hints.slint";
 import { VideoMenuKind } from "../player/kinds.slint";
 import { RowsMenu, TracksMenu } from "../player/menus.slint";
-import { LiveMark, PillButton, SeekLine, TimeText } from "../player/parts.slint";
+import { GlyphButton, LiveMark, PillButton, SeekLine, TimeText } from "../player/parts.slint";
 import { PauseScreen } from "../player/pause-screen.slint";
 import { PlayerStage } from "../player/stage.slint";
 import { UpNextCard } from "../player/up-next.slint";
@@ -202,6 +203,92 @@ component UprightControls inherits Rectangle {
     }
 }
 
+component LightHint inherits HintGlass {
+    in property <bool> shown;
+    property <float> lit: root.shown ? 1 : 0;
+
+    animate lit { duration: root.shown ? Motion.quick : Motion.exit; easing: Tokens.ease-calm; }
+    presence: root.lit;
+    visible: root.lit > 0;
+    width: 280px;
+    height: 60px;
+    accessible-role: progress-indicator;
+    accessible-label: "Brightness";
+    accessible-value: round(PlayerTouch.light * 100);
+
+    Icon {
+        x: 20px;
+        size: 24px;
+        source: @image-url("../assets/icons/sun.svg");
+        tint: Overlay.light;
+    }
+
+    Rectangle {
+        x: 60px;
+        width: root.width - 82px;
+        height: 6px;
+        border-radius: 3px;
+        background: Overlay.light.with-alpha(0.24);
+
+        Rectangle {
+            x: 0px;
+            width: PlayerTouch.light * parent.width;
+            border-radius: 3px;
+            background: Overlay.light;
+        }
+    }
+}
+
+component LockButton inherits GlyphButton {
+    label: "Lock the controls";
+    icon: @image-url("../assets/icons/lock.svg");
+    clicked => { PlayerTouch.locked = true; }
+}
+
+component LockedScreen inherits Rectangle {
+    property <float> offered: 0;
+    property <int> asked: PlayerTouch.asked-to-unlock;
+
+    function offer() {
+        root.offered = 1;
+        fading.running = true;
+        fading.restart();
+    }
+
+    changed asked => { root.offer(); }
+
+    animate offered { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    init => { root.offer(); }
+
+    fading := Timer {
+        interval: 3s;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.offered = 0;
+        }
+    }
+
+    cover := TouchArea {
+        accessible-role: button;
+        accessible-label: "The controls are locked";
+        accessible-action-default => { root.offer(); }
+        clicked => { root.offer(); }
+    }
+
+    if root.offered > 0: PillButton {
+        opacity: root.offered;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - max(24px, Form.safe.bottom);
+        width: self.min-width;
+        height: 48px;
+        label: "Unlock the controls";
+        primary: true;
+        clicked => { PlayerTouch.locked = false; }
+    }
+}
+
 component SidewaysControls inherits Rectangle {
     in property <float> presence;
     in property <float> titled: 1;
@@ -278,6 +365,7 @@ component SidewaysControls inherits Rectangle {
                 padding-left: 4px;
                 padding-right: 4px;
 
+                if Form.sideways: LockButton { size: 48px; glyph: 22px; cross-axis-self-alignment: center; }
                 if VideoData.episodes-available: EpisodesButton { size: 48px; glyph: 22px; cross-axis-self-alignment: center; }
                 SubtitlesButton { size: 48px; glyph: 22px; paired: false; cross-axis-self-alignment: center; }
                 AudioButton { size: 48px; glyph: 22px; cross-axis-self-alignment: center; }
@@ -389,9 +477,9 @@ export component PhonePlayerPage inherits Rectangle {
 
     property <bool> menu-open: VideoData.menu != VideoMenuKind.none;
     property <bool> tracks-open: VideoData.menu == VideoMenuKind.subtitles || VideoData.menu == VideoMenuKind.audio;
-    property <bool> controlled: !root.upright && (VideoData.controls-visible || root.menu-open) && !VideoData.episodes-open && touch.wanted < 0;
+    property <bool> controlled: !root.upright && (VideoData.controls-visible || root.menu-open) && !VideoData.episodes-open && touch.wanted < 0 && !PlayerTouch.locked;
     property <bool> rests: VideoData.resting && !PlayerTouch.seeking && !root.upright && !root.menu-open && !VideoData.episodes-open && VideoData.up-next == "";
-    property <bool> skippable: VideoData.skip-label != "" && VideoData.up-next == "" && !root.menu-open && (root.upright || !VideoData.episodes-open);
+    property <bool> skippable: VideoData.skip-label != "" && VideoData.up-next == "" && !root.menu-open && !PlayerTouch.locked && (root.upright || !VideoData.episodes-open);
     property <string> episode: VideoData.episode-title;
     property <string> skip-words;
     property <string> skip-label: VideoData.skip-label;
@@ -399,6 +487,9 @@ export component PhonePlayerPage inherits Rectangle {
         : root.height - max(12px, Form.safe.bottom) - (!root.controlled ? 12px : VideoData.style == PlayerStyle.big-type && VideoData.up-next == "" ? 132px : 66px);
     property <length> right-edge: root.width - (root.upright ? 12px : max(20px, Form.safe.right));
     property <bool> pressed: PlayerStage.pressed;
+    property <bool> seen: Motion.seen;
+
+    changed seen => { PlayerTouch.hold-light(root.seen); }
 
     animate action-end { duration: Motion.base; easing: Tokens.ease-calm; }
 
@@ -416,6 +507,7 @@ export component PhonePlayerPage inherits Rectangle {
 
     init => {
         VideoData.tight = true;
+        PlayerTouch.locked = false;
         VideoData.pointer-on-controls = false;
         PlayerStage.seek-fraction = -1;
         PlayerStage.pressed = false;
@@ -608,9 +700,17 @@ export component PhonePlayerPage inherits Rectangle {
         y: root.picture-top + 16px;
     }
 
+    light := LightHint {
+        shown: touch.lighting;
+        x: (root.width - self.width) / 2;
+        y: root.picture-top + 16px;
+    }
+
     Toast {
         x: (root.width - self.width) / 2;
-        y: root.picture-top + 16px + (volume.visible ? volume.height + 8px : 0px);
+        y: root.picture-top + 16px + (volume.visible || light.visible ? volume.height + 8px : 0px);
         room: root.width - 32px;
     }
+
+    if PlayerTouch.locked: LockedScreen { }
 }

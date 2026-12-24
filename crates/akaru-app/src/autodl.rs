@@ -14,6 +14,7 @@ pub use akaru_autodl::{
     TitleComparison, evaluate,
 };
 use akaru_core::{ProfileError, ScopeClosed};
+use akaru_device::Condition as DeviceCondition;
 use akaru_library::LibraryError;
 use akaru_net::FetchError;
 use akaru_secrets::{SecretError, SecretId, SecretValue};
@@ -215,8 +216,12 @@ impl App {
         }
 
         let weak = Arc::downgrade(self);
+        let device = self.device.clone();
+
         let scheduler = self.scope.spawn(async move {
             loop {
+                device.until(DeviceCondition::downloads_unasked).await;
+
                 let Some(app) = weak.upgrade() else { break };
 
                 if let Some(session) = app.scope.current_profile() {
@@ -230,7 +235,7 @@ impl App {
                 }
 
                 drop(app);
-                tokio::time::sleep(TICK).await;
+                device.pause_between_refreshes(TICK).await;
             }
         })?;
 

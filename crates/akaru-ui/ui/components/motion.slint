@@ -5,8 +5,9 @@ import { ShellLayout } from "../settings-data.slint";
 export global Motion {
     in-out property <bool> live;
     in-out property <bool> seen: true;
+    in-out property <bool> calm;
     out property <bool> on: self.live && !ShellLayout.reduced-motion;
-    out property <bool> unattended: self.on && self.seen;
+    out property <bool> unattended: self.on && self.seen && !self.calm;
     callback moved-unattended();
     in-out property <bool> page-changing;
 
@@ -32,6 +33,14 @@ export global Motion {
 
     public pure function stagger(index: int) -> duration {
         return self.on ? clamp(index, 0, self.page-changing ? 1 : 8) * Tokens.motion-stagger : 0ms;
+    }
+}
+
+export global Veil {
+    out property <length> blur: Motion.calm ? 0px : 28px;
+
+    public pure function over(glass: float) -> float {
+        return Motion.calm ? max(glass, 0.95) : glass;
     }
 }
 
