@@ -54,23 +54,33 @@ pub struct CacheProfile {
     pub demuxer_max_bytes: u64,
     pub demuxer_back_bytes: u64,
     pub readahead_seconds: u32,
+    pub refill_below_seconds: Option<u32>,
 }
 
 impl CacheProfile {
+    pub const IN_BURSTS: Self = Self {
+        demuxer_max_bytes: 128 * 1024 * 1024,
+        demuxer_back_bytes: 24 * 1024 * 1024,
+        readahead_seconds: 120,
+        refill_below_seconds: Some(70),
+    };
     pub const STREAMING: Self = Self {
         demuxer_max_bytes: 150 * 1024 * 1024,
         demuxer_back_bytes: 50 * 1024 * 1024,
         readahead_seconds: 60,
+        refill_below_seconds: None,
     };
     pub const MINIMAL: Self = Self {
         demuxer_max_bytes: 8 * 1024 * 1024,
         demuxer_back_bytes: 0,
         readahead_seconds: 2,
+        refill_below_seconds: None,
     };
     pub const PREVIEW: Self = Self {
         demuxer_max_bytes: 2 * 1024 * 1024,
         demuxer_back_bytes: 0,
         readahead_seconds: 0,
+        refill_below_seconds: None,
     };
 }
 
@@ -220,6 +230,15 @@ impl StartupProfile {
             "demuxer-readahead-secs".into(),
             self.cache.readahead_seconds.to_string(),
         ));
+
+        if let Some(left) = self.cache.refill_below_seconds {
+            options.push((
+                "cache-secs".into(),
+                self.cache.readahead_seconds.to_string(),
+            ));
+            options.push(("demuxer-hysteresis-secs".into(), left.to_string()));
+        }
+
         options.push((
             "hr-seek".into(),
             if self.precise_seeks { "yes" } else { "no" }.into(),
@@ -283,6 +302,22 @@ mod tests {
 
         assert_eq!(value(&options, "vo"), Some("libmpv"));
         assert_eq!(value(&options, "video-timing-offset"), Some("0"));
+    }
+
+    #[test]
+    fn a_buffer_filled_in_bursts_rests_until_little_is_left() {
+        let mut profile = StartupProfile::render_api();
+
+        assert_eq!(value(&profile.options(), "cache-secs"), None);
+        assert_eq!(value(&profile.options(), "demuxer-hysteresis-secs"), None);
+
+        profile.cache = CacheProfile::IN_BURSTS;
+
+        let options = profile.options();
+
+        assert_eq!(value(&options, "cache-secs"), Some("120"));
+        assert_eq!(value(&options, "demuxer-readahead-secs"), Some("120"));
+        assert_eq!(value(&options, "demuxer-hysteresis-secs"), Some("70"));
     }
 
     #[test]

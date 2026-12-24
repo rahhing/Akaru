@@ -176,6 +176,12 @@ Some things differ on a real phone from every simulator, and only this keeps the
   last use, and of the episodes it streamed the newest stay, at most 2 GB and for a week
   (`streaming/engine.rs` in `akaru-app`, `keep_newest` in `akaru-torrent`). A desktop keeps one
   engine for the whole run and all it streamed.
+- Every byte that arrives keeps the radio of a phone awake for about ten seconds more. So a phone
+  loads a stream in bursts: it fills the buffer with two minutes, at most 128 MB, and rests until 70
+  seconds are left (`CacheProfile::IN_BURSTS` in `akaru-player`). With an episode of 4.8 Mbit/s the
+  radio is awake for about 109 of 300 seconds, where a buffer that is topped up all the time needs
+  299. A server that ends a connection nobody reads from gets a new request for the rest. Films above
+  about 15 Mbit/s fill 128 MB with less than 70 seconds and load without a rest.
 - Covers and seek pictures lie in the folder for caches of the system (`Library/Caches`, and `cache`
   beside the files of the app on Android), which it may empty when room gets short. A phone fills it
   with 256 MB of each at most.

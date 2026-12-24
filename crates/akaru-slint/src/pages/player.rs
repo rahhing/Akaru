@@ -18,9 +18,9 @@ use akaru_app::{
 };
 use akaru_focus::{Flow, Focus, ItemKey, Key, Row, RowId, Target};
 use akaru_player::{
-    Completion, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent, PlayerSession,
-    PlayerSnapshot, PreviewFrame, ProtocolStream, SeekMode, SeekTarget, SessionConfig,
-    ShaderPreset, StartupProfile, ThumbnailRequest, TrackTarget, VideoFit,
+    CacheProfile, Completion, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent,
+    PlayerSession, PlayerSnapshot, PreviewFrame, ProtocolStream, SeekMode, SeekTarget,
+    SessionConfig, ShaderPreset, StartupProfile, ThumbnailRequest, TrackTarget, VideoFit,
     display::DynamicRange,
     keymap::{PlayerAction, PlayerKeymap, VOLUME_STEP},
     markers::{self, SeekSegment as CoreSegment},
@@ -160,7 +160,14 @@ pub struct Summary {
 impl PlayerHost {
     pub fn start(_ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
         let seeks = Arc::new(AtomicU8::new(0));
-        let profile = StartupProfile::render_api();
+        let profile = StartupProfile {
+            cache: if cfg!(mobile) {
+                CacheProfile::IN_BURSTS
+            } else {
+                CacheProfile::STREAMING
+            },
+            ..StartupProfile::render_api()
+        };
         #[cfg(target_os = "android")]
         let profile = crate::mobile::with_subtitle_font(profile);
 
