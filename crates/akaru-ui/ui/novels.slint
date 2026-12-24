@@ -374,7 +374,7 @@ component NovelEntry inherits Rectangle {
                     clicked => { NovelsData.read(-1); }
                 }
 
-                if DiscordData.enabled && NovelsData.credit-url == "": IncognitoButton {
+                if DiscordData.enabled && DiscordData.bound: IncognitoButton {
                     size: head.actions-size;
                     icon-size: head.glyph;
                     glass: !DiscordData.hidden;

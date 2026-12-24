@@ -2797,7 +2797,7 @@ edition of the same name, or a volume of it, the button says **Read** and opens 
 else the first unread one. Results under another name are never taken on their own: the button says
 **Choose an edition** and leads to them, and the choice is remembered. Without any result **Find a
 source** opens the novel sources of the Marketplace. Web novel entries name MangaUpdates and open its
-page. The search in the row of tabs
+page; Discord knows only novels that are read, so these have no privacy button. The search in the row of tabs
 asks the catalogue and the providers. The Extensions button opens the installed providers page.
 
 A provider title shows the cover, backdrop, author, publication status, genres and synopsis.

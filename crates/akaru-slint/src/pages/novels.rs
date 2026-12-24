@@ -515,6 +515,7 @@ impl NovelsController {
         data.set_category_labels(Default::default());
         data.set_shelves(Default::default());
         data.set_picker_open(false);
+        ui.global::<crate::DiscordData>().set_bound(false);
         data.set_groups(Default::default());
         data.set_group(0);
         data.set_parts(Default::default());
@@ -1505,8 +1506,11 @@ impl NovelsController {
                 .then_some(READ_ITEM)
                 .into_iter()
                 .chain(
-                    (ui.global::<crate::DiscordData>().get_enabled()
-                        && data.get_credit_url().is_empty())
+                    {
+                        let discord = ui.global::<crate::DiscordData>();
+
+                        discord.get_enabled() && discord.get_bound()
+                    }
                     .then_some(PRIVACY_ITEM),
                 )
                 .chain((data.get_categories().row_count() > 1).then_some(PICKER_ITEM))

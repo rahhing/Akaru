@@ -38,6 +38,7 @@ impl Context {
         let weak = Rc::downgrade(self);
 
         data.set_hidden(self.presence.hidden(&media));
+        data.set_bound(true);
         data.on_toggle(move || {
             let Some(ctx) = weak.upgrade() else { return };
             let Some(ui) = ctx.ui.upgrade() else { return };
