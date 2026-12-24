@@ -98,6 +98,10 @@ fn picture(pump: &Pump, area: LogicalRect) -> Vec<Rgb8Pixel> {
         .collect()
 }
 
+fn heart(area: LogicalRect) -> LogicalRect {
+    area.inflate(-area.width() / 3.0, -area.height() / 3.0)
+}
+
 fn shelf(row: i32, title: &str) -> HomeRail {
     HomeRail {
         row,
@@ -300,7 +304,7 @@ fn the_search_page_lights_no_other_entry_of_a_side_bar() {
         ui.set_rail_current(entry);
         rest(&pump);
 
-        picture(&pump, labelled(&ui, "Home"))
+        picture(&pump, heart(labelled(&ui, "Home")))
     };
 
     let dark = home_beside(Page::Libraries.rail_key());
