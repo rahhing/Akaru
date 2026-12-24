@@ -14,6 +14,7 @@ import { Surface, Surfaces } from "../components/surface.slint";
 import { NoticeAct, Notices, RowNotice } from "../components/empty-state.slint";
 import { WaitingShelf } from "../components/waiting.slint";
 import { Feature, HomeRail } from "../data.slint";
+import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { HomeData } from "../pages.slint";
@@ -57,7 +58,7 @@ export component FirstSteps inherits Surface {
             wrap: word-wrap;
         }
 
-        HorizontalLayout {
+        if !Form.slim: HorizontalLayout {
             padding-top: 12px;
             spacing: 10px;
             alignment: start;
@@ -70,7 +71,7 @@ export component FirstSteps inherits Surface {
                 clicked => { root.add-source(0); }
             }
 
-            Button {
+            if Form.picks-files: Button {
                 text: "Add a folder";
                 size: Tokens.button-lg;
                 rounded: true;
@@ -80,6 +81,26 @@ export component FirstSteps inherits Surface {
             Button {
                 text: "Connect AniList";
                 size: Tokens.button-lg;
+                rounded: true;
+                clicked => { root.add-source(2); }
+            }
+        }
+
+        if Form.slim: VerticalLayout {
+            padding-top: 12px;
+            spacing: 10px;
+
+            Button {
+                text: "Connect a media server";
+                size: Tokens.button-xl;
+                rounded: true;
+                intent: ButtonIntent.white;
+                clicked => { root.add-source(0); }
+            }
+
+            Button {
+                text: "Connect AniList";
+                size: Tokens.button-xl;
                 rounded: true;
                 clicked => { root.add-source(2); }
             }

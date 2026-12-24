@@ -1,0 +1,136 @@
+use slint::{ComponentHandle, SharedString};
+
+use crate::{AppWindow, Form, SettingRow};
+
+const FILES: &[&str] = &[
+    "library.add",
+    "downloads.folder",
+    "downloads.folder-reset",
+    "transfer.export",
+    "transfer.import",
+];
+const DESKTOP: &[&str] = &[
+    "discord",
+    "discord.cover-art",
+    "discord.reading",
+    "player.opengl",
+];
+const PLACED_BAR: &[&str] = &[
+    "navigation.position",
+    "navigation.labels",
+    "appearance.navigation-style",
+    "appearance.navigation-transparency",
+];
+
+#[derive(Clone, Copy)]
+pub(super) struct Device {
+    pub(super) touch: bool,
+    pub(super) phone: bool,
+}
+
+impl Device {
+    pub(super) fn of(ui: &AppWindow) -> Self {
+        let form = ui.global::<Form>();
+
+        Self {
+            touch: form.get_touch(),
+            phone: form.get_phone(),
+        }
+    }
+
+    fn offers(self, id: &str) -> bool {
+        !(self.touch && (FILES.contains(&id) || DESKTOP.contains(&id))
+            || self.phone && PLACED_BAR.contains(&id))
+    }
+
+    pub(super) fn keep(self, rows: &mut Vec<SettingRow>) {
+        let mut heading = SharedString::new();
+
+        rows.retain_mut(|row| {
+            if !row.section.is_empty() {
+                heading = SharedString::new();
+            }
+
+            if !self.offers(&row.id) {
+                if !row.section.is_empty() {
+                    heading = row.section.clone();
+                }
+                return false;
+            }
+
+            if !heading.is_empty() {
+                row.section = std::mem::take(&mut heading);
+            }
+            true
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pages::settings::button;
+
+    #[test]
+    fn a_group_keeps_its_heading_when_its_first_row_is_left_out() {
+        let phone = Device {
+            touch: true,
+            phone: true,
+        };
+        let mut rows = vec![
+            button("discord", "Discord", "", "", ""),
+            button("downloads.folder", "Downloads", "", "", ""),
+            button("downloads.concurrency", "", "", "", ""),
+            button("downloads.free", "", "", "", ""),
+            button("link.enabled", "Akaru Link", "", "", ""),
+        ];
+
+        phone.keep(&mut rows);
+
+        let kept: Vec<_> = rows
+            .iter()
+            .map(|row| (row.id.as_str(), row.section.as_str()))
+            .collect();
+
+        assert_eq!(
+            kept,
+            [
+                ("downloads.concurrency", "Downloads"),
+                ("downloads.free", ""),
+                ("link.enabled", "Akaru Link"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_phone_leaves_out_what_only_a_computer_can_do() {
+        let phone = Device {
+            touch: true,
+            phone: true,
+        };
+        let tablet = Device {
+            touch: true,
+            phone: false,
+        };
+        let computer = Device {
+            touch: false,
+            phone: false,
+        };
+
+        assert!(!phone.offers("library.add"));
+        assert!(!phone.offers("discord"));
+        assert!(!phone.offers("navigation.position"));
+        assert!(phone.offers("player.pause-screen"));
+
+        assert!(!tablet.offers("transfer.import"));
+        assert!(tablet.offers("navigation.position"));
+
+        assert!(
+            FILES
+                .iter()
+                .chain(DESKTOP)
+                .chain(PLACED_BAR)
+                .all(|id| computer.offers(id))
+        );
+    }
+}

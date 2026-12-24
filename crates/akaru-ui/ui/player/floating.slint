@@ -1,3 +1,4 @@
+import { Form } from "../form.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { VideoData } from "../pages.slint";
 import { ControlsLayout } from "layout.slint";
@@ -155,7 +156,7 @@ export component FloatingControls inherits ControlsLayout {
             if VideoData.episodes-available: EpisodesButton { }
             SubtitlesButton { }
             SettingsButton { }
-            if !VideoData.tight: PictureButton { }
+            if !VideoData.tight && !Form.touch: PictureButton { }
             FullscreenButton { }
         }
     }

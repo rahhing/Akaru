@@ -19,6 +19,7 @@ export global Form {
     out property <length> thumb-bar: self.sideways ? 56px : 68px;
     out property <length> target: 44px;
     out property <duration> hold: 450ms;
+    out property <bool> picks-files: !self.touch;
     in-out property <bool> back-shown;
 
     callback changed-form();

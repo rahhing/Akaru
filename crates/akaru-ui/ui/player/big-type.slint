@@ -1,3 +1,4 @@
+import { Form } from "../form.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { VideoData } from "../pages.slint";
 import { Motion } from "../components/motion.slint";
@@ -176,7 +177,7 @@ export component BigTypeControls inherits ControlsLayout {
                 glyph: root.glyph;
             }
 
-            if !VideoData.tight: PictureButton {
+            if !VideoData.tight && !Form.touch: PictureButton {
                 size: root.hit;
                 glyph: root.glyph;
             }

@@ -1,3 +1,4 @@
+import { Form } from "../form.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
 import { VideoData } from "../pages.slint";
 import { ControlsLayout } from "layout.slint";
@@ -158,7 +159,7 @@ export component IslandsControls inherits ControlsLayout {
             SubtitlesButton { }
             if VideoData.episodes-available: EpisodesButton { }
             SettingsButton { }
-            if !VideoData.tight: PictureButton { }
+            if !VideoData.tight && !Form.touch: PictureButton { }
             FullscreenButton { }
         }
     }

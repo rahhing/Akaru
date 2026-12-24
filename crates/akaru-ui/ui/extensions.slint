@@ -334,7 +334,7 @@ export component ExtensionsPage inherits Rectangle {
                         clicked => { ExtensionsData.update-all(); }
                     }
 
-                    Button {
+                    if Form.picks-files: Button {
                         text: "Install from folder";
                         size: Tokens.button-lg;
                         intent: ButtonIntent.gray-subtle;

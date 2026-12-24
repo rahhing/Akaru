@@ -5,6 +5,7 @@ import { Icon, Waiting } from "components/basics.slint";
 import { TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { AkaruLogo } from "components/logo.slint";
+import { Form } from "form.slint";
 import { Pane } from "components/pane.slint";
 import { Surfaces } from "components/surface.slint";
 import { StyleGrid } from "components/style-picker.slint";
@@ -217,7 +218,7 @@ export component OnboardingPage inherits Rectangle {
                     AvatarPicker {
                         profile: OnboardingData.profile;
                         size: 104px;
-                        enabled: !OnboardingData.busy;
+                        enabled: !OnboardingData.busy && Form.picks-files;
                         clicked => { OnboardingData.choose-picture(); }
                     }
 
@@ -239,7 +240,7 @@ export component OnboardingPage inherits Rectangle {
                             spacing: 8px;
                             alignment: start;
 
-                            Button {
+                            if Form.picks-files: Button {
                                 keyboard: true;
                                 text: "Choose picture";
                                 size: Tokens.button-md;
@@ -360,7 +361,9 @@ export component OnboardingPage inherits Rectangle {
 
                 StepHeading {
                     title: "Add your media";
-                    detail: "Connect a media server, choose a folder, or skip this and start with AniList. You can add more at any time.";
+                    detail: Form.picks-files
+                        ? "Connect a media server, choose a folder, or skip this and start with AniList. You can add more at any time."
+                        : "Connect a media server, or skip this and start with AniList. You can add more at any time.";
                 }
 
                 ChoiceRow {
@@ -380,7 +383,7 @@ export component OnboardingPage inherits Rectangle {
                     }
                 }
 
-                VerticalLayout {
+                if Form.picks-files: VerticalLayout {
                     spacing: 8px;
 
                     Text {

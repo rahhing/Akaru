@@ -322,7 +322,7 @@ export component ProfileEditor inherits Modal {
 
         AvatarPicker {
             profile: ProfilesData.current;
-            enabled: root.active && !ProfilesData.busy;
+            enabled: root.active && !ProfilesData.busy && Form.picks-files;
             clicked => { ProfilesData.choose-picture(); }
         }
 
@@ -348,7 +348,7 @@ export component ProfileEditor inherits Modal {
                 spacing: 8px;
                 alignment: start;
 
-                Button {
+                if Form.picks-files: Button {
                     interactive: root.active;
                     keyboard: true;
                     text: "Choose picture";

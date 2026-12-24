@@ -31,6 +31,7 @@ use crate::{
 
 mod autodl;
 mod controller;
+mod device;
 mod downloads;
 #[cfg(test)]
 mod inventory;
@@ -49,6 +50,7 @@ mod table;
 
 pub(crate) use autodl::auto_download_rows;
 pub use controller::SettingsController;
+use device::Device;
 pub(crate) use downloads::download_rows;
 use layout::{home_choices, home_rows};
 pub(crate) use look::appearance_rows;
@@ -1131,6 +1133,10 @@ impl SettingsHub {
             SettingsPanel::About => about_rows(),
             _ => unreachable!(),
         };
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            Device::of(&ui).keep(&mut rows);
+        }
 
         let expanded: Vec<&str> = state
             .expanded
