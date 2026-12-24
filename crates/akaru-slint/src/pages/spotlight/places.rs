@@ -39,7 +39,7 @@ pub fn pages(live_tv: bool) -> Vec<Choice> {
     .collect()
 }
 
-pub fn settings() -> Vec<Choice> {
+pub fn settings(with_keys: bool) -> Vec<Choice> {
     [
         ("Settings", SettingsTab::Appearance),
         ("Look and feel", SettingsTab::Appearance),
@@ -60,6 +60,7 @@ pub fn settings() -> Vec<Choice> {
         ("Akaru Link", SettingsTab::AkaruLink),
     ]
     .into_iter()
+    .filter(|(_, tab)| with_keys || *tab != SettingsTab::KeyboardShortcuts)
     .map(|(label, tab)| Choice::new(label, "settings", Act::Open(Page::Settings(tab))))
     .collect()
 }
@@ -87,7 +88,7 @@ mod tests {
     #[test]
     fn a_place_is_found_by_the_start_of_any_word() {
         let titles = |query: &str| {
-            let places = pages(false).into_iter().chain(settings()).collect();
+            let places = pages(false).into_iter().chain(settings(true)).collect();
 
             fitting(places, query)
                 .into_iter()
@@ -101,6 +102,18 @@ mod tests {
         assert_eq!(titles("settings").first().unwrap(), "Settings");
         assert!(titles("tv").iter().all(|title| title != "Live TV"));
         assert!(titles("hedule").is_empty());
-        assert_eq!(titles("").len(), pages(false).len() + settings().len());
+        assert_eq!(titles("").len(), pages(false).len() + settings(true).len());
+    }
+
+    #[test]
+    fn a_device_without_keys_offers_no_shortcuts() {
+        let offered = |with_keys| {
+            settings(with_keys)
+                .iter()
+                .any(|place| place.title == "Shortcuts and backup")
+        };
+
+        assert!(offered(true));
+        assert!(!offered(false));
     }
 }

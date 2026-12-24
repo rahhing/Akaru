@@ -49,8 +49,14 @@ global SettingsSections {
         return index == 0 || root.links[index - 1].group != root.links[index].group;
     }
 
+    public pure function offered(index: int) -> bool {
+        return !Form.touch || root.links[index].panel != SettingsPanel.shortcuts;
+    }
+
     public pure function link-top(index: int, row-height: length, group-height: length) -> length {
-        return index * row-height + (root.links[index].group + 1) * group-height;
+        let above = index > 0 && !root.offered(index - 1) ? index - 1 : index;
+
+        return above * row-height + (root.links[index].group + 1) * group-height;
     }
 }
 
@@ -135,6 +141,7 @@ export component SettingsSidebar inherits Rectangle {
         }
 
         for section[index] in SettingsSections.links: ActionTarget {
+            visible: SettingsSections.offered(index);
             x: 0px;
             y: SettingsSections.link-top(index, root.row-height, root.group-height);
             width: side.width;

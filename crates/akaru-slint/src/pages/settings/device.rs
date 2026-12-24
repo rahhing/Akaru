@@ -40,7 +40,7 @@ impl Device {
     }
 
     fn offers(self, id: &str) -> bool {
-        !(self.touch && (FILES.contains(&id) || DESKTOP.contains(&id))
+        !(self.touch && (FILES.contains(&id) || DESKTOP.contains(&id) || concerns_keys(id))
             || self.phone && PLACED_BAR.contains(&id))
     }
 
@@ -65,6 +65,10 @@ impl Device {
             true
         });
     }
+}
+
+fn concerns_keys(id: &str) -> bool {
+    id.starts_with("shortcut") || id == "more:shortcuts"
 }
 
 #[cfg(test)]
@@ -121,9 +125,11 @@ mod tests {
         assert!(!phone.offers("library.add"));
         assert!(!phone.offers("discord"));
         assert!(!phone.offers("navigation.position"));
+        assert!(!phone.offers("shortcut:Back"));
         assert!(phone.offers("player.pause-screen"));
 
         assert!(!tablet.offers("transfer.import"));
+        assert!(!tablet.offers("shortcuts.reset"));
         assert!(tablet.offers("navigation.position"));
 
         assert!(
@@ -131,6 +137,7 @@ mod tests {
                 .iter()
                 .chain(DESKTOP)
                 .chain(PLACED_BAR)
+                .chain(&["shortcut:Back", "shortcuts.reset", "more:shortcuts"])
                 .all(|id| computer.offers(id))
         );
     }

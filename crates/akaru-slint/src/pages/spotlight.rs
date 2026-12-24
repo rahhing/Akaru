@@ -16,6 +16,7 @@ use crate::{
     artwork::Kind,
     cards::Fetch,
     diff_model::sync_rows,
+    form,
     keys::Pressed,
     latest::Latest,
     navigation::Page,
@@ -511,7 +512,10 @@ impl Spotlight {
             Command::Go => {
                 let groups = [
                     ("Pages", places::pages(self.ctx.app.live_tv_enabled())),
-                    ("Settings", places::settings()),
+                    (
+                        "Settings",
+                        places::settings(!form::is_touched(&self.ctx.ui)),
+                    ),
                 ]
                 .into_iter()
                 .map(|(heading, places)| {
@@ -880,7 +884,10 @@ impl Spotlight {
         };
         let mut places = named(places::pages(self.ctx.app.live_tv_enabled()), "Page");
 
-        places.extend(named(places::settings(), "Settings"));
+        places.extend(named(
+            places::settings(!form::is_touched(&self.ctx.ui)),
+            "Settings",
+        ));
         places::fitting(places, query)
             .into_iter()
             .take(PLACES)

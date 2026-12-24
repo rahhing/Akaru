@@ -1,4 +1,4 @@
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Weak};
 
 use crate::{AppWindow, Form, Motion, VideoData, keys::MOUSE_BACK};
 
@@ -26,6 +26,11 @@ pub fn connect(ui: &AppWindow, touch: bool) {
             ui.invoke_key(MOUSE_BACK.into(), false, false, false, false, false);
         }
     });
+}
+
+pub fn is_touched(ui: &Weak<AppWindow>) -> bool {
+    ui.upgrade()
+        .is_some_and(|ui| ui.global::<Form>().get_touch())
 }
 
 pub fn fills_screen(ui: &AppWindow) -> bool {
