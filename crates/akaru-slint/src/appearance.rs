@@ -14,6 +14,8 @@ use akaru_theme::{
 use i_slint_core::{MotionPreference as SlintMotion, window::WindowInner};
 use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
 
+#[cfg(mobile)]
+use crate::mobile::reduces_motion;
 use crate::{
     AccentOption, AppWindow, AppearancePreview, Form, NavigationEdge, NavigationLook,
     NavigationStyleOption, SettingsData, ShellLayout, Theme, ThemeGroup, ThemeOption,
@@ -32,6 +34,11 @@ pub const NAVIGATION_STYLES: [(NavigationStyle, &str, &str); 2] = [
         "A borderless sidebar, or a slim dock along the top or bottom.",
     ),
 ];
+
+#[cfg(not(mobile))]
+const fn reduces_motion() -> bool {
+    false
+}
 
 pub fn navigation_look(style: NavigationStyle) -> NavigationLook {
     match style {
@@ -338,7 +345,10 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
     layout.set_media_card_scale(card_scale(settings.appearance.media_card_size));
     styles::apply(ui, style);
 
-    let reduced = interface.accessibility.motion == MotionPreference::Reduce;
+    let reduced = match interface.accessibility.motion {
+        MotionPreference::System => reduces_motion(),
+        chosen => chosen == MotionPreference::Reduce,
+    };
 
     layout.set_reduced_motion(reduced);
     WindowInner::from_pub(ui.window())

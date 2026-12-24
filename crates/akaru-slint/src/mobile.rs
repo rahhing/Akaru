@@ -8,10 +8,13 @@ use slint::PlatformError;
 
 #[cfg(target_os = "android")]
 pub use self::android::{
-    keep_screen_on, launch, lie_sideways, open_link, select_backend, shared_folder, watch,
+    keep_screen_on, launch, lie_sideways, open_link, reduces_motion, select_backend, shared_folder,
+    watch,
 };
 #[cfg(target_os = "ios")]
-pub use self::ios::{keep_screen_on, lie_sideways, open_link, select_backend, shared_folder};
+pub use self::ios::{
+    keep_screen_on, lie_sideways, open_link, reduces_motion, select_backend, shared_folder,
+};
 
 pub fn copy(text: &str) -> Result<(), PlatformError> {
     with_existing_context(|context| {

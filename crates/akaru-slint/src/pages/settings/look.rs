@@ -28,6 +28,15 @@ const SIZES: [(&str, CardSize); 3] = [
     ("Large", CardSize::Large),
 ];
 
+const DEVICE_MOTION: &str = "Like this device";
+const FULL_MOTION: &str = "Full";
+const REDUCED_MOTION: &str = "Reduced";
+const MOTIONS: &[&str] = if cfg!(mobile) {
+    &[DEVICE_MOTION, FULL_MOTION, REDUCED_MOTION]
+} else {
+    &[FULL_MOTION, REDUCED_MOTION]
+};
+
 pub(super) const POSITION: &str = "navigation.position";
 
 type Look = Setting<ProfileSettings>;
@@ -136,18 +145,10 @@ const LOOK: &[Look] = &[
     Look::choice(
         "motion.reduce",
         "Animations",
-        |settings| {
-            let reduced = settings.interface.accessibility.motion == MotionPreference::Reduce;
-
-            if reduced { "Reduced" } else { "Full" }.to_owned()
-        },
-        |_| vec!["Full".to_owned(), "Reduced".to_owned()],
+        |settings| motion_name(settings.interface.accessibility.motion).to_owned(),
+        |_| MOTIONS.iter().map(|name| (*name).to_owned()).collect(),
         |settings, value| {
-            settings.interface.accessibility.motion = if matches!(value, "true" | "Reduced") {
-                MotionPreference::Reduce
-            } else {
-                MotionPreference::System
-            };
+            settings.interface.accessibility.motion = motion_named(value);
             true
         },
     )
@@ -157,6 +158,22 @@ const LOOK: &[Look] = &[
 impl SettingsHub {
     pub(super) fn change_look(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) -> bool {
         self.change_profile(ui, LOOK, id, value, |settings| settings)
+    }
+}
+
+fn motion_name(chosen: MotionPreference) -> &'static str {
+    match chosen {
+        MotionPreference::Reduce => REDUCED_MOTION,
+        MotionPreference::System if cfg!(mobile) => DEVICE_MOTION,
+        MotionPreference::System | MotionPreference::Full => FULL_MOTION,
+    }
+}
+
+fn motion_named(name: &str) -> MotionPreference {
+    match name {
+        "true" | REDUCED_MOTION => MotionPreference::Reduce,
+        FULL_MOTION if cfg!(mobile) => MotionPreference::Full,
+        _ => MotionPreference::System,
     }
 }
 

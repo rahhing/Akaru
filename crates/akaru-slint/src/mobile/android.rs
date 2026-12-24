@@ -1,6 +1,6 @@
 use std::{path::PathBuf, process, sync::OnceLock};
 
-use jni::{JValue, JavaVM, jni_sig, jni_str, objects::JObject, refs::Global};
+use jni::{Env, JValue, JavaVM, jni_sig, jni_str, objects::JObject, refs::Global};
 use slint::{
     ComponentHandle, PlatformError, Weak,
     android::{
@@ -13,6 +13,7 @@ use crate::{AppWindow, LaunchError, Options, form, open_window, report};
 
 const EVERY_WAY: i32 = -1;
 const EITHER_SIDE: i32 = 6;
+const ANIMATION_LENGTH: &str = "animator_duration_scale";
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 static WINDOW: OnceLock<Weak<AppWindow>> = OnceLock::new();
@@ -85,6 +86,38 @@ pub fn keep_screen_on(on: bool) {
     app.set_window_flags(added, removed);
 }
 
+pub fn reduces_motion() -> bool {
+    APP.get()
+        .and_then(|app| animation_length(app).ok())
+        .is_some_and(|length| length <= 0.0)
+}
+
+fn animation_length(app: &AndroidApp) -> Result<f32, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let settings = env
+            .call_method(
+                activity,
+                jni_str!("getContentResolver"),
+                jni_sig!("()Landroid/content/ContentResolver;"),
+                &[],
+            )?
+            .l()?;
+        let name = env.new_string(ANIMATION_LENGTH)?;
+
+        env.call_static_method(
+            jni_str!("android/provider/Settings$Global"),
+            jni_str!("getFloat"),
+            jni_sig!("(Landroid/content/ContentResolver;Ljava/lang/String;F)F"),
+            &[
+                JValue::Object(&settings),
+                JValue::Object(&name),
+                JValue::Float(1.0),
+            ],
+        )?
+        .f()
+    })
+}
+
 pub fn lie_sideways(_ui: &AppWindow, on: bool) {
     let Some(app) = APP.get() else {
         return;
@@ -96,19 +129,28 @@ pub fn lie_sideways(_ui: &AppWindow, on: bool) {
 }
 
 fn allow_orientation(app: &AndroidApp, orientation: i32) -> Result<(), jni::errors::Error> {
-    let machine = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
-
-    machine.attach_current_thread(|env| {
-        let pointer = app.activity_as_ptr().cast();
-        let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&pointer)? };
-
+    with_activity(app, |env, activity| {
         env.call_method(
-            &activity,
+            activity,
             jni_str!("setRequestedOrientation"),
             jni_sig!("(I)V"),
             &[JValue::Int(orientation)],
         )?;
 
         Ok(())
+    })
+}
+
+fn with_activity<T>(
+    app: &AndroidApp,
+    ask: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<T, jni::errors::Error>,
+) -> Result<T, jni::errors::Error> {
+    let machine = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+
+    machine.attach_current_thread(|env| {
+        let pointer = app.activity_as_ptr().cast();
+        let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&pointer)? };
+
+        ask(env, &activity)
     })
 }

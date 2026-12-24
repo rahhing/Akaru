@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use i_slint_core::with_existing_context;
 use objc2::MainThreadMarker;
-use objc2_ui_kit::UIApplication;
+use objc2_ui_kit::{UIAccessibilityIsReduceMotionEnabled, UIApplication};
 use slint::{
     ComponentHandle, PlatformError,
     winit_030::{
@@ -31,6 +31,10 @@ pub fn select_backend() -> Result<(), PlatformError> {
 
 pub fn open_link(address: &str) -> Result<(), PlatformError> {
     with_existing_context(|context| i_slint_core::open_url(address, context))?
+}
+
+pub fn reduces_motion() -> bool {
+    UIAccessibilityIsReduceMotionEnabled()
 }
 
 pub fn keep_screen_on(on: bool) {

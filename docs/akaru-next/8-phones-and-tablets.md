@@ -58,6 +58,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - The keyboard never covers the field that is written in: pages scroll, pop-ups and the chat of
   Akaru Link move above it (`Form.keyboard`).
 - The chosen place in a bar rises a little with one springy move. Reduced motion removes it.
+- "Animations" in Settings follows the device until somebody chooses otherwise: Reduce Motion on an
+  iPhone or iPad, or animations turned off on Android, make Akaru still. It is read when Akaru
+  starts and when a setting changes.
 - In the player a tap shows or hides the controls, two taps on a side jump 10 seconds, holding
   plays faster, a drag across seeks, a drag up on the right changes the volume, a pinch fills the
   screen, and pulling the upright picture down leaves.
