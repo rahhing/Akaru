@@ -28,33 +28,33 @@ component RowEnd inherits Rectangle {
 
 component HomeControlRow inherits Rectangle {
     in property <string> label;
+    in property <bool> stacked;
 
-    height: 48px;
+    height: root.stacked ? 92px : 48px;
     border-radius: Look.row-corner;
     background: Theme.ink.with-alpha(0.06);
 
-    HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 6px;
+    Text {
+        x: 14px;
+        y: root.stacked ? 10px : 0px;
+        width: (root.stacked ? parent.width - 14px : tools.x - 6px) - self.x;
+        height: root.stacked ? 24px : parent.height;
+        text: root.label;
+        color: Theme.ink.with-alpha(0.9);
+        font-size: Tokens.text-sm;
+        wrap: Form.slim && !root.stacked ? word-wrap : no-wrap;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+
+    tools := HorizontalLayout {
+        x: root.stacked ? 14px : parent.width - self.width - 6px;
+        y: root.stacked ? parent.height - self.height - 12px : (parent.height - self.height) / 2;
+        width: self.preferred-width;
+        height: self.preferred-height;
         spacing: 6px;
 
-        Text {
-            text: root.label;
-            color: Theme.ink.with-alpha(0.9);
-            font-size: Tokens.text-sm;
-            overflow: elide;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-        }
-
-        VerticalLayout {
-            alignment: center;
-
-            HorizontalLayout {
-                spacing: 6px;
-                @children
-            }
-        }
+        @children
     }
 }
 
@@ -285,6 +285,7 @@ export component HomePage inherits Rectangle {
 
                         for row[index] in HomeData.panel-rows: HomeControlRow {
                             label: row.label;
+                            stacked: Form.slim && root.shown-panel == 2 && HomeData.playlist-title != "";
 
                             if root.shown-panel >= 4 || (root.shown-panel == 2 && HomeData.playlist-title == ""): Button {
                                 rounded: true;

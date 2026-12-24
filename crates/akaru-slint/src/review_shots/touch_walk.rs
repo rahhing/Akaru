@@ -20,8 +20,8 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, Form, HomeData, LinkData, MangaImage,
-    MangaReaderData, MetadataData, MyListsData, NavState, Navigation, PageKind, PlaybackFailure,
-    SafeEdges, SpotlightData, TitleMenu, VideoData, appearance, form,
+    MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation, PageKind,
+    PlaybackFailure, SafeEdges, SpotlightData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -280,6 +280,13 @@ impl Walk {
         self.wait(Duration::from_millis(400));
 
         taken.contains(&true)
+    }
+
+    fn words(&self, words: &str) -> Option<LogicalRect> {
+        every_item(&self.ui)
+            .iter()
+            .find(|item| label(item) == words)
+            .map(placed)
     }
 
     fn named(&self, name: &str) -> Option<LogicalRect> {
@@ -1035,6 +1042,36 @@ fn a_slim_phone_shows_the_tools_of_a_page() {
     }
 
     assert!(cut.is_empty(), "{cut:#?}");
+}
+
+#[test]
+fn a_slim_phone_shows_the_names_in_a_playlist() {
+    if !runs_alone("a_slim_phone_shows_the_names_in_a_playlist") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let home = walk.ui.global::<HomeData>();
+    let film = MenuRow {
+        label: "The Night Train to the End of the Line".into(),
+        ..Default::default()
+    };
+
+    walk.go_home();
+    home.set_panel(2);
+    home.set_playlist_title("Weekend films".into());
+    home.set_panel_rows(ModelRc::new(VecModel::from(vec![film])));
+    walk.wait(Duration::from_millis(600));
+    walk.take("playlist", "rows");
+
+    let name = walk
+        .words("The Night Train to the End of the Line")
+        .unwrap();
+    let tool = walk.named("Add to queue").unwrap();
+
+    assert!(name.width() > 240.0, "{name:?}");
+    assert!(!name.intersects(&tool), "{name:?} {tool:?}");
+    assert!(tool.max_x() < PHONE.width as f32, "{tool:?}");
 }
 
 #[test]
