@@ -1,3 +1,4 @@
+mod back;
 mod device_state;
 mod downloads;
 pub mod java;
@@ -5,13 +6,13 @@ mod motor;
 mod reminders;
 mod screen_reader;
 
-use std::{fs, io, path::PathBuf, process, sync::OnceLock};
+use std::{ffi::c_int, fs, io, path::PathBuf, sync::OnceLock};
 
 use akaru_player::StartupProfile;
 use akaru_ui::LABEL_FONT;
 #[cfg(staged)]
 use jni::objects::{JObjectArray, JString};
-use jni::{Env, JValue, JavaVM, jni_sig, jni_str, objects::JObject, refs::Global, strings::JNIStr};
+use jni::{Env, JValue, JavaVM, jni_sig, jni_str, objects::JObject, refs::Global};
 use slint::{
     ComponentHandle, PlatformError, Weak,
     android::{
@@ -35,6 +36,10 @@ const AS_THE_SYSTEM: f32 = -1.0;
 #[cfg(staged)]
 const ARGUMENTS: &str = "arguments";
 
+unsafe extern "C" {
+    safe fn _exit(status: c_int) -> !;
+}
+
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 static WINDOW: OnceLock<Weak<AppWindow>> = OnceLock::new();
 
@@ -49,7 +54,7 @@ pub fn launch(app: AndroidApp) -> ! {
 
     let _reported = report(outcome);
 
-    process::exit(status)
+    _exit(status)
 }
 
 fn start(app: AndroidApp) -> Result<(), LaunchError> {
@@ -148,9 +153,11 @@ fn follow(event: &PollEvent<'_>) {
 pub fn watch(ui: &AppWindow) {
     WINDOW.get_or_init(|| ui.as_weak());
 
-    if let Some(app) = APP.get()
-        && let Err(error) = screen_reader::connect(app.clone(), ui)
-    {
+    if let Err(error) = back::listen(ui) {
+        eprintln!("akaru-slint: Back is not heard: {error}");
+    }
+
+    if let Err(error) = screen_reader::connect() {
         eprintln!("akaru-slint: screen readers can't read Akaru: {error}");
     }
 }
@@ -194,24 +201,15 @@ pub fn open_link(address: &str) -> Result<(), PlatformError> {
 }
 
 pub fn keep_screen_on(on: bool) {
-    if let Err(error) = ask_activity(jni_str!("keepScreenOn"), on) {
+    if let Err(error) = java::with_akaru(|env, activity| activity.keep_screen_on(env, on)) {
         eprintln!("akaru-slint: the screen could not be kept on: {error}");
     }
 }
 
 pub fn show_bars(shown: bool) {
-    if let Err(error) = ask_activity(jni_str!("showBars"), shown) {
+    if let Err(error) = java::with_akaru(|env, activity| activity.show_bars(env, shown)) {
         eprintln!("akaru-slint: the bars of the system stayed as they were: {error}");
     }
-}
-
-fn ask_activity(wish: &JNIStr, on: bool) -> Result<(), jni::errors::Error> {
-    APP.get().map_or(Ok(()), |app| {
-        with_activity(app, |env, activity| {
-            env.call_method(activity, wish, jni_sig!("(Z)V"), &[JValue::Bool(on)])
-                .map(drop)
-        })
-    })
 }
 
 pub fn reduces_motion() -> bool {

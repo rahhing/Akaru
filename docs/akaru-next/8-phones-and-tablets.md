@@ -179,7 +179,7 @@ is started by the system:
 | Secrets | the Keychain, readable from the first unlocking on | the Android Keystore |
 | Data | `Library/Application Support/Akaru` | the app's internal storage |
 | Downloads | `Downloads` in the data folder | `downloads` in the internal storage |
-| Library folder | `Documents`, visible in Files | the app's folder on shared storage |
+| Library folder | `Documents`, visible in Files | the app's folder on shared storage, which `OwnFiles` shows in the Files app as Akaru |
 | Leaving the app | `Occluded` from winit | `Start` and `Stop` of the activity |
 
 `src/mobile/` holds everything that differs, behind the names the rest of the program uses
@@ -220,6 +220,19 @@ Some things differ on a real phone from every simulator, and only this keeps the
   with 256 MB of each at most.
 - `AndroidApp::set_window_flags` waits forever when it is called while Slint handles an event, which is
   nearly always, so the window is asked in Java (`AkaruActivity.keepScreenOn`).
+- A Back key reaches an Android app twice: its press as a key, its release as a call to the
+  activity, which is also what the gesture of the system makes. Akaru listens to the call only
+  (`AkaruActivity.listenForBack`), and `Form.takes-back` lets the page drop the key. Before
+  Android 13 there is no such call, and the key goes to the page.
+- Akaru on Android leaves its process with `_exit`. The usual way takes apart the C++ parts while
+  the drawing threads of the system still use them, which Android counts as a crash.
+- Screen readers get the elements of Slint through AccessKit (`mobile/android/screen_reader.rs`),
+  since Slint has no bridge for Android. The Java class of AccessKit is built into the app, because
+  Android 9 can't load the copy the library brings along. Only code that is called from Java finds
+  the classes of the app, so the bridge is made in `AkaruActivity.connectScreenReader`.
+- A secure connection is checked by Android itself, with its own list of authorities. rustls asks it
+  through `org.rustls.platformverifier.CertificateVerifier`, whose names are given by the crate. Web
+  sockets read the same list from the files of the system.
 - Android has no home folder for an app, so the torrent engine is told where to keep its list of
   peers, and libass finds no fonts there, so subtitles bring Inter along. It knows Latin, Greek and
   Cyrillic letters; other writing needs the fonts that are inside of the video.
@@ -282,7 +295,8 @@ is on show.
 | | Script | Needs |
 |---|---|---|
 | iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; MPVKit comes from its package |
-| Android | `packaging/android/build-apk.sh OUTPUT.apk LIBMPV_DIRECTORY` | the Android SDK 35 and NDK, whose licence has to be accepted, and `libmpv.so` for the processor |
+| libmpv for Android | `scripts/mobile/fetch-libmpv-android.sh FOLDER` | nothing; it downloads version 1.1.0 of `dev.jdtech.mpv:libmpv` from Maven Central and checks it |
+| Android | `packaging/android/build-apk.sh OUTPUT.apk FOLDER/arm64-v8a` | the Android SDK 35 and NDK, whose licence has to be accepted, named by `ANDROID_HOME` and `ANDROID_NDK_HOME`, and a JDK |
 
 The iPhone script builds `akaru-slint` as a static library, hands the frameworks it names to Xcode
 and starts `apple/Phone/main.m`, which only calls `akaru_start`. It takes a Simulator that is
@@ -306,7 +320,23 @@ Xcode 27.3. It has not run on a real iPhone or iPad yet, which also needs it sig
 
 The Android script puts `libakaru.so` beside libmpv and compiles every Java file under
 `packaging/android/java` into the app. `AkaruActivity` there is the activity Android starts; what the
-Rust code can't ask of Android itself gets a class beside it.
+Rust code can't ask of Android itself gets a class beside it. The icon and the first picture of the
+app are in `packaging/android/res`. The script takes these variables:
+
+| Variable | What it does |
+|---|---|
+| `AKARU_TARGET=x86_64-linux-android` | builds for the emulator, with `FOLDER/x86_64` as the folder of libmpv |
+| `AKARU_PROFILE=emulator` | builds without optimising Akaru itself, which is quicker |
+| `AKARU_FEATURES=stand-in` | builds Akaru so that it can use the made-up services of 8.6 and takes arguments |
+| `AKARU_VERSION_CODE=2` | the number by which Android tells an update from the version before |
+| `AKARU_KEYSTORE=FILE`, `AKARU_KEYSTORE_PASSWORD=WORD` | signs with this key; without them the script makes one for tests |
+
+An app with `stand-in` reads the arguments for Akaru from the intent that starts it, with commas
+between them. Any other build ignores them:
+
+```sh
+adb shell "am start -S -n app.akaru.mobile/.AkaruActivity --esa arguments '--silent,--route,library'"
+```
 
 ### Films on Android
 
@@ -363,9 +393,10 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
   do, and would leave Android 9 to 13 on the service anyway.
 - Akaru asks to show notifications when the first download begins, and once more at a later one after
-  a "no". Turning on "New episodes" asks for the same permission. Everything else works without them. The buttons of music are shown either way.
-- Back at Home puts Akaru into the background. Android 9 to 11 would end it otherwise, and the music
-  with it.
+  a "no". Turning on "New episodes" asks for the same permission. Everything else works without them.
+  The buttons of music are shown either way.
+- Back at Home puts Akaru into the background (`AkaruActivity.finish`). Android 9 to 11 would end it
+  otherwise, and the music with it.
 - Swiping Akaru out of the list of open apps ends it, with its music and downloads. The downloads go
   on at the next start.
 
@@ -506,6 +537,8 @@ A phone build with the feature takes `--stage http://127.0.0.1:4700` and, becaus
 the smaller trackers yet, `--every-tracker`, which signs in to all four. A desktop build never takes
 either, so made-up answers can't end up among real ones.
 
+An emulator reaches the services of the computer after `adb reverse tcp:4700 tcp:4700`.
+
 ## 8.7 A finger in the Simulator
 
 ```sh
@@ -604,6 +637,43 @@ stays on, and how many files the app may open.
 AniList sends its answer to port 43230 of the Mac, which all Simulators share. Run
 `TrackTests/testAniListIsConnectedInItsSheet` on one Simulator at a time, and give each a port of its
 own for the services with `AKARU_STAGE_PORT`.
+
+## 8.8 A finger in the Android emulator
+
+```sh
+export ANDROID_HOME=FOLDER AKARU_EMULATOR=NAME AKARU_APK=akaru.apk
+scripts/mobile/test-android.sh places_test
+AKARU_STAGE_PROGRAM=target/debug/akaru-stage scripts/mobile/test-android.sh flows_test.WatchTest
+```
+
+`AKARU_APK` is an app built with `AKARU_FEATURES=stand-in` for the processor of the emulator, and
+`AKARU_EMULATOR` a virtual device made with `avdmanager`. The script starts that device without a
+window and without sound, in a network of its own that has no way out, installs the app and a small
+helper, runs all tests or the named ones, and shuts the device down. It removes an Akaru that is
+already on the virtual device, with its data.
+
+| Variable | What it does |
+|---|---|
+| `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which `flows_test` needs; without it those tests are skipped |
+| `AKARU_PROPS=FOLDER`, `AKARU_VOICES=FOLDER`, `AKARU_STAGE_PORT=4710` | as in 8.5 |
+| `AKARU_EMULATOR_PORT=5610` | another port than 5600, for a second device at the same time |
+| `AKARU_GPU=host` | draws with the graphics chip of the computer; the default needs none |
+| `AKARU_PICTURES=FOLDER` | where the pictures go, instead of `target/android-tests/pictures` |
+
+The helper in `scripts/mobile/android/finger` is an instrumentation of its own. It reads the elements
+Akaru tells screen readers about, moves up to two fingers, and turns the device. The tests are Python
+and use nothing but its standard library: `FingerTest` in `finger_test.py` finds things by their
+names and waits until they stand still, as its namesake in 8.7 does, and `StageTest` in
+`stage_test.py` starts with an empty Akaru and the services.
+
+| Tests | What the finger does |
+|---|---|
+| `places_test` | opens every place, every section of Settings and every style of a phone, goes back with the key, turns the device, leaves and returns |
+| `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again |
+| `flows_test.WatchTest` | plays an episode, pauses, seeks, turns the device, leaves and returns |
+| `flows_test.SaveTest` | saves an episode and plays it with the server gone |
+| `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
+| `flows_test.ListenTest` | puts a book into Akaru's folder, fetches the voice and lets it read from a tapped line |
 
 None of this replaces a device: sound, speed, heat, the edges around the camera and the keyboard of
 a real iPhone, iPad or Android device are untested.

@@ -7,9 +7,9 @@ use jni::{
 };
 use slint::android::AndroidApp;
 
-use super::with_activity;
+use super::{APP, with_activity};
 use crate::{
-    mobile::android::downloads::heard_wish,
+    mobile::android::{back::heard_back, downloads::heard_wish, screen_reader::heard_connection},
     native_media::{heard_button, heard_focus, heard_place, heard_unplugging},
 };
 
@@ -37,6 +37,28 @@ bind_java_type! {
     },
     is_instance_of = {
         AndroidContext,
+    },
+}
+
+bind_java_type! {
+    pub AkaruActivity => app.akaru.mobile.AkaruActivity,
+    methods {
+        fn connect_screen_reader(),
+        fn listen_for_back() -> jboolean,
+        fn keep_screen_on(on: jboolean),
+        fn show_bars(shown: jboolean),
+        fn leave(),
+    },
+    native_methods_export = false,
+    native_methods {
+        static fn went_back {
+            sig = (),
+            fn = heard_back,
+        },
+        static fn screen_reader_connects {
+            sig = (),
+            fn = heard_connection,
+        },
     },
 }
 
@@ -179,6 +201,19 @@ pub fn prepare(app: &AndroidApp) -> Result<(), Error> {
         CONTEXT.get_or_init(|| context);
 
         Ok(())
+    })
+}
+
+pub fn with_akaru<T>(
+    ask: impl FnOnce(&mut Env<'_>, &AkaruActivity<'_>) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let app = APP.get().ok_or(Error::NullPtr("the activity"))?;
+
+    with_activity(app, |env, activity| {
+        let activity = env.new_local_ref(activity)?;
+        let activity = AkaruActivity::cast_local(env, activity)?;
+
+        ask(env, &activity)
     })
 }
 

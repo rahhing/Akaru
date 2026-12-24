@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.window.OnBackInvokedDispatcher;
 
 public final class AkaruActivity extends NativeActivity {
     @SuppressWarnings("deprecation")
@@ -18,6 +19,10 @@ public final class AkaruActivity extends NativeActivity {
     static {
         System.loadLibrary("akaru");
     }
+
+    private static native void screenReaderConnects();
+
+    private static native void wentBack();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -30,6 +35,25 @@ public final class AkaruActivity extends NativeActivity {
     protected void onDestroy() {
         VideoSurface.detached();
         super.onDestroy();
+    }
+
+    void connectScreenReader() {
+        screenReaderConnects();
+    }
+
+    boolean listenForBack() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return false;
+        }
+
+        runOnUiThread(
+                () ->
+                        getOnBackInvokedDispatcher()
+                                .registerOnBackInvokedCallback(
+                                        OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                                        AkaruActivity::wentBack));
+
+        return true;
     }
 
     void keepScreenOn(boolean on) {
@@ -75,9 +99,14 @@ public final class AkaruActivity extends NativeActivity {
         setIntent(intent);
     }
 
+    void leave() {
+        runOnUiThread(this::finish);
+    }
+
     @Override
-    @SuppressWarnings("deprecation")
-    public void onBackPressed() {
-        moveTaskToBack(true);
+    public void finish() {
+        if (!moveTaskToBack(true)) {
+            super.finish();
+        }
     }
 }
