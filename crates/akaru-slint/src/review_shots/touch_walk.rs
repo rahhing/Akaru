@@ -25,7 +25,7 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LibraryData,
-    LinkData, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow,
+    LinkData, LinkFileRow, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow,
     MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation,
     NavigationEdge, NovelsData, PageKind, PlaybackFailure, Poster, ProfilesData, SafeEdges,
     SearchData, SearchMode, SettingsData, ShellLayout, SpotlightData, Styles, TitleData, TitleMenu,
@@ -2442,4 +2442,35 @@ fn an_album_of_a_phone_shows_all_it_can_do_and_goes_back_at_the_thumb() {
         );
         assert!(place.height() >= SMALLEST_CARD, "{name}: {place:?}");
     }
+}
+
+#[test]
+fn a_shared_file_keeps_its_name_on_a_phone() {
+    if !runs_alone("a_shared_file_keeps_its_name_on_a_phone") {
+        return;
+    }
+
+    let name = "Orbital Garden, episode 1";
+    let walk = Walk::new(PHONE);
+    let link = walk.ui.global::<LinkData>();
+    let file = LinkFileRow {
+        name: name.into(),
+        size: "1.4 GB".into(),
+        ..Default::default()
+    };
+
+    walk.settle();
+    link.set_open(true);
+    link.set_tab(1);
+    link.set_local_library(true);
+    link.set_library("Shared by me".into());
+    link.set_files(ModelRc::new(VecModel::from(vec![file])));
+    walk.wait(Duration::from_millis(600));
+    walk.take("link", "files");
+
+    let words = walk.words(name).unwrap();
+    let play = walk.named(&format!("Play {name}")).unwrap();
+
+    assert!(words.width() > 180.0, "{words:?}");
+    assert!(!words.intersects(&play), "{words:?} {play:?}");
 }
