@@ -1,5 +1,7 @@
+import { Form } from "form.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { VideoData } from "pages.slint";
+import { PictureTouch, PlayerTouch } from "phone/touch.slint";
 import { Icon } from "components/basics.slint";
 import { FillPicture } from "components/picture.slint";
 import { Motion } from "components/motion.slint";
@@ -34,7 +36,7 @@ export component PlayerPage inherits Rectangle {
     property <bool> full: !VideoData.compact;
     property <bool> shown: VideoData.controls-visible || root.menu-open || VideoData.episodes-open;
     property <float> presence: root.shown ? 1 : 0;
-    property <bool> rests: VideoData.resting && root.full && !root.embedded && !VideoData.episodes-open && !VideoData.facts-open && !VideoData.cast-open && !root.menu-open;
+    property <bool> rests: VideoData.resting && !PlayerTouch.seeking && root.full && !root.embedded && !VideoData.episodes-open && !VideoData.facts-open && !VideoData.cast-open && !root.menu-open;
     property <float> rest-presence: root.rests ? 1 : 0;
     property <bool> skip-open: VideoData.skip-label != "" && VideoData.up-next == "" && !root.menu-open && root.full && !preview.visible;
     property <float> skip-presence: root.skip-open ? 1 : 0;
@@ -130,14 +132,14 @@ export component PlayerPage inherits Rectangle {
         clicked => {
             if root.menu-open {
                 VideoData.open-menu(VideoMenuKind.none);
-            } else {
+            } else if !Form.touch {
                 root.claim-keys();
                 VideoData.toggle-pause();
             }
         }
         double-clicked => {
             if VideoData.compact { VideoData.toggle-pip(); }
-            else { VideoData.toggle-fullscreen(); }
+            else if !Form.touch { VideoData.toggle-fullscreen(); }
         }
         scroll-event(event) => {
             if event.delta-y == 0 { return reject; }
@@ -173,7 +175,7 @@ export component PlayerPage inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 source: VideoData.still;
-                image-fit: contain;
+                image-fit: PlayerTouch.filled ? cover : contain;
             }
         }
 
@@ -205,6 +207,14 @@ export component PlayerPage inherits Rectangle {
                 font-size: Tokens.text-sm;
                 horizontal-alignment: center;
             }
+        }
+
+        if Form.touch && !root.menu-open: PictureTouch {
+            x: root.frame.x;
+            y: root.frame.y;
+            width: root.frame.width;
+            height: root.frame.height;
+            ceiling: root.over;
         }
 
         if root.rest-presence > 0: PauseScreen {
