@@ -65,7 +65,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   (`phone/refresh.slint`). A tablet on its side has "Refresh this page" in More, as the desktop
   does.
 - Bars, sheets and pop-ups keep clear of the status bar, the island and the home line
-  (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`).
+  (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`). On an iPhone or
+  iPad a tap at the clock leads every page back to its top (`Clock` in `mobile/ios.rs`), as a tap on
+  the chosen place in a bar does.
 - A sheet stands at the lower edge of a slim phone, over the bar, and goes with a pull downwards
   (`PulledSheet` in `components/overlay.slint`; `Modal`, `Drawer`, `PagePanel`, the source chooser
   and the notifications are built on it). The short line at its top says so. A sheet with a list of

@@ -27,9 +27,9 @@ use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LibraryData,
     LinkData, LinkFileRow, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow,
     MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation,
-    NavigationEdge, NovelsData, PageKind, PlaybackFailure, Poster, ProfilesData, SafeEdges,
-    SearchData, SearchMode, SettingsData, ShellLayout, SpotlightData, Styles, TitleData, TitleMenu,
-    VideoData, appearance, form,
+    NavigationEdge, NovelsData, PageKind, PagePlace, PlaybackFailure, Poster, ProfilesData,
+    SafeEdges, SearchData, SearchMode, SettingsData, ShellLayout, SpotlightData, Styles, TitleData,
+    TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -2470,4 +2470,46 @@ fn a_shared_file_keeps_its_name_on_a_phone() {
 
     assert!(words.width() > 180.0, "{words:?}");
     assert!(!words.intersects(&play), "{words:?} {play:?}");
+}
+
+#[test]
+fn a_tap_at_the_clock_leads_to_the_top_of_every_page() {
+    if !runs_alone("a_tap_at_the_clock_leads_to_the_top_of_every_page") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let place = walk.ui.global::<PagePlace>();
+    let middle = LogicalPoint::new(PHONE.width as f32 / 2.0, PHONE.height as f32 * 0.6);
+    let mut low = Vec::new();
+    let mut returned = 0;
+
+    walk.settle();
+    for (page, kind) in pages() {
+        walk.open(page, kind);
+
+        let Some(scroller) = walk.page_scroller() else {
+            continue;
+        };
+
+        walk.drag(middle, 0.0, -300.0);
+        walk.wait(TURN);
+
+        if scroll_of(&scroller).1 > -40.0 {
+            continue;
+        }
+
+        place.invoke_return_to_top();
+        walk.wait(Duration::from_millis(1200));
+
+        let left = scroll_of(&scroller).1;
+
+        if left < -1.0 {
+            low.push(format!("{kind:?}: {left}"));
+        }
+        returned += 1;
+    }
+
+    assert!(low.is_empty(), "{low:#?}");
+    assert!(returned > 5, "{returned}");
 }
