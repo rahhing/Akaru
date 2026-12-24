@@ -9,7 +9,7 @@ import { ShelfHeading } from "components/carousel.slint";
 import { Popout, SheetFocus } from "components/overlay.slint";
 import { Form } from "form.slint";
 import { ShellLayout } from "settings-data.slint";
-import { PagePlace } from "state.slint";
+import { FieldFocus, PagePlace } from "state.slint";
 import { Look } from "styles.slint";
 
 export component PageHeading inherits Rectangle {
@@ -192,6 +192,7 @@ export component PagePanel inherits Popout {
             content-width: self.width;
             content-height: max(self.height, body.preferred-height);
             interactive: body.preferred-height > self.height + 0.5px;
+            flicked => { if Form.touch { FieldFocus.editing = false; } }
 
             body := VerticalLayout {
                 width: parent.width;

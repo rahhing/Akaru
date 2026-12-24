@@ -109,12 +109,18 @@ export component SheetFocus inherits FocusScope {
     property <bool> reverse;
     property <bool> on-no-control: root.has-focus || first.has-focus || last.has-focus;
     property <bool> on-the-list: root.cursor && root.on-no-control;
+    property <bool> writing: FieldFocus.editing;
 
     enabled: root.active;
     focus-on-click: false;
     focus-on-tab-navigation: false;
     init => { if root.active { root.take(); } }
     changed active => { if root.active { root.take(); } else { FocusState.cursor = false; FocusState.sheet-closed(); } }
+    changed writing => {
+        if Form.touch && root.active && !root.writing && !FocusState.roaming && !FocusState.rests-on-a-control() {
+            first.focus();
+        }
+    }
 
     function take() {
         FocusState.sheet-opened();

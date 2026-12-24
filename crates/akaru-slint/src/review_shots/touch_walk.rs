@@ -21,8 +21,8 @@ use super::{
 use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LinkData,
     MangaImage, MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation,
-    NavigationEdge, PageKind, PlaybackFailure, SafeEdges, SettingsData, ShellLayout, SpotlightData,
-    Styles, TitleData, TitleMenu, VideoData, appearance, form,
+    NavigationEdge, PageKind, PlaybackFailure, ProfilesData, SafeEdges, SettingsData, ShellLayout,
+    SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -1209,6 +1209,43 @@ fn return_and_scrolling_put_the_keyboard_away() {
 
     assert!(walk.press(Key::Return));
     assert!(walk.writes());
+}
+
+#[test]
+fn a_scrolled_sheet_puts_the_keyboard_away() {
+    if !runs_alone("a_scrolled_sheet_puts_the_keyboard_away") {
+        return;
+    }
+
+    let walk = Walk::new(LAID_TABLET);
+    let profiles = walk.ui.global::<ProfilesData>();
+    let lists = walk.ui.global::<MyListsData>();
+
+    walk.settle();
+    profiles.set_editor_open(true);
+    walk.wait(Duration::from_millis(600));
+    walk.write_in("Four digits");
+    walk.show_keyboard(walk.keyboard());
+
+    assert!(walk.writes());
+
+    walk.drag(walk.words("PIN lock").unwrap().center(), 0.0, -60.0);
+
+    assert!(!walk.writes(), "the profile");
+
+    profiles.set_editor_open(false);
+    walk.show_keyboard(0.0);
+    walk.open(Page::MyLists(Default::default()), PageKind::MyLists);
+    lists.set_editing(true);
+    walk.wait(Duration::from_millis(600));
+    walk.write_in("2026-12-31");
+    walk.show_keyboard(walk.keyboard());
+
+    assert!(walk.writes());
+
+    walk.drag(walk.words("Finish date").unwrap().center(), 0.0, -60.0);
+
+    assert!(!walk.writes(), "the list entry");
 }
 
 #[test]
