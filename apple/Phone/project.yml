@@ -23,7 +23,7 @@ targets:
       - sdk: OpenGLES.framework
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.akaru.mobile
+        PRODUCT_BUNDLE_IDENTIFIER: $(AKARU_BUNDLE)
         PRODUCT_NAME: Akaru
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

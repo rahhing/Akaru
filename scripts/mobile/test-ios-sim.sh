@@ -15,6 +15,10 @@ done
 if [[ "${AKARU_BUILT:-0}" != 1 ]]; then
     build_app build-for-testing
 fi
+if [[ "$staged" == 1 ]]; then
+    open_stage
+    export TEST_RUNNER_AKARU_STAGE="$stage" TEST_RUNNER_AKARU_PROPS="${AKARU_PROPS:-}"
+fi
 start_device
 xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences \
     AutomaticMinimizationEnabled -bool NO
@@ -23,7 +27,7 @@ rm -rf -- "$results"
 
 TEST_RUNNER_AKARU_PICTURES="$pictures" xcodebuild test-without-building \
     -project apple/Phone/AkaruPhone.xcodeproj -scheme AkaruPhone -configuration Debug \
-    -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$phone/DerivedData" \
+    -destination "$destination" -derivedDataPath "$phone/DerivedData" \
     -resultBundlePath "$results" -parallel-testing-enabled NO -quiet \
     ${chosen[@]+"${chosen[@]}"}
 
