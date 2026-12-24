@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <ifaddrs.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <string.h>
@@ -9,25 +10,54 @@
     __attribute__((used, section("__DATA,__interpose"))) static const void *const      \
         swap_##theirs[] = {(const void *)mine, (const void *)theirs}
 
+static struct in6_addr place_of(const struct sockaddr *address) {
+    struct in6_addr place = IN6ADDR_ANY_INIT;
+
+    if (address->sa_family == AF_INET6) {
+        return ((const struct sockaddr_in6 *)address)->sin6_addr;
+    }
+
+    place.s6_addr[10] = place.s6_addr[11] = 0xff;
+    memcpy(&place.s6_addr[12], &((const struct sockaddr_in *)address)->sin_addr, 4);
+
+    return place;
+}
+
+static int is_of_a_network(const struct sockaddr *address) {
+    return address != NULL && (address->sa_family == AF_INET || address->sa_family == AF_INET6);
+}
+
+static int is_own(const struct in6_addr *place) {
+    struct ifaddrs *owned;
+    int found = 0;
+
+    if (getifaddrs(&owned) != 0) {
+        return 0;
+    }
+
+    for (const struct ifaddrs *next = owned; next != NULL && !found; next = next->ifa_next) {
+        if (is_of_a_network(next->ifa_addr)) {
+            const struct in6_addr own = place_of(next->ifa_addr);
+
+            found = IN6_ARE_ADDR_EQUAL(&own, place);
+        }
+    }
+
+    freeifaddrs(owned);
+
+    return found;
+}
+
 static int is_here(const struct sockaddr *address) {
-    if (address == NULL) {
+    if (!is_of_a_network(address)) {
         return 1;
     }
 
-    if (address->sa_family == AF_INET) {
-        const struct sockaddr_in *place = (const struct sockaddr_in *)address;
+    const struct in6_addr place = place_of(address);
 
-        return ntohl(place->sin_addr.s_addr) >> 24 == IN_LOOPBACKNET;
-    }
-
-    if (address->sa_family == AF_INET6) {
-        const struct in6_addr *place = &((const struct sockaddr_in6 *)address)->sin6_addr;
-
-        return IN6_IS_ADDR_LOOPBACK(place) ||
-               (IN6_IS_ADDR_V4MAPPED(place) && place->s6_addr[12] == IN_LOOPBACKNET);
-    }
-
-    return 1;
+    return IN6_IS_ADDR_LOOPBACK(&place) ||
+           (IN6_IS_ADDR_V4MAPPED(&place) && place.s6_addr[12] == IN_LOOPBACKNET) ||
+           is_own(&place);
 }
 
 static int refuse(void) {
