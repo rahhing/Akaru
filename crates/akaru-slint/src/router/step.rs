@@ -33,6 +33,7 @@ impl Router {
         }
 
         if let Some(ui) = self.ctx.ui.upgrade()
+            && matches!(self.current(), Page::Settings(_))
             && self.settings.return_to_list(&ui)
         {
             return true;

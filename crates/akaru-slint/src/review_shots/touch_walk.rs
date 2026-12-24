@@ -1,6 +1,6 @@
 use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 
-use akaru_app::{AutoDownloaderTab, ProfileSettings};
+use akaru_app::{AutoDownloaderTab, ProfileSettings, SettingsTab};
 use i_slint_core::{
     InternalToken,
     accessibility::AccessibleStringProperty,
@@ -21,7 +21,8 @@ use super::{
 use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, Form, HomeData, LinkData, MangaImage,
     MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation, PageKind,
-    PlaybackFailure, SafeEdges, SpotlightData, TitleMenu, VideoData, appearance, form,
+    PlaybackFailure, SafeEdges, SettingsData, SpotlightData, TitleMenu, VideoData, appearance,
+    form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -1364,4 +1365,41 @@ fn the_back_gesture_works_on_a_laid_tablet() {
     if runs_alone("the_back_gesture_works_on_a_laid_tablet") {
         back_closes_and_leaves(LAID_TABLET);
     }
+}
+
+#[test]
+fn one_step_back_leaves_what_was_opened_after_a_settings_section() {
+    if !runs_alone("one_step_back_leaves_what_was_opened_after_a_settings_section") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let settings = walk.ui.global::<SettingsData>();
+
+    walk.settle();
+    walk.open(Page::Settings(SettingsTab::App), PageKind::Settings);
+    walk.tap(walk.named("Accounts and sharing").unwrap().center());
+
+    assert!(settings.get_inside());
+
+    walk.open(Page::Accounts, PageKind::Accounts);
+    walk.back();
+
+    assert_eq!(walk.ui.get_page(), PageKind::Settings);
+    assert!(settings.get_inside());
+
+    walk.open(Page::title(synthetic_key("1")), PageKind::Title);
+    walk.back();
+
+    assert_eq!(walk.ui.get_page(), PageKind::Settings);
+    assert!(settings.get_inside());
+
+    walk.back();
+
+    assert_eq!(walk.ui.get_page(), PageKind::Settings);
+    assert!(!settings.get_inside());
+
+    walk.back();
+
+    assert_eq!(walk.ui.get_page(), PageKind::Home);
 }
