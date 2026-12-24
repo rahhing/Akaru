@@ -1,3 +1,4 @@
+import { Form } from "form.slint";
 import { RailPage } from "components/carousel.slint";
 import { Reveal } from "components/motion.slint";
 import { Button } from "components/buttons.slint";
@@ -106,7 +107,7 @@ export component LibrariesPage inherits Rectangle {
                             count: root.tiles.length == 0 ? "" : root.tiles.length == 1 ? "1 library" : "\{root.tiles.length} libraries";
                         }
 
-                        VerticalLayout {
+                        if !Form.slim: VerticalLayout {
                             padding-top: PageLayout.tools-drop;
 
                             Button {

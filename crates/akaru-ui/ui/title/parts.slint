@@ -313,6 +313,7 @@ export component SourceButton inherits Rectangle {
     property <bool> drawer: TitleData.source-drawer;
     in property <bool> bare;
     in property <bool> plated;
+    in property <length> most: 292px;
     callback clicked();
 
     changed drawer => {
@@ -325,7 +326,7 @@ export component SourceButton inherits Rectangle {
 
     visible: ShownTitle.has-source;
     height: 36px;
-    width: min(292px, name.preferred-width + 82px);
+    width: min(root.most, name.preferred-width + 82px);
     border-radius: Controls.corner(self.height, true);
     background: root.plated ? Theme.background.with-alpha(touch.has-hover ? 0.72 : 0.5)
         : Theme.ink.with-alpha(touch.has-hover ? 0.19 : root.bare ? 0 : 0.115);

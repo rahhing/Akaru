@@ -92,6 +92,9 @@ component PhoneTools inherits HorizontalLayout {
     in property <bool> playing;
     property <bool> saved: TitleData.saved(TitleData.header.id, TitleMenu.revision);
 
+    property <bool> offers-download: ShownTitle.download && (!TitleData.film || ShownTitle.movie.transfer.phase == DownloadPhase.idle);
+    property <int> tools: 1 + (root.offers-download || TitleData.film ? 1 : 0) + (DiscordData.enabled ? 1 : 0);
+
     spacing: 10px;
 
     if root.playing && ShownTitle.has-source: WideAction {
@@ -111,7 +114,7 @@ component PhoneTools inherits HorizontalLayout {
         clicked => { TitleData.toggle-saved(); }
     }
 
-    if ShownTitle.download && (!TitleData.film || ShownTitle.movie.transfer.phase == DownloadPhase.idle): IconButton {
+    if root.offers-download: IconButton {
         size: 50px;
         icon-size: 21px;
         glass: true;
@@ -144,7 +147,10 @@ component PhoneTools inherits HorizontalLayout {
 
     if !root.playing: Rectangle { horizontal-stretch: 1; }
 
-    if !root.playing: SourceButton { cross-axis-self-alignment: center; }
+    if !root.playing: SourceButton {
+        most: min(292px, root.width - 10px - root.tools * 60px);
+        cross-axis-self-alignment: center;
+    }
 }
 
 export component PhoneForm inherits TitleForm {

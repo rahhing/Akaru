@@ -234,7 +234,7 @@ component SettingsSheet inherits Modal {
     dismiss-outside: true;
     close => { DownloadsData.toggle-settings(); }
 
-    TextField {
+    if Form.picks-files: TextField {
         label: "Download folder";
         text <=> DownloadsData.download-path;
     }
@@ -704,7 +704,7 @@ export component DownloadsPage inherits Rectangle {
                                 overflow: elide;
                             }
 
-                            Text {
+                            if Form.picks-files: Text {
                                 text: DownloadsData.download-path;
                                 color: Theme.muted-highlight;
                                 font-size: 13px;
@@ -712,7 +712,7 @@ export component DownloadsPage inherits Rectangle {
                             }
                         }
 
-                        VerticalLayout {
+                        if Form.picks-files: VerticalLayout {
                             alignment: center;
 
                             Button {
