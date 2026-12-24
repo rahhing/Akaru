@@ -128,8 +128,8 @@ enlarges a manga page, writes in every field with the keyboard shown, goes back,
 while a video plays.
 
 `idle::touch_walk::live` goes further. Each of its tests starts the whole app with its own empty
-data folder, stands a made-up service up on the same computer, and does one thing from beginning to
-end with a finger, once at 390x844 and once at 834x1194:
+data folder beside the made-up services of `akaru-stage`, and does one thing from beginning to end
+with a finger, once at 390x844 and once at 834x1194:
 
 | File | What the finger does |
 |---|---|
@@ -148,11 +148,38 @@ end with a finger, once at 390x844 and once at 834x1194:
 | `touch_pair` | pairs with a computer over Akaru Link and plays from its library |
 | `touch_guard` | opens a profile with its PIN |
 
-The feature `stand-in` of `akaru-app` points a service at an address on the same computer. Only the
-tests of `akaru-slint` turn it on; the app is never built with it. The tests need no network, and
-run best without one: `unshare -rn` with the loopback device up. They take memory, so run a few at a
-time, each in a process of its own.
+They take memory, so run a few at a time. Each starts a process of its own, on Linux without any
+network but the computer itself.
 
 Video is played by libmpv without a window, and pictures are drawn in software, so blur and the
 video itself are missing in them. None of this replaces a phone: touch, sound, speed and the
 keyboard of a real iPhone, iPad or Android device are untested.
+
+### The made-up services
+
+`crates/akaru-stage` answers for Jellyfin, Emby, Plex, AniList, the list of dubbed episodes,
+MyAnimeList, Trakt, Simkl, MDBList, Real-Debrid, Seerr, a shop with four extensions, a torrent with
+one seeder, the voices of Read Aloud and a computer on Akaru Link. All of them share one address, and
+the first part of the path names the service: `http://127.0.0.1:4700/graphql.anilist.co/`.
+
+An app built with the feature `stand-in` can be told to send everything there. `akaru-net` then
+turns each outside address into its place on the stage before it connects, and refuses to connect
+anywhere else; torrents and Akaru Link stop looking beyond the network they are in. The rest of the
+app runs unchanged and keeps seeing the real addresses. Without the feature none of this is in the
+program, and the feature is never part of a release.
+
+The same services work for the tests on this computer, for a simulator and for a device:
+
+```sh
+cargo run -p akaru-stage --features link -- --listen 127.0.0.1:4700
+```
+
+`--props FOLDER` keeps the film and the music it makes with ffmpeg, so a computer without ffmpeg can
+use a folder made elsewhere. `--voices FOLDER` offers the files that
+`scripts/mobile/fetch-voices.sh FOLDER` downloads. While it runs, `GET /stage/heard/SERVICE` lists
+what a service was asked, and `POST /stage/again` starts from the beginning; `close/SERVICE`,
+`open/SERVICE`, `slow/on`, `slow/off`, `season` and `invite` change what happens.
+
+A phone build with the feature takes `--stage http://127.0.0.1:4700` and, because no page connects
+the smaller trackers yet, `--every-tracker`, which signs in to all four. A desktop build never takes
+either, so made-up answers can't end up among real ones.
