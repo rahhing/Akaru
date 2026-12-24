@@ -8,6 +8,8 @@ const CARD_RATIO: f32 = 1.45;
 const CARD_WIDTH: f32 = 150.0;
 const SMALLEST_CARD: f32 = 0.78;
 const PLAIN_HEIGHT: f32 = 304.0;
+const NOTE_HEIGHT: f32 = (PLAIN_HEIGHT - GAP) / 2.0;
+const PHONE_WIDTH: f32 = 600.0;
 const AGENDA_ROW: f32 = 64.0;
 const COVER_RHYTHM: [usize; 4] = [7, 5, 4, 7];
 const AROUND: f32 = 184.0;
@@ -418,10 +420,12 @@ fn flat_band(
             .iter()
             .map(|column| (*column, preferred(*column, wishes, false) * stretch, 0))
             .collect();
+        let only_a_note = matches!(wishes, [only] if only.form == Form::Note);
+        let low = only_a_note && space.width < PHONE_WIDTH;
 
         return Some(Band {
             columns: whole_pixels(widths, room),
-            height: PLAIN_HEIGHT,
+            height: if low { NOTE_HEIGHT } else { PLAIN_HEIGHT },
             cost,
             tall: false,
         });
@@ -805,6 +809,22 @@ mod tests {
         assert_eq!(tiles[3].area.y, tiles[4].area.y);
         assert_eq!(tiles[5].area.y, tiles[6].area.y);
         assert!(tiles[6].area.width > tiles[5].area.width);
+    }
+
+    #[test]
+    fn a_note_on_a_phone_takes_no_more_than_it_needs() {
+        let height = |width| {
+            let space = Space {
+                width,
+                viewport: 844.0,
+                scale: 1.0,
+            };
+
+            arrange(&[wish(Form::Note, 1)], space)[0].area.height
+        };
+
+        assert_eq!(height(350.0), NOTE_HEIGHT);
+        assert_eq!(height(942.0), PLAIN_HEIGHT);
     }
 
     #[test]
