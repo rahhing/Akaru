@@ -8,7 +8,7 @@ import { GlowText } from "components/glow.slint";
 import { FillPicture, WordsAt } from "components/picture.slint";
 import { Segmented } from "components/tabs.slint";
 import { EmptyState, NoticeKind } from "components/empty-state.slint";
-import { HoverCard, Tip } from "state.slint";
+import { FocusState, HoverCard, Tip } from "state.slint";
 
 export struct WatchOrderNode {
     key: int,
@@ -218,7 +218,7 @@ component OrderNode inherits Rectangle {
         width: parent.width + 2 * self.spread;
         height: parent.height + 2 * self.spread;
         radius: root.border-radius;
-        shown: root.focused;
+        shown: root.focused && FocusState.visible;
     }
 }
 
