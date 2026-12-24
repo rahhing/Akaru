@@ -12,6 +12,7 @@ import { Feed } from "../home/feed.slint";
 import { FeedPosters, FirstSteps, HomeFrame, HomeScroll } from "../home/parts.slint";
 import { NovelFilters, ReadingTools } from "../home/reading-tools.slint";
 import { HomeData } from "../pages.slint";
+import { ShellLayout } from "../settings-data.slint";
 import { FocusState } from "../state.slint";
 import { Look } from "../styles.slint";
 import { ThumbSign } from "parts.slint";
@@ -20,7 +21,7 @@ export component PhoneHome inherits HomeFrame {
     in property <length> top: Form.safe.top;
     in property <bool> quiet;
     out property <length> offset: page.content-y;
-    in-out property <length> menu-top: root.height;
+    in-out property <length> menu-top: root.height - ShellLayout.bottom-overlay;
 
     gutter: Form.margin;
     tools-right: root.width - Form.margin;
