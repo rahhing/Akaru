@@ -177,6 +177,7 @@ export component CardPicture inherits FillPicture {
     in property <bool> pressed;
     property <bool> loaded: root.source.width > 0;
     property <bool> shown;
+    out property <bool> settled: root.shown == root.loaded && (root.opacity == 1 || !root.loaded) && root.transform-scale == 1;
     opacity: root.shown ? 1 : 0;
     transform-scale: root.pressed ? Motion.press-scale : root.hovered && Motion.on && Look.lift == LiftForm.zoom ? Motion.card-zoom : 1;
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }

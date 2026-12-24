@@ -1,7 +1,7 @@
 import { IconButton } from "../components/buttons.slint";
 import { DownloadButton } from "../components/download-button.slint";
 import { DiscordData, IncognitoButton } from "../components/incognito.slint";
-import { KeptNumber, Slots } from "../components/kept.slint";
+import { KeptCard, KeptNumber, Slots } from "../components/kept.slint";
 import { Reveal } from "../components/motion.slint";
 import { DownloadPhase, EpisodeRow } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
@@ -25,39 +25,43 @@ component PhoneEpisode inherits EpisodeBase {
     reveal-right: self.width - 46px;
     reveal-y: (self.height - 36px) / 2;
 
-    still := EpisodeStill {
-        x: 0px;
-        y: 6px;
-        width: 128px;
-        height: 72px;
-        corner: min(10px, Look.card-corner);
-        item: root.item;
-        hidden: root.hide-art;
-    }
+    KeptCard {
+        rests: still.settled;
 
-    words := VerticalLayout {
-        x: still.width + 14px;
-        y: 0px;
-        width: root.reveal-right - self.x - (root.protected-episode ? 72px : 0px);
-        height: parent.height;
-        alignment: center;
-        spacing: 4px;
-
-        Text {
-            text: (root.item.number > 0 && root.item.title != "" && !root.hide-name ? root.item.number + ". " : "") + root.name;
-            color: Theme.ink.with-alpha(root.item.watched ? 0.56 : 1);
-            font-size: 15.5px;
-            font-weight: Tokens.weight-semibold;
-            wrap: word-wrap;
-            overflow: elide;
-            max-lines: 2;
+        still := EpisodeStill {
+            x: 0px;
+            y: 6px;
+            width: 128px;
+            height: 72px;
+            corner: min(10px, Look.card-corner);
+            item: root.item;
+            hidden: root.hide-art;
         }
 
-        if root.timing != "": Text {
-            text: root.timing;
-            color: Theme.ink.with-alpha(0.5);
-            font-size: 13px;
-            overflow: elide;
+        words := VerticalLayout {
+            x: still.width + 14px;
+            y: 0px;
+            width: root.reveal-right - self.x - (root.protected-episode ? 72px : 0px);
+            height: parent.height;
+            alignment: center;
+            spacing: 4px;
+
+            Text {
+                text: (root.item.number > 0 && root.item.title != "" && !root.hide-name ? root.item.number + ". " : "") + root.name;
+                color: Theme.ink.with-alpha(root.item.watched ? 0.56 : 1);
+                font-size: 15.5px;
+                font-weight: Tokens.weight-semibold;
+                wrap: word-wrap;
+                overflow: elide;
+                max-lines: 2;
+            }
+
+            if root.timing != "": Text {
+                text: root.timing;
+                color: Theme.ink.with-alpha(0.5);
+                font-size: 13px;
+                overflow: elide;
+            }
         }
     }
 }
