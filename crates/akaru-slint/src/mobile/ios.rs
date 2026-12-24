@@ -1,3 +1,4 @@
+mod device_state;
 mod web_page;
 
 use std::{
@@ -35,7 +36,10 @@ use slint::{
     },
 };
 
-pub use self::web_page::{close_sign_in, open_link, open_sign_in};
+pub use self::{
+    device_state::device,
+    web_page::{close_sign_in, open_link, open_sign_in},
+};
 use crate::{AppWindow, Form, PagePlace, Theme, VideoData};
 
 const LOW: f64 = 500.0;

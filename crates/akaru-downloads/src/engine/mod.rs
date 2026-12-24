@@ -5,6 +5,7 @@ mod progress;
 mod satra2;
 mod scheduler;
 mod sync_rules;
+mod traffic;
 mod web_video;
 mod worker;
 
@@ -33,19 +34,21 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
+pub use self::progress::Pace;
 use self::{
     files::{clean_reading_requests, delete_job_files, resolve_local_copy},
     http_transfer::request_headers,
     satra2::reconcile_satra2_records,
     scheduler::{scheduler_loop, transition_offline_to_queued, transition_queued_to_offline},
+    traffic::TrafficRules,
 };
 use crate::{
     error::{DownloadEngineError, DownloadErrorClass},
     model::{
-        DownloadEvent, DownloadJob, DownloadOwnerRecord, DownloadProgress, DownloadState,
-        EngineSettings, EnqueueOutcome, EnqueueRequest, HttpSource, LocalCopy, OfflineProgressOp,
-        Payload, QueueHaltReason, SourceAuth, SyncRuleLink, SyncRuleRecord, WaitReason,
-        WebVideoFile, WebVideoPlan,
+        AutomaticDownload, DownloadEvent, DownloadJob, DownloadOwnerRecord, DownloadProgress,
+        DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest, HttpSource, LocalCopy,
+        MobileData, OfflineProgressOp, Payload, QueueHaltReason, SourceAuth, SyncRuleLink,
+        SyncRuleRecord, WaitReason, WebVideoFile, WebVideoPlan,
     },
     storage::{DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag},
     web_video::WebVideoDetails,
@@ -74,6 +77,8 @@ impl Record for DownloadOwnerRecord {}
 impl Record for OfflineProgressOp {}
 impl Record for SyncRuleRecord {}
 impl Record for SyncRuleLink {}
+impl Record for MobileData {}
+impl Record for AutomaticDownload {}
 
 impl Default for EngineMeta {
     fn default() -> Self {
@@ -90,6 +95,7 @@ struct ActiveWorker {
     token: CancellationToken,
     source_key: String,
     host: String,
+    progress: Mutex<Option<DownloadProgress>>,
 }
 
 #[derive(Clone)]
@@ -106,6 +112,8 @@ struct EngineInner {
     disk_probe: Arc<dyn DiskSpaceProbe>,
     runtime: Handle,
     meta: RwLock<EngineMeta>,
+    rules: RwLock<TrafficRules>,
+    pace: RwLock<Pace>,
     queue_halted: RwLock<Option<QueueHalt>>,
     active: Mutex<HashMap<String, Arc<ActiveWorker>>>,
     notify: Notify,
@@ -191,7 +199,9 @@ impl DownloadEngine {
         recover_on_startup(&store, meta.offline_mode)?;
         reconcile_satra2_records(&store)?;
 
+        let rules = TrafficRules::load(&store)?;
         let (events, _) = broadcast::channel(256);
+
         let inner = Arc::new(EngineInner {
             store,
             default_root,
@@ -200,6 +210,8 @@ impl DownloadEngine {
             disk_probe,
             runtime: runtime.clone(),
             meta: RwLock::new(meta),
+            rules: RwLock::new(rules),
+            pace: RwLock::default(),
             queue_halted: RwLock::new(None),
             active: Mutex::new(HashMap::new()),
             notify: Notify::new(),
@@ -229,6 +241,10 @@ impl DownloadEngine {
 
     pub fn subscribe(&self) -> broadcast::Receiver<DownloadEvent> {
         self.inner.events.subscribe()
+    }
+
+    pub fn set_pace(&self, pace: Pace) {
+        *self.inner.pace.write() = pace;
     }
 
     pub fn root(&self) -> PathBuf {
@@ -637,7 +653,18 @@ impl DownloadEngine {
     }
 
     pub fn get(&self, global_key: &str) -> Result<Option<DownloadJob>, DownloadEngineError> {
-        load_job(&self.inner.store, global_key)
+        Ok(load_job(&self.inner.store, global_key)?.map(|job| self.up_to_date(job)))
+    }
+
+    fn up_to_date(&self, mut job: DownloadJob) -> DownloadJob {
+        if job.state == DownloadState::Running
+            && let Some(worker) = self.inner.active.lock().get(&job.global_key)
+            && let Some(progress) = &*worker.progress.lock()
+        {
+            job.progress = progress.clone();
+        }
+
+        job
     }
 
     pub fn list(&self) -> Result<Vec<DownloadJob>, DownloadEngineError> {
@@ -647,7 +674,7 @@ impl DownloadEngine {
         };
         let mut jobs: Vec<_> = table
             .range(..)?
-            .map(|row| row.map(|(_, job)| job))
+            .map(|row| row.map(|(_, job)| self.up_to_date(job)))
             .collect::<Result<_, _>>()?;
 
         jobs.sort_by_key(|job| job.created_at);
@@ -677,7 +704,7 @@ impl DownloadEngine {
             }
 
             if let Some(job) = jobs_table.get(owner.global_key.as_str())? {
-                jobs.push(job);
+                jobs.push(self.up_to_date(job));
             }
         }
 
@@ -767,7 +794,7 @@ impl DownloadEngine {
         let Some(jobs) = read.open_if_exists(&JOBS)? else {
             return Ok(None);
         };
-        Ok(jobs.get(global_key)?)
+        Ok(jobs.get(global_key)?.map(|job| self.up_to_date(job)))
     }
 
     pub fn local_copy_by_key(

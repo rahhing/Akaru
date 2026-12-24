@@ -232,6 +232,7 @@ objc2-foundation = {
         "NSNotification",
         "NSObject",
         "NSOperation",
+        "NSProcessInfo",
         "NSString",
         "NSURL",
         "NSValue",

@@ -11,6 +11,7 @@ use crate::{
     TtsPanel,
     focus::{self, Chrome},
     keys::Pressed,
+    mobile_data,
     navigation::Page,
     navigation_look::{self, Links},
     pages::Controller,
@@ -20,11 +21,12 @@ use crate::{
 
 type Layer = fn(&Router, &AppWindow, &Pressed) -> Option<bool>;
 
-const LAYERS: [Layer; 9] = [
+const LAYERS: [Layer; 10] = [
     Router::more_menu_key,
     Router::profile_menu_key,
     Router::open_more_key,
     Router::read_aloud_key,
+    Router::mobile_data_key,
     Router::rewatch_key,
     Router::playback_failure_key,
     Router::notices_key,
@@ -209,6 +211,10 @@ impl Router {
         }
 
         Some(!tabs(pressed))
+    }
+
+    fn mobile_data_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        mobile_data::key(ui, pressed).then_some(true)
     }
 
     fn rewatch_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {

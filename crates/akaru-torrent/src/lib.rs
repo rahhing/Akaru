@@ -7,6 +7,7 @@ use std::{
     collections::{HashMap, HashSet},
     io::{self, Read, Seek, SeekFrom},
     net::SocketAddr,
+    num::NonZeroU32,
     path::{Path, PathBuf},
     sync::{
         Arc, Weak,
@@ -89,6 +90,8 @@ pub enum TorrentError {
     #[error("could not register torrent playback")]
     Protocol(#[from] PlayerError),
 }
+
+const SLOWEST_UPLOAD: NonZeroU32 = NonZeroU32::new(16 * 1024).unwrap();
 
 type ReadyFiles = Arc<Mutex<HashMap<(Id20, usize), Weak<ReadyFile>>>>;
 
@@ -436,6 +439,12 @@ impl TorrentSession {
 
     pub async fn stop(&self) {
         self.session.stop().await;
+    }
+
+    pub fn share(&self, allowed: bool) {
+        let fastest = (!allowed).then_some(SLOWEST_UPLOAD);
+
+        self.session.ratelimits.set_upload_bps(fastest);
     }
 
     fn torrent(&self, hash: Id20) -> Result<Arc<ManagedTorrent>, TorrentError> {

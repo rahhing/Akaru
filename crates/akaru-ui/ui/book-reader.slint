@@ -7,7 +7,7 @@ import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, CapsuleToolbar, Controls, IconButton, PressArea } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
 import { SheetFocus, StatusPopout } from "components/overlay.slint";
-import { Motion } from "components/motion.slint";
+import { Motion, Veil } from "components/motion.slint";
 import { GlowText } from "components/glow.slint";
 import { Look } from "styles.slint";
 import { ReaderScrubber } from "components/reader-scrubber.slint";
@@ -494,8 +494,8 @@ component Listening inherits Rectangle {
     bar := CapsuleToolbar {
         spacing: Form.slim ? 5px : 10px;
         height: 60px;
-        background: Theme.paper.with-alpha(0.62);
-        backdrop-blur: 28px;
+        background: Theme.paper.with-alpha(Veil.over(0.62));
+        backdrop-blur: Veil.blur;
         border-color: Theme.ink.with-alpha(0.12);
         IconButton {
             size: Tokens.button-md;

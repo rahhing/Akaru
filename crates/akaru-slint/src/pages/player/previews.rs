@@ -383,6 +383,10 @@ impl Previews {
         Some(previews)
     }
 
+    pub(super) fn show_only_what_is_asked_for(&self) {
+        self.storyboard.set_sweep(Sweep::HoveredOnly);
+    }
+
     fn unsaved(runtime: &Handle, media: &MediaSource, needs_still: bool) -> Self {
         let storyboard = Storyboard::in_memory(ContentKey::from_identity(&media.uri));
         let mut previews = Self::new(Arc::clone(&storyboard), true);

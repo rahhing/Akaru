@@ -282,7 +282,28 @@ pub enum WaitReason {
     RateLimited {
         retry_after_ms: u64,
     },
+    NoWifi,
+    LowData,
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Traffic {
+    #[default]
+    Free,
+    Metered,
+    LowData,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MobileData {
+    #[default]
+    Unasked,
+    Allowed,
+    OnlyWifi,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub(crate) struct AutomaticDownload;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum DownloadState {

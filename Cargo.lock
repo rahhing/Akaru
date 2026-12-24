@@ -252,6 +252,7 @@ dependencies = [
  "akaru-calendar",
  "akaru-core",
  "akaru-debrid",
+ "akaru-device",
  "akaru-downloads",
  "akaru-ext-seanime",
  "akaru-html",
@@ -384,6 +385,14 @@ dependencies = [
  "time",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "akaru-device"
+version = "3.0.0-dev.1"
+dependencies = [
+ "parking_lot 0.13.0",
+ "tokio",
 ]
 
 [[package]]

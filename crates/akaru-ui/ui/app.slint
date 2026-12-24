@@ -10,7 +10,8 @@ export { PlaybackFailure }
 import { TtsCorrection, TtsData, TtsSheet, TtsModelRow, TtsVoiceRow, TtsPanel } from "read-aloud.slint";
 export { TtsCorrection, TtsData, TtsModelRow, TtsVoiceRow, TtsPanel }
 import { RewatchData, RewatchSheet } from "rewatch.slint";
-export { RewatchData }
+import { MobileDataQuestion, MobileDataSheet } from "mobile-data.slint";
+export { RewatchData, MobileDataQuestion }
 import { GlowArt } from "components/glow.slint";
 import { Form, SafeEdges } from "form.slint";
 export { Form, SafeEdges }
@@ -422,7 +423,7 @@ export component AppWindow inherits Window {
                 SelectMenu.key(event.text);
                 return accept;
             }
-            if RewatchData.ticket != 0 {
+            if RewatchData.ticket != 0 || MobileDataQuestion.asked {
                 root.key(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta);
                 return EventResult.accept;
             }
@@ -1213,6 +1214,11 @@ export component AppWindow inherits Window {
         if rewatch.mounted: RewatchSheet {
             active: rewatch.open;
             presence: rewatch.amount;
+        }
+        mobile-data := Presence { open: MobileDataQuestion.asked; }
+        if mobile-data.mounted: MobileDataSheet {
+            active: mobile-data.open;
+            presence: mobile-data.amount;
         }
         SelectPopup { }
 
