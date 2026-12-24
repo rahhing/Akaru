@@ -2,6 +2,7 @@ pub mod bridge;
 mod data_directory;
 pub mod diagnostics;
 mod events;
+mod moving_home;
 mod profiles;
 pub mod records;
 mod scope;
@@ -19,6 +20,7 @@ pub use data_directory::{
     runtime_directory,
 };
 pub use events::DomainEvent;
+pub use moving_home::{present_path, remembered_path};
 use parking_lot::RwLock;
 pub use profiles::{
     MAX_AVATAR_BYTES, Profile, ProfileDetails, ProfileError, ProfileKind, ProfilePin,

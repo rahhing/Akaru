@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use akaru_core::{ProfileSession, ScopeClosed, ViewScope};
+use akaru_core::{ProfileSession, ScopeClosed, ViewScope, present_path, remembered_path};
 use akaru_ids::Index;
 use akaru_library::{
     Assignment, Candidate, CandidateIndex, EpisodeMetadata, EpisodeNumbering, FileState,
@@ -152,7 +152,7 @@ struct RootRecord {
 
 impl RootRecord {
     fn path(&self) -> PathBuf {
-        decode_path(&self.path)
+        present_path(&decode_path(&self.path))
     }
 
     fn root(&self) -> LibraryRoot {
@@ -384,7 +384,7 @@ impl LocalProfile {
 
                 record.roots.push(RootRecord {
                     id: id.clone(),
-                    path: encode_path(directory.clone()),
+                    path: encode_path(remembered_path(&directory)),
                     enabled: true,
                 });
                 LibraryRoot::new(LibraryRootId::new(id), directory)

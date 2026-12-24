@@ -8,7 +8,7 @@ use std::{
 use zip::ZipArchive;
 
 use super::{
-    BookFormat, BookItem, BookSource, ComicArchive, MangaPage, ReadingError, books::book_id,
+    BookFormat, BookItem, BookSource, ComicArchive, MangaPage, ReadingError, books::local_book_id,
 };
 
 const MAX_PAGE_BYTES: u64 = 32 * 1024 * 1024;
@@ -27,7 +27,7 @@ pub fn scan_books(roots: Vec<PathBuf>) -> Vec<BookItem> {
     scan(roots, &["epub", "cbz"], false)
         .into_iter()
         .map(|item| BookItem {
-            key: book_id(&["local", &item.path.to_string_lossy()]),
+            key: local_book_id(&item.path),
             format: if extension_is(&item.path, "cbz") {
                 BookFormat::Comic
             } else {

@@ -5,6 +5,7 @@ use std::{
 };
 
 use akaru_anilist::{BrowseFilter, MediaFormat, MediaKind, MediaSort, Page, ReadingUnit};
+use akaru_core::remembered_path;
 use akaru_downloads::SourceAuth;
 use akaru_ext_seanime::{
     ExtensionKind, NovelKind,
@@ -707,8 +708,12 @@ impl ReadingProfile {
 
 impl PresenceMedia {
     pub fn add_local_book(&mut self, path: &Path) {
-        self.add_book(&book_id(&["local", &path.to_string_lossy()]), None);
+        self.add_book(&local_book_id(path), None);
     }
+}
+
+pub(super) fn local_book_id(path: &Path) -> String {
+    book_id(&["local", &remembered_path(path).to_string_lossy()])
 }
 
 pub(super) fn book_id(parts: &[&str]) -> String {

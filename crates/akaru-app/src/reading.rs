@@ -12,6 +12,7 @@ use std::{
 
 pub use akaru_anilist::ReadingUnit;
 use akaru_anilist::{ListMedia, MediaFormat, MediaKind, MediaSummary, ReadingProgress};
+use akaru_core::remembered_path;
 use akaru_downloads::{EnqueueOutcome, SourceAuth, extension_from_url};
 use akaru_ext_seanime::{ExtensionKind, SeanimeProvider, types::MangaSearchOptions};
 pub use akaru_ext_seanime::{
@@ -274,7 +275,7 @@ impl MangaChapter {
 
     pub fn key(&self) -> String {
         match &self.source {
-            MangaSource::Local(path) => format!("local:{}", path.display()),
+            MangaSource::Local(path) => format!("local:{}", remembered_path(path).display()),
             MangaSource::Book(item) => item.key.clone(),
             MangaSource::Saved(key) => key.clone(),
             MangaSource::Provider { provider, chapter } => manga_download_key(provider, chapter),
