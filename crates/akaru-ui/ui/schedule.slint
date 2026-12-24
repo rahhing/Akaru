@@ -201,7 +201,7 @@ export component SchedulePage inherits Rectangle {
         width: root.span - (root.stacked ? 0px : tools.width + 22px);
         height: self.preferred-height;
         title: "Schedule";
-        subtitle: ScheduleData.status-line;
+        subtitle: Form.slim ? "" : ScheduleData.status-line;
     }
     tools := Rectangle {
         width: root.stacked ? root.span : tabs.width + 24px + actions.width;

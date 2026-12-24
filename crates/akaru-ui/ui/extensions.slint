@@ -332,7 +332,7 @@ export component ExtensionsPage inherits Rectangle {
                 title: "Extensions";
                 subtitle: ExtensionsData.update-count > 0
                     ? (ExtensionsData.update-count == 1 ? "1 update available" : ExtensionsData.update-count + " updates available")
-                    : "Add more sources, trackers and themes";
+                    : Form.slim ? "" : "Add more sources, trackers and themes";
 
                 HorizontalLayout {
                     height: 40px;

@@ -1586,12 +1586,9 @@ fn a_slim_phone_lists_the_fields_of_the_auto_downloader_below_each_other() {
     );
     walk.take("downloader", "settings");
 
-    let lead = walk
-        .words("Downloads new episodes for you, following your rules")
-        .unwrap();
     let tabs = walk.named("Scoring").unwrap();
 
-    assert!(tabs.min_y() - lead.max_y() < 44.0, "{lead:?} {tabs:?}");
+    assert!(tabs.max_y() < 160.0, "{tabs:?}");
 
     for legend in ["New releases", "Add an RSS feed"] {
         let left = walk.words(legend).unwrap().min_x();

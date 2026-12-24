@@ -167,7 +167,7 @@ export component MatchInboxPage inherits Rectangle {
             vertical-stretch: 0;
             height: self.preferred-height;
             title: "Match inbox";
-            subtitle: "Files Akaru couldn’t place on its own";
+            subtitle: Form.slim ? "" : "Files Akaru couldn’t place on its own";
 
             HorizontalLayout {
                 height: 40px;
