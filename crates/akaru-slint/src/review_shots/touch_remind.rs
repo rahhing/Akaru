@@ -1,6 +1,6 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
-use akaru_app::{Reminder, SettingsTab, TitleKey};
+use akaru_app::{AniListId, Reminder, SettingsTab, TitleKey};
 use akaru_stage::{Service, words::ANIME};
 use slint::{ComponentHandle, PhysicalSize};
 
@@ -119,6 +119,25 @@ fn is_told_about_episodes(size: PhysicalSize) {
     live.was_understood_by(Service::Dubs);
 }
 
+fn begins_with_a_tap(size: PhysicalSize) {
+    let live = Live::new(size);
+    let ctx = live.session.router.context();
+    let title = TitleKey::AniList(AniListId::new(1));
+    let (phone, _, taps) = Phone::new(Permission::Granted);
+
+    live.stage.welcome(&[Service::AniList, Service::Dubs]);
+    taps.send(serde_json::to_string(&title).unwrap()).unwrap();
+    reminders::bind(ctx, &live.ui, Some(Box::new(phone)));
+    live.session.router.start(Page::Home);
+
+    live.until("the title page", || live.ui.get_page() == PageKind::Title);
+    live.rest();
+
+    assert!(live.press_back());
+
+    live.until("Home behind it", || live.ui.get_page() == PageKind::Home);
+}
+
 fn show_sharing(live: &Live) {
     let settings = live.ui.global::<SettingsData>();
 
@@ -195,6 +214,16 @@ fn a_tablet_tells_about_new_episodes() {
 fn a_laid_tablet_tells_about_new_episodes() {
     if runs_alone(ALONE, "a_laid_tablet_tells_about_new_episodes") {
         is_told_about_episodes(LAID_TABLET);
+    }
+}
+
+#[test]
+fn a_tap_that_starts_akaru_leaves_home_behind_the_title() {
+    if runs_alone(
+        ALONE,
+        "a_tap_that_starts_akaru_leaves_home_behind_the_title",
+    ) {
+        begins_with_a_tap(PHONE);
     }
 }
 
