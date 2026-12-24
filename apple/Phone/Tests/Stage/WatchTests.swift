@@ -214,6 +214,40 @@ final class WatchTests: StageTest {
     checkUnderstood(by: "emby", "strangers")
   }
 
+  func testACallAndMissingHeadphonesPauseTheFilm() {
+    begin(withServer: "Jellyfin")
+    openSeries()
+    play(0)
+
+    let playing = state()
+
+    XCTAssertEqual(playing?.awake, true, "the screen goes off during a film")
+    XCTAssertEqual(playing?.artist, "\(Self.series) · S1 E1")
+    announce("call")
+    showControls()
+    until("the pause during a call") { !shown("Play").isEmpty }
+    rest(1)
+
+    let place = progress
+
+    rest(2)
+    showControls()
+    XCTAssertEqual(progress, place, accuracy: 0.005)
+    XCTAssertEqual(state()?.awake, false, "a film that stands still keeps the screen on")
+    announce("hang-up")
+    showControls()
+    until("the film after the call") { !shown("Pause").isEmpty }
+    until("the film to move") { progress > place + 0.01 }
+    announce("unplug")
+    showControls()
+    until("the pause without headphones") { !shown("Play").isEmpty }
+    keep("film without headphones")
+    goOn()
+    leaveFilm()
+    until("a screen that may go off") { state()?.awake == false }
+    XCTAssertEqual(state()?.title, "")
+  }
+
   func testLeavingTheAppPausesTheFilm() {
     begin(withServer: "Jellyfin")
     openSeries()
