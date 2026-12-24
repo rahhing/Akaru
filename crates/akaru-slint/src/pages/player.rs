@@ -360,6 +360,7 @@ impl PlayerHost {
 
         update_frost(video.get_frost_regions());
         video.set_video_moves(presenter.moves_video());
+        video.set_square_video(!presenter.path().rounds_corners());
         video.on_video_frame_changed(place_video);
         if presenter.path() != PresentationPath::Software {
             video.on_frost_changed(update_frost);

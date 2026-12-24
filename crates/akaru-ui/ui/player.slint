@@ -186,6 +186,18 @@ export component PlayerPage inherits Rectangle {
             }
         }
 
+        if root.shrink > 0 && VideoData.square-video: Rectangle {
+            property <length> ring: root.frame.corner / 2;
+
+            x: root.frame.x - self.ring;
+            y: root.frame.y - self.ring;
+            width: root.frame.width + 2 * self.ring;
+            height: root.frame.height + 2 * self.ring;
+            border-width: self.ring;
+            border-radius: root.frame.corner + self.ring;
+            border-color: Overlay.dark;
+        }
+
         if VideoData.pip-active: VerticalLayout {
             alignment: center;
             spacing: 12px;
