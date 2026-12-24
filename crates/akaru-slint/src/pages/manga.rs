@@ -1690,10 +1690,12 @@ impl MangaController {
             if title.year > 0 {
                 context.push(title.year.to_string());
             }
-            if let Some(chapters) = title.total
-                && !detail.contains(" of ")
-            {
-                context.push(crate::text::count(chapters as usize, "chapter", "chapters"));
+            if let Some(chapters) = title.total {
+                let counted = crate::text::count(chapters as usize, "chapter", "chapters");
+
+                if !detail.contains(" of ") && detail != counted {
+                    context.push(counted);
+                }
             }
             if let Some(volumes) = title.volumes {
                 context.push(crate::text::count(volumes as usize, "volume", "volumes"));
