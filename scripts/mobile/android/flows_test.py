@@ -4,7 +4,6 @@ import zipfile
 from finger_test import ON_ITS_SIDE, UPRIGHT
 from stage_test import StageTest
 
-TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
 BOOK = "The Island Beyond the Reef"
 LINES = [
     "In the last hour before dawn the wind returned. It came in little breaths at first, just "
@@ -120,19 +119,6 @@ class SaveTest(StageTest):
 
 
 class ReadTest(StageTest):
-    def connect_anilist(self):
-        self.go_to("Settings")
-        self.press("Accounts and sharing")
-        self.press("Profiles and accounts, Manage")
-        self.wait("Media servers")
-        self.rest(0.8)
-        self.press("Paste a token instead")
-        self.write(TOKEN, "Token")
-        self.press("Sign in")
-        self.wait("Sign out")
-        self.wait_until_keyboard_leaves()
-        self.rest(0.6)
-
     def test_a_manga_chapter_is_read(self):
         self.begin()
         self.install("Harbour Manga", "manga")
