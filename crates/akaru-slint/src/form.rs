@@ -153,6 +153,8 @@ pub fn show_seen(ui: &AppWindow, seen: bool) {
     }
 
     motion.set_seen(seen);
+    #[cfg(target_os = "ios")]
+    crate::mobile::show_seen(seen);
 
     if seen {
         ui.global::<ReminderData>().invoke_seen();

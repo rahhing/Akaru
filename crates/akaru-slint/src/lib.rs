@@ -51,6 +51,8 @@ mod smart_backdrop;
 mod stream;
 mod styles;
 mod text;
+#[cfg(any(target_os = "ios", test))]
+mod transfers;
 mod wall_clock;
 #[cfg_attr(target_os = "android", path = "mobile/window_chrome.rs")]
 mod window_chrome;
@@ -553,6 +555,9 @@ fn run_window(
     }
 
     let session = start_session(&ui, options, Video::Live)?;
+
+    #[cfg(target_os = "ios")]
+    mobile::keep_downloads_going(&session.app, session.runtime.handle());
 
     connect_window_controls(&ui);
     window_chrome::connect(&ui);

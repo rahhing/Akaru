@@ -226,6 +226,8 @@ impl Context {
         #[cfg(mobile)]
         if !sample {
             crate::motor::bind(ui, crate::mobile::tap);
+            #[cfg(target_os = "ios")]
+            follow_carried_downloads(&ctx);
             crate::reminders::bind(&ctx, ui, crate::mobile::reminders());
         }
         ctx
@@ -344,6 +346,20 @@ impl Context {
 
         abort
     }
+}
+
+#[cfg(target_os = "ios")]
+fn follow_carried_downloads(ctx: &Rc<Context>) {
+    let weak = Rc::downgrade(ctx);
+    let mut carried = crate::mobile::downloads_carried();
+
+    let _follows = slint::spawn_local(async move {
+        while carried.changed().await.is_ok() {
+            let Some(ctx) = weak.upgrade() else { return };
+
+            ctx.power.downloads_carried(*carried.borrow_and_update());
+        }
+    });
 }
 
 pub fn logical_width(ui: &AppWindow) -> f32 {

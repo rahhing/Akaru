@@ -1,3 +1,4 @@
+mod downloads;
 mod motor;
 mod reminders;
 mod web_page;
@@ -35,6 +36,7 @@ use slint::{
 };
 
 pub use self::{
+    downloads::{downloads_carried, keep_downloads_going, show_seen},
     motor::tap,
     reminders::reminders,
     web_page::{close_sign_in, open_link, open_sign_in},
