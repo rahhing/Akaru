@@ -251,6 +251,18 @@ extension StageTest {
     return state
   }
 
+  func leaveTitle(file: StaticString = #filePath, line: UInt = #line) {
+    press("Back", file: file, line: line)
+    until("the bar", file: file, line: line) { title() != nil }
+    rest(0.6)
+  }
+
+  func staysOutOfBackups(_ folder: String) throws -> Bool {
+    let place = home.appending(path: "Library/Application Support/Akaru/\(folder)")
+
+    return try place.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true
+  }
+
   func topmost(
     _ name: String, file: StaticString = #filePath, line: UInt = #line,
     _ fits: (Thing) -> Bool = { _ in true }

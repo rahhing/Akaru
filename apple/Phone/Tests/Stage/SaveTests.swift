@@ -5,10 +5,6 @@ final class SaveTests: StageTest {
     things.first { $0.name.hasSuffix("% · Open Downloads") && !$0.name.hasPrefix("0%") }
   }
 
-  private var downloads: URL {
-    home.appending(path: "Library/Application Support/Akaru/Downloads")
-  }
-
   private func openSavedSeries() {
     let card = topmost("Delete saved copy")
 
@@ -45,10 +41,7 @@ final class SaveTests: StageTest {
     keep("download saved")
     tell("download saved")
     XCTAssertEqual(state()?.awake, false, "the screen stays on after the download")
-
-    let marks = try downloads.resourceValues(forKeys: [.isExcludedFromBackupKey])
-
-    XCTAssertEqual(marks.isExcludedFromBackup, true, "the downloads go into backups")
+    XCTAssertTrue(try staysOutOfBackups("Downloads"))
     press("Offline mode")
     wait(for: "Offline mode is on")
     rest(0.6)

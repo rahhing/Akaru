@@ -178,10 +178,6 @@ component EpisodeTile inherits Rectangle {
     border-radius: MosaicLook.radius;
     clip: true;
     background: #16171a;
-    accessible-role: button;
-    accessible-label: root.series + (root.detail != "" ? ", " + root.detail : "");
-    accessible-description: root.rail.title;
-    accessible-action-default => { HomeData.open-episode(root.episode.id); }
 
     changed focused-index => { if root.focused-index >= 0 { root.chosen = root.focused-index; } }
 
@@ -201,34 +197,41 @@ component EpisodeTile inherits Rectangle {
 
     TileShade { }
 
-    surface := RailTouch {
-        mouse-cursor: pointer;
-        activate => {
-            if max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) < 6px {
-                HomeData.open-episode(root.episode.id);
-            }
-        }
-        input(event, x, y) => {
-            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                TitleMenu.quick(0, root.episode.id, root.hide-name ? root.series + " " + root.number : root.episode.series, x, y);
-            }
-            if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
-                let moved = self.mouse-x - self.pressed-x;
+    Rectangle {
+        accessible-role: button;
+        accessible-label: root.series + (root.detail != "" ? ", " + root.detail : "");
+        accessible-description: root.rail.title;
+        accessible-action-default => { HomeData.open-episode(root.episode.id); }
 
-                if abs(moved) >= 45px && abs(moved) > abs(self.mouse-y - self.pressed-y) {
-                    root.turn(moved < 0px ? 1 : -1);
+        surface := RailTouch {
+            mouse-cursor: pointer;
+            activate => {
+                if max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) < 6px {
+                    HomeData.open-episode(root.episode.id);
                 }
             }
-        }
-        scroll-event(event) => {
-            let horizontal = abs(event.delta-x) > abs(event.delta-y);
+            input(event, x, y) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                    TitleMenu.quick(0, root.episode.id, root.hide-name ? root.series + " " + root.number : root.episode.series, x, y);
+                }
+                if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                    let moved = self.mouse-x - self.pressed-x;
 
-            if root.count < 2 || (!horizontal && !event.modifiers.shift) { return EventResult.reject; }
-            if !wheel.running {
-                root.turn((horizontal ? event.delta-x : event.delta-y) < 0px ? 1 : -1);
-                wheel.running = true;
+                    if abs(moved) >= 45px && abs(moved) > abs(self.mouse-y - self.pressed-y) {
+                        root.turn(moved < 0px ? 1 : -1);
+                    }
+                }
             }
-            return EventResult.accept;
+            scroll-event(event) => {
+                let horizontal = abs(event.delta-x) > abs(event.delta-y);
+
+                if root.count < 2 || (!horizontal && !event.modifiers.shift) { return EventResult.reject; }
+                if !wheel.running {
+                    root.turn((horizontal ? event.delta-x : event.delta-y) < 0px ? 1 : -1);
+                    wheel.running = true;
+                }
+                return EventResult.accept;
+            }
         }
     }
 
@@ -437,10 +440,6 @@ component FeatureTile inherits Rectangle {
     border-radius: MosaicLook.radius;
     clip: true;
     background: #16171a;
-    accessible-role: button;
-    accessible-label: Feed.feature.item.title;
-    accessible-description: "Featured";
-    accessible-action-default => { Feed.open-title(Feed.feature.item.id); }
 
     Timer {
         interval: 9000ms;
@@ -478,12 +477,19 @@ component FeatureTile inherits Rectangle {
         y: 66px;
     }
 
-    surface := RailTouch {
-        mouse-cursor: pointer;
-        activate => { Feed.open-title(Feed.feature.item.id); }
-        input(event, x, y) => {
-            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                TitleMenu.quick(Feed.owner, Feed.feature.item.id, Feed.feature.item.title, x, y);
+    Rectangle {
+        accessible-role: button;
+        accessible-label: Feed.feature.item.title;
+        accessible-description: "Featured";
+        accessible-action-default => { Feed.open-title(Feed.feature.item.id); }
+
+        surface := RailTouch {
+            mouse-cursor: pointer;
+            activate => { Feed.open-title(Feed.feature.item.id); }
+            input(event, x, y) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                    TitleMenu.quick(Feed.owner, Feed.feature.item.id, Feed.feature.item.title, x, y);
+                }
             }
         }
     }

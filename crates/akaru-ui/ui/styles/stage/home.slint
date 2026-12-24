@@ -146,10 +146,6 @@ component StageTile inherits Rectangle {
 
     width: root.closed-width + (root.open-width - root.closed-width) * root.openness;
     height: root.picture-height + StageMetrics.caption-height(root.picture-height);
-    accessible-role: button;
-    accessible-label: root.title;
-    accessible-description: root.line;
-    accessible-action-default => { root.activate(); }
 
     if root.openness > 0: Rectangle {
         y: 0px;
@@ -231,6 +227,7 @@ component StageTile inherits Rectangle {
             font-weight: Tokens.weight-semibold;
             overflow: elide;
             vertical-alignment: center;
+            accessible-role: none;
         }
 
         Text {
@@ -240,19 +237,27 @@ component StageTile inherits Rectangle {
             font-size: root.caption-size - 2px;
             overflow: elide;
             vertical-alignment: center;
+            accessible-role: none;
         }
     }
 
-    touch := RailTouch {
-        rail: { attached: false, scrollable: root.rail.scrollable, dragging: root.rail.dragging, moving: root.rail.moving };
-        activate => { root.activate(); }
-        input(event, x, y) => {
-            root.input(event, x, y);
-            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                if TitleMenu.quick-enabled || root.spreads {
-                    TitleMenu.quick(root.owner, root.title-id, root.menu-title, x, y);
-                } else {
-                    TitleMenu.request(root.title-id, root.menu-title, x, y);
+    Rectangle {
+        accessible-role: button;
+        accessible-label: root.title;
+        accessible-description: root.line;
+        accessible-action-default => { root.activate(); }
+
+        touch := RailTouch {
+            rail: { attached: false, scrollable: root.rail.scrollable, dragging: root.rail.dragging, moving: root.rail.moving };
+            activate => { root.activate(); }
+            input(event, x, y) => {
+                root.input(event, x, y);
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                    if TitleMenu.quick-enabled || root.spreads {
+                        TitleMenu.quick(root.owner, root.title-id, root.menu-title, x, y);
+                    } else {
+                        TitleMenu.request(root.title-id, root.menu-title, x, y);
+                    }
                 }
             }
         }

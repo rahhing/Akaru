@@ -49,7 +49,7 @@ export component ScrollBar inherits Rectangle {
             }
         }
 
-        enabled: root.enabled && root.movable;
+        enabled: root.enabled && root.movable && !Form.touch;
         pointer-event(event) => {
             if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
                 let inside = self.pointer - root.along;

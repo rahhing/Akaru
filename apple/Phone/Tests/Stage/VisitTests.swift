@@ -1,0 +1,62 @@
+import XCTest
+
+final class VisitTests: StageTest {
+  private let places = [
+    "Libraries", "Discover", "Schedule", "My lists", "Downloads", "Manga", "Novels", "Music",
+    "Extensions", "Match inbox", "Stats", "Settings",
+  ]
+  private let novels = [
+    ("Web novels", ["The Midnight Atlas", "A Garden in Winter"]),
+    ("Light novels", ["Harbour Nine After School", "My Neighbour Keeps a Lighthouse"]),
+  ]
+
+  private var askedAgain: Bool { heard("jellyfin").contains { $0.path.hasSuffix("/Resume") } }
+
+  func testEveryPlaceOpensWithEveryService() {
+    begin(withServer: "Jellyfin")
+    install("Lantern Library", from: "lantern")
+    install("Harbour Manga", from: "manga")
+    install("Harbour Streams", from: "streams")
+    connectAniList()
+
+    for place in places {
+      go(to: place)
+      until("the bar of \(place)") { title()?.name == place }
+      rest(2)
+      keep("visit \(place)")
+      tell("visit \(place)")
+      XCTAssertFalse(says("Try again"), "\(place) failed")
+    }
+
+    go(to: "Novels")
+
+    for (tab, titles) in novels {
+      press(tab)
+      for title in titles { wait(for: title) }
+      rest(1)
+      keep("visit \(tab)")
+    }
+
+    checkUnderstood(
+      by: "jellyfin", "anilist", "market", "novels", "pages", "dubs", "numbers", "strangers")
+  }
+
+  func testAPageIsRefreshedByPullingItDown() {
+    begin(withServer: "Jellyfin")
+    rest(2)
+    tellStage("forget")
+    drag(from: at(0.5, 0.3), down: 70)
+    rest(1.5)
+    XCTAssertFalse(askedAgain, "a short pull refreshed the page")
+    tellStage("slow/on")
+    drag(from: at(0.5, 0.3), down: 200)
+    keep("refreshing")
+    tellStage("slow/off")
+    until("a new answer") { askedAgain }
+    rest(1.5)
+    keep("refreshed")
+    XCTAssertEqual(title()?.name, "Home")
+    showPlaces()
+    XCTAssertFalse(says("Refresh this page"))
+  }
+}

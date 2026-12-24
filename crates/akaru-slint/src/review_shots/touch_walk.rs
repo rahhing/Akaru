@@ -1,4 +1,4 @@
-use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
+use std::{cell::Cell, collections::BTreeSet, path::PathBuf, rc::Rc, time::Duration};
 
 use akaru_app::{AutoDownloaderTab, ProfileSettings, SettingsTab};
 use i_slint_core::{
@@ -14,7 +14,7 @@ use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel, platform::K
 
 use super::{
     super::save,
-    access::{clickables, every_item, label, placed, shown},
+    access::{buried_controls, clickables, every_item, label, placed, shown},
     session::{in_its_own_process, load, offline_session_of, seed_pictures},
     step,
 };
@@ -638,6 +638,75 @@ fn a_finger_scrolls_every_page_of_an_upright_tablet() {
 fn a_finger_scrolls_every_page_of_a_laid_tablet() {
     if runs_alone("a_finger_scrolls_every_page_of_a_laid_tablet") {
         each_page_scrolls(LAID_TABLET);
+    }
+}
+
+fn the_edge_scrolls_like_the_rest(size: PhysicalSize) {
+    let walk = Walk::new(size);
+
+    walk.settle();
+    walk.open(Page::Settings(SettingsTab::Player), PageKind::Settings);
+
+    let scroller = walk.page_scroller().unwrap();
+    let edge = LogicalPoint::new(shown(&scroller).max_x() - 6.0, size.height as f32 * 0.6);
+    let place = || scroll_of(&scroller).1;
+    let before = place();
+
+    walk.tap(edge);
+
+    assert_eq!(place(), before, "a tap at the edge moved the page");
+
+    walk.drag(edge, 0.0, -160.0);
+
+    assert!(before - place() > 100.0, "{before} became {}", place());
+}
+
+#[test]
+fn a_finger_at_the_edge_scrolls_a_page_of_a_phone_like_anywhere_else() {
+    if runs_alone("a_finger_at_the_edge_scrolls_a_page_of_a_phone_like_anywhere_else") {
+        the_edge_scrolls_like_the_rest(PHONE);
+    }
+}
+
+#[test]
+fn a_finger_at_the_edge_scrolls_a_page_of_a_tablet_like_anywhere_else() {
+    if runs_alone("a_finger_at_the_edge_scrolls_a_page_of_a_tablet_like_anywhere_else") {
+        the_edge_scrolls_like_the_rest(TABLET);
+    }
+}
+
+fn every_control_is_heard(size: PhysicalSize) {
+    let walk = Walk::new(size);
+    let mut buried = BTreeSet::new();
+
+    walk.settle();
+    for style in walk.looks() {
+        walk.wear(style);
+
+        for (page, kind) in pages() {
+            walk.open(page, kind);
+            buried.extend(
+                buried_controls(&walk.ui)
+                    .into_iter()
+                    .map(|(inner, outer)| format!("{kind:?}: {inner} inside {outer}")),
+            );
+        }
+    }
+
+    assert!(buried.is_empty(), "{buried:#?}");
+}
+
+#[test]
+fn no_control_of_a_phone_hides_another_from_a_screen_reader() {
+    if runs_alone("no_control_of_a_phone_hides_another_from_a_screen_reader") {
+        every_control_is_heard(PHONE);
+    }
+}
+
+#[test]
+fn no_control_of_a_laid_tablet_hides_another_from_a_screen_reader() {
+    if runs_alone("no_control_of_a_laid_tablet_hides_another_from_a_screen_reader") {
+        every_control_is_heard(LAID_TABLET);
     }
 }
 

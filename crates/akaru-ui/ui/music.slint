@@ -310,13 +310,12 @@ component TrackLine inherits Row {
     in property <bool> active;
     in property <bool> controls: true;
     in property <int> action;
-    accessible-role: button;
-    accessible-label: root.entry.title + " " + root.entry.subtitle;
-    accessible-action-default => { root.play(); }
     callback play();
     callback play-next();
     callback add();
 
+    property <length> tool: min(36px, root.height - 4px);
+    property <length> gap: Form.slim ? 8px : 12px;
     in property <bool> chosen;
     height: MusicLook.track;
     last: Surfaces.boxed;
@@ -324,54 +323,66 @@ component TrackLine inherits Row {
     pressed: touch.pressed;
     focused: root.chosen && root.action == 0;
 
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.play(); }
-    }
+    Rectangle {
+        accessible-role: button;
+        accessible-label: root.entry.title + " " + root.entry.subtitle;
+        accessible-action-default => { root.play(); }
 
-    HorizontalLayout {
-        padding-left: min(12px, root.inset);
-        padding-right: min(10px, root.inset);
-        spacing: Form.slim ? 8px : 12px;
-
-        GlowText {
-            width: Form.slim ? 24px : 28px;
-            text: root.entry.position;
-            lit: root.active;
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.play(); }
         }
 
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 3px;
+        HorizontalLayout {
+            padding-left: min(12px, root.inset);
+            padding-right: min(10px, root.inset) + (root.controls ? 2 * (root.tool + root.gap) : 0px);
+            spacing: root.gap;
 
             GlowText {
-                text: root.entry.title;
-                font-size: 15px;
-                font-weight: root.active ? Tokens.weight-semibold : Tokens.weight-medium;
-                rest: 0.82;
+                width: Form.slim ? 24px : 28px;
+                text: root.entry.position;
                 lit: root.active;
             }
 
-            if root.entry.subtitle != "" && root.height >= 44px: Text {
-                text: root.entry.subtitle;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+
+                GlowText {
+                    text: root.entry.title;
+                    font-size: 15px;
+                    font-weight: root.active ? Tokens.weight-semibold : Tokens.weight-medium;
+                    rest: 0.82;
+                    lit: root.active;
+                }
+
+                if root.entry.subtitle != "" && root.height >= 44px: Text {
+                    text: root.entry.subtitle;
+                    color: Theme.muted-highlight;
+                    font-size: 13px;
+                    overflow: elide;
+                }
+            }
+
+            Text {
+                width: Form.slim ? 46px : 64px;
+                horizontal-alignment: right;
+                text: root.entry.duration;
                 color: Theme.muted-highlight;
                 font-size: 13px;
-                overflow: elide;
+                vertical-alignment: center;
             }
         }
+    }
 
-        Text {
-            width: Form.slim ? 46px : 64px;
-            horizontal-alignment: right;
-            text: root.entry.duration;
-            color: Theme.muted-highlight;
-            font-size: 13px;
-            vertical-alignment: center;
-        }
+    if root.controls: HorizontalLayout {
+        x: parent.width - self.width - min(10px, root.inset);
+        width: 2 * root.tool + root.gap;
+        spacing: root.gap;
 
-        if root.controls: IconButton {
-            size: min(36px, root.height - 4px);
+        IconButton {
+            size: root.tool;
             focused: root.chosen && root.action == 1;
             y: (parent.height - self.height) / 2;
             icon: @image-url("assets/icons/skip-forward.svg");
@@ -380,8 +391,8 @@ component TrackLine inherits Row {
             clicked => { root.play-next(); }
         }
 
-        if root.controls: IconButton {
-            size: min(36px, root.height - 4px);
+        IconButton {
+            size: root.tool;
             focused: root.chosen && root.action == 2;
             y: (parent.height - self.height) / 2;
             icon: @image-url("assets/icons/plus.svg");

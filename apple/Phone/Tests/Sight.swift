@@ -12,6 +12,10 @@ struct Look {
     return Double(sum) / Double(greys.count)
   }
 
+  func changedPlaces(from other: Look) -> Int {
+    zip(greys, other.greys).filter { abs(Int($0) - Int($1)) > 16 }.count
+  }
+
   var isEmpty: Bool {
     guard let darkest = greys.min(), let brightest = greys.max() else { return true }
 
@@ -53,6 +57,6 @@ extension FingerTest {
 
     let after = look(at: frame)
 
-    return !before.isEmpty && !after.isEmpty && after.difference(from: before) > 1
+    return !before.isEmpty && !after.isEmpty && after.changedPlaces(from: before) > 2
   }
 }

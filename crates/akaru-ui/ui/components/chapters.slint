@@ -98,14 +98,17 @@ export component ChapterLine inherits Rectangle {
     border-radius: Look.row-corner;
     background: Theme.ink.with-alpha(line-hit.has-hover || root.focused ? 0.09 : root.started ? 0.055 : ChapterForm.carded ? 0.035 : 0);
     animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-    accessible-role: button;
-    accessible-label: root.chapter.name + (root.chapter.read ? ", read" : root.started ? ", in progress" : "");
-    accessible-action-default => { root.read(); }
     changed focused => { if self.focused { root.reveal(self.absolute-position.y); } }
 
-    line-hit := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.read(); }
+    Rectangle {
+        accessible-role: button;
+        accessible-label: root.chapter.name + (root.chapter.read ? ", read" : root.started ? ", in progress" : "");
+        accessible-action-default => { root.read(); }
+
+        line-hit := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.read(); }
+        }
     }
 
     if !ChapterForm.carded: RowRule { inset: 0px; }
@@ -159,6 +162,7 @@ export component ChapterLine inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
                 horizontal-stretch: 1;
+                accessible-role: none;
             }
 
             if root.started && root.chapter.page > 0: Text {

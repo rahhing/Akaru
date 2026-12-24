@@ -28,19 +28,53 @@ final class SystemTests: FingerTest {
     keep("system reduce motion \(wanted ? "on" : "off")")
   }
 
+  private func wayOfAFlickedShelf(_ name: String, over wanted: CGFloat = 0) -> CGFloat {
+    let finger: CGFloat = 80
+    let card = { self.things.last { $0.name == name && !$0.frame.isEmpty } }
+    var furthest: CGFloat = 0
+
+    for _ in 0..<3 where furthest <= wanted {
+      if furthest > 0, let moved = card() { drag(from: at(spot(of: moved)), across: finger * 2) }
+
+      guard let before = find(name) else { return 0 }
+
+      drag(from: at(spot(of: before)), across: -finger, flung: true)
+      rest(1.5)
+      furthest = max(
+        furthest, (before.frame.minX - (card()?.frame.minX ?? -screen.width)) / finger)
+    }
+
+    return furthest
+  }
+
   func testReduceMotionOfTheSystemIsFollowed() {
+    addTeardownBlock { await self.reduceMotion(false) }
     reduceMotion(true)
-    start("--route", "settings:look-and-feel")
-    wait(for: "Cards to swipe through", seconds: 40)
+    start()
+    wait(for: "Glass Harbor", seconds: 40)
+    rest(0.8)
+
+    let still = wayOfAFlickedShelf("Orbit of Ash, Episode 3")
+
+    keep("shelf without motion")
+    XCTAssertEqual(still, 1, accuracy: 0.35, "the shelf rolled on")
+    go(to: "Settings")
+    press("Look and feel")
+    wait(for: "Cards to swipe through")
     reach("Animations", across: isTablet ? 0.7 : 0.5)
+    until("the setting") { shown("Like this device").contains(where: \.isChosen) }
     rest(0.5)
-    keep("animations reduced")
-    until("reduced animations") { shown("Reduced").contains(where: \.isChosen) }
+    keep("animations like the device")
+    app.terminate()
     reduceMotion(false)
-    app.activate()
-    until("full animations") { shown("Full").contains(where: \.isChosen) }
-    rest(0.5)
-    keep("animations full")
+    start()
+    wait(for: "Glass Harbor", seconds: 40)
+    rest(0.8)
+
+    let rolled = wayOfAFlickedShelf("Orbit of Ash, Episode 3", over: still + 0.5)
+
+    keep("shelf with motion")
+    XCTAssertGreaterThan(rolled, still + 0.5, "the shelf stopped with the finger")
   }
 
   func testTheLightThemeHasALightKeyboard() {

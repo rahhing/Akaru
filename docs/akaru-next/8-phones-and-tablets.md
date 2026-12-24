@@ -181,7 +181,9 @@ running, or the first iPhone it finds, and these variables:
 | `AKARU_DEVICE=ipad` | takes an iPad |
 | `AKARU_SIMULATOR=UDID` | takes this Simulator |
 | `AKARU_PROFILE=dev` | builds without optimising, which is quicker |
-| `AKARU_FEATURES=stand-in` | builds Akaru so that it can use the made-up services of 8.6 |
+| `AKARU_STAGE=1` | builds Akaru so that it can use the made-up services of 8.6, starts them, sends Akaru there, and stops them at the end |
+| `AKARU_STAGE_PORT=4710` | another port for those services than 4700 |
+| `AKARU_PROPS=FOLDER`, `AKARU_VOICES=FOLDER` | where those services find their film, their music and the voices |
 | `AKARU_INSTALL_ONLY=1` | installs the app and does not start it |
 
 Without `--silent` a video plays through the speakers of the Mac. An argument Akaru does not know
@@ -264,7 +266,10 @@ The same services work for the tests on this computer, for a simulator and for a
 
 ```sh
 cargo run -p akaru-stage --features link -- --listen 127.0.0.1:4700
+AKARU_STAGE=1 scripts/mobile/run-ios-sim.sh --silent
 ```
+
+The second line starts them by itself.
 
 `--props FOLDER` keeps the film and the music it makes with ffmpeg, so a computer without ffmpeg can
 use a folder made elsewhere. `--voices FOLDER` offers the files that
@@ -304,8 +309,9 @@ build.
 
 Every test starts Akaru with `--silent`, so nothing is heard, and with `OnlyThisMac`, a small library
 that refuses each connection of the app that does not go to this Mac. Services made up on the same
-Mac can be reached, the internet cannot. The pictures of the made-up catalogue come from the
-internet, so a Simulator that has never loaded them shows none.
+Mac can be reached, also under the address the Mac has in its network, the internet cannot. The
+pictures of the made-up catalogue come from the internet, so a Simulator that has never loaded them
+shows none.
 
 A new test inherits `FingerTest`:
 
@@ -329,6 +335,48 @@ fills a field, `keep` stores a picture and `tell` a list of all names with their
 `hold` and `write` wait until the thing stands still. `go(to:)` in `Bar.swift` opens a place through
 the sheet, `moves(in:)` in `Sight.swift` compares two pictures. `AKARU_HOME` in the environment gives
 a test an empty data folder of its own.
+
+### With the made-up services
+
+```sh
+AKARU_STAGE=1 AKARU_PROPS=FOLDER AKARU_VOICES=FOLDER AKARU_SIMULATOR=UDID scripts/mobile/test-ios-sim.sh
+AKARU_STAGE=1 AKARU_BUILT=1 AKARU_SIMULATOR=UDID scripts/mobile/test-ios-sim.sh WatchTests SaveTests
+```
+
+The classes in `apple/Phone/Tests/Stage` do in the Simulator what `idle::touch_walk::live` does on
+the computer, against the services of 8.6. Without `AKARU_STAGE=1` they are skipped.
+
+| Tests | What the finger does |
+|---|---|
+| `BeginTests` | goes through the first start with a name, a style and Jellyfin, to Home |
+| `WatchTests` | plays an episode from Jellyfin or Emby, skips the opening, changes subtitles, sound and speed, and goes on to the next one; puts on every look of the player with the device turned; leaves the app and comes back; gets a call and loses its headphones |
+| `PlexTests` | signs in to Plex on its page inside of Akaru and plays an episode |
+| `SaveTests` | saves an episode, plays it with the server gone, and once more after the app's folder has moved |
+| `ListenTests` | fetches the voice and lets it read a book from a tapped line |
+| `TrackTests` | connects AniList on its page and with a token, edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
+| `ReadTests` | installs an extension and reads a web novel from it, saves a chapter of a manga and reads it with the source gone |
+| `StreamTests` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
+| `HearTests` | plays an album with its words, and a channel of Live TV |
+| `BrowseTests` | turns the seasons of a series, follows the schedule to a title, opens a title of Discover, and opens a pasted web link in Safari |
+| `FindTests` | finds a film with the filters of the search, and hides spoilers |
+| `AskTests` | asks Seerr for a season |
+| `PairTests` | pairs with a computer over Akaru Link and plays from its library |
+| `GuardTests` | locks a profile with a PIN and opens it again |
+| `VisitTests` | opens every place with all services there, and pulls a page down to refresh it |
+| `OwnTests` | names a film in Akaru’s folder and plays it, reads a manga of one's own, and finds both again after the app's folder has moved |
+
+They inherit `StageTest`, which tells the services to begin again and gives each test an empty home
+of its own. That home lies behind a link, as the one of a real iPhone does. `begin()` goes through
+the first start, `begin(withServer:)` with a media server. `heard("jellyfin")` lists what a service
+was asked, `checkUnderstood(by:)` fails when it did not understand something, and
+`tellStage("close/jellyfin")` closes it. `moveHome()` moves the app's folder as an update does.
+`announce("call")`, `"hang-up"` and `"unplug"` let `OnlyThisMac` tell the app about a call and about
+headphones that were pulled out, and `state()` reads what the lock screen shows, whether the screen
+stays on, and how many files the app may open.
+
+AniList sends its answer to port 43230 of the Mac, which all Simulators share. Run
+`TrackTests/testAniListIsConnectedInItsSheet` on one Simulator at a time, and give each a port of its
+own for the services with `AKARU_STAGE_PORT`.
 
 None of this replaces a device: sound, speed, heat, the edges around the camera and the keyboard of
 a real iPhone, iPad or Android device are untested.

@@ -276,12 +276,14 @@ component Voices inherits VerticalLayout {
             background: transparent;
             hovered: hit.has-hover;
             pressed: hit.pressed;
-            accessible-role: radio-button;
-            accessible-label: voice.name + ", " + voice.detail;
-            accessible-checkable: true;
-            accessible-checked: TtsData.voice == index;
-            accessible-action-default => { TtsData.command("voice", index); }
-            hit := PressArea { radius: line.border-radius; clicked => { TtsData.command("voice", index); } }
+            Rectangle {
+                accessible-role: radio-button;
+                accessible-label: voice.name + ", " + voice.detail;
+                accessible-checkable: true;
+                accessible-checked: TtsData.voice == index;
+                accessible-action-default => { TtsData.command("voice", index); }
+                hit := PressArea { radius: line.border-radius; clicked => { TtsData.command("voice", index); } }
+            }
             HorizontalLayout {
                 padding-left: min(14px, line.inset);
                 padding-right: min(14px, line.inset);

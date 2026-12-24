@@ -24,9 +24,6 @@ export component PhoneChapter inherits Rectangle {
     height: 60px;
     border-radius: Look.row-corner;
     background: touch.pressed ? Theme.ink.with-alpha(0.08) : transparent;
-    accessible-role: button;
-    accessible-label: root.chapter.name + (root.chapter.read ? ", read" : root.started ? ", in progress" : "");
-    accessible-action-default => { root.read(); }
 
     animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
@@ -39,12 +36,18 @@ export component PhoneChapter inherits Rectangle {
         }
     }
 
-    touch := TouchArea {
-        changed pressed => { if self.pressed { root.held = false; } }
-        clicked => {
-            if root.held { return; }
-            if root.selecting && root.chapter.selectable { root.toggle(); }
-            else { root.read(); }
+    Rectangle {
+        accessible-role: button;
+        accessible-label: root.chapter.name + (root.chapter.read ? ", read" : root.started ? ", in progress" : "");
+        accessible-action-default => { root.read(); }
+
+        touch := TouchArea {
+            changed pressed => { if self.pressed { root.held = false; } }
+            clicked => {
+                if root.held { return; }
+                if root.selecting && root.chapter.selectable { root.toggle(); }
+                else { root.read(); }
+            }
         }
     }
 
@@ -76,6 +79,7 @@ export component PhoneChapter inherits Rectangle {
                 font-size: 16px;
                 font-weight: Tokens.weight-semibold;
                 overflow: elide;
+                accessible-role: none;
             }
 
             if root.detail != "": Text {

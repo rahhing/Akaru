@@ -143,7 +143,7 @@ impl App {
 
     fn web_video_online(&self) -> Result<(), WebVideoError> {
         if cfg!(target_os = "ios") {
-            Err(WebVideoError::HelperMissing)
+            Err(WebVideoError::NotOnThisDevice)
         } else if self.is_offline_mode() {
             Err(WebVideoError::Offline)
         } else {

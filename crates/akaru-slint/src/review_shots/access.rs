@@ -6,7 +6,9 @@ use std::{
 };
 
 use i_slint_core::{
-    accessibility::{AccessibleStringProperty, nearest_accessible_item},
+    accessibility::{
+        AccessibleStringProperty, SupportedAccessibilityAction, nearest_accessible_item,
+    },
     input::FocusReason,
     item_tree::ParentItemTraversalMode,
     items::{
@@ -46,6 +48,7 @@ thread_local! {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Fault {
+    HiddenByAnotherControl,
     NoRole,
     NoName,
     SharesAnotherControl,
@@ -282,6 +285,30 @@ fn is_control(role: AccessibleRole) -> bool {
             | AccessibleRole::Text
             | AccessibleRole::Tree
     )
+}
+
+fn hides_what_it_holds(item: &ItemRc) -> bool {
+    !matches!(
+        item.accessible_role(),
+        AccessibleRole::None | AccessibleRole::Spinbox
+    ) && item
+        .supported_accessibility_actions()
+        .contains(SupportedAccessibilityAction::Default)
+}
+
+pub(super) fn buried_controls(ui: &AppWindow) -> Vec<(String, String)> {
+    every_item(ui)
+        .into_iter()
+        .filter(|item| {
+            is_control(item.accessible_role()) && item.is_visible() && !shown(item).is_empty()
+        })
+        .filter_map(|item| {
+            let outer = ancestors(&item).find(hides_what_it_holds)?;
+
+            Some((label(&item), label(&outer)))
+        })
+        .filter(|(inner, outer)| !outer.contains(inner.as_str()))
+        .collect()
 }
 
 fn look(item: &ItemRc) -> Option<String> {
@@ -532,7 +559,10 @@ fn faults_when_tabbing(ui: &AppWindow) -> Vec<(Fault, String, String)> {
     }
 
     let mut unfocused = Vec::new();
-    let mut found = Vec::new();
+    let mut found: Vec<_> = buried_controls(ui)
+        .into_iter()
+        .map(|(inner, outer)| (Fault::HiddenByAnotherControl, inner, outer))
+        .collect();
 
     for clickable in &clickables {
         let key = identity(&clickable.control);
@@ -743,7 +773,7 @@ const EXCEPTIONS: [Exception; 37] = [
     },
     Exception {
         fault: Fault::NoRole,
-        control: "BackdropSpotlight::meta-touch",
+        control: "RailTouch::root < Rectangle <  < SpotlightMotion::root",
         reason: Reason::SameActionOnAnotherControl,
     },
     Exception {
@@ -828,7 +858,7 @@ const EXCEPTIONS: [Exception; 37] = [
     },
     Exception {
         fault: Fault::NoFocusTarget,
-        control: "PillChip::touch < PillChip::root < SpotlightOverlay::all",
+        control: "PillChip::touch < Rectangle < PillChip::root < SpotlightOverlay::all",
         reason: Reason::AKeyDoesTheSame,
     },
     Exception {

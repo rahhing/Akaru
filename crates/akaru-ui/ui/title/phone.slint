@@ -21,8 +21,8 @@ component PhoneEpisode inherits EpisodeBase {
     border-radius: Look.row-corner;
     background: root.pressed ? Theme.ink.with-alpha(0.08) : transparent;
     controls-x: self.width - 40px;
-    reveal-right: words.x + words.width;
-    reveal-y: 6px;
+    reveal-right: self.width - 46px;
+    reveal-y: (self.height - 36px) / 2;
 
     still := EpisodeStill {
         x: 0px;
@@ -37,7 +37,7 @@ component PhoneEpisode inherits EpisodeBase {
     words := VerticalLayout {
         x: still.width + 14px;
         y: 0px;
-        width: parent.width - self.x - 46px;
+        width: root.reveal-right - self.x - (root.protected-episode ? 72px : 0px);
         height: parent.height;
         alignment: center;
         spacing: 4px;
