@@ -149,7 +149,7 @@ impl PlayerController {
         let is_loaded = snapshot.phase == PlaybackPhase::Ready
             && snapshot.path.as_deref() == Some(&playback.parts[self.part.get()].source.uri);
 
-        if !is_loaded || self.host.is_none() {
+        if !is_loaded {
             return;
         }
 

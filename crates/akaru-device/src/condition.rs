@@ -5,6 +5,7 @@ const LONGER_PAUSES: u32 = 4;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Condition {
     pub shown: bool,
+    pub small_window: bool,
     pub away: bool,
     pub visit: u64,
     pub saving_power: bool,
@@ -24,6 +25,7 @@ impl Default for Condition {
     fn default() -> Self {
         Self {
             shown: true,
+            small_window: false,
             away: false,
             visit: 0,
             saving_power: false,
@@ -35,6 +37,10 @@ impl Default for Condition {
 }
 
 impl Condition {
+    pub fn is_watched(self) -> bool {
+        self.shown || self.small_window
+    }
+
     pub fn spares_power(self) -> bool {
         self.saving_power || self.hot
     }
@@ -48,7 +54,7 @@ impl Condition {
     }
 
     pub fn preloading(self) -> Preloading {
-        if !self.shown || self.spares_data() {
+        if !self.is_watched() || self.spares_data() {
             Preloading::Nothing
         } else if self.spares_power() {
             Preloading::NextOnly
@@ -58,7 +64,7 @@ impl Condition {
     }
 
     pub fn shares_torrents(self) -> bool {
-        self.shown && !self.spares_power() && !self.spares_data()
+        self.is_watched() && !self.spares_power() && !self.spares_data()
     }
 
     pub fn downloads_unasked(self) -> bool {
@@ -157,6 +163,20 @@ mod tests {
             assert!(condition.prefers_small_streams());
             assert_eq!(condition.preloading(), Preloading::Nothing);
         }
+    }
+
+    #[test]
+    fn a_film_in_the_small_window_keeps_what_it_needs_while_the_interface_rests() {
+        let watching = Condition {
+            shown: false,
+            small_window: true,
+            ..Condition::default()
+        };
+
+        assert!(watching.is_watched());
+        assert!(!watching.decorates());
+        assert!(watching.shares_torrents());
+        assert_eq!(watching.preloading(), Preloading::Freely);
     }
 
     #[test]
