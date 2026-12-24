@@ -19,10 +19,10 @@ use super::{
     step,
 };
 use crate::{
-    AppWindow, BackdropSpotlightData, DownloadsData, Form, HomeData, LinkData, MangaImage,
-    MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation, PageKind,
-    PlaybackFailure, SafeEdges, SettingsData, SpotlightData, TitleMenu, VideoData, appearance,
-    form,
+    AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LinkData,
+    MangaImage, MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation,
+    PageKind, PlaybackFailure, SafeEdges, SettingsData, SpotlightData, TitleMenu, VideoData,
+    appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -1108,6 +1108,29 @@ fn return_and_scrolling_put_the_keyboard_away() {
 
     assert!(walk.press(Key::Return));
     assert!(walk.writes());
+}
+
+#[test]
+fn a_closed_sheet_leaves_the_keyboard_away() {
+    if !runs_alone("a_closed_sheet_leaves_the_keyboard_away") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let extensions = walk.ui.global::<ExtensionsData>();
+
+    walk.settle();
+    walk.open(Page::Extensions(Default::default()), PageKind::Extensions);
+    walk.write_in("Search extensions");
+    extensions.set_modal("consent".into());
+    walk.wait(Duration::from_millis(600));
+
+    assert!(!walk.writes());
+
+    extensions.set_modal(Default::default());
+    walk.wait(Duration::from_millis(600));
+
+    assert!(!walk.writes());
 }
 
 #[test]

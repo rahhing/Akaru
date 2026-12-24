@@ -16,7 +16,7 @@ use i_slint_core::{
 };
 use slint::{ComponentHandle, Timer, TimerMode};
 
-use crate::{AppWindow, FieldFocus, FocusState, Motion, ShellLayout, keys::Pressed};
+use crate::{AppWindow, FieldFocus, FocusState, Form, Motion, ShellLayout, keys::Pressed};
 
 const GLIDE_STEP: Duration = Duration::from_millis(16);
 const GLIDE_STEPS: u32 = 16;
@@ -316,9 +316,14 @@ impl Roam {
     }
 
     fn remember_behind(&self, ui: &AppWindow) {
-        self.behind
-            .borrow_mut()
-            .push(native(ui).map(|item| item.downgrade()).unwrap_or_default());
+        let touched = ui.global::<Form>().get_touch();
+
+        let behind = native(ui)
+            .filter(|item| !(touched && item.downcast::<TextInput>().is_some()))
+            .map(|item| item.downgrade())
+            .unwrap_or_default();
+
+        self.behind.borrow_mut().push(behind);
         self.count_sheets(ui);
     }
 
