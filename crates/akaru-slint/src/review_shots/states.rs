@@ -13,7 +13,7 @@ use std::{
 };
 
 use akaru_app::{
-    App, LibraryId, LiveTvTab, MediaBrowserKind, MemorySecretStore, StartConfig,
+    App, LibraryId, LiveTvTab, MediaBrowserKind, MemorySecretStore, ProfileSettings, StartConfig,
     live_tv::{Guide, GuideRange},
 };
 use axum::{
@@ -45,7 +45,7 @@ use crate::{
     LibrariesData, LibraryData, LibraryTile, LiveTvData, MangaData, MangaShelf, MusicCardData,
     MusicData, MyListsData, Notice, NoticeAct, NoticeKind, Notices, NovelsData, Options, PageKind,
     PlexDiscoverData, PlexDiscoverRail, Poster, ScheduleData, SeerrData, SeerrRail, ShellLayout,
-    StatsData, Styles, bind_session,
+    StatsData, Styles, appearance, bind_session,
     navigation::Page,
     pages::{live_tv, notice},
     prepare_profile,
@@ -58,6 +58,7 @@ use crate::{
 const GUIDE_START: i64 = 1_800_000_000;
 const CHILD: &str = "AKARU_STATES_CHILD";
 const SIZES: [(u32, u32); 2] = [(1024, 640), (1440, 900)];
+const LONG_NAME: &str = "International Web Novel Collection of Translated Adventures";
 const TECHNICAL: [&str; 8] = [
     "http", "request", "status", "error", "500", "api", "json", "timeout",
 ];
@@ -618,6 +619,52 @@ fn page_headings_share_one_place_in_a_small_window() {
 #[test]
 fn page_headings_share_one_place_in_a_large_window() {
     headings_agree(SIZES[1]);
+}
+
+#[test]
+fn a_long_heading_stays_inside_a_small_window() {
+    long_headings_fit(SIZES[0]);
+}
+
+#[test]
+fn a_long_heading_stays_inside_a_large_window() {
+    long_headings_fit(SIZES[1]);
+}
+
+fn long_headings_fit((width, height): (u32, u32)) {
+    let (pump, ui, _context) = review_window(width, height);
+    let library = ui.global::<LibraryData>();
+    let novels = ui.global::<NovelsData>();
+
+    styles::offer(&ui);
+    library.set_name(LONG_NAME.into());
+    library.set_count("1204 titles".into());
+    novels.set_grid_title(LONG_NAME.into());
+    novels.set_grid(true);
+
+    for style in STYLES {
+        let mut settings = ProfileSettings::default();
+
+        settings.appearance.style = style.key.into();
+        appearance::apply(&ui, &settings, &[]);
+
+        for page in [PageKind::Library, PageKind::Novels] {
+            ui.set_page(page);
+            rest(&pump);
+
+            let found = labelled(&ui, AccessibleStringProperty::Id, "page-heading");
+
+            assert_eq!(found.len(), 1, "{}: {page:?}", style.key);
+
+            let heading = found[0];
+
+            assert!(
+                heading.size.width > 200. && heading.max_x() <= width as f32 - 16.,
+                "{} {page:?} at {width}: {heading:?}",
+                style.key
+            );
+        }
+    }
 }
 
 fn headings_agree((width, height): (u32, u32)) {
