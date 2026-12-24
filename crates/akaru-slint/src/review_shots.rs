@@ -667,10 +667,12 @@ fn review_screens() {
 
     library_shots(&shots);
 
+    let window_buttons = shots.ui.get_window_buttons();
+
     shots.ui.set_native_frame(true);
     shots.ui.set_window_buttons(false);
     shots.take("100-native-frame-content.png");
-    shots.ui.set_window_buttons(true);
+    shots.ui.set_window_buttons(window_buttons);
     shots.ui.set_native_frame(false);
 
     let hover = shots.ui.global::<HoverCard>();
