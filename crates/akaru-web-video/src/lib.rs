@@ -1,4 +1,4 @@
-use std::{path::PathBuf, time::Duration};
+use std::{fmt, path::PathBuf, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -6,9 +6,15 @@ use url::Url;
 #[cfg(not(target_os = "ios"))]
 mod client;
 
-#[derive(Clone, Debug, Hash, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Hash, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(try_from = "String")]
 pub struct WebLink(String);
+
+impl fmt::Debug for WebLink {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("WebLink(..)")
+    }
+}
 
 impl WebLink {
     pub fn parse(input: &str) -> Option<Self> {
@@ -17,7 +23,7 @@ impl WebLink {
 
         if !matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https")
             || input.len() > 16384
-            || input.chars().any(char::is_whitespace)
+            || input.chars().any(|c| c.is_whitespace() || c.is_control())
         {
             return None;
         }
@@ -232,6 +238,41 @@ impl Helper {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_failure_has_a_short_message_and_round_trips() {
+        use WebVideoError::*;
+
+        for reason in [
+            HelperMissing,
+            StartFailed,
+            Unsupported,
+            SignIn,
+            Country,
+            Removed,
+            LiveOnly,
+            NoAnswer,
+            Refused,
+            NoFfmpeg,
+            Disk,
+            DiskFull,
+            Cancelled,
+            TimedOut,
+            Offline,
+            QualityMissing,
+            Stopped,
+            InvalidReply,
+            TooLarge,
+            Merge,
+        ] {
+            let event = Event::Failed { reason };
+            let encoded = serde_json::to_string(&event).unwrap();
+            let decoded = serde_json::from_str::<Event>(&encoded).unwrap();
+
+            assert_eq!(decoded, event);
+            assert!((1..80).contains(&reason.to_string().len()));
+        }
+    }
 
     #[test]
     fn only_plain_web_links() {

@@ -1,7 +1,7 @@
 use std::{env, path::PathBuf, process::Stdio, time::Duration};
 
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::Command,
     time::timeout,
 };
@@ -28,7 +28,7 @@ fn program() -> Option<PathBuf> {
     let paths = env::var_os("PATH").unwrap_or_default();
 
     bundled
-        .chain(env::split_paths(&paths))
+        .chain(env::split_paths(&paths).filter(|dir| dir.is_absolute()))
         .map(|dir| dir.join(&name))
         .find(|path| path.is_file())
 }
@@ -75,7 +75,7 @@ impl Helper {
     async fn run(
         &self,
         request: Request,
-        mut progress: impl FnMut(Progress) -> Result<(), Error>,
+        progress: impl FnMut(Progress) -> Result<(), Error>,
     ) -> Result<Event, Error> {
         let program = self
             .program
@@ -113,9 +113,7 @@ impl Helper {
             _ => Error::StartFailed,
         })?;
         let mut input = serde_json::to_vec(&request).map_err(|_| Error::Disk)?;
-        let mut reader = BufReader::new(child.stdout.take().ok_or(Error::StartFailed)?);
-        let mut remaining = MAX_OUTPUT;
-        let mut line = Vec::new();
+        let reader = BufReader::new(child.stdout.take().ok_or(Error::StartFailed)?);
 
         input.push(b'\n');
         child
@@ -126,30 +124,40 @@ impl Helper {
             .await
             .map_err(|_| Error::Stopped)?;
 
-        loop {
-            line.clear();
+        read_events(reader, MAX_OUTPUT, progress).await
+    }
+}
 
-            let size = (&mut reader)
-                .take(MAX_LINE + 1)
-                .read_until(b'\n', &mut line)
-                .await
-                .map_err(|_| Error::Stopped)? as u64;
+async fn read_events(
+    mut reader: impl AsyncBufRead + Unpin,
+    mut remaining: u64,
+    mut progress: impl FnMut(Progress) -> Result<(), Error>,
+) -> Result<Event, Error> {
+    let mut line = Vec::new();
 
-            if size == 0 {
-                return Err(Error::Stopped);
-            }
-            if size > MAX_LINE || size > remaining {
-                return Err(Error::TooLarge);
-            }
-            remaining -= size;
-            if !line.ends_with(b"\n") {
-                return Err(Error::InvalidReply);
-            }
-            match serde_json::from_slice(&line).map_err(|_| Error::InvalidReply)? {
-                Event::Progress(update) => progress(update)?,
-                Event::Failed { reason } => return Err(reason),
-                event => return Ok(event),
-            }
+    loop {
+        line.clear();
+
+        let size = (&mut reader)
+            .take(MAX_LINE + 1)
+            .read_until(b'\n', &mut line)
+            .await
+            .map_err(|_| Error::Stopped)? as u64;
+
+        if size == 0 {
+            return Err(Error::Stopped);
+        }
+        if size > MAX_LINE || size > remaining {
+            return Err(Error::TooLarge);
+        }
+        remaining -= size;
+        if !line.ends_with(b"\n") {
+            return Err(Error::InvalidReply);
+        }
+        match serde_json::from_slice(&line).map_err(|_| Error::InvalidReply)? {
+            Event::Progress(update) => progress(update)?,
+            Event::Failed { reason } => return Err(reason),
+            event => return Ok(event),
         }
     }
 }
@@ -212,6 +220,60 @@ echo '{"type":"list","site":"Example","title":"Clips","entries":[],"count":0}'"#
         let result = helper.look_up(&link()).await;
 
         assert_eq!(result, Err(Error::TimedOut));
+    }
+
+    #[tokio::test]
+    async fn progress_lines_share_one_output_budget() {
+        let line = b"{\"type\":\"progress\",\"bytes\":25,\"total\":50,\"speed\":5,\"step\":\"downloading\"}\n";
+        let input = line.repeat(2);
+        let mut seen = Vec::new();
+
+        let result = read_events(input.as_slice(), line.len() as u64, |event| {
+            seen.push(event.bytes);
+            Ok(())
+        })
+        .await;
+
+        assert_eq!(seen, [25]);
+        assert_eq!(result, Err(Error::TooLarge));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn dropping_a_lookup_kills_the_process() {
+        let (dir, helper) = fake(
+            r#"echo $$ > "$0.pid"
+exec sleep 30"#,
+        );
+        let pid = dir.path().join("helper.pid");
+        let task = tokio::spawn(async move { helper.look_up(&link()).await });
+
+        let process = timeout(Duration::from_secs(3), async {
+            loop {
+                if let Ok(value) = fs::read_to_string(&pid)
+                    && let Ok(id) = value.trim().parse::<u32>()
+                {
+                    break PathBuf::from(format!("/proc/{id}"));
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+
+        assert!(process.is_dir());
+
+        task.abort();
+
+        assert!(task.await.unwrap_err().is_cancelled());
+
+        timeout(Duration::from_secs(3), async {
+            while process.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
     }
 
     #[tokio::test]

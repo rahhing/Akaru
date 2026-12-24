@@ -89,8 +89,8 @@ pub struct Prepared {
     pub streaming: Option<Box<StreamingPlayback>>,
     pub live: Option<Box<LivePlayback>>,
     pub link: Option<Box<LinkPlayback>>,
-    pub trailer: Option<StreamRelay>,
-    pub web: Option<WebMedia>,
+    pub trailer: Option<Box<StreamRelay>>,
+    pub web: Option<Box<WebMedia>>,
 }
 
 pub struct WebMedia {
@@ -355,7 +355,7 @@ pub async fn prepare(
                 streaming: None,
                 live: None,
                 link: None,
-                trailer: Some(relay),
+                trailer: Some(Box::new(relay)),
                 web: None,
             })
         }
@@ -777,7 +777,7 @@ fn web_media(
         live: None,
         link: None,
         trailer: None,
-        web: Some(web),
+        web: Some(Box::new(web)),
     }
 }
 

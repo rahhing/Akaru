@@ -387,6 +387,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn playlists_keep_the_full_count_and_only_return_playable_entries() {
+        let support = Support {
+            javascript: true,
+            ffmpeg: true,
+        };
+        let link = WebLink::parse("https://example.org/list").unwrap();
+        let clip: serde_json::Value = serde_json::from_str(include_str!("qualities.json")).unwrap();
+        let mut missing = clip.clone();
+
+        missing["formats"] = serde_json::json!([]);
+        missing["ext"] = serde_json::json!("html");
+
+        let list = serde_json::from_value(serde_json::json!({
+            "_type": "playlist",
+            "id": "list",
+            "title": "Short films",
+            "webpage_url": link,
+            "extractor": "generic",
+            "extractor_key": "Generic",
+            "entries": [clip, missing]
+        }))
+        .unwrap();
+        let Event::List(list) = lookup(&support, list, link).unwrap() else {
+            panic!()
+        };
+
+        assert_eq!(list.title, "Short films");
+        assert_eq!(list.site, "Generic");
+        assert_eq!(list.count, 2);
+        assert_eq!(list.entries.len(), 1);
+        assert_eq!(list.entries[0].link.as_str(), "https://example.org/watch");
+        assert_eq!(list.entries[0].qualities[0].choice.id, "clip");
+    }
+
+    #[test]
     fn reports_short_errors_without_site_messages() {
         let cases = [
             (PortError::UnsupportedUrl("x".into()), Error::Unsupported),

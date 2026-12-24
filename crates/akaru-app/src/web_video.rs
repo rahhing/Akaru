@@ -320,10 +320,11 @@ mod tests {
         let choice = video.qualities[0].choice.clone();
 
         let job = request(&video, &choice, crate::ProfileId::new("one")).unwrap();
+        let stored = serde_json::to_string(&(&job.payload, &job.attachments)).unwrap();
         let playback = WebPlayback { video, choice };
         let source = playback.source().unwrap();
 
-        assert!(!format!("{job:?}").contains("temporary"));
+        assert!(!stored.contains("temporary"));
         assert_eq!(job.attachments.len(), 2);
         assert!(
             matches!(job.payload, Payload::WebVideo(ref web) if web.relative_path == "Web/Clips/Short _ film [1].mp4")
