@@ -2,6 +2,7 @@ mod credentials;
 mod file_sets;
 mod model;
 mod offline;
+mod saved_episode;
 mod server_items;
 mod sync_rules;
 pub mod trip;
@@ -21,11 +22,14 @@ use akaru_types::{EpisodeRef, ExtensionId, ProfileId, TitleKey};
 use tokio::sync::broadcast;
 
 pub(crate) use self::credentials::ServerCredentials;
-pub use self::model::{
-    DebridDownloadRequest, DownloadError, FileSetDownloadFile, FileSetDownloadRequest,
-    OnlineStreamDownloadRequest, OnlineSubtitleSpec, SyncReport, SyncRulesReport,
+pub use self::{
+    model::{
+        DebridDownloadRequest, DownloadError, FileSetDownloadFile, FileSetDownloadRequest,
+        OnlineStreamDownloadRequest, OnlineSubtitleSpec, SyncReport, SyncRulesReport,
+    },
+    saved_episode::SavedEpisode,
 };
-use crate::App;
+use crate::{App, EpisodeCard};
 
 pub(crate) fn spawn_event_bridge(downloads: &Arc<DownloadEngine>, scope: &akaru_core::AppScope) {
     let mut rx = downloads.subscribe();
@@ -307,6 +311,17 @@ impl App {
 
         self.downloads
             .local_copy(&profile.id, key, episode)
+            .ok()
+            .flatten()
+    }
+
+    pub fn saved_episode(&self, episode: &EpisodeCard) -> Option<LocalCopy> {
+        let profile = self.active_profile()?;
+
+        self.downloads
+            .find_local_copy(&profile.id, |job| {
+                SavedEpisode::of(job).matches(&episode.title_key, episode)
+            })
             .ok()
             .flatten()
     }

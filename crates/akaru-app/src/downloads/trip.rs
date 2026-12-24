@@ -9,10 +9,7 @@ use akaru_downloads::{
 };
 use akaru_servers::{Health, HubKind, MediaKind, PageRequest};
 
-use super::{
-    DownloadError,
-    server_items::{episode_ref_for_item, prepare_server_item},
-};
+use super::{DownloadError, server_items::ServerDownloads};
 use crate::{App, media::MediaProfile};
 
 pub struct Plan {
@@ -39,6 +36,7 @@ impl Plan {
         let Some(bytes) = size(&job) else {
             return false;
         };
+
         if self.jobs.len() >= self.limit || !fits(self.bytes, bytes, self.cap) {
             return false;
         }
@@ -56,6 +54,7 @@ fn size(job: &EnqueueRequest) -> Option<u64> {
     let Payload::HttpFile(http) = &job.payload else {
         return None;
     };
+
     if !job.attachments.is_empty() {
         return None;
     }
@@ -73,6 +72,7 @@ impl App {
         if self.is_offline_mode() || !(1..=5).contains(&count) || cap_bytes == 0 {
             return Err(DownloadError::NotDownloadable);
         }
+
         let (media, profile) = self.media_profile()?;
         let owner = profile.profile.profile().id.clone();
         let cancelled = profile.profile.cancellation();
@@ -90,12 +90,16 @@ impl App {
             .into_iter()
             .map(|job| job.global_key)
             .collect();
+
         profile.restore(&media).await?;
+
         let mut attempts = 0;
+
         'servers: for session in profile.sessions() {
             if self.is_offline_mode() || cancelled.is_cancelled() {
                 return Err(DownloadError::NotDownloadable);
             }
+
             let (Some(hubs), Some(browse), Some(_)) = (
                 session.source.hubs(),
                 session.source.browse(),
@@ -106,9 +110,11 @@ impl App {
             let Ok(rails) = hubs.hubs(None, 12).await else {
                 continue;
             };
-            // Only the first recommendation for a season may expand it. If
-            // its next episode failed measurement or exceeded the cap, a
-            // repeated rail must not jump over that episode.
+            let server_downloads = ServerDownloads {
+                media: &media,
+                media_profile: &profile,
+                session: &session,
+            };
             let mut seasons = BTreeSet::new();
             for anchor in rails
                 .iter()
@@ -125,7 +131,9 @@ impl App {
                 {
                     continue;
                 }
+
                 let mut candidates = vec![anchor.clone()];
+
                 if let Some(parent) = &anchor.parent
                     && let Ok(page) = browse
                         .children(
@@ -156,23 +164,16 @@ impl App {
                     if self.is_offline_mode() || cancelled.is_cancelled() {
                         return Err(DownloadError::NotDownloadable);
                     }
-                    let Ok(mut request) = prepare_server_item(
-                        &profile,
-                        &owner,
-                        &session,
-                        episode,
-                        None,
-                        Some(episode.key.clone()),
-                        episode_ref_for_item(episode),
-                        false,
-                    )
-                    .await
+
+                    let Ok(mut request) =
+                        server_downloads.prepare(episode.clone(), None, false).await
                     else {
                         break;
                     };
                     let Payload::HttpFile(http) = &mut request.payload else {
                         break;
                     };
+
                     for part in std::iter::once(&mut http.primary).chain(&mut http.additional_parts)
                     {
                         part.source.expected_bytes =
@@ -181,7 +182,6 @@ impl App {
                             break;
                         }
                     }
-                    // Do not skip ahead to a later episode when this one cannot fit.
                     if !plan.add(request) {
                         break;
                     }
@@ -194,10 +194,9 @@ impl App {
         Ok(plan)
     }
 
-    /// Consumes the exact measured requests instead of resolving a potentially
-    /// different version when the user confirms. Never deletes existing files.
     pub fn start_trip(&self, plan: Plan) -> Result<usize, DownloadError> {
         let (_, active) = self.media_profile()?;
+
         if self.is_offline_mode()
             || plan.created.elapsed() > Duration::from_secs(600)
             || !plan.profile.ptr_eq(&Arc::downgrade(&active))
@@ -205,7 +204,9 @@ impl App {
         {
             return Err(DownloadError::NotDownloadable);
         }
+
         let mut queued = 0;
+
         for request in plan.jobs {
             if self.is_offline_mode() || active.profile.cancellation().is_cancelled() {
                 break;
@@ -226,6 +227,7 @@ impl App {
             return Vec::new();
         };
         let mut lines = Vec::new();
+
         if let Some(profile) = self
             .media
             .as_ref()
@@ -278,6 +280,7 @@ impl App {
                     format!("{} · {} · {label}", server.name, server.backend.as_str())
                 }
             });
+
             lines = ordered_checks(checks).await;
             if owner.check_open().is_err()
                 || !self
@@ -290,7 +293,9 @@ impl App {
         if lines.is_empty() {
             lines.push("No media servers connected".into());
         }
+
         let signed_in = owner.anilist_state().ok();
+
         lines.push(format!(
             "AniList · {}",
             match signed_in {
@@ -333,6 +338,7 @@ async fn ordered_checks<F: Future<Output = String>>(
 
     let mut pending = FuturesUnordered::new();
     let mut rows = Vec::new();
+
     for (index, check) in checks.enumerate() {
         pending.push(async move { (index, check.await) });
         if pending.len() == 3
@@ -373,6 +379,7 @@ mod tests {
     #[test]
     fn checks_fill_vacancies_while_first_is_pending_and_restore_order() {
         use futures_util::FutureExt;
+
         let (release, gate) = tokio::sync::oneshot::channel::<()>();
         let mut gate = Some(gate);
         let completed = std::cell::Cell::new(0);
@@ -388,9 +395,12 @@ mod tests {
             }
         });
         let mut report = Box::pin(ordered_checks(checks));
+
         assert!(report.as_mut().now_or_never().is_none());
         assert_eq!(completed.get(), 7);
+
         release.send(()).unwrap();
+
         assert_eq!(
             report.now_or_never().unwrap(),
             ["0", "1", "2", "3", "4", "5", "6", "7"]

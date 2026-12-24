@@ -47,11 +47,24 @@ pub struct Progress {
 pub struct EpisodeCard {
     pub title_key: TitleKey,
     pub reference: EpisodeRef,
+    pub season: Option<u32>,
     pub title: String,
     pub overview: String,
     pub thumbnail: Option<String>,
     pub duration: Option<MediaDuration>,
     pub availability: Vec<Availability>,
+}
+
+impl EpisodeCard {
+    pub fn server_items(&self) -> impl Iterator<Item = TitleKey> {
+        self.availability.iter().filter_map(|source| match source {
+            Availability::ServerItem { server, item, .. } => Some(TitleKey::Server {
+                server: server.clone(),
+                item: item.clone(),
+            }),
+            _ => None,
+        })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -696,6 +709,7 @@ impl Catalog {
         EpisodeCard {
             title_key: card.key.clone(),
             reference,
+            season: None,
             title,
             overview: SEEDS[index % SEEDS.len()].overview.to_owned(),
             thumbnail: Some(format!(

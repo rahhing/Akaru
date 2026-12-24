@@ -1232,6 +1232,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         episode: Box::new(akaru_app::EpisodeCard {
             title_key: key.clone(),
             reference: akaru_app::EpisodeRef::Movie,
+            season: None,
             title: TITLE.into(),
             overview: String::new(),
             thumbnail: None,

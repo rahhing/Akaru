@@ -123,7 +123,7 @@ pub use context::ProfilePreferenceError;
 pub use continuity::{Continuity, ContinuityError, EpisodeWatchState, ResumePoint};
 pub use downloads::{
     DebridDownloadRequest, DownloadError, FileSetDownloadFile, FileSetDownloadRequest,
-    OnlineStreamDownloadRequest, OnlineSubtitleSpec, SyncReport, SyncRulesReport,
+    OnlineStreamDownloadRequest, OnlineSubtitleSpec, SavedEpisode, SyncReport, SyncRulesReport,
     format_download_state, trip,
 };
 pub use local_library::{

@@ -11,9 +11,9 @@ use std::{
 };
 
 use akaru_app::{
-    ActionOutcome, AnimeQuery, Availability, Card, CopyLocation, EpisodeCard, EpisodeCopy,
-    EpisodeRef, ItemAction, LoadPolicy, MediaAction, ServerSeason, SourcePin, TitleKey, TitleKind,
-    TitleView, View, streaming::StreamingSource,
+    ActionOutcome, AnimeQuery, Availability, Card, CopyLocation, EnqueueOutcome, EpisodeCard,
+    EpisodeCopy, EpisodeRef, ItemAction, LoadPolicy, MediaAction, ServerSeason, SourcePin,
+    TitleKey, TitleKind, TitleView, View, streaming::StreamingSource,
 };
 use akaru_focus::{Flow, Focus, Row, RowId, Target};
 pub use episodes::episode_columns;
@@ -147,6 +147,19 @@ fn action_label(action: &MediaAction) -> &'static str {
         MediaAction::Play { .. } => "Play",
         MediaAction::Match { .. } => "Match",
         MediaAction::Delete { .. } => "Delete",
+    }
+}
+
+fn queued(outcomes: &[EnqueueOutcome]) -> String {
+    let added = outcomes
+        .iter()
+        .filter(|outcome| matches!(outcome, EnqueueOutcome::Enqueued(_)))
+        .count();
+
+    match added {
+        0 => "Already in Downloads".to_owned(),
+        1 => "Added to Downloads".to_owned(),
+        _ => format!("Queued {added} downloads"),
     }
 }
 
@@ -1404,28 +1417,24 @@ impl TitleController {
     }
 
     fn download_episode(self: &Rc<Self>, chosen: i32) {
-        let Some(mut episode) = self.selected_episode(Some(chosen)) else {
+        let Some(episode) = self.selected_episode(Some(chosen)) else {
             return;
         };
 
-        episode.title_key = self.key.clone();
         self.set_episode_pending(chosen, DownloadPhase::Queued);
 
         let app = self.ctx.app.clone();
-        let series_title = self.card.borrow().title.clone();
         let weak = Rc::downgrade(self);
 
         self.ctx.spawn(
-            async move { app.download_episode(&episode, Some(&series_title)).await },
+            async move { app.download_episode(&episode).await },
             move |result| {
                 let Some(controller) = weak.upgrade() else {
                     return;
                 };
 
                 match result {
-                    Ok(_) => {
-                        controller.ctx.toast("Added to Downloads");
-                    }
+                    Ok(outcome) => controller.ctx.toast(&queued(&[outcome])),
                     Err(error) => {
                         controller.set_episode_pending(chosen, DownloadPhase::Rejected);
                         controller.ctx.toast(&crate::text::explain(&error));
@@ -1444,7 +1453,7 @@ impl TitleController {
         self.ctx.spawn(
             async move {
                 match season {
-                    Some(season) => app.download_season(&key, &season).await,
+                    Some(season) => app.download_season(&season).await,
                     None => app.download_title(key).await,
                 }
             },
@@ -1454,13 +1463,7 @@ impl TitleController {
                 };
 
                 match result {
-                    Ok(outcomes) => {
-                        controller.ctx.toast(&format!(
-                            "Queued {} download{}",
-                            outcomes.len(),
-                            if outcomes.len() == 1 { "" } else { "s" }
-                        ));
-                    }
+                    Ok(outcomes) => controller.ctx.toast(&queued(&outcomes)),
                     Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             },
@@ -1515,6 +1518,7 @@ impl TitleController {
             .then(|| EpisodeCard {
                 title_key: card.key.clone(),
                 reference: EpisodeRef::Movie,
+                season: None,
                 title: card.title.clone(),
                 overview: String::new(),
                 thumbnail: card.artwork.backdrop.clone(),
@@ -3021,6 +3025,7 @@ mod tests {
         let make_ep = |n| EpisodeCard {
             title_key: card(None, false).key,
             reference: EpisodeRef::Main { number: n },
+            season: None,
             title: format!("Episode {n}"),
             overview: String::new(),
             thumbnail: None,

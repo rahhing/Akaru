@@ -756,6 +756,7 @@ impl App {
             episodes.push(crate::EpisodeCard {
                 title_key: card.key.clone(),
                 reference,
+                season: None,
                 title: details
                     .and_then(|data| data.title.clone())
                     .unwrap_or(default_title),

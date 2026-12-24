@@ -793,22 +793,7 @@ impl App {
             })
             .collect();
 
-        let download_copy = self
-            .local_copy(&episode.title_key, Some(&episode.reference))
-            .or_else(|| {
-                episode.availability.iter().find_map(|avail| match avail {
-                    Availability::ServerItem { server, item, .. } => self.local_copy(
-                        &TitleKey::Server {
-                            server: server.clone(),
-                            item: item.clone(),
-                        },
-                        None,
-                    ),
-                    _ => None,
-                })
-            });
-
-        if let Some(local) = download_copy {
+        if let Some(local) = self.saved_episode(episode) {
             let quality = local
                 .metadata
                 .quality_label
@@ -994,10 +979,16 @@ impl App {
                     .local_copy_by_key(global_key)
                     .ok_or_else(|| CatalogError::UnknownCopy(Availability::LocalFile(id)))?;
                 let profile = self.active_profile().ok_or(MediaError::ProfileRequired)?;
-                let identity =
-                    PlaybackIdentity::new(episode.title_key.clone(), episode.reference.clone());
+                let owner = self.media_profile().ok();
+                let identity = owner
+                    .as_ref()
+                    .and_then(|(media, owner)| owner.saved_identity(media, &copy))
+                    .unwrap_or_else(|| {
+                        PlaybackIdentity::new(episode.title_key.clone(), episode.reference.clone())
+                    });
                 let tracking = self.track_playback(identity).ok().map(Arc::new);
-                let (profile_weak, session_weak) = self.media_profile().ok().map_or(
+
+                let (profile_weak, session_weak) = owner.map_or(
                     (std::sync::Weak::new(), std::sync::Weak::new()),
                     |(_, mp)| {
                         let session = copy
@@ -1295,15 +1286,9 @@ pub(crate) fn mapping_query(
 fn episode_item(profile: &MediaProfile, episode: &EpisodeCard) -> Option<Item> {
     let items = profile.items.read();
 
-    episode.availability.iter().find_map(|source| match source {
-        Availability::ServerItem { server, item, .. } => items
-            .get(&TitleKey::Server {
-                server: server.clone(),
-                item: item.clone(),
-            })
-            .cloned(),
-        _ => None,
-    })
+    episode
+        .server_items()
+        .find_map(|key| items.get(&key).cloned())
 }
 
 fn mapped_episode(
@@ -1384,6 +1369,7 @@ fn empty_episode(key: &TitleKey, reference: EpisodeRef) -> EpisodeCard {
     EpisodeCard {
         title_key: key.clone(),
         reference,
+        season: None,
         title,
         overview: String::new(),
         thumbnail: None,
@@ -1500,7 +1486,10 @@ fn merge_episode(episodes: &mut HashMap<EpisodeRef, EpisodeCard>, row: EpisodeCa
             slot.insert(row);
         }
         std::collections::hash_map::Entry::Occupied(mut slot) => {
-            extend_sources(&mut slot.get_mut().availability, row.availability);
+            let known = slot.get_mut();
+
+            known.season = known.season.or(row.season);
+            extend_sources(&mut known.availability, row.availability);
         }
     }
 }

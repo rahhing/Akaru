@@ -316,6 +316,12 @@ pub enum DownloadMediaKind {
     Other,
 }
 
+impl DownloadMediaKind {
+    pub fn is_reading(self) -> bool {
+        matches!(self, Self::MangaChapter | Self::Book)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct DownloadItemMetadata {
     pub title: String,
@@ -332,6 +338,33 @@ pub struct DownloadItemMetadata {
     pub library_title: Option<String>,
     pub media_source_id: Option<String>,
     pub quality_label: Option<String>,
+}
+
+impl DownloadItemMetadata {
+    pub fn server_item(&self) -> Option<TitleKey> {
+        let server = self.server_id.clone()?;
+        let item = self.server_item_id.clone()?;
+
+        Some(TitleKey::Server { server, item })
+    }
+
+    pub fn server_season(&self) -> Option<u32> {
+        self.server_item_id.as_ref().and(self.season)
+    }
+
+    pub(crate) fn may_be_the_same_episode(&self, other: &Self) -> bool {
+        let another_item = self.server_id.is_some()
+            && self.server_id == other.server_id
+            && self.server_item_id != other.server_item_id;
+
+        !another_item && seasons_agree(self.server_season(), other.server_season())
+    }
+}
+
+pub fn seasons_agree(first: Option<u32>, second: Option<u32>) -> bool {
+    first
+        .zip(second)
+        .is_none_or(|(first, second)| first == second)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]

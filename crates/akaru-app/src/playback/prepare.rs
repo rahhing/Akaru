@@ -3,7 +3,7 @@ use std::{
     time::Duration,
 };
 
-use akaru_downloads::DownloadMediaKind;
+use akaru_downloads::{DownloadMediaKind, LocalCopy};
 use akaru_servers::{
     Item, MediaKind, PlaybackRequest, PlaybackState, PlaybackUpdate, ServerFeature, ServerSession,
 };
@@ -17,8 +17,8 @@ use super::{
     session::{LocalPlaybackTarget, PlaybackSession},
 };
 use crate::{
-    MediaError, PlaybackIdentity, SeriesEpisode, ServerError, TitleKey, TitleShaderPreferences,
-    TmdbKind,
+    EpisodeRef, MediaError, PlaybackIdentity, SeriesEpisode, ServerError, TitleKey,
+    TitleShaderPreferences, TmdbKind,
     catalog_graph::cached_roots,
     context::{capability, media_time, scope_keys},
     media::{Media, MediaProfile},
@@ -46,21 +46,17 @@ impl MediaProfile {
                 .as_ref()
                 .and_then(|server| self.session(server).ok())
                 .map_or_else(Weak::new, |session| Arc::downgrade(&session));
-            let tracking =
-                if let Some(tracking) = media.tracking.activate(Some(self.profile.clone())) {
-                    let episode = copy
-                        .canonical_episode
-                        .clone()
-                        .unwrap_or(crate::EpisodeRef::Movie);
-                    let title = copy.canonical_title.clone().unwrap_or_else(|| key.clone());
+            let tracking = media
+                .tracking
+                .activate(Some(self.profile.clone()))
+                .and_then(|tracking| {
+                    let identity = self
+                        .saved_identity(media, &copy)
+                        .unwrap_or_else(|| PlaybackIdentity::new(key.clone(), EpisodeRef::Movie));
 
-                    tracking
-                        .playback(PlaybackIdentity::new(title, episode))
-                        .ok()
-                        .map(Arc::new)
-                } else {
-                    None
-                };
+                    tracking.playback(identity).ok()
+                })
+                .map(Arc::new);
 
             let shader_title = copy.canonical_title.clone().unwrap_or_else(|| key.clone());
             let shader_kind = if matches!(copy.metadata.media_kind, DownloadMediaKind::Movie) {
@@ -100,6 +96,24 @@ impl MediaProfile {
 
         self.prepare_server_playback(media, key, options, None)
             .await
+    }
+
+    pub(crate) fn saved_identity(
+        &self,
+        media: &Media,
+        copy: &LocalCopy,
+    ) -> Option<PlaybackIdentity> {
+        let index = media.tracking.index.read().clone();
+        let items = self.items.read();
+        let item = copy.metadata.server_item().and_then(|key| items.get(&key));
+        let show = item.and_then(|item| {
+            items.get(&TitleKey::Server {
+                server: copy.metadata.server_id.clone()?,
+                item: item.series.clone()?,
+            })
+        });
+
+        PlaybackIdentity::for_saved_copy(copy, item, show, index.as_deref())
     }
 
     pub(crate) async fn prepare_server_playback(
@@ -335,7 +349,7 @@ impl MediaProfile {
         })
     }
 
-    async fn playback_show(
+    pub(crate) async fn playback_show(
         &self,
         session: &ServerSession,
         item: &mut Item,

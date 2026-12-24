@@ -690,10 +690,7 @@ impl DownloadsController {
                         .unwrap_or(j.progress.downloaded_bytes)
                 })
                 .sum();
-            let mut detail = if matches!(
-                first.metadata.media_kind,
-                akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
-            ) {
+            let mut detail = if first.metadata.media_kind.is_reading() {
                 first.metadata.title.clone()
             } else if items.len() == 1 {
                 first
@@ -705,8 +702,13 @@ impl DownloadsController {
                 format!("{} saved items", items.len())
             };
 
-            if let Some(title_key) = &first.canonical_title {
-                saved_key_map.insert(group_key.clone(), title_key.clone());
+            let title_key = first
+                .metadata
+                .server_item()
+                .or_else(|| first.canonical_title.clone());
+
+            if let Some(title_key) = title_key {
+                saved_key_map.insert(group_key.clone(), title_key);
             }
 
             let cover = if matches!(first.payload, Payload::WebVideo(_)) {
@@ -1067,12 +1069,7 @@ fn web_step(job: &DownloadJob) -> Option<String> {
 }
 
 fn saved_group_key(job: &DownloadJob) -> String {
-    if matches!(job.payload, Payload::WebVideo(_))
-        || matches!(
-            job.metadata.media_kind,
-            akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
-        )
-    {
+    if matches!(job.payload, Payload::WebVideo(_)) || job.metadata.media_kind.is_reading() {
         return job.global_key.clone();
     }
 

@@ -1733,6 +1733,7 @@ mod tests {
         let card = EpisodeCard {
             title_key: TitleKey::AniList(AniListId::new(1)),
             reference: crate::EpisodeRef::Main { number: 1 },
+            season: None,
             title: String::new(),
             overview: String::new(),
             thumbnail: None,

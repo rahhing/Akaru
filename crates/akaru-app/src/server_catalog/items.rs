@@ -78,6 +78,7 @@ impl MediaProfile {
         let card = EpisodeCard {
             title_key: title.clone(),
             reference: episode_ref(&item),
+            season: item.season,
             title: item.title.clone(),
             overview: item.overview.clone().unwrap_or_default(),
             thumbnail: item.artwork.poster.clone(),

@@ -18,6 +18,7 @@ fn order_fixture() -> WatchOrder {
     let episode = |number| akaru_app::EpisodeCard {
         title_key: TitleKey::AniList(AniListId::new(7001)),
         reference: akaru_app::EpisodeRef::Main { number },
+        season: None,
         title: format!("Episode {number}"),
         overview: String::new(),
         thumbnail: None,

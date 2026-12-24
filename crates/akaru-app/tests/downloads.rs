@@ -248,6 +248,7 @@ async fn local_copy_first_playback_offline_progress_log_and_server_replay() {
     let card = EpisodeCard {
         title_key: title_key.clone(),
         reference: EpisodeRef::Main { number: 1 },
+        season: None,
         title: "Pilot".to_owned(),
         overview: String::new(),
         thumbnail: None,

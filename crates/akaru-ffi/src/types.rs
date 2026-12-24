@@ -251,6 +251,7 @@ pub struct Progress {
 pub struct EpisodeCard {
     pub title_key: TitleKey,
     pub reference: EpisodeRef,
+    pub season: Option<u32>,
     pub title: String,
     pub overview: String,
     pub thumbnail: Option<String>,

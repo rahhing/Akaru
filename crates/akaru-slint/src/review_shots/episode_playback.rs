@@ -290,6 +290,7 @@ fn browser(width: u32, height: u32) {
     let episode = akaru_app::EpisodeCard {
         title_key: TitleKey::AniList(AniListId::new(card.id as u32)),
         reference: akaru_app::EpisodeRef::Main { number: 5 },
+        season: None,
         title: "Episode 5".into(),
         overview: String::new(),
         thumbnail: None,

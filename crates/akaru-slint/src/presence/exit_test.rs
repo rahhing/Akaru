@@ -157,6 +157,7 @@ fn exercise(exit: Exit, reply: Reply) {
         let episode = |number| EpisodeCard {
             title_key: TitleKey::AniList(AniListId::new(900_000_001)),
             reference: EpisodeRef::Main { number },
+            season: None,
             title: format!("Episode {number}"),
             overview: String::new(),
             thumbnail: None,

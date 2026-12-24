@@ -766,6 +766,7 @@ mod tests {
         EpisodeCard {
             title_key: key("series"),
             reference: EpisodeRef::Main { number },
+            season: None,
             title: format!("Chapter {number}"),
             overview: String::new(),
             thumbnail: None,

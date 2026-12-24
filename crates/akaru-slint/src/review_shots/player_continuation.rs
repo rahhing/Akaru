@@ -16,6 +16,7 @@ fn episode(key: &TitleKey, number: u32) -> EpisodeCard {
     EpisodeCard {
         title_key: key.clone(),
         reference: EpisodeRef::Main { number },
+        season: None,
         title: format!("Fixture {number}"),
         overview: String::new(),
         thumbnail: None,
