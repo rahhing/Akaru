@@ -1,4 +1,3 @@
-import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { AccentOption, AppearancePreview, NavigationEdge, SettingsData, ShellLayout, ThemeOption } from "../settings-data.slint";
@@ -122,7 +121,6 @@ component PreviewOption inherits ActionTarget {
     horizontal-stretch: 1;
     border-radius: Look.card-corner * 4 / 3;
     property <bool> narrow: root.width < 115px || name.preferred-width + 36px > root.width;
-    property <bool> tiny: Form.slim && root.width < 72px;
     border-color: Theme.ink.with-alpha(root.focused ? 0.75 : root.hot ? 0.25 : 0.09);
     subtle: true;
 
@@ -136,12 +134,12 @@ component PreviewOption inherits ActionTarget {
     }
 
     name := GlowText {
-        x: root.tiny ? 4px : root.narrow ? 6px : 12px;
+        x: root.narrow ? 6px : 12px;
         y: parent.height - 41px;
-        width: parent.width - self.x - (root.current && !root.narrow ? 24px : root.tiny ? 4px : 6px);
+        width: parent.width - self.x - (root.current && !root.narrow ? 24px : 6px);
         height: 40px;
         text: root.label;
-        font-size: root.tiny ? 10px : root.width < 80px ? 11px : root.width < 130px ? 12px : 14px;
+        font-size: root.width < 80px ? 11px : root.width < 130px ? 12px : 14px;
         rest: 0.65;
         lit: root.current;
         near: root.hot;
@@ -158,7 +156,9 @@ component PreviewOption inherits ActionTarget {
 
 export component ThemeGallery inherits Rectangle {
     in property <bool> positions;
-    in property <int> group;
+    in property <int> first;
+    in property <int> count;
+    in property <int> columns: 5;
     in property <int> focused-item: -1;
     property <length> gap: root.width < 740px ? 8px : 12px;
     property <int> placed: ShellLayout.match-style ? 0 : ShellLayout.edge == NavigationEdge.top ? 1 : ShellLayout.edge == NavigationEdge.left ? 2 : ShellLayout.edge == NavigationEdge.right ? 3 : 4;
@@ -178,10 +178,10 @@ export component ThemeGallery inherits Rectangle {
         }
     }
 
-    if !root.positions && root.group < SettingsData.themes.length: HorizontalLayout {
+    if !root.positions: HorizontalLayout {
         spacing: root.gap;
-        for index in SettingsData.themes[root.group].options.length: PreviewOption {
-            property <ThemeOption> option: SettingsData.themes[root.group].options[index];
+        for index in min(root.count, root.columns): PreviewOption {
+            property <ThemeOption> option: SettingsData.themes[floor((root.first + index) / 5)].options[mod(root.first + index, 5)];
             label: self.option.name;
             palette: self.option.preview;
             edge: ShellLayout.edge;
@@ -189,7 +189,7 @@ export component ThemeGallery inherits Rectangle {
             focused: root.focused-item == index;
             activated => { SettingsData.select-theme(self.option.id); }
         }
-        for index in max(0, 5 - SettingsData.themes[root.group].options.length): Rectangle { horizontal-stretch: 1; }
+        for index in max(0, root.columns - root.count): Rectangle { horizontal-stretch: 1; }
     }
 }
 

@@ -399,10 +399,15 @@ component PreferenceRow inherits Rectangle {
     property <bool> more-themes: root.setting.id == "appearance.themes";
     property <length> gallery-line: root.gallery-height + 12px;
     out property <length> stop-top: root.styles ? floor(max(0, root.focused-item) / Styles.columns) * root.style-line
-        : root.more-themes ? floor(max(0, root.focused-item) / 5) * root.gallery-line : 0px;
+        : root.more-themes ? floor(max(0, root.focused-item) / root.theme-columns) * root.gallery-line : 0px;
     out property <length> stop-height: root.styles ? root.style-line + 12px
         : root.more-themes ? root.gallery-line + 12px : root.height;
-    property <int> galleries: root.more-themes ? max(0, SettingsData.themes.length - 1) : 1;
+    property <int> theme-columns: Form.slim ? 3 : 5;
+    property <int> first-theme: root.more-themes ? 5 : 0;
+    property <int> themes: root.more-themes
+        ? 5 * max(0, SettingsData.themes.length - 2) + SettingsData.themes[max(1, SettingsData.themes.length - 1)].options.length
+        : SettingsData.themes[0].options.length;
+    property <int> galleries: root.positions ? 1 : ceil(root.themes / root.theme-columns);
     property <length> gallery-height: clamp(round(root.width / 7px) * 1px, 112px, 152px);
     property <length> preview-size: root.setting.selected == 0 ? 20px : root.setting.selected == 1 ? 26px : 32px;
     property <bool> sizes: root.setting.id == "appearance.media-card-size" || root.setting.id == "appearance.continue-card-size";
@@ -456,8 +461,10 @@ component PreferenceRow inherits Rectangle {
             width: parent.width;
             height: root.gallery-height;
             positions: root.positions;
-            group: root.more-themes ? index + 1 : 0;
-            focused-item: root.focused-item - index * 5;
+            columns: root.theme-columns;
+            first: root.first-theme + index * root.theme-columns;
+            count: root.themes - index * root.theme-columns;
+            focused-item: root.focused-item - index * root.theme-columns;
         }
     }
 
