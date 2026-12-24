@@ -204,7 +204,7 @@ pub use desktop::DesktopSecretStore;
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
 mod device {
-    use std::sync::Arc;
+    use std::{collections::HashMap, sync::Arc};
 
     #[cfg(target_os = "android")]
     use android_native_keyring_store::Store;
@@ -215,6 +215,11 @@ mod device {
     use super::{SecretError, SecretId, SecretStore, SecretValue};
 
     const SERVICE: &str = "Akaru";
+    const READABLE_WHILE_LOCKED: &[(&str, &str)] = if cfg!(target_os = "ios") {
+        &[("access-policy", "after-first-unlock")]
+    } else {
+        &[]
+    };
 
     pub struct DeviceSecretStore(Arc<CredentialStore>);
 
@@ -226,7 +231,10 @@ mod device {
         }
 
         fn entry(&self, id: &SecretId) -> Result<Entry, SecretError> {
-            Entry::new_in_store(&self.0, SERVICE, id.as_str()).map_err(SecretError::KeyringEntry)
+            let rules: HashMap<_, _> = READABLE_WHILE_LOCKED.iter().copied().collect();
+
+            Entry::new_in_store_with_modifiers(&self.0, SERVICE, id.as_str(), &rules)
+                .map_err(SecretError::KeyringEntry)
         }
     }
 
