@@ -84,6 +84,7 @@ impl MediaProfile {
                 Arc::downgrade(self),
                 session_weak,
                 LocalPlaybackTarget {
+                    device: media.device().clone(),
                     downloads: media.downloads.clone(),
                     profile_id,
                     server_id: copy.metadata.server_id.clone(),
@@ -362,7 +363,7 @@ impl MediaProfile {
                 audio_stream: options.audio_stream,
                 subtitle_stream: options.subtitle_stream,
             },
-            reporting: Arc::new(Mutex::new(Reporting::default())),
+            reporting: Arc::new(Mutex::new(Reporting::new(media.device(), playback.method))),
             tracking,
             shader_preferences,
             local_target: None,

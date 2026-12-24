@@ -1043,6 +1043,7 @@ impl App {
                     profile_weak,
                     session_weak,
                     crate::playback::LocalPlaybackTarget {
+                        device: self.device.clone(),
                         downloads: self.downloads.clone(),
                         profile_id: profile.id,
                         server_id: copy.metadata.server_id.clone(),
@@ -1121,6 +1122,7 @@ impl App {
                         Arc::downgrade(&profile),
                         Arc::downgrade(&server),
                         crate::playback::LocalPlaybackTarget {
+                            device: self.device.clone(),
                             downloads: self.downloads.clone(),
                             profile_id: profile.profile.profile().id.clone(),
                             server_id: Some(server.id.clone()),
