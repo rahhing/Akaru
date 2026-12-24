@@ -464,6 +464,7 @@ component ResumeStage inherits Rectangle {
             count: root.count;
             active: !Feed.scrolled-away && !Feed.feature.blocked;
             tapped(x) => { Feed.open-title(Feed.feature.item.id); }
+            held(x, y) => { Feed.hold-title(x, y); }
             turn(step) => { Feed.choose(mod(root.current + root.count + step, root.count)); }
             advance => { Feed.advance(); }
             FeatureButtons {

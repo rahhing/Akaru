@@ -5,7 +5,7 @@ import { FocusRing } from "../../components/basics.slint";
 import { GlowText } from "../../components/glow.slint";
 import { RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
 import { EpisodeCard, EpisodeMetrics, EpisodeRail } from "../../components/episode.slint";
-import { FeatureAction, FeatureButtons, FeatureCover, FeaturePanel, SlideFacts, SpotlightCopy, SpotlightMotion } from "../../components/hero.slint";
+import { FeatureAction, FeatureButtons, FeatureCover, FeaturePanel, FeatureSurface, SlideFacts, SpotlightCopy, SpotlightMotion } from "../../components/hero.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { TurningPicture, WordsAt } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
@@ -156,8 +156,6 @@ export component Opening inherits FeaturePanel {
     property <length> number-room: root.picture-x;
     property <int> numbers: clamp(floor(root.number-room / 22px), 1, max(1, root.count));
     property <int> first-number: clamp(root.index - floor(root.numbers / 2), 0, max(0, root.count - root.numbers));
-    property <bool> paused: !root.active || !Motion.unattended || !root.multiple || surface.has-hover || FocusState.visible
-        || HoverCard.open || root.feature.blocked;
     property <length> picture-x: round(root.width * 0.319 / 1px) * 1px;
     property <length> font: Sheet.headline(root.item.title, min(root.width * 0.07, root.height * 0.2));
     property <string> facts: SlideFacts.line(root.item);
@@ -175,37 +173,13 @@ export component Opening inherits FeaturePanel {
         }
     }
 
-    Timer {
-        interval: 9000ms;
-        running: !root.paused;
-        triggered => { root.advance(); }
-    }
-
-    wheel := Timer {
-        interval: 270ms;
-        running: false;
-        triggered => { self.running = false; }
-    }
-
-    surface := TouchArea {
-        mouse-cursor: self.pressed && root.multiple ? grabbing : pointer;
-        clicked => {
-            let across = self.mouse-x - self.pressed-x;
-            let down = self.mouse-y - self.pressed-y;
-
-            if abs(across) >= 45px && abs(across) > abs(down) { root.turn(across < 0px ? 1 : -1); }
-            else if max(abs(across), abs(down)) <= 5px { root.open(root.item.id); }
-        }
-        scroll-event(event) => {
-            let horizontal = abs(event.delta-x) > abs(event.delta-y);
-
-            if !root.multiple || (!horizontal && !event.modifiers.shift) { return EventResult.reject; }
-            if !wheel.running {
-                root.turn((horizontal ? event.delta-x : event.delta-y) < 0px ? 1 : -1);
-                wheel.running = true;
-            }
-            return EventResult.accept;
-        }
+    FeatureSurface {
+        count: root.count;
+        active: root.active && !root.feature.blocked;
+        advance => { root.advance(); }
+        turn(direction) => { root.turn(direction); }
+        tapped => { root.open(root.item.id); }
+        held(x, y) => { Feed.hold-title(x, y); }
 
         Rectangle {
             x: root.picture-x;

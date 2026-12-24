@@ -1,5 +1,6 @@
 import { Feed } from "../../home/feed.slint";
 import { FocusRing } from "../../components/basics.slint";
+import { RailTouch } from "../../components/carousel.slint";
 import { GlowText } from "../../components/glow.slint";
 import { Controls } from "../../components/controls.slint";
 import { FeatureAction, FeatureCover } from "../../components/hero.slint";
@@ -8,6 +9,7 @@ import { PageLayout } from "../../components/page-layout.slint";
 import { WordsAt } from "../../components/picture.slint";
 import { Quiet } from "../../components/quiet.slint";
 import { Episode, HomeRail, Slide } from "../../data.slint";
+import { Form } from "../../form.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { HomePicture } from "../../home/feature.slint";
@@ -106,14 +108,13 @@ component TitleWord inherits Rectangle {
 
     animate unfolded { duration: root.selected ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
 
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { Feed.open-episode(root.episode.id); }
+    touch := RailTouch {
+        activate => { Feed.open-episode(root.episode.id); }
         changed has-hover => { if self.has-hover { root.point(); } else { root.leave(); } }
-        pointer-event(event) => {
+        input(event, x, y) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
                 HoverCard.open = false;
-                TitleMenu.quick(Feed.owner, root.episode.id, root.name, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                TitleMenu.quick(Feed.owner, root.episode.id, root.name, x, y);
             }
         }
     }
@@ -394,9 +395,13 @@ component FeaturedWords inherits Rectangle {
     height: WordMetrics.line-height(root.word) + WordMetrics.detail-height;
     init => { LeadPicture.veiled = false; }
 
-    TouchArea {
-        mouse-cursor: pointer;
-        clicked => { Feed.open-title(root.item.id); }
+    RailTouch {
+        activate => { Feed.open-title(root.item.id); }
+        input(event, x, y) => {
+            if Form.touch && event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                Feed.hold-title(x, y);
+            }
+        }
     }
 
     WordText {

@@ -3,6 +3,7 @@ import { Theme } from "../generated/theme.slint";
 import { BackdropForm, HeadingForm, Look, TitleForm } from "../styles.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Feature, Slide } from "../data.slint";
+import { Feed } from "../home/feed.slint";
 import { Controls } from "controls.slint";
 import { Motion } from "motion.slint";
 import { CardPicture, RailTouch, ShelfArrow } from "carousel.slint";
@@ -302,11 +303,14 @@ export component FeatureSurface inherits TouchArea {
     out property <bool> multiple: root.count > 1;
     property <bool> paused: !root.active || !Motion.unattended || !root.multiple || root.has-hover || FocusState.visible
         || HoverCard.open;
+    property <bool> holding;
     callback turn(int);
     callback tapped(length);
+    callback held(length, length);
 
     mouse-cursor: self.pressed && root.multiple ? grabbing : pointer;
     pointer-event(event) => {
+        if event.kind == PointerEventKind.down { root.holding = false; }
         if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.multiple {
             let delta = self.mouse-x - self.pressed-x;
             if abs(delta) >= root.threshold && abs(delta) > abs(self.mouse-y - self.pressed-y) {
@@ -315,7 +319,7 @@ export component FeatureSurface inherits TouchArea {
         }
     }
     clicked => {
-        if max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) <= max(5px, Form.tap-room) { root.tapped(self.mouse-x); }
+        if !root.holding && max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) <= max(5px, Form.tap-room) { root.tapped(self.mouse-x); }
     }
     scroll-event(event) => {
         let horizontal = abs(event.delta-x) > abs(event.delta-y);
@@ -333,6 +337,16 @@ export component FeatureSurface inherits TouchArea {
         triggered => {
             Motion.moved-unattended();
             root.advance();
+        }
+    }
+
+    Timer {
+        interval: Form.hold;
+        running: Form.touch && root.pressed && !root.holding
+            && max(abs(root.mouse-x - root.pressed-x), abs(root.mouse-y - root.pressed-y)) <= Form.tap-room;
+        triggered => {
+            root.holding = true;
+            root.held(root.absolute-position.x + root.mouse-x, root.absolute-position.y + root.mouse-y);
         }
     }
 
@@ -784,6 +798,7 @@ export component HomeHero inherits FeaturePanel {
             else if x > root.width - root.inset { root.turn(1); }
             else { root.open(root.item.id); }
         }
+        held(x, y) => { Feed.hold-title(x, y); }
 
         for lane in [-1, 0, 1]: FeatureCard {
             property <bool> outgoing: (lane < 0 && root.travel > 0) || (lane > 0 && root.travel < 0);

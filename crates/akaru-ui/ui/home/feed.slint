@@ -2,7 +2,7 @@ import { NoticeKind } from "../components/empty-state.slint";
 import { Episode, Feature, HomeRail, Poster } from "../data.slint";
 import { HomeData, BackdropSpotlightData } from "../pages.slint";
 import { MangaData, NovelsData } from "../reading-data.slint";
-import { FocusState, Ids, PageKind } from "../state.slint";
+import { FocusState, Ids, PageKind, TitleMenu } from "../state.slint";
 
 export global Feed {
     in-out property <PageKind> page;
@@ -96,6 +96,10 @@ export global Feed {
         if self.novel { NovelsData.select(id); }
         else if self.reading { MangaData.select(id); }
         else { HomeData.open-title(id); }
+    }
+
+    public function hold-title(x: length, y: length) {
+        if TitleMenu.quick-enabled { TitleMenu.quick(self.owner, self.feature.item.id, self.feature.item.title, x, y); }
     }
 
     public function open-episode(id: int) {

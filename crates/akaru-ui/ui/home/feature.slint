@@ -8,6 +8,7 @@ import { Feature, Slide } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Look } from "../styles.slint";
+import { Feed } from "feed.slint";
 
 export component HomePicture inherits TurningPicture {
     init => { PageArt.home-pictured = self.shown; }
@@ -79,6 +80,7 @@ export component HomeFeature inherits FeatureSurface {
         root.choose(mod(max(0, root.feature.index) + direction + root.count, root.count));
     }
     tapped => { root.open(root.item.id); }
+    held(x, y) => { Feed.hold-title(x, y); }
 
     if root.ready: SpotlightMotion {
         x: root.inset;
