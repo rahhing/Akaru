@@ -245,7 +245,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_hear`, `touch_tune` | plays an album with its words, and a channel of Live TV |
 | `touch_track` | connects AniList through the browser and with a token, edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
 | `touch_browse` | turns the seasons of a series, follows the schedule to a title with its related titles and characters, opens a title of Discover, and pastes a web link into Spotlight |
-| `touch_find` | finds a film with search and its filters, and hides spoilers |
+| `touch_find` | finds a film as the best match and among everything in the library, opens the filters, and hides spoilers |
 | `touch_ask` | asks Seerr for a season |
 | `touch_pair` | pairs with a computer over Akaru Link and plays from its library |
 | `touch_guard` | opens a profile with its PIN |

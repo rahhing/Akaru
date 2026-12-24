@@ -366,7 +366,8 @@ export component ResultGrid inherits Rectangle {
 
     property <length> gap: Look.grid-gap;
     property <length> row-gap: Look.grid-gap;
-    property <int> columns: PageLayout.columns(self.width, PosterMetrics.scaled-width(176px), self.gap, PosterMetrics.column-limit(9));
+    property <int> fewest: Form.touch && self.width >= 280px ? 2 : 1;
+    property <int> columns: max(self.fewest, PageLayout.columns(self.width, PosterMetrics.scaled-width(176px), self.gap, PosterMetrics.column-limit(9)));
     property <length> card-width: max(16px, (self.width - (self.columns - 1) * self.gap) / self.columns);
     property <length> row-size: PosterMetrics.card-height(self.card-width) + self.row-gap;
     property <int> count: SearchData.cards.length;

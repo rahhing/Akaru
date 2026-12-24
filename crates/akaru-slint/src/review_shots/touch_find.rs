@@ -9,7 +9,7 @@ use super::{
     LAID_TABLET, Live, PHONE, TABLET, runs_alone,
     watch::{open_series, sign_in},
 };
-use crate::{PageKind, SearchData, SettingsData, SpotlightData, navigation::Page};
+use crate::{PageKind, SearchData, SearchMode, SettingsData, SpotlightData, navigation::Page};
 
 const ALONE: &str = "find";
 
@@ -41,6 +41,16 @@ fn finds_a_film(size: PhysicalSize) {
     });
     live.rest();
     live.take("live", "search-results");
+    live.press_named("My library");
+    live.press_named("Clear search");
+    live.until("the whole library in rows", || {
+        search.get_mode() == SearchMode::Grid && search.get_cards().row_count() > 0
+    });
+    live.rest();
+    live.take("live", "search-grid");
+
+    assert!(search.get_columns() > 1);
+
     live.press_named("Filters");
     live.until("the filters", || search.get_filters_open());
     live.wait(super::MOVEMENT);
