@@ -16,6 +16,8 @@ if [[ "${AKARU_BUILT:-0}" != 1 ]]; then
     build_app build-for-testing
 fi
 start_device
+xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences \
+    AutomaticMinimizationEnabled -bool NO
 mkdir -p -- "$pictures" "$phone/results"
 rm -rf -- "$results"
 
