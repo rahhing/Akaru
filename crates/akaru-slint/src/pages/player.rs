@@ -1787,7 +1787,8 @@ impl PlayerController {
             ("Use OpenGL after restart", preferences.force_opengl),
         ];
 
-        let mut rows = values
+        let mut rows = self.speed_row().into_iter().collect::<Vec<_>>();
+        let switches = values
             .into_iter()
             .enumerate()
             .filter(|(index, _)| *index != 4 || preferences.force_opengl)
@@ -1797,11 +1798,11 @@ impl PlayerController {
                 detail: if selected { "On".into() } else { "Off".into() },
                 selected,
                 heading: false,
-            })
-            .collect::<Vec<_>>();
+            });
         let touched = form::is_touched(&self.ctx.ui);
         let shaded = self.shaders_supported();
 
+        rows.extend(switches);
         if shaded || !touched {
             rows.push(MenuRow {
                 key: SHADERS_ROW,
@@ -1823,8 +1824,6 @@ impl PlayerController {
             selected: false,
             heading: false,
         });
-
-        rows.extend(self.speed_row());
 
         let playback = self.playback.borrow();
 
