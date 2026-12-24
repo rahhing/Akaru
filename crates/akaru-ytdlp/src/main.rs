@@ -6,6 +6,7 @@ use std::{
     ops::ControlFlow,
     path::PathBuf,
     process::{self, Command, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -21,6 +22,10 @@ use yt_dlp_rs::{
 use self::formats::Support;
 
 const LISTED: usize = 100;
+const FAREWELL: Duration = Duration::from_secs(2);
+
+static JOINING: AtomicBool = AtomicBool::new(false);
+static ABANDONED: AtomicBool = AtomicBool::new(false);
 
 fn main() {
     let mut line = Vec::new();
@@ -41,6 +46,10 @@ fn main() {
     thread::spawn(|| {
         let _ = io::stdin().read(&mut [0]);
 
+        ABANDONED.store(true, Ordering::SeqCst);
+        if JOINING.load(Ordering::SeqCst) {
+            thread::sleep(FAREWELL);
+        }
         process::exit(0);
     });
 
@@ -177,8 +186,14 @@ fn handle(request: Request) -> Result<Event, Error> {
 
             let bytes = client
                 .download_with_progress(&info, &file, options, |progress| {
+                    JOINING.store(progress.phase == DownloadPhase::Merging, Ordering::SeqCst);
                     meter.update(progress);
-                    ControlFlow::Continue(())
+
+                    if ABANDONED.load(Ordering::SeqCst) {
+                        ControlFlow::Break(())
+                    } else {
+                        ControlFlow::Continue(())
+                    }
                 })
                 .map_err(classify)?;
             let mut saved = Vec::new();

@@ -2,7 +2,8 @@ use std::{env, path::PathBuf, process::Stdio, time::Duration};
 
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::Command,
+    process::{Child, Command},
+    runtime::Handle,
     time::timeout,
 };
 
@@ -12,6 +13,26 @@ use super::{
 };
 
 const MAX_OUTPUT: u64 = 32 * 1024 * 1024;
+const FAREWELL: Duration = Duration::from_secs(3);
+
+struct Running(Option<Child>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let Some(mut child) = self.0.take() else {
+            return;
+        };
+
+        child.stdin.take();
+        if let Ok(runtime) = Handle::try_current() {
+            runtime.spawn(async move {
+                if timeout(FAREWELL, child.wait()).await.is_err() {
+                    let _ = child.start_kill();
+                }
+            });
+        }
+    }
+}
 
 fn program() -> Option<PathBuf> {
     if let Some(path) = env::var_os("AKARU_YTDLP") {
@@ -86,7 +107,6 @@ impl Helper {
 
         command
             .env_clear()
-            .kill_on_drop(true)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -108,21 +128,26 @@ impl Helper {
             }
         }
 
+        let mut input = serde_json::to_vec(&request).map_err(|_| Error::Disk)?;
         let mut child = command.spawn().map_err(|error| match error.kind() {
             std::io::ErrorKind::NotFound => Error::HelperMissing,
             _ => Error::StartFailed,
         })?;
-        let mut input = serde_json::to_vec(&request).map_err(|_| Error::Disk)?;
-        let reader = BufReader::new(child.stdout.take().ok_or(Error::StartFailed)?);
+
+        let output = child.stdout.take();
+        let mut running = Running(Some(child));
 
         input.push(b'\n');
-        child
-            .stdin
+        running
+            .0
             .as_mut()
+            .and_then(|child| child.stdin.as_mut())
             .ok_or(Error::StartFailed)?
             .write_all(&input)
             .await
             .map_err(|_| Error::Stopped)?;
+
+        let reader = BufReader::new(output.ok_or(Error::StartFailed)?);
 
         read_events(reader, MAX_OUTPUT, progress).await
     }
@@ -267,13 +292,38 @@ exec sleep 30"#,
 
         assert!(task.await.unwrap_err().is_cancelled());
 
-        timeout(Duration::from_secs(3), async {
+        timeout(FAREWELL + Duration::from_secs(3), async {
             while process.exists() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
         .await
         .unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_dropped_helper_may_clean_up_first() {
+        let (dir, helper) = fake(
+            r#"echo $$ > "$0.pid"
+read -r stop
+echo tidy > "$0.done""#,
+        );
+        let begun = dir.path().join("helper.pid");
+        let done = dir.path().join("helper.done");
+        let task = tokio::spawn(async move { helper.look_up(&link()).await });
+        let appears = |path: PathBuf| async move {
+            timeout(Duration::from_secs(3), async {
+                while !path.exists() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+        };
+
+        appears(begun).await.unwrap();
+        task.abort();
+        appears(done).await.unwrap();
     }
 
     #[tokio::test]
