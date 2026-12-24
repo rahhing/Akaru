@@ -401,7 +401,10 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
 - Back at Home puts Akaru into the background (`AkaruActivity.finish`). Android 9 to 11 would end it
   otherwise, and the music with it.
 - Swiping Akaru out of the list of open apps ends it, with its music and downloads. The downloads go
-  on at the next start.
+  on at the next start. Both services carry `stopWithTask`; without it Android starts them again on
+  their own, with no window and nothing to do.
+- While music plays and Akaru is not on show, the player is looked at three times a second and not
+  ten times (`UNSEEN_LOOK` in `pages/music/transport.rs`).
 
 ### After Akaru is left on an iPhone or iPad
 
