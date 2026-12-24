@@ -3294,7 +3294,8 @@ from the server bookmark. Offline titles open the clip supplied with `--clip` or
   `~/.local/share/akaru-next/interface/accounts.redb`. Tokens stay in the desktop keyring
   through `DesktopSecretStore`. Startup restores servers for the active profile, and a first
   launch goes to sign-in. Success opens the connected Home page. `--offline` and ordinary
-  screenshots use a temporary profile database and an in-memory secret store.
+  screenshots use a temporary folder for the profile database and the downloads, and an in-memory
+  secret store.
 
 
 ### 6.13.8 Tokens

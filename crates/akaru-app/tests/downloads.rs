@@ -68,6 +68,21 @@ async fn wait_completed(app: &App, global_key: &str) {
     .expect("download did not complete in time");
 }
 
+#[tokio::test]
+async fn a_made_up_catalog_keeps_its_downloads_beside_its_database() {
+    let dir = tempdir().unwrap();
+    let config = StartConfig {
+        database_path: dir.path().join("app.redb"),
+        synthetic_catalog: true,
+    };
+
+    let app = App::start(config, Arc::new(MemorySecretStore::default()))
+        .await
+        .unwrap();
+
+    assert_eq!(app.downloads_engine().root(), dir.path().join("downloads"));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn local_copy_first_playback_offline_progress_log_and_server_replay() {
     let dir = tempdir().unwrap();
