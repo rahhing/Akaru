@@ -629,8 +629,11 @@ receives no account credentials, browser cookies or custom commands. On iOS the 
 The helper prefers Deno 2.3 or later, then Node 22 or later. Without either runtime
 it offers only HLS streams on YouTube. FFmpeg enables choices with separate sound.
 The player loads both streams as one mpv edit decision list, including manual subtitles
-as external tracks. An initial HTTP 403 triggers one fresh lookup. Live and saved web
-videos bypass tracking and Discord presence. Live videos can only be played.
+as external tracks. The addresses of a site expire, often after a few hours. When one is
+refused (HTTP 403 or 410), on opening or in the middle after a long pause, the app looks the
+link up again and continues at the same place with the same subtitle, at most once every ten
+minutes. Live and saved web videos bypass tracking and Discord presence. Live videos can only
+be played.
 
 A saved video lies under `Web/<uploader>/<title> [<id>]` in the downloads folder with its
 picture and subtitles. A finished download replaces a file left there by an earlier one. The

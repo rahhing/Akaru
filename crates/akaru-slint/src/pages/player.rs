@@ -43,8 +43,7 @@ use crate::{
     VideoFrostRect, VideoMenuKind,
     focus::{self, PageFocus},
     keys::Pressed,
-    navigation::PlayRequest,
-    playback::{self, Prepared, Remote, StreamItem, Timeline},
+    playback::{self, Prepared, Remote, Renewal, StreamItem, Timeline},
 };
 
 mod capture;
@@ -2950,23 +2949,16 @@ impl PlayerController {
         }
     }
 
-    fn refresh_web_stream(&self, request: Box<akaru_app::WebPlayback>) {
+    fn renew_web_stream(&self, renewal: Renewal) {
         let app = self.ctx.app.clone();
         let weak = self.me.clone();
 
-        let task = self.ctx.spawn(
-            async move {
-                let refreshed = app.refresh_web_video(&request).await?;
-                let mut prepared =
-                    playback::prepare(&app, PlayRequest::WebVideo(Box::new(refreshed)), None)
-                        .await?;
+        self.ctx
+            .toast("This link has expired. Akaru is getting a new one.");
 
-                if let Some(web) = &mut prepared.web {
-                    web.retry = None;
-                }
-                Ok::<_, playback::PlayError>(prepared)
-            },
-            move |result| {
+        let task = self
+            .ctx
+            .spawn(async move { renewal.prepare(&app).await }, move |result| {
                 let Some(controller) = weak.upgrade().filter(|c| !c.left.get()) else {
                     return;
                 };
@@ -2984,8 +2976,7 @@ impl PlayerController {
                         );
                     }
                 }
-            },
-        );
+            });
 
         self.tuning.replace(Some(task));
     }
@@ -3004,16 +2995,19 @@ impl PlayerController {
         let part = &playback.parts[index];
         let current = snapshot.path.as_deref() == Some(&part.source.uri);
 
-        if snapshot.phase == PlaybackPhase::Failed
+        let failed = snapshot.phase == PlaybackPhase::Failed
             && (current
                 || (snapshot.playlist_entry_id.is_some()
-                    && snapshot.playlist_entry_id != self.previous_entry.get()))
-            && !self.failure_shown.replace(true)
-        {
-            if snapshot.http_forbidden
-                && let Some(request) = playback.web.as_ref().and_then(|web| web.retry.clone())
-            {
-                self.refresh_web_stream(request);
+                    && snapshot.playlist_entry_id != self.previous_entry.get()));
+        let renewal = playback
+            .web
+            .as_ref()
+            .filter(|_| current || failed)
+            .and_then(|web| web.renewal(&snapshot, part.source.start));
+
+        if (failed || renewal.is_some()) && !self.failure_shown.replace(true) {
+            if let Some(renewal) = renewal {
+                self.renew_web_stream(renewal);
             } else {
                 crate::playback_failure::stopped(&self.ctx, &playback, index, snapshot.position);
             }

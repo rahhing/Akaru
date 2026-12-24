@@ -34,6 +34,8 @@ use crate::{
 
 const UPDATE_INTERVAL: Duration = Duration::from_secs(10);
 const COMPLETION_PERCENT: u8 = 90;
+const BETWEEN_RENEWALS: Duration = Duration::from_secs(10 * 60);
+const END_MARGIN: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlayError {
@@ -95,8 +97,69 @@ pub struct Prepared {
 }
 
 pub struct WebMedia {
-    pub live: bool,
-    pub retry: Option<Box<WebPlayback>>,
+    live: bool,
+    stream: Option<WebStream>,
+}
+
+struct WebStream {
+    playback: Box<WebPlayback>,
+    renewed: Option<Instant>,
+}
+
+pub struct Renewal {
+    playback: Box<WebPlayback>,
+    position: Option<Duration>,
+    subtitle: Option<String>,
+}
+
+impl WebMedia {
+    pub fn renewal(&self, snapshot: &PlayerSnapshot, start: Option<Duration>) -> Option<Renewal> {
+        let stream = self.stream.as_ref()?;
+        let rested = stream
+            .renewed
+            .is_none_or(|at| at.elapsed() >= BETWEEN_RENEWALS);
+        let cut_short = snapshot
+            .duration
+            .is_some_and(|whole| snapshot.position + END_MARGIN < whole);
+
+        if !snapshot.address_refused || !rested {
+            return None;
+        }
+
+        let position = match snapshot.phase {
+            PlaybackPhase::Failed => start,
+            PlaybackPhase::Ended if self.live => None,
+            PlaybackPhase::Ended if cut_short => Some(snapshot.position),
+            _ => return None,
+        };
+
+        Some(Renewal {
+            playback: stream.playback.clone(),
+            position,
+            subtitle: snapshot
+                .tracks_of(TrackKind::Subtitle)
+                .find(|track| track.is_selected)
+                .and_then(|track| track.language.clone()),
+        })
+    }
+}
+
+impl Renewal {
+    pub async fn prepare(self, app: &App) -> Result<Prepared, PlayError> {
+        let refreshed = Box::new(app.refresh_web_video(&self.playback).await?);
+        let mut prepared = prepare(app, PlayRequest::WebVideo(refreshed), None).await?;
+
+        if let Some(stream) = prepared.web.as_mut().and_then(|web| web.stream.as_mut()) {
+            stream.renewed = Some(Instant::now());
+        }
+        for part in &mut prepared.parts {
+            part.source.start = self.position;
+            for subtitle in &mut part.source.external_subtitles {
+                subtitle.shown = self.subtitle.is_some() && subtitle.language == self.subtitle;
+            }
+        }
+        Ok(prepared)
+    }
 }
 
 pub struct LivePlayback {
@@ -301,7 +364,7 @@ fn saved_web_media(copy: LocalCopy) -> Prepared {
         copy.metadata.duration_ms.map(Duration::from_millis),
         WebMedia {
             live: false,
-            retry: None,
+            stream: None,
         },
     )
 }
@@ -328,7 +391,10 @@ pub async fn prepare(
                 video.length,
                 WebMedia {
                     live: video.live,
-                    retry: Some(playback),
+                    stream: Some(WebStream {
+                        playback,
+                        renewed: None,
+                    }),
                 },
             ))
         }
@@ -1576,8 +1642,69 @@ mod web_video_tests {
     use akaru_app::{
         MemorySecretStore, StartConfig, WebChoice, WebLink, WebPick, WebQuality, WebVideo,
     };
+    use akaru_player::{SessionConfig, StartupProfile};
 
     use super::*;
+
+    #[test]
+    fn an_expired_stream_is_renewed_where_it_stopped() {
+        let video = WebVideo {
+            link: WebLink::parse("https://example.org/watch").unwrap(),
+            site: "Web".into(),
+            id: "1".into(),
+            uploader: String::new(),
+            title: "Film".into(),
+            picture: None,
+            length: None,
+            live: false,
+            qualities: Vec::new(),
+            subtitles: Vec::new(),
+        };
+        let mut web = WebMedia {
+            live: false,
+            stream: Some(WebStream {
+                playback: Box::new(WebPlayback {
+                    video,
+                    pick: WebPick::UpTo(1080),
+                }),
+                renewed: None,
+            }),
+        };
+        let minute = Duration::from_secs(60);
+        let session = PlayerSession::start(SessionConfig::new(StartupProfile::headless())).unwrap();
+        let mut snapshot = (*session.snapshot()).clone();
+        let place = |web: &WebMedia, snapshot: &PlayerSnapshot| {
+            web.renewal(snapshot, Some(minute))
+                .map(|renewal| renewal.position)
+        };
+
+        snapshot.phase = PlaybackPhase::Ended;
+        snapshot.position = 12 * minute;
+        snapshot.duration = Some(40 * minute);
+
+        assert_eq!(place(&web, &snapshot), None);
+
+        snapshot.address_refused = true;
+
+        assert_eq!(place(&web, &snapshot), Some(Some(12 * minute)));
+
+        snapshot.phase = PlaybackPhase::Failed;
+
+        assert_eq!(place(&web, &snapshot), Some(Some(minute)));
+
+        snapshot.phase = PlaybackPhase::Ended;
+        snapshot.position = 40 * minute;
+
+        assert_eq!(place(&web, &snapshot), None);
+
+        web.live = true;
+
+        assert_eq!(place(&web, &snapshot), Some(None));
+
+        web.stream.as_mut().unwrap().renewed = Some(Instant::now());
+
+        assert_eq!(place(&web, &snapshot), None);
+    }
 
     #[tokio::test]
     async fn live_web_video_keeps_its_titles_and_has_no_timeline() {

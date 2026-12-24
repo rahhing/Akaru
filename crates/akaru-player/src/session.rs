@@ -34,6 +34,9 @@ use crate::{
     tracks::{CarriedTrack, TrackPreferences, select_tracks},
 };
 
+const ADDRESS_REFUSED: [&str; 3] = ["403 Forbidden", "HTTP error 403", "HTTP error 410"];
+const SIDE_FILE_REFUSED: &str = "Can not open external file";
+
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone)]
@@ -589,10 +592,10 @@ impl EventLoop {
                 level,
                 text,
             } => {
-                if self.working.phase == PlaybackPhase::Loading
-                    && (text.contains("403 Forbidden") || text.contains("HTTP error 403"))
-                {
-                    self.working.http_forbidden = true;
+                if ADDRESS_REFUSED.iter().any(|words| text.contains(words)) {
+                    self.working.address_refused = true;
+                } else if text.contains(SIDE_FILE_REFUSED) {
+                    self.working.address_refused = false;
                 }
                 self.emit(PlayerEvent::Log {
                     severity: LogSeverity::from_mpv(&level),
@@ -611,7 +614,7 @@ impl EventLoop {
                 userdata, error, ..
             } => self.reply(userdata, error, &NodeValue::None),
             MpvEvent::StartFile { playlist_entry_id } => {
-                self.working.http_forbidden = false;
+                self.working.address_refused = false;
                 self.working.playlist_entry_id = Some(playlist_entry_id);
                 self.set_phase(PlaybackPhase::Loading);
                 self.emit(PlayerEvent::FileStarted { playlist_entry_id });
