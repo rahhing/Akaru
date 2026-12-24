@@ -67,7 +67,7 @@ pub(super) const STYLE: Style = Style {
 const PHONE: Style = Style {
     key: "mosaic",
     name: "Mosaic",
-    line: "Everything at a glance in tiles",
+    line: "Everything in tiles",
     preview: &[
         Block(20.0, 6.0, 60.0, 34.0, 0.44),
         Block(20.0, 44.0, 29.0, 28.0, 0.24),

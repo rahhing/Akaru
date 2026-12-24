@@ -49,7 +49,7 @@ pub(super) const STYLE: Style = Style {
 const PHONE: Style = Style {
     key: "cinema",
     name: "Cinema",
-    line: "One picture fills the screen",
+    line: "One big picture",
     preview: &[
         Block(20.0, 0.0, 60.0, 100.0, 0.34),
         Block(26.0, 58.0, 40.0, 7.0, 0.8),

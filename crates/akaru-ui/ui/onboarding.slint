@@ -10,7 +10,7 @@ import { Pane } from "components/pane.slint";
 import { Surfaces } from "components/surface.slint";
 import { StyleGrid } from "components/style-picker.slint";
 import { ChoiceRow, StepArea, StepCard, StepHeading, StepMessage } from "components/step-card.slint";
-import { Segmented } from "components/tabs.slint";
+import { Segmented, SegmentedStrip } from "components/tabs.slint";
 import { AvatarPicker, ProfileCard } from "profiles.slint";
 import { Styles } from "styles.slint";
 
@@ -133,6 +133,8 @@ export component OnboardingPage inherits Rectangle {
         || (card.shown-step == 4 && OnboardingData.servers.length == 0 && OnboardingData.folders.length == 0);
 
     card := StepCard {
+        property <[string]> guides: ["Navigation", "Online", "Torrent", "Debrid"];
+
         step: OnboardingData.step;
         panel-width: self.shown-step == 2 && root.height >= 840px ? 680px : 560px;
 
@@ -446,12 +448,17 @@ export component OnboardingPage inherits Rectangle {
                         : "Look around in Discover. To add your own media later, open Settings and choose Media servers or Library.";
                 }
 
-                HorizontalLayout {
+                if Form.slim: SegmentedStrip {
+                    items: card.guides;
+                    current <=> OnboardingData.guide;
+                }
+
+                if !Form.slim: HorizontalLayout {
                     alignment: start;
 
                     Segmented {
                         keyboard: true;
-                        items: ["Navigation", "Online", "Torrent", "Debrid"];
+                        items: card.guides;
                         current <=> OnboardingData.guide;
                         interactive: !OnboardingData.busy;
                     }

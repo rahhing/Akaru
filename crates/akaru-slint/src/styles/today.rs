@@ -69,7 +69,7 @@ pub(super) const STYLE: Style = Style {
 const PHONE: Style = Style {
     key: "today",
     name: "Today",
-    line: "The day from top to bottom",
+    line: "Your day at a glance",
     preview: &[
         Block(22.0, 6.0, 26.0, 7.0, 0.76),
         Block(22.0, 22.0, 8.0, 3.0, 0.4),
