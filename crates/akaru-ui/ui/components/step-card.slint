@@ -2,7 +2,9 @@ import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { ShellLayout } from "../settings-data.slint";
+import { FocusState } from "../state.slint";
 import { Icon } from "basics.slint";
+import { Button, ButtonIntent } from "buttons.slint";
 import { AkaruLogo } from "logo.slint";
 import { Motion } from "motion.slint";
 import { Popout } from "overlay.slint";
@@ -240,6 +242,86 @@ export component ChoiceRow inherits PressPane {
             tint: root.done ? Hues.green-400 : root.lit ? Theme.ink : Theme.muted;
 
             animate colorize { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+    }
+}
+
+export component StepAnswers inherits VerticalLayout {
+    in property <string> main;
+    in property <int> main-key;
+    in property <bool> ready: true;
+    in property <string> other;
+    in property <int> other-key;
+    in property <bool> other-ready: true;
+    in property <string> back;
+    in property <int> back-key;
+    in property <int> keys-section;
+    in property <int> keys-row;
+    callback answer(int);
+
+    if !Form.slim: HorizontalLayout {
+        spacing: 8px;
+
+        Button {
+            text: root.back;
+            size: Tokens.button-lg;
+            intent: ButtonIntent.gray-subtle;
+            focused: FocusState.is(root.keys-section, root.keys-row, root.back-key);
+            clicked => { root.answer(root.back-key); }
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        if root.other != "": Button {
+            text: root.other;
+            size: Tokens.button-lg;
+            intent: ButtonIntent.gray-outline;
+            focused: FocusState.is(root.keys-section, root.keys-row, root.other-key);
+            enabled: root.other-ready;
+            clicked => { root.answer(root.other-key); }
+        }
+
+        if root.main != "": Button {
+            text: root.main;
+            size: Tokens.button-lg;
+            intent: ButtonIntent.white;
+            focused: FocusState.is(root.keys-section, root.keys-row, root.main-key);
+            enabled: root.ready;
+            clicked => { root.answer(root.main-key); }
+        }
+    }
+
+    if Form.slim: VerticalLayout {
+        padding-top: 6px;
+        spacing: 8px;
+
+        if root.main != "": Button {
+            width: root.width;
+            text: root.main;
+            size: 48px;
+            intent: ButtonIntent.white;
+            focused: FocusState.is(root.keys-section, root.keys-row, root.main-key);
+            enabled: root.ready;
+            clicked => { root.answer(root.main-key); }
+        }
+
+        if root.other != "": Button {
+            width: root.width;
+            text: root.other;
+            size: 48px;
+            intent: ButtonIntent.gray-outline;
+            focused: FocusState.is(root.keys-section, root.keys-row, root.other-key);
+            enabled: root.other-ready;
+            clicked => { root.answer(root.other-key); }
+        }
+
+        Button {
+            width: root.width;
+            text: root.back;
+            size: 48px;
+            intent: ButtonIntent.gray-subtle;
+            focused: FocusState.is(root.keys-section, root.keys-row, root.back-key);
+            clicked => { root.answer(root.back-key); }
         }
     }
 }
