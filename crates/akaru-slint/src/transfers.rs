@@ -91,6 +91,11 @@ impl Transfers {
     }
 
     #[cfg(any(target_os = "android", test))]
+    pub fn has_begun(&self) -> bool {
+        self.unfinished.values().any(|transfer| transfer.running)
+    }
+
+    #[cfg(any(target_os = "android", test))]
     pub fn waits_for_wifi(&self) -> bool {
         !self.halted && !self.without_wifi.is_empty()
     }
@@ -300,6 +305,21 @@ mod tests {
         transfers.hear(&DownloadEvent::QueueResumed);
 
         assert!(transfers.notice().is_some());
+    }
+
+    #[test]
+    fn a_queued_download_has_not_begun_yet() {
+        let mut transfers = Transfers::of(vec![job("Episode 1", 1, DownloadState::Queued)], false);
+
+        assert!(!transfers.has_begun());
+
+        transfers.hear(&updated(job("Episode 1", 1, WITHOUT_WIFI)));
+
+        assert!(!transfers.has_begun());
+
+        transfers.hear(&updated(job("Episode 1", 1, DownloadState::Running)));
+
+        assert!(transfers.has_begun());
     }
 
     #[test]

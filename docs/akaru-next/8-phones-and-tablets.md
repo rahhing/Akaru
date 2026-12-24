@@ -377,7 +377,7 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
 |---|---|---|
 | Service | `PlaybackService`, type `mediaPlayback` | `DownloadService`, type `dataSync` |
 | Decided in | `native_media/android.rs` | `mobile/android/downloads.rs`, `transfers.rs` |
-| Begins | when the sound begins | when a download begins |
+| Begins | when the sound begins | when a download really runs, not while it waits for Wi-Fi |
 | Ends | when the queue ends, and ten minutes after a pause | when no download is left that can go on |
 | Holds | the processor, while something plays | the processor and the Wi-Fi |
 

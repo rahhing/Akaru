@@ -142,7 +142,8 @@ struct Keeper {
 
 impl Keeper {
     fn tell(&mut self) -> Duration {
-        let notice = self.transfers.notice().filter(|_| !self.waits);
+        let goes_on = !self.waits && (self.told.is_some() || self.transfers.has_begun());
+        let notice = self.transfers.notice().filter(|_| goes_on);
 
         if notice.is_none() && self.told.is_some() && self.transfers.waits_for_wifi() {
             self.wait_for_wifi();
