@@ -330,6 +330,7 @@ export component LinkModal inherits Modal {
         : LinkData.panel == LinkPanel.join ? "Join an invite"
         : LinkData.panel == LinkPanel.confirm ? "Confirm the device"
         : "Akaru Link";
+    own-list: LinkData.panel == LinkPanel.overview;
     panel-width: LinkData.panel == LinkPanel.overview || LinkData.panel == LinkPanel.invite ? 768px : 520px;
     close => { LinkData.action("close", 0); }
 

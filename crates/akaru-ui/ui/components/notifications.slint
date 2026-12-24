@@ -1,7 +1,8 @@
 import { Motion } from "motion.slint";
 import { Look } from "../styles.slint";
 import { RowRule, Surfaces } from "surface.slint";
-import { Popout, Presence, SheetFocus } from "overlay.slint";
+import { Popout, Presence, PulledSheet, SheetFocus } from "overlay.slint";
+import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { Button, ButtonIntent, IconButton } from "buttons.slint";
@@ -177,7 +178,11 @@ export component NotificationStack inherits Rectangle {
     }
 }
 
-export component NotificationPanel inherits Popout {
+export component NotificationPanel inherits PulledSheet {
+    sheet: false;
+    pulls: Form.slim && root.active;
+    own-list: true;
+    let-go => { NoticeData.open = false; }
     width: 390px;
     in property <bool> active;
     in property <length> available-height: 450px;

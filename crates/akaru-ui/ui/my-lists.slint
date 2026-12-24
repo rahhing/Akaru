@@ -607,7 +607,7 @@ export component MyListsPage inherits Rectangle {
             room: parent.height - 16px;
             x: parent.width - self.width - root.gutter;
             y: clamp(toolbar.absolute-position.y - parent.absolute-position.y + toolbar.height + 8px, 8px, max(8px, parent.height - self.height - 8px))
-                + (1 - root.filter-presence) * Motion.rise;
+                + (1 - root.filter-presence) * Motion.rise + self.lowered;
         }
 
         if !MyListsData.filters-open: TouchArea { }
@@ -632,9 +632,9 @@ export component MyListsPage inherits Rectangle {
             room: parent.room - 24px;
             x: Form.slim || !MyListsData.editor-anchored ? round((parent.width - self.width) / 2px) * 1px
                 : clamp(MyListsData.editor-x - parent.absolute-position.x + 12px, 12px, max(12px, parent.width - self.width - 12px));
-            y: (!MyListsData.editor-anchored ? max(12px, round((parent.room - self.height) / 2px) * 1px)
+            y: (Form.slim ? parent.room - self.height - 12px : !MyListsData.editor-anchored ? max(12px, round((parent.room - self.height) / 2px) * 1px)
                 : clamp(MyListsData.editor-y - parent.absolute-position.y + 10px, 12px, max(12px, parent.room - self.height - 12px)))
-                + (1 - root.editor-presence) * Motion.rise;
+                + (1 - root.editor-presence) * Motion.rise + self.lowered;
         }
 
         if !MyListsData.editing: TouchArea { }

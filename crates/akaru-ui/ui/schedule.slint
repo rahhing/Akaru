@@ -1,3 +1,4 @@
+import { Form } from "form.slint";
 import { Look, HeadingForm, SurfaceForm } from "styles.slint";
 import { Row, Surfaces } from "components/surface.slint";
 import { Segmented } from "components/tabs.slint";
@@ -474,7 +475,7 @@ export component SchedulePage inherits Rectangle {
             room: parent.height - 16px;
             x: parent.width - self.width - root.margin;
             y: clamp(tools.absolute-position.y - parent.absolute-position.y + tools.height + 8px, 8px, max(8px, parent.height - self.height - 8px))
-                + (1 - self.presence) * Motion.rise;
+                + (1 - self.presence) * Motion.rise + self.lowered;
         }
 
         if !ScheduleData.settings-open: TouchArea { }

@@ -46,6 +46,62 @@ export component Popout inherits Rectangle {
     @children
 }
 
+export component PulledSheet inherits Popout {
+    in property <bool> pulls;
+    in property <bool> own-list;
+    out property <length> lowered: root.pulled;
+    callback let-go();
+
+    property <length> pulled;
+    property <bool> free: true;
+
+    sheet: true;
+    animate lowered { duration: root.free ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+
+    function settle() {
+        root.free = true;
+        root.pulled = 0px;
+    }
+
+    SwipeGestureHandler {
+        y: 0px;
+        height: root.own-list ? 64px : root.height;
+        enabled: root.pulls;
+        handle-swipe-down: true;
+        moved => {
+            if self.swiping {
+                root.free = false;
+                root.pulled = max(0px, root.pulled + self.current-position.y - self.pressed-position.y);
+            }
+        }
+        swiped => {
+            let far = root.pulled >= 72px;
+
+            if far && Form.keyboard == 0px { root.let-go(); }
+            FieldFocus.editing = false;
+            root.settle();
+        }
+        cancelled => { root.settle(); }
+
+        Rectangle {
+            y: 0px;
+            width: root.width;
+            height: root.height;
+
+            @children
+        }
+    }
+
+    if Form.slim && (root.pulls || root.pulled > 0px): Rectangle {
+        x: (root.width - self.width) / 2;
+        y: 8px;
+        width: 36px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.ink.with-alpha(0.22);
+    }
+}
+
 export component StatusPopout inherits Rectangle {
     in property <string> text;
     property <string> held;
@@ -186,10 +242,13 @@ export component Modal inherits Rectangle {
     in property <bool> active: true;
     in property <bool> trapped: true;
     in property <float> presence: arrival.amount;
+    in property <bool> own-list;
     callback close();
 
+    property <length> gap: Form.slim ? 8px : 16px;
     property <length> above: Form.touch ? Form.safe.top : 0px;
     out property <length> room: root.height - root.above - (Form.touch ? max(Form.keyboard, Form.safe.bottom) : 0px);
+    property <length> foot: Form.slim ? max(0px, Form.safe.bottom - Form.keyboard) : 0px;
 
     arrival := Presence { open: root.active; }
     background: Overlay.dark.with-alpha(root.presence * root.backdrop-opacity);
@@ -203,13 +262,15 @@ export component Modal inherits Rectangle {
         scroll-event => { accept }
     }
 
-    panel := Popout {
-        sheet: true;
+    panel := PulledSheet {
+        pulls: Form.slim && root.active && root.closable && pane.content-y > -1px;
+        own-list: root.own-list;
+        let-go => { root.close(); }
         presence: root.presence;
         x: (parent.width - self.width) / 2;
-        y: root.above + (root.room - self.height) / 2 + self.rise;
-        width: min(root.panel-width, parent.width - 32px);
-        height: min(root.room - 32px, body.preferred-height);
+        y: root.above + (Form.slim ? root.room + root.foot - self.height - root.gap : (root.room - self.height) / 2) + self.rise + self.lowered;
+        width: min(root.panel-width, parent.width - 2 * root.gap);
+        height: min(root.room + root.foot - 2 * root.gap, body.preferred-height);
         border-width: root.outlined ? 1px : 0px;
         TouchArea { enabled: root.active; }
 
@@ -231,6 +292,7 @@ export component Modal inherits Rectangle {
                 body := VerticalLayout {
                     width: parent.width;
                     padding: 23px;
+                    padding-bottom: 23px + max(0px, root.foot - root.gap);
                     spacing: 16px;
 
                     HorizontalLayout {
@@ -297,13 +359,15 @@ export component Drawer inherits Rectangle {
         scroll-event => { accept }
     }
 
-    panel := Popout {
-        sheet: true;
+    panel := PulledSheet {
+        pulls: Form.slim && root.active;
+        own-list: true;
+        let-go => { root.close(); }
         presence: root.presence;
         width: min(root.panel-width, root.width - max(root.inset, Form.safe.left) - root.beside);
         height: root.height - root.above - root.below;
         x: root.width - self.width - root.beside + self.rise;
-        y: root.above + self.rise;
+        y: root.above + self.rise + self.lowered;
         clip: true;
         accessible-role: groupbox;
         accessible-label: root.title;

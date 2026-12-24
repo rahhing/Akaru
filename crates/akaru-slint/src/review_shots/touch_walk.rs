@@ -1,6 +1,8 @@
 use std::{cell::Cell, collections::BTreeSet, path::PathBuf, rc::Rc, time::Duration};
 
-use akaru_app::{AniListId, AutoDownloaderTab, ProfileSettings, SettingsTab};
+use akaru_app::{
+    AniListId, AutoDownloaderTab, ProfileSettings, SettingsTab,
+};
 use i_slint_core::{
     InternalToken,
     accessibility::AccessibleStringProperty,
@@ -23,11 +25,11 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LibraryData,
-    LinkData, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow, MetadataData,
-    MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation, NavigationEdge,
-    NovelsData, PageKind, PlaybackFailure, Poster, ProfilesData, SafeEdges, SearchData, SearchMode,
-    SettingsData, ShellLayout, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
-    form,
+    LinkData, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow,
+    MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation,
+    NavigationEdge, NovelsData, PageKind, PlaybackFailure, Poster, ProfilesData, SafeEdges,
+    SearchData, SearchMode, SettingsData, ShellLayout, SpotlightData, Styles, TitleData, TitleMenu,
+    VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -393,6 +395,12 @@ impl Walk {
             .into_iter()
             .find(|clickable| label(&clickable.control) == name)
             .map(|clickable| clickable.rect)
+    }
+
+    fn grip(&self) -> LogicalPoint {
+        let close = self.named("Close").unwrap().center();
+
+        LogicalPoint::new(self.size.width as f32 / 2.0, close.y)
     }
 
     fn offered(&self) -> Vec<String> {
@@ -2240,4 +2248,87 @@ fn one_step_back_leaves_what_was_opened_after_a_settings_section() {
     walk.back();
 
     assert_eq!(walk.ui.get_page(), PageKind::Home);
+}
+
+#[test]
+fn a_sheet_of_a_phone_stands_at_the_thumb_and_goes_with_a_pull() {
+    if !runs_alone("a_sheet_of_a_phone_stands_at_the_thumb_and_goes_with_a_pull") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let profiles = walk.ui.global::<ProfilesData>();
+
+    let show = |open: bool| {
+        profiles.set_editor_open(open);
+        walk.wait(Duration::from_millis(600));
+    };
+
+    walk.settle();
+    show(true);
+    walk.take("sheet", "open");
+
+    let grip = walk.grip();
+    let last = walk.named("Done").unwrap();
+
+    assert!(last.max_y() > PHONE.height as f32 - BAR, "{last:?}");
+
+    walk.drag(grip, 0.0, 40.0);
+
+    assert!(profiles.get_editor_open(), "a short pull");
+    assert!((walk.grip().y - grip.y).abs() < 1.0);
+
+    walk.drag(grip, 0.0, 180.0);
+    walk.wait(Duration::from_millis(600));
+
+    assert!(!profiles.get_editor_open(), "a long pull at the title");
+
+    show(true);
+    walk.drag(walk.words("PIN lock").unwrap().center(), 0.0, 180.0);
+    walk.wait(Duration::from_millis(600));
+
+    assert!(!profiles.get_editor_open(), "a long pull in the middle");
+
+    show(true);
+    walk.write_in("Four digits");
+    walk.show_keyboard(walk.keyboard());
+    walk.drag(walk.grip(), 0.0, 180.0);
+
+    assert!(profiles.get_editor_open(), "a pull while writing");
+    assert!(!walk.writes());
+}
+
+#[test]
+fn a_list_in_a_sheet_scrolls_and_leaves_the_sheet_open() {
+    if !runs_alone("a_list_in_a_sheet_scrolls_and_leaves_the_sheet_open") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let settings = walk.ui.global::<SettingsData>();
+    let line = |index: usize| format!("Line {index} of a long licence");
+    let text: Vec<_> = (0..200).map(line).collect();
+
+    walk.settle();
+    walk.open(Page::Settings(SettingsTab::App), PageKind::Settings);
+    settings.set_license_title("Licence".into());
+    settings.set_license(text.join("\n").into());
+    walk.wait(Duration::from_millis(600));
+
+    let grip = walk.grip();
+    let middle = LogicalPoint::new(grip.x, grip.y + 300.0);
+
+    walk.take("sheet", "list");
+    walk.drag(middle, 0.0, -200.0);
+
+    assert!(!settings.get_license().is_empty(), "a list pushed up");
+
+    walk.drag(middle, 0.0, 150.0);
+
+    assert!(!settings.get_license().is_empty(), "a list pulled down");
+
+    walk.drag(grip, 0.0, 180.0);
+    walk.wait(Duration::from_millis(600));
+
+    assert!(settings.get_license().is_empty(), "a pull at the title");
 }

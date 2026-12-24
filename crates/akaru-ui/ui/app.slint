@@ -1159,7 +1159,7 @@ export component AppWindow inherits Window {
             width: Form.slim ? root.width - 2 * Form.margin : min(390px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             available-height: min(450px, max(0px, root.height - ShellLayout.top - ShellLayout.bottom - 34px));
             x: Form.phone ? root.width - self.width - Form.margin : root.horizontal ? clamp(NavState.bar-end - self.width, 16px, root.width - self.width - 12px) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
-            y: (ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px) + self.rise;
+            y: (ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px) + self.rise + self.lowered;
         }
 
         NotificationStack {

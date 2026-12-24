@@ -534,6 +534,7 @@ component PreviewSheet inherits Modal {
     property <[InboxChange]> held;
 
     title: self.held.length == 1 ? "Apply this change?" : "Apply these " + self.held.length + " changes?";
+    own-list: true;
     panel-width: 600px;
     trapped: true;
     init => { root.held = root.live; }

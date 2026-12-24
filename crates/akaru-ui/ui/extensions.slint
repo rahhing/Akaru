@@ -597,6 +597,7 @@ component ExtensionSheet inherits Modal {
 
     title: ExtensionsData.detail.name;
     panel-width: 640px;
+    own-list: true;
     dismiss-outside: true;
     close => { ExtensionsData.close-detail(); }
 
@@ -787,6 +788,7 @@ component ExtensionSheet inherits Modal {
 component ConsentDialog inherits Modal {
     title: ExtensionsData.modal-title;
     panel-width: 580px;
+    own-list: ExtensionsData.consent-notes.length > 0;
     dismiss-outside: true;
     closable: !ExtensionsData.busy;
     close => { ExtensionsData.close-modal(); }
@@ -842,6 +844,7 @@ component ConsentDialog inherits Modal {
 component RepositoriesDialog inherits Modal {
     title: "Add repository";
     panel-width: 640px;
+    own-list: true;
     dismiss-outside: true;
     closable: !ExtensionsData.busy;
     close => { ExtensionsData.close-modal(); }

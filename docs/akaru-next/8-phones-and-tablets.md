@@ -66,6 +66,16 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   does.
 - Bars, sheets and pop-ups keep clear of the status bar, the island and the home line
   (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`).
+- A sheet stands at the lower edge of a slim phone, over the bar, and goes with a pull downwards
+  (`PulledSheet` in `components/overlay.slint`; `Modal`, `Drawer`, `PagePanel`, the source chooser
+  and the notifications are built on it). The short line at its top says so. A sheet with a list of
+  its own sets `own-list` and is pulled at its head only, so that the list keeps the finger. A pull
+  while somebody writes only puts the keyboard away. On tablets and the desktop a sheet stays in the
+  middle and cannot be pulled.
+- A row of words or chips that is wider than a slim phone runs to the edge of the screen and is
+  pushed sideways (`SideStrip`, `GenreChips`). It never wraps into a second row.
+- A library begins with its titles: no large picture above them on a slim phone, and none above the
+  list of libraries on any phone form.
 - Back is the sign at the thumb, or the back gesture and key of Android. On a tablet on its side it
   is an arrow at the start of the navigation (`components/back-sign.slint`): Akaru's mark turns into
   it, and a style without the mark has it in front of its first word or tile; a finger pulled in from
