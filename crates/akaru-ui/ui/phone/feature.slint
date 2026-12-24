@@ -7,7 +7,7 @@ import { Tokens } from "../generated/tokens.slint";
 import { Feed } from "../home/feed.slint";
 import { HomeData } from "../pages.slint";
 import { FocusState } from "../state.slint";
-import { RoundAction, WideAction } from "parts.slint";
+import { RoundAction, TitleTouch, WideAction } from "parts.slint";
 
 export component FeatureSwipe inherits Rectangle {
     in property <Feature> feature;
@@ -68,7 +68,12 @@ export component FeatureSwipe inherits Rectangle {
         swiped => { root.let-go(self.current-position.x - self.pressed-position.x); }
         cancelled => { root.let-go(0px); }
 
-        TouchArea { clicked => { root.open(root.feature.item.id); } }
+        TitleTouch {
+            owner: Feed.owner;
+            title-id: root.feature.item.id;
+            title: root.feature.item.title;
+            activate => { root.open(root.feature.item.id); }
+        }
     }
 }
 
@@ -92,6 +97,7 @@ export component FeatureActions inherits HorizontalLayout {
 
     WideAction {
         min-width: root.feature.action == "" ? 0px : 92px;
+        horizontal-stretch: root.feature.action == "" ? 1 : 0;
         text: "Details";
         primary: root.feature.action == "";
         focused: root.focused == 1;

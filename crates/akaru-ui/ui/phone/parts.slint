@@ -1,4 +1,5 @@
 import { FocusRing, Icon } from "../components/basics.slint";
+import { RailTouch } from "../components/carousel.slint";
 import { Controls } from "../components/controls.slint";
 import { GlowIcon, GlowText } from "../components/glow.slint";
 import { Motion } from "../components/motion.slint";
@@ -7,6 +8,7 @@ import { CountBadge } from "../components/nav-bar.slint";
 import { Form } from "../form.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { TitleMenu } from "../state.slint";
 
 export component WideAction inherits Rectangle {
     in property <string> text;
@@ -206,4 +208,16 @@ export component WordShade inherits Rectangle {
     in property <float> reach: 0.45;
 
     background: @linear-gradient(0deg, #000000c9 0%, #00000000 root.reach * 100%);
+}
+
+export component TitleTouch inherits RailTouch {
+    in property <int> owner;
+    in property <int> title-id;
+    in property <string> title;
+
+    input(event, x, y) => {
+        if event.kind == PointerEventKind.down && event.button == PointerEventButton.right && TitleMenu.quick-enabled {
+            TitleMenu.quick(root.owner, root.title-id, root.title, x, y);
+        }
+    }
 }

@@ -1,10 +1,15 @@
 import { Navigation } from "../../../navigation/model.slint";
+import { HomeData } from "../../../pages.slint";
 import { ThumbNavigation } from "../../../phone/navigation.slint";
+import { MangaData, NovelsData } from "../../../reading-data.slint";
 import { PageKind } from "../../../state.slint";
 import { Feed } from "../../../home/feed.slint";
 
 export component StyleNavigation inherits ThumbNavigation {
+    property <length> scroll: Feed.novel ? NovelsData.scroll : Feed.reading ? MangaData.scroll : HomeData.scroll;
+    property <bool> opening: Feed.page == PageKind.home || Feed.page == PageKind.manga || Feed.novel;
+
     items: [Navigation.home, Navigation.schedule, Navigation.discover, Navigation.search];
     worded: true;
-    clear: Feed.page == PageKind.home || Feed.page == PageKind.manga || Feed.novel;
+    clear: root.opening && root.scroll > -40px;
 }

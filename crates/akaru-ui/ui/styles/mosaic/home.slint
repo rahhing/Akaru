@@ -201,17 +201,16 @@ component EpisodeTile inherits Rectangle {
 
     TileShade { }
 
-    surface := TouchArea {
+    surface := RailTouch {
         mouse-cursor: pointer;
-        clicked => {
+        activate => {
             if max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) < 6px {
                 HomeData.open-episode(root.episode.id);
             }
         }
-        pointer-event(event) => {
+        input(event, x, y) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                TitleMenu.quick(0, root.episode.id, root.hide-name ? root.series + " " + root.number : root.episode.series,
-                    self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                TitleMenu.quick(0, root.episode.id, root.hide-name ? root.series + " " + root.number : root.episode.series, x, y);
             }
             if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
                 let moved = self.mouse-x - self.pressed-x;
@@ -478,13 +477,12 @@ component FeatureTile inherits Rectangle {
         y: 66px;
     }
 
-    surface := TouchArea {
+    surface := RailTouch {
         mouse-cursor: pointer;
-        clicked => { Feed.open-title(Feed.feature.item.id); }
-        pointer-event(event) => {
+        activate => { Feed.open-title(Feed.feature.item.id); }
+        input(event, x, y) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                TitleMenu.quick(Feed.owner, Feed.feature.item.id, Feed.feature.item.title,
-                    self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                TitleMenu.quick(Feed.owner, Feed.feature.item.id, Feed.feature.item.title, x, y);
             }
         }
     }
@@ -641,14 +639,11 @@ component AgendaRow inherits Rectangle {
         animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
-    touch := TouchArea {
+    touch := RailTouch {
         mouse-cursor: pointer;
-        clicked => { Feed.open-title(root.poster.id); }
-        pointer-event(event) => {
+        activate => { Feed.open-title(root.poster.id); }
+        input(event, x, y) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                let x = self.absolute-position.x + self.mouse-x;
-                let y = self.absolute-position.y + self.mouse-y;
-
                 HoverCard.open = false;
                 if TitleMenu.quick-enabled {
                     TitleMenu.quick(0, root.poster.id, root.poster.title, x, y);

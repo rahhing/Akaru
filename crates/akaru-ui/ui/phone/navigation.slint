@@ -295,6 +295,7 @@ export component ThumbNavigation inherits NavigationFrame {
         y: root.height - root.bar;
         height: root.bar;
         background: Theme.background.with-alpha(root.clear ? 0 : 1 - root.menu-presence);
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
         if root.clear: Rectangle {
             y: -28px;

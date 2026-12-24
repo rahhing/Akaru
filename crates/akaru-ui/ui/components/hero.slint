@@ -5,10 +5,11 @@ import { Tokens } from "../generated/tokens.slint";
 import { Feature, Slide } from "../data.slint";
 import { Controls } from "controls.slint";
 import { Motion } from "motion.slint";
-import { CardPicture, ShelfArrow } from "carousel.slint";
+import { CardPicture, RailTouch, ShelfArrow } from "carousel.slint";
 import { TurningPicture, WordsAt } from "picture.slint";
 import { WaitingWords } from "quiet.slint";
-import { FocusState, HoverCard } from "../state.slint";
+import { FocusState, HoverCard, TitleMenu } from "../state.slint";
+import { Form } from "../form.slint";
 import { BackdropSpotlightData } from "../pages.slint";
 import { AudienceScore, FocusRing, Icon, PillButton } from "basics.slint";
 
@@ -369,6 +370,12 @@ export component BackdropSpotlight inherits Rectangle {
     property <bool> is-carousel: root.slides.length > 1;
     property <int> dash-count: min(root.is-carousel ? root.slides.length : root.marks, 12);
     property <int> dash-index: root.is-carousel ? root.index : root.active-mark;
+    function asked(event: PointerEvent, x: length, y: length) {
+        if Form.touch && event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+            TitleMenu.quick(0, root.slide.id, root.slide.title, x, y);
+        }
+    }
+
     out property <bool> swapping: false;
     in property <bool> active: true;
     out property <bool> hovered: meta-touch.has-hover || markers-touch.has-hover;
@@ -444,9 +451,9 @@ export component BackdropSpotlight inherits Rectangle {
             swapping: root.swapping;
             fade-in: root.fade-in;
 
-            meta-touch := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.open(root.slide.id); }
+            meta-touch := RailTouch {
+                input(event, x, y) => { root.asked(event, x, y); }
+                activate => { root.open(root.slide.id); }
             }
 
             if !root.has-cover: Rectangle {
@@ -479,9 +486,9 @@ export component BackdropSpotlight inherits Rectangle {
                         accessible-role: button;
                         accessible-label: "Open " + root.slide.title;
                         accessible-action-default => { root.open(root.slide.id); }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.open(root.slide.id); }
+                        RailTouch {
+                            input(event, x, y) => { root.asked(event, x, y); }
+                            activate => { root.open(root.slide.id); }
                         }
                     }
                 }

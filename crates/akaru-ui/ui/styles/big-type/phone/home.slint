@@ -8,7 +8,7 @@ import { Feed } from "../../../home/feed.slint";
 import { HomeData } from "../../../pages.slint";
 import { FeatureActions } from "../../../phone/feature.slint";
 import { PhoneHome, PhoneReadingTools, PhoneShelf } from "../../../phone/home.slint";
-import { WideAction } from "../../../phone/parts.slint";
+import { TitleTouch, WideAction } from "../../../phone/parts.slint";
 import { SettingsData } from "../../../settings-data.slint";
 import { FocusState, Ids, TitleMenu } from "../../../state.slint";
 import { LeadPicture, WordInk } from "../words.slint";
@@ -59,10 +59,13 @@ component HugeTitle inherits Rectangle {
         animate color { duration: Motion.base; easing: Tokens.ease-calm; }
     }
 
-    touch := TouchArea {
+    touch := TitleTouch {
         y: 0px;
         height: words.height;
-        clicked => {
+        owner: Feed.owner;
+        title-id: root.episode.id;
+        title: root.name;
+        activate => {
             if root.selected { Feed.open-title(root.episode.id); }
             else { root.select(); }
         }
@@ -184,7 +187,12 @@ export component StyleHome inherits PhoneHome {
                 color: Theme.ink;
             }
 
-            TouchArea { clicked => { Feed.open-title(root.feature.item.id); } }
+            TitleTouch {
+                owner: Feed.owner;
+                title-id: root.feature.item.id;
+                title: root.feature.item.title;
+                activate => { Feed.open-title(root.feature.item.id); }
+            }
         }
 
         FeatureActions {
