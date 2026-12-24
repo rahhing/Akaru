@@ -11,8 +11,9 @@ use std::{
 };
 
 use akaru_app::{
-    DownloadError, DownloadFilter, DownloadItemMetadata, DownloadJob, DownloadState, DownloadsTab,
-    Payload, SyncRuleRecord, VectorDiff, ViewUpdate, WaitReason, format_download_state,
+    DownloadError, DownloadFilter, DownloadItemMetadata, DownloadJob, DownloadProgress,
+    DownloadState, DownloadsTab, Payload, SyncRuleRecord, VectorDiff, ViewUpdate, WaitReason,
+    format_download_state,
 };
 use akaru_focus::Focus;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -965,32 +966,36 @@ fn place(item: &DownloadItemMetadata) -> String {
     text::place_in_show(item.server_season(), item.episode)
 }
 
-fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
-    let title = match &job.metadata.series_title {
+pub(crate) fn title(job: &DownloadJob) -> String {
+    match &job.metadata.series_title {
         Some(series) => format!("{series} · {}", job.metadata.title),
         None => job.metadata.title.clone(),
-    };
+    }
+}
+
+pub(crate) fn amount(progress: &DownloadProgress) -> String {
+    let percent = (progress.fraction() * 100.0).round() as u32;
+
+    match (progress.total_units, progress.total_bytes) {
+        (Some(units), _) if units > 1 => {
+            format!("{percent}% · {} of {units} files", progress.completed_units)
+        }
+        (_, Some(total)) if total > 0 => format!(
+            "{percent}% · {} of {}",
+            text::size(progress.downloaded_bytes),
+            text::size(total)
+        ),
+        _ => format!("{percent}% · {}", text::size(progress.downloaded_bytes)),
+    }
+}
+
+fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
     let subtitle = text::joined([
         Some(place(&job.metadata).as_str()),
         Some(&job.source.display_name()),
         job.metadata.quality(),
     ]);
     let progress = job.progress.fraction();
-    let pct = (progress * 100.0).round() as u32;
-    let progress_text = match (job.progress.total_units, job.progress.total_bytes) {
-        (Some(units), _) if units > 1 => {
-            format!(
-                "{pct}% · {} of {} files",
-                job.progress.completed_units, units
-            )
-        }
-        (_, Some(total)) if total > 0 => format!(
-            "{pct}% · {} of {}",
-            text::size(job.progress.downloaded_bytes),
-            text::size(total)
-        ),
-        _ => format!("{pct}% · {}", text::size(job.progress.downloaded_bytes)),
-    };
     let speed = if job.progress.speed_bytes_per_sec > 0 {
         format!("{}/s", text::size(job.progress.speed_bytes_per_sec))
     } else {
@@ -1013,14 +1018,14 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
 
     DownloadQueueRow {
         key: job.global_key.as_str().into(),
-        title: title.into(),
+        title: title(job).into(),
         subtitle: subtitle.into(),
         status: web_step(job)
             .filter(|_| running)
             .unwrap_or_else(|| format_download_state(&job.state))
             .into(),
         progress,
-        progress_text: progress_text.into(),
+        progress_text: amount(&job.progress).into(),
         speed: speed.into(),
         running,
         paused,

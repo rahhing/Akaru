@@ -62,20 +62,20 @@ cargo build --locked -p akaru-android --target "$target" --profile "$profile" \
 
 work="$(mktemp -d "$(dirname -- "$apk")/.apk.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work/apk/lib/$abi" "$work/classes"
+mkdir -p "$work/apk/lib/$abi" "$work/classes" "$work/names"
 
-mapfile -d '' -t sources < <(find packaging/android/java -name '*.java' -print0)
+"$tools/aapt2" compile --dir packaging/android/res -o "$work/res.zip"
+"$tools/aapt2" link -o "$work/unaligned.apk" -I "$platform" \
+    --manifest packaging/android/AndroidManifest.xml --java "$work/names" \
+    --min-sdk-version "$oldest" --target-sdk-version "$newest" \
+    --version-code "${AKARU_VERSION_CODE:-1}" --version-name "$version" "$work/res.zip"
+
+mapfile -d '' -t sources < <(find packaging/android/java "$work/names" -name '*.java' -print0)
 javac --release 17 -encoding UTF-8 -Xlint:all,-options -classpath "$platform" -d "$work/classes" "${sources[@]}"
 
 mapfile -d '' -t classes < <(find "$work/classes" -name '*.class' -print0)
 "$tools/d8" "$java_build" --lib "$platform" --min-api "$oldest" \
     --output "$work/apk" "${classes[@]}"
-
-"$tools/aapt2" compile --dir packaging/android/res -o "$work/res.zip"
-"$tools/aapt2" link -o "$work/unaligned.apk" -I "$platform" \
-    --manifest packaging/android/AndroidManifest.xml \
-    --min-sdk-version "$oldest" --target-sdk-version "$newest" \
-    --version-code "${AKARU_VERSION_CODE:-1}" --version-name "$version" "$work/res.zip"
 
 install -m 644 "$CARGO_TARGET_DIR/$target/${profile/#dev/debug}/libakaru.so" "$libmpv"/*.so "$work/apk/lib/$abi/"
 shared="$clang/../sysroot/usr/lib/$target/libc++_shared.so"

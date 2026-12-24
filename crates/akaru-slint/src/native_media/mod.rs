@@ -6,12 +6,17 @@ mod platform;
 #[cfg(target_os = "windows")]
 #[path = "windows.rs"]
 mod platform;
+#[cfg(target_os = "android")]
+#[path = "android.rs"]
+mod platform;
 
 use std::{sync::Arc, time::Duration};
 
 use parking_lot::RwLock;
 use tokio::sync::mpsc::{self, Sender};
 
+#[cfg(target_os = "android")]
+pub use self::platform::{heard_button, heard_focus, heard_place, heard_unplugging};
 use crate::{
     AppWindow,
     media_controls::{Command, Properties, TrackId},
