@@ -2,6 +2,7 @@ use std::{cell::Cell, collections::BTreeSet, path::PathBuf, rc::Rc, time::Durati
 
 use akaru_app::{
     AniListId, AutoDownloaderTab, ProfileSettings, SettingsTab,
+    settings::{ThemePreset, ThemeScheme},
 };
 use i_slint_core::{
     InternalToken,
@@ -2470,6 +2471,42 @@ fn a_shared_file_keeps_its_name_on_a_phone() {
 
     assert!(words.width() > 180.0, "{words:?}");
     assert!(!words.intersects(&play), "{words:?} {play:?}");
+}
+
+#[test]
+fn a_light_phone_is_light_on_every_page() {
+    const BRIGHT: u8 = 200;
+
+    if !runs_alone("a_light_phone_is_light_on_every_page") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let mut settings = ProfileSettings::default();
+    let mut dark = Vec::new();
+
+    settings.interface.theme.preset = ThemePreset::Default;
+    settings.interface.theme.scheme = ThemeScheme::Light;
+
+    walk.settle();
+    for style in ["floating", "cinema", "big-type"] {
+        settings.appearance.style = style.into();
+        appearance::apply(&walk.ui, &settings, &[]);
+
+        for (page, kind) in pages() {
+            walk.open(page, kind);
+            walk.take(&format!("light-{style}"), &format!("{kind:?}"));
+
+            let row = (PHONE.height - 4) * PHONE.width;
+            let foot = walk.pump.pixels.borrow()[row as usize + 4];
+
+            if [foot.r, foot.g, foot.b].iter().any(|part| *part < BRIGHT) {
+                dark.push(format!("{style} {kind:?}: {foot:?}"));
+            }
+        }
+    }
+
+    assert!(dark.is_empty(), "{dark:#?}");
 }
 
 #[test]
