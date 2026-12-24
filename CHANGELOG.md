@@ -16,6 +16,8 @@
 - Stopped an empty Home from offering to connect AniList when it is already connected.
 - Fixed the play button of Home naming another title than the one on show.
 - Told screen readers whether a switch, a box or a choice is on.
+- Let a screen reader reach the buttons inside of rows, tiles and chips, such as the ones to
+  save a chapter or to add a track to the queue.
 - Showed the first letter of the name in the setup while it is typed.
 - Made the manga reader show two pages side by side when the window is wide enough,
   one page when it is not, and one long strip for webtoons. "Automatic" is the new

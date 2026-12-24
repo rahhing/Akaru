@@ -22,7 +22,7 @@ use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LinkData,
     MangaImage, MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation,
     NavigationEdge, PageKind, PlaybackFailure, SafeEdges, SettingsData, ShellLayout, SpotlightData,
-    TitleData, TitleMenu, VideoData, appearance, form,
+    Styles, TitleData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -61,6 +61,8 @@ const TALLEST_BUTTON: f32 = 60.0;
 const LINE: f32 = 15.0;
 const SLIDE_STEPS: u8 = 10;
 const PULL: f32 = 40.0;
+const TURN: Duration = Duration::from_millis(800);
+const FAINT: u8 = 12;
 const SCREENS: usize = 3;
 const FEWEST_CHOICES: usize = 20;
 const A_MANGA: AniListId = AniListId::new(700007);
@@ -160,6 +162,11 @@ impl Walk {
 
         settings.appearance.style = style.key.into();
         appearance::apply(&self.ui, &settings, &[]);
+        self.wait(Duration::from_millis(600));
+    }
+
+    fn choose(&self, style: &Style) {
+        self.ui.global::<Styles>().invoke_choose(style.key.into());
         self.wait(Duration::from_millis(600));
     }
 
@@ -579,6 +586,7 @@ fn each_page_scrolls(size: PhysicalSize) {
 
         for (page, kind) in pages() {
             walk.open(page, kind);
+            walk.take(style.key, &format!("{kind:?}-top"));
 
             let Some(scroller) = walk.page_scroller() else {
                 continue;
@@ -1629,6 +1637,87 @@ fn a_title_still_starts_after_its_tablet_was_turned() {
 
     assert!(!walk.ui.global::<Form>().get_phone());
     assert!(walk.named(&label).is_some(), "{label}");
+}
+
+fn same_picture(one: &[Rgb8Pixel], other: &[Rgb8Pixel]) -> bool {
+    let near = |one: u8, other: u8| one.abs_diff(other) <= FAINT;
+
+    one.iter()
+        .zip(other)
+        .all(|(one, other)| near(one.r, other.r) && near(one.g, other.g) && near(one.b, other.b))
+}
+
+fn a_turn_changes_nothing(size: PhysicalSize, turned: PhysicalSize) {
+    let mut walk = Walk::new(size);
+    let mut changed = Vec::new();
+    let styles: Vec<_> = walk.looks().collect();
+    let titles = [
+        (Page::title(synthetic_key("1")), PageKind::Title),
+        (Page::MangaTitle(A_MANGA), PageKind::MangaTitle),
+    ];
+
+    let visits = |first: bool| {
+        let others = if first { pages().to_vec() } else { Vec::new() };
+
+        titles.clone().into_iter().chain(others)
+    };
+
+    walk.settle();
+    for (index, style) in styles.into_iter().enumerate() {
+        walk.choose(style);
+
+        for (page, kind) in visits(index == 0) {
+            walk.open(page, kind);
+
+            let before: BTreeSet<_> = walk.offered().into_iter().collect();
+            let picture = walk.pump.pixels.borrow().clone();
+
+            for size in [turned, size] {
+                walk.turn(size);
+                walk.wait(TURN);
+            }
+
+            let after: BTreeSet<_> = walk.offered().into_iter().collect();
+            let told = |what, name: &str| format!("{} {kind:?} {what} {name}", style.key);
+
+            changed.extend(before.difference(&after).map(|name| told("lost", name)));
+            changed.extend(after.difference(&before).map(|name| told("gained", name)));
+
+            if !same_picture(&picture, &walk.pump.pixels.borrow()) {
+                changed.push(told("looks", "different"));
+            }
+        }
+    }
+
+    assert!(changed.is_empty(), "{changed:#?}");
+}
+
+#[test]
+fn a_turn_and_back_changes_nothing_on_a_phone() {
+    if runs_alone("a_turn_and_back_changes_nothing_on_a_phone") {
+        a_turn_changes_nothing(PHONE, TURNED);
+    }
+}
+
+#[test]
+fn a_turn_and_back_changes_nothing_on_a_turned_phone() {
+    if runs_alone("a_turn_and_back_changes_nothing_on_a_turned_phone") {
+        a_turn_changes_nothing(TURNED, PHONE);
+    }
+}
+
+#[test]
+fn a_turn_and_back_changes_nothing_on_a_tablet() {
+    if runs_alone("a_turn_and_back_changes_nothing_on_a_tablet") {
+        a_turn_changes_nothing(TABLET, LAID_TABLET);
+    }
+}
+
+#[test]
+fn a_turn_and_back_changes_nothing_on_a_laid_tablet() {
+    if runs_alone("a_turn_and_back_changes_nothing_on_a_laid_tablet") {
+        a_turn_changes_nothing(LAID_TABLET, TABLET);
+    }
 }
 
 #[test]
