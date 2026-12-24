@@ -81,7 +81,7 @@ enum Reason {
 }
 
 pub(super) struct Clickable {
-    item: ItemRc,
+    pub(super) item: ItemRc,
     pub(super) control: ItemRc,
     pub(super) rect: LogicalRect,
 }

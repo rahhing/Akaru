@@ -1,6 +1,7 @@
 import { FocusRing, Icon } from "../components/basics.slint";
 import { Button, ButtonIntent } from "../components/buttons.slint";
 import { CardPicture, ShelfHeading } from "../components/carousel.slint";
+import { GridPlace } from "../components/grid.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { PageLayout } from "../components/page-layout.slint";
 import { FillPicture, WordsAt } from "../components/picture.slint";
@@ -362,8 +363,12 @@ export component MoodTile inherits Rectangle {
 export component ResultGrid inherits Rectangle {
     in property <length> view-top;
     in property <length> view-height;
+    in property <length> scrolled;
+    in property <length> covered;
     callback reveal(length, length);
+    callback moved(length);
 
+    property <length> seen-top: max(0px, root.view-top);
     property <length> gap: Look.grid-gap;
     property <length> row-gap: Look.grid-gap;
     property <int> fewest: Form.touch && self.width >= 280px ? 2 : 1;
@@ -372,11 +377,11 @@ export component ResultGrid inherits Rectangle {
     property <length> row-size: PosterMetrics.card-height(self.card-width) + self.row-gap;
     property <int> count: SearchData.cards.length;
     property <int> rows: ceil(self.count / self.columns);
-    property <int> first: max(0, floor(root.view-top / self.row-size) - 1) * self.columns;
-    property <int> end: min(self.count, (ceil((root.view-top + root.view-height) / self.row-size) + 1) * self.columns);
+    property <int> first: max(0, floor(root.seen-top / self.row-size) - 1) * self.columns;
+    property <int> end: min(self.count, (ceil((root.seen-top + root.view-height) / self.row-size) + 1) * self.columns);
     property <int> focused: FocusState.index-in(Ids.search, SearchRows.grid);
     property <bool> near-end: SearchData.has-more && !SearchData.busy && !SearchData.dimmed && self.count > 0
-        && root.view-top + root.view-height > self.rows * self.row-size - 1.5 * self.row-size;
+        && root.seen-top + root.view-height > self.rows * self.row-size - 1.5 * self.row-size;
 
     height: root.count == 0 ? waiting-height : self.rows * self.row-size + (SearchData.has-more ? 56px : 0px);
     property <length> waiting-height: SearchData.busy ? 2 * root.row-size : 0px;
@@ -394,6 +399,16 @@ export component ResultGrid inherits Rectangle {
         if self.focused >= 0 {
             root.reveal(root.absolute-position.y + floor(self.focused / self.columns) * self.row-size, self.row-size - self.row-gap);
         }
+    }
+
+    GridPlace {
+        columns: root.columns;
+        rows: root.rows;
+        pitch: root.row-size;
+        top: root.view-top;
+        scrolled: root.scrolled;
+        covered: root.covered;
+        moved(by) => { root.moved(by); }
     }
 
     if root.count == 0 && SearchData.busy: WaitingGrid {

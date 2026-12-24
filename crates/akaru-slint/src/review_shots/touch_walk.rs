@@ -22,10 +22,11 @@ use super::{
     step,
 };
 use crate::{
-    AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LinkData,
-    MangaImage, MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation,
-    NavigationEdge, PageKind, PlaybackFailure, SafeEdges, SettingsData, ShellLayout, SpotlightData,
-    Styles, TitleData, TitleMenu, VideoData, appearance, form,
+    AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LibraryData,
+    LinkData, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow, MetadataData,
+    MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation, NavigationEdge,
+    NovelsData, PageKind, PlaybackFailure, Poster, SafeEdges, SearchData, SearchMode, SettingsData,
+    ShellLayout, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -66,6 +67,12 @@ const SLIDE_STEPS: u8 = 10;
 const PULL: f32 = 40.0;
 const TURN: Duration = Duration::from_millis(800);
 const FAINT: u8 = 12;
+const LONG_LIST: usize = 120;
+const LIST_NAMES: [&str; 3] = ["Watching", "Planning", "Completed"];
+const NUMBERED: &str = "Title ";
+const AT_THE_TOP: f32 = 0.6;
+const MOST_PULLS: usize = 20;
+const UNEVEN_PULL: f32 = -0.4713;
 const PARTS_OF_A_TARGET: [(f32, f32); 5] = [
     (0.5, 0.5),
     (0.07, 0.5),
@@ -469,6 +476,48 @@ impl Walk {
             .collect()
     }
 
+    fn numbered_cards(&self) -> Vec<Numbered> {
+        let covered = self.ui.global::<ShellLayout>().get_page_top();
+
+        clickables(&every_item(&self.ui))
+            .into_iter()
+            .map(|card| (label(&card.control), placed(&card.item)))
+            .filter(|(name, _)| name.starts_with(NUMBERED))
+            .map(|(name, place)| Numbered {
+                name,
+                left: place.origin.x,
+                from_the_top: (place.origin.y - covered) / place.size.height,
+            })
+            .collect()
+    }
+
+    fn pull_to_a_title(&self, pulls: usize) -> Numbered {
+        let (width, height) = (self.size.width as f32, self.size.height as f32);
+
+        let low = LogicalPoint::new(width * 0.5, height * 0.75);
+
+        for _ in 1..pulls {
+            self.drag(low, 0.0, height * UNEVEN_PULL);
+        }
+
+        (0..MOST_PULLS)
+            .find_map(|_| {
+                self.drag(low, 0.0, height * UNEVEN_PULL);
+                self.wait(TURN);
+                self.numbered_cards()
+                    .into_iter()
+                    .filter(Numbered::at_the_top)
+                    .min_by(|a, b| {
+                        let apart = |card: &Numbered| card.from_the_top.abs();
+
+                        apart(a)
+                            .total_cmp(&apart(b))
+                            .then(a.left.total_cmp(&b.left))
+                    })
+            })
+            .expect("a title at the top")
+    }
+
     fn flickables(&self) -> impl Iterator<Item = ItemRc> {
         every_item(&self.ui).into_iter().filter(|item| {
             item.downcast::<Flickable>()
@@ -551,6 +600,22 @@ struct Card {
     name: String,
     at: LogicalPoint,
     size: LogicalSize,
+}
+
+struct Numbered {
+    name: String,
+    left: f32,
+    from_the_top: f32,
+}
+
+impl Numbered {
+    fn at_the_top(&self) -> bool {
+        self.from_the_top.abs() < AT_THE_TOP
+    }
+
+    fn beside(&self, other: &Self) -> bool {
+        (self.from_the_top - other.from_the_top).abs() < 0.01
+    }
 }
 
 fn scroll_of(item: &ItemRc) -> (f32, f32) {
@@ -1651,6 +1716,161 @@ fn a_turn_and_back_changes_nothing_on_a_tablet() {
 fn a_turn_and_back_changes_nothing_on_a_laid_tablet() {
     if runs_alone("a_turn_and_back_changes_nothing_on_a_laid_tablet") {
         a_turn_changes_nothing(LAID_TABLET, TABLET);
+    }
+}
+
+fn numbered(index: usize) -> slint::SharedString {
+    format!("{NUMBERED}{index:03}").into()
+}
+
+fn numbered_rows<T: Clone + 'static>(row: impl Fn(usize) -> T) -> ModelRc<T> {
+    ModelRc::new(VecModel::from_iter((0..LONG_LIST).map(row)))
+}
+
+fn numbered_posters() -> ModelRc<Poster> {
+    numbered_rows(|index| Poster {
+        id: index as i32,
+        title: numbered(index),
+        ..Default::default()
+    })
+}
+
+fn numbered_lists() -> ModelRc<ListSection> {
+    let of_each = LONG_LIST / LIST_NAMES.len();
+    let sections = LIST_NAMES.iter().enumerate().map(|(list, name)| {
+        let entries = (0..of_each).map(|entry| ListRow {
+            index: (list * of_each + entry) as i32,
+            previous_slot: -1,
+            name: numbered(list * of_each + entry),
+            ..Default::default()
+        });
+
+        ListSection {
+            name: (*name).into(),
+            entries: ModelRc::new(VecModel::from_iter(entries)),
+            ..Default::default()
+        }
+    });
+
+    ModelRc::new(VecModel::from_iter(sections))
+}
+
+type LongList = (&'static str, fn(&Walk));
+
+const LONG_LISTS: [LongList; 5] = [
+    ("library", |walk| {
+        walk.open(Page::library("all"), PageKind::Library);
+        walk.ui
+            .global::<LibraryData>()
+            .set_posters(numbered_posters());
+    }),
+    ("my lists", |walk| {
+        walk.open(Page::MyLists(Default::default()), PageKind::MyLists);
+        walk.ui
+            .global::<MyListsData>()
+            .set_sections(numbered_lists());
+    }),
+    ("music", |walk| {
+        let data = walk.ui.global::<MusicData>();
+
+        walk.open(Page::Music, PageKind::Music);
+        data.set_mode(MusicMode::Library);
+        data.set_tab(1);
+        data.set_cards(numbered_rows(|index| MusicCardData {
+            title: numbered(index),
+            ..Default::default()
+        }));
+    }),
+    ("novels", |walk| {
+        let data = walk.ui.global::<NovelsData>();
+
+        walk.open(Page::Novels, PageKind::Novels);
+        data.set_grid_cards(numbered_posters());
+        data.set_grid(true);
+    }),
+    ("search", |walk| {
+        let data = walk.ui.global::<SearchData>();
+        let page = Page::Search {
+            conditions: Default::default(),
+            advanced: false,
+        };
+
+        walk.open(page, PageKind::Search);
+        data.set_mode(SearchMode::Grid);
+        data.set_empty_title("".into());
+        data.set_cards(numbered_posters());
+    }),
+];
+
+fn a_long_list_keeps_its_titles(size: PhysicalSize, turned: PhysicalSize) {
+    let mut walk = Walk::new(size);
+    let mut lost = Vec::new();
+
+    walk.settle();
+    for (list, show) in LONG_LISTS {
+        show(&walk);
+        walk.wait(TURN);
+
+        for stop in 1..=3 {
+            let title = walk.pull_to_a_title(stop * 2);
+            let picture = walk.pump.pixels.borrow().clone();
+            let row = walk
+                .numbered_cards()
+                .iter()
+                .filter(|card| card.beside(&title))
+                .count();
+
+            walk.take("lists", &format!("{list}-{stop}"));
+            walk.turn(turned);
+            walk.wait(TURN);
+            walk.take("lists", &format!("{list}-{stop}-turned"));
+
+            let cards = walk.numbered_cards();
+            let place = cards.iter().find(|card| card.name == title.name);
+
+            walk.turn(size);
+            walk.wait(TURN);
+
+            if row < 2 {
+                lost.push(format!("{list}: {} stands alone", title.name));
+            }
+            if !place.is_some_and(Numbered::at_the_top) {
+                lost.push(format!("{list}, turned: {} left the top", title.name));
+            }
+            if !same_picture(&picture, &walk.pump.pixels.borrow()) {
+                lost.push(format!("{list}, turned back: {} moved", title.name));
+            }
+        }
+    }
+
+    assert!(lost.is_empty(), "{lost:#?}");
+}
+
+#[test]
+fn a_long_list_keeps_its_titles_when_a_phone_is_turned() {
+    if runs_alone("a_long_list_keeps_its_titles_when_a_phone_is_turned") {
+        a_long_list_keeps_its_titles(PHONE, TURNED);
+    }
+}
+
+#[test]
+fn a_long_list_keeps_its_titles_when_a_turned_phone_is_raised() {
+    if runs_alone("a_long_list_keeps_its_titles_when_a_turned_phone_is_raised") {
+        a_long_list_keeps_its_titles(TURNED, PHONE);
+    }
+}
+
+#[test]
+fn a_long_list_keeps_its_titles_when_a_tablet_is_turned() {
+    if runs_alone("a_long_list_keeps_its_titles_when_a_tablet_is_turned") {
+        a_long_list_keeps_its_titles(TABLET, LAID_TABLET);
+    }
+}
+
+#[test]
+fn a_long_list_keeps_its_titles_when_a_laid_tablet_is_raised() {
+    if runs_alone("a_long_list_keeps_its_titles_when_a_laid_tablet_is_raised") {
+        a_long_list_keeps_its_titles(LAID_TABLET, TABLET);
     }
 }
 

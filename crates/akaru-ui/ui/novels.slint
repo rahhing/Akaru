@@ -680,9 +680,11 @@ component NovelGrid inherits RailPage {
         owner: 6;
         viewport-top: -root.content-y - self.y;
         viewport-height: root.height;
+        scrolled: root.content-y;
         open(id) => { NovelsData.select(id); }
         window-changed(first, last) => { NovelsData.grid-window(first, last); }
         reveal(top, height) => { root.reveal(self.y + top, height); }
+        moved(by) => { root.pan(-by); }
     }
 
     if NovelsData.grid-busy: WaitingGrid {

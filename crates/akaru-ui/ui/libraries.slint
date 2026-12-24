@@ -373,12 +373,14 @@ export component LibraryPage inherits Rectangle {
                 posters: root.posters;
                 columns: root.columns;
                 viewport-top: -page.content-y - listing.y;
+                scrolled: page.content-y;
                 viewport-height: page.height;
                 section-id: Ids.library;
                 row-id: Ids.library-grid-row;
                 open(id) => { root.open-title(id); }
                 window-changed(first, last) => { root.window-changed(first, last); }
                 reveal(top, height) => { page.reveal(listing.y + top, height); }
+                moved(by) => { page.pan(-by); }
             }
         }
     }

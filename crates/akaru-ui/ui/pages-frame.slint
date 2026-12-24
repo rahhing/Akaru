@@ -148,9 +148,16 @@ export component PageScroll inherits ScrollView {
         root.travel-to(root.content-y + delta);
     }
 
+    property <length> furthest: min(0px, root.visible-height - root.content-height);
+
+    public function pan(delta: length) {
+        root.moving = false;
+        root.content-y = clamp(root.content-y + delta, root.furthest, 0px);
+    }
+
     function travel-to(position: length) {
         root.start = root.content-y;
-        root.target = clamp(position, min(0px, root.visible-height - root.content-height), 0px);
+        root.target = clamp(position, root.furthest, 0px);
         root.moving = Motion.on && root.start != root.target;
         if root.moving {
             root.last = root.start;

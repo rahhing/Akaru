@@ -1,5 +1,5 @@
 import { CardLift, CardPicture, RailPage, RailState, RailTouch, RailViewport, ShelfHeading } from "components/carousel.slint";
-import { GridMetrics } from "components/grid.slint";
+import { GridMetrics, GridPlace } from "components/grid.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SideStrip } from "components/side-strip.slint";
 import { Form } from "form.slint";
@@ -269,7 +269,9 @@ component MusicGrid inherits Rectangle {
     in property <image> placeholder;
     in property <length> viewport-top;
     in property <length> viewport-height;
+    in property <length> scrolled;
     callback reveal(length, length);
+    callback moved(length);
 
     property <int> columns: GridMetrics.columns(self.width);
     property <length> card-width: MusicLook.card(self.width);
@@ -277,8 +279,9 @@ component MusicGrid inherits Rectangle {
     property <int> first: max(0, floor(root.viewport-top / root.pitch) - 1) * root.columns;
     property <int> slots: (ceil(root.viewport-height / root.pitch) + 2) * root.columns;
     property <int> selected: FocusState.index-in(Ids.music, 4);
+    property <int> rows: ceil(root.entries.length / root.columns);
 
-    min-height: max(0px, ceil(root.entries.length / root.columns) * root.pitch - GridMetrics.gap);
+    min-height: max(0px, root.rows * root.pitch - GridMetrics.gap);
 
     init => { MusicData.columns(self.columns); }
     changed columns => { MusicData.columns(self.columns); }
@@ -286,6 +289,16 @@ component MusicGrid inherits Rectangle {
         if self.selected >= 0 {
             root.reveal(floor(self.selected / root.columns) * root.pitch, root.pitch);
         }
+    }
+
+    GridPlace {
+        columns: root.columns;
+        rows: root.rows;
+        pitch: root.pitch;
+        top: root.viewport-top;
+        scrolled: root.scrolled;
+        covered: ShellLayout.page-top;
+        moved(by) => { root.moved(by); }
     }
 
     for slot[index] in root.slots: SquareCard {
@@ -641,7 +654,9 @@ export component MusicPage inherits Rectangle {
                     root.library && MusicData.tab == 2 ? @image-url("assets/icons/lists.svg") : @image-url("assets/icons/music.svg");
                 viewport-top: -page.content-y - column.y - self.y;
                 viewport-height: page.height;
+                scrolled: page.content-y;
                 reveal(top, height) => { page.reveal(column.y + cards.y + top, height); }
+                moved(by) => { page.pan(-by); }
             }
 
             if MusicData.cards.length > 0 && MusicData.tracks.length > 0: Rectangle { height: 7px * Look.spacing; }

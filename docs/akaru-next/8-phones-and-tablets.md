@@ -92,9 +92,12 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   and hide them.
 - In both readers a tap in the middle shows or hides the controls, and a swipe or a tap at the side
   turns the page.
-- Turning the device keeps what is open, the page of a manga and the paragraph of a book. A book
-  tells its place only when its lines have found it again in the new width (`settled` in
-  `book-reader.slint`), or it would save where it was passing by.
+- Turning the device keeps what is open, the page of a manga, the paragraph of a book and the titles
+  at the top of a long list. A book tells its place only when its lines have found it again in the new
+  width (`settled` in `book-reader.slint`), or it would save where it was passing by. A list has more
+  columns on its side, so it holds a `GridPlace` (`components/grid.slint`), which remembers the first
+  title in sight whenever a finger scrolls and asks the page to go back to it when the form changes.
+  A new page with titles in columns gets one too. It does nothing on the desktop.
 - Leaving the app pauses the video. It stays paused when the app comes back. On an iPhone or iPad
   music and Read Aloud go on, with their buttons on the lock screen.
 - On an iPhone or iPad a call pauses what plays, and it goes on afterwards. Pulling out headphones
@@ -213,8 +216,8 @@ size, `overlays` draws every pop-up at three sizes, and `idle::touch_walk` start
 with made-up data and uses it with a finger, on a phone, an upright tablet and a tablet on its side:
 it scrolls every page in every style, opens every place, taps every choice, opens and holds a card,
 pulls a shelf, enlarges a manga page, writes in every field with the keyboard shown, goes back,
-turns the device and turns it back without losing anything, also with a sheet open, and leaves the
-app while a video plays.
+turns the device and turns it back without losing anything, also with a sheet open or far down in a
+long list, and leaves the app while a video plays.
 
 The drawings made for the desktop can be held in the hand too. `AKARU_IN_HAND=390x844` opens any of
 the ignored `review_…` tests in `review_shots` with a phone's margins, look and finger, at that

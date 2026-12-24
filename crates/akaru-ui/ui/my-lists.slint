@@ -1,5 +1,6 @@
 import { EmptyState, Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
 import { CountHeading } from "components/count-heading.slint";
+import { GridPlace } from "components/grid.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SideStrip } from "components/side-strip.slint";
 import { Form } from "form.slint";
@@ -304,7 +305,10 @@ component VirtualListGrid inherits Rectangle {
     in property <float> progress: 1;
     in property <length> viewport-top;
     in property <length> viewport-height;
+    in property <length> scrolled;
+    in property <length> heading;
     callback reveal(length, length);
+    callback moved(length);
 
     property <length> card-height: PosterMetrics.card-height(self.card-width);
     property <length> pitch: self.card-height + self.gap;
@@ -319,6 +323,16 @@ component VirtualListGrid inherits Rectangle {
         if self.focused-line >= 0 && self.focused-line < self.rows {
             self.reveal(self.absolute-position.y + self.focused-line * self.pitch, self.card-height);
         }
+    }
+
+    GridPlace {
+        columns: root.columns;
+        rows: root.rows;
+        pitch: root.pitch;
+        top: root.viewport-top;
+        scrolled: root.scrolled;
+        heading: root.heading;
+        moved(by) => { root.moved(by); }
     }
 
     in property <float> presence: 1;
@@ -568,7 +582,10 @@ export component MyListsPage inherits Rectangle {
                             row-offset: 1 + group-index * 100000;
                             viewport-top: scroll.absolute-position.y - self.absolute-position.y;
                             viewport-height: scroll.height;
+                            scrolled: scroll.content-y;
+                            heading: self.y + PageLayout.shelf-gap(root.width);
                             reveal(y, height) => { scroll.reveal(y, height); }
+                            moved(by) => { scroll.pan(-by); }
                         }
                     }
                 }

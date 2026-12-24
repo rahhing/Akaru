@@ -248,10 +248,6 @@ export component SearchPage inherits Rectangle {
             PagePlace.moved(self.content-y);
         }
 
-        function pan(delta: length) {
-            self.content-y = clamp(self.content-y + delta, min(0px, self.visible-height - self.content-height), 0px);
-        }
-
         if root.typed < 1: Text {
             x: root.margin;
             y: root.question-top - root.typed * 24px;
@@ -504,9 +500,12 @@ export component SearchPage inherits Rectangle {
                 spacing: 18px;
                 ResultToolbar { }
                 grid := ResultGrid {
-                    view-top: max(0px, -stage.content-y - body.y - 58px);
+                    view-top: -stage.content-y - body.y - 58px;
                     view-height: stage.height;
+                    scrolled: stage.content-y;
+                    covered: ShellLayout.page-top;
                     reveal(y, height) => { stage.reveal(y, height); }
+                    moved(by) => { stage.pan(-by); }
                 }
             }
         }
@@ -656,9 +655,11 @@ export component SearchPage inherits Rectangle {
                 }
 
                 if SearchData.empty-title == "": ResultGrid {
-                    view-top: max(0px, -found.content-y - 66px);
+                    view-top: -found.content-y - 66px;
                     view-height: found.height;
+                    scrolled: found.content-y;
                     reveal(y, height) => { found.reveal(y, height); }
+                    moved(by) => { found.pan(-by); }
                 }
             }
         }

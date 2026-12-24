@@ -1,4 +1,6 @@
 import { Poster } from "../data.slint";
+import { Form } from "../form.slint";
+import { ShellLayout } from "../settings-data.slint";
 import { FocusState } from "../state.slint";
 import { Look } from "../styles.slint";
 import { PosterCard, PosterMetrics } from "poster.slint";
@@ -19,12 +21,72 @@ export global GridMetrics {
     }
 }
 
+export component GridPlace inherits Rectangle {
+    in property <int> columns;
+    in property <int> rows;
+    in property <length> pitch;
+    in property <length> top;
+    in property <length> scrolled;
+    in property <length> covered;
+    in property <length> heading;
+    callback moved(length);
+
+    property <length> edge: root.top + root.covered;
+    property <length> offset: root.edge + root.scrolled;
+    property <int> first-item: -1;
+    property <float> share;
+    property <int> left-columns;
+    property <length> left-pitch;
+    property <length> left-offset;
+    property <length> left-scrolled;
+
+    width: 0px;
+    height: 0px;
+
+    pure function settled() -> bool {
+        return root.columns == root.left-columns && root.pitch == root.left-pitch && abs(root.offset - root.left-offset) < 1px;
+    }
+
+    function remember() {
+        let row = max(0, round(root.edge / max(1px, root.pitch)));
+
+        root.first-item = root.edge > -root.heading && row < root.rows ? row * root.columns : -1;
+        root.share = root.edge / max(1px, root.pitch) - row;
+        root.leave();
+    }
+
+    function leave() {
+        root.left-columns = root.columns;
+        root.left-pitch = root.pitch;
+        root.left-offset = root.offset;
+        root.left-scrolled = root.scrolled;
+    }
+
+    function return-to-it() {
+        if root.settled() { return; }
+        if Form.touch && root.first-item >= 0 {
+            root.moved((floor(root.first-item / root.columns) + root.share) * root.pitch - root.edge);
+        }
+        root.leave();
+    }
+
+    init => { root.remember(); }
+    changed scrolled => {
+        if root.settled() && abs(root.scrolled - root.left-scrolled) > 0.5px { root.remember(); }
+    }
+    changed rows => { if root.settled() && root.first-item < 0 { root.remember(); } }
+    changed columns => { root.return-to-it(); }
+    changed pitch => { root.return-to-it(); }
+    changed offset => { root.return-to-it(); }
+}
+
 export component VirtualGrid inherits Rectangle {
     in property <[Poster]> posters;
     in property <int> owner;
     in property <int> columns: 5;
     in property <length> viewport-top;
     in property <length> viewport-height;
+    in property <length> scrolled;
     in property <int> section-id;
     in property <int> row-id;
     out property <length> pitch: GridMetrics.pitch(root.width, root.columns);
@@ -33,6 +95,7 @@ export component VirtualGrid inherits Rectangle {
     callback open(int);
     callback window-changed(int, int);
     callback reveal(length, length);
+    callback moved(length);
 
     property <length> card-width: GridMetrics.card-width(root.width, root.columns);
     property <int> rows: ceil(root.posters.length / root.columns);
@@ -57,6 +120,16 @@ export component VirtualGrid inherits Rectangle {
     init => {
         root.window-first = root.first;
         root.window-changed(root.first, root.first + root.slots - 1);
+    }
+
+    GridPlace {
+        columns: root.columns;
+        rows: root.rows;
+        pitch: root.pitch;
+        top: root.viewport-top;
+        scrolled: root.scrolled;
+        covered: ShellLayout.page-top;
+        moved(by) => { root.moved(by); }
     }
 
     for slot[index] in root.slots: Rectangle {
