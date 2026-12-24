@@ -47,11 +47,45 @@ component NoticeCard inherits Rectangle {
     property <bool> single-line: root.notice.detail == "" && root.status == "" && !root.notice.link;
     height: row.preferred-height;
 
+    out property <length> aside: flick.across;
+    out property <length> lifted: flick.up;
     in property <bool> last;
     property <bool> boxed: root.floating || Surfaces.boxed;
     background: root.floating || !Surfaces.boxed ? transparent : Theme.subtle;
     border-radius: Look.row-corner;
-    if root.floating: TouchArea { enabled: root.active; }
+
+    flick := SwipeGestureHandler {
+        property <length> across;
+        property <length> up;
+        property <bool> free: true;
+
+        enabled: root.floating && root.active && Form.touch;
+        handle-swipe-left: true;
+        handle-swipe-right: true;
+        handle-swipe-up: true;
+        animate across, up { duration: self.free ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+
+        function settle() {
+            self.free = true;
+            self.across = 0px;
+            self.up = 0px;
+        }
+
+        moved => {
+            if self.swiping {
+                self.free = false;
+                self.across += self.current-position.x - self.pressed-position.x;
+                self.up = min(0px, self.up + self.current-position.y - self.pressed-position.y);
+            }
+        }
+        swiped => {
+            if abs(self.across) >= 72px || self.up <= -24px { NoticeData.dismiss(root.notice.id); }
+            else { self.settle(); }
+        }
+        cancelled => { self.settle(); }
+
+        if root.floating: TouchArea { enabled: root.active; }
+    }
 
     if !root.boxed && !root.last: RowRule { }
 
@@ -155,8 +189,8 @@ export component NotificationStack inherits Rectangle {
             property <length> position: holder.resting-y;
             property <int> rank: holder.rank;
             presence: transition.amount;
-            x: (1 - self.presence) * Motion.rise;
-            y: self.position;
+            x: (1 - self.presence) * Motion.rise + card.aside;
+            y: self.position + card.lifted;
             width: root.width;
             height: card.height;
             animate position { duration: Motion.base; easing: Tokens.ease-calm; }

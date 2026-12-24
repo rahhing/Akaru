@@ -68,11 +68,12 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`). On an iPhone or
   iPad a tap at the clock leads every page back to its top (`Clock` in `mobile/ios.rs`), as a tap on
   the chosen place in a bar does.
+- A notification that pops up goes with a flick to a side or upwards.
 - A sheet stands at the lower edge of a slim phone, over the bar, and goes with a pull downwards
   (`PulledSheet` in `components/overlay.slint`; `Modal`, `Drawer`, `PagePanel`, the source chooser
-  and the notifications are built on it, and the panels of Home take its `SheetPull`). The short line at its top says so. A sheet with a list of
-  its own sets `own-list` and is pulled at its head only, so that the list keeps the finger. A pull
-  while somebody writes only puts the keyboard away. On tablets and the desktop a sheet stays in the
+  and the notifications are built on it, and the panels of Home take its `SheetPull`). The short line at its top says so. A sheet with a list of its own
+  sets `own-list` and is pulled at its head only, so that the list keeps the finger. A pull while
+  somebody writes only puts the keyboard away. On tablets and the desktop a sheet stays in the
   middle and cannot be pulled.
 - A row of words or chips that is wider than a slim phone runs to the edge of the screen and is
   pushed sideways (`SideStrip`, `GenreChips`). It never wraps into a second row.
