@@ -368,6 +368,7 @@ export component BackdropSpotlight inherits Rectangle {
     in property <length> top-inset: Tokens.hero-text-top;
     in property <string> eyebrow;
     in property <bool> editorial;
+    in property <image> stand-in: @image-url("../assets/icons/film.svg");
     out property <length> content-bottom: root.visible ? inner.y + panel.y + panel.height + (root.editorial && root.dash-count > 1 ? 24px : 0px) : 0px;
     in-out property <int> index;
     in property <string> preview-label: "Preview";
@@ -492,6 +493,13 @@ export component BackdropSpotlight inherits Rectangle {
                         drop-shadow-blur: 3px;
                         drop-shadow-offset-y: 1px;
                         drop-shadow-color: #0000001a;
+
+                        if root.slide.cover.width == 0: Icon {
+                            source: root.stand-in;
+                            size: 28px;
+                            tint: Theme.ink.with-alpha(0.3);
+                        }
+
                         CardPicture {
                             source: root.slide.cover;
                             width: parent.width;

@@ -568,6 +568,7 @@ fn each_page_scrolls(size: PhysicalSize) {
 
         for (page, kind) in pages() {
             walk.open(page, kind);
+            walk.take(style.key, &format!("{kind:?}-top"));
 
             let Some(scroller) = walk.page_scroller() else {
                 continue;
