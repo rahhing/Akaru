@@ -5,6 +5,8 @@ use std::{
 
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 
+use crate::stage;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AddressPolicy {
     #[default]
@@ -14,6 +16,10 @@ pub enum AddressPolicy {
 
 impl AddressPolicy {
     pub fn permits(self, address: IpAddr) -> bool {
+        if let Some(near) = stage::permits(address) {
+            return near;
+        }
+
         match self {
             Self::PublicOnly => is_public_address(address),
             Self::AllowPrivate => true,

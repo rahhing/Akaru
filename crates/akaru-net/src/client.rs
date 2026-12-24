@@ -12,6 +12,7 @@ use url::{Host, Url};
 
 use crate::{
     guard::{AddressPolicy, GuardedResolver},
+    stage,
     tls::ensure_crypto_provider,
 };
 
@@ -300,6 +301,8 @@ impl ScopedClient {
             source,
         })?;
 
+        let url = stage::place_of(url);
+
         ensure_reachable(&url, self.profile.address_policy)?;
 
         let method_name = if request.method.is_empty() {
@@ -351,7 +354,7 @@ impl ScopedClient {
             .map_err(|source| classify(&request.url, source))?;
 
         let status = response.status();
-        let final_url = response.url().to_string();
+        let final_url = response.url().clone();
         let content_length = response.content_length();
         let headers = response
             .headers()
@@ -367,8 +370,8 @@ impl ScopedClient {
         Ok(FetchStreamResponse {
             status: status.as_u16(),
             status_text: reason_phrase(status),
-            redirected: final_url != url.as_str(),
-            url: final_url,
+            redirected: final_url != url,
+            url: stage::outside(final_url).into(),
             headers,
             content_length,
             response,

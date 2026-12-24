@@ -16,6 +16,7 @@ use url::Url;
 use crate::{
     happy_eyeballs::connect_host,
     server::{EndpointError, VerifiedEndpoint},
+    stage,
     tls::ensure_crypto_provider,
 };
 
@@ -46,7 +47,7 @@ pub async fn open(
     endpoint.check_target(target)?;
     ensure_crypto_provider();
 
-    let mut target = target.clone();
+    let mut target = stage::place_of(target.clone());
 
     let scheme = if target.scheme() == "https" {
         "wss"
