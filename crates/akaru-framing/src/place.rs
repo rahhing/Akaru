@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use crate::subject::{Head, ROWS, Subject};
 
 const STEPS: usize = 48;
@@ -15,6 +17,7 @@ const PLAIN_LEAN: f32 = 0.06;
 const LEAST_SEEN: f32 = 0.2;
 const TOP_FIRST: f32 = 0.7;
 const CUT_HEAD: f32 = 1.6;
+const USABLE: RangeInclusive<f32> = 1e-4..=1e4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Placement {
@@ -288,7 +291,7 @@ const WHOLE: Placement = Placement {
 pub fn place(subject: &Subject, picture_aspect: f32, room: Room) -> Placement {
     let wide = picture_aspect / room.aspect;
 
-    if !wide.is_finite() || wide <= 0.0 {
+    if !USABLE.contains(&wide) {
         return WHOLE;
     }
 
@@ -336,7 +339,7 @@ pub fn place(subject: &Subject, picture_aspect: f32, room: Room) -> Placement {
 pub fn compose(subject: &Subject, picture_aspect: f32, surface: Surface) -> Placement {
     let wide = picture_aspect / surface.aspect;
 
-    if !wide.is_finite() || wide <= 0.0 {
+    if !USABLE.contains(&wide) {
         return WHOLE;
     }
 
@@ -395,7 +398,7 @@ pub fn compose(subject: &Subject, picture_aspect: f32, surface: Surface) -> Plac
             };
             let placement = Placement {
                 x: left,
-                y: (top - start * height).clamp(1.0 - height, 0.0),
+                y: (top - start * height).max(1.0 - height).min(0.0),
                 width,
                 height,
             };
@@ -447,6 +450,83 @@ mod tests {
         Room {
             aspect,
             ..Room::default()
+        }
+    }
+
+    #[test]
+    fn no_shape_of_a_window_breaks_the_backdrop() {
+        let subject = figure(head(0.6, 0.1, 0.1, 0.2));
+
+        for step in 0..60_000 {
+            let aspect = 1.7 + step as f32 * 0.000_02;
+            let at = compose(
+                &subject,
+                16.0 / 9.0,
+                Surface {
+                    aspect,
+                    bar: 0.05,
+                    menu: 0.4,
+                },
+            );
+
+            assert!(at.height >= 0.999 && at.y <= 0.0, "{aspect}: {at:?}");
+        }
+    }
+
+    #[test]
+    fn unusable_numbers_leave_the_picture_filling_its_frame() {
+        let subject = figure(head(0.2, 0.1, 0.2, 0.2));
+        let odd = [
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            0.0,
+            -1.0,
+            1e-40,
+            1e30,
+        ];
+
+        for value in odd {
+            for at in [
+                place(&subject, value, room(1.0)),
+                place(&subject, 1.5, room(value)),
+                place(
+                    &subject,
+                    0.7,
+                    Room {
+                        aspect: 2.0,
+                        quiet: Quiet {
+                            left: value,
+                            top: value,
+                            right: value,
+                            bottom: value,
+                        },
+                        seen: Some(value),
+                    },
+                ),
+                compose(
+                    &subject,
+                    1.78,
+                    Surface {
+                        aspect: 2.4,
+                        bar: value,
+                        menu: value,
+                    },
+                ),
+                compose(
+                    &subject,
+                    value,
+                    Surface {
+                        aspect: 2.4,
+                        ..Surface::default()
+                    },
+                ),
+            ] {
+                let numbers = [at.x, at.y, at.width, at.height];
+
+                assert!(numbers.iter().all(|n| n.is_finite()), "{value}: {at:?}");
+                assert!(at.width >= 0.6999 && at.height >= 0.9999, "{value}: {at:?}");
+            }
         }
     }
 

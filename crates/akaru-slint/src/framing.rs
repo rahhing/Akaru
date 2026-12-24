@@ -1,5 +1,4 @@
 use std::{
-    cell::RefCell,
     collections::{HashMap, HashSet, VecDeque},
     hash::{DefaultHasher, Hash, Hasher},
     sync::{
@@ -110,44 +109,41 @@ pub fn subject(pixels: &Pixels) -> Arc<Subject> {
 }
 
 struct Studio {
-    asked: RefCell<HashSet<u64>>,
+    asked: Arc<Mutex<HashSet<u64>>>,
     pictures: Sender<(u64, Pixels)>,
 }
 
 impl Studio {
     fn open(ui: &AppWindow) -> Option<Self> {
         let (pictures, waiting) = channel();
+        let asked = Arc::<Mutex<HashSet<u64>>>::default();
         let ui = ui.as_weak();
+        let open = asked.clone();
 
         thread::Builder::new()
             .name("framing".into())
-            .spawn(move || work(&waiting, &ui))
+            .spawn(move || work(&waiting, &open, &ui))
             .ok()?;
 
-        Some(Self {
-            asked: RefCell::default(),
-            pictures,
-        })
+        Some(Self { asked, pictures })
     }
 
     fn ask(&self, key: u64, pixels: Pixels) {
-        let mut asked = self.asked.borrow_mut();
-
-        if asked.len() > KEPT {
-            asked.clear();
-        }
-        if asked.insert(key) {
+        if self.asked.lock().insert(key) {
             let _ = self.pictures.send((key, pixels));
         }
     }
 }
 
-fn work(waiting: &Receiver<(u64, Pixels)>, ui: &Weak<AppWindow>) {
-    while let Ok((key, pixels)) = waiting.recv() {
+fn work(waiting: &Receiver<(u64, Pixels)>, asked: &Mutex<HashSet<u64>>, ui: &Weak<AppWindow>) {
+    let answer = |(key, pixels): (u64, Pixels)| {
         study(key, &pixels);
-        for (key, pixels) in waiting.try_iter().take(TOGETHER - 1) {
-            study(key, &pixels);
-        }
+        asked.lock().remove(&key);
+    };
+
+    while let Ok(first) = waiting.recv() {
+        answer(first);
+        waiting.try_iter().take(TOGETHER - 1).for_each(answer);
 
         let told = ui.upgrade_in_event_loop(|ui| {
             let framing = ui.global::<PictureFraming>();

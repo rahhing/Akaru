@@ -887,8 +887,9 @@ the artwork behind a page, in every style.
 - **Looking.** A small network of 154,946 weights (310 kB, trained for this app) looks at each picture
   once, scaled to about 28 fields of 32 px. It marks the heads, drawn or photographed, and
   everything that is not background. It runs in plain Rust in 2 to 6 ms, on its own thread, and the
-  answer is kept for 4,096 pictures (`framing.rs`). Until it is there a picture stands where it always
-  stood; a change of place is never drawn while the picture is in view.
+  answer is kept for 4,096 pictures (`framing.rs`). Banners and stills are looked at while they load and
+  stand right from the start. A cover is looked at once it is cut to another shape, so it may move
+  once while it still fades in.
 - **Black bars.** Bars that belong to a banner or a still are cut off as it is loaded (`bars.rs`), so a
   film's letterbox never shows inside a card. A bar takes 1 to 26 % of a side, is black throughout and
   ends at a line of which at least 40 % is lit, so a night scene stays whole.
