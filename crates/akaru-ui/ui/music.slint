@@ -315,6 +315,7 @@ component TrackLine inherits Row {
     callback add();
 
     property <length> tool: min(36px, root.height - 4px);
+    property <length> gap: Form.slim ? 8px : 12px;
     in property <bool> chosen;
     height: MusicLook.track;
     last: Surfaces.boxed;
@@ -334,11 +335,11 @@ component TrackLine inherits Row {
 
         HorizontalLayout {
             padding-left: min(12px, root.inset);
-            padding-right: min(10px, root.inset) + (root.controls ? 2 * root.tool + 24px : 0px);
-            spacing: 12px;
+            padding-right: min(10px, root.inset) + (root.controls ? 2 * (root.tool + root.gap) : 0px);
+            spacing: root.gap;
 
             GlowText {
-                width: 28px;
+                width: Form.slim ? 24px : 28px;
                 text: root.entry.position;
                 lit: root.active;
             }
@@ -365,7 +366,7 @@ component TrackLine inherits Row {
             }
 
             Text {
-                width: 64px;
+                width: Form.slim ? 46px : 64px;
                 horizontal-alignment: right;
                 text: root.entry.duration;
                 color: Theme.muted-highlight;
@@ -377,8 +378,8 @@ component TrackLine inherits Row {
 
     if root.controls: HorizontalLayout {
         x: parent.width - self.width - min(10px, root.inset);
-        width: 2 * root.tool + 12px;
-        spacing: 12px;
+        width: 2 * root.tool + root.gap;
+        spacing: root.gap;
 
         IconButton {
             size: root.tool;
@@ -590,6 +591,8 @@ export component MusicPage inherits Rectangle {
                             font-size: clamp(Look.page-size, 28px, 56px);
                             font-weight: Look.page-weight;
                             letter-spacing: Look.page-tracking * self.font-size;
+                            wrap: Form.slim ? word-wrap : no-wrap;
+                            max-lines: Form.slim ? 3 : 0;
                             overflow: elide;
                         }
 

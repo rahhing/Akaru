@@ -1,6 +1,11 @@
-use std::collections::{BTreeMap, HashMap};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::{Path, PathBuf},
+};
 
-use akaru_store::{ReadTransaction, Record, StoreError, TableSpec, WriteTransaction};
+use akaru_store::{
+    ReadTransaction, Record, StoreError, TableSpec, WriteTransaction, present_path, remembered_path,
+};
 use akaru_types::{LocalFileId, TitleKey};
 use serde::{Deserialize, Serialize};
 
@@ -155,23 +160,26 @@ pub(crate) fn required(
     load(read, id)?.ok_or_else(|| LibraryError::UnknownFile(id.clone()))
 }
 
-pub(crate) fn roots_path(
+pub(crate) fn root_directory(
     read: &ReadTransaction,
     root: &LibraryRootId,
-) -> Result<Option<NativePath>, StoreError> {
+) -> Result<Option<PathBuf>, StoreError> {
     let Some(table) = read.open_if_exists(&ROOTS)? else {
         return Ok(None);
     };
+    let bound = table.get(root.as_str())?;
 
-    table.get(root.as_str())
+    Ok(bound.map(|bound| present_path(&bound.into_path())))
 }
 
 pub(crate) fn bind(
     write: &WriteTransaction,
     root: &LibraryRootId,
-    path: &NativePath,
+    directory: &Path,
 ) -> Result<(), StoreError> {
-    write.open(&ROOTS)?.insert(root.as_str(), path)
+    let bound = NativePath::new(&remembered_path(directory));
+
+    write.open(&ROOTS)?.insert(root.as_str(), &bound)
 }
 
 pub(crate) fn fingerprints(

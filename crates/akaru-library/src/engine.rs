@@ -18,7 +18,7 @@ use crate::{
     model::{
         Assignment, EpisodeSpan, FileFingerprint, FileState, FileStateKind, HintSource, InboxItem,
         InvalidRelativePath, LibraryRoot, LibraryRootId, LocalFile, MatchProvenance, MatchRuleId,
-        NativePath, ParsedRelease, RelativePath, ReviewReason, ScoredCandidate, UnmatchedReason,
+        ParsedRelease, RelativePath, ReviewReason, ScoredCandidate, UnmatchedReason,
     },
     organize::{JournalId, check_pending_root},
     release::{FolderContext, group_key},
@@ -455,7 +455,7 @@ impl Library {
             let write = self.store.write()?;
 
             if bind {
-                store::bind(&write, &root.id, &NativePath::new(&root.directory))?;
+                store::bind(&write, &root.id, &root.directory)?;
             }
 
             if scan.sequence != initial_sequence {
@@ -487,13 +487,11 @@ pub(crate) fn check_root(read: &ReadTransaction, root: &LibraryRoot) -> Result<b
         return Err(LibraryError::RelativeRoot(root.directory.clone()));
     }
 
-    match store::roots_path(read, &root.id)? {
-        Some(bound) if bound != NativePath::new(&root.directory) => {
-            Err(LibraryError::RootBinding {
-                root: root.id.clone(),
-                directory: bound.into_path(),
-            })
-        }
+    match store::root_directory(read, &root.id)? {
+        Some(directory) if directory != root.directory => Err(LibraryError::RootBinding {
+            root: root.id.clone(),
+            directory,
+        }),
         None => Ok(true),
         Some(_) => Ok(false),
     }

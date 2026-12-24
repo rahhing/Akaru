@@ -266,12 +266,13 @@ export component SourceBrowser inherits Rectangle {
     property <length> free-top: ShellLayout.page-top;
     property <length> free-bottom: max(ShellLayout.bottom-overlay, Form.keyboard, Form.touch ? Form.safe.bottom : 0px);
     property <length> free-height: root.height - root.free-top - root.free-bottom - 16px;
+    property <length> compact-height: Form.phone ? max(370px, 152px + StreamingData.rows.length * 142px) : 370px;
 
     sheet := Popout {
         presence: root.presence;
         sheet: true;
         width: Form.slim ? parent.width - 24px : min(parent.width - 40px, root.compact ? 820px : clamp(parent.width * 0.86, 970px, 1440px));
-        height: Form.slim ? root.free-height : min(root.free-height, root.compact ? 370px : clamp(parent.height * 0.85, 550px, 820px));
+        height: Form.slim ? root.free-height : min(root.free-height, root.compact ? root.compact-height : clamp(parent.height * 0.85, 550px, Form.phone ? 1040px : 820px));
         x: round((parent.width - self.width) / 2px) * 1px;
         y: max(root.free-top, round((parent.height - self.height) / 2px) * 1px) + self.rise;
         clip: true;
@@ -302,7 +303,7 @@ export component SourceBrowser inherits Rectangle {
                             short: true;
                             height: min(aside.ideal-height, sheet.height * 0.4);
                         }
-                        if StreamingData.tab > 0: SourceResults { compact-sort: sheet.width < 980px; }
+                        if StreamingData.tab > 0: SourceResults { compact-sort: sheet.width < (Form.touch ? 1080px : 980px); }
                         @children
                     }
                 }

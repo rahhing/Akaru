@@ -7,7 +7,9 @@ import { Tokens } from "../generated/tokens.slint";
 import { Feed } from "../home/feed.slint";
 import { HomeData } from "../pages.slint";
 import { FocusState } from "../state.slint";
-import { RoundAction, TitleTouch, WideAction } from "parts.slint";
+import { RoundAction, TitleTouch, UprightPicture, WideAction } from "parts.slint";
+
+export component FeaturePicture inherits UprightPicture { reading: Feed.reading; }
 
 export component FeatureSwipe inherits Rectangle {
     in property <Feature> feature;
@@ -84,6 +86,7 @@ export component FeatureActions inherits HorizontalLayout {
 
     property <int> focused: FocusState.row-in(Feed.section) == HomeData.feature-row ? FocusState.index-in(Feed.section, HomeData.feature-row) : -1;
 
+    visible: root.feature.item.title != "";
     spacing: 10px;
 
     if root.feature.action != "": WideAction {

@@ -24,6 +24,7 @@ fn watches_from_plex(size: PhysicalSize) {
             .iter()
             .any(|link| link.contains("code=ABCD"))
     });
+    live.wait(super::MOVEMENT);
     live.take("live", "plex-sign-in");
     live.until("the connection", || step() == SignInStep::Connected);
     live.wait(super::MOVEMENT);

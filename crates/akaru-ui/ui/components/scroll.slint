@@ -4,7 +4,7 @@ import { Motion } from "motion.slint";
 import { Form } from "../form.slint";
 import { FieldFocus } from "../state.slint";
 
-component ScrollBar inherits Rectangle {
+export component ScrollBar inherits Rectangle {
     in property <bool> flat;
     in property <bool> enabled: true;
     in property <ScrollBarPolicy> policy;

@@ -1,8 +1,9 @@
+mod moving_home;
 mod read_cache;
-pub use read_cache::ReadCache;
-
 use std::{borrow::Borrow, marker::PhantomData, path::Path};
 
+pub use moving_home::{present_path, remembered_path};
+pub use read_cache::ReadCache;
 use redb::{
     AccessGuard, Database, Key, KeyRange, Range, ReadOnlyTable, ReadableDatabase, ReadableTable,
     Table, TableDefinition, backends::InMemoryBackend,

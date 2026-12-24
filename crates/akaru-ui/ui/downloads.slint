@@ -239,10 +239,12 @@ component SettingsSheet inherits Modal {
         text <=> DownloadsData.download-path;
     }
 
-    HorizontalLayout {
+    GridLayout {
         spacing: 12px;
 
         TextField {
+            row: 0;
+            col: 0;
             horizontal-stretch: 1;
             preferred-width: 0px;
             label: "Downloads at once";
@@ -250,6 +252,8 @@ component SettingsSheet inherits Modal {
         }
 
         TextField {
+            row: Form.slim ? 1 : 0;
+            col: Form.slim ? 0 : 1;
             horizontal-stretch: 1;
             preferred-width: 0px;
             label: "At once per server (Plex allows 1)";
@@ -414,7 +418,7 @@ export component DownloadsPage inherits Rectangle {
                 spacing: 14px;
 
                 ShelfHeading {
-                    text: "Take your next episodes with you";
+                    text: Form.narrow ? "Take episodes with you" : "Take your next episodes with you";
                 }
 
                 Text {
@@ -688,7 +692,7 @@ export component DownloadsPage inherits Rectangle {
             if DownloadsData.tab == 1: VerticalLayout {
                 spacing: root.row-gap;
 
-                Row {
+                if Form.picks-files || DownloadsData.saved.length > 0: Row {
                     height: max(Look.row-height + 8px, 52px);
                     separate: true;
                     last: DownloadsData.saved.length == 0;

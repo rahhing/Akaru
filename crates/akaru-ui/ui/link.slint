@@ -83,13 +83,20 @@ component LinkButton inherits Button {
     intent: ButtonIntent.gray-outline;
 }
 
+component LinkSign inherits IconButton {
+    interactive: LinkData.open;
+    keyboard: true;
+    size: Tokens.button-md;
+    intent: ButtonIntent.gray-subtle;
+}
+
 component PeerActions inherits HorizontalLayout {
     in property <LinkDeviceRow> device;
     in property <bool> parties;
     in-out property <bool> asking;
 
     height: Tokens.button-md;
-    spacing: 9px;
+    spacing: Form.slim ? 8px : 9px;
 
     if root.parties && root.device.party != "": LinkButton {
         text: "Join";
@@ -102,13 +109,25 @@ component PeerActions inherits HorizontalLayout {
         clicked => { LinkData.action("party-invite", root.device.index); }
     }
 
-    if !root.parties && root.device.remote: LinkButton {
+    if !root.parties && root.device.remote && !Form.slim: LinkButton {
         text: "Play";
         clicked => { LinkData.action("remote-play", root.device.index); }
     }
 
-    if !root.parties && root.device.remote: LinkButton {
+    if !root.parties && root.device.remote && !Form.slim: LinkButton {
         text: "Pause";
+        clicked => { LinkData.action("remote-pause", root.device.index); }
+    }
+
+    if !root.parties && root.device.remote && Form.slim: LinkSign {
+        icon: @image-url("assets/icons/play.svg");
+        tip: "Play";
+        clicked => { LinkData.action("remote-play", root.device.index); }
+    }
+
+    if !root.parties && root.device.remote && Form.slim: LinkSign {
+        icon: @image-url("assets/icons/pause.svg");
+        tip: "Pause";
         clicked => { LinkData.action("remote-pause", root.device.index); }
     }
 
@@ -118,20 +137,14 @@ component PeerActions inherits HorizontalLayout {
         clicked => { LinkData.action("peer-library", root.device.index); }
     }
 
-    if !root.parties: IconButton {
-        interactive: LinkData.open;
-        keyboard: true;
-        size: Tokens.button-md;
+    if !root.parties: LinkSign {
         icon: @image-url("assets/icons/key-round.svg");
         intent: root.device.approved ? ButtonIntent.white : ButtonIntent.gray-subtle;
         tip: root.device.approved ? "Stop this device from controlling playback" : "Let this device control playback";
         clicked => { LinkData.action("remote-permission", root.device.index); }
     }
 
-    if !root.parties: IconButton {
-        interactive: LinkData.open;
-        keyboard: true;
-        size: Tokens.button-md;
+    if !root.parties: LinkSign {
         icon: @image-url("assets/icons/trash.svg");
         intent: root.asking ? ButtonIntent.danger : ButtonIntent.gray-subtle;
         tip: root.asking ? "Unpair it" : "Unpair device";
@@ -235,7 +248,7 @@ component PairForm inherits VerticalLayout {
                 alignment: start;
 
                 LinkButton {
-                    text: "Copy invite address";
+                    text: Form.narrow ? "Copy address" : "Copy invite address";
                     clicked => {
                         address-copy.select-all();
                         address-copy.copy();
@@ -368,7 +381,7 @@ export component LinkModal inherits Modal {
 
     if LinkData.panel == LinkPanel.overview: SheetScroll {
         active: root.active;
-        limit: max(94px, min(330px, root.height - 284px));
+        limit: Form.sideways ? 100000px : max(94px, min(Form.slim ? 440px : 330px, root.room - 284px));
 
         if LinkData.tab == 0: VerticalLayout {
             spacing: 8px;

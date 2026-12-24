@@ -8,6 +8,7 @@ import { PosterCard, PosterMetrics, PosterRail } from "../components/poster.slin
 import { RowLight } from "../components/surface.slint";
 import { WaitingGrid } from "../components/waiting.slint";
 import { Theme } from "../generated/theme.slint";
+import { Form } from "../form.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { FocusState, HoverCard, Ids } from "../state.slint";
 import { Look } from "../styles.slint";
@@ -17,7 +18,8 @@ import { SearchLook, SmallHeading } from "parts.slint";
 export component BestMatch inherits Rectangle {
     in property <SearchBest> best;
     property <int> focused: FocusState.index-in(Ids.search, SearchRows.best);
-    property <bool> widened: root.best.wide.width > 0;
+    property <image> landscape: Form.slim && root.best.wide.width == 0 ? root.best.cover : root.best.wide;
+    property <bool> widened: root.landscape.width > 0;
     property <bool> pictured: root.best.cover.width > 0;
     property <length> pad: root.width < 560px ? 24px : 34px;
     property <length> poster-height: root.height - 2 * root.pad;
@@ -58,7 +60,7 @@ export component BestMatch inherits Rectangle {
     }
 
     CardPicture {
-        source: root.best.wide;
+        source: root.landscape;
         words: WordsAt.foot(0.5);
         width: parent.width;
         height: parent.height;

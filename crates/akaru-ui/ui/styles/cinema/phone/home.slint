@@ -2,9 +2,8 @@ import { Form } from "../../../form.slint";
 import { Theme } from "../../../generated/theme.slint";
 import { Tokens } from "../../../generated/tokens.slint";
 import { Feed } from "../../../home/feed.slint";
-import { FeatureActions, FeaturePlace, FeatureSwipe, StoryText } from "../../../phone/feature.slint";
+import { FeatureActions, FeaturePicture, FeaturePlace, FeatureSwipe, StoryText } from "../../../phone/feature.slint";
 import { PhoneHome, PhoneMasthead, PhoneReadingTools, PhoneShelf } from "../../../phone/home.slint";
-import { UprightPicture } from "../../../phone/parts.slint";
 
 component Screen inherits FeatureSwipe {
     in property <length> scrolled;
@@ -17,19 +16,19 @@ component Screen inherits FeatureSwipe {
         height: root.height;
         clip: true;
 
-        if root.several: UprightPicture {
+        if root.several: FeaturePicture {
             x: root.shift - root.width;
             cover: root.feature.previous-cover;
             banner: root.feature.previous;
         }
 
-        if root.several: UprightPicture {
+        if root.several: FeaturePicture {
             x: root.shift + root.width;
             cover: root.feature.next-cover;
             banner: root.feature.next;
         }
 
-        UprightPicture {
+        FeaturePicture {
             x: root.shift;
             cover: root.feature.item.cover;
             banner: root.feature.banner;
@@ -62,7 +61,7 @@ component Screen inherits FeatureSwipe {
             letter-spacing: -0.032 * self.font-size;
             wrap: word-wrap;
             overflow: elide;
-            max-height: self.font-size * 3.7;
+            max-lines: Form.sideways ? 2 : 4;
         }
 
         if root.line != "": Text {
@@ -75,7 +74,7 @@ component Screen inherits FeatureSwipe {
 
         if root.feature.item.synopsis != "" && !Form.sideways: StoryText {
             text: root.feature.item.synopsis;
-            max-height: self.font-size * 3.9;
+            max-lines: 4;
         }
     }
 }

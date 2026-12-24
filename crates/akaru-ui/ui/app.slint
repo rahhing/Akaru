@@ -236,7 +236,10 @@ export component AppWindow inherits Window {
     };
     changed insets => { Form.safe = root.insets; }
     property <length> keyboard: root.virtual-keyboard-size.height > 0px ? max(0px, root.height - root.virtual-keyboard-position.y) : 0px;
-    changed keyboard => { Form.keyboard = root.keyboard; }
+    changed keyboard => {
+        Form.keyboard = root.keyboard;
+        if root.keyboard > 0px { Form.keyboard-moved(); }
+    }
     property <bool> phone: Form.phone;
     changed phone => { Form.changed-form(); }
     property <bool> nested: root.shown-page == PageKind.title || root.shown-page == PageKind.library || root.shown-page == PageKind.manga-title
@@ -353,6 +356,7 @@ export component AppWindow inherits Window {
 
     property <bool> editing: FieldFocus.editing;
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
+    property <length> link-chat-top: root.page == PageKind.player && Form.phone && Form.keyboard == 0px ? max(ShellLayout.top, PlayerTouch.free-top) : ShellLayout.top;
     out property <bool> chrome: root.framed-page(root.page);
     property <bool> standalone: root.page == PageKind.sign-in || root.page == PageKind.profiles || root.page == PageKind.onboarding;
     property <float> bar-presence: root.page == PageKind.search && SearchData.advanced ? 0 : 1;
@@ -455,7 +459,7 @@ export component AppWindow inherits Window {
             || root.shown-page == PageKind.my-lists || root.shown-page == PageKind.search || root.shown-page == PageKind.manga
             || root.shown-page == PageKind.novels || root.shown-page == PageKind.manga-title || root.shown-page == PageKind.stats || root.shown-page == PageKind.schedule
             || root.shown-page == PageKind.downloads || root.shown-page == PageKind.auto-downloader || root.shown-page == PageKind.music
-            || (root.shown-page == PageKind.settings && SettingsData.panel != SettingsPanel.accounts && SettingsData.panel != SettingsPanel.requests);
+            || (root.shown-page == PageKind.settings && SettingsData.panel != SettingsPanel.accounts && (Form.touch || SettingsData.panel != SettingsPanel.requests));
 
         viewport := Rectangle {
             x: root.framed ? ShellLayout.left : 0px;
@@ -1049,7 +1053,7 @@ export component AppWindow inherits Window {
             x: ShellLayout.left + 16px;
             y: root.height - max(Form.keyboard, root.link-chat-bottom) - self.height - 16px + self.rise;
             width: min(400px, root.width - ShellLayout.left - ShellLayout.right - 32px);
-            height: min(500px, root.height - ShellLayout.top - max(Form.keyboard, root.link-chat-bottom) - 32px);
+            height: min(500px, root.height - root.link-chat-top - max(Form.keyboard, root.link-chat-bottom) - 32px);
         }
 
         link := Presence {
@@ -1063,7 +1067,7 @@ export component AppWindow inherits Window {
             x: ShellLayout.left;
             y: ShellLayout.top;
             width: root.width - ShellLayout.left - ShellLayout.right;
-            height: root.height - ShellLayout.top - ShellLayout.bottom;
+            height: root.height - ShellLayout.top - (Form.phone ? 0px : ShellLayout.bottom);
         }
 
         spotlight := SpotlightPresence { open: SpotlightData.open; }

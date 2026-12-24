@@ -195,6 +195,18 @@ pub(super) fn offline_session_of(
     (pump, ui, session)
 }
 
+pub(super) fn seed_pictures(session: &crate::Session) {
+    let picture = slint::Image::from_rgb8(slint::SharedPixelBuffer::new(16, 9));
+
+    for index in 0..=12 {
+        for size in ["1440/640", "360/540"] {
+            let url = format!("https://picsum.photos/seed/akaru-{index}/{size}");
+
+            session.artwork.seed(&url, &picture);
+        }
+    }
+}
+
 fn stays_idle(visits: Vec<Visit>) {
     let (pump, ui, session) = offline_session();
 

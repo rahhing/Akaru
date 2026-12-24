@@ -14,6 +14,7 @@ window size and the safe edges; everything else is derived.
 | `touch` | Akaru was built for a phone or tablet, or started with `--touch` |
 | `phone` | touch, and the window is upright, narrower than 700 px or lower than 500 px |
 | `slim` | a phone form narrower than 600 px |
+| `narrow` | a slim form narrower than 380 px: small iPhones and many Android phones. Rows of buttons use shorter words or a sign there |
 | `roomy` | a phone form at least 600 px in both directions: an upright tablet |
 | `sideways` | a phone form lying on its side |
 
@@ -70,9 +71,10 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - Two fingers enlarge a manga page up to four times, one finger then moves it, and the next page
   begins at its normal size.
 - The keyboard never covers the field that is written in: pages scroll, pop-ups and the chat of
-  Akaru Link move above it (`Form.keyboard`). Return puts it away, except in that chat, and so does
-  scrolling a page. A library that is searched moves up, so that what it finds shows above the
-  keyboard.
+  Akaru Link move above it (`Form.keyboard`). Slint scrolls to the field before a pop-up has shrunk,
+  so `form.rs` does it again afterwards (`Form.keyboard-moved`). Return puts the keyboard away,
+  except in that chat, and so does scrolling a page. A library that is searched moves up, so that
+  what it finds shows above the keyboard.
 - The chosen place in a bar rises a little with one springy move. Reduced motion removes it.
 - "Animations" in Settings follows the device until somebody chooses otherwise: Reduce Motion on an
   iPhone or iPad, or animations turned off on Android, make Akaru still. An iPhone or iPad says
@@ -146,9 +148,9 @@ and the Android tools. It proves that the code fits those systems; it does not b
 Some things differ on a real phone from every simulator, and only this keeps them in order:
 
 - An iPhone moves the folder of an app, for example with an update or a new language. A path that is
-  stored goes through `akaru_core::remembered_path` and comes back through `present_path`, which
-  keep it relative to that folder. The library folder and the places in one's own manga and books
-  are stored that way.
+  stored goes through `akaru_store::remembered_path` and comes back through `present_path`, which
+  keep it relative to that folder. The library folder, in the settings and in the index of its
+  files, and the places in one's own manga and books are stored that way.
 - An app on an iPhone may write only into `Documents`, `Library` and `tmp`. A simulator allows more.
 - Downloads and voices can be fetched again, so they stay out of the backup of an iPhone
   (`App::replaceable_folders`).
@@ -206,6 +208,16 @@ it scrolls every page in every style, opens every place, taps every choice, open
 pulls a shelf, enlarges a manga page, writes in every field with the keyboard shown, goes back, and
 leaves the app while a video plays.
 
+The drawings made for the desktop can be held in the hand too. `AKARU_IN_HAND=390x844` opens any of
+the ignored `review_…` tests in `review_shots` with a phone's margins, look and finger, at that
+size. `360x740` is a small phone, `844x390` a turned one, `834x1194` and `1194x834` are a tablet
+upright and on its side:
+
+```sh
+AKARU_IN_HAND=390x844 AKARU_REVIEW_SHOTS=$PWD/target/shots cargo test -p akaru-slint --lib \
+  screenshot::review_shots::review_screens -- --ignored --exact --test-threads=1
+```
+
 `idle::touch_walk::live` goes further. Each of its tests starts the whole app with its own empty
 data folder beside the made-up services of `akaru-stage`, and does one thing from beginning to end
 with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
@@ -220,7 +232,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_stream` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
 | `touch_save` | saves an episode and plays it with the server gone |
 | `touch_manga` | opens a manga from the list, saves a chapter, reads it with the source gone, turns its pages with a swipe and a tap, and makes it one long strip |
-| `touch_extend` | adds a repository, installs an extension, and reads a web novel from it |
+| `touch_extend` | adds a repository, installs an extension, goes through the arcs and side stories of a web novel, and reads it |
 | `touch_listen` | starts Read Aloud from a tapped line of a book, and scrolls the book instead of turning its pages |
 | `touch_hear`, `touch_tune` | plays an album with its words, and a channel of Live TV |
 | `touch_track` | connects AniList through the browser and with a token, edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |

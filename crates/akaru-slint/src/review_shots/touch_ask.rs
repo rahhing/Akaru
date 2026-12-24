@@ -7,7 +7,7 @@ use serde_json::json;
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone};
-use crate::{PageKind, SeerrData, navigation::Page};
+use crate::{PageKind, SeerrData, SettingsData, SettingsPanel, navigation::Page};
 
 const ALONE: &str = "ask";
 
@@ -62,6 +62,37 @@ fn asks_for_a_season(size: PhysicalSize) {
 
     assert_eq!(request["mediaId"], 1399);
     assert_eq!(request["seasons"], json!([2]));
+}
+
+#[test]
+fn the_list_of_sections_stays_whole_after_requests() {
+    if !runs_alone(ALONE, "the_list_of_sections_stays_whole_after_requests") {
+        return;
+    }
+
+    let live = Live::new(PHONE);
+    let settings = live.ui.global::<SettingsData>();
+
+    live.start(Page::Home, PageKind::Home);
+
+    assert!(live.reach("Settings"));
+
+    live.rest();
+    live.press_named("Library and servers");
+    live.until("the section", || settings.get_inside());
+    live.session
+        .router
+        .open(Page::Settings(SettingsTab::Requests));
+    live.until("Requests", || {
+        settings.get_panel() == SettingsPanel::Requests
+    });
+    live.rest();
+    live.press_named("Back");
+    live.until("the list of sections", || !settings.get_inside());
+    live.wait(super::MOVEMENT);
+    live.take("live", "sections-after-requests");
+
+    assert!(live.named("About").is_some());
 }
 
 #[test]

@@ -2,6 +2,7 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { AccentOption, AppearancePreview, NavigationEdge, SettingsData, ShellLayout, ThemeOption } from "../settings-data.slint";
 import { Look } from "../styles.slint";
+import { Form } from "../form.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { Icon } from "basics.slint";
 import { Motion } from "motion.slint";
@@ -121,6 +122,7 @@ component PreviewOption inherits ActionTarget {
     horizontal-stretch: 1;
     border-radius: Look.card-corner * 4 / 3;
     property <bool> narrow: root.width < 115px || name.preferred-width + 36px > root.width;
+    property <bool> marked: root.current && !root.narrow && name.preferred-width + 47px <= root.width;
     border-color: Theme.ink.with-alpha(root.focused ? 0.75 : root.hot ? 0.25 : 0.09);
     subtle: true;
 
@@ -136,7 +138,7 @@ component PreviewOption inherits ActionTarget {
     name := GlowText {
         x: root.narrow ? 6px : 12px;
         y: parent.height - 41px;
-        width: parent.width - self.x - (root.current && !root.narrow ? 24px : 6px);
+        width: parent.width - self.x - (root.marked ? 24px : 6px);
         height: 40px;
         text: root.label;
         font-size: root.width < 80px ? 11px : root.width < 130px ? 12px : 14px;
@@ -145,7 +147,7 @@ component PreviewOption inherits ActionTarget {
         near: root.hot;
     }
 
-    if root.current && !root.narrow: Icon {
+    if root.marked: Icon {
         x: parent.width - 27px;
         y: parent.height - 28px;
         size: 14px;
@@ -166,7 +168,8 @@ export component ThemeGallery inherits Rectangle {
     if root.positions: HorizontalLayout {
         spacing: root.gap;
         for position[index] in ["Match the style", "Top", "Left", "Right", "Bottom"]: PreviewOption {
-            label: position;
+            label: index == 0 && Form.touch && root.width < 560px ? "Match style" : position;
+            accessible-label: position;
             palette: SettingsData.preview;
             edge: index <= 1 ? NavigationEdge.top : index == 2 ? NavigationEdge.left : index == 3 ? NavigationEdge.right : NavigationEdge.bottom;
             current: index == root.placed;

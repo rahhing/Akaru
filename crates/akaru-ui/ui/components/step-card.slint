@@ -9,6 +9,7 @@ import { AkaruLogo } from "logo.slint";
 import { Motion } from "motion.slint";
 import { Popout } from "overlay.slint";
 import { MarkBox, PressPane } from "pane.slint";
+import { ScrollBar } from "scroll.slint";
 import { Surfaces } from "surface.slint";
 import { Look } from "../styles.slint";
 
@@ -131,7 +132,7 @@ export component StepArea inherits Rectangle {
     property <length> bleed: 8px;
     property <length> side-bleed: 27px;
 
-    Flickable {
+    pane := Flickable {
         x: -root.side-bleed;
         y: -root.bleed;
         width: root.width + 2 * root.side-bleed;
@@ -154,6 +155,16 @@ export component StepArea inherits Rectangle {
 
             @children
         }
+    }
+
+    if Form.touch: ScrollBar {
+        x: root.width + root.side-bleed - self.width;
+        width: 14px;
+        height: root.height;
+        page: pane.height;
+        maximum: pane.content-height - pane.height - 1px;
+        value <=> pane.content-y;
+        ink: Theme.ink;
     }
 }
 

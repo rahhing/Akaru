@@ -7,13 +7,17 @@ import { Look, TitleForm } from "../styles.slint";
 import { UprightPicture, WordShade } from "parts.slint";
 
 component Name inherits Text {
+    in property <length> large: 32px;
+    in property <length> small: 26px;
+    property <bool> long: root.text.character-count > 44;
+
     color: Theme.ink;
-    font-size: 32px;
+    font-size: root.long ? root.small : root.large;
     font-weight: Tokens.weight-bold;
     letter-spacing: -0.025 * self.font-size;
     wrap: word-wrap;
     overflow: elide;
-    max-height: self.font-size * 2.5;
+    max-lines: root.long ? 4 : 3;
 }
 
 component Facts inherits Text {
@@ -21,7 +25,7 @@ component Facts inherits Text {
     font-size: 14.5px;
     wrap: word-wrap;
     overflow: elide;
-    max-height: 38px;
+    max-lines: 2;
 }
 
 component ProgressLine inherits HorizontalLayout {
@@ -97,6 +101,7 @@ export component PhoneHead inherits Rectangle {
     in property <string> score;
     in property <image> cover;
     in property <image> banner;
+    in property <bool> reading;
     in property <bool> progress-known;
     in property <float> progress;
     in property <string> progress-caption;
@@ -132,6 +137,7 @@ export component PhoneHead inherits Rectangle {
         UprightPicture {
             cover: root.cover;
             banner: root.banner;
+            reading: root.reading;
         }
 
         WordShade { reach: 0.5; }
@@ -167,6 +173,7 @@ export component PhoneHead inherits Rectangle {
         UprightPicture {
             cover: root.cover;
             banner: root.banner;
+            reading: root.reading;
         }
 
         Rectangle { background: @linear-gradient(180deg, Theme.background.with-alpha(0.36) 0%, Theme.background.with-alpha(0) 24%, Theme.background.with-alpha(0) 42%, Theme.background.with-alpha(0.82) 82%, Theme.background 100%); }
@@ -183,6 +190,7 @@ export component PhoneHead inherits Rectangle {
         UprightPicture {
             cover: root.cover;
             banner: root.banner;
+            reading: root.reading;
         }
     }
 
@@ -196,8 +204,8 @@ export component PhoneHead inherits Rectangle {
 
         Name {
             text: root.name;
-            font-size: 25px;
-            max-height: 92px;
+            large: 25px;
+            small: 20px;
         }
 
         Facts {
@@ -224,7 +232,8 @@ export component PhoneHead inherits Rectangle {
 
             Name {
                 text: root.name;
-                font-size: 35px;
+                large: 35px;
+                small: 28px;
                 horizontal-alignment: center;
             }
 
@@ -239,7 +248,8 @@ export component PhoneHead inherits Rectangle {
 
             Name {
                 text: root.name;
-                font-size: 56px;
+                large: 56px;
+                small: 40px;
                 font-weight: 800;
                 letter-spacing: -0.05 * self.font-size;
             }

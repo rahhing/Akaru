@@ -280,6 +280,7 @@ component StepRow inherits HorizontalLayout {
     }
 
     Stepper {
+        width: Form.narrow ? 150px : 180px;
         label: root.text;
         value: root.value;
         can-lower: root.can-lower;

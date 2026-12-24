@@ -342,8 +342,8 @@ component HomeItem inherits Rectangle {
         }
 
         Text {
-            x: 42px;
-            width: parent.width - self.x - (Form.slim ? 146px : 155px);
+            x: Form.slim ? 34px : 42px;
+            width: parent.width - self.x - (Form.slim ? 138px : 155px);
             height: parent.height;
             text: root.setting.label;
             color: Theme.ink.with-alpha(root.setting.checked ? 1 : 0.56);
@@ -355,7 +355,7 @@ component HomeItem inherits Rectangle {
         }
 
         for direction[i] in [-1, 1]: IconButton {
-            x: parent.width - 148px + 40px * i;
+            x: parent.width - (Form.slim ? 140px : 148px) + 40px * i;
             y: (parent.height - self.height) / 2;
             size: SettingsLayout.control;
             intent: ButtonIntent.gray-basic;
@@ -424,7 +424,11 @@ component PreferenceRow inherits Rectangle {
     property <float> picker: root.picking ? 1 : 0;
     property <bool> result: root.kind == SettingControl.result;
     property <bool> more: root.kind == SettingControl.disclosure;
-    property <bool> dropdown: root.kind == SettingControl.choice && (root.setting.options.length > 4 || (Form.slim && root.setting.width > 1.4 * root.width));
+    property <int> letters: root.setting.options[0].character-count + root.setting.options[1].character-count
+        + root.setting.options[2].character-count + root.setting.options[3].character-count;
+    property <length> words-width: root.letters * 8px + root.setting.options.length * (Look.tabs == TabForm.boxed ? 12px : 28px);
+    property <bool> dropdown: root.kind == SettingControl.choice
+        && (root.setting.options.length > 4 || (Form.slim && max(root.words-width, root.setting.width / 1.4) > root.width));
     property <length> segment-width: root.setting.width > 0px ? root.setting.width
         : root.setting.options.length * 92px;
     property <length> desired-width: root.kind == SettingControl.toggle ? 52px
@@ -444,7 +448,7 @@ component PreferenceRow inherits Rectangle {
     property <length> picker-height: Form.slim ? 302px : 248px;
     property <length> regular-height: max(Look.row-height + 4px, root.line-height + SettingsLayout.space(26px));
 
-    height: root.styles ? ceil(root.setting.options.length / Styles.columns) * root.style-line + 12px
+    height: root.styles ? ceil(Styles.options.length / Styles.columns) * root.style-line + 12px
         : root.gallery ? root.gallery-line * root.galleries + 12px
         : root.kind == SettingControl.home-item ? SettingsLayout.row
         : root.more ? SettingsLayout.row - 10px
@@ -1014,7 +1018,7 @@ component AccountSheet inherits Modal {
             text: SettingsData.streaming-link-status;
         }
 
-        HorizontalLayout {
+        FlexboxLayout {
             spacing: 8px;
             alignment: start;
 
@@ -1054,7 +1058,7 @@ component AccountSheet inherits Modal {
         }
     }
 
-    if !SettingsData.streaming-linkable || SettingsData.streaming-use-key: HorizontalLayout {
+    if !SettingsData.streaming-linkable || SettingsData.streaming-use-key: FlexboxLayout {
         spacing: 8px;
         alignment: start;
 
@@ -1124,7 +1128,7 @@ component LicenseSheet inherits Modal {
     close => { SettingsData.license = ""; }
 
     ScrollView {
-        height: min(430px, root.height - 200px);
+        height: min(Form.slim ? 560px : 430px, root.room - 200px);
         content-width: self.width;
 
         enabled: root.active;

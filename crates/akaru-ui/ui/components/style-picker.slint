@@ -27,7 +27,7 @@ export component StylePreview inherits Rectangle {
 
 export global StyleGridSize {
     out property <length> gap: 14px;
-    out property <length> words: Form.phone ? 62px : 46px;
+    out property <length> words: Form.touch ? 62px : 46px;
 
     public pure function tile-width(width: length, columns: int) -> length {
         return floor((width - (columns - 1) * self.gap) / columns / 1px) * 1px;
@@ -108,8 +108,8 @@ export component StyleTile inherits Rectangle {
         text: root.option.line;
         color: Theme.ink.with-alpha(0.56);
         font-size: 12px;
-        wrap: Form.phone ? word-wrap : no-wrap;
-        vertical-alignment: Form.phone ? top : center;
+        wrap: Form.touch ? word-wrap : no-wrap;
+        vertical-alignment: Form.touch ? top : center;
         overflow: elide;
     }
 

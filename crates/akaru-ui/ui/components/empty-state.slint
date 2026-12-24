@@ -131,7 +131,7 @@ export component RowNotice inherits Reveal {
 
     accessible-role: groupbox;
     accessible-label: root.text;
-    height: Form.slim ? max(52px, words.preferred-height + 24px) : 52px;
+    height: Form.touch ? max(52px, words.preferred-height + 24px) : 52px;
 
     Rectangle {
         border-radius: min(14px, Look.panel-corner);
@@ -155,7 +155,7 @@ export component RowNotice inherits Reveal {
                 text: root.text;
                 color: Theme.ink.with-alpha(0.78);
                 font-size: Tokens.text-sm;
-                wrap: Form.slim ? word-wrap : no-wrap;
+                wrap: Form.touch ? word-wrap : no-wrap;
                 vertical-alignment: center;
                 overflow: elide;
                 horizontal-stretch: 1;

@@ -23,7 +23,7 @@ use super::{
     still, strings,
 };
 use crate::{
-    AppWindow, EpisodeForm, EpisodeRow, Feature, FocusState, HomeRail, Ids, Look, MangaData,
+    AppWindow, EpisodeForm, EpisodeRow, Feature, FocusState, Form, HomeRail, Ids, Look, MangaData,
     Motion, NovelsData, PageKind, Poster, ReadingStory, SeasonPill, ShellLayout, ShownTitle, Slide,
     StreamingData, TitleData, TitleForm, TitleForms, TitleHeader, WatchOrderData, appearance,
     styles, text,
@@ -32,7 +32,9 @@ use crate::{
 pub(super) const FORMS: [TitleForm; 3] = [TitleForm::Refined, TitleForm::Cinema, TitleForm::Type];
 
 pub(super) fn choose_form(ui: &AppWindow, form: TitleForm) {
-    ui.global::<Look>().set_title_form(form);
+    if !ui.global::<Form>().get_phone() {
+        ui.global::<Look>().set_title_form(form);
+    }
 }
 
 const EPISODES: i32 = 240;

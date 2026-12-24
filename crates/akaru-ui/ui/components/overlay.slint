@@ -6,6 +6,7 @@ import { Form } from "../form.slint";
 import { IconButton } from "buttons.slint";
 import { GlowText } from "glow.slint";
 import { Motion } from "motion.slint";
+import { ScrollBar } from "scroll.slint";
 import { Look } from "../styles.slint";
 
 global SheetLook {
@@ -182,7 +183,7 @@ export component Modal inherits Rectangle {
     callback close();
 
     property <length> above: Form.touch ? Form.safe.top : 0px;
-    property <length> room: root.height - root.above - (Form.touch ? max(Form.keyboard, Form.safe.bottom) : 0px);
+    out property <length> room: root.height - root.above - (Form.touch ? max(Form.keyboard, Form.safe.bottom) : 0px);
 
     arrival := Presence { open: root.active; }
     background: Overlay.dark.with-alpha(root.presence * root.backdrop-opacity);
@@ -210,7 +211,7 @@ export component Modal inherits Rectangle {
             active: root.active && root.trapped;
             dismiss => { if root.closable { root.close(); } }
 
-            Flickable {
+            pane := Flickable {
                 x: 1px;
                 y: 1px;
                 width: parent.width - 2px;
@@ -239,6 +240,18 @@ export component Modal inherits Rectangle {
 
                     @children
                 }
+            }
+
+            if Form.touch: ScrollBar {
+                x: parent.width - self.width;
+                y: 20px;
+                width: 14px;
+                height: parent.height - 40px;
+                enabled: root.active;
+                page: pane.height;
+                maximum: pane.content-height - pane.height - 1px;
+                value <=> pane.content-y;
+                ink: Theme.ink;
             }
 
             if root.closable: IconButton {

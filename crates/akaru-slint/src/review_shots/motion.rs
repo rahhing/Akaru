@@ -19,7 +19,7 @@ impl Shots {
             super::save(
                 &self.output.join(format!("{name}-{frame:02}.png")),
                 &self.pump,
-                self.size,
+                self.pump.window.size(),
             )
             .unwrap();
         }

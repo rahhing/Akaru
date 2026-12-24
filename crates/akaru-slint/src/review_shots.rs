@@ -170,7 +170,7 @@ impl Shots {
             self.advance(Duration::from_millis(180));
         }
 
-        save(&self.output.join(name), &self.pump, self.size).unwrap();
+        save(&self.output.join(name), &self.pump, self.pump.window.size()).unwrap();
     }
 
     fn advance(&self, duration: Duration) {
@@ -557,9 +557,7 @@ fn review_screens() {
 
     std::fs::create_dir_all(&output).unwrap();
 
-    let size = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1440x900".to_owned());
-    let options = Options::parse(["--size".to_owned(), size].into_iter()).unwrap();
-    let (pump, ui) = setup(&options).unwrap();
+    let (options, pump, ui) = review_setup(&[]);
     let size = PhysicalSize::new(options.width, options.height);
 
     let shots = Shots {
@@ -669,10 +667,12 @@ fn review_screens() {
 
     library_shots(&shots);
 
+    let window_buttons = shots.ui.get_window_buttons();
+
     shots.ui.set_native_frame(true);
     shots.ui.set_window_buttons(false);
     shots.take("100-native-frame-content.png");
-    shots.ui.set_window_buttons(true);
+    shots.ui.set_window_buttons(window_buttons);
     shots.ui.set_native_frame(false);
 
     let hover = shots.ui.global::<HoverCard>();
@@ -1240,6 +1240,10 @@ fn hover_seek_bar(shots: &Shots, fraction: f32) {
 }
 
 fn review_seek_previews(shots: &Shots) {
+    if shots.ui.global::<crate::Form>().get_phone() {
+        return;
+    }
+
     let video = shots.ui.global::<VideoData>();
     let directory = tempfile::tempdir().unwrap();
     let clips = generate_clips(directory.path()).unwrap();
@@ -2737,7 +2741,52 @@ fn review_link(shots: &Shots) {
     data.set_enabled(false);
 }
 
+const IN_HAND: &str = "AKARU_IN_HAND";
+
+fn review_options(arguments: &[&str]) -> Options {
+    let in_hand = std::env::var(IN_HAND).ok();
+    let touch = in_hand.is_some().then(|| "--touch".to_owned());
+    let size = in_hand
+        .or_else(|| std::env::var("AKARU_REVIEW_SIZE").ok())
+        .unwrap_or_else(|| "1440x900".to_owned());
+
+    let arguments = arguments
+        .iter()
+        .map(|&argument| argument.to_owned())
+        .chain(["--size".to_owned(), size])
+        .chain(touch);
+
+    Options::parse(arguments).unwrap()
+}
+
+fn size_in_hand() -> Option<PhysicalSize> {
+    std::env::var_os(IN_HAND)?;
+
+    let options = review_options(&[]);
+
+    Some(PhysicalSize::new(options.width, options.height))
+}
+
+fn put_in_hand(pump: &Pump, ui: &AppWindow) {
+    if let Some(size) = size_in_hand() {
+        idle::every_style::hold_in_hand(pump, ui, size);
+        crate::styles::apply(ui, crate::styles::fitting(ui, "floating"));
+        ui.global::<SettingsData>().set_inside(true);
+    }
+}
+
+fn review_setup(arguments: &[&str]) -> (Options, Pump, AppWindow) {
+    let options = review_options(arguments);
+    let (pump, ui) = setup(&options).unwrap();
+
+    put_in_hand(&pump, &ui);
+
+    (options, pump, ui)
+}
+
 pub(crate) fn review_window(width: u32, height: u32) -> (Pump, AppWindow, SlintContext) {
+    let size = size_in_hand().unwrap_or(PhysicalSize::new(width, height));
+    let (width, height) = (size.width, size.height);
     let (sender, events) = std::sync::mpsc::channel();
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(std::cell::Cell::new(Duration::ZERO));
@@ -2759,12 +2808,14 @@ pub(crate) fn review_window(width: u32, height: u32) -> (Pump, AppWindow, SlintC
     };
     let ui = AppWindow::new().unwrap();
 
-    window.set_size(PhysicalSize::new(width, height));
+    window.set_size(size);
     ui.set_window_buttons(true);
     crate::styles::bind_feeds(&ui);
     crate::drawing::connect(&ui, crate::drawing::Placing::AtOnce);
     crate::styles::apply(&ui, crate::styles::of("floating"));
     ui.show().unwrap();
+
+    put_in_hand(&pump, &ui);
 
     (pump, ui, context)
 }
@@ -7360,12 +7411,10 @@ fn review_smart_home() {
 
     std::fs::create_dir_all(&output).unwrap();
 
-    let size = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1440x900".into());
-    let options = Options::parse(["--offline".into(), "--size".into(), size].into_iter()).unwrap();
+    let (options, pump, ui) = review_setup(&["--offline"]);
 
     assert!(options.offline());
 
-    let (pump, ui) = setup(&options).unwrap();
     let session = crate::start_session(&ui, &options, crate::router::Video::Still).unwrap();
 
     let shots = Shots {
@@ -7455,9 +7504,7 @@ fn review_playback_and_trip() {
 
     std::fs::create_dir_all(&output).unwrap();
 
-    let size = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1440x900".into());
-    let options = Options::parse(["--offline".into(), "--size".into(), size].into_iter()).unwrap();
-    let (pump, ui) = setup(&options).unwrap();
+    let (options, pump, ui) = review_setup(&["--offline"]);
 
     let shots = Shots {
         pump,

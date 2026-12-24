@@ -23,7 +23,12 @@ pub(super) fn take(shots: &Shots, name: &str) {
         shots.advance(Duration::from_millis(220));
         shots.advance(Duration::from_millis(900));
         shots.advance(Duration::from_millis(900));
-        super::save(&shots.output.join(name), &shots.pump, shots.size).unwrap();
+        super::save(
+            &shots.output.join(name),
+            &shots.pump,
+            shots.pump.window.size(),
+        )
+        .unwrap();
     } else {
         shots.take(name);
     }

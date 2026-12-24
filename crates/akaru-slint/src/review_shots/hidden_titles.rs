@@ -3,7 +3,7 @@ use std::time::Duration;
 use slint::{ComponentHandle, Model};
 
 use super::{
-    session::{in_its_own_process, load, offline_session},
+    session::{in_its_own_process, load, offline_session, seed_pictures},
     step,
 };
 use crate::{
@@ -46,6 +46,8 @@ fn a_hidden_title_leaves_the_large_picture_until_it_is_shown_again() {
     }
 
     let (pump, ui, session) = offline_session();
+
+    seed_pictures(&session);
 
     for page in [Page::Home, Page::library("all")] {
         session.router.open(page.clone());

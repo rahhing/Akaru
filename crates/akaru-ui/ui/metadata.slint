@@ -302,6 +302,7 @@ component EditorArtwork inherits Pane {
 export component MetadataEditorSheet inherits Modal {
     title: MetadataData.editor-heading;
     panel-width: 780px;
+    property <length> others: (Form.slim ? 246px : 225px) + (MetadataData.status == "" ? 0px : Form.slim ? 54px : 37px);
     close => {
         MetadataData.close-editor();
     }
@@ -315,7 +316,7 @@ export component MetadataEditorSheet inherits Modal {
 
     form := SheetScroll {
         active: root.active;
-        limit: max(130px, root.height - (MetadataData.status != "" ? 262px : 225px));
+        limit: max(130px, root.room - root.others);
         spacing: 13px;
 
         HorizontalLayout {
@@ -465,7 +466,8 @@ export component MetadataEditorSheet inherits Modal {
         if MetadataData.editor-resettable: Button {
             interactive: root.active;
             keyboard: true;
-            text: "Restore original details";
+            text: Form.slim ? "Restore" : "Restore original details";
+            accessible-label: "Restore original details";
             intent: ButtonIntent.gray-outline;
             enabled: !MetadataData.busy;
             clicked => {
@@ -652,6 +654,14 @@ component ArtworkChoice inherits Rectangle {
     }
 }
 
+component TitleQuery inherits TextField {
+    text <=> MetadataData.query;
+    placeholder: "Title";
+    has-icon: true;
+    icon: @image-url("assets/icons/search.svg");
+    accepted => { MetadataData.search(); }
+}
+
 export component MatchSheet inherits Modal {
     title: MetadataData.match-heading;
     panel-width: MetadataData.artwork-mode ? 880px : 780px;
@@ -688,23 +698,17 @@ export component MatchSheet inherits Modal {
         selected(index) => { MetadataData.choose-provider(index); }
     }
 
+    if MetadataData.title-search && Form.slim: TitleQuery { interactive: root.active; }
+
     if MetadataData.title-search: HorizontalLayout {
         spacing: 8px;
 
-        TextField {
-            interactive: root.active;
-            text <=> MetadataData.query;
-            placeholder: "Title";
-            has-icon: true;
-            icon: @image-url("assets/icons/search.svg");
-            accepted => {
-                MetadataData.search();
-            }
-        }
+        if !Form.slim: TitleQuery { interactive: root.active; }
 
         TextField {
             interactive: root.active;
-            width: 96px;
+            min-width: 96px;
+            max-width: Form.slim ? 1000px : 96px;
             text <=> MetadataData.query-year;
             placeholder: "Year";
             accepted => {
@@ -734,7 +738,7 @@ export component MatchSheet inherits Modal {
 
     if !MetadataData.artwork-mode && MetadataData.results.length > 0: SheetScroll {
         active: root.active;
-        limit: min(420px, max(108px, root.height - 320px));
+        limit: min(Form.slim ? 640px : 420px, max(108px, root.room - (Form.slim ? 390px : 320px)));
 
         for found[index] in MetadataData.results: ResultRow {
             result: found;
@@ -747,7 +751,7 @@ export component MatchSheet inherits Modal {
 
     if MetadataData.artwork-mode && MetadataData.results.length > 0: gallery := SheetScroll {
         active: root.active;
-        limit: min(440px, max(110px, root.height - 365px));
+        limit: min(Form.slim ? 640px : 440px, max(110px, root.room - (Form.slim ? 420px : 365px)));
         spacing: 12px;
 
         for line in ceil(MetadataData.results.length / root.columns): HorizontalLayout {
