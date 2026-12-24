@@ -139,6 +139,7 @@ impl StartupProfile {
             hardware_decoding: HardwareDecoding::Named("mediacodec,mediacodec-copy".into()),
             extra: vec![
                 ("profile".into(), "fast".into()),
+                ("dither".into(), "fruit".into()),
                 ("gpu-context".into(), "android".into()),
                 ("opengl-es".into(), "yes".into()),
             ],
@@ -306,8 +307,19 @@ mod tests {
 
         assert_eq!(value(&options, "vo"), Some("null"));
         assert_eq!(value(&options, "hwdec"), Some("mediacodec,mediacodec-copy"));
-        assert_eq!(value(&options, "profile"), Some("fast"));
         assert_eq!(value(&options, "video-timing-offset"), None);
+    }
+
+    #[test]
+    fn surface_view_profile_is_cheap_but_keeps_dark_gradients_smooth() {
+        let options = StartupProfile::surface_view().options();
+
+        let cheap = options.iter().position(|(name, _)| name == "profile");
+        let smooth = options.iter().position(|(name, _)| name == "dither");
+
+        assert_eq!(value(&options, "profile"), Some("fast"));
+        assert_eq!(value(&options, "dither"), Some("fruit"));
+        assert!(cheap < smooth);
     }
 
     #[test]
