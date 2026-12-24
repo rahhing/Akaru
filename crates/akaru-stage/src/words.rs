@@ -47,6 +47,11 @@ pub const LIGHT_NOVELS: [&str; 6] = [
 ];
 pub const NOVELS: &str = "Lantern Library";
 pub const NOVEL_CHAPTER: &str = "Across the bay";
+pub const NOVEL_PARTS: [(&str, &str); 3] = [
+    ("The Storm Gate", "Tidal charts"),
+    ("Side stories", "A night without oil"),
+    ("Main story", NOVEL_CHAPTER),
+];
 pub const NOVEL_LINES: [&str; 6] = [
     "The harbour lights went out one after the other.",
     "In the last hour before dawn the wind returned, just enough to stir the canvas.",

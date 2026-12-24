@@ -14,6 +14,7 @@ window size and the safe edges; everything else is derived.
 | `touch` | Akaru was built for a phone or tablet, or started with `--touch` |
 | `phone` | touch, and the window is upright, narrower than 700 px or lower than 500 px |
 | `slim` | a phone form narrower than 600 px |
+| `narrow` | a slim form narrower than 380 px: small iPhones and many Android phones. Rows of buttons use shorter words or a sign there |
 | `roomy` | a phone form at least 600 px in both directions: an upright tablet |
 | `sideways` | a phone form lying on its side |
 
@@ -206,7 +207,8 @@ leaves the app while a video plays.
 
 The drawings made for the desktop can be held in the hand too. `AKARU_IN_HAND=390x844` opens any of
 the ignored `review_…` tests in `review_shots` with a phone's margins, look and finger, at that
-size; `834x1194` and `1194x834` do the same for a tablet:
+size. `360x740` is a small phone, `844x390` a turned one, `834x1194` and `1194x834` are a tablet
+upright and on its side:
 
 ```sh
 AKARU_IN_HAND=390x844 AKARU_REVIEW_SHOTS=$PWD/target/shots cargo test -p akaru-slint --lib \
@@ -227,7 +229,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_stream` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
 | `touch_save` | saves an episode and plays it with the server gone |
 | `touch_manga` | opens a manga from the list, saves a chapter, reads it with the source gone, turns its pages with a swipe and a tap, and makes it one long strip |
-| `touch_extend` | adds a repository, installs an extension, and reads a web novel from it |
+| `touch_extend` | adds a repository, installs an extension, goes through the arcs and side stories of a web novel, and reads it |
 | `touch_listen` | starts Read Aloud from a tapped line of a book, and scrolls the book instead of turning its pages |
 | `touch_hear`, `touch_tune` | plays an album with its words, and a channel of Live TV |
 | `touch_track` | connects AniList through the browser and with a token, edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |

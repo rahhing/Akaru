@@ -1,6 +1,6 @@
 use akaru_stage::{
     Service,
-    words::{NOVEL_CHAPTER, NOVEL_LINES, NOVELS},
+    words::{NOVEL_CHAPTER, NOVEL_LINES, NOVEL_PARTS, NOVELS},
 };
 use slint::{ComponentHandle, Model, PhysicalSize};
 
@@ -70,7 +70,14 @@ fn installs_and_reads(size: PhysicalSize) {
     live.rest();
     live.take("live", "novel");
 
-    live.open_named(NOVEL_CHAPTER);
+    for (part, chapter) in NOVEL_PARTS {
+        live.press_named(part);
+        live.rest();
+        live.find_by_scrolling(chapter);
+    }
+
+    live.take("live", "novel-parts");
+    live.press_named(NOVEL_CHAPTER);
     live.until("the chapter", || {
         live.ui.get_page() == PageKind::BookReader && reader.get_blocks().row_count() > 1
     });

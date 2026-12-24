@@ -360,7 +360,8 @@ impl Live {
     fn find_by_scrolling(&self, name: &str) {
         let middle =
             LogicalPoint::new(self.size.width as f32 / 2.0, self.size.height as f32 * 0.62);
-        let lowest = self.size.height as f32 - super::BAR;
+        let barred = self.ui.global::<Form>().get_phone();
+        let lowest = self.size.height as f32 - if barred { super::BAR } else { 0.0 };
         let reached = || {
             self.named(name)
                 .is_some_and(|rect| rect.center().y < lowest && rect.center().y > 60.0)
