@@ -1,6 +1,6 @@
 use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 
-use akaru_app::ProfileSettings;
+use akaru_app::{AutoDownloaderTab, ProfileSettings};
 use i_slint_core::{
     InternalToken,
     accessibility::AccessibleStringProperty,
@@ -1072,6 +1072,28 @@ fn a_slim_phone_shows_the_names_in_a_playlist() {
     assert!(name.width() > 240.0, "{name:?}");
     assert!(!name.intersects(&tool), "{name:?} {tool:?}");
     assert!(tool.max_x() < PHONE.width as f32, "{tool:?}");
+}
+
+#[test]
+fn a_slim_phone_lists_the_fields_of_the_auto_downloader_below_each_other() {
+    if !runs_alone("a_slim_phone_lists_the_fields_of_the_auto_downloader_below_each_other") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+
+    walk.settle();
+    walk.open(
+        Page::AutoDownloader(AutoDownloaderTab::Settings),
+        PageKind::AutoDownloader,
+    );
+    walk.take("downloader", "settings");
+
+    for legend in ["New releases", "Add an RSS feed"] {
+        let left = walk.words(legend).unwrap().min_x();
+
+        assert!(left < 80.0, "{legend}: {left}");
+    }
 }
 
 #[test]
