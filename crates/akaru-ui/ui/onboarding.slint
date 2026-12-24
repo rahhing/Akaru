@@ -162,7 +162,8 @@ export component OnboardingPage inherits Rectangle {
 
                 StepHeading {
                     title: "Welcome to Akaru";
-                    detail: "Your anime, shows and movies in one place, from your media servers, your own folders and AniList. Setting up takes about a minute.";
+                    detail: "Your anime, shows and movies in one place, from your media servers, your own "
+                        + (Form.picks-files ? "folders" : "files") + " and AniList. Setting up takes about a minute.";
                 }
 
                 VerticalLayout {
@@ -177,7 +178,7 @@ export component OnboardingPage inherits Rectangle {
                     }
 
                     Added {
-                        text: "Plex, Jellyfin, Emby or a folder on this device";
+                        text: "Plex, Jellyfin, Emby or " + (Form.picks-files ? "a folder" : "files") + " on this device";
                     }
                 }
 

@@ -3,6 +3,8 @@ use std::error::Error;
 pub use akaru_app::{count_text as count, size_text as size};
 use slint::{ModelRc, SharedString, VecModel};
 
+pub const OWN_FOLDER: &str = "Akaru’s folder";
+
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;

@@ -1,6 +1,9 @@
 use slint::{ComponentHandle, SharedString};
 
-use crate::{AppWindow, Form, SettingRow};
+use super::row;
+use crate::{AppWindow, Form, SettingRow, text::OWN_FOLDER};
+
+const FOLDER: &str = "library.remove:";
 
 const FILES: &[&str] = &[
     "library.add",
@@ -44,6 +47,17 @@ impl Device {
             || self.phone && PLACED_BAR.contains(&id))
     }
 
+    fn describe(self, setting: &mut SettingRow) {
+        if self.touch && setting.id.starts_with(FOLDER) {
+            *setting = row(
+                "library.own-folder",
+                &setting.section,
+                OWN_FOLDER,
+                "Films, shows, manga and books in it appear in Akaru. Put them there with the Files app or from a computer.",
+            );
+        }
+    }
+
     pub(super) fn keep(self, rows: &mut Vec<SettingRow>) {
         let mut heading = SharedString::new();
 
@@ -62,6 +76,7 @@ impl Device {
             if !heading.is_empty() {
                 row.section = std::mem::take(&mut heading);
             }
+            self.describe(row);
             true
         });
     }
@@ -105,6 +120,28 @@ mod tests {
                 ("link.enabled", "Akaru Link"),
             ]
         );
+    }
+
+    #[test]
+    fn a_phone_names_its_own_folder_and_keeps_it() {
+        let phone = Device {
+            touch: true,
+            phone: true,
+        };
+        let mut rows = vec![button(
+            "library.remove:0",
+            "Folders",
+            "/var/mobile/Documents",
+            "",
+            "Remove",
+        )];
+
+        phone.keep(&mut rows);
+
+        assert_eq!(rows[0].section, "Folders");
+        assert_eq!(rows[0].label, OWN_FOLDER);
+        assert_eq!(rows[0].kind, crate::SettingControl::Information);
+        assert!(rows[0].action.is_empty());
     }
 
     #[test]

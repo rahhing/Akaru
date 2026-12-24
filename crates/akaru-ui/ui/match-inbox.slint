@@ -384,7 +384,7 @@ export component MatchInboxPage inherits Rectangle {
                     height: PageLayout.free(flick.height, 32px + ShellLayout.bottom-overlay);
                     icon: @image-url("assets/icons/circle-check.svg");
                     title: "No scans yet";
-                    help: "Add or rescan a library folder to see its scans here.";
+                    help: (Form.picks-files ? "Add or rescan" : "Rescan") + " a library folder to see its scans here.";
                     action: "Library folders";
                     pressed => { root.manage-roots = true; }
                 }
@@ -651,7 +651,7 @@ component FoldersSheet inherits Modal {
             clicked => { MatchInboxData.scan-root(index); }
         }
 
-        Button {
+        if Form.picks-files: Button {
             property <bool> sure: index == MatchInboxData.confirm-remove;
 
             text: self.sure ? "Remove it" : "Remove";
@@ -668,6 +668,13 @@ component FoldersSheet inherits Modal {
                 }
             }
         }
+    }
+
+    if !Form.picks-files: Text {
+        text: "Put films, shows, manga and books there with the Files app or from a computer.";
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
     }
 
     if Form.picks-files: HorizontalLayout {

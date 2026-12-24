@@ -1,7 +1,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeSet,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
 };
 
@@ -16,12 +16,13 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{Context, Controller};
 use crate::{
-    AppWindow, FieldFocus, Ids, InboxChange, InboxFileRow, InboxGroupRow, InboxPreview,
+    AppWindow, FieldFocus, Form, Ids, InboxChange, InboxFileRow, InboxGroupRow, InboxPreview,
     InboxRootRow, InboxScanRow, InboxSuggestion, MatchInboxData,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
     picker,
+    text::OWN_FOLDER,
 };
 
 const UNAVAILABLE: &str = "This folder can’t be reached";
@@ -37,6 +38,7 @@ pub struct MatchInboxController {
     selected: RefCell<BTreeSet<LocalFileId>>,
     groups: RefCell<Vec<InboxGroup>>,
     roots: RefCell<Vec<LibraryRootId>>,
+    own_folder: RefCell<Option<PathBuf>>,
     loading: Cell<bool>,
     dirty: Cell<bool>,
     events: RefCell<Option<Subscription<LibraryEvent>>>,
@@ -60,6 +62,7 @@ impl MatchInboxController {
             selected: RefCell::new(BTreeSet::new()),
             groups: RefCell::new(Vec::new()),
             roots: RefCell::new(Vec::new()),
+            own_folder: RefCell::new(None),
             loading: Cell::new(false),
             dirty: Cell::new(false),
             events: RefCell::new(None),
@@ -257,6 +260,10 @@ impl MatchInboxController {
                             return;
                         };
                         let data = ui.global::<MatchInboxData>();
+                        let own_folder = roots
+                            .first()
+                            .filter(|_| !ui.global::<Form>().get_picks_files())
+                            .map(|root| root.directory.clone());
                         let rows: Vec<_> = roots
                             .iter()
                             .map(|root| {
@@ -276,13 +283,15 @@ impl MatchInboxController {
                                 });
 
                                 InboxRootRow {
-                                    path: root.directory.to_string_lossy().as_ref().into(),
+                                    path: shown_folder(&root.directory, own_folder.as_deref())
+                                        .into(),
                                     status: status.unwrap_or_default().into(),
                                 }
                             })
                             .collect();
 
                         data.set_roots(model(rows));
+                        *owner.own_folder.borrow_mut() = own_folder;
                         *owner.roots.borrow_mut() = roots.into_iter().map(|root| root.id).collect();
                         if !owner.pending.borrow().is_empty() {
                             owner.pending.borrow_mut().clear();
@@ -388,10 +397,13 @@ impl MatchInboxController {
             .set(self.group.get().min(groups.len().saturating_sub(1)));
 
         let selected = self.selected.borrow();
+        let own_folder = self.own_folder.borrow();
+
         let rows: Vec<_> = groups
             .iter()
             .enumerate()
             .map(|(index, group)| {
+                let path = shown_folder(&group.folder, own_folder.as_deref());
                 let files: Vec<_> = group
                     .items
                     .iter()
@@ -440,14 +452,13 @@ impl MatchInboxController {
                     .collect();
 
                 InboxGroupRow {
-                    folder: group
-                        .folder
+                    folder: Path::new(&path)
                         .file_name()
                         .unwrap_or_default()
                         .to_string_lossy()
                         .as_ref()
                         .into(),
-                    path: group.folder.to_string_lossy().as_ref().into(),
+                    path: path.into(),
                     active: index == self.group.get(),
                     files: model(files),
                 }
@@ -807,6 +818,14 @@ impl MatchInboxController {
                 owner.refresh();
             },
         );
+    }
+}
+
+fn shown_folder(folder: &Path, own: Option<&Path>) -> String {
+    match own.and_then(|own| folder.strip_prefix(own).ok()) {
+        None => folder.to_string_lossy().into_owned(),
+        Some(inside) if inside.as_os_str().is_empty() => OWN_FOLDER.to_owned(),
+        Some(inside) => format!("{OWN_FOLDER}/{}", inside.display()),
     }
 }
 
