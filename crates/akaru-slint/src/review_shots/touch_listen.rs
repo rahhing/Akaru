@@ -8,7 +8,7 @@ use i_slint_core::lengths::LogicalPoint;
 use slint::{ComponentHandle, Model, PhysicalSize};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-use super::{Live, PHONE, TABLET, runs_alone};
+use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone};
 use crate::{BookReaderData, PageKind, TtsData, navigation::Page};
 
 const ALONE: &str = "listen";
@@ -189,5 +189,15 @@ fn read_aloud_starts_at_the_tapped_line_on_a_phone() {
 fn read_aloud_starts_at_the_tapped_line_on_a_tablet() {
     if runs_alone(ALONE, "read_aloud_starts_at_the_tapped_line_on_a_tablet") {
         reads_from_the_tapped_line(TABLET);
+    }
+}
+
+#[test]
+fn read_aloud_starts_at_the_tapped_line_on_a_laid_tablet() {
+    if runs_alone(
+        ALONE,
+        "read_aloud_starts_at_the_tapped_line_on_a_laid_tablet",
+    ) {
+        reads_from_the_tapped_line(LAID_TABLET);
     }
 }

@@ -4,7 +4,7 @@ use akaru_stage::{
 };
 use slint::{ComponentHandle, Model, PhysicalSize};
 
-use super::{Live, PHONE, TABLET, runs_alone};
+use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone};
 use crate::{BookReaderData, ExtensionsData, PageKind, navigation::Page};
 
 const ALONE: &str = "extend";
@@ -91,5 +91,15 @@ fn a_novel_is_read_from_a_new_extension_on_a_phone() {
 fn a_novel_is_read_from_a_new_extension_on_a_tablet() {
     if runs_alone(ALONE, "a_novel_is_read_from_a_new_extension_on_a_tablet") {
         installs_and_reads(TABLET);
+    }
+}
+
+#[test]
+fn a_novel_is_read_from_a_new_extension_on_a_laid_tablet() {
+    if runs_alone(
+        ALONE,
+        "a_novel_is_read_from_a_new_extension_on_a_laid_tablet",
+    ) {
+        installs_and_reads(LAID_TABLET);
     }
 }

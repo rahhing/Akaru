@@ -21,10 +21,10 @@ use super::{
     super::{
         super::super::setup, access::field_label, session::in_its_own_process_without_network,
     },
-    KEYBOARD, PHONE, TABLET, Walk, every_item, label, placed, step,
+    LAID_TABLET, PHONE, TABLET, Walk, edges, every_item, label, placed, step,
 };
 use crate::{
-    Form, Motion, Options, PageKind, SafeEdges, bind_session, navigation::Page, prepare_profile,
+    Form, Motion, Options, PageKind, bind_session, navigation::Page, prepare_profile,
     router::Video, ui_runtime,
 };
 
@@ -176,22 +176,7 @@ impl Live {
             (size.width * size.height) as usize
         ]);
         self.walk.pump.window.set_size(size);
-        self.ui
-            .global::<Form>()
-            .set_safe(if size.width > size.height {
-                SafeEdges {
-                    left: 47.0,
-                    right: 47.0,
-                    bottom: 21.0,
-                    top: 0.0,
-                }
-            } else {
-                SafeEdges {
-                    top: 47.0,
-                    bottom: 34.0,
-                    ..Default::default()
-                }
-            });
+        self.ui.global::<Form>().set_safe(edges(size));
         self.wait(MOVEMENT);
     }
 
@@ -300,7 +285,7 @@ impl Live {
         self.until(name, || self.field(name).is_some());
         self.wait(SHORT_MOVEMENT);
         self.press(self.field(name).unwrap());
-        self.show_keyboard(KEYBOARD);
+        self.show_keyboard(self.keyboard());
 
         for letter in text.chars() {
             let text = slint::SharedString::from(letter);

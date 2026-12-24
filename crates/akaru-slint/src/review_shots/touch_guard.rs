@@ -1,9 +1,16 @@
 use slint::{ComponentHandle, PhysicalSize};
 
-use super::{Live, PHONE, TABLET, runs_alone};
+use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone};
 use crate::{PageKind, ProfilesData, navigation::Page};
 
 const ALONE: &str = "guard";
+
+fn open_profile(live: &Live, name: &str) {
+    if live.named(name).is_none() {
+        live.show_places(true);
+    }
+    live.press_named(name);
+}
 
 fn locks_a_profile(size: PhysicalSize) {
     let live = Live::new(size);
@@ -13,8 +20,7 @@ fn locks_a_profile(size: PhysicalSize) {
 
     let name = profiles.get_current().name.to_string();
 
-    live.show_places(true);
-    live.press_named(&name);
+    open_profile(&live, &name);
     live.press_named("Edit profile");
     live.until("the editor", || profiles.get_editor_open());
     live.write("Four digits", "4271");
@@ -24,8 +30,7 @@ fn locks_a_profile(size: PhysicalSize) {
     live.take("live", "profile-editor");
     live.press_named("Done");
     live.until("the closed editor", || !profiles.get_editor_open());
-    live.show_places(true);
-    live.press_named(&name);
+    open_profile(&live, &name);
     live.press_named("Switch profile");
     live.until("the profiles", || live.ui.get_page() == PageKind::Profiles);
     live.rest();
@@ -54,5 +59,12 @@ fn a_pin_guards_a_profile_on_a_phone() {
 fn a_pin_guards_a_profile_on_a_tablet() {
     if runs_alone(ALONE, "a_pin_guards_a_profile_on_a_tablet") {
         locks_a_profile(TABLET);
+    }
+}
+
+#[test]
+fn a_pin_guards_a_profile_on_a_laid_tablet() {
+    if runs_alone(ALONE, "a_pin_guards_a_profile_on_a_laid_tablet") {
+        locks_a_profile(LAID_TABLET);
     }
 }

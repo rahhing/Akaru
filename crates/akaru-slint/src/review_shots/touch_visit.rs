@@ -2,16 +2,20 @@ use akaru_stage::{
     Service,
     words::{LIGHT_NOVELS, WEB_NOVELS},
 };
+use i_slint_core::{input::TouchPhase, lengths::LogicalPoint};
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{
-    Live, PHONE, TABLET, runs_alone, stream::add_extensions, track::connect_anilist, watch::sign_in,
+    LAID_TABLET, Live, PHONE, PRESS, TABLET, runs_alone, stream::add_extensions,
+    track::connect_anilist, watch::sign_in,
 };
-use crate::{Navigation, NovelsData, loader::Source, navigation::Page};
+use crate::{NavState, Navigation, NovelsData, PageKind, loader::Source, navigation::Page};
 
 const ALONE: &str = "visit";
 const EXTENSIONS: [&str; 3] = ["lantern", "manga", "streams"];
 const HOME: &str = "Home";
+const TOO_SHORT: f32 = 70.0;
+const FAR_ENOUGH: f32 = 200.0;
 
 fn dashed(name: &str) -> String {
     name.to_lowercase().replace(' ', "-")
@@ -21,6 +25,7 @@ fn opens_every_place(size: PhysicalSize) {
     let live = Live::new(size);
     let navigation = live.ui.global::<Navigation>();
     let novels = live.ui.global::<NovelsData>();
+    let refresh = navigation.get_refresh().key;
     let shelved = |name: &str| {
         novels
             .get_shelves()
@@ -40,7 +45,7 @@ fn opens_every_place(size: PhysicalSize) {
         .get_places()
         .iter()
         .chain(navigation.get_others().iter())
-        .filter(|place| !place.hidden && place.label != HOME)
+        .filter(|place| !place.hidden && place.label != HOME && place.key != refresh)
         .collect();
 
     for place in places {
@@ -81,5 +86,84 @@ fn every_place_opens_with_every_service_on_a_phone() {
 fn every_place_opens_with_every_service_on_a_tablet() {
     if runs_alone(ALONE, "every_place_opens_with_every_service_on_a_tablet") {
         opens_every_place(TABLET);
+    }
+}
+
+#[test]
+fn every_place_opens_with_every_service_on_a_laid_tablet() {
+    if runs_alone(
+        ALONE,
+        "every_place_opens_with_every_service_on_a_laid_tablet",
+    ) {
+        opens_every_place(LAID_TABLET);
+    }
+}
+
+fn refreshes_the_page(size: PhysicalSize) {
+    let live = Live::new(size);
+    let high = LogicalPoint::new(size.width as f32 / 2.0, size.height as f32 * 0.3);
+    let asked = || {
+        live.stage
+            .heard(Service::Jellyfin)
+            .iter()
+            .any(|heard| heard.path.ends_with("/Resume"))
+    };
+
+    sign_in(&live, Service::Jellyfin);
+    live.stage.forget();
+
+    if !live.lies() {
+        live.drag(high, 0.0, TOO_SHORT);
+        live.rest();
+
+        assert!(!asked());
+
+        live.touch(high, TouchPhase::Started);
+        for step in 1..=20_u8 {
+            let down = FAR_ENOUGH * f32::from(step) / 20.0;
+
+            live.touch(LogicalPoint::new(high.x, high.y + down), TouchPhase::Moved);
+        }
+        live.wait(PRESS);
+        live.take("live", "pulled");
+        live.touch(
+            LogicalPoint::new(high.x, high.y + FAR_ENOUGH),
+            TouchPhase::Ended,
+        );
+        live.until("a new answer after the pull", asked);
+        live.rest();
+
+        assert_eq!(live.ui.get_page(), PageKind::Home);
+
+        live.stage.forget();
+    }
+
+    assert!(live.reach("Refresh this page"));
+
+    live.until("a new answer", asked);
+    live.rest();
+
+    assert_eq!(live.ui.get_page(), PageKind::Home);
+    assert!(!live.ui.global::<NavState>().get_more_open());
+}
+
+#[test]
+fn a_page_is_refreshed_on_a_phone() {
+    if runs_alone(ALONE, "a_page_is_refreshed_on_a_phone") {
+        refreshes_the_page(PHONE);
+    }
+}
+
+#[test]
+fn a_page_is_refreshed_on_a_tablet() {
+    if runs_alone(ALONE, "a_page_is_refreshed_on_a_tablet") {
+        refreshes_the_page(TABLET);
+    }
+}
+
+#[test]
+fn a_page_is_refreshed_on_a_laid_tablet() {
+    if runs_alone(ALONE, "a_page_is_refreshed_on_a_laid_tablet") {
+        refreshes_the_page(LAID_TABLET);
     }
 }

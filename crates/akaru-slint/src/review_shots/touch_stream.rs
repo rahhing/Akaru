@@ -3,12 +3,16 @@ use akaru_stage::{
     Service,
     words::{ANIME, DEBRID_KEY},
 };
+use i_slint_core::lengths::LogicalPoint;
 use slint::{ComponentHandle, Model, PhysicalSize};
 
-use super::{Live, PHONE, TABLET, runs_alone, track::connect_anilist};
+use super::{
+    LAID_TABLET, Live, PHONE, TABLET, runs_alone, track::connect_anilist, watch::press_control,
+};
 use crate::{PageKind, SettingsData, StreamingData, VideoData, navigation::Page};
 
 const ALONE: &str = "stream";
+const BESIDE_THE_SHEET: f32 = 12.0;
 
 pub(super) fn add_extensions(live: &Live, names: &[&str]) {
     let extensions = live.app.extensions().unwrap();
@@ -44,7 +48,7 @@ fn plays_and_returns(live: &Live, picture: &str) {
     });
     live.wait(super::SHORT_MOVEMENT);
     live.take("live", picture);
-    live.press_named("Back");
+    press_control(live, "Back");
     live.until("the title page", || live.ui.get_page() == PageKind::Title);
     live.rest();
 }
@@ -63,8 +67,18 @@ fn choose_from(live: &Live, tab: &str, index: i32) {
     live.take("live", &format!("sources-{}", tab.to_lowercase()));
 }
 
+fn covered_place(live: &Live) -> LogicalPoint {
+    if !live.lies() {
+        return live.lowest("Play");
+    }
+
+    let episode = live.named(&live.starting("Play Episode")).unwrap();
+
+    LogicalPoint::new(episode.min_x() + BESIDE_THE_SHEET, episode.center().y)
+}
+
 fn closes_beside_the_sheet(live: &Live) {
-    let covered = live.lowest("Play");
+    let covered = covered_place(live);
 
     live.press_named(&live.containing("Choose source, "));
     live.until("the sources", || live.named("Close sources").is_some());
@@ -152,5 +166,12 @@ fn an_episode_plays_from_every_source_on_a_phone() {
 fn an_episode_plays_from_every_source_on_a_tablet() {
     if runs_alone(ALONE, "an_episode_plays_from_every_source_on_a_tablet") {
         plays_from_every_source(TABLET);
+    }
+}
+
+#[test]
+fn an_episode_plays_from_every_source_on_a_laid_tablet() {
+    if runs_alone(ALONE, "an_episode_plays_from_every_source_on_a_laid_tablet") {
+        plays_from_every_source(LAID_TABLET);
     }
 }

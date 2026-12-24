@@ -1,7 +1,7 @@
 use akaru_stage::Service;
 use slint::{ComponentHandle, Model, PhysicalSize};
 
-use super::{Live, PHONE, TABLET, runs_alone, watch::connect};
+use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone, watch::connect};
 use crate::{OnboardingData, PageKind, ProfilesData, Styles, navigation::Page};
 
 const ALONE: &str = "begin";
@@ -71,5 +71,12 @@ fn the_app_is_set_up_on_a_phone() {
 fn the_app_is_set_up_on_a_tablet() {
     if runs_alone(ALONE, "the_app_is_set_up_on_a_tablet") {
         sets_up_the_app(TABLET);
+    }
+}
+
+#[test]
+fn the_app_is_set_up_on_a_laid_tablet() {
+    if runs_alone(ALONE, "the_app_is_set_up_on_a_laid_tablet") {
+        sets_up_the_app(LAID_TABLET);
     }
 }

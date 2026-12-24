@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{
-    Live, PHONE, TABLET, runs_alone,
-    watch::{open_series, play, sign_in},
+    LAID_TABLET, Live, PHONE, TABLET, runs_alone,
+    watch::{open_series, play, press_control, sign_in},
 };
 use crate::{AccountsData, MyListsData, PageKind, VideoData, navigation::Page};
 
@@ -115,7 +115,7 @@ fn progress_reaches_every_list(size: PhysicalSize) {
     live.until("the second episode", || {
         video.get_episode_title() == EPISODES[1]
     });
-    live.press_named("Back");
+    press_control(&live, "Back");
     live.until("the title page", || live.ui.get_page() == PageKind::Title);
     live.until("the change on AniList", || !changes(&live).is_empty());
 
@@ -155,6 +155,16 @@ fn watching_on_a_tablet_reaches_anilist_and_the_trackers() {
 }
 
 #[test]
+fn watching_on_a_laid_tablet_reaches_anilist_and_the_trackers() {
+    if runs_alone(
+        ALONE,
+        "watching_on_a_laid_tablet_reaches_anilist_and_the_trackers",
+    ) {
+        progress_reaches_every_list(LAID_TABLET);
+    }
+}
+
+#[test]
 fn a_list_entry_is_edited_on_a_phone() {
     if runs_alone(ALONE, "a_list_entry_is_edited_on_a_phone") {
         edits_an_entry(PHONE);
@@ -165,5 +175,12 @@ fn a_list_entry_is_edited_on_a_phone() {
 fn a_list_entry_is_edited_on_a_tablet() {
     if runs_alone(ALONE, "a_list_entry_is_edited_on_a_tablet") {
         edits_an_entry(TABLET);
+    }
+}
+
+#[test]
+fn a_list_entry_is_edited_on_a_laid_tablet() {
+    if runs_alone(ALONE, "a_list_entry_is_edited_on_a_laid_tablet") {
+        edits_an_entry(LAID_TABLET);
     }
 }

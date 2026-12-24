@@ -3,7 +3,7 @@ use i_slint_core::lengths::LogicalPoint;
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{
-    Live, PHONE, TABLET, runs_alone,
+    LAID_TABLET, Live, PHONE, TABLET, runs_alone,
     watch::{open_series, sign_in},
 };
 use crate::{DownloadsData, PageKind, VideoData, navigation::Page};
@@ -97,5 +97,15 @@ fn a_saved_episode_plays_without_the_server_on_a_tablet() {
         "a_saved_episode_plays_without_the_server_on_a_tablet",
     ) {
         keeps_an_episode(TABLET);
+    }
+}
+
+#[test]
+fn a_saved_episode_plays_without_the_server_on_a_laid_tablet() {
+    if runs_alone(
+        ALONE,
+        "a_saved_episode_plays_without_the_server_on_a_laid_tablet",
+    ) {
+        keeps_an_episode(LAID_TABLET);
     }
 }

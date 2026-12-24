@@ -7,7 +7,10 @@ use akaru_stage::{
 };
 use slint::{ComponentHandle, Model, PhysicalSize};
 
-use super::{Live, PHONE, TABLET, runs_alone, watch::sign_in};
+use super::{
+    LAID_TABLET, Live, PHONE, TABLET, runs_alone,
+    watch::{press_control, sign_in},
+};
 use crate::{LiveTvData, PageKind, SettingsData, VideoData, navigation::Page};
 
 const ALONE: &str = "tune";
@@ -51,7 +54,7 @@ fn watches_a_channel(size: PhysicalSize) {
     });
     live.live(Duration::from_secs(3));
     live.take("live", "channel");
-    live.press_named("Back");
+    press_control(&live, "Back");
     live.until("the guide again", || live.ui.get_page() == PageKind::LiveTv);
     live.until("the tuner to be given back", || {
         !live
@@ -73,5 +76,12 @@ fn a_channel_plays_on_a_phone() {
 fn a_channel_plays_on_a_tablet() {
     if runs_alone(ALONE, "a_channel_plays_on_a_tablet") {
         watches_a_channel(TABLET);
+    }
+}
+
+#[test]
+fn a_channel_plays_on_a_laid_tablet() {
+    if runs_alone(ALONE, "a_channel_plays_on_a_laid_tablet") {
+        watches_a_channel(LAID_TABLET);
     }
 }

@@ -5,7 +5,9 @@ use akaru_stage::{
 use i_slint_core::lengths::LogicalPoint;
 use slint::{ComponentHandle, Model, ModelRc, PhysicalSize};
 
-use super::{Live, PHONE, TABLET, runs_alone, stream::add_extensions, track::connect_anilist};
+use super::{
+    LAID_TABLET, Live, PHONE, TABLET, runs_alone, stream::add_extensions, track::connect_anilist,
+};
 use crate::{DownloadPhase, MangaData, MangaImage, MangaReaderData, PageKind, navigation::Page};
 
 const ALONE: &str = "manga";
@@ -18,6 +20,8 @@ fn reads_and_keeps(size: PhysicalSize) {
 
     let middle = LogicalPoint::new(width * 0.5, height * 0.5);
     let left = LogicalPoint::new(width * 0.15, height * 0.5);
+    let right = LogicalPoint::new(width * 0.85, height * 0.5);
+    let abreast = if live.lies() { 2 } else { 1 };
     let saved = || {
         manga
             .get_chapter_rows()
@@ -30,7 +34,9 @@ fn reads_and_keeps(size: PhysicalSize) {
             && pages.row_count() == count
             && pages.iter().next().is_some_and(|page| page.loaded)
     };
-    let reads = |page: i32| reader.get_page() == page && loaded(reader.get_spread(), 1);
+
+    let reads =
+        |page: usize| reader.get_page() == page as i32 && loaded(reader.get_spread(), abreast);
 
     live.stage.welcome(&[Service::Pages]);
     live.stage.send_slowly(true);
@@ -75,7 +81,11 @@ fn reads_and_keeps(size: PhysicalSize) {
     live.rest();
     live.take("live", "manga-page-alone");
     live.drag(middle, width * 0.3, 0.0);
-    live.until("the second page", || reads(1));
+    live.until("the next page", || reads(abreast));
+    if live.lies() {
+        live.press(right);
+        live.until("the first pages again", || reads(0));
+    }
     live.press(left);
     live.until("the third page", || reads(2));
     live.press(middle);
@@ -109,5 +119,12 @@ fn a_manga_chapter_is_saved_and_read_on_a_phone() {
 fn a_manga_chapter_is_saved_and_read_on_a_tablet() {
     if runs_alone(ALONE, "a_manga_chapter_is_saved_and_read_on_a_tablet") {
         reads_and_keeps(TABLET);
+    }
+}
+
+#[test]
+fn a_manga_chapter_is_saved_and_read_on_a_laid_tablet() {
+    if runs_alone(ALONE, "a_manga_chapter_is_saved_and_read_on_a_laid_tablet") {
+        reads_and_keeps(LAID_TABLET);
     }
 }

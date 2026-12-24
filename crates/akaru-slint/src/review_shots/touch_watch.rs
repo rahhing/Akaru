@@ -4,16 +4,17 @@ use akaru_stage::{
     Service,
     words::{EPISODES, PASSWORD, SERIES, USER},
 };
-use i_slint_core::lengths::LogicalPoint;
+use i_slint_core::{input::TouchPhase, lengths::LogicalPoint};
 use slint::{ComponentHandle, Model, PhysicalSize};
 
-use super::{Live, PHONE, TABLET, runs_alone};
+use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone};
 use crate::{
     PageKind, PlayerStyle, SignInData, SignInStep, VideoData, VideoMenuKind, navigation::Page,
 };
 
 const ALONE: &str = "watch";
 const ONLY_ON_A_COMPUTER: [&str; 2] = ["Picture in picture", "Save a picture of the video"];
+const BARE: f32 = 90.0;
 
 pub(super) fn connect(live: &Live, server: Service) {
     let sign_in = || live.ui.global::<SignInData>().get_step();
@@ -69,10 +70,99 @@ pub(super) fn open_series(live: &Live) {
     live.take("live", "title");
 }
 
+fn bare_place(live: &Live) -> LogicalPoint {
+    LogicalPoint::new(live.size.width as f32 / 2.0, BARE)
+}
+
+fn show_controls(live: &Live) {
+    let shown = || live.ui.global::<VideoData>().get_controls_visible();
+
+    if live.lies() && !shown() {
+        live.press(bare_place(live));
+        live.until("the controls", shown);
+    }
+    live.wait(Duration::from_millis(400));
+}
+
+fn starts_over(live: &Live) {
+    let video = live.ui.global::<VideoData>();
+
+    video.invoke_seek_to(0.0);
+    live.until("the start", || video.get_progress() < 0.1);
+}
+
+fn controls_answer_a_finger(live: &Live) {
+    let video = live.ui.global::<VideoData>();
+    let shown = || video.get_controls_visible();
+    let nearly_gone = Duration::from_millis(3000);
+    let past_the_first_rest = Duration::from_millis(2500);
+
+    live.until("the controls to fade", || !shown());
+    live.press(bare_place(live));
+
+    assert!(shown());
+
+    live.press(bare_place(live));
+
+    assert!(!shown());
+
+    live.press(bare_place(live));
+    live.wait(nearly_gone);
+    live.press(live.named("Forward 10 seconds").unwrap().center());
+    live.wait(past_the_first_rest);
+
+    assert!(shown());
+
+    drags_the_line_slowly(live);
+    live.until("the controls to fade again", || !shown());
+}
+
+fn drags_the_line_slowly(live: &Live) {
+    let video = live.ui.global::<VideoData>();
+    let line = live.placed_named("Seek").unwrap();
+    let share = |at: f32| LogicalPoint::new(line.min_x() + line.width() * at, line.center().y);
+
+    live.touch(share(0.4), TouchPhase::Started);
+    for step in 1..=10_u8 {
+        live.touch(share(0.4 + f32::from(step) * 0.02), TouchPhase::Moved);
+        live.wait(Duration::from_millis(500));
+    }
+
+    assert!(video.get_controls_visible());
+
+    live.touch(share(0.6), TouchPhase::Ended);
+    live.until("the place the finger chose", || {
+        (video.get_progress() - 0.6).abs() < 0.06
+    });
+}
+
+pub(super) fn press_control(live: &Live, name: &str) {
+    let control = || live.named(name).map(|rect| rect.center());
+
+    live.until(name, || {
+        show_controls(live);
+        control().is_some()
+    });
+    live.press(control().unwrap());
+}
+
+fn open_episodes(live: &Live) {
+    let video = live.ui.global::<VideoData>();
+
+    if live.lies() {
+        press_control(live, "Episodes");
+        live.until("the episode list", || video.get_episodes_open());
+        live.wait(Duration::from_millis(700));
+    }
+    live.until("the episodes", || {
+        video.get_episodes().row_count() == EPISODES.len()
+    });
+}
+
 fn open_settings(live: &Live) {
     let video = live.ui.global::<VideoData>();
 
-    live.press_named("Settings");
+    press_control(live, "Settings");
     live.until("the settings", || {
         video.get_menu() == VideoMenuKind::Settings
     });
@@ -97,7 +187,12 @@ fn plays_faster(live: &Live) {
 fn watches_an_episode(size: PhysicalSize) {
     let live = Live::new(size);
     let video = live.ui.global::<VideoData>();
-    let outside = LogicalPoint::new(size.width as f32 / 2.0, 90.0);
+    let outside = bare_place(&live);
+    let subtitles = if live.lies() {
+        "Audio and subtitles"
+    } else {
+        "Subtitles"
+    };
     let german = || {
         video
             .get_subtitle_tracks()
@@ -108,15 +203,14 @@ fn watches_an_episode(size: PhysicalSize) {
     sign_in(&live, Service::Jellyfin);
     open_series(&live);
     play(&live, 0);
-
-    assert_eq!(video.get_episodes().row_count(), EPISODES.len());
-
     live.wait(Duration::from_millis(900));
     live.take("live", "player");
-    live.press_named("Pause");
+    press_control(&live, "Pause");
     live.until("the pause", || video.get_paused());
     live.press_named("Skip intro");
     live.until("the end of the opening", || video.get_progress() > 0.28);
+
+    show_controls(&live);
 
     let line = live.placed_named("Seek").unwrap();
     let share = |at: f32| LogicalPoint::new(line.min_x() + line.width() * at, line.center().y);
@@ -125,10 +219,10 @@ fn watches_an_episode(size: PhysicalSize) {
     live.until("the new place", || {
         (video.get_progress() - 0.6).abs() < 0.06
     });
-    live.press_named("Play");
+    press_control(&live, "Play");
     live.until("the film to go on", || !video.get_paused());
 
-    live.press_named("Subtitles");
+    press_control(&live, subtitles);
     live.until("the subtitles", || {
         video.get_menu() == VideoMenuKind::Subtitles
     });
@@ -141,6 +235,7 @@ fn watches_an_episode(size: PhysicalSize) {
         video.get_menu() == VideoMenuKind::None
     });
 
+    open_episodes(&live);
     live.press_named("Episode 2, Second Signal");
     live.until("the second episode", || {
         video.get_episode_title() == EPISODES[1] && video.get_progress() > 0.01
@@ -151,18 +246,22 @@ fn watches_an_episode(size: PhysicalSize) {
     open_settings(&live);
     live.take("live", "player-settings");
 
+    let offers = |part: &str| live.offered().iter().any(|name| name.contains(part));
+
     for row in ONLY_ON_A_COMPUTER {
-        assert!(!live.offered().iter().any(|name| name.contains(row)));
+        assert!(!offers(row), "{row}");
     }
 
+    assert!(!(live.lies() && offers("Full screen")));
+
     plays_faster(&live);
-    live.press_named(&live.containing("Audio and subtitles"));
+    live.press_named(&live.containing("Back to defaults"));
     live.until("the usual subtitles", || !german());
     live.press(outside);
     live.until("the closed settings", || {
         video.get_menu() == VideoMenuKind::None
     });
-    live.press_named("Back");
+    press_control(&live, "Back");
     live.until("the title page again", || {
         live.ui.get_page() == PageKind::Title
     });
@@ -191,11 +290,11 @@ fn watches_from_emby(size: PhysicalSize) {
     sign_in(&live, Service::Emby);
     open_series(&live);
     play(&live, 0);
-    live.press_named("Pause");
+    press_control(&live, "Pause");
     live.until("the pause", || video.get_paused());
-    live.press_named("Play");
+    press_control(&live, "Play");
     live.until("the film to go on", || !video.get_paused());
-    live.press_named("Back");
+    press_control(&live, "Back");
     live.until("the title page again", || {
         live.ui.get_page() == PageKind::Title
     });
@@ -226,18 +325,14 @@ fn an_episode_plays_from_emby_on_a_tablet() {
 }
 
 #[test]
-fn every_look_of_the_player_works_on_a_phone_on_its_side() {
-    if !runs_alone(
-        ALONE,
-        "every_look_of_the_player_works_on_a_phone_on_its_side",
-    ) {
-        return;
+fn an_episode_plays_from_emby_on_a_laid_tablet() {
+    if runs_alone(ALONE, "an_episode_plays_from_emby_on_a_laid_tablet") {
+        watches_from_emby(LAID_TABLET);
     }
+}
 
-    let mut live = Live::new(PHONE);
-
-    let sideways = PhysicalSize::new(PHONE.height, PHONE.width);
-    let bare = LogicalPoint::new(PHONE.height as f32 / 2.0, 90.0);
+fn every_look_plays(upright: PhysicalSize, laid: PhysicalSize) {
+    let mut live = Live::new(upright);
 
     sign_in(&live, Service::Jellyfin);
     open_series(&live);
@@ -251,33 +346,23 @@ fn every_look_of_the_player_works_on_a_phone_on_its_side() {
     .enumerate()
     {
         play(&live, 0);
-        live.turn(sideways);
+        live.turn(laid);
 
-        let shown = || live.ui.global::<VideoData>().get_controls_visible();
         let video = live.ui.global::<VideoData>();
-        let show = || {
-            if !shown() {
-                live.press(bare);
-                live.until("the controls", shown);
-            }
-            live.wait(Duration::from_millis(400));
-        };
 
         video.set_style(look);
-        video.invoke_seek_to(0.0);
-        live.until("the start", || video.get_progress() < 0.1);
-        show();
+        starts_over(&live);
+        controls_answer_a_finger(&live);
+        starts_over(&live);
+        show_controls(&live);
         live.take("live", &format!("sideways-{index}"));
-        live.press_named("Pause");
+        press_control(&live, "Pause");
         live.until("the pause", || video.get_paused());
-        show();
-        live.press_named("Forward 10 seconds");
+        press_control(&live, "Forward 10 seconds");
         live.until("the jump", || video.get_progress() > 0.25);
-        show();
-        live.press_named("Play");
+        press_control(&live, "Play");
         live.until("the film to go on", || !video.get_paused());
-        show();
-        live.press_named("Episodes");
+        press_control(&live, "Episodes");
         live.until("the episode list", || video.get_episodes_open());
         live.wait(Duration::from_millis(700));
         live.take("live", &format!("sideways-{index}-episodes"));
@@ -297,7 +382,7 @@ fn every_look_of_the_player_works_on_a_phone_on_its_side() {
         live.until("the next episode", || {
             video.get_episode_title() == EPISODES[3] && video.get_progress() > 0.01
         });
-        live.turn(PHONE);
+        live.turn(upright);
         live.press_named("Back");
         live.until("the title page again", || {
             live.ui.get_page() == PageKind::Title
@@ -306,6 +391,23 @@ fn every_look_of_the_player_works_on_a_phone_on_its_side() {
     }
 
     live.was_understood_by(Service::Jellyfin);
+}
+
+#[test]
+fn every_look_of_the_player_works_on_a_phone_on_its_side() {
+    if runs_alone(
+        ALONE,
+        "every_look_of_the_player_works_on_a_phone_on_its_side",
+    ) {
+        every_look_plays(PHONE, PhysicalSize::new(PHONE.height, PHONE.width));
+    }
+}
+
+#[test]
+fn every_look_of_the_player_works_on_a_laid_tablet() {
+    if runs_alone(ALONE, "every_look_of_the_player_works_on_a_laid_tablet") {
+        every_look_plays(TABLET, LAID_TABLET);
+    }
 }
 
 #[test]
@@ -319,5 +421,12 @@ fn an_episode_plays_from_a_server_on_a_phone() {
 fn an_episode_plays_from_a_server_on_a_tablet() {
     if runs_alone(ALONE, "an_episode_plays_from_a_server_on_a_tablet") {
         watches_an_episode(TABLET);
+    }
+}
+
+#[test]
+fn an_episode_plays_from_a_server_on_a_laid_tablet() {
+    if runs_alone(ALONE, "an_episode_plays_from_a_server_on_a_laid_tablet") {
+        watches_an_episode(LAID_TABLET);
     }
 }

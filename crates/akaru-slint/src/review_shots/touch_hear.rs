@@ -4,7 +4,7 @@ use akaru_stage::{
 };
 use slint::{ComponentHandle, Model, PhysicalSize};
 
-use super::{Live, PHONE, TABLET, runs_alone, watch::sign_in};
+use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone, watch::sign_in};
 use crate::{MusicData, PageKind};
 
 const ALONE: &str = "hear";
@@ -35,7 +35,9 @@ fn plays_an_album(size: PhysicalSize) {
     live.until("the open player", || music.get_expanded());
     live.wait(super::MOVEMENT);
     live.take("live", "now-playing");
-    live.press_named("Lyrics");
+    if !live.lies() {
+        live.press_named("Lyrics");
+    }
     live.until("the lyrics", || music.get_lyrics().row_count() == 2);
     live.wait(super::MOVEMENT);
     live.take("live", "lyrics");
@@ -62,5 +64,12 @@ fn an_album_plays_on_a_phone() {
 fn an_album_plays_on_a_tablet() {
     if runs_alone(ALONE, "an_album_plays_on_a_tablet") {
         plays_an_album(TABLET);
+    }
+}
+
+#[test]
+fn an_album_plays_on_a_laid_tablet() {
+    if runs_alone(ALONE, "an_album_plays_on_a_laid_tablet") {
+        plays_an_album(LAID_TABLET);
     }
 }

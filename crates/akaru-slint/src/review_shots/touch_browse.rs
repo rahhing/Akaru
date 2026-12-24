@@ -7,7 +7,7 @@ use akaru_stage::{
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{
-    Live, PHONE, TABLET, runs_alone,
+    LAID_TABLET, Live, PHONE, TABLET, runs_alone,
     track::connect_anilist,
     watch::{open_series, sign_in},
 };
@@ -129,6 +129,13 @@ fn seasons_answer_on_a_tablet() {
 }
 
 #[test]
+fn seasons_answer_on_a_laid_tablet() {
+    if runs_alone(ALONE, "seasons_answer_on_a_laid_tablet") {
+        turns_the_seasons(LAID_TABLET);
+    }
+}
+
+#[test]
 fn feeds_and_links_open_on_a_phone() {
     if runs_alone(ALONE, "feeds_and_links_open_on_a_phone") {
         follows_the_feeds(PHONE);
@@ -139,5 +146,12 @@ fn feeds_and_links_open_on_a_phone() {
 fn feeds_and_links_open_on_a_tablet() {
     if runs_alone(ALONE, "feeds_and_links_open_on_a_tablet") {
         follows_the_feeds(TABLET);
+    }
+}
+
+#[test]
+fn feeds_and_links_open_on_a_laid_tablet() {
+    if runs_alone(ALONE, "feeds_and_links_open_on_a_laid_tablet") {
+        follows_the_feeds(LAID_TABLET);
     }
 }

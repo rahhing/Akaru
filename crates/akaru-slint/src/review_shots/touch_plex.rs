@@ -2,8 +2,8 @@ use akaru_stage::Service;
 use slint::{ComponentHandle, PhysicalSize};
 
 use super::{
-    Live, PHONE, TABLET, runs_alone,
-    watch::{open_series, play},
+    LAID_TABLET, Live, PHONE, TABLET, runs_alone,
+    watch::{open_series, play, press_control},
 };
 use crate::{PageKind, SignInData, SignInStep, VideoData, browser, navigation::Page};
 
@@ -36,14 +36,14 @@ fn watches_from_plex(size: PhysicalSize) {
     open_series(&live);
     live.take("live", "plex-title");
     play(&live, 0);
-    live.press_named("Pause");
+    press_control(&live, "Pause");
     live.until("the pause", || video.get_paused());
     live.take("live", "plex-player");
     live.press_named("Skip intro");
     live.until("the end of the opening", || video.get_progress() > 0.28);
-    live.press_named("Play");
+    press_control(&live, "Play");
     live.until("the film to go on", || !video.get_paused());
-    live.press_named("Back");
+    press_control(&live, "Back");
     live.until("the title page again", || {
         live.ui.get_page() == PageKind::Title
     });
@@ -75,5 +75,12 @@ fn an_episode_plays_from_plex_on_a_phone() {
 fn an_episode_plays_from_plex_on_a_tablet() {
     if runs_alone(ALONE, "an_episode_plays_from_plex_on_a_tablet") {
         watches_from_plex(TABLET);
+    }
+}
+
+#[test]
+fn an_episode_plays_from_plex_on_a_laid_tablet() {
+    if runs_alone(ALONE, "an_episode_plays_from_plex_on_a_laid_tablet") {
+        watches_from_plex(LAID_TABLET);
     }
 }

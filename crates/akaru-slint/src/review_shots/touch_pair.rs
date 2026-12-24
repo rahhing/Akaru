@@ -1,7 +1,7 @@
 use akaru_app::SettingsTab;
 use slint::{ComponentHandle, Model, PhysicalSize};
 
-use super::{Live, PHONE, TABLET, runs_alone};
+use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone, watch::press_control};
 use crate::{LinkData, PageKind, VideoData, navigation::Page};
 
 const ALONE: &str = "pair";
@@ -59,7 +59,7 @@ fn plays_from_a_paired_computer(size: PhysicalSize) {
     });
     live.wait(super::SHORT_MOVEMENT);
     live.take("live", "link-player");
-    live.press_named("Back");
+    press_control(&live, "Back");
     live.until("the page before", || live.ui.get_page() != PageKind::Player);
 }
 
@@ -74,5 +74,15 @@ fn a_paired_computer_shares_its_library_with_a_phone() {
 fn a_paired_computer_shares_its_library_with_a_tablet() {
     if runs_alone(ALONE, "a_paired_computer_shares_its_library_with_a_tablet") {
         plays_from_a_paired_computer(TABLET);
+    }
+}
+
+#[test]
+fn a_paired_computer_shares_its_library_with_a_laid_tablet() {
+    if runs_alone(
+        ALONE,
+        "a_paired_computer_shares_its_library_with_a_laid_tablet",
+    ) {
+        plays_from_a_paired_computer(LAID_TABLET);
     }
 }

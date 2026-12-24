@@ -40,9 +40,17 @@ const TABLET: PhysicalSize = PhysicalSize {
     width: 834,
     height: 1194,
 };
+const LAID_TABLET: PhysicalSize = PhysicalSize {
+    width: 1194,
+    height: 834,
+};
+const LOW: u32 = 500;
 const SMALLEST_CARD: f32 = 44.0;
 const BAR: f32 = 110.0;
+const TOP_BAR: f32 = 90.0;
+const STATUS_BAR: f32 = 50.0;
 const KEYBOARD: f32 = 336.0;
+const WIDE_KEYBOARD: f32 = 400.0;
 const TALLEST_BUTTON: f32 = 60.0;
 const LINE: f32 = 15.0;
 const SLIDE_STEPS: u8 = 10;
@@ -52,6 +60,29 @@ const FEWEST_CHOICES: usize = 20;
 
 fn runs_alone(test: &str) -> bool {
     in_its_own_process(&format!("{MODULE}::{test}"))
+}
+
+fn edges(size: PhysicalSize) -> SafeEdges {
+    if size.height > size.width {
+        SafeEdges {
+            top: 47.0,
+            bottom: 34.0,
+            ..Default::default()
+        }
+    } else if size.height > LOW {
+        SafeEdges {
+            top: 24.0,
+            bottom: 20.0,
+            ..Default::default()
+        }
+    } else {
+        SafeEdges {
+            left: 47.0,
+            right: 47.0,
+            bottom: 21.0,
+            top: 0.0,
+        }
+    }
 }
 
 struct Walk {
@@ -70,11 +101,7 @@ impl Walk {
     }
 
     fn of(pump: Pump, ui: AppWindow, session: crate::Session, size: PhysicalSize) -> Self {
-        ui.global::<Form>().set_safe(SafeEdges {
-            top: 47.0,
-            bottom: 34.0,
-            ..Default::default()
-        });
+        ui.global::<Form>().set_safe(edges(size));
 
         Self {
             pump,
@@ -96,6 +123,18 @@ impl Walk {
             !self.session.router.loading() && self.session.artwork.pending() == 0
         });
         self.wait(Duration::from_millis(1200));
+    }
+
+    fn looks(&self) -> impl Iterator<Item = &'static Style> {
+        styles::offered(self.ui.global::<Form>().get_phone())
+    }
+
+    fn lies(&self) -> bool {
+        self.size.width > self.size.height
+    }
+
+    fn keyboard(&self) -> f32 {
+        if self.lies() { WIDE_KEYBOARD } else { KEYBOARD }
     }
 
     fn wear(&self, style: &Style) {
@@ -219,11 +258,11 @@ impl Walk {
                 true,
                 FocusReason::PointerClick,
             );
-            self.show_keyboard(KEYBOARD);
+            self.show_keyboard(self.keyboard());
 
             let rect = placed(&field);
             let seen = shown(&field);
-            let top = self.size.height as f32 - KEYBOARD;
+            let top = self.size.height as f32 - self.keyboard();
             let enough = rect.size.height.min(LINE);
 
             if seen.is_empty() || seen.max_y() > top || seen.size.height < enough {
@@ -331,7 +370,8 @@ impl Walk {
         self.tap_named("Read") && self.tap_named(place)
     }
 
-    fn choices(&self) -> Vec<(String, bool)> {
+    fn choices(&self) -> Vec<Choice> {
+        let highest = if self.lies() { TOP_BAR } else { STATUS_BAR };
         let lowest = self.size.height as f32 - BAR;
         let says = |item: &ItemRc, what| {
             item.accessible_string_property(what)
@@ -340,13 +380,12 @@ impl Walk {
 
         clickables(&every_item(&self.ui))
             .iter()
-            .filter(|choice| (50.0..lowest).contains(&choice.rect.center().y))
+            .filter(|choice| (highest..lowest).contains(&choice.rect.center().y))
             .filter(|choice| says(&choice.control, AccessibleStringProperty::ItemSelectable))
-            .map(|choice| {
-                (
-                    label(&choice.control),
-                    says(&choice.control, AccessibleStringProperty::ItemSelected),
-                )
+            .map(|choice| Choice {
+                name: label(&choice.control),
+                at: choice.rect.center(),
+                chosen: says(&choice.control, AccessibleStringProperty::ItemSelected),
             })
             .collect()
     }
@@ -438,6 +477,12 @@ fn page() -> MangaImage {
     }
 }
 
+struct Choice {
+    name: String,
+    at: LogicalPoint,
+    chosen: bool,
+}
+
 #[derive(Clone)]
 struct Card {
     name: String,
@@ -487,7 +532,7 @@ fn each_page_scrolls(size: PhysicalSize) {
     let mut scrolled = 0;
 
     walk.settle();
-    for style in styles::offered(true) {
+    for style in walk.looks() {
         walk.wear(style);
 
         for (page, kind) in pages() {
@@ -515,12 +560,26 @@ fn each_page_scrolls(size: PhysicalSize) {
             }
 
             let after = scroll_of(&scroller).1;
+            let visit = walk.ui.get_page_visit();
 
             walk.take(style.key, &format!("{kind:?}"));
+            for down in [0.38, 0.5, 0.62] {
+                if scroll_of(&scroller).1 < -1.0 {
+                    let start = LogicalPoint::new(middle, size.height as f32 * down);
+
+                    walk.drag(start, 0.0, 160.0);
+                }
+            }
+
+            let moved = before - after;
+            let returned = scroll_of(&scroller).1 - after;
+
             if walk.ui.get_page() != kind {
                 stuck.push(format!("{} {kind:?} opened something", style.key));
-            } else if before - after < hidden.min(100.0) {
-                stuck.push(format!("{} {kind:?} moved {}", style.key, before - after));
+            } else if moved < hidden.min(100.0) {
+                stuck.push(format!("{} {kind:?} moved {moved}", style.key));
+            } else if returned < moved.min(100.0) - 1.0 || walk.ui.get_page_visit() != visit {
+                stuck.push(format!("{} {kind:?} came back {returned}", style.key));
             } else {
                 scrolled += 1;
             }
@@ -545,6 +604,13 @@ fn a_finger_scrolls_every_page_of_an_upright_tablet() {
     }
 }
 
+#[test]
+fn a_finger_scrolls_every_page_of_a_laid_tablet() {
+    if runs_alone("a_finger_scrolls_every_page_of_a_laid_tablet") {
+        each_page_scrolls(LAID_TABLET);
+    }
+}
+
 fn every_choice_answers(size: PhysicalSize) {
     let walk = Walk::new(size);
     let middle = LogicalPoint::new(size.width as f32 / 2.0, size.height as f32 * 0.6);
@@ -557,15 +623,19 @@ fn every_choice_answers(size: PhysicalSize) {
 
         walk.open(page.clone(), kind);
         for _ in 0..SCREENS {
-            while let Some((name, _)) = walk
+            while let Some(Choice { name, at, .. }) = walk
                 .choices()
                 .into_iter()
-                .find(|(name, chosen)| !chosen && !tried.contains(name))
+                .find(|choice| !choice.chosen && !tried.contains(&choice.name))
             {
-                walk.tap_named(&name);
+                walk.tap(at);
                 walk.settle();
 
-                if walk.choices().contains(&(name.clone(), true)) {
+                if walk
+                    .choices()
+                    .iter()
+                    .any(|choice| choice.chosen && choice.name == name)
+                {
                     answered.push(format!("{kind:?}: {name}"));
                 } else {
                     silent.push(format!("{kind:?}: {name}"));
@@ -601,25 +671,29 @@ fn every_choice_on_a_tablet_answers_a_tap() {
 }
 
 #[test]
-fn every_place_opens_with_a_finger() {
-    if !runs_alone("every_place_opens_with_a_finger") {
-        return;
+fn every_choice_on_a_laid_tablet_answers_a_tap() {
+    if runs_alone("every_choice_on_a_laid_tablet_answers_a_tap") {
+        every_choice_answers(LAID_TABLET);
     }
+}
 
-    let walk = Walk::new(PHONE);
+fn every_place_opens(size: PhysicalSize) {
+    let walk = Walk::new(size);
     let mut missing = Vec::new();
 
     walk.settle();
-    for style in styles::offered(true) {
+    for style in walk.looks() {
         walk.wear(style);
         walk.go_home();
 
         let navigation = walk.ui.global::<Navigation>();
+        let refresh = navigation.get_refresh().key;
+
         let places: Vec<_> = navigation
             .get_places()
             .iter()
             .chain(navigation.get_others().iter())
-            .filter(|place| !place.hidden)
+            .filter(|place| !place.hidden && place.key != refresh)
             .collect();
 
         assert!(places.len() > 5, "{}: {}", style.key, places.len());
@@ -646,17 +720,26 @@ fn every_place_opens_with_a_finger() {
 }
 
 #[test]
-fn a_card_opens_with_a_tap_and_shows_its_menu_when_held() {
-    if !runs_alone("a_card_opens_with_a_tap_and_shows_its_menu_when_held") {
-        return;
+fn every_place_opens_with_a_finger() {
+    if runs_alone("every_place_opens_with_a_finger") {
+        every_place_opens(PHONE);
     }
+}
 
-    let walk = Walk::new(PHONE);
+#[test]
+fn every_place_opens_with_a_finger_on_a_laid_tablet() {
+    if runs_alone("every_place_opens_with_a_finger_on_a_laid_tablet") {
+        every_place_opens(LAID_TABLET);
+    }
+}
+
+fn cards_open_and_hold(size: PhysicalSize) {
+    let walk = Walk::new(size);
     let menu = || walk.ui.global::<TitleMenu>().get_open();
     let mut missing = Vec::new();
 
     walk.settle();
-    for style in styles::offered(true) {
+    for style in walk.looks() {
         walk.wear(style);
 
         for (page, kind) in [
@@ -731,21 +814,30 @@ fn a_card_opens_with_a_tap_and_shows_its_menu_when_held() {
 }
 
 #[test]
-fn a_shelf_follows_the_finger_and_leaves_the_page_where_it_is() {
-    if !runs_alone("a_shelf_follows_the_finger_and_leaves_the_page_where_it_is") {
-        return;
+fn a_card_opens_with_a_tap_and_shows_its_menu_when_held() {
+    if runs_alone("a_card_opens_with_a_tap_and_shows_its_menu_when_held") {
+        cards_open_and_hold(PHONE);
     }
+}
 
-    let walk = Walk::new(PHONE);
+#[test]
+fn a_card_opens_and_shows_its_menu_on_a_laid_tablet() {
+    if runs_alone("a_card_opens_and_shows_its_menu_on_a_laid_tablet") {
+        cards_open_and_hold(LAID_TABLET);
+    }
+}
+
+fn shelves_follow(size: PhysicalSize) {
+    let walk = Walk::new(size);
     let mut missing = Vec::new();
     let mut bare = Vec::new();
 
     walk.settle();
-    for style in styles::offered(true) {
+    for style in walk.looks() {
         walk.wear(style);
         walk.open(Page::Home, PageKind::Home);
 
-        let start = LogicalPoint::new(200.0, 560.0);
+        let start = LogicalPoint::new(size.width as f32 * 0.51, size.height as f32 * 0.66);
 
         for _ in 0..12 {
             if walk.shelf_card().is_some() {
@@ -784,6 +876,20 @@ fn a_shelf_follows_the_finger_and_leaves_the_page_where_it_is() {
 
     assert!(missing.is_empty(), "{missing:#?}");
     assert!(bare.len() < 3, "{bare:?}");
+}
+
+#[test]
+fn a_shelf_follows_the_finger_and_leaves_the_page_where_it_is() {
+    if runs_alone("a_shelf_follows_the_finger_and_leaves_the_page_where_it_is") {
+        shelves_follow(PHONE);
+    }
+}
+
+#[test]
+fn a_shelf_follows_the_finger_on_a_laid_tablet() {
+    if runs_alone("a_shelf_follows_the_finger_on_a_laid_tablet") {
+        shelves_follow(LAID_TABLET);
+    }
 }
 
 #[test]
@@ -861,13 +967,8 @@ fn two_fingers_enlarge_a_manga_page_and_one_finger_moves_it() {
     assert!(walk.moved_aside());
 }
 
-#[test]
-fn the_keyboard_never_covers_the_field_that_is_written_in() {
-    if !runs_alone("the_keyboard_never_covers_the_field_that_is_written_in") {
-        return;
-    }
-
-    let walk = Walk::new(PHONE);
+fn the_keyboard_covers_no_field(size: PhysicalSize) {
+    let walk = Walk::new(size);
     let mut hidden = Vec::new();
 
     walk.settle();
@@ -921,12 +1022,21 @@ fn the_keyboard_never_covers_the_field_that_is_written_in() {
 }
 
 #[test]
-fn the_back_gesture_closes_what_is_open_and_leaves_the_app_from_home() {
-    if !runs_alone("the_back_gesture_closes_what_is_open_and_leaves_the_app_from_home") {
-        return;
+fn the_keyboard_never_covers_the_field_that_is_written_in() {
+    if runs_alone("the_keyboard_never_covers_the_field_that_is_written_in") {
+        the_keyboard_covers_no_field(PHONE);
     }
+}
 
-    let walk = Walk::new(PHONE);
+#[test]
+fn the_keyboard_covers_no_field_on_a_laid_tablet() {
+    if runs_alone("the_keyboard_covers_no_field_on_a_laid_tablet") {
+        the_keyboard_covers_no_field(LAID_TABLET);
+    }
+}
+
+fn back_closes_and_leaves(size: PhysicalSize) {
+    let walk = Walk::new(size);
     let menu = walk.ui.global::<TitleMenu>();
     let link = walk.ui.global::<LinkData>();
     let spotlight = walk.ui.global::<SpotlightData>();
@@ -968,4 +1078,18 @@ fn the_back_gesture_closes_what_is_open_and_leaves_the_app_from_home() {
     assert_eq!(walk.ui.get_page(), PageKind::Home);
     assert!(!walk.press_back());
     assert_eq!(walk.ui.get_page(), PageKind::Home);
+}
+
+#[test]
+fn the_back_gesture_closes_what_is_open_and_leaves_the_app_from_home() {
+    if runs_alone("the_back_gesture_closes_what_is_open_and_leaves_the_app_from_home") {
+        back_closes_and_leaves(PHONE);
+    }
+}
+
+#[test]
+fn the_back_gesture_works_on_a_laid_tablet() {
+    if runs_alone("the_back_gesture_works_on_a_laid_tablet") {
+        back_closes_and_leaves(LAID_TABLET);
+    }
 }

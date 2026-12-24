@@ -6,7 +6,7 @@ use akaru_stage::{
 use serde_json::json;
 use slint::{ComponentHandle, Model, PhysicalSize};
 
-use super::{Live, PHONE, TABLET, runs_alone};
+use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone};
 use crate::{PageKind, SeerrData, navigation::Page};
 
 const ALONE: &str = "ask";
@@ -75,5 +75,12 @@ fn a_season_is_requested_on_a_phone() {
 fn a_season_is_requested_on_a_tablet() {
     if runs_alone(ALONE, "a_season_is_requested_on_a_tablet") {
         asks_for_a_season(TABLET);
+    }
+}
+
+#[test]
+fn a_season_is_requested_on_a_laid_tablet() {
+    if runs_alone(ALONE, "a_season_is_requested_on_a_laid_tablet") {
+        asks_for_a_season(LAID_TABLET);
     }
 }

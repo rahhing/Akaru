@@ -6,7 +6,7 @@ use akaru_stage::{
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{
-    Live, PHONE, TABLET, runs_alone,
+    LAID_TABLET, Live, PHONE, TABLET, runs_alone,
     watch::{open_series, sign_in},
 };
 use crate::{PageKind, SearchData, SettingsData, SpotlightData, navigation::Page};
@@ -97,6 +97,13 @@ fn a_film_is_found_on_a_tablet() {
 }
 
 #[test]
+fn a_film_is_found_on_a_laid_tablet() {
+    if runs_alone(ALONE, "a_film_is_found_on_a_laid_tablet") {
+        finds_a_film(LAID_TABLET);
+    }
+}
+
+#[test]
 fn spoilers_stay_hidden_on_a_phone() {
     if runs_alone(ALONE, "spoilers_stay_hidden_on_a_phone") {
         hides_what_was_not_watched(PHONE);
@@ -107,5 +114,12 @@ fn spoilers_stay_hidden_on_a_phone() {
 fn spoilers_stay_hidden_on_a_tablet() {
     if runs_alone(ALONE, "spoilers_stay_hidden_on_a_tablet") {
         hides_what_was_not_watched(TABLET);
+    }
+}
+
+#[test]
+fn spoilers_stay_hidden_on_a_laid_tablet() {
+    if runs_alone(ALONE, "spoilers_stay_hidden_on_a_laid_tablet") {
+        hides_what_was_not_watched(LAID_TABLET);
     }
 }
