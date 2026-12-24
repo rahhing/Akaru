@@ -9,7 +9,7 @@ use akaru_net::ScopedClient;
 use akaru_store::{Record, Store, StoreError, TableSpec};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tokio::{sync::Mutex, time::timeout};
+use tokio::{sync::Mutex, task::JoinHandle, time::timeout};
 
 use crate::{anilist_discover_document, reading::ReadingError};
 
@@ -70,6 +70,11 @@ impl Wanted {
     }
 }
 
+struct Lookup {
+    task: JoinHandle<()>,
+    is_mostly_new: bool,
+}
+
 #[derive(Clone)]
 pub(super) struct Pictures {
     client: ScopedClient,
@@ -105,7 +110,30 @@ impl Pictures {
         }
     }
 
+    pub(super) fn learn(&self, novels: &[WebNovel]) {
+        self.start_lookup(novels);
+    }
+
     pub(super) async fn complete(&self, novels: &mut [WebNovel]) {
+        if let Some(lookup) = self.start_lookup(novels)
+            && lookup.is_mostly_new
+        {
+            let _ = timeout(PATIENCE, lookup.task).await;
+        }
+
+        self.recall(novels);
+    }
+
+    pub(super) async fn finish_lookup(&self) -> bool {
+        let is_running = LOOKUP.try_lock().is_err();
+
+        if is_running {
+            drop(LOOKUP.lock().await);
+        }
+        is_running
+    }
+
+    fn start_lookup(&self, novels: &[WebNovel]) -> Option<Lookup> {
         let linked = novels.iter().filter_map(Wanted::of).collect::<Vec<_>>();
         let known = self.known(linked.iter().map(|novel| novel.id));
 
@@ -116,18 +144,19 @@ impl Pictures {
         let is_mostly_new = strangers * 2 > linked.len();
         let wanted = outdated(linked, &known);
 
-        if !wanted.is_empty() && !(self.offline)() {
-            let pictures = self.clone();
-            let lookup = tokio::spawn(async move {
-                let _ = pictures.look_up(wanted).await;
-            });
-
-            if is_mostly_new {
-                let _ = timeout(PATIENCE, lookup).await;
-            }
+        if wanted.is_empty() || (self.offline)() {
+            return None;
         }
 
-        self.recall(novels);
+        let pictures = self.clone();
+        let task = tokio::spawn(async move {
+            let _ = pictures.look_up(wanted).await;
+        });
+
+        Some(Lookup {
+            task,
+            is_mostly_new,
+        })
     }
 
     async fn look_up(&self, wanted: Vec<Wanted>) -> Result<(), ReadingError> {
@@ -337,7 +366,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{
-        FOUND_FOR, MISSING_FOR, Picture, Pictures, Wanted, decode, document, now, outdated,
+        FOUND_FOR, LOOKUP, MISSING_FOR, Picture, Pictures, Wanted, decode, document, now, outdated,
     };
 
     fn pictures(offline: bool) -> Pictures {
@@ -459,5 +488,24 @@ mod tests {
         pictures.complete(&mut novels).await;
 
         assert_eq!(novels.map(|novel| novel.banner), ["wide", "", ""]);
+    }
+
+    #[tokio::test]
+    async fn a_page_can_wait_for_the_lookup_under_way() {
+        let pictures = pictures(true);
+
+        assert!(!pictures.finish_lookup().await);
+
+        let turn = LOOKUP.lock().await;
+        let waiting = pictures.clone();
+        let waiting = tokio::spawn(async move { waiting.finish_lookup().await });
+
+        tokio::task::yield_now().await;
+
+        assert!(!waiting.is_finished());
+
+        drop(turn);
+
+        assert!(waiting.await.unwrap());
     }
 }

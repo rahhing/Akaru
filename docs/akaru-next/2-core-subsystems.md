@@ -1074,9 +1074,11 @@ the same authenticated keys.
 - **Wide pictures of web novels** (`reading/novels/pictures.rs`). MangaBaka has none, so they come
   from AniList, looked up by id and never by name: the novel's own, else the one of its adaptation,
   else the one of the anime made from either. Up to 200 titles travel in one document. The address
-  is saved per novel for 30 days, "none" for seven. A page waits for them, four seconds at most, only
-  when most of its novels are new; otherwise it shows the ones it knows and learns the rest for the
-  next time. A search never looks for pictures.
+  is saved per novel for 30 days, "none" for seven. Only the top of a page waits for them, four
+  seconds at most and only when most of its novels are new; pictures that take longer are filled in
+  once they are there (`pages_with_late_pictures`). The rows below and similar novels show the ones
+  that are known and learn the rest for the next time. A search and the further pages of a list
+  never look for pictures.
 
 ### Read-aloud for books and novels
 

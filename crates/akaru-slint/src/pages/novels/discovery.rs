@@ -5,11 +5,12 @@ use akaru_app::{
 };
 use tokio::task::AbortHandle;
 
-use super::{CONTINUE, Card, NovelRequest, NovelsController, Shelf, catalogue::normalized};
-#[cfg(test)]
-use crate::AppWindow;
+use super::{
+    CONTINUE, Card, ENOUGH_WIDE_PICTURES, NovelRequest, NovelsController, Shelf,
+    catalogue::normalized,
+};
 use crate::{
-    NovelsData,
+    AppWindow, NovelsData,
     navigation::Page,
     pages::{notice, reading},
     styles::ShelfState,
@@ -269,48 +270,88 @@ impl NovelsController {
 
     fn fetch_batch(&self, kind: NovelKind, lists: Vec<NovelList>) {
         let app = self.ctx.app.clone();
-        let weak = self.me.clone();
-        let generation = self.generation.get();
         let genre = Discovery::genre(self.genre.get());
         let asked = lists.clone();
 
-        let fetch = self.ctx.spawn(
+        self.fetch(
             async move {
                 let catalogue = app.novel_catalogue(kind).await?;
 
                 catalogue.pages(&asked, genre, 1).await
             },
-            move |result| {
-                let Some(this) = weak
-                    .upgrade()
-                    .filter(|this| generation == this.generation.get())
-                else {
-                    return;
-                };
-                let Some(ui) = this.ctx.ui.upgrade() else {
-                    return;
+            move |this, ui, result| {
+                let later = {
+                    let mut discovery = this.discovery.borrow_mut();
+
+                    discovery.accept(&lists, result);
+                    discovery.later_batches()
                 };
 
-                let later = this.discovery.borrow_mut().accept(&lists, result);
-
+                this.render(ui);
+                if !later.is_empty() && this.lacks_wide_pictures() {
+                    this.await_pictures(kind, lists);
+                }
                 for lists in later {
                     this.fetch_batch(kind, lists);
                 }
-                this.render(&ui);
             },
         );
+    }
+
+    fn await_pictures(&self, kind: NovelKind, lists: Vec<NovelList>) {
+        let app = self.ctx.app.clone();
+        let genre = Discovery::genre(self.genre.get());
+        let asked = lists.clone();
+
+        self.fetch(
+            async move {
+                let catalogue = app.novel_catalogue(kind).await.ok()?;
+
+                catalogue.pages_with_late_pictures(&asked, genre).await
+            },
+            move |this, ui, pages| {
+                if let Some(pages) = pages {
+                    this.discovery.borrow_mut().accept(&lists, Ok(pages));
+                    this.render(ui);
+                }
+            },
+        );
+    }
+
+    fn lacks_wide_pictures(&self) -> bool {
+        let shelves = self.shelves.borrow();
+        let wide = shelves
+            .iter()
+            .flat_map(|shelf| &shelf.cards)
+            .filter(|card| !card.banner.url.is_empty());
+
+        wide.count() < ENOUGH_WIDE_PICTURES
+    }
+
+    fn fetch<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = T> + Send + 'static,
+        then: impl FnOnce(&Self, &AppWindow, T) + 'static,
+    ) {
+        let weak = self.me.clone();
+        let generation = self.generation.get();
+
+        let fetch = self.ctx.spawn(work, move |found| {
+            if let Some(this) = weak
+                .upgrade()
+                .filter(|this| generation == this.generation.get())
+                && let Some(ui) = this.ctx.ui.upgrade()
+            {
+                then(&this, &ui, found);
+            }
+        });
 
         self.discovery.borrow_mut().fetches.0.push(fetch);
     }
 }
 
 impl Discovery {
-    #[must_use]
-    fn accept(
-        &mut self,
-        lists: &[NovelList],
-        result: Result<Vec<CataloguePage>, ReadingError>,
-    ) -> Vec<Vec<NovelList>> {
+    fn accept(&mut self, lists: &[NovelList], result: Result<Vec<CataloguePage>, ReadingError>) {
         let (pages, unanswered) = match result {
             Ok(pages) => (pages, Phase::Failed),
             Err(error) if error.is_offline() => (Vec::new(), Phase::Missing),
@@ -330,7 +371,9 @@ impl Discovery {
                 row.shelf.cards = page.books.into_iter().map(Card::from_book).collect();
             }
         }
+    }
 
+    fn later_batches(&mut self) -> Vec<Vec<NovelList>> {
         mem::take(&mut self.later)
     }
 }
@@ -411,11 +454,11 @@ mod tests {
             ..Discovery::default()
         };
 
-        let _ = discovery.accept(&[NovelList::Trending], Err(ReadingError::NoSavedNovels));
+        discovery.accept(&[NovelList::Trending], Err(ReadingError::NoSavedNovels));
 
         assert!(!discovery.started());
 
-        let _ = discovery.accept(&[NovelList::Popular], Err(ReadingError::UnknownManga));
+        discovery.accept(&[NovelList::Popular], Err(ReadingError::UnknownManga));
 
         assert!(discovery.started());
         assert!(discovery.waiting());
@@ -425,7 +468,7 @@ mod tests {
 
         assert_eq!((list, next, cards.len()), (NovelList::Top, Some(1), 0));
 
-        let _ = discovery.accept(
+        discovery.accept(
             &[NovelList::Top],
             Ok(vec![CataloguePage {
                 list: NovelList::Top,
@@ -455,15 +498,12 @@ mod tests {
         let mut discovery = Discovery::waiting_for(lists.clone(), kind);
 
         let first = discovery.first_batch(kind);
-        let later = discovery.accept(&first, Err(ReadingError::UnknownManga));
+        let later = discovery.later_batches();
 
         assert!(first.iter().all(NovelList::opens_the_page));
-        assert_eq!([first.clone(), later.concat()].concat(), lists);
+        assert_eq!([first, later.concat()].concat(), lists);
         assert!(!later.is_empty());
-
-        let nothing = discovery.accept(&later[0], Err(ReadingError::UnknownManga));
-
-        assert!(nothing.is_empty());
+        assert!(discovery.later_batches().is_empty());
     }
 
     #[test]
@@ -474,7 +514,7 @@ mod tests {
             ..Discovery::default()
         };
 
-        let _ = discovery.accept(
+        discovery.accept(
             &lists,
             Ok(vec![CataloguePage {
                 list: NovelList::Popular,

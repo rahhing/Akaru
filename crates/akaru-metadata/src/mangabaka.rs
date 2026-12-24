@@ -10,6 +10,7 @@ use std::{
 
 use akaru_net::{FetchError, FetchRequest, RetryAfter, ScopedClient};
 use akaru_store::{ReadCache, Store};
+use futures_util::future::try_join_all;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 pub use self::search::{Genre, Order, Origin, Search};
@@ -159,15 +160,11 @@ impl MangaBaka {
     }
 
     pub async fn anilist_ids(&self, ids: &[u32]) -> Result<BTreeMap<u32, u32>, Error> {
-        let mut known = BTreeMap::new();
+        let batches = ids
+            .chunks(PER_BATCH)
+            .map(|ids| self.ask(self.lookup(batch_of(ids), series::anilist_ids)));
 
-        for ids in ids.chunks(PER_BATCH) {
-            let request = self.lookup(batch_of(ids), series::anilist_ids);
-
-            known.extend(self.ask(request).await?);
-        }
-
-        Ok(known)
+        Ok(try_join_all(batches).await?.into_iter().flatten().collect())
     }
 
     async fn details(&self, id: u32) -> Result<Found, Error> {

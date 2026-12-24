@@ -85,7 +85,7 @@ pub struct CataloguePage {
 #[derive(Clone)]
 enum Source {
     Light(LightNovels),
-    Web(WebNovels),
+    Web(Box<WebNovels>),
 }
 
 #[derive(Clone)]
@@ -101,7 +101,7 @@ impl App {
                 self.scope.store(),
                 self.novels_are_offline(),
             )),
-            NovelKind::WebNovel => Source::Web(self.web_novels().await?),
+            NovelKind::WebNovel => Source::Web(Box::new(self.web_novels().await?)),
         };
 
         Ok(NovelCatalogue { source })
@@ -170,6 +170,19 @@ impl NovelCatalogue {
             Source::Web(novels) => novels.pages(lists, genre, page).await,
         }
     }
+
+    pub async fn pages_with_late_pictures(
+        &self,
+        lists: &[NovelList],
+        genre: Option<&str>,
+    ) -> Option<Vec<CataloguePage>> {
+        match &self.source {
+            Source::Web(novels) if novels.finish_lookup().await => {
+                novels.pages(lists, genre, 1).await.ok()
+            }
+            Source::Light(_) | Source::Web(_) => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -200,7 +213,7 @@ mod tests {
         for kind in [NovelKind::LightNovel, NovelKind::WebNovel] {
             assert_eq!(
                 NovelCatalogue::batches(kind, search.clone()),
-                [search.clone()]
+                std::slice::from_ref(&search)
             );
         }
     }

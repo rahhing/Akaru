@@ -40,7 +40,8 @@ impl WebNovels {
         let mut novels = self.source.similar(novel.id).await?;
 
         novels.retain(|other| other.id != novel.id);
-        self.pictures.complete(&mut novels).await;
+        self.pictures.learn(&novels);
+        self.pictures.recall(&mut novels);
         Ok(novels)
     }
 
@@ -52,6 +53,26 @@ impl WebNovels {
         let [novel] = novels;
 
         (!novel.banner.is_empty()).then_some(novel.banner)
+    }
+
+    pub(super) async fn finish_lookup(&self) -> bool {
+        self.pictures.finish_lookup().await
+    }
+
+    async fn picture(&self, novels: &mut [WebNovel], lists: &[NovelList], page: u32) {
+        let are_rows = page == 1
+            && !lists
+                .iter()
+                .any(|list| matches!(list, NovelList::Search(_)));
+
+        if are_rows && lists.iter().all(NovelList::opens_the_page) {
+            self.pictures.complete(novels).await;
+            return;
+        }
+        if are_rows {
+            self.pictures.learn(novels);
+        }
+        self.pictures.recall(novels);
     }
 
     pub(super) async fn pages(
@@ -83,14 +104,7 @@ impl WebNovels {
             return Err(error.into());
         }
 
-        if lists
-            .iter()
-            .any(|list| matches!(list, NovelList::Search(_)))
-        {
-            self.pictures.recall(&mut novels);
-        } else {
-            self.pictures.complete(&mut novels).await;
-        }
+        self.picture(&mut novels, lists, page).await;
 
         let mut novels = novels.into_iter();
 
