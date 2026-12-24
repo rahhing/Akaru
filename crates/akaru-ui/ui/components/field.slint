@@ -289,6 +289,8 @@ export component SelectField inherits Rectangle {
         }
     }
     hit := TouchArea {
+        y: -Form.reach(root.height);
+        height: root.height + 2 * Form.reach(root.height);
         enabled: root.enabled && root.interactive;
         mouse-cursor: pointer;
         clicked => { root.open(); }
@@ -296,6 +298,8 @@ export component SelectField inherits Rectangle {
 }
 
 export component SelectPopup inherits Rectangle {
+    property <length> pitch: Form.touch ? Form.target : 40px;
+
     state := Presence { open: SelectMenu.open; }
     if SelectMenu.open: TouchArea {
         clicked => { SelectMenu.choose(-1); }
@@ -308,7 +312,7 @@ export component SelectPopup inherits Rectangle {
         y: (SelectMenu.bottom + 14px + self.height <= root.height
             ? SelectMenu.bottom + 6px : max(8px, SelectMenu.top - self.height - 6px)) + self.rise;
         width: min(root.width - 16px, max(SelectMenu.field-width, 194px));
-        height: min(SelectMenu.options.length, 7) * 40px + 16px;
+        height: min(SelectMenu.options.length, 7) * root.pitch + 16px;
 
         TouchArea { enabled: SelectMenu.open; }
         Flickable {
@@ -316,7 +320,7 @@ export component SelectPopup inherits Rectangle {
             property <int> highlight: SelectMenu.highlight;
 
             function follow() {
-                self.content-y = -clamp(self.highlight * 40px - (self.height - 40px), 0px, max(0px, self.content-height - self.height));
+                self.content-y = -clamp(self.highlight * root.pitch - (self.height - root.pitch), 0px, max(0px, self.content-height - self.height));
             }
 
             init => { self.follow(); }
@@ -329,11 +333,11 @@ export component SelectPopup inherits Rectangle {
             height: parent.height - 16px;
             interactive: SelectMenu.open;
             content-width: self.width;
-            content-height: SelectMenu.options.length * 40px;
+            content-height: SelectMenu.options.length * root.pitch;
 
             for option[index] in SelectMenu.options: Rectangle {
-                y: index * 40px;
-                height: 40px;
+                y: index * root.pitch;
+                height: root.pitch;
                 border-radius: Look.row-corner;
                 HorizontalLayout {
                     padding-left: 12px;

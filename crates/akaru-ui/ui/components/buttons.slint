@@ -6,6 +6,7 @@ import { ArtworkAccent } from "artwork-accent.slint";
 import { Icon } from "basics.slint";
 import { Controls } from "controls.slint";
 import { Look, SurfaceForm } from "../styles.slint";
+import { Form } from "../form.slint";
 export { Controls }
 
 export enum ButtonIntent { white, white-subtle, gray-basic, gray-subtle, gray-outline, primary-subtle, danger }
@@ -246,6 +247,8 @@ export component Button inherits Rectangle {
     accessible-action-default => { if root.enabled && root.interactive { root.clicked(); } }
 
     touch := TouchArea {
+        y: -Form.reach(root.height);
+        height: root.height + 2 * Form.reach(root.height);
         enabled: root.enabled && root.interactive;
         mouse-cursor: pointer;
         clicked => {
@@ -327,6 +330,10 @@ export component IconButton inherits Rectangle {
     accessible-action-default => { if root.enabled && root.interactive { root.clicked(); } }
 
     touch := TouchArea {
+        x: -Form.reach(root.width);
+        width: root.width + 2 * Form.reach(root.width);
+        y: -Form.reach(root.height);
+        height: root.height + 2 * Form.reach(root.height);
         enabled: root.enabled && root.interactive;
         mouse-cursor: pointer;
         clicked => {
@@ -454,6 +461,10 @@ export component CheckTarget inherits Rectangle {
     }
 
     touch := TouchArea {
+        x: -Form.reach(root.width);
+        width: root.width + 2 * Form.reach(root.width);
+        y: -Form.reach(root.height);
+        height: root.height + 2 * Form.reach(root.height);
         enabled: root.interactive;
         mouse-cursor: pointer;
         clicked => { root.toggled(); }
@@ -577,6 +588,8 @@ export component ToggleSwitch inherits Rectangle {
     }
 
     touch := TouchArea {
+        y: -Form.reach(root.height);
+        height: root.height + 2 * Form.reach(root.height);
         enabled: root.enabled && root.interactive;
         mouse-cursor: pointer;
         clicked => {

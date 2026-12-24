@@ -29,7 +29,7 @@ use crate::{
     LinkData, LinkFileRow, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow,
     MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation,
     NavigationEdge, NoticeData, NoticeRow, NovelsData, PageKind, PagePlace, PlaybackFailure,
-    Poster, ProfilesData, SafeEdges, ScheduleData, SearchChip, SearchData, SearchMode,
+    Poster, ProfilesData, SafeEdges, ScheduleData, SearchChip, SearchData, SearchMode, SelectMenu,
     SettingsData, ShellLayout, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
     form,
     navigation::Page,
@@ -43,6 +43,7 @@ mod live;
 
 const MODULE: &str = "screenshot::review_shots::idle::touch_walk";
 const FRAME: Duration = Duration::from_millis(16);
+const FINGER: f32 = 44.0;
 const PHONE: PhysicalSize = PhysicalSize {
     width: 390,
     height: 844,
@@ -2382,6 +2383,65 @@ fn the_small_menus_of_a_page_stand_at_the_thumb_and_go_with_a_pull() {
 
     walk.drag(head, 0.0, 180.0);
     walk.wait(Duration::from_millis(600));
+
+    assert_eq!(home.get_panel(), 0);
+}
+
+#[test]
+fn a_finger_just_beside_a_small_control_presses_it() {
+    if !runs_alone("a_finger_just_beside_a_small_control_presses_it") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let lists = walk.ui.global::<MyListsData>();
+    let select = walk.ui.global::<SelectMenu>();
+    let home = walk.ui.global::<HomeData>();
+
+    let tap_edge = |name: &str| {
+        let area = walk.named(name).unwrap();
+
+        assert!(area.height() >= FINGER, "{name}: {area:?}");
+
+        walk.tap(LogicalPoint::new(area.center().x, area.min_y() + 0.5));
+        walk.wait(Duration::from_millis(600));
+    };
+
+    walk.settle();
+    walk.open(Page::MyLists(Default::default()), PageKind::MyLists);
+    tap_edge("List");
+
+    assert!(select.get_open());
+
+    for option in select.get_options().iter() {
+        let row = walk.named(&option).unwrap();
+
+        assert!(row.height() >= FINGER, "{option}: {row:?}");
+    }
+
+    select.set_open(false);
+    walk.wait(Duration::from_millis(600));
+    tap_edge("Manga");
+
+    assert_eq!(lists.get_tab(), 1);
+
+    lists.set_filters_open(true);
+    walk.wait(Duration::from_millis(600));
+    tap_edge("Done");
+
+    assert!(!lists.get_filters_open());
+
+    lists.set_menu_open(true);
+    walk.wait(Duration::from_millis(600));
+
+    let edit = walk.named("Edit list entry").unwrap();
+
+    assert!(edit.height() >= FINGER, "{edit:?}");
+
+    walk.go_home();
+    home.invoke_open_panel(2);
+    walk.wait(Duration::from_millis(600));
+    tap_edge("Close");
 
     assert_eq!(home.get_panel(), 0);
 }

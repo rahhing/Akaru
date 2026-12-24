@@ -10,6 +10,7 @@ import { GlowIcon, GlowText } from "glow.slint";
 import { Motion } from "motion.slint";
 import { Navigation, NavState } from "../navigation/model.slint";
 import { Look } from "../styles.slint";
+import { Form } from "../form.slint";
 
 export component CountBadge inherits Rectangle {
     in property <string> text;
@@ -276,7 +277,7 @@ component MenuEntry inherits Rectangle {
 
     property <bool> focused: NavState.more-focus == root.item.key;
     visible: !root.item.hidden;
-    height: root.item.hidden ? 0px : 42px;
+    height: root.item.hidden ? 0px : Form.touch ? Form.target : 42px;
     border-radius: Look.panel-corner * 0.65;
     accessible-role: button;
     accessible-label: root.item.label;

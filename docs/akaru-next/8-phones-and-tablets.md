@@ -56,7 +56,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 
 ## 8.3 Touch
 
-- A target is at least 44 px high. `strict` touch tests measure every page.
+- A target is at least 44 px high. `strict` touch tests measure every page. A shared control that is
+  drawn smaller answers up to 4 px beside its edge (`Form.reach`), so it looks the same and does not
+  take a tap from its neighbour. A row of a menu is 44 px high with a finger.
 - A tap opens a card, holding it for 450 ms opens its menu. The big picture or word of Home answers
   the same way. A finger may slip 10 px and it is still a tap (`Form.tap-room`); anything longer is
   a pull and opens nothing.
