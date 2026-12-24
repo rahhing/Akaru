@@ -296,7 +296,7 @@ export component SearchPage inherits Rectangle {
             property <int> active-focus: FocusState.index-in(Ids.search, SearchRows.active);
 
             property <bool> tools-apart: Form.roomy;
-            property <bool> one-row: Form.slim;
+            property <bool> one-row: Form.pocket;
 
             if chips.one-row: areas := SideStrip {
                 scrolls: true;

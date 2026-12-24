@@ -181,7 +181,7 @@ export component LibraryPage inherits Rectangle {
     callback search-edited(string);
     callback field-claimed(int);
 
-    property <bool> pictured: Look.artwork > 0 && !Form.slim;
+    property <bool> pictured: Look.artwork > 0 && !Form.pocket;
     property <bool> has-spotlight: root.pictured && BackdropSpotlightData.item.title != "";
     property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.pictured && root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + PageLayout.heading-top;
     property <length> column-x: PageLayout.gutter(root.width);
@@ -229,7 +229,7 @@ export component LibraryPage inherits Rectangle {
         width: root.width;
         viewport-height: root.height;
         pointer-preview: HoverCard.open && HoverCard.poster.banner-url != "";
-        source: Form.slim && Look.backdrop != BackdropForm.full ? @image-url("") : root.banner;
+        source: Form.pocket && Look.backdrop != BackdropForm.full ? @image-url("") : root.banner;
         under-list: Look.backdrop == BackdropForm.full;
         scroll: -page.content-y;
     }

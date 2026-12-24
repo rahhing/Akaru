@@ -354,7 +354,7 @@ fn library_shots(shots: &Shots) {
     shots.take("13-library-continue-watching.png");
 
     let data = shots.ui.global::<LibraryData>();
-    let pictured = !shots.ui.global::<crate::Form>().get_slim();
+    let pictured = !shots.ui.global::<crate::Form>().get_pocket();
 
     assert!(data.get_continue_watching().episodes.row_count() > 0);
     assert!(&data.get_banner() == initial, "initial library backdrop");
@@ -368,7 +368,7 @@ fn library_shots(shots: &Shots) {
     assert_eq!(
         idle.b > idle.r.saturating_add(35),
         pictured,
-        "idle artwork is visible, except on a slim phone"
+        "idle artwork is visible, except on a phone"
     );
 
     let backdrop = shots.ui.global::<crate::PageBackdrop>();
@@ -390,7 +390,7 @@ fn library_shots(shots: &Shots) {
     assert_eq!(
         hovered.r > hovered.b.saturating_add(35),
         pictured,
-        "hover artwork is visible after the fade, except on a slim phone"
+        "hover artwork is visible after the fade, except on a phone"
     );
 
     backdrop.invoke_leave();
@@ -408,7 +408,12 @@ fn library_shots(shots: &Shots) {
     shots.advance(Duration::from_secs(9));
     motion.set_live(false);
 
-    assert!(data.get_banner() == covers[1], "idle backdrop rotates");
+    let resting = if pictured { &covers[1] } else { initial };
+
+    assert!(
+        &data.get_banner() == resting,
+        "idle backdrop rotates, except on a phone"
+    );
 
     let ids = shots.ui.global::<Ids>();
     let state = shots.ui.global::<FocusState>();
