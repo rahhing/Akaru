@@ -195,6 +195,14 @@ export component LibraryPage inherits Rectangle {
             ? root.posters[root.focused-poster].banner-url
             : "";
     property <bool> roomy: root.column-width >= 760px;
+    property <bool> searching: Form.touch && Form.keyboard > 0px && root.search != "";
+    property <length> results-top: max(0px, (Form.sideways ? controls.y : heading.y) - ShellLayout.page-top - 8px);
+
+    changed searching => {
+        if self.searching {
+            page.glide-to(-self.results-top);
+        }
+    }
 
     changed content-row => {
         if self.content-row == Ids.library-continue-row && resume.visible {
@@ -231,7 +239,8 @@ export component LibraryPage inherits Rectangle {
         width: root.width;
         height: root.height;
         content-y <=> root.scroll;
-        content-height: listing.y + listing.height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
+        content-height: max(root.searching ? root.results-top + root.height : 0px,
+            listing.y + listing.height + Tokens.section-gap-wide + ShellLayout.bottom-overlay);
 
         changed content-y => {
             HoverCard.open = false;
@@ -341,7 +350,7 @@ export component LibraryPage inherits Rectangle {
             y: status.y + status.height + 6px;
             width: root.column-width;
             height: self.visible ? self.preferred-height : 0px;
-            visible: root.continue-watching.episodes.length > 0;
+            visible: root.continue-watching.episodes.length > 0 && !(Form.touch && root.search != "");
             rail: root.continue-watching;
             section-id: Ids.library;
             viewport-width: root.column-width;
