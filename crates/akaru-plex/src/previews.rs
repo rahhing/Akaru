@@ -4,8 +4,17 @@ use akaru_servers::{
 };
 use akaru_types::{ServerItemId, VersionId};
 use async_trait::async_trait;
+use serde_json::Value;
+use url::Url;
 
 use crate::{PlexClient, rows};
+
+fn version_part<'a>(metadata: &'a Value, version: &VersionId, part: usize) -> Option<&'a Value> {
+    rows(&metadata["Media"])
+        .iter()
+        .find(|media| scalar(&media["id"]).as_deref() == Some(version.as_str()))
+        .and_then(|media| rows(&media["Part"]).get(part))
+}
 
 #[async_trait]
 impl SeekPreviews for PlexClient {
@@ -18,10 +27,7 @@ impl SeekPreviews for PlexClient {
         let Some(metadata) = self.metadata(item, false).await? else {
             return Ok(None);
         };
-        let indexed = rows(&metadata["Media"])
-            .iter()
-            .find(|media| scalar(&media["id"]).as_deref() == Some(version.as_str()))
-            .and_then(|media| rows(&media["Part"]).get(part))
+        let indexed = version_part(&metadata, version, part)
             .filter(|row| row["indexes"].as_str() == Some("sd"))
             .and_then(|row| scalar(&row["id"]));
         let Some(id) = indexed else {
@@ -35,5 +41,21 @@ impl SeekPreviews for PlexClient {
             Err(ServerError::Status { code: 404 }) => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    async fn original_file(
+        &self,
+        item: &ServerItemId,
+        version: &VersionId,
+        part: usize,
+    ) -> ServerResult<Option<Url>> {
+        let Some(metadata) = self.metadata(item, false).await? else {
+            return Ok(None);
+        };
+
+        version_part(&metadata, version, part)
+            .and_then(|row| row["key"].as_str())
+            .map(|key| self.connection.resource_url(key))
+            .transpose()
     }
 }

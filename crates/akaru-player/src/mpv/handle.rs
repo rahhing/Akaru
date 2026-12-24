@@ -116,7 +116,7 @@ impl MpvHandle {
         Ok(())
     }
 
-    fn set_option(&self, name: &str, value: &str) -> Result<(), PlayerError> {
+    pub(crate) fn set_option(&self, name: &str, value: &str) -> Result<(), PlayerError> {
         let c_name = c_string(name, "option name")?;
         let c_value = c_string(value, "option value")?;
 

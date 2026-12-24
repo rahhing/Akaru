@@ -30,6 +30,16 @@ async fn fetches_the_bif_index_of_an_indexed_part_only() {
     let other_version = previews.seek_previews(&item, &plain, 0).await.unwrap();
     let missing = previews.seek_previews(&item, &indexed, 0).await.unwrap();
 
+    let original = previews
+        .original_file(&item, &indexed, 0)
+        .await
+        .unwrap()
+        .unwrap();
+    let unnamed = previews.original_file(&item, &indexed, 1).await.unwrap();
+
+    assert_eq!(original.path(), "/library/parts/901/1700000000/file.mkv");
+    assert_eq!(original.query(), None);
+    assert_eq!(unnamed, None);
     assert_eq!(index, Some(PreviewIndex::Bif(BIF_START.to_vec())));
     assert_eq!(second_part, None);
     assert_eq!(other_version, None);

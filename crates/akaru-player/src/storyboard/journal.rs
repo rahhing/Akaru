@@ -6,7 +6,7 @@ use std::{
     time::SystemTime,
 };
 
-const MAGIC: &[u8; 8] = b"AKARUSB2";
+const MAGIC: &[u8; 8] = b"AKARUSB3";
 const HEADER: usize = 12;
 const LARGEST_FRAME: usize = 4 * 1024 * 1024;
 pub(super) const EXTENSION: &str = "storyboard";

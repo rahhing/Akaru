@@ -209,5 +209,93 @@
     "path": "/library/parts/901/indexes/sd",
     "status": 404,
     "response": {}
+  },
+  {
+    "method": "GET",
+    "path": "/library/metadata/41",
+    "query": {
+      "includeGuids": "1"
+    },
+    "headers": {
+      "x-plex-token": "test-token"
+    },
+    "response": {
+      "MediaContainer": {
+        "Metadata": [
+          {
+            "ratingKey": "41",
+            "title": "Harbor Lights",
+            "type": "movie",
+            "Media": [
+              {
+                "id": "501",
+                "Part": [
+                  {
+                    "id": "901",
+                    "indexes": "sd",
+                    "key": "/library/parts/901/1700000000/file.mkv"
+                  },
+                  {
+                    "id": "902"
+                  }
+                ]
+              },
+              {
+                "id": "502",
+                "Part": [
+                  {
+                    "id": "903"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/library/metadata/41",
+    "query": {
+      "includeGuids": "1"
+    },
+    "headers": {
+      "x-plex-token": "test-token"
+    },
+    "response": {
+      "MediaContainer": {
+        "Metadata": [
+          {
+            "ratingKey": "41",
+            "title": "Harbor Lights",
+            "type": "movie",
+            "Media": [
+              {
+                "id": "501",
+                "Part": [
+                  {
+                    "id": "901",
+                    "indexes": "sd",
+                    "key": "/library/parts/901/1700000000/file.mkv"
+                  },
+                  {
+                    "id": "902"
+                  }
+                ]
+              },
+              {
+                "id": "502",
+                "Part": [
+                  {
+                    "id": "903"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
   }
 ]

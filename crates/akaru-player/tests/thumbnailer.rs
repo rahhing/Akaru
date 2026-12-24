@@ -217,6 +217,7 @@ fn hover_thumbnails_follow_timestamps_between_distant_keyframes() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("long-gop.mkv");
     let filter = "color=red:s=96x54:r=24:d=6,drawbox=color=lime:t=fill:enable='between(t,2,3.999)',drawbox=color=blue:t=fill:enable='gte(t,4)'";
+
     assert!(
         std::process::Command::new("ffmpeg")
             .args([
@@ -241,16 +242,56 @@ fn hover_thumbnails_follow_timestamps_between_distant_keyframes() {
             .unwrap()
             .success()
     );
+
     let board = Storyboard::in_memory(ContentKey::from_identity("long-gop"));
     let _worker =
         Thumbnailer::open(media(&path), board.clone(), ThumbnailerOptions::default()).unwrap();
+
     wait_for_status(&board, StoryboardStatus::Complete);
     for (second, color) in [(1, 0), (3, 1), (5, 2)] {
         let frame = board.hover_frame(Duration::from_secs(second)).unwrap();
+
         assert_eq!(
             dominant_channel(&frame.image.pixels),
             color,
             "scrub time {second}s"
         );
+    }
+}
+
+#[test]
+fn a_moving_pointer_never_costs_the_sweep_a_slot() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("steady.mkv");
+
+    assert!(
+        std::process::Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i"])
+            .arg("testsrc=s=320x180:r=24:d=90")
+            .args(["-c:v", "mpeg4", "-g", "48"])
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    let storyboard = Storyboard::in_memory(ContentKey::from_identity("steady"));
+    let thumbnailer = Thumbnailer::open(
+        media(&path),
+        storyboard.clone(),
+        ThumbnailerOptions::default(),
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+
+    while storyboard.status() != StoryboardStatus::Complete {
+        assert!(
+            Instant::now() < deadline,
+            "stuck with {} frames",
+            storyboard.len()
+        );
+
+        thumbnailer.focus(Duration::from_secs(1));
+        thread::sleep(Duration::from_millis(3));
     }
 }

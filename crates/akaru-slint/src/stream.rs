@@ -34,6 +34,16 @@ pub struct StreamRelay {
     _close: oneshot::Sender<()>,
 }
 
+#[derive(Clone)]
+pub struct RelayAddresses(Arc<Relay>);
+
+impl RelayAddresses {
+    pub fn resource(&self, url: &str) -> Result<String, StreamError> {
+        self.0
+            .resource(Url::parse(url).map_err(StreamError::Url)?, false)
+    }
+}
+
 struct Relay {
     origin: SocketAddr,
     source: RelaySource,
@@ -156,9 +166,12 @@ impl StreamRelay {
         })
     }
 
+    pub fn addresses(&self) -> RelayAddresses {
+        RelayAddresses(Arc::clone(&self.relay))
+    }
+
     pub fn resource(&self, url: &str) -> Result<String, StreamError> {
-        self.relay
-            .resource(Url::parse(url).map_err(StreamError::Url)?, false)
+        self.addresses().resource(url)
     }
 
     pub fn playlist(&self, url: &Url) -> Result<String, StreamError> {

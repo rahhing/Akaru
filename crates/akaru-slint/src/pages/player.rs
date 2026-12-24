@@ -79,6 +79,7 @@ const HIDE_AFTER_TOUCH: Duration = Duration::from_millis(3500);
 const REVEAL_DISTANCE: f32 = 15.0;
 const FLASH_FOR: Duration = Duration::from_millis(400);
 const TICK: Duration = Duration::from_millis(250);
+const PREVIEW_TICK: Duration = Duration::from_millis(40);
 const SHADERS_ROW: i32 = 5;
 const TRACK_MEMORY_ROW: i32 = 6;
 const CHAPTERS_ROW: i32 = 7;
@@ -704,6 +705,7 @@ pub struct PlayerController {
     hide_timer: Timer,
     flash_timer: Timer,
     tick_timer: Timer,
+    preview_timer: Timer,
     now_playing: RefCell<mpris::NowPlaying>,
     presence_artwork: RefCell<Option<(akaru_app::TitleKey, Option<String>)>>,
     tuning: RefCell<Option<tokio::task::AbortHandle>>,
@@ -786,6 +788,10 @@ fn apply_preview(data: &VideoData<'_>, update: previews::PreviewUpdate) {
             data.set_preview_image(Image::default());
             data.set_thumbnails_ready(false);
         }
+        previews::PreviewUpdate::Loading => {
+            data.set_preview_image(Image::default());
+            data.set_thumbnails_ready(true);
+        }
         previews::PreviewUpdate::Frame(frame) => {
             show_preview(data, &frame);
             data.set_thumbnails_ready(true);
@@ -800,6 +806,7 @@ fn show_preview(data: &VideoData<'_>, frame: &PreviewFrame) {
         frame.image.height,
     );
 
+    data.set_preview_ratio(frame.image.width as f32 / frame.image.height.max(1) as f32);
     data.set_preview_image(Image::from_rgba8(buffer));
 }
 
@@ -989,6 +996,7 @@ impl PlayerController {
             hide_timer: Timer::default(),
             flash_timer: Timer::default(),
             tick_timer: Timer::default(),
+            preview_timer: Timer::default(),
             now_playing: RefCell::default(),
             presence_artwork: RefCell::default(),
             tuning: RefCell::default(),
@@ -2478,9 +2486,28 @@ impl PlayerController {
         if let Some(previews) = self.previews.borrow_mut().as_mut() {
             apply_preview(&data, previews.hover(at));
         }
+        if !self.preview_timer.running() {
+            let hovering = self.me.clone();
+
+            self.preview_timer
+                .start(TimerMode::Repeated, PREVIEW_TICK, move || {
+                    if let Some(controller) = hovering.upgrade() {
+                        controller.poll_preview();
+                    }
+                });
+        }
+    }
+
+    fn poll_preview(&self) {
+        if let Some(previews) = self.previews.borrow_mut().as_mut()
+            && let Some(ui) = self.ctx.ui.upgrade()
+        {
+            apply_preview(&ui.global::<VideoData>(), previews.refresh());
+        }
     }
 
     fn hover_ended(&self) {
+        self.preview_timer.stop();
         if let Some(previews) = self.previews.borrow_mut().as_mut() {
             previews.leave();
         }
@@ -2497,9 +2524,6 @@ impl PlayerController {
         };
 
         previews.observe(snapshot);
-        if let Some(ui) = self.ctx.ui.upgrade() {
-            apply_preview(&ui.global::<VideoData>(), previews.refresh());
-        }
     }
 
     fn capture_resume_frame(&self, playback: &Prepared) {
@@ -3496,6 +3520,7 @@ impl Controller for PlayerController {
         self.capture_resume_frame(&playback);
         self.send(PlayerCommand::Stop);
         self.tick_timer.stop();
+        self.preview_timer.stop();
         self.hide_timer.stop();
         self.previews.take();
         self.chrome.borrow_mut().still_request = None;

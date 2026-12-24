@@ -276,6 +276,12 @@ pub trait SeekPreviews: Send + Sync {
         version: &VersionId,
         part: usize,
     ) -> ServerResult<Option<PreviewIndex>>;
+    async fn original_file(
+        &self,
+        item: &ServerItemId,
+        version: &VersionId,
+        part: usize,
+    ) -> ServerResult<Option<Url>>;
 }
 
 #[async_trait]

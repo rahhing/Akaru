@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use parking_lot::{Condvar, Mutex};
+use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 
 use crate::{
@@ -20,7 +20,7 @@ use crate::{
     mpv::{MpvEvent, MpvHandle, ProtocolStream},
     profile::{HardwareDecoding, StartupProfile},
     render::{RgbaFrame, SwRenderContext},
-    storyboard::{Storyboard, StoryboardStatus, encode_jpeg, preview_size},
+    storyboard::{Shot, Storyboard, StoryboardStatus, encode_jpeg, preview_size},
     tracks::{TrackKind, parse_track_list},
 };
 
@@ -28,6 +28,13 @@ const IDLE_POLL: Duration = Duration::from_millis(200);
 const EVENT_SLICE: Duration = Duration::from_millis(100);
 const FIRST_BACK_OFF: Duration = Duration::from_secs(15);
 const LONGEST_BACK_OFF: Duration = Duration::from_secs(300);
+const SMALL_REQUESTS: [(&str, &str); 3] = [
+    ("curl-max-request-size", "1048576"),
+    ("curl-buffer-size", "524288"),
+    ("stream-lavf-o", "request_size=1048576"),
+];
+const STUCK_AFTER: Duration = Duration::from_secs(3);
+const EXACT_MARGIN: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub struct ContentKey(pub u64);
@@ -272,22 +279,41 @@ impl Drop for Thumbnailer {
     }
 }
 
-struct FrameSignal {
-    ready: Mutex<bool>,
-    changed: Condvar,
-}
-
 struct ThumbnailWorker {
     render: SwRenderContext,
     core: Arc<MpvHandle>,
     media: MediaSource,
-    signal: Arc<FrameSignal>,
     loaded: bool,
+    commands: u64,
+    frame_waiting: Arc<AtomicBool>,
     preview: Option<(u32, u32)>,
     back_off: Duration,
     stop: Arc<AtomicBool>,
     read_failures: Arc<AtomicU64>,
     options: ThumbnailerOptions,
+}
+
+#[derive(Clone, Copy)]
+enum SeekKind {
+    Exact,
+    Keyframe,
+}
+
+impl SeekKind {
+    fn of(shot: Shot) -> Self {
+        if shot.exact {
+            Self::Exact
+        } else {
+            Self::Keyframe
+        }
+    }
+
+    fn as_mpv(self) -> &'static str {
+        match self {
+            Self::Exact => "absolute+exact",
+            Self::Keyframe => "absolute+keyframes",
+        }
+    }
 }
 
 enum Probe {
@@ -310,6 +336,11 @@ impl ThumbnailWorker {
         let core = Arc::new(MpvHandle::create()?);
 
         core.set_options(&profile)?;
+        for (name, value) in SMALL_REQUESTS {
+            if core.set_option(name, value).is_err() {
+                tracing::debug!(name, "this mpv has no such limit for seek previews");
+            }
+        }
         core.initialize()?;
 
         let read_failures = Arc::new(AtomicU64::new(0));
@@ -323,24 +354,25 @@ impl ThumbnailWorker {
             })?;
         }
 
-        let signal = Arc::new(FrameSignal {
-            ready: Mutex::new(false),
-            changed: Condvar::new(),
-        });
         let mut render = SwRenderContext::create(Arc::clone(&core))?;
-        let callback_signal = Arc::clone(&signal);
+        let frame_waiting = Arc::new(AtomicBool::new(false));
+        let frame_arrived = Arc::clone(&frame_waiting);
+        let waiting_core = Arc::downgrade(&core);
 
         render.set_update_callback(move || {
-            *callback_signal.ready.lock() = true;
-            callback_signal.changed.notify_all();
+            frame_arrived.store(true, Ordering::Release);
+            if let Some(core) = waiting_core.upgrade() {
+                core.wakeup();
+            }
         });
 
         Ok(Self {
             render,
             core,
             media,
-            signal,
             loaded: false,
+            commands: 0,
+            frame_waiting,
             preview: None,
             back_off: FIRST_BACK_OFF,
             stop,
@@ -365,20 +397,21 @@ impl ThumbnailWorker {
                 continue;
             }
 
-            let message = match storyboard.next_slot() {
-                Some(slot) => match messages.try_recv() {
-                    Ok(message) => message,
-                    Err(TryRecvError::Empty) => {
-                        self.fill(&storyboard, slot);
+            let message = match messages.try_recv() {
+                Ok(message) => message,
+                Err(TryRecvError::Disconnected) => return,
+                Err(TryRecvError::Empty) => {
+                    if let Some(shot) = storyboard.next_shot() {
+                        self.fill(&storyboard, shot);
                         continue;
                     }
-                    Err(TryRecvError::Disconnected) => return,
-                },
-                None => match messages.recv_timeout(IDLE_POLL) {
-                    Ok(message) => message,
-                    Err(RecvTimeoutError::Timeout) => continue,
-                    Err(RecvTimeoutError::Disconnected) => return,
-                },
+
+                    match messages.recv_timeout(IDLE_POLL) {
+                        Ok(message) => message,
+                        Err(RecvTimeoutError::Timeout) => continue,
+                        Err(RecvTimeoutError::Disconnected) => return,
+                    }
+                }
             };
 
             if let Message::Capture(job) = message {
@@ -412,58 +445,105 @@ impl ThumbnailWorker {
 
         match self.ensure_loaded(deadline) {
             Ok(Probe::Video(Some(duration))) => {
-                self.back_off = FIRST_BACK_OFF;
+                self.recover(storyboard);
                 storyboard.set_duration(duration);
             }
-            Ok(Probe::Video(None)) => storyboard.finish(StoryboardStatus::Unavailable),
-            Ok(Probe::NoVideo) => storyboard.finish(StoryboardStatus::NoVideo),
+            Ok(Probe::Video(None)) => {
+                tracing::info!("seek previews stopped: the video has no known length");
+                storyboard.finish(StoryboardStatus::Unavailable);
+            }
+            Ok(Probe::NoVideo) => Self::finish_without_video(storyboard),
             Err(PlayerError::ThumbnailCancelled) => {}
-            Err(_) => self.retreat(storyboard),
+            Err(error) => self.retreat(storyboard, &error),
         }
     }
 
-    fn retreat(&mut self, storyboard: &Storyboard) {
+    fn finish_without_video(storyboard: &Storyboard) {
+        tracing::info!("seek previews stopped: the media has no video track");
+        storyboard.finish(StoryboardStatus::NoVideo);
+    }
+
+    fn recover(&mut self, storyboard: &Storyboard) {
+        self.back_off = FIRST_BACK_OFF;
+        storyboard.recover();
+    }
+
+    fn retreat(&mut self, storyboard: &Storyboard, error: &PlayerError) {
+        let reason = if matches!(error, PlayerError::Timeout) {
+            "it answered too slowly"
+        } else {
+            "it could not be opened"
+        };
+
+        tracing::info!(
+            reason,
+            wait_seconds = self.back_off.as_secs(),
+            "seek previews are waiting for the video source"
+        );
         self.loaded = false;
         storyboard.back_off(self.back_off);
         self.back_off = (self.back_off * 2).min(LONGEST_BACK_OFF);
     }
 
-    fn fill(&mut self, storyboard: &Storyboard, (slot, target): (u32, Duration)) {
-        let deadline = Instant::now() + self.options.frame_timeout;
+    fn fill(&mut self, storyboard: &Storyboard, shot: Shot) {
+        let started = Instant::now();
+        let deadline = started + self.options.frame_timeout;
 
         match self.ensure_loaded(deadline) {
             Ok(Probe::Video(_)) => {}
-            Ok(Probe::NoVideo) => return storyboard.finish(StoryboardStatus::NoVideo),
+            Ok(Probe::NoVideo) => return Self::finish_without_video(storyboard),
             Err(PlayerError::ThumbnailCancelled) => return,
-            Err(_) => return self.retreat(storyboard),
+            Err(error) => {
+                storyboard.put_back(shot);
+                return self.retreat(storyboard, &error);
+            }
         }
 
         let failures = self.read_failures.load(Ordering::Acquire);
+        let presented = self.present(shot.target, SeekKind::of(shot), deadline, || {
+            storyboard.is_superseded(shot)
+        });
 
-        match self.present(target, deadline) {
+        match presented {
             Ok(_) if self.read_failures.load(Ordering::Acquire) != failures => {
                 self.loaded = false;
-                storyboard.defer(slot);
+                storyboard.defer(shot.slot);
             }
-            Ok(at) => {
+            Ok(position) => {
+                let at = if shot.exact && position <= shot.target + EXACT_MARGIN {
+                    shot.target
+                } else {
+                    position
+                };
                 let jpeg = if storyboard.has_frame_at(at) {
                     None
                 } else {
                     let (width, height) = self.preview_size();
 
-                    match self.render.render_rgba(width, height) {
-                        Ok(frame) => encode_jpeg(&frame),
-                        Err(_) => return storyboard.defer(slot),
+                    let encoded = self
+                        .render
+                        .render_rgba(width, height)
+                        .ok()
+                        .and_then(|frame| encode_jpeg(&frame));
+
+                    if encoded.is_none() {
+                        return storyboard.defer(shot.slot);
                     }
+                    encoded
                 };
 
-                self.back_off = FIRST_BACK_OFF;
-                storyboard.record(target, at, jpeg);
+                self.recover(storyboard);
+                storyboard.record(shot.target, at, jpeg);
+                storyboard.mark_exact(shot);
             }
-            Err(PlayerError::ThumbnailCancelled) => {}
-            Err(_) => {
+            Err(PlayerError::ThumbnailCancelled) => {
+                self.loaded = started.elapsed() < STUCK_AFTER;
+                storyboard.put_back(shot);
+            }
+            Err(error) => {
+                tracing::debug!(%error, slot = shot.slot, "a seek preview is tried again later");
                 self.loaded = false;
-                storyboard.defer(slot);
+                storyboard.defer(shot.slot);
             }
         }
     }
@@ -483,14 +563,10 @@ impl ThumbnailWorker {
         })
     }
 
-    fn drain_events(&self) {
-        while self.core.wait_event(Some(Duration::ZERO)) != MpvEvent::None {}
-    }
-
     fn wait_for(
         &self,
         deadline: Instant,
-        mut accept: impl FnMut(&MpvEvent) -> Option<bool>,
+        mut accept: impl FnMut(&MpvEvent) -> Option<Result<(), PlayerError>>,
     ) -> Result<(), PlayerError> {
         loop {
             if self.stopped() {
@@ -505,39 +581,64 @@ impl ThumbnailWorker {
 
             let event = self.core.wait_event(Some(remaining.min(EVENT_SLICE)));
 
-            match accept(&event) {
-                Some(true) => return Ok(()),
-                Some(false) => {
-                    return Err(PlayerError::ThumbnailSourceFailed {
-                        path: self.media.uri.clone(),
-                    });
-                }
-                None => {}
+            if self.frame_waiting.swap(false, Ordering::AcqRel) && self.render.update().new_frame {
+                self.render.take_frame()?;
             }
+            if let Some(outcome) = accept(&event) {
+                return outcome;
+            }
+        }
+    }
+
+    fn command(&mut self, args: &[String], deadline: Instant) -> Result<(), PlayerError> {
+        self.commands += 1;
+
+        let id = self.commands;
+
+        let rejected = |code| PlayerError::CommandFailed {
+            command: args[0].clone(),
+            code,
+        };
+
+        self.core.command_async(id, args).map_err(rejected)?;
+        self.wait_for(deadline, |event| match event {
+            MpvEvent::CommandReply {
+                userdata, error, ..
+            } if *userdata == id => Some(MpvErrorCode::check(*error).map_err(rejected)),
+            _ => None,
+        })
+    }
+
+    fn source_failed(&self) -> PlayerError {
+        PlayerError::ThumbnailSourceFailed {
+            path: self.media.uri.clone(),
         }
     }
 
     fn ensure_loaded(&mut self, deadline: Instant) -> Result<Probe, PlayerError> {
         if !self.loaded {
-            self.drain_events();
-            self.core
-                .command_async(0, &self.media.loadfile_args(LoadMode::Replace))
-                .map_err(|_| PlayerError::ThumbnailSourceFailed {
-                    path: self.media.uri.clone(),
-                })?;
+            let args = self.media.loadfile_args(LoadMode::Replace);
+            let mut started = false;
 
-            let mut nothing_to_play = false;
+            self.command(&args, deadline)?;
 
             let loaded = self.wait_for(deadline, |event| match event {
-                MpvEvent::FileLoaded => Some(true),
-                MpvEvent::EndFile { error, .. } => {
-                    nothing_to_play = *error == MpvErrorCode::NOTHING_TO_PLAY.0;
-                    Some(false)
+                MpvEvent::StartFile { .. } => {
+                    started = true;
+                    None
+                }
+                MpvEvent::FileLoaded if started => Some(Ok(())),
+                MpvEvent::EndFile { error, .. } if started => {
+                    Some(Err(if *error == MpvErrorCode::NOTHING_TO_PLAY.0 {
+                        PlayerError::ThumbnailNoVideo
+                    } else {
+                        self.source_failed()
+                    }))
                 }
                 _ => None,
             });
 
-            if nothing_to_play {
+            if let Err(PlayerError::ThumbnailNoVideo) = loaded {
                 return Ok(Probe::NoVideo);
             }
             loaded?;
@@ -568,30 +669,28 @@ impl ThumbnailWorker {
         Ok(Probe::Video(duration))
     }
 
-    fn present(&mut self, at: Duration, deadline: Instant) -> Result<Duration, PlayerError> {
-        self.drain_events();
-
-        *self.signal.ready.lock() = false;
-
+    fn present(
+        &mut self,
+        at: Duration,
+        kind: SeekKind,
+        deadline: Instant,
+        is_superseded: impl Fn() -> bool,
+    ) -> Result<Duration, PlayerError> {
         let target = format!("{:.3}", at.as_secs_f64());
+        let mut is_seeking = false;
 
-        self.core
-            .command_async(0, &["seek".into(), target, "absolute+exact".into()])
-            .map_err(|_| PlayerError::ThumbnailNoFrame {
-                seconds: at.as_secs_f64(),
-            })?;
+        self.command(&["seek".into(), target, kind.as_mpv().into()], deadline)?;
         self.wait_for(deadline, |event| match event {
-            MpvEvent::PlaybackRestart => Some(true),
-            MpvEvent::EndFile { .. } => Some(false),
+            MpvEvent::Seek => {
+                is_seeking = true;
+                None
+            }
+            MpvEvent::PlaybackRestart if is_seeking => Some(Ok(())),
+            MpvEvent::EndFile { .. } => Some(Err(self.source_failed())),
+            _ if is_superseded() => Some(Err(PlayerError::ThumbnailCancelled)),
             _ => None,
         })?;
-
-        loop {
-            self.wait_for_update(deadline, at)?;
-            if self.render.update().new_frame {
-                break;
-            }
-        }
+        self.render.update();
 
         Ok(self
             .core
@@ -608,34 +707,9 @@ impl ThumbnailWorker {
         if let Probe::NoVideo = self.ensure_loaded(deadline)? {
             return Err(PlayerError::ThumbnailNoVideo);
         }
-        self.present(request.at, deadline)?;
+        self.present(request.at, SeekKind::Exact, deadline, || false)
+            .inspect_err(|_| self.loaded = false)?;
         self.render.render_rgba(request.width, request.height)
-    }
-
-    fn wait_for_update(&self, deadline: Instant, at: Duration) -> Result<(), PlayerError> {
-        let mut ready = self.signal.ready.lock();
-
-        while !*ready {
-            if self.stopped() {
-                return Err(PlayerError::ThumbnailCancelled);
-            }
-
-            let slice = (Instant::now() + EVENT_SLICE).min(deadline);
-
-            if self
-                .signal
-                .changed
-                .wait_until(&mut ready, slice)
-                .timed_out()
-                && Instant::now() >= deadline
-            {
-                return Err(PlayerError::ThumbnailNoFrame {
-                    seconds: at.as_secs_f64(),
-                });
-            }
-        }
-        *ready = false;
-        Ok(())
     }
 }
 

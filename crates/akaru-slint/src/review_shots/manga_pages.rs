@@ -43,7 +43,7 @@ fn chapter(directory: &Path, name: &str, pages: &[(u32, u32)]) -> MangaChapter {
 struct Reading {
     pump: Pump,
     ui: AppWindow,
-    session: Session,
+    _session: Session,
     _context: slint::private_unstable_api::re_exports::SlintContext,
     _files: tempfile::TempDir,
 }
@@ -78,7 +78,7 @@ impl Reading {
         let reading = Self {
             pump,
             ui,
-            session,
+            _session: session,
             _context: context,
             _files: files,
         };
