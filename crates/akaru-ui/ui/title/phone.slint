@@ -1,6 +1,7 @@
 import { IconButton } from "../components/buttons.slint";
 import { DownloadButton } from "../components/download-button.slint";
 import { DiscordData, IncognitoButton } from "../components/incognito.slint";
+import { KeptNumber, Slots } from "../components/kept.slint";
 import { Reveal } from "../components/motion.slint";
 import { DownloadPhase, EpisodeRow } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
@@ -67,22 +68,23 @@ component PhoneEpisodes inherits Rectangle {
     in property <length> pitch;
     in property <bool> leaving;
 
-    property <int> first: max(0, floor(self.offset / self.pitch) - 1);
-    property <int> slots: min(self.rows.length, ceil(self.height / self.pitch) + 3);
+    first := KeptNumber { exact: max(0, floor(root.offset / root.pitch) - 1); }
 
-    for slot in root.slots: holder := Rectangle {
-        property <int> index: root.first + mod(mod(slot - root.first, root.slots) + root.slots, root.slots);
+    slots := KeptNumber { exact: min(root.rows.length, ceil(root.height / root.pitch) + 3); }
 
+    for slot in slots.number: Rectangle {
         x: 0px;
-        y: self.index * root.pitch - root.offset;
+        y: row.number * root.pitch - root.offset;
         width: root.width;
         height: root.pitch;
 
-        if holder.index < root.rows.length: PhoneEpisode {
+        row := KeptNumber { exact: Slots.row(slot, first.number, slots.number); }
+
+        if row.number < root.rows.length: PhoneEpisode {
             y: 0px;
             width: parent.width;
-            item: root.rows[holder.index];
-            index: holder.index;
+            item: root.rows[row.number];
+            index: row.number;
             leaving: root.leaving;
         }
     }

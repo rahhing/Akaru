@@ -1,4 +1,5 @@
 import { Motion } from "../components/motion.slint";
+import { KeptNumber, Slots } from "../components/kept.slint";
 import { Presence } from "../components/overlay.slint";
 import { Form } from "../form.slint";
 import { Overlay, Tokens } from "../generated/tokens.slint";
@@ -71,18 +72,25 @@ component PhoneEpisodes inherits Rectangle {
         content-width: self.width;
         content-height: VideoData.episodes.length * root.pitch + 12px;
 
-        property <int> first: max(0, floor(-self.content-y / root.pitch) - 1);
-        property <int> count: min(VideoData.episodes.length - self.first, ceil(self.height / root.pitch) + 3);
+        property <int> slots: min(VideoData.episodes.length, ceil(self.height / root.pitch) + 3);
 
-        for slot in max(0, list.count): EpisodeEntry {
-            property <int> index: list.first + slot;
+        first := KeptNumber { exact: max(0, floor(-list.content-y / root.pitch) - 1); }
+
+        for slot in list.slots: Rectangle {
             x: root.margin - 12px;
-            y: self.index * root.pitch;
+            y: row.number * root.pitch;
             width: root.width - 2 * self.x;
             height: root.pitch;
-            art-width: root.art-width;
-            episode: VideoData.episodes[self.index];
-            interactive: true;
+
+            row := KeptNumber { exact: Slots.row(slot, first.number, list.slots); }
+
+            if row.number < VideoData.episodes.length: EpisodeEntry {
+                width: parent.width;
+                height: parent.height;
+                art-width: root.art-width;
+                episode: VideoData.episodes[row.number];
+                interactive: true;
+            }
         }
     }
 

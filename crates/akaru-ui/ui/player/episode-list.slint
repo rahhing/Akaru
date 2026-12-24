@@ -4,6 +4,7 @@ import { PlayerEpisode, VideoData } from "../pages.slint";
 import { Icon } from "../components/basics.slint";
 import { FillPicture } from "../components/picture.slint";
 import { GlowText } from "../components/glow.slint";
+import { KeptNumber, Slots } from "../components/kept.slint";
 import { Motion } from "../components/motion.slint";
 import { VideoFrostRect } from "kinds.slint";
 import { GlyphButton } from "parts.slint";
@@ -233,8 +234,7 @@ export component EpisodeList inherits Rectangle {
         }
 
         view := Rectangle {
-            property <int> first: max(0, floor(root.drawn-offset / root.pitch));
-            property <int> count: min(VideoData.episodes.length - self.first, ceil(self.height / root.pitch) + 1);
+            property <int> slots: min(VideoData.episodes.length, ceil(self.height / root.pitch) + 1);
             x: 14px;
             y: 62px;
             width: parent.width - 28px;
@@ -247,15 +247,23 @@ export component EpisodeList inherits Rectangle {
                 font-size: 15px;
             }
 
-            for slot in max(0, view.count): EpisodeEntry {
-                property <int> index: view.first + slot;
-                y: self.index * root.pitch - root.drawn-offset;
+            first := KeptNumber { exact: max(0, floor(root.drawn-offset / root.pitch)); }
+
+            for slot in view.slots: Rectangle {
+                y: row.number * root.pitch - root.drawn-offset;
                 width: parent.width;
                 height: root.pitch;
-                art-width: root.art-width;
-                episode: VideoData.episodes[self.index];
-                focused: root.episode-focus == self.index;
-                interactive: root.open && !root.seasons-open;
+
+                row := KeptNumber { exact: Slots.row(slot, first.number, view.slots); }
+
+                if row.number < VideoData.episodes.length: EpisodeEntry {
+                    width: parent.width;
+                    height: parent.height;
+                    art-width: root.art-width;
+                    episode: VideoData.episodes[row.number];
+                    focused: root.episode-focus == row.number;
+                    interactive: root.open && !root.seasons-open;
+                }
             }
         }
 
