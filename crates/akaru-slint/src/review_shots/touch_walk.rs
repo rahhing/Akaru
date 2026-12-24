@@ -252,7 +252,7 @@ impl Walk {
 
         self.ui.window().set_virtual_keyboard(
             origin,
-            slint::LogicalSize::new(width, height),
+            slint::LogicalSize::new(width, self.keyboard()),
             InternalToken,
         );
         self.wait(Duration::from_millis(700));
@@ -1542,6 +1542,50 @@ fn a_laid_tablet_leads_back_in_every_style_and_on_every_edge() {
     }
 
     assert!(missing.is_empty(), "{missing:#?}");
+}
+
+fn every_card_answers_after_writing_and_a_turn(from: PhysicalSize, to: PhysicalSize) {
+    let mut walk = Walk::new(from);
+    let mut missing = Vec::new();
+
+    walk.settle();
+    walk.show_keyboard(walk.keyboard());
+    walk.show_keyboard(0.0);
+    walk.turn(to);
+    walk.open(Page::library("all"), PageKind::Library);
+
+    assert_eq!(walk.ui.global::<Form>().get_keyboard(), 0.0);
+
+    let failure = walk.ui.global::<PlaybackFailure>();
+
+    for card in walk.cards() {
+        walk.tap(card.at);
+
+        if walk.ui.get_page() != PageKind::Library {
+            walk.back();
+        } else if failure.get_visible() {
+            failure.invoke_dismiss();
+            walk.wait(Duration::from_millis(400));
+        } else if !card.name.is_empty() {
+            missing.push(format!("{} at {:?}", card.name, card.at));
+        }
+    }
+
+    assert!(missing.is_empty(), "{missing:#?}");
+}
+
+#[test]
+fn every_card_answers_after_writing_on_a_turned_phone() {
+    if runs_alone("every_card_answers_after_writing_on_a_turned_phone") {
+        every_card_answers_after_writing_and_a_turn(TURNED, PHONE);
+    }
+}
+
+#[test]
+fn every_card_answers_after_writing_on_a_laid_tablet() {
+    if runs_alone("every_card_answers_after_writing_on_a_laid_tablet") {
+        every_card_answers_after_writing_and_a_turn(LAID_TABLET, TABLET);
+    }
 }
 
 #[test]

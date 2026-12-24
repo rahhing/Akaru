@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use i_slint_core::{items::ScrollBehavior, window::WindowInner};
+use i_slint_core::{InternalToken, items::ScrollBehavior, window::WindowInner};
 use slint::{ComponentHandle, Timer, Weak};
 
 use crate::{AppWindow, Form, Motion, VideoData, keys::MOUSE_BACK};
@@ -11,6 +11,8 @@ pub const MACHINE: &str = if BUILT_FOR_TOUCH {
 } else {
     "computer"
 };
+
+const KEYBOARD_REST: Duration = Duration::from_millis(500);
 
 pub fn connect(ui: &AppWindow, touch: bool) {
     let form = ui.global::<Form>();
@@ -23,6 +25,7 @@ pub fn connect(ui: &AppWindow, touch: bool) {
 
     let weak = ui.as_weak();
     let written_in = ui.as_weak();
+    let left = ui.as_weak();
 
     ui.set_window_buttons(false);
     form.on_back(move || {
@@ -39,6 +42,30 @@ pub fn connect(ui: &AppWindow, touch: bool) {
             }
         });
     });
+    form.on_keyboard_left(move || {
+        let Some(ui) = left.upgrade() else {
+            return;
+        };
+        let edge = ui.global::<Form>().get_height();
+        let ui = ui.as_weak();
+
+        Timer::single_shot(KEYBOARD_REST, move || {
+            if let Some(ui) = ui.upgrade() {
+                forget_keyboard_below(&ui, edge);
+            }
+        });
+    });
+}
+
+fn forget_keyboard_below(ui: &AppWindow, edge: f32) {
+    let window = ui.window();
+    let is_below = window
+        .virtual_keyboard(InternalToken)
+        .is_some_and(|(place, _)| place.y >= edge);
+
+    if is_below {
+        window.set_virtual_keyboard(Default::default(), Default::default(), InternalToken);
+    }
 }
 
 fn show_focused_field(ui: &AppWindow) {
