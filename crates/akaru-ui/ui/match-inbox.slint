@@ -34,14 +34,14 @@ component InboxGuess inherits PressPane {
 
     name: "Use " + root.title;
     keyboard: true;
-    height: 60px;
+    height: Form.slim ? words.preferred-height + 22px : 60px;
 
     HorizontalLayout {
         padding-left: root.inset;
         padding-right: root.inset;
         spacing: 12px;
 
-        VerticalLayout {
+        words := VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 3px;
@@ -58,11 +58,18 @@ component InboxGuess inherits PressPane {
                 text: root.detail;
                 color: Theme.muted-highlight;
                 font-size: 13px;
+                wrap: Form.slim ? word-wrap : no-wrap;
                 overflow: elide;
+            }
+
+            if Form.slim: Text {
+                text: root.id;
+                color: Theme.muted-highlight;
+                font-size: 13px;
             }
         }
 
-        Text {
+        if !Form.slim: Text {
             text: root.id;
             color: Theme.muted-highlight;
             font-size: 13px;
@@ -288,7 +295,7 @@ export component MatchInboxPage inherits Rectangle {
                     TextField {
                         width: Form.slim ? 210px : min(210px, root.width * 0.2);
                         text <=> root.target;
-                        placeholder: "AniList or TMDB number";
+                        placeholder: Form.phone && !Form.slim ? "AniList or TMDB" : "AniList or TMDB number";
                         accepted => { if root.selected > 0 { root.decide(1); } }
                     }
                 }
