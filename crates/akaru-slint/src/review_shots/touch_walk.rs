@@ -2,10 +2,12 @@ use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 
 use akaru_app::ProfileSettings;
 use i_slint_core::{
-    input::{TouchHistory, TouchPhase},
-    items::{Flickable, ItemRc},
+    InternalToken,
+    input::{FocusReason, TouchHistory, TouchPhase},
+    items::{Flickable, ItemRc, TextInput},
     lengths::{LogicalPoint, LogicalRect, LogicalSize},
     platform::{InternalEvent, WindowEvent},
+    window::WindowInner,
 };
 use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel};
 
@@ -16,8 +18,8 @@ use super::{
     step,
 };
 use crate::{
-    AppWindow, Form, MangaImage, MangaReaderData, NavState, Navigation, PageKind, PlaybackFailure,
-    SafeEdges, TitleMenu, VideoData, appearance, form,
+    AppWindow, Form, LinkData, MangaImage, MangaReaderData, MetadataData, NavState, Navigation,
+    PageKind, PlaybackFailure, SafeEdges, SpotlightData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -36,6 +38,9 @@ const TABLET: PhysicalSize = PhysicalSize {
 };
 const SMALLEST_CARD: f32 = 44.0;
 const BAR: f32 = 110.0;
+const KEYBOARD: f32 = 336.0;
+const TALLEST_BUTTON: f32 = 60.0;
+const LINE: f32 = 15.0;
 const SLIDE_STEPS: u8 = 10;
 
 fn runs_alone(test: &str) -> bool {
@@ -47,6 +52,7 @@ struct Walk {
     ui: AppWindow,
     session: crate::Session,
     size: PhysicalSize,
+    fields: Cell<usize>,
 }
 
 impl Walk {
@@ -64,6 +70,7 @@ impl Walk {
             ui,
             session,
             size,
+            fields: Cell::new(0),
         }
     }
 
@@ -168,6 +175,54 @@ impl Walk {
             self.finger(id, at, TouchPhase::Ended);
         }
         self.wait(Duration::from_millis(400));
+    }
+
+    fn show_keyboard(&self, height: f32) {
+        let width = self.size.width as f32;
+        let top = self.size.height as f32 - height;
+        let origin = slint::LogicalPosition::new(0.0, top);
+
+        self.ui.window().set_virtual_keyboard(
+            origin,
+            slint::LogicalSize::new(width, height),
+            InternalToken,
+        );
+        self.wait(Duration::from_millis(700));
+    }
+
+    fn hidden_fields(&self, place: &str) -> Vec<String> {
+        let fields = every_item(&self.ui).into_iter().filter(|item| {
+            item.downcast::<TextInput>().is_some_and(|input| {
+                let input = input.as_pin_ref();
+
+                input.enabled() && !input.read_only()
+            }) && placed(item).size.width > 20.0
+                && item.is_visible()
+        });
+        let mut hidden = Vec::new();
+
+        for (index, field) in fields.enumerate() {
+            self.fields.set(self.fields.get() + 1);
+            WindowInner::from_pub(self.ui.window()).set_focus_item(
+                &field,
+                true,
+                FocusReason::PointerClick,
+            );
+            self.show_keyboard(KEYBOARD);
+
+            let rect = placed(&field);
+            let seen = shown(&field);
+            let top = self.size.height as f32 - KEYBOARD;
+            let enough = rect.size.height.min(LINE);
+
+            if seen.is_empty() || seen.max_y() > top || seen.size.height < enough {
+                self.take("keyboard", &format!("{place}-{index}"));
+                hidden.push(format!("{place} {index}: {rect:?} shows {seen:?}"));
+            }
+            self.show_keyboard(0.0);
+        }
+
+        hidden
     }
 
     fn page_flick(&self) -> ItemRc {
@@ -289,7 +344,8 @@ impl Walk {
         cards
             .iter()
             .find(|card| {
-                card.size.width < widest
+                card.size.height > TALLEST_BUTTON
+                    && card.size.width < widest
                     && card.at.y < lowest
                     && cards.iter().any(|next| {
                         next.at.x > card.at.x + card.size.width * 0.8
@@ -561,7 +617,7 @@ fn a_shelf_follows_the_finger_and_leaves_the_page_where_it_is() {
 
     let walk = Walk::new(PHONE);
     let mut missing = Vec::new();
-    let mut moved = 0;
+    let mut bare = Vec::new();
 
     walk.settle();
     for style in styles::offered(true) {
@@ -570,7 +626,7 @@ fn a_shelf_follows_the_finger_and_leaves_the_page_where_it_is() {
 
         let start = LogicalPoint::new(200.0, 560.0);
 
-        for _ in 0..4 {
+        for _ in 0..12 {
             if walk.shelf_card().is_some() {
                 break;
             }
@@ -578,6 +634,7 @@ fn a_shelf_follows_the_finger_and_leaves_the_page_where_it_is() {
         }
 
         let Some(card) = walk.shelf_card() else {
+            bare.push(style.key);
             continue;
         };
         let before = walk.place_of(&card.name, card.at).unwrap();
@@ -595,8 +652,6 @@ fn a_shelf_follows_the_finger_and_leaves_the_page_where_it_is() {
                 card.name,
                 before.x - after.x
             ));
-        } else {
-            moved += 1;
         }
         if (after.y - before.y).abs() > 1.0 {
             missing.push(format!("{}: the page moved too", style.key));
@@ -607,7 +662,7 @@ fn a_shelf_follows_the_finger_and_leaves_the_page_where_it_is() {
     }
 
     assert!(missing.is_empty(), "{missing:#?}");
-    assert!(moved > 2, "{moved}");
+    assert!(bare.len() < 3, "{bare:?}");
 }
 
 #[test]
@@ -683,4 +738,63 @@ fn two_fingers_enlarge_a_manga_page_and_one_finger_moves_it() {
     walk.drag(middle, -120.0, 0.0);
 
     assert!(walk.moved_aside());
+}
+
+#[test]
+fn the_keyboard_never_covers_the_field_that_is_written_in() {
+    if !runs_alone("the_keyboard_never_covers_the_field_that_is_written_in") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let mut hidden = Vec::new();
+
+    walk.settle();
+    for (page, kind) in pages() {
+        walk.open(page, kind);
+        hidden.extend(walk.hidden_fields(&format!("{kind:?}")));
+    }
+
+    walk.go_home();
+    walk.ui.global::<SpotlightData>().set_open(true);
+    walk.wait(Duration::from_millis(500));
+    hidden.extend(walk.hidden_fields("Spotlight"));
+    walk.ui.global::<SpotlightData>().set_open(false);
+
+    walk.ui.global::<LinkData>().set_open(true);
+    walk.wait(Duration::from_millis(500));
+    hidden.extend(walk.hidden_fields("Link"));
+    walk.ui.global::<LinkData>().set_open(false);
+
+    walk.ui.global::<LinkData>().set_party("party".into());
+    walk.ui.global::<LinkData>().set_chat_open(true);
+    walk.wait(Duration::from_millis(500));
+    hidden.extend(walk.hidden_fields("Chat"));
+    walk.ui.global::<LinkData>().set_chat_open(false);
+
+    walk.ui.global::<MetadataData>().set_editor_open(true);
+    walk.wait(Duration::from_millis(500));
+    hidden.extend(walk.hidden_fields("Details"));
+
+    walk.ui.global::<MetadataData>().set_match_open(true);
+    walk.wait(Duration::from_millis(500));
+    hidden.extend(walk.hidden_fields("Match"));
+    walk.ui.global::<MetadataData>().set_match_open(false);
+    walk.ui.global::<MetadataData>().set_editor_open(false);
+
+    for kind in [
+        PageKind::Search,
+        PageKind::SignIn,
+        PageKind::Accounts,
+        PageKind::Extensions,
+        PageKind::AutoDownloader,
+        PageKind::LiveTv,
+    ] {
+        walk.ui.set_page(kind);
+        walk.wait(Duration::from_millis(900));
+        hidden.extend(walk.hidden_fields(&format!("{kind:?}")));
+    }
+
+    assert!(hidden.is_empty(), "{hidden:#?}");
+    assert!(walk.fields.get() > 15, "{}", walk.fields.get());
 }
