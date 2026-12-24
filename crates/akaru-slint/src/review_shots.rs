@@ -105,6 +105,8 @@ mod read_aloud_shots;
 mod reading_shots;
 #[path = "review_shots/reading_styles.rs"]
 mod reading_styles;
+#[path = "review_shots/novel_discovery.rs"]
+mod novel_discovery;
 #[path = "review_shots/schedule.rs"]
 mod schedule;
 #[path = "review_shots/search_shots.rs"]
