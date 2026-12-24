@@ -501,9 +501,16 @@ export component PhonePlayerPage inherits Rectangle {
     if listed.mounted: Rectangle {
         opacity: listed.amount;
 
-        TouchArea { clicked => { VideoData.toggle-episodes(); } }
+        TouchArea {
+            x: 0px;
+            width: parent.width - list.width;
+            accessible-role: button;
+            accessible-label: "Close the episode list";
+            accessible-action-default => { VideoData.toggle-episodes(); }
+            clicked => { VideoData.toggle-episodes(); }
+        }
 
-        Rectangle {
+        list := Rectangle {
             x: parent.width - self.width + (1 - listed.amount) * Motion.rise * 2;
             width: min(380px + Form.safe.right, root.width * 0.62);
             background: Overlay.dark.with-alpha(0.9);
@@ -523,6 +530,9 @@ export component PhonePlayerPage inherits Rectangle {
 
     shade := Presence { open: root.menu-open; }
     if shade.mounted: TouchArea {
+        accessible-role: button;
+        accessible-label: "Close the menu";
+        accessible-action-default => { VideoData.open-menu(VideoMenuKind.none); }
         clicked => { VideoData.open-menu(VideoMenuKind.none); }
 
         Rectangle { background: Overlay.dark.with-alpha(0.5 * shade.amount); }
