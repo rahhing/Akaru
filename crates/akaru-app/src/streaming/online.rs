@@ -19,7 +19,7 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::{
-    AniListId, App, ProfileId,
+    AniListId, App, ProfileId, little_data,
     streaming::{
         StreamingEpisode, StreamingEpisodeMapping, StreamingError, StreamingProvider,
         StreamingSource, TitleStreamingSettings, provider_kind, providers, resolution, web_url,
@@ -215,12 +215,21 @@ impl App {
             &title_settings.online_provider
         };
 
+        let spares_data = title_settings.online_quality.is_empty()
+            && self.device.condition().prefers_small_streams();
+
         streams.sort_by_key(|stream| {
+            let height = resolution(&stream.quality);
+
             std::cmp::Reverse((
                 stream.provider.id == *preferred,
                 stream.server == title_settings.online_server,
                 stream.quality == title_settings.online_quality,
-                resolution(&stream.quality),
+                if spares_data {
+                    little_data::rank(height)
+                } else {
+                    (0, i64::from(height))
+                },
             ))
         });
 

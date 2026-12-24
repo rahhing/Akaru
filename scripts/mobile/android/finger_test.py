@@ -1,0 +1,336 @@
+import os
+import re
+import time
+import unittest
+from pathlib import Path
+
+from device import APP, BACK, HOME, Device, Frame
+
+UPRIGHT, ON_ITS_SIDE = 0, 1
+
+
+def place_of(thing):
+    return round(thing.frame.x), round(thing.frame.y)
+
+
+class FingerTest(unittest.TestCase):
+    arguments = ("--offline",)
+    device = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.device = Device()
+        cls.device.open()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.device.close()
+
+    def setUp(self):
+        self.keyboard = None
+        self.device.shell("logcat -c")
+        self.device.shell(f"pm clear {APP}")
+        self.turn(UPRIGHT)
+
+    def tearDown(self):
+        crashes = self.crashes()
+
+        self.device.shell(f"am force-stop {APP}")
+        self.assertEqual(crashes, "", "the app ended by itself")
+
+    def crashes(self):
+        return self.device.shell(
+            "logcat -d -b crash -v brief; logcat -d -v brief RustStdoutStderr:V '*:S' | grep -A3 panicked || true"
+        ).strip()
+
+    def start(self, *more):
+        self.device.start(["--silent", *self.arguments, *more])
+        self.screen = self.device.screen
+
+    @property
+    def is_tablet(self):
+        return min(self.screen.width, self.screen.height) >= 600
+
+    @property
+    def is_laid(self):
+        return self.is_tablet and self.screen.width > self.screen.height
+
+    @property
+    def bar(self):
+        return 24 if self.is_laid else 104
+
+    @property
+    def things(self):
+        things, self.keyboard = self.device.look()
+
+        return things
+
+    @property
+    def foot(self):
+        return self.keyboard.y if self.keyboard else self.screen.bottom - self.bar
+
+    def spot(self, thing):
+        x, y = thing.frame.middle
+        foot = self.foot
+
+        if thing.frame.y < foot - 12 and thing.frame.bottom > foot:
+            y = (thing.frame.y + foot) / 2
+
+        return min(max(x, self.screen.x + 4), self.screen.right - 4), y
+
+    def shown(self, name, fits=lambda thing: True):
+        things = self.things
+        free = Frame(
+            0, 0, self.screen.width, self.keyboard.y if self.keyboard else self.screen.height
+        )
+
+        return [
+            thing
+            for thing in things
+            if thing.name == name
+            and not thing.frame.is_empty
+            and thing.frame.meets(free)
+            and free.holds(self.spot(thing))
+            and fits(thing)
+        ]
+
+    def says(self, words):
+        return any(thing.says(words) for thing in self.things)
+
+    def until(self, what, ready, seconds=15):
+        end = time.monotonic() + seconds
+
+        while True:
+            found = ready()
+            if found:
+                return found
+            if time.monotonic() > end:
+                self.keep(f"stuck {what}")
+                self.tell(f"stuck {what}")
+                self.fail(f"waited for {what}")
+            time.sleep(0.1)
+
+    def rest(self, seconds):
+        time.sleep(seconds)
+
+    def wait(self, words, seconds=15):
+        self.until(f"the words {words}", lambda: self.says(words), seconds)
+
+    def wait_until_gone(self, words, seconds=15):
+        self.until(f"the end of {words}", lambda: not self.says(words), seconds)
+
+    def settled(self, look, seconds=0.3):
+        last, since = None, 0
+
+        def still():
+            nonlocal last, since
+
+            seen, now = look(), time.monotonic()
+
+            if seen is None or last is None or place_of(seen) != place_of(last):
+                since = now
+            last = seen
+
+            return seen if seen and now - since >= seconds else None
+
+        return still
+
+    def find(self, name, seconds=15, fits=lambda thing: True):
+        def look():
+            shown = self.shown(name, fits)
+
+            return shown[-1] if shown else None
+
+        return self.until(name, self.settled(look), seconds)
+
+    def tap(self, x, y):
+        self.device.touch([[0, x, y], [40, x, y]])
+
+    def at(self, across, down):
+        return self.screen.width * across, self.screen.height * down
+
+    def press(self, name, fits=lambda thing: True):
+        self.tap(*self.spot(self.find(name, fits=fits)))
+
+    def hold(self, name, seconds=0.8):
+        x, y = self.spot(self.find(name))
+
+        self.device.touch([[0, x, y], [int(seconds * 1000), x, y]])
+
+    def drag(self, start, across=0, down=0, flung=False):
+        x, y = start
+        end = x + across, y + down
+
+        if flung:
+            self.device.touch([[0, x, y], [140, *end]])
+        else:
+            self.device.touch([[0, x, y], [450, *end], [650, *end]])
+        self.rest(0.2)
+
+    def pinch(self, apart_from, apart_to):
+        x, y = self.at(0.5, 0.5)
+        fingers = [
+            [[0, x, y + side * apart_from / 2], [500, x, y + side * apart_to / 2]]
+            for side in (-1, 1)
+        ]
+
+        self.device.touch(*fingers)
+
+    def reach(self, name, fits=lambda thing: True, across=0.5):
+        top = self.screen.height * 0.15
+        clear = Frame(
+            0, top, self.screen.width, self.screen.height - self.bar - 12 - top
+        )
+
+        def look():
+            return next(
+                (
+                    thing
+                    for thing in self.things
+                    if thing.name == name and fits(thing) and clear.holds(thing.frame.middle)
+                ),
+                None,
+            )
+
+        for _ in range(20):
+            if look():
+                return self.until(name, self.settled(look))
+            self.drag(self.at(across, 0.65), down=-self.screen.height * 0.3)
+        self.keep(f"no {name}")
+        self.tell(f"no {name}")
+        self.fail(f"found no {name}")
+
+    def field(self, name):
+        return next(
+            (
+                thing
+                for thing in reversed(self.things)
+                if thing.is_field and (thing.name == name or thing.name.startswith(f"{name},"))
+            ),
+            None,
+        )
+
+    def is_written_in(self, name):
+        field = self.field(name)
+
+        return field is not None and field.is_focused
+
+    def write(self, text, name):
+        look = self.settled(lambda: self.field(name))
+
+        self.tap(*self.spot(self.until(f"the field {name}", look)))
+        self.wait_for_keyboard()
+        self.until(f"the cursor in {name}", lambda: self.is_written_in(name))
+        self.device.ask(do="type", text=text)
+
+        def is_written():
+            field = self.field(name)
+
+            return field is None or field.is_secret or text.strip() in field.value
+
+        self.until(f"{text} in {name}", is_written)
+
+    def wait_for_keyboard(self):
+        self.until("the keyboard", lambda: self.things and self.keyboard, 8)
+
+    def wait_until_keyboard_leaves(self):
+        self.until("the end of the keyboard", lambda: self.things and not self.keyboard, 8)
+
+    def press_key(self, key):
+        self.device.ask(do="press", key=key)
+
+    def go_back(self):
+        self.device.shell(f"input keyevent {BACK}")
+
+    def leave_the_app(self):
+        self.device.shell(f"input keyevent {HOME}")
+
+    def come_back(self):
+        self.device.shell(f"am start -W -n {APP}/.AkaruActivity")
+
+    def turn(self, side):
+        self.device.ask(do="turn", side=side)
+        end = time.monotonic() + 8
+
+        while time.monotonic() < end:
+            self.screen = self.device.screen
+            is_wide = self.screen.width > self.screen.height
+            if is_wide == (side == ON_ITS_SIDE) or side == UPRIGHT:
+                return
+            self.rest(0.1)
+        self.fail("the device did not turn")
+
+    @property
+    def pictures(self):
+        folder = Path(os.environ.get("AKARU_PICTURES", "target/android-pictures"))
+
+        folder.mkdir(parents=True, exist_ok=True)
+
+        return folder
+
+    def file(self, name, ending):
+        test = self.id().rsplit(".")[-1].removeprefix("test_")
+        plain = re.sub(r"[^\w]+", "-", f"{test}-{name}")
+
+        return self.pictures / f"{plain}.{ending}"
+
+    def keep(self, name):
+        self.device.picture().store(self.file(name, "png"))
+
+    def tell(self, name):
+        lines = []
+
+        for thing in self.things:
+            if thing.name or thing.value:
+                frame = thing.frame
+                place = f"{frame.x:.0f},{frame.y:.0f} {frame.width:.0f}x{frame.height:.0f}"
+                chosen = "\t*" if thing.is_chosen else ""
+                lines.append(f"{thing.kind}\t{place}\t{thing.name}\t{thing.value}{chosen}")
+        self.file(name, "txt").write_text("\n".join(lines))
+
+    def look(self, frame):
+        density = self.device.density
+        frame = Frame(
+            frame.x * density, frame.y * density, frame.width * density, frame.height * density
+        )
+
+        return self.device.picture().greys(frame)
+
+    @staticmethod
+    def difference(before, after):
+        return sum(abs(one - two) for one, two in zip(before, after)) / len(before)
+
+    def title(self):
+        foot = self.screen.bottom - 130
+
+        return next(
+            (
+                thing
+                for thing in reversed(self.things)
+                if thing.is_button
+                and thing.frame.y > foot
+                and thing.frame.x < 90
+                and thing.frame.width > 100
+            ),
+            None,
+        )
+
+    def is_at(self, place):
+        title = self.title()
+
+        return title is not None and title.name == place
+
+    def show_places(self):
+        bar = self.until("the bar", self.title)
+
+        self.tap(*bar.frame.middle)
+        self.until("the places", lambda: self.shown("My lists"))
+        self.rest(0.4)
+
+    def go_to(self, place):
+        self.show_places()
+        title = self.title()
+        foot = title.frame.y if title else self.screen.bottom
+        chosen = self.find(place, fits=lambda thing: thing.frame.bottom <= foot)
+
+        self.tap(*chosen.frame.middle)

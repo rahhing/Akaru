@@ -252,6 +252,7 @@ dependencies = [
  "akaru-calendar",
  "akaru-core",
  "akaru-debrid",
+ "akaru-device",
  "akaru-downloads",
  "akaru-ext-seanime",
  "akaru-html",
@@ -384,6 +385,14 @@ dependencies = [
  "time",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "akaru-device"
+version = "3.0.0-dev.1"
+dependencies = [
+ "parking_lot 0.13.0",
+ "tokio",
 ]
 
 [[package]]
@@ -768,6 +777,7 @@ version = "3.0.0-dev.1"
 dependencies = [
  "akaru-player",
  "glow",
+ "jni 0.22.5",
  "khronos-egl",
  "parking_lot 0.13.0",
  "raw-window-handle",
@@ -872,6 +882,7 @@ dependencies = [
  "reqwest 0.13.5",
  "rfd",
  "rlimit 0.12.0",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "slint",

@@ -1,14 +1,16 @@
 pub(crate) mod clients;
+mod engine;
 mod online;
 mod torrents;
 
-use std::{collections::HashMap, fmt, sync::Arc};
+use std::{collections::HashMap, fmt, path::PathBuf, sync::Arc};
 
 pub use akaru_core::settings::{
     StreamingEpisodeMapping, StreamingSettings, StreamingSource, TitleStreamingMap,
     TitleStreamingSettings, TorrentClient, TorrentClientEndpoint,
 };
 pub use akaru_debrid::TorBoxLink;
+use akaru_device::Device;
 use akaru_debrid::{AccountStatus, DebridError, DebridProvider, LinkPoll, ProviderKind};
 pub use akaru_ext_seanime::types::Media as AnimeMedia;
 use akaru_ext_seanime::{ExtensionKind, ProviderError, types::FuzzyDate};
@@ -18,7 +20,6 @@ use akaru_secrets::{MemorySecretStore, SecretId, SecretStore, SecretValue};
 use akaru_torrent::SessionOptions;
 pub use akaru_torrent::{PreparedTorrent, TorrentError, TorrentFile, TorrentSession};
 use parking_lot::Mutex;
-use tokio::sync::OnceCell;
 use url::Url;
 use uuid::Uuid;
 
@@ -204,25 +205,26 @@ pub(crate) struct StreamingState {
     online: online::OnlineCache,
     torrent_results: Mutex<torrents::SearchCache>,
     torrent_preferences: tokio::sync::Mutex<()>,
-    torrent_session: OnceCell<Arc<TorrentSession>>,
+    pub(crate) torrents: engine::TorrentHost,
     debrid: Mutex<HashMap<(ProfileId, ProviderKind), Arc<dyn DebridProvider>>>,
 }
 
 impl StreamingState {
-    pub(crate) fn new(secrets: Arc<dyn SecretStore>) -> Self {
+    pub(crate) fn new(secrets: Arc<dyn SecretStore>, device: &Device) -> Self {
         Self {
             secrets,
             online: online::OnlineCache::default(),
             torrent_results: Mutex::default(),
             torrent_preferences: tokio::sync::Mutex::default(),
-            torrent_session: OnceCell::new(),
+            torrents: engine::TorrentHost::new(
+                engine::Sparing::of(device),
+                SessionOptions::default,
+            ),
             debrid: Mutex::default(),
         }
     }
     pub(crate) async fn stop(&self) {
-        if let Some(session) = self.torrent_session.get() {
-            session.stop().await;
-        }
+        self.torrents.stop().await;
     }
 }
 
@@ -589,22 +591,15 @@ impl App {
         }
     }
 
+    pub(crate) fn streamed_torrents(&self) -> PathBuf {
+        self.downloads.root().join(".stream-cache")
+    }
+
     pub(crate) async fn torrent_session(&self) -> Result<Arc<TorrentSession>, StreamingError> {
-        let root = self.downloads.root().join(".stream-cache");
-
         self.streaming
-            .torrent_session
-            .get_or_try_init(|| async move {
-                tokio::fs::create_dir_all(&root)
-                    .await
-                    .map_err(StreamingError::CacheDirectory)?;
-
-                Ok(Arc::new(
-                    TorrentSession::start(root, SessionOptions::default()).await?,
-                ))
-            })
+            .torrents
+            .session(&self.scope, self.streamed_torrents())
             .await
-            .cloned()
     }
 }
 

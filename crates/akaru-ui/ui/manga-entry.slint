@@ -770,6 +770,7 @@ export component MangaEntryPage inherits Rectangle {
     if root.match-presence > 0: Modal {
         title: "Fix match";
         panel-width: 620px;
+        own-list: true;
         presence: root.match-presence;
         active: MangaData.match-open;
         dismiss-outside: true;

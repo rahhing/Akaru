@@ -13,7 +13,7 @@ use super::labels::{audio, track_labels};
 use crate::{
     media_controls::{Command, Metadata, Properties, Service, Status, TrackId, micros},
     navigation::PlayRequest,
-    pages::player::{PlayerController, Prepared, Remote, playback},
+    pages::player::{Begin, PlayerController, Prepared, Remote, playback},
 };
 
 #[derive(Default)]
@@ -570,7 +570,7 @@ impl PlayerController {
                 mode: SeekMode::Exact,
             });
         } else {
-            self.load_part_at(target_part, Some(target_position));
+            self.load_part_at(target_part, Some(target_position), Begin::Playing);
         }
     }
 }

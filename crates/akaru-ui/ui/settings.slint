@@ -1121,6 +1121,7 @@ component ClientSheet inherits Modal {
 
 component LicenseSheet inherits Modal {
     title: SettingsData.license-title;
+    own-list: true;
     trapped: true;
     property <string> license: SettingsData.license;
     property <string> retained;

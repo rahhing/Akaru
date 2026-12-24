@@ -13,6 +13,7 @@ export global Form {
 
     out property <bool> phone: self.touch && (self.width < 700px || self.height < 500px || self.height > self.width);
     out property <bool> sideways: self.phone && self.width > self.height;
+    out property <bool> pocket: self.slim || self.sideways;
     out property <bool> roomy: self.phone && self.width >= 600px && self.height >= 600px;
     out property <bool> slim: self.phone && self.width < 600px;
     out property <bool> narrow: self.slim && self.width < 380px;
@@ -24,11 +25,14 @@ export global Form {
     out property <bool> picks-files: !self.touch;
     out property <string> machine: self.touch ? "device" : "computer";
     out property <string> in-browser: self.touch ? "" : " in your browser";
+    in-out property <bool> takes-back: true;
     in-out property <bool> back-shown;
     out property <bool> back-in-bar: self.touch && !self.phone && self.back-shown;
     in-out property <length> keyboard;
 
     callback changed-form();
+    callback shown(bool);
+    callback bars-changed(bool);
     callback back();
     callback keyboard-moved();
     callback keyboard-left();

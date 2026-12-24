@@ -11,6 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(target_os = "android")]
+use crate::window::WindowOutput;
 use crate::{
     command::{
         ADD_SUBTITLE, CommandPlan, LocalUpdate, MpvOp, PlayerCommand, amplify, compile, subtitle_op,
@@ -174,6 +176,11 @@ impl PlayerSession {
         RenderSource {
             core: Arc::clone(&self.core),
         }
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn window_output(&self) -> WindowOutput {
+        WindowOutput::new(Arc::clone(&self.core))
     }
 
     pub fn property(&self, name: &str) -> Result<NodeValue, MpvErrorCode> {

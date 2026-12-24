@@ -17,6 +17,7 @@ mod continuity;
 mod downloads;
 pub mod extensions;
 pub mod link;
+mod little_data;
 pub mod live_tv;
 mod local_library;
 mod media;
@@ -33,6 +34,7 @@ mod playlists;
 mod presence;
 mod reading;
 mod reminders;
+mod resting;
 mod routes;
 mod search;
 mod search_memory;
@@ -78,14 +80,15 @@ pub use akaru_core::{
     records::{DownloadFilter, SeriesTracks, SyncTarget, TitleShaderPreferences, TrackSignature},
     runtime_directory, settings,
 };
+pub use akaru_device::{Condition, Device, Preloading};
 pub use akaru_downloads::{
     Attachment, AttachmentKind, AttachmentSource, BestSourceCandidate, Checksum, DownloadEngine,
     DownloadEngineError, DownloadErrorClass, DownloadEvent, DownloadItemMetadata, DownloadJob,
     DownloadMediaKind, DownloadProgress, DownloadState, EngineSettings, EnqueueOutcome,
     EnqueueRequest, FileSetEntry, FileSetPayload, HlsVariantPolicy, HlsVodPayload, HttpFilePayload,
-    HttpPartPayload, HttpSource, LocalAttachment, LocalCopy, OfflineOpAction, OfflineOpScope,
-    OfflineProgressOp, Payload, QueueHaltReason, SourceKind, SourcePreferenceTier, SyncRuleRecord,
-    WaitReason,
+    HttpPartPayload, HttpSource, LocalAttachment, LocalCopy, MobileData, OfflineOpAction,
+    OfflineOpScope, OfflineProgressOp, Payload, QueueHaltReason, SourceKind, SourcePreferenceTier,
+    SyncRuleRecord, Traffic, WaitReason,
 };
 pub use akaru_images::{CachedImage, ImageError, ImageFit, ImageSize};
 pub use akaru_library::{
@@ -216,6 +219,7 @@ pub enum DeleteProfileError {
 
 pub struct App {
     scope: AppScope,
+    device: Device,
     local: LocalLibrary,
     downloads: Arc<DownloadEngine>,
     diagnostics: Option<Diagnostics>,
@@ -240,6 +244,7 @@ pub struct App {
 
 struct Foundation {
     scope: AppScope,
+    device: Device,
     secrets: Arc<dyn SecretStore>,
     local: LocalLibrary,
     downloads: Arc<DownloadEngine>,
@@ -320,10 +325,14 @@ impl App {
             scope.store(),
             secrets.clone(),
             config.synthetic_catalog,
+            options.device.clone(),
         ));
 
         *tracking.index.write() = local.mappings.clone();
 
+        let _watching = scope.spawn(options.device.clone().notice_absence());
+
+        let device = options.device.clone();
         let downloads = open_downloads(&scope, downloads_root, address_policy)?;
         let media = Media::new(
             scope.store(),
@@ -349,15 +358,22 @@ impl App {
 
         let _profile = media.activate(profile);
 
-        Ok(Self::assemble(Foundation {
+        let app = Self::assemble(Foundation {
             scope,
+            device,
             secrets,
             local,
             downloads,
             tracking,
             media: Some(media),
             synthetic: config.synthetic_catalog,
-        }))
+        });
+
+        app.streaming
+            .torrents
+            .tidy_after_the_start(&app.scope, app.streamed_torrents());
+
+        Ok(app)
     }
 
     pub fn synthetic() -> Result<Self, StartError> {
@@ -374,11 +390,13 @@ impl App {
             scope.store(),
             secrets.clone(),
             true,
+            Device::default(),
         ));
         let local = empty_local_library(&scope);
 
         Ok(Self::assemble(Foundation {
             scope,
+            device: Device::default(),
             secrets,
             local,
             downloads,
@@ -391,6 +409,7 @@ impl App {
     fn assemble(foundation: Foundation) -> Self {
         let Foundation {
             scope,
+            device,
             secrets,
             local,
             downloads,
@@ -412,7 +431,7 @@ impl App {
             profile_switch: tokio::sync::Mutex::new(()),
             tracking,
             play_queues: binge::PlayQueues::default(),
-            streaming: streaming::StreamingState::new(secrets.clone()),
+            streaming: streaming::StreamingState::new(secrets.clone(), &device),
             extensions: extensions::ExtensionStore::new(store.clone(), secrets.clone()),
             seerr: Arc::new(seerr::SeerrHub::new(store, secrets.clone())),
             autodl: autodl::AutoDownloader::default(),
@@ -421,6 +440,7 @@ impl App {
             lookups: title_metadata::Lookups::default(),
             web_videos: web_video::Cache::default(),
             tts: tts::ReadAloud::default(),
+            device,
             scope,
         }
     }
@@ -920,6 +940,10 @@ impl App {
 
     pub async fn set_settings(&self, settings: ProfileSettings) -> Result<(), ProfileError> {
         self.scope.set_settings(settings).await
+    }
+
+    pub fn device(&self) -> &Device {
+        &self.device
     }
 
     pub fn subscribe_events(&self) -> tokio::sync::broadcast::Receiver<DomainEvent> {

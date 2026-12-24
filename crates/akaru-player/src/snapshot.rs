@@ -226,6 +226,15 @@ impl PlayerSnapshot {
         (duration > 0.0).then(|| (self.position.as_secs_f64() / duration).clamp(0.0, 1.0))
     }
 
+    pub fn shown_frame_rate(&self) -> Option<f64> {
+        let runs = self.phase == PlaybackPhase::Ready && !self.paused;
+
+        self.statistics
+            .container_fps
+            .filter(|_| runs)
+            .map(|rate| rate * self.speed)
+    }
+
     pub(crate) fn rebuild_segments(&mut self) {
         self.segments = Arc::from(seek_segments(
             self.duration.unwrap_or_default(),
@@ -641,6 +650,27 @@ mod tests {
         }
 
         assert_eq!(ObservedProperty::from_userdata(5), None);
+    }
+
+    #[test]
+    fn only_a_running_film_asks_for_a_frame_rate() {
+        let mut snapshot = PlayerSnapshot::new(SessionId(1));
+
+        snapshot.statistics.container_fps = Some(24.0);
+
+        assert_eq!(snapshot.shown_frame_rate(), None);
+
+        snapshot.phase = PlaybackPhase::Ready;
+
+        assert_eq!(snapshot.shown_frame_rate(), Some(24.0));
+
+        snapshot.speed = 1.5;
+
+        assert_eq!(snapshot.shown_frame_rate(), Some(36.0));
+
+        snapshot.paused = true;
+
+        assert_eq!(snapshot.shown_frame_rate(), None);
     }
 
     #[test]

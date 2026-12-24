@@ -22,6 +22,7 @@ export component ReaderDock inherits Rectangle {
     in property <bool> has-previous;
     in property <bool> has-next;
     in property <bool> shown: true;
+    in property <float> read: -1;
     callback close();
     callback previous();
     callback next();
@@ -42,7 +43,22 @@ export component ReaderDock inherits Rectangle {
         height: ReaderRoom.scrubber;
         spacing: 14px;
 
-        ReaderScrubber {
+        if root.count <= 1 && root.read >= 0: Rectangle {
+            cross-axis-self-alignment: center;
+            horizontal-stretch: 1;
+            height: 3px;
+            border-radius: 1.5px;
+            clip: true;
+            background: Theme.ink.with-alpha(0.16);
+
+            Rectangle {
+                x: 0px;
+                width: parent.width * clamp(root.read, 0, 1);
+                background: Theme.ink.with-alpha(0.85);
+            }
+        }
+
+        if root.count > 1 || root.read < 0: ReaderScrubber {
             cross-axis-self-alignment: center;
             count: root.count;
             current: root.current;

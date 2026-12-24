@@ -2,7 +2,6 @@ use std::{
     fs::File,
     io,
     path::{Path, PathBuf},
-    time::Instant,
 };
 
 use akaru_web_video::{Helper, Request, Step, WebLink, WebPick, WebVideoError, WebVideoFound};
@@ -12,7 +11,7 @@ use super::{
     EngineInner,
     files::map_io_error,
     http_transfer::download_attachments,
-    progress::{emit_progress, maybe_emit_progress},
+    progress::{Pulse, emit_progress, maybe_emit_progress},
     settle_web_video,
     worker::WorkerStop,
 };
@@ -96,7 +95,7 @@ pub(super) async fn execute(
     web: WebVideoPayload,
     root: &Path,
     settings: &EngineSettings,
-    last_emit: &mut Instant,
+    pulse: &mut Pulse,
 ) -> Result<(), WorkerStop> {
     let planned = match web.plan {
         WebVideoPlan::File(file) => file,
@@ -162,7 +161,7 @@ pub(super) async fn execute(
                 if joining {
                     emit_progress(inner, job);
                 } else {
-                    maybe_emit_progress(inner, job, last_emit);
+                    maybe_emit_progress(inner, job, pulse);
                 }
 
                 let kept_free = settings.min_free_bytes.saturating_add(if joining {
