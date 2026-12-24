@@ -176,6 +176,9 @@ Some things differ on a real phone from every simulator, and only this keeps the
   last use, and of the episodes it streamed the newest stay, at most 2 GB and for a week
   (`streaming/engine.rs` in `akaru-app`, `keep_newest` in `akaru-torrent`). A desktop keeps one
   engine for the whole run and all it streamed.
+- Covers and seek pictures lie in the folder for caches of the system (`Library/Caches`, and `cache`
+  beside the files of the app on Android), which it may empty when room gets short. A phone fills it
+  with 256 MB of each at most.
 - Android has no home folder for an app, so the torrent engine is told where to keep its list of
   peers, and libass finds no fonts there, so subtitles bring Inter along. It knows Latin, Greek and
   Cyrillic letters; other writing needs the fonts that are inside of the video.

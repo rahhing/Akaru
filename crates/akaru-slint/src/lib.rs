@@ -85,6 +85,11 @@ use crate::{
 
 const SYNTHETIC_SOURCE: &str = "akaru-synthetic";
 const PROFILE_NAME: &str = "Default";
+const SEEK_PICTURES_ROOM: u64 = if cfg!(mobile) {
+    256 * 1024 * 1024
+} else {
+    storyboard::DEFAULT_BUDGET
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LaunchError {
@@ -426,7 +431,7 @@ fn bind_session(
             Some(directory) => directory.path().join("storyboards"),
             None => loader::cache_directory().join("storyboards"),
         },
-        storyboard::DEFAULT_BUDGET,
+        SEEK_PICTURES_ROOM,
     );
     let cards = Cards::new(artwork.clone(), frames);
 
