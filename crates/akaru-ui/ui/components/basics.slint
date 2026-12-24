@@ -312,13 +312,14 @@ export component Waiting inherits Rectangle {
 
     breath := Breath { active: root.active; }
 
-    height: 56px;
+    height: max(56px, words.preferred-height);
     border-radius: Tokens.radius-lg;
     background: Theme.gray-900;
     border-width: 1px;
     border-color: Theme.border;
 
-    HorizontalLayout {
+    words := HorizontalLayout {
+        padding: 11px;
         padding-left: 16px;
         padding-right: 16px;
         spacing: 12px;

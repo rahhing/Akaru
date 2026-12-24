@@ -22,6 +22,7 @@ export global Form {
     out property <length> tap-room: self.touch ? 10px : 4px;
     out property <bool> picks-files: !self.touch;
     out property <string> machine: self.touch ? "device" : "computer";
+    out property <string> in-browser: self.touch ? "" : " in your browser";
     in-out property <bool> back-shown;
     in-out property <length> keyboard;
 
