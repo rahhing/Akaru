@@ -7,6 +7,7 @@ import { Tokens } from "generated/tokens.slint";
 import { StyleSheet } from "components/style-picker.slint";
 import { Form } from "form.slint";
 import { HomeData } from "pages.slint";
+import { ShellLayout } from "settings-data.slint";
 import { Look, Styles } from "styles.slint";
 
 export global SmartHome {
@@ -19,6 +20,10 @@ export global SmartHome {
     in-out property <int> pin-count;
     callback adjust(int);
     callback refresh();
+}
+
+component RowEnd inherits Rectangle {
+    height: 0px;
 }
 
 component HomeControlRow inherits Rectangle {
@@ -64,6 +69,8 @@ export component HomePage inherits Rectangle {
     property <int> shown-panel;
     property <float> panel-presence: root.panel != 0 ? 1 : 0;
     property <float> style-sheet: root.choosing ? 1 : 0;
+    property <length> above: Form.phone ? Form.safe.top : 0px;
+    property <length> room: root.height - root.above - (Form.phone ? ShellLayout.bottom-overlay : 0px);
 
     animate style-presence { duration: root.settled ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     animate panel-presence { duration: root.panel != 0 ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
@@ -117,9 +124,9 @@ export component HomePage inherits Rectangle {
 
         panel := Rectangle {
             x: round((parent.width - self.width) / 2px) * 1px;
-            y: round((parent.height - self.height) / 2px) * 1px + (1 - root.panel-presence) * Motion.rise;
+            y: root.above + round((root.room - self.height) / 2px) * 1px + (1 - root.panel-presence) * Motion.rise;
             width: min(660px, root.width - 2 * PageLayout.gutter(root.width));
-            height: min(root.height - 96px, panel-body.preferred-height);
+            height: min(root.room - (Form.phone ? 24px : 96px), panel-body.preferred-height);
             border-radius: Look.panel-corner;
             border-width: 1px;
             border-color: Theme.ink.with-alpha(0.12);
@@ -200,8 +207,9 @@ export component HomePage inherits Rectangle {
                         font-size: Tokens.text-sm;
                         wrap: word-wrap;
                     }
-                    HorizontalLayout {
-                        spacing: 6px;
+                    FlexboxLayout {
+                        spacing-horizontal: 6px;
+                        spacing-vertical: Form.phone ? 8px : 4px;
                         Button {
                             rounded: true;
                             text: SmartHome.mood;
@@ -220,9 +228,7 @@ export component HomePage inherits Rectangle {
                             enabled: !HomeData.panel-busy;
                             clicked => { SmartHome.adjust(2); }
                         }
-                    }
-                    HorizontalLayout {
-                        spacing: 6px;
+                        if !Form.phone: RowEnd { width: panel.width - 48px; }
                         Button {
                             rounded: true;
                             text: SmartHome.unstarted ? "Not started" : "Started or not";
@@ -241,17 +247,15 @@ export component HomePage inherits Rectangle {
                             enabled: !HomeData.panel-busy && HomeData.panel-rows.length == 3;
                             clicked => { SmartHome.adjust(6); }
                         }
-                    }
-                    if root.shown-panel == 4: HorizontalLayout {
-                        spacing: 6px;
-                        Button {
+                        if !Form.phone && root.shown-panel == 4: RowEnd { width: panel.width - 48px; }
+                        if root.shown-panel == 4: Button {
                             rounded: true;
                             text: SmartHome.pinned ? "Unpin from Home" : "Pin to Home";
                             intent: ButtonIntent.white;
                             enabled: !HomeData.panel-busy;
                             clicked => { SmartHome.adjust(5); }
                         }
-                        if SmartHome.pin-count > 0: Button {
+                        if root.shown-panel == 4 && SmartHome.pin-count > 0: Button {
                             rounded: true;
                             text: "Next pinned shelf (\{SmartHome.pin-count})";
                             enabled: !HomeData.panel-busy;
@@ -268,7 +272,9 @@ export component HomePage inherits Rectangle {
                 }
 
                 if HomeData.panel-rows.length > 0: Flickable {
-                    height: min(max(86px, root.height - (root.shown-panel >= 4 ? 415px : 300px)), panel-list.preferred-height);
+                    preferred-height: Form.phone ? panel-list.preferred-height
+                        : min(max(86px, root.height - (root.shown-panel >= 4 ? 415px : 300px)), panel-list.preferred-height);
+                    min-height: Form.phone ? min(54px, panel-list.preferred-height) : self.preferred-height;
                     content-height: panel-list.preferred-height;
                     content-width: self.width;
 
