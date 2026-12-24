@@ -2,9 +2,10 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use akaru_app::{AniListId, Reminder, SettingsTab, TitleKey};
 use akaru_stage::{Service, words::ANIME};
+use i_slint_core::{input::TouchPhase, lengths::LogicalPoint};
 use slint::{ComponentHandle, PhysicalSize};
 
-use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone, track::connect_anilist};
+use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone, track::connect_anilist, watch};
 use crate::{
     MotorTap, PageKind, ReminderData, SettingsData, SettingsPanel,
     loader::Source,
@@ -19,6 +20,8 @@ const SMALL_PHONE: PhysicalSize = PhysicalSize::new(360, 740);
 const REASON: &str = "This device doesn’t allow them yet, Open settings";
 const APART: Duration = Duration::from_millis(120);
 const LONG_ENOUGH: Duration = Duration::from_millis(700);
+const STEPS: u8 = 10;
+const BETWEEN_STEPS: Duration = Duration::from_millis(40);
 
 fn is_told_about_episodes(size: PhysicalSize) {
     let live = Live::new(size);
@@ -189,6 +192,49 @@ fn feels_a_held_card(size: PhysicalSize) {
     assert_eq!(felt.borrow().as_slice(), [MotorTap::Firm]);
 }
 
+fn feels_the_end_of_an_intro(size: PhysicalSize) {
+    let live = Live::new(size);
+    let felt = Rc::new(RefCell::new(Vec::new()));
+
+    motor::bind(&live.ui, {
+        let felt = felt.clone();
+
+        move |tap| felt.borrow_mut().push(tap)
+    });
+
+    watch::sign_in(&live, Service::Jellyfin);
+    watch::open_series(&live);
+    watch::play(&live, 0);
+    live.rest();
+    felt.borrow_mut().clear();
+
+    for (from, to, expected) in [
+        (0.9, 0.5, [].as_slice()),
+        (0.5, 0.1, &[MotorTap::Step]),
+        (0.1, 0.2, &[]),
+        (0.2, 0.6, &[MotorTap::Step]),
+    ] {
+        drags_the_line(&live, from, to);
+
+        assert_eq!(felt.take(), expected, "from {from} to {to}");
+    }
+}
+
+fn drags_the_line(live: &Live, from: f32, to: f32) {
+    let line = live.placed_named("Seek").unwrap();
+    let share = |at: f32| LogicalPoint::new(line.min_x() + line.width() * at, line.center().y);
+
+    live.touch(share(from), TouchPhase::Started);
+    for step in 1..=STEPS {
+        let done = f32::from(step) / f32::from(STEPS);
+
+        live.touch(share(from + (to - from) * done), TouchPhase::Moved);
+        live.wait(BETWEEN_STEPS);
+    }
+    live.touch(share(to), TouchPhase::Ended);
+    live.rest();
+}
+
 #[test]
 fn a_phone_tells_about_new_episodes() {
     if runs_alone(ALONE, "a_phone_tells_about_new_episodes") {
@@ -231,5 +277,12 @@ fn a_tap_that_starts_akaru_leaves_home_behind_the_title() {
 fn a_held_card_is_felt_on_a_phone() {
     if runs_alone(ALONE, "a_held_card_is_felt_on_a_phone") {
         feels_a_held_card(PHONE);
+    }
+}
+
+#[test]
+fn the_end_of_an_intro_is_felt_on_a_phone() {
+    if runs_alone(ALONE, "the_end_of_an_intro_is_felt_on_a_phone") {
+        feels_the_end_of_an_intro(PHONE);
     }
 }
