@@ -14,6 +14,7 @@ const ENDPOINT: &str = "https://api.mangaupdates.com/v1";
 const RETENTION: Duration = Duration::from_secs(30 * 86400);
 const DETAILS: Duration = Duration::from_secs(3 * 86400);
 const SPACING: Duration = Duration::from_millis(1100);
+const BRIEF_STATUS: usize = 32;
 const EXCLUDED: [&str; 7] = [
     "Adult",
     "Hentai",
@@ -336,6 +337,7 @@ impl Series {
         let status = self
             .status
             .and_then(|s| s.lines().map(clean).find(|line| !line.is_empty()))
+            .and_then(|line| brief_status(&line))
             .unwrap_or_else(|| match self.completed {
                 Some(true) => "Complete".into(),
                 Some(false) => "Ongoing".into(),
@@ -388,6 +390,35 @@ impl Series {
 
 fn title(raw: &str) -> String {
     raw.trim().trim_end_matches(" (Novel)").trim().to_owned()
+}
+
+fn brief_status(line: &str) -> Option<String> {
+    let brief = |text: &str| (1..=BRIEF_STATUS).contains(&text.chars().count());
+
+    if brief(line) {
+        return Some(line.to_owned());
+    }
+
+    let count = ["//", " | ", " + ", "; "]
+        .into_iter()
+        .fold(line, |rest, mark| rest.split(mark).next().unwrap_or(rest))
+        .trim();
+    let state = line
+        .rsplit_once('(')
+        .and_then(|(_, rest)| rest.split(')').next())
+        .unwrap_or_default()
+        .trim();
+
+    let whole = if state.is_empty() || count.contains('(') {
+        count.to_owned()
+    } else {
+        format!("{count} ({state})")
+    };
+
+    [whole.as_str(), state]
+        .into_iter()
+        .find(|text| brief(text))
+        .map(str::to_owned)
 }
 
 fn clean(raw: &str) -> String {
@@ -528,6 +559,28 @@ mod tests {
         );
         assert_eq!(status(json!(" \n ")), "Complete");
         assert_eq!(status(Value::Null), "Complete");
+    }
+
+    #[test]
+    fn a_status_is_short_enough_to_stand_beside_the_other_facts() {
+        for (line, brief) in [
+            (
+                "8 Volumes // 244 Chapters + 8 Extras (Complete)",
+                Some("8 Volumes (Complete)"),
+            ),
+            (
+                "12 Volumes (Ongoing) | 340 Chapters in the web version (Complete)",
+                Some("12 Volumes (Ongoing)"),
+            ),
+            (
+                "The author stopped after the second book of the series (Hiatus)",
+                Some("Hiatus"),
+            ),
+            ("1,204 Chapters (Ongoing)", Some("1,204 Chapters (Ongoing)")),
+            ("The author wrote this story in three separate parts", None),
+        ] {
+            assert_eq!(super::brief_status(line).as_deref(), brief, "{line}");
+        }
     }
 
     #[test]
