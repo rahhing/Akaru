@@ -1064,7 +1064,7 @@ export component AppWindow inherits Window {
             x: ShellLayout.left;
             y: ShellLayout.top;
             width: root.width - ShellLayout.left - ShellLayout.right;
-            height: root.height - ShellLayout.top - ShellLayout.bottom;
+            height: root.height - ShellLayout.top - (Form.phone ? 0px : ShellLayout.bottom);
         }
 
         spotlight := SpotlightPresence { open: SpotlightData.open; }

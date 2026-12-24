@@ -650,7 +650,7 @@ export component SeerrSheet inherits Modal {
 
     if SeerrData.sheet-pick-seasons: ScrollView {
         enabled: root.active;
-        height: min(240px, max(84px, root.room - root.others), SeerrData.sheet-seasons.length * 42px);
+        height: Form.sideways ? SeerrData.sheet-seasons.length * 42px : min(240px, max(84px, root.room - root.others), SeerrData.sheet-seasons.length * 42px);
         content-width: self.width;
 
         VerticalLayout {

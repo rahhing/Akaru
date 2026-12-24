@@ -1,7 +1,7 @@
 import { RailState, RailTouch, RailViewport, ShelfHeading } from "components/carousel.slint";
 import { Popout } from "components/overlay.slint";
 import { PageHeading, SheetTitle } from "pages-frame.slint";
-import { ListView, ScrollView } from "components/scroll.slint";
+import { ListView, ScrollBar, ScrollView } from "components/scroll.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { Button, ButtonIntent, Controls, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
@@ -821,17 +821,13 @@ export component LiveTvPage inherits Rectangle {
     }
 }
 
-component RecordingSheet inherits Popout {
-    sheet: true;
+component RecordingForm inherits Rectangle {
     property <length> value-width: Form.slim ? 120px : 180px;
     in property <int> kind;
+    in property <bool> whole;
     in property <length> parent-height;
+    out property <length> wanted-height: body.preferred-height + 48px;
     property <bool> active: LiveTvData.dialog > 0 && !LiveTvData.dialog-busy;
-    in property <length> parent-width;
-    width: min(548px, root.parent-width - 32px);
-    height: min(root.parent-height - 32px, body.preferred-height + 48px);
-
-    TouchArea { enabled: LiveTvData.dialog > 0; }
 
     body := VerticalLayout {
         x: 24px;
@@ -892,7 +888,7 @@ component RecordingSheet inherits Popout {
             }
 
             ScrollView {
-                height: min(max(90px, root.parent-height - 416px), 280px, LiveTvData.options.length * 45px);
+                height: root.whole ? LiveTvData.options.length * 45px : min(max(90px, root.parent-height - 416px), 280px, LiveTvData.options.length * 45px);
                 property <int> selected: FocusState.index-in(Ids.live-tv, 6);
                 changed selected => {
                     if self.selected >= 0 {
@@ -1002,7 +998,49 @@ component RecordingSheet inherits Popout {
     }
 }
 
+component RecordingSheet inherits Popout {
+    sheet: true;
+    in property <int> kind;
+    in property <length> parent-width;
+    in property <length> parent-height;
+    property <bool> short: Form.touch && root.parent-height < 600px;
+    width: min(548px, root.parent-width - 32px);
+    height: min(root.parent-height - 32px, questions.wanted-height);
+
+    TouchArea { enabled: LiveTvData.dialog > 0; }
+
+    pane := Flickable {
+        width: root.width;
+        height: root.height;
+        content-width: self.width;
+        content-height: root.short ? max(self.height, questions.wanted-height) : self.height;
+        interactive: root.short && self.content-height > self.height;
+        mouse-drag-pan-enabled: false;
+
+        questions := RecordingForm {
+            width: pane.content-width;
+            height: pane.content-height;
+            kind: root.kind;
+            whole: root.short;
+            parent-height: root.parent-height;
+        }
+    }
+
+    if root.short: ScrollBar {
+        x: root.width - self.width;
+        y: 20px;
+        width: 14px;
+        height: root.height - 40px;
+        page: pane.height;
+        maximum: pane.content-height - pane.height - 1px;
+        value <=> pane.content-y;
+        ink: Theme.ink;
+    }
+}
+
 export component LiveTvDialog inherits Rectangle {
+    property <length> above: Form.touch ? Form.safe.top : 0px;
+    property <length> room: root.height - root.above - (Form.touch ? max(Form.keyboard, Form.safe.bottom) : 0px);
     property <bool> opened: LiveTvData.dialog > 0;
     property <float> presence: root.opened ? 1 : 0;
     property <int> current: LiveTvData.dialog;
@@ -1022,10 +1060,10 @@ export component LiveTvDialog inherits Rectangle {
         RecordingSheet {
             presence: root.presence;
             kind: root.kind;
-            parent-height: root.height;
+            parent-height: root.room;
             parent-width: root.width;
             x: round((parent.width - self.width) / 2 / 1px) * 1px;
-            y: round((parent.height - self.height) / 2 / 1px) * 1px + (1 - root.presence) * Motion.rise;
+            y: root.above + round((root.room - self.height) / 2 / 1px) * 1px + (1 - root.presence) * Motion.rise;
         }
     }
 }

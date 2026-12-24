@@ -381,7 +381,7 @@ export component LinkModal inherits Modal {
 
     if LinkData.panel == LinkPanel.overview: SheetScroll {
         active: root.active;
-        limit: max(94px, min(Form.slim ? 440px : 330px, root.room - 284px));
+        limit: Form.sideways ? 100000px : max(94px, min(Form.slim ? 440px : 330px, root.room - 284px));
 
         if LinkData.tab == 0: VerticalLayout {
             spacing: 8px;

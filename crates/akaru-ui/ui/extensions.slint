@@ -648,7 +648,7 @@ component ExtensionSheet inherits Modal {
     }
 
     ScrollView {
-        height: min(details.preferred-height, max(160px, root.height - root.around));
+        height: min(details.preferred-height, max(Form.sideways ? 130px : 160px, root.height - root.around));
         content-width: self.width;
         content-height: details.preferred-height;
         content-y: ExtensionsData.focus-preferences ? min(0px, self.visible-height - self.content-height) : 0px;
