@@ -193,7 +193,8 @@ export component SpotlightOverlay inherits Rectangle {
         property <length> tile-limit: clamp((self.room - self.foot - 130px) * 0.69, 72px, 148px);
         property <int> fitting: clamp(Form.slim ? ceil(self.places) : floor(self.places), 1, 5);
         property <length> tile: min(self.tile-limit, (self.inside - (self.fitting - 1) * self.gap) / self.fitting);
-        property <length> step: self.fitting > 1 ? (self.inside - self.tile) / (self.fitting - 1) : 0px;
+        property <length> step: self.fitting <= 1 ? 0px
+            : Form.sideways ? (self.inside + self.gap) / self.fitting : (self.inside - self.tile) / (self.fitting - 1);
         property <length> picture: round(self.tile * 1.45 / 1px) * 1px;
         property <length> covers-height: self.covered ? self.picture + 50px : 0px;
         property <length> link-height: SpotlightData.linked ? card.height : 0px;
@@ -274,8 +275,9 @@ export component SpotlightOverlay inherits Rectangle {
                         visible: index < panel.fitting;
                         x: index * panel.step;
                         y: 0px;
-                        width: panel.tile;
+                        width: Form.sideways ? max(panel.tile, panel.step - panel.gap) : panel.tile;
                         height: panel.covers-height;
+                        picture-width: panel.tile;
                         picture-height: panel.picture;
                         cover: cover;
                         chosen: index == SpotlightData.cover && SpotlightData.row < 0 && SpotlightData.tool < 0;

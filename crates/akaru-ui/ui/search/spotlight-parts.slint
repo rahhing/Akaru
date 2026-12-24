@@ -15,6 +15,7 @@ import { SpotlightCover, SpotlightGroup, SpotlightLink, SpotlightRow, SpotlightT
 export component CoverTile inherits Rectangle {
     in property <SpotlightCover> cover;
     in property <bool> chosen;
+    in property <length> picture-width: root.width;
     in property <length> picture-height;
     callback clicked();
 
@@ -23,8 +24,9 @@ export component CoverTile inherits Rectangle {
     accessible-action-default => { root.clicked(); }
 
     Rectangle {
+        x: 0px;
         y: lift.rise;
-        width: parent.width;
+        width: root.picture-width;
         height: root.picture-height;
         border-radius: Look.card-corner;
         clip: true;
@@ -53,7 +55,9 @@ export component CoverTile inherits Rectangle {
     }
 
     lift := CardLift {
+        x: 0px;
         y: self.rise;
+        width: root.picture-width;
         height: root.picture-height;
         hovered: root.chosen;
     }
