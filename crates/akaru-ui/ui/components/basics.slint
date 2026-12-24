@@ -264,6 +264,7 @@ export component Checkbox inherits Rectangle {
     accessible-role: checkbox;
     accessible-label: root.text;
     accessible-enabled: root.enabled && root.interactive;
+    accessible-checkable: true;
     accessible-checked: root.checked;
     accessible-action-default => { root.toggle(); }
 

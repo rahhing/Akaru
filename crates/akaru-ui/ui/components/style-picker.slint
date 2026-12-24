@@ -54,6 +54,7 @@ export component StyleTile inherits Rectangle {
 
     accessible-role: radio-button;
     accessible-label: root.option.name + ", " + root.option.line;
+    accessible-checkable: true;
     accessible-checked: root.current;
     accessible-action-default => { root.chosen(); }
 

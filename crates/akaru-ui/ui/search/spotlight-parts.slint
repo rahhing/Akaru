@@ -516,6 +516,7 @@ export component LinkCard inherits Rectangle {
                 text: quality;
                 chosen: index == root.link.quality;
                 accessible-role: radio-button;
+                accessible-checkable: true;
                 accessible-checked: self.chosen;
                 init => { self.follow(); }
                 changed chosen => { self.follow(); }

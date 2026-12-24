@@ -200,6 +200,7 @@ component ThemeTile inherits Rectangle {
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     accessible-role: radio-button;
     accessible-label: BookLook.themes[root.theme];
+    accessible-checkable: true;
     accessible-checked: root.selected;
     accessible-action-default => { root.clicked(); }
 

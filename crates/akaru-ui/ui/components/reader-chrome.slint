@@ -111,6 +111,7 @@ export component OptionTile inherits Rectangle {
 
     accessible-role: radio-button;
     accessible-label: root.text;
+    accessible-checkable: true;
     accessible-checked: root.selected;
     accessible-action-default => { if root.enabled { root.clicked(); } }
 

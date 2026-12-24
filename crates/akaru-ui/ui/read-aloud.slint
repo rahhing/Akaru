@@ -162,6 +162,7 @@ component ModelCard inherits Surface {
     height: 166px;
     accessible-role: radio-button;
     accessible-label: model.name;
+    accessible-checkable: true;
     accessible-checked: chosen;
     accessible-action-default => { TtsData.choose(root.index); }
     touch := PressArea { radius: root.border-radius; clicked => { TtsData.choose(root.index); } }
@@ -277,6 +278,7 @@ component Voices inherits VerticalLayout {
             pressed: hit.pressed;
             accessible-role: radio-button;
             accessible-label: voice.name + ", " + voice.detail;
+            accessible-checkable: true;
             accessible-checked: TtsData.voice == index;
             accessible-action-default => { TtsData.command("voice", index); }
             hit := PressArea { radius: line.border-radius; clicked => { TtsData.command("voice", index); } }

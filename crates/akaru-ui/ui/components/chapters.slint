@@ -34,6 +34,7 @@ export component TickBox inherits Rectangle {
     accessible-role: checkbox;
     in property <string> label: root.text;
     accessible-label: root.label;
+    accessible-checkable: true;
     accessible-checked: root.checked;
     accessible-action-default => { root.toggled(); }
 

@@ -47,6 +47,7 @@ component SettingsPopover inherits PagePanel {
                 focused: FocusState.visible && ScheduleData.overlay-focus == index;
                 accessible-role: radio-button;
                 accessible-label: label;
+                accessible-checkable: true;
                 accessible-checked: ScheduleData.release-filter == index;
                 accessible-action-default => { ScheduleData.set-release-filter(index); }
 
@@ -100,6 +101,7 @@ component SettingsPopover inherits PagePanel {
             height: 36px;
             accessible-role: checkbox;
             accessible-label: label;
+            accessible-checkable: true;
             accessible-checked: index == 0 ? ScheduleData.show-watched-marks : ScheduleData.show-still-images;
             accessible-action-default => {
                 if index == 0 { ScheduleData.toggle-watched-marks(); }
