@@ -368,7 +368,7 @@ component NovelEntry inherits Rectangle {
                 read: NovelsData.read-count;
                 total: NovelsData.available-count;
 
-                if NovelsData.read-label != "": Button {
+                if !Navigation.starts-title && NovelsData.read-label != "": Button {
                     text: NovelsData.read-label;
                     size: head.actions-size;
                     has-icon: true;

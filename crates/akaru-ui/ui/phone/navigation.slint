@@ -19,6 +19,7 @@ component ThumbTab inherits Rectangle {
     callback clicked();
 
     property <length> word-width: root.item.key == -1 ? 26px : word.preferred-width;
+    property <float> raised: root.lit ? 1 : 0;
 
     horizontal-stretch: root.worded ? 0 : 1;
     min-width: root.worded ? root.word-width : 0px;
@@ -32,9 +33,11 @@ component ThumbTab inherits Rectangle {
     accessible-action-default => { root.clicked(); }
 
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    animate raised { duration: Motion.glide; easing: Tokens.ease-glide; }
 
     if !root.worded: sign := GlowIcon {
-        y: (root.height - 43px) / 2;
+        y: (root.height - 43px) / 2 - root.raised * 2px;
+        transform-scale: 1 + root.raised * 0.1;
         source: root.item.icon;
         size: 25px;
         rest: 0.56;
@@ -64,6 +67,7 @@ component ThumbTab inherits Rectangle {
 
     word := GlowText {
         visible: root.worded && root.item.key != -1;
+        transform-scale: 1 + root.raised * 0.07;
         width: parent.width;
         text: root.item.label;
         font-size: 16px;

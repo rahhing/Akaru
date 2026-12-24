@@ -6,7 +6,7 @@ use i_slint_core::{
     input::{FocusReason, TouchHistory, TouchPhase},
     items::{Flickable, ItemRc, TextInput},
     lengths::{LogicalPoint, LogicalRect, LogicalSize},
-    platform::{InternalEvent, WindowEvent},
+    platform::{InternalEvent, WindowEvent, WindowEventDispatchResult},
     window::WindowInner,
 };
 use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel};
@@ -245,6 +245,26 @@ impl Walk {
     fn back(&self) {
         self.ui.global::<Form>().invoke_back();
         self.settle();
+    }
+
+    fn press_back(&self) -> bool {
+        let text: slint::SharedString = slint::platform::Key::Back.into();
+        let window = self.ui.window();
+
+        let taken = [
+            WindowEvent::KeyPressed { text: text.clone() },
+            WindowEvent::KeyReleased { text },
+        ]
+        .map(|event| {
+            matches!(
+                window.dispatch_event_with_result(event),
+                Ok(WindowEventDispatchResult::Accepted)
+            )
+        });
+
+        self.wait(Duration::from_millis(400));
+
+        taken.contains(&true)
     }
 
     fn named(&self, name: &str) -> Option<LogicalRect> {
@@ -797,4 +817,54 @@ fn the_keyboard_never_covers_the_field_that_is_written_in() {
 
     assert!(hidden.is_empty(), "{hidden:#?}");
     assert!(walk.fields.get() > 15, "{}", walk.fields.get());
+}
+
+#[test]
+fn the_back_gesture_closes_what_is_open_and_leaves_the_app_from_home() {
+    if !runs_alone("the_back_gesture_closes_what_is_open_and_leaves_the_app_from_home") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let menu = walk.ui.global::<TitleMenu>();
+    let link = walk.ui.global::<LinkData>();
+    let spotlight = walk.ui.global::<SpotlightData>();
+
+    walk.settle();
+    walk.open(Page::title(synthetic_key("1")), PageKind::Title);
+
+    assert!(walk.ui.global::<Form>().get_back_shown());
+
+    menu.set_open(true);
+    walk.wait(Duration::from_millis(400));
+
+    assert!(walk.press_back());
+    assert!(!menu.get_open());
+    assert_eq!(walk.ui.get_page(), PageKind::Title);
+
+    walk.show_places(true);
+
+    assert!(walk.press_back());
+    assert!(!walk.ui.global::<NavState>().get_more_open());
+    assert_eq!(walk.ui.get_page(), PageKind::Title);
+
+    link.set_open(true);
+    walk.wait(Duration::from_millis(400));
+
+    assert!(walk.press_back());
+    assert!(!link.get_open());
+
+    spotlight.set_open(true);
+    walk.wait(Duration::from_millis(400));
+
+    assert!(walk.press_back());
+    assert!(!spotlight.get_open());
+
+    assert!(walk.press_back());
+
+    walk.settle();
+
+    assert_eq!(walk.ui.get_page(), PageKind::Home);
+    assert!(!walk.press_back());
+    assert_eq!(walk.ui.get_page(), PageKind::Home);
 }

@@ -6,7 +6,7 @@ use slint::ComponentHandle;
 
 use super::Router;
 use crate::{
-    AppWindow, FieldFocus, FocusState, Ids, LinkData, NavState, Navigation, NavigationEdge,
+    AppWindow, FieldFocus, FocusState, Form, Ids, LinkData, NavState, Navigation, NavigationEdge,
     NoticeData, PlaybackFailure, ProfilesData, SearchData, ShellLayout, SpotlightData, TtsData,
     TtsPanel,
     focus::{self, Chrome},
@@ -109,6 +109,12 @@ impl Router {
             && let Some(handled) = self.roams(&ui, &controller, pressed)
         {
             return handled;
+        }
+
+        let by_finger = ui.global::<Form>().get_touch() && !ui.global::<FocusState>().get_visible();
+
+        if by_finger && closes(pressed) {
+            return controller.back() || self.back();
         }
 
         let step = controller.focus().borrow_mut().handle(&ui, pressed);

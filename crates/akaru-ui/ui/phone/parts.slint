@@ -161,6 +161,8 @@ export component WordTabs inherits Flickable {
         spacing: 22px;
 
         for word[index] in root.words: Rectangle {
+            property <float> raised: index == root.current ? 1 : 0;
+
             width: name.text-width;
             accessible-role: tab;
             accessible-label: word;
@@ -168,7 +170,10 @@ export component WordTabs inherits Flickable {
             accessible-item-selected: index == root.current;
             accessible-action-default => { root.chosen(index); }
 
+            animate raised { duration: Motion.glide; easing: Tokens.ease-glide; }
+
             name := GlowText {
+                transform-scale: 1 + 0.05 * parent.raised;
                 text: word;
                 font-size: root.font-size;
                 font-weight: Tokens.weight-semibold;

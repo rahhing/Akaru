@@ -4,6 +4,7 @@ import { TitleData } from "../pages.slint";
 import { Button, ButtonIntent, IconButton } from "../components/buttons.slint";
 import { DownloadButton } from "../components/download-button.slint";
 import { DiscordData, IncognitoButton } from "../components/incognito.slint";
+import { Navigation } from "../navigation/model.slint";
 import { WorkHead } from "head.slint";
 import { ShownTitle } from "model.slint";
 
@@ -19,7 +20,7 @@ export component TitleActions inherits HorizontalLayout {
     spacing: 10px;
     alignment: start;
 
-    if ShownTitle.has-source: Button {
+    if ShownTitle.has-source && !Navigation.starts-title: Button {
         z: 1;
         size: root.size;
         text: ShownTitle.play-label;

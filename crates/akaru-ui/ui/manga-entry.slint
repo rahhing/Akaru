@@ -528,7 +528,7 @@ component WideEntry inherits Rectangle {
                 read: MangaData.progress-text != "" ? MangaData.progress-text.to-float() : MangaData.read-count;
                 total: MangaData.total-text.is-float() ? MangaData.total-text.to-float() : MangaData.available-count;
 
-                if MangaData.read-label != "": Button {
+                if !Navigation.starts-title && MangaData.read-label != "": Button {
                     text: MangaData.read-label;
                     icon: @image-url("assets/icons/book-open.svg");
                     has-icon: true;
