@@ -220,16 +220,29 @@ export component AppWindow inherits Window {
         PagePlace.name = root.shown-name;
         root.measure();
         PageLayout.page-width = root.page-area;
-        Form.safe = root.insets;
+        root.keep-clear();
         Form.back-shown = root.nested;
     }
     changed width => { root.measure(); }
     changed height => { root.measure(); }
 
+    property <bool> gives-way: VideoData.small-window && !Motion.seen;
+    changed gives-way => {
+        root.measure();
+        root.keep-clear();
+        if !root.gives-way { root.reclaim-keys(); }
+    }
+
     function measure() {
-        PageLayout.window-width = root.width;
-        Form.width = root.width;
-        Form.height = root.height;
+        if !root.gives-way {
+            PageLayout.window-width = root.width;
+            Form.width = root.width;
+            Form.height = root.height;
+        }
+    }
+
+    function keep-clear() {
+        if !root.gives-way { Form.safe = root.insets; }
     }
 
     property <SafeEdges> insets: {
@@ -238,7 +251,7 @@ export component AppWindow inherits Window {
         top: root.safe-area-insets.top,
         bottom: root.safe-area-insets.bottom,
     };
-    changed insets => { Form.safe = root.insets; }
+    changed insets => { root.keep-clear(); }
     property <length> keyboard: root.virtual-keyboard-size.height > 0px ? max(0px, root.height - root.virtual-keyboard-position.y) : 0px;
     changed keyboard => {
         Form.keyboard = root.keyboard;
@@ -418,6 +431,7 @@ export component AppWindow inherits Window {
     }
 
     keys := FocusScope {
+        visible: !root.gives-way;
         property <bool> trapped: profile-menu.open || editor.open || token.open || (root.page == PageKind.match-inbox && (MatchInboxData.manage-roots || InboxPreview.changes.length > 0)) || (root.page == PageKind.profiles && ProfilesData.unlocking >= 0) || (root.page == PageKind.settings && SettingsData.license != "") || request.open
             || plex.open || link.open || chat.open || title-menu.open || list-menu.open
             || metadata.open || matching.open || order.open || notifications.open;

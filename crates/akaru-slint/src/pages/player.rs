@@ -63,6 +63,8 @@ mod presence;
 mod previews;
 mod rest;
 mod shelf;
+#[cfg(mobile)]
+mod small_window;
 mod sound_and_text;
 mod statistics;
 mod touch;
@@ -386,17 +388,16 @@ impl PlayerHost {
     }
 
     fn place_video(&self, ui: &AppWindow) {
-        let Some(presenter) = self.presenter() else {
-            return;
-        };
+        if let Some(presenter) = self.presenter() {
+            presenter.set_video_frame(self.framed(ui));
+        }
+    }
+
+    fn framed(&self, ui: &AppWindow) -> Option<VideoFrame> {
         let scale = ui.window().scale_factor();
         let size = ui.window().size().to_logical(scale);
 
-        presenter.set_video_frame(framed_video(
-            self.frame.get(),
-            [size.width, size.height],
-            scale,
-        ));
+        framed_video(self.frame.get(), [size.width, size.height], scale)
     }
 
     fn frost(&self, regions: &ModelRc<VideoFrostRect>) {
@@ -812,6 +813,8 @@ pub struct PlayerController {
     pip: RefCell<Option<pip::Pip>>,
     #[cfg(target_os = "macos")]
     pip_restored: Cell<bool>,
+    #[cfg(mobile)]
+    small_window: small_window::State,
 }
 
 enum NextItem {
@@ -1116,6 +1119,8 @@ impl PlayerController {
             pip: RefCell::default(),
             #[cfg(target_os = "macos")]
             pip_restored: Cell::new(false),
+            #[cfg(mobile)]
+            small_window: small_window::State::default(),
         });
         let data = ui.global::<VideoData>();
 
@@ -1190,6 +1195,8 @@ impl PlayerController {
         controller.start_ticking();
         controller.restart_hide_timer();
         controller.follow_device();
+        #[cfg(mobile)]
+        controller.follow_small_window();
 
         Ok(controller)
     }
@@ -2171,6 +2178,8 @@ impl PlayerController {
     fn send(&self, command: PlayerCommand) {
         self.look_closely();
         drop(self.session.send(command));
+        #[cfg(mobile)]
+        self.sync_small_window_soon();
     }
 
     fn rebuild(&self, menu: bool) {
@@ -2178,7 +2187,7 @@ impl PlayerController {
             return;
         };
         let data = ui.global::<VideoData>();
-        let shown = Self::controls_shown(&data);
+        let shown = Self::controls_shown(&data, form::is_touched(&self.ctx.ui));
 
         self.shown_controls.set(shown);
 
@@ -2234,13 +2243,18 @@ impl PlayerController {
         focus.sync(&ui);
     }
 
-    fn controls_shown(data: &VideoData<'_>) -> controls::Shown {
+    fn controls_shown(data: &VideoData<'_>, touched: bool) -> controls::Shown {
         controls::Shown {
             back: data.get_can_go_back(),
             live: data.get_live(),
             jumps: data.get_can_seek(),
             episodes: data.get_episodes_available(),
             tight: data.get_tight(),
+            small_window: if touched {
+                data.get_small_window_offered()
+            } else {
+                !data.get_tight()
+            },
             skip: !data.get_skip_label().is_empty(),
             up_next: !data.get_up_next().is_empty(),
             in_sheet: data.get_trailer() && !data.get_fullscreen() && !data.get_compact(),
@@ -2260,7 +2274,9 @@ impl PlayerController {
         if data.get_episodes_available() != episodes {
             data.set_episodes_available(episodes);
         }
-        if self.shown_controls.get() != Self::controls_shown(data) {
+        if self.shown_controls.get()
+            != Self::controls_shown(data, form::is_touched(&self.ctx.ui))
+        {
             self.rebuild(self.menu_open());
         }
     }
@@ -2345,6 +2361,7 @@ impl PlayerController {
             plain_video: playback.live.is_none()
                 && playback.trailer.is_none()
                 && !audio
+                && !data.get_small_window()
                 && self.pip.borrow().is_none(),
             covered: self.menu_open()
                 || self.shelf.is_open()
@@ -3289,6 +3306,8 @@ impl PlayerController {
         }
         self.update_binge(&snapshot);
         self.sync_pip(&snapshot);
+        #[cfg(mobile)]
+        self.sync_small_window(&snapshot);
 
         if let Some(ui) = self.ctx.ui.upgrade() {
             self.sync_rest(&ui.global::<VideoData>(), &snapshot);
@@ -3379,6 +3398,11 @@ impl PlayerController {
 
         if self.menu_open() {
             self.close_menu();
+        }
+
+        #[cfg(mobile)]
+        if self.open_small_window() {
+            return;
         }
 
         #[cfg(target_os = "macos")]
@@ -3638,6 +3662,8 @@ impl Controller for PlayerController {
             self.end_pip(pip);
         }
 
+        #[cfg(mobile)]
+        self.leave_small_window();
         self.left.set(true);
         self.shelf.change_item();
         self.cast.change_item();

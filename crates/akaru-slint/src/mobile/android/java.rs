@@ -58,6 +58,16 @@ bind_java_type! {
         fn open_sign_in(address: JString) -> jboolean,
         fn show_bars(shown: jboolean),
         fn leave(),
+        fn small_window_buttons() -> jint,
+        fn follow_film(
+            opens_by_itself: jboolean,
+            shape: jint[],
+            picture: jint[],
+            buttons: jint[]
+        ),
+        fn forget_film(),
+        fn open_small_window(),
+        fn close_small_window(),
     },
     native_methods_export = false,
     native_methods {
