@@ -317,8 +317,9 @@ component EpisodeTile inherits Rectangle {
 
         x: root.strip-beside ? root.width - root.inset - self.width : root.inset;
         y: root.height - root.inset - self.height;
-        width: min(self.full, floor((self.room + 12px) / (self.thumb-width + 12px)) * (self.thumb-width + 12px) - 12px);
+        width: min(self.full, Form.phone ? self.room : floor((self.room + 12px) / (self.thumb-width + 12px)) * (self.thumb-width + 12px) - 12px);
         height: 78px;
+        bleed: Form.phone ? root.inset : 0px;
         content-width: self.full;
         pitch: self.thumb-width + 12px;
         card-width: self.thumb-width;
