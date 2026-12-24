@@ -11,7 +11,7 @@ use crate::{
     motor,
     navigation::Page,
     reminders,
-    reminders::{Permission, pretended::Phone},
+    reminders::{Permission, REST_BEFORE_PLANNING, pretended::Phone},
 };
 
 const ALONE: &str = "remind";
@@ -78,6 +78,8 @@ fn is_told_about_episodes(size: PhysicalSize) {
 
     seen.borrow_mut().permission = Permission::Granted;
     offer.invoke_seen();
+    live.rest();
+    live.wait(REST_BEFORE_PLANNING);
     live.until("the plan", || !seen.borrow().plans.is_empty());
     live.rest();
     live.take("live", "reminders-on");

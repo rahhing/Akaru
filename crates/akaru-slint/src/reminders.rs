@@ -19,7 +19,7 @@ use crate::{
 };
 
 pub const KEPT_BY_AN_IPHONE: usize = 60;
-const REST_BEFORE_PLANNING: Duration = Duration::from_secs(15);
+pub const REST_BEFORE_PLANNING: Duration = Duration::from_secs(15);
 const REFUSED: &str = "Allow notifications for Akaru in the settings of this device";
 const PROMISED: &str = "Akaru tells you when an episode is out";
 

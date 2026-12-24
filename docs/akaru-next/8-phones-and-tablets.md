@@ -107,7 +107,15 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - On an iPhone or iPad the pages to sign in to AniList and Plex open inside of Akaru and close by
   themselves (`mobile/ios/web_page.rs`). Other links open in the browser.
 - The screen of an iPhone or iPad stays on while something downloads and Akaru is on show, because
-  a download would stop with it.
+  a download would stop with it. Where the system carries the downloads (8.5) it turns off as usual.
+- The motor of a phone answers with a light tap: firm when a held card opens its menu, a held
+  chapter or picture answers, or a pulled page lets go; a small step when a switch turns, a slider
+  with up to 24 steps moves by one, or a finger on the seek bar passes a chapter; a warning when a
+  video can't be played. A page calls `Motor.tap(MotorTap.…)` (`crates/akaru-ui/ui/motor.slint`),
+  `motor.rs` lets 50 ms pass between two of them, and `mobile/*/motor.rs` asks the system. Only a
+  finger causes one, never a film that plays by itself, and a slider whose value changes from
+  elsewhere stays silent. Akaru has no switch for it: iOS and Android each have one for all apps,
+  and both are kept to.
 
 ## 8.4 What a phone leaves out
 
@@ -129,7 +137,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Shaders on iPhone and iPad | the picture is worked out by the processor there, and shaders need the graphics chip |
 | "Shortcuts and backup" in Settings, and the cards with keys in the readers | a finger has no keys to choose. A keyboard on a tablet uses the usual ones |
 | The width of the text in a book on a slim phone, and the progress bar of a manga on a phone | the screen is as narrow as the text, and the bar at the thumb shows the progress |
-| Downloads on iPhone and iPad while Akaru is not on show | iOS stops an app soon after it is left. A download goes on where it stopped when Akaru is opened again |
+| Downloads on an iPhone or iPad with iOS 18 or older while Akaru is not on show | those systems give an app half a minute after it is left. A download goes on where it stopped when Akaru is opened again |
+| Notifications about new episodes on a computer | Akaru would have to run all the time to show them |
 
 `settings/device.rs` holds the rows of Settings that are left out, `SettingsSections.offered` the
 section, and `Form.picks-files` everything that opens a file window.
@@ -235,11 +244,57 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
   do, and would leave Android 9 to 13 on the service anyway.
 - Akaru asks to show notifications when the first download begins, and once more at a later one after
-  a "no". Everything works without them. The buttons of music are shown either way.
+  a "no". Turning on "New episodes" asks for the same permission. Everything else works without them. The buttons of music are shown either way.
 - Back at Home puts Akaru into the background. Android 9 to 11 would end it otherwise, and the music
   with it.
 - Swiping Akaru out of the list of open apps ends it, with its music and downloads. The downloads go
   on at the next start.
+
+### After Akaru is left on an iPhone or iPad
+
+From iOS 26 on a download goes on after Akaru is left or the iPhone is locked, as a
+`BGContinuedProcessingTask` (`mobile/ios/downloads.rs`). The system shows it with the title, how far
+it is and a button to stop it.
+
+- Akaru asks for it when a download begins, because iOS grants it only to an app that is on show.
+  One task carries the whole queue. Its bar counts everything since the queue began, so it never
+  goes back when one download ends and the next begins (`transfers/batch.rs`).
+- Its name is the identifier of the app with `.downloads` behind it, and is in
+  `apple/Phone/project.yml` under `BGTaskSchedulerPermittedIdentifiers`. Without that entry iOS
+  refuses it.
+- iOS may end the task, and so may its owner. The downloads then stop with Akaru, keep what they
+  have, and go on when Akaru is opened, which asks for a new task.
+- Where there is no such task, on an older system, in the Simulator, or because iOS refused it,
+  Akaru takes the half minute every app may have after it is left.
+
+### New episodes
+
+"New episodes" in Settings, or the question the schedule asks once, lets a phone or tablet tell when
+an episode is out. Nothing runs for it: whenever Akaru has fresh data it hands the system the next
+60 notifications with their times, and the system shows them, also with Akaru closed. An iPhone keeps
+at most 64. The plan reaches 30 days ahead, as far as Home looks for "Airing next", so it asks
+AniList nothing that Home doesn't ask already.
+
+| | Where |
+|---|---|
+| Which episodes, their words, times and names | `crates/akaru-app/src/reminders.rs` |
+| When a new plan is made, the permission, a tap | `crates/akaru-slint/src/reminders.rs` |
+| iPhone and iPad | `mobile/ios/reminders.rs`: one `UNNotificationRequest` for each |
+| Android | `mobile/android/reminders.rs` and `EpisodeReminders.java`: the plan is stored, and one alarm waits for the next of them |
+
+- It tells about the titles the schedule marks as "Following": Watching and Planning on AniList and
+  what is in the library, in the languages chosen there. Watched episodes are left out. Episodes of
+  one title at the same time become one notification.
+- The name of an episode is in it only when Akaru hides no spoilers.
+- A new plan is made 15 seconds after the last change to a list, the library, a setting or the
+  profile, and when Akaru comes back on show. A plan that did not change is not handed over again.
+  Another profile brings its own switch and its own plan.
+- The switch is off until somebody turns it on, and only then the system asks for the permission.
+  After a "no" the switch stays on, and a row below it says where to allow them and opens that page
+  of the device.
+- A tap opens the title, also when Akaru was closed. The notification carries the `TitleKey`.
+- Android wakes for it with `setAndAllowWhileIdle`, which needs no permission for exact alarms. A
+  phone that rests may show it some minutes late. The alarm is set again after a restart.
 
 ## 8.6 Looking at it without a phone
 
@@ -288,6 +343,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_ask` | asks Seerr for a season |
 | `touch_pair` | pairs with a computer over Akaru Link and plays from its library |
 | `touch_guard` | opens a profile with its PIN |
+| `touch_remind` | turns on "New episodes" from the schedule and in Settings, is refused and finds the way to the settings of the device, gets the plan, taps a notification, and feels a held card. The system in it is made up |
 
 They take memory, so run a few at a time. Each starts a process of its own, on Linux without any
 network but the computer itself.
