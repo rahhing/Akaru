@@ -1,3 +1,5 @@
+#[cfg(target_os = "ios")]
+mod interruptions;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 #[path = "apple.rs"]
 mod platform;

@@ -21,6 +21,8 @@ use objc2_media_player::{
 #[cfg(target_os = "ios")]
 use objc2_ui_kit::UIImage;
 
+#[cfg(target_os = "ios")]
+use super::interruptions::Interruptions;
 use crate::{
     AppWindow,
     media_controls::{Command, Properties, Status, micros},
@@ -71,6 +73,8 @@ pub struct Controls {
     next: Handler,
     previous: Handler,
     seeks: [Handler; 3],
+    #[cfg(target_os = "ios")]
+    interruptions: Interruptions,
     published: RefCell<Option<(Properties, Duration)>>,
     artwork: RefCell<Option<Retained<MPMediaItemArtwork>>>,
 }
@@ -79,6 +83,8 @@ impl Controls {
     pub fn new(_ui: &slint::Weak<AppWindow>, dispatch: Dispatch) -> Result<Self, ControlsError> {
         objc2::MainThreadMarker::new().ok_or(ControlsError::MainThread)?;
 
+        #[cfg(target_os = "ios")]
+        let interruptions = Interruptions::watch(&dispatch);
         let commands = unsafe { MPRemoteCommandCenter::sharedCommandCenter() };
         let center = unsafe { MPNowPlayingInfoCenter::defaultCenter() };
         let fixed = |control, command: Command| {
@@ -137,12 +143,18 @@ impl Controls {
             next,
             previous,
             seeks,
+            #[cfg(target_os = "ios")]
+            interruptions,
             published: RefCell::default(),
             artwork: RefCell::default(),
         })
     }
 
     pub fn update(&self, properties: Properties, position: Duration, seeked: bool) {
+        #[cfg(target_os = "ios")]
+        self.interruptions
+            .set_playing(properties.status == Status::Playing);
+
         let mut published = self.published.borrow_mut();
 
         let before = published.as_ref();

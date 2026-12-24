@@ -211,10 +211,27 @@ objc2-core-foundation = {
     default-features = false,
     features = ["CFCGTypes", "std"]
 }
+objc2-avf-audio = {
+    version = "0.3.2",
+    default-features = false,
+    features = ["AVAudioSession", "AVAudioSessionTypes", "std"]
+}
 objc2-foundation = {
     version = "0.3.2",
     default-features = false,
-    features = ["NSArray", "NSDictionary", "NSNotification", "NSObject", "NSString", "NSValue"]
+    features = [
+        "NSArray",
+        "NSDictionary",
+        "NSError",
+        "NSNotification",
+        "NSObject",
+        "NSOperation",
+        "NSString",
+        "NSURL",
+        "NSValue",
+        "block2",
+        "std"
+    ]
 }
 objc2-media-player = {
     version = "0.3.2",
