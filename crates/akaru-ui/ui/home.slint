@@ -69,8 +69,8 @@ export component HomePage inherits Rectangle {
     property <int> shown-panel;
     property <float> panel-presence: root.panel != 0 ? 1 : 0;
     property <float> style-sheet: root.choosing ? 1 : 0;
-    property <length> above: Form.phone ? ShellLayout.page-top : 0px;
-    property <length> room: root.height - root.above - (Form.phone ? ShellLayout.bottom-overlay : 0px);
+    property <length> above: Form.touch ? ShellLayout.page-top : 0px;
+    property <length> room: root.height - root.above - (Form.touch ? ShellLayout.bottom-overlay : 0px);
 
     animate style-presence { duration: root.settled ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     animate panel-presence { duration: root.panel != 0 ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
@@ -126,7 +126,7 @@ export component HomePage inherits Rectangle {
             x: round((parent.width - self.width) / 2px) * 1px;
             y: root.above + round((root.room - self.height) / 2px) * 1px + (1 - root.panel-presence) * Motion.rise;
             width: min(660px, root.width - 2 * PageLayout.gutter(root.width));
-            height: min(root.room - (Form.phone ? 24px : 96px), panel-body.preferred-height);
+            height: min(root.room - (Form.touch ? 24px : 96px), panel-body.preferred-height);
             border-radius: Look.panel-corner;
             border-width: 1px;
             border-color: Theme.ink.with-alpha(0.12);

@@ -1293,6 +1293,38 @@ fn a_field_stays_in_sight_while_its_tablet_is_turned() {
 }
 
 #[test]
+fn the_style_sheet_closes_in_every_style_of_a_laid_tablet() {
+    if !runs_alone("the_style_sheet_closes_in_every_style_of_a_laid_tablet") {
+        return;
+    }
+
+    let walk = Walk::new(LAID_TABLET);
+    let home = walk.ui.global::<HomeData>();
+    let panel = walk.ui.global::<Styles>().get_panel();
+    let mut stays = Vec::new();
+
+    walk.settle();
+    for style in walk.looks() {
+        walk.wear(style);
+        home.invoke_open_panel(panel);
+        walk.wait(Duration::from_millis(600));
+
+        assert_eq!(home.get_panel(), panel);
+
+        walk.tap_named("Done");
+        walk.wait(Duration::from_millis(600));
+
+        if home.get_panel() == panel {
+            stays.push(style.key);
+            home.invoke_open_panel(panel);
+            walk.wait(Duration::from_millis(600));
+        }
+    }
+
+    assert!(stays.is_empty(), "{stays:?}");
+}
+
+#[test]
 fn a_closed_sheet_leaves_the_keyboard_away() {
     if !runs_alone("a_closed_sheet_leaves_the_keyboard_away") {
         return;

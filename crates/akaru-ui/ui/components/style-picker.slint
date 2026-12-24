@@ -158,8 +158,8 @@ export component StyleSheet inherits Rectangle {
     in property <bool> open;
     callback close();
 
-    property <length> above: Form.phone ? ShellLayout.page-top : 0px;
-    property <length> room: root.height - root.above - (Form.phone ? ShellLayout.bottom-overlay : 0px);
+    property <length> above: Form.touch ? ShellLayout.page-top : 0px;
+    property <length> room: root.height - root.above - (Form.touch ? ShellLayout.bottom-overlay : 0px);
 
     background: #000000.with-alpha(root.presence * 0.3);
     animate above { duration: Motion.base; easing: Tokens.ease-calm; }
@@ -173,8 +173,8 @@ export component StyleSheet inherits Rectangle {
     Rectangle {
         x: round((parent.width - self.width) / 2px) * 1px;
         y: root.above + round((root.room - self.height) / 2px) * 1px + (1 - root.presence) * Motion.rise;
-        width: min(780px, root.width - 48px, max(Form.sideways ? 420px : 320px, (root.height - 340px) * 2 + 76px));
-        height: Form.phone ? min(root.room - 24px, body.preferred-height) : body.preferred-height;
+        width: min(780px, root.width - 48px, max(Form.sideways ? 420px : 320px, (root.room - 340px) * 2 + 76px));
+        height: Form.touch ? min(root.room - 24px, body.preferred-height) : body.preferred-height;
         border-radius: Look.panel-corner;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.12);
