@@ -463,6 +463,7 @@ export component StatsPage inherits Rectangle {
     property <bool> local-ready: StatsData.local-ready;
     property <bool> connected-ready: StatsData.connected-ready;
     property <int> source-offset: StatsData.sections.length > 0 && StatsData.sections[0].overview ? 1 : 0;
+    property <bool> only-akaru: Form.slim && root.connected-ready && root.source-offset == 1 && StatsData.sections.length == 2 && !StatsData.sections[1].connected;
     background: Theme.background;
 
     local := Arrival { }
@@ -530,7 +531,7 @@ export component StatsPage inherits Rectangle {
             }
             if StatsData.sections.length > 0 && StatsData.sections[0].overview: StatsSection {
                 width: root.inner-width;
-                source: StatsData.sections[0];
+                source: StatsData.sections[root.only-akaru ? 1 : 0];
                 progress: local.progress;
                 connected-progress: connected.progress;
             }
@@ -571,7 +572,7 @@ export component StatsPage inherits Rectangle {
                 }
             }
 
-            for index in max(0, StatsData.sections.length - root.source-offset): StatsSection {
+            for index in root.only-akaru ? 0 : max(0, StatsData.sections.length - root.source-offset): StatsSection {
                 width: root.inner-width;
                 source: StatsData.sections[index + root.source-offset];
                 progress: self.source.connected ? connected.progress : local.progress;
