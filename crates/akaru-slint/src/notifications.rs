@@ -16,6 +16,7 @@ use crate::{
 
 #[cfg(test)]
 pub const RAIL_NOTICES: i32 = crate::navigation::Place::Notices.key();
+const LOOK_FOR_EPISODES: Duration = Duration::from_secs(180);
 const HISTORY_LIMIT: usize = 30;
 const VISIBLE_TOASTS: usize = 3;
 const TOAST_SLOTS: usize = VISIBLE_TOASTS * 2;
@@ -214,18 +215,27 @@ impl Notifications {
             let weak = Rc::downgrade(ctx);
             let observer = weak.clone();
             let cursor = Cell::new(0usize);
+            let mut last_look = Instant::now();
 
             ctx.notices.availability_timer.start(
                 TimerMode::Repeated,
-                Duration::from_secs(180),
+                LOOK_FOR_EPISODES,
                 move || {
                     let Some(ctx) = observer.upgrade() else {
                         return;
                     };
 
-                    if ctx.is_offline() {
+                    let condition = ctx.app.device().condition();
+                    let pause = condition.pause_between_refreshes(LOOK_FOR_EPISODES);
+
+                    if ctx.is_offline()
+                        || !condition.shown
+                        || last_look.elapsed() + LOOK_FOR_EPISODES / 2 < pause
+                    {
                         return;
                     }
+
+                    last_look = Instant::now();
 
                     let app = ctx.app.clone();
                     let weak = Rc::downgrade(&ctx);
