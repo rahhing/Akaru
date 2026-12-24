@@ -160,10 +160,11 @@ pub struct Summary {
 impl PlayerHost {
     pub fn start(_ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
         let seeks = Arc::new(AtomicU8::new(0));
-        let session = Arc::new(PlayerSession::start(config(
-            StartupProfile::render_api(),
-            seeks.clone(),
-        ))?);
+        let profile = StartupProfile::render_api();
+        #[cfg(target_os = "android")]
+        let profile = crate::mobile::with_subtitle_font(profile);
+
+        let session = Arc::new(PlayerSession::start(config(profile, seeks.clone()))?);
 
         Ok(Rc::new(Self {
             session,

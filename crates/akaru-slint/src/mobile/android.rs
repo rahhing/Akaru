@@ -1,5 +1,7 @@
-use std::{path::PathBuf, process, sync::OnceLock};
+use std::{fs, io, path::PathBuf, process, sync::OnceLock};
 
+use akaru_player::StartupProfile;
+use akaru_ui::LABEL_FONT;
 use jni::{Env, JValue, JavaVM, jni_sig, jni_str, objects::JObject, refs::Global};
 use slint::{
     ComponentHandle, PlatformError, Weak,
@@ -9,7 +11,7 @@ use slint::{
     },
 };
 
-use crate::{AppWindow, LaunchError, Options, form, open_window, report};
+use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
 const EVERY_WAY: i32 = -1;
 const EITHER_SIDE: i32 = 6;
@@ -57,6 +59,28 @@ pub fn watch(ui: &AppWindow) {
 
 pub fn shared_folder() -> Option<PathBuf> {
     APP.get()?.external_data_path()
+}
+
+pub fn with_subtitle_font(profile: StartupProfile) -> StartupProfile {
+    match keep_subtitle_font() {
+        Ok(folder) => profile
+            .with_option("sub-fonts-dir", folder.to_string_lossy())
+            .with_option("sub-font", "Inter SemiBold")
+            .with_option("sub-font-provider", "none"),
+        Err(error) => {
+            eprintln!("akaru-slint: subtitles have no font: {error}");
+            profile
+        }
+    }
+}
+
+fn keep_subtitle_font() -> io::Result<PathBuf> {
+    let folder = cache_directory().join("subtitles");
+
+    fs::create_dir_all(&folder)?;
+    fs::write(folder.join("Inter-SemiBold.ttf"), LABEL_FONT)?;
+
+    Ok(folder)
 }
 
 pub fn select_backend() -> Result<(), PlatformError> {
