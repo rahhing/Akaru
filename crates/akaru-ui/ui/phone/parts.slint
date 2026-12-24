@@ -147,6 +147,7 @@ export component WordTabs inherits Rectangle {
     callback chosen(int);
 
     property <length> rise: 16px;
+    property <length> above: clamp(root.absolute-position.y, 0px, root.rise);
 
     height: Form.target;
 
@@ -161,9 +162,9 @@ export component WordTabs inherits Rectangle {
     }
 
     strip := Flickable {
-        y: -root.rise;
+        y: -root.above;
         width: root.width;
-        height: root.height + 2 * root.rise;
+        height: root.above + root.height + root.rise;
         content-width: max(root.width, row.preferred-width);
         content-height: self.height;
         interactive: row.preferred-width > root.width;
@@ -172,7 +173,7 @@ export component WordTabs inherits Rectangle {
 
         row := HorizontalLayout {
             x: 0px;
-            y: root.rise;
+            y: root.above;
             width: self.preferred-width;
             height: root.height;
             padding-left: root.margin;
