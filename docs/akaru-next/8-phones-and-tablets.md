@@ -235,12 +235,17 @@ Some things differ on a real phone from every simulator, and only this keeps the
   last use, and of the episodes it streamed the newest stay, at most 2 GB and for a week
   (`streaming/engine.rs` in `akaru-app`, `keep_newest` in `akaru-torrent`). A desktop keeps one
   engine for the whole run and all it streamed.
-- Every byte that arrives keeps the radio of a phone awake for about ten seconds more. So a phone
-  loads a stream in bursts: it fills the buffer with two minutes, at most 128 MB, and rests until 70
-  seconds are left (`CacheProfile::IN_BURSTS` in `akaru-player`). With an episode of 4.8 Mbit/s the
-  radio is awake for about 109 of 300 seconds, where a buffer that is topped up all the time needs
-  299. A server that ends a connection nobody reads from gets a new request for the rest. Films above
-  about 15 Mbit/s fill 128 MB with less than 70 seconds and load without a rest.
+- Every packet keeps the radio of a phone awake for about ten seconds more. So a phone loads a
+  stream in bursts: it fills the buffer with two and a half minutes, at most 128 MB, and rests until
+  a minute is left (`CacheProfile::IN_BURSTS` in `akaru-player`). It also asks for the film in pieces
+  of 1 MB, because a server that has more to send than the phone takes keeps knocking every few
+  seconds, and each knock wakes the radio. With an episode of 4.8 Mbit/s over a line of 50 Mbit/s the
+  radio is awake for 90 of the first 300 seconds. Bursts without the pieces need 249, and a buffer
+  that is topped up all the time needs all 300. A server that hangs up on a quiet connection gets a
+  new one, which costs about 20 seconds more. Larger pieces save a little more, but a phone with a
+  small network buffer can't take the rest of such a piece and is knocked at again.
+- Films above about 18 Mbit/s fill 128 MB with less than a minute and load without a rest. A channel
+  has no end, so it isn't asked for in pieces (`MediaSource::without_end`).
 - Covers and seek pictures lie in the folder for caches of the system (`Library/Caches`, and `cache`
   beside the files of the app on Android), which it may empty when room gets short. A phone fills it
   with 256 MB of each at most.
@@ -311,8 +316,9 @@ stream, because the radio is awake then anyway (`stream_loading.rs`, `playback/r
 otherwise once a minute. It hears at once when the film is paused, moved or ended. Plex, and a
 server that repacks or converts the film, hear at least every 30 seconds, because Jellyfin stops
 converting after a minute without a word; a film that Plex converts stays at 10. The place on the
-device itself is still written every 10 seconds. The bell doesn't look for new episodes, and open
-connections are probed once a minute instead of every 15 seconds.
+device itself is still written every 10 seconds. The bell doesn't look for new episodes, open
+connections are probed once a minute instead of every 15 seconds, and one that nobody uses closes
+after five seconds, while the radio is awake anyway.
 
 A new timer or loop on a phone has to say what ends it: `resting::follow` tells a page when Akaru is
 left and when somebody is back, `Device::pause_between_refreshes` is a pause that lasts until Akaru
