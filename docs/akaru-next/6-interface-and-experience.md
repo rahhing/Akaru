@@ -2795,9 +2795,11 @@ filters every catalogue shelf below it. A shelf that is still loading, empty or 
 its own place and never moves the others. A list that arrives changes its own row and no other
 (`pages/shelves.rs`), so covers that are on show stay. The opening shows the books being read and
 novels with a wide picture; the others only join while fewer than five have one. It keeps the one on
-show while more lists arrive. The heading of a catalogue shelf opens the whole list as a grid that
-loads more at its end and comes back to the same card. It holds the covers of four rows around the
-window, and ends after four pages in a row that bring no new title. A heading opens its list at once, also while its shelf is still loading or a new genre was just chosen; the
+show while more lists arrive. The pictures before and after it are loaded ahead, here and on the
+Manga page, so a turn never shows the cover first. The heading of a catalogue shelf opens the whole
+list as a grid that loads more at its end and comes back to the same card. It holds the covers of
+four rows around the window, and ends after four pages in a row that bring no new title. A heading
+opens its list at once, also while its shelf is still loading or a new genre was just chosen; the
 grid then starts with waiting tiles. The page waits at most 1.2 seconds for the reader's own
 shelves; later ones are added above the catalogue. From then on it does not wait for a slow
 catalogue either, as long as it has other books to show: the shelves of the catalogue stay as

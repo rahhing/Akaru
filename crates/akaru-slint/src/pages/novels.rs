@@ -1279,6 +1279,8 @@ impl NovelsController {
                 return Image::default();
             }
             self.card(choices[(at + step) % count], |card| {
+                self.request_image(card.banner.clone(), Kind::Banner);
+
                 let image = self.cached(&card.banner);
                 if image.size().width > image.size().height {
                     image

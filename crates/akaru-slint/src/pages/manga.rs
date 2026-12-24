@@ -1747,7 +1747,8 @@ impl MangaController {
                 .get(&id)
                 .or_else(|| trending.iter().find(|item| item.id == id))
             {
-                let image = self.ctx.cards.artwork.cached(&title.banner);
+                let image = self.ctx.cards.artwork.image(&title.banner, Kind::Banner);
+
                 if image.size().width > image.size().height {
                     return image;
                 }
