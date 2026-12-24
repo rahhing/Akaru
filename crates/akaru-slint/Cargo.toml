@@ -231,6 +231,19 @@ objc2-media-player = {
 objc2-ui-kit = {
     version = "0.3.2",
     default-features = false,
-    features = ["UIApplication", "UIImage", "UIResponder", "std"]
+    features = [
+        "UIApplication",
+        "UIGeometry",
+        "UIImage",
+        "UIInterface",
+        "UIResponder",
+        "UIScene",
+        "UIView",
+        "UIViewController",
+        "UIWindow",
+        "UIWindowScene",
+        "objc2-core-foundation",
+        "std"
+    ]
 }
 slint = { workspace = true, features = ["renderer-skia"] }

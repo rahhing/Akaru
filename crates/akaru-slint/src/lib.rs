@@ -502,7 +502,7 @@ fn run_window(
     let ui = AppWindow::new()?;
 
     form::connect(&ui, options.touch);
-    #[cfg(target_os = "android")]
+    #[cfg(mobile)]
     mobile::watch(&ui);
     ui.global::<Glass>().set_live(!options.software);
     ui.global::<Motion>().set_live(true);
