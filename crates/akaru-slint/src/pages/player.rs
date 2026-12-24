@@ -351,7 +351,6 @@ impl PlayerHost {
         let weak = ui.as_weak();
 
         video.set_video_moves(presenter.moves_video());
-        video.set_square_video(!presenter.path().rounds_corners());
         presenter.on_software_frame(move |image| {
             if let Some(ui) = weak.upgrade() {
                 ui.global::<VideoData>().set_still(image);
@@ -511,6 +510,7 @@ impl PlayerHost {
         };
 
         data.set_subsurface(presenter.path().lies_below_window());
+        data.set_square_video(!presenter.path().rounds_corners());
         presenter.set_visible(true);
 
         let weak = Rc::downgrade(&controller);
