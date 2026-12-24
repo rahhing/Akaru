@@ -1,3 +1,5 @@
+#[cfg(target_os = "ios")]
+mod lock_screen;
 mod playback;
 pub(crate) mod view;
 
@@ -66,6 +68,8 @@ pub(super) struct State {
     opening: Cell<u64>,
     chapters: RefCell<Option<ChapterOrder>>,
     pending_chapter: RefCell<Option<String>>,
+    #[cfg(target_os = "ios")]
+    lock_screen: RefCell<Option<crate::media_controls::Service>>,
 }
 
 struct ChapterOrder {
@@ -601,6 +605,8 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
 
                 player.pause.send_replace(paused);
                 data.set_playing(!paused);
+                #[cfg(target_os = "ios")]
+                lock_screen::show(ctx, ui);
                 return;
             }
             ui.global::<BookReaderData>()
@@ -798,6 +804,8 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
 fn stop(state: &State, data: &TtsData<'_>) {
     state.generation.set(state.generation.get().wrapping_add(1));
     state.playback.take();
+    #[cfg(target_os = "ios")]
+    state.lock_screen.take();
     data.set_playing(false);
     data.set_preparing(false);
     data.set_preview(-1);
@@ -936,6 +944,8 @@ fn play_from(ctx: &Rc<Context>, ui: &AppWindow, book: Arc<Book>, cursor: Cursor)
     data.set_playing(true);
     data.set_preparing(true);
     run(ctx, ui, Some((book, cursor)));
+    #[cfg(target_os = "ios")]
+    lock_screen::show(ctx, ui);
 }
 
 fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
