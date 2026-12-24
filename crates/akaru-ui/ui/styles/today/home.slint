@@ -3,6 +3,7 @@ import { Feed } from "../../home/feed.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
 import { Button } from "../../components/buttons.slint";
 import { RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
+import { NoticeAct, Notices } from "../../components/empty-state.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
 import { FillPicture, TurningPicture, WordsAt } from "../../components/picture.slint";
@@ -137,6 +138,11 @@ component DayStopCard inherits Rectangle {
     }
 }
 
+global TodayFirst {
+    out property <bool> failed: Feed.reading && Feed.rails.length > 0 && Feed.rails[0].failed && Feed.rails[0].posters.length == 0;
+    out property <bool> loading: Feed.reading && Feed.rails.length > 0 && Feed.rails[0].loading;
+}
+
 component DayLine inherits Rectangle {
     in property <length> card-width;
     callback pan-page(length);
@@ -144,7 +150,7 @@ component DayLine inherits Rectangle {
     property <[Poster]> posters: Feed.reading ? Feed.rails[0].posters : DayPlan.posters;
     property <length> line-width: Feed.reading ? root.posters.length * root.step - TodayMetrics.gap : DayPlan.line-width;
     property <length> now: Feed.reading ? -1px : DayPlan.now;
-    property <bool> failed: !Feed.reading && DayPlan.failed;
+    property <bool> failed: Feed.reading ? TodayFirst.failed : DayPlan.failed;
     property <int> row-id: Feed.reading ? 1 : DayPlan.day-row;
     property <length> step: Feed.reading ? root.card-width + TodayMetrics.gap : max(root.card-width, DayPlan.step);
     property <int> focused-index: FocusState.index-in(Feed.section, root.row-id);
@@ -200,7 +206,7 @@ component DayLine inherits Rectangle {
             limit: track.width;
         }
 
-        if (Feed.reading ? Feed.waiting : DayPlan.loading) && root.posters.length == 0: Rectangle {
+        if (Feed.reading ? Feed.waiting || TodayFirst.loading : DayPlan.loading) && root.posters.length == 0: Rectangle {
             for slot in floor((root.width + TodayMetrics.gap) / (root.card-width + TodayMetrics.gap)): Rectangle {
                 x: slot * (root.card-width + TodayMetrics.gap);
                 y: TodayMetrics.cards-top;
@@ -217,7 +223,9 @@ component DayLine inherits Rectangle {
             text: "Try again";
             rounded: true;
             focused: root.focused-index == 0;
-            clicked => { HomeData.retry-airing(); }
+            clicked => {
+                if Feed.reading { Notices.act(NoticeAct.retry); } else { HomeData.retry-airing(); }
+            }
         }
 
         for poster[index] in root.posters: DayStopCard {
@@ -690,7 +698,7 @@ export component StyleHome inherits HomeFrame {
     property <length> between: clamp(round(root.column-width * 0.026 / 1px) * 1px, 24px, 48px);
     property <length> stage-width: root.narrow ? root.column-width : round(clamp(root.column-width * 0.318, 290px, 760px) / 1px) * 1px;
     property <length> day-width: root.beside ? root.column-width - root.stage-width - root.between : root.column-width;
-    property <length> line-height: !Feed.reading && DayPlan.failed ? TodayMetrics.retry-height : root.planned ? TodayMetrics.line-height(root.card-width) : TodayMetrics.cards-top;
+    property <length> line-height: (Feed.reading ? TodayFirst.failed : DayPlan.failed) ? TodayMetrics.retry-height : root.planned ? TodayMetrics.line-height(root.card-width) : TodayMetrics.cards-top;
     property <length> day-height: TodayMetrics.heading + (root.has-day ? TodayMetrics.heading-gap + root.line-height : 0px);
     property <length> stage-height: root.beside ? max(root.day-height - TodayMetrics.tools-room, round(root.stage-width * 9 / 16 / 1px) * 1px)
         : round(min(root.stage-width * 9 / 16, 360px) / 1px) * 1px;
