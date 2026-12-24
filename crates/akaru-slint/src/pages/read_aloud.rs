@@ -576,9 +576,14 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
                 ui.global::<BookReaderData>()
                     .invoke_action("narrate".into());
             } else {
+                let is_worth_the_power = state.speaks_through_the_device()
+                    || !ctx.app.device().condition().spares_power();
+
                 state.listened.set(true);
                 data.set_controls(true);
-                warm(&ctx, &ui);
+                if is_worth_the_power {
+                    warm(&ctx, &ui);
+                }
             }
         },
     );

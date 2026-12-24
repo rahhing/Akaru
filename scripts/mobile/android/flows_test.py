@@ -166,7 +166,7 @@ class ReadTest(StageTest):
 
 
 class ListenTest(StageTest):
-    def test_read_aloud_speaks_from_the_tapped_line(self):
+    def open_the_book(self):
         self.share(f"{BOOK}.epub", epub())
         self.begin()
         self.go_to("Manga")
@@ -177,13 +177,9 @@ class ListenTest(StageTest):
         self.keep("book")
         self.press("Read aloud")
         self.rest(0.8)
-        self.press("Download")
-        self.until("the voice", lambda: self.says("Choose a voice"), 120)
-        self.press("Heart, English · American · Female")
-        self.rest(0.6)
-        self.press("Start listening")
+
+    def listen_from_the_second_line(self):
         self.wait("Stop reading aloud", 60)
-        self.keep("reading aloud")
 
         second = self.until(
             "the second line",
@@ -191,6 +187,9 @@ class ListenTest(StageTest):
         )
 
         self.tap(second.frame.x + 40, second.frame.y + 14)
+        self.rest(0.5)
+        if self.says("Play"):
+            self.press("Play")
 
         def words_move():
             before = self.look(second.frame)
@@ -202,6 +201,38 @@ class ListenTest(StageTest):
         self.keep("reading the tapped line")
         self.press("Stop reading aloud")
         self.wait_until_gone("Stop reading aloud")
+
+    def test_the_device_speaks_from_the_tapped_line(self):
+        self.open_the_book()
+        self.until(
+            "the device or a choice",
+            lambda: self.says("Stop reading aloud") or self.says("Choose a model"),
+        )
+        if self.says("Choose a model"):
+            self.skipTest("this device has no speech engine")
+        self.keep("the device is ready")
+        self.listen_from_the_second_line()
+
+    def test_a_downloaded_voice_speaks_from_the_tapped_line(self):
+        self.open_the_book()
+        self.until(
+            "the device or a choice",
+            lambda: self.says("Stop reading aloud") or self.says("Choose a model"),
+        )
+        if not self.says("Choose a model"):
+            self.press("Read aloud settings")
+            self.rest(0.8)
+            self.press("Compare models")
+            self.rest(0.8)
+        self.press("Kokoro 82M")
+        self.rest(0.5)
+        self.keep("Kokoro")
+        self.press("Download")
+        self.until("the voice", lambda: self.says("Choose a voice"), 120)
+        self.press("Heart, English · American · Female")
+        self.rest(0.6)
+        self.press("Start listening")
+        self.listen_from_the_second_line()
 
 
 class GuardTest(StageTest):
