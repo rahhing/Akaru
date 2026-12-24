@@ -14,7 +14,7 @@ use slint::{
 };
 
 use crate::{
-    AppWindow, FocusState, Motion, ShellLayout, VideoData,
+    AppWindow, FocusState, Motion, ShellLayout, VideoData, form,
     keys::{MOUSE_BACK, MOUSE_FORWARD},
 };
 
@@ -51,14 +51,7 @@ impl Sight {
     }
 }
 
-fn show_sight(ui: &AppWindow, sight: &Sight) {
-    let motion = ui.global::<Motion>();
-
-    if motion.get_seen() != sight.seen() {
-        motion.set_seen(sight.seen());
-    }
-}
-
+#[cfg(not(mobile))]
 pub fn backend(selector: slint::BackendSelector) -> slint::BackendSelector {
     #[cfg(target_os = "macos")]
     {
@@ -104,7 +97,7 @@ pub fn connect(ui: &AppWindow) {
         sight.moved();
 
         if let Some(ui) = weak.upgrade() {
-            show_sight(&ui, &sight);
+            form::show_seen(&ui, sight.seen());
         }
     });
 
@@ -132,8 +125,10 @@ pub fn connect(ui: &AppWindow) {
             .with_winit_window(|native| {
                 sight.borrow_mut().follow(event);
 
+                let seen = sight.borrow().seen();
+
                 if let Some(ui) = weak.upgrade() {
-                    show_sight(&ui, &sight.borrow());
+                    form::show_seen(&ui, seen);
                 }
 
                 match event {

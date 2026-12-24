@@ -1,7 +1,21 @@
+use std::path::PathBuf;
+
 use i_slint_core::with_existing_context;
 use objc2::MainThreadMarker;
 use objc2_ui_kit::UIApplication;
-use slint::PlatformError;
+use slint::{
+    ComponentHandle, PlatformError,
+    winit_030::{
+        WinitWindowAccessor,
+        winit::platform::ios::{ValidOrientations, WindowExtIOS},
+    },
+};
+
+use crate::AppWindow;
+
+pub fn shared_folder() -> Option<PathBuf> {
+    std::env::home_dir().map(|home| home.join("Documents"))
+}
 
 pub fn select_backend() -> Result<(), PlatformError> {
     slint::BackendSelector::new()
@@ -18,4 +32,18 @@ pub fn keep_screen_on(on: bool) {
     if let Some(main) = MainThreadMarker::new() {
         UIApplication::sharedApplication(main).setIdleTimerDisabled(on);
     }
+}
+
+pub fn lie_sideways(ui: &AppWindow, on: bool) {
+    let orientations = if on {
+        ValidOrientations::Landscape
+    } else {
+        ValidOrientations::LandscapeAndPortrait
+    };
+
+    ui.window().with_winit_window(|window| {
+        window.set_valid_orientations(orientations);
+        window.set_prefers_home_indicator_hidden(on);
+        window.set_prefers_status_bar_hidden(on);
+    });
 }

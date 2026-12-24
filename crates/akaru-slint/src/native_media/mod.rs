@@ -4,9 +4,6 @@ mod platform;
 #[cfg(target_os = "windows")]
 #[path = "windows.rs"]
 mod platform;
-#[cfg(target_os = "android")]
-#[path = "android.rs"]
-mod platform;
 
 use std::{sync::Arc, time::Duration};
 

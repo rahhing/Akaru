@@ -33,6 +33,7 @@ fn track_id(sequence: u64) -> TrackId {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(target_os = "android", expect(dead_code))]
 pub enum Command {
     #[cfg(target_os = "linux")]
     Raise,

@@ -1,0 +1,18 @@
+[package]
+name = "akaru-android"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[lib]
+name = "akaru"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+akaru-slint.path = "../akaru-slint"
+slint = {
+    version = "1.19.1",
+    default-features = false,
+    features = ["backend-android-activity-06"]
+}

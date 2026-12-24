@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/akaru-android",
     "crates/akaru-anilist",
     "crates/akaru-app",
     "crates/akaru-autodl",
@@ -97,13 +98,10 @@ slint = {
     default-features = false,
     features = [
         "accessibility",
-        "backend-winit",
         "compat-1-2",
-        "renderer-femtovg",
         "renderer-software",
         "software-renderer-path",
-        "std",
-        "unstable-winit-030"
+        "std"
     ]
 }
 thiserror = "2.0.21"

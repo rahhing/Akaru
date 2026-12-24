@@ -26,6 +26,7 @@ mod mobile;
 #[cfg(target_os = "linux")]
 mod mpris;
 #[cfg(not(target_os = "linux"))]
+#[cfg_attr(target_os = "android", path = "mobile/media.rs")]
 mod native_media;
 mod navigation;
 mod navigation_look;
@@ -49,6 +50,7 @@ mod stream;
 mod styles;
 mod text;
 mod wall_clock;
+#[cfg_attr(target_os = "android", path = "mobile/window_chrome.rs")]
 mod window_chrome;
 
 use std::{path::PathBuf, process::ExitCode, rc::Rc, sync::Arc, time::Duration};
@@ -64,7 +66,9 @@ use akaru_app::{
 use akaru_net::FetchError;
 use akaru_player::{StoryboardStore, storyboard};
 use akaru_ui::*;
-use slint::{ComponentHandle, Timer, TimerMode, winit_030::WinitWindowAccessor};
+#[cfg(not(target_os = "android"))]
+use slint::winit_030::WinitWindowAccessor;
+use slint::{ComponentHandle, Timer, TimerMode};
 use tokio::runtime::Runtime;
 
 use crate::{
@@ -282,6 +286,10 @@ pub fn start_session(
 
             app.add_library_root(root).await?;
         }
+        #[cfg(mobile)]
+        if !offline && let Some(folder) = mobile::shared_folder() {
+            keep_library_root(&app, folder).await?;
+        }
         if let Some(imported) = app.bridge_import()
             && let Err(error) = &imported.archive
         {
@@ -292,6 +300,25 @@ pub fn start_session(
     })?;
 
     bind_session(ui, options, video, runtime, app, offline_data)
+}
+
+#[cfg(mobile)]
+async fn keep_library_root(app: &App, folder: PathBuf) -> Result<(), LaunchError> {
+    std::fs::create_dir_all(&folder).map_err(LaunchError::DataDirectory)?;
+
+    let (kept, moved): (Vec<_>, Vec<_>) = app
+        .library_roots()?
+        .into_iter()
+        .partition(|root| root.directory == folder);
+
+    for root in moved {
+        app.remove_library_root(root.id).await?;
+    }
+    if kept.is_empty() {
+        app.add_library_root(folder).await?;
+    }
+
+    Ok(())
 }
 
 #[cfg(not(mobile))]
@@ -470,6 +497,8 @@ fn run_window(
     let ui = AppWindow::new()?;
 
     form::connect(&ui, options.touch);
+    #[cfg(target_os = "android")]
+    mobile::watch(&ui);
     ui.global::<Glass>().set_live(!options.software);
     ui.global::<Motion>().set_live(true);
 
@@ -541,7 +570,8 @@ fn run_window(
     Ok(())
 }
 
-fn connect_window_controls(ui: &AppWindow) {
+#[cfg(not(target_os = "android"))]
+fn connect_drag(ui: &AppWindow) {
     let handle = ui.as_weak();
 
     ui.on_drag(move || {
@@ -551,6 +581,11 @@ fn connect_window_controls(ui: &AppWindow) {
             });
         }
     });
+}
+
+fn connect_window_controls(ui: &AppWindow) {
+    #[cfg(not(target_os = "android"))]
+    connect_drag(ui);
 
     let handle = ui.as_weak();
 

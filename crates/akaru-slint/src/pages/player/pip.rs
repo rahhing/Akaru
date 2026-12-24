@@ -3,6 +3,7 @@ use std::{rc::Rc, time::Duration};
 
 use akaru_player::PlayerSnapshot;
 
+#[cfg_attr(mobile, path = "pip/unavailable.rs")]
 mod compact;
 #[cfg(target_os = "macos")]
 mod macos;

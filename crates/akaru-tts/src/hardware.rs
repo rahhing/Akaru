@@ -102,7 +102,7 @@ pub fn assess(spec: &ModelSpec, hardware: &HardwareProfile) -> (Fit, Vec<Require
     (fit, checks)
 }
 
-#[cfg(any(test, target_os = "linux"))]
+#[cfg(any(test, target_os = "linux", target_os = "android"))]
 mod linux;
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "ios"))]
 mod platform;
@@ -116,7 +116,7 @@ impl HardwareProfile {
             ..Self::default()
         };
 
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         linux::populate(&mut profile, std::path::Path::new("/"));
         #[cfg(any(target_os = "windows", target_os = "macos", target_os = "ios"))]
         platform::populate(&mut profile);

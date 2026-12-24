@@ -7,7 +7,9 @@ use std::{
 };
 
 use akaru_player::{PlayerError, PlayerSession, display::DisplayMatchSettings};
-use slint::{ComponentHandle, Image, PlatformError, winit_030::WinitWindowAccessor};
+#[cfg(not(target_os = "android"))]
+use slint::winit_030::WinitWindowAccessor;
+use slint::{ComponentHandle, Image, PlatformError};
 
 #[cfg(target_os = "linux")]
 use crate::subsurface::{SubsurfaceError, WaylandFeedback, WaylandSubsurfacePresenter};
@@ -15,6 +17,8 @@ use crate::{
     FrameCapture, FrostRegion, GlUnderlayPresenter, PresentationPath, PresenterStatistics,
     UnderlayError, VideoFrame, software::SoftwarePresenter,
 };
+
+const DRAWS_WITH_METAL: bool = cfg!(target_os = "ios");
 
 pub(crate) type ReadyHook = Box<dyn FnOnce()>;
 pub(crate) type FrameHook = Box<dyn FnMut()>;
@@ -84,11 +88,16 @@ impl DesktopPresenter {
         session: &Arc<PlayerSession>,
         preference: PresenterPreference,
     ) -> Result<Self, DesktopPresenterError> {
+        #[cfg(not(target_os = "android"))]
         component
             .window()
             .winit_window()
             .await
             .map_err(DesktopPresenterError::Window)?;
+
+        if DRAWS_WITH_METAL {
+            return Self::attach_software(component, session);
+        }
 
         #[cfg(target_os = "linux")]
         let fallback = if preference == PresenterPreference::Auto {

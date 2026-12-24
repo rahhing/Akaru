@@ -2344,6 +2344,8 @@ impl PlayerController {
             ui.window().set_fullscreen(fullscreen);
             ui.global::<VideoData>().set_fullscreen(fullscreen);
         }
+        #[cfg(mobile)]
+        crate::mobile::lie_sideways(ui, fullscreen);
     }
 
     fn flash(&self, ui: &AppWindow) {
@@ -3453,6 +3455,8 @@ impl Controller for PlayerController {
         self.binge.borrow_mut().invalidate();
         if let Some(ui) = self.ctx.ui.upgrade() {
             up_next::clear(&ui.global::<VideoData>());
+            #[cfg(mobile)]
+            crate::mobile::lie_sideways(&ui, false);
         }
         if let Some(task) = self.tuning.borrow_mut().take() {
             task.abort();

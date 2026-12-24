@@ -1,6 +1,6 @@
 use slint::ComponentHandle;
 
-use crate::{AppWindow, Form, keys::MOUSE_BACK};
+use crate::{AppWindow, Form, Motion, VideoData, keys::MOUSE_BACK};
 
 pub const BUILT_FOR_TOUCH: bool = cfg!(any(target_os = "android", target_os = "ios"));
 
@@ -21,4 +21,26 @@ pub fn connect(ui: &AppWindow, touch: bool) {
             ui.invoke_key(MOUSE_BACK.into(), false, false, false, false, false);
         }
     });
+}
+
+pub fn show_seen(ui: &AppWindow, seen: bool) {
+    let motion = ui.global::<Motion>();
+
+    if motion.get_seen() == seen {
+        return;
+    }
+
+    motion.set_seen(seen);
+
+    if !seen && ui.global::<Form>().get_touch() {
+        pause_video(ui);
+    }
+}
+
+fn pause_video(ui: &AppWindow) {
+    let video = ui.global::<VideoData>();
+
+    if !video.get_paused() {
+        video.invoke_toggle_pause();
+    }
 }

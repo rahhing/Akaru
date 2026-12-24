@@ -71,10 +71,10 @@ mkdir -p "$stubs/sdk/build-tools/35.0.0/lib"
 : > "$stubs/sdk/build-tools/35.0.0/lib/d8.jar"
 
 check() {
-    local target="$1" name="${1//-/_}"
+    local target="$1" package="$2" name="${1//-/_}"
 
     export "CC_$name=$stubs/bin/cc" "CXX_$name=$stubs/bin/cc" "AR_$name=$stubs/bin/ar"
-    cargo clippy --locked -p akaru-slint --target "$target" -- -D warnings
+    cargo clippy --locked -p "$package" --target "$target" -- -D warnings
 }
 
 cd -- "$root"
@@ -82,10 +82,10 @@ cd -- "$root"
 for system in "${@:-ios android}"; do
     for part in $system; do
         case "$part" in
-            ios) SDKROOT="${SDKROOT:-$stubs}" check aarch64-apple-ios ;;
+            ios) SDKROOT="${SDKROOT:-$stubs}" check aarch64-apple-ios akaru-slint ;;
             android)
                 JAVA_HOME="$stubs/java" ANDROID_HOME="$stubs/sdk" ANDROID_NDK_HOME="$stubs" \
-                    ANDROID_PLATFORM=android-35 check aarch64-linux-android
+                    ANDROID_PLATFORM=android-35 check aarch64-linux-android akaru-android
                 ;;
             *)
                 echo "unknown system: $part" >&2

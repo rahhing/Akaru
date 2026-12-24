@@ -8,5 +8,11 @@ version.workspace = true
 [dependencies]
 slint.workspace = true
 
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = {
+    workspace = true,
+    features = ["backend-winit", "renderer-femtovg", "unstable-winit-030"]
+}
+
 [build-dependencies]
 slint-build = "1.19.1"

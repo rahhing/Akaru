@@ -1,28 +1,61 @@
-use std::{process::ExitCode, sync::OnceLock};
+use std::{path::PathBuf, process, sync::OnceLock};
 
+use jni::{JValue, JavaVM, jni_sig, jni_str, objects::JObject, refs::Global};
 use slint::{
-    PlatformError,
-    android::{AndroidApp, android_activity::WindowManagerFlags},
+    ComponentHandle, PlatformError, Weak,
+    android::{
+        AndroidApp,
+        android_activity::{MainEvent, PollEvent, WindowManagerFlags},
+    },
 };
 
-use crate::{LaunchError, Options, open_window, report};
+use crate::{AppWindow, LaunchError, Options, form, open_window, report};
+
+const EVERY_WAY: i32 = -1;
+const EITHER_SIDE: i32 = 6;
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
+static WINDOW: OnceLock<Weak<AppWindow>> = OnceLock::new();
 
-pub fn launch(app: AndroidApp) -> ExitCode {
+pub fn launch(app: AndroidApp) -> ! {
     if let Some(folder) = app.internal_data_path() {
         akaru_app::keep_data_in(folder);
     }
 
     let started = APP.get_or_init(|| app).clone();
+    let outcome = start(started);
+    let status = i32::from(outcome.is_err());
 
-    report(start(started))
+    let _reported = report(outcome);
+
+    process::exit(status)
 }
 
 fn start(app: AndroidApp) -> Result<(), LaunchError> {
-    slint::android::init(app).map_err(PlatformError::SetPlatformError)?;
+    slint::android::init_with_event_listener(app, follow)
+        .map_err(PlatformError::SetPlatformError)?;
 
     open_window(&Options::default())
+}
+
+fn follow(event: &PollEvent<'_>) {
+    let seen = match event {
+        PollEvent::Main(MainEvent::Start) => true,
+        PollEvent::Main(MainEvent::Stop) => false,
+        _ => return,
+    };
+
+    if let Some(window) = WINDOW.get() {
+        let _unseen = window.upgrade_in_event_loop(move |ui| form::show_seen(&ui, seen));
+    }
+}
+
+pub fn watch(ui: &AppWindow) {
+    WINDOW.get_or_init(|| ui.as_weak());
+}
+
+pub fn shared_folder() -> Option<PathBuf> {
+    APP.get()?.external_data_path()
 }
 
 pub fn select_backend() -> Result<(), PlatformError> {
@@ -50,4 +83,32 @@ pub fn keep_screen_on(on: bool) {
     };
 
     app.set_window_flags(added, removed);
+}
+
+pub fn lie_sideways(_ui: &AppWindow, on: bool) {
+    let Some(app) = APP.get() else {
+        return;
+    };
+
+    if let Err(error) = allow_orientation(app, if on { EITHER_SIDE } else { EVERY_WAY }) {
+        eprintln!("akaru-slint: the screen could not be turned: {error}");
+    }
+}
+
+fn allow_orientation(app: &AndroidApp, orientation: i32) -> Result<(), jni::errors::Error> {
+    let machine = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+
+    machine.attach_current_thread(|env| {
+        let pointer = app.activity_as_ptr().cast();
+        let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&pointer)? };
+
+        env.call_method(
+            &activity,
+            jni_str!("setRequestedOrientation"),
+            jni_sig!("(I)V"),
+            &[JValue::Int(orientation)],
+        )?;
+
+        Ok(())
+    })
 }
