@@ -1,11 +1,14 @@
-use std::{collections::BTreeSet, num::NonZeroUsize, sync::Arc};
+use std::{collections::BTreeSet, num::NonZeroUsize, rc::Rc, sync::Arc};
 
 use akaru_app::{NovelKind, NovelList};
 use akaru_focus::{Flow, Row};
 use slint::{ComponentHandle, Model, VecModel};
 use tokio::task::AbortHandle;
 
-use super::{Card, Discovery, NovelRequest, NovelsController, catalogue::normalized, model};
+use super::{
+    Card, Discovery, NovelRequest, NovelsController, arranged, catalogue::normalized,
+    discovery::ReadingHistory, model,
+};
 use crate::{
     AppWindow, NovelsData, focus,
     pages::{Controller, Saved, notice},
@@ -19,6 +22,8 @@ pub(super) const RETRY: i32 = 61002;
 pub(super) struct Grid {
     pub cards: Vec<Arc<Card>>,
     list: Option<NovelList>,
+    hidden: ReadingHistory,
+    lifetime: Rc<()>,
     page: u32,
     resume: u32,
     saved: Saved,
@@ -47,12 +52,20 @@ impl NovelsController {
         else {
             return;
         };
-        let catalogue = self.discovery.borrow().list(&shelf.title);
+        let catalogue = self.discovery.borrow().list(&shelf);
 
-        let (list, more, cards) = match catalogue {
+        let (list, more, mut cards) = match catalogue {
             Some((list, more, cards)) => (Some(list), more, cards),
             None => (None, false, shelf.cards),
         };
+        let hidden = if list == Some(NovelList::Trending) {
+            ReadingHistory::from_shelves(&arranged(&self.sources.borrow(), true))
+        } else {
+            ReadingHistory::default()
+        };
+
+        cards.retain(|card| !hidden.contains(card));
+
         let posters = cards
             .iter()
             .enumerate()
@@ -61,6 +74,8 @@ impl NovelsController {
 
         let grid = Grid {
             cards,
+            hidden,
+            lifetime: Rc::new(()),
             list,
             page: 1,
             resume,
@@ -181,6 +196,7 @@ impl NovelsController {
         let Some(list) = grid.list.clone() else {
             return;
         };
+        let lifetime = Rc::downgrade(&grid.lifetime);
         let page = grid.page + 1;
         let kind = if data.get_tab() == 1 {
             NovelKind::WebNovel
@@ -200,7 +216,7 @@ impl NovelsController {
                 client.pages(&[list], genre, page).await
             },
             move |result| {
-                let Some(this) = weak.upgrade() else {
+                let Some(this) = weak.upgrade().filter(|_| lifetime.upgrade().is_some()) else {
                     return;
                 };
                 let Some(ui) = this.ctx.ui.upgrade() else {
@@ -212,6 +228,8 @@ impl NovelsController {
                 let Some(grid) = state.as_mut() else {
                     return;
                 };
+
+                let mut added = Vec::new();
 
                 grid.task = None;
                 match result {
@@ -228,20 +246,16 @@ impl NovelsController {
                             .iter()
                             .map(|card| normalized(&card.title))
                             .collect::<BTreeSet<_>>();
-                        let cards = data.get_grid_cards();
-                        let model = cards
-                            .as_any()
-                            .downcast_ref::<VecModel<crate::Poster>>()
-                            .unwrap();
 
                         for book in next.books {
                             let card = Card::from_book(book);
 
-                            if known.insert(normalized(&card.title)) {
+                            if !grid.hidden.contains(&card) && known.insert(normalized(&card.title))
+                            {
                                 let poster = this.poster(&card, BASE + grid.cards.len() as i32);
 
                                 grid.cards.push(card);
-                                model.push(poster);
+                                added.push(poster);
                             }
                         }
                         grid.page = page;
@@ -260,6 +274,12 @@ impl NovelsController {
                     grid.page < grid.resume && data.get_grid_more() && !data.get_grid_error();
 
                 drop(state);
+
+                let cards = data.get_grid_cards();
+
+                if let Some(model) = cards.as_any().downcast_ref::<VecModel<crate::Poster>>() {
+                    model.extend(added);
+                }
                 data.set_grid_busy(false);
                 this.sync_focus(&ui);
                 if resume {

@@ -44,6 +44,59 @@ impl Drop for Discovery {
     }
 }
 
+#[derive(Default)]
+pub(super) struct ReadingHistory {
+    names: BTreeSet<String>,
+    ids: BTreeSet<u32>,
+}
+
+impl ReadingHistory {
+    pub(super) fn from_shelves(local: &[Shelf]) -> Self {
+        let mut history = Self::default();
+
+        for card in local
+            .iter()
+            .filter(|s| {
+                matches!(
+                    s.title.as_str(),
+                    "Continue reading" | "Completed" | "New chapters"
+                )
+            })
+            .flat_map(|s| &s.cards)
+        {
+            history.names.insert(normalized(&card.title));
+            history.ids.extend(card.anilist_id());
+        }
+
+        history
+    }
+
+    pub(super) fn contains(&self, card: &Card) -> bool {
+        self.names.contains(&normalized(&card.title))
+            || card.anilist_id().is_some_and(|id| self.ids.contains(&id))
+    }
+}
+
+impl List {
+    fn preview(&self, history: &ReadingHistory, displayed: &mut BTreeSet<String>) -> Shelf {
+        let mut shelf = self.shelf.clone();
+
+        if matches!(
+            self.key,
+            NovelList::Trending | NovelList::Popular | NovelList::Top | NovelList::New
+        ) {
+            shelf.cards = shelf
+                .cards
+                .into_iter()
+                .filter(|card| self.key != NovelList::Trending || !history.contains(card))
+                .filter(|card| displayed.insert(normalized(&card.title)))
+                .take(14)
+                .collect();
+        }
+        shelf
+    }
+}
+
 impl Discovery {
     pub(super) fn genre(index: i32) -> Option<&'static str> {
         (index > 0)
@@ -62,45 +115,33 @@ impl Discovery {
         self.rows.iter().any(|row| row.phase == Phase::Waiting)
     }
 
-    pub(super) fn list(&self, title: &str) -> Option<(NovelList, bool, Vec<Arc<Card>>)> {
+    pub(super) fn list(&self, shelf: &Shelf) -> Option<(NovelList, bool, Vec<Arc<Card>>)> {
         self.rows
             .iter()
-            .find(|row| row.shelf.title == title)
+            .find(|row| {
+                shelf.cards.first().is_some_and(|first| {
+                    row.shelf.cards.iter().any(|card| Arc::ptr_eq(first, card))
+                })
+            })
             .map(|row| (row.key.clone(), row.more, row.shelf.cards.clone()))
     }
 
-    pub(super) fn shelves(&self, data: &NovelsData<'_>, local: Vec<Shelf>) -> Vec<Shelf> {
-        let local_titles = local
-            .iter()
-            .filter(|s| {
-                matches!(
-                    s.title.as_str(),
-                    "Continue reading" | "Completed" | "New chapters"
-                )
-            })
-            .flat_map(|s| &s.cards)
-            .collect::<Vec<_>>();
-        let hidden = local_titles
-            .iter()
-            .map(|card| normalized(&card.title))
-            .collect::<BTreeSet<_>>();
-        let ids = local_titles
-            .iter()
-            .filter_map(|card| card.anilist_id())
-            .collect::<BTreeSet<_>>();
-        let (mut shelves, providers): (Vec<_>, Vec<_>) = local.into_iter().partition(|shelf| {
-            matches!(
-                shelf.title.as_str(),
-                "Continue reading"
-                    | "Completed"
-                    | "New chapters"
-                    | "On hold"
-                    | "Planned"
-                    | "Dropped"
-                    | "Planning"
-                    | "On this device"
-            )
-        });
+    pub(super) fn shelves(
+        &self,
+        controller: &NovelsController,
+        data: &NovelsData<'_>,
+        local: Vec<Shelf>,
+    ) -> Vec<Shelf> {
+        let history = ReadingHistory::from_shelves(&local);
+        let mut shelves = local;
+
+        if controller.genre.get() > 0 {
+            for shelf in &mut shelves {
+                shelf.cards.retain(|card| card.anilist_id().is_some());
+            }
+            shelves.retain(|shelf| !shelf.cards.is_empty());
+        }
+
         let mut phases = vec![0; shelves.len()];
         let mut chips = 0;
         let mut filters = false;
@@ -115,29 +156,8 @@ impl Discovery {
                 continue;
             }
 
-            let mut shelf = row.shelf.clone();
+            let shelf = row.preview(&history, &mut displayed);
 
-            if matches!(
-                row.key,
-                NovelList::Trending | NovelList::Popular | NovelList::Top | NovelList::New
-            ) {
-                shelf.cards = shelf
-                    .cards
-                    .into_iter()
-                    .filter(|card| {
-                        let name = normalized(&card.title);
-
-                        if row.key == NovelList::Trending
-                            && (hidden.contains(&name)
-                                || card.anilist_id().is_some_and(|id| ids.contains(&id)))
-                        {
-                            return false;
-                        }
-                        displayed.insert(name)
-                    })
-                    .take(14)
-                    .collect();
-            }
             if row.key == NovelList::Trending {
                 filters = true;
             }
@@ -152,8 +172,7 @@ impl Discovery {
             });
             shelves.push(shelf);
         }
-        shelves.extend(providers);
-        phases.resize(shelves.len(), 0);
+        controller.append_sources(data, &mut shelves, &mut phases);
         data.set_filter_before(chips);
         if !data.get_shelf_states().iter().eq(phases.iter().copied()) {
             data.set_shelf_states(model(phases));
@@ -295,5 +314,117 @@ impl Discovery {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeSet, sync::Arc};
+
+    use akaru_app::{
+        AniListId, CatalogueBook, CataloguePage, NovelKind, NovelList, ReadingError, WebNovel,
+    };
+
+    use super::{Card, Discovery, List, Phase, ReadingHistory, Shelf};
+
+    fn row(key: NovelList, titles: &[(u32, &str)]) -> List {
+        let title = key.title(NovelKind::LightNovel).to_owned();
+        let cards = titles
+            .iter()
+            .map(|(id, name)| {
+                Arc::new(Card::anilist(
+                    AniListId::new(*id),
+                    name.to_string(),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                ))
+            })
+            .collect();
+
+        List {
+            key,
+            phase: Phase::Waiting,
+            shelf: Shelf { title, cards },
+            more: false,
+        }
+    }
+
+    #[test]
+    fn trending_skips_reading_and_completed_works_by_identity_or_name() {
+        let mut current = row(NovelList::Trending, &[(1, "The Lighthouse")]).shelf;
+        let mut finished = row(NovelList::Trending, &[(2, "The Harbor")]).shelf;
+
+        current.title = "Continue reading".into();
+        finished.title = "Completed".into();
+
+        let history = ReadingHistory::from_shelves(&[current, finished]);
+        let mut seen = BTreeSet::new();
+        let trending = row(
+            NovelList::Trending,
+            &[
+                (1, "Different spelling"),
+                (5, "The Harbor (Novel)"),
+                (6, "Western Snow"),
+            ],
+        );
+        let popular = row(
+            NovelList::Popular,
+            &[(6, "Western snow"), (7, "An Open Door")],
+        );
+
+        let first = trending.preview(&history, &mut seen);
+        let second = popular.preview(&history, &mut seen);
+
+        assert_eq!(first.cards.len(), 1);
+        assert_eq!(first.cards[0].title, "Western Snow");
+        assert_eq!(second.cards.len(), 1);
+        assert_eq!(second.cards[0].title, "An Open Door");
+    }
+
+    #[test]
+    fn later_lists_keep_their_slots_after_a_missing_or_failed_row() {
+        let mut discovery = Discovery {
+            rows: vec![
+                row(NovelList::Trending, &[]),
+                row(NovelList::Popular, &[]),
+                row(NovelList::Top, &[]),
+            ],
+            task: None,
+        };
+
+        discovery.accept(1, Err(ReadingError::NoSavedNovels));
+
+        assert!(!discovery.started());
+
+        discovery.accept(1, Err(ReadingError::UnknownManga));
+
+        assert!(discovery.started());
+        assert!(discovery.waiting());
+
+        discovery.accept(
+            1,
+            Ok(vec![CataloguePage {
+                list: NovelList::Top,
+                has_more: true,
+                books: vec![CatalogueBook::Web(WebNovel {
+                    id: 123,
+                    title: "Ink and Paper".into(),
+                    ..Default::default()
+                })],
+            }]),
+        );
+
+        assert!(!discovery.waiting());
+        assert_eq!(discovery.rows[0].phase, Phase::Missing);
+        assert_eq!(discovery.rows[1].phase, Phase::Failed);
+        assert_eq!(discovery.rows[2].phase, Phase::Ready);
+        assert_eq!(discovery.rows[2].shelf.cards[0].title, "Ink and Paper");
+        assert!(discovery.list(&discovery.rows[2].shelf).unwrap().1);
+        assert!(
+            discovery
+                .list(&row(NovelList::Top, &[(1, "Another book")]).shelf)
+                .is_none()
+        );
     }
 }

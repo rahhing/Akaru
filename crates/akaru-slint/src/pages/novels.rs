@@ -3,6 +3,7 @@ mod categories;
 mod discovery;
 mod entry;
 mod grid;
+mod providers;
 
 use std::{
     cell::{Cell, RefCell},
@@ -217,7 +218,14 @@ struct Shelf {
 }
 
 fn arranged(sources: &BTreeMap<usize, Vec<Shelf>>, browsing: bool) -> Vec<Shelf> {
-    let mut shelves = sources.values().flatten().cloned().collect::<Vec<_>>();
+    let mut shelves = sources
+        .iter()
+        .filter(|(slot, _)| {
+            **slot != providers::HISTORY && (!browsing || **slot < providers::FIRST_SOURCE)
+        })
+        .flat_map(|(_, rows)| rows)
+        .cloned()
+        .collect::<Vec<_>>();
 
     if !browsing {
         return shelves;
@@ -228,7 +236,7 @@ fn arranged(sources: &BTreeMap<usize, Vec<Shelf>>, browsing: bool) -> Vec<Shelf>
     let mut unread = Vec::new();
     let mut seen = BTreeSet::new();
 
-    for (&slot, lists) in sources {
+    for (&slot, lists) in sources.range(..providers::FIRST_SOURCE) {
         for shelf in lists {
             for card in &shelf.cards {
                 if !card.progress.started || !seen.insert(card.title.as_str()) {
@@ -378,6 +386,8 @@ pub struct NovelsController {
     images: RefCell<BTreeMap<ImageSource, Image>>,
     header: RefCell<(ImageSource, ImageSource)>,
     pending: Cell<usize>,
+    preparing: Cell<usize>,
+    provider_slots: RefCell<BTreeMap<usize, (String, i32)>>,
     generation: Cell<u64>,
     restore: Cell<Option<Saved>>,
     failed: Cell<bool>,
@@ -438,6 +448,8 @@ impl NovelsController {
             images: RefCell::default(),
             header: RefCell::default(),
             pending: Cell::default(),
+            preparing: Cell::default(),
+            provider_slots: RefCell::default(),
             generation: Cell::default(),
             restore: Cell::default(),
             failed: Cell::default(),
@@ -715,6 +727,7 @@ impl NovelsController {
 
     fn browse(&self, tab: i32, query: String) {
         self.genre.set(0);
+        self.restore.set(None);
         self.browse_titles(tab, query, Vec::new());
     }
 
@@ -749,6 +762,8 @@ impl NovelsController {
 
         self.generation.set(self.generation.get().wrapping_add(1));
         self.pending.set(0);
+        self.preparing.set(0);
+        self.provider_slots.borrow_mut().clear();
         self.failed.set(false);
         self.sources.borrow_mut().clear();
         if !filtering {
@@ -837,86 +852,7 @@ impl NovelsController {
             });
         }
 
-        if genre.is_some() {
-            self.render(&ui);
-            return;
-        }
-
-        match self.ctx.app.novel_sources(kind) {
-            Ok(providers) => {
-                for (index, provider) in providers.into_iter().enumerate() {
-                    let app = self.ctx.app.clone();
-                    let search = query.clone();
-                    let names = std::iter::once(search.clone())
-                        .chain(aliases.iter().cloned())
-                        .collect::<Vec<_>>();
-
-                    let profile = self.profile.clone();
-                    let history = cached.clone();
-
-                    self.load(index + 3, async move {
-                        let results = if search.is_empty() {
-                            app.list_novels(&provider.id).await?
-                        } else if editions && tab == 1 {
-                            catalogue::editions(&app, &provider.id, &names).await?
-                        } else {
-                            app.search_novels(&provider.id, search).await?
-                        };
-                        let cards = results
-                            .into_iter()
-                            .map(|item| {
-                                let mut detail =
-                                    if tab == 1 { "Web novel" } else { "Light novel" }.to_owned();
-                                let mut progress = Progress {
-                                    action: "Read".into(),
-                                    ..Default::default()
-                                };
-                                let mut banner = item.banner.clone();
-
-                                if let Some(work) =
-                                    history.get(&(provider.id.clone(), item.id.clone()))
-                                {
-                                    let (saved, caption) = work.progress(&profile);
-
-                                    if saved.started {
-                                        detail = caption;
-                                    }
-                                    if banner.is_empty() {
-                                        banner.clone_from(&work.item.banner);
-                                    }
-                                    progress = saved;
-                                }
-                                Card {
-                                    progress,
-                                    source: None,
-                                    description: crate::text::strip_markup(&item.synopsis),
-                                    title: item.title.clone(),
-                                    detail,
-                                    cover: ImageSource::new(&provider.id, &item.cover),
-                                    banner: ImageSource::new(&provider.id, &banner),
-                                    page: NovelRequest::Provider {
-                                        provider: provider.id.clone(),
-                                        item,
-                                        view: Default::default(),
-                                    }
-                                    .page(),
-                                }
-                            })
-                            .map(Arc::new)
-                            .collect();
-
-                        Ok(vec![Shelf {
-                            title: provider.name,
-                            cards,
-                        }])
-                    });
-                }
-            }
-            Err(error) => {
-                notice::report("Novels", &error);
-                self.failed.set(true);
-            }
-        }
+        self.load_sources(kind, query, aliases, editions, cached);
         self.render(&ui);
     }
 
@@ -928,6 +864,9 @@ impl NovelsController {
         let generation = self.generation.get();
         let weak = self.me.clone();
 
+        if slot < providers::FIRST_SOURCE {
+            self.preparing.set(self.preparing.get() + 1);
+        }
         self.pending.set(self.pending.get() + 1);
         self.ctx.spawn(work, move |result| {
             let Some(this) = weak
@@ -941,6 +880,18 @@ impl NovelsController {
             };
 
             this.pending.set(this.pending.get() - 1);
+            if slot < providers::FIRST_SOURCE {
+                this.preparing.set(this.preparing.get() - 1);
+            }
+
+            let reserved = if let Some((_, phase)) = this.provider_slots.borrow_mut().get_mut(&slot)
+            {
+                *phase = if result.is_err() { 2 } else { 0 };
+                true
+            } else {
+                false
+            };
+
             match result {
                 Ok(mut shelves) => {
                     shelves.retain(|shelf| !shelf.cards.is_empty());
@@ -949,7 +900,9 @@ impl NovelsController {
                 }
                 Err(error) => {
                     notice::report("Novels", &error);
-                    this.failed.set(true);
+                    if !reserved {
+                        this.failed.set(true);
+                    }
                 }
             }
             this.render(&ui);
@@ -989,20 +942,17 @@ impl NovelsController {
         let entry = data.get_entry();
         let discovery = self.discovery.borrow();
 
-        if !entry && (self.pending.get() > 0 || !discovery.started()) {
+        if !entry && (self.preparing.get() > 0 || !discovery.started()) {
             data.set_notice(notice::loading());
             self.sync_focus(ui);
             return;
         }
 
-        let local = arranged(
-            &self.sources.borrow(),
-            !entry && data.get_query().is_empty(),
-        );
+        let local = arranged(&self.sources.borrow(), !entry);
         let next = if entry {
             local
         } else {
-            discovery.shelves(&data, local)
+            discovery.shelves(self, &data, local)
         };
         let prior = self.card(self.featured.get(), |card| card.page.clone());
 
@@ -1098,7 +1048,13 @@ impl NovelsController {
         } else {
             self.sync_focus(ui);
         }
-        if self.pending.get() == 0 && !discovery.waiting() {
+        if (self.pending.get() == 0 && !discovery.waiting())
+            || self
+                .restore
+                .get()
+                .and_then(|saved| saved.focus)
+                .is_some_and(|focus| focus.row.0 == 50000)
+        {
             drop(discovery);
             self.restore_grid();
         }
@@ -1778,7 +1734,7 @@ mod tests {
                 }],
             ),
             (
-                3,
+                2,
                 vec![Shelf {
                     title: "Provider".into(),
                     cards: vec![card(1, "First"), card(2, "Second")],
@@ -1787,10 +1743,10 @@ mod tests {
         ]);
         let list = arranged(&sources, true);
 
-        assert_eq!(list.len(), 3);
+        assert_eq!(list.len(), 2);
         assert_eq!(list[0].cards.len(), 2);
-        assert_eq!(list[2].title, "New chapters");
-        assert_eq!(list[2].cards.len(), 2);
-        assert_eq!(arranged(&sources, false).len(), 2);
+        assert_eq!(list[1].title, "New chapters");
+        assert_eq!(list[1].cards.len(), 2);
+        assert_eq!(arranged(&sources, false).len(), 1);
     }
 }

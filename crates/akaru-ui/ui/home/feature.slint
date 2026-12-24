@@ -55,6 +55,8 @@ export component HomeFeature inherits FeatureSurface {
     accessible-role: groupbox;
     accessible-label: "Featured titles";
     in property <length> inset;
+    in property <length> copy-width: root.width;
+    in property <length> copy-bottom;
     in property <length> title-size;
     in property <length> cover-height;
     in property <length> button-height: 44px;
@@ -70,7 +72,7 @@ export component HomeFeature inherits FeatureSurface {
     property <length> cover-width: round(root.cover-height / 1.45 / 1px) * 1px;
     property <bool> covered: root.cover-height > 0px && root.item.cover.width > 0;
     property <length> text-x: root.covered ? root.cover-width + 28px : 0px;
-    property <length> text-width: min(root.width - 2 * root.inset - root.text-x, max(760px, root.title-size * 11));
+    property <length> text-width: min(root.copy-width - 2 * root.inset - root.text-x, max(760px, root.title-size * 11));
     property <length> story-size: root.button-height > 44px ? 16px : 15px;
     property <string> story: SlideFacts.line(root.item);
     property <string> facts: root.item.score > 0 ? root.item.score-text + (root.story != "" ? " · " + root.story : "") : root.story;
@@ -85,7 +87,7 @@ export component HomeFeature inherits FeatureSurface {
     if root.ready: SpotlightMotion {
         x: root.inset;
         width: root.width - 2 * root.inset;
-        height: root.height - (root.marks-below ? 48px : 0px);
+        height: root.height - root.copy-bottom - (root.marks-below ? 48px : 0px);
         y: 0px;
         identity: root.item.title + "|" + root.item.id;
 

@@ -44,21 +44,22 @@ export component CarouselOpening inherits OpeningFrame {
                 available: max(0px, parent.height - Tokens.section-gap-wide);
                 limit: min(parent.width * 0.28, self.source.width * 1px);
             }
+        }
 
-            HomeFeature {
-                x: 0px;
-                width: parent.width * 0.62;
-                height: min(parent.height - Tokens.section-gap, Tokens.hero-cover-width * 1.65);
-                inset: min(Tokens.section-gap-wide, root.column-x);
-                title-size: clamp(root.card-height * 0.105, Look.page-size, Tokens.hero-cover-width * 0.3);
-                button-height: Tokens.button-lg;
-                feature: root.feature;
-                active: root.active;
-                act => { root.act(); }
-                open(id) => { root.open(id); }
-                choose(index) => { root.choose(index); }
-                advance => { root.advance(); }
-            }
+        if Feed.novel && root.portrait: HomeFeature {
+            width: parent.width;
+            height: parent.height;
+            copy-width: root.column-width * 0.62 + 2 * root.column-x;
+            copy-bottom: max(Tokens.section-gap, (parent.height - Tokens.hero-cover-width * 1.45) / 2);
+            inset: root.column-x + min(Tokens.section-gap-wide, root.column-x);
+            title-size: clamp(root.card-height * 0.105, Look.page-size, Tokens.hero-cover-width * 0.3);
+            button-height: Tokens.button-lg;
+            feature: root.feature;
+            active: root.active;
+            act => { root.act(); }
+            open(id) => { root.open(id); }
+            choose(index) => { root.choose(index); }
+            advance => { root.advance(); }
         }
 
         if !Feed.novel || !root.portrait: HomeHero {
