@@ -19,6 +19,12 @@ use crate::{
 };
 
 const POLL_EVERY: Duration = Duration::from_secs(2);
+const UNHEARD_ANSWERS: u32 = 5;
+const NO_ANSWER: &str = if cfg!(target_os = "ios") {
+    "The server didn’t answer. Check the address, that the server is running, and that this device’s Settings let Akaru use the local network."
+} else {
+    "The server didn’t answer. Check the address and that the server is running."
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SignInError {
@@ -43,6 +49,7 @@ pub struct SignInController {
     backend: Cell<Backend>,
     pending: RefCell<Option<SignInId>>,
     generation: Cell<u64>,
+    unheard: Cell<u32>,
     poll: Timer,
 }
 
@@ -69,6 +76,7 @@ impl SignInController {
             backend: Cell::new(Backend::Plex),
             pending: RefCell::new(None),
             generation: Cell::new(0),
+            unheard: Cell::new(0),
             poll: Timer::default(),
         });
         let data = ui.global::<SignInData>();
@@ -447,6 +455,19 @@ impl SignInController {
         }
     }
 
+    fn answered(self: &Rc<Self>, id: SignInId, result: Result<SignInState, SignInError>) {
+        let unheard = self.unheard.get() + 1;
+        let asks_again = result.as_ref().is_err_and(went_unheard) && unheard <= UNHEARD_ANSWERS;
+
+        if asks_again {
+            self.unheard.set(unheard);
+            self.watch(id);
+        } else {
+            self.unheard.set(0);
+            self.state(result);
+        }
+    }
+
     fn watch(self: &Rc<Self>, id: SignInId) {
         *self.pending.borrow_mut() = Some(id.clone());
 
@@ -461,11 +482,12 @@ impl SignInController {
                 return;
             }
 
-            let id = id.clone();
+            let asked = id.clone();
+            let again = id.clone();
 
             controller.request(
-                move |app| async move { Ok(app.poll_sign_in(id).await?) },
-                |controller, result| controller.state(result),
+                move |app| async move { Ok(app.poll_sign_in(asked).await?) },
+                |controller, result| controller.answered(again, result),
             );
         });
     }
@@ -516,6 +538,15 @@ impl SignInController {
     }
 }
 
+fn went_unheard(error: &SignInError) -> bool {
+    matches!(
+        error,
+        SignInError::Media(MediaError::Server(
+            ServerError::Timeout | ServerError::Connect | ServerError::Transport
+        ))
+    )
+}
+
 fn problem(error: &SignInError) -> &'static str {
     let server = match error {
         SignInError::InvalidServerUrl => {
@@ -546,9 +577,7 @@ fn problem(error: &SignInError) -> &'static str {
         | ServerError::Connect
         | ServerError::Transport
         | ServerError::NoEndpoint
-        | ServerError::MissingIdentity => {
-            "The server didn’t answer. Check the address and that the server is running."
-        }
+        | ServerError::MissingIdentity => NO_ANSWER,
         ServerError::Offline => {
             "Offline mode is on. Turn it off in Downloads to connect to a media server."
         }
