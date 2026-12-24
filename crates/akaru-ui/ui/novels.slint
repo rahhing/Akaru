@@ -480,6 +480,7 @@ component NovelGrid inherits RailPage {
         + (NovelsData.grid-busy ? root.waiting-rows * grid.pitch : NovelsData.grid-error ? Look.row-height : 0px);
     content-y <=> NovelsData.grid-scroll;
     init => { NovelsData.columns = root.columns; if root.near-end { NovelsData.more(); } }
+    changed content-y => { HoverCard.open = false; }
     changed columns => { NovelsData.columns = root.columns; }
     changed near-end => { if self.near-end { NovelsData.more(); } }
     changed back-focused => { if root.back-focused { root.glide-to(0px); } }

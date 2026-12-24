@@ -3,15 +3,16 @@ use std::{cell::Cell, env, fs, path::PathBuf, rc::Rc, time::Duration};
 use akaru_app::{NOVEL_GENRES, NovelCatalogue, NovelKind, ProfileSettings, WebNovel};
 use slint::{
     ComponentHandle, Image, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, VecModel,
+    platform::WindowEvent,
 };
 
 use super::{
     Shots, art,
-    find::{all_labelled, click, click_labelled, middle},
+    find::{all_labelled, click, click_labelled, labelled, middle},
     review_window, save, strings,
 };
 use crate::{
-    Feature, FocusState, Ids, MangaShelf, Motion, Notice, NovelsData, PageKind, Poster,
+    Feature, FocusState, HoverCard, Ids, MangaShelf, Motion, Notice, NovelsData, PageKind, Poster,
     ShellLayout, Slide, appearance,
     navigation::Page,
     pages::{notice, novels::catalogue::show_details},
@@ -169,6 +170,38 @@ fn the_heading_of_a_loading_shelf_opens_its_list_in_every_style() {
             assert_eq!(opened.replace(0), row, "{}: {title}", style.key);
         }
     }
+}
+
+#[test]
+fn a_preview_leaves_when_the_list_scrolls() {
+    let (pump, ui, _context) = review_window(1600, 900);
+    let data = ui.global::<NovelsData>();
+    let preview = ui.global::<HoverCard>();
+    let covers = [landscape(0, false)];
+
+    styles::offer(&ui);
+    data.set_grid_cards(posters(&covers, 0, 45));
+    data.set_grid(true);
+    ui.set_page(PageKind::Novels);
+    pump.pass(Duration::from_millis(400));
+
+    let position = middle(labelled(&ui, TITLES[1]));
+
+    ui.window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    pump.pass(Duration::from_millis(1500));
+
+    assert!(preview.get_open());
+
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position,
+        delta_x: 0.,
+        delta_y: -240.,
+    });
+    pump.pass(Duration::from_millis(300));
+
+    assert!(data.get_grid_scroll() < 0.);
+    assert!(!preview.get_open());
 }
 
 #[test]
