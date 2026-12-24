@@ -22,7 +22,7 @@ use crate::{
     AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, LinkData,
     MangaImage, MangaReaderData, MenuRow, MetadataData, MyListsData, NavState, Navigation,
     NavigationEdge, PageKind, PlaybackFailure, SafeEdges, SettingsData, ShellLayout, SpotlightData,
-    Styles, TitleMenu, VideoData, appearance, form,
+    Styles, TitleData, TitleMenu, VideoData, appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -259,7 +259,7 @@ impl Walk {
 
         self.ui.window().set_virtual_keyboard(
             origin,
-            slint::LogicalSize::new(width, height),
+            slint::LogicalSize::new(width, self.keyboard()),
             InternalToken,
         );
         self.wait(Duration::from_millis(700));
@@ -1631,6 +1631,93 @@ fn a_turn_and_back_changes_nothing_on_a_laid_tablet() {
     if runs_alone("a_turn_and_back_changes_nothing_on_a_laid_tablet") {
         a_turn_changes_nothing(LAID_TABLET, TABLET);
     }
+}
+
+fn every_card_answers_after_writing_and_a_turn(from: PhysicalSize, to: PhysicalSize) {
+    let mut walk = Walk::new(from);
+    let mut missing = Vec::new();
+
+    walk.settle();
+    walk.show_keyboard(walk.keyboard());
+    walk.show_keyboard(0.0);
+    walk.turn(to);
+    walk.open(Page::library("all"), PageKind::Library);
+
+    assert_eq!(walk.ui.global::<Form>().get_keyboard(), 0.0);
+
+    let failure = walk.ui.global::<PlaybackFailure>();
+
+    for card in walk.cards() {
+        walk.tap(card.at);
+
+        if walk.ui.get_page() != PageKind::Library {
+            walk.back();
+        } else if failure.get_visible() {
+            failure.invoke_dismiss();
+            walk.wait(Duration::from_millis(400));
+        } else if !card.name.is_empty() {
+            missing.push(format!("{} at {:?}", card.name, card.at));
+        }
+    }
+
+    assert!(missing.is_empty(), "{missing:#?}");
+}
+
+#[test]
+fn every_card_answers_after_writing_on_a_turned_phone() {
+    if runs_alone("every_card_answers_after_writing_on_a_turned_phone") {
+        every_card_answers_after_writing_and_a_turn(TURNED, PHONE);
+    }
+}
+
+#[test]
+fn every_card_answers_after_writing_on_a_laid_tablet() {
+    if runs_alone("every_card_answers_after_writing_on_a_laid_tablet") {
+        every_card_answers_after_writing_and_a_turn(LAID_TABLET, TABLET);
+    }
+}
+
+#[test]
+fn a_finger_from_the_left_edge_goes_back_on_a_laid_tablet() {
+    if !runs_alone("a_finger_from_the_left_edge_goes_back_on_a_laid_tablet") {
+        return;
+    }
+
+    let walk = Walk::new(LAID_TABLET);
+    let edge = LogicalPoint::new(4.0, LAID_TABLET.height as f32 * 0.6);
+
+    walk.settle();
+    walk.open(Page::title(synthetic_key("1")), PageKind::Title);
+    for (across, down) in [(30.0, 0.0), (80.0, -300.0)] {
+        walk.drag(edge, across, down);
+        walk.settle();
+
+        assert_eq!(walk.ui.get_page(), PageKind::Title, "{across} {down}");
+    }
+
+    walk.drag(edge, 160.0, 0.0);
+    walk.settle();
+
+    assert_eq!(walk.ui.get_page(), PageKind::Home);
+}
+
+#[test]
+fn a_title_still_starts_after_its_tablet_was_turned() {
+    if !runs_alone("a_title_still_starts_after_its_tablet_was_turned") {
+        return;
+    }
+
+    let mut walk = Walk::new(TABLET);
+
+    walk.settle();
+    walk.open(Page::title(synthetic_key("1")), PageKind::Title);
+    walk.turn(LAID_TABLET);
+    walk.settle();
+
+    let label = walk.ui.global::<TitleData>().get_header().play_label;
+
+    assert!(!walk.ui.global::<Form>().get_phone());
+    assert!(walk.named(&label).is_some(), "{label}");
 }
 
 #[test]

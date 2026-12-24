@@ -10,6 +10,7 @@ final class AskTests: StageTest {
     write("https://seerr.example", in: "Server address")
     press("Check")
     write("viewer@example.invalid", in: "Email")
+    uncover("Password")
     write("made-up", in: "Password")
     keep("seerr sign in")
     tell("seerr sign in")

@@ -116,6 +116,9 @@ librqbit-sha1-wrapper.path = "crates/akaru-torrent/sha1-wrapper"
 [profile.dev.package.akaru-framing]
 opt-level = 3
 
+[profile.dev.package.gemm-f16]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = "thin"
