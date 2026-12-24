@@ -21,9 +21,11 @@ pub mod snapshot;
 pub mod storyboard;
 pub mod thumbnail;
 pub mod tracks;
+#[cfg(target_os = "android")]
+pub mod window;
 
 #[cfg(target_os = "android")]
-pub use crate::android::use_java_machine;
+pub use crate::{android::use_java_machine, window::WindowOutput};
 pub use crate::{
     command::{
         PlayerCommand, SeekMode, SeekTarget, ShaderPreset, TrackTarget, VideoFit, VideoMargins,

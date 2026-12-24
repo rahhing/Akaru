@@ -165,7 +165,7 @@ is started by the system:
 | | iPhone and iPad | Android |
 |---|---|---|
 | Entry | `akaru_slint::main()` | `android_main` in `crates/akaru-android` calls `akaru_slint::launch` |
-| Window and drawing | winit with Skia on Metal | Slint's Android backend with Skia |
+| Window and drawing | winit with Skia on Metal | Slint's Android backend with Skia; films have a surface of their own |
 | Secrets | the Keychain, readable from the first unlocking on | the Android Keystore |
 | Data | `Library/Application Support/Akaru` | the app's internal storage |
 | Downloads | `Downloads` in the data folder | `downloads` in the internal storage |
@@ -289,6 +289,35 @@ Xcode 27.3. It has not run on a real iPhone or iPad yet, which also needs it sig
 The Android script puts `libakaru.so` beside libmpv and compiles every Java file under
 `packaging/android/java` into the app. `AkaruActivity` there is the activity Android starts; what the
 Rust code can't ask of Android itself gets a class beside it.
+
+### Films on Android
+
+A film has a surface of its own below the interface (`VideoSurface.java`,
+`akaru-present/src/surface_view.rs`). libmpv draws into it by itself, and the interface is drawn only
+when something in it changes. That is what keeps a phone cool during a film.
+
+- The view is the first child of the outermost view of the window (`getDecorView`). Its place then
+  equals the place in the window on every Android; the content view ends at the bars before
+  Android 15. The window above is see-through while `VideoData.subsurface` is set.
+- Android gives and takes the surface on its own thread, and `WindowOutput` hands it to libmpv right
+  there. It never goes through Slint's loop: Android's thread waits for Slint's whenever the window
+  changes, so both would wait for each other. Nothing in Rust waits for Android's thread either.
+- When the surface goes, because Akaru is left or the screen goes dark, the video track is switched
+  off. No decoder runs then, and the place stays. With the next surface the track comes back at the
+  same place. Turning the device only gives the surface another size.
+- `StartupProfile::surface_view` lets the chip decode. If the chip can't hand its pictures over they
+  are copied, and what the chip doesn't know the processor decodes. The picture is scaled the
+  cheapest way. Dithering stays on: the surface has 8 bits for each colour, and dark gradients of a
+  film with 10 would show steps.
+- The screen hears how many pictures the film has each second (`Surface.setFrameRate`), so that a
+  screen with 120 pictures can show each one equally long.
+- The blur behind the controls doesn't reach the film; they stay dark glass. Beside the list of
+  episodes on a tablet the film has square corners, and the interface draws a ring over them.
+- If libmpv refuses the surface, the film is drawn into Slint's own window as on the desktop
+  (`GlUnderlayPresenter`), and without OpenGL by the processor.
+- The bars of Android are hidden while a film fills the screen (`Form.bars-changed`,
+  `AkaruActivity.showBars`). Slint's own full screen isn't used on phones: there it hides nothing and
+  only reports the safe edges as zero.
 
 ### After Akaru is left on Android
 

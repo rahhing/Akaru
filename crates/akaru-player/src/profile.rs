@@ -142,6 +142,21 @@ impl StartupProfile {
         }
     }
 
+    pub fn surface_view() -> Self {
+        Self {
+            name: "surface-view",
+            video_output: VideoOutput::Null,
+            hardware_decoding: HardwareDecoding::Named("mediacodec,mediacodec-copy".into()),
+            extra: vec![
+                ("profile".into(), "fast".into()),
+                ("dither".into(), "fruit".into()),
+                ("gpu-context".into(), "android".into()),
+                ("opengl-es".into(), "yes".into()),
+            ],
+            ..Self::render_api()
+        }
+    }
+
     pub fn audio_only() -> Self {
         Self {
             name: "audio-only",
@@ -269,6 +284,7 @@ mod tests {
         for profile in [
             StartupProfile::headless(),
             StartupProfile::render_api(),
+            StartupProfile::surface_view(),
             StartupProfile::audio_only(),
             StartupProfile::thumbnail(),
         ] {
@@ -318,6 +334,27 @@ mod tests {
         assert_eq!(value(&options, "cache-secs"), Some("120"));
         assert_eq!(value(&options, "demuxer-readahead-secs"), Some("120"));
         assert_eq!(value(&options, "demuxer-hysteresis-secs"), Some("70"));
+    }
+
+    #[test]
+    fn surface_view_profile_draws_nothing_before_it_has_a_surface() {
+        let options = StartupProfile::surface_view().options();
+
+        assert_eq!(value(&options, "vo"), Some("null"));
+        assert_eq!(value(&options, "hwdec"), Some("mediacodec,mediacodec-copy"));
+        assert_eq!(value(&options, "video-timing-offset"), None);
+    }
+
+    #[test]
+    fn surface_view_profile_is_cheap_but_keeps_dark_gradients_smooth() {
+        let options = StartupProfile::surface_view().options();
+
+        let cheap = options.iter().position(|(name, _)| name == "profile");
+        let smooth = options.iter().position(|(name, _)| name == "dither");
+
+        assert_eq!(value(&options, "profile"), Some("fast"));
+        assert_eq!(value(&options, "dither"), Some("fruit"));
+        assert!(cheap < smooth);
     }
 
     #[test]

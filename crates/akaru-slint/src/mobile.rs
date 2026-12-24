@@ -13,7 +13,8 @@ use self::android::{give_light_back, light_screen, screen_light};
 #[cfg(target_os = "android")]
 pub use self::android::{
     device, java, keep_downloads_going, keep_screen_on, launch, lie_sideways, open_link,
-    open_sign_in, reduces_motion, select_backend, shared_folder, watch, with_subtitle_font,
+    open_sign_in, reduces_motion, select_backend, shared_folder, show_bars, watch,
+    with_subtitle_font,
 };
 #[cfg(target_os = "ios")]
 pub use self::ios::{
