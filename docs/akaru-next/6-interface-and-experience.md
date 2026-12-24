@@ -901,7 +901,8 @@ the artwork behind a page, in every style.
   things in it, and their upper part counts more than their feet.
 - **Words.** A page says where its text lies on the picture with `WordsAt`: `corner`, `foot`, `side`
   or `above-shelves`. The last also says which share of the height the shelves leave in view, so the
-  figure stands above them.
+  figure stands above them. Words that end by 60 % of the width move the subject into the space beside
+  them. Words that leave less than 20 % free, such as `foot`, keep it in the middle.
 - **Behind a page** (`compose`). A wide window may show the picture smaller than itself; the free side
   is filled by its blurred copy. The head stays below the navigation and above the shelves.
 - **Upright covers behind a wide area** are never enlarged until only a chin is left. `behind: true`
