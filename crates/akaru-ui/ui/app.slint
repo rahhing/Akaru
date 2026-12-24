@@ -138,7 +138,7 @@ export component AppWindow inherits Window {
     in-out property <bool> live-tv-enabled <=> Navigation.live-tv;
     in-out property <int> rail-current <=> Navigation.page;
     property <bool> horizontal: ShellLayout.edge == NavigationEdge.top || ShellLayout.edge == NavigationEdge.bottom;
-    property <bool> compact-nav: root.horizontal || root.height - ShellLayout.titlebar-inset < 824px;
+    property <bool> compact-nav: root.horizontal || root.height - ShellLayout.head < 824px;
     out property <[NavItem]> rail-top: root.compact-nav ? [
         Navigation.home, Navigation.libraries, Navigation.discover, Navigation.schedule, Navigation.manga,
         Navigation.novels, Navigation.music, Navigation.lists, Navigation.more
@@ -812,7 +812,7 @@ export component AppWindow inherits Window {
         }
 
         TopBar {
-            visible: root.chrome && ShellLayout.strip-height > 0px;
+            visible: root.chrome && ShellLayout.strip-height > 0px && !Form.touch;
             x: 0;
             y: 0;
             width: parent.width;
@@ -870,7 +870,7 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        if root.standalone && ShellLayout.strip-height > 0px: TopBar {
+        if root.standalone && ShellLayout.strip-height > 0px && !Form.touch: TopBar {
             x: 0px;
             y: 0px;
             width: root.width;

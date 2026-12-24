@@ -10,7 +10,7 @@ import { ShellLayout } from "../../settings-data.slint";
 import { FocusState, Ids, PagePlace } from "../../state.slint";
 
 export component StyleNavigation inherits NavigationFrame {
-    property <length> line: 36px;
+    property <length> line: ShellLayout.lowered + 36px;
     property <length> inset: PageLayout.gutter(root.width);
     property <length> buttons-width: ShellLayout.window-buttons ? 132px : 0px;
     property <bool> called: PagePlace.at-top || near.has-hover || NavState.more-open
@@ -19,17 +19,17 @@ export component StyleNavigation inherits NavigationFrame {
 
     animate presence { duration: root.called ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
 
-    room: { top: 72px, buttons-middle: root.line };
-    bar-height: 64px;
+    room: { top: root.line + 36px, buttons-middle: root.line };
+    bar-height: root.line + 28px;
     fit: words.fit;
 
-    TopFall { height: 104px; }
+    TopFall { height: root.line + 68px; }
 
     near := WindowHandle {
         x: 0px;
         y: 0px;
         width: root.width - root.buttons-width;
-        height: 72px;
+        height: root.line + 36px;
         drag => { root.drag(); }
         toggle-maximize => { root.toggle-maximize(); }
 

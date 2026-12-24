@@ -104,7 +104,7 @@ export component Rail inherits Rectangle {
 
     property <bool> right: root.edge == NavigationEdge.right;
     property <bool> under-window-buttons: root.right && ShellLayout.window-buttons && !ShellLayout.pinned-navigation;
-    property <length> inset-top: root.right ? 0px : ShellLayout.titlebar-inset;
+    property <length> inset-top: root.right ? 0px : ShellLayout.head;
     property <bool> open;
     property <int> hovered-items;
     property <bool> intent: !pointer.pressed && (root.hovered-items > 0 || (pointer.has-hover && pointer.mouse-y > root.inset-top + 4px));
