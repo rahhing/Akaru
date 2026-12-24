@@ -8,8 +8,8 @@ use slint::PlatformError;
 
 #[cfg(target_os = "android")]
 pub use self::android::{
-    keep_screen_on, launch, lie_sideways, open_link, open_sign_in, reduces_motion, reminders,
-    select_backend, shared_folder, tap, watch, with_subtitle_font,
+    java, keep_downloads_going, keep_screen_on, launch, lie_sideways, open_link, open_sign_in,
+    reduces_motion, reminders, select_backend, shared_folder, tap, watch, with_subtitle_font,
 };
 #[cfg(target_os = "ios")]
 pub use self::ios::{

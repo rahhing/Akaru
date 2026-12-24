@@ -51,9 +51,10 @@ public final class EpisodeReminders extends BroadcastReceiver {
         return true;
     }
 
-    static void openSettings(Activity activity) {
-        activity.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName()));
+    static void openSettings(Context context) {
+        context.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName()));
     }
 
     static String takeOpened(Activity activity) {

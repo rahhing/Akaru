@@ -195,6 +195,12 @@ objc2-core-foundation = {
 }
 
 [target.'cfg(target_os = "android")'.dependencies]
+accesskit = { version = "0.25.2", default-features = false }
+accesskit_android = {
+    version = "0.10.0",
+    default-features = false,
+    features = ["embedded-dex"]
+}
 slint = {
     version = "1.19.1",
     default-features = false,

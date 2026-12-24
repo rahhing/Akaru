@@ -27,7 +27,6 @@ mod motor;
 #[cfg(target_os = "linux")]
 mod mpris;
 #[cfg(not(target_os = "linux"))]
-#[cfg_attr(target_os = "android", path = "mobile/media.rs")]
 mod native_media;
 mod navigation;
 mod navigation_look;
@@ -51,7 +50,7 @@ mod smart_backdrop;
 mod stream;
 mod styles;
 mod text;
-#[cfg(any(target_os = "ios", test))]
+#[cfg(any(mobile, test))]
 mod transfers;
 mod wall_clock;
 #[cfg_attr(target_os = "android", path = "mobile/window_chrome.rs")]
@@ -135,6 +134,12 @@ pub enum LaunchError {
     #[cfg(mobile)]
     #[error("the password store could not be opened")]
     Secrets(#[from] akaru_app::SecretError),
+    #[cfg(target_os = "android")]
+    #[error("the player could not be tied to this device")]
+    Player(#[from] akaru_player::PlayerError),
+    #[cfg(all(staged, target_os = "android"))]
+    #[error("the arguments could not be read")]
+    Arguments(#[from] jni::errors::Error),
     #[cfg(staged)]
     #[error("--stage needs an address such as http://127.0.0.1:4700")]
     Place(#[source] url::ParseError),
@@ -556,7 +561,7 @@ fn run_window(
 
     let session = start_session(&ui, options, Video::Live)?;
 
-    #[cfg(target_os = "ios")]
+    #[cfg(mobile)]
     mobile::keep_downloads_going(&session.app, session.runtime.handle());
 
     connect_window_controls(&ui);

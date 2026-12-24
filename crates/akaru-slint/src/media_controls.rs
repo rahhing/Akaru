@@ -1,3 +1,6 @@
+#[cfg(any(target_os = "android", test))]
+pub mod attention;
+
 use std::{
     path::PathBuf,
     sync::{
@@ -33,13 +36,13 @@ fn track_id(sequence: u64) -> TrackId {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(target_os = "android", expect(dead_code))]
 pub enum Command {
     #[cfg(target_os = "linux")]
     Raise,
     Play,
     Pause,
     #[cfg(not(target_os = "windows"))]
+    #[cfg_attr(target_os = "android", expect(dead_code))]
     PlayPause,
     Stop,
     Next,
@@ -96,6 +99,8 @@ pub struct Properties {
     pub rate: f64,
     #[cfg(not(target_os = "linux"))]
     pub audio: bool,
+    #[cfg(target_os = "android")]
+    pub speech: bool,
 }
 
 pub fn micros(position: Duration) -> i64 {

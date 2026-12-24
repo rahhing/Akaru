@@ -99,10 +99,11 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   columns on its side, so it holds a `GridPlace` (`components/grid.slint`), which remembers the first
   title in sight whenever a finger scrolls and asks the page to go back to it when the form changes.
   A new page with titles in columns gets one too. It does nothing on the desktop.
-- Leaving the app pauses the video. It stays paused when the app comes back. On an iPhone or iPad
-  music and Read Aloud go on, with their buttons on the lock screen.
-- On an iPhone or iPad a call pauses what plays, and it goes on afterwards. Pulling out headphones
-  pauses it too (`native_media/interruptions.rs`).
+- Leaving the app pauses the video. It stays paused when the app comes back. Music and Read Aloud go
+  on, with their buttons on the lock screen, on headphones and in a car.
+- A call pauses what plays, and it goes on afterwards. Pulling out headphones pauses it for good, and
+  so does another player. During a short sound Android makes music quieter, while Read Aloud waits,
+  so that no word is lost (`native_media/interruptions.rs`, `media_controls/attention.rs`).
 - On an iPhone or iPad the pages to sign in to AniList and Plex open inside of Akaru and close by
   themselves (`mobile/ios/web_page.rs`). Other links open in the browser.
 - The screen of an iPhone or iPad stays on while something downloads and Akaru is on show, because
@@ -128,8 +129,7 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Shaders on iPhone and iPad | the picture is worked out by the processor there, and shaders need the graphics chip |
 | "Shortcuts and backup" in Settings, and the cards with keys in the readers | a finger has no keys to choose. A keyboard on a tablet uses the usual ones |
 | The width of the text in a book on a slim phone, and the progress bar of a manga on a phone | the screen is as narrow as the text, and the bar at the thumb shows the progress |
-| Sound after leaving Akaru, and buttons on the lock screen, on Android | both need a media service written in Java |
-| Downloads while Akaru is not on show | both systems stop an app soon after it is left. A download goes on where it stopped when Akaru is opened again |
+| Downloads on iPhone and iPad while Akaru is not on show | iOS stops an app soon after it is left. A download goes on where it stopped when Akaru is opened again |
 
 `settings/device.rs` holds the rows of Settings that are left out, `SettingsSections.offered` the
 section, and `Form.picks-files` everything that opens a file window.
@@ -172,6 +172,8 @@ Some things differ on a real phone from every simulator, and only this keeps the
 - An iPhone gives an app 256 open files, and a torrent with a whole season may need more. Akaru asks
   for 4,096 at its start. It also ends an app that takes too much memory, so a phone keeps at most
   192 MB of pictures, half as much as a desktop.
+- `AndroidApp::set_window_flags` waits forever when it is called while Slint handles an event, which is
+  nearly always, so the window is asked in Java (`AkaruActivity.keepScreenOn`).
 - Android has no home folder for an app, so the torrent engine is told where to keep its list of
   peers, and libass finds no fonts there, so subtitles bring Inter along. It knows Latin, Greek and
   Cyrillic letters; other writing needs the fonts that are inside of the video.
@@ -203,8 +205,41 @@ ends it at once.
 The app has run on an iPhone 18 Pro and an iPad Pro 11-inch (M5) with iOS 27.2 in the Simulator of
 Xcode 27.3. It has not run on a real iPhone or iPad yet, which also needs it signed.
 
-The Android script puts `libakaru.so` beside libmpv into an app without Java code of its own. It
-has not run yet.
+The Android script puts `libakaru.so` beside libmpv and compiles every Java file under
+`packaging/android/java` into the app. `AkaruActivity` there is the activity Android starts; what the
+Rust code can't ask of Android itself gets a class beside it.
+
+### After Akaru is left on Android
+
+Android stops an app that is not on show unless one of its services stands in a notification. Akaru
+has two. The Java classes only hold what Android wants from a class; Rust decides, and
+`mobile/android/java.rs` names every method that either side calls.
+
+| | Music and Read Aloud | Downloads |
+|---|---|---|
+| Service | `PlaybackService`, type `mediaPlayback` | `DownloadService`, type `dataSync` |
+| Decided in | `native_media/android.rs` | `mobile/android/downloads.rs`, `transfers.rs` |
+| Begins | when the sound begins | when a download begins |
+| Ends | when the queue ends, and ten minutes after a pause | when no download is left that can go on |
+| Holds | the processor, while something plays | the processor and the Wi-Fi |
+
+- The buttons belong to a `MediaSession` (`MediaControls`), which the lock screen, headphones and a
+  car use too. `SoundWatch` hears of calls, other players and headphones that were pulled out.
+- Between two chapters of Read Aloud nothing plays. The service then waits twenty seconds for more,
+  because Android does not let an app that is not on show start one.
+- The notification of the downloads says the title, how far it is and how many more wait. "Pause" and
+  "Stop" both pause all of them and delete nothing; after "Pause" a notification with "Resume" stays.
+  It changes at most once a second, and with the screen off only for another title.
+- Android 15 gives `dataSync` six hours a day. Then the downloads wait, a notification says so, and
+  they go on when Akaru is opened. Android 14 also knows data transfer jobs without that limit, but
+  a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
+  do, and would leave Android 9 to 13 on the service anyway.
+- Akaru asks to show notifications when the first download begins, and once more at a later one after
+  a "no". Everything works without them. The buttons of music are shown either way.
+- Back at Home puts Akaru into the background. Android 9 to 11 would end it otherwise, and the music
+  with it.
+- Swiping Akaru out of the list of open apps ends it, with its music and downloads. The downloads go
+  on at the next start.
 
 ## 8.6 Looking at it without a phone
 

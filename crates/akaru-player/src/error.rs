@@ -43,6 +43,9 @@ pub enum PlayerError {
     CreateFailed,
     #[error("the player couldn’t start. Restart Akaru")]
     InitializeFailed(MpvErrorCode),
+    #[cfg(target_os = "android")]
+    #[error("ffmpeg refused the Java machine of this device ({0})")]
+    JavaMachineRefused(i32),
     #[error("mpv rejected option {name}: {code}")]
     OptionRejected { name: String, code: MpvErrorCode },
     #[error("mpv rejected stream protocol {scheme}: {code}")]

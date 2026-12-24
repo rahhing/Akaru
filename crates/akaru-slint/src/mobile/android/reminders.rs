@@ -1,22 +1,19 @@
 use std::{cell::RefCell, sync::OnceLock};
 
 use akaru_app::Reminder;
-use jni::{
-    Env, JValue, jni_sig, jni_str,
-    objects::{JClass, JObject, JString},
-    refs::LoaderContext,
-};
+use jni::{Env, errors::Error, objects::JString};
 use parking_lot::Mutex;
-use slint::android::AndroidApp;
 use tokio::sync::{
     mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
     oneshot,
 };
 
-use super::{APP, with_activity};
+use super::{
+    APP,
+    java::{self, AndroidActivity, EpisodeReminders},
+    with_activity,
+};
 use crate::reminders::{Permission, System};
-
-type Failure = jni::errors::Error;
 
 static ASKED: Mutex<Option<oneshot::Sender<Permission>>> = Mutex::new(None);
 static TAPS: OnceLock<UnboundedSender<String>> = OnceLock::new();
@@ -45,16 +42,10 @@ pub fn came_back() {
 }
 
 fn hear_a_tap() {
-    let (Some(app), Some(taps)) = (APP.get(), TAPS.get()) else {
-        return;
-    };
-
-    match opened_link(app) {
-        Ok(Some(link)) => {
-            let _heard = taps.send(link);
-        }
-        Ok(None) => {}
-        Err(error) => complain(&error),
+    if let Some(taps) = TAPS.get()
+        && let Some(link) = on_the_activity(opened_link).flatten()
+    {
+        let _heard = taps.send(link);
     }
 }
 
@@ -68,15 +59,9 @@ impl System for Planner {
 
     fn ask(&self) -> oneshot::Receiver<Permission> {
         let (answer, answered) = oneshot::channel();
-        let is_asked = APP.get().is_some_and(|app| match asks(app) {
-            Ok(asks) => asks,
-            Err(error) => {
-                complain(&error);
-                false
-            }
-        });
+        let is_asked = on_the_activity(|env, activity| EpisodeReminders::ask(env, activity));
 
-        if is_asked {
+        if is_asked == Some(true) {
             ASKED.lock().replace(answer);
         } else {
             let _heard = answer.send(permission());
@@ -86,16 +71,15 @@ impl System for Planner {
     }
 
     fn replace_all(&self, reminders: &[Reminder]) {
-        let Some(app) = APP.get() else {
-            return;
-        };
         let Ok(reminders) = serde_json::to_string(reminders) else {
             return;
         };
 
-        if let Err(error) = replace(app, &reminders) {
-            complain(&error);
-        }
+        java::tell(|env, context| {
+            let reminders = JString::new(env, &reminders)?;
+
+            EpisodeReminders::replace_all(env, context, &reminders)
+        });
     }
 
     fn opened(&self) -> Option<UnboundedReceiver<String>> {
@@ -103,116 +87,42 @@ impl System for Planner {
     }
 
     fn open_settings(&self) {
-        if let Some(app) = APP.get()
-            && let Err(error) = show_settings(app)
-        {
-            complain(&error);
-        }
+        java::tell(|env, context| EpisodeReminders::open_settings(env, context));
     }
-}
-
-fn complain(error: &Failure) {
-    eprintln!("akaru-slint: reminders: {error}");
 }
 
 fn permission() -> Permission {
-    let is_granted = APP.get().is_some_and(|app| match may_notify(app) {
-        Ok(may) => may,
+    match java::call(|env, context| EpisodeReminders::may_notify(env, context)) {
+        Ok(true) => Permission::Granted,
+        Ok(false) => Permission::Refused,
         Err(error) => {
-            complain(&error);
-            false
+            eprintln!("akaru-slint: {error}");
+            Permission::Refused
         }
-    });
-
-    if is_granted {
-        Permission::Granted
-    } else {
-        Permission::Refused
     }
 }
 
-fn may_notify(app: &AndroidApp) -> Result<bool, Failure> {
-    with_class(app, |env, class, activity| {
-        env.call_static_method(
-            class,
-            jni_str!("mayNotify"),
-            jni_sig!("(Landroid/content/Context;)Z"),
-            &[JValue::Object(activity)],
-        )?
-        .z()
-    })
+fn opened_link(env: &mut Env<'_>, activity: &AndroidActivity<'_>) -> Result<Option<String>, Error> {
+    let link = EpisodeReminders::take_opened(env, activity)?;
+
+    if link.is_null() {
+        return Ok(None);
+    }
+
+    Ok(Some(link.try_to_string(env)?))
 }
 
-fn asks(app: &AndroidApp) -> Result<bool, Failure> {
-    with_class(app, |env, class, activity| {
-        env.call_static_method(
-            class,
-            jni_str!("ask"),
-            jni_sig!("(Landroid/app/Activity;)Z"),
-            &[JValue::Object(activity)],
-        )?
-        .z()
-    })
-}
+fn on_the_activity<T>(
+    ask: impl FnOnce(&mut Env<'_>, &AndroidActivity<'_>) -> Result<T, Error>,
+) -> Option<T> {
+    let answer = with_activity(APP.get()?, |env, activity| {
+        let activity = env.new_local_ref(activity)?;
+        let activity = AndroidActivity::cast_local(env, activity)?;
 
-fn replace(app: &AndroidApp, reminders: &str) -> Result<(), Failure> {
-    with_class(app, |env, class, activity| {
-        let reminders = env.new_string(reminders)?;
+        ask(env, &activity)
+    });
 
-        env.call_static_method(
-            class,
-            jni_str!("replaceAll"),
-            jni_sig!("(Landroid/content/Context;Ljava/lang/String;)V"),
-            &[JValue::Object(activity), JValue::Object(&reminders)],
-        )?
-        .v()
-    })
-}
-
-fn show_settings(app: &AndroidApp) -> Result<(), Failure> {
-    with_class(app, |env, class, activity| {
-        env.call_static_method(
-            class,
-            jni_str!("openSettings"),
-            jni_sig!("(Landroid/app/Activity;)V"),
-            &[JValue::Object(activity)],
-        )?
-        .v()
-    })
-}
-
-fn opened_link(app: &AndroidApp) -> Result<Option<String>, Failure> {
-    with_class(app, |env, class, activity| {
-        let link = env
-            .call_static_method(
-                class,
-                jni_str!("takeOpened"),
-                jni_sig!("(Landroid/app/Activity;)Ljava/lang/String;"),
-                &[JValue::Object(activity)],
-            )?
-            .l()?;
-
-        if link.is_null() {
-            return Ok(None);
-        }
-
-        let link = env.cast_local::<JString>(link)?;
-
-        Ok(Some(link.try_to_string(env)?))
-    })
-}
-
-fn with_class<T>(
-    app: &AndroidApp,
-    call: impl FnOnce(&mut Env<'_>, &JClass<'_>, &JObject<'_>) -> Result<T, Failure>,
-) -> Result<T, Failure> {
-    with_activity(app, |env, activity| {
-        let class = LoaderContext::FromObject(activity).load_class(
-            env,
-            jni_str!("app.akaru.mobile.EpisodeReminders"),
-            true,
-        )?;
-
-        call(env, &class, activity)
-    })
+    answer
+        .inspect_err(|error| eprintln!("akaru-slint: reminders: {error}"))
+        .ok()
 }

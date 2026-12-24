@@ -1,25 +1,32 @@
+mod downloads;
+pub mod java;
 mod motor;
 mod reminders;
+mod screen_reader;
 
 use std::{fs, io, path::PathBuf, process, sync::OnceLock};
 
 use akaru_player::StartupProfile;
 use akaru_ui::LABEL_FONT;
+#[cfg(staged)]
+use jni::objects::{JObjectArray, JString};
 use jni::{Env, JValue, JavaVM, jni_sig, jni_str, objects::JObject, refs::Global};
 use slint::{
     ComponentHandle, PlatformError, Weak,
     android::{
         AndroidApp,
-        android_activity::{MainEvent, PollEvent, WindowManagerFlags},
+        android_activity::{MainEvent, PollEvent},
     },
 };
 
-pub use self::{motor::tap, reminders::reminders};
+pub use self::{downloads::keep_going as keep_downloads_going, motor::tap, reminders::reminders};
 use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
 
 const EVERY_WAY: i32 = -1;
 const EITHER_SIDE: i32 = 6;
 const ANIMATION_LENGTH: &str = "animator_duration_scale";
+#[cfg(staged)]
+const ARGUMENTS: &str = "arguments";
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 static WINDOW: OnceLock<Weak<AppWindow>> = OnceLock::new();
@@ -39,10 +46,62 @@ pub fn launch(app: AndroidApp) -> ! {
 }
 
 fn start(app: AndroidApp) -> Result<(), LaunchError> {
+    unsafe { akaru_player::use_java_machine(app.vm_as_ptr())? };
+
+    let options = options(&app)?;
+
+    if let Err(error) = java::prepare(&app) {
+        eprintln!("akaru-slint: nothing goes on after Akaru is left: {error}");
+    }
+
     slint::android::init_with_event_listener(app, follow)
         .map_err(PlatformError::SetPlatformError)?;
 
-    open_window(&Options::default())
+    open_window(&options)
+}
+
+#[cfg(not(staged))]
+fn options(_app: &AndroidApp) -> Result<Options, LaunchError> {
+    Ok(Options::default())
+}
+
+#[cfg(staged)]
+fn options(app: &AndroidApp) -> Result<Options, LaunchError> {
+    Options::parse(arguments(app)?.into_iter())
+}
+
+#[cfg(staged)]
+fn arguments(app: &AndroidApp) -> Result<Vec<String>, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let intent = env
+            .call_method(
+                activity,
+                jni_str!("getIntent"),
+                jni_sig!("()Landroid/content/Intent;"),
+                &[],
+            )?
+            .l()?;
+        let name = env.new_string(ARGUMENTS)?;
+
+        let given = env
+            .call_method(
+                &intent,
+                jni_str!("getStringArrayExtra"),
+                jni_sig!("(Ljava/lang/String;)[Ljava/lang/String;"),
+                &[JValue::Object(&name)],
+            )?
+            .l()?;
+
+        if given.is_null() {
+            return Ok(Vec::new());
+        }
+
+        let given = env.cast_local::<JObjectArray<JString>>(given)?;
+
+        (0..given.len(env)?)
+            .map(|place| given.get_element(env, place)?.try_to_string(env))
+            .collect()
+    })
 }
 
 fn follow(event: &PollEvent<'_>) {
@@ -56,6 +115,8 @@ fn follow(event: &PollEvent<'_>) {
         _ => return,
     };
 
+    downloads::show_seen(seen);
+
     if let Some(window) = WINDOW.get() {
         let _unseen = window.upgrade_in_event_loop(move |ui| form::show_seen(&ui, seen));
     }
@@ -63,6 +124,12 @@ fn follow(event: &PollEvent<'_>) {
 
 pub fn watch(ui: &AppWindow) {
     WINDOW.get_or_init(|| ui.as_weak());
+
+    if let Some(app) = APP.get()
+        && let Err(error) = screen_reader::connect(app.clone(), ui)
+    {
+        eprintln!("akaru-slint: screen readers can't read Akaru: {error}");
+    }
 }
 
 pub fn shared_folder() -> Option<PathBuf> {
@@ -107,19 +174,21 @@ pub fn keep_screen_on(on: bool) {
     let Some(app) = APP.get() else {
         return;
     };
-    let (added, removed) = if on {
-        (
-            WindowManagerFlags::KEEP_SCREEN_ON,
-            WindowManagerFlags::empty(),
-        )
-    } else {
-        (
-            WindowManagerFlags::empty(),
-            WindowManagerFlags::KEEP_SCREEN_ON,
-        )
-    };
 
-    app.set_window_flags(added, removed);
+    let kept = with_activity(app, |env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("keepScreenOn"),
+            jni_sig!("(Z)V"),
+            &[JValue::Bool(on)],
+        )?;
+
+        Ok(())
+    });
+
+    if let Err(error) = kept {
+        eprintln!("akaru-slint: the screen could not be kept on: {error}");
+    }
 }
 
 pub fn reduces_motion() -> bool {
