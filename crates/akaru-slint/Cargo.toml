@@ -234,6 +234,7 @@ objc2-ui-kit = {
     features = [
         "UIAccessibility",
         "UIApplication",
+        "UIDevice",
         "UIGeometry",
         "UIImage",
         "UIInterface",
@@ -241,6 +242,7 @@ objc2-ui-kit = {
         "UIScene",
         "UIView",
         "UIViewController",
+        "UIViewLayoutRegion",
         "UIWindow",
         "UIWindowScene",
         "objc2-core-foundation",
