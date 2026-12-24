@@ -441,7 +441,7 @@ export component ExtensionsPage inherits Rectangle {
                     title: root.filtered ? "No extensions match"
                         : ExtensionsData.tab == 0 ? "No extensions installed" : root.unloaded ? "Couldn’t load the extensions" : "No extensions to show";
                     help: root.filtered ? "Try another word or clear your filters."
-                        : ExtensionsData.tab == 0 ? "Choose one under Browse, or install one from a folder."
+                        : ExtensionsData.tab == 0 ? "Choose one under Browse" + (Form.picks-files ? ", or install one from a folder." : ".")
                         : root.unloaded ? "Check your internet connection, then try again." : "Refresh, or add a repository of your own.";
                     action: root.filtered ? "Clear filters" : ExtensionsData.tab == 0 ? "Browse extensions" : root.unloaded ? "Try again" : "Refresh";
                     action-enabled: root.filtered || ExtensionsData.tab == 0 || !ExtensionsData.busy;

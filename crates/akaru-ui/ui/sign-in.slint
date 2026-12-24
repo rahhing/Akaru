@@ -1,3 +1,4 @@
+import { Form } from "form.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { FocusState, Ids } from "state.slint";
@@ -122,7 +123,7 @@ export component SignInPage inherits Rectangle {
                 spacing: 16px;
 
                 Text {
-                    text: "Sign in on the Plex page in your browser and allow Akaru to use your account. This window continues by itself.";
+                    text: "Sign in on the Plex page in your browser and allow Akaru to use your account. " + (Form.touch ? "Akaru" : "This window") + " continues by itself.";
                     color: Theme.foreground;
                     font-size: Tokens.text-sm;
                     wrap: word-wrap;

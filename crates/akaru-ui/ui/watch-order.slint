@@ -1,3 +1,4 @@
+import { Form } from "form.slint";
 import { Motion } from "components/motion.slint";
 import { Popout } from "components/overlay.slint";
 import { Theme } from "generated/theme.slint";
@@ -495,7 +496,8 @@ export component WatchOrderPanel inherits Rectangle {
             y: parent.height - 50px;
             height: 50px;
             width: parent.width * 0.55 - root.pad;
-            text: root.has-items ? "Click to open · Drag to move · Arrows to step · P to play · Esc to close" : "Esc to close";
+            text: Form.touch ? (root.has-items ? "Tap to open · Drag to move" : "")
+                : root.has-items ? "Click to open · Drag to move · Arrows to step · P to play · Esc to close" : "Esc to close";
             color: Theme.muted-highlight;
             font-size: Tokens.text-xs;
             horizontal-alignment: right;

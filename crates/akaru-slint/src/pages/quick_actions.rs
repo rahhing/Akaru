@@ -6,7 +6,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::{MetadataUi, Page, item};
 use crate::{
-    AppWindow, MenuIcon, MetadataData, TitleMenu, TitleMenuItem,
+    AppWindow, MenuIcon, MetadataData, TitleMenu, TitleMenuItem, form,
     pages::{Command, search::view},
 };
 
@@ -476,6 +476,8 @@ impl MetadataUi {
                         cards,
                         if revealed {
                             "Title shown"
+                        } else if form::is_touched(&self.ctx.ui) {
+                            "Title hidden. Hold it to show it again."
                         } else {
                             "Title hidden. Right-click it to show it again."
                         },

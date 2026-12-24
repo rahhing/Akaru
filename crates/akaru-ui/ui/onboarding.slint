@@ -169,7 +169,7 @@ export component OnboardingPage inherits Rectangle {
                     spacing: 10px;
 
                     Added {
-                        text: "A profile with your name and picture";
+                        text: Form.picks-files ? "A profile with your name and picture" : "A profile with your name";
                     }
 
                     Added {
@@ -212,7 +212,7 @@ export component OnboardingPage inherits Rectangle {
 
                 StepHeading {
                     title: "Make it yours";
-                    detail: "Choose a name and a picture. Each profile keeps its own servers, lists and settings.";
+                    detail: "Choose a name" + (Form.picks-files ? " and a picture" : "") + ". Each profile keeps its own servers, lists and settings.";
                 }
 
                 HorizontalLayout {

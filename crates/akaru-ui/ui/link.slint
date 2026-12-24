@@ -379,7 +379,8 @@ export component LinkModal inherits Modal {
                 height: 210px;
                 icon: @image-url("assets/icons/users.svg");
                 title: "No devices paired yet";
-                help: "Pair a phone or another computer to share a library, watch together or control playback.";
+                help: Form.picks-files ? "Pair a phone or another computer to share a library, watch together or control playback."
+                    : "Pair a computer to open its library, watch together or control playback.";
             }
         }
 
