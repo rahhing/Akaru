@@ -641,6 +641,40 @@ fn a_finger_scrolls_every_page_of_a_laid_tablet() {
     }
 }
 
+fn the_edge_scrolls_like_the_rest(size: PhysicalSize) {
+    let walk = Walk::new(size);
+
+    walk.settle();
+    walk.open(Page::Settings(SettingsTab::Player), PageKind::Settings);
+
+    let scroller = walk.page_scroller().unwrap();
+    let edge = LogicalPoint::new(shown(&scroller).max_x() - 6.0, size.height as f32 * 0.6);
+    let place = || scroll_of(&scroller).1;
+    let before = place();
+
+    walk.tap(edge);
+
+    assert_eq!(place(), before, "a tap at the edge moved the page");
+
+    walk.drag(edge, 0.0, -160.0);
+
+    assert!(before - place() > 100.0, "{before} became {}", place());
+}
+
+#[test]
+fn a_finger_at_the_edge_scrolls_a_page_of_a_phone_like_anywhere_else() {
+    if runs_alone("a_finger_at_the_edge_scrolls_a_page_of_a_phone_like_anywhere_else") {
+        the_edge_scrolls_like_the_rest(PHONE);
+    }
+}
+
+#[test]
+fn a_finger_at_the_edge_scrolls_a_page_of_a_tablet_like_anywhere_else() {
+    if runs_alone("a_finger_at_the_edge_scrolls_a_page_of_a_tablet_like_anywhere_else") {
+        the_edge_scrolls_like_the_rest(TABLET);
+    }
+}
+
 fn every_choice_answers(size: PhysicalSize) {
     let walk = Walk::new(size);
     let middle = LogicalPoint::new(size.width as f32 / 2.0, size.height as f32 * 0.6);
