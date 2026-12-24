@@ -38,7 +38,9 @@ pub use self::{
     },
     epub::{Book, BookBlock, BookBlockKind, BookPosition, BookSpine, BookTocEntry},
     local::{LocalReadingItem, local_pages},
-    novels::{CatalogueBook, CataloguePage, NOVEL_GENRES, NovelCatalogue, NovelList, WebNovel},
+    novels::{
+        CatalogueBook, CataloguePage, NOVEL_GENRES, NovelCatalogue, NovelList, WebNovel, WebNovels,
+    },
     sources::{OpdsCatalog, OpdsFeed, OpdsLink, OpdsPublication, parse_opds},
 };
 use crate::{
@@ -54,7 +56,7 @@ const MANGA_MATCHES: TableSpec<&str, MangaMatch> = TableSpec::new("manga_reader_
 #[derive(Debug, thiserror::Error)]
 pub enum ReadingError {
     #[error(transparent)]
-    MangaUpdates(#[from] akaru_metadata::mangaupdates::Error),
+    MangaBaka(#[from] akaru_metadata::mangabaka::Error),
     #[error(transparent)]
     NovelRequest(#[from] akaru_anilist::RequestError),
     #[error("couldn’t read this list of novels")]

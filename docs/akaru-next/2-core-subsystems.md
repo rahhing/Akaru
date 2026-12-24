@@ -1056,16 +1056,27 @@ the same authenticated keys.
   them. Light novels come from AniList: all catalogue shelves of a page travel in one GraphQL
   document, so they cost one request of its shared limit. The reader's own lists are asked for apart
   from it, and only for titles whose details aren't saved yet. Web novels come from
-  [MangaUpdates](https://api.mangaupdates.com/v1) (`akaru-metadata/src/mangaupdates.rs`), which knows
-  Korean, Chinese and Japanese web novels, their covers, scores, genres, other names and
-  recommendations. Its status is free text of any length, of which the first line is kept. It needs
-  no key. It cannot filter by Japanese origin, so that shelf looks through up to three pages until it
-  has eight novels, and `CataloguePage::next` names the page that follows. Requests are 1.1 seconds
-  apart for the whole app, name only the software and stop as soon as offline mode is turned on. Both
-  sources keep their answers for 30 days: a saved page shows at once, is renewed in the background
-  once it is older than six hours (a single novel after three days), and is all that is asked for
-  offline. Adult genres are always left out, "Mature" unless the tracking
-  account allows adult content.
+  [MangaBaka](https://mangabaka.org/developers) (`akaru-metadata/src/mangabaka.rs`), which knows the
+  language a novel was written in, its cover in several sizes, score, genres, other names, similar
+  novels and its ids elsewhere. It needs no key. `mangabaka/search.rs` builds the questions,
+  `mangabaka/series.rs` reads the answers entry by entry, so an entry that cannot be read never
+  empties a shelf, and `mangabaka/turns.rs` keeps the two published limits, for searches and for
+  everything else, across the whole app: five requests at once, then one at a time. A renewal in the
+  background leaves three of the five to the reader, and an answer that says "too many" pauses
+  everyone. `NovelCatalogue::batches` names the shelves that load together: all of them for light
+  novels; for web novels the four that open the page. The others follow one by one once these four
+  are there, so they never take a turn the top of the page is waiting for. Requests name only the
+  software and stop as soon as offline mode is turned on. Both sources keep their answers for 30
+  days: a saved page shows at once, is renewed in the background once it is older than six hours (a
+  single novel after three days), and is all that is asked for offline. Adult tags are always left
+  out, novels rated suggestive unless the tracking account allows adult content. A chapter count is
+  only kept for a story that has ended, since a running one is rarely right.
+- **Wide pictures of web novels** (`reading/novels/pictures.rs`). MangaBaka has none, so they come
+  from AniList, looked up by id and never by name: the novel's own, else the one of its adaptation,
+  else the one of the anime made from either. Up to 200 titles travel in one document. The address
+  is saved per novel for 30 days, "none" for seven. A page waits for them, four seconds at most, only
+  when most of its novels are new; otherwise it shows the ones it knows and learns the rest for the
+  next time. A search never looks for pictures.
 
 ### Read-aloud for books and novels
 

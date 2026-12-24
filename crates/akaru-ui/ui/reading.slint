@@ -16,9 +16,10 @@ import { Row, Surfaces } from "components/surface.slint";
 import { Look, Styles } from "styles.slint";
 import { Notice, NoticeKind, Notices, PageNotice } from "components/empty-state.slint";
 
-import { MangaData, MangaRow, MangaShelf, MangaSpotlight, MangaImage } from "reading-data.slint";
+import { HomeRail } from "data.slint";
+import { MangaData, MangaRow, MangaSpotlight, MangaImage } from "reading-data.slint";
 export { MangaChapterRow } from "reading-data.slint";
-export { MangaData, MangaImage, MangaRow, MangaShelf }
+export { MangaData, MangaImage, MangaRow }
 
 export global MangaReaderData {
     in-out property <float> adjustment;
@@ -199,7 +200,7 @@ export component ReadingSpotlight inherits Rectangle {
 }
 
 export component ReadingShelf inherits Reveal {
-    in property <MangaShelf> shelf;
+    in property <HomeRail> shelf;
     in property <length> heading-inset;
     in property <int> row-id;
     in property <bool> novel;
@@ -225,7 +226,7 @@ export component ReadingShelf inherits Reveal {
         y: heading.height + 14px;
         width: root.width;
         progress-bars: true;
-        posters: root.shelf.entries;
+        posters: root.shelf.posters;
         section-id: root.section;
         row-id: root.row-id;
         owner: root.novel ? 6 : 2;
@@ -235,7 +236,7 @@ export component ReadingShelf inherits Reveal {
         lazy-art: root.novel;
         viewport-top: 0px;
         viewport-height: root.viewport;
-        need-art(i) => { root.need-art(root.shelf.entries[i].id); }
+        need-art(i) => { root.need-art(root.shelf.posters[i].id); }
         pointer-preview(id) => { root.preview(id); }
         open(id) => { root.open(id); }
         pan-page(delta) => { root.pan-page(delta); }
@@ -243,7 +244,7 @@ export component ReadingShelf inherits Reveal {
 }
 
 export component ReadingPage inherits Rectangle {
-    in property <[MangaShelf]> shelves;
+    in property <[HomeRail]> shelves;
     in property <Notice> notice;
     in property <bool> novel;
     in-out property <length> scroll;

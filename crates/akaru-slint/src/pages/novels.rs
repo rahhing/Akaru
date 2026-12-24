@@ -37,6 +37,7 @@ use crate::{
         notice, reading, shelves,
     },
     presence::{ReadingContext, ReadingKind},
+    styles::ShelfState,
 };
 
 const NOVEL_CARDS: i32 = 6;
@@ -46,6 +47,7 @@ const PICKER_ITEM: i32 = 2;
 const STORY_ITEM: i32 = 3;
 const CREDIT_ITEM: i32 = 4;
 const EDITIONS_ROW: i32 = 3;
+const ENOUGH_WIDE_PICTURES: usize = 5;
 pub(crate) const PATIENCE: Duration = Duration::from_millis(1200);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -64,9 +66,10 @@ pub enum NovelRequest {
         view: ChapterView,
     },
     Catalogue {
-        id: u64,
+        id: u32,
         title: String,
         cover: String,
+        banner: String,
     },
     AniList {
         id: AniListId,
@@ -237,12 +240,28 @@ impl Card {
 struct Shelf {
     title: String,
     cards: Vec<Arc<Card>>,
+    state: ShelfState,
 }
 
 const SIMILAR: &str = "Similar novels";
 const CONTINUE: &str = "Continue reading";
 
 impl Shelf {
+    fn ready(title: impl Into<String>, cards: Vec<Arc<Card>>) -> Self {
+        Self {
+            title: title.into(),
+            cards,
+            state: ShelfState::Ready,
+        }
+    }
+
+    fn waiting(title: impl Into<String>) -> Self {
+        Self {
+            state: ShelfState::Loading,
+            ..Self::ready(title, Vec::new())
+        }
+    }
+
     fn holds_editions(&self) -> bool {
         self.title != SIMILAR
     }
@@ -304,17 +323,47 @@ fn arranged(sources: &BTreeMap<usize, Vec<Shelf>>, browsing: bool) -> Vec<Shelf>
         } else {
             let at = if title == CONTINUE { 0 } else { shelves.len() };
 
-            shelves.insert(
-                at,
-                Shelf {
-                    title: title.into(),
-                    cards,
-                },
-            );
+            shelves.insert(at, Shelf::ready(title, cards));
         }
     }
 
     shelves
+}
+
+fn features(shelves: &[Shelf], shown: i32, is_concealed: impl Fn(i32, &str) -> bool) -> Vec<i32> {
+    let mut seen = BTreeSet::new();
+
+    let mut choices = shelves
+        .iter()
+        .flat_map(|shelf| {
+            shelf
+                .cards
+                .iter()
+                .map(|card| (shelf.title == CONTINUE, card))
+        })
+        .zip(0..)
+        .filter(|((_, card), id)| {
+            !is_concealed(*id, &card.title) && seen.insert(card.title.as_str())
+        })
+        .map(|((is_being_read, card), id)| {
+            let is_upright = card.banner.url.is_empty();
+
+            (id != shown, !is_being_read && is_upright, id)
+        })
+        .collect::<Vec<_>>();
+
+    let wide = choices
+        .iter()
+        .filter(|(_, is_upright, _)| !is_upright)
+        .count();
+
+    if wide >= ENOUGH_WIDE_PICTURES {
+        choices.retain(|(is_other, is_upright, _)| !(*is_other && *is_upright));
+    }
+    choices.sort_by_key(|(is_other, is_upright, id)| (*is_other, *is_upright, *id));
+    choices.truncate(reading::LIMIT);
+    choices.sort_by_key(|(_, is_upright, id)| (*is_upright, *id));
+    choices.into_iter().map(|(_, _, id)| id).collect()
 }
 
 fn list_shelves(
@@ -380,12 +429,7 @@ fn list_shelves(
         if !cards.is_empty() {
             cards.sort_by_cached_key(|card| card.title.to_lowercase());
 
-            let title = reading::heading(status);
-
-            shelves.push(Shelf {
-                title: title.to_owned(),
-                cards,
-            });
+            shelves.push(Shelf::ready(reading::heading(status), cards));
         }
     }
     shelves
@@ -416,7 +460,7 @@ pub struct NovelsController {
     preparing: Cell<usize>,
     patient: Cell<bool>,
     names: RefCell<BTreeSet<String>>,
-    provider_slots: RefCell<BTreeMap<usize, (String, i32)>>,
+    provider_slots: RefCell<BTreeMap<usize, (String, ShelfState)>>,
     generation: Cell<u64>,
     restore: Cell<Option<Saved>>,
     failed: Cell<bool>,
@@ -496,7 +540,6 @@ impl NovelsController {
         data.set_grid(false);
         data.set_grid_cards(Default::default());
         data.set_filter_before(0);
-        data.set_shelf_states(Default::default());
         data.set_entry(entry);
         data.set_editions(editions);
         data.set_scroll(0.0);
@@ -554,9 +597,12 @@ impl NovelsController {
 
         match request {
             NovelRequest::Home => controller.browse(0, String::new()),
-            NovelRequest::Catalogue { id, title, cover } => {
-                controller.open_catalogue(id, title, cover)
-            }
+            NovelRequest::Catalogue {
+                id,
+                title,
+                cover,
+                banner,
+            } => controller.open_catalogue(id, &title, &cover, &banner),
             NovelRequest::Browse {
                 tab,
                 query,
@@ -926,10 +972,7 @@ impl NovelsController {
                     .map(Arc::new)
                     .collect();
 
-                Ok(vec![Shelf {
-                    title: "On this device".into(),
-                    cards,
-                }])
+                Ok(vec![Shelf::ready("On this device", cards)])
             });
         }
 
@@ -1019,9 +1062,13 @@ impl NovelsController {
                 this.preparing.set(this.preparing.get() - 1);
             }
 
-            let reserved = if let Some((_, phase)) = this.provider_slots.borrow_mut().get_mut(&slot)
+            let reserved = if let Some((_, state)) = this.provider_slots.borrow_mut().get_mut(&slot)
             {
-                *phase = if result.is_err() { 2 } else { 0 };
+                *state = if result.is_err() {
+                    ShelfState::Retry
+                } else {
+                    ShelfState::Ready
+                };
                 true
             } else {
                 false
@@ -1107,6 +1154,7 @@ impl NovelsController {
             rows.push(shelves::Shelf {
                 title: shelf.title.as_str().into(),
                 cards,
+                state: shelf.state,
             });
         }
 
@@ -1183,25 +1231,9 @@ impl NovelsController {
     }
 
     fn choose_features(&self) {
-        let mut seen = BTreeSet::new();
-
-        let choices = self
-            .shelves
-            .borrow()
-            .iter()
-            .flat_map(|shelf| &shelf.cards)
-            .enumerate()
-            .filter_map(|(index, card)| {
-                let id = i32::try_from(index).ok()?;
-                let title = card.title.as_str();
-
-                let shown = !self.ctx.cards.concealed.holds_card(NOVEL_CARDS, id, title)
-                    && seen.insert(title.to_owned());
-
-                shown.then_some(id)
-            })
-            .take(reading::LIMIT)
-            .collect::<Vec<_>>();
+        let choices = features(&self.shelves.borrow(), self.featured.get(), |id, title| {
+            self.ctx.cards.concealed.holds_card(NOVEL_CARDS, id, title)
+        });
         let first = choices
             .iter()
             .copied()
@@ -1479,10 +1511,10 @@ impl NovelsController {
         for (row, shelf) in data.get_shelves().iter().zip(self.shelves.borrow().iter()) {
             for (index, card) in shelf.cards.iter().enumerate() {
                 if &card.cover == source
-                    && let Some(mut poster) = row.entries.row_data(index)
+                    && let Some(mut poster) = row.posters.row_data(index)
                 {
                     poster.cover = image.clone();
-                    row.entries.set_row_data(index, poster);
+                    row.posters.set_row_data(index, poster);
                 }
             }
         }
@@ -1565,7 +1597,7 @@ impl NovelsController {
             rows.push(Row::new(
                 focus::row(index as i32 + 3),
                 Flow::Horizontal,
-                focus::keyed(shelf.entries.iter().map(|card| card.id)),
+                focus::keyed(shelf.posters.iter().map(|card| card.id)),
             ));
         }
         self.focus.borrow_mut().set_rows(rows);
@@ -1720,7 +1752,12 @@ impl Controller for NovelsController {
                 row if (reading::LISTS + 1..reading::GENRES).contains(&row) => {
                     self.open_list((row - reading::LISTS) as i32)
                 }
-                row if row > 0 && data.get_shelf_states().row_data(row as usize - 1) == Some(2) => {
+                row if row > 0
+                    && data
+                        .get_shelves()
+                        .row_data(row as usize - 1)
+                        .is_some_and(|shelf| shelf.failed) =>
+                {
                     self.ctx.reload()
                 }
                 0 if item == 0 && !data.get_feature().action.is_empty() => self.act(),
@@ -1810,7 +1847,9 @@ mod tests {
 
     use akaru_app::{AniListId, NovelSearchResult};
 
-    use super::{Cached, Card, NovelRequest, Shelf, arranged, names};
+    use super::{
+        Cached, Card, ENOUGH_WIDE_PICTURES, NovelRequest, Shelf, arranged, features, names, reading,
+    };
 
     #[test]
     fn a_cached_edition_uses_the_same_unfinished_chapter_as_the_reader() {
@@ -1878,6 +1917,65 @@ mod tests {
     }
 
     #[test]
+    fn the_opening_prefers_wide_pictures_and_keeps_the_book_on_show() {
+        let shelf = |title: &str, cards: &[(&str, bool)]| {
+            let cards = cards
+                .iter()
+                .map(|(name, wide)| {
+                    let banner = if *wide {
+                        "https://art.example.invalid/wide"
+                    } else {
+                        ""
+                    };
+
+                    Arc::new(Card::anilist(
+                        AniListId::new(1),
+                        (*name).into(),
+                        String::new(),
+                        String::new(),
+                        banner.into(),
+                    ))
+                })
+                .collect();
+
+            Shelf::ready(title, cards)
+        };
+        let shelves = [
+            shelf("Continue reading", &[("Atlas", false)]),
+            shelf("Trending", &[("Birch", false), ("Cedar", true)]),
+            shelf(
+                "Popular",
+                &[("Cedar", true), ("Dune", true), ("Elm", false)],
+            ),
+        ];
+
+        assert_eq!(features(&shelves, -1, |_, _| false), [0, 2, 4, 1, 5]);
+        assert_eq!(features(&shelves, -1, |id, _| id == 2), [0, 3, 4, 1, 5]);
+
+        let names = (0..reading::LIMIT + 4)
+            .map(|index| format!("Book {index}"))
+            .collect::<Vec<_>>();
+        let many = names
+            .iter()
+            .map(|name| (name.as_str(), name != "Book 1"))
+            .collect::<Vec<_>>();
+        let long = [shelf("Trending", &many)];
+
+        assert!(!features(&long, -1, |_, _| false).contains(&1));
+
+        let kept = features(&long, 1, |_, _| false);
+
+        assert_eq!(kept.len(), reading::LIMIT);
+        assert_eq!(kept.last(), Some(&1));
+
+        let few = [shelf("Trending", &many[..ENOUGH_WIDE_PICTURES])];
+        let enough = [shelf("Trending", &many[..=ENOUGH_WIDE_PICTURES])];
+
+        assert!(features(&few, -1, |_, _| false).contains(&1));
+        assert_eq!(features(&enough, -1, |_, _| false), [0, 2, 3, 4, 5]);
+    }
+
+    #[test]
     fn a_provider_and_the_list_share_one_continue_shelf_only_while_browsing() {
         let card = |id, title: &str| {
             let mut card = Card::anilist(
@@ -1895,17 +1993,14 @@ mod tests {
         let sources = BTreeMap::from([
             (
                 0,
-                vec![Shelf {
-                    title: "Continue reading".into(),
-                    cards: vec![card(1, "First")],
-                }],
+                vec![Shelf::ready("Continue reading", vec![card(1, "First")])],
             ),
             (
                 2,
-                vec![Shelf {
-                    title: "Provider".into(),
-                    cards: vec![card(1, "First"), card(2, "Second")],
-                }],
+                vec![Shelf::ready(
+                    "Provider",
+                    vec![card(1, "First"), card(2, "Second")],
+                )],
             ),
         ]);
         let list = arranged(&sources, true);

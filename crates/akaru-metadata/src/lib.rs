@@ -1,7 +1,6 @@
 mod cache;
 mod lookup;
 pub mod mangabaka;
-pub mod mangaupdates;
 mod model;
 mod sources;
 

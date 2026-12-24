@@ -5,7 +5,7 @@ use akaru_app::{NovelKind, NovelSearchResult, ReadingError, ReadingProfile};
 use super::{
     Cached, Card, ImageSource, NovelRequest, NovelsController, Progress, Shelf, catalogue,
 };
-use crate::{NovelsData, pages::notice, text};
+use crate::{NovelsData, pages::notice, styles::ShelfState, text};
 
 pub(super) const HISTORY: usize = 2;
 pub(super) const FIRST_SOURCE: usize = HISTORY + 1;
@@ -131,13 +131,9 @@ impl NovelsController {
                 };
 
                 if browsing {
-                    this.sources.borrow_mut().insert(
-                        HISTORY,
-                        vec![Shelf {
-                            title: String::new(),
-                            cards,
-                        }],
-                    );
+                    this.sources
+                        .borrow_mut()
+                        .insert(HISTORY, vec![Shelf::ready(String::new(), cards)]);
                 }
                 if offline || this.genre.get() > 0 {
                     this.render(&ui);
@@ -157,7 +153,7 @@ impl NovelsController {
                     if browsing {
                         this.provider_slots
                             .borrow_mut()
-                            .insert(slot, (provider.name.clone(), 1));
+                            .insert(slot, (provider.name.clone(), ShelfState::Loading));
                     }
                     this.load(slot, async move {
                         let results = if search.is_empty() {
@@ -176,10 +172,7 @@ impl NovelsController {
                             })
                             .collect();
 
-                        Ok(vec![Shelf {
-                            title: provider.name,
-                            cards,
-                        }])
+                        Ok(vec![Shelf::ready(provider.name, cards)])
                     });
                 }
                 this.render(&ui);
@@ -187,12 +180,7 @@ impl NovelsController {
         );
     }
 
-    pub(super) fn append_sources(
-        &self,
-        data: &NovelsData<'_>,
-        shelves: &mut Vec<Shelf>,
-        phases: &mut Vec<i32>,
-    ) {
+    pub(super) fn append_sources(&self, data: &NovelsData<'_>, shelves: &mut Vec<Shelf>) {
         let sources = self.sources.borrow();
         let slots = self.provider_slots.borrow();
 
@@ -203,19 +191,15 @@ impl NovelsController {
                     .flat_map(|(_, rows)| rows)
                     .cloned(),
             );
-            phases.resize(shelves.len(), 0);
             return;
         }
-        for (&slot, (title, phase)) in slots.iter() {
-            if let Some(shelf) = sources.get(&slot).and_then(|rows| rows.first()) {
-                shelves.push(shelf.clone());
-            } else {
-                shelves.push(Shelf {
-                    title: title.clone(),
-                    cards: Vec::new(),
-                });
-            }
-            phases.push(*phase);
+        for (slot, (title, state)) in slots.iter() {
+            let loaded = sources.get(slot).and_then(|rows| rows.first()).cloned();
+
+            shelves.push(Shelf {
+                state: *state,
+                ..loaded.unwrap_or_else(|| Shelf::waiting(title))
+            });
         }
     }
 }

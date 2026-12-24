@@ -12,7 +12,7 @@ use super::{
     review_window, save, strings,
 };
 use crate::{
-    Feature, FocusState, HoverCard, Ids, MangaShelf, Motion, Notice, NovelsData, PageKind, Poster,
+    Feature, FocusState, HomeRail, HoverCard, Ids, Motion, Notice, NovelsData, PageKind, Poster,
     ShellLayout, Slide, appearance,
     navigation::Page,
     pages::{notice, novels::catalogue::show_details},
@@ -133,6 +133,7 @@ fn the_heading_of_a_loading_shelf_opens_its_list_in_every_style() {
     let (pump, ui, _context) = review_window(1600, 2400);
     let data = ui.global::<NovelsData>();
     let titles = ["Trending", "Popular"];
+    let places = (1..).zip(titles);
 
     let opened = Rc::new(Cell::new(0));
     let seen = opened.clone();
@@ -141,14 +142,16 @@ fn the_heading_of_a_loading_shelf_opens_its_list_in_every_style() {
     styles::offer(&ui);
     data.set_genres(strings(NOVEL_GENRES));
     data.set_shelves(rows(
-        titles
-            .map(|title| MangaShelf {
+        places
+            .clone()
+            .map(|(row, title)| HomeRail {
+                row,
                 title: title.into(),
+                loading: true,
                 ..Default::default()
             })
-            .into(),
+            .collect(),
     ));
-    data.set_shelf_states(rows(vec![1, 1]));
     data.on_see_all(move |row| seen.set(row));
     ui.set_page(PageKind::Novels);
 
@@ -160,7 +163,7 @@ fn the_heading_of_a_loading_shelf_opens_its_list_in_every_style() {
         data.set_scroll(0.);
         pump.pass(Duration::from_millis(100));
 
-        for (row, title) in (1..).zip(titles) {
+        for (row, title) in places.clone() {
             for shelf in all_labelled(&ui, &format!("Show {title}")) {
                 click(&pump, &ui, middle(shelf));
                 pump.pass(Duration::from_millis(100));
@@ -351,9 +354,11 @@ fn review_novel_discovery() {
                 NovelCatalogue::rows(kind, None)
                     .iter()
                     .enumerate()
-                    .map(|(index, list)| MangaShelf {
+                    .map(|(index, list)| HomeRail {
+                        row: index as i32 + 1,
                         title: list.title(kind).into(),
-                        entries: posters(&covers, index * 16, 16),
+                        posters: posters(&covers, index * 16, 16),
+                        ..Default::default()
                     })
                     .collect(),
             ));
@@ -394,9 +399,11 @@ fn review_novel_discovery() {
         data.set_read_label("Find a source".into());
         data.set_cover(covers[0].clone());
         data.set_bannerless(true);
-        data.set_shelves(rows(vec![MangaShelf {
+        data.set_shelves(rows(vec![HomeRail {
+            row: 1,
             title: "Similar novels".into(),
-            entries: posters(&covers, 1, 14),
+            posters: posters(&covers, 1, 14),
+            ..Default::default()
         }]));
         show_details(
             &data,
@@ -406,15 +413,15 @@ fn review_novel_discovery() {
                     "The Atlas of the Tides".into(),
                     "Maps of the Unknown Sea".into(),
                 ],
-                score: "8.15".into(),
+                score: "8.6".into(),
                 votes: 294,
                 authors: vec!["Winter Quill".into()],
                 year: "2025".into(),
-                status: "551 chapters on the web, 23 digital and 20 printed volumes (Complete)"
-                    .into(),
+                status: "Complete".into(),
+                chapters: Some(551),
                 genres: vec!["Fantasy".into(), "Adventure".into()],
                 description: STORY.into(),
-                url: "https://www.mangaupdates.com/series/1".into(),
+                url: "https://mangabaka.org/novel/1/The-Tidekeepers-Atlas".into(),
                 ..Default::default()
             },
         );

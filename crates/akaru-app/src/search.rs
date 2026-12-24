@@ -62,7 +62,7 @@ pub enum SearchSource {
     Server { id: ServerId, name: String },
     AniListAnime,
     AniListManga,
-    MangaUpdates,
+    MangaBaka,
     InstalledExtensions,
     MediaServers,
     Requests,

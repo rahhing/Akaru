@@ -55,7 +55,7 @@ impl SearchSlot {
             Self::Servers => "your servers",
             Self::Anime => "anime on AniList",
             Self::Manga => "manga on AniList",
-            Self::WebNovels => "web novels on MangaUpdates",
+            Self::WebNovels => "web novels on MangaBaka",
             Self::Music => "music",
             Self::Extensions => "extensions",
             Self::Requests => "requests",
@@ -127,7 +127,7 @@ impl SearchShelf {
 pub enum HitIdentity {
     Title(TitleKey),
     Manga(AniListId),
-    WebNovel(u64),
+    WebNovel(u32),
     Extension(String),
     Request { show: bool, tmdb: u32 },
 }
@@ -506,7 +506,7 @@ impl App {
                 with_timeout(self.anilist_hits(conditions, AniListKind::Manga, page)).await,
             ),
             SearchSlot::WebNovels => (
-                SearchSource::MangaUpdates,
+                SearchSource::MangaBaka,
                 with_timeout(self.web_novel_hits(conditions, page)).await,
             ),
             SearchSlot::Extensions => (
@@ -942,7 +942,7 @@ impl App {
                 let rank = rank(&needle, &book.title, std::iter::empty(), &mut scratch);
                 let card = Card {
                     key: TitleKey::Custom {
-                        source: crate::ExtensionId::new("mangaupdates"),
+                        source: crate::ExtensionId::new("mangabaka"),
                         item: crate::CustomItemId::new(book.id.to_string()),
                     },
                     title: book.title,
@@ -955,6 +955,7 @@ impl App {
                         .map(|score| (score * 10.).round() as u8),
                     artwork: ArtworkSet {
                         poster: Some(book.cover),
+                        backdrop: (!book.banner.is_empty()).then_some(book.banner),
                         ..Default::default()
                     },
                     genres: book.genres,

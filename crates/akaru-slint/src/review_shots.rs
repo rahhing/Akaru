@@ -5017,13 +5017,15 @@ fn manga_spotlight_card_keeps_text_readable_and_ends_without_a_seam() {
 
     ui.set_page(PageKind::Manga);
     data.set_shelves(crate::pages::autodl::model((1..=4).map(|id| {
-        crate::MangaShelf {
+        HomeRail {
+            row: id,
             title: format!("Shelf {id}").into(),
-            entries: crate::pages::autodl::model([Poster {
+            posters: crate::pages::autodl::model([Poster {
                 id,
                 title: format!("Manga {id}").into(),
                 ..Default::default()
             }]),
+            ..Default::default()
         }
     })));
 

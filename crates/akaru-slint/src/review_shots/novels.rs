@@ -245,7 +245,11 @@ fn other_books_do_not_wait_for_a_slow_catalogue() {
 
     let start = Instant::now();
 
-    while data.get_shelf_states().row_data(0) != Some(0) {
+    while data
+        .get_shelves()
+        .row_data(0)
+        .is_none_or(|shelf| shelf.loading)
+    {
         shots.pump.run_for(Duration::from_millis(16));
 
         assert!(start.elapsed() < Duration::from_secs(12));
@@ -266,12 +270,12 @@ fn other_books_do_not_wait_for_a_slow_catalogue() {
 
     assert_eq!(data.get_notice(), Notice::default());
     assert_eq!(ready.title, "Paper Lantern Press");
-    assert!(ready.entries.row_count() > 0);
+    assert!(ready.posters.row_count() > 0);
     assert!(
-        data.get_shelf_states()
+        shelves
             .iter()
             .enumerate()
-            .all(|(index, state)| state == i32::from(index < last))
+            .all(|(index, shelf)| shelf.loading == (index < last))
     );
 
     if output.is_some() {
@@ -373,9 +377,9 @@ fn review_novels() {
     let loaded = || {
         data.get_banner().size().width > 0
             && data.get_shelves().row_data(0).is_some_and(|shelf| {
-                shelf.entries.row_count() == 7
+                shelf.posters.row_count() == 7
                     && shelf
-                        .entries
+                        .posters
                         .iter()
                         .take(5)
                         .all(|poster| poster.cover.size().width > 0)

@@ -55,8 +55,12 @@
   enlarging it until only a chin was left.
 - Turned both Novels tabs into Discover pages: an opening, genres, and shelves such as
   Trending, Popular, Top rated, New and "Became an anime". Every heading opens its
-  whole list. Web novels get their covers, scores and descriptions from MangaUpdates,
+  whole list. Web novels get their covers, scores and descriptions from MangaBaka,
   light novels from AniList, and both are found in Search without any provider.
+- Gave web novels the wide pictures of their adaptations, and let the opening of both
+  Novels tabs begin with novels that have one.
+- Kept every cover in place while the lists of a Novels page arrive one after another,
+  and fetched the top of the page before the rows below it.
 - Gave titles without a banner a soft backdrop cut from their cover.
 - Stopped Search from offering pages that do not match the words, and a busy day
   in the Schedule from hiding fewer than four releases.

@@ -9,7 +9,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use super::{home, notice};
 use crate::{
-    AppWindow, Feature, Feed, FocusState, HomeData, MangaShelf, Notice, NovelsData, ReadingStory,
+    AppWindow, Feature, Feed, FocusState, HomeData, HomeRail, Notice, NovelsData, ReadingStory,
     focus::{self, PageFocus},
     keys::Pressed,
     styles::{self, DayRows, Shelf, ShelfState, Stops},
@@ -171,7 +171,7 @@ pub(super) fn turn(ui: &AppWindow, pressed: &Pressed, feature: &Feature) -> Opti
 pub(super) fn sync(
     ui: &AppWindow,
     focus: &RefCell<PageFocus>,
-    shelves: ModelRc<MangaShelf>,
+    shelves: ModelRc<HomeRail>,
     feature: &Feature,
     novel: bool,
 ) {
@@ -179,14 +179,6 @@ pub(super) fn sync(
     let feed = ui.global::<Feed>();
     let home = ui.global::<HomeData>();
     let novels = ui.global::<NovelsData>();
-    let phases = novels.get_shelf_states();
-    let state = |index| {
-        if novel {
-            phases.row_data(index).unwrap_or_default()
-        } else {
-            0
-        }
-    };
     let tools = Row::new(
         focus::row(home.get_actions_row()),
         Flow::Horizontal,
@@ -202,16 +194,11 @@ pub(super) fn sync(
             row: Row::new(
                 focus::row(index as i32 + 1),
                 Flow::Horizontal,
-                focus::indexed(
-                    shelf
-                        .entries
-                        .row_count()
-                        .max(usize::from(state(index) == 2)),
-                ),
+                focus::indexed(shelf.posters.row_count().max(usize::from(shelf.failed))),
             ),
-            state: match state(index) {
-                1 => ShelfState::Loading,
-                2 => ShelfState::Retry,
+            state: match (shelf.loading, shelf.failed) {
+                (true, _) => ShelfState::Loading,
+                (_, true) => ShelfState::Retry,
                 _ => ShelfState::Ready,
             },
         })
@@ -263,7 +250,7 @@ pub(super) fn sync(
             if number > 0
                 && shelves
                     .row_data(number as usize - 1)
-                    .is_some_and(|s| s.entries.row_count() > 0)
+                    .is_some_and(|s| s.posters.row_count() > 0)
             {
                 expanded.push(controls(LISTS + number, 1));
             }
@@ -278,12 +265,12 @@ pub(super) fn sync(
     }
 }
 
-pub(super) fn card(ui: &AppWindow, shelves: ModelRc<MangaShelf>, focus: Focus) -> Option<i32> {
+pub(super) fn card(ui: &AppWindow, shelves: ModelRc<HomeRail>, focus: Focus) -> Option<i32> {
     let row = usize::try_from(focus.row.0).ok()?.checked_sub(1)?;
     let shelf = shelves.row_data(row)?;
     let index = focus::item_index(focus);
 
-    if row == 0 && index == shelf.entries.row_count() && styles::shown(ui).words {
+    if row == 0 && index == shelf.posters.row_count() && styles::shown(ui).words {
         let feed = ui.global::<Feed>();
         let next = feed.get_lead_first() + feed.get_lead_count();
 
@@ -291,7 +278,7 @@ pub(super) fn card(ui: &AppWindow, shelves: ModelRc<MangaShelf>, focus: Focus) -
         return None;
     }
 
-    let id = shelf.entries.row_data(index)?.id;
+    let id = shelf.posters.row_data(index)?.id;
     let style = styles::shown(ui);
 
     if style.follows && (!style.words || row == 0) {

@@ -2198,10 +2198,7 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows) {
     for (row, url) in rows {
         if row.heading {
             if !entries.is_empty() {
-                shelves.push(Shelf {
-                    title: name,
-                    cards: std::mem::take(&mut entries),
-                });
+                shelves.push(Shelf::ready(name, std::mem::take(&mut entries)));
             }
             name = row.label.clone();
         } else {
@@ -2226,10 +2223,7 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows) {
         }
     }
     if !entries.is_empty() {
-        shelves.push(Shelf {
-            title: name,
-            cards: entries,
-        });
+        shelves.push(Shelf::ready(name, entries));
     }
     refresh(data.get_shelves(), shelves, |model| data.set_shelves(model));
 }

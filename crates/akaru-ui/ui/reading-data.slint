@@ -1,5 +1,5 @@
 import { Notice } from "components/empty-state.slint";
-import { DownloadStatus, Feature, Poster, TitlePersonRow } from "data.slint";
+import { DownloadStatus, Feature, HomeRail, Poster, TitlePersonRow } from "data.slint";
 
 export struct MangaRow {
     index: int,
@@ -37,11 +37,6 @@ export struct MangaChapterRow {
     selected: bool,
 }
 
-export struct MangaShelf {
-    title: string,
-    entries: [Poster],
-}
-
 export struct MangaSpotlight {
     index: int,
     name: string,
@@ -53,7 +48,7 @@ export struct MangaSpotlight {
 }
 
 export global MangaData {
-    in-out property <[MangaShelf]> shelves;
+    in-out property <[HomeRail]> shelves;
     in-out property <Feature> feature;
     callback choose-feature(int);
     callback act();
@@ -157,7 +152,6 @@ export global NovelsData {
     in-out property <[string]> genres;
     in-out property <int> genre;
     in-out property <int> filter-before;
-    in-out property <[int]> shelf-states;
     callback filter-genre(int);
     in-out property <string> credit-url;
     in-out property <string> other-names;
@@ -170,7 +164,7 @@ export global NovelsData {
     in-out property <bool> editions;
     in-out property <int> tab;
     in-out property <string> query;
-    in-out property <[MangaShelf]> shelves;
+    in-out property <[HomeRail]> shelves;
     in-out property <length> scroll;
     in-out property <Notice> notice;
     in-out property <string> title;

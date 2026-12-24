@@ -2792,21 +2792,23 @@ local EPUBs, installed providers), one row of genres, and the shelves of the
 [novel catalogue](2-core-subsystems.md): Trending, Popular, Top rated, New, then *Became an
 anime* for light novels and Korean, Chinese and Japanese web novels, then two genres. The genre row
 filters every catalogue shelf below it. A shelf that is still loading, empty or failed says so in
-its own place and never moves the others. The heading of a catalogue shelf opens the whole list as
-a grid that loads more at its end and comes back to the same card. It holds the covers of four rows
-around the window, and ends after four pages in a row that bring no new title. A heading opens its
-list at once, also while its shelf is still loading or a new genre was just chosen; the grid then
-starts with waiting tiles. The page waits at most 1.2 seconds for the reader's own shelves; later
-ones are added above the catalogue. From then on it does not wait for a slow catalogue either, as
-long as it has other books to show: the shelves of the catalogue stay as waiting rows until they
-load.
+its own place and never moves the others. A list that arrives changes its own row and no other
+(`pages/shelves.rs`), so covers that are on show stay. The opening shows the books being read and
+novels with a wide picture; the others only join while fewer than five have one. It keeps the one on
+show while more lists arrive. The heading of a catalogue shelf opens the whole list as a grid that
+loads more at its end and comes back to the same card. It holds the covers of four rows around the
+window, and ends after four pages in a row that bring no new title. A heading opens its list at once, also while its shelf is still loading or a new genre was just chosen; the
+grid then starts with waiting tiles. The page waits at most 1.2 seconds for the reader's own
+shelves; later ones are added above the catalogue. From then on it does not wait for a slow
+catalogue either, as long as it has other books to show: the shelves of the catalogue stay as
+waiting rows until they load.
 
 A catalogue entry opens a title page with score, year, author, chapters, genres, other names and
 similar novels. It looks for the novel in the installed providers and local files by itself. With an
 edition of the same name, or a volume of it, the button says **Read** and opens the one in progress,
 else the first unread one. Results under another name are never taken on their own: the button says
 **Choose an edition** and leads to them, and the choice is remembered. Without any result **Find a
-source** opens the novel sources of the Marketplace. Web novel entries name MangaUpdates and open its
+source** opens the novel sources of the Marketplace. Web novel entries name MangaBaka and open its
 page; Discord knows only novels that are read, so these have no privacy button. The search in the row of tabs
 asks the catalogue and the providers. The Extensions button opens the installed providers page.
 

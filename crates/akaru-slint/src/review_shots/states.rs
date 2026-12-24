@@ -42,8 +42,8 @@ use super::{
 };
 use crate::{
     AppWindow, BookShelfRow, BooksData, DiscoverControls, DiscoverShelfRow, HomeData, HomeRail,
-    LibrariesData, LibraryData, LibraryTile, LiveTvData, MangaData, MangaShelf, MusicCardData,
-    MusicData, MyListsData, Notice, NoticeAct, NoticeKind, Notices, NovelsData, Options, PageKind,
+    LibrariesData, LibraryData, LibraryTile, LiveTvData, MangaData, MusicCardData, MusicData,
+    MyListsData, Notice, NoticeAct, NoticeKind, Notices, NovelsData, Options, PageKind,
     PlexDiscoverData, PlexDiscoverRail, Poster, ScheduleData, SeerrData, SeerrRail, ShellLayout,
     StatsData, Styles, appearance, bind_session,
     navigation::Page,
@@ -228,9 +228,11 @@ fn stages() -> Vec<Stage> {
             },
             fill: |ui| {
                 ui.global::<MangaData>().set_shelves(ModelRc::from(
-                    [MangaShelf {
+                    [HomeRail {
+                        row: 1,
                         title: "Continue reading".into(),
-                        entries: posters(8),
+                        posters: posters(8),
+                        ..Default::default()
                     }]
                     .as_slice(),
                 ));
@@ -243,9 +245,11 @@ fn stages() -> Vec<Stage> {
             show: |ui, notice| ui.global::<NovelsData>().set_notice(notice),
             fill: |ui| {
                 ui.global::<NovelsData>().set_shelves(ModelRc::from(
-                    [MangaShelf {
+                    [HomeRail {
+                        row: 1,
                         title: "Popular novels".into(),
-                        entries: posters(8),
+                        posters: posters(8),
+                        ..Default::default()
                     }]
                     .as_slice(),
                 ));
