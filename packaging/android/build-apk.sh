@@ -28,7 +28,7 @@ case "$target" in
 esac
 
 case "$profile" in
-    dev) java_build=--debug ;;
+    dev | emulator) java_build=--debug ;;
     *) java_build=--release ;;
 esac
 
@@ -41,6 +41,7 @@ platform="$ANDROID_HOME/platforms/android-$newest/android.jar"
 tools="$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
 clang="$(first "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin)"
 name="${target//-/_}"
+version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -n 1)"
 
 test -f "$platform"
 test -x "$tools/aapt2"
@@ -61,7 +62,7 @@ cargo build --locked -p akaru-android --target "$target" --profile "$profile" \
 
 work="$(mktemp -d "$(dirname -- "$apk")/.apk.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work/res/mipmap-xxxhdpi" "$work/apk/lib/$abi" "$work/classes"
+mkdir -p "$work/apk/lib/$abi" "$work/classes"
 
 mapfile -d '' -t sources < <(find packaging/android/java -name '*.java' -print0)
 javac --release 17 -encoding UTF-8 -Xlint:all,-options -classpath "$platform" -d "$work/classes" "${sources[@]}"
@@ -70,17 +71,11 @@ mapfile -d '' -t classes < <(find "$work/classes" -name '*.class' -print0)
 "$tools/d8" "$java_build" --lib "$platform" --min-api "$oldest" \
     --output "$work/apk" "${classes[@]}"
 
-if command -v rsvg-convert >/dev/null; then
-    rsvg-convert -b '#000000' -w 192 -h 192 -o "$work/res/mipmap-xxxhdpi/akaru.png" assets/akaru.svg
-else
-    magick -background '#000000' -density 300 assets/akaru.svg -resize 192x192 "$work/res/mipmap-xxxhdpi/akaru.png"
-fi
-
-"$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
+"$tools/aapt2" compile --dir packaging/android/res -o "$work/res.zip"
 "$tools/aapt2" link -o "$work/unaligned.apk" -I "$platform" \
     --manifest packaging/android/AndroidManifest.xml \
     --min-sdk-version "$oldest" --target-sdk-version "$newest" \
-    --version-code "${AKARU_VERSION_CODE:-1}" --version-name 3.0.0 "$work/res.zip"
+    --version-code "${AKARU_VERSION_CODE:-1}" --version-name "$version" "$work/res.zip"
 
 install -m 644 "$CARGO_TARGET_DIR/$target/${profile/#dev/debug}/libakaru.so" "$libmpv"/*.so "$work/apk/lib/$abi/"
 shared="$clang/../sysroot/usr/lib/$target/libc++_shared.so"
