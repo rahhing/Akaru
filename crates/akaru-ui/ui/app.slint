@@ -856,7 +856,8 @@ export component AppWindow inherits Window {
 
         if Form.back-in-bar: EdgeBack {
             x: 0px;
-            height: root.height;
+            y: self.below-signs;
+            height: root.height - self.y;
         }
 
         if root.window-buttons && root.chrome && ShellLayout.strip-height > 0px: WindowButtons {

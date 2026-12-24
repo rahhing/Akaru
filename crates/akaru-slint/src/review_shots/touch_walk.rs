@@ -63,6 +63,13 @@ const SLIDE_STEPS: u8 = 10;
 const PULL: f32 = 40.0;
 const TURN: Duration = Duration::from_millis(800);
 const FAINT: u8 = 12;
+const PARTS_OF_A_TARGET: [(f32, f32); 5] = [
+    (0.5, 0.5),
+    (0.07, 0.5),
+    (0.93, 0.5),
+    (0.5, 0.07),
+    (0.5, 0.93),
+];
 const SCREENS: usize = 3;
 const FEWEST_CHOICES: usize = 20;
 const A_MANGA: AniListId = AniListId::new(700007);
@@ -253,6 +260,11 @@ impl Walk {
     }
 
     fn show_keyboard(&self, height: f32) {
+        self.place_keyboard(height);
+        self.wait(Duration::from_millis(700));
+    }
+
+    fn place_keyboard(&self, height: f32) {
         let width = self.size.width as f32;
         let top = self.size.height as f32 - height;
         let origin = slint::LogicalPosition::new(0.0, top);
@@ -262,7 +274,6 @@ impl Walk {
             slint::LogicalSize::new(width, self.keyboard()),
             InternalToken,
         );
-        self.wait(Duration::from_millis(700));
     }
 
     fn hidden_fields(&self, place: &str) -> Vec<String> {
@@ -1493,25 +1504,32 @@ fn ways_back_missing(walk: &Walk, look: &str) -> Vec<String> {
         missing.push(format!("{look}: Home leads back"));
     }
 
-    for (page, kind) in [
+    for ((page, kind), (across, down)) in [
         (Page::library("all"), PageKind::Library),
         (Page::title(synthetic_key("1")), PageKind::Title),
         (Page::MangaTitle(A_MANGA), PageKind::MangaTitle),
         (Page::Books, PageKind::Books),
         (Page::Accounts, PageKind::Accounts),
-    ] {
+    ]
+    .into_iter()
+    .zip(PARTS_OF_A_TARGET)
+    {
         walk.open(page, kind);
 
         assert!(form.get_back_shown());
 
-        if !walk.tap_named("Back") {
-            missing.push(format!("{look}: {kind:?} has no sign"));
+        match walk.named("Back") {
+            Some(sign) => {
+                let part = LogicalSize::new(sign.width() * across, sign.height() * down);
+
+                walk.tap(sign.origin + part);
+                walk.settle();
+            }
+            None => missing.push(format!("{look}: {kind:?} has no sign")),
         }
 
-        walk.settle();
-
         if walk.ui.get_page() != PageKind::Home {
-            missing.push(format!("{look}: {kind:?} stays"));
+            missing.push(format!("{look}: {kind:?} stays, {across} {down}"));
             walk.go_home();
         }
     }
@@ -1678,27 +1696,82 @@ fn every_card_answers_after_writing_on_a_laid_tablet() {
 }
 
 #[test]
+fn a_keyboard_that_comes_back_after_a_turn_is_not_forgotten() {
+    if !runs_alone("a_keyboard_that_comes_back_after_a_turn_is_not_forgotten") {
+        return;
+    }
+
+    let mut walk = Walk::new(TURNED);
+
+    walk.settle();
+    walk.show_keyboard(walk.keyboard());
+    walk.place_keyboard(0.0);
+    walk.wait(FRAME);
+    walk.turn(PHONE);
+    walk.show_keyboard(walk.keyboard());
+
+    assert_eq!(walk.ui.global::<Form>().get_keyboard(), walk.keyboard());
+}
+
+#[test]
+fn a_keyboard_put_away_during_a_turn_is_forgotten() {
+    if !runs_alone("a_keyboard_put_away_during_a_turn_is_forgotten") {
+        return;
+    }
+
+    let mut walk = Walk::new(TURNED);
+
+    walk.settle();
+    walk.show_keyboard(walk.keyboard());
+    walk.place_keyboard(0.0);
+    walk.wait(FRAME);
+    walk.turn(PHONE);
+    walk.wait(Duration::from_millis(700));
+
+    assert_eq!(walk.ui.global::<Form>().get_keyboard(), 0.0);
+    assert!(walk.ui.window().virtual_keyboard(InternalToken).is_none());
+}
+
+#[test]
 fn a_finger_from_the_left_edge_goes_back_on_a_laid_tablet() {
     if !runs_alone("a_finger_from_the_left_edge_goes_back_on_a_laid_tablet") {
         return;
     }
 
     let walk = Walk::new(LAID_TABLET);
-    let edge = LogicalPoint::new(4.0, LAID_TABLET.height as f32 * 0.6);
+    let mut stays = Vec::new();
 
     walk.settle();
-    walk.open(Page::title(synthetic_key("1")), PageKind::Title);
-    for (across, down) in [(30.0, 0.0), (80.0, -300.0)] {
-        walk.drag(edge, across, down);
-        walk.settle();
+    for style in walk.looks() {
+        walk.wear(style);
 
-        assert_eq!(walk.ui.get_page(), PageKind::Title, "{across} {down}");
+        for height in [0.2, 0.4, 0.6, 0.8] {
+            let edge = LogicalPoint::new(4.0, LAID_TABLET.height as f32 * height);
+
+            walk.open(Page::title(synthetic_key("1")), PageKind::Title);
+            for (across, down) in [(30.0, 0.0), (80.0, -120.0)] {
+                walk.drag(edge, across, down);
+                walk.settle();
+
+                assert_eq!(
+                    walk.ui.get_page(),
+                    PageKind::Title,
+                    "{} {height}: {across} {down}",
+                    style.key
+                );
+            }
+
+            walk.drag(edge, 160.0, 0.0);
+            walk.settle();
+
+            if walk.ui.get_page() != PageKind::Home {
+                stays.push(format!("{} at {height}", style.key));
+                walk.go_home();
+            }
+        }
     }
 
-    walk.drag(edge, 160.0, 0.0);
-    walk.settle();
-
-    assert_eq!(walk.ui.get_page(), PageKind::Home);
+    assert!(stays.is_empty(), "{stays:#?}");
 }
 
 #[test]
