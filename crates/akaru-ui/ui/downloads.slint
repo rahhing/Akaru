@@ -349,11 +349,10 @@ export component DownloadsPage inherits Rectangle {
                             toggled => { DownloadsData.toggle-offline(); }
                         }
 
-                        if Form.slim: IconButton {
+                        if Form.slim && DownloadsData.tab == 2: IconButton {
                             icon: @image-url("assets/icons/refresh.svg");
                             tip: DownloadsData.syncing ? "Checking…" : "Check rules now";
                             size: Tokens.button-lg;
-                            intent: ButtonIntent.white;
                             enabled: !DownloadsData.syncing;
                             clicked => { DownloadsData.sync-now(); }
                         }
