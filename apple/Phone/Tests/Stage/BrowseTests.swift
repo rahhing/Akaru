@@ -75,6 +75,7 @@ final class BrowseTests: StageTest {
     press("Search")
     write(link, in: "Search")
     wait(for: "Open in browser")
+    wait(for: "Akaru can’t play web links on this device.")
     rest(1)
     keep("pasted link")
     tell("pasted link")
