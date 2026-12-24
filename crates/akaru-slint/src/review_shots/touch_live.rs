@@ -46,6 +46,8 @@ mod hear;
 mod listen;
 #[path = "touch_manga.rs"]
 mod manga;
+#[path = "touch_mark.rs"]
+mod mark;
 #[path = "touch_own.rs"]
 mod own;
 #[path = "touch_pair.rs"]

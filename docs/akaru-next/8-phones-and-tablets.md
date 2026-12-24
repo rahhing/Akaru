@@ -60,6 +60,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - A tap opens a card, holding it for 450 ms opens its menu. The big picture or word of Home answers
   the same way. A finger may slip 10 px and it is still a tap (`Form.tap-room`); anything longer is
   a pull and opens nothing.
+- The menu of a held episode also marks this one episode as watched or unwatched, if it lies on
+  Plex, Jellyfin or Emby. Only the server hears of it: the episodes before it and the trackers stay
+  as they are. The menu of the desktop has no such row.
 - A page scrolls from anywhere, also from a card; a shelf follows the finger sideways and leaves
   the page alone.
 - Pulling a page down at its top refreshes it, on phones and upright tablets
@@ -514,6 +517,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_watch` | signs in to Jellyfin or Emby, plays an episode, skips the opening, changes the subtitles, finds them kept in the next one, plays it faster; every look of the player on its side, and its controls come, stay and go as they should |
 | `touch_own` | finds a film somebody put into Akaru's folder, gives it its AniList number, and plays it from the library |
 | `touch_plex` | signs in to Plex, plays an episode, and the server hears how far it came |
+| `touch_mark` | holds an episode and marks it as watched and back, once each on Jellyfin, Emby and Plex, on a phone only; no other episode changes |
 | `touch_stream` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
 | `touch_save` | saves an episode and plays it with the server gone |
 | `touch_manga` | opens a manga from the list, saves a chapter, reads it with the source gone, turns its pages with a swipe and a tap, makes it one long strip, and stays on its page when the device turns |

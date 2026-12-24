@@ -2556,6 +2556,30 @@ fn the_filters_of_a_search_stay_in_one_row_on_a_phone() {
 }
 
 #[test]
+fn a_phone_without_a_server_shows_its_statistics_once() {
+    if !runs_alone("a_phone_without_a_server_shows_its_statistics_once") {
+        return;
+    }
+
+    let mut walk = Walk::new(PHONE);
+    let shows = |walk: &Walk, words: &str| walk.words(words).is_some();
+
+    walk.settle();
+    walk.open(Page::Stats, PageKind::Stats);
+    walk.wait(Duration::from_secs(1));
+    walk.take("stats", "once");
+
+    assert!(shows(&walk, "Watched in Akaru"));
+    assert!(shows(&walk, "Show episodes"));
+    assert!(!shows(&walk, "Overview"));
+
+    walk.turn(TABLET);
+    walk.settle();
+
+    assert!(shows(&walk, "Overview"));
+}
+
+#[test]
 fn a_library_of_a_phone_begins_with_its_titles() {
     if !runs_alone("a_library_of_a_phone_begins_with_its_titles") {
         return;
