@@ -43,6 +43,7 @@ mod server_anime;
 mod server_catalog;
 mod settings_transfer;
 mod shader_preferences;
+mod small_window;
 mod source_accounts;
 #[cfg(feature = "stand-in")]
 mod stand_in;
@@ -171,6 +172,7 @@ pub use server_catalog::{
     ServerTitleView,
 };
 pub use settings_transfer::SettingsTransferError;
+pub use small_window::SmallWindowPreferences;
 pub use source_accounts::SourceAccountsError;
 pub use startup::{StartupError, StartupOptions};
 pub use title_metadata::{

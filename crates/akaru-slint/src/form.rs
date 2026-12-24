@@ -162,7 +162,7 @@ pub fn show_seen(ui: &AppWindow, seen: bool) {
 
     form.invoke_shown(seen);
 
-    if !seen {
+    if !seen && !ui.global::<VideoData>().get_small_window() {
         pause_video(ui);
     }
 }

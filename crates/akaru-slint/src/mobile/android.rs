@@ -2,6 +2,7 @@ mod device_state;
 mod downloads;
 pub mod java;
 mod screen_reader;
+pub mod small_window;
 
 use std::{fs, io, path::PathBuf, process, sync::OnceLock};
 
@@ -19,7 +20,9 @@ use slint::{
 };
 
 pub use self::{device_state::device, downloads::keep_going as keep_downloads_going};
-use crate::{AppWindow, LaunchError, Options, form, loader::cache_directory, open_window, report};
+use crate::{
+    AppWindow, LaunchError, Options, VideoData, form, loader::cache_directory, open_window, report,
+};
 
 const EVERY_WAY: i32 = -1;
 const EITHER_SIDE: i32 = 6;
@@ -113,7 +116,11 @@ fn follow(event: &PollEvent<'_>) {
     downloads::show_seen(seen);
 
     if let Some(window) = WINDOW.get() {
-        let _unseen = window.upgrade_in_event_loop(move |ui| form::show_seen(&ui, seen));
+        let _unseen = window.upgrade_in_event_loop(move |ui| {
+            if !(seen && ui.global::<VideoData>().get_small_window()) {
+                form::show_seen(&ui, seen);
+            }
+        });
     }
 }
 
