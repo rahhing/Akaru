@@ -20,7 +20,7 @@ component HugeText inherits Text {
     line-height-factor: 0.84;
     wrap: word-wrap;
     overflow: elide;
-    max-height: self.font-size * 3.3;
+    max-lines: Form.sideways ? 2 : 4;
 }
 
 component HugeTitle inherits Rectangle {

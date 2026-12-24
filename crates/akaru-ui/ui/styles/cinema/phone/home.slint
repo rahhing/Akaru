@@ -62,7 +62,7 @@ component Screen inherits FeatureSwipe {
             letter-spacing: -0.032 * self.font-size;
             wrap: word-wrap;
             overflow: elide;
-            max-height: self.font-size * 3.7;
+            max-lines: Form.sideways ? 2 : 4;
         }
 
         if root.line != "": Text {
@@ -75,7 +75,7 @@ component Screen inherits FeatureSwipe {
 
         if root.feature.item.synopsis != "" && !Form.sideways: StoryText {
             text: root.feature.item.synopsis;
-            max-height: self.font-size * 3.9;
+            max-lines: 4;
         }
     }
 }

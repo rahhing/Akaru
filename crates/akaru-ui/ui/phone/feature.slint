@@ -84,6 +84,7 @@ export component FeatureActions inherits HorizontalLayout {
 
     property <int> focused: FocusState.row-in(Feed.section) == HomeData.feature-row ? FocusState.index-in(Feed.section, HomeData.feature-row) : -1;
 
+    visible: root.feature.item.title != "";
     spacing: 10px;
 
     if root.feature.action != "": WideAction {
