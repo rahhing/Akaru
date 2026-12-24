@@ -92,7 +92,7 @@ impl PlayerController {
         self.cast.title.take();
         self.show_people(data, Vec::new());
 
-        if self.ctx.offline.get() {
+        if self.ctx.is_offline() {
             data.set_cast_note(OFFLINE.into());
             return;
         }

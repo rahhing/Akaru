@@ -785,7 +785,7 @@ impl MetadataUi {
             data.set_match_status("Type a title to search.".into());
             return;
         }
-        if self.ctx.offline.get() {
+        if self.ctx.is_offline() {
             data.set_searching(false);
             data.set_match_status("Online sources can’t be searched in offline mode.".into());
             return;

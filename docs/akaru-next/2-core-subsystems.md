@@ -882,8 +882,15 @@ so the title page, the hover preview and every other page load and show the whol
 - A `.part` prefix survives until a valid, non-empty replacement chunk that fits on disk has arrived. A bad range reply gets one plain request.
 - Only 200 and 206 replies carry media. A short body stays resumable and is never published as a complete file.
 - Measuring a server part uses the same credential and address checks as the queue and follows no redirects.
+- A trip plan (`downloads/trip.rs`) takes the next episodes in order. Only the first recommendation of a season may expand it, and nothing is planned past an episode that couldn't be measured or doesn't fit. Starting the plan queues exactly the requests that were measured and deletes nothing.
 
-**Ownership, deduplication, and offline bridge (`akaru-app`).** Multiple profiles share downloads through `DownloadOwner` links keyed by `global_key` (unlinking deletes files on disk only when no owners remain). Canonical matching over `TitleKey` + `EpisodeRef` deduplicates across sources and ranks copies to pick the best available source. Local completed copies are surfaced first everywhere (`"This device"`, `Home`, `Title`, binge queues, and `PlaybackSession::from_local_copy`). Satra 2 v25 bridge tables (`items`, owner links, sync rules, offline play history, and offline progress ops) are preserved directly ([Bridge format](satra2-bridge-format.md)).
+**Ownership, deduplication, and offline bridge (`akaru-app`).** Multiple profiles share downloads through `DownloadOwner` links keyed by `global_key` (unlinking deletes files on disk only when no owners remain). Canonical matching over `TitleKey` + `EpisodeRef` deduplicates across sources and ranks copies to pick the best available source. A media server counts its episodes anew in every season, so that match alone would mix up seasons: two different items of one server are never the same episode, and two copies must agree on the season when both know it (`DownloadItemMetadata::may_be_the_same_episode` in the queue, `SavedEpisode` for the marks on a title page and for the copy that plays). A download from a server is stored under the identity its stream would report (`PlaybackIdentity::for_server`), so progress and watched marks reach the same episode either way. Local completed copies are surfaced first everywhere (`"This device"`, `Home`, `Title`, binge queues, and `PlaybackSession::from_local_copy`). Satra 2 v25 bridge tables (`items`, owner links, sync rules, offline play history, and offline progress ops) are preserved directly ([Bridge format](satra2-bridge-format.md)).
+
+**Saved titles.** `App::saved_title` (`downloads/saved_titles.rs`) builds a title page from the saved copies alone. `catalog_title` falls back to it when the server of a title can't answer, whether offline mode is on or the server is off, so Downloads, search and links open the same page either way. It lists only what is saved, by the season numbers kept with each copy, and says so where the description would be. Only a server's season number counts (`DownloadItemMetadata::server_season`): a torrent, debrid or online copy is filed under season 1 whatever the show, so it takes the season that a server copy of the same title has, and Downloads names no season for it. `App::episode_copies` leaves out the copies of a server that is out of reach, so Play goes straight to the file. Without any copy left, the error names the reason: offline mode, a server that doesn't answer or a refused sign-in. The poster and backdrop of a show are saved once in the show's folder, the still of an episode beside its video as `.thumb.jpg`. A picture that several downloads share is removed together with the last of them. Older versions saved an episode's still as `poster.jpg` in the season folder; a title page uses such a file as a backdrop, never as a poster. The Saved list in Downloads shows what `App::saved_poster` finds. A Download button looks in the queue first: an episode that is already there costs its server no request, `ActionOutcome::DownloadQueued` counts only the new ones, and a season that adds nothing gives the first real reason.
+
+**Offline mode.** `App::is_offline_mode` is the only place that knows whether it is on. Two gates hold whatever a page does: `ServerHttp::while_allowed` answers every request to a media server with `ServerError::Offline`, and `ArtworkCache::while_allowed` downloads no picture, while pictures on disk still show. Pages ask `Context::is_offline` before they load anything and say why they stay empty. `Context::sample` is something else: it marks the built-in sample app (`--offline`), whose titles are made up. `Context::is_offline` holds there too; only code that depends on the sample titles asks for `sample` itself.
+
+**Servers that come back.** `media/reconnect.rs` asks a server that was off when Akaru started again after 10 seconds, then after twice as long each time, up to every five minutes. Try again (`MediaProfile::restore_or_retry`) and turning offline mode off ask at once. When such a server answers, `DomainEvent::ServerConnected` makes the window load Home or Libraries once more if it had to open without it (`Router::fill_with_its_server`). A refused sign-in alone starts no further try.
 
 **Offline progress log and sync rules.** Offline playback and manual watch toggles append `(item, profile, scope, revision, occurred_at)` entries to the offline progress op log. `App::sync_now` pushes local operations before pulling server state (comparing `occurred_at` against server `last_played`, replaying via Plex or MediaBrowser session APIs) and evaluates enabled sync rules (`Keep N unwatched` or `All`, with or without specials) to enqueue missing episodes and clean up watched ones when enabled.
 
@@ -1039,21 +1046,39 @@ the same authenticated keys.
   novels advance chapter or volume progress through the reading queue. Native novel
   extensions supply categorized HTML chapters, which the reader can also save as EPUBs through
   Downloads. Reading positions are keyed by provider, work and chapter in the active profile.
+- **Reading in offline mode.** Everything that would start a manga or novel provider, or ask a book
+  server, an OPDS catalog or a picture host, calls `ensure_reading_online` first and gets
+  `ReadingError::Offline`. Saved chapters and books are looked up before that, so they still open.
+  A page turns an error whose `is_offline` holds into the offline notice (`reading::failure`), whose
+  button leads to Downloads, where the saved chapters are.
 - **Novel catalogue** (`App::novel_catalogue`, `reading/novels.rs`) fills the Novels pages before any
   provider is installed. `NovelCatalogue::rows` names the shelves of a kind and `pages` fetches
   them. Light novels come from AniList: all catalogue shelves of a page travel in one GraphQL
   document, so they cost one request of its shared limit. The reader's own lists are asked for apart
   from it, and only for titles whose details aren't saved yet. Web novels come from
-  [MangaUpdates](https://api.mangaupdates.com/v1) (`akaru-metadata/src/mangaupdates.rs`), which knows
-  Korean, Chinese and Japanese web novels, their covers, scores, genres, other names and
-  recommendations. Its status is free text of any length, of which the first line is kept. It needs
-  no key. It cannot filter by Japanese origin, so that shelf looks through up to three pages until it
-  has eight novels, and `CataloguePage::next` names the page that follows. Requests are 1.1 seconds
-  apart for the whole app, name only the software and stop as soon as offline mode is turned on. Both
-  sources keep their answers for 30 days: a saved page shows at once, is renewed in the background
-  once it is older than six hours (a single novel after three days), and is all that is asked for
-  offline. Adult genres are always left out, "Mature" unless the tracking
-  account allows adult content.
+  [MangaBaka](https://mangabaka.org/developers) (`akaru-metadata/src/mangabaka.rs`), which knows the
+  language a novel was written in, its cover in several sizes, score, genres, other names, similar
+  novels and its ids elsewhere. It needs no key. `mangabaka/search.rs` builds the questions,
+  `mangabaka/series.rs` reads the answers entry by entry, so an entry that cannot be read never
+  empties a shelf, and `mangabaka/turns.rs` keeps the two published limits, for searches and for
+  everything else, across the whole app: five requests at once, then one at a time. A renewal in the
+  background leaves three of the five to the reader, and an answer that says "too many" pauses
+  everyone. `NovelCatalogue::batches` names the shelves that load together: all of them for light
+  novels; for web novels the four that open the page. The others follow one by one once these four
+  are there, so they never take a turn the top of the page is waiting for. Requests name only the
+  software and stop as soon as offline mode is turned on. Both sources keep their answers for 30
+  days: a saved page shows at once, is renewed in the background once it is older than six hours (a
+  single novel after three days), and is all that is asked for offline. Adult tags are always left
+  out, novels rated suggestive unless the tracking account allows adult content. A chapter count is
+  only kept for a story that has ended, since a running one is rarely right.
+- **Wide pictures of web novels** (`reading/novels/pictures.rs`). MangaBaka has none, so they come
+  from AniList, looked up by id and never by name: the novel's own, else the one of its adaptation,
+  else the one of the anime made from either. Up to 200 titles travel in one document. The address
+  is saved per novel for 30 days, "none" for seven. Only the top of a page waits for them, four
+  seconds at most and only when most of its novels are new; pictures that take longer are filled in
+  once they are there (`pages_with_late_pictures`). The rows below and similar novels show the ones
+  that are known and learn the rest for the next time. A search and the further pages of a list
+  never look for pictures.
 
 ### Read-aloud for books and novels
 
@@ -1237,6 +1262,14 @@ UI ─────────────────────────�
   and swaps it into an `ArcSwap` cell with a change bitset. Position is never pushed per tick;
   the UI reads it on repaint. Discrete events go through an ordered listener. Statistics come from
   one snapshot call, not 34 property reads every 500 ms.
+- **Track choice.** `MediaSource::tracks` carries a `TrackPlan`: the languages and the subtitle mode
+  from the settings, and what the viewer last picked for this title. The session applies it when the
+  file opens and again when tracks are added later, and never after the viewer has picked a track of
+  that kind. `alang` and `sid` are set with the file, so the wrong dub is not heard first.
+  `tracks/choice.rs` holds the rules: a remembered track is found by language, role, title,
+  channels and at last its place among the others; without one the first wanted language wins,
+  whole subtitles come before signs, commentary comes last, and a file with none of the languages
+  keeps its own default. File names and addresses are never stored.
 - **Linux media controls** expose the loaded movie, episode, or audio track through MPRIS2.
   Episode metadata includes the series and available season and episode numbers. Audio uses mpv
   tags and available server metadata. Artwork is a local file from the artwork cache or

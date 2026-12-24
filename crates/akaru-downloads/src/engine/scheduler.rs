@@ -191,6 +191,7 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
                 required_bytes: Some(required),
             };
 
+            let mut queue_halted = inner.queue_halted.write();
             let updated = if previous_attempts == 0 {
                 let Ok(Some(updated)) =
                     schedule_transition(&inner.store, &job, DownloadState::Waiting { reason }, now)
@@ -202,10 +203,12 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
                 None
             };
 
-            *inner.queue_halted.write() = Some(QueueHalt {
+            *queue_halted = Some(QueueHalt {
                 global_key: job.global_key.clone(),
                 reason: halt.clone(),
             });
+            drop(queue_halted);
+
             if let Some(updated) = updated {
                 let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
             }

@@ -201,13 +201,59 @@ pub struct SeriesTracks {
     pub subtitles_off: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct TrackSignature {
     pub language: Option<String>,
     pub title: Option<String>,
     pub forced: bool,
     pub hearing_impaired: bool,
     pub channels: Option<u32>,
+    pub place: Option<TrackPlace>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct TrackPlace {
+    pub index: u32,
+    pub of: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SeriesTracksV1 {
+    pub audio: Option<TrackSignatureV1>,
+    pub subtitles: Option<TrackSignatureV1>,
+    pub subtitles_off: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct TrackSignatureV1 {
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub forced: bool,
+    pub hearing_impaired: bool,
+    pub channels: Option<u32>,
+}
+
+impl From<TrackSignatureV1> for TrackSignature {
+    fn from(old: TrackSignatureV1) -> Self {
+        Self {
+            language: old.language,
+            title: old.title,
+            forced: old.forced,
+            hearing_impaired: old.hearing_impaired,
+            channels: old.channels,
+            place: None,
+        }
+    }
+}
+
+impl From<SeriesTracksV1> for SeriesTracks {
+    fn from(old: SeriesTracksV1) -> Self {
+        Self {
+            audio: old.audio.map(Into::into),
+            subtitles: old.subtitles.map(Into::into),
+            subtitles_off: old.subtitles_off,
+        }
+    }
 }
 
 const SERIES_TRACKS_PROPERTY: &str = "series_tracks";
@@ -238,6 +284,7 @@ impl TitlePlaybackPreferences {
     pub fn tracks(&self) -> Result<Option<SeriesTracks>, TitleShaderPreferenceError> {
         Ok(match self.read_value(SERIES_TRACKS_PROPERTY)? {
             Some(PlayerPreferenceValue::SeriesTracks(tracks)) => Some(tracks),
+            Some(PlayerPreferenceValue::SeriesTracksV1(tracks)) => Some(tracks.into()),
             _ => None,
         })
     }
@@ -341,6 +388,7 @@ pub enum PlayerPreferenceValue {
     VideoZoom(f64),
     AudioSyncOffset(i32),
     SubtitleSyncOffset(i32),
+    SeriesTracksV1(SeriesTracksV1),
     SeriesTracks(SeriesTracks),
 }
 
@@ -582,7 +630,7 @@ impl PlayerPreferenceValue {
             Self::VideoZoom(_) => "video_zoom",
             Self::AudioSyncOffset(_) => "audio_sync_offset",
             Self::SubtitleSyncOffset(_) => "subtitle_sync_offset",
-            Self::SeriesTracks(_) => SERIES_TRACKS_PROPERTY,
+            Self::SeriesTracksV1(_) | Self::SeriesTracks(_) => SERIES_TRACKS_PROPERTY,
         }
     }
 }
@@ -749,13 +797,18 @@ mod tests {
             TitleShaderPreferences::new(&store, ProfileId::new(owner), title.to_owned(), aliases)
         };
         let original = scope("owner", "plex:series:42", vec![]);
+
         original.set(Some("nvscaler")).unwrap();
+
         let choice = super::SeriesTracks {
             subtitles_off: true,
             ..Default::default()
         };
+
         original.set_tracks(Some(choice.clone())).unwrap();
+
         let linked = scope("owner", "anilist:1", vec!["plex:series:42".into()]);
+
         assert_eq!(linked.tracks().unwrap(), Some(choice));
         assert_eq!(
             scope("guest", "plex:series:42", vec![]).tracks().unwrap(),
@@ -765,9 +818,47 @@ mod tests {
             scope("owner", "plex:series:43", vec![]).tracks().unwrap(),
             None
         );
+
         linked.set_tracks(None).unwrap();
+
         assert_eq!(original.tracks().unwrap(), None);
         assert_eq!(linked.get().unwrap().as_deref(), Some("nvscaler"));
+    }
+
+    #[test]
+    fn track_choices_from_before_the_place_was_kept_still_apply() {
+        let store = Arc::new(Store::in_memory().unwrap());
+        let scope = TitleShaderPreferences::new(
+            &store,
+            ProfileId::new("owner"),
+            "anilist:1".to_owned(),
+            [],
+        );
+        let old = super::TrackSignatureV1 {
+            language: Some("jpn".into()),
+            title: Some("main".into()),
+            forced: false,
+            hearing_impaired: false,
+            channels: Some(2),
+        };
+
+        scope
+            .write_value(
+                super::SERIES_TRACKS_PROPERTY,
+                Some(PlayerPreferenceValue::SeriesTracksV1(
+                    super::SeriesTracksV1 {
+                        audio: Some(old.clone()),
+                        subtitles: None,
+                        subtitles_off: true,
+                    },
+                )),
+            )
+            .unwrap();
+
+        let tracks = scope.tracks().unwrap().unwrap();
+
+        assert_eq!(tracks.audio, Some(old.into()));
+        assert!(tracks.subtitles_off);
     }
 
     #[test]

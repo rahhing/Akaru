@@ -235,7 +235,7 @@ impl AccountsController {
     }
 
     fn log_in(self: &Rc<Self>) {
-        if self.ctx.offline.get() {
+        if self.ctx.is_offline() {
             self.fail("You are offline. Go online to sign in.");
             return;
         }
@@ -289,7 +289,7 @@ impl AccountsController {
     }
 
     fn get_token(self: &Rc<Self>) {
-        if self.ctx.offline.get() {
+        if self.ctx.is_offline() {
             self.fail("You are offline. Go online to sign in.");
             return;
         }
@@ -330,7 +330,7 @@ impl AccountsController {
         let credential = Zeroizing::new(data.get_credential().trim().to_owned());
         let profile = self.profile.clone();
 
-        if self.ctx.offline.get() || data.get_busy() || credential.is_empty() {
+        if self.ctx.is_offline() || data.get_busy() || credential.is_empty() {
             return;
         }
 

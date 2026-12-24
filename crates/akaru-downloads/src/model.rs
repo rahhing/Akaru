@@ -245,6 +245,12 @@ pub enum AttachmentKind {
     Chapters,
 }
 
+impl AttachmentKind {
+    pub(crate) fn belongs_to_the_folder(&self) -> bool {
+        matches!(self, Self::Poster | Self::Backdrop)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AttachmentSource {
     Http(HttpSource),
@@ -316,6 +322,12 @@ pub enum DownloadMediaKind {
     Other,
 }
 
+impl DownloadMediaKind {
+    pub fn is_reading(self) -> bool {
+        matches!(self, Self::MangaChapter | Self::Book)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct DownloadItemMetadata {
     pub title: String,
@@ -332,6 +344,44 @@ pub struct DownloadItemMetadata {
     pub library_title: Option<String>,
     pub media_source_id: Option<String>,
     pub quality_label: Option<String>,
+}
+
+impl DownloadItemMetadata {
+    pub fn server_item(&self) -> Option<TitleKey> {
+        let server = self.server_id.clone()?;
+        let item = self.server_item_id.clone()?;
+
+        Some(TitleKey::Server { server, item })
+    }
+
+    pub fn server_season(&self) -> Option<u32> {
+        self.server_item_id.as_ref().and(self.season)
+    }
+
+    pub fn quality(&self) -> Option<&str> {
+        let label = self.quality_label.as_deref()?;
+        let resolution = label.split_once(" · ").and_then(|(resolution, name)| {
+            let rest = resolution.strip_prefix(name)?;
+
+            matches!(rest, "" | "p").then_some(resolution)
+        });
+
+        Some(resolution.unwrap_or(label))
+    }
+
+    pub(crate) fn may_be_the_same_episode(&self, other: &Self) -> bool {
+        let another_item = self.server_id.is_some()
+            && self.server_id == other.server_id
+            && self.server_item_id != other.server_item_id;
+
+        !another_item && seasons_agree(self.server_season(), other.server_season())
+    }
+}
+
+pub fn seasons_agree(first: Option<u32>, second: Option<u32>) -> bool {
+    first
+        .zip(second)
+        .is_none_or(|(first, second)| first == second)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -405,6 +455,12 @@ pub enum EnqueueOutcome {
         existing: Box<DownloadJob>,
         added_owner: bool,
     },
+}
+
+impl EnqueueOutcome {
+    pub fn is_new(&self) -> bool {
+        matches!(self, Self::Enqueued(_))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -587,7 +643,7 @@ pub enum DownloadEvent {
 mod tests {
     use akaru_types::{DebridProvider, ServerBackend, ServerId};
 
-    use super::SourceKind;
+    use super::{DownloadItemMetadata, DownloadMediaKind, SourceKind};
 
     fn server(backend: ServerBackend, name: &str) -> SourceKind {
         SourceKind::MediaServer {
@@ -609,6 +665,35 @@ mod tests {
 
         assert_eq!(unnamed, ["Plex", "Jellyfin", "Emby"]);
         assert_eq!(named, "Living room");
+    }
+
+    #[test]
+    fn a_version_named_after_its_resolution_says_it_once() {
+        let shown = |label: &str| {
+            let item = DownloadItemMetadata {
+                title: "Rust and Roses".to_owned(),
+                series_title: None,
+                media_kind: DownloadMediaKind::Movie,
+                season: None,
+                episode: None,
+                chapter: None,
+                year: None,
+                duration_ms: None,
+                server_id: None,
+                server_item_id: None,
+                library_id: None,
+                library_title: None,
+                media_source_id: None,
+                quality_label: Some(label.to_owned()),
+            };
+
+            item.quality().map(str::to_owned).unwrap()
+        };
+
+        assert_eq!(shown("720p · 720p"), "720p");
+        assert_eq!(shown("1080p · 1080"), "1080p");
+        assert_eq!(shown("1080p · Director's cut"), "1080p · Director's cut");
+        assert_eq!(shown("720p"), "720p");
     }
 
     #[test]

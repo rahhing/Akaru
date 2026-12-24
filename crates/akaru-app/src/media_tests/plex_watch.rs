@@ -361,6 +361,7 @@ async fn local_library_file_keeps_its_url_and_reports_the_matching_plex_episode(
     let episode = EpisodeCard {
         title_key: title.clone(),
         reference: EpisodeRef::Main { number: 1 },
+        season: None,
         title: "Fixture episode".into(),
         overview: String::new(),
         thumbnail: None,

@@ -1,7 +1,7 @@
 import { NoticeKind } from "../components/empty-state.slint";
 import { Episode, Feature, HomeRail, Poster } from "../data.slint";
 import { HomeData, BackdropSpotlightData } from "../pages.slint";
-import { MangaData, MangaShelf, NovelsData } from "../reading-data.slint";
+import { MangaData, NovelsData } from "../reading-data.slint";
 import { FocusState, Ids, PageKind } from "../state.slint";
 
 export global Feed {
@@ -40,12 +40,11 @@ export global Feed {
     in-out property <length> reading-tools-width: 102px;
     out property <length> tools-width: self.reading ? self.reading-tools-width : 36px;
     out property <length> heading-inset: self.no-sources ? 0px : self.tools-width + 12px;
-    out property <[MangaShelf]> shelves: self.novel ? NovelsData.shelves : MangaData.shelves;
-    pure callback as-rails([MangaShelf], [int]) -> [HomeRail];
+    out property <[HomeRail]> shelves: self.novel ? NovelsData.shelves : MangaData.shelves;
     pure callback as-lead([Poster]) -> [Episode];
-    out property <[HomeRail]> rails: self.waiting ? self.waiting-rails : self.reading ? self.as-rails(self.shelves, self.novel ? NovelsData.shelf-states : []) : HomeData.rails;
+    out property <[HomeRail]> rails: self.waiting ? self.waiting-rails : self.reading ? self.shelves : HomeData.rails;
     out property <[Episode]> lead: !self.reading ? HomeData.continue-watching
-        : self.shelves.length > 0 ? self.as-lead(self.shelves[0].entries) : [];
+        : self.shelves.length > 0 ? self.as-lead(self.shelves[0].posters) : [];
     out property <Feature> feature: self.novel ? NovelsData.feature : self.reading ? MangaData.feature : self.home;
     out property <bool> portrait: self.reading && self.feature.banner.width == 0 && self.feature.item.cover.width > 0;
     out property <image> artwork: self.reading && self.feature.banner.width == 0 ? self.feature.item.cover : self.feature.banner;

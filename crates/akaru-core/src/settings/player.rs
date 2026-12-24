@@ -14,9 +14,36 @@ stable_enum! {
     }
 }
 
+stable_enum! {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub enum SubtitleMode {
+        #[default]
+        Always = "always",
+        ForeignAudio = "foreign-audio",
+        SignsOnly = "signs-only",
+        Off = "off",
+    }
+}
+
+impl SubtitleMode {
+    pub(super) const fn from_switch(enabled: bool) -> Self {
+        if enabled { Self::Always } else { Self::Off }
+    }
+}
+
+pub const DEFAULT_TRACK_LANGUAGE: &str = "en";
+
+pub(super) fn language_or_default(stored: String) -> String {
+    if stored.trim().is_empty() {
+        DEFAULT_TRACK_LANGUAGE.to_owned()
+    } else {
+        stored
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PlayerSettings {
-    pub subtitles_enabled: bool,
+    pub subtitle_mode: SubtitleMode,
     pub subtitle_scale_percent: u8,
     pub subtitle_language: String,
     pub audio_language: String,
@@ -38,10 +65,10 @@ const fn default_pause_screen() -> bool {
 impl Default for PlayerSettings {
     fn default() -> Self {
         Self {
-            subtitles_enabled: true,
+            subtitle_mode: SubtitleMode::default(),
             subtitle_scale_percent: 100,
-            subtitle_language: String::new(),
-            audio_language: String::new(),
+            subtitle_language: DEFAULT_TRACK_LANGUAGE.to_owned(),
+            audio_language: DEFAULT_TRACK_LANGUAGE.to_owned(),
             volume: 100,
             speed_percent: 100,
             binge: None,

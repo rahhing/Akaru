@@ -5,7 +5,7 @@ use akaru_types::Timestamp;
 
 use super::{
     model::{DownloadError, SyncRulesReport},
-    server_items::{collect_children_episodes, enqueue_server_single_item, episode_ref_for_item},
+    server_items::{ServerDownloads, collect_children_episodes, download_key},
 };
 use crate::App;
 
@@ -96,25 +96,19 @@ impl App {
             };
             let desired_keys: Vec<String> = desired
                 .iter()
-                .map(|item| format!("{}:{}", rule.server_id, item.id))
+                .map(|item| download_key(&rule.server_id, &item.id))
                 .collect();
+            let server_downloads = ServerDownloads {
+                media: &media,
+                media_profile: &media_profile,
+                session: &session,
+            };
 
             for item in desired {
-                let global_key = format!("{}:{}", rule.server_id, item.id);
+                let global_key = download_key(&rule.server_id, &item.id);
 
                 if self.downloads.get(&global_key)?.is_none()
-                    && enqueue_server_single_item(
-                        &self.downloads,
-                        &media_profile,
-                        &profile.id,
-                        &session,
-                        &item.id,
-                        None,
-                        Some(item.key.clone()),
-                        episode_ref_for_item(item),
-                    )
-                    .await
-                    .is_ok()
+                    && server_downloads.enqueue_item(&item.id, None).await.is_ok()
                 {
                     let _ =
                         self.downloads

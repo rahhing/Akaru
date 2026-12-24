@@ -1,16 +1,19 @@
-use std::{collections::BTreeSet, sync::Arc};
+use std::{collections::BTreeSet, mem, sync::Arc};
 
 use akaru_app::{
     CatalogueBook, CataloguePage, NOVEL_GENRES, NovelCatalogue, NovelKind, NovelList, ReadingError,
 };
-use slint::Model;
 use tokio::task::AbortHandle;
 
-use super::{CONTINUE, Card, NovelRequest, NovelsController, Shelf, catalogue::normalized, model};
+use super::{
+    CONTINUE, Card, ENOUGH_WIDE_PICTURES, NovelRequest, NovelsController, Shelf,
+    catalogue::normalized,
+};
 use crate::{
-    NovelsData,
+    AppWindow, NovelsData,
     navigation::Page,
     pages::{notice, reading},
+    styles::ShelfState,
     text,
 };
 
@@ -23,6 +26,16 @@ enum Phase {
     Missing,
 }
 
+impl Phase {
+    fn shelf_state(self) -> ShelfState {
+        match self {
+            Self::Waiting => ShelfState::Loading,
+            Self::Failed => ShelfState::Retry,
+            Self::Ready | Self::Missing => ShelfState::Ready,
+        }
+    }
+}
+
 struct List {
     key: NovelList,
     phase: Phase,
@@ -31,17 +44,21 @@ struct List {
 }
 
 #[derive(Default)]
-pub(super) struct Discovery {
-    rows: Vec<List>,
-    task: Option<AbortHandle>,
-}
+struct Fetches(Vec<AbortHandle>);
 
-impl Drop for Discovery {
+impl Drop for Fetches {
     fn drop(&mut self) {
-        if let Some(task) = self.task.take() {
-            task.abort();
+        for fetch in &self.0 {
+            fetch.abort();
         }
     }
+}
+
+#[derive(Default)]
+pub(super) struct Discovery {
+    rows: Vec<List>,
+    later: Vec<Vec<NovelList>>,
+    fetches: Fetches,
 }
 
 #[derive(Default)]
@@ -76,10 +93,7 @@ impl List {
     fn preview(&self, history: &ReadingHistory, displayed: &mut BTreeSet<String>) -> Shelf {
         let mut shelf = self.shelf.clone();
 
-        if matches!(
-            self.key,
-            NovelList::Trending | NovelList::Popular | NovelList::Top | NovelList::New
-        ) {
+        if self.key.opens_the_page() {
             shelf.cards = shelf
                 .cards
                 .into_iter()
@@ -97,6 +111,33 @@ impl Discovery {
         (index > 0)
             .then(|| NOVEL_GENRES.get(index as usize).copied())
             .flatten()
+    }
+
+    fn waiting_for(keys: Vec<NovelList>, kind: NovelKind) -> Self {
+        let rows = keys
+            .into_iter()
+            .map(|key| List {
+                phase: Phase::Waiting,
+                shelf: Shelf::waiting(key.title(kind)),
+                next: None,
+                key,
+            })
+            .collect();
+
+        Self {
+            rows,
+            ..Self::default()
+        }
+    }
+
+    fn first_batch(&mut self, kind: NovelKind) -> Vec<NovelList> {
+        let lists = self.rows.iter().map(|row| row.key.clone()).collect();
+        let mut batches = NovelCatalogue::batches(kind, lists).into_iter();
+
+        let first = batches.next().unwrap_or_default();
+
+        self.later = batches.collect();
+        first
     }
 
     pub(super) fn started(&self) -> bool {
@@ -144,7 +185,6 @@ impl Discovery {
             shelves.retain(|shelf| !shelf.cards.is_empty());
         }
 
-        let mut phases = vec![0; shelves.len()];
         let mut chips = 0;
         let mut filters = false;
         let mut displayed = BTreeSet::new();
@@ -158,7 +198,9 @@ impl Discovery {
                 continue;
             }
 
-            let shelf = row.preview(&history, &mut displayed);
+            let mut shelf = row.preview(&history, &mut displayed);
+
+            shelf.state = row.phase.shelf_state();
 
             if row.key == NovelList::Trending {
                 filters = true;
@@ -167,18 +209,10 @@ impl Discovery {
                 chips = shelves.len() as i32 + 1;
             }
 
-            phases.push(match row.phase {
-                Phase::Waiting => 1,
-                Phase::Failed => 2,
-                _ => 0,
-            });
             shelves.push(shelf);
         }
-        controller.append_sources(data, &mut shelves, &mut phases);
+        controller.append_sources(data, &mut shelves);
         data.set_filter_before(chips);
-        if !data.get_shelf_states().iter().eq(phases.iter().copied()) {
-            data.set_shelf_states(model(phases));
-        }
         shelves
     }
 }
@@ -215,107 +249,132 @@ impl NovelsController {
         } else {
             vec![NovelList::Search(query.into())]
         };
-        let rows = keys
-            .into_iter()
-            .map(|key| List {
-                phase: Phase::Waiting,
-                shelf: Shelf {
-                    title: key.title(kind).into(),
-                    cards: Vec::new(),
-                },
-                next: None,
-                key,
-            })
-            .collect();
 
-        self.discovery.replace(Discovery { rows, task: None });
-        self.fetch_lists(kind);
+        let mut discovery = Discovery::waiting_for(keys, kind);
+
+        let lists = discovery.first_batch(kind);
+
+        self.discovery.replace(discovery);
+        self.fetch_batch(kind, lists);
     }
 
-    fn fetch_lists(&self, kind: NovelKind) {
+    #[cfg(test)]
+    pub(crate) fn wait_for_a_slow_catalogue(&self, ui: &AppWindow) {
+        let kind = NovelKind::LightNovel;
+        let keys = NovelCatalogue::rows(kind, None);
+
+        self.discovery.replace(Discovery::waiting_for(keys, kind));
+        self.be_patient();
+        self.render(ui);
+    }
+
+    fn fetch_batch(&self, kind: NovelKind, lists: Vec<NovelList>) {
         let app = self.ctx.app.clone();
-        let weak = self.me.clone();
-        let generation = self.generation.get();
         let genre = Discovery::genre(self.genre.get());
-        let limit = if kind == NovelKind::WebNovel {
-            1
-        } else {
-            usize::MAX
-        };
-        let lists = self
-            .discovery
-            .borrow()
-            .rows
-            .iter()
-            .filter(|row| row.phase == Phase::Waiting)
-            .map(|row| row.key.clone())
-            .take(limit)
-            .collect::<Vec<_>>();
+        let asked = lists.clone();
 
-        if lists.is_empty() {
-            return;
-        }
-
-        let count = lists.len();
-        let task = self.ctx.spawn(
+        self.fetch(
             async move {
-                let client = app.novel_catalogue(kind).await?;
+                let catalogue = app.novel_catalogue(kind).await?;
 
-                client.pages(&lists, genre, 1).await
+                catalogue.pages(&asked, genre, 1).await
             },
-            move |result| {
-                let Some(this) = weak
-                    .upgrade()
-                    .filter(|this| generation == this.generation.get())
-                else {
-                    return;
-                };
-                let Some(ui) = this.ctx.ui.upgrade() else {
-                    return;
+            move |this, ui, result| {
+                let later = {
+                    let mut discovery = this.discovery.borrow_mut();
+
+                    discovery.accept(&lists, result);
+                    discovery.later_batches()
                 };
 
-                this.discovery.borrow_mut().accept(count, result);
-                this.render(&ui);
-                this.fetch_lists(kind);
+                this.render(ui);
+                if !later.is_empty() && this.lacks_wide_pictures() {
+                    this.await_pictures(kind, lists);
+                }
+                for lists in later {
+                    this.fetch_batch(kind, lists);
+                }
             },
         );
+    }
 
-        self.discovery.borrow_mut().task = Some(task);
+    fn await_pictures(&self, kind: NovelKind, lists: Vec<NovelList>) {
+        let app = self.ctx.app.clone();
+        let genre = Discovery::genre(self.genre.get());
+        let asked = lists.clone();
+
+        self.fetch(
+            async move {
+                let catalogue = app.novel_catalogue(kind).await.ok()?;
+
+                catalogue.pages_with_late_pictures(&asked, genre).await
+            },
+            move |this, ui, pages| {
+                if let Some(pages) = pages {
+                    this.discovery.borrow_mut().accept(&lists, Ok(pages));
+                    this.render(ui);
+                }
+            },
+        );
+    }
+
+    fn lacks_wide_pictures(&self) -> bool {
+        let shelves = self.shelves.borrow();
+        let wide = shelves
+            .iter()
+            .flat_map(|shelf| &shelf.cards)
+            .filter(|card| !card.banner.url.is_empty());
+
+        wide.count() < ENOUGH_WIDE_PICTURES
+    }
+
+    fn fetch<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = T> + Send + 'static,
+        then: impl FnOnce(&Self, &AppWindow, T) + 'static,
+    ) {
+        let weak = self.me.clone();
+        let generation = self.generation.get();
+
+        let fetch = self.ctx.spawn(work, move |found| {
+            if let Some(this) = weak
+                .upgrade()
+                .filter(|this| generation == this.generation.get())
+                && let Some(ui) = this.ctx.ui.upgrade()
+            {
+                then(&this, &ui, found);
+            }
+        });
+
+        self.discovery.borrow_mut().fetches.0.push(fetch);
     }
 }
 
 impl Discovery {
-    fn accept(&mut self, count: usize, result: Result<Vec<CataloguePage>, ReadingError>) {
-        self.task = None;
-
-        match result {
-            Ok(pages) => {
-                for page in pages {
-                    if let Some(row) = self.rows.iter_mut().find(|row| row.key == page.list) {
-                        row.phase = Phase::Ready;
-                        row.next = page.next;
-                        row.shelf.cards = page.books.into_iter().map(Card::from_book).collect();
-                    }
-                }
-            }
+    fn accept(&mut self, lists: &[NovelList], result: Result<Vec<CataloguePage>, ReadingError>) {
+        let (pages, unanswered) = match result {
+            Ok(pages) => (pages, Phase::Failed),
+            Err(error) if error.is_offline() => (Vec::new(), Phase::Missing),
             Err(error) => {
-                let phase = if error.missing_novel_cache() {
-                    Phase::Missing
-                } else {
-                    notice::report("Novel catalogue", &error);
-                    Phase::Failed
-                };
+                notice::report("Novel catalogue", &error);
+                (Vec::new(), Phase::Failed)
+            }
+        };
 
-                for row in self
-                    .rows
-                    .iter_mut()
-                    .filter(|row| row.phase == Phase::Waiting)
-                    .take(count)
-                {
-                    row.phase = phase;
-                }
+        for row in self.rows.iter_mut().filter(|row| lists.contains(&row.key)) {
+            row.phase = unanswered;
+        }
+        for page in pages {
+            if let Some(row) = self.rows.iter_mut().find(|row| row.key == page.list) {
+                row.phase = Phase::Ready;
+                row.next = page.next;
+                row.shelf.cards = page.books.into_iter().map(Card::from_book).collect();
             }
         }
+    }
+
+    fn later_batches(&mut self) -> Vec<Vec<NovelList>> {
+        mem::take(&mut self.later)
     }
 }
 
@@ -327,7 +386,7 @@ mod tests {
         AniListId, CatalogueBook, CataloguePage, NovelKind, NovelList, ReadingError, WebNovel,
     };
 
-    use super::{Card, Discovery, List, Phase, ReadingHistory, Shelf};
+    use super::{Card, Discovery, List, NovelCatalogue, Phase, ReadingHistory, Shelf};
 
     fn row(key: NovelList, titles: &[(u32, &str)]) -> List {
         let title = key.title(NovelKind::LightNovel).to_owned();
@@ -347,7 +406,7 @@ mod tests {
         List {
             key,
             phase: Phase::Waiting,
-            shelf: Shelf { title, cards },
+            shelf: Shelf::ready(title, cards),
             next: None,
         }
     }
@@ -392,14 +451,14 @@ mod tests {
                 row(NovelList::Popular, &[]),
                 row(NovelList::Top, &[]),
             ],
-            task: None,
+            ..Discovery::default()
         };
 
-        discovery.accept(1, Err(ReadingError::NoSavedNovels));
+        discovery.accept(&[NovelList::Trending], Err(ReadingError::NoSavedNovels));
 
         assert!(!discovery.started());
 
-        discovery.accept(1, Err(ReadingError::UnknownManga));
+        discovery.accept(&[NovelList::Popular], Err(ReadingError::UnknownManga));
 
         assert!(discovery.started());
         assert!(discovery.waiting());
@@ -410,7 +469,7 @@ mod tests {
         assert_eq!((list, next, cards.len()), (NovelList::Top, Some(1), 0));
 
         discovery.accept(
-            1,
+            &[NovelList::Top],
             Ok(vec![CataloguePage {
                 list: NovelList::Top,
                 next: Some(2),
@@ -429,5 +488,43 @@ mod tests {
         assert_eq!(discovery.rows[2].shelf.cards[0].title, "Ink and Paper");
         assert_eq!(discovery.list(&discovery.rows[2].shelf).unwrap().1, Some(2));
         assert!(discovery.list(&shown).is_none());
+    }
+
+    #[test]
+    fn the_rows_further_down_are_asked_for_after_the_top_of_the_page() {
+        let kind = NovelKind::WebNovel;
+        let lists = NovelCatalogue::rows(kind, None);
+
+        let mut discovery = Discovery::waiting_for(lists.clone(), kind);
+
+        let first = discovery.first_batch(kind);
+        let later = discovery.later_batches();
+
+        assert!(first.iter().all(NovelList::opens_the_page));
+        assert_eq!([first, later.concat()].concat(), lists);
+        assert!(!later.is_empty());
+        assert!(discovery.later_batches().is_empty());
+    }
+
+    #[test]
+    fn a_list_without_an_answer_offers_another_try() {
+        let lists = [NovelList::Trending, NovelList::Popular];
+        let mut discovery = Discovery {
+            rows: lists.clone().map(|key| row(key, &[])).into(),
+            ..Discovery::default()
+        };
+
+        discovery.accept(
+            &lists,
+            Ok(vec![CataloguePage {
+                list: NovelList::Popular,
+                next: None,
+                books: Vec::new(),
+            }]),
+        );
+
+        assert_eq!(discovery.rows[0].phase, Phase::Failed);
+        assert_eq!(discovery.rows[1].phase, Phase::Ready);
+        assert!(!discovery.waiting());
     }
 }

@@ -67,6 +67,7 @@ mod tests {
         let episode = EpisodeCard {
             title_key: key.clone(),
             reference: akaru_app::EpisodeRef::Main { number: 2 },
+            season: None,
             title: "Fixture".into(),
             overview: String::new(),
             thumbnail: None,

@@ -1,6 +1,6 @@
 use std::{collections::HashSet, path::Path};
 
-use super::EngineInner;
+use super::{EngineInner, JOBS};
 use crate::{
     error::{DownloadErrorClass, IoErrorKind},
     model::{AttachmentKind, DownloadJob, LocalAttachment, LocalCopy, Payload, SourceAuth},
@@ -69,7 +69,37 @@ pub(super) fn clean_reading_requests(inner: &EngineInner, job: &DownloadJob) {
     }
 }
 
-pub(super) fn delete_job_files(root: &Path, job: &DownloadJob) {
+fn pictures_others_need(inner: &EngineInner, job: &DownloadJob) -> HashSet<String> {
+    let has_shared_pictures = job
+        .attachments
+        .iter()
+        .any(|attachment| attachment.kind.belongs_to_the_folder());
+
+    if !has_shared_pictures {
+        return HashSet::new();
+    }
+
+    let Ok(read) = inner.store.read() else {
+        return HashSet::new();
+    };
+    let Ok(jobs) = read.open(&JOBS) else {
+        return HashSet::new();
+    };
+    let Ok(rows) = jobs.range(..) else {
+        return HashSet::new();
+    };
+
+    rows.filter_map(Result::ok)
+        .map(|(_, other)| other)
+        .filter(|other| other.global_key != job.global_key)
+        .flat_map(|other| other.attachments)
+        .filter(|attachment| attachment.kind.belongs_to_the_folder())
+        .map(|attachment| attachment.relative_path)
+        .collect()
+}
+
+pub(super) fn delete_job_files(inner: &EngineInner, root: &Path, job: &DownloadJob) {
+    let needed = pictures_others_need(inner, job);
     let mut paths_to_delete: HashSet<String> = HashSet::new();
 
     if let Some(primary) = &job.resolved_primary_path {
@@ -143,8 +173,8 @@ pub(super) fn delete_job_files(root: &Path, job: &DownloadJob) {
         }
     }
 
-    for rel in paths_to_delete {
-        if let Ok(path) = resolve_relative(root, &rel) {
+    for rel in paths_to_delete.difference(&needed) {
+        if let Ok(path) = resolve_relative(root, rel) {
             let _ = std::fs::remove_file(&path);
             let _ = std::fs::remove_file(part_temp_path(&path));
             let _ = std::fs::remove_file(hls_state_path(&path));

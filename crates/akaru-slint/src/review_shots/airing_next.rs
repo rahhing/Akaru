@@ -149,7 +149,7 @@ fn native_home_schedule() {
     if case == "startup" {
         // Same initial Discover request and cache as the desktop app. The
         // synthetic profile has an offline calendar and only a local test root.
-        session.router.context().offline.set(false);
+        session.router.context().sample.set(false);
         session.shell.load_discover(
             session.runtime.handle(),
             crate::loader::Source::AniList,
@@ -206,7 +206,7 @@ fn native_home_schedule() {
             if case == "recovery" {
                 // Check the normal UI (not the demo shortcut) without allowing
                 // any request to leave the machine. Keep fake app/user data.
-                session.router.context().offline.set(false);
+                session.router.context().sample.set(false);
                 home.invoke_schedule_updated();
                 wait(&pump, "failed public refresh offers a retry", || {
                     rail().kind == 2

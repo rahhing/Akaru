@@ -2,7 +2,7 @@ import { FocusState, Ids } from "../state.slint";
 import { PlayerStyle, VideoData } from "../pages.slint";
 import { Look } from "../styles.slint";
 import { Glass } from "../components/buttons.slint";
-import { VideoFrostRect } from "kinds.slint";
+import { VideoFrostRect, VideoMenuKind } from "kinds.slint";
 
 export struct GlassPiece {
     style: PlayerStyle,
@@ -28,6 +28,8 @@ export global PlayerStage {
     in-out property <GlassPiece> third;
     in-out property <GlassPiece> fourth;
     in-out property <GlassPiece> fifth;
+
+    out property <bool> panel-open: VideoData.menu != VideoMenuKind.none || VideoData.episodes-open;
 
     out property <int> control: FocusState.row-in(Ids.player) == Ids.player-controls-row ? FocusState.item : -1;
 

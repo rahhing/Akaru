@@ -3,11 +3,11 @@ use std::sync::Arc;
 use akaru_player::{
     PlayerCommand, PlayerSnapshot, TrackTarget,
     command::SUBTITLE_SCALE_RANGE,
-    tracks::{Track, TrackKind},
+    tracks::{Track, TrackKind, language_name},
 };
 use slint::{ModelRc, SharedString, VecModel};
 
-use super::{PlayerController, languages};
+use super::PlayerController;
 use crate::{TrackRow, VideoData, VideoMenuKind};
 
 const SIZE_STEP: f64 = 0.1;
@@ -70,7 +70,7 @@ fn describe(track: &Track) -> Choice {
         .as_deref()
         .map(str::trim)
         .filter(|title| !title.is_empty());
-    let language = track.language.as_deref().and_then(languages::name);
+    let language = track.language.as_deref().and_then(language_name);
 
     let name = language
         .clone()

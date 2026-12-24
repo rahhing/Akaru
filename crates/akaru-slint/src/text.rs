@@ -57,6 +57,25 @@ pub fn facts(parts: impl IntoIterator<Item = String>) -> ModelRc<SharedString> {
     ))
 }
 
+pub fn joined<'a>(parts: impl IntoIterator<Item = Option<&'a str>>) -> String {
+    parts
+        .into_iter()
+        .flatten()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+pub fn place_in_show(season: Option<u32>, episode: Option<u32>) -> String {
+    let season = season.map(|number| match number {
+        0 => "Specials".to_owned(),
+        number => format!("Season {number}"),
+    });
+    let episode = episode.map(|number| format!("Episode {number}"));
+
+    joined([season.as_deref(), episode.as_deref()])
+}
+
 fn push_flowing(text: &mut String, source: &str) {
     text.extend(source.chars().map(|character| match character {
         '\n' | '\r' => ' ',
@@ -281,6 +300,14 @@ mod tests {
         assert_eq!(sentence("Still loading…"), "Still loading…");
         assert_eq!(sentence("Try again."), "Try again.");
         assert_eq!(sentence(""), "");
+    }
+
+    #[test]
+    fn a_place_in_a_show_leaves_out_what_is_unknown() {
+        assert_eq!(place_in_show(Some(2), Some(3)), "Season 2 · Episode 3");
+        assert_eq!(place_in_show(Some(0), Some(1)), "Specials · Episode 1");
+        assert_eq!(place_in_show(None, Some(4)), "Episode 4");
+        assert_eq!(place_in_show(None, None), "");
     }
 
     #[test]

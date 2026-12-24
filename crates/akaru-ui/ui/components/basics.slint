@@ -54,6 +54,7 @@ export component PageTitle inherits HorizontalLayout {
         font-weight: Look.page-weight;
         letter-spacing: (Look.page-tracking != 0 ? Look.page-tracking : Tokens.tracking-tight) * PageLayout.heading-size;
         vertical-alignment: center;
+        overflow: elide;
     }
 
     if root.count != "": VerticalLayout {

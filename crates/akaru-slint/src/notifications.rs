@@ -223,7 +223,7 @@ impl Notifications {
                         return;
                     };
 
-                    if ctx.offline.get() {
+                    if ctx.is_offline() {
                         return;
                     }
 

@@ -790,7 +790,7 @@ export component HomeHero inherits FeaturePanel {
             x: root.inset + lane * root.pitch + root.displacement;
             width: root.card-width;
             height: root.height;
-            visible: lane == 0 || (root.multiple && self.banner.width > 0);
+            visible: lane == 0 || (root.multiple && (self.outgoing || self.banner.width > 0));
             current: lane == 0;
             feature: self.current ? root.feature : self.outgoing ? root.old : {
                 banner: lane < 0 ? root.feature.previous : root.feature.next,

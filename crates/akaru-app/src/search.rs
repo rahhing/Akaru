@@ -62,7 +62,7 @@ pub enum SearchSource {
     Server { id: ServerId, name: String },
     AniListAnime,
     AniListManga,
-    MangaUpdates,
+    MangaBaka,
     InstalledExtensions,
     MediaServers,
     Requests,
@@ -756,6 +756,7 @@ impl App {
             episodes.push(crate::EpisodeCard {
                 title_key: card.key.clone(),
                 reference,
+                season: None,
                 title: details
                     .and_then(|data| data.title.clone())
                     .unwrap_or(default_title),

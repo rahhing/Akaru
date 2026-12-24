@@ -168,6 +168,8 @@ impl App {
         id: Uuid,
         page: Option<Url>,
     ) -> Result<(OpdsFeed, Vec<BookItem>), ReadingError> {
+        self.ensure_reading_online()?;
+
         let profile = self.reading_profile()?.profile_id().clone();
         let catalog = self
             .opds_catalogs()?

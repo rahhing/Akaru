@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, sync::Arc};
 
-use akaru_app::{App, NovelKind, NovelSearchResult, ReadingError, WebNovel};
+use akaru_app::{App, NovelSearchResult, ReadingError, WebNovel, WebNovels};
 use slint::ComponentHandle;
 
 use super::{Card, ImageSource, NovelRequest, NovelsController, SIMILAR, Shelf};
@@ -114,11 +114,12 @@ impl Card {
         Self {
             title: book.title.clone(),
             cover: ImageSource::new("", &book.cover),
-            banner: ImageSource::default(),
+            banner: ImageSource::new("", &book.banner),
             page: NovelRequest::Catalogue {
                 id: book.id,
                 title: book.title,
                 cover: book.cover,
+                banner: book.banner,
             }
             .page(),
             description: book.description,
@@ -130,7 +131,7 @@ impl Card {
 }
 
 impl NovelsController {
-    pub(super) fn open_catalogue(&self, id: u64, title: String, cover: String) {
+    pub(super) fn open_catalogue(&self, id: u32, title: &str, cover: &str, banner: &str) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
@@ -138,16 +139,16 @@ impl NovelsController {
         let app = self.ctx.app.clone();
         let weak = self.me.clone();
 
-        data.set_title(title.as_str().into());
+        data.set_title(title.into());
         data.set_notice(notice::loading());
-        self.set_images(ImageSource::new("", &cover), ImageSource::default());
+        self.set_images(ImageSource::new("", cover), ImageSource::new("", banner));
 
         self.ctx.spawn(
             async move {
-                let catalogue = app.novel_catalogue(NovelKind::WebNovel).await?;
-                let book = catalogue.series(id).await?;
+                let novels = app.web_novels().await?;
+                let book = novels.series(id).await?;
 
-                Ok::<_, ReadingError>((catalogue, book))
+                Ok::<_, ReadingError>((novels, book))
             },
             move |result| {
                 let Some(this) = weak.upgrade() else {
@@ -158,25 +159,21 @@ impl NovelsController {
                 };
                 let data = ui.global::<NovelsData>();
 
-                let (catalogue, book) = match result {
+                let (novels, book) = match result {
                     Ok(found) => found,
                     Err(error) => {
-                        if this.ctx.offline.get() {
-                            data.set_notice(notice::offline());
-                        } else {
-                            data.set_notice(notice::failure("Novel details", &error));
-                        }
+                        data.set_notice(reading::failure("Novel details", &error));
                         this.sync_focus(&ui);
                         return;
                     }
                 };
 
                 show_details(&data, &book);
-                this.set_images(ImageSource::new("", &book.cover), ImageSource::default());
                 this.browse_titles(1, book.title.clone(), book.aliases.clone());
+                this.picture_catalogue(&novels, &book);
 
                 this.load(usize::MAX, async move {
-                    let cards = catalogue
+                    let cards = novels
                         .similar(&book)
                         .await?
                         .into_iter()
@@ -184,11 +181,36 @@ impl NovelsController {
                         .map(Arc::new)
                         .collect();
 
-                    Ok(vec![Shelf {
-                        title: SIMILAR.into(),
-                        cards,
-                    }])
+                    Ok(vec![Shelf::ready(SIMILAR, cards)])
                 });
+            },
+        );
+    }
+
+    fn picture_catalogue(&self, novels: &WebNovels, book: &WebNovel) {
+        let cover = ImageSource::new("", &book.cover);
+        let known = self.header.borrow().1.clone();
+
+        if !book.banner.is_empty() || !known.url.is_empty() {
+            let banner = ImageSource::new("", &book.banner);
+
+            self.set_images(cover, if banner.url.is_empty() { known } else { banner });
+            return;
+        }
+
+        let novels = novels.clone();
+        let book = book.clone();
+        let weak = self.me.clone();
+
+        self.set_images(cover.clone(), ImageSource::default());
+        self.ctx.spawn(
+            async move { novels.wide_picture(&book).await },
+            move |banner| {
+                if let Some(this) = weak.upgrade()
+                    && let Some(banner) = banner
+                {
+                    this.set_images(cover, ImageSource::new("", &banner));
+                }
             },
         );
     }
@@ -199,35 +221,35 @@ impl NovelsController {
         };
         let url = ui.global::<NovelsData>().get_credit_url().to_string();
 
-        if !url.starts_with("https://www.mangaupdates.com/series/") {
+        if !url.starts_with("https://mangabaka.org/") {
             return;
         }
 
-        self.ctx.browse(url, "MangaUpdates link");
+        self.ctx.browse(url, "MangaBaka link");
     }
 }
 
 pub(crate) fn show_details(data: &NovelsData<'_>, book: &WebNovel) {
-    let score = if book.score.is_empty() {
-        String::new()
-    } else {
-        format!(
-            "{} · {}",
-            book.score,
-            text::count(book.votes as usize, "vote", "votes")
-        )
+    let score = match (book.score.as_str(), book.votes) {
+        ("", _) => String::new(),
+        (score, 0) => score.to_owned(),
+        (score, votes) => format!("{score} · {}", text::count(votes as usize, "vote", "votes")),
     };
+    let chapters = book
+        .chapters
+        .map(|chapters| text::count(chapters as usize, "chapter", "chapters"));
 
     data.set_title(book.title.as_str().into());
     data.set_score_text(score.into());
     data.set_facts(text::facts([
         book.year.clone(),
         book.authors.join(", "),
+        chapters.unwrap_or_default(),
         book.status.clone(),
         book.genres.join(", "),
     ]));
     data.set_other_names(book.aliases.join(" · ").into());
-    data.set_description(reading::story(&book.description));
+    data.set_description(book.description.as_str().into());
     data.set_credit_url(book.url.as_str().into());
 }
 

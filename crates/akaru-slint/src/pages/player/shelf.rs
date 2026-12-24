@@ -321,7 +321,7 @@ impl PlayerController {
         };
 
         if self.known_shelf(&playing).is_some()
-            || self.ctx.offline.get()
+            || self.ctx.sample.get()
             || self.shelf.asked.replace(true)
         {
             return;
@@ -777,6 +777,7 @@ mod tests {
         EpisodeCard {
             title_key: key("series"),
             reference: EpisodeRef::Main { number },
+            season: None,
             title: format!("Chapter {number}"),
             overview: String::new(),
             thumbnail: None,

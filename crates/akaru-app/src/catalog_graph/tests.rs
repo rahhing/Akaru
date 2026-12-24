@@ -403,6 +403,7 @@ async fn keeps_later_server_seasons_when_the_show_has_an_anilist_match() {
             vec![EpisodeCard {
                 title_key: show.clone(),
                 reference: EpisodeRef::Main { number: 1 },
+                season: None,
                 title: format!("Episode in season {number}"),
                 overview: String::new(),
                 thumbnail: None,

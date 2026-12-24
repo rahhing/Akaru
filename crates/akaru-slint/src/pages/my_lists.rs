@@ -285,7 +285,7 @@ impl MyListsController {
 
         data.on_request_cover(move |url| {
             if let Some(controller) = weak.upgrade()
-                && !controller.ctx.offline.get()
+                && !controller.ctx.sample.get()
             {
                 controller.ctx.cards.artwork.request(&url, Kind::Cover);
             }
@@ -447,9 +447,9 @@ impl MyListsController {
         };
         let data = ui.global::<MyListsData>();
 
-        if self.ctx.offline.get() {
+        if self.ctx.is_offline() {
             data.set_catalogue_state(
-                "You’re offline. Genre and tag filters need the internet.".into(),
+                "Offline mode is on. Genre and tag filters need the internet.".into(),
             );
             return;
         }

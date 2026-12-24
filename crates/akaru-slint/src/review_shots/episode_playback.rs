@@ -222,7 +222,7 @@ fn browser(width: u32, height: u32) {
         assert!(!browser.get_file_picker() && !browser.get_busy());
     };
 
-    let demo = &session.router.context().offline;
+    let demo = &session.router.context().sample;
 
     assert!(demo.replace(false));
 
@@ -290,6 +290,7 @@ fn browser(width: u32, height: u32) {
     let episode = akaru_app::EpisodeCard {
         title_key: TitleKey::AniList(AniListId::new(card.id as u32)),
         reference: akaru_app::EpisodeRef::Main { number: 5 },
+        season: None,
         title: "Episode 5".into(),
         overview: String::new(),
         thumbnail: None,
@@ -751,7 +752,7 @@ fn signed_browser(width: u32, height: u32) {
     });
 
     let row = title.get_episodes().row_data(1).unwrap();
-    let demo = &session.router.context().offline;
+    let demo = &session.router.context().sample;
 
     assert!(demo.replace(false));
 

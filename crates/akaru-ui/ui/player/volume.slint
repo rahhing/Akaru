@@ -215,11 +215,14 @@ component VolumeButton inherits GlyphButton {
 }
 
 component VolumeReveal inherits Rectangle {
-    in property <bool> wanted;
+    in property <bool> held;
+    in property <bool> allowed: true;
+    property <bool> wanted: root.allowed && (root.held || PlayerStage.control == 4);
     out property <bool> open;
     out property <float> presence: root.open ? 1 : 0;
 
     init => { if root.wanted { root.open = true; } }
+    changed allowed => { if !root.allowed { root.open = false; } }
     changed wanted => { if root.wanted { root.open = true; } }
     changed open => { VolumeTone.open = root.open; }
 
@@ -239,7 +242,7 @@ export component VolumeStrip inherits VolumeReveal {
     in property <bool> glazed;
     out property <length> unfolded: 214px * root.presence;
 
-    wanted: zone.has-hover || groove.pressed || PlayerStage.control == 4;
+    held: zone.has-hover || groove.pressed;
     width: root.size + root.unfolded;
     height: root.size;
 
@@ -286,7 +289,8 @@ export component VolumeColumn inherits VolumeReveal {
     property <length> tall: 262px;
     property <length> gap: 21px;
 
-    wanted: zone.has-hover || groove.pressed || PlayerStage.control == 4;
+    held: zone.has-hover || groove.pressed;
+    allowed: !PlayerStage.panel-open;
     width: 46px;
     height: 46px;
 

@@ -132,3 +132,16 @@ pub struct ServerSummary {
     pub version: Option<String>,
     pub status: ConnectionStatus,
 }
+
+impl ServerSummary {
+    pub fn problem(&self) -> Option<ServerError> {
+        match self.status {
+            ConnectionStatus::Online => None,
+            ConnectionStatus::Offline => Some(ServerError::Connect),
+            ConnectionStatus::Unauthorized | ConnectionStatus::CredentialsUnavailable => {
+                Some(ServerError::Status { code: 401 })
+            }
+            ConnectionStatus::Forbidden => Some(ServerError::Status { code: 403 }),
+        }
+    }
+}

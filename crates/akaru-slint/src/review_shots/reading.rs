@@ -667,7 +667,7 @@ pub(super) fn show_books(ui: &crate::AppWindow) {
 fn reading_gallery(width: u32, height: u32) {
     use slint::{Model, PhysicalSize};
 
-    use crate::{BooksData, MangaShelf, NovelSection, NovelsData, Poster, navigation::Page};
+    use crate::{BooksData, HomeRail, NovelSection, NovelsData, Poster, navigation::Page};
 
     let reduced = std::env::var_os("AKARU_REVIEW_REDUCED").is_some();
     let suffix = if reduced { "-reduced" } else { "" };
@@ -728,9 +728,11 @@ fn reading_gallery(width: u32, height: u32) {
         banner: novel.get_banner(),
         ..Default::default()
     });
-    novel.set_shelves(ModelRc::new(VecModel::from(vec![MangaShelf {
+    novel.set_shelves(ModelRc::new(VecModel::from(vec![HomeRail {
+        row: 1,
         title: "Continue reading".into(),
-        entries: ModelRc::new(VecModel::from(cards)),
+        posters: ModelRc::new(VecModel::from(cards)),
+        ..Default::default()
     }])));
     take(shots, "novels.png");
 
@@ -1525,7 +1527,7 @@ fn a_page_that_fails_to_load_offers_to_try_again() {
 
 #[test]
 fn a_reading_shelf_keeps_its_heading_clear_of_the_covers() {
-    use crate::{MangaShelf, NovelsData, Poster};
+    use crate::{HomeRail, NovelsData, Poster};
 
     const WIDTH: usize = 1440;
 
@@ -1533,14 +1535,16 @@ fn a_reading_shelf_keeps_its_heading_clear_of_the_covers() {
     let novels = ui.global::<NovelsData>();
     let white = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&[255; 40 * 60 * 4], 40, 60);
 
-    novels.set_shelves(ModelRc::new(VecModel::from(vec![MangaShelf {
+    novels.set_shelves(ModelRc::new(VecModel::from(vec![HomeRail {
+        row: 1,
         title: "Continue reading".into(),
-        entries: ModelRc::new(VecModel::from(vec![Poster {
+        posters: ModelRc::new(VecModel::from(vec![Poster {
             id: 1,
             title: "The Midnight Atlas".into(),
             cover: Image::from_rgba8(white),
             ..Default::default()
         }])),
+        ..Default::default()
     }])));
     ui.set_page(PageKind::Novels);
     for _ in 0..8 {

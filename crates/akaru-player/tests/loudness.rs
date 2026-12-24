@@ -121,9 +121,10 @@ impl Recording {
 
         profile.audio_output = AudioOutput::Named("pcm".into());
         profile.start_paused = true;
-        profile
-            .extra
-            .push(("ao-pcm-file".into(), output.to_str().unwrap().into()));
+        profile.extra.extend([
+            ("ao-pcm-file".into(), output.to_str().unwrap().into()),
+            ("audio-format".into(), "s16".into()),
+        ]);
 
         Self {
             session: PlayerSession::start(SessionConfig::new(profile)).unwrap(),

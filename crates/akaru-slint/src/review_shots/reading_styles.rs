@@ -1,4 +1,4 @@
-use std::{cell::Cell, env, path::PathBuf, rc::Rc};
+use std::{cell::Cell, env, path::PathBuf, rc::Rc, time::Duration};
 
 use akaru_app::ProfileSettings;
 use slint::{
@@ -12,8 +12,8 @@ use super::{
     review_window, save,
 };
 use crate::{
-    DayPlan, DayStop, Episode, Feature, HomeData, HomeRail, Ids, MangaData, MangaShelf, Motion,
-    Notice, NovelsData, PageKind, Poster, appearance, navigation::Page, pages::notice, styles,
+    DayPlan, DayStop, Episode, Feature, HomeData, HomeRail, Ids, MangaData, Motion, Notice,
+    NovelsData, PageKind, Poster, appearance, navigation::Page, pages::notice, styles,
 };
 
 fn rows<T: Clone + 'static>(data: Vec<T>) -> ModelRc<T> {
@@ -130,9 +130,11 @@ fn reading_styles(size: PhysicalSize, capture: bool) {
                     })
                     .collect::<Vec<Poster>>();
 
-                shelves.push(MangaShelf {
+                shelves.push(HomeRail {
+                    row: row as i32 + 1,
                     title: (*title).into(),
-                    entries: rows(posters),
+                    posters: rows(posters),
+                    ..Default::default()
                 });
             }
 
@@ -166,7 +168,7 @@ fn reading_styles(size: PhysicalSize, capture: bool) {
                         } else {
                             shelf.title.clone()
                         },
-                        posters: shelf.entries.clone(),
+                        posters: shelf.posters.clone(),
                         ..Default::default()
                     })
                     .collect(),
@@ -182,7 +184,7 @@ fn reading_styles(size: PhysicalSize, capture: bool) {
 
             day.set_heading("Today".into());
             day.set_detail("Upcoming episodes".into());
-            day.set_posters(shelves[0].entries.clone());
+            day.set_posters(shelves[0].posters.clone());
 
             let step = (size.width as f32 * 0.08).max(116.);
 
@@ -303,9 +305,11 @@ fn a_long_title_in_big_type_ends_before_the_cover_beside_it() {
         ui.global::<Motion>().set_live(false);
         settings.appearance.style = "big-type".into();
         appearance::apply(&ui, &settings, &[]);
-        novels.set_shelves(rows(vec![MangaShelf {
+        novels.set_shelves(rows(vec![HomeRail {
+            row: 1,
             title: "Continue reading".into(),
-            entries: rows(vec![long]),
+            posters: rows(vec![long]),
+            ..Default::default()
         }]));
         ui.set_page(PageKind::Novels);
         for _ in 0..5 {
@@ -342,9 +346,11 @@ fn the_labels_of_a_small_cover_never_touch() {
 
     styles::offer(&ui);
     ui.global::<Motion>().set_live(false);
-    novels.set_shelves(rows(vec![MangaShelf {
+    novels.set_shelves(rows(vec![HomeRail {
+        row: 1,
         title: "Popular".into(),
-        entries: rows(covers),
+        posters: rows(covers),
+        ..Default::default()
     }]));
     ui.set_page(PageKind::Novels);
 
@@ -408,9 +414,11 @@ fn the_reading_opening_routes_actions_to_the_active_page() {
     let manga = ui.global::<MangaData>();
     let novels = ui.global::<NovelsData>();
     let ids = ui.global::<Ids>();
-    let shelves = rows(vec![MangaShelf {
+    let shelves = rows(vec![HomeRail {
+        row: 1,
         title: "Continue reading".into(),
-        entries: rows(browse::posters(4)),
+        posters: rows(browse::posters(4)),
+        ..Default::default()
     }]);
     let mut feature = Feature {
         item: browse::slides()[0].clone(),
@@ -492,4 +500,51 @@ fn the_reading_opening_routes_actions_to_the_active_page() {
     click_labelled(&pump, &ui, "Details");
 
     assert_eq!(event.get(), 30 + feature.item.id);
+}
+
+#[test]
+fn a_title_without_a_wide_picture_slides_out_of_the_opening() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let novels = ui.global::<NovelsData>();
+    let section = ui.global::<Ids>().get_novels();
+    let slides = browse::slides();
+
+    let feature = |index: usize, banner: Image| Feature {
+        item: slides[index].clone(),
+        index: index as i32,
+        count: slides.len() as i32,
+        reading: true,
+        section,
+        banner,
+        ..Default::default()
+    };
+    let places = |title: &str| all_labelled(&ui, title);
+
+    ui.global::<Motion>().set_live(true);
+    novels.set_shelves(rows(vec![HomeRail {
+        row: 1,
+        title: "Trending".into(),
+        posters: rows(vec![Poster::default()]),
+        ..Default::default()
+    }]));
+    novels.set_feature(feature(0, Image::default()));
+    ui.set_page(PageKind::Novels);
+    pump.pass(Duration::from_secs(1));
+
+    let resting = labelled(&ui, &slides[0].title);
+
+    novels.set_feature(feature(1, slides[1].banner.clone()));
+    pump.pass(Duration::from_millis(80));
+
+    let leaving = places(&slides[0].title);
+
+    assert_eq!(leaving.len(), 1);
+    assert!(leaving[0].origin.x < resting.origin.x);
+
+    pump.pass(Duration::from_secs(1));
+
+    let arrived = labelled(&ui, &slides[1].title);
+
+    assert!(places(&slides[0].title).is_empty());
+    assert_eq!(arrived.origin.x, resting.origin.x);
 }

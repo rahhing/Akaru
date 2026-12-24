@@ -305,14 +305,20 @@ pub fn destination(hit: &StageHit) -> Option<Page> {
     };
     let title = card.title.clone();
     let cover = card.artwork.poster.clone().unwrap_or_default();
+    let banner = card.artwork.backdrop.clone().unwrap_or_default();
 
     let request = match hit.identity {
-        HitIdentity::WebNovel(id) => NovelRequest::Catalogue { id, title, cover },
+        HitIdentity::WebNovel(id) => NovelRequest::Catalogue {
+            id,
+            title,
+            cover,
+            banner,
+        },
         HitIdentity::Manga(id) if hit.shelf == SearchShelf::Novels => NovelRequest::AniList {
             id,
             title,
             cover,
-            banner: card.artwork.backdrop.clone().unwrap_or_default(),
+            banner,
         },
         _ => return Page::from_route(route.clone()).ok(),
     };
@@ -395,7 +401,7 @@ pub fn failure_name(failure: &SearchFailure) -> String {
         SearchSource::AniListAnime | SearchSource::AniListManga => "AniList".to_owned(),
         SearchSource::InstalledExtensions => "extensions".to_owned(),
         SearchSource::MediaServers => "your servers".to_owned(),
-        SearchSource::MangaUpdates => "MangaUpdates".to_owned(),
+        SearchSource::MangaBaka => "MangaBaka".to_owned(),
         SearchSource::Requests => "Seerr".to_owned(),
     }
 }

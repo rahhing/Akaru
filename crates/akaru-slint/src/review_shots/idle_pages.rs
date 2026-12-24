@@ -12,13 +12,13 @@ use super::super::{
 };
 use crate::{
     AccountsData, ActionItem, BackdropSpotlightData, DownloadQueueRow, DownloadsData, Episode,
-    EpisodeRow, HomeData, HoverCard, InboxFileRow, InboxGroupRow, InboxRootRow, InboxSuggestion,
-    LibrariesData, LibraryData, LibraryTile, ListFilter, ListRow, ListSection, Look,
-    MangaChapterRow, MangaImage, MangaReaderData, MangaShelf, MatchInboxData, MyListsData,
-    NavState, NoticeData, NoticeRow, NovelSection, NovelsData, OnboardingData, PageKind,
-    PlaybackFailure, Poster, ProfilesData, RewatchData, SavedDownloadCard, SettingsData,
-    SignInData, SignInStep, Slide, SpotlightData, StatsData, StatsMetric, Styles, Tip, TitleData,
-    TitleHeader, TitleMenu, TitlePersonRow,
+    EpisodeRow, HomeData, HomeRail, HoverCard, InboxFileRow, InboxGroupRow, InboxRootRow,
+    InboxSuggestion, LibrariesData, LibraryData, LibraryTile, ListFilter, ListRow, ListSection,
+    Look, MangaChapterRow, MangaImage, MangaReaderData, MatchInboxData, MyListsData, NavState,
+    NoticeData, NoticeRow, NovelSection, NovelsData, OnboardingData, PageKind, PlaybackFailure,
+    Poster, ProfilesData, RewatchData, SavedDownloadCard, SettingsData, SignInData, SignInStep,
+    Slide, SpotlightData, StatsData, StatsMetric, Styles, Tip, TitleData, TitleHeader, TitleMenu,
+    TitlePersonRow,
 };
 
 const PICTURES: usize = 6;
@@ -513,9 +513,11 @@ pub(super) fn novels(shots: &Shots) {
 
     shots.ui.set_page(PageKind::Novels);
     shots.ui.set_rail_current(10);
-    data.set_shelves(rows([MangaShelf {
+    data.set_shelves(rows([HomeRail {
+        row: 1,
         title: "Popular".into(),
-        entries: rows(posters(12)),
+        posters: rows(posters(12)),
+        ..Default::default()
     }]));
     shots.take("novels");
 

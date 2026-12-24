@@ -82,7 +82,7 @@ pub struct ItemAction {
 pub enum ActionOutcome {
     Navigate { route: Route },
     WatchStateChanged { key: TitleKey, watched: bool },
-    DownloadQueued { key: TitleKey },
+    DownloadQueued { key: TitleKey, added: u32 },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -95,18 +95,21 @@ pub enum ActionError {
     Profile(#[from] ProfileError),
     #[error(transparent)]
     Media(#[from] MediaError),
+    #[error(transparent)]
+    Download(DownloadError),
 }
 
 impl From<DownloadError> for ActionError {
     fn from(error: DownloadError) -> Self {
         match error {
             DownloadError::Media(media) => Self::Media(media),
+            DownloadError::Server(server) => Self::Media(server.into()),
             DownloadError::Profile(profile) => Self::Profile(profile),
             DownloadError::ProfileRequired => ActionUnavailable::ProfileRequired.into(),
             DownloadError::Synthetic | DownloadError::NotDownloadable => {
                 ActionUnavailable::NoSource.into()
             }
-            _ => ActionUnavailable::ServiceUnavailable.into(),
+            error => Self::Download(error),
         }
     }
 }

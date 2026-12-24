@@ -23,7 +23,8 @@ pub use interface::{
     TitleBannerSize,
 };
 pub use player::{
-    BingeSettings, KeyBinding, LOUDEST_VOLUME, PlayerSettings, PlayerStyle, ShortcutOverride,
+    BingeSettings, DEFAULT_TRACK_LANGUAGE, KeyBinding, LOUDEST_VOLUME, PlayerSettings, PlayerStyle,
+    ShortcutOverride, SubtitleMode,
 };
 use serde::{Deserialize, Serialize};
 pub use streaming::{
@@ -32,7 +33,7 @@ pub use streaming::{
 };
 pub use validate::SettingsError;
 
-use self::legacy::{ProfileSettingsV10, ProfileSettingsV11, StyleMark};
+use self::legacy::{BackupMark, ProfileSettingsV10, ProfileSettingsV11, ProfileSettingsV12};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ProfileSettings {
@@ -54,10 +55,11 @@ impl ProfileSettings {
     }
 
     pub fn import(input: &[u8]) -> Result<Self, SettingsTransferError> {
-        let precedes_styles = akaru_export::import_profile_settings::<StyleMark>(input)
-            .is_ok_and(|mark| mark.is_missing());
-        let current = if precedes_styles {
+        let mark = akaru_export::import_profile_settings::<BackupMark>(input).unwrap_or_default();
+        let current = if mark.precedes_styles() {
             akaru_export::import_profile_settings::<ProfileSettingsV11>(input).map(Self::from)
+        } else if mark.precedes_track_defaults() {
+            akaru_export::import_profile_settings::<ProfileSettingsV12>(input).map(Self::from)
         } else {
             akaru_export::import_profile_settings(input)
         };

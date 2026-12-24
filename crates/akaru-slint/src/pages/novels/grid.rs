@@ -498,10 +498,8 @@ mod tests {
 
     #[test]
     fn a_closed_list_leads_back_to_the_heading_that_opened_it() {
-        let shelves = ["Continue reading", "Trending", "Popular"].map(|title| Shelf {
-            title: title.into(),
-            cards: Vec::new(),
-        });
+        let shelves = ["Continue reading", "Trending", "Popular"]
+            .map(|title| Shelf::ready(title, Vec::new()));
 
         assert_eq!(
             heading_of(&shelves, "Popular"),

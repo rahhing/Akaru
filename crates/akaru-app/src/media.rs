@@ -1,6 +1,7 @@
 mod model;
 mod plex_discover;
 mod profile;
+mod reconnect;
 mod sign_in;
 mod vault;
 
@@ -141,14 +142,12 @@ impl Media {
             self.publish.clone(),
             Arc::downgrade(&self.watch_thresholds),
         ));
-        let owner = connected.clone();
-        let media = self.clone();
 
         *current = Some(connected.clone());
 
-        let _task = connected.scope.spawn(async move {
-            let _ = owner.restore(&media).await;
-        });
+        let _task = connected
+            .scope
+            .spawn(reconnect::keep_connected(self, &connected));
 
         Some(connected)
     }
@@ -171,7 +170,17 @@ impl Media {
             .get_or_try_init(|| async {
                 let vault = self.vault.clone();
                 let identity = scope.spawn_blocking(move || vault.identity())?.await??;
-                let http = self.options.http.clone().map_or_else(ServerHttp::new, Ok)?;
+                let downloads = Arc::downgrade(&self.downloads);
+                let http = self
+                    .options
+                    .http
+                    .clone()
+                    .map_or_else(ServerHttp::new, Ok)?
+                    .while_allowed(move || {
+                        downloads
+                            .upgrade()
+                            .is_some_and(|downloads| !downloads.is_offline_mode())
+                    });
 
                 let plex = match &self.options.plex {
                     Some((account, resources, sign_in)) => PlexAuth::at(

@@ -335,6 +335,11 @@ pub(super) async fn download_attachments(
             continue;
         };
 
+        if attachment.kind.belongs_to_the_folder() && target.is_file() {
+            written.push(attachment.relative_path.clone());
+            continue;
+        }
+
         if let Some(parent) = target.parent()
             && fs::create_dir_all(parent).await.is_err()
         {
@@ -344,7 +349,7 @@ pub(super) async fn download_attachments(
         match &attachment.source {
             AttachmentSource::WebSubtitle => continue,
             AttachmentSource::InlineBytes(bytes) => {
-                if fs::write(&target, bytes).await.is_ok() {
+                if write_or_remove(&target, bytes).await {
                     written.push(attachment.relative_path.clone());
                 }
             }
@@ -364,7 +369,7 @@ pub(super) async fn download_attachments(
 
                 if let Ok(response) = client.fetch(request).await
                     && response.is_success()
-                    && fs::write(&target, &response.body).await.is_ok()
+                    && write_or_remove(&target, &response.body).await
                 {
                     written.push(attachment.relative_path.clone());
                 }
@@ -373,6 +378,16 @@ pub(super) async fn download_attachments(
     }
 
     written
+}
+
+async fn write_or_remove(target: &Path, bytes: &[u8]) -> bool {
+    let is_whole = fs::write(target, bytes).await.is_ok();
+
+    if !is_whole {
+        let _ = fs::remove_file(target).await;
+    }
+
+    is_whole
 }
 
 async fn verify_checksum(path: &Path, checksum: &Checksum) -> Result<(), DownloadErrorClass> {

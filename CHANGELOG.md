@@ -12,6 +12,14 @@
   invite was made or used.
 - Fixed offline mode refusing to play a saved episode of a show matched to TMDB.
 - Stopped an empty Home from offering to connect AniList when it is already connected.
+- Kept the audio and subtitles somebody picks for a title and used them the next
+  time, for a show across its episodes. The settings menu of the player leads
+  back to the defaults.
+- Added "Audio and subtitles" to the Playback settings: the audio language and the
+  subtitle language, both English at first, when subtitles show, and their size.
+- Closed the volume slider of the player as soon as a menu or the episode list
+  opens, so they no longer lie over each other.
+- Made the key for the next audio track skip "no sound".
 - Added web links to Spotlight. Paste one to play the video in Akaru or to save it to
   Downloads, in the quality you choose or as sound only. A playlist or a channel shows
   its videos, to play or save one of them or all at once.
@@ -65,8 +73,15 @@
   enlarging it until only a chin was left.
 - Turned both Novels tabs into Discover pages: an opening, genres, and shelves such as
   Trending, Popular, Top rated, New and "Became an anime". Every heading opens its
-  whole list. Web novels get their covers, scores and descriptions from MangaUpdates,
+  whole list. Web novels get their covers, scores and descriptions from MangaBaka,
   light novels from AniList, and both are found in Search without any provider.
+- Gave web novels the wide pictures of their adaptations, and let the opening of both
+  Novels tabs begin with novels that have one.
+- Kept every cover in place while the lists of a Novels page arrive one after another,
+  and fetched the top of the page before the rows below it.
+- Loaded the pictures beside the opening of Novels and Manga ahead, so a turn no longer
+  shows the cover before the wide picture, and let a title without a wide picture slide
+  out instead of vanishing.
 - Gave titles without a banner a soft backdrop cut from their cover.
 - Stopped Search from offering pages that do not match the words, and a busy day
   in the Schedule from hiding fewer than four releases.

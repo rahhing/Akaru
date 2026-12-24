@@ -1,8 +1,9 @@
 use std::rc::Rc;
 
-use akaru_app::{AniListId, AniListKind, TitleKey};
+use akaru_app::{AniListId, AniListKind, DomainEvent, TitleKey};
 use akaru_player::keymap::Modifiers;
 use slint::{ComponentHandle, Image, SharedString};
+use tokio::sync::broadcast::error::RecvError;
 
 use super::Router;
 use crate::{
@@ -39,7 +40,31 @@ impl Router {
         }
     }
 
+    fn follow_servers(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        let mut events = self.ctx.app.subscribe_events();
+
+        let _listener = slint::spawn_local(async move {
+            loop {
+                let may_answer = match events.recv().await {
+                    Ok(event) => matches!(event, DomainEvent::ServerConnected { .. }),
+                    Err(RecvError::Lagged(_)) => true,
+                    Err(RecvError::Closed) => break,
+                };
+                let Some(router) = weak.upgrade() else {
+                    break;
+                };
+
+                if may_answer {
+                    router.fill_with_its_server();
+                }
+            }
+        });
+    }
+
     pub(super) fn connect(self: &Rc<Self>, ui: &AppWindow) {
+        self.follow_servers();
+
         let weak = Rc::downgrade(self);
         let failure = ui.global::<PlaybackFailure>();
         let menu = ui.global::<TitleMenu>();

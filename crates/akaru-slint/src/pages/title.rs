@@ -11,9 +11,9 @@ use std::{
 };
 
 use akaru_app::{
-    ActionOutcome, AnimeQuery, Availability, Card, CopyLocation, EpisodeCard, EpisodeCopy,
-    EpisodeRef, ItemAction, LoadPolicy, MediaAction, ServerSeason, SourcePin, TitleKey, TitleKind,
-    TitleView, View, streaming::StreamingSource,
+    ActionOutcome, AnimeQuery, Availability, Card, CopyLocation, EnqueueOutcome, EpisodeCard,
+    EpisodeCopy, EpisodeRef, ItemAction, LoadPolicy, MediaAction, ServerSeason, SourcePin,
+    TitleKey, TitleKind, TitleView, View, streaming::StreamingSource,
 };
 use akaru_focus::{Flow, Focus, Row, RowId, Target};
 pub use episodes::episode_columns;
@@ -147,6 +147,18 @@ fn action_label(action: &MediaAction) -> &'static str {
         MediaAction::Play { .. } => "Play",
         MediaAction::Match { .. } => "Match",
         MediaAction::Delete { .. } => "Delete",
+    }
+}
+
+fn queued(outcomes: &[EnqueueOutcome]) -> String {
+    added_to_downloads(outcomes.iter().filter(|outcome| outcome.is_new()).count())
+}
+
+fn added_to_downloads(added: usize) -> String {
+    match added {
+        0 => "Already in Downloads".to_owned(),
+        1 => "Added to Downloads".to_owned(),
+        _ => format!("Queued {added} downloads"),
     }
 }
 
@@ -700,7 +712,7 @@ impl TitleController {
     }
 
     fn load_presentation(self: &Rc<Self>) {
-        if self.ctx.offline.get() || self.card.borrow().kind == TitleKind::Manga {
+        if self.ctx.is_offline() || self.card.borrow().kind == TitleKind::Manga {
             return;
         }
 
@@ -806,7 +818,7 @@ impl TitleController {
 
         let app = self.ctx.app.clone();
         let key = self.key.clone();
-        let offline = self.ctx.offline.get();
+        let offline = self.ctx.is_offline();
         let weak = Rc::downgrade(self);
 
         let task = self.ctx.spawn(
@@ -940,7 +952,7 @@ impl TitleController {
     fn load_trailers(self: &Rc<Self>) {
         let card = self.card.borrow();
 
-        if self.ctx.offline.get()
+        if self.ctx.is_offline()
             || card.kind == TitleKind::Manga
             || (!matches!(card.key, TitleKey::Server { .. })
                 && !card
@@ -1206,8 +1218,8 @@ impl TitleController {
                     Ok(ActionOutcome::WatchStateChanged { watched, .. }) => {
                         controller.watched(watched)
                     }
-                    Ok(ActionOutcome::DownloadQueued { .. }) => {
-                        controller.ctx.toast("Added to Downloads");
+                    Ok(ActionOutcome::DownloadQueued { added, .. }) => {
+                        controller.ctx.toast(&added_to_downloads(added as usize));
                     }
                     Ok(ActionOutcome::Navigate { route }) => match Page::from_route(route) {
                         Ok(page) => controller.ctx.open(page),
@@ -1404,28 +1416,24 @@ impl TitleController {
     }
 
     fn download_episode(self: &Rc<Self>, chosen: i32) {
-        let Some(mut episode) = self.selected_episode(Some(chosen)) else {
+        let Some(episode) = self.selected_episode(Some(chosen)) else {
             return;
         };
 
-        episode.title_key = self.key.clone();
         self.set_episode_pending(chosen, DownloadPhase::Queued);
 
         let app = self.ctx.app.clone();
-        let series_title = self.card.borrow().title.clone();
         let weak = Rc::downgrade(self);
 
         self.ctx.spawn(
-            async move { app.download_episode(&episode, Some(&series_title)).await },
+            async move { app.download_episode(&episode).await },
             move |result| {
                 let Some(controller) = weak.upgrade() else {
                     return;
                 };
 
                 match result {
-                    Ok(_) => {
-                        controller.ctx.toast("Added to Downloads");
-                    }
+                    Ok(outcome) => controller.ctx.toast(&queued(&[outcome])),
                     Err(error) => {
                         controller.set_episode_pending(chosen, DownloadPhase::Rejected);
                         controller.ctx.toast(&crate::text::explain(&error));
@@ -1444,7 +1452,7 @@ impl TitleController {
         self.ctx.spawn(
             async move {
                 match season {
-                    Some(season) => app.download_season(&key, &season).await,
+                    Some(season) => app.download_season(&season).await,
                     None => app.download_title(key).await,
                 }
             },
@@ -1454,13 +1462,7 @@ impl TitleController {
                 };
 
                 match result {
-                    Ok(outcomes) => {
-                        controller.ctx.toast(&format!(
-                            "Queued {} download{}",
-                            outcomes.len(),
-                            if outcomes.len() == 1 { "" } else { "s" }
-                        ));
-                    }
+                    Ok(outcomes) => controller.ctx.toast(&queued(&outcomes)),
                     Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             },
@@ -1515,6 +1517,7 @@ impl TitleController {
             .then(|| EpisodeCard {
                 title_key: card.key.clone(),
                 reference: EpisodeRef::Movie,
+                season: None,
                 title: card.title.clone(),
                 overview: String::new(),
                 thumbnail: card.artwork.backdrop.clone(),
@@ -1531,8 +1534,7 @@ impl TitleController {
             return;
         };
 
-        if self.ctx.offline.get()
-            && !self.ctx.app.is_offline_mode()
+        if self.ctx.sample.get()
             && !episode.availability.iter().any(|source| matches!(source, Availability::LocalFile(id) if !id.as_str().starts_with("synthetic-title-")))
         {
             let card = self.card.borrow();
@@ -1550,7 +1552,7 @@ impl TitleController {
                 episode.reference,
                 EpisodeRef::Main { .. } | EpisodeRef::Movie
             )
-            && !self.ctx.offline.get();
+            && !self.ctx.is_offline();
         let prefer_streaming = streaming
             && ((!self.ctx.app.is_offline_mode() && self.has_stream_preference(&episode))
                 || self.ctx.app.episode_copies(&episode).is_empty());
@@ -3022,6 +3024,7 @@ mod tests {
         let make_ep = |n| EpisodeCard {
             title_key: card(None, false).key,
             reference: EpisodeRef::Main { number: n },
+            season: None,
             title: format!("Episode {n}"),
             overview: String::new(),
             thumbnail: None,

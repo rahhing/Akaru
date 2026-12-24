@@ -157,6 +157,7 @@ fn exercise(exit: Exit, reply: Reply) {
         let episode = |number| EpisodeCard {
             title_key: TitleKey::AniList(AniListId::new(900_000_001)),
             reference: EpisodeRef::Main { number },
+            season: None,
             title: format!("Episode {number}"),
             overview: String::new(),
             thumbnail: None,
@@ -164,7 +165,7 @@ fn exercise(exit: Exit, reply: Reply) {
             availability: Vec::new(),
         };
 
-        ctx.offline.set(false);
+        ctx.sample.set(false);
         prepared.streaming = Some(Box::new(playback::stream_fixture(
             &session.app,
             episode(1),

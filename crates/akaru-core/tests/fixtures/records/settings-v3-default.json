@@ -101,10 +101,10 @@
     "navigation_transparency": 40
   },
   "player": {
-    "subtitles_enabled": true,
+    "subtitle_mode": "always",
     "subtitle_scale_percent": 100,
-    "subtitle_language": "",
-    "audio_language": "",
+    "subtitle_language": "en",
+    "audio_language": "en",
     "volume": 100,
     "speed_percent": 100,
     "binge": null,

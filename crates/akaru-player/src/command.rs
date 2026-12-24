@@ -8,7 +8,7 @@ use crate::{
     media::{ExternalSubtitle, LoadMode, MediaSource},
     mpv::PropertyValue,
     snapshot::PlayerSnapshot,
-    tracks::{TrackChoice, TrackId, TrackKind, TrackSelection},
+    tracks::{TrackChoice, TrackId, TrackKind, TrackPlan, TrackSelection},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -176,6 +176,7 @@ pub(crate) enum LocalUpdate {
     Loading {
         markers: Vec<Marker>,
         side_files: Vec<ExternalSubtitle>,
+        tracks: Option<Box<TrackPlan>>,
     },
     Loudness(Option<f64>),
 }
@@ -295,6 +296,17 @@ pub(crate) fn compile(
     Ok(plan)
 }
 
+fn next_audio(snapshot: &PlayerSnapshot) -> Option<TrackId> {
+    let tracks: Vec<_> = snapshot.tracks_of(TrackKind::Audio).collect();
+    let selected = tracks.iter().position(|track| track.is_selected);
+
+    let next = selected.map_or(0, |index| (index + 1) % tracks.len());
+
+    (selected != Some(next))
+        .then(|| tracks.get(next).map(|track| track.id))
+        .flatten()
+}
+
 fn compile_alone(
     command: &PlayerCommand,
     snapshot: &PlayerSnapshot,
@@ -308,6 +320,7 @@ fn compile_alone(
             local: (*mode == LoadMode::Replace).then(|| LocalUpdate::Loading {
                 markers: media.markers.clone(),
                 side_files: media.external_subtitles.clone(),
+                tracks: media.tracks.clone(),
             }),
         },
         PlayerCommand::Play => {
@@ -371,6 +384,17 @@ fn compile_alone(
             kind.selector_property(),
             track_value(*target),
         )]),
+        PlayerCommand::CycleTrack(TrackKind::Audio) => CommandPlan::ops(
+            next_audio(snapshot)
+                .map(|id| {
+                    MpvOp::set(
+                        TrackKind::Audio.selector_property(),
+                        track_value(TrackTarget::Track(id)),
+                    )
+                })
+                .into_iter()
+                .collect(),
+        ),
         PlayerCommand::CycleTrack(kind) => {
             CommandPlan::ops(vec![MpvOp::command(&["cycle", kind.selector_property()])])
         }
@@ -557,6 +581,7 @@ mod tests {
     use crate::{
         markers::{Chapter, MarkerKind},
         snapshot::SessionId,
+        tracks::Track,
     };
 
     fn snapshot_at(position: u64) -> PlayerSnapshot {
@@ -731,6 +756,53 @@ mod tests {
         assert_eq!(args(&subtitle).len(), 1);
         assert_eq!(args(&normal), [["af", "remove", "@akaru-loudness"]]);
         assert_eq!(normal.local, Some(LocalUpdate::Loudness(None)));
+    }
+
+    #[test]
+    fn the_next_sound_is_always_a_sound() {
+        let track = |id, is_selected| Track {
+            id: TrackId(id),
+            demux_index: None,
+            kind: TrackKind::Audio,
+            title: None,
+            language: None,
+            codec: None,
+            is_default: false,
+            is_forced: false,
+            is_external: false,
+            is_selected,
+            hearing_impaired: false,
+            is_album_art: false,
+            external_uri: None,
+            channels: None,
+            width: None,
+            height: None,
+            frame_rate: None,
+        };
+
+        for (selected, expected) in [
+            (&[true, false][..], Some(2)),
+            (&[false, true], Some(1)),
+            (&[false, false], Some(1)),
+            (&[true], None),
+            (&[], None),
+        ] {
+            let mut snapshot = snapshot_at(0);
+
+            snapshot.tracks = selected
+                .iter()
+                .zip(1..)
+                .map(|(&selected, id)| track(id, selected))
+                .collect();
+
+            let plan = compile(&PlayerCommand::CycleTrack(TrackKind::Audio), &snapshot).unwrap();
+            let wanted: Vec<_> = expected
+                .map(|id| MpvOp::set("aid", track_value(TrackTarget::Track(TrackId(id)))))
+                .into_iter()
+                .collect();
+
+            assert_eq!(plan.ops, wanted);
+        }
     }
 
     #[test]

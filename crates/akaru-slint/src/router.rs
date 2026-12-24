@@ -25,7 +25,7 @@ use self::{
 #[cfg(test)]
 use crate::playback::Prepared;
 use crate::{
-    AppWindow, FocusState, HoverCard, Ids, PagePlace, ProfilesData, SearchData,
+    AppWindow, FocusState, HoverCard, Ids, PagePlace, ProfilesData, SearchData, SpotlightData,
     focus::{self, Chrome},
     navigation::{History, Opens, Page, Place, PlayRequest, StreamTarget},
     pages::{
@@ -59,6 +59,7 @@ pub struct Router {
     on_discover: Cell<bool>,
     me: std::rc::Weak<Self>,
     pending: RefCell<Option<Pending>>,
+    lacks_its_server: Cell<bool>,
     generation: Cell<u64>,
     source_destination: RefCell<Option<(Page, Option<StreamTarget>)>>,
     profiles: Rc<Profiles>,
@@ -93,6 +94,7 @@ impl Router {
             on_discover: Cell::new(false),
             me: me.clone(),
             pending: RefCell::new(None),
+            lacks_its_server: Cell::new(false),
             generation: Cell::new(0),
             source_destination: RefCell::default(),
             profiles: Profiles::connect(&ctx, ui),
@@ -143,7 +145,7 @@ impl Router {
     }
 
     fn stream_sources(&self, target: StreamTarget) {
-        if self.loading() || self.ctx.offline.get() || !target.available(&self.ctx.app) {
+        if self.loading() || self.ctx.is_offline() || !target.available(&self.ctx.app) {
             return;
         }
 
@@ -175,7 +177,7 @@ impl Router {
     }
 
     fn reveal_stream_sources(&self, target: StreamTarget) {
-        if !self.ctx.offline.get()
+        if !self.ctx.is_offline()
             && target.available(&self.ctx.app)
             && !self
                 .active
@@ -235,7 +237,7 @@ impl Router {
                     plex.invoke_refresh();
                 } else if tab >= 0 && tab == seerr.get_discover_tab() {
                     self.seerr.load_rails();
-                } else if self.ctx.offline.get() {
+                } else if self.ctx.is_offline() {
                     self.discover.set_notice(crate::pages::notice::offline());
                 } else {
                     self.discover.load_discover(
@@ -315,7 +317,7 @@ impl Router {
             _ => None,
         };
 
-        if !requires_load(&page, preview.is_some(), self.ctx.offline.get()) {
+        if !requires_load(&page, preview.is_some(), self.ctx.sample.get()) {
             self.finish_navigation(history, saved, page, Content::Immediate);
             return;
         }
@@ -424,9 +426,25 @@ impl Router {
         if *history.current() != page {
             history.replace(page.clone());
         }
+
+        let lacks_its_server = matches!(content, Content::Unanswered(_));
+
         if self.show(&page, history.place(), saved, content) {
             self.link.route_changed(&self.current(), &page);
+            self.lacks_its_server.set(lacks_its_server);
             *self.history.borrow_mut() = history;
+        }
+    }
+
+    fn fill_with_its_server(&self) {
+        let is_searching = self
+            .ctx
+            .ui
+            .upgrade()
+            .is_some_and(|ui| ui.global::<SpotlightData>().get_open());
+
+        if self.lacks_its_server.get() && !is_searching {
+            self.reload();
         }
     }
 

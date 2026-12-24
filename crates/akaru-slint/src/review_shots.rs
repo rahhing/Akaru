@@ -141,6 +141,8 @@ mod up_next;
 mod watch_order;
 #[path = "review_shots/watched_grid.rs"]
 mod watched_grid;
+#[path = "review_shots/without_server.rs"]
+mod without_server;
 
 use live_tv_shots::review_live_tv;
 use reading_shots::{reading_art, review_books, review_manga};
@@ -1105,7 +1107,7 @@ fn review_player(shots: &Shots) {
         ("Video enhancement", "Off", false),
         ("Automatic skip", "On", false),
         ("Auto-play next episode", "On", false),
-        ("Remember tracks for this show", "On", false),
+        ("Audio and subtitles", "Back to defaults", false),
         ("Chapters", "3", false),
     ]
     .map(|(label, detail, heading)| MenuRow {
@@ -5021,13 +5023,15 @@ fn manga_spotlight_card_keeps_text_readable_and_ends_without_a_seam() {
 
     ui.set_page(PageKind::Manga);
     data.set_shelves(crate::pages::autodl::model((1..=4).map(|id| {
-        crate::MangaShelf {
+        HomeRail {
+            row: id,
             title: format!("Shelf {id}").into(),
-            entries: crate::pages::autodl::model([Poster {
+            posters: crate::pages::autodl::model([Poster {
                 id,
                 title: format!("Manga {id}").into(),
                 ..Default::default()
             }]),
+            ..Default::default()
         }
     })));
 

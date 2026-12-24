@@ -675,6 +675,7 @@ dependencies = [
  "akaru-store",
  "akaru-types",
  "futures-util",
+ "parking_lot 0.13.0",
  "scraper",
  "serde",
  "serde_json",

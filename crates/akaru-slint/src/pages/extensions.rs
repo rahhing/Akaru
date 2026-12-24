@@ -86,7 +86,7 @@ impl ExtensionsBadge {
         update_badge(ui, count);
 
         if let Some(profile) = profile
-            && !ctx.offline.get()
+            && !ctx.is_offline()
         {
             let weak = ui.as_weak();
             let active = profile.clone();
@@ -243,7 +243,7 @@ impl ExtensionsController {
         controller.connect(ui);
         controller.render(ui);
 
-        if !ctx.offline.get() && controller.snapshot.borrow().repositories.len() > 1 {
+        if !ctx.is_offline() && controller.snapshot.borrow().repositories.len() > 1 {
             controller.run(Work::Refresh);
         }
 
@@ -478,7 +478,7 @@ impl ExtensionsController {
                 .collect(),
         ));
 
-        if !self.ctx.offline.get() {
+        if !self.ctx.is_offline() {
             for url in icons {
                 self.request_icon(&url);
             }
@@ -626,7 +626,7 @@ impl ExtensionsController {
         data.set_detail_enabled(installed.is_some_and(|item| item.enabled));
         data.set_detail_updatable(installed.is_some_and(|item| item.update.is_some()));
 
-        if !entry.icon.is_empty() && !self.ctx.offline.get() {
+        if !entry.icon.is_empty() && !self.ctx.is_offline() {
             self.request_icon(&entry.icon);
         }
     }

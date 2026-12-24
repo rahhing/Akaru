@@ -84,6 +84,7 @@ impl Cause {
                 _ => Self::Unknown,
             },
             PlayError::NoParts => Self::Version,
+            PlayError::Catalog(CatalogError::NoCopy) if offline => Self::Offline,
             PlayError::Link(PlayLinkError::Media(e))
             | PlayError::Catalog(CatalogError::Media(e)) => match e {
                 MediaError::ConnectionChanged | MediaError::Closed(_) => Self::Changed,
@@ -93,6 +94,7 @@ impl Cause {
                 MediaError::Server(ServerError::MissingVersion | ServerError::NoPlayableStream) => {
                     Self::Version
                 }
+                MediaError::Server(ServerError::Offline) => Self::Offline,
                 MediaError::UnknownTitle(TitleKey::Server { .. }) if offline => Self::Offline,
                 MediaError::Server(
                     ServerError::Connect | ServerError::Timeout | ServerError::NoEndpoint,
@@ -162,7 +164,7 @@ fn show(ctx: &Rc<Context>, cause: Cause, source: Option<FailedSource>) {
         return;
     };
 
-    if ctx.offline.get() || ctx.app.is_offline_mode() {
+    if ctx.is_offline() {
         return;
     }
 
@@ -215,7 +217,7 @@ fn show(ctx: &Rc<Context>, cause: Cause, source: Option<FailedSource>) {
 }
 
 fn stream_failure(ctx: &Rc<Context>, target: Option<StreamTarget>) {
-    if ctx.offline.get() || ctx.app.is_offline_mode() {
+    if ctx.is_offline() {
         show(ctx, Cause::Offline, None);
         return;
     }
@@ -321,8 +323,17 @@ mod tests {
         assert_eq!(Cause::classify(&offline, true), Cause::Offline);
         assert_eq!(Cause::classify(&offline, false), Cause::Unknown);
 
+        let no_copy = PlayError::Catalog(CatalogError::NoCopy);
+
+        assert_eq!(Cause::classify(&no_copy, true), Cause::Offline);
+        assert_eq!(Cause::classify(&no_copy, false), Cause::Unknown);
+
         let media = |e| PlayError::Link(PlayLinkError::Media(e));
         for (error, cause) in [
+            (
+                media(MediaError::Server(ServerError::Offline)),
+                Cause::Offline,
+            ),
             (
                 PlayError::LocalFile(std::io::ErrorKind::NotFound.into()),
                 Cause::Missing,

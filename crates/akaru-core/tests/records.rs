@@ -169,7 +169,7 @@ fn stored_settings_from_every_version_still_load() {
 
 #[test]
 fn settings_backups_from_released_versions_still_import() {
-    for version in [10, 11] {
+    for version in [10, 11, 12] {
         for variant in VARIANTS {
             let backup = fixture(&format!("backup-v{version}-{variant}.json"));
 

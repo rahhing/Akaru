@@ -31,7 +31,7 @@ use crate::{
         ObservedProperty, PlaybackPhase, PlayerSnapshot, SessionId, SnapshotCell, SnapshotChanges,
         fold_property,
     },
-    tracks::{CarriedTrack, TrackPreferences, select_tracks},
+    tracks::LoadedTracks,
 };
 
 const ADDRESS_REFUSED: [&str; 3] = ["403 Forbidden", "HTTP error 403", "HTTP error 410"];
@@ -43,8 +43,6 @@ static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 pub struct SessionConfig {
     pub profile: StartupProfile,
     pub listener: Option<Arc<dyn PlayerListener>>,
-    pub track_preferences: Option<TrackPreferences>,
-    pub carried_tracks: Vec<CarriedTrack>,
 }
 
 impl SessionConfig {
@@ -52,23 +50,11 @@ impl SessionConfig {
         Self {
             profile,
             listener: None,
-            track_preferences: None,
-            carried_tracks: Vec::new(),
         }
     }
 
     pub fn with_listener(mut self, listener: Arc<dyn PlayerListener>) -> Self {
         self.listener = Some(listener);
-        self
-    }
-
-    pub fn with_track_preferences(
-        mut self,
-        preferences: TrackPreferences,
-        carried: Vec<CarriedTrack>,
-    ) -> Self {
-        self.track_preferences = Some(preferences);
-        self.carried_tracks = carried;
         self
     }
 }
@@ -264,9 +250,7 @@ struct EventLoop {
     requests: Receiver<Request>,
     shutdown: Arc<AtomicBool>,
     listener: Option<Arc<dyn PlayerListener>>,
-    track_preferences: Option<TrackPreferences>,
-    carried_tracks: Vec<CarriedTrack>,
-    selection_pending: bool,
+    tracks: Option<LoadedTracks>,
     side_files: Option<SideFiles>,
     pending: HashMap<u64, PendingOp>,
     groups: HashMap<u64, Group>,
@@ -294,9 +278,7 @@ impl EventLoop {
             requests,
             shutdown,
             listener: config.listener,
-            track_preferences: config.track_preferences,
-            carried_tracks: config.carried_tracks,
-            selection_pending: false,
+            tracks: None,
             side_files: None,
             pending: HashMap::new(),
             groups: HashMap::new(),
@@ -330,7 +312,7 @@ impl EventLoop {
                 self.deliver(&event);
             }
 
-            self.apply_pending_selection();
+            self.apply_track_plan();
             self.tick(Instant::now());
             self.publish();
             if saw_shutdown {
@@ -358,7 +340,12 @@ impl EventLoop {
             }
 
             let plan = match command {
-                RequestCommand::Player(command) => compile(&command, &self.working),
+                RequestCommand::Player(command) => {
+                    if let Some(tracks) = &mut self.tracks {
+                        tracks.heed(&command);
+                    }
+                    compile(&command, &self.working)
+                }
                 RequestCommand::RenderOutput { hdr_peak_nits } => {
                     Ok(render_output_plan(hdr_peak_nits))
                 }
@@ -383,7 +370,9 @@ impl EventLoop {
             Some(LocalUpdate::Loading {
                 markers,
                 side_files,
+                tracks,
             }) => {
+                self.tracks = tracks.map(|plan| LoadedTracks::new(*plan, &side_files));
                 self.side_files = None;
                 waiting = side_files.into();
                 self.working.markers = Arc::from(markers);
@@ -531,7 +520,6 @@ impl EventLoop {
             self.submit(plan, GroupDone::SideFile { entry });
         } else {
             self.side_files = None;
-            self.selection_pending = self.track_preferences.is_some();
         }
     }
 
@@ -656,7 +644,9 @@ impl EventLoop {
                 } else {
                     PlaybackPhase::Ready
                 });
-                self.selection_pending = self.track_preferences.is_some();
+                if let Some(tracks) = &mut self.tracks {
+                    tracks.file_opened();
+                }
                 self.emit(PlayerEvent::FileLoaded);
                 if let Some(entry) = self.working.playlist_entry_id {
                     self.add_side_file(entry);
@@ -721,16 +711,15 @@ impl EventLoop {
         }
     }
 
-    fn apply_pending_selection(&mut self) {
-        if !self.selection_pending || self.working.tracks.is_empty() {
-            return;
-        }
-        self.selection_pending = false;
-
-        let Some(preferences) = &self.track_preferences else {
+    fn apply_track_plan(&mut self) {
+        let Some(selection) = self
+            .tracks
+            .as_mut()
+            .and_then(|tracks| tracks.selection(&self.working.tracks))
+        else {
             return;
         };
-        let selection = select_tracks(&self.working.tracks, preferences, &self.carried_tracks);
+
         if let Ok(plan) = compile(
             &PlayerCommand::ApplyTrackSelection(selection),
             &self.working,

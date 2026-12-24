@@ -13,7 +13,7 @@ use std::{
 };
 
 use akaru_app::{
-    App, LibraryId, LiveTvTab, MediaBrowserKind, MemorySecretStore, StartConfig,
+    App, LibraryId, LiveTvTab, MediaBrowserKind, MemorySecretStore, ProfileSettings, StartConfig,
     live_tv::{Guide, GuideRange},
 };
 use axum::{
@@ -42,10 +42,10 @@ use super::{
 };
 use crate::{
     AppWindow, BookShelfRow, BooksData, DiscoverControls, DiscoverShelfRow, HomeData, HomeRail,
-    LibrariesData, LibraryData, LibraryTile, LiveTvData, MangaData, MangaShelf, MusicCardData,
-    MusicData, MyListsData, Notice, NoticeAct, NoticeKind, Notices, NovelsData, Options, PageKind,
+    LibrariesData, LibraryData, LibraryTile, LiveTvData, MangaData, MusicCardData, MusicData,
+    MyListsData, Notice, NoticeAct, NoticeKind, Notices, NovelsData, Options, PageKind,
     PlexDiscoverData, PlexDiscoverRail, Poster, ScheduleData, SeerrData, SeerrRail, ShellLayout,
-    StatsData, Styles, bind_session,
+    StatsData, Styles, appearance, bind_session,
     navigation::Page,
     pages::{live_tv, notice},
     prepare_profile,
@@ -58,6 +58,7 @@ use crate::{
 const GUIDE_START: i64 = 1_800_000_000;
 const CHILD: &str = "AKARU_STATES_CHILD";
 const SIZES: [(u32, u32); 2] = [(1024, 640), (1440, 900)];
+const LONG_NAME: &str = "International Web Novel Collection of Translated Adventures";
 const TECHNICAL: [&str; 8] = [
     "http", "request", "status", "error", "500", "api", "json", "timeout",
 ];
@@ -227,9 +228,11 @@ fn stages() -> Vec<Stage> {
             },
             fill: |ui| {
                 ui.global::<MangaData>().set_shelves(ModelRc::from(
-                    [MangaShelf {
+                    [HomeRail {
+                        row: 1,
                         title: "Continue reading".into(),
-                        entries: posters(8),
+                        posters: posters(8),
+                        ..Default::default()
                     }]
                     .as_slice(),
                 ));
@@ -242,9 +245,11 @@ fn stages() -> Vec<Stage> {
             show: |ui, notice| ui.global::<NovelsData>().set_notice(notice),
             fill: |ui| {
                 ui.global::<NovelsData>().set_shelves(ModelRc::from(
-                    [MangaShelf {
+                    [HomeRail {
+                        row: 1,
                         title: "Popular novels".into(),
-                        entries: posters(8),
+                        posters: posters(8),
+                        ..Default::default()
                     }]
                     .as_slice(),
                 ));
@@ -620,6 +625,52 @@ fn page_headings_share_one_place_in_a_large_window() {
     headings_agree(SIZES[1]);
 }
 
+#[test]
+fn a_long_heading_stays_inside_a_small_window() {
+    long_headings_fit(SIZES[0]);
+}
+
+#[test]
+fn a_long_heading_stays_inside_a_large_window() {
+    long_headings_fit(SIZES[1]);
+}
+
+fn long_headings_fit((width, height): (u32, u32)) {
+    let (pump, ui, _context) = review_window(width, height);
+    let library = ui.global::<LibraryData>();
+    let novels = ui.global::<NovelsData>();
+
+    styles::offer(&ui);
+    library.set_name(LONG_NAME.into());
+    library.set_count("1204 titles".into());
+    novels.set_grid_title(LONG_NAME.into());
+    novels.set_grid(true);
+
+    for style in STYLES {
+        let mut settings = ProfileSettings::default();
+
+        settings.appearance.style = style.key.into();
+        appearance::apply(&ui, &settings, &[]);
+
+        for page in [PageKind::Library, PageKind::Novels] {
+            ui.set_page(page);
+            rest(&pump);
+
+            let found = labelled(&ui, AccessibleStringProperty::Id, "page-heading");
+
+            assert_eq!(found.len(), 1, "{}: {page:?}", style.key);
+
+            let heading = found[0];
+
+            assert!(
+                heading.size.width > 200. && heading.max_x() <= width as f32 - 16.,
+                "{} {page:?} at {width}: {heading:?}",
+                style.key
+            );
+        }
+    }
+}
+
 fn headings_agree((width, height): (u32, u32)) {
     let (pump, ui, _context) = review_window(width, height);
     let mut places = BTreeMap::new();
@@ -763,9 +814,9 @@ fn review_empty_tools() {
 }
 
 #[derive(Clone, Default)]
-struct Server {
-    healthy: Arc<AtomicBool>,
-    asked: Arc<AtomicUsize>,
+pub(super) struct Server {
+    pub(super) healthy: Arc<AtomicBool>,
+    pub(super) asked: Arc<AtomicUsize>,
 }
 
 fn answer(value: &Value) -> Response {
@@ -776,7 +827,7 @@ fn answer(value: &Value) -> Response {
         .into_response()
 }
 
-async fn respond(State(server): State<Server>, request: Request) -> Response {
+pub(super) async fn respond(State(server): State<Server>, request: Request) -> Response {
     let path = request.uri().path();
 
     match path {
@@ -829,7 +880,7 @@ async fn respond(State(server): State<Server>, request: Request) -> Response {
     }
 }
 
-fn until(pump: &Pump, what: &str, ready: impl Fn() -> bool) {
+pub(super) fn until(pump: &Pump, what: &str, ready: impl Fn() -> bool) {
     let started = Instant::now();
 
     while !ready() {
@@ -842,7 +893,7 @@ fn until(pump: &Pump, what: &str, ready: impl Fn() -> bool) {
     rest(pump);
 }
 
-fn runs_alone(test: &str) -> bool {
+pub(super) fn runs_alone(test: &str) -> bool {
     let alone = std::env::var_os(CHILD).is_some();
 
     if !alone {
@@ -850,7 +901,7 @@ fn runs_alone(test: &str) -> bool {
         let output = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                &format!("screenshot::review_shots::states::{test}"),
+                &format!("screenshot::review_shots::{test}"),
                 "--nocapture",
             ])
             .env(CHILD, "1")
@@ -876,7 +927,7 @@ fn runs_alone(test: &str) -> bool {
 
 #[test]
 fn trying_again_reaches_the_failed_server_and_brings_the_page_back() {
-    if !runs_alone("trying_again_reaches_the_failed_server_and_brings_the_page_back") {
+    if !runs_alone("states::trying_again_reaches_the_failed_server_and_brings_the_page_back") {
         return;
     }
 

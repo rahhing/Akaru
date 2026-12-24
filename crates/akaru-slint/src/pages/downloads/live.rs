@@ -6,8 +6,8 @@ use std::{
 };
 
 use akaru_app::{
-    Availability, DownloadEngine, DownloadEvent, DownloadJob, DownloadMediaKind, DownloadProgress,
-    DownloadState, DownloadsTab, EpisodeCard, EpisodeRef, Payload, ProfileId, TitleKey,
+    DownloadEngine, DownloadEvent, DownloadJob, DownloadMediaKind, DownloadProgress, DownloadState,
+    DownloadsTab, EpisodeCard, Payload, ProfileId, SavedEpisode, TitleKey,
 };
 use slint::{ComponentHandle, Model, ModelRc};
 use tokio::{
@@ -51,9 +51,7 @@ pub(crate) fn bind(ctx: &Rc<Context>, ui: &AppWindow) {
 pub(crate) struct Transfer {
     pub phase: DownloadPhase,
     fraction: f32,
-    title: Option<TitleKey>,
-    episode: Option<EpisodeRef>,
-    server: Option<TitleKey>,
+    saved: SavedEpisode,
     pub release: Option<String>,
     file: Option<usize>,
     pub book: bool,
@@ -74,11 +72,7 @@ fn progress(state: &DownloadState, progress: &DownloadProgress) -> (DownloadPhas
 impl Transfer {
     fn from_job(job: DownloadJob) -> (String, Self) {
         let (phase, fraction) = progress(&job.state, &job.progress);
-        let server = job
-            .metadata
-            .server_id
-            .zip(job.metadata.server_item_id)
-            .map(|(server, item)| TitleKey::Server { server, item });
+        let saved = SavedEpisode::of(&job);
         let file = match job.payload {
             Payload::TorrentFile(payload) => Some(payload.index),
             _ => None,
@@ -89,9 +83,7 @@ impl Transfer {
             Self {
                 phase,
                 fraction,
-                server,
-                title: job.canonical_title,
-                episode: job.canonical_episode,
+                saved,
                 release: job.metadata.media_source_id,
                 file,
                 book: job.metadata.media_kind == DownloadMediaKind::Book,
@@ -100,18 +92,7 @@ impl Transfer {
     }
 
     pub fn matches(&self, title: &TitleKey, episode: &EpisodeCard) -> bool {
-        if let Some(TitleKey::Server { server, item }) = &self.server
-            && episode.availability.iter().any(|source| {
-                matches!(source,
-                Availability::ServerItem {server: s, item: i, ..} if s == server && i == item)
-            })
-        {
-            return true;
-        }
-
-        (self.title.as_ref() == Some(title) || self.title.as_ref() == Some(&episode.title_key))
-            && (self.episode.as_ref() == Some(&episode.reference)
-                || (self.episode.is_none() && episode.reference == EpisodeRef::Movie && !self.book))
+        self.saved.matches(title, episode)
     }
 
     fn status(&self, key: &str) -> DownloadStatus {
@@ -406,7 +387,9 @@ pub(crate) fn selectable(phase: DownloadPhase) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use akaru_app::{AniListId, DownloadErrorClass, ServerId, ServerItemId, WaitReason};
+    use akaru_app::{
+        AniListId, Availability, DownloadErrorClass, EpisodeRef, ServerId, ServerItemId, WaitReason,
+    };
 
     use super::*;
 
@@ -470,6 +453,7 @@ mod tests {
         let episode = EpisodeCard {
             title_key: title.clone(),
             reference: EpisodeRef::Main { number: 2 },
+            season: None,
             availability: vec![Availability::ServerItem {
                 server: server.clone(),
                 item: item.clone(),
@@ -481,8 +465,11 @@ mod tests {
             duration: None,
         };
         let mut transfer = Transfer {
-            title: Some(title.clone()),
-            episode: Some(episode.reference.clone()),
+            saved: SavedEpisode {
+                title: Some(title.clone()),
+                reference: Some(episode.reference.clone()),
+                ..Default::default()
+            },
             phase: DownloadPhase::Running,
             fraction: 0.35,
             release: Some("atlas".into()),
@@ -507,11 +494,11 @@ mod tests {
             DownloadPhase::Idle
         );
 
-        transfer.episode = None;
+        transfer.saved.reference = None;
 
         assert!(!transfer.matches(&title, &episode));
 
-        transfer.server = Some(TitleKey::Server { server, item });
+        transfer.saved.server_item = Some(TitleKey::Server { server, item });
 
         assert!(transfer.matches(&title, &episode));
 

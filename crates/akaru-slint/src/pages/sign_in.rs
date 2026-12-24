@@ -239,7 +239,7 @@ impl SignInController {
                 self.show(SignInStep::Server);
             }
             (SignInStep::Connected, _) => {
-                self.ctx.offline.set(false);
+                self.ctx.sample.set(false);
                 self.ctx.back_or(Page::Home);
             }
             (SignInStep::Plex | SignInStep::Server, _) => {
@@ -546,6 +546,9 @@ fn problem(error: &SignInError) -> &'static str {
         | ServerError::NoEndpoint
         | ServerError::MissingIdentity => {
             "The server didn’t answer. Check the address and that the server is running."
+        }
+        ServerError::Offline => {
+            "Offline mode is on. Turn it off in Downloads to connect to a media server."
         }
         ServerError::InvalidCertificate => {
             "This server’s security certificate isn’t trusted, so Akaru didn’t connect."

@@ -626,7 +626,7 @@ impl MangaController {
 
             let app = self.ctx.app.clone();
             let profile = self.profile.clone();
-            let offline = self.ctx.offline.get();
+            let offline = self.ctx.is_offline();
             let weak = Rc::downgrade(self);
 
             self.ctx.spawn(
@@ -662,7 +662,7 @@ impl MangaController {
                 },
             );
         } else {
-            let offline = self.ctx.offline.get();
+            let offline = self.ctx.is_offline();
 
             self.trending_is(if offline {
                 notice::offline()
@@ -978,7 +978,7 @@ impl MangaController {
                         *this.matches.borrow_mut() = results;
                     }
                     Err(error) if automatic => {
-                        this.notify(notice::failure("The chapters", &error));
+                        this.notify(reading::failure("The chapters", &error));
                     }
                     Err(error) => data.set_match_status(crate::text::explain(&error).into()),
                 }
@@ -1050,7 +1050,7 @@ impl MangaController {
                         *this.chapters.borrow_mut() = chapters;
                         this.rebuild_chapters();
                     }
-                    Err(error) => this.notify(notice::failure("The chapters", &error)),
+                    Err(error) => this.notify(reading::failure("The chapters", &error)),
                 }
             },
         );
@@ -1623,7 +1623,7 @@ impl MangaController {
             return;
         };
 
-        if self.ctx.offline.get()
+        if self.ctx.is_offline()
             || self.trending.borrow().iter().any(|entry| entry.id == id)
             || !self.requested.borrow_mut().insert(id)
         {
@@ -1749,7 +1749,8 @@ impl MangaController {
                 .get(&id)
                 .or_else(|| trending.iter().find(|item| item.id == id))
             {
-                let image = self.ctx.cards.artwork.cached(&title.banner);
+                let image = self.ctx.cards.artwork.image(&title.banner, Kind::Banner);
+
                 if image.size().width > image.size().height {
                     return image;
                 }
@@ -2200,10 +2201,7 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows) {
     for (row, url) in rows {
         if row.heading {
             if !entries.is_empty() {
-                shelves.push(Shelf {
-                    title: name,
-                    cards: std::mem::take(&mut entries),
-                });
+                shelves.push(Shelf::ready(name, std::mem::take(&mut entries)));
             }
             name = row.label.clone();
         } else {
@@ -2228,10 +2226,7 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows) {
         }
     }
     if !entries.is_empty() {
-        shelves.push(Shelf {
-            title: name,
-            cards: entries,
-        });
+        shelves.push(Shelf::ready(name, entries));
     }
     refresh(data.get_shelves(), shelves, |model| data.set_shelves(model));
 }

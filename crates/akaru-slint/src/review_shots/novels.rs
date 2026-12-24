@@ -15,15 +15,15 @@ use tokio::runtime::Runtime;
 
 use super::super::{Shots, review_window};
 use crate::{
-    DownloadPhase, NovelsData, PageKind, ShellLayout,
+    AppWindow, DownloadPhase, Notice, NoticeKind, NovelsData, PageKind, ShellLayout,
     artwork_store::ArtworkStore,
     cards::Cards,
     frames::Frames,
     keys::Pressed,
     navigation::Page,
     pages::{
-        Command, Context, Controller,
-        novels::{NovelRequest, NovelsController},
+        Command, Context, Controller, notice,
+        novels::{NovelRequest, NovelsController, PATIENCE},
     },
     presence::{ReadingContext, ReadingKind},
 };
@@ -199,6 +199,92 @@ class Provider extends Catalogue {
     id
 }
 
+fn reading_context(ui: &AppWindow, app: Arc<App>, runtime: &Runtime, root: &Path) -> Rc<Context> {
+    let artwork = ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
+
+    Context::new(
+        ui,
+        app,
+        runtime.handle().clone(),
+        Cards::new(artwork, Frames::open(root.join("frames"))),
+        StoryboardStore::new(root.join("storyboards"), 0),
+        None,
+        true,
+    )
+}
+
+#[test]
+fn other_books_do_not_wait_for_a_slow_catalogue() {
+    let output = std::env::var_os("AKARU_REVIEW_SHOTS").map(PathBuf::from);
+    let size = PhysicalSize::new(1280, 800);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+    let runtime = Runtime::new().unwrap();
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let app = Arc::new(App::synthetic().unwrap());
+
+    runtime.block_on(async {
+        let profile = app.create_profile("Fixture".into(), None).await.unwrap();
+
+        app.switch_profile(profile.id, None).await.unwrap();
+        install(&app, &root.join("light"), true).await;
+    });
+
+    let ctx = reading_context(&ui, app, &runtime, root);
+    let shots = Shots {
+        pump,
+        ui,
+        output: output.clone().unwrap_or_else(|| root.to_owned()),
+        size,
+    };
+    let data = shots.ui.global::<NovelsData>();
+
+    shots.ui.set_page(PageKind::Novels);
+
+    let page = NovelsController::open(&ctx, &shots.ui, Default::default()).unwrap();
+
+    let start = Instant::now();
+
+    while data
+        .get_shelves()
+        .row_data(0)
+        .is_none_or(|shelf| shelf.loading)
+    {
+        shots.pump.run_for(Duration::from_millis(16));
+
+        assert!(start.elapsed() < Duration::from_secs(12));
+    }
+
+    shots.pump.pass(PATIENCE);
+    page.wait_for_a_slow_catalogue(&shots.ui);
+    shots.pump.pass(PATIENCE / 2);
+
+    assert_eq!(data.get_notice(), notice::loading());
+
+    shots.pump.pass(PATIENCE);
+
+    let shelves = data.get_shelves();
+
+    let last = shelves.row_count() - 1;
+    let ready = shelves.row_data(last).unwrap();
+
+    assert_eq!(data.get_notice(), Notice::default());
+    assert_eq!(ready.title, "Paper Lantern Press");
+    assert!(ready.posters.row_count() > 0);
+    assert!(
+        shelves
+            .iter()
+            .enumerate()
+            .all(|(index, shelf)| shelf.loading == (index < last))
+    );
+
+    if output.is_some() {
+        fs::create_dir_all(&shots.output).unwrap();
+        shots.pump.run_for(Duration::from_secs(1));
+        shots.take("novels-without-catalogue.png");
+    }
+}
+
 #[test]
 fn review_novels() {
     let output = std::env::var_os("AKARU_REVIEW_SHOTS").map(PathBuf::from);
@@ -246,16 +332,7 @@ fn review_novels() {
         }
     });
 
-    let artwork = ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
-    let ctx = Context::new(
-        &ui,
-        app,
-        runtime.handle().clone(),
-        Cards::new(artwork, Frames::open(root.join("frames"))),
-        StoryboardStore::new(root.join("storyboards"), 0),
-        None,
-        true,
-    );
+    let ctx = reading_context(&ui, app, &runtime, root);
     let command = Rc::new(RefCell::new(None));
     let next = command.clone();
     let shots = Shots {
@@ -300,9 +377,9 @@ fn review_novels() {
     let loaded = || {
         data.get_banner().size().width > 0
             && data.get_shelves().row_data(0).is_some_and(|shelf| {
-                shelf.entries.row_count() == 7
+                shelf.posters.row_count() == 7
                     && shelf
-                        .entries
+                        .posters
                         .iter()
                         .take(5)
                         .all(|poster| poster.cover.size().width > 0)
@@ -582,7 +659,7 @@ fn review_novels() {
     capture("arc-single");
     drop(entry);
 
-    let reopened = NovelsController::open(&ctx, ui, saga).unwrap();
+    let reopened = NovelsController::open(&ctx, ui, saga.clone()).unwrap();
 
     wait(&loaded);
 
@@ -591,7 +668,7 @@ fn review_novels() {
 
     drop(reopened);
 
-    let _flat = NovelsController::open(&ctx, ui, flat).unwrap();
+    let undivided = NovelsController::open(&ctx, ui, flat).unwrap();
 
     wait(&loaded);
 
@@ -601,4 +678,15 @@ fn review_novels() {
     assert_eq!(data.get_total(), 12);
 
     capture("flat");
+    drop(undivided);
+    ctx.app.set_offline_mode(true).unwrap();
+
+    let _offline = NovelsController::open(&ctx, ui, saga).unwrap();
+
+    wait(&|| data.get_notice().kind == NoticeKind::Offline);
+
+    assert_eq!(data.get_notice(), notice::offline());
+    assert_eq!(data.get_chapters().row_count(), 0);
+
+    capture("offline");
 }

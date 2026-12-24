@@ -11,9 +11,10 @@ akaru-ids.workspace = true
 akaru-net.workspace = true
 akaru-store.workspace = true
 akaru-types.workspace = true
+parking_lot = { version = "0.13.0", default-features = false }
 scraper = { version = "0.29.0", default-features = false }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
-serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["raw_value", "std"] }
 thiserror = { version = "2.0.21", default-features = false, features = ["std"] }
 tokio = { version = "1.54.1", default-features = false, features = ["rt", "sync", "time"] }
 url = { version = "2.5.9", default-features = false, features = ["std"] }
@@ -23,5 +24,5 @@ tempfile = { version = "3.27.0", default-features = false }
 tokio = {
     version = "1.54.1",
     default-features = false,
-    features = ["macros", "rt", "net", "io-util"]
+    features = ["macros", "rt", "net", "io-util", "test-util"]
 }

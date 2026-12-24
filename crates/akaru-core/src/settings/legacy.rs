@@ -7,8 +7,9 @@ use super::{
     AccessibilitySettings, AppearanceSettings, BannerSettings, BingeSettings, CardSize,
     ContentSettings, DEFAULT_NAVIGATION_TRANSPARENCY, HomeLayout, InterfaceSettings,
     InterfaceTweaks, MenuItem, NavigationLabels, NavigationPosition, NavigationSettings,
-    NavigationStyle, PlayerSettings, Preloading, ProfileSettings, Rgb, ShortcutOverride,
-    SortingSettings, StreamingSettings, ThemeSettings, appearance::default_navigation_transparency,
+    NavigationStyle, PlayerSettings, PlayerStyle, Preloading, ProfileSettings, Rgb,
+    ShortcutOverride, SortingSettings, StreamingSettings, SubtitleMode, ThemeSettings,
+    appearance::default_navigation_transparency, player::language_or_default,
 };
 
 #[derive(Deserialize)]
@@ -37,31 +38,51 @@ pub(super) type ProfileSettingsV7 = LegacyProfile<AppearanceSettingsV3>;
 pub(super) type ProfileSettingsV8 = LegacyProfile<AppearanceSettingsV4>;
 pub(super) type ProfileSettingsV10 = LegacyProfile<AppearanceSettingsV5>;
 
+pub(super) type ProfileSettingsV11 = RecentProfile<AppearanceSettingsV4, PlayerSettingsV2>;
+pub(super) type ProfileSettingsV12 = RecentProfile<AppearanceSettings, PlayerSettingsV3>;
+
 #[derive(Default, Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
-pub(super) struct ProfileSettingsV11 {
+pub(super) struct RecentProfile<A, P> {
     pub(super) interface: InterfaceSettings,
     pub(super) home: HomeLayout,
-    pub(super) appearance: AppearanceSettingsV4,
-    pub(super) player: PlayerSettingsV2,
+    pub(super) appearance: A,
+    pub(super) player: P,
     pub(super) shortcuts: Vec<ShortcutOverride>,
     pub(super) streaming: StreamingSettings,
 }
 
-#[derive(Deserialize)]
-pub(super) struct StyleMark {
-    appearance: AppearanceStyleMark,
+#[derive(Default, Deserialize)]
+pub(super) struct BackupMark {
+    #[serde(default)]
+    appearance: Option<AppearanceMark>,
+    #[serde(default)]
+    player: Option<PlayerMark>,
 }
 
 #[derive(Deserialize)]
-struct AppearanceStyleMark {
+struct AppearanceMark {
     #[serde(default)]
     style: Option<String>,
 }
 
-impl StyleMark {
-    pub(super) fn is_missing(&self) -> bool {
-        self.appearance.style.is_none()
+#[derive(Deserialize)]
+struct PlayerMark {
+    #[serde(default)]
+    subtitle_mode: Option<String>,
+}
+
+impl BackupMark {
+    pub(super) fn precedes_styles(&self) -> bool {
+        self.appearance
+            .as_ref()
+            .is_some_and(|appearance| appearance.style.is_none())
+    }
+
+    pub(super) fn precedes_track_defaults(&self) -> bool {
+        self.player
+            .as_ref()
+            .is_some_and(|player| player.subtitle_mode.is_none())
     }
 }
 
@@ -87,6 +108,19 @@ impl From<ProfileSettingsV11> for ProfileSettings {
             interface: old.interface,
             home: old.home,
             appearance,
+            player: old.player.into(),
+            shortcuts: old.shortcuts,
+            streaming: old.streaming,
+        }
+    }
+}
+
+impl From<ProfileSettingsV12> for ProfileSettings {
+    fn from(old: ProfileSettingsV12) -> Self {
+        Self {
+            interface: old.interface,
+            home: old.home,
+            appearance: old.appearance,
             player: old.player.into(),
             shortcuts: old.shortcuts,
             streaming: old.streaming,
@@ -376,10 +410,10 @@ pub(super) struct PlayerSettingsV1 {
 impl From<PlayerSettingsV1> for PlayerSettings {
     fn from(old: PlayerSettingsV1) -> Self {
         Self {
-            subtitles_enabled: old.subtitles_enabled,
+            subtitle_mode: SubtitleMode::from_switch(old.subtitles_enabled),
             subtitle_scale_percent: old.subtitle_scale_percent,
-            subtitle_language: old.subtitle_language,
-            audio_language: old.audio_language,
+            subtitle_language: language_or_default(old.subtitle_language),
+            audio_language: language_or_default(old.audio_language),
             volume: old.volume,
             speed_percent: old.speed_percent,
             binge: old.binge,
@@ -408,10 +442,10 @@ impl Default for PlayerSettingsV2 {
         let current = PlayerSettings::default();
 
         Self {
-            subtitles_enabled: current.subtitles_enabled,
+            subtitles_enabled: true,
             subtitle_scale_percent: current.subtitle_scale_percent,
-            subtitle_language: current.subtitle_language,
-            audio_language: current.audio_language,
+            subtitle_language: String::new(),
+            audio_language: String::new(),
             volume: current.volume,
             speed_percent: current.speed_percent,
             binge: current.binge,
@@ -424,10 +458,10 @@ impl Default for PlayerSettingsV2 {
 impl From<PlayerSettingsV2> for PlayerSettings {
     fn from(old: PlayerSettingsV2) -> Self {
         Self {
-            subtitles_enabled: old.subtitles_enabled,
+            subtitle_mode: SubtitleMode::from_switch(old.subtitles_enabled),
             subtitle_scale_percent: old.subtitle_scale_percent,
-            subtitle_language: old.subtitle_language,
-            audio_language: old.audio_language,
+            subtitle_language: language_or_default(old.subtitle_language),
+            audio_language: language_or_default(old.audio_language),
             volume: old.volume,
             speed_percent: old.speed_percent,
             binge: old.binge,
@@ -438,8 +472,62 @@ impl From<PlayerSettingsV2> for PlayerSettings {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+pub(super) struct PlayerSettingsV3 {
+    pub(super) subtitles_enabled: bool,
+    pub(super) subtitle_scale_percent: u8,
+    pub(super) subtitle_language: String,
+    pub(super) audio_language: String,
+    pub(super) volume: u8,
+    pub(super) speed_percent: u16,
+    pub(super) binge: Option<BingeSettings>,
+    pub(super) force_opengl: Option<bool>,
+    pub(super) show_video_details: bool,
+    pub(super) style: PlayerStyle,
+    pub(super) pause_screen: bool,
+}
+
+impl Default for PlayerSettingsV3 {
+    fn default() -> Self {
+        let current = PlayerSettings::default();
+
+        Self {
+            subtitles_enabled: true,
+            subtitle_scale_percent: current.subtitle_scale_percent,
+            subtitle_language: String::new(),
+            audio_language: String::new(),
+            volume: current.volume,
+            speed_percent: current.speed_percent,
+            binge: current.binge,
+            force_opengl: current.force_opengl,
+            show_video_details: current.show_video_details,
+            style: current.style,
+            pause_screen: current.pause_screen,
+        }
+    }
+}
+
+impl From<PlayerSettingsV3> for PlayerSettings {
+    fn from(old: PlayerSettingsV3) -> Self {
+        Self {
+            subtitle_mode: SubtitleMode::from_switch(old.subtitles_enabled),
+            subtitle_scale_percent: old.subtitle_scale_percent,
+            subtitle_language: language_or_default(old.subtitle_language),
+            audio_language: language_or_default(old.audio_language),
+            volume: old.volume,
+            speed_percent: old.speed_percent,
+            binge: old.binge,
+            force_opengl: old.force_opengl,
+            show_video_details: old.show_video_details,
+            style: old.style,
+            pause_screen: old.pause_screen,
+        }
+    }
+}
+
 impl Record for ProfileSettings {
-    const VERSION: u16 = 12;
+    const VERSION: u16 = 13;
 
     fn upgrade(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
         Ok(match version {
@@ -472,6 +560,7 @@ impl Record for ProfileSettings {
             8 => RecordError::decode::<ProfileSettingsV8>(payload)?.migrate(version),
             9 | 10 => RecordError::decode::<ProfileSettingsV10>(payload)?.migrate(version),
             11 => RecordError::decode::<ProfileSettingsV11>(payload)?.into(),
+            12 => RecordError::decode::<ProfileSettingsV12>(payload)?.into(),
             _ => {
                 return Err(RecordError::UnsupportedVersion {
                     found: version,

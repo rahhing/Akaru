@@ -1558,6 +1558,94 @@ async fn ownership_and_deduplication_share_one_file_until_last_owner_removes_it(
     engine.shutdown().await;
 }
 
+fn season_request(server: &str, season: u32, episode: u32) -> EnqueueRequest {
+    let item = format!("s{season}e{episode}");
+    let mut metadata = meta_episode("Rust and Roses", "Lanterns", season, episode);
+
+    metadata.server_id = Some(ServerId::new(server));
+    metadata.server_item_id = Some(ServerItemId::new(&item));
+
+    EnqueueRequest {
+        profile_id: ProfileId::new("alice"),
+        global_key: format!("{server}:{item}"),
+        canonical_title: Some(show_key()),
+        canonical_episode: Some(EpisodeRef::Main { number: episode }),
+        source: SourceKind::MediaServer {
+            server_id: ServerId::new(server),
+            backend: ServerBackend::Plex,
+            server_name: server.to_owned(),
+        },
+        metadata,
+        payload: Payload::InlineFile {
+            bytes: item.clone().into_bytes(),
+            relative_path: format!("{server}/{item}.mkv"),
+        },
+        attachments: Vec::new(),
+    }
+}
+
+fn show_key() -> TitleKey {
+    TitleKey::Server {
+        server: ServerId::new("srv-1"),
+        item: ServerItemId::new("show"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_season_of_a_show_keeps_its_own_episodes() {
+    let dir = tempdir().unwrap();
+    let alice = ProfileId::new("alice");
+
+    let engine = DownloadEngine::open(
+        Arc::new(Store::open(dir.path().join("seasons.redb")).unwrap()),
+        tokio::runtime::Handle::current(),
+        Some(dir.path().join("downloads")),
+        AddressPolicy::AllowPrivate,
+    )
+    .unwrap();
+
+    for season in 1..=2 {
+        let outcome = engine.enqueue(season_request("srv-1", season, 3)).unwrap();
+
+        assert!(matches!(outcome, EnqueueOutcome::Enqueued(_)));
+
+        wait_for_state(&engine, &format!("srv-1:s{season}e3"), |state| {
+            *state == DownloadState::Completed
+        })
+        .await;
+    }
+
+    let from_another_server = engine.enqueue(season_request("srv-2", 2, 3)).unwrap();
+    let special_from_another_server = engine.enqueue(season_request("srv-2", 0, 3)).unwrap();
+
+    assert!(matches!(
+        from_another_server,
+        EnqueueOutcome::Deduplicated { existing, .. } if existing.global_key == "srv-1:s2e3"
+    ));
+    assert!(matches!(
+        special_from_another_server,
+        EnqueueOutcome::Enqueued(_)
+    ));
+
+    let saved = |item: &str| {
+        let key = TitleKey::Server {
+            server: ServerId::new("srv-1"),
+            item: ServerItemId::new(item),
+        };
+
+        engine
+            .local_copy(&alice, &key, None)
+            .unwrap()
+            .map(|copy| fs::read_to_string(copy.primary_path).unwrap())
+    };
+
+    assert_eq!(saved("s1e3").as_deref(), Some("s1e3"));
+    assert_eq!(saved("s2e3").as_deref(), Some("s2e3"));
+    assert_eq!(saved("show"), None);
+
+    engine.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn satra2_bridge_downloads_and_rules_remain_usable() {
     let dir = tempdir().unwrap();

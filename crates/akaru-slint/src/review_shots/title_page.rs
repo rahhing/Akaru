@@ -23,7 +23,7 @@ use super::{
     still, strings,
 };
 use crate::{
-    AppWindow, EpisodeForm, EpisodeRow, Feature, FocusState, Ids, Look, MangaData, MangaShelf,
+    AppWindow, EpisodeForm, EpisodeRow, Feature, FocusState, HomeRail, Ids, Look, MangaData,
     Motion, NovelsData, PageKind, Poster, ReadingStory, SeasonPill, ShellLayout, ShownTitle, Slide,
     StreamingData, TitleData, TitleForm, TitleForms, TitleHeader, WatchOrderData, appearance,
     styles, text,
@@ -385,9 +385,11 @@ fn no_navigation_darkens_the_name_of_a_novel_opened_from_its_page() {
         banner: still(120),
         ..Default::default()
     });
-    data.set_shelves(ModelRc::new(VecModel::from(vec![MangaShelf {
+    data.set_shelves(ModelRc::new(VecModel::from(vec![HomeRail {
+        row: 1,
         title: "Trending".into(),
-        entries: ModelRc::new(VecModel::from(vec![Poster::default()])),
+        posters: ModelRc::new(VecModel::from(vec![Poster::default()])),
+        ..Default::default()
     }])));
     data.set_title("Northern Wind".into());
     ui.set_page(PageKind::Novels);

@@ -42,10 +42,10 @@ use self::{
 use crate::{
     error::{DownloadEngineError, DownloadErrorClass},
     model::{
-        DownloadEvent, DownloadItemMetadata, DownloadJob, DownloadMediaKind, DownloadOwnerRecord,
-        DownloadProgress, DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest,
-        HttpSource, LocalCopy, OfflineProgressOp, Payload, QueueHaltReason, SourceAuth,
-        SyncRuleLink, SyncRuleRecord, WaitReason, WebVideoFile, WebVideoPlan,
+        DownloadEvent, DownloadJob, DownloadOwnerRecord, DownloadProgress, DownloadState,
+        EngineSettings, EnqueueOutcome, EnqueueRequest, HttpSource, LocalCopy, OfflineProgressOp,
+        Payload, QueueHaltReason, SourceAuth, SyncRuleLink, SyncRuleRecord, WaitReason,
+        WebVideoFile, WebVideoPlan,
     },
     storage::{DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag},
     web_video::WebVideoDetails,
@@ -544,7 +544,7 @@ impl DownloadEngine {
             existing
         };
 
-        delete_job_files(&root, &removed);
+        delete_job_files(&self.inner, &root, &removed);
         clean_reading_requests(&self.inner, &removed);
 
         let _ = self.inner.events.send(DownloadEvent::Removed {
@@ -622,7 +622,7 @@ impl DownloadEngine {
                 worker.token.cancel();
             }
 
-            delete_job_files(&root, &job);
+            delete_job_files(&self.inner, &root, &job);
             clean_reading_requests(&self.inner, &job);
             deleted_files = true;
 
@@ -710,40 +710,44 @@ impl DownloadEngine {
         key: &TitleKey,
         episode: Option<&EpisodeRef>,
     ) -> Result<Option<LocalCopy>, DownloadEngineError> {
+        let episode = episode.unwrap_or(&EpisodeRef::Movie);
+
+        self.find_local_copy(profile_id, |job| {
+            job.metadata.server_item().as_ref() == Some(key)
+                || job.canonical_title.as_ref() == Some(key)
+                    && job
+                        .canonical_episode
+                        .as_ref()
+                        .is_none_or(|saved| saved == episode)
+        })
+    }
+
+    pub fn find_local_copy(
+        &self,
+        profile_id: &ProfileId,
+        wanted: impl Fn(&DownloadJob) -> bool,
+    ) -> Result<Option<LocalCopy>, DownloadEngineError> {
         let root = self.root();
-        let jobs = self.list_for_profile(profile_id)?;
 
-        for job in jobs {
-            if job.state != DownloadState::Completed {
-                continue;
-            }
+        Ok(self
+            .list_for_profile(profile_id)?
+            .iter()
+            .filter(|job| job.state == DownloadState::Completed && wanted(job))
+            .find_map(|job| resolve_local_copy(&root, job)))
+    }
 
-            let key_matches = job.canonical_title.as_ref() == Some(key)
-                || match key {
-                    TitleKey::Server { server, item } => {
-                        job.metadata.server_id.as_ref() == Some(server)
-                            && job.metadata.server_item_id.as_ref() == Some(item)
-                    }
-                    _ => false,
-                };
+    pub fn local_copies(
+        &self,
+        profile_id: &ProfileId,
+    ) -> Result<Vec<LocalCopy>, DownloadEngineError> {
+        let root = self.root();
 
-            if !key_matches {
-                continue;
-            }
-
-            if let Some(expected_ep) = episode
-                && job.canonical_episode.as_ref() != Some(expected_ep)
-                && job.canonical_episode.is_some()
-            {
-                continue;
-            }
-
-            if let Some(copy) = resolve_local_copy(&root, &job) {
-                return Ok(Some(copy));
-            }
-        }
-
-        Ok(None)
+        Ok(self
+            .list_for_profile(profile_id)?
+            .iter()
+            .filter(|job| job.state == DownloadState::Completed)
+            .filter_map(|job| resolve_local_copy(&root, job))
+            .collect())
     }
 
     pub fn get_for_profile(
@@ -892,23 +896,18 @@ fn find_existing_job(
     let Some(title) = &request.canonical_title else {
         return Ok(None);
     };
-    let reading = |metadata: &DownloadItemMetadata| {
-        matches!(
-            metadata.media_kind,
-            DownloadMediaKind::MangaChapter | DownloadMediaKind::Book
-        )
-    };
 
-    if reading(&request.metadata) {
+    if request.metadata.media_kind.is_reading() {
         return Ok(None);
     }
 
     for row in table.range(..)? {
         let (_, job) = row?;
 
-        if !reading(&job.metadata)
+        if !job.metadata.media_kind.is_reading()
             && job.canonical_title.as_ref() == Some(title)
             && job.canonical_episode == request.canonical_episode
+            && job.metadata.may_be_the_same_episode(&request.metadata)
         {
             return Ok(Some(job));
         }

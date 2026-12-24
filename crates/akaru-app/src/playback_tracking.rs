@@ -6,6 +6,7 @@ use std::{
 use akaru_anilist::{
     PlaybackOutcome, PlaybackSample, PlaybackSession, RewatchMode, WatchThreshold,
 };
+use akaru_downloads::LocalCopy;
 use akaru_ids::{CatalogId, CatalogQuery, Entry, Index, ProgressScope};
 use akaru_servers::{Item, MediaKind};
 use akaru_trackers::MalProgress;
@@ -131,17 +132,48 @@ impl PlaybackIdentity {
 
         identity
     }
+
+    pub(crate) fn for_saved_copy(
+        copy: &LocalCopy,
+        item: Option<&Item>,
+        show: Option<&Item>,
+        index: Option<&Index>,
+    ) -> Option<Self> {
+        if let Some(item) = item
+            && (item.kind == MediaKind::Movie || show.is_some())
+        {
+            return Some(Self::for_server(item, show, index));
+        }
+
+        let title = copy.canonical_title.clone()?;
+        let stored = copy.canonical_episode.clone();
+
+        let numbered_by_its_server = matches!(title, TitleKey::Server { .. })
+            && matches!(stored, Some(EpisodeRef::Main { .. }));
+
+        let episode = numbered_by_its_server
+            .then(|| numbered_episode(copy.metadata.season, copy.metadata.episode))
+            .flatten()
+            .or(stored)
+            .unwrap_or(EpisodeRef::Movie);
+
+        Some(Self::new(title, episode))
+    }
 }
 
 fn server_episode(item: &Item) -> EpisodeRef {
-    match (item.season, item.episode) {
-        (Some(1) | None, Some(number)) if number > 0 => EpisodeRef::Main { number },
-        (Some(season), Some(number)) => EpisodeRef::Special {
+    numbered_episode(item.season, item.episode).unwrap_or_else(|| EpisodeRef::Special {
+        code: SpecialCode::new(item.id.as_str()),
+    })
+}
+
+fn numbered_episode(season: Option<u32>, episode: Option<u32>) -> Option<EpisodeRef> {
+    match (season, episode) {
+        (Some(1) | None, Some(number)) if number > 0 => Some(EpisodeRef::Main { number }),
+        (Some(season), Some(number)) => Some(EpisodeRef::Special {
             code: SpecialCode::new(format!("S{season:02}E{number:02}")),
-        },
-        _ => EpisodeRef::Special {
-            code: SpecialCode::new(item.id.as_str()),
-        },
+        }),
+        _ => None,
     }
 }
 

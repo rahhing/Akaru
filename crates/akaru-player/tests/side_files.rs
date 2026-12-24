@@ -1,9 +1,9 @@
 use std::{fs, path::Path, time::Duration};
 
 use akaru_player::{
-    ExternalSubtitle, MediaSource, PlaybackPhase, PlayerSnapshot,
+    ExternalSubtitle, MediaSource, PlaybackPhase, PlayerCommand, PlayerSnapshot, TrackTarget,
     contract::{HeadlessHarness, Probe},
-    tracks::TrackKind,
+    tracks::{TrackKind, TrackPlan, TrackPreferences},
 };
 
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -137,4 +137,60 @@ fn a_file_only_gets_its_own_subtitles() {
 
         assert_eq!(languages(&probe.session.snapshot()), ["en"]);
     }
+}
+
+fn chosen(snapshot: &PlayerSnapshot) -> Option<&str> {
+    snapshot
+        .selected_track(TrackKind::Subtitle)
+        .and_then(|track| track.language.as_deref())
+}
+
+fn reading(languages: &[&str]) -> TrackPlan {
+    TrackPlan {
+        preferences: TrackPreferences {
+            subtitle_languages: languages.iter().map(|&code| code.to_owned()).collect(),
+            ..TrackPreferences::default()
+        },
+        ..TrackPlan::default()
+    }
+}
+
+#[test]
+fn a_preferred_subtitle_file_is_shown_and_a_pick_is_never_taken_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let place = dir.path();
+    let film = [words(place, "ja"), words(place, "en"), words(place, "sv")]
+        .into_iter()
+        .fold(film(place, "film.wav"), MediaSource::with_subtitle);
+    let probe = Probe::start(&HeadlessHarness, |config| config).unwrap();
+
+    probe
+        .session
+        .load(film.clone().with_tracks(reading(&["en"])))
+        .wait(PATIENCE)
+        .unwrap();
+    probe
+        .wait_for("English words", |s| {
+            languages(s).len() == 3 && chosen(s) == Some("en")
+        })
+        .unwrap();
+    probe
+        .run(PlayerCommand::SelectTrack {
+            kind: TrackKind::Subtitle,
+            target: TrackTarget::Off,
+        })
+        .unwrap();
+    probe.wait_for("no words", |s| chosen(s).is_none()).unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+
+    assert_eq!(chosen(&probe.session.snapshot()), None);
+
+    probe
+        .session
+        .load(film.with_tracks(reading(&["fr", "sv"])))
+        .wait(PATIENCE)
+        .unwrap();
+    probe
+        .wait_for("Swedish words", |s| chosen(s) == Some("sv"))
+        .unwrap();
 }

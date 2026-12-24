@@ -4,14 +4,14 @@ use std::{
     sync::{Arc, Weak},
 };
 
-use akaru_core::{ProfileSession, ScopeClosed, ViewScope};
+use akaru_core::{DomainEvent, ProfileSession, ScopeClosed, ViewScope};
 use akaru_mediabrowser::{Dialect, MediaBrowserClient};
 use akaru_plex::PlexClient;
 use akaru_servers::{Endpoint, Health, Item, ServerRegistry, ServerSession, Source, Token};
 use akaru_store::ReadCache;
 use futures_util::{StreamExt, stream};
 use parking_lot::RwLock;
-use tokio::sync::{Mutex, OnceCell};
+use tokio::sync::{Mutex, Notify, OnceCell};
 use url::Url;
 
 use super::{
@@ -28,6 +28,7 @@ pub(crate) struct MediaProfile {
     pub(crate) watch_thresholds: Weak<ReadCache>,
     registry: ServerRegistry,
     restored: OnceCell<()>,
+    pub(crate) retry_servers: Arc<Notify>,
     summaries: RwLock<BTreeMap<ServerId, ServerSummary>>,
     pub(super) flows: Mutex<SignIns>,
     connections: Mutex<()>,
@@ -47,6 +48,7 @@ impl MediaProfile {
             watch_thresholds,
             registry: ServerRegistry::default(),
             restored: OnceCell::new(),
+            retry_servers: Arc::default(),
             summaries: RwLock::new(BTreeMap::new()),
             flows: Mutex::new(SignIns::default()),
             connections: Mutex::new(()),
@@ -72,6 +74,27 @@ impl MediaProfile {
             })
             .await
             .copied()
+    }
+
+    pub(crate) async fn restore_or_retry(&self, media: &Media) -> Result<(), MediaError> {
+        let had_its_try = self.restored.initialized();
+
+        self.restore(media).await?;
+
+        if had_its_try && self.sessions().is_empty() && self.expects_a_server(media) {
+            self.restore_saved(media).await?;
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn expects_a_server(&self, media: &Media) -> bool {
+        !media.downloads.is_offline_mode()
+            && self
+                .summaries
+                .read()
+                .values()
+                .any(|server| server.status == ConnectionStatus::Offline)
     }
 
     pub(crate) async fn restore_saved(
@@ -101,6 +124,7 @@ impl MediaProfile {
             .buffer_unordered(4);
 
             while let Some((mut row, result)) = work.next().await {
+                let was_missing = self.summaries.read().contains_key(&row.id);
                 let status = match result {
                     Ok((source, token)) => {
                         row.version.clone_from(&source.profile().version);
@@ -125,6 +149,10 @@ impl MediaProfile {
                 self.summaries
                     .write()
                     .insert(row.id.clone(), row.summary(status));
+
+                if was_missing && status == ConnectionStatus::Online {
+                    (self.publish)(DomainEvent::ServerConnected { server: row.id });
+                }
             }
         }
 

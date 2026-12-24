@@ -22,7 +22,7 @@ use crate::{
         book_reader::BookRequest,
         downloads::live::{self, LiveDownloads},
         manga_reader::ReaderRequest,
-        notice,
+        notice, reading,
     },
     presence::ReadingContext,
 };
@@ -171,7 +171,7 @@ impl BooksController {
                 }
             });
 
-        if !self.ctx.offline.get() {
+        if !self.ctx.is_offline() {
             let app = self.ctx.app.clone();
             let weak = Rc::downgrade(self);
 
@@ -451,7 +451,7 @@ impl BooksController {
                     }
                     Err(error) => {
                         *this.failed_page.borrow_mut() = Some((id, retry));
-                        this.notify(notice::failure("This catalog", &error));
+                        this.notify(reading::failure("This catalog", &error));
                     }
                 }
             },

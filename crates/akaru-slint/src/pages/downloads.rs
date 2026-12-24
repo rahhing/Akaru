@@ -1,5 +1,6 @@
 pub(crate) mod badge;
 pub(crate) mod live;
+mod saved;
 
 use std::{
     cell::RefCell,
@@ -10,12 +11,13 @@ use std::{
 };
 
 use akaru_app::{
-    DownloadError, DownloadFilter, DownloadJob, DownloadState, DownloadsTab, Payload,
-    SyncRuleRecord, TitleKey, VectorDiff, ViewUpdate, WaitReason, format_download_state,
+    DownloadError, DownloadFilter, DownloadItemMetadata, DownloadJob, DownloadState, DownloadsTab,
+    Payload, SyncRuleRecord, VectorDiff, ViewUpdate, WaitReason, format_download_state,
 };
 use akaru_focus::Focus;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
+use self::saved::{Label, SavedEntry};
 use crate::{
     AppWindow, DownloadQueueRow, DownloadsData, Ids, Motion, SavedDownloadCard, SyncRuleDraft,
     SyncRuleRow,
@@ -25,6 +27,7 @@ use crate::{
     focus::{self, Exit, PageFocus},
     navigation::{Page, PlayRequest},
     pages::{Context, Controller},
+    text,
 };
 
 async fn refresh_signals<T: Clone>(
@@ -65,8 +68,7 @@ pub struct DownloadsController {
     ctx: Rc<Context>,
     focus: RefCell<PageFocus>,
     rules: RefCell<Vec<SyncRuleRecord>>,
-    saved_keys: RefCell<BTreeMap<String, TitleKey>>,
-    web_covers: RefCell<BTreeMap<String, String>>,
+    saved_entries: RefCell<BTreeMap<String, SavedEntry>>,
     queue_model: Rc<DiffModel<DownloadQueueRow>>,
     saved_model: Rc<VecModel<SavedDownloadCard>>,
     rules_model: Rc<VecModel<SyncRuleRow>>,
@@ -93,8 +95,7 @@ impl DownloadsController {
                 Exit::ToRail,
             )),
             rules: RefCell::new(Vec::new()),
-            saved_keys: RefCell::new(BTreeMap::new()),
-            web_covers: RefCell::default(),
+            saved_entries: RefCell::default(),
             queue_model: queue_model.clone(),
             saved_model: saved_model.clone(),
             rules_model: rules_model.clone(),
@@ -186,8 +187,6 @@ impl DownloadsController {
 
                 match controller.ctx.app.set_offline_mode(next) {
                     Ok(()) => {
-                        controller.ctx.offline.set(next);
-
                         if let Some(ui) = controller.ctx.ui.upgrade() {
                             ui.global::<DownloadsData>().set_offline_mode(next);
                             if let Some(task) = controller.planning.borrow_mut().take() {
@@ -207,7 +206,7 @@ impl DownloadsController {
                             "Offline mode is off"
                         });
                     }
-                    Err(error) => controller.notice(&crate::text::explain(&error)),
+                    Err(error) => controller.notice(&text::explain(&error)),
                 }
             }
         });
@@ -240,10 +239,10 @@ impl DownloadsController {
 
                                 controller.ctx.toast(&format!(
                                     "Checked {}",
-                                    crate::text::count(report.rules.evaluated, "rule", "rules")
+                                    text::count(report.rules.evaluated, "rule", "rules")
                                 ));
                             }
-                            Err(error) => controller.notice(&crate::text::explain(&error)),
+                            Err(error) => controller.notice(&text::explain(&error)),
                         }
                     });
             }
@@ -273,7 +272,7 @@ impl DownloadsController {
                         controller.notice("");
                         controller.ctx.toast_success("Download settings saved");
                     }
-                    Err(error) => controller.notice(&crate::text::explain(&error)),
+                    Err(error) => controller.notice(&text::explain(&error)),
                 }
             }
         });
@@ -285,7 +284,15 @@ impl DownloadsController {
                 return;
             };
 
-            if controller.web_covers.borrow().contains_key(key.as_str()) {
+            let (is_web_video, title) = controller
+                .saved_entries
+                .borrow()
+                .get(key.as_str())
+                .map_or((false, None), |entry| {
+                    (entry.is_web_video, entry.title.clone())
+                });
+
+            if is_web_video {
                 controller
                     .ctx
                     .open(Page::Player(PlayRequest::SavedWebVideo(key.to_string())));
@@ -304,7 +311,7 @@ impl DownloadsController {
                 ));
             } else if let Some(item) = controller.ctx.app.saved_book(key.as_str()) {
                 controller.ctx.open(super::books::book_page(item));
-            } else if let Some(title) = controller.saved_keys.borrow().get(key.as_str()).cloned() {
+            } else if let Some(title) = title {
                 controller.ctx.open(Page::title(title));
             }
         });
@@ -316,9 +323,7 @@ impl DownloadsController {
                 let jobs = controller.ctx.app.downloads().unwrap_or_default();
 
                 for job in jobs {
-                    let group_key = saved_group_key(&job);
-
-                    if group_key == key.as_str() {
+                    if saved::group_key(&job) == key.as_str() {
                         let _ = controller.ctx.app.remove_download(&job.global_key);
                     }
                 }
@@ -384,7 +389,7 @@ impl DownloadsController {
                     rule.enabled = draft.enabled;
 
                     if let Err(error) = controller.ctx.app.upsert_sync_rule(rule) {
-                        controller.notice(&crate::text::explain(&error));
+                        controller.notice(&text::explain(&error));
                         return;
                     }
 
@@ -404,7 +409,7 @@ impl DownloadsController {
                 let rule_id = u64::try_from(id).unwrap_or(0);
 
                 if let Err(error) = controller.ctx.app.delete_sync_rule(rule_id) {
-                    controller.notice(&crate::text::explain(&error));
+                    controller.notice(&text::explain(&error));
                     return;
                 }
 
@@ -427,7 +432,7 @@ impl DownloadsController {
 
     fn job_changed<T>(self: &Rc<Self>, result: Result<T, DownloadError>) {
         if let Err(error) = result {
-            self.notice(&crate::text::explain(&error));
+            self.notice(&text::explain(&error));
         }
 
         self.refresh();
@@ -500,11 +505,11 @@ impl DownloadsController {
             };
             let rows: Vec<SharedString> = plan.episodes().map(|(item,bytes)| {
                 let series = item.series_title.as_deref().unwrap_or(&item.title);
-                format!("{} · {series} · S{} E{} · {}", crate::text::size(bytes),
+                format!("{} · {series} · S{} E{} · {}", text::size(bytes),
                     item.season.unwrap_or_default(), item.episode.unwrap_or_default(), item.title).into()
             }).collect();
 
-            data.set_trip_summary(format!("{} · about {} of {gb} GB · Video files only", crate::text::count(rows.len(), "episode", "episodes"), crate::text::size(plan.bytes())).into());
+            data.set_trip_summary(format!("{} · about {} of {gb} GB · Video files only", text::count(rows.len(), "episode", "episodes"), text::size(plan.bytes())).into());
             data.set_trip_items(ModelRc::new(VecModel::from(rows)));
             *controller.trip.borrow_mut() = Some(plan);
             data.set_trip_ready(true);
@@ -551,7 +556,7 @@ impl DownloadsController {
                 data.set_trip_summary(match result {
                     Ok(Ok(added)) => format!(
                         "Added {added} of {}. Follow them under Queue.",
-                        crate::text::count(count, "episode", "episodes")
+                        text::count(count, "episode", "episodes")
                     )
                     .into(),
                     _ => "Couldn’t add these episodes. Show them again and retry.".into(),
@@ -663,7 +668,7 @@ impl DownloadsController {
                         .unwrap_or(job.progress.downloaded_bytes),
                 );
                 saved_groups
-                    .entry(saved_group_key(&job))
+                    .entry(saved::group_key(&job))
                     .or_default()
                     .push(job);
             } else {
@@ -672,16 +677,11 @@ impl DownloadsController {
         }
 
         let mut saved_cards = Vec::new();
-        let mut saved_key_map = BTreeMap::new();
-        let mut web_covers = BTreeMap::new();
+        let mut saved_entries = BTreeMap::new();
 
         for (group_key, items) in saved_groups {
-            let first = &items[0];
-            let mut title = first
-                .metadata
-                .series_title
-                .clone()
-                .unwrap_or_else(|| first.metadata.title.clone());
+            let entry = SavedEntry::of(&items, &self.ctx.app);
+            let label = Label::of(&items);
             let bytes: u64 = items
                 .iter()
                 .map(|j| {
@@ -690,44 +690,20 @@ impl DownloadsController {
                         .unwrap_or(j.progress.downloaded_bytes)
                 })
                 .sum();
-            let mut detail = if matches!(
-                first.metadata.media_kind,
-                akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
-            ) {
-                first.metadata.title.clone()
-            } else if items.len() == 1 {
-                first
-                    .metadata
-                    .quality_label
-                    .clone()
-                    .unwrap_or_else(|| "Saved".to_owned())
-            } else {
-                format!("{} saved items", items.len())
-            };
-
-            if let Some(title_key) = &first.canonical_title {
-                saved_key_map.insert(group_key.clone(), title_key.clone());
-            }
-
-            let cover = if matches!(first.payload, Payload::WebVideo(_)) {
-                let url = self.ctx.app.web_video_poster(first).unwrap_or_default();
-                let image = self.ctx.cards.artwork.image(&url, Kind::Cover);
-
-                web_covers.insert(group_key.clone(), url);
-                detail = format!("{title} · {detail}");
-                title.clone_from(&first.metadata.title);
-                image
-            } else {
-                Image::default()
-            };
+            let cover = self
+                .ctx
+                .cards
+                .artwork
+                .image(entry.cover.as_deref().unwrap_or_default(), Kind::Cover);
 
             saved_cards.push(SavedDownloadCard {
-                key: group_key.into(),
-                title: title.into(),
-                detail: detail.into(),
-                size: crate::text::size(bytes).into(),
+                key: group_key.as_str().into(),
+                title: label.title.into(),
+                detail: label.detail.into(),
+                size: text::size(bytes).into(),
                 cover,
             });
+            saved_entries.insert(group_key, entry);
         }
 
         let rule_rows: Vec<_> = rules
@@ -758,8 +734,7 @@ impl DownloadsController {
             .collect();
 
         *self.rules.borrow_mut() = rules;
-        *self.saved_keys.borrow_mut() = saved_key_map;
-        *self.web_covers.borrow_mut() = web_covers;
+        *self.saved_entries.borrow_mut() = saved_entries;
 
         let data = ui.global::<DownloadsData>();
         let offline = self.ctx.app.is_offline_mode();
@@ -769,7 +744,7 @@ impl DownloadsController {
         } else {
             format!(
                 "{} saved offline in {} {}",
-                crate::text::size(total_saved_bytes),
+                text::size(total_saved_bytes),
                 saved_cards.len(),
                 if saved_cards.len() == 1 {
                     "title"
@@ -852,10 +827,14 @@ impl Controller for DownloadsController {
     }
 
     fn artwork(&self, url: &str, image: &Image) {
-        let covers = self.web_covers.borrow();
+        let entries = self.saved_entries.borrow();
 
         for (index, mut row) in self.saved_model.iter().enumerate() {
-            if covers.get(row.key.as_str()).is_some_and(|path| path == url) {
+            let shows_it = entries
+                .get(row.key.as_str())
+                .is_some_and(|entry| entry.cover.as_deref() == Some(url));
+
+            if shows_it {
                 row.cover = image.clone();
                 self.saved_model.set_row_data(index, row);
             }
@@ -982,19 +961,20 @@ fn toggle_settings(ui: &AppWindow) {
     data.set_settings_open(!data.get_settings_open());
 }
 
+fn place(item: &DownloadItemMetadata) -> String {
+    text::place_in_show(item.server_season(), item.episode)
+}
+
 fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
     let title = match &job.metadata.series_title {
         Some(series) => format!("{series} · {}", job.metadata.title),
         None => job.metadata.title.clone(),
     };
-    let subtitle = format!(
-        "{}{}",
-        job.source.display_name(),
-        job.metadata
-            .quality_label
-            .as_deref()
-            .map_or_else(String::new, |q| format!(" · {q}"))
-    );
+    let subtitle = text::joined([
+        Some(place(&job.metadata).as_str()),
+        Some(&job.source.display_name()),
+        job.metadata.quality(),
+    ]);
     let progress = job.progress.fraction();
     let pct = (progress * 100.0).round() as u32;
     let progress_text = match (job.progress.total_units, job.progress.total_bytes) {
@@ -1006,16 +986,13 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
         }
         (_, Some(total)) if total > 0 => format!(
             "{pct}% · {} of {}",
-            crate::text::size(job.progress.downloaded_bytes),
-            crate::text::size(total)
+            text::size(job.progress.downloaded_bytes),
+            text::size(total)
         ),
-        _ => format!(
-            "{pct}% · {}",
-            crate::text::size(job.progress.downloaded_bytes)
-        ),
+        _ => format!("{pct}% · {}", text::size(job.progress.downloaded_bytes)),
     };
     let speed = if job.progress.speed_bytes_per_sec > 0 {
-        format!("{}/s", crate::text::size(job.progress.speed_bytes_per_sec))
+        format!("{}/s", text::size(job.progress.speed_bytes_per_sec))
     } else {
         String::new()
     };
@@ -1066,31 +1043,11 @@ fn web_step(job: &DownloadJob) -> Option<String> {
     }
 }
 
-fn saved_group_key(job: &DownloadJob) -> String {
-    if matches!(job.payload, Payload::WebVideo(_))
-        || matches!(
-            job.metadata.media_kind,
-            akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
-        )
-    {
-        return job.global_key.clone();
-    }
-
-    job.metadata
-        .series_title
-        .clone()
-        .unwrap_or_else(|| job.global_key.clone())
-}
-
 fn overview(queued: usize, saved: usize, bytes: u64) -> String {
     let queued = (queued > 0).then(|| format!("{queued} in the queue"));
-    let saved = (saved > 0).then(|| format!("{saved} saved · {} used", crate::text::size(bytes)));
+    let saved = (saved > 0).then(|| format!("{saved} saved · {} used", text::size(bytes)));
 
-    [queued, saved]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" · ")
+    text::joined([queued.as_deref(), saved.as_deref()])
 }
 
 #[cfg(test)]
@@ -1122,7 +1079,7 @@ mod tests {
     fn the_overview_leaves_out_what_there_is_none_of() {
         let bytes = 4_800_000_000;
 
-        let used = crate::text::size(bytes);
+        let used = text::size(bytes);
 
         assert_eq!(overview(0, 0, 0), "");
         assert_eq!(overview(3, 0, 0), "3 in the queue");

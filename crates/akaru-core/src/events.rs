@@ -1,4 +1,4 @@
-use akaru_types::{ExtensionId, LibraryId, ProfileId, TitleKey};
+use akaru_types::{ExtensionId, LibraryId, ProfileId, ServerId, TitleKey};
 use tokio::sync::broadcast;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +29,9 @@ pub enum DomainEvent {
     },
     LibraryChanged {
         library: LibraryId,
+    },
+    ServerConnected {
+        server: ServerId,
     },
     ScanProgress {
         library: LibraryId,

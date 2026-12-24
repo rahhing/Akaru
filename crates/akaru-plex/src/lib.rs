@@ -133,6 +133,9 @@ impl Source for PlexClient {
 
         Ok(headers)
     }
+    fn artwork_url(&self, path: &str) -> ServerResult<Url> {
+        self.connection.resource_url(path)
+    }
     async fn fetch_artwork(
         &self,
         path: &str,
