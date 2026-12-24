@@ -38,7 +38,7 @@ thread_local! {
 struct ScreenReader {
     app: AndroidApp,
     ui: Weak<AppWindow>,
-    adapter: InjectingAdapter,
+    adapter: Option<InjectingAdapter>,
     places: Places,
     changes: Pin<Box<Changes>>,
 }
@@ -50,7 +50,7 @@ struct Asked(Weak<AppWindow>);
 pub fn connect(app: AndroidApp, ui: &AppWindow) -> Result<(), jni::errors::Error> {
     let ui = ui.as_weak();
     let reader = ScreenReader {
-        adapter: adapter(&app, &ui)?,
+        adapter: Some(adapter(&app, &ui)?),
         app,
         ui,
         places: Places::default(),
@@ -147,9 +147,8 @@ impl ScreenReader {
         };
 
         if !self.is_listened_to() {
-            if let Ok(resting) = adapter(&self.app, &self.ui) {
-                self.adapter = resting;
-            }
+            drop(self.adapter.take());
+            self.adapter = adapter(&self.app, &self.ui).ok();
             return;
         }
 
@@ -160,11 +159,13 @@ impl ScreenReader {
             ..
         } = self;
 
-        adapter.update_if_active(|| {
-            changes
-                .as_ref()
-                .evaluate_as_dependency_root(|| describe_window(&ui, places))
-        });
+        if let Some(adapter) = adapter {
+            adapter.update_if_active(|| {
+                changes
+                    .as_ref()
+                    .evaluate_as_dependency_root(|| describe_window(&ui, places))
+            });
+        }
     }
 
     fn is_listened_to(&self) -> bool {
