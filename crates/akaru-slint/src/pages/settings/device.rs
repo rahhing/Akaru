@@ -4,6 +4,7 @@ use crate::{AppWindow, Form, SettingRow};
 
 const FILES: &[&str] = &[
     "library.add",
+    "link.library",
     "downloads.folder",
     "downloads.folder-reset",
     "transfer.export",
