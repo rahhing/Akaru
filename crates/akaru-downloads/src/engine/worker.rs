@@ -9,14 +9,14 @@ use tokio::fs;
 
 use super::{
     ActiveWorker, EngineInner,
-    files::map_io_error,
+    files::{delete_job_files, map_io_error},
     http_transfer::{download_attachments, download_http_with_resume},
     now_timestamp,
     progress::{SpeedMeter, maybe_emit_progress},
     update_job,
 };
 use crate::{
-    error::DownloadErrorClass,
+    error::{DownloadEngineError, DownloadErrorClass},
     hls::{download_hls_vod, hls_output_extension},
     model::{
         DownloadEvent, DownloadJob, DownloadState, EngineSettings, FileSetPayload, HlsVodPayload,
@@ -44,7 +44,7 @@ pub(super) async fn run_worker(
 
     match result {
         Ok(()) => {
-            if let Ok(updated) = update_job(&inner.store, &global_key, |entry| {
+            let kept = update_job(&inner.store, &global_key, |entry| {
                 entry.state = DownloadState::Completed;
                 entry.progress = job.progress.clone();
                 entry.progress.speed_bytes_per_sec = 0;
@@ -53,8 +53,14 @@ pub(super) async fn run_worker(
                 entry.resolved_attachment_paths = job.resolved_attachment_paths.clone();
                 entry.completed_at = Some(now_timestamp());
                 entry.updated_at = now_timestamp();
-            }) {
-                let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
+            });
+
+            match kept {
+                Ok(updated) => {
+                    let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
+                }
+                Err(DownloadEngineError::NotFound(_)) => delete_job_files(&root, &job),
+                Err(_) => {}
             }
         }
         Err(WorkerStop::Cancelled) => {}

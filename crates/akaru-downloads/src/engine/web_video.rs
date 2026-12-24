@@ -1,4 +1,6 @@
 use std::{
+    fs::File,
+    io,
     path::{Path, PathBuf},
     time::Instant,
 };
@@ -19,8 +21,42 @@ use crate::{
     download_tag, resolve_relative,
 };
 
+const MOVING: &str = "moving";
+
+struct Piece {
+    staged: PathBuf,
+    place: PathBuf,
+    relative_path: String,
+}
+
 pub(super) fn staging(target: &Path, job: &DownloadJob) -> PathBuf {
     target.with_file_name(format!(".web-{}.part", download_tag(&job.global_key)))
+}
+
+pub(super) fn moving(staging: &Path) -> bool {
+    staging.join(MOVING).exists()
+}
+
+fn publish(staging: &Path, video: &Piece, sidecars: Vec<Piece>) -> io::Result<Vec<String>> {
+    let again = moving(staging);
+    let placed = |piece: &Piece| match std::fs::rename(&piece.staged, &piece.place) {
+        Err(_) if again && piece.place.exists() => Ok(()),
+        moved => moved,
+    };
+
+    File::create(staging.join(MOVING))?;
+
+    let sidecars = sidecars
+        .into_iter()
+        .filter(|piece| placed(piece).is_ok())
+        .map(|piece| piece.relative_path)
+        .collect();
+
+    placed(video)?;
+
+    let _ = std::fs::remove_dir_all(staging);
+
+    Ok(sidecars)
 }
 
 async fn settle(
@@ -89,9 +125,14 @@ pub(super) async fn execute(
         .await
         .map_err(|e| map_io_error(&e))?;
 
+    let again = moving(&dir);
+
     let bytes = if let Ok(metadata) = fs::metadata(&file).await {
         metadata.len()
+    } else if again && let Ok(metadata) = fs::metadata(&target).await {
+        metadata.len()
     } else {
+        let mut lacking = required;
         let request = Request::Download {
             url: web.url,
             choice: planned.choice,
@@ -105,10 +146,12 @@ pub(super) async fn execute(
                 })
                 .collect(),
         };
+
         let result = Helper::default()
             .download(request, |progress| {
                 let joining = progress.step == Step::Joining;
 
+                lacking = if joining { progress.bytes } else { required };
                 if let Payload::WebVideo(payload) = &mut job.payload {
                     payload.joining = joining;
                 }
@@ -120,21 +163,25 @@ pub(super) async fn execute(
                 } else {
                     maybe_emit_progress(inner, job, last_emit);
                 }
-                if inner.disk_probe.available_bytes(root).is_ok_and(|space| {
-                    space
-                        < settings.min_free_bytes.saturating_add(if joining {
-                            progress.bytes
-                        } else {
-                            0
-                        })
-                }) {
+
+                let kept_free = settings.min_free_bytes.saturating_add(if joining {
+                    progress.bytes
+                } else {
+                    0
+                });
+
+                if inner
+                    .disk_probe
+                    .available_bytes(root)
+                    .is_ok_and(|space| space < kept_free)
+                {
                     return Err(WebVideoError::DiskFull);
                 }
                 Ok(())
             })
             .await
             .map_err(|error| match error {
-                WebVideoError::DiskFull => WorkerStop::disk_full(required),
+                WebVideoError::DiskFull => WorkerStop::disk_full(lacking),
                 _ => DownloadErrorClass::WebVideo(error).into(),
             })?;
         let actual = fs::metadata(&file)
@@ -148,12 +195,12 @@ pub(super) async fn execute(
         actual
     };
 
-    let staged = super::http_transfer::download_attachments(inner, &job.attachments, &dir).await;
+    let fetched = super::http_transfer::download_attachments(inner, &job.attachments, &dir).await;
+    let mut sidecars = Vec::new();
 
     for attachment in &job.attachments {
         let relative = &attachment.relative_path;
-        let path = resolve_relative(root, relative).map_err(|_| DownloadErrorClass::InvalidPath)?;
-        let source = match (&attachment.source, &attachment.kind) {
+        let staged = match (&attachment.source, &attachment.kind) {
             (
                 AttachmentSource::WebSubtitle,
                 AttachmentKind::Subtitle {
@@ -166,25 +213,99 @@ pub(super) async fn execute(
                 crate::sanitize_component(lang, 24),
                 crate::normalize_extension(codec)
             )),
-            _ if staged.contains(relative) => {
+            _ if again || fetched.contains(relative) => {
                 resolve_relative(&dir, relative).map_err(|_| DownloadErrorClass::InvalidPath)?
             }
             _ => continue,
         };
 
-        if fs::rename(source, path).await.is_ok() {
-            job.resolved_attachment_paths.push(relative.clone());
+        sidecars.push(Piece {
+            staged,
+            place: resolve_relative(root, relative).map_err(|_| DownloadErrorClass::InvalidPath)?,
+            relative_path: relative.clone(),
+        });
+    }
+
+    let video = Piece {
+        staged: file,
+        place: target,
+        relative_path: planned.relative_path,
+    };
+
+    job.resolved_attachment_paths =
+        publish(&dir, &video, sidecars).map_err(|error| map_io_error(&error))?;
+    job.resolved_primary_path = Some(video.relative_path);
+    job.progress.downloaded_bytes = bytes;
+    job.progress.total_bytes = Some(bytes);
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::{MOVING, Piece, publish};
+
+    fn piece(root: &std::path::Path, name: &str) -> Piece {
+        Piece {
+            staged: root.join("staging").join(name),
+            place: root.join(name),
+            relative_path: name.to_owned(),
         }
     }
 
-    fs::rename(file, &target)
-        .await
-        .map_err(|e| map_io_error(&e))?;
+    #[test]
+    fn a_finished_video_moves_with_its_sidecars() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let staging = root.join("staging");
 
-    let _ = fs::remove_dir_all(dir).await;
+        fs::create_dir(&staging).unwrap();
+        fs::write(staging.join("clip.mp4"), "video").unwrap();
+        fs::write(staging.join("clip.en.vtt"), "text").unwrap();
+        fs::write(root.join("clip.poster.jpg"), "from an earlier download").unwrap();
 
-    job.progress.downloaded_bytes = bytes;
-    job.progress.total_bytes = Some(bytes);
-    job.resolved_primary_path = Some(planned.relative_path);
-    Ok(())
+        let sidecars = vec![piece(root, "clip.en.vtt"), piece(root, "clip.poster.jpg")];
+        let moved = publish(&staging, &piece(root, "clip.mp4"), sidecars).unwrap();
+
+        assert_eq!(moved, ["clip.en.vtt"]);
+        assert_eq!(fs::read(root.join("clip.mp4")).unwrap(), b"video");
+        assert!(!staging.exists());
+    }
+
+    #[test]
+    fn an_interrupted_move_is_finished_the_next_time() {
+        for video_moved in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let staging = root.join("staging");
+
+            let video = if video_moved { root } else { &staging };
+
+            fs::create_dir(&staging).unwrap();
+            fs::write(staging.join(MOVING), "").unwrap();
+            fs::write(video.join("clip.mp4"), "video").unwrap();
+            fs::write(root.join("clip.en.vtt"), "text").unwrap();
+
+            let sidecars = vec![piece(root, "clip.en.vtt"), piece(root, "clip.poster.jpg")];
+            let moved = publish(&staging, &piece(root, "clip.mp4"), sidecars).unwrap();
+
+            assert_eq!(moved, ["clip.en.vtt"]);
+            assert_eq!(fs::read(root.join("clip.mp4")).unwrap(), b"video");
+            assert!(!staging.exists());
+        }
+    }
+
+    #[test]
+    fn a_missing_video_is_not_taken_for_a_moved_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let staging = root.join("staging");
+
+        fs::create_dir(&staging).unwrap();
+        fs::write(root.join("clip.mp4"), "from an earlier download").unwrap();
+
+        assert!(publish(&staging, &piece(root, "clip.mp4"), Vec::new()).is_err());
+    }
 }

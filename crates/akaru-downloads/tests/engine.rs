@@ -1836,27 +1836,143 @@ fn old_download_records_keep_their_variant_indices() {
 }
 
 #[cfg(unix)]
-#[tokio::test]
-async fn web_video_pauses_and_reuses_the_partial_file() {
+fn runs_with_helper(test: &str, helper: &str) -> bool {
     use std::{env, os::unix::fs::PermissionsExt, process::Command};
 
+    const CHILD: &str = "AKARU_TEST_WITH_HELPER";
+
+    if env::var_os(CHILD).is_some() {
+        return true;
+    }
+
+    let dir = tempdir().unwrap();
+    let script = dir.path().join("helper");
+    let body = format!(
+        r#"#!/bin/sh
+read -r request
+path=$(printf '%s' "$request" | sed -n 's/.*"file":"\([^"]*\)".*/\1/p')
+test -n "$path" || exit 1
+{helper}
+"#
+    );
+
+    fs::write(&script, body).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+
+    let status = Command::new(env::current_exe().unwrap())
+        .args(["--exact", test])
+        .env(CHILD, "1")
+        .env("AKARU_YTDLP", &script)
+        .status()
+        .unwrap();
+
+    assert!(status.success());
+
+    false
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn joining_waits_until_there_is_room_for_the_result() {
+    use akaru_downloads::{WebVideoFile, WebVideoPayload, WebVideoPlan};
+    use akaru_web_video::{WebChoice, WebLink};
+
+    let helper = r#"
+echo run >> "$path.runs"
+if [ "$(wc -l < "$path.runs")" -gt 1 ]; then
+    printf 123456 > "$path"
+    printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
+    exit
+fi
+echo '{"type":"progress","bytes":4096,"total":4096,"speed":0,"step":"joining"}'
+read -r stop
+"#;
+
+    if !runs_with_helper("joining_waits_until_there_is_room_for_the_result", helper) {
+        return;
+    }
+
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("downloads");
+    let reserve = EngineSettings::default().min_free_bytes;
+    let probe = Arc::new(MockProbe(AtomicU64::new(reserve + 1024)));
+
+    let engine = DownloadEngine::with_probe(
+        Arc::new(Store::open(dir.path().join("db.redb")).unwrap()),
+        tokio::runtime::Handle::current(),
+        Some(root.clone()),
+        AddressPolicy::PublicOnly,
+        probe.clone(),
+    )
+    .unwrap();
+
+    engine
+        .enqueue(EnqueueRequest {
+            profile_id: ProfileId::new("p1"),
+            global_key: "web:long".into(),
+            canonical_title: None,
+            canonical_episode: None,
+            source: SourceKind::WebVideo { site: "Web".into() },
+            metadata: meta_episode("Long", "Videos", 1, 1),
+            payload: Payload::WebVideo(WebVideoPayload {
+                url: WebLink::parse("https://example.org/long").unwrap(),
+                plan: WebVideoPlan::File(WebVideoFile {
+                    choice: WebChoice {
+                        id: "long".into(),
+                        format: "1".into(),
+                        audio: Some("2".into()),
+                    },
+                    relative_path: "Web/Videos/Long [1].mp4".into(),
+                    bytes: None,
+                }),
+                joining: false,
+            }),
+            attachments: Vec::new(),
+        })
+        .unwrap();
+    wait_for_state(&engine, "web:long", |state| {
+        matches!(
+            state,
+            DownloadState::Waiting {
+                reason: WaitReason::DiskFull {
+                    required_bytes: Some(4096),
+                    ..
+                }
+            }
+        )
+    })
+    .await;
+
+    engine.update_settings(engine.settings()).unwrap();
+    sleep(Duration::from_millis(100)).await;
+
+    assert!(engine.queue_halt().is_some());
+
+    probe.0.store(reserve + 8192, Ordering::SeqCst);
+    engine.update_settings(engine.settings()).unwrap();
+    wait_for_state(&engine, "web:long", |state| {
+        *state == DownloadState::Completed
+    })
+    .await;
+
+    assert_eq!(
+        fs::read(root.join("Web/Videos/Long [1].mp4")).unwrap(),
+        b"123456"
+    );
+
+    engine.shutdown().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn web_video_pauses_and_reuses_the_partial_file() {
     use akaru_downloads::{
         Attachment, AttachmentKind, AttachmentSource, DownloadEngineError, WebVideoFile,
         WebVideoPayload, WebVideoPlan,
     };
     use akaru_web_video::{WebChoice, WebLink};
 
-    let dir = tempdir().unwrap();
-    let root = dir.path().join("downloads");
-    let script = dir.path().join("helper");
-
-    if env::var_os("AKARU_TEST_WEB_TRANSFER").is_none() {
-        fs::write(
-            &script,
-            r#"#!/bin/sh
-read -r request
-path=$(printf '%s' "$request" | sed -n 's/.*"file":"\([^"]*\)".*/\1/p')
-test -n "$path" || exit 1
+    let helper = r#"
 if [ ! -e "$path.part" ]; then
     printf 123 > "$path.part"
     echo '{"type":"progress","bytes":3,"total":6,"speed":1,"step":"joining"}'
@@ -1867,23 +1983,14 @@ printf 456 >> "$path.part"
 mv "$path.part" "$path"
 printf WEBVTT > "${path%.*}.en.vtt"
 printf '{"type":"done","bytes":6,"file":"%s","subtitles":[]}\n' "$path"
-"#,
-        )
-        .unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+"#;
 
-        let status = Command::new(env::current_exe().unwrap())
-            .args(["--exact", "web_video_pauses_and_reuses_the_partial_file"])
-            .env("AKARU_TEST_WEB_TRANSFER", "1")
-            .env("AKARU_YTDLP", &script)
-            .status()
-            .unwrap();
-
-        assert!(status.success());
-
+    if !runs_with_helper("web_video_pauses_and_reuses_the_partial_file", helper) {
         return;
     }
 
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("downloads");
     let saved = root.join("Web/Videos/Sample [1].mp4");
     let poster = saved.with_extension("poster.jpg");
     let text = saved.with_extension("en.vtt");

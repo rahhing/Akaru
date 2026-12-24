@@ -89,7 +89,18 @@ pub(super) fn delete_job_files(root: &Path, job: &DownloadJob) {
             if let Some(file) = web.file()
                 && let Ok(target) = resolve_relative(root, &file.relative_path)
             {
-                let _ = std::fs::remove_dir_all(super::web_video::staging(&target, job));
+                let staging = super::web_video::staging(&target, job);
+
+                if super::web_video::moving(&staging) {
+                    paths_to_delete.insert(file.relative_path.clone());
+                    paths_to_delete.extend(
+                        job.attachments
+                            .iter()
+                            .map(|attachment| attachment.relative_path.clone()),
+                    );
+                }
+
+                let _ = std::fs::remove_dir_all(staging);
             }
         }
         Payload::HttpFile(http) => {
