@@ -2483,7 +2483,9 @@ impl PlayerController {
         };
 
         data.set_preview_time(clock::short_time(at).into());
-        crate::motor::chapter_passes(&ui, data.get_preview_chapter().as_str(), &chapter);
+        if self.preview_timer.running() {
+            crate::motor::chapter_passes(&ui, data.get_preview_chapter().as_str(), &chapter);
+        }
         data.set_preview_chapter(chapter.into());
 
         if let Some(previews) = self.previews.borrow_mut().as_mut() {
