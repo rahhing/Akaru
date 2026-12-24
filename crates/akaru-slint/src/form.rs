@@ -28,6 +28,22 @@ pub fn connect(ui: &AppWindow, touch: bool) {
     });
 }
 
+pub fn fills_screen(ui: &AppWindow) -> bool {
+    if cfg!(target_os = "ios") {
+        ui.global::<VideoData>().get_fullscreen()
+    } else {
+        ui.window().is_fullscreen()
+    }
+}
+
+pub fn fill_screen(ui: &AppWindow, on: bool) {
+    if !cfg!(target_os = "ios") {
+        ui.window().set_fullscreen(on);
+    }
+
+    ui.global::<VideoData>().set_fullscreen(on);
+}
+
 pub fn show_seen(ui: &AppWindow, seen: bool) {
     let motion = ui.global::<Motion>();
 

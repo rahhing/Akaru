@@ -132,7 +132,7 @@ pub fn connect(ui: &AppWindow) {
                 }
 
                 match event {
-                    WindowEvent::Resized(_) => {
+                    WindowEvent::Resized(_) if !cfg!(mobile) => {
                         if let Some(ui) = weak.upgrade() {
                             let fullscreen = native.fullscreen().is_some();
 
