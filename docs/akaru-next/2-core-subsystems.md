@@ -1019,8 +1019,8 @@ the same authenticated keys.
   opening it costs one request of its shared limit. Web novels come from
   [MangaUpdates](https://api.mangaupdates.com/v1) (`akaru-metadata/src/mangaupdates.rs`), which knows
   Korean, Chinese and Japanese web novels, their covers, scores, genres, other names and
-  recommendations. It needs no key. Requests are 1.1 seconds apart for the whole app and name
-  only the software. Both sources keep their answers for 30 days: a saved page shows at once, is
+  recommendations. Its status is free text of any length, of which the first line is kept. It needs
+  no key. Requests are 1.1 seconds apart for the whole app and name only the software. Both sources keep their answers for 30 days: a saved page shows at once, is
   renewed in the background once it is older than six hours (a single novel after three days), and is
   all that is asked for offline. Adult genres are always left out, "Mature" unless the tracking
   account allows adult content.

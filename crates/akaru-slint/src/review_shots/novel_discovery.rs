@@ -257,7 +257,8 @@ fn review_novel_discovery() {
                 votes: 294,
                 authors: vec!["Winter Quill".into()],
                 year: "2025".into(),
-                status: "109 chapters (Complete)".into(),
+                status: "551 chapters on the web, 23 digital and 20 printed volumes (Complete)"
+                    .into(),
                 genres: vec!["Fantasy".into(), "Adventure".into()],
                 description: STORY.into(),
                 url: "https://www.mangaupdates.com/series/1".into(),

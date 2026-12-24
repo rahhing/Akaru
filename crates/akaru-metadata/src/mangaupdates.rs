@@ -328,8 +328,7 @@ impl Series {
         let votes = self.rating_votes.unwrap_or_default();
         let status = self
             .status
-            .filter(|s| !s.trim().is_empty())
-            .map(|s| clean(&s))
+            .and_then(|s| s.lines().map(clean).find(|line| !line.is_empty()))
             .unwrap_or_else(|| match self.completed {
                 Some(true) => "Complete".into(),
                 Some(false) => "Ongoing".into(),
@@ -492,6 +491,30 @@ mod tests {
 
             assert_eq!(super::clean(&text), "A bird returns.");
         }
+    }
+
+    #[test]
+    fn a_long_status_keeps_its_first_line() {
+        let status = |text: Value| {
+            let mut item = record();
+
+            item["status"] = text;
+            item["completed"] = json!(true);
+            serde_json::from_value::<Series>(item)
+                .unwrap()
+                .novel(false)
+                .unwrap()
+                .status
+        };
+
+        assert_eq!(
+            status(json!(
+                "\n**551 WN Chapters** (Complete)\n23 Digital Volumes\n\nParts:\nPart 1: Ch. 1–188"
+            )),
+            "551 WN Chapters (Complete)"
+        );
+        assert_eq!(status(json!(" \n ")), "Complete");
+        assert_eq!(status(Value::Null), "Complete");
     }
 
     #[test]

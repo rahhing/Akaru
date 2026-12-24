@@ -241,7 +241,8 @@ component HeadFacts inherits HorizontalLayout {
     for fact[index] in root.facts: Fact {
         text: fact;
         font-size: root.size;
-        overflow: index == root.facts.length - 1 ? elide : clip;
+        overflow: index == root.facts.length - 1 || fact.character-count > 32 ? elide : clip;
+        visible: self.width >= min(self.preferred-width, 72px);
     }
 }
 
