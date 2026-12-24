@@ -20,7 +20,7 @@ use akaru_focus::{Flow, Focus, ItemKey, Key, Row, RowId, Target};
 use akaru_player::{
     Completion, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent, PlayerSession,
     PlayerSnapshot, PreviewFrame, ProtocolStream, SeekMode, SeekTarget, SessionConfig,
-    ShaderPreset, StartupProfile, ThumbnailRequest, TrackTarget, VideoFit,
+    ShaderPreset, SnapshotChanges, StartupProfile, ThumbnailRequest, TrackTarget, VideoFit,
     display::DynamicRange,
     keymap::{PlayerAction, PlayerKeymap, VOLUME_STEP},
     markers::{self, SeekSegment as CoreSegment},
@@ -36,6 +36,7 @@ use slint::{
     ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer,
     TimerMode, VecModel,
 };
+use tokio::sync::Notify;
 
 use super::{Command, Context, Controller};
 use crate::{
@@ -111,6 +112,7 @@ pub struct PlayerHost {
     attaching: Cell<bool>,
     attach_error: RefCell<Option<PlayerSetupError>>,
     current: Rc<RefCell<Weak<PlayerController>>>,
+    frame: Cell<[f32; 5]>,
     report: RefCell<Report>,
     seeks: Arc<AtomicU8>,
     torrent: OnceCell<Arc<TorrentSession>>,
@@ -158,9 +160,20 @@ pub struct Summary {
 }
 
 impl PlayerHost {
-    pub fn start(_ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
+    pub fn start() -> Result<Rc<Self>, PlayerSetupError> {
+        Self::with(if cfg!(target_os = "ios") {
+            StartupProfile::metal_layer()
+        } else {
+            StartupProfile::render_api()
+        })
+    }
+
+    pub fn for_a_trailer() -> Result<Rc<Self>, PlayerSetupError> {
+        Self::with(StartupProfile::render_api())
+    }
+
+    fn with(profile: StartupProfile) -> Result<Rc<Self>, PlayerSetupError> {
         let seeks = Arc::new(AtomicU8::new(0));
-        let profile = StartupProfile::render_api();
         #[cfg(target_os = "android")]
         let profile = crate::mobile::with_subtitle_font(profile);
 
@@ -172,6 +185,7 @@ impl PlayerHost {
             attaching: Cell::new(false),
             attach_error: RefCell::new(None),
             current: Rc::new(RefCell::new(Weak::new())),
+            frame: Cell::default(),
             report: RefCell::new(Report::default()),
             seeks,
             torrent: OnceCell::new(),
@@ -306,7 +320,7 @@ impl PlayerHost {
         self.presenter.borrow().clone()
     }
 
-    fn install_presenter(&self, ui: &AppWindow, presenter: DesktopPresenter) {
+    fn install_presenter(self: &Rc<Self>, ui: &AppWindow, presenter: DesktopPresenter) {
         let dispatch = self.current.clone();
 
         presenter.set_visible(false);
@@ -317,70 +331,121 @@ impl PlayerHost {
         });
 
         let video = ui.global::<VideoData>();
-        let presenter = Rc::new(presenter);
-        let weak = Rc::downgrade(&presenter);
-        let update_frost = move |regions: ModelRc<VideoFrostRect>| {
-            if let Some(presenter) = weak.upgrade() {
-                let regions: Vec<_> = regions
-                    .iter()
-                    .filter(|region| {
-                        region.width > 0.0 && region.height > 0.0 && region.strength > 0.0
-                    })
-                    .map(|region| FrostRegion {
-                        x: region.x,
-                        y: region.y,
-                        width: region.width,
-                        height: region.height,
-                        radius: region.radius,
-                        scale: region.scale,
-                        strength: region.strength,
-                    })
-                    .collect();
-
-                presenter.set_frost_regions((!regions.is_empty()).then(|| regions.into()));
-            }
-        };
-
-        let framed = Rc::downgrade(&presenter);
-        let window = ui.as_weak();
-
-        let place_video = move |x: f32, y: f32, width: f32, height: f32, corner: f32| {
-            if let (Some(presenter), Some(ui)) = (framed.upgrade(), window.upgrade()) {
-                let scale = ui.window().scale_factor();
-                let size = ui.window().size().to_logical(scale);
-
-                presenter.set_video_frame(framed_video(
-                    [x, y, width, height, corner],
-                    [size.width, size.height],
-                    scale,
-                ));
-            }
-        };
-
-        update_frost(video.get_frost_regions());
-        video.set_video_moves(presenter.moves_video());
-        video.on_video_frame_changed(place_video);
-        if presenter.path() != PresentationPath::Software {
-            video.on_frost_changed(update_frost);
-        }
-
         let weak = ui.as_weak();
 
+        video.set_video_moves(presenter.moves_video());
         presenter.on_software_frame(move |image| {
             if let Some(ui) = weak.upgrade() {
                 ui.global::<VideoData>().set_still(image);
             }
         });
 
-        self.presenter.replace(Some(presenter));
+        if presenter.path() == PresentationPath::MetalLayer {
+            self.hear_news();
+        }
+
+        self.presenter.replace(Some(Rc::new(presenter)));
+        self.place_video(ui);
+        self.frost(&video.get_frost_regions());
     }
 
-    fn try_software(&self, ui: &AppWindow) {
+    fn follow_stage(self: &Rc<Self>, ui: &AppWindow) {
+        let video = ui.global::<VideoData>();
+        let window = ui.as_weak();
+        let framed = Rc::downgrade(self);
+        let frosted = Rc::downgrade(self);
+
+        video.on_video_frame_changed(move |x, y, width, height, corner| {
+            if let (Some(host), Some(ui)) = (framed.upgrade(), window.upgrade()) {
+                host.frame.set([x, y, width, height, corner]);
+                host.place_video(&ui);
+            }
+        });
+        video.on_frost_changed(move |regions| {
+            if let Some(host) = frosted.upgrade() {
+                host.frost(&regions);
+            }
+        });
+    }
+
+    fn place_video(&self, ui: &AppWindow) {
         let Some(presenter) = self.presenter() else {
             return;
         };
+        let scale = ui.window().scale_factor();
+        let size = ui.window().size().to_logical(scale);
 
-        if presenter.path() != PresentationPath::OpenGlUnderlay || presenter.failure().is_none() {
+        presenter.set_video_frame(framed_video(
+            self.frame.get(),
+            [size.width, size.height],
+            scale,
+        ));
+    }
+
+    fn frost(&self, regions: &ModelRc<VideoFrostRect>) {
+        let Some(presenter) = self.presenter() else {
+            return;
+        };
+        let regions: Vec<_> = regions
+            .iter()
+            .filter(|region| region.width > 0.0 && region.height > 0.0 && region.strength > 0.0)
+            .map(|region| FrostRegion {
+                x: region.x,
+                y: region.y,
+                width: region.width,
+                height: region.height,
+                radius: region.radius,
+                scale: region.scale,
+                strength: region.strength,
+            })
+            .collect();
+
+        presenter.set_frost_regions((!regions.is_empty()).then(|| regions.into()));
+    }
+
+    fn hear_news(self: &Rc<Self>) {
+        let news = Arc::new(Notify::new());
+        let bell = Arc::clone(&news);
+        let host = Rc::downgrade(self);
+        let told = SnapshotChanges::PHASE
+            | SnapshotChanges::PAUSE
+            | SnapshotChanges::BUFFERING
+            | SnapshotChanges::SEEKING
+            | SnapshotChanges::TRACKS
+            | SnapshotChanges::VIDEO;
+
+        self.session.snapshots().watch(move |changes| {
+            if changes.intersects(told) {
+                bell.notify_one();
+            }
+        });
+
+        let _task = slint::spawn_local(async move {
+            loop {
+                news.notified().await;
+
+                let Some(host) = host.upgrade() else {
+                    return;
+                };
+                let controller = host.current.borrow().upgrade();
+
+                if let Some(controller) = controller.filter(|page| !page.left.get()) {
+                    controller.sync();
+                }
+            }
+        });
+    }
+
+    fn try_software(self: &Rc<Self>, ui: &AppWindow) {
+        let Some(presenter) = self.presenter() else {
+            return;
+        };
+        let replaceable = matches!(
+            presenter.path(),
+            PresentationPath::MetalLayer | PresentationPath::OpenGlUnderlay
+        );
+
+        if !replaceable || presenter.failure().is_none() {
             return;
         }
 
@@ -419,7 +484,10 @@ impl PlayerHost {
             return;
         };
 
-        data.set_subsurface(presenter.path() == PresentationPath::WaylandSubsurface);
+        data.set_subsurface(matches!(
+            presenter.path(),
+            PresentationPath::MetalLayer | PresentationPath::WaylandSubsurface
+        ));
         presenter.set_visible(true);
 
         let weak = Rc::downgrade(&controller);
@@ -1055,6 +1123,7 @@ impl PlayerController {
         if let Some(host) = &controller.host {
             *host.current.borrow_mut() = Rc::downgrade(&controller);
             *host.report.borrow_mut() = Report::default();
+            host.follow_stage(ui);
 
             let preference = if preferences.force_opengl {
                 PresenterPreference::OpenGl
@@ -1877,7 +1946,12 @@ impl PlayerController {
         self.host
             .as_ref()
             .and_then(|host| host.presenter())
-            .is_none_or(|presenter| presenter.path() != PresentationPath::Software)
+            .is_none_or(|presenter| {
+                !matches!(
+                    presenter.path(),
+                    PresentationPath::MetalLayer | PresentationPath::Software
+                )
+            })
     }
 
     fn restore_shader(&self) {
@@ -2725,9 +2799,24 @@ impl PlayerController {
     fn restore_fit(&self) {
         let fit = self.ctx.video_fit.get();
 
-        if fit != VideoFit::default() {
+        if !self.fitted_by_presenter(fit) && fit != VideoFit::default() {
             self.send(PlayerCommand::SetVideoFit(fit));
         }
+    }
+
+    fn fit_video(&self, fit: VideoFit) {
+        self.ctx.video_fit.set(fit);
+
+        if !self.fitted_by_presenter(fit) {
+            self.send(PlayerCommand::SetVideoFit(fit));
+        }
+    }
+
+    fn fitted_by_presenter(&self, fit: VideoFit) -> bool {
+        self.host
+            .as_ref()
+            .and_then(|host| host.presenter())
+            .is_some_and(|presenter| presenter.fit_video(fit))
     }
 
     fn return_to_settings(&self, row: i32) {
@@ -2856,8 +2945,7 @@ impl PlayerController {
                     .ok()
                     .and_then(|index| VideoFit::ALL.get(index).copied())
                 {
-                    self.ctx.video_fit.set(fit);
-                    self.send(PlayerCommand::SetVideoFit(fit));
+                    self.fit_video(fit);
                 }
 
                 self.return_to_settings(PICTURE_ROW);
@@ -2953,6 +3041,7 @@ impl PlayerController {
         data.set_volume_limit(snapshot.volume_limit() as f32);
         if let Some(presenter) = self.host.as_ref().and_then(|host| host.presenter()) {
             data.set_video_moves(presenter.moves_video());
+            presenter.follow_film();
         }
         clock::publish(&data, &snapshot, live);
         self.sync_tracks(&data, &snapshot);

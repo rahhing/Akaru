@@ -140,8 +140,7 @@ impl PlayerController {
             VideoFit::default()
         };
 
-        self.ctx.video_fit.set(fit);
-        self.send(PlayerCommand::SetVideoFit(fit));
+        self.fit_video(fit);
     }
 }
 
