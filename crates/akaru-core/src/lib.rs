@@ -2,7 +2,6 @@ pub mod bridge;
 mod data_directory;
 pub mod diagnostics;
 mod events;
-mod moving_home;
 mod profiles;
 pub mod records;
 mod scope;
@@ -12,6 +11,7 @@ use std::{future::Future, path::PathBuf, sync::Arc, thread};
 
 use akaru_secrets::SecretStore;
 use akaru_store::{Store, StoreError};
+pub use akaru_store::{present_path, remembered_path};
 use akaru_types::{ProfileId, TitleKey};
 #[cfg(target_os = "android")]
 pub use data_directory::keep_data_in;
@@ -20,7 +20,6 @@ pub use data_directory::{
     runtime_directory,
 };
 pub use events::DomainEvent;
-pub use moving_home::{present_path, remembered_path};
 use parking_lot::RwLock;
 pub use profiles::{
     MAX_AVATAR_BYTES, Profile, ProfileDetails, ProfileError, ProfileKind, ProfilePin,

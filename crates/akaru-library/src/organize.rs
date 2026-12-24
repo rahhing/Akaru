@@ -380,9 +380,8 @@ impl Library {
         let file = store::required(&read, id)?.file;
         let title = usable_title(&file)?.clone();
 
-        let from_directory = store::roots_path(&read, &file.root)?
-            .ok_or_else(|| OrganizeError::UnknownRoot(file.root.clone()))?
-            .into_path();
+        let from_directory = store::root_directory(&read, &file.root)?
+            .ok_or_else(|| OrganizeError::UnknownRoot(file.root.clone()))?;
         let from_root = LibraryRoot::new(file.root.clone(), from_directory);
         let to = template.render(&file, title_name)?;
 
@@ -440,7 +439,7 @@ impl Library {
         let write = self.store.write()?;
 
         store::write_counter(&write, MOVE_SEQUENCE, id.0)?;
-        store::bind(&write, &preview.to_root.id, &record.to_directory)?;
+        store::bind(&write, &preview.to_root.id, &preview.to_root.directory)?;
         write.open(&JOURNAL)?.insert(id.0, &record)?;
         {
             let mut pending = write.open(&PENDING)?;

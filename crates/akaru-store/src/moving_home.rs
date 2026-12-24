@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    env,
+    path::{Path, PathBuf},
+};
 
 const HOME: &str = "~";
 
@@ -11,7 +14,7 @@ pub fn present_path(path: &Path) -> PathBuf {
 }
 
 fn moving_home() -> Option<PathBuf> {
-    cfg!(target_os = "ios").then(dirs::home_dir).flatten()
+    cfg!(target_os = "ios").then(env::home_dir).flatten()
 }
 
 fn remembered(path: &Path, home: Option<&Path>) -> PathBuf {

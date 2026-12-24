@@ -148,9 +148,9 @@ and the Android tools. It proves that the code fits those systems; it does not b
 Some things differ on a real phone from every simulator, and only this keeps them in order:
 
 - An iPhone moves the folder of an app, for example with an update or a new language. A path that is
-  stored goes through `akaru_core::remembered_path` and comes back through `present_path`, which
-  keep it relative to that folder. The library folder and the places in one's own manga and books
-  are stored that way.
+  stored goes through `akaru_store::remembered_path` and comes back through `present_path`, which
+  keep it relative to that folder. The library folder, in the settings and in the index of its
+  files, and the places in one's own manga and books are stored that way.
 - An app on an iPhone may write only into `Documents`, `Library` and `tmp`. A simulator allows more.
 - Downloads and voices can be fetched again, so they stay out of the backup of an iPhone
   (`App::replaceable_folders`).
