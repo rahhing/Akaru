@@ -211,9 +211,8 @@ it for touch phones and TVs.
 | Phone | Android phones | iPhone | [6.3.3](#633-phone) |
 | TV | Android TV | tvOS | [6.3.4](#634-tv) |
 
-Seanime's layout is used on every form factor except phones (decision D14). The device class
-decides the shell, not the window: iPhone on Apple; on Android, a device whose smallest screen
-width is under 600 dp. Window width only changes the layout inside a shell.
+Touch decides between the desktop and the phone form, and then the shape of the window
+([part 8](8-phones-and-tablets.md), decision D14).
 
 ### 6.3.1 Desktop
 
@@ -268,54 +267,16 @@ fixed, and read its offset for the dimming in [6.5.4](#654-banners).
 
 ### 6.3.2 Tablet
 
-Tablets use the desktop shell at every width, with the touch rules of [6.8.2](#682-pointer-and-touch):
-- no hover popups;
-- a long press opens the context menu;
-- hover effects return when a trackpad or mouse is attached.
-
-Narrow windows depart from Seanime's below-1024 px behaviour:
-- **640–1023 px** (a portrait tablet, or half of a split screen): the rail stays and only the top
-  menu hides. Seanime would hide the rail too, leaving a portrait tablet with nothing but a menu
-  button.
-- **Below 640 px** (a narrow split-screen or Slide Over window): Seanime's menu button and
-  drawer.
+A tablet lying on its side uses the desktop shell and all nine styles, with the touch rules of
+[6.8.2](#682-pointer-and-touch): no hover popups, targets of at least 44 px, and a long press for
+the context menu. An upright tablet uses the phone form with wider margins and larger type.
+[Part 8](8-phones-and-tablets.md) has the sizes.
 
 ### 6.3.3 Phone
 
-Seanime has no phone shell: below 1024 px it shows the top bar with a hamburger and the left
-drawer. Akaru keeps the rest of that layout, but uses a bottom bar for the main destinations. A
-top-left hamburger is out of thumb reach and hides where you are (decision D15).
-
-**Bottom bar**
-
-| Platform | Drawn by | Look |
-|---|---|---|
-| Android | Slint | 64 px tall plus the gesture inset, on `paper`, with a `border` line on top. Icons are 24 px in `muted`; the current one is white on a 56 × 32 px `subtle` pill. Labels are 12 px. |
-| iPhone | the native tab bar (D15) | the same icons, as template images |
-
-- **Slots:** Home, Libraries (Schedule when no server is connected), My lists, Discover, More.
-- **More** opens the drawer, which lists every other rail item in rail order, then the bottom
-  group.
-
-**Top bar**
-- Transparent over the banner: 56 px tall plus the status bar inset.
-- The Akaru mark at the left; Spotlight and the profile avatar at the right.
-- This replaces Seanime's 80 px bar with its hamburger.
-
-**Pages** follow Seanime's layout below 1024 px:
-- poster grids have two columns;
-- below 768 px, rails show one episode card at a time and have no dots;
-- there are no hover popups;
-- the Discover hero is hidden, and Home's Continue watching hero becomes the plain Continue
-  Watching rail;
-- the title page banner is 320 px tall under a 70 % dim, with a centred 150 px cover and a
-  centred title;
-- the list editor is a sheet instead of a popover.
-
-**Touch**
-- Tap opens an item.
-- A long press opens the context menu; on iOS this is the native preview menu.
-- Rails scroll with momentum.
+Phones get their own Home and navigation in every style that suits an upright screen, with Deck as
+the default. Stage and Magazine are left out there. The layout, the gestures and what a phone
+leaves out are in [part 8](8-phones-and-tablets.md).
 
 ### 6.3.4 TV
 
@@ -2644,8 +2605,10 @@ until the app closes, as before. How the sound is made louder is in
 
 **Touch**
 - A tap toggles the controls; they hide again after 3 s.
-- A horizontal swipe seeks, as in Seanime.
+- A horizontal swipe seeks, as in Seanime. A swipe up or down on the right changes the volume.
+- Two taps on a side jump 10 seconds. Holding a finger down plays faster until it lifts.
 - A pinch switches between fitting and filling the screen.
+- Pulling the upright picture down leaves the player.
 
 **TV**
 - Controls hide after 4 s.
@@ -3140,8 +3103,8 @@ Each preset is a background and accent pair.
 
 | # | Decision | Recommendation | Alternatives |
 |---|---|---|---|
-| D14 | Shell on Apple platforms | **Decided:** Seanime's layout on every form factor except phones. macOS, iPadOS and tvOS use the rail; iPhone uses the bottom bar of D15 ([6.3](#63-shell-per-form-factor)) | Native chrome on iPhone and Apple TV with Seanime styling inside; native chrome everywhere |
-| D15 | Phone navigation | **Decided:** a bottom bar on phones: Home, Libraries (or Schedule), My lists, Discover and More, with More opening Seanime's drawer. The native tab bar on iPhone; drawn in Slint on Android ([6.3.3](#633-phone)) | Seanime's own layout below 1024 px: an 80 px top bar with a hamburger that opens the left drawer |
+| D14 | Shell on phones and tablets | **Decided:** the same interface everywhere, laid out again for a finger. Each style brings its own phone form, or is left out on phones ([part 8](8-phones-and-tablets.md)) | Seanime’s layout with a bottom bar on phones; native chrome on every Apple device |
+| D15 | Phone navigation | **Decided:** each phone style draws its own navigation at the thumb. Deck shows the name of the page and opens every place from it ([part 8](8-phones-and-tablets.md)) | One bottom bar with five slots for every style; a hamburger with a drawer |
 | D16 | Themes | **Decided:** dark and light schemes, chosen per profile in Settings → Appearance and applied live. The scheme is a theme parameter and components use semantic tokens ([6.4.2](#642-themes)) | Dark only; hard-code dark |
 | D17 | Trailers without a web view | **Decided:** never YouTube's embedded player. <ul><li>Server trailers first.</li><li>YouTube trailers come from a resolver script that Akaru maintains. It runs on the extension runtime (Boa) and updates through the marketplace without an app release.</li><li>Banner and card previews play muted in one low-resolution mpv instance shared by every banner and popup. The Trailer button plays in Akaru's own player.</li><li>If resolution fails, the artwork stays still and "Open on YouTube" is offered as an explicit link to the browser.</li><li>The resolver is off in store builds (D13).</li></ul> | <ul><li>`rustypipe`: GPL-3.0, but it links QuickJS, a C library.</li><li>Server trailers only.</li><li>YouTube's embedded player.</li></ul> |
 

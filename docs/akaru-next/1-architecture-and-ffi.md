@@ -730,8 +730,9 @@ the floor.
 - iPadOS: the macOS shell at every width, keeping the rail in narrow windows
   ([part 6, section 6.3.2](6-interface-and-experience.md#632-tablet)); multi-window, Stage
   Manager, pointer hover effects, keyboard shortcuts.
-- iPhone: the native tab bar is the phone bottom bar (decision D15) and Seanime's pages render
-  inside it; sheets with detents and swipe actions stay native.
+- iPhone, in this SwiftUI app: the native tab bar with Seanime's pages inside it; sheets with
+  detents and swipe actions stay native. The shared interface has phone forms of its own
+  (decision D15, [part 8](8-phones-and-tablets.md)).
 - tvOS: the Seanime rail, expanding with labels when focus enters it, on the system focus engine
   (`.focusSection()`, `prefersDefaultFocus`, `@FocusState` for focus memory); Top Shelf
   extension.

@@ -9,6 +9,9 @@ The first native Akaru app for iPhone and iPad. SwiftUI draws every page; the Ru
 is the reference for each page, and [part 6](6-interface-and-experience.md) sets the shell per
 form factor.
 
+This SwiftUI app and the shared interface on phones ([part 8](8-phones-and-tablets.md)) exist side
+by side until the owner has chosen between them.
+
 ## Layout
 
 | Path | What it holds |
@@ -29,7 +32,7 @@ form factor.
 
 ### Shells
 
-- **iPhone:** the native tab bar (decision D15) with Home, Libraries, Search and Settings. Each
+- **iPhone:** the native tab bar with Home, Libraries, Search and Settings. Each
   tab owns a `NavigationStack`; the title page, library grids and the server list push onto it.
   Home floats a 56 pt bar over the hero with the Akaru mark, source menu, Search and profile
   button. The bar gains an opaque background as the rails scroll underneath.

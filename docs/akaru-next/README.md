@@ -19,6 +19,7 @@ ecosystem that can consume the Seanime marketplace.
 | 5 | [Roadmap](5-roadmap.md) | Phases with exit criteria, the feature parity matrix, v2 to v3 data migration, cutover, risks |
 | 6 | [Interface and experience](6-interface-and-experience.md) | The Seanime-based interface: information architecture, shell per form factor, visual language, components, pages, player chrome, interaction, settings, and how fidelity is checked |
 | 7 | [iOS and iPadOS app](7-ios-app.md) | Milestone 1 of the native iPhone and iPad app: layout, commands, verification, FFI additions and the gaps for milestone 2 |
+| 8 | [Phones and tablets](8-phones-and-tablets.md) | The interface on a touch screen: forms, styles, gestures, what is left out, the app shell and the tests |
 
 ## Executive summary
 
@@ -45,7 +46,7 @@ torrent, an online provider, or a device on Akaru Link. One Play button picks th
 | Area | Decision | Why |
 |---|---|---|
 | Core | Rust, edition 2024, one Cargo workspace | Shared engine for every platform, memory safety, performance |
-| Interface | Seanime's information architecture, layout, visual language and interactions on every platform, redrawn natively, with a bottom bar on phones | The navigation and feel the owner prefers; one design across all form factors |
+| Interface | Seanime's information architecture, layout, visual language and interactions on every platform, redrawn natively, with its own form on phones | The navigation and feel the owner prefers; one design across all form factors |
 | Apple UI | SwiftUI, with AppKit/UIKit where SwiftUI falls short | Native rendering, input, text and accessibility; no private APIs |
 | Other UI | Slint on Linux, Windows, Android, Android TV | Native-compiled declarative UI with no web runtime |
 | Boundary | UniFFI proc-macro facade for Swift; Slint consumes the same facade in-process | Typed, async and coarse; the Element X / matrix-rust-sdk pattern |
@@ -119,8 +120,8 @@ Each is discussed where it arises; the recommendation is listed first.
 | D11 | tvOS on a Tier 3 Rust target | Accept: pinned nightly with `build-std` for the tvOS slice only | Drop tvOS |
 | D12 | Repository layout | Same repository; Rust workspace at the root; Flutter moves to `legacy/` at cutover | New repository |
 | D13 | Store-distributed builds (App Store, Play) | Extension repositories and torrent features off by default there; full features through direct distribution | Same features everywhere, accepting review risk |
-| D14 | Shell on Apple platforms | **Decided:** Seanime's layout on every form factor except phones; macOS, iPadOS and tvOS use the icon rail, iPhone uses the phone bottom bar ([part 6, section 6.3](6-interface-and-experience.md#63-shell-per-form-factor)) | Native chrome on iPhone and Apple TV with Seanime styling inside; native chrome everywhere |
-| D15 | Phone navigation | **Decided:** a bottom bar on phones (Home, Libraries or Schedule, My lists, Discover, More) styled like Seanime, native on iPhone ([part 6, section 6.3.3](6-interface-and-experience.md#633-phone)) | Seanime's own phone layout: a top bar with a hamburger and the left drawer |
+| D14 | Shell on phones and tablets | **Decided:** the same interface everywhere, laid out again for a finger, with a phone form per style ([part 8](8-phones-and-tablets.md)) | Seanime’s layout with a bottom bar on phones; native chrome on every Apple device |
+| D15 | Phone navigation | **Decided:** each phone style draws its own navigation at the thumb; Deck is the default ([part 8](8-phones-and-tablets.md)) | One bottom bar with five slots for every style; a hamburger with a drawer |
 | D16 | Themes | **Decided:** dark only for now, without hard-coding it: the scheme is a theme parameter and components use semantic tokens ([part 6, section 6.4.2](6-interface-and-experience.md#642-themes)) | Ship a light scheme in 3.0; hard-code dark |
 | D17 | Trailers without a web view | **Decided:** never YouTube's embedded player; server trailers first; YouTube trailers through a Akaru-maintained resolver script on the Boa extension runtime, played in Akaru's own player (muted previews in one shared low-resolution mpv instance); off in store builds | `rustypipe` (links QuickJS, a C library); server trailers only; YouTube's embedded player |
 

@@ -1,0 +1,105 @@
+# Part 8: Phones and tablets
+
+The phone and tablet version of Akaru is the same interface as the desktop app, laid out again for
+a finger. The Rust core, the pages, the nine styles, the glow, the player and the readers are
+shared; what changes is how a page is arranged on a small upright screen.
+
+## 8.1 How a form is chosen
+
+`Form` (`crates/akaru-ui/ui/form.slint`) is the only place that decides. Rust sets `touch`, the
+window size and the safe edges; everything else is derived.
+
+| Name | True when |
+|---|---|
+| `touch` | Akaru was built for a phone or tablet, or started with `--touch` |
+| `phone` | touch, and the window is upright, narrower than 700 px or lower than 500 px |
+| `slim` | a phone form narrower than 600 px |
+| `roomy` | a phone form at least 600 px in both directions: an upright tablet |
+| `sideways` | a phone form lying on its side |
+
+A tablet lying on its side keeps the desktop layout with larger targets and all nine styles. An
+upright tablet uses the phone form with wider margins and larger type. Pages ask `Form`, never the
+window size or the operating system.
+
+## 8.2 Styles
+
+Seven of the nine styles have a phone form. Stage and Magazine need a wide window: they are left
+out on phones, and a profile that uses one of them gets Deck there. The stored choice stays, so the
+desktop app keeps it.
+
+| Style | On a phone |
+|---|---|
+| Floating | **Deck**, the default: one large card in the middle and its neighbours at the edges, the name of the page at the thumb |
+| Poster | **Cover**: one cover fills the screen |
+| Cinema | the picture bleeds under the words, a row of words as the bar |
+| Compact | **List**: dense rows, sections at the foot |
+| Big type | the names of the titles are the page |
+| Mosaic | one column of tiles |
+| Today | the day of the week and what airs on it |
+
+A phone form is a folder: `styles/<key>/phone/home.slint` and `styles/<key>/phone/navigation.slint`,
+plus `phone: Some(&Style { … })` in `crates/akaru-slint/src/styles/<key>.rs`. The build finds the
+folder and mounts it. Removing the folder and the entry removes the form, and the style falls back
+to Deck.
+
+Shared pieces are in `crates/akaru-ui/ui/phone/`: the scrolling page, shelves, lines, the sheet with
+every place, the button bar of a title, and the thumb signs. They hold no style of their own.
+
+## 8.3 Touch
+
+- A target is at least 44 px high. `strict` touch tests measure every page.
+- A tap opens a card, holding it for 450 ms opens its menu.
+- A page scrolls from anywhere, also from a card; a shelf follows the finger sideways and leaves
+  the page alone.
+- Back is the sign at the thumb, or the back gesture and key of Android.
+- In the player a tap shows or hides the controls, two taps on a side jump 10 seconds, holding
+  plays faster, a drag across seeks, a drag up on the right changes the volume, a pinch fills the
+  screen, and pulling the upright picture down leaves.
+- Leaving the app pauses the video. It stays paused when the app comes back. Music goes on.
+
+## 8.4 What a phone leaves out
+
+| Left out | Why |
+|---|---|
+| Stage and Magazine on phones | they need a wide window |
+| Discord presence | Discord offers it to desktop programs only |
+| Playing pasted web links | the helper is a program of its own, which iOS and Android do not allow. Spotlight offers to open the link in the browser |
+| Choosing files and folders: extra library folders, a profile picture from the device, the download folder, settings to and from a file, extensions from a folder | there is no file window yet. The folder Akaru has on the device is a library folder from the start |
+| Place and look of the navigation bar | on a phone the style decides; an iPad or tablet on its side keeps the settings |
+| The switch to OpenGL for video | it concerns desktop graphics drivers |
+| Buttons on the lock screen of Android | they need a media session written in Java; iPhone and iPad have them |
+
+`settings/device.rs` holds the rows of Settings that are left out, `Form.picks-files` everything
+that opens a file window.
+
+## 8.5 The app around it
+
+`crates/akaru-slint` is a library with a small program for the desktop. On phones the same library
+is started by the system:
+
+| | iPhone and iPad | Android |
+|---|---|---|
+| Entry | `akaru_slint::main()` | `android_main` in `crates/akaru-android` calls `akaru_slint::launch` |
+| Window and drawing | winit with Skia on Metal | Slint's Android backend with Skia |
+| Secrets | the Keychain | the Android Keystore |
+| Data | the app's own container | the app's internal storage |
+| Library folder | `Documents`, visible in Files | the app's folder on shared storage |
+| Leaving the app | `Occluded` from winit | `Start` and `Stop` of the activity |
+
+`src/mobile/` holds everything that differs, behind the names the rest of the program uses
+(`open_link`, `keep_screen_on`, `copy`, `shared_folder`). `build.rs` sets `cfg(mobile)` for both.
+
+`scripts/mobile/check.sh [ios|android]` lets clippy check the whole program for
+`aarch64-apple-ios` and `aarch64-linux-android` on any computer, with stand-ins for the C compiler
+and the Android tools. It proves that the code fits those systems; it does not build an app.
+
+## 8.6 Looking at it without a phone
+
+```sh
+cargo run -p akaru-slint -- --offline --touch --size 390x844
+```
+
+`review_shots::phone` draws the player, `every_style` draws each page in each style at a chosen
+size, and `idle::touch_walk` starts a real session with made-up data and uses it with a finger:
+it scrolls every page in every phone style, opens every place, opens and holds a card, and pulls a
+shelf.
