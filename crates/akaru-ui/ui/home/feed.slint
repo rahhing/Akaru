@@ -31,6 +31,8 @@ export global Feed {
     out property <Feature> feature: self.novel ? NovelsData.feature : self.reading ? MangaData.feature : self.home;
     out property <bool> portrait: self.reading && self.feature.banner.width == 0 && self.feature.item.cover.width > 0;
     out property <image> artwork: self.reading && self.feature.banner.width == 0 ? self.feature.item.cover : self.feature.banner;
+    pure callback names-of([HomeRail]) -> [string];
+    out property <[string]> names: self.names-of(self.rails);
     in-out property <length> viewport;
     in-out property <length> page-width;
     callback arranged-reading();
@@ -63,6 +65,8 @@ export global Feed {
         banner: HomeData.banner,
         previous: HomeData.previous-banner,
         next: HomeData.next-banner,
+        previous-cover: HomeData.previous-cover,
+        next-cover: HomeData.next-cover,
         action: HomeData.play-label,
         note: HomeData.play-note,
         count: BackdropSpotlightData.count,

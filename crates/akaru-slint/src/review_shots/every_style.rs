@@ -17,13 +17,11 @@ use slint::{
 
 use super::{
     super::{Shots, browse::episodes, home_mosaic::show_everything, reading_shots::show_books},
-    SETTLE_STEP, dense, pages, settle, watch, window,
+    SETTLE_STEP, dense, pages, settle, step, watch, window,
 };
 use crate::{
-    HomeData, MusicData, NavState, PageKind, appearance,
-    navigation::Place,
-    smart_backdrop,
-    styles::{self, STYLES},
+    Form, HomeData, MusicData, NavState, PageKind, SafeEdges, appearance, form, navigation::Place,
+    smart_backdrop, styles,
 };
 
 const COLUMNS: u32 = 6;
@@ -47,6 +45,26 @@ const VAST: PhysicalSize = PhysicalSize {
 const COMPACT: PhysicalSize = PhysicalSize {
     width: 1024,
     height: 640,
+};
+const PHONE: PhysicalSize = PhysicalSize {
+    width: 390,
+    height: 844,
+};
+const SMALL_PHONE: PhysicalSize = PhysicalSize {
+    width: 360,
+    height: 640,
+};
+const PHONE_SIDEWAYS: PhysicalSize = PhysicalSize {
+    width: 844,
+    height: 390,
+};
+const TABLET: PhysicalSize = PhysicalSize {
+    width: 834,
+    height: 1194,
+};
+const TABLET_SIDEWAYS: PhysicalSize = PhysicalSize {
+    width: 1194,
+    height: 834,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -83,7 +101,14 @@ struct Seen {
     outside: BTreeSet<Outside>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hands {
+    Pointer,
+    Touch,
+}
+
 struct Walk {
+    hands: Hands,
     style: &'static str,
     size: PhysicalSize,
     pages: Vec<(&'static Page, Option<Seen>)>,
@@ -493,8 +518,40 @@ fn outside_the_window(shots: &Shots) -> BTreeSet<Outside> {
         .collect()
 }
 
-fn walk(style: &'static str, size: PhysicalSize) -> Walk {
+fn notch(size: PhysicalSize) -> SafeEdges {
+    let upright = size.height > size.width;
+    let tablet = size.width.min(size.height) >= 600;
+
+    if tablet {
+        SafeEdges {
+            top: 24.0,
+            bottom: 20.0,
+            ..Default::default()
+        }
+    } else if upright {
+        SafeEdges {
+            top: 47.0,
+            bottom: 34.0,
+            ..Default::default()
+        }
+    } else {
+        SafeEdges {
+            left: 47.0,
+            right: 47.0,
+            bottom: 21.0,
+            top: 0.0,
+        }
+    }
+}
+
+fn walk(style: &'static str, size: PhysicalSize, hands: Hands) -> Walk {
     let (pump, ui, _context) = window(size);
+
+    if hands == Hands::Touch {
+        form::connect(&ui, true);
+        step(&pump, SETTLE_STEP);
+        ui.global::<Form>().set_safe(notch(size));
+    }
 
     styles::offer(&ui);
 
@@ -519,7 +576,12 @@ fn walk(style: &'static str, size: PhysicalSize) -> Walk {
         })
         .collect();
 
-    Walk { style, size, pages }
+    Walk {
+        hands,
+        style,
+        size,
+        pages,
+    }
 }
 
 fn flat(picture: &RgbImage) -> bool {
@@ -608,7 +670,11 @@ fn contact_sheet(walk: &Walk) -> RgbImage {
 }
 
 fn write(walk: &Walk, output: &Path) {
-    let name = format!("{}-{}", walk.style, walk.size.width);
+    let hands = match walk.hands {
+        Hands::Pointer => "",
+        Hands::Touch => "touch-",
+    };
+    let name = format!("{hands}{}-{}", walk.style, walk.size.width);
     let pages = output.join(&name);
 
     fs::create_dir_all(&pages).unwrap();
@@ -626,11 +692,12 @@ fn write(walk: &Walk, output: &Path) {
         .unwrap();
 }
 
-fn chosen_styles() -> Vec<&'static str> {
+fn chosen_styles(size: PhysicalSize, hands: Hands) -> Vec<&'static str> {
     let only = std::env::var("AKARU_REVIEW_STYLE").ok();
 
-    STYLES
-        .iter()
+    let upright = hands == Hands::Touch && (size.height > size.width || size.height < 500);
+
+    styles::offered(upright)
         .map(|style| style.key)
         .filter(|key| {
             only.as_deref()
@@ -639,9 +706,13 @@ fn chosen_styles() -> Vec<&'static str> {
         .collect()
 }
 
-fn every_walk<T: Send>(size: PhysicalSize, judge: impl Fn(&Walk) -> T + Sync) -> Vec<T> {
+fn every_walk<T: Send>(
+    size: PhysicalSize,
+    hands: Hands,
+    judge: impl Fn(&Walk) -> T + Sync,
+) -> Vec<T> {
     let judge = &judge;
-    let styles = chosen_styles();
+    let styles = chosen_styles(size, hands);
 
     assert!(!styles.is_empty(), "no style has that key");
 
@@ -651,7 +722,7 @@ fn every_walk<T: Send>(size: PhysicalSize, judge: impl Fn(&Walk) -> T + Sync) ->
             std::thread::scope(|scope| {
                 together
                     .iter()
-                    .map(|&style| scope.spawn(move || judge(&walk(style, size))))
+                    .map(|&style| scope.spawn(move || judge(&walk(style, size, hands))))
                     .collect::<Vec<_>>()
                     .into_iter()
                     .map(|running| running.join().expect("the walk finishes"))
@@ -661,18 +732,21 @@ fn every_walk<T: Send>(size: PhysicalSize, judge: impl Fn(&Walk) -> T + Sync) ->
         .collect()
 }
 
-fn draws_every_page(size: PhysicalSize) {
-    let found: Vec<_> = every_walk(size, faults).into_iter().flatten().collect();
+fn draws_every_page(size: PhysicalSize, hands: Hands) {
+    let found: Vec<_> = every_walk(size, hands, faults)
+        .into_iter()
+        .flatten()
+        .collect();
 
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-fn sheets(size: PhysicalSize) {
+fn sheets(size: PhysicalSize, hands: Hands) {
     let output = PathBuf::from(
         std::env::var_os("AKARU_SHEETS").expect("AKARU_SHEETS names the folder for the sheets"),
     );
 
-    for found in every_walk(size, |walk| {
+    for found in every_walk(size, hands, |walk| {
         write(walk, &output);
         faults(walk)
     }) {
@@ -682,28 +756,83 @@ fn sheets(size: PhysicalSize) {
 
 #[test]
 fn every_style_draws_every_page_regular() {
-    draws_every_page(REGULAR);
+    draws_every_page(REGULAR, Hands::Pointer);
 }
 
 #[test]
 fn every_style_draws_every_page_compact() {
-    draws_every_page(COMPACT);
+    draws_every_page(COMPACT, Hands::Pointer);
 }
 
 #[test]
 #[ignore = "writes one contact sheet per style into AKARU_SHEETS"]
 fn every_style_sheets_regular() {
-    sheets(REGULAR);
+    sheets(REGULAR, Hands::Pointer);
 }
 
 #[test]
 #[ignore = "writes one contact sheet per style into AKARU_SHEETS"]
 fn every_style_sheets_compact() {
-    sheets(COMPACT);
+    sheets(COMPACT, Hands::Pointer);
 }
 
 #[test]
 #[ignore = "writes one contact sheet per style into AKARU_SHEETS"]
 fn every_style_sheets_vast() {
-    sheets(VAST);
+    sheets(VAST, Hands::Pointer);
+}
+
+#[test]
+fn every_style_draws_every_page_on_a_phone() {
+    draws_every_page(PHONE, Hands::Touch);
+}
+
+#[test]
+#[ignore = "writes one contact sheet per style into AKARU_SHEETS"]
+fn every_style_sheets_phone() {
+    sheets(PHONE, Hands::Touch);
+}
+
+#[test]
+fn every_style_draws_every_page_on_a_small_phone() {
+    draws_every_page(SMALL_PHONE, Hands::Touch);
+}
+
+#[test]
+#[ignore = "writes one contact sheet per style into AKARU_SHEETS"]
+fn every_style_sheets_small_phone() {
+    sheets(SMALL_PHONE, Hands::Touch);
+}
+
+#[test]
+fn every_style_draws_every_page_on_a_phone_sideways() {
+    draws_every_page(PHONE_SIDEWAYS, Hands::Touch);
+}
+
+#[test]
+#[ignore = "writes one contact sheet per style into AKARU_SHEETS"]
+fn every_style_sheets_phone_sideways() {
+    sheets(PHONE_SIDEWAYS, Hands::Touch);
+}
+
+#[test]
+fn every_style_draws_every_page_on_a_tablet() {
+    draws_every_page(TABLET, Hands::Touch);
+}
+
+#[test]
+#[ignore = "writes one contact sheet per style into AKARU_SHEETS"]
+fn every_style_sheets_tablet() {
+    sheets(TABLET, Hands::Touch);
+}
+
+#[test]
+fn every_style_draws_every_page_on_a_tablet_sideways() {
+    draws_every_page(TABLET_SIDEWAYS, Hands::Touch);
+}
+
+#[test]
+#[ignore = "writes one contact sheet per style into AKARU_SHEETS"]
+fn every_style_sheets_tablet_sideways() {
+    sheets(TABLET_SIDEWAYS, Hands::Touch);
 }

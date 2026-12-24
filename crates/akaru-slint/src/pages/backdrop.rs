@@ -378,10 +378,19 @@ impl Backdrop {
         } else {
             Default::default()
         };
+        let cover = |url: &str| {
+            if url.is_empty() {
+                Image::default()
+            } else {
+                (self.subject)(url).cover
+            }
+        };
         let data = ui.global::<crate::HomeData>();
 
         data.set_previous_banner(self.artwork.image(&urls[0], Kind::Banner));
         data.set_next_banner(self.artwork.image(&urls[1], Kind::Banner));
+        data.set_previous_cover(cover(&urls[0]));
+        data.set_next_cover(cover(&urls[1]));
         self.neighbors.replace(urls);
     }
 

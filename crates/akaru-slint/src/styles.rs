@@ -2,12 +2,12 @@ use std::{num::NonZeroUsize, rc::Rc};
 
 use akaru_app::HomeSection;
 use akaru_focus::{Direction, Focus, Row, RowId};
-use slint::{ComponentHandle, Image, Model, ModelExt, ModelRc, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelExt, ModelRc, VecModel, Weak};
 
 use crate::{
-    AppWindow, BackdropForm, CaptionForm, ControlForm, Episode, EpisodeForm, Feed, HeadingForm,
-    HomeRail, LiftForm, PlayerForm, SectionForm, StyleOption, StylePreviewBlock, Styles,
-    SurfaceForm, TabForm, TitleForm, navigation_look, pages::Context,
+    AppWindow, BackdropForm, CaptionForm, ControlForm, Episode, EpisodeForm, Feed, Form,
+    HeadingForm, HomeRail, LiftForm, PlayerForm, SectionForm, StyleOption, StylePreviewBlock,
+    Styles, SurfaceForm, TabForm, TitleForm, navigation_look, pages::Context,
 };
 
 macro_rules! styles {
@@ -127,6 +127,7 @@ pub(crate) struct Style {
     pub connect: fn(&Rc<Context>, &AppWindow),
     pub activate: fn(&AppWindow, Focus) -> bool,
     pub artwork: fn(&AppWindow, &str, &Image),
+    pub phone: Option<&'static Style>,
 }
 
 impl Style {
@@ -147,6 +148,7 @@ impl Style {
         connect: |_, _| {},
         activate: |_, _| false,
         artwork: |_, _, _| {},
+        phone: None,
     };
 }
 
@@ -214,8 +216,29 @@ fn find<'a>(styles: &'a [Style], key: &str) -> &'a Style {
         .unwrap_or(&styles[0])
 }
 
+pub(crate) fn fitting(ui: &AppWindow, key: &str) -> &'static Style {
+    for_form(key, ui.global::<Form>().get_phone())
+}
+
+fn for_form(key: &str, phone: bool) -> &'static Style {
+    if !phone {
+        return of(key);
+    }
+
+    of(key)
+        .phone
+        .or(STYLES[0].phone)
+        .expect("the first style has a phone form")
+}
+
+pub(crate) fn offered(phone: bool) -> impl Iterator<Item = &'static Style> {
+    STYLES
+        .iter()
+        .filter_map(move |style| if phone { style.phone } else { Some(style) })
+}
+
 pub(crate) fn shown(ui: &AppWindow) -> &'static Style {
-    of(&ui.global::<Styles>().get_key())
+    fitting(ui, &ui.global::<Styles>().get_key())
 }
 
 pub(crate) fn bind_feeds(ui: &AppWindow) {
@@ -237,6 +260,15 @@ pub(crate) fn bind_feeds(ui: &AppWindow) {
             .collect::<Vec<_>>();
         ModelRc::new(VecModel::from(rails))
     });
+    feed.on_names_of(|rails| {
+        rails.model_tracker().track_row_count_changes();
+
+        let names = (0..rails.row_count())
+            .filter_map(|index| rails.row_data_tracked(index))
+            .map(|rail| rail.title)
+            .collect::<Vec<_>>();
+        ModelRc::new(VecModel::from(names))
+    });
     feed.on_as_lead(|posters| {
         ModelRc::new(posters.map(|poster| Episode {
             id: poster.id,
@@ -257,7 +289,10 @@ pub(crate) fn apply(ui: &AppWindow, style: &Style) {
 }
 
 pub(crate) fn by_name(name: &str) -> Option<&'static Style> {
-    STYLES.iter().find(|style| style.name == name)
+    [false, true]
+        .into_iter()
+        .flat_map(offered)
+        .find(|style| style.name == name)
 }
 
 pub(crate) fn offer(ui: &AppWindow) {
@@ -266,8 +301,30 @@ pub(crate) fn offer(ui: &AppWindow) {
         (style.prepare)(ui);
     }
 
-    let options = STYLES
-        .iter()
+    list(ui);
+
+    let weak = ui.as_weak();
+    let styles = ui.global::<Styles>();
+
+    styles.on_arrange(move |key, rails| {
+        rails.model_tracker().track_row_count_changes();
+
+        let shown_rails: Vec<_> = (0..rails.row_count())
+            .filter_map(|index| rails.row_data_tracked(index))
+            .collect();
+
+        ModelRc::new(VecModel::from((arranging(&weak, &key).arrange)(
+            &shown_rails,
+        )))
+    });
+}
+
+fn arranging(ui: &Weak<AppWindow>, key: &str) -> &'static Style {
+    ui.upgrade().map_or_else(|| of(key), |ui| fitting(&ui, key))
+}
+
+pub(crate) fn list(ui: &AppWindow) {
+    let options = offered(ui.global::<Form>().get_phone())
         .map(|style| StyleOption {
             key: style.key.into(),
             name: style.name.into(),
@@ -288,18 +345,8 @@ pub(crate) fn offer(ui: &AppWindow) {
         })
         .collect::<Vec<_>>();
 
-    let styles = ui.global::<Styles>();
-
-    styles.set_options(ModelRc::new(VecModel::from(options)));
-    styles.on_arrange(|key, rails| {
-        rails.model_tracker().track_row_count_changes();
-
-        let shown_rails: Vec<_> = (0..rails.row_count())
-            .filter_map(|index| rails.row_data_tracked(index))
-            .collect();
-
-        ModelRc::new(VecModel::from((of(&key).arrange)(&shown_rails)))
-    });
+    ui.global::<Styles>()
+        .set_options(ModelRc::new(VecModel::from(options)));
 }
 
 #[cfg(test)]
@@ -315,5 +362,24 @@ mod tests {
         assert_eq!(find(without_last, removed).key, "floating");
         assert_eq!(of("").key, "floating");
         assert_eq!(of("never-existed").key, "floating");
+    }
+
+    #[test]
+    fn a_style_without_a_phone_form_shows_the_first_one_on_a_phone() {
+        assert_eq!(for_form("stage", false).key, "stage");
+        assert_eq!(for_form("stage", true).key, "floating");
+        assert_eq!(for_form("stage", true).name, "Deck");
+        assert!(offered(true).count() < offered(false).count());
+        assert_eq!(by_name("Deck").map(|style| style.key), Some("floating"));
+    }
+
+    #[test]
+    fn a_phone_form_keeps_the_key_of_its_style_and_brings_its_navigation() {
+        for style in STYLES {
+            if let Some(phone) = style.phone {
+                assert_eq!(phone.key, style.key);
+                assert!(phone.navigation.is_some(), "{}", style.key);
+            }
+        }
     }
 }

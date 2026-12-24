@@ -1,4 +1,5 @@
 import { HeadingForm, Look } from "../styles.slint";
+import { Form } from "../form.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { PageKind } from "../state.slint";
 
@@ -28,7 +29,7 @@ export global PageLayout {
     }
 
     public pure function gutter(width: length) -> length {
-        return max(16px, round(clamp(round(width * 0.04 / 1px) * 1px, 36px, 104px) * Look.page-margin / 1px) * 1px);
+        return Form.phone ? Form.margin : max(16px, round(clamp(round(width * 0.04 / 1px) * 1px, 36px, 104px) * Look.page-margin / 1px) * 1px);
     }
 
     public pure function shelf-gap(width: length) -> length {

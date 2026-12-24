@@ -15,6 +15,7 @@ mod concealed;
 mod desktop_instance;
 mod diff_model;
 mod focus;
+mod form;
 mod frames;
 mod glow;
 mod keys;
@@ -132,6 +133,7 @@ pub struct Options {
     pub scroll_bench: Option<Duration>,
     pub deep_link: Option<akaru_app::DeepLink>,
     pub software: bool,
+    pub touch: bool,
 }
 
 pub struct Session {
@@ -420,6 +422,7 @@ fn run_window(
 ) -> Result<(), LaunchError> {
     let ui = AppWindow::new()?;
 
+    form::connect(&ui, options.touch);
     ui.global::<Glass>().set_live(!options.software);
     ui.global::<Motion>().set_live(true);
 
@@ -550,12 +553,14 @@ impl Options {
             scroll_bench: None,
             deep_link: None,
             software: false,
+            touch: form::BUILT_FOR_TOUCH,
         };
 
         while let Some(argument) = arguments.next() {
             match argument.as_str() {
                 "--offline" => options.source = Source::Offline,
                 "--software" => options.software = true,
+                "--touch" => options.touch = true,
                 "--screenshot" => {
                     options.screenshot =
                         Some(PathBuf::from(value(&mut arguments, "--screenshot")?));

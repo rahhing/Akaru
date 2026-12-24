@@ -468,6 +468,17 @@ impl SettingsHub {
         let weak = Rc::downgrade(self);
 
         styles::offer(ui);
+
+        let weak_hub = Rc::downgrade(self);
+
+        ui.global::<crate::Form>().on_changed_form(move || {
+            if let Some(hub) = weak_hub.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                styles::list(&ui);
+                hub.apply(&ui);
+            }
+        });
         ui.global::<crate::Styles>().on_choose(move |key| {
             if let Some(hub) = weak.upgrade()
                 && let Some(ui) = hub.ctx.ui.upgrade()

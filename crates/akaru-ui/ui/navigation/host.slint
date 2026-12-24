@@ -1,4 +1,5 @@
 import { NavItem } from "../data.slint";
+import { Form } from "../form.slint";
 import { NavigationEdge, ShellLayout } from "../settings-data.slint";
 import { Ids } from "../state.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -6,7 +7,7 @@ import { Motion } from "../components/motion.slint";
 import { NavBar, NavMoreMenu } from "../components/nav-bar.slint";
 import { Rail } from "../components/rail.slint";
 import { Navigation, NavState } from "model.slint";
-import { StyleNavigations } from "mounted-styles.slint";
+import { PhoneNavigations, StyleNavigations } from "mounted-styles.slint";
 
 component BarNavigation {
     in property <bool> compact;
@@ -75,7 +76,7 @@ export component NavigationHost {
 
     animate more-presence { duration: NavState.more-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
 
-    if root.shown && !ShellLayout.styled: BarNavigation {
+    if root.shown && !ShellLayout.styled && !Form.phone: BarNavigation {
         width: root.width;
         height: root.height;
         compact: root.compact;
@@ -86,7 +87,17 @@ export component NavigationHost {
         toggle-maximize => { root.toggle-maximize(); }
     }
 
-    if root.shown && ShellLayout.styled: StyleNavigations {
+    if root.shown && Form.phone: PhoneNavigations {
+        width: root.width;
+        height: root.height;
+        key: ShellLayout.look;
+        menu-presence: root.more-presence;
+        open(key) => { root.open(key); }
+        drag => { root.drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+
+    if root.shown && ShellLayout.styled && !Form.phone: StyleNavigations {
         width: root.width;
         height: root.height;
         key: ShellLayout.look;

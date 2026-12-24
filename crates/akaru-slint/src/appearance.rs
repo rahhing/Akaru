@@ -15,7 +15,7 @@ use i_slint_core::{MotionPreference as SlintMotion, window::WindowInner};
 use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
 
 use crate::{
-    AccentOption, AppWindow, AppearancePreview, NavigationEdge, NavigationLook,
+    AccentOption, AppWindow, AppearancePreview, Form, NavigationEdge, NavigationLook,
     NavigationStyleOption, SettingsData, ShellLayout, Theme, ThemeGroup, ThemeOption,
     navigation_look, styles,
 };
@@ -300,8 +300,13 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
     ui.global::<crate::ArtworkAccent>()
         .set_fixed(settings.appearance.accent.is_some());
 
-    let style = styles::of(&settings.appearance.style);
-    let position = settings.appearance.navigation_position;
+    let phone = ui.global::<Form>().get_phone();
+    let style = styles::fitting(ui, &settings.appearance.style);
+    let position = if phone {
+        NavigationPosition::Style
+    } else {
+        settings.appearance.navigation_position
+    };
 
     let navigation = style
         .navigation

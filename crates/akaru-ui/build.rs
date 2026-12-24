@@ -11,7 +11,7 @@ struct Mount {
     wiring: &'static str,
 }
 
-const MOUNTS: [Mount; 2] = [
+const MOUNTS: [Mount; 4] = [
     Mount {
         file: "home.slint",
         component: "StyleHome",
@@ -23,6 +23,28 @@ const MOUNTS: [Mount; 2] = [
         file: "navigation.slint",
         component: "StyleNavigation",
         name: "StyleNavigations",
+        interface: "    in property <float> menu-presence;
+    callback open(int);
+    callback drag();
+    callback toggle-maximize();
+",
+        wiring: "        menu-presence: root.menu-presence;
+        open(key) => { root.open(key); }
+        drag => { root.drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+",
+    },
+    Mount {
+        file: "phone/home.slint",
+        component: "StyleHome",
+        name: "PhoneHomes",
+        interface: "    in-out property <length> scroll;\n",
+        wiring: "        scroll <=> root.scroll;\n",
+    },
+    Mount {
+        file: "phone/navigation.slint",
+        component: "StyleNavigation",
+        name: "PhoneNavigations",
         interface: "    in property <float> menu-presence;
     callback open(int);
     callback drag();
@@ -71,8 +93,13 @@ fn mount_styles(styles: &Path, generated: &Path) -> io::Result<()> {
             .iter()
             .filter(|folder| folder.join("navigation.slint").is_file()),
     );
+    let phones = listed(
+        folders
+            .iter()
+            .filter(|folder| folder.join("phone/home.slint").is_file()),
+    );
     let mut source = format!(
-        "export global MountedStyles {{\n    out property <[string]> keys: [{keys}];\n    out property <[string]> navigations: [{navigations}];\n}}\n"
+        "export global MountedStyles {{\n    out property <[string]> keys: [{keys}];\n    out property <[string]> navigations: [{navigations}];\n    out property <[string]> phones: [{phones}];\n}}\n"
     );
 
     for mount in &MOUNTS {
@@ -154,10 +181,10 @@ fn mounted(folders: &[PathBuf], mount: &Mount) -> String {
         let key = key(folder);
 
         imports.push_str(&format!(
-            "import {{ {component} as {component}{index} }} from \"{path}\";\n"
+            "import {{ {component} as {name}{index} }} from \"{path}\";\n"
         ));
         branches.push_str(&format!(
-            "    if root.key == \"{key}\": {component}{index} {{\n        width: root.width;\n        height: root.height;\n{wiring}    }}\n"
+            "    if root.key == \"{key}\": {name}{index} {{\n        width: root.width;\n        height: root.height;\n{wiring}    }}\n"
         ));
     }
 

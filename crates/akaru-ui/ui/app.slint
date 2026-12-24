@@ -12,6 +12,8 @@ export { TtsCorrection, TtsData, TtsModelRow, TtsVoiceRow, TtsPanel }
 import { RewatchData, RewatchSheet } from "rewatch.slint";
 export { RewatchData }
 import { GlowArt } from "components/glow.slint";
+import { Form, SafeEdges } from "form.slint";
+export { Form, SafeEdges }
 import { Motion } from "components/motion.slint";
 import { Popout, Presence } from "components/overlay.slint";
 import { SelectMenu, SelectPopup } from "components/field.slint";
@@ -199,9 +201,31 @@ export component AppWindow inherits Window {
     init => {
         Feed.page = root.shown-page;
         PagePlace.name = root.shown-name;
-        PageLayout.window-width = root.width;
+        root.measure();
+        Form.safe = root.insets;
+        Form.back-shown = root.nested;
     }
-    changed width => { PageLayout.window-width = self.width; }
+    changed width => { root.measure(); }
+    changed height => { root.measure(); }
+
+    function measure() {
+        PageLayout.window-width = root.width;
+        Form.width = root.width;
+        Form.height = root.height;
+    }
+
+    property <SafeEdges> insets: {
+        left: root.safe-area-insets.left,
+        right: root.safe-area-insets.right,
+        top: root.safe-area-insets.top,
+        bottom: root.safe-area-insets.bottom,
+    };
+    changed insets => { Form.safe = root.insets; }
+    property <bool> phone: Form.phone;
+    changed phone => { Form.changed-form(); }
+    property <bool> nested: root.shown-page == PageKind.title || root.shown-page == PageKind.library || root.shown-page == PageKind.manga-title
+        || root.shown-page == PageKind.settings-server-sign-in || (root.shown-page == PageKind.novels && NovelsData.entry) || root.shown-page == PageKind.books;
+    changed nested => { Form.back-shown = root.nested; }
     changed shown-page => { Feed.page = root.shown-page; }
     changed shown-name => { PagePlace.name = root.shown-name; }
 
@@ -292,8 +316,8 @@ export component AppWindow inherits Window {
     property <bool> trailer-sheet: root.page == PageKind.player && VideoData.trailer && !VideoData.fullscreen && !VideoData.compact;
     property <length> trailer-width: min(1120px, root.width * 0.84, (root.height - 132px) * 16 / 9);
     property <length> trailer-height: root.trailer-width * 9 / 16;
-    min-width: VideoData.compact ? 200px : 1024px;
-    min-height: VideoData.compact ? 112px : 640px;
+    min-width: Form.touch ? 280px : VideoData.compact ? 200px : 1024px;
+    min-height: Form.touch ? 280px : VideoData.compact ? 112px : 640px;
     background: root.page == PageKind.player ? (VideoData.subsurface ? transparent : Overlay.dark) : Theme.background;
     default-font-family: "Inter";
     default-font-size: Tokens.text-base;

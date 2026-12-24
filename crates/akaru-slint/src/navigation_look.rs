@@ -31,6 +31,12 @@ pub const TOP_LINE: Look = Look {
     menu: others,
 };
 
+pub const THUMB: Look = Look {
+    edge: NavigationEdge::Bottom,
+    stops: thumb_stops,
+    menu: everything,
+};
+
 impl Links {
     pub fn read(ui: &AppWindow) -> Self {
         let model = ui.global::<Navigation>();
@@ -108,6 +114,24 @@ pub fn others(links: &Links) -> Vec<i32> {
     links.others.clone()
 }
 
+fn thumb_stops(links: &Links) -> Vec<i32> {
+    [links.more]
+        .into_iter()
+        .chain(links.tools.iter().copied())
+        .collect()
+}
+
+fn everything(links: &Links) -> Vec<i32> {
+    links
+        .others
+        .iter()
+        .chain(links.places.iter().rev())
+        .chain(&links.tools)
+        .chain([&links.profile])
+        .copied()
+        .collect()
+}
+
 fn bar_stops(links: &Links) -> Vec<i32> {
     if links.tall_bar.is_empty() {
         return in_line(links);
@@ -128,7 +152,10 @@ pub fn in_use(ui: &AppWindow) -> &'static Look {
         return &BAR;
     }
 
-    styles::of(&key).navigation.as_ref().unwrap_or(&BAR)
+    styles::fitting(ui, &key)
+        .navigation
+        .as_ref()
+        .unwrap_or(&BAR)
 }
 
 #[cfg(test)]

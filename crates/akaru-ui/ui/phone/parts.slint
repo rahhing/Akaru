@@ -1,0 +1,208 @@
+import { FocusRing, Icon } from "../components/basics.slint";
+import { Controls } from "../components/controls.slint";
+import { GlowIcon, GlowText } from "../components/glow.slint";
+import { Motion } from "../components/motion.slint";
+import { FillPicture } from "../components/picture.slint";
+import { CountBadge } from "../components/nav-bar.slint";
+import { Form } from "../form.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+
+export component WideAction inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> signed;
+    in property <bool> primary;
+    in property <bool> focused;
+    callback clicked();
+
+    height: 50px;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    border-radius: Controls.corner(self.height, true);
+    background: root.primary ? Theme.ink : Theme.ink.with-alpha(0.12);
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 9px;
+        padding-left: 14px;
+        padding-right: 14px;
+
+        if root.signed: Icon {
+            source: root.icon;
+            size: 18px;
+            tint: root.primary ? Theme.background : Theme.ink;
+            cross-axis-self-alignment: center;
+        }
+
+        Text {
+            min-width: 0px;
+            text: root.text;
+            color: root.primary ? Theme.background : Theme.ink;
+            font-size: 16px;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    FocusRing {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        radius: root.border-radius;
+        shown: root.focused;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component RoundAction inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> filled: true;
+    callback clicked();
+
+    width: 50px;
+    height: 50px;
+    border-radius: Controls.corner(self.height, true);
+    background: root.filled ? Theme.ink.with-alpha(0.12) : transparent;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    Icon {
+        source: root.icon;
+        size: 22px;
+        tint: Theme.ink;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component ThumbSign inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> badge;
+    in property <bool> quiet;
+    in property <bool> lit;
+    in property <length> icon-size: 24px;
+    callback clicked();
+
+    width: Form.target;
+    height: Form.target;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.badge;
+    accessible-action-default => { root.clicked(); }
+
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    GlowIcon {
+        source: root.icon;
+        size: root.icon-size;
+        rest: 0.82;
+        lit: root.lit || touch.pressed;
+    }
+
+    if root.badge != "": CountBadge {
+        x: root.width / 2 + 6px;
+        y: 2px;
+        text: root.badge;
+        quiet: root.quiet;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component WordTabs inherits Flickable {
+    in property <[string]> words;
+    in property <int> current;
+    in property <length> font-size: 20px;
+    in property <length> margin: Form.margin;
+    callback chosen(int);
+
+    height: Form.target;
+    content-width: max(root.width, row.preferred-width);
+    content-height: root.height;
+    interactive: row.preferred-width > root.width;
+
+    function show(x: length, width: length) {
+        root.content-x = clamp((root.width - width) / 2 - x, root.width - root.content-width, 0px);
+    }
+
+    animate content-x { duration: glide.running ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+
+    glide := Timer {
+        interval: 260ms;
+        running: false;
+        triggered => { self.running = false; }
+    }
+
+    row := HorizontalLayout {
+        x: 0px;
+        width: self.preferred-width;
+        height: root.height;
+        padding-left: root.margin;
+        padding-right: root.margin;
+        spacing: 22px;
+
+        for word[index] in root.words: Rectangle {
+            width: name.text-width;
+            accessible-role: tab;
+            accessible-label: word;
+            accessible-item-selectable: true;
+            accessible-item-selected: index == root.current;
+            accessible-action-default => { root.chosen(index); }
+
+            name := GlowText {
+                text: word;
+                font-size: root.font-size;
+                font-weight: Tokens.weight-semibold;
+                letter-spacing: -0.018 * root.font-size;
+                rest: 0.45;
+                lit: index == root.current;
+            }
+
+            TouchArea {
+                x: -11px;
+                width: parent.width + 22px;
+                clicked => {
+                    glide.running = true;
+                    root.show(parent.x, parent.width);
+                    root.chosen(index);
+                }
+            }
+        }
+    }
+}
+
+export component UprightPicture inherits Rectangle {
+    in property <image> cover;
+    in property <image> banner;
+
+    clip: true;
+    background: Theme.paper;
+
+    FillPicture {
+        source: root.cover.width > 0 ? root.cover : root.banner;
+        focus-y: 0.22;
+    }
+}
+
+export component WordShade inherits Rectangle {
+    in property <float> reach: 0.45;
+
+    background: @linear-gradient(0deg, #000000c9 0%, #00000000 root.reach * 100%);
+}

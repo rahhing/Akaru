@@ -201,6 +201,7 @@ fn setup(options: &Options) -> Result<(Pump, AppWindow), CaptureError> {
 
     window.set_size(PhysicalSize::new(options.width, options.height));
     ui.set_window_buttons(true);
+    crate::form::connect(&ui, options.touch);
     ui.show()?;
 
     Ok((pump, ui))

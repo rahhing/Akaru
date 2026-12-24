@@ -1,10 +1,11 @@
-import { StyleHomes } from "mounted-styles.slint";
+import { PhoneHomes, StyleHomes } from "mounted-styles.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { Motion } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { StyleSheet } from "components/style-picker.slint";
+import { Form } from "form.slint";
 import { HomeData } from "pages.slint";
 import { Look, Styles } from "styles.slint";
 
@@ -93,7 +94,13 @@ export component HomePage inherits Rectangle {
         }
     }
 
-    StyleHomes {
+    if Form.phone: PhoneHomes {
+        scroll <=> HomeData.scroll;
+        opacity: root.crossing ? root.style-presence : 1;
+        key: root.shown;
+    }
+
+    if !Form.phone: StyleHomes {
         scroll <=> HomeData.scroll;
         opacity: root.crossing ? root.style-presence : 1;
         key: root.shown;

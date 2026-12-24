@@ -20,7 +20,7 @@ use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use super::{Context, Controller, Saved, backdrop::Backdrop};
 use crate::{
-    AppWindow, Episode, HomeData, HomeRail, Ids, MenuRow, Poster, ShelfLanes, Styles,
+    AppWindow, Episode, Form, HomeData, HomeRail, Ids, MenuRow, Poster, ShelfLanes, Styles,
     cards::{Fetch, install_episode_art, install_poster_art},
     diff_model::{DiffModel, bind},
     focus::{self, Exit, PageFocus},
@@ -1364,10 +1364,11 @@ impl HomeController {
 
     fn style_key(&self, ui: &AppWindow, intent: Intent) {
         let styles = ui.global::<Styles>();
-        let count = styles::STYLES.len() as i32;
+        let offered: Vec<_> = styles::offered(ui.global::<Form>().get_phone()).collect();
+        let count = offered.len() as i32;
         let columns = styles.get_columns();
         let focused = styles.get_focused();
-        let shown = styles::STYLES
+        let shown = offered
             .iter()
             .position(|style| style.key == styles::shown(ui).key)
             .unwrap_or_default() as i32;
@@ -1378,7 +1379,7 @@ impl HomeController {
                 styles.set_focused(next_tile(focused, direction, columns, count));
             }
             Intent::Activate if focused >= 0 => {
-                styles.invoke_choose(styles::STYLES[focused as usize].key.into());
+                styles.invoke_choose(offered[focused as usize].key.into());
             }
             _ => {}
         }
