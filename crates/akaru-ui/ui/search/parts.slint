@@ -329,12 +329,13 @@ export component RangeSlider inherits Rectangle {
 
     function follow(x: length) {
         let value = root.value-at(x);
-        if root.coarse && value != (root.held == 0 ? root.draft-low : root.draft-high) { Motor.tap(MotorTap.step); }
+        let before = root.held == 0 ? root.draft-low : root.draft-high;
         if root.held == 0 {
             root.draft-low = min(value, root.draft-high);
         } else if root.held == 1 {
             root.draft-high = max(value, root.draft-low);
         }
+        if root.coarse && before != (root.held == 0 ? root.draft-low : root.draft-high) { Motor.tap(MotorTap.step); }
     }
 
     Rectangle {

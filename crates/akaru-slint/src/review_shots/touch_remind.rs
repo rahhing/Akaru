@@ -15,6 +15,7 @@ use crate::{
 };
 
 const ALONE: &str = "remind";
+const SMALL_PHONE: PhysicalSize = PhysicalSize::new(360, 740);
 const REASON: &str = "This device doesn’t allow them yet, Open settings";
 const APART: Duration = Duration::from_millis(120);
 const LONG_ENOUGH: Duration = Duration::from_millis(700);
@@ -173,6 +174,13 @@ fn feels_a_held_card(size: PhysicalSize) {
 fn a_phone_tells_about_new_episodes() {
     if runs_alone(ALONE, "a_phone_tells_about_new_episodes") {
         is_told_about_episodes(PHONE);
+    }
+}
+
+#[test]
+fn a_small_phone_tells_about_new_episodes() {
+    if runs_alone(ALONE, "a_small_phone_tells_about_new_episodes") {
+        is_told_about_episodes(SMALL_PHONE);
     }
 }
 

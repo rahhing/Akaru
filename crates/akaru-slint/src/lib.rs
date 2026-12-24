@@ -40,6 +40,7 @@ mod playback_failure;
 mod power;
 mod presence;
 mod profiles;
+#[cfg_attr(not(any(mobile, test)), expect(dead_code))]
 mod reminders;
 mod resting;
 mod rewatch;
