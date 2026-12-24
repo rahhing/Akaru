@@ -5,7 +5,7 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use super::TtsServiceError;
 
-pub(super) struct Engine {
+pub(crate) struct Engine {
     synthesizer: Box<dyn Synthesizer>,
     threads: Option<u32>,
     accelerator: Accelerator,
@@ -20,6 +20,16 @@ pub(super) struct Wanted {
 }
 
 impl Engine {
+    #[cfg(feature = "stand-in")]
+    pub(crate) fn around(synthesizer: Box<dyn Synthesizer>) -> Result<Self, TtsServiceError> {
+        Ok(Self {
+            synthesizer,
+            threads: None,
+            accelerator: Accelerator::Automatic,
+            pool: ThreadPoolBuilder::new().num_threads(1).build()?,
+        })
+    }
+
     pub(super) fn id(&self) -> ModelId {
         self.synthesizer.model().id
     }

@@ -5,6 +5,9 @@ license.workspace = true
 publish.workspace = true
 version.workspace = true
 
+[features]
+stand-in = []
+
 [dependencies]
 akaru-autodl.workspace = true
 akaru-anilist.path = "../akaru-anilist"

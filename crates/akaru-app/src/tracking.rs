@@ -142,9 +142,9 @@ pub enum TrackingError {
     Continuity(#[from] ContinuityError),
 }
 
-struct Client {
-    settings: TrackerSettings,
-    client: TrackerClient,
+pub(crate) struct Client {
+    pub(crate) settings: TrackerSettings,
+    pub(crate) client: TrackerClient,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -241,15 +241,15 @@ type AniListViews = Vec<(AniListScope, AniListKind, View<AniListEntry>)>;
 
 pub struct TrackingProfile {
     profile: Arc<ProfileSession>,
-    store: Arc<Store>,
-    secrets: Arc<dyn SecretStore>,
+    pub(crate) store: Arc<Store>,
+    pub(crate) secrets: Arc<dyn SecretStore>,
     pub(crate) synthetic: bool,
     pub(crate) scope: akaru_core::ViewScope,
     pub(crate) anilist: Mutex<Option<Arc<AniList>>>,
     pub(crate) anilist_lists: Mutex<AniListViews>,
     pub(crate) anilist_wake: Notify,
     tracker_wake: [Notify; TrackerService::ALL.len()],
-    tracker_clients: Mutex<[Option<Client>; TrackerService::ALL.len()]>,
+    pub(crate) tracker_clients: Mutex<[Option<Client>; TrackerService::ALL.len()]>,
     tracker_http: Mutex<Option<ScopedClient>>,
     queue: TrackerQueue,
     mal_view: Mutex<Option<View<MalListEntry>>>,

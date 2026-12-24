@@ -1,0 +1,110 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
+use akaru_anilist::AniList;
+use akaru_net::{AddressPolicy, ClientProfile, ScopedClient};
+use akaru_servers::Endpoint;
+use akaru_trackers::{ClientConfig, OAuthTokens, TrackerAccount, TrackerClient, TrackerService};
+use akaru_tts::Synthesizer;
+use url::Url;
+
+use crate::{
+    App, SecretStore, StartConfig, StartError, TrackingError, TrackingProfile, TtsServiceError,
+    media::MediaOptions, tracking::Client, tts,
+};
+
+static SILENT: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn is_silent() -> bool {
+    SILENT.load(Ordering::Relaxed)
+}
+
+fn nearby() -> Result<ScopedClient, TrackingError> {
+    Ok(ScopedClient::new(ClientProfile {
+        address_policy: AddressPolicy::AllowPrivate,
+        ..ClientProfile::default()
+    })?)
+}
+
+impl App {
+    pub async fn start_with_plex_at(
+        config: StartConfig,
+        secrets: Arc<dyn SecretStore>,
+        account: Url,
+        sign_in: Url,
+    ) -> Result<Self, StartError> {
+        let account = Endpoint::lan_http(account);
+        let options = MediaOptions {
+            plex: Some((account.clone(), account.clone(), sign_in)),
+            plex_metadata: Some(account),
+            ..MediaOptions::default()
+        };
+
+        Self::start_internal(config, secrets, options).await
+    }
+
+    pub fn speak_silently_with(&self, voice: Box<dyn Synthesizer>) -> Result<(), TtsServiceError> {
+        SILENT.store(true, Ordering::Relaxed);
+
+        *self.tts.engine.lock() = Some(tts::Engine::around(voice)?);
+
+        Ok(())
+    }
+}
+
+impl TrackingProfile {
+    pub fn keep_anilist_at(&self, endpoint: String) -> Result<(), TrackingError> {
+        let anilist = AniList::with_client(
+            self.profile_id().clone(),
+            self.store.clone(),
+            self.secrets.clone(),
+            endpoint,
+            nearby()?,
+        )?;
+
+        *self.anilist.lock() = Some(Arc::new(anilist));
+
+        Ok(())
+    }
+
+    pub fn keep_tracker_at(
+        &self,
+        service: TrackerService,
+        base: &str,
+    ) -> Result<(), TrackingError> {
+        let mut all = self.settings()?;
+        let slot = match service {
+            TrackerService::Mal => &mut all.mal,
+            TrackerService::Trakt => &mut all.trakt,
+            TrackerService::Simkl => &mut all.simkl,
+            TrackerService::Mdblist => &mut all.mdblist,
+        };
+
+        slot.client_id = "stand-in".to_owned();
+        slot.simkl_v1_client_id = "stand-in".to_owned();
+        slot.playback_enabled = true;
+
+        let settings = slot.clone();
+
+        self.set_settings(&all)?;
+
+        let mut config = ClientConfig::new(service);
+
+        config.api_base = base.to_owned();
+        config.oauth_base = base.to_owned();
+        config.client_id.clone_from(&settings.client_id);
+        config
+            .simkl_v1_client_id
+            .clone_from(&settings.simkl_v1_client_id);
+
+        let account = TrackerAccount::new(self.profile_id().clone(), "primary");
+        let client = TrackerClient::new(config, account, nearby()?, self.secrets.clone())?;
+
+        client.install_tokens(OAuthTokens::new("stand-in".into(), None, None)?)?;
+        self.tracker_clients.lock()[service as usize] = Some(Client { settings, client });
+
+        Ok(())
+    }
+}

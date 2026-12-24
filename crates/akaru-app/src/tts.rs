@@ -20,6 +20,8 @@ use akaru_tts::{
     RequirementCheck, SpeechChunk, SpeechRequest, TtsError,
 };
 use parking_lot::Mutex;
+#[cfg(feature = "stand-in")]
+pub(crate) use engine::Engine;
 pub use playback::{SpeechPlayback, SpeechStream, SpeechWav};
 pub use pronunciation::TtsPronunciations;
 use serde::{Deserialize, Serialize};
@@ -32,7 +34,7 @@ use crate::{
 #[derive(Default)]
 pub(crate) struct ReadAloud {
     downloads: download::Downloads,
-    engine: Arc<Mutex<Option<engine::Engine>>>,
+    pub(crate) engine: Arc<Mutex<Option<engine::Engine>>>,
 }
 
 fn store() -> Result<ModelStore, DataDirectoryError> {

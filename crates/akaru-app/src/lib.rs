@@ -42,6 +42,8 @@ mod server_catalog;
 mod settings_transfer;
 mod shader_preferences;
 mod source_accounts;
+#[cfg(feature = "stand-in")]
+mod stand_in;
 mod startup;
 pub mod streaming;
 mod title_metadata;
