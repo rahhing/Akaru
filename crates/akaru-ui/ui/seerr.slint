@@ -177,6 +177,113 @@ export component SeerrRails inherits VerticalLayout {
     }
 }
 
+component RequestTools inherits HorizontalLayout {
+    in property <SeerrRequestRow> request;
+    in property <int> index;
+
+    spacing: 12px;
+
+    if !Form.slim: VerticalLayout {
+        alignment: center;
+
+        Tag { text: root.request.status; }
+    }
+
+    if root.request.cancellable: VerticalLayout {
+        alignment: center;
+
+        Button {
+            keyboard: true;
+            text: "Cancel request";
+            size: SettingsLayout.control;
+            rounded: true;
+            enabled: !SeerrData.working;
+            clicked => { SeerrData.cancel(root.index); }
+        }
+    }
+
+    VerticalLayout {
+        alignment: center;
+
+        Button {
+            keyboard: true;
+            text: "Open";
+            size: SettingsLayout.control;
+            rounded: true;
+            clicked => { SeerrData.open-request(root.index); }
+        }
+    }
+}
+
+component RequestRow inherits Rectangle {
+    in property <SeerrRequestRow> request;
+    in property <int> index;
+    in property <bool> last;
+    in property <length> inset;
+
+    property <bool> stacked: Form.phone && root.request.cancellable;
+
+    height: max(84px, SettingsLayout.row) + (root.stacked ? SettingsLayout.control + 10px : 0px);
+
+    if !root.last: RowRule {
+        x: 1px - root.inset;
+        width: parent.width + 2 * root.inset - 2px;
+        inset: 0px;
+    }
+
+    HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 12px;
+
+        if !root.stacked: Thumb {
+            width: 44px;
+            source: root.request.poster;
+        }
+
+        if root.stacked: VerticalLayout {
+            alignment: start;
+
+            Thumb {
+                width: 44px;
+                height: 64px;
+                source: root.request.poster;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            horizontal-stretch: 1;
+
+            Text {
+                text: root.request.title;
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: Tokens.weight-semibold;
+                overflow: elide;
+            }
+
+            Note { text: Form.slim ? root.request.status + " · " + root.request.detail : root.request.detail; }
+
+            if root.stacked: HorizontalLayout {
+                padding-top: 6px;
+                alignment: start;
+
+                RequestTools {
+                    request: root.request;
+                    index: root.index;
+                }
+            }
+        }
+
+        if !root.stacked: RequestTools {
+            request: root.request;
+            index: root.index;
+        }
+    }
+}
+
 export component SeerrSettingsPanel inherits ScrollView {
     in property <string> heading;
     in property <string> description;
@@ -376,76 +483,11 @@ export component SeerrSettingsPanel inherits ScrollView {
                     pressed => { SeerrData.refresh-requests(); }
                 }
 
-                for request[index] in SeerrData.requests: Rectangle {
-                    height: max(84px, SettingsLayout.row);
-
-                    if index < SeerrData.requests.length - 1: RowRule {
-                        x: 1px - root.inset;
-                        width: parent.width + 2 * root.inset - 2px;
-                        inset: 0px;
-                    }
-
-                    HorizontalLayout {
-                        padding-top: 10px;
-                        padding-bottom: 10px;
-                        spacing: 12px;
-
-                        Thumb {
-                            width: 44px;
-                            source: request.poster;
-                        }
-
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 4px;
-                            horizontal-stretch: 1;
-
-                            Text {
-                                text: request.title;
-                                color: Theme.ink;
-                                font-size: 15px;
-                                font-weight: Tokens.weight-semibold;
-                                overflow: elide;
-                            }
-
-                            Note {
-                                text: request.detail;
-                            }
-                        }
-
-                        VerticalLayout {
-                            alignment: center;
-
-                            Tag {
-                                text: request.status;
-                            }
-                        }
-
-                        if request.cancellable: VerticalLayout {
-                            alignment: center;
-
-                            Button {
-                                keyboard: true;
-                                text: "Cancel request";
-                                size: SettingsLayout.control;
-                                rounded: true;
-                                enabled: !SeerrData.working;
-                                clicked => { SeerrData.cancel(index); }
-                            }
-                        }
-
-                        VerticalLayout {
-                            alignment: center;
-
-                            Button {
-                                keyboard: true;
-                                text: "Open";
-                                size: SettingsLayout.control;
-                                rounded: true;
-                                clicked => { SeerrData.open-request(index); }
-                            }
-                        }
-                    }
+                for request[index] in SeerrData.requests: RequestRow {
+                    request: request;
+                    index: index;
+                    last: index == SeerrData.requests.length - 1;
+                    inset: root.inset;
                 }
             }
         }

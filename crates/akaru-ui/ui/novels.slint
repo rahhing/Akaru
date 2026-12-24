@@ -315,6 +315,7 @@ component NovelTable inherits Rectangle {
 component NovelEntry inherits Rectangle {
     property <length> gutter: PageLayout.gutter(root.width);
     property <bool> compact: HeadShapes.compact(root.width, root.height);
+    property <length> beside-picker: !Form.phone ? 648px : Navigation.starts-title ? 398px : 614px;
     property <bool> focused-header: FocusState.row-in(Ids.novels) == 1;
     changed focused-header => { if root.focused-header { page.glide-to(0px); } }
 
@@ -396,7 +397,7 @@ component NovelEntry inherits Rectangle {
                 }
 
                 if NovelsData.categories.length > 1: SectionPicker {
-                    available: clamp(head.width - 648px, 124px, 360px);
+                    available: clamp(head.width - root.beside-picker, 124px, 360px);
                 }
             }
 

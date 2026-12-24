@@ -240,7 +240,7 @@ component SourceResult inherits Row {
                 font-size: 13px;
                 overflow: elide;
             }
-            if Form.slim: HorizontalLayout {
+            if Form.phone: HorizontalLayout {
                 padding-top: 5px;
                 alignment: end;
                 spacing: 6px;
@@ -249,7 +249,7 @@ component SourceResult inherits Row {
             }
         }
 
-        if !Form.slim: VerticalLayout {
+        if !Form.phone: VerticalLayout {
             alignment: center;
             spacing: 6px;
             PlayActions { stream: root.stream; index: root.index; current: root.current; }
@@ -275,7 +275,7 @@ component ResultList inherits ListView {
         }
     }
     for row[index] in StreamingData.rows: Rectangle {
-        height: Form.slim ? root.plain + 46px : row.secondary != "" ? root.paired : root.plain;
+        height: Form.phone ? root.plain + 46px : row.secondary != "" ? root.paired : root.plain;
         SourceResult {
             x: root.light-room;
             width: parent.width - 6px - 2 * root.light-room;

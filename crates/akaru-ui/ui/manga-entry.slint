@@ -136,7 +136,7 @@ component ChapterTable inherits Rectangle {
         HorizontalLayout {
             spacing: 16px;
             TextField {
-                width: min(390px, root.available * 0.31);
+                width: min(390px, root.available * (Form.phone ? 0.26 : 0.31));
                 placeholder: "Search chapters";
                 icon: @image-url("assets/icons/search.svg");
                 has-icon: true;
@@ -290,7 +290,7 @@ component ChaptersColumn inherits VerticalLayout {
 
             AddonSelect {
                 label: "Source";
-                field-width: clamp(root.available * 0.19, 138px, 220px);
+                field-width: clamp(root.available * (Form.phone ? 0.28 : 0.19), 138px, 220px);
                 model: MangaData.providers;
                 current-index: MangaData.provider-index;
                 enabled: MangaData.providers.length > 0 && !MangaData.refreshing;

@@ -159,7 +159,6 @@ component ModelCard inherits Surface {
     pressed: touch.pressed;
     transform-scale: touch.pressed ? Motion.press-scale : 1;
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
-    height: 166px;
     accessible-role: radio-button;
     accessible-label: model.name;
     accessible-checkable: true;
@@ -215,12 +214,13 @@ component Models inherits VerticalLayout {
     property <int> charts-across: Form.slim ? 1 : Form.phone ? 2 : 4;
     Rectangle {
         height: ceil(TtsData.models.length / root.cards-across) * (self.card + root.gap) - root.gap;
-        property <length> card: 166px;
+        property <length> card: Form.roomy ? 190px : 166px;
         property <length> pitch: (self.width + root.gap) / root.cards-across;
         for model[index] in TtsData.models: ModelCard {
             x: mod(index, root.cards-across) * parent.pitch;
             y: floor(index / root.cards-across) * (parent.card + root.gap);
             width: parent.pitch - root.gap;
+            height: parent.card;
             model: model;
             index: index;
         }

@@ -155,6 +155,22 @@ component ResultToolbar inherits HorizontalLayout {
     }
 }
 
+component FiltersChip inherits PillChip {
+    in property <bool> quiet;
+
+    text: "Filters";
+    icon: "filters";
+    current: SearchData.filters-open && !root.quiet;
+    clicked => { SearchData.filters-open = !SearchData.filters-open; }
+}
+
+component AdvancedChip inherits PillChip {
+    text: "Advanced";
+    icon: "advanced";
+    hint: Form.touch ? "" : SearchData.advanced-key;
+    clicked => { SearchData.advance(true); }
+}
+
 export component SearchPage inherits Rectangle {
     property <int> focus-request: SearchData.refocus;
     property <bool> input-active: field.editing;
@@ -262,6 +278,8 @@ export component SearchPage inherits Rectangle {
             property <int> focused: FocusState.index-in(Ids.search, SearchRows.areas);
             property <int> active-focus: FocusState.index-in(Ids.search, SearchRows.active);
 
+            property <bool> tools-apart: Form.roomy;
+
             FlexboxLayout {
                 alignment: Form.slim ? start : center;
                 spacing: Form.slim ? 8px : 10px;
@@ -273,21 +291,16 @@ export component SearchPage inherits Rectangle {
                     clicked => { SearchData.area-picked(index); }
                 }
 
-                PillChip {
-                    text: "Filters";
-                    icon: "filters";
-                    current: SearchData.filters-open && !root.advanced;
-                    focused: chips.focused == SearchData.areas.length;
-                    clicked => { SearchData.filters-open = !SearchData.filters-open; }
-                }
+                if !chips.tools-apart: FiltersChip { quiet: root.advanced; focused: chips.focused == SearchData.areas.length; }
+                if !chips.tools-apart: AdvancedChip { focused: chips.focused == SearchData.areas.length + 1; }
+            }
 
-                PillChip {
-                    text: "Advanced";
-                    icon: "advanced";
-                    hint: Form.touch ? "" : SearchData.advanced-key;
-                    focused: chips.focused == SearchData.areas.length + 1;
-                    clicked => { SearchData.advance(true); }
-                }
+            if chips.tools-apart: HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+
+                FiltersChip { quiet: root.advanced; focused: chips.focused == SearchData.areas.length; }
+                AdvancedChip { focused: chips.focused == SearchData.areas.length + 1; }
             }
 
             if SearchData.active.length > 0: FlexboxLayout {
