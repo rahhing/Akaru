@@ -21,7 +21,7 @@ use super::{
     super::{
         super::super::setup, access::field_label, session::in_its_own_process_without_network,
     },
-    LAID_TABLET, PHONE, TABLET, Walk, every_item, label, placed, step,
+    LAID_TABLET, PHONE, TABLET, TURNED, Walk, every_item, label, placed, step,
 };
 use crate::{
     Form, Motion, Options, PageKind, bind_session, navigation::Page, prepare_profile,
@@ -173,6 +173,15 @@ impl Live {
     fn turn(&mut self, size: PhysicalSize) {
         self.walk.turn(size);
         self.wait(MOVEMENT);
+    }
+
+    fn lay_or_raise(&mut self) {
+        let PhysicalSize { width, height } = self.walk.size;
+
+        self.turn(PhysicalSize {
+            width: height,
+            height: width,
+        });
     }
 
     fn told(&self, service: Service, path: &str) -> Vec<Heard> {

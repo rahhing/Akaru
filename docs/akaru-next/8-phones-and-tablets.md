@@ -92,6 +92,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   and hide them.
 - In both readers a tap in the middle shows or hides the controls, and a swipe or a tap at the side
   turns the page.
+- Turning the device keeps what is open, the page of a manga and the paragraph of a book. A book
+  tells its place only when its lines have found it again in the new width (`settled` in
+  `book-reader.slint`), or it would save where it was passing by.
 - Leaving the app pauses the video. It stays paused when the app comes back. On an iPhone or iPad
   music and Read Aloud go on, with their buttons on the lock screen.
 - On an iPhone or iPad a call pauses what plays, and it goes on afterwards. Pulling out headphones
@@ -236,9 +239,9 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_plex` | signs in to Plex, plays an episode, and the server hears how far it came |
 | `touch_stream` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
 | `touch_save` | saves an episode and plays it with the server gone |
-| `touch_manga` | opens a manga from the list, saves a chapter, reads it with the source gone, turns its pages with a swipe and a tap, and makes it one long strip |
+| `touch_manga` | opens a manga from the list, saves a chapter, reads it with the source gone, turns its pages with a swipe and a tap, makes it one long strip, and stays on its page when the device turns |
 | `touch_extend` | adds a repository, installs an extension, goes through the arcs and side stories of a web novel, and reads it |
-| `touch_listen` | starts Read Aloud from a tapped line of a book, and scrolls the book instead of turning its pages |
+| `touch_listen` | starts Read Aloud from a tapped line of a book, scrolls the book instead of turning its pages, and stays at its paragraph when the device turns |
 | `touch_hear`, `touch_tune` | plays an album with its words, and a channel of Live TV |
 | `touch_track` | connects AniList through the browser and with a token, edits a list entry, and watching reaches AniList, Trakt, Simkl and MDBList |
 | `touch_browse` | turns the seasons of a series, follows the schedule to a title with its related titles and characters, opens a title of Discover, and pastes a web link into Spotlight |

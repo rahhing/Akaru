@@ -13,9 +13,11 @@ use crate::{DownloadPhase, MangaData, MangaImage, MangaReaderData, PageKind, nav
 const ALONE: &str = "manga";
 
 fn reads_and_keeps(size: PhysicalSize) {
-    let live = Live::new(size);
-    let manga = live.ui.global::<MangaData>();
-    let reader = live.ui.global::<MangaReaderData>();
+    let mut live = Live::new(size);
+
+    let ui = live.ui.clone_strong();
+    let manga = ui.global::<MangaData>();
+    let reader = ui.global::<MangaReaderData>();
     let (width, height) = (size.width as f32, size.height as f32);
 
     let middle = LogicalPoint::new(width * 0.5, height * 0.5);
@@ -30,7 +32,7 @@ fn reads_and_keeps(size: PhysicalSize) {
             .map(|row| row.name.to_string())
     };
     let loaded = |pages: ModelRc<MangaImage>, count: usize| {
-        live.ui.get_page() == PageKind::MangaReader
+        ui.get_page() == PageKind::MangaReader
             && pages.row_count() == count
             && pages.iter().next().is_some_and(|page| page.loaded)
     };
@@ -88,6 +90,7 @@ fn reads_and_keeps(size: PhysicalSize) {
     }
     live.press(left);
     live.until("the third page", || reads(2));
+    keeps_its_page(&mut live, "pages");
     live.press(middle);
     live.until("the controls", || reader.get_chrome());
     live.rest();
@@ -106,6 +109,21 @@ fn reads_and_keeps(size: PhysicalSize) {
     live.until("an earlier page", || reader.get_page() < 2);
     live.rest();
     live.take("live", "manga-strip");
+    keeps_its_page(&mut live, "strip");
+}
+
+fn keeps_its_page(live: &mut Live, look: &str) {
+    let ui = live.ui.clone_strong();
+    let reader = ui.global::<MangaReaderData>();
+    let page = reader.get_page();
+
+    for _ in 0..2 {
+        live.lay_or_raise();
+        live.rest();
+        live.take("live", &format!("manga-{look}-turned"));
+
+        assert_eq!(reader.get_page(), page, "{look}, {:?}", ui.window().size());
+    }
 }
 
 #[test]

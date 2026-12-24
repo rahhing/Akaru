@@ -8,13 +8,14 @@ use i_slint_core::lengths::LogicalPoint;
 use slint::{ComponentHandle, Model, PhysicalSize};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-use super::{LAID_TABLET, Live, PHONE, TABLET, runs_alone};
+use super::{LAID_TABLET, Live, PHONE, TABLET, TURNED, runs_alone};
 use crate::{BookReaderData, PageKind, TtsData, navigation::Page};
 
 const ALONE: &str = "listen";
 const BOOK: &str = "The Island Beyond the Reef";
 const RATE: u32 = 24_000;
 const LETTER: Duration = Duration::from_millis(45);
+const TURNED_PAGE: Duration = Duration::from_millis(700);
 const LINES: [&str; 8] = [
     "In the last hour before dawn the wind returned. It came in little breaths at first, just \
      enough to stir the canvas.",
@@ -77,8 +78,13 @@ fn put_voice_in_place(data: &Path) {
     std::fs::write(folder.join(".verified"), spec.revision).unwrap();
 }
 
-fn write_book(path: &Path) {
-    let lines: String = LINES.iter().map(|line| format!("<p>{line}</p>")).collect();
+fn write_book(path: &Path, times: usize) {
+    let lines: String = LINES
+        .iter()
+        .cycle()
+        .take(LINES.len() * times)
+        .map(|line| format!("<p>{line}</p>"))
+        .collect();
     let options = SimpleFileOptions::default();
     let mut archive = ZipWriter::new(File::create(path).unwrap());
 
@@ -110,7 +116,7 @@ fn reads_from_the_tapped_line(size: PhysicalSize) {
     let shelf = live.folder.path().join("Books");
 
     std::fs::create_dir_all(&shelf).unwrap();
-    write_book(&shelf.join(format!("{BOOK}.epub")));
+    write_book(&shelf.join(format!("{BOOK}.epub")), 1);
     put_voice_in_place(&akaru_app::data_directory().unwrap());
     live.app.speak_silently_with(Box::new(QuietVoice)).unwrap();
     live.session.runtime.block_on(async {
@@ -199,5 +205,68 @@ fn read_aloud_starts_at_the_tapped_line_on_a_laid_tablet() {
         "read_aloud_starts_at_the_tapped_line_on_a_laid_tablet",
     ) {
         reads_from_the_tapped_line(LAID_TABLET);
+    }
+}
+
+fn a_book_keeps_its_place(size: PhysicalSize, turned: PhysicalSize) {
+    let mut live = Live::new(size);
+
+    let ui = live.ui.clone_strong();
+    let reader = ui.global::<BookReaderData>();
+    let shelf = live.folder.path().join("Books");
+
+    std::fs::create_dir_all(&shelf).unwrap();
+    write_book(&shelf.join(format!("{BOOK}.epub")), 12);
+    live.session
+        .runtime
+        .block_on(live.app.add_library_root(shelf))
+        .unwrap();
+
+    live.start(Page::Books, PageKind::Books);
+    live.open_named(BOOK);
+    live.until("the reader", || {
+        ui.get_page() == PageKind::BookReader && reader.get_blocks().row_count() > LINES.len()
+    });
+    live.rest();
+
+    for look in ["pages", "scroll"] {
+        for _ in 0..3 {
+            reader.invoke_action("next".into());
+            live.wait(TURNED_PAGE);
+        }
+
+        let place = reader.get_block();
+
+        assert!(place > 3, "{look}: {place}");
+
+        for (step, size) in [turned, size, turned, size].into_iter().enumerate() {
+            live.turn(size);
+            live.rest();
+            live.take("live", &format!("book-{look}-{step}"));
+
+            assert_eq!(reader.get_block(), place, "{look} {size:?}");
+        }
+
+        if !reader.get_scroll() {
+            live.press_named("Reader settings");
+            live.press_named("Scroll");
+            live.press_named("Close");
+            live.until("one long page", || reader.get_scroll());
+            live.rest();
+        }
+    }
+}
+
+#[test]
+fn a_book_keeps_its_place_when_a_phone_is_turned() {
+    if runs_alone(ALONE, "a_book_keeps_its_place_when_a_phone_is_turned") {
+        a_book_keeps_its_place(PHONE, TURNED);
+    }
+}
+
+#[test]
+fn a_book_keeps_its_place_when_a_tablet_is_turned() {
+    if runs_alone(ALONE, "a_book_keeps_its_place_when_a_tablet_is_turned") {
+        a_book_keeps_its_place(TABLET, LAID_TABLET);
     }
 }

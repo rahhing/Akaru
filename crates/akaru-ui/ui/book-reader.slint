@@ -667,6 +667,9 @@ export component BookReaderPage inherits Rectangle {
     property <length> forward-step: root.paged ? max(root.page-room / 3, root.page-room - root.cut-below) : root.scroll-step;
     property <length> backward-step: root.paged ? max(root.page-room / 3, root.page-room - root.cut-above) : root.scroll-step;
 
+    property <length> placed-width;
+    property <bool> settled: root.placed-width == root.column-width;
+    init => { root.placed-width = root.column-width; }
     changed column-width => {
         BookReaderData.jump-serial += 1;
     }
@@ -753,7 +756,7 @@ export component BookReaderPage inherits Rectangle {
                 property <length> place: self.y;
                 changed place => { if self.speaking { root.line-top = self.y + self.spoken-line; } }
                 property <int> jump: BookReaderData.jump-serial;
-                property <bool> first-visible: self.y <= -reader.content-y + BookReaderData.margin + 1px && self.y + self.height > -reader.content-y + BookReaderData.margin + 1px;
+                property <bool> first-visible: root.settled && self.y <= -reader.content-y + BookReaderData.margin + 1px && self.y + self.height > -reader.content-y + BookReaderData.margin + 1px;
                 changed first-visible => {
                     if self.first-visible {
                         BookReaderData.scrolled(BookReaderData.section, index);
@@ -762,6 +765,7 @@ export component BookReaderPage inherits Rectangle {
                 changed jump => {
                     if index == BookReaderData.block {
                         reader.content-y = clamp(BookReaderData.margin - self.y, min(0px, reader.height - reader.content-height), 0px);
+                        root.placed-width = root.column-width;
                     }
                 }
             }
