@@ -349,7 +349,16 @@ export component DownloadsPage inherits Rectangle {
                             toggled => { DownloadsData.toggle-offline(); }
                         }
 
-                        Button {
+                        if Form.slim: IconButton {
+                            icon: @image-url("assets/icons/refresh.svg");
+                            tip: DownloadsData.syncing ? "Checking…" : "Check rules now";
+                            size: Tokens.button-lg;
+                            intent: ButtonIntent.white;
+                            enabled: !DownloadsData.syncing;
+                            clicked => { DownloadsData.sync-now(); }
+                        }
+
+                        if !Form.slim: Button {
                             text: DownloadsData.syncing ? "Checking…" : "Check rules now";
                             icon: @image-url("assets/icons/refresh.svg");
                             has-icon: true;
@@ -416,12 +425,11 @@ export component DownloadsPage inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                SideStrip {
+                FlexboxLayout {
                     spacing: 12px;
-                    alignment: start;
 
                     SelectField {
-                        width: 208px;
+                        width: Form.slim ? 196px : 208px;
                         enabled: !DownloadsData.trip-busy;
                         accessible-label: "Episodes for the trip";
                         model: ["Up to 2 episodes", "Up to 3 episodes", "Up to 5 episodes"];

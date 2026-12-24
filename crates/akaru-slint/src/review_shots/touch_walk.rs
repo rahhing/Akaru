@@ -19,8 +19,9 @@ use super::{
     step,
 };
 use crate::{
-    AppWindow, Form, LinkData, MangaImage, MangaReaderData, MetadataData, NavState, Navigation,
-    PageKind, PlaybackFailure, SafeEdges, SpotlightData, TitleMenu, VideoData, appearance, form,
+    AppWindow, DownloadsData, Form, LinkData, MangaImage, MangaReaderData, MetadataData, NavState,
+    Navigation, PageKind, PlaybackFailure, SafeEdges, SpotlightData, TitleMenu, VideoData,
+    appearance, form,
     navigation::Page,
     screenshot::Pump,
     styles::{self, Style},
@@ -902,6 +903,44 @@ fn the_keyboard_never_covers_the_field_that_is_written_in() {
 
     assert!(hidden.is_empty(), "{hidden:#?}");
     assert!(walk.fields.get() > 15, "{}", walk.fields.get());
+}
+
+#[test]
+fn a_slim_phone_shows_the_tools_of_a_page() {
+    if !runs_alone("a_slim_phone_shows_the_tools_of_a_page") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let mut cut = Vec::new();
+
+    walk.settle();
+    for (page, kind, tools) in [
+        (
+            Page::Downloads(Default::default()),
+            PageKind::Downloads,
+            ["Check rules now", "Download settings", "Show episodes"].as_slice(),
+        ),
+        (
+            Page::Extensions(Default::default()),
+            PageKind::Extensions,
+            ["Add repository", "Refresh repositories"].as_slice(),
+        ),
+    ] {
+        walk.open(page, kind);
+        walk.ui.global::<DownloadsData>().set_tab(3);
+        walk.wait(Duration::from_millis(400));
+        walk.take("tools", &format!("{kind:?}"));
+        for tool in tools {
+            let right = walk.named(tool).map(|rect| rect.max_x());
+
+            if right.is_none_or(|right| right > PHONE.width as f32) {
+                cut.push(format!("{kind:?} {tool}: {right:?}"));
+            }
+        }
+    }
+
+    assert!(cut.is_empty(), "{cut:#?}");
 }
 
 #[test]
