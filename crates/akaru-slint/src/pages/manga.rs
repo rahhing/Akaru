@@ -626,7 +626,7 @@ impl MangaController {
 
             let app = self.ctx.app.clone();
             let profile = self.profile.clone();
-            let offline = self.ctx.offline.get();
+            let offline = self.ctx.is_offline();
             let weak = Rc::downgrade(self);
 
             self.ctx.spawn(
@@ -662,7 +662,7 @@ impl MangaController {
                 },
             );
         } else {
-            let offline = self.ctx.offline.get();
+            let offline = self.ctx.is_offline();
 
             self.trending_is(if offline {
                 notice::offline()
@@ -1623,7 +1623,7 @@ impl MangaController {
             return;
         };
 
-        if self.ctx.offline.get()
+        if self.ctx.is_offline()
             || self.trending.borrow().iter().any(|entry| entry.id == id)
             || !self.requested.borrow_mut().insert(id)
         {

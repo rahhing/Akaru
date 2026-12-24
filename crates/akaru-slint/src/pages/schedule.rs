@@ -215,7 +215,7 @@ impl ScheduleController {
 
         data.on_need_art(move |aired, index| {
             if let Some(controller) = weak.upgrade()
-                && !controller.offline()
+                && !controller.ctx.sample.get()
                 && let Some(ui) = controller.ctx.ui.upgrade()
             {
                 let data = ui.global::<ScheduleData>();
@@ -338,10 +338,6 @@ impl ScheduleController {
         data.set_show_still_images(prefs.show_still_images);
     }
 
-    fn offline(&self) -> bool {
-        self.ctx.offline.get() || self.ctx.app.is_offline_mode()
-    }
-
     fn load_month(&self) {
         self.stop();
         self.feed.replace(Feed::default());
@@ -384,7 +380,7 @@ impl ScheduleController {
                 controller.pending.borrow_mut().take();
 
                 let refresh = !online
-                    && !controller.offline()
+                    && !controller.ctx.is_offline()
                     && (prefs.part != SchedulePart::Following || feed.tracked > 0);
 
                 let paused = online
@@ -569,7 +565,7 @@ impl ScheduleController {
             .collect::<Vec<_>>();
 
         let loading = self.loading.get();
-        let unknown = month_count == 0 && (feed.partial || self.offline());
+        let unknown = month_count == 0 && (feed.partial || self.ctx.is_offline());
 
         let quiet = if loading {
             ""
@@ -690,7 +686,7 @@ impl ScheduleController {
 
         let note = if loading {
             Notice::default()
-        } else if self.offline() {
+        } else if self.ctx.is_offline() {
             notice::offline()
         } else if self.more_follows.get() {
             Notice::default()
@@ -752,7 +748,7 @@ impl ScheduleController {
             String::new()
         };
 
-        let artwork = if feature && !self.offline() {
+        let artwork = if feature && !self.ctx.sample.get() {
             self.ctx.cards.artwork.image(&key, kind)
         } else {
             self.ctx.cards.artwork.cached(&key)

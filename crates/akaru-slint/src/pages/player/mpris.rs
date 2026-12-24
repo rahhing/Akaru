@@ -408,7 +408,7 @@ impl PlayerController {
                 playing.back_task.take();
 
                 if target.as_ref().is_some_and(|target| {
-                    controller.ctx.offline.get() || !target.available(&controller.ctx.app)
+                    controller.ctx.is_offline() || !target.available(&controller.ctx.app)
                 }) {
                     return;
                 }

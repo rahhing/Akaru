@@ -312,7 +312,7 @@ impl PlayerController {
         };
 
         if self.known_shelf(&playing).is_some()
-            || self.ctx.offline.get()
+            || self.ctx.sample.get()
             || self.shelf.asked.replace(true)
         {
             return;

@@ -171,7 +171,7 @@ impl BooksController {
                 }
             });
 
-        if !self.ctx.offline.get() {
+        if !self.ctx.is_offline() {
             let app = self.ctx.app.clone();
             let weak = Rc::downgrade(self);
 

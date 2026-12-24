@@ -682,7 +682,7 @@ impl NovelsController {
     fn fetch_metadata(&self, id: Option<u32>, cover: &str, banner: &str) {
         let Some(id) = id else { return };
 
-        if self.ctx.offline.get()
+        if self.ctx.is_offline()
             || (!cover.is_empty() && !banner.is_empty())
             || !self.requested.borrow_mut().insert(id)
         {

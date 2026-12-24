@@ -291,7 +291,7 @@ impl HomeController {
         }
 
         let app = self.ctx.app.clone();
-        let offline = self.ctx.offline.get() || app.is_offline_mode();
+        let offline = self.ctx.is_offline();
         let filter = app
             .calendar_preferences()
             .unwrap_or_default()
@@ -373,7 +373,7 @@ impl HomeController {
         };
         let now = ZonedDateTime::now();
         let seconds = now.timestamp().as_second();
-        let offline = self.ctx.offline.get() || self.ctx.app.is_offline_mode();
+        let offline = self.ctx.is_offline();
 
         let (loading, available, public) = if schedule.filter == ReleaseFilter::DubOnly {
             (
@@ -429,7 +429,7 @@ impl HomeController {
         } else if available {
             "No upcoming episodes."
         } else if offline {
-            "You’re offline. Connect to see upcoming episodes."
+            "Offline mode is on. Turn it off to see upcoming episodes."
         } else {
             "Couldn’t load the schedule."
         };

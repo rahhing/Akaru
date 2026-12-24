@@ -26,7 +26,7 @@ impl TitleController {
         let data = ui.global::<TitleData>();
         data.set_alert_open(false);
         data.set_can_alert(
-            !self.ctx.offline.get()
+            !self.ctx.is_offline()
                 && self.card.borrow().kind != TitleKind::Manga
                 && !matches!(self.key, TitleKey::Custom { .. }),
         );

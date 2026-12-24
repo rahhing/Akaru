@@ -165,7 +165,7 @@ fn exercise(exit: Exit, reply: Reply) {
             availability: Vec::new(),
         };
 
-        ctx.offline.set(false);
+        ctx.sample.set(false);
         prepared.streaming = Some(Box::new(playback::stream_fixture(
             &session.app,
             episode(1),

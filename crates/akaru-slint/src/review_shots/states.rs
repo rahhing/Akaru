@@ -810,9 +810,9 @@ fn review_empty_tools() {
 }
 
 #[derive(Clone, Default)]
-struct Server {
-    healthy: Arc<AtomicBool>,
-    asked: Arc<AtomicUsize>,
+pub(super) struct Server {
+    pub(super) healthy: Arc<AtomicBool>,
+    pub(super) asked: Arc<AtomicUsize>,
 }
 
 fn answer(value: &Value) -> Response {
@@ -823,7 +823,7 @@ fn answer(value: &Value) -> Response {
         .into_response()
 }
 
-async fn respond(State(server): State<Server>, request: Request) -> Response {
+pub(super) async fn respond(State(server): State<Server>, request: Request) -> Response {
     let path = request.uri().path();
 
     match path {
@@ -876,7 +876,7 @@ async fn respond(State(server): State<Server>, request: Request) -> Response {
     }
 }
 
-fn until(pump: &Pump, what: &str, ready: impl Fn() -> bool) {
+pub(super) fn until(pump: &Pump, what: &str, ready: impl Fn() -> bool) {
     let started = Instant::now();
 
     while !ready() {
@@ -889,7 +889,7 @@ fn until(pump: &Pump, what: &str, ready: impl Fn() -> bool) {
     rest(pump);
 }
 
-fn runs_alone(test: &str) -> bool {
+pub(super) fn runs_alone(test: &str) -> bool {
     let alone = std::env::var_os(CHILD).is_some();
 
     if !alone {
@@ -897,7 +897,7 @@ fn runs_alone(test: &str) -> bool {
         let output = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                &format!("screenshot::review_shots::states::{test}"),
+                &format!("screenshot::review_shots::{test}"),
                 "--nocapture",
             ])
             .env(CHILD, "1")
@@ -923,7 +923,7 @@ fn runs_alone(test: &str) -> bool {
 
 #[test]
 fn trying_again_reaches_the_failed_server_and_brings_the_page_back() {
-    if !runs_alone("trying_again_reaches_the_failed_server_and_brings_the_page_back") {
+    if !runs_alone("states::trying_again_reaches_the_failed_server_and_brings_the_page_back") {
         return;
     }
 

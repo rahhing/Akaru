@@ -139,6 +139,8 @@ mod up_next;
 mod watch_order;
 #[path = "review_shots/watched_grid.rs"]
 mod watched_grid;
+#[path = "review_shots/without_server.rs"]
+mod without_server;
 
 use live_tv_shots::review_live_tv;
 use reading_shots::{reading_art, review_books, review_manga};

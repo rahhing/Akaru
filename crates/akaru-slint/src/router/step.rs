@@ -152,7 +152,7 @@ mod tests {
         router.reset(Page::Home);
         router.open(Page::Libraries);
         router.open(downloads.clone());
-        router.context().offline.set(false);
+        router.context().sample.set(false);
 
         assert!(router.back());
         assert_eq!(target(router), Some(Page::Libraries));
@@ -182,9 +182,9 @@ mod tests {
             (Page::Discover, Place::Discover),
             (Page::Libraries, Place::Libraries),
         ] {
-            router.context().offline.set(true);
+            router.context().sample.set(true);
             router.reset(page.clone());
-            router.context().offline.set(false);
+            router.context().sample.set(false);
             router.rail(Place::Home.key());
 
             assert!(router.loading());

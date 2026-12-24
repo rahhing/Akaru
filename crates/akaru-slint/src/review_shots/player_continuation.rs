@@ -82,7 +82,7 @@ fn next_uses_the_discover_episode_not_a_server_copy_or_another_source() {
     });
     // Only the UI demo shortcut is disabled; the app still has a temporary
     // synthetic catalog and no installed source providers.
-    session.router.context().offline.set(false);
+    session.router.context().sample.set(false);
     let clip = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures/local-library/Orbit of Ash - 01 [360p H264].mp4");
     let video = ui.global::<VideoData>();

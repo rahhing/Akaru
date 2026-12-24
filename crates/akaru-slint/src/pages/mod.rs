@@ -165,7 +165,7 @@ pub struct Context {
     left_catalog: RefCell<Option<books::CatalogPage>>,
     pub storyboards: Arc<StoryboardStore>,
     pub clip: Option<PathBuf>,
-    pub offline: Cell<bool>,
+    pub sample: Cell<bool>,
     pub presence: crate::presence::DiscordPresence,
     pub power: crate::power::Power,
     pub failure: crate::playback_failure::State,
@@ -188,7 +188,7 @@ impl Context {
         cards: Rc<Cards>,
         storyboards: Arc<StoryboardStore>,
         clip: Option<PathBuf>,
-        offline: bool,
+        sample: bool,
     ) -> Rc<Self> {
         let ctx = Rc::new(Self {
             ui: ui.as_weak(),
@@ -200,9 +200,9 @@ impl Context {
             left_catalog: RefCell::default(),
             storyboards,
             clip,
-            offline: Cell::new(offline),
+            sample: Cell::new(sample),
             presence: crate::presence::DiscordPresence::new(runtime.clone()),
-            power: crate::power::Power::new(&runtime, offline),
+            power: crate::power::Power::new(&runtime, sample),
             failure: Default::default(),
             rewatch: Default::default(),
             read_aloud: Default::default(),
@@ -216,12 +216,16 @@ impl Context {
             reporters: RefCell::new(Vec::new()),
         });
 
-        crate::notifications::Notifications::bind(&ctx, ui, !offline);
+        crate::notifications::Notifications::bind(&ctx, ui, !sample);
         crate::rewatch::bind(&ctx, ui);
         notice::bind(&ctx, ui);
         read_aloud::bind(&ctx, ui);
         downloads::live::bind(&ctx, ui);
         ctx
+    }
+
+    pub fn is_offline(&self) -> bool {
+        self.sample.get() || self.app.is_offline_mode()
     }
 
     pub fn set_navigator(&self, navigate: impl Fn(Command) + 'static) {

@@ -613,7 +613,7 @@ impl TitleController {
 
     fn warm_episode_card(&self, episode: Option<EpisodeCard>) {
         self.cancel_stream_warm();
-        if self.ctx.offline.get() || self.source_episode.borrow().is_some() {
+        if self.ctx.is_offline() || self.source_episode.borrow().is_some() {
             return;
         }
 
@@ -857,7 +857,7 @@ impl TitleController {
             self.stream_tab(data.get_tab());
             return;
         }
-        if self.ctx.offline.get() || self.ctx.app.is_offline_mode() {
+        if self.ctx.is_offline() {
             self.show_stream_error(StreamingError::Offline);
             return;
         }
@@ -1812,7 +1812,7 @@ pub(super) fn stream_message(error: &StreamingError) -> &'static str {
         ProfileChanged | Profile(_) => "The profile changed. Open the sources again.",
         Preferences(_) | Catalog(_) => "Couldn’t save this source. Try again.",
         NoAnimeMapping => "This title needs a match before it can stream. Choose Fix match.",
-        Offline => "You’re offline. Choose a copy on this device in Library.",
+        Offline => "Offline mode is on. Choose a copy on this device in Library.",
         Network(_) => "Check your internet connection and try again.",
         Extensions(_) | Provider(_) => {
             "The provider had a problem. Try another, or check it in Extensions."

@@ -11,6 +11,7 @@ use akaru_net::{ClientProfile, FetchError, ScopedClient};
 use parking_lot::Mutex;
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use tokio::{runtime::Handle, sync::Semaphore};
+use url::Url;
 
 use crate::{
     artwork::{ArtworkCache, CardWidth, Job, Kind},
@@ -121,12 +122,16 @@ impl ArtworkStore {
     pub fn install(runtime: Handle, app: Arc<App>) -> Result<Rc<Self>, FetchError> {
         let client = ScopedClient::new(ClientProfile::default())?;
         let directory = crate::loader::cache_directory().join("artwork");
+        let owner = Arc::downgrade(&app);
+
+        let cache = ArtworkCache::new(client, directory)
+            .while_allowed(move || owner.upgrade().is_some_and(|app| !app.is_offline_mode()));
 
         let store = Rc::new(Self {
             app,
             server_keys: RefCell::new(HashMap::new()),
             server_artwork: Arc::default(),
-            cache: Arc::new(ArtworkCache::new(client, directory)),
+            cache: Arc::new(cache),
             runtime,
             permits: Arc::new(Semaphore::new(PARALLEL_LOADS)),
             queue: PictureQueue::new(PARALLEL_LOADS),
@@ -159,19 +164,7 @@ impl ArtworkStore {
         if path.is_empty() {
             return String::new();
         }
-        if url::Url::parse(path).ok().is_some_and(|url| {
-            url.scheme() == "https"
-                && matches!(
-                    url.host_str(),
-                    Some(
-                        "metadata-static.plex.tv"
-                            | "images.plex.tv"
-                            | "image.tmdb.org"
-                            | "artworks.thetvdb.com"
-                            | "s4.anilist.co"
-                    )
-                )
-        }) {
+        if is_public_picture(path) || self.is_saved_picture(path) {
             return path.to_owned();
         }
 
@@ -196,6 +189,14 @@ impl ArtworkStore {
         self.server_artwork.lock().insert(key.clone(), artwork);
 
         key
+    }
+
+    fn is_saved_picture(&self, address: &str) -> bool {
+        address.starts_with("file:")
+            && Url::parse(address)
+                .ok()
+                .and_then(|url| url.to_file_path().ok())
+                .is_some_and(|file| file.starts_with(self.app.downloads_engine().root()))
     }
 
     pub fn set_sink(&self, sink: impl Fn(&str, &Image) + 'static) {
@@ -446,6 +447,22 @@ impl ArtworkStore {
     }
 }
 
+fn is_public_picture(address: &str) -> bool {
+    Url::parse(address).ok().is_some_and(|url| {
+        url.scheme() == "https"
+            && matches!(
+                url.host_str(),
+                Some(
+                    "metadata-static.plex.tv"
+                        | "images.plex.tv"
+                        | "image.tmdb.org"
+                        | "artworks.thetvdb.com"
+                        | "s4.anilist.co"
+                )
+            )
+    })
+}
+
 async fn load_pixels(
     app: &App,
     cache: &ArtworkCache,
@@ -497,6 +514,8 @@ async fn load_whole(
 
 #[cfg(test)]
 mod backdrop_size_tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     #[test]
@@ -540,6 +559,22 @@ mod backdrop_size_tests {
         let local = store.server_key("/library/metadata/1/thumb/2", Kind::Cover, Some(&server));
 
         assert!(local.starts_with("server-artwork:"));
+
+        let downloads = store.app.downloads_engine().root();
+        let address = |file: PathBuf| Url::from_file_path(file).unwrap().to_string();
+
+        let saved = address(downloads.join("Shows/Lanterns/poster.jpg"));
+        let elsewhere = address(PathBuf::from("/etc/hostname"));
+        let climbing = format!("{}/../../hostname", address(downloads));
+
+        assert_eq!(store.server_key(&saved, Kind::Cover, Some(&server)), saved);
+        for path in [elsewhere, climbing] {
+            assert!(
+                store
+                    .server_key(&path, Kind::Cover, Some(&server))
+                    .starts_with("server-artwork:")
+            );
+        }
     }
 
     #[test]

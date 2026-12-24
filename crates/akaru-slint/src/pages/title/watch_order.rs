@@ -597,7 +597,7 @@ impl Scene {
             let store = &ctx.cards.artwork;
             let url = store.key(&entry.key, path, kind);
 
-            let image = if ctx.offline.get() {
+            let image = if ctx.sample.get() {
                 store.cached(&url)
             } else {
                 store.image(&url, kind)
@@ -836,8 +836,8 @@ impl TitleController {
                     page.order.scene.install(&data, order, Some(&page.ctx));
                 } else {
                     data.set_status(
-                        if page.ctx.offline.get() {
-                            "You’re offline. Go online to see the watch order."
+                        if page.ctx.is_offline() {
+                            "Offline mode is on. Turn it off to see the watch order."
                         } else {
                             "No related seasons, movies or specials found."
                         }

@@ -190,7 +190,7 @@ impl PlexDiscoverUi {
             return;
         }
 
-        let offline = self.ctx.offline.get();
+        let offline = self.ctx.is_offline();
 
         if refresh && offline {
             self.notify(&data, notice::offline());
@@ -449,7 +449,7 @@ impl PlexDiscoverUi {
         self.art_results.replace(Some(recv_results));
 
         let app = self.ctx.app.clone();
-        let offline = self.ctx.offline.get();
+        let offline = self.ctx.is_offline();
         let job = self.ctx.runtime.spawn(async move {
             stream::unfold(recv_jobs, |mut recv| async {
                 recv.recv().await.map(|job| (job, recv))

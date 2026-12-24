@@ -587,7 +587,7 @@ impl NovelsController {
                 data.set_title(title.as_str().into());
                 controller.set_images(ImageSource::new("", &cover), ImageSource::new("", &banner));
                 controller.browse(0, title);
-                if !ctx.offline.get() {
+                if !ctx.is_offline() {
                     let profile = controller.profile.clone();
                     let weak = controller.me.clone();
 
@@ -933,7 +933,7 @@ impl NovelsController {
             });
         }
 
-        if kind == NovelKind::LightNovel && !self.ctx.offline.get() && !editions && query.is_empty()
+        if kind == NovelKind::LightNovel && !self.ctx.is_offline() && !editions && query.is_empty()
         {
             let profile = self.profile.clone();
             let history = cached.clone();
@@ -1110,7 +1110,7 @@ impl NovelsController {
             }
         } else if !rows.is_empty() {
             Notice::default()
-        } else if self.ctx.offline.get() {
+        } else if self.ctx.is_offline() {
             notice::offline()
         } else if data.get_editions() {
             notice::empty(
@@ -1383,7 +1383,7 @@ impl NovelsController {
             return;
         }
         if source.provider.is_empty() {
-            if !self.ctx.offline.get() {
+            if !self.ctx.sample.get() {
                 self.ctx.cards.artwork.request(&source.url, kind);
             }
             return;

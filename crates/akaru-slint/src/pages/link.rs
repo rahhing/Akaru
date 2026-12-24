@@ -167,8 +167,7 @@ impl LinkUi {
             return;
         };
         let profile = self.ctx.app.active_profile().map(|profile| profile.id);
-        let enabled = !self.ctx.offline.get()
-            && !self.ctx.app.is_offline_mode()
+        let enabled = !self.ctx.is_offline()
             && self
                 .ctx
                 .app

@@ -259,7 +259,22 @@ impl MusicController {
         ctrl
     }
 
+    fn says_it_is_offline(&self) -> bool {
+        let is_offline = self.ctx.app.is_offline_mode();
+
+        if is_offline {
+            self.notify(notice::offline());
+            self.update_focus();
+        }
+
+        is_offline
+    }
+
     fn load_home(self: &Rc<Self>) {
+        if self.says_it_is_offline() {
+            return;
+        }
+
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
 
@@ -306,6 +321,10 @@ impl MusicController {
             data.set_scroll(0.0);
         }
 
+        if self.says_it_is_offline() {
+            return;
+        }
+
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
 
@@ -347,6 +366,10 @@ impl MusicController {
     }
 
     fn load_detail(self: &Rc<Self>, key: TitleKey, kind: MusicKind) {
+        if self.says_it_is_offline() {
+            return;
+        }
+
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
 
@@ -412,7 +435,7 @@ impl MusicController {
     }
 
     fn trouble(&self, error: &MediaError) -> Notice {
-        if self.ctx.offline.get() {
+        if self.ctx.is_offline() {
             notice::offline()
         } else {
             notice::failure("Music", error)

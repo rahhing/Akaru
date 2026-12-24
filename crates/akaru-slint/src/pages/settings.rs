@@ -745,7 +745,7 @@ impl SettingsHub {
         let app = self.ctx.app.clone();
         let profile = app.active_profile().map(|profile| profile.id);
         let remote =
-            !self.ctx.offline.get() && app.servers().is_ok_and(|servers| !servers.is_empty());
+            !self.ctx.is_offline() && app.servers().is_ok_and(|servers| !servers.is_empty());
         let local = app.library_roots().is_ok_and(|roots| !roots.is_empty());
         let layout = app.home_page_layout().unwrap_or_default();
         let local_choices = super::libraries::SHELVES

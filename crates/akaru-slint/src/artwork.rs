@@ -68,11 +68,14 @@ pub enum ArtworkError {
     LocalRead(#[from] io::Error),
     #[error("artwork worker did not finish")]
     Worker(#[from] tokio::task::JoinError),
+    #[error("artwork isn’t downloaded in offline mode")]
+    Offline,
 }
 
 pub struct ArtworkCache {
     client: ScopedClient,
     directory: PathBuf,
+    is_allowed: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
 impl CardWidth {
@@ -159,7 +162,16 @@ impl Job {
 
 impl ArtworkCache {
     pub fn new(client: ScopedClient, directory: PathBuf) -> Self {
-        Self { client, directory }
+        Self {
+            client,
+            directory,
+            is_allowed: Box::new(|| true),
+        }
+    }
+
+    pub fn while_allowed(mut self, is_allowed: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        self.is_allowed = Box::new(is_allowed);
+        self
     }
 
     pub async fn load(&self, job: Job) -> Result<Artwork, ArtworkError> {
@@ -228,6 +240,10 @@ impl ArtworkCache {
         path: PathBuf,
         max_width: u32,
     ) -> Result<SharedPixelBuffer<Rgba8Pixel>, ArtworkError> {
+        if !(self.is_allowed)() {
+            return Err(ArtworkError::Offline);
+        }
+
         let response = self.client.fetch(FetchRequest::get(url)).await?;
 
         if !response.is_success() {
@@ -239,7 +255,6 @@ impl ArtworkCache {
         let directory = self.directory.clone();
         Ok(tokio::task::spawn_blocking(move || {
             let pixels = decode(&response.body, max_width)?;
-            // A cache quota or disk error must not prevent displaying a good image.
             let _ = persist(&directory, &path, &response.body);
             Ok::<_, image::ImageError>(pixels)
         })
@@ -427,6 +442,31 @@ mod tests {
         assert!(!first.exists());
         assert_eq!(fs::metadata(destination).unwrap().len(), 7);
         assert!(note.exists());
+    }
+
+    #[tokio::test]
+    async fn without_permission_only_pictures_on_disk_are_loaded() {
+        const SAVED: &str = "https://pictures.invalid/saved.png";
+        const MISSING: &str = "https://pictures.invalid/missing.png";
+
+        let folder = tempfile::tempdir().unwrap();
+        let client = ScopedClient::new(akaru_net::ClientProfile::default()).unwrap();
+
+        let cache = ArtworkCache::new(client, folder.path().to_path_buf()).while_allowed(|| false);
+        let load = |url: &str| {
+            cache.load(Job {
+                id: 0,
+                kind: Kind::Cover,
+                url: url.to_owned(),
+            })
+        };
+
+        image::RgbaImage::new(4, 6)
+            .save_with_format(cache.path(SAVED), image::ImageFormat::Png)
+            .unwrap();
+
+        assert_eq!(load(SAVED).await.unwrap().pixels.width(), 4);
+        assert!(matches!(load(MISSING).await, Err(ArtworkError::Offline)));
     }
 
     #[test]

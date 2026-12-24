@@ -703,6 +703,14 @@ impl HomeController {
     fn display_layout(&self, data: &HomeData<'_>) {
         let layout = self.layout.borrow();
         let unanswered = !data.get_status().is_empty();
+        let is_offline = self.ctx.app.is_offline_mode();
+        let when_empty = |reason: &'static str| {
+            if is_offline {
+                "Offline mode is on. This list needs your server."
+            } else {
+                reason
+            }
+        };
 
         data.set_backdrop_enabled(layout.backdrop);
         data.set_lead_continue(
@@ -744,7 +752,8 @@ impl HomeController {
                             kind: 1,
                             row: i32::try_from(self.continue_row.0).unwrap_or_default(),
                             title,
-                            empty: "Start watching something and it shows up here.".into(),
+                            empty: when_empty("Start watching something and it shows up here.")
+                                .into(),
                             episodes: ModelRc::from(self.resume.clone()),
                             ..Default::default()
                         }),
@@ -757,14 +766,14 @@ impl HomeController {
                             ..Default::default()
                         }),
                         HomeSection::Today(TodayRow::NextUp) => {
-                            let empty = "No next episodes on your servers.";
+                            let empty = when_empty("No next episodes on your servers.");
                             Some(self.rail_for(section).map_or_else(
                                 || missing(empty),
                                 |rail| self.poster_rail(rail, empty),
                             ))
                         }
                         HomeSection::Today(TodayRow::RecentlyAdded) => {
-                            let empty = "Nothing new on your servers.";
+                            let empty = when_empty("Nothing new on your servers.");
                             Some(self.rail_for(section).map_or_else(
                                 || missing(empty),
                                 |rail| self.poster_rail(rail, empty),
@@ -830,7 +839,7 @@ impl HomeController {
                     }
                 }
                 HomeLibrary::Server { server, library } => {
-                    if self.ctx.offline.get() {
+                    if self.ctx.is_offline() {
                         rail.settle("Offline mode is on. This library needs your server.");
                     } else {
                         remote.push((index, server.clone(), library.clone()));

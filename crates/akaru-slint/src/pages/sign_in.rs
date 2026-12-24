@@ -239,7 +239,7 @@ impl SignInController {
                 self.show(SignInStep::Server);
             }
             (SignInStep::Connected, _) => {
-                self.ctx.offline.set(false);
+                self.ctx.sample.set(false);
                 self.ctx.back_or(Page::Home);
             }
             (SignInStep::Plex | SignInStep::Server, _) => {

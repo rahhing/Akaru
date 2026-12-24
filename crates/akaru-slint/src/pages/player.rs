@@ -1375,7 +1375,7 @@ impl PlayerController {
                     Ok(Some(ready)) => {
                         if let NextItem::Stream(item) = &ready
                             && (!item.target.available(&controller.ctx.app)
-                                || controller.ctx.offline.get())
+                                || controller.ctx.is_offline())
                         {
                             binge.play_when_ready = false;
                             return;
@@ -1451,7 +1451,7 @@ impl PlayerController {
 
     fn play_stream_next(&self, item: StreamItem) {
         self.cancel_next();
-        if self.ctx.offline.get() || !item.target.available(&self.ctx.app) {
+        if self.ctx.is_offline() || !item.target.available(&self.ctx.app) {
             self.ctx.toast("Open the title again to choose a source.");
             return;
         }
@@ -1481,7 +1481,7 @@ impl PlayerController {
                     binge.task.take();
                     binge.play_when_ready = false;
                     drop(binge);
-                    if controller.ctx.offline.get() || !target.available(&controller.ctx.app) {
+                    if controller.ctx.is_offline() || !target.available(&controller.ctx.app) {
                         return;
                     }
                     match result {

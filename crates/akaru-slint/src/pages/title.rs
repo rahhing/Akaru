@@ -713,7 +713,7 @@ impl TitleController {
     }
 
     fn load_presentation(self: &Rc<Self>) {
-        if self.ctx.offline.get() || self.card.borrow().kind == TitleKind::Manga {
+        if self.ctx.is_offline() || self.card.borrow().kind == TitleKind::Manga {
             return;
         }
 
@@ -819,7 +819,7 @@ impl TitleController {
 
         let app = self.ctx.app.clone();
         let key = self.key.clone();
-        let offline = self.ctx.offline.get();
+        let offline = self.ctx.is_offline();
         let weak = Rc::downgrade(self);
 
         let task = self.ctx.spawn(
@@ -953,7 +953,7 @@ impl TitleController {
     fn load_trailers(self: &Rc<Self>) {
         let card = self.card.borrow();
 
-        if self.ctx.offline.get()
+        if self.ctx.is_offline()
             || card.kind == TitleKind::Manga
             || (!matches!(card.key, TitleKey::Server { .. })
                 && !card
@@ -1535,7 +1535,7 @@ impl TitleController {
             return;
         };
 
-        if self.ctx.offline.get()
+        if self.ctx.sample.get()
             && !episode.availability.iter().any(|source| matches!(source, Availability::LocalFile(id) if !id.as_str().starts_with("synthetic-title-")))
         {
             let card = self.card.borrow();
@@ -1553,7 +1553,7 @@ impl TitleController {
                 episode.reference,
                 EpisodeRef::Main { .. } | EpisodeRef::Movie
             )
-            && !self.ctx.offline.get();
+            && !self.ctx.is_offline();
         let prefer_streaming = streaming
             && ((!self.ctx.app.is_offline_mode() && self.has_stream_preference(&episode))
                 || self.ctx.app.episode_copies(&episode).is_empty());

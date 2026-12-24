@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use akaru_app::{
     AniListId, AniListKind, App, Card, CatalogError, CollectionView, ConnectionStatus, HomeView,
-    LibraryId, MediaError, SearchTitleError, ServerId, ServerItemId, ServerLibrary,
-    ServerTitleView, TitleKey, TitleView,
+    LibraryId, MediaError, SearchTitleError, ServerError, ServerId, ServerItemId, ServerLibrary,
+    ServerSummary, ServerTitleView, TitleKey, TitleView,
 };
 
 use super::{Router, Video};
@@ -51,6 +51,10 @@ pub(super) enum PageError {
     Play(#[from] PlayError),
     #[error("no media server is connected. Add one in Settings")]
     NoServer,
+    #[error("couldn’t reach {0}. Check that it is running")]
+    ServerUnreachable(String),
+    #[error("{0} doesn’t accept your sign-in any more. Sign in again in Settings")]
+    SignInRefused(String),
     #[error(transparent)]
     Profile(#[from] akaru_app::ProfileError),
     #[error("this library is no longer available")]
@@ -119,7 +123,7 @@ impl Router {
                     Content::Unanswered(reason) => Some(reason),
                     _ => None,
                 };
-                let view = if self.ctx.offline.get() {
+                let view = if self.ctx.sample.get() {
                     self.ctx.app.home()
                 } else {
                     let mut view = self.ctx.app.home();
@@ -297,26 +301,26 @@ pub(super) async fn load(
                 return Ok((entry, Content::Immediate));
             }
 
-            let servers = app.restore_servers().await?;
+            if !app.is_offline_mode() {
+                let servers = app.restore_servers().await?;
 
-            if servers.is_empty() {
-                (
-                    Page::Home,
-                    Content::Home(Box::new(app.server_home(None).await?)),
-                )
-            } else if !servers
-                .iter()
-                .any(|server| server.status == ConnectionStatus::Online)
-            {
-                return Err(PageError::NoServer);
-            } else {
-                (
-                    Page::Home,
-                    Content::Home(Box::new(app.server_home(None).await?)),
-                )
+                if let Some(problem) = why_none_answers(&servers) {
+                    return Err(problem);
+                }
             }
+
+            (
+                Page::Home,
+                Content::Home(Box::new(app.server_home(None).await?)),
+            )
         }
+        Page::Libraries if app.is_offline_mode() => (Page::Libraries, Content::Immediate),
         Page::Libraries => (Page::Libraries, Content::Libraries(libraries(app).await?)),
+        Page::Library { .. } | Page::FirstLibrary(_) | Page::ServerTitle(_)
+            if app.is_offline_mode() =>
+        {
+            return Err(MediaError::Server(ServerError::Offline).into());
+        }
         Page::FirstLibrary(id) => {
             let libraries = libraries(app).await?;
             let library = if id.as_str() == "all" {
@@ -356,12 +360,13 @@ pub(super) async fn load(
             (Page::Title(key), Content::Title(Box::new(view)))
         }
         Page::ServerTitle(item) => {
-            let server = app
-                .restore_servers()
-                .await?
+            let servers = app.restore_servers().await?;
+            let problem = why_none_answers(&servers).unwrap_or(PageError::NoServer);
+
+            let server = servers
                 .into_iter()
                 .find(|server| server.status == ConnectionStatus::Online)
-                .ok_or(PageError::NoServer)?;
+                .ok_or(problem)?;
             let key = TitleKey::Server {
                 server: server.id,
                 item: ServerItemId::new(item),
@@ -397,8 +402,25 @@ async fn entry(app: &App) -> Result<Option<Page>, PageError> {
     })
 }
 
+fn why_none_answers(servers: &[ServerSummary]) -> Option<PageError> {
+    let first = servers.first()?;
+    let answers = servers
+        .iter()
+        .any(|server| server.status == ConnectionStatus::Online);
+
+    (!answers).then(|| match first.status {
+        ConnectionStatus::Online | ConnectionStatus::Offline => {
+            PageError::ServerUnreachable(first.name.clone())
+        }
+        ConnectionStatus::Unauthorized
+        | ConnectionStatus::Forbidden
+        | ConnectionStatus::CredentialsUnavailable => PageError::SignInRefused(first.name.clone()),
+    })
+}
+
 async fn libraries(app: &App) -> Result<Vec<ServerLibrary>, PageError> {
     let servers = app.restore_servers().await?;
+    let problem = why_none_answers(&servers).unwrap_or(PageError::NoServer);
     let mut libraries = Vec::new();
     let mut failure = None;
     let mut loaded = false;
@@ -421,7 +443,7 @@ async fn libraries(app: &App) -> Result<Vec<ServerLibrary>, PageError> {
     if loaded {
         Ok(libraries)
     } else {
-        Err(failure.map_or(PageError::NoServer, PageError::from))
+        Err(failure.map_or(problem, PageError::from))
     }
 }
 

@@ -186,8 +186,6 @@ impl DownloadsController {
 
                 match controller.ctx.app.set_offline_mode(next) {
                     Ok(()) => {
-                        controller.ctx.offline.set(next);
-
                         if let Some(ui) = controller.ctx.ui.upgrade() {
                             ui.global::<DownloadsData>().set_offline_mode(next);
                             if let Some(task) = controller.planning.borrow_mut().take() {

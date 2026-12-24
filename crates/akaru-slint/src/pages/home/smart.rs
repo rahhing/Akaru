@@ -121,7 +121,7 @@ impl HomeController {
             return;
         }
         let app = self.ctx.app.clone();
-        let offline = self.ctx.offline.get();
+        let offline = self.ctx.is_offline();
         let profile = app.active_profile().map(|p| p.id);
         let weak = Rc::downgrade(self);
         self.ctx.spawn(
