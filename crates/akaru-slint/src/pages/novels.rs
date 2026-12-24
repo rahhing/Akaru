@@ -1633,7 +1633,12 @@ impl Controller for NovelsController {
         let data = ui.global::<NovelsData>();
 
         if data.get_grid() {
-            return None;
+            let leaves = matches!(
+                pressed.routed().intent,
+                Some(Intent::Back | Intent::Dismiss)
+            );
+
+            return leaves.then(|| self.close_grid());
         }
         if !data.get_entry() {
             if let Some(index) = reading::turn(ui, pressed, &data.get_feature()) {
