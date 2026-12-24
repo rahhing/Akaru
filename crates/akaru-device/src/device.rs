@@ -69,7 +69,9 @@ impl Device {
         let mut hidden = self.0.hidden.lock();
 
         if !shown {
-            hidden.get_or_insert_with(Moment::now);
+            if !self.condition().small_window {
+                hidden.get_or_insert_with(Moment::now);
+            }
             self.change(|condition| condition.shown = false);
 
             return;
@@ -81,6 +83,21 @@ impl Device {
             condition.shown = true;
             condition.away = false;
             condition.visit += u64::from(was_away);
+        });
+    }
+
+    pub fn watch_in_small_window(&self, open: bool) {
+        let mut hidden = self.0.hidden.lock();
+
+        if open {
+            *hidden = None;
+        } else if !self.condition().shown {
+            hidden.get_or_insert_with(Moment::now);
+        }
+
+        self.change(|condition| {
+            condition.small_window = open;
+            condition.away &= !open;
         });
     }
 
@@ -132,11 +149,14 @@ impl Device {
 
     pub async fn notice_absence(self) {
         loop {
-            self.until(|condition| !condition.shown).await;
+            self.until(|condition| !condition.is_watched()).await;
 
-            if timeout(LEAVING, self.until_shown()).await.is_err() {
-                self.change(|condition| condition.away = !condition.shown);
-                self.until_shown().await;
+            if timeout(LEAVING, self.until(Condition::is_watched))
+                .await
+                .is_err()
+            {
+                self.change(|condition| condition.away = !condition.is_watched());
+                self.until(Condition::is_watched).await;
             }
         }
     }
@@ -260,6 +280,50 @@ mod tests {
 
         assert!(back.shown && !back.away);
         assert_eq!(back.visit, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_film_in_the_small_window_is_not_left_until_the_window_closes() {
+        let device = watched_device();
+
+        device.show(false);
+        device.watch_in_small_window(true);
+        sleep(MINUTE * 30).await;
+
+        assert!(!device.condition().away);
+
+        device.watch_in_small_window(false);
+        sleep(LEAVING / 2).await;
+
+        assert!(!device.condition().away);
+
+        sleep(LEAVING).await;
+
+        assert!(device.condition().away);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn going_from_the_small_window_back_to_akaru_is_no_new_visit() {
+        let device = watched_device();
+
+        for closes_first in [true, false] {
+            device.show(false);
+            device.watch_in_small_window(true);
+            sleep(MINUTE * 30).await;
+
+            if closes_first {
+                device.watch_in_small_window(false);
+                device.show(true);
+            } else {
+                device.show(true);
+                device.watch_in_small_window(false);
+            }
+
+            sleep(MINUTE).await;
+
+            assert!(!device.condition().away);
+            assert_eq!(device.condition().visit, 0);
+        }
     }
 
     #[tokio::test(start_paused = true)]
