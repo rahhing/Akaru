@@ -21,6 +21,10 @@ A tablet lying on its side keeps the desktop layout with larger targets and all 
 upright tablet uses the phone form with wider margins and larger type. Pages ask `Form`, never the
 window size or the operating system.
 
+What a mouse uncovers on the desktop is always there under a finger: the names below the cards, the
+bar of Cinema, the arrows of Mosaic, the download sign of an episode, and the airing times of the
+schedule.
+
 ## 8.2 Styles
 
 Seven of the nine styles have a phone form. Stage and Magazine need a wide window: they are left
@@ -48,10 +52,16 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 ## 8.3 Touch
 
 - A target is at least 44 px high. `strict` touch tests measure every page.
-- A tap opens a card, holding it for 450 ms opens its menu. A finger may slip 10 px and it is still
-  a tap (`Form.tap-room`); anything longer is a pull and opens nothing.
+- A tap opens a card, holding it for 450 ms opens its menu. The big picture or word of Home answers
+  the same way. A finger may slip 10 px and it is still a tap (`Form.tap-room`); anything longer is
+  a pull and opens nothing.
 - A page scrolls from anywhere, also from a card; a shelf follows the finger sideways and leaves
   the page alone.
+- Pulling a page down at its top refreshes it, on phones and upright tablets
+  (`phone/refresh.slint`). A tablet on its side has "Refresh this page" in More, as the desktop
+  does.
+- Bars, sheets and pop-ups keep clear of the status bar, the island and the home line
+  (`Form.safe`).
 - Back is the sign at the thumb, or the back gesture and key of Android. It closes what is open
   first, then goes a page back, and on Home it leaves the app.
 - Two fingers enlarge a manga page up to four times, one finger then moves it, and the next page
@@ -67,6 +77,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   the screen, and pulling the upright picture down leaves. "Speed" in its settings keeps another
   speed, because there are no keys for it. Neither is offered in a watch party, which sets the
   speed itself to stay together.
+- The controls of the player stay while a finger is on one of them, and go 3.5 seconds after the
+  last touch. Pressing the picture never counts as a pointer that moved, or the same tap would show
+  and hide them.
 - In both readers a tap in the middle shows or hides the controls, and a swipe or a tap at the side
   turns the page.
 - Leaving the app pauses the video. It stays paused when the app comes back. Music goes on.
@@ -78,13 +91,14 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Stage and Magazine on phones | they need a wide window |
 | Discord presence | Discord offers it to desktop programs only |
 | Playing pasted web links | the helper is a program of its own, which iOS and Android do not allow. Spotlight offers to open the link in the browser |
-| Choosing files and folders: extra library folders, a profile picture from the device, the download folder, settings to and from a file, extensions from a folder | there is no file window yet. The folder Akaru has on the device is a library folder from the start |
+| Choosing files and folders: extra library folders, a profile picture from the device, the download folder, settings to and from a file, extensions from a folder | there is no file window yet. The folder Akaru has on the device is a library folder from the start. Settings and the match inbox call it Akaru’s folder, and it can't be removed |
 | Sharing one's own library over Akaru Link | a phone has no folders to share. It opens what a paired computer shares and joins its parties |
 | Private watching | on the desktop it hides what is played from Discord, which phones do not have |
 | Place and look of the navigation bar | on a phone the style decides; an iPad or tablet on its side keeps the settings |
 | The switch to OpenGL for video | it concerns desktop graphics drivers |
 | Opening Akaru through an `akaru://` link | neither system hands the link to Akaru yet |
 | Picture in picture of the system | the picture is drawn by Akaru itself, not by a video layer of the system |
+| The button for the full screen on a tablet on its side | Akaru fills the screen already |
 | Saving a picture of the video | the device takes pictures of its screen itself, and Akaru doesn't write into its photos |
 | Shaders on iPhone and iPad | the picture is worked out by the processor there, and shaders need the graphics chip |
 | "Shortcuts and backup" in Settings, and the cards with keys in the readers | a finger has no keys to choose. A keyboard on a tablet uses the usual ones |
@@ -135,20 +149,21 @@ cargo run -p akaru-slint -- --offline --touch --size 390x844
 
 `review_shots::phone` draws the player, `every_style` draws each page in each style at a chosen
 size, `overlays` draws every pop-up at three sizes, and `idle::touch_walk` starts a real session
-with made-up data and uses it with a finger: it scrolls every page in every phone style and on an
-upright tablet, opens every place, taps every choice, opens and holds a card, pulls a shelf,
-enlarges a manga page, writes in every field with the keyboard shown, goes back, and leaves the app
-while a video plays.
+with made-up data and uses it with a finger, on a phone, an upright tablet and a tablet on its side:
+it scrolls every page in every style, opens every place, taps every choice, opens and holds a card,
+pulls a shelf, enlarges a manga page, writes in every field with the keyboard shown, goes back, and
+leaves the app while a video plays.
 
 `idle::touch_walk::live` goes further. Each of its tests starts the whole app with its own empty
 data folder beside the made-up services of `akaru-stage`, and does one thing from beginning to end
-with a finger, once at 390x844 and once at 834x1194:
+with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 
 | File | What the finger does |
 |---|---|
 | `touch_begin` | goes through the first start: a name, a style, a media server, Home |
-| `touch_visit` | opens every place and both kinds of novels with all services there, and nothing asked stays without an answer |
-| `touch_watch` | signs in to Jellyfin or Emby, plays an episode, skips the opening, changes the subtitles, finds them kept in the next one, plays it faster; every look of the player on its side |
+| `touch_visit` | opens every place and both kinds of novels with all services there, and nothing asked stays without an answer; pulls a page down to refresh it |
+| `touch_watch` | signs in to Jellyfin or Emby, plays an episode, skips the opening, changes the subtitles, finds them kept in the next one, plays it faster; every look of the player on its side, and its controls come, stay and go as they should |
+| `touch_own` | finds a film somebody put into Akaru's folder, gives it its AniList number, and plays it from the library |
 | `touch_plex` | signs in to Plex, plays an episode, and the server hears how far it came |
 | `touch_stream` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
 | `touch_save` | saves an episode and plays it with the server gone |
