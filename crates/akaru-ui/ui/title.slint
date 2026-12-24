@@ -1,6 +1,7 @@
 import { ScrollView } from "components/scroll.slint";
 import { TitleData } from "pages.slint";
 import { StreamingData } from "streaming.slint";
+import { Form } from "form.slint";
 import { SourceBrowser } from "source-browser.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
@@ -221,7 +222,7 @@ export component TitlePage inherits Rectangle {
             summary := Text {
                 y: 0px;
                 width: parent.width;
-                text: root.info-masked && SettingsData.hide-spoiler-descriptions ? "Summary hidden. Press R to show it." : TitleData.episode-info.summary;
+                text: root.info-masked && SettingsData.hide-spoiler-descriptions ? (Form.touch ? "Summary hidden." : "Summary hidden. Press R to show it.") : TitleData.episode-info.summary;
                 color: Theme.foreground;
                 font-size: 15px;
                 line-height-factor: 1.24;

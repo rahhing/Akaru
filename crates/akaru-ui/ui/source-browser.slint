@@ -9,12 +9,13 @@ import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { Motion } from "components/motion.slint";
 import { SheetFocus } from "components/overlay.slint";
 import { FillPicture } from "components/picture.slint";
-import { Segmented } from "components/tabs.slint";
+import { Segmented, SegmentedStrip } from "components/tabs.slint";
 import { Icon } from "components/basics.slint";
 import { ShellLayout } from "settings-data.slint";
 import { SourcePresentation, StreamingData } from "streaming.slint";
 import { TitleData } from "pages.slint";
 import { FieldFocus } from "state.slint";
+import { Form } from "form.slint";
 import { SourceOptions } from "source-options.slint";
 import { SourceResults } from "source-results.slint";
 
@@ -87,40 +88,42 @@ component EpisodeStepper inherits HorizontalLayout {
     }
 }
 
+component SourceArtwork inherits Surface {
+    height: min(root.width * 9 / 16, root.max-height);
+    border-radius: Look.card-corner;
+    clip: true;
+    if SourcePresentation.artwork.width == 0 && TitleData.header.cover.width == 0: Icon {
+        source: @image-url("assets/icons/film.svg");
+        size: min(48px, parent.height * 0.32);
+        tint: Theme.muted;
+    }
+    FillPicture {
+        source: SourcePresentation.artwork.width > 0 ? SourcePresentation.artwork : TitleData.header.cover;
+        opacity: self.source.width > 0 ? 1 : 0;
+        animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+    if StreamingData.episode-length != "": Rectangle {
+        width: runtime.preferred-width + 14px;
+        height: 22px;
+        x: parent.width - self.width - 9px;
+        y: parent.height - self.height - 9px;
+        border-radius: Tokens.radius-md;
+        background: #000a;
+        runtime := Text {
+            text: StreamingData.episode-length;
+            color: white;
+            font-size: Tokens.text-xs;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
 component SourceContext inherits VerticalLayout {
     in property <length> max-art-height;
     property <bool> stepper: StreamingData.episode-number > 0 && StreamingData.episode-count > 1 && !StreamingData.file-picker;
     spacing: 10px;
-    artwork := Surface {
-        height: min(artwork.width * 9 / 16, root.max-art-height);
-        border-radius: Look.card-corner;
-        clip: true;
-        if SourcePresentation.artwork.width == 0 && TitleData.header.cover.width == 0: Icon {
-            source: @image-url("assets/icons/film.svg");
-            size: min(48px, parent.height * 0.32);
-            tint: Theme.muted;
-        }
-        FillPicture {
-            source: SourcePresentation.artwork.width > 0 ? SourcePresentation.artwork : TitleData.header.cover;
-            opacity: self.source.width > 0 ? 1 : 0;
-            animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
-        }
-        if StreamingData.episode-length != "": Rectangle {
-            width: runtime.preferred-width + 14px;
-            height: 22px;
-            x: parent.width - self.width - 9px;
-            y: parent.height - self.height - 9px;
-            border-radius: Tokens.radius-md;
-            background: #000a;
-            runtime := Text {
-                text: StreamingData.episode-length;
-                color: white;
-                font-size: Tokens.text-xs;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-    }
+    if !Form.slim: SourceArtwork { max-height: root.max-art-height; }
 
     VerticalLayout {
         spacing: 4px;
@@ -152,41 +155,98 @@ component SourceContext inherits VerticalLayout {
     }
 }
 
-component BrowserHeader inherits HorizontalLayout {
+component BrowserHeader inherits VerticalLayout {
+    property <bool> tabbed: !StreamingData.file-picker && !StreamingData.local-only;
+    property <[string]> tabs: ["Library", "Online", "Torrent", "Debrid"];
     spacing: 12px;
-    height: Tokens.button-md;
 
-    SheetTitle {
-        cross-axis-self-alignment: center;
-        text: StreamingData.file-picker ? "Choose a file"
-            : StreamingData.tab == 3 ? "Choose a debrid release"
-            : StreamingData.tab == 2 ? "Choose a torrent"
-            : StreamingData.tab == 1 ? "Choose a stream" : "Play from library";
-        horizontal-stretch: 1;
+    HorizontalLayout {
+        spacing: Form.slim ? 4px : 12px;
+        height: Tokens.button-md;
+
+        SheetTitle {
+            cross-axis-self-alignment: center;
+            text: StreamingData.file-picker ? "Choose a file"
+                : StreamingData.tab == 3 ? (Form.slim ? "Choose a release" : "Choose a debrid release")
+                : StreamingData.tab == 2 ? "Choose a torrent"
+                : StreamingData.tab == 1 ? "Choose a stream" : "Play from library";
+            horizontal-stretch: 1;
+        }
+
+        if root.tabbed && !Form.slim: Segmented {
+            items: root.tabs;
+            section-id: -1;
+            row-id: -1;
+            current: StreamingData.tab;
+            cross-axis-self-alignment: center;
+            selected(index) => { StreamingData.select(index); }
+        }
+        if StreamingData.file-picker && !Form.slim: Button {
+            text: "Back to releases";
+            size: Tokens.button-md;
+            rounded: true;
+            icon: @image-url("assets/icons/arrow-left.svg");
+            has-icon: true;
+            intent: ButtonIntent.gray-outline;
+            clicked => { StreamingData.back-to-releases(); }
+        }
+        if StreamingData.file-picker && Form.slim: IconButton {
+            icon: @image-url("assets/icons/arrow-left.svg");
+            tip: "Back to releases";
+            size: Tokens.button-md;
+            clicked => { StreamingData.back-to-releases(); }
+        }
+        if Form.slim && StreamingData.tab > 0 && !StreamingData.file-picker: IconButton {
+            icon: @image-url("assets/icons/refresh.svg");
+            tip: "Refresh results";
+            size: Tokens.button-md;
+            enabled: !StreamingData.busy;
+            clicked => { StreamingData.search(); }
+        }
+        IconButton {
+            icon: @image-url("assets/icons/close.svg");
+            tip: "Close sources";
+            size: Tokens.button-md;
+            clicked => { StreamingData.close-browser(); }
+        }
     }
 
-    if !StreamingData.file-picker && !StreamingData.local-only: Segmented {
-        items: ["Library", "Online", "Torrent", "Debrid"];
+    if root.tabbed && Form.slim: SegmentedStrip {
+        items: root.tabs;
         section-id: -1;
         row-id: -1;
         current: StreamingData.tab;
-        cross-axis-self-alignment: center;
         selected(index) => { StreamingData.select(index); }
     }
-    if StreamingData.file-picker: Button {
-        text: "Back to releases";
-        size: Tokens.button-md;
-        rounded: true;
-        icon: @image-url("assets/icons/arrow-left.svg");
-        has-icon: true;
-        intent: ButtonIntent.gray-outline;
-        clicked => { StreamingData.back-to-releases(); }
-    }
-    IconButton {
-        icon: @image-url("assets/icons/close.svg");
-        tip: "Close sources";
-        size: Tokens.button-md;
-        clicked => { StreamingData.close-browser(); }
+}
+
+component SourceAside inherits ScrollView {
+    in property <length> max-art-height;
+    in property <bool> short;
+    property <int> tab: StreamingData.tab;
+    property <bool> file-picker: StreamingData.file-picker;
+    out property <length> ideal-height: body.preferred-height;
+
+    horizontal-scrollbar-policy: always-off;
+    content-width: self.width;
+    changed tab => { self.content-y = 0px; }
+    changed file-picker => { self.content-y = 0px; }
+
+    body := VerticalLayout {
+        width: parent.width;
+        padding-right: Form.slim ? 0px : 8px;
+        spacing: 14px;
+        alignment: start;
+        SourceContext { max-art-height: root.max-art-height; }
+        if StreamingData.tab == 0 && StreamingData.message != "": Text {
+            text: StreamingData.message;
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-sm;
+            wrap: word-wrap;
+        }
+        if StreamingData.tab > 0 && !StreamingData.file-picker && !SourcePresentation.setup: SourceOptions {
+            compact: root.short;
+        }
     }
 }
 
@@ -204,13 +264,14 @@ export component SourceBrowser inherits Rectangle {
     }
 
     property <length> free-top: ShellLayout.page-top;
-    property <length> free-height: root.height - root.free-top - ShellLayout.bottom-overlay - 16px;
+    property <length> free-bottom: max(ShellLayout.bottom-overlay, Form.keyboard, Form.touch ? Form.safe.bottom : 0px);
+    property <length> free-height: root.height - root.free-top - root.free-bottom - 16px;
 
     sheet := Popout {
         presence: root.presence;
         sheet: true;
-        width: min(parent.width - 40px, root.compact ? 820px : clamp(parent.width * 0.86, 970px, 1440px));
-        height: min(root.free-height, root.compact ? 370px : clamp(parent.height * 0.85, 550px, 820px));
+        width: Form.slim ? parent.width - 24px : min(parent.width - 40px, root.compact ? 820px : clamp(parent.width * 0.86, 970px, 1440px));
+        height: Form.slim ? root.free-height : min(root.free-height, root.compact ? 370px : clamp(parent.height * 0.85, 550px, 820px));
         x: round((parent.width - self.width) / 2px) * 1px;
         y: max(root.free-top, round((parent.height - self.height) / 2px) * 1px) + self.rise;
         clip: true;
@@ -222,41 +283,28 @@ export component SourceBrowser inherits Rectangle {
             dismiss => { StreamingData.close-browser(); }
 
             VerticalLayout {
-                padding: 20px;
+                padding: Form.slim ? 16px : 20px;
                 spacing: 16px;
                 BrowserHeader { }
 
                 HorizontalLayout {
                     spacing: 18px;
-                    ScrollView {
-                        width: clamp(sheet.width * 0.32, 240px, 440px);
-                        horizontal-scrollbar-policy: always-off;
-                        content-width: self.width;
-                        property <int> tab: StreamingData.tab;
-                        property <bool> file-picker: StreamingData.file-picker;
-                        changed tab => { self.content-y = 0px; }
-                        changed file-picker => { self.content-y = 0px; }
-                        VerticalLayout {
-                            width: parent.width;
-                            padding-right: 8px;
-                            spacing: 14px;
-                            alignment: start;
-                            SourceContext {
-                                max-art-height: root.compact || StreamingData.file-picker ? 230px : sheet.height * 0.235;
-                            }
-                            if StreamingData.tab == 0 && StreamingData.message != "": Text {
-                                text: StreamingData.message;
-                                color: Theme.muted-highlight;
-                                font-size: Tokens.text-sm;
-                                wrap: word-wrap;
-                            }
-                            if StreamingData.tab > 0 && !StreamingData.file-picker && !SourcePresentation.setup: SourceOptions {
-                                compact: sheet.height < 670px;
-                            }
-                        }
+                    if !Form.slim: SourceAside {
+                        width: clamp(sheet.width * 0.32, Form.touch ? 280px : 240px, 440px);
+                        max-art-height: root.compact || StreamingData.file-picker ? 230px : sheet.height * 0.235;
+                        short: sheet.height < 670px;
                     }
-                    if StreamingData.tab > 0: SourceResults { compact-sort: sheet.width < 980px; }
-                    @children
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        spacing: 16px;
+                        if Form.slim: aside := SourceAside {
+                            short: true;
+                            height: min(aside.ideal-height, sheet.height * 0.4);
+                        }
+                        if StreamingData.tab > 0: SourceResults { compact-sort: sheet.width < 980px; }
+                        @children
+                    }
                 }
             }
         }

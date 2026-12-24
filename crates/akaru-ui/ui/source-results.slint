@@ -10,6 +10,7 @@ import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { SelectField } from "components/field.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { Segmented } from "components/tabs.slint";
+import { Form } from "form.slint";
 import { SourcePresentation, StreamingData, StreamRow, ReleaseFacts } from "streaming.slint";
 
 component ResultHeader inherits HorizontalLayout {
@@ -25,6 +26,7 @@ component ResultHeader inherits HorizontalLayout {
         min-width: 0px;
         vertical-alignment: center;
         overflow: elide;
+        visible: !Form.slim || self.width > 60px;
         text: StreamingData.busy ? "Working…" : StreamingData.rows.length + (StreamingData.file-picker
             ? (StreamingData.rows.length == 1 ? " file" : " files")
             : (StreamingData.rows.length == 1 ? " result" : " results"));
@@ -54,7 +56,7 @@ component ResultHeader inherits HorizontalLayout {
     if root.sortable && root.compact-sort: HorizontalLayout {
         spacing: 6px;
         SelectField {
-            width: 154px;
+            width: Form.slim ? 112px : 154px;
             size: Tokens.button-md;
             accessible-label: "Sort by";
             model: root.sorts;
@@ -71,7 +73,7 @@ component ResultHeader inherits HorizontalLayout {
         }
     }
 
-    if !StreamingData.file-picker: IconButton {
+    if !StreamingData.file-picker && !Form.slim: IconButton {
         icon: @image-url("assets/icons/refresh.svg");
         tip: "Refresh results";
         size: Tokens.button-md;
@@ -109,6 +111,41 @@ component ReleaseThumbnail inherits Thumb {
             horizontal-alignment: center;
         }
     }
+}
+
+component PlayActions inherits HorizontalLayout {
+    in property <StreamRow> stream;
+    in property <int> index;
+    in property <bool> current;
+    alignment: end;
+    spacing: 6px;
+
+    if root.stream.download != "": DownloadButton {
+        status: root.stream.transfer;
+        tip: root.stream.download;
+        enabled: !StreamingData.busy;
+        clicked => { StreamingData.download(root.index); }
+    }
+    Button {
+        text: root.stream.action;
+        icon: @image-url("assets/icons/play.svg");
+        has-icon: true;
+        size: Tokens.button-md;
+        intent: root.current ? ButtonIntent.white : ButtonIntent.gray-subtle;
+        enabled: !StreamingData.busy;
+        clicked => { StreamingData.choose(root.index, false); }
+    }
+}
+
+component SecondaryAction inherits Button {
+    in property <StreamRow> stream;
+    in property <int> index;
+    text: Form.slim && StreamingData.tab == 2 ? "Save with debrid" : root.stream.secondary;
+    accessible-label: root.stream.secondary;
+    size: Tokens.button-md;
+    intent: ButtonIntent.gray-outline;
+    enabled: !StreamingData.busy;
+    clicked => { StreamingData.choose(root.index, true); }
 }
 
 component SourceResult inherits Row {
@@ -202,37 +239,20 @@ component SourceResult inherits Row {
                 font-size: 13px;
                 overflow: elide;
             }
-        }
-
-        VerticalLayout {
-            alignment: center;
-            spacing: 6px;
-            HorizontalLayout {
+            if Form.slim: HorizontalLayout {
+                padding-top: 5px;
                 alignment: end;
                 spacing: 6px;
-                if root.stream.download != "": DownloadButton {
-                    status: root.stream.transfer;
-                    tip: root.stream.download;
-                    enabled: !StreamingData.busy;
-                    clicked => { StreamingData.download(root.index); }
-                }
-                Button {
-                    text: root.stream.action;
-                    icon: @image-url("assets/icons/play.svg");
-                    has-icon: true;
-                    size: Tokens.button-md;
-                    intent: root.current ? ButtonIntent.white : ButtonIntent.gray-subtle;
-                    enabled: !StreamingData.busy;
-                    clicked => { StreamingData.choose(root.index, false); }
-                }
+                if root.stream.secondary != "": SecondaryAction { stream: root.stream; index: root.index; }
+                PlayActions { stream: root.stream; index: root.index; current: root.current; }
             }
-            if root.stream.secondary != "": Button {
-                text: root.stream.secondary;
-                size: Tokens.button-md;
-                intent: ButtonIntent.gray-outline;
-                enabled: !StreamingData.busy;
-                clicked => { StreamingData.choose(root.index, true); }
-            }
+        }
+
+        if !Form.slim: VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            PlayActions { stream: root.stream; index: root.index; current: root.current; }
+            if root.stream.secondary != "": SecondaryAction { stream: root.stream; index: root.index; }
         }
     }
 }
@@ -252,7 +272,7 @@ component ResultList inherits ListView {
         }
     }
     for row[index] in StreamingData.rows: Rectangle {
-        height: SourcePresentation.releases ? 116px : 96px;
+        height: (SourcePresentation.releases ? 116px : 96px) + (Form.slim ? 46px : 0px);
         SourceResult {
             x: root.light-room;
             width: parent.width - 6px - 2 * root.light-room;

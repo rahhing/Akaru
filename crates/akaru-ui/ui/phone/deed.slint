@@ -3,6 +3,7 @@ import { DiscordData } from "../components/incognito.slint";
 import { MangaData, NovelsData } from "../reading-data.slint";
 import { PageKind, TitleMenu } from "../state.slint";
 import { TitleData } from "../pages.slint";
+import { StreamingData } from "../streaming.slint";
 import { ShownTitle } from "../title/model.slint";
 import { RoundAction, WideAction } from "parts.slint";
 
@@ -13,7 +14,16 @@ export global Deed {
     out property <bool> novel: self.page == PageKind.novels && NovelsData.entry;
     out property <string> label: self.title ? (ShownTitle.has-source ? ShownTitle.play-label : "")
         : self.manga ? MangaData.read-label : self.novel ? NovelsData.read-label : "";
+    out property <bool> covered: self.title && (TitleData.source-drawer || TitleData.episode-info-open || TitleData.alert-open);
     out property <bool> offered: self.title || self.manga || self.novel;
+
+    public function uncover() {
+        if TitleData.source-drawer {
+            if StreamingData.available { StreamingData.close-browser(); } else { TitleData.close-sources(); }
+        }
+        TitleData.episode-info-open = false;
+        TitleData.alert-open = false;
+    }
 
     public function run() {
         if self.title { TitleData.play(); }

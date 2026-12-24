@@ -2,8 +2,10 @@ import { NavItem } from "../data.slint";
 import { Form } from "../form.slint";
 import { NavigationEdge, ShellLayout } from "../settings-data.slint";
 import { Ids } from "../state.slint";
-import { Tokens } from "../generated/tokens.slint";
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { Deed } from "../phone/deed.slint";
 import { Motion } from "../components/motion.slint";
+import { Presence } from "../components/overlay.slint";
 import { NavBar, NavMoreMenu } from "../components/nav-bar.slint";
 import { Rail } from "../components/rail.slint";
 import { Navigation, NavState } from "model.slint";
@@ -95,6 +97,20 @@ export component NavigationHost {
         open(key) => { root.open(key); }
         drag => { root.drag(); }
         toggle-maximize => { root.toggle-maximize(); }
+    }
+
+    veil := Presence { open: root.shown && Form.phone && Deed.covered; }
+
+    if veil.mounted: Rectangle {
+        y: root.height - self.height;
+        width: root.width;
+        height: ShellLayout.bottom-overlay;
+        background: Overlay.dark.with-alpha(veil.amount * 0.56);
+
+        TouchArea {
+            enabled: Deed.covered;
+            clicked => { Deed.uncover(); }
+        }
     }
 
     if root.shown && ShellLayout.styled && !Form.phone: StyleNavigations {
