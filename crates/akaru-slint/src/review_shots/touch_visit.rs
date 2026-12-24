@@ -14,6 +14,7 @@ use crate::{NavState, Navigation, NovelsData, PageKind, loader::Source, navigati
 const ALONE: &str = "visit";
 const EXTENSIONS: [&str; 3] = ["lantern", "manga", "streams"];
 const HOME: &str = "Home";
+const REFRESH: &str = "Refresh this page";
 const TOO_SHORT: f32 = 70.0;
 const FAR_ENOUGH: f32 = 200.0;
 
@@ -99,9 +100,28 @@ fn every_place_opens_with_every_service_on_a_laid_tablet() {
     }
 }
 
+fn pull_down(live: &Live, asked: impl Fn() -> bool) {
+    let high = LogicalPoint::new(live.size.width as f32 / 2.0, live.size.height as f32 * 0.3);
+    let low = LogicalPoint::new(high.x, high.y + FAR_ENOUGH);
+
+    live.drag(high, 0.0, TOO_SHORT);
+    live.rest();
+
+    assert!(!asked());
+
+    live.touch(high, TouchPhase::Started);
+    for step in 1..=20_u8 {
+        let down = FAR_ENOUGH * f32::from(step) / 20.0;
+
+        live.touch(LogicalPoint::new(high.x, high.y + down), TouchPhase::Moved);
+    }
+    live.wait(PRESS);
+    live.take("live", "pulled");
+    live.touch(low, TouchPhase::Ended);
+}
+
 fn refreshes_the_page(size: PhysicalSize) {
     let live = Live::new(size);
-    let high = LogicalPoint::new(size.width as f32 / 2.0, size.height as f32 * 0.3);
     let asked = || {
         live.stage
             .heard(Service::Jellyfin)
@@ -112,33 +132,16 @@ fn refreshes_the_page(size: PhysicalSize) {
     sign_in(&live, Service::Jellyfin);
     live.stage.forget();
 
-    if !live.lies() {
-        live.drag(high, 0.0, TOO_SHORT);
-        live.rest();
+    if live.lies() {
+        assert!(live.reach(REFRESH));
+    } else {
+        live.show_places(true);
 
-        assert!(!asked());
+        assert!(live.named(REFRESH).is_none());
 
-        live.touch(high, TouchPhase::Started);
-        for step in 1..=20_u8 {
-            let down = FAR_ENOUGH * f32::from(step) / 20.0;
-
-            live.touch(LogicalPoint::new(high.x, high.y + down), TouchPhase::Moved);
-        }
-        live.wait(PRESS);
-        live.take("live", "pulled");
-        live.touch(
-            LogicalPoint::new(high.x, high.y + FAR_ENOUGH),
-            TouchPhase::Ended,
-        );
-        live.until("a new answer after the pull", asked);
-        live.rest();
-
-        assert_eq!(live.ui.get_page(), PageKind::Home);
-
-        live.stage.forget();
+        live.show_places(false);
+        pull_down(&live, asked);
     }
-
-    assert!(live.reach("Refresh this page"));
 
     live.until("a new answer", asked);
     live.rest();
