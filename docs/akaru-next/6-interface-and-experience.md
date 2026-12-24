@@ -765,7 +765,9 @@ export component StyleNavigation inherits NavigationFrame {
 - The window buttons stand on a small plate with the surface of the bar whenever a picture lies behind
   the top right corner (`PageArt.pictured`) or the page has scrolled under them. On a plain page they
   have no plate. A component that paints its own picture up there, as `HomePicture` does, says so in
-  `PageArt.home-pictured`. A page that scrolls under the buttons reports it with `PagePlace.moved`.
+  `PageArt.home-pictured`. A new page forgets it. A page that swaps its opening for something else
+  without a new page, as Novels does for one novel or a full list, sets it back itself. A page that
+  scrolls under the buttons reports it with `PagePlace.moved`.
 - A look whose tools stand directly on the page puts `TopFall` behind them. It reaches deeper by itself
   over the picture of Home, and ends before the words of every other page. A style whose words start
   right under the navigation on Home as well sets `words-below`.

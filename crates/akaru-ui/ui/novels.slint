@@ -16,6 +16,7 @@ import { Look } from "styles.slint";
 import { ReaderSheet } from "components/reader-chrome.slint";
 import { GridMetrics, VirtualGrid } from "components/grid.slint";
 import { FocusRing, Icon, PageTitle } from "components/basics.slint";
+import { PageArt } from "components/banner.slint";
 import { ChapterForm, ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
 import { TextField } from "components/field.slint";
 import { GlowText } from "components/glow.slint";
@@ -537,10 +538,13 @@ component NovelGrid inherits RailPage {
 }
 
 export component NovelsPage inherits Rectangle {
+    property <bool> beyond-landing: NovelsData.entry || NovelsData.grid;
+
+    changed beyond-landing => { if root.beyond-landing { PageArt.home-pictured = false; } }
     background: Theme.background;
 
     if NovelsData.grid: NovelGrid { }
-    if !NovelsData.entry && !NovelsData.grid: ReadingPage {
+    if !root.beyond-landing: ReadingPage {
         novel: true;
         notice: NovelsData.notice;
         shelves: NovelsData.shelves;
