@@ -153,20 +153,22 @@ component SideHit inherits Rectangle {
     in property <SearchSide> side;
     in property <bool> focused;
 
-    accessible-role: button;
-    accessible-label: root.side.title;
-    accessible-description: root.side.detail;
-    accessible-action-default => { SearchData.open-row(root.side.id); }
-
     RowLight {
         hovered: touch.has-hover;
         pressed: touch.pressed;
         focused: root.focused;
     }
 
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { SearchData.open-row(root.side.id); }
+    Rectangle {
+        accessible-role: button;
+        accessible-label: root.side.title;
+        accessible-description: root.side.detail;
+        accessible-action-default => { SearchData.open-row(root.side.id); }
+
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { SearchData.open-row(root.side.id); }
+        }
     }
 
     Rectangle {
@@ -204,12 +206,14 @@ component SideHit inherits Rectangle {
             font-size: Tokens.text-base;
             font-weight: Tokens.weight-semibold;
             overflow: elide;
+            accessible-role: none;
         }
         Text {
             text: root.side.detail;
             color: Theme.ink.with-alpha(0.56);
             font-size: 13px;
             overflow: elide;
+            accessible-role: none;
         }
     }
 

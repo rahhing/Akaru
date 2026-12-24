@@ -89,78 +89,82 @@ export component PillChip inherits Rectangle {
     background: root.bare ? transparent : Theme.ink.with-alpha(touch.pressed ? 0.1 : 0.055);
     border-width: root.bare ? 0px : 1px;
     border-color: Theme.ink.with-alpha(root.hot ? 0.18 : 0.09);
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-checkable: true;
-    accessible-checked: root.current;
-    accessible-enabled: root.interactive;
-    accessible-action-default => { if root.interactive { root.clicked(); } }
 
     animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-    touch := TouchArea {
-        enabled: root.interactive;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+    Rectangle {
+        accessible-role: button;
+        accessible-label: root.text;
+        accessible-checkable: true;
+        accessible-checked: root.current;
+        accessible-enabled: root.interactive;
+        accessible-action-default => { if root.interactive { root.clicked(); } }
+
+        touch := TouchArea {
+            enabled: root.interactive;
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+
+        row := HorizontalLayout {
+            padding-left: root.bare ? 4px : root.icon == "" ? 16px : 14px;
+            padding-right: root.removable ? 41px : 16px;
+            spacing: 7px;
+
+            if root.icon != "": GlowIcon {
+                cross-axis-self-alignment: center;
+                size: 15px;
+                rest: 0.7;
+                lit: root.current;
+                near: root.hot;
+                source: root.icon == "filters" ? @image-url("../assets/icons/sliders-horizontal.svg")
+                    : root.icon == "saved" ? @image-url("../assets/icons/star.svg")
+                    : root.icon == "advanced" ? @image-url("../assets/icons/type.svg")
+                    : @image-url("../assets/icons/plus.svg");
+            }
+
+            label := GlowText {
+                text: root.text;
+                font-size: root.size < 38px ? 13px : Tokens.text-sm;
+                font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
+                rest: root.crossed ? 0.5 : SearchLook.quiet-ink;
+                lit: root.current && !root.crossed;
+                near: root.hot;
+
+                if root.crossed: Rectangle {
+                    y: round(parent.height / 2 / 1px) * 1px;
+                    height: 1px;
+                    background: Theme.ink.with-alpha(0.6);
+                }
+            }
+
+            if root.hint != "": Text {
+                text: root.hint;
+                color: Theme.ink.with-alpha(0.45);
+                font-size: Tokens.text-xs;
+                font-weight: Tokens.weight-medium;
+                vertical-alignment: center;
+            }
+        }
     }
 
-    row := HorizontalLayout {
-        padding-left: root.bare ? 4px : root.icon == "" ? 16px : 14px;
-        padding-right: root.removable ? 4px : 16px;
-        spacing: 7px;
+    if root.removable: Rectangle {
+        x: parent.width - 34px;
+        width: 30px;
+        accessible-role: button;
+        accessible-label: "Remove " + root.text;
+        accessible-action-default => { root.removed(); }
 
-        if root.icon != "": GlowIcon {
-            cross-axis-self-alignment: center;
-            size: 15px;
-            rest: 0.7;
-            lit: root.current;
-            near: root.hot;
-            source: root.icon == "filters" ? @image-url("../assets/icons/sliders-horizontal.svg")
-                : root.icon == "saved" ? @image-url("../assets/icons/star.svg")
-                : root.icon == "advanced" ? @image-url("../assets/icons/type.svg")
-                : @image-url("../assets/icons/plus.svg");
+        Icon {
+            size: 13px;
+            source: @image-url("../assets/icons/close.svg");
+            tint: Theme.ink.with-alpha(cross.has-hover ? 1 : 0.5);
+
+            animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
-
-        label := GlowText {
-            text: root.text;
-            font-size: root.size < 38px ? 13px : Tokens.text-sm;
-            font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
-            rest: root.crossed ? 0.5 : SearchLook.quiet-ink;
-            lit: root.current && !root.crossed;
-            near: root.hot;
-
-            if root.crossed: Rectangle {
-                y: round(parent.height / 2 / 1px) * 1px;
-                height: 1px;
-                background: Theme.ink.with-alpha(0.6);
-            }
-        }
-
-        if root.hint != "": Text {
-            text: root.hint;
-            color: Theme.ink.with-alpha(0.45);
-            font-size: Tokens.text-xs;
-            font-weight: Tokens.weight-medium;
-            vertical-alignment: center;
-        }
-
-        if root.removable: Rectangle {
-            width: 30px;
-            accessible-role: button;
-            accessible-label: "Remove " + root.text;
-            accessible-action-default => { root.removed(); }
-
-            Icon {
-                size: 13px;
-                source: @image-url("../assets/icons/close.svg");
-                tint: Theme.ink.with-alpha(cross.has-hover ? 1 : 0.5);
-
-                animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
-            }
-            cross := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.removed(); }
-            }
+        cross := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.removed(); }
         }
     }
 

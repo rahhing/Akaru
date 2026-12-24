@@ -300,10 +300,15 @@ export component BooksPage inherits Rectangle {
                     pressed: hit.pressed;
                     focused: FocusState.is(Ids.manga, entry.index + 1, 0);
                     changed reached => { if self.reached { page.reveal(column.y + entries.y + self.y, self.height); } }
-                    accessible-role: button;
-                    accessible-label: entry.title;
-                    accessible-action-default => { if !entry.heading { BooksData.action("open", entry.index); } }
-                    hit := TouchArea { enabled: !entry.heading; mouse-cursor: pointer; clicked => { BooksData.action("open", entry.index); } }
+
+                    Rectangle {
+                        visible: !entry.heading;
+                        accessible-role: button;
+                        accessible-label: entry.title;
+                        accessible-action-default => { BooksData.action("open", entry.index); }
+
+                        hit := TouchArea { mouse-cursor: pointer; clicked => { BooksData.action("open", entry.index); } }
+                    }
 
                     HorizontalLayout {
                         padding-left: entry.heading ? 0px : min(12px, row.inset);
@@ -330,6 +335,7 @@ export component BooksPage inherits Rectangle {
                                 font-size: entries.tight ? 13px : 15px;
                                 font-weight: Tokens.weight-semibold;
                                 overflow: elide;
+                                accessible-role: none;
                             }
                             if entry.detail != "": Text { text: entry.detail; color: Theme.muted-highlight; font-size: entries.tight ? 12px : 13px; overflow: elide; }
                         }

@@ -39,54 +39,57 @@ component SourceCopies inherits ScrollView {
             background: Theme.ink.with-alpha(touch.has-hover ? 0.08 : 0.03);
             animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-            accessible-role: button;
-            accessible-label: "Play from " + copy.name + ", " + copy.quality + ", " + copy.place;
-            accessible-action-default => { TitleData.choose-copy(index, false); }
-            touch := PressArea {
-                radius: option.border-radius;
-                clicked => { TitleData.choose-copy(index, false); }
-            }
-            HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 12px;
-                spacing: 14px;
-                GlowIcon {
-                    source: copy.local ? @image-url("assets/icons/library-badge.svg") : @image-url("assets/icons/server.svg");
-                    size: 20px;
-                    lit: option.selected;
-                    near: touch.has-hover;
-                    cross-axis-self-alignment: center;
+            Rectangle {
+                accessible-role: button;
+                accessible-label: "Play from " + copy.name + ", " + copy.quality + ", " + copy.place;
+                accessible-action-default => { TitleData.choose-copy(index, false); }
+                touch := PressArea {
+                    radius: option.border-radius;
+                    clicked => { TitleData.choose-copy(index, false); }
                 }
-                VerticalLayout {
-                    min-width: 0px;
-                    horizontal-stretch: 1;
-                    spacing: 4px;
-                    alignment: center;
-                    GlowText {
-                        text: copy.name;
-                        font-size: 15px;
-                        rest: 0.86;
-                        touched: 1;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: always.width + 26px;
+                    spacing: 14px;
+                    GlowIcon {
+                        source: copy.local ? @image-url("assets/icons/library-badge.svg") : @image-url("assets/icons/server.svg");
+                        size: 20px;
                         lit: option.selected;
                         near: touch.has-hover;
-                        glowing: option.selected;
+                        cross-axis-self-alignment: center;
                     }
-                    Text {
-                        text: copy.place + (copy.quality == "" ? "" : " · " + copy.quality);
-                        color: Theme.muted-highlight;
-                        font-size: 13px;
-                        overflow: elide;
+                    VerticalLayout {
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        alignment: center;
+                        GlowText {
+                            text: copy.name;
+                            font-size: 15px;
+                            rest: 0.86;
+                            touched: 1;
+                            lit: option.selected;
+                            near: touch.has-hover;
+                            glowing: option.selected;
+                        }
+                        Text {
+                            text: copy.place + (copy.quality == "" ? "" : " · " + copy.quality);
+                            color: Theme.muted-highlight;
+                            font-size: 13px;
+                            overflow: elide;
+                        }
                     }
                 }
-                Button {
-                    text: "Always use";
-                    size: 36px;
-                    rounded: true;
-                    cross-axis-self-alignment: center;
-                    intent: ButtonIntent.gray-outline;
-                    enabled: !StreamingData.busy;
-                    clicked => { TitleData.choose-copy(index, true); }
-                }
+            }
+            always := Button {
+                x: parent.width - self.width - 12px;
+                y: (parent.height - self.height) / 2;
+                text: "Always use";
+                size: 36px;
+                rounded: true;
+                intent: ButtonIntent.gray-outline;
+                enabled: !StreamingData.busy;
+                clicked => { TitleData.choose-copy(index, true); }
             }
         }
         if TitleData.source-rows.length == 0: Text {

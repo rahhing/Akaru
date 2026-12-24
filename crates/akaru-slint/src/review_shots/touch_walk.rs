@@ -1,4 +1,4 @@
-use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
+use std::{cell::Cell, collections::BTreeSet, path::PathBuf, rc::Rc, time::Duration};
 
 use akaru_app::{AutoDownloaderTab, ProfileSettings, SettingsTab};
 use i_slint_core::{
@@ -14,7 +14,7 @@ use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel, platform::K
 
 use super::{
     super::save,
-    access::{clickables, every_item, label, placed, shown},
+    access::{buried_controls, clickables, every_item, label, placed, shown},
     session::{in_its_own_process, load, offline_session_of},
     step,
 };
@@ -672,6 +672,41 @@ fn a_finger_at_the_edge_scrolls_a_page_of_a_phone_like_anywhere_else() {
 fn a_finger_at_the_edge_scrolls_a_page_of_a_tablet_like_anywhere_else() {
     if runs_alone("a_finger_at_the_edge_scrolls_a_page_of_a_tablet_like_anywhere_else") {
         the_edge_scrolls_like_the_rest(TABLET);
+    }
+}
+
+fn every_control_is_heard(size: PhysicalSize) {
+    let walk = Walk::new(size);
+    let mut buried = BTreeSet::new();
+
+    walk.settle();
+    for style in walk.looks() {
+        walk.wear(style);
+
+        for (page, kind) in pages() {
+            walk.open(page, kind);
+            buried.extend(
+                buried_controls(&walk.ui)
+                    .into_iter()
+                    .map(|(inner, outer)| format!("{kind:?}: {inner} inside {outer}")),
+            );
+        }
+    }
+
+    assert!(buried.is_empty(), "{buried:#?}");
+}
+
+#[test]
+fn no_control_of_a_phone_hides_another_from_a_screen_reader() {
+    if runs_alone("no_control_of_a_phone_hides_another_from_a_screen_reader") {
+        every_control_is_heard(PHONE);
+    }
+}
+
+#[test]
+fn no_control_of_a_laid_tablet_hides_another_from_a_screen_reader() {
+    if runs_alone("no_control_of_a_laid_tablet_hides_another_from_a_screen_reader") {
+        every_control_is_heard(LAID_TABLET);
     }
 }
 
