@@ -70,6 +70,9 @@ class StageTest: FingerTest {
     try XCTSkipIf(stage == nil, "the made-up services are not there")
     try place.open()
     try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
+    if isTablet, ProcessInfo.processInfo.environment["AKARU_SIDEWAYS"] == "1" {
+      XCUIDevice.shared.orientation = .landscapeLeft
+    }
     tellStage("again")
   }
 
@@ -252,7 +255,11 @@ extension StageTest {
   }
 
   func leaveTitle(file: StaticString = #filePath, line: UInt = #line) {
-    press("Back", file: file, line: line)
+    if isLaid {
+      drag(from: at(CGPoint(x: screen.minX + 4, y: screen.midY)), across: 240)
+    } else {
+      press("Back", file: file, line: line)
+    }
     until("the bar", file: file, line: line) { title() != nil }
     rest(0.6)
   }
@@ -280,7 +287,9 @@ extension StageTest {
   }
 
   func uncover(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
-    guard let keys = keyboard, things.contains(where: { $0.name == name && $0.frame.maxY > keys.minY })
+    let found = things.filter { $0.name == name }
+
+    guard let keys = keyboard, found.isEmpty || found.contains(where: { $0.frame.maxY > keys.minY })
     else { return }
 
     drag(from: at(0.5, 0.16), down: -screen.height * 0.08)

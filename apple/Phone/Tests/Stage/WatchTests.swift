@@ -50,9 +50,7 @@ final class WatchTests: StageTest {
     if shown(name(of: 1)).isEmpty, !shown("Episodes").isEmpty { press("Episodes") }
     reach(name(of: 1))
     press(name(of: 1))
-    until("the second episode", seconds: 30) {
-      says(Self.episodes[1]) && (0.005...0.4).contains(progress)
-    }
+    waitForNext(1)
     rest(1)
     keep("second episode")
     tell("second episode")
@@ -74,11 +72,13 @@ final class WatchTests: StageTest {
     tell("film speeds")
     press(starting("1.5×"))
     rest(0.7)
+    showControls()
 
     let from = progress
     let began = Date()
 
     rest(4)
+    showControls()
 
     let speed = (progress - from) * 120 / Date().timeIntervalSince(began)
 
@@ -176,19 +176,13 @@ final class WatchTests: StageTest {
       rest(0.7)
       keep("player on its side \(look) with episodes")
       press(third)
-      until("the third episode", seconds: 30) {
-        showControls()
-        return says(Self.episodes[2]) && (0.005...0.3).contains(progress)
-      }
+      waitForNext(2)
       seek(to: 0.87)
       until("the next episode") { !shown("Play now").isEmpty }
       rest(0.5)
       keep("player on its side \(look) before the next episode")
       press("Play now")
-      until("the fourth episode", seconds: 30) {
-        showControls()
-        return says(Self.episodes[3]) && (0.005...0.3).contains(progress)
-      }
+      waitForNext(3)
       turn(.portrait)
       leaveFilm()
       press("Back")

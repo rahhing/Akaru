@@ -14,6 +14,7 @@ final class GuardTests: StageTest {
     rest(0.8)
     keep("profile with a pin")
     tell("profile with a pin")
+    uncover("Done")
     press("Done")
     waitUntilKeyboardLeaves()
     waitUntilGone("PIN lock")
@@ -31,7 +32,7 @@ final class GuardTests: StageTest {
     tell("a wrong pin")
     XCTAssertTrue(says("Who’s watching?"), "a wrong PIN opened the profile")
     write(pin, in: "Four digits")
-    until("the bar of Home") { title()?.name == "Home" }
+    until("the bar of Home") { isAt("Home") }
     waitUntilKeyboardLeaves()
     rest(1)
     keep("home after the pin")

@@ -30,10 +30,16 @@ final class HearTests: StageTest {
     tell("lyrics")
     if !shown("Queue").isEmpty {
       press("Queue")
-      until("the queue") { shown("Queue").contains(where: \.isChosen) }
+      until("the queue") {
+        isLaid ? !shown("Close").isEmpty : shown("Queue").contains(where: \.isChosen)
+      }
       rest(1)
       keep("queue")
       tell("queue")
+      if isLaid {
+        press("Close")
+        until("the closed queue") { shown("Close").isEmpty }
+      }
     }
     announce("call")
     until("the pause during a call") { !shown("Play").isEmpty }

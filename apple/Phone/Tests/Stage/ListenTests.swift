@@ -21,7 +21,10 @@ final class ListenTests: StageTest {
   private var rested: [String: Look] = [:]
 
   private func place(of words: String) -> CGRect? {
-    things.last { $0.name == words || ($0.value == words && $0.name.isEmpty) }?.frame
+    let shown = things
+    let line = shown.last { $0.name.isEmpty && $0.value == words }
+
+    return (line ?? shown.last { $0.name == words })?.frame
   }
 
   private func remember(_ lines: [String]) {

@@ -50,7 +50,7 @@ final class StreamTests: StageTest {
     keep("title from anilist")
     tell("title from anilist")
     openSources()
-    at(0.5, 0.08).tap()
+    (isLaid ? at(0.03, 0.5) : at(0.5, 0.08)).tap()
     waitUntilGone("Close sources")
     XCTAssertTrue(things.contains { $0.name.hasPrefix("Choose source, ") })
     rest(0.6)

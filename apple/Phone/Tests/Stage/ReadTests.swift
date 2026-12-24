@@ -51,6 +51,10 @@ extension StageTest {
 final class ReadTests: StageTest {
   private let chapter = "Across the bay"
   private let words = "The harbour lights went out one after the other."
+  private let parts = [
+    ("The Storm Gate", "Tidal charts"), ("Side stories", "A night without oil"),
+    ("Main story", "Across the bay"),
+  ]
 
   private var ring: Thing? {
     things.first { $0.name.hasSuffix("% · Open Downloads") && !$0.name.hasPrefix("0%") }
@@ -78,16 +82,28 @@ final class ReadTests: StageTest {
     keep("web novels")
     tell("web novels")
     press("Details")
-    until("the edition") { !shown("Read").isEmpty && says("Lantern Library") }
+    until("the edition") { says("Lantern Library") && (isLaid || !shown("Read").isEmpty) }
     rest(1)
     keep("web novel")
     tell("web novel")
-    press("Read")
+    if !isLaid {
+      press("Read")
+    } else if let edition = find("The Midnight Atlas", { $0.kind == .button }) {
+      at(spot(of: edition)).tap()
+    }
     wait(for: "Start reading")
     rest(1)
     keep("web novel chapters")
     tell("web novel chapters")
-    reach(chapter)
+
+    for (part, chapter) in parts {
+      press(part)
+      rest(0.6)
+      reach(chapter)
+      keep("web novel \(part)")
+    }
+
+    tell("web novel parts")
     press(chapter)
     wait(for: words)
     rest(1)
@@ -133,21 +149,26 @@ final class ReadTests: StageTest {
     until("the page alone") { shown("Reader settings").isEmpty }
     rest(0.8)
     keep("manga page alone")
+
+    let alone = look(at: picture)
+
     drag(from: at(0.4, 0.5), across: screen.width * 0.35)
 
-    let second = waitForAnotherPage(first, "the next page")
+    var before = alone
+    var now = waitForAnotherPage(first, "the next page")
 
     keep("manga second page")
-    at(0.15, 0.5).tap()
-
-    let third = waitForAnotherPage(second, "the third page")
-
-    keep("manga third page")
+    if !isLaid {
+      before = now
+      at(0.15, 0.5).tap()
+      now = waitForAnotherPage(before, "the third page")
+      keep("manga third page")
+    }
     at(0.85, 0.5).tap()
 
-    let again = waitForAnotherPage(third, "the second page again")
+    let again = waitForAnotherPage(now, "the page before")
 
-    XCTAssertLessThan(again.difference(from: second), 1, "the page before is another one")
+    XCTAssertLessThan(again.difference(from: before), 1, "the page before is another one")
     at(0.5, 0.5).tap()
     press("Reader settings")
     wait(for: "Long strip")

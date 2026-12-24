@@ -21,7 +21,7 @@ final class VisitTests: StageTest {
 
     for place in places {
       go(to: place)
-      until("the bar of \(place)") { title()?.name == place }
+      until("the page of \(place)") { isAt(place) }
       rest(2)
       keep("visit \(place)")
       tell("visit \(place)")
@@ -45,6 +45,12 @@ final class VisitTests: StageTest {
     begin(withServer: "Jellyfin")
     rest(2)
     tellStage("forget")
+    guard !isLaid else {
+      press("More")
+      press("Refresh this page")
+      return until("a new answer") { askedAgain }
+    }
+
     drag(from: at(0.5, 0.3), down: 70)
     rest(1.5)
     XCTAssertFalse(askedAgain, "a short pull refreshed the page")

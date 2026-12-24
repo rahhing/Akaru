@@ -28,7 +28,6 @@ struct Thing {
 @MainActor
 class FingerTest: XCTestCase {
   let app = XCUIApplication()
-  let bar: CGFloat = 104
 
   var arguments: [String] { ["--offline"] }
   var environment: [String: String] { [:] }
@@ -55,6 +54,8 @@ class FingerTest: XCTestCase {
   var screen: CGRect { app.frame }
 
   var isTablet: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+  var bar: CGFloat { isLaid ? 24 : 104 }
 
   var things: [Thing] {
     guard let root = try? app.snapshot() else { return [] }
@@ -83,6 +84,7 @@ class FingerTest: XCTestCase {
   func shown(_ name: String) -> [Thing] {
     let screen = screen
     let keys = keyboard?.minY
+    let foot = keys ?? screen.maxY - bar
     let free = CGRect(
       x: screen.minX, y: screen.minY, width: screen.width,
       height: (keys ?? screen.maxY) - screen.minY)
@@ -91,7 +93,7 @@ class FingerTest: XCTestCase {
       guard thing.name == name, !thing.frame.isEmpty else { return false }
 
       return thing.frame.intersects(free)
-        && free.contains(spot(of: thing, above: keys ?? screen.maxY - bar))
+        && free.contains(spot(of: thing, above: foot))
     }
   }
 

@@ -60,7 +60,7 @@ final class SaveTests: StageTest {
     app.terminate()
     try moveHome()
     start()
-    until("the bar of Home", seconds: 40) { title()?.name == "Home" }
+    until("the bar of Home", seconds: 40) { isAt("Home") }
     rest(1)
     go(to: "Downloads")
     pressTopmost("Saved")

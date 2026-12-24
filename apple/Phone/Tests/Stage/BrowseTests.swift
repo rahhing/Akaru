@@ -54,11 +54,11 @@ final class BrowseTests: StageTest {
     rest(1.5)
     keep("discover")
     tell("discover")
-    press("Manga")
+    pressOnThePage("Manga")
     until("the manga") { shown("Manga").contains(where: \.isChosen) }
     rest(1.5)
     keep("discover manga")
-    press("Anime")
+    pressOnThePage("Anime")
     until("the anime") { shown("Anime").contains(where: \.isChosen) && says(related) }
     rest(1)
     press(containing(related))
