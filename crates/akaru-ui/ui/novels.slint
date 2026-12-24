@@ -545,7 +545,9 @@ component NovelGrid inherits RailPage {
 
 export component NovelsPage inherits Rectangle {
     property <bool> beyond-landing: NovelsData.entry || NovelsData.grid;
+    property <bool> listing: NovelsData.grid;
 
+    changed listing => { HoverCard.open = false; }
     changed beyond-landing => { if root.beyond-landing { PageArt.home-pictured = false; } }
     background: Theme.background;
 

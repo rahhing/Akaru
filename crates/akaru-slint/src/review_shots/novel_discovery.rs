@@ -205,6 +205,33 @@ fn a_preview_leaves_when_the_list_scrolls() {
 }
 
 #[test]
+fn a_preview_leaves_with_its_list() {
+    let (pump, ui, _context) = review_window(1600, 900);
+    let data = ui.global::<NovelsData>();
+    let preview = ui.global::<HoverCard>();
+    let covers = [landscape(0, false)];
+
+    styles::offer(&ui);
+    data.set_grid_cards(posters(&covers, 0, 45));
+    data.set_grid(true);
+    ui.set_page(PageKind::Novels);
+    pump.pass(Duration::from_millis(400));
+
+    let position = middle(labelled(&ui, TITLES[1]));
+
+    ui.window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    pump.pass(Duration::from_millis(1500));
+
+    assert!(preview.get_open());
+
+    data.set_grid(false);
+    pump.pass(Duration::from_millis(300));
+
+    assert!(!preview.get_open());
+}
+
+#[test]
 #[ignore = "renders both novel catalogues and a web novel detail page"]
 fn review_novel_discovery() {
     let width = env::var("AKARU_REVIEW_WIDTH")
