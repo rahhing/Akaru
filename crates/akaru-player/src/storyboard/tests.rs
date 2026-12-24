@@ -82,18 +82,20 @@ fn the_worker_fills_the_hovered_area_first_then_resumes_the_sweep() {
 
     storyboard.set_duration(secs(100));
 
-    let (first, _) = storyboard.next_slot().unwrap();
+    let first = storyboard.next_shot().unwrap().slot;
 
     storyboard.focus(secs(61));
 
-    let (focused, target) = storyboard.next_slot().unwrap();
+    let focused = storyboard.next_shot().unwrap();
+    let target = focused.target;
 
     storyboard.record(target, target, Some(swatch(10, 16, 9)));
 
-    let (neighbour, _) = storyboard.next_slot().unwrap();
+    let neighbour = storyboard.next_shot().unwrap().slot;
 
     assert_eq!(first, 0);
-    assert_eq!(focused, 30);
+    assert_eq!(focused.slot, 30);
+    assert!(focused.hovered);
     assert_eq!(target, secs(61));
     assert!(neighbour == 29 || neighbour == 31);
 }
@@ -104,8 +106,8 @@ fn a_storyboard_completes_once_every_slot_is_covered() {
 
     storyboard.set_duration(secs(8));
 
-    while let Some((_, target)) = storyboard.next_slot() {
-        storyboard.record(target, target, Some(swatch(20, 16, 9)));
+    while let Some(shot) = storyboard.next_shot() {
+        storyboard.record(shot.target, shot.target, Some(swatch(20, 16, 9)));
     }
 
     assert_eq!(storyboard.status(), StoryboardStatus::Complete);
@@ -118,16 +120,16 @@ fn failed_slots_wait_before_they_are_tried_again() {
 
     storyboard.set_duration(secs(4));
 
-    let (first, _) = storyboard.next_slot().unwrap();
+    let first = storyboard.next_shot().unwrap().slot;
 
     storyboard.defer(first);
 
-    let (second, _) = storyboard.next_slot().unwrap();
+    let second = storyboard.next_shot().unwrap().slot;
 
     storyboard.defer(second);
 
     assert_ne!(first, second);
-    assert_eq!(storyboard.next_slot(), None);
+    assert_eq!(storyboard.next_shot(), None);
     assert_eq!(storyboard.status(), StoryboardStatus::Filling);
 }
 
@@ -138,11 +140,11 @@ fn held_storyboards_hand_out_no_work() {
     storyboard.set_duration(secs(30));
     storyboard.set_held(true);
 
-    assert_eq!(storyboard.next_slot(), None);
+    assert_eq!(storyboard.next_shot(), None);
 
     storyboard.set_held(false);
 
-    assert!(storyboard.next_slot().is_some());
+    assert!(storyboard.next_shot().is_some());
 }
 
 #[test]
@@ -178,7 +180,7 @@ fn a_server_index_widens_the_plan_and_covers_its_slots() {
     });
 
     assert_eq!(storyboard.plan().unwrap().interval(), secs(10));
-    assert_eq!(storyboard.next_slot(), None);
+    assert_eq!(storyboard.next_shot(), None);
     assert_eq!(storyboard.status(), StoryboardStatus::Complete);
 }
 
@@ -218,7 +220,7 @@ fn storyboards_persist_and_survive_a_torn_write() {
     assert_eq!(reopened.len(), 2);
     assert_eq!(reopened.frame_near(secs(19)).unwrap().at, secs(20));
     assert_eq!(fs::metadata(&path).unwrap().len(), length);
-    assert_ne!(reopened.next_slot().map(|(slot, _)| slot), Some(0));
+    assert_ne!(reopened.next_shot().map(|shot| shot.slot), Some(0));
 }
 
 #[test]
@@ -402,7 +404,7 @@ fn tile_sheets_are_cut_into_frames_in_reading_order() {
 
     assert_eq!(storyboard.len(), 6);
     assert!(storyboard.is_indexed());
-    assert_eq!(storyboard.next_slot(), None);
+    assert_eq!(storyboard.next_shot(), None);
     assert!(
         tints
             .iter()
@@ -474,16 +476,124 @@ fn an_indexed_storyboard_is_remembered_with_its_spacing() {
     assert!(reopened.is_indexed());
     assert_eq!(reopened.len(), 12);
     assert_eq!(reopened.plan().unwrap().interval(), secs(10));
-    assert_eq!(reopened.next_slot(), None);
+    assert_eq!(reopened.next_shot(), None);
 }
 
 #[test]
 fn the_hover_preview_never_reuses_a_distant_still() {
     let board = Storyboard::in_memory(ContentKey::from_identity("sparse"));
+
     board.set_duration(secs(120));
     board.record(secs(4), secs(4), Some(swatch(40, 4, 4)));
+
     assert_eq!(board.hover_frame(secs(5)).unwrap().at, secs(4));
     assert!(board.hover_frame(secs(96)).is_none());
+
     board.record(secs(96), secs(96), Some(swatch(210, 4, 4)));
+
     assert_eq!(board.hover_frame(secs(96)).unwrap().at, secs(96));
+}
+
+#[test]
+fn a_keyframe_covers_its_surroundings_and_a_hover_away_from_it_asks_for_the_exact_frame() {
+    let storyboard = Storyboard::in_memory(ContentKey::from_identity("keyframes"));
+
+    storyboard.set_sweep(Sweep::Keyframes);
+    storyboard.set_duration(secs(16));
+    storyboard.record(secs(9), secs(4), Some(swatch(40, 16, 9)));
+
+    let remaining: Vec<u32> = std::iter::from_fn(|| {
+        let shot = storyboard.next_shot()?;
+
+        storyboard.record(shot.target, shot.target, Some(swatch(20, 16, 9)));
+
+        assert!(!shot.exact);
+        Some(shot.slot)
+    })
+    .collect();
+
+    storyboard.focus(secs(9));
+
+    let shot = storyboard.next_shot().unwrap();
+
+    assert_eq!(remaining, [0, 1]);
+    assert_eq!(storyboard.status(), StoryboardStatus::Complete);
+    assert_eq!((shot.slot, shot.exact, shot.hovered), (4, true, true));
+
+    storyboard.record(shot.target, shot.target, Some(swatch(60, 16, 9)));
+
+    assert_eq!(storyboard.next_shot(), None);
+}
+
+#[test]
+fn a_hover_shortens_the_wait_of_a_resting_source() {
+    let storyboard = Storyboard::in_memory(ContentKey::from_identity("resting"));
+
+    storyboard.set_duration(secs(100));
+    storyboard.back_off(secs(300));
+
+    let soon = Instant::now() + HOVERED_RETRY_AFTER + secs(1);
+
+    assert_eq!(storyboard.state.lock().next(soon), None);
+
+    storyboard.state.lock().focus = Some((60_000, soon));
+
+    let shot = storyboard.state.lock().next(soon).unwrap();
+
+    assert!(shot.hovered);
+    assert_eq!(shot.slot, 30);
+}
+
+#[test]
+fn a_hover_overtakes_background_work_and_the_slot_returns_later() {
+    let storyboard = Storyboard::in_memory(ContentKey::from_identity("overtaken"));
+
+    storyboard.set_duration(secs(100));
+
+    let background = storyboard.next_shot().unwrap();
+
+    assert!(!storyboard.is_superseded(background));
+
+    storyboard.focus(secs(61));
+
+    let hovered = storyboard.next_shot().unwrap();
+
+    assert!(storyboard.is_superseded(background));
+    assert!(!storyboard.is_superseded(hovered));
+
+    storyboard.focus(secs(65));
+
+    assert!(!storyboard.is_superseded(hovered));
+
+    storyboard.focus(secs(5));
+
+    assert!(storyboard.is_superseded(hovered));
+
+    storyboard.put_back(background);
+    storyboard.state.lock().focus = None;
+
+    assert_eq!(storyboard.next_shot().unwrap().slot, background.slot);
+}
+
+#[test]
+fn widely_spaced_server_pictures_leave_no_gap() {
+    let storyboard = Storyboard::in_memory(ContentKey::from_identity("wide"));
+
+    storyboard.set_duration(secs(120));
+    storyboard.add_index(ServerIndex {
+        spacing: secs(30),
+        frames: vec![
+            (secs(0), swatch(10, 16, 9)),
+            (secs(30), swatch(20, 16, 9)),
+            (secs(60), swatch(30, 16, 9)),
+            (secs(90), swatch(40, 16, 9)),
+        ],
+    });
+
+    for second in 0..120 {
+        assert!(
+            storyboard.hover_frame(secs(second)).is_some(),
+            "at {second} s"
+        );
+    }
 }

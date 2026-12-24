@@ -393,6 +393,25 @@ impl SwRenderContext {
         self.inner.update()
     }
 
+    pub(crate) fn take_frame(&self) -> Result<(), PlayerError> {
+        let mut skip: c_int = 1;
+        let mut block: c_int = 0;
+
+        let mut params = [
+            param(
+                sys::mpv_render_param_type_MPV_RENDER_PARAM_SKIP_RENDERING,
+                ptr::from_mut(&mut skip).cast::<c_void>(),
+            ),
+            param(
+                sys::mpv_render_param_type_MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
+                ptr::from_mut(&mut block).cast::<c_void>(),
+            ),
+            end_param(),
+        ];
+
+        self.inner.render(&mut params)
+    }
+
     pub fn render_into(
         &self,
         width: u32,
