@@ -172,7 +172,13 @@ impl LinkUi {
     }
 
     fn rests(&self) -> bool {
-        self.ctx.app.device().condition().away && !self.is_needed()
+        self.ctx.app.device().condition().away && !self.is_needed() && !self.plays_from_a_peer()
+    }
+
+    fn plays_from_a_peer(&self) -> bool {
+        self.router.upgrade().is_some_and(|router| {
+            matches!(router.current(), Page::Player(PlayRequest::PeerFile { .. }))
+        })
     }
 
     fn rest(&self) {
@@ -201,14 +207,18 @@ impl LinkUi {
             .upgrade()
             .is_some_and(|router| matches!(router.current(), Page::Player(_)));
 
-        if !device.is_handheld() || looked_at || plays || self.is_needed() || !self.connected() {
+        if !device.is_handheld() || looked_at || self.is_needed() || !self.connected() {
             return QUICK;
         }
 
         let condition = device.condition();
 
         Pace {
-            look: condition.pause_between_refreshes(CALM.look),
+            look: if plays {
+                QUICK.look
+            } else {
+                condition.pause_between_refreshes(CALM.look)
+            },
             ask_peers: condition.pause_between_refreshes(CALM.ask_peers),
         }
     }
