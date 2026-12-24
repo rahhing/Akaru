@@ -214,9 +214,9 @@ component ListEditor inherits PagePanel {
 
         HorizontalLayout {
             spacing: 12px;
-            TextField { width: (root.width - 64px) / 3; label: root.manga ? "Chapters read" : "Episodes watched"; text <=> root.draft.progress; }
-            TextField { width: (root.width - 64px) / 3; label: "Score out of 100"; text <=> root.draft.score; }
-            TextField { width: (root.width - 64px) / 3; label: root.manga ? "Times reread" : "Times rewatched"; text <=> root.draft.repeat; }
+            TextField { width: (root.width - 64px) / 3; label: Form.slim ? (root.manga ? "Read" : "Watched") : root.manga ? "Chapters read" : "Episodes watched"; text <=> root.draft.progress; }
+            TextField { width: (root.width - 64px) / 3; label: Form.slim ? "Score of 100" : "Score out of 100"; text <=> root.draft.score; }
+            TextField { width: (root.width - 64px) / 3; label: Form.slim ? (root.manga ? "Reread" : "Rewatched") : root.manga ? "Times reread" : "Times rewatched"; text <=> root.draft.repeat; }
         }
 
         HorizontalLayout {

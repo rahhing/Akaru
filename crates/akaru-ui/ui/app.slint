@@ -328,7 +328,7 @@ export component AppWindow inherits Window {
     icon: @image-url("../../../assets/akaru.svg");
     preferred-width: 1440px;
     preferred-height: 900px;
-    property <bool> trailer-sheet: root.page == PageKind.player && VideoData.trailer && !VideoData.fullscreen && !VideoData.compact;
+    property <bool> trailer-sheet: root.page == PageKind.player && VideoData.trailer && !Form.phone && !VideoData.fullscreen && !VideoData.compact;
     property <length> trailer-width: min(1120px, root.width * 0.84, (root.height - 132px) * 16 / 9);
     property <length> trailer-height: root.trailer-width * 9 / 16;
     min-width: Form.touch ? 280px : VideoData.compact ? 200px : 1024px;
@@ -352,7 +352,6 @@ export component AppWindow inherits Window {
     property <bool> framed: root.framed-page(root.shown-page);
     changed page => {
         root.show-page();
-        SettingsData.inside = false;
         SelectMenu.choose(-1);
         Tip.open = false;
         NavState.more-open = false;
@@ -624,12 +623,8 @@ export component AppWindow inherits Window {
         }
 
         if root.shown-page == PageKind.player && Form.phone: PhonePlayerPage {
-            width: root.trailer-sheet ? root.trailer-width : parent.width;
-            height: root.trailer-sheet ? root.trailer-height : parent.height;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2 + (root.trailer-sheet ? (1 - trailer.amount) * Motion.rise : 0px);
-            embedded: root.trailer-sheet;
-            opacity: root.trailer-sheet ? trailer.amount : 1;
+            width: parent.width;
+            height: parent.height;
             claim-keys => { keys.focus(); }
         }
 

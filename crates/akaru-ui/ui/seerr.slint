@@ -17,6 +17,7 @@ import { TitleSummary } from "components/title-summary.slint";
 import { Notice, NoticeKind, NoticeLine, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
 import { WaitingShelf } from "components/waiting.slint";
 import { GroupHead, PlaceHeading, SettingsLayout, SettingsSurface } from "settings-parts.slint";
+import { Form } from "form.slint";
 import { Look } from "styles.slint";
 
 export struct SeerrRail {
@@ -535,6 +536,8 @@ component Choice inherits VerticalLayout {
     callback chosen(string);
 
     spacing: 6px;
+    preferred-width: 0px;
+    horizontal-stretch: 1;
 
     Text {
         text: root.label;
@@ -636,11 +639,12 @@ export component SeerrSheet inherits Modal {
         }
     }
 
-    if SeerrData.sheet-advanced: HorizontalLayout {
+    if SeerrData.sheet-advanced: GridLayout {
         spacing: 10px;
 
         Choice {
-            width: (parent.width - 20px) / 3;
+            row: 0;
+            col: 0;
             label: "Server";
             options: SeerrData.sheet-servers;
             value: SeerrData.sheet-server;
@@ -650,7 +654,8 @@ export component SeerrSheet inherits Modal {
         }
 
         Choice {
-            width: (parent.width - 20px) / 3;
+            row: Form.slim ? 1 : 0;
+            col: Form.slim ? 0 : 1;
             label: "Quality";
             options: SeerrData.sheet-profiles;
             value: SeerrData.sheet-profile;
@@ -660,7 +665,8 @@ export component SeerrSheet inherits Modal {
         }
 
         Choice {
-            width: (parent.width - 20px) / 3;
+            row: Form.slim ? 2 : 0;
+            col: Form.slim ? 0 : 2;
             label: "Folder";
             options: SeerrData.sheet-folders;
             value: SeerrData.sheet-folder;

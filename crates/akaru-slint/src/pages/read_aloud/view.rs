@@ -2,9 +2,18 @@ use akaru_app::{TtsDevice, TtsModelView, TtsRuntime, TtsSettings};
 use akaru_tts::{Fit, HardwareProfile, InstallState, ModelId, RequirementCheck, RequirementKind};
 use slint::{Color, ModelRc, SharedString, VecModel};
 
-use crate::{StatsPlot, StatsPlotKind, StatsPoint, TtsData, TtsModelRow, TtsVoiceRow, text::size};
+use crate::{
+    StatsPlot, StatsPlotKind, StatsPoint, TtsData, TtsModelRow, TtsVoiceRow,
+    form::{BUILT_FOR_TOUCH, MACHINE},
+    text::size,
+};
 
 const GIB: u64 = 1 << 30;
+const THIS_MACHINE: &str = if BUILT_FOR_TOUCH {
+    "This device"
+} else {
+    "This computer"
+};
 
 fn memory(bytes: u64) -> String {
     if bytes >= GIB {
@@ -76,7 +85,7 @@ fn chart(
             if kind == RequirementKind::Disk {
                 "Free"
             } else {
-                "This computer"
+                THIS_MACHINE
             },
             available,
             0.88,
@@ -96,12 +105,15 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
     let bytes = spec.download_bytes();
     let (fit, tone) = match view.fit {
         Fit::Comfortable => (
-            "Runs well on this computer",
+            format!("Runs well on this {MACHINE}"),
             Color::from_rgb_u8(77, 210, 169),
         ),
-        Fit::Workable | Fit::Slow => ("Works, a little slower", Color::from_rgb_u8(235, 179, 84)),
+        Fit::Workable | Fit::Slow => (
+            "Works, a little slower".to_owned(),
+            Color::from_rgb_u8(235, 179, 84),
+        ),
         Fit::Unsupported => (
-            "Too heavy for this computer",
+            format!("Too heavy for this {MACHINE}"),
             Color::from_rgb_u8(249, 112, 121),
         ),
     };

@@ -200,34 +200,47 @@ export component BooksPage inherits Rectangle {
                     width: parent.width;
                     height: max(128px, self.preferred-height);
                     y: 0px;
+                    property <int> match;
+                    property <[string]> matches: BooksData.matches;
+                    changed matches => { self.match = 0; }
                     padding-top: 18px;
                     padding-bottom: 18px;
                     padding-left: Surfaces.inset;
                     padding-right: Surfaces.inset;
                     spacing: 8px;
+                    if Form.slim: TextField {
+                        text <=> BooksData.match-query;
+                        placeholder: "Search AniList light novels";
+                        accepted => { BooksData.match-search(self.text); }
+                    }
                     HorizontalLayout {
                         spacing: 8px;
-                        match-query := TextField {
+                        if !Form.slim: TextField {
+                            horizontal-stretch: 1;
                             text <=> BooksData.match-query;
                             placeholder: "Search AniList light novels";
                             accepted => { BooksData.match-search(self.text); }
                         }
-                        Button { size: Tokens.button-lg; text: Form.slim ? "Search" : "Search AniList"; clicked => { BooksData.match-search(match-query.text); } }
+                        Button { size: Tokens.button-lg; text: Form.slim ? "Search" : "Search AniList"; clicked => { BooksData.match-search(BooksData.match-query); } }
                         Button { size: Tokens.button-lg; text: "Close"; clicked => { BooksData.action("link-close", 0); } }
+                    }
+                    if BooksData.matches.length > 0 && Form.slim: SelectField {
+                        accessible-label: "Match";
+                        model: BooksData.matches;
+                        current-index: match-form.match;
+                        size: Tokens.button-lg;
+                        selected(index) => { match-form.match = index; }
                     }
                     if BooksData.matches.length > 0: HorizontalLayout {
                         spacing: 8px;
-                        property <int> match;
                         property <int> unit;
-                        property <[string]> matches: BooksData.matches;
-                        changed matches => { self.match = 0; }
-                        SelectField {
+                        if !Form.slim: SelectField {
                             accessible-label: "Match";
                             model: BooksData.matches;
-                            current-index: parent.match;
+                            current-index: match-form.match;
                             size: Tokens.button-lg;
                             horizontal-stretch: 2;
-                            selected(index) => { parent.match = index; }
+                            selected(index) => { match-form.match = index; }
                         }
                         SelectField {
                             accessible-label: "Kind of number";
@@ -241,7 +254,7 @@ export component BooksPage inherits Rectangle {
                             text: Form.slim ? "Save" : "Save match";
                             size: Tokens.button-lg;
                             enabled: number.text.is-float();
-                            clicked => { BooksData.match-save(parent.match, parent.unit == 0, number.text); }
+                            clicked => { BooksData.match-save(match-form.match, parent.unit == 0, number.text); }
                         }
                     }
                 }

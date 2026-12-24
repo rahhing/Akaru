@@ -358,10 +358,9 @@ component SidewaysControls inherits Rectangle {
 }
 
 export component PhonePlayerPage inherits Rectangle {
-    in property <bool> embedded;
     callback claim-keys();
 
-    property <bool> upright: !Form.sideways && !VideoData.fullscreen && !root.embedded;
+    property <bool> upright: !Form.sideways && !VideoData.fullscreen;
     property <length> picture-top: root.upright ? Form.safe.top : 0px;
     property <length> picture-height: root.upright ? round(root.width * 9 / 16 / 1px) * 1px : root.height;
     property <length> pulled: touch.pulled * 0.5;
@@ -376,7 +375,7 @@ export component PhonePlayerPage inherits Rectangle {
     property <bool> menu-open: VideoData.menu != VideoMenuKind.none;
     property <bool> tracks-open: VideoData.menu == VideoMenuKind.subtitles || VideoData.menu == VideoMenuKind.audio;
     property <bool> controlled: !root.upright && (VideoData.controls-visible || root.menu-open) && !VideoData.episodes-open && touch.wanted < 0;
-    property <bool> rests: VideoData.resting && !root.upright && !root.embedded && !root.menu-open && !VideoData.episodes-open && VideoData.up-next == "";
+    property <bool> rests: VideoData.resting && !root.upright && !root.menu-open && !VideoData.episodes-open && VideoData.up-next == "";
     property <bool> skippable: VideoData.skip-label != "" && VideoData.up-next == "" && !root.menu-open && (root.upright || !VideoData.episodes-open);
     property <string> episode: VideoData.episode-title;
     property <string> skip-words;
@@ -408,8 +407,6 @@ export component PhonePlayerPage inherits Rectangle {
     changed episode => { root.list(); }
     changed skip-label => { if root.skip-label != "" { root.skip-words = root.skip-label; } }
 
-    background: root.embedded ? Overlay.dark : transparent;
-    clip: root.embedded;
 
     if root.upright: Rectangle {
         y: 0px;

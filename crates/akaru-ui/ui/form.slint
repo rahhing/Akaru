@@ -20,6 +20,7 @@ export global Form {
     out property <length> target: 44px;
     out property <duration> hold: 450ms;
     out property <bool> picks-files: !self.touch;
+    out property <string> machine: self.touch ? "device" : "computer";
     in-out property <bool> back-shown;
     in-out property <length> keyboard;
 

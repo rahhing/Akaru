@@ -3,6 +3,11 @@ use slint::ComponentHandle;
 use crate::{AppWindow, Form, Motion, VideoData, keys::MOUSE_BACK};
 
 pub const BUILT_FOR_TOUCH: bool = cfg!(any(target_os = "android", target_os = "ios"));
+pub const MACHINE: &str = if BUILT_FOR_TOUCH {
+    "device"
+} else {
+    "computer"
+};
 
 pub fn connect(ui: &AppWindow, touch: bool) {
     let form = ui.global::<Form>();

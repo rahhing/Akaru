@@ -1,6 +1,7 @@
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { Form } from "../form.slint";
 import { Button, ButtonIntent, ButtonRing } from "buttons.slint";
 
 component Knob inherits Rectangle {
@@ -17,6 +18,24 @@ component Knob inherits Rectangle {
     background: root.fill;
     drop-shadow-blur: 4px;
     drop-shadow-color: #00000080;
+}
+
+component Swatch inherits Rectangle {
+    border-radius: Tokens.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+}
+
+component HexText inherits Text {
+    color: Theme.ink;
+    font-size: Tokens.text-base;
+    font-weight: Tokens.weight-semibold;
+    vertical-alignment: center;
+}
+
+component ApplyButton inherits Button {
+    size: Tokens.button-lg;
+    intent: ButtonIntent.gray-outline;
 }
 
 export component ColorPicker inherits Rectangle {
@@ -183,35 +202,43 @@ export component ColorPicker inherits Rectangle {
                     }
                 }
             }
+
+            if Form.slim: HorizontalLayout {
+                spacing: 12px;
+
+                Swatch {
+                    width: 40px;
+                    height: 40px;
+                    background: root.current;
+                }
+
+                HexText {
+                    text: root.hex;
+                    horizontal-stretch: 1;
+                }
+
+                ApplyButton {
+                    text: root.apply-label;
+                    clicked => { root.picked(root.hex); }
+                }
+            }
         }
 
-        VerticalLayout {
+        if !Form.slim: VerticalLayout {
             spacing: 12px;
             alignment: start;
 
-            Rectangle {
+            Swatch {
                 width: 112px;
                 height: 72px;
-                border-radius: Tokens.radius;
-                border-width: 1px;
-                border-color: Theme.border;
                 background: root.current;
             }
 
-            Text {
-                text: root.hex;
-                color: Theme.ink;
-                font-size: Tokens.text-base;
-                font-weight: Tokens.weight-semibold;
-            }
+            HexText { text: root.hex; }
 
-            Button {
+            ApplyButton {
                 text: root.apply-label;
-                size: Tokens.button-lg;
-                intent: ButtonIntent.gray-outline;
-                clicked => {
-                    root.picked(root.hex);
-                }
+                clicked => { root.picked(root.hex); }
             }
         }
     }

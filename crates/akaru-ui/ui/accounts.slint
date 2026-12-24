@@ -9,6 +9,7 @@ import { TextField } from "components/field.slint";
 import { Checkbox, Waiting } from "components/basics.slint";
 import { Modal } from "components/overlay.slint";
 import { Row, Surface, Surfaces } from "components/surface.slint";
+import { Form } from "form.slint";
 import { Look } from "styles.slint";
 
 export enum TrackerMark { myanimelist, trakt, simkl, mdblist }
@@ -136,7 +137,7 @@ export component AccountsPage inherits Rectangle {
                             }
                         }
 
-                        VerticalLayout {
+                        if !Form.slim: VerticalLayout {
                             alignment: center;
 
                             Button {
@@ -216,6 +217,14 @@ export component AccountsPage inherits Rectangle {
                                 clicked => { AccountsData.cancel(); }
                             }
                         }
+                    }
+
+                    if Form.slim: Button {
+                        keyboard: true;
+                        text: "My lists";
+                        size: Form.target;
+                        intent: ButtonIntent.gray-subtle;
+                        clicked => { AccountsData.open-lists(); }
                     }
 
                     if AccountsData.signed-in: HorizontalLayout {

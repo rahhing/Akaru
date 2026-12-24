@@ -2,6 +2,7 @@ import { Motion } from "components/motion.slint";
 import { Look } from "styles.slint";
 import { FillPicture } from "components/picture.slint";
 import { Segmented } from "components/tabs.slint";
+import { Form } from "form.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
@@ -357,10 +358,16 @@ export component MetadataEditorSheet inherits Modal {
             }
         }
 
+        if Form.slim: TextField {
+            interactive: root.active;
+            label: "Original title";
+            text <=> MetadataData.original-title;
+        }
+
         HorizontalLayout {
             spacing: 12px;
 
-            TextField {
+            if !Form.slim: TextField {
                 interactive: root.active;
                 preferred-width: 0px;
                 horizontal-stretch: 1;
@@ -370,7 +377,7 @@ export component MetadataEditorSheet inherits Modal {
 
             TextField {
                 interactive: root.active;
-                width: 120px;
+                width: Form.slim ? (form.width - 12px) / 2 : 120px;
                 label: "Year";
                 placeholder: "YYYY";
                 text <=> MetadataData.year;
@@ -378,7 +385,7 @@ export component MetadataEditorSheet inherits Modal {
 
             TextField {
                 interactive: root.active;
-                width: 150px;
+                width: Form.slim ? (form.width - 12px) / 2 : 150px;
                 label: "Content rating";
                 placeholder: "TV-14";
                 text <=> MetadataData.rating;

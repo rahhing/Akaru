@@ -25,7 +25,7 @@ use tokio::{
 
 use self::playback::{Cursor, Mark};
 use crate::{
-    AppWindow, BookReaderData, TtsCorrection, TtsData, TtsPanel, pages::Context,
+    AppWindow, BookReaderData, TtsCorrection, TtsData, TtsPanel, form::MACHINE, pages::Context,
     presence::ReadingContext,
 };
 
@@ -283,7 +283,7 @@ fn render(state: &State, data: &TtsData<'_>) {
             let mut row = view::model_row(model, &state.hardware.borrow());
 
             if index == recommended {
-                row.fit = "Recommended for this computer".into();
+                row.fit = slint::format!("Recommended for this {MACHINE}");
             }
 
             if let Some(download) = downloads.get(&model.spec.id) {
