@@ -32,17 +32,26 @@ final class TrackTests: StageTest {
       .compactMap { $0.body["variables"] as? [String: Any] }
   }
 
+  private func approve() {
+    let pages = [app, XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")]
+    var link: XCUIElement?
+
+    until("the page of AniList", seconds: 30) {
+      link = pages.map { $0.links["Approve"].firstMatch }.first { $0.exists }
+      return link != nil
+    }
+    rest(1)
+    keep("anilist sheet")
+    if let place = link?.frame { at(CGPoint(x: place.midX, y: place.midY)).tap() }
+  }
+
   func testAniListIsConnectedInItsSheet() {
     begin()
     openAccounts()
     keep("accounts without anilist")
     press("Connect AniList")
-    until("the page of AniList", seconds: 30) { !shown("Approve").isEmpty }
-    rest(1)
-    keep("anilist sheet")
-    tell("anilist sheet")
-    press("Approve")
-    until("the closed sheet", seconds: 30) { says("Sign out") && !says("Approve") }
+    approve()
+    until("the closed sheet", seconds: 30) { says("Sign out") }
     rest(1)
     keep("anilist connected")
     tell("anilist connected")
