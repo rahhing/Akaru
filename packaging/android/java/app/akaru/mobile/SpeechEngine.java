@@ -16,6 +16,7 @@ final class SpeechEngine extends UtteranceProgressListener implements TextToSpee
     private static final File NOWHERE = new File("/dev/null");
     private static final int DONE = 0;
     private static final int STOPPED = 1;
+    private static final String AFTER = "after ";
 
     private final long number;
     private final TextToSpeech engine;
@@ -102,8 +103,21 @@ final class SpeechEngine extends UtteranceProgressListener implements TextToSpee
         engine.setSpeechRate(1);
         engine.setPitch(1);
 
-        return engine.synthesizeToFile(text, new Bundle(), NOWHERE, Long.toString(line))
-                == TextToSpeech.SUCCESS;
+        boolean accepted =
+                engine.synthesizeToFile(text, new Bundle(), NOWHERE, Long.toString(line))
+                        == TextToSpeech.SUCCESS;
+
+        if (accepted) {
+            engine.playSilentUtterance(1, TextToSpeech.QUEUE_ADD, AFTER + line);
+        }
+
+        return accepted;
+    }
+
+    private static void end(String line, int code) {
+        if (!line.startsWith(AFTER)) {
+            ended(Long.parseLong(line), code);
+        }
     }
 
     void stop() {
@@ -121,6 +135,9 @@ final class SpeechEngine extends UtteranceProgressListener implements TextToSpee
 
     @Override
     public void onStart(String line) {
+        if (line.startsWith(AFTER)) {
+            ended(Long.parseLong(line.substring(AFTER.length())), TextToSpeech.ERROR_SYNTHESIS);
+        }
     }
 
     @Override
@@ -140,21 +157,21 @@ final class SpeechEngine extends UtteranceProgressListener implements TextToSpee
 
     @Override
     public void onDone(String line) {
-        ended(Long.parseLong(line), DONE);
+        end(line, DONE);
     }
 
     @Override
     public void onStop(String line, boolean interrupted) {
-        ended(Long.parseLong(line), STOPPED);
+        end(line, STOPPED);
     }
 
     @Override
     public void onError(String line) {
-        ended(Long.parseLong(line), TextToSpeech.ERROR);
+        end(line, TextToSpeech.ERROR);
     }
 
     @Override
     public void onError(String line, int code) {
-        ended(Long.parseLong(line), code);
+        end(line, code);
     }
 }

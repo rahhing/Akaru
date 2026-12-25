@@ -181,9 +181,9 @@ impl Synthesizer for Speaker {
 
         for voice in self.candidates(request) {
             match self.say(request, voice, cancelled) {
-                Err(TtsError::Device(error @ DeviceError::Refused { .. }))
-                    if !self.tried.has_spoken(voice) =>
-                {
+                Err(TtsError::Device(
+                    error @ (DeviceError::Refused { .. } | DeviceError::NoAnswer),
+                )) if !self.tried.has_spoken(voice) => {
                     self.tried.refuse(voice);
                     refusal = error;
                 }
