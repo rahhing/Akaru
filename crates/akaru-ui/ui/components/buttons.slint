@@ -149,6 +149,7 @@ export component PressKeys inherits FocusScope {
 
 export component Button inherits Rectangle {
     in property <string> text;
+    in property <string> label: root.text;
     in property <image> icon;
     in property <bool> has-icon;
     in property <bool> icon-after;
@@ -244,7 +245,7 @@ export component Button inherits Rectangle {
     }
 
     accessible-role: button;
-    accessible-label: root.text;
+    accessible-label: root.label;
     accessible-enabled: root.enabled && root.interactive;
     accessible-action-default => { if root.enabled && root.interactive { root.clicked(); } }
 

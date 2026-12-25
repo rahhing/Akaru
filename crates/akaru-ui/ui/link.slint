@@ -453,12 +453,14 @@ export component LinkModal inherits Modal {
                     if !Form.slim: LinkButton {
                         y: (parent.height - self.height) / 2;
                         text: "Play";
+                        label: "Play " + file.name;
                         clicked => { LinkData.action("play-file", file.index); }
                     }
 
                     if !Form.slim && LinkData.local-library: LinkButton {
                         y: (parent.height - self.height) / 2;
                         text: "Watch together";
+                        label: "Watch " + file.name + " together";
                         clicked => { LinkData.action("party-host", file.index); }
                     }
                 }
