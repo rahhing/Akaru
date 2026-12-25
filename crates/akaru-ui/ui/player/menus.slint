@@ -110,7 +110,7 @@ export component RowsMenu inherits Panel {
                     }
 
                     if row.detail != "": Text {
-                        max-width: 116px;
+                        max-width: Form.touch ? root.width - 110px : 116px;
                         text: row.detail;
                         color: Overlay.light.with-alpha(0.75);
                         font-size: 13px;
