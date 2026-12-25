@@ -9,6 +9,7 @@ from device import APP, BACK, HOME, Device, Frame
 UPRIGHT, ON_ITS_SIDE = 0, 1
 PIECE = 24
 STILL = 0.8
+KEYS = {" ": "space"}
 
 
 def place_of(thing):
@@ -260,7 +261,7 @@ class FingerTest(unittest.TestCase):
 
     def tap_out(self, text):
         for letter in text:
-            key = self.until(f"the key {letter}", lambda: self.device.keys().get(letter))
+            key = self.until(f"the key {letter}", lambda: self.device.keys().get(KEYS.get(letter, letter)))
 
             self.tap(*key.middle)
             self.rest(0.15)
