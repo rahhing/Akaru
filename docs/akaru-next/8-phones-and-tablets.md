@@ -311,7 +311,8 @@ desktop looks and works as it did:
   stand still.
 - **`opacity` belongs on a single picture or text.** On anything with parts Slint draws the parts
   into a layer as large as the window first. The alpha goes into the colours instead, as in the
-  cards beside the Deck.
+  cards beside the Deck and in a sign that leads nowhere (`spent` of `ThumbSign`), or the dimmed
+  part lies inside a `KeptDrawing`, as a past episode in Today does.
 - **What is scaled has one clip.** A round clip around another clip makes Skia draw a mask on the
   processor and upload it for each step, 1.6 million points for the big card of the Deck. The round
   corner belongs to the picture itself (`corner` of `FillPicture`), and the words on such a card are

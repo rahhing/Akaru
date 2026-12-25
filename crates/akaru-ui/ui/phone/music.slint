@@ -129,7 +129,7 @@ component PocketPlayer inherits Rectangle {
             cross-axis-self-alignment: center;
             icon: @image-url("../assets/icons/skip-forward.svg");
             label: "Next";
-            opacity: MusicData.can-next ? 1 : 0.35;
+            spent: !MusicData.can-next;
             clicked => { if MusicData.can-next { MusicData.control(MusicControl.next); } }
         }
     }
@@ -301,7 +301,7 @@ component NowOnPhone inherits Rectangle {
                 icon: @image-url("../assets/icons/skip-forward.svg");
                 label: "Next";
                 icon-size: 30px;
-                opacity: MusicData.can-next ? 1 : 0.35;
+                spent: !MusicData.can-next;
                 clicked => { if MusicData.can-next { MusicData.control(MusicControl.next); } }
             }
         }

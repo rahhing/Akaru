@@ -109,6 +109,7 @@ export component ThumbSign inherits Rectangle {
     in property <string> badge;
     in property <bool> quiet;
     in property <bool> lit;
+    in property <bool> spent;
     in property <length> icon-size: 24px;
     callback clicked();
 
@@ -125,8 +126,8 @@ export component ThumbSign inherits Rectangle {
     GlowIcon {
         source: root.icon;
         size: root.icon-size;
-        rest: 0.82;
-        lit: root.lit || touch.pressed;
+        rest: root.spent ? 0.27 : 0.82;
+        lit: !root.spent && (root.lit || touch.pressed);
     }
 
     if root.badge != "": CountBadge {
