@@ -11,7 +11,7 @@ use std::{
     rc::Rc,
 };
 
-use akaru_app::{AniListId, AniListKind, TitleKey};
+use akaru_app::{AniListId, AniListKind, TitleKey, link::InviteText};
 use akaru_focus::Target;
 use slint::ComponentHandle;
 
@@ -73,6 +73,7 @@ pub struct Router {
     plex_discover: Rc<PlexDiscoverUi>,
     metadata: Rc<MetadataUi>,
     link: Rc<LinkUi>,
+    waiting_invite: RefCell<Option<InviteText>>,
     roam: Rc<Roam>,
 }
 
@@ -108,6 +109,7 @@ impl Router {
             plex_discover: PlexDiscoverUi::new(&ctx, ui, Rc::downgrade(&discover)),
             metadata: MetadataUi::new(&ctx, ui),
             link: LinkUi::new(&ctx, ui, me.clone()),
+            waiting_invite: RefCell::default(),
             roam: Rc::default(),
         });
 
@@ -128,7 +130,7 @@ impl Router {
         self.finish_navigation(history, None, page, Content::Player(prepared));
     }
 
-    #[cfg(test)]
+    #[cfg(any(mobile, test))]
     pub(crate) fn context(&self) -> &Rc<Context> {
         &self.ctx
     }
@@ -433,6 +435,7 @@ impl Router {
             self.link.route_changed(&self.current(), &page);
             self.lacks_its_server.set(lacks_its_server);
             *self.history.borrow_mut() = history;
+            self.show_the_waiting_invite();
         }
     }
 

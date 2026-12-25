@@ -6,9 +6,9 @@ use std::{
 };
 
 pub use akaru_link::{
-    ByteRange, ChatMessage, DriftCorrection, EndpointId, LibraryPage, Link, LinkError, MAX_RANGE,
-    PARTY_TICK, PairInvite, PairQr, PairStatus, PairedDevice, Pairing, PartySnapshot, Peer,
-    PlaybackSample, Refusal, RemoteCommand, RemoteRequest, SharedFile, correct_drift,
+    ByteRange, ChatMessage, DriftCorrection, EndpointId, InviteText, LibraryPage, Link, LinkError,
+    MAX_RANGE, PARTY_TICK, PairInvite, PairQr, PairStatus, PairedDevice, Pairing, PartySnapshot,
+    Peer, PlaybackSample, Refusal, RemoteCommand, RemoteRequest, SharedFile, correct_drift,
 };
 use akaru_store::{Record, Store, StoreError, TableSpec};
 use parking_lot::RwLock;

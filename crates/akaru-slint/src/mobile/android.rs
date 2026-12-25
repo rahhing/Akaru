@@ -2,6 +2,7 @@ mod back;
 mod device_state;
 mod downloads;
 pub mod java;
+mod links;
 mod motor;
 mod reminders;
 mod screen_reader;
@@ -25,7 +26,7 @@ use slint::{
 };
 
 pub use self::{
-    device_state::device, downloads::keep_going as keep_downloads_going, motor::tap,
+    device_state::device, downloads::keep_going as keep_downloads_going, links::links, motor::tap,
     reminders::reminders, voices::offer as offer_voices,
 };
 use crate::{
@@ -147,6 +148,7 @@ fn follow(event: &PollEvent<'_>) {
         PollEvent::Main(MainEvent::Stop) => false,
         PollEvent::Main(MainEvent::Resume { .. }) => {
             reminders::came_back();
+            links::came_back();
             return;
         }
         _ => return,

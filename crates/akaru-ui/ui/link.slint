@@ -52,6 +52,7 @@ export global LinkData {
     in-out property <image> invite-qr;
     in-out property <string> join-address;
     in-out property <string> join-code;
+    in-out property <bool> join-asks-code: true;
     in-out property <string> confirm-peer;
     in-out property <string> party;
     in-out property <bool> hosting;
@@ -279,7 +280,8 @@ component PairForm inherits VerticalLayout {
             placeholder: "Paste the invite address";
             text <=> LinkData.join-address;
         }
-        TextField {
+        if !LinkData.join-asks-code: Detail { text: "This invite needs no code. Both devices ask you to confirm after this."; }
+        if LinkData.join-asks-code: TextField {
             interactive: LinkData.open;
             label: "Pairing code";
             placeholder: "8 digits";
