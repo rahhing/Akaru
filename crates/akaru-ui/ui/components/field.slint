@@ -23,6 +23,18 @@ component FieldLine inherits Rectangle {
     }
 }
 
+export enum Writing { exact, digits, words, names, prose }
+
+export global Keyboard {
+    public pure function hints(writing: Writing) -> InputMethodHints {
+        return {
+            capitalization: writing == Writing.names ? CapitalizationMode.words : writing == Writing.prose ? CapitalizationMode.sentences : CapitalizationMode.none,
+            auto-correct: writing == Writing.prose,
+            auto-complete: writing == Writing.words || writing == Writing.names || writing == Writing.prose,
+        };
+    }
+}
+
 export component TextField inherits VerticalLayout {
     in property <string> label;
     in property <bool> interactive: true;
@@ -38,6 +50,7 @@ export component TextField inherits VerticalLayout {
     in property <bool> rounded;
     in property <bool> marked;
     in property <bool> keeps-writing;
+    in property <Writing> writing: root.has-icon ? Writing.words : Writing.exact;
     property <bool> lit: input.has-focus || root.focused || root.marked;
     in property <length> size: Tokens.button-lg;
     in-out property <string> text;
@@ -114,7 +127,8 @@ export component TextField inherits VerticalLayout {
                     font-size: Tokens.text-sm;
                     vertical-alignment: center;
                     single-line: true;
-                    input-type: root.password ? InputType.password : InputType.text;
+                    input-type: root.password ? InputType.password : Form.touch && root.writing == Writing.digits ? InputType.number : InputType.text;
+                    input-method-hints: Keyboard.hints(root.writing);
                     selection-background-color: Theme.brand-700;
                     selection-foreground-color: Theme.ink;
                     cursor-position-changed(cursor) => {

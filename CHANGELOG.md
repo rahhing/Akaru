@@ -40,6 +40,8 @@
 - Added a lock against stray touches to the player on a phone, a drag on the left for the
   brightness, and finer seeking through a long film.
 - Let a held episode be marked as watched or unwatched on Plex, Jellyfin and Emby.
+- Kept the keyboard of Android from correcting addresses, names, codes and searches, and opened it
+  with digits where only a number fits.
 - Answered a held card, a turned switch and a passed chapter with a light tap of the phone.
 - Sent the pictures and the text of a list to the graphics chip once instead of at every step
   while it scrolls, on every system.

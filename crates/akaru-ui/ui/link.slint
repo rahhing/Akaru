@@ -1,6 +1,6 @@
 import { ScrollView } from "components/scroll.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
-import { TextField } from "components/field.slint";
+import { TextField, Writing } from "components/field.slint";
 import { Segmented } from "components/tabs.slint";
 import { Modal, Popout, SheetFocus } from "components/overlay.slint";
 import { CodeText } from "components/code-box.slint";
@@ -581,6 +581,7 @@ export component LinkChat inherits Popout {
                     interactive: root.active;
                     horizontal-stretch: 1;
                     placeholder: "Write a message";
+                    writing: Writing.prose;
                     keeps-writing: true;
                     text <=> LinkData.chat-input;
                     accepted => { LinkData.action("chat-send", 0); }

@@ -11,7 +11,7 @@ import { MatchInboxData } from "pages.slint";
 import { Checkbox, Icon } from "components/basics.slint";
 import { GlowText } from "components/glow.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
-import { TextField } from "components/field.slint";
+import { TextField, Writing } from "components/field.slint";
 import { Pane, PressPane } from "components/pane.slint";
 import { Surfaces } from "components/surface.slint";
 import { Modal, Presence } from "components/overlay.slint";
@@ -695,6 +695,7 @@ component FoldersSheet inherits Modal {
             icon: @image-url("assets/icons/folder.svg");
             text <=> MatchInboxData.directory;
             placeholder: "Where the folder is";
+            writing: Writing.exact;
             accepted => { MatchInboxData.add-root(MatchInboxData.directory); }
         }
 

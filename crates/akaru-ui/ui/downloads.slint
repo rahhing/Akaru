@@ -7,7 +7,7 @@ import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
 import { Checkbox, Icon } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
-import { SelectField, TextField } from "components/field.slint";
+import { SelectField, TextField, Writing } from "components/field.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { Motion } from "components/motion.slint";
 import { Modal, Presence } from "components/overlay.slint";
@@ -171,6 +171,7 @@ component RuleEditorSheet inherits Modal {
         TextField {
             horizontal-stretch: 1;
             label: "Episodes to keep (0 keeps all)";
+            writing: Writing.digits;
             text <=> root.draft.episode-count;
         }
 
@@ -248,6 +249,7 @@ component SettingsSheet inherits Modal {
             horizontal-stretch: 1;
             preferred-width: 0px;
             label: "Downloads at once";
+            writing: Writing.digits;
             text <=> DownloadsData.global-concurrency;
         }
 
@@ -257,6 +259,7 @@ component SettingsSheet inherits Modal {
             horizontal-stretch: 1;
             preferred-width: 0px;
             label: "At once per server (Plex allows 1)";
+            writing: Writing.digits;
             text <=> DownloadsData.host-concurrency;
         }
     }
