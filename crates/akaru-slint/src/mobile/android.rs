@@ -187,6 +187,7 @@ fn follow(event: &PollEvent<'_>) {
         }
         PollEvent::Main(MainEvent::InitWindow { .. }) => {
             LOST_DRAWINGS.store(0, Ordering::Relaxed);
+            measure_texts_again();
             return;
         }
         _ => return,
@@ -200,6 +201,12 @@ fn follow(event: &PollEvent<'_>) {
                 form::show_seen(&ui, seen);
             }
         });
+    }
+}
+
+fn measure_texts_again() {
+    if let Some(window) = WINDOW.get() {
+        let _closed = window.upgrade_in_event_loop(|ui| form::measure_texts_again(&ui));
     }
 }
 

@@ -6,6 +6,8 @@ use i_slint_core::{
     items::{Flickable, ScrollBehavior},
     window::WindowInner,
 };
+#[cfg(any(test, target_os = "android"))]
+use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, Timer, Weak};
 
 use crate::{AppWindow, Form, Motion, ReminderData, ShellLayout, VideoData, keys::MOUSE_BACK};
@@ -19,6 +21,8 @@ pub const MACHINE: &str = if BUILT_FOR_TOUCH {
 
 const KEYBOARD_REST: Duration = Duration::from_millis(500);
 const BELOW_THE_BAR: f32 = 16.0;
+#[cfg(any(test, target_os = "android"))]
+const HARDLY_LARGER: f32 = 1.001;
 
 pub fn connect(ui: &AppWindow, touch: bool) {
     let form = ui.global::<Form>();
@@ -124,6 +128,17 @@ fn parent_of(item: &ItemRc) -> Option<ItemRc> {
 
 fn top_of(item: &ItemRc) -> f32 {
     item.map_to_window(item.geometry().origin).y
+}
+
+#[cfg(any(test, target_os = "android"))]
+pub fn measure_texts_again(ui: &AppWindow) {
+    let window = ui.window();
+    let scale_factor = window.scale_factor();
+
+    for scale_factor in [scale_factor * HARDLY_LARGER, scale_factor] {
+        let _heard =
+            window.dispatch_event_with_result(WindowEvent::ScaleFactorChanged { scale_factor });
+    }
 }
 
 pub fn is_touched(ui: &Weak<AppWindow>) -> bool {

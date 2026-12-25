@@ -11,9 +11,13 @@ use i_slint_core::{
     items::{Flickable, ItemRc, TextInput},
     lengths::{LogicalPoint, LogicalRect, LogicalSize},
     platform::{InternalEvent, WindowEvent, WindowEventDispatchResult},
+    renderer::RendererSealed,
     window::WindowInner,
 };
-use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, Rgb8Pixel, VecModel, platform::Key};
+use slint::{
+    ComponentHandle, Model, ModelRc, PhysicalSize, Rgb8Pixel, VecModel,
+    platform::{Key, WindowAdapter},
+};
 
 use super::{
     super::{
@@ -103,6 +107,15 @@ const A_MANGA: AniListId = AniListId::new(700007);
 
 fn runs_alone(test: &str) -> bool {
     in_its_own_process(&format!("{MODULE}::{test}"))
+}
+
+fn lose_the_window(ui: &AppWindow) {
+    WindowInner::from_pub(ui.window())
+        .window_adapter()
+        .renderer()
+        .text_layout_cache()
+        .unwrap()
+        .clear_all();
 }
 
 fn edges(size: PhysicalSize) -> SafeEdges {
@@ -1317,6 +1330,32 @@ fn leaving_the_app_pauses_the_video_and_coming_back_does_not_start_it() {
     form::show_seen(&ui, true);
 
     assert_eq!(presses.get(), 1);
+}
+
+#[test]
+fn a_time_finds_its_width_after_the_window_was_lost() {
+    if !runs_alone("a_time_finds_its_width_after_the_window_was_lost") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let video = walk.ui.global::<VideoData>();
+    let width = |time: &str| walk.words(time).unwrap().width();
+
+    walk.settle();
+    video.set_can_seek(true);
+    video.set_time_elapsed("9:59".into());
+    walk.ui.set_page(PageKind::Player);
+    walk.wait(Duration::from_millis(900));
+
+    let short = width("9:59");
+
+    lose_the_window(&walk.ui);
+    form::measure_texts_again(&walk.ui);
+    video.set_time_elapsed("1:02:03".into());
+    walk.wait(Duration::from_millis(200));
+
+    assert!(width("1:02:03") > short);
 }
 
 #[test]
