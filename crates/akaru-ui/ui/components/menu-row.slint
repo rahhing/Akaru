@@ -3,6 +3,7 @@ import { Tokens } from "../generated/tokens.slint";
 import { GlowIcon, GlowText } from "glow.slint";
 import { Motion } from "motion.slint";
 import { Look } from "../styles.slint";
+import { Form } from "../form.slint";
 
 export component MenuRow inherits Rectangle {
     in property <string> text;
@@ -13,7 +14,7 @@ export component MenuRow inherits Rectangle {
     property <bool> lit: touch.has-hover || root.focused;
     callback clicked();
 
-    height: clamp(Look.row-height * 0.7, 36px, 46px);
+    height: Form.touch ? Form.target : clamp(Look.row-height * 0.7, 36px, 46px);
     border-radius: Look.row-corner;
     accessible-role: button;
     accessible-label: root.text;

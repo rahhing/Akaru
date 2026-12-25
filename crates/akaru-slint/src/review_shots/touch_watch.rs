@@ -74,7 +74,7 @@ fn bare_place(live: &Live) -> LogicalPoint {
     LogicalPoint::new(live.size.width as f32 / 2.0, BARE)
 }
 
-fn show_controls(live: &Live) {
+pub(super) fn show_controls(live: &Live) {
     let shown = || live.ui.global::<VideoData>().get_controls_visible();
 
     if live.lies() && !shown() {
@@ -257,7 +257,18 @@ fn watches_an_episode(size: PhysicalSize) {
     plays_faster(&live);
     live.press_named(&live.containing("Back to defaults"));
     live.until("the usual subtitles", || !german());
-    live.press(outside);
+
+    let speed = live.named(&live.containing("Speed")).unwrap().center();
+
+    if live.lies() {
+        live.press(outside);
+    } else {
+        live.drag(speed, 0.0, 40.0);
+
+        assert_eq!(video.get_menu(), VideoMenuKind::Settings, "a short pull");
+
+        live.drag(speed, 0.0, 180.0);
+    }
     live.until("the closed settings", || {
         video.get_menu() == VideoMenuKind::None
     });

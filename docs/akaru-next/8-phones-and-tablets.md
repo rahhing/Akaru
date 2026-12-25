@@ -56,7 +56,9 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 
 ## 8.3 Touch
 
-- A target is at least 44 px high. `strict` touch tests measure every page.
+- A target is at least 44 px high. `strict` touch tests measure every page. A shared control that is
+  drawn smaller answers up to 4 px beside its edge (`Form.reach`), so it looks the same and does not
+  take a tap from its neighbour. A row of a menu is 44 px high with a finger.
 - A tap opens a card, holding it for 450 ms opens its menu. The big picture or word of Home answers
   the same way. A finger may slip 10 px and it is still a tap (`Form.tap-room`); anything longer is
   a pull and opens nothing.
@@ -64,11 +66,16 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   Plex, Jellyfin or Emby. Only the server hears of it: the episodes before it and the trackers stay
   as they are. The menu of the desktop has no such row.
 - A page scrolls from anywhere, also from a card; a shelf follows the finger sideways and leaves
-  the page alone.
+  the page alone. Both move with the first step of the finger. Slint holds a press back for 100 ms
+  while a `Flickable` or a `SwipeGestureHandler` around it waits for a swipe, and a flick is over in
+  80 ms, so nothing of that kind lies around a page: what has to know about the finger there
+  watches it with a plain `TouchArea`. A shelf follows the moves that arrive before its press
+  (`Grip` in `components/carousel.slint`), and the page stays where it is as long as a shelf is held
+  (`RailPointer.holding`).
 - Pulling a page down at its top refreshes it, on phones and upright tablets
-  (`phone/refresh.slint`). A tablet on its side has "Refresh this page" in More, as the desktop
-  does. A page with a sheet of its own open leaves the pull to the sheet
-  (`page-under-a-sheet` in `app.slint`).
+  (`phone/refresh.slint`). A pull that begins further down only scrolls. A tablet on its side has
+  "Refresh this page" in More, as the desktop does. A page with a sheet of its own open leaves the
+  pull to the sheet (`page-under-a-sheet` in `app.slint`).
 - Bars, sheets and pop-ups keep clear of the status bar, the island and the home line
   (`Form.safe`). What is scrolled past the clock fades out below it (`ClockShade`). On an iPhone or
   iPad a tap at the clock leads every page back to its top (`Clock` in `mobile/ios.rs`), as a tap on
@@ -81,7 +88,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - A sheet stands at the lower edge of a slim phone, over the bar, and goes with a pull downwards
   (`PulledSheet` in `components/overlay.slint`; `Modal`, `Drawer`, `PagePanel`, the source chooser
   and the notifications are built on it, and the panels of Home and of a title and the choice of a
-  style take its `SheetPull`). The short line at its top says so. A sheet with a list of its own
+  style take its `SheetPull`, as the menus of an upright player do, `MenuPull` in
+  `phone/player.slint`). The short line at its top says so. A sheet with a list of its own
   sets `own-list` and is pulled at its head only, so that the list keeps the finger. A pull while
   somebody writes only puts the keyboard away. On tablets and the desktop a sheet stays in the
   middle and cannot be pulled.
@@ -129,7 +137,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   columns on its side, so it holds a `GridPlace` (`components/grid.slint`), which remembers the first
   title in sight whenever a finger scrolls and asks the page to go back to it when the form changes.
   A new page with titles in columns gets one too. It does nothing on the desktop.
-- Leaving the app pauses the video. It stays paused when the app comes back. After a minute away
+- Leaving the app pauses the video, unless it goes on in the small window of the system. It stays
+  paused when the app comes back. After a minute away
   the film is let go, and it is opened again at its place when somebody returns. Music and Read Aloud
   go on, with their buttons on the lock screen, on headphones and in a car.
 - A call pauses what plays, and it goes on afterwards. Pulling out headphones pauses it for good, and
@@ -340,6 +349,34 @@ A new timer or loop on a phone has to say what ends it: `resting::follow` tells 
 left and when somebody is back, `Device::pause_between_refreshes` is a pause that lasts until Akaru
 is on show.
 
+### What moving costs
+
+A phone draws the whole window again for every step of a scroll: on Metal and Vulkan Slint has no
+part of it that stays. Two passes over the window are the least, a page makes ten to twenty draws,
+and at 120 pictures a second there are 8 ms for each. What Akaru does on touch (`Form.touch`), a
+desktop looks and works as it did:
+
+- **A card, a row and a tile are drawn once** and then move as one picture (`KeptCard`,
+  `KeptDrawing` in `components/kept.slint`). `rests` is false while something in it moves, a light or
+  a picture that fades in, because it would be drawn into its picture again each time. A card gives
+  its picture back when it is no longer `near` the window.
+- **No blur scrolls.** Each blur copies and draws what lies behind it, about eight passes. Glass
+  buttons, tabs and the sign of a pull are plain on a phone; the bar and sheets keep their blur, they
+  stand still.
+- **`opacity` belongs on a single picture or text.** On anything with parts Slint draws the parts
+  into a layer as large as the window first. The alpha goes into the colours instead, as in the
+  cards beside the Deck.
+- **A sign that lights up changes its opacity, not its colour.** Every new colour of an `Icon` draws
+  its picture again and uploads it. A light that is already dark takes no time to fall
+  (`Glow` in `components/glow.slint`), otherwise the row under a lifted finger would be drawn anew
+  for as long as the light fades.
+- **Long lists keep their places.** A row that leaves at the top is used for the one that comes at
+  the bottom (`Slots`), and what depends on the scroll is a whole number that only changes when a
+  row does (`KeptNumber`), so nothing is shaped or uploaded twice.
+- **What nobody can see is not drawn.** A backdrop without a picture leaves its shades away.
+
+`--scroll-bench` measures it on any page (part 6, 6.13.9).
+
 ### Read Aloud with the voices of the device
 
 iOS and Android bring good voices along. They are ready at once, need no download and cost little
@@ -383,28 +420,35 @@ voice that can read it, unless somebody picks one for that language too.
 | | Script | Needs |
 |---|---|---|
 | iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; mpv comes as the Swift package `edde746/mpv-build`, about 1 GB |
+| iPhone and iPad | `scripts/mobile/run-ios-device.sh [ARGUMENTS FOR AKARU]` | the same Mac, a device connected to it, and an Apple developer team to sign the app |
 | libmpv for Android | `scripts/mobile/fetch-libmpv-android.sh FOLDER` | nothing; it downloads version 1.1.0 of `dev.jdtech.mpv:libmpv` from Maven Central and checks it |
 | Android | `packaging/android/build-apk.sh OUTPUT.apk FOLDER/arm64-v8a` | the Android SDK 35 and NDK, whose licence has to be accepted, named by `ANDROID_HOME` and `ANDROID_NDK_HOME`, and a JDK |
 
-The iPhone script builds `akaru-slint` as a static library, hands the frameworks it names to Xcode
-and starts `apple/Phone/main.m`, which only calls `akaru_start`. It takes a Simulator that is
-running, or the first iPhone it finds, and these variables:
+Both iPhone scripts build `akaru-slint` as a static library, hand the frameworks it names to Xcode
+and start `apple/Phone/main.m`, which only calls `akaru_start`. `scripts/mobile/ios.sh` holds what
+they share. The first one takes a Simulator that is running, or the first iPhone it finds. These
+variables change what they do:
 
 | Variable | What it does |
 |---|---|
-| `AKARU_DEVICE=ipad` | takes an iPad |
+| `AKARU_DEVICE=ipad` | takes an iPad in the Simulator; for a real device it is the name or number `xcrun devicectl list devices` shows |
 | `AKARU_SIMULATOR=UDID` | takes this Simulator |
 | `AKARU_PROFILE=dev` | builds without optimising, which is quicker |
 | `AKARU_STAGE=1` | builds Akaru so that it can use the made-up services of 8.6, starts them, sends Akaru there, and stops them at the end |
 | `AKARU_STAGE_PORT=4710` | another port for those services than 4700 |
 | `AKARU_PROPS=FOLDER`, `AKARU_VOICES=FOLDER` | where those services find their film, their music and the voices |
-| `AKARU_INSTALL_ONLY=1` | installs the app and does not start it |
+| `AKARU_INSTALL_ONLY=1` | installs the app in the Simulator and does not start it |
+| `AKARU_TEAM=ID` | signs the app with this team, installs it on the connected iPhone or iPad and starts it there |
+| `AKARU_BUNDLE=NAME` | gives the app another bundle name than `app.akaru.mobile`, which belongs to one team only |
 
 Without `--silent` a video plays through the speakers of the Mac. An argument Akaru does not know
 ends it at once.
 
+Without `AKARU_TEAM` the script for a real device only builds the app and leaves it unsigned, which
+proves that it compiles and links for one.
+
 The app has run on an iPhone 18 Pro and an iPad Pro 11-inch (M5) with iOS 27.2 in the Simulator of
-Xcode 27.3. It has not run on a real iPhone or iPad yet, which also needs it signed.
+Xcode 27.3. It builds for a real iPhone and iPad and has not run on one yet, which needs it signed.
 
 The Android script puts `libakaru.so` beside libmpv and compiles every Java file under
 `packaging/android/java` into the app. `AkaruActivity` there is the activity Android starts; what the
@@ -487,8 +531,10 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
 - The notification of the downloads says the title, how far it is and how many more wait. "Pause" and
   "Stop" both pause all of them and delete nothing; after "Pause" a notification with "Resume" stays.
   It changes at most once a second, and with the screen off only for another title.
-- A phone that loses its Wi-Fi for a moment keeps the service for a minute. After that the downloads
-  that need Wi-Fi go on when Akaru is opened.
+- A phone that loses its Wi-Fi for a moment keeps the service for a minute. After that the service
+  ends, a notification says "Waiting for Wi-Fi", and the downloads go on when Akaru is opened. What
+  is said while no service runs has a number of its own (`RESTING`), because Android removes the
+  notification of an ended service a moment later.
 - Android 15 gives `dataSync` six hours a day. Then the downloads wait, a notification says so, and
   they go on when Akaru is opened. Android 14 also knows data transfer jobs without that limit, but
   a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
@@ -786,7 +832,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
 | `flows_test.ListenTest` | puts a book into Akaru's folder and lets the device read it from a tapped line, and then a voice that is fetched first |
-| `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video |
+| `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video while the small window is forbidden, and swipes Akaru away |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
 | `background_test.RestTest` | leaves Akaru and measures that it does nearly nothing |

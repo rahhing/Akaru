@@ -57,7 +57,7 @@ impl PlayerController {
         }
     }
 
-    pub(super) fn open_small_window(&self) -> bool {
+    pub(super) fn toggle_small_window(&self) -> bool {
         let is_offered = self
             .ctx
             .ui
@@ -66,7 +66,7 @@ impl PlayerController {
 
         if is_offered {
             self.sync_small_window(&self.session.snapshot());
-            window::open();
+            window::toggle();
         }
 
         is_offered

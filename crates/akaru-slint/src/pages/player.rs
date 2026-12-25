@@ -2572,11 +2572,13 @@ impl PlayerController {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
+        let data = ui.global::<VideoData>();
         let keyboard = ui.global::<FocusState>().get_visible();
         let busy = self.session.snapshot().paused || self.menu_open() || self.shelf.is_open();
-        let held = ui.global::<VideoData>().get_pointer_on_controls();
+        let held = data.get_pointer_on_controls();
+        let elsewhere = data.get_small_window();
 
-        if busy || keyboard || held {
+        if busy || keyboard || held || elsewhere {
             self.restart_hide_timer();
             return;
         }
@@ -3401,7 +3403,7 @@ impl PlayerController {
         }
 
         #[cfg(mobile)]
-        if self.open_small_window() {
+        if self.toggle_small_window() {
             return;
         }
 
