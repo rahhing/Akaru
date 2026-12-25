@@ -178,6 +178,10 @@ pub enum RouteError {
     LiveStart,
     #[error("unknown Auto Downloader tab")]
     AutoDownloaderTab,
+    #[error("the link is too long")]
+    TooLong,
+    #[error("invalid Akaru Link invite")]
+    Invite,
 }
 
 impl From<AppRouteError> for RouteError {
@@ -199,6 +203,8 @@ impl From<AppRouteError> for RouteError {
             AppRouteError::MissingChannel => Self::MissingChannel,
             AppRouteError::LiveStart => Self::LiveStart,
             AppRouteError::AutoDownloaderTab => Self::AutoDownloaderTab,
+            AppRouteError::TooLong => Self::TooLong,
+            AppRouteError::Invite => Self::Invite,
         }
     }
 }

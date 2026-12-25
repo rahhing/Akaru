@@ -10,6 +10,7 @@ pub use akaru_app::{
     SearchFilters, SearchMediaFormat, SearchMediaSeason, SearchMediaStatus, SearchOrder,
     SeriesEpisode, ServerId, ServerItemId, SettingsTab, SpecialCode, Timestamp, TitleKey,
     TitleKind, TitleTab, TmdbKey, TmdbKind, TorrentCandidateId, VersionId,
+    link::InviteText,
     settings::{
         AccessibilitySettings, AppearanceSettings, BannerPosition, BannerSettings, BingeSettings,
         CardSize, ContentSettings, ContinueWatchingSort, HomeBanner, HomeItem, HomeLayout,
@@ -61,6 +62,11 @@ string_ids!(
 );
 
 uniffi::custom_type!(AniListId, u32, { remote, lower: |id| id.get(), try_lift: |value| Ok(AniListId::new(value)) });
+uniffi::custom_type!(InviteText, String, {
+    remote,
+    lower: |invite| invite.as_str().to_owned(),
+    try_lift: |value| Ok(InviteText::parse(&value)?),
+});
 uniffi::custom_type!(MediaDuration, u64, {
     remote,
     lower: |value| value.as_millis(),
@@ -392,6 +398,9 @@ pub enum Route {
     },
     Tune {
         link: LiveLink,
+    },
+    Invite {
+        invite: InviteText,
     },
     ExternalPlayerReturn {
         uri: String,
