@@ -532,9 +532,10 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   "Stop" both pause all of them and delete nothing; after "Pause" a notification with "Resume" stays.
   It changes at most once a second, and with the screen off only for another title.
 - A phone that loses its Wi-Fi for a moment keeps the service for a minute. After that the service
-  ends, a notification says "Waiting for Wi-Fi", and the downloads go on when Akaru is opened. What
-  is said while no service runs has a number of its own (`RESTING`), because Android removes the
-  notification of an ended service a moment later.
+  ends, a notification says "Waiting for Wi-Fi", and the downloads go on when Akaru is opened. If the
+  Wi-Fi is back before Android freezes Akaru, they already go on until then, and the notification
+  still says "Waiting for Wi-Fi". What is said while no service runs has a number of its own
+  (`RESTING`), because Android removes the notification of an ended service a moment later.
 - Android 15 gives `dataSync` six hours a day. Then the downloads wait, a notification says so, and
   they go on when Akaru is opened. Android 14 also knows data transfer jobs without that limit, but
   a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
