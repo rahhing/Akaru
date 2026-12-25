@@ -31,14 +31,6 @@ def invite():
 
 
 class LinksTest(StageTest):
-    def open_link(self, link):
-        given = ",".join(["--silent", *self.arguments])
-
-        self.device.shell(
-            "am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE"
-            f" -d '{link}' --esa arguments '{given}'"
-        )
-
     def open_from_the_list_of_apps(self):
         width, height = (
             side * self.device.density for side in (self.screen.width, self.screen.height)

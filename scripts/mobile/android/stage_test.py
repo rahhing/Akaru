@@ -138,6 +138,14 @@ class StageTest(FingerTest):
         if self.version >= ASKS_ABOUT_NOTIFICATIONS:
             self.answer(ALLOW)
 
+    def open_link(self, link):
+        given = ",".join(["--silent", *self.arguments])
+
+        self.device.shell(
+            "am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE"
+            f" -d '{link}' --esa arguments '{given}'"
+        )
+
     def connect_anilist(self):
         self.go_to("Settings")
         self.press("Accounts and sharing")
