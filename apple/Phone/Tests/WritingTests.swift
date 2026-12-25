@@ -29,6 +29,19 @@ final class WritingTests: FingerTest {
     keep("keyboard gone")
   }
 
+  func testALongSearchShowsTheLettersWrittenLast() {
+    let title = "The Lanterns That Keep the Whole Harbour Awake All Night"
+
+    start()
+    wait(for: "Glass Harbor", seconds: 40)
+    press("Search")
+    write(title, in: "Search")
+    rest(0.8)
+    keep("long search")
+    tell("long search")
+    XCTAssertEqual(field("Search")?.value, title)
+  }
+
   func testReturnAndScrollingPutTheKeyboardAway() {
     start("--route", "library")
     wait(for: "All titles", seconds: 40)

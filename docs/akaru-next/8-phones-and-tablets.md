@@ -987,7 +987,7 @@ build.
 | `PlacesTests` | opens every place from the bar and its sheet, every section of Settings, the filters of a search, Spotlight, notifications, the panels of Home, the marketplace, the tabs of Downloads, Live TV and the profiles, and goes back |
 | `LibraryTests` | searches a library, upright and turned, opens what it finds, opens a card low on the page after writing on the side and turning back, and goes on writing while the device is turned |
 | `TitleTests` | reads the episodes and details of a title, saves it, marks it as watched, opens it from a card, holds a card, pulls a shelf, flicks a page, and changes an entry of My lists |
-| `WritingTests` | writes with the keys of the device, above the keyboard, and puts the keyboard away with return, by scrolling and by closing |
+| `WritingTests` | writes with the keys of the device, above the keyboard, and puts the keyboard away with return, by scrolling and by closing; the letters of a long search written last stay in sight |
 | `PlayerTests` | plays a film of two minutes and sees that its picture moves, pauses, jumps, seeks, holds, changes subtitles and sound, opens the episodes, turns the device, fills the screen, leaves the app and comes back |
 | `TurningTests` | turns the device on every kind of page, and finds the play button of a title in each position |
 | `WindowTests` | makes the window of Akaru small on an iPad and sees that nothing lies under its buttons |
