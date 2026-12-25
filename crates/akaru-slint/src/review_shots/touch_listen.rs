@@ -313,6 +313,7 @@ fn the_page_goes_where_the_voice_is(size: PhysicalSize, pages_away: usize) {
             speech.invoke_command("skip".into(), 1);
             live.wait(TURNED_PAGE / 4);
         }
+        live.until("the voice after the skips", || spoken() > first);
         quiet();
 
         let skipped = spoken();
