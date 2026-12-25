@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use objc2::{ClassType, MainThreadOnly, define_class};
+use objc2::{ClassType, MainThreadOnly, define_class, msg_send, rc::Retained};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSSet};
 use objc2_ui_kit::{
     UIOpenURLContext, UIScene, UISceneConnectionOptions, UISceneDelegate, UISceneSession,
@@ -26,7 +26,12 @@ define_class!(
             _session: &UISceneSession,
             options: &UISceneConnectionOptions,
         ) {
-            pass_on(&options.URLContexts());
+            let opened: Option<Retained<NSSet<UIOpenURLContext>>> =
+                unsafe { msg_send![options, URLContexts] };
+
+            if let Some(opened) = opened {
+                pass_on(&opened);
+            }
         }
 
         #[unsafe(method(scene:openURLContexts:))]
