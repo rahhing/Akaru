@@ -343,8 +343,8 @@ Some things differ on a real phone from every simulator, and only this keeps the
   nothing followed it, so a page kept the place it had above the keyboard until the next touch, which
   then met the wrong button. `settle_what_changed` in `mobile/android.rs` calls them at once. An
   iPhone or iPad needs no such step: its keyboard comes in many small ones, and the timer behind
-  `Form.keyboard-moved` lets the loop turn once more after each. That is read in the code of Slint
-  and was not tried with Reduce Motion.
+  `Form.keyboard-moved` lets the loop turn once more after each. That is read in the code of Slint,
+  and the first start goes on with Reduce Motion on both (`BeginTests`).
 - A swipe that begins at the edge is Android's own "Back", and the lines of the player, of the
   readers and of Music begin there. `EdgeHold` (`phone/edge.slint`) lies over such a line and tells
   its place, and `mobile/android/grip.rs` passes it to Android, which leaves that one strip to the
