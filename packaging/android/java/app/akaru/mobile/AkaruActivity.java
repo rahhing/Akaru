@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
+import android.text.Editable;
 import android.util.Log;
 import android.util.Rational;
 import android.view.SurfaceHolder;
@@ -20,6 +21,8 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.EditorInfo;
 import android.window.OnBackInvokedDispatcher;
 
 public final class AkaruActivity extends NativeActivity {
@@ -41,6 +44,10 @@ public final class AkaruActivity extends NativeActivity {
     private final PictureInPicture smallWindow = new PictureInPicture(this, this::catchUp);
 
     private SurfaceHolder missed;
+
+    private View slintInput;
+
+    private static native boolean isNewest(int count);
 
     private static native void screenReaderConnects();
 
@@ -212,15 +219,37 @@ public final class AkaruActivity extends NativeActivity {
         ViewGroup views = findViewById(android.R.id.content);
 
         for (int place = 0; place < views.getChildCount(); place++) {
-            Class<?> view = views.getChildAt(place).getClass();
+            View view = views.getChildAt(place);
 
-            if (view.getName().equals(SLINT_INPUT)) {
+            if (view.getClass().getName().equals(SLINT_INPUT)) {
+                slintInput = view;
                 try {
-                    slintIsThere(view.getClassLoader().loadClass(SLINT));
+                    slintIsThere(view.getClass().getClassLoader().loadClass(SLINT));
                 } catch (ClassNotFoundException error) {
                     Log.w("Akaru", "Slint has changed", error);
                 }
             }
+        }
+    }
+
+    void holdWord(String text, int from, int to, int count) {
+        runOnUiThread(
+                () -> {
+                    if (slintInput != null && isNewest(count)) {
+                        holdWordIn(slintInput, text, from, to);
+                    }
+                });
+    }
+
+    private static void holdWordIn(View field, String text, int from, int to) {
+        BaseInputConnection typing =
+                (BaseInputConnection) field.onCreateInputConnection(new EditorInfo());
+        Editable written = typing.getEditable();
+        boolean isLost = BaseInputConnection.getComposingSpanStart(written) != from
+                || BaseInputConnection.getComposingSpanEnd(written) != to;
+
+        if (isLost && written.toString().equals(text)) {
+            typing.setComposingRegion(from, to);
         }
     }
 

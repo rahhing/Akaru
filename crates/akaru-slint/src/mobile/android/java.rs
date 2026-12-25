@@ -13,7 +13,7 @@ use crate::{
         back::heard_back,
         downloads::heard_wish,
         screen_reader::heard_connection,
-        typing::heard_slint,
+        typing::{heard_slint, is_newest},
         voices::{heard_end, heard_format, heard_sound, heard_start, heard_word},
     },
     native_media::{heard_button, heard_focus, heard_place, heard_unplugging},
@@ -54,6 +54,7 @@ bind_java_type! {
         fn end(),
         fn listen_for_back() -> jboolean,
         fn listen_for_typing(),
+        fn hold_word(text: JString, from: jint, to: jint, count: jint),
         fn keep_screen_on(on: jboolean),
         fn open_sign_in(address: JString) -> jboolean,
         fn show_bars(shown: jboolean),
@@ -82,6 +83,10 @@ bind_java_type! {
         static fn screen_reader_connects {
             sig = (),
             fn = heard_connection,
+        },
+        static fn is_newest {
+            sig = (count: jint) -> jboolean,
+            fn = is_newest,
         },
     },
 }
