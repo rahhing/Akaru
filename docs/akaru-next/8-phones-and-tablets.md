@@ -1084,6 +1084,12 @@ It also turns off the lock screen that `background_test` leaves behind, and clea
 speech engine. The files of its voices can be damaged on a virtual device, most likely when it is shut
 down while they are being written, and the engine then refuses every sentence.
 
+The app for a real phone, built with `AKARU_TARGET=aarch64-linux-android`, can be tried there too,
+installed by hand with `adb install`: the image of Android 16 for this emulator translates it, more
+slowly than a phone runs it. It takes no arguments, so a finger goes through the first start and
+signs in to the made-up Jellyfin by its address. It draws with the graphics the emulator has by
+itself. With ANGLE switched on for it, the app ends after some seconds.
+
 | Variable | What it does |
 |---|---|
 | `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which all tests but `places_test` need; without it those are skipped |
