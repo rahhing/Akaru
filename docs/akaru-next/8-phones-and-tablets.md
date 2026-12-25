@@ -413,7 +413,14 @@ desktop looks and works as it did:
   stand still.
 - **`opacity` belongs on a single picture or text.** On anything with parts Slint draws the parts
   into a layer as large as the window first. The alpha goes into the colours instead, as in the
-  cards beside the Deck.
+  cards beside the Deck and in a sign that leads nowhere (`spent` of `ThumbSign`), or the dimmed
+  part lies inside a `KeptDrawing`, as a past episode in Today does. A cover that comes in fades
+  through `strength` of `FillPicture`, which belongs to the picture itself; `opacity` on the whole
+  `FillPicture` costs a layer for every cover that arrives.
+- **What is scaled has one clip.** A round clip around another clip makes Skia draw a mask on the
+  processor and upload it for each step, 1.6 million points for the big card of the Deck. The round
+  corner belongs to the picture itself (`corner` of `FillPicture`), and the words on such a card are
+  a `KeptDrawing`, because every new size draws their letters again.
 - **A sign that lights up changes its opacity, not its colour.** Every new colour of an `Icon` draws
   its picture again and uploads it. A light that is already dark takes no time to fall
   (`Glow` in `components/glow.slint`), otherwise the row under a lifted finger would be drawn anew
@@ -425,7 +432,9 @@ desktop looks and works as it did:
   180 ms.
 - **Long lists keep their places.** A row that leaves at the top is used for the one that comes at
   the bottom (`Slots`), and what depends on the scroll is a whole number that only changes when a
-  row does (`KeptNumber`), so nothing is shaped or uploaded twice.
+  row does (`KeptNumber`), so nothing is shaped or uploaded twice. The cards of the Deck, Poster and
+  Cinema do the same: a turn moves three cards on, and only the new one gets a new cover
+  (`FeaturePicture`, `KeptPicture`).
 - **What nobody can see is not drawn.** A backdrop without a picture leaves its shades away.
 
 `--scroll-bench` measures it on any page (part 6, 6.13.9).

@@ -23,8 +23,8 @@ export component CharacterTile inherits HorizontalLayout {
             source: root.member.portrait;
             width: parent.width;
             height: parent.height;
-            opacity: self.source.width > 0 ? 1 : 0;
-            animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
+            strength: self.source.width > 0 ? 1 : 0;
+            animate strength { duration: Motion.base; easing: Tokens.ease-calm; }
         }
         if root.member.portrait.width == 0: Icon {
             source: @image-url("../assets/icons/users.svg");

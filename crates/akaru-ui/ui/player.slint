@@ -162,7 +162,7 @@ export component PlayerPage inherits Rectangle {
             width: root.width;
             height: root.height;
             source: VideoData.still;
-            opacity: 0.34 * root.shrink;
+            strength: 0.34 * root.shrink;
         }
 
         if root.shrink > 0 && root.still-blurs: Rectangle {

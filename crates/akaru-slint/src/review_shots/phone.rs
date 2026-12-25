@@ -5,7 +5,7 @@ use i_slint_core::{
     lengths::LogicalPoint,
     platform::{InternalEvent, WindowEvent},
 };
-use slint::{ComponentHandle, PhysicalSize};
+use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel};
 
 use super::{Pump, SlintContext, review_window, save};
 use crate::{AppWindow, Form, Motion, SafeEdges, form};
@@ -81,6 +81,10 @@ impl Phone {
 
     pub fn rest(&self) {
         self.frames(REST);
+    }
+
+    pub fn pixel(&self, (x, y): (usize, usize)) -> Rgb8Pixel {
+        self.pump.pixels.borrow()[y * self.pump.width + x]
     }
 
     fn frames(&self, count: usize) {
