@@ -137,7 +137,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   columns on its side, so it holds a `GridPlace` (`components/grid.slint`), which remembers the first
   title in sight whenever a finger scrolls and asks the page to go back to it when the form changes.
   A new page with titles in columns gets one too. It does nothing on the desktop.
-- Leaving the app pauses the video. It stays paused when the app comes back. After a minute away
+- Leaving the app pauses the video, unless it goes on in the small window of the system. It stays
+  paused when the app comes back. After a minute away
   the film is let go, and it is opened again at its place when somebody returns. Music and Read Aloud
   go on, with their buttons on the lock screen, on headphones and in a car.
 - A call pauses what plays, and it goes on afterwards. Pulling out headphones pauses it for good, and
