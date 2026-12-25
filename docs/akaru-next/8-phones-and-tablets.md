@@ -170,7 +170,6 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | Private watching | on the desktop it hides what is played from Discord, which phones do not have |
 | Place and look of the navigation bar | on a phone the style decides; an iPad or tablet on its side keeps the settings |
 | The switch to OpenGL for video | it concerns desktop graphics drivers |
-| Opening Akaru through an `akaru://` link | neither system hands the link to Akaru yet |
 | Larger text from the settings of the device | the interface has one text size everywhere, also on the desktop. The readers have their own |
 | Picture in picture of the system | the picture is drawn by Akaru itself, not by a video layer of the system |
 | The button for the full screen on a tablet on its side | Akaru fills the screen already |
@@ -228,6 +227,23 @@ the interface (`crates/akaru-present/src/avfoundation.rs`):
   player therefore ends on a thread of its own.
 - A trailer still goes through the processor (`software.rs`), because on a tablet on its side it plays
   in a sheet over a page. So does a film when the system refuses the layer.
+
+Both systems open Akaru for an `akaru://` link, from a browser, a chat or the camera:
+
+- The links are the ones a desktop takes as an argument: `open`, `play`, `live`, `auto-downloader`
+  and `link`, read by `DeepLink::parse`, which refuses anything longer than 8,192 bytes. Any app and
+  any web page may send one, so a link names a page or a title and never a file, and one that can't be
+  read is answered with one sentence.
+- `links.rs` opens them, the same way for a start and for the app that runs. A link to a profile with
+  a PIN leads to the profiles and has to be used again afterwards. While nobody has chosen a profile, a
+  link that names none is refused.
+- `akaru://link?invite=…` fills an invite into Akaru Link and does nothing else: the person presses
+  "Continue", and both devices ask before they are paired. An invite waits while the profiles or the
+  first steps are open.
+- Android hands the link to `AkaruActivity`, which forgets it once Akaru has read it, and at a start
+  from the list of apps. So it is opened once.
+- On an iPhone and iPad a link arrives at the delegate of the scene. Slint's own is empty, and
+  `apple/Phone/project.yml` names Akaru's in its place (`mobile/ios/links.rs`).
 
 Some things differ on a real phone from every simulator, and only this keeps them in order:
 
@@ -837,6 +853,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
 | `background_test.RestTest` | leaves Akaru and measures that it does nearly nothing |
 | `reminders_test` | turns on the notifications about new episodes, answers Android with yes and with no, and lets the clock pass the time of an episode while Akaru is away, closed, or the device was restarted; opens the title from the notification, and moves the reminder with a changed schedule |
+| `links_test` | opens `akaru://` links while Akaru runs and while it is closed, turns the device and comes back from the list of apps without a second opening, and looks whether an invite is only filled in |
 | `motor_test` | holds a card, pulls a page, turns a switch and seeks past chapters, and reads in Android's own list what the motor did; a film that plays and a device with touch feedback off leave it still |
 
 None of this replaces a device: sound, speed, heat, the edges around the camera and the keyboard of
