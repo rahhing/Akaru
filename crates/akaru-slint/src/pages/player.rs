@@ -372,12 +372,21 @@ impl PlayerHost {
         let video = ui.global::<VideoData>();
         let window = ui.as_weak();
         let framed = Rc::downgrade(self);
+        let lifted = Rc::downgrade(self);
         let frosted = Rc::downgrade(self);
 
         video.on_video_frame_changed(move |x, y, width, height, corner| {
             if let (Some(host), Some(ui)) = (framed.upgrade(), window.upgrade()) {
                 host.frame.set([x, y, width, height, corner]);
                 host.place_video(&ui);
+            }
+        });
+        video.on_subtitles_lifted(move |share| {
+            if let Some(host) = lifted.upgrade() {
+                drop(
+                    host.session
+                        .send(PlayerCommand::LiftSubtitles(f64::from(share))),
+                );
             }
         });
         video.on_frost_changed(move |regions| {

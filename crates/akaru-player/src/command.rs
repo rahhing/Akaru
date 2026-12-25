@@ -107,6 +107,7 @@ pub enum PlayerCommand {
     ApplyTrackSelection(TrackSelection),
     SetSubtitleDelay(f64),
     SetSubtitleScale(f64),
+    LiftSubtitles(f64),
     SetAudioDelay(f64),
     SetZoom(f64),
     SetVideoFit(VideoFit),
@@ -411,6 +412,10 @@ fn compile_alone(
             "sub-delay",
             PropertyValue::Double(*seconds),
         )]),
+        PlayerCommand::LiftSubtitles(share) => CommandPlan::ops(vec![MpvOp::set(
+            "sub-pos",
+            PropertyValue::Double(100.0 * (1.0 - share.clamp(0.0, 1.0))),
+        )]),
         PlayerCommand::SetSubtitleScale(scale) => CommandPlan::ops(vec![MpvOp::set(
             "sub-scale",
             PropertyValue::Double(scale.clamp(SUBTITLE_SCALE_RANGE.0, SUBTITLE_SCALE_RANGE.1)),
@@ -620,6 +625,22 @@ mod tests {
         .unwrap();
 
         assert_eq!(args(&plan), [["seek", "-2.000000", "relative+exact"]]);
+    }
+
+    #[test]
+    fn lifted_subtitles_leave_a_share_of_the_picture_free() {
+        let place = |share: f64| {
+            let plan = compile(&PlayerCommand::LiftSubtitles(share), &snapshot_at(10)).unwrap();
+
+            match &plan.ops[..] {
+                [MpvOp::Set { name, value, .. }] => (name.clone(), value.clone()),
+                other => panic!("{other:?}"),
+            }
+        };
+
+        assert_eq!(place(0.0), ("sub-pos".into(), PropertyValue::Double(100.0)));
+        assert_eq!(place(0.25), ("sub-pos".into(), PropertyValue::Double(75.0)));
+        assert_eq!(place(7.0), ("sub-pos".into(), PropertyValue::Double(0.0)));
     }
 
     #[test]
