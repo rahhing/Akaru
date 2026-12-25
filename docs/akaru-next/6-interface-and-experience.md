@@ -2601,8 +2601,9 @@ no jumps.
 
 **Picture in picture** keeps close, restore, play, skip, Up next and the seek line with its times.
 Drag the picture to move it. Resize from any edge or corner. P, Escape and Restore bring the
-video back. The small window uses the same player and video surface, with no glass or hints
-from the full controls. On macOS the system player takes precedence.
+video back. Close returns to the previous page, or Home for a file opened directly. The small
+window uses the same player and video surface, with no glass or hints from the full controls.
+On macOS the system player takes precedence.
 
 On other desktops the window leaves full screen and maximized mode before Akaru saves its
 normal bounds and requests a quarter of the screen width, usually 320 to 640 logical pixels.
@@ -2614,7 +2615,8 @@ reply. The compact size is never a preference.
   work area, sets Keep Above and hides its taskbar entry. It matches the normal Akaru window
   by process ID and title. It restores the previous flags and position on return and unloads
   itself on return, window destruction or a failed entry. The script runs from an anonymous
-  file. There is no installed script or window rule.
+  file. There is no installed script or window rule. A focused full-screen app can still cover
+  the video on KWin.
 - The script needs access to KWin scripting on the session bus. Flatpak skips it. Without that
   access, and on other Wayland desktops, the compositor chooses placement and stacking.
   KWin 6.8 offers no dedicated picture-in-picture protocol. Plasma shell roles do not provide
