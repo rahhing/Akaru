@@ -531,6 +531,7 @@ impl EventLoop {
                 self.working.set_amplified(percent);
                 self.changes.insert(SnapshotChanges::VOLUME);
             }
+            Some(LocalUpdate::Jump(position)) => self.working.expected_position = position,
             None => {}
         }
 
@@ -778,7 +779,7 @@ impl EventLoop {
             } => {
                 self.audio.set_file_loaded(false, Instant::now());
                 if self.working.phase != PlaybackPhase::Loading {
-                    self.working.opening_position = Duration::ZERO;
+                    self.working.expected_position = Duration::ZERO;
                 }
 
                 let error = MpvErrorCode::check(error).err();
@@ -1011,6 +1012,7 @@ impl EventLoop {
         if self.changes.is_empty() {
             return;
         }
+        self.changes.insert(self.working.settle());
         self.working.revision += 1;
         self.working.changes = mem::take(&mut self.changes);
         self.cell.publish(self.working.clone());

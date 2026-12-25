@@ -114,7 +114,7 @@ pub struct PlayerSnapshot {
     pub tags: Arc<MediaTags>,
     pub path: Option<String>,
     pub position: Duration,
-    pub(crate) opening_position: Duration,
+    pub(crate) expected_position: Duration,
     pub duration: Option<Duration>,
     pub buffered_until: Option<Duration>,
     pub paused: bool,
@@ -154,20 +154,62 @@ const END_MARGIN: Duration = Duration::from_secs(5);
 
 impl PlayerSnapshot {
     pub fn is_cut_off(&self) -> bool {
-        self.phase == PlaybackPhase::Ended
-            && self.http_error.is_some()
-            && self
-                .duration
-                .is_some_and(|whole| self.position + END_MARGIN < whole)
+        self.phase == PlaybackPhase::Ended && self.breaks_off_at(self.position)
     }
 
     pub fn has_ended(&self) -> bool {
         self.phase == PlaybackPhase::Ended && !self.is_cut_off()
     }
 
+    fn breaks_off_at(&self, position: Duration) -> bool {
+        self.http_error.is_some()
+            && self
+                .duration
+                .is_some_and(|whole| position + END_MARGIN < whole)
+    }
+
     pub(crate) fn opens_at(&mut self, start: Duration) {
-        self.opening_position = start;
+        self.expected_position = start;
         self.position = start;
+    }
+
+    pub(crate) fn heading_for(&self) -> Duration {
+        if self.seeking {
+            self.expected_position
+        } else {
+            self.position
+        }
+    }
+
+    pub(crate) fn settle(&mut self) -> SnapshotChanges {
+        if !matches!(self.phase, PlaybackPhase::Ready | PlaybackPhase::Ended) {
+            return SnapshotChanges::empty();
+        }
+
+        if self.position.abs_diff(self.expected_position) < END_MARGIN {
+            self.expected_position = self.position;
+            return SnapshotChanges::empty();
+        }
+
+        let stopped = self.phase == PlaybackPhase::Ended || !self.breaks_off_at(self.position);
+
+        if !stopped || !self.breaks_off_at(self.expected_position) {
+            return SnapshotChanges::empty();
+        }
+
+        self.stand_at(self.expected_position);
+        SnapshotChanges::POSITION
+    }
+
+    fn stand_at(&mut self, position: Duration) {
+        self.position = position;
+
+        if self.chapters.is_empty() {
+            self.current_chapter = self
+                .segments
+                .iter()
+                .rposition(|segment| segment.start <= position);
+        }
     }
 
     pub(crate) fn new(session: SessionId) -> Self {
@@ -184,7 +226,7 @@ impl PlayerSnapshot {
             tags: Arc::default(),
             path: None,
             position: Duration::ZERO,
-            opening_position: Duration::ZERO,
+            expected_position: Duration::ZERO,
             duration: None,
             buffered_until: None,
             paused: false,
@@ -467,16 +509,7 @@ pub(crate) fn fold_property(
             SnapshotChanges::PAUSE
         }
         ObservedProperty::TimePos => {
-            snapshot.position = value.media_time().unwrap_or(snapshot.opening_position);
-
-            let chapter_from_markers = snapshot.chapters.is_empty();
-
-            if chapter_from_markers {
-                snapshot.current_chapter = snapshot
-                    .segments
-                    .iter()
-                    .rposition(|segment| segment.start <= snapshot.position);
-            }
+            snapshot.stand_at(value.media_time().unwrap_or(snapshot.expected_position));
             SnapshotChanges::POSITION
         }
         ObservedProperty::Duration => {
@@ -757,6 +790,85 @@ mod tests {
         assert_eq!(left_over, Duration::from_secs(12));
         assert_eq!(opened, start);
         assert_eq!(playing, Duration::from_secs(40));
+    }
+
+    fn film_that_lost_its_server(expected: u64, position: u64) -> PlayerSnapshot {
+        let mut snapshot = PlayerSnapshot::new(SessionId(1));
+
+        snapshot.duration = Some(Duration::from_secs(120));
+        snapshot.http_error = Some(503);
+        snapshot.expected_position = Duration::from_secs(expected);
+        snapshot.position = Duration::from_secs(position);
+
+        snapshot
+    }
+
+    #[test]
+    fn a_film_that_finds_nothing_after_a_jump_breaks_off_where_it_was_sent() {
+        for position in [120, 20] {
+            let mut snapshot = film_that_lost_its_server(96, position);
+
+            snapshot.phase = PlaybackPhase::Ended;
+
+            assert_eq!(snapshot.settle(), SnapshotChanges::POSITION);
+            assert_eq!(snapshot.position, Duration::from_secs(96));
+            assert!(snapshot.is_cut_off());
+        }
+    }
+
+    #[test]
+    fn a_film_never_leaps_to_its_end_when_its_server_is_gone() {
+        let mut snapshot = film_that_lost_its_server(96, 120);
+
+        snapshot.phase = PlaybackPhase::Ready;
+
+        assert_eq!(snapshot.settle(), SnapshotChanges::POSITION);
+        assert_eq!(snapshot.position, Duration::from_secs(96));
+
+        snapshot.position = Duration::from_secs(20);
+
+        assert_eq!(snapshot.settle(), SnapshotChanges::empty());
+        assert_eq!(snapshot.position, Duration::from_secs(20));
+    }
+
+    #[test]
+    fn a_film_that_was_played_or_sent_to_its_end_has_ended() {
+        let mut played = film_that_lost_its_server(100, 100);
+
+        played.phase = PlaybackPhase::Ready;
+
+        for second in 101..=120 {
+            played.position = Duration::from_secs(second);
+            played.settle();
+        }
+
+        played.phase = PlaybackPhase::Ended;
+        played.settle();
+
+        let mut sent = film_that_lost_its_server(118, 120);
+
+        sent.phase = PlaybackPhase::Ended;
+        sent.settle();
+
+        for snapshot in [played, sent] {
+            assert_eq!(snapshot.position, Duration::from_secs(120));
+            assert!(snapshot.has_ended());
+        }
+    }
+
+    #[test]
+    fn a_film_whose_length_is_wrong_ends_where_it_stops() {
+        let mut snapshot = film_that_lost_its_server(20, 21);
+
+        snapshot.http_error = None;
+        snapshot.phase = PlaybackPhase::Ended;
+        snapshot.settle();
+
+        assert!(snapshot.has_ended());
+
+        snapshot.http_error = Some(503);
+
+        assert!(snapshot.is_cut_off());
     }
 
     #[test]

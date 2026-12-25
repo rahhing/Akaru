@@ -16,7 +16,7 @@ const STEADY: Duration = Duration::from_secs(10);
 pub(super) struct Recovery {
     tries: usize,
     from: Duration,
-    reached: Option<Duration>,
+    reached: Option<(Duration, Begin)>,
     task: Option<AbortHandle>,
 }
 
@@ -29,8 +29,9 @@ impl Recovery {
         self.reached = None;
     }
 
-    pub(super) fn played_to(&mut self, position: Duration) {
-        self.reached = Some(position);
+    pub(super) fn played_to(&mut self, position: Duration, begin: Begin) {
+        self.reached = Some((position, begin));
+
         if position.abs_diff(self.from) > STEADY {
             self.tries = 0;
         }
@@ -57,19 +58,22 @@ impl PlayerController {
         self.recovery.borrow().is_running()
     }
 
-    pub(super) fn interrupted(&self, playback: &Prepared, index: usize, cause: Cause) {
+    pub(super) fn interrupted(
+        &self,
+        playback: &Prepared,
+        index: usize,
+        broke_off_at: Option<Duration>,
+        cause: Cause,
+    ) {
         let reached = self.recovery.borrow().reached;
         let (asked_for, begun) = self.begun.get();
 
-        let at = reached
+        let at = broke_off_at
+            .or(reached.map(|(position, _)| position))
             .or(asked_for)
             .or(playback.parts[index].source.start)
             .unwrap_or_default();
-        let begin = if reached.is_some() {
-            Begin::Playing
-        } else {
-            begun
-        };
+        let begin = reached.map_or(begun, |(_, begin)| begin);
 
         if !self.reconnect(playback, index, at, begin) {
             self.give_up(playback, index, at, cause);
@@ -139,7 +143,7 @@ impl PlayerController {
             Err(error) => {
                 let cause = Cause::classify(&error, self.ctx.is_offline());
 
-                self.interrupted(&self.playback.borrow(), index, cause);
+                self.interrupted(&self.playback.borrow(), index, Some(at), cause);
                 return;
             }
         };
@@ -208,13 +212,13 @@ mod tests {
 
         recovery.next_wait(Duration::from_secs(600));
         recovery.next_wait(Duration::from_secs(600));
-        recovery.played_to(Duration::from_secs(605));
+        recovery.played_to(Duration::from_secs(605), Begin::Playing);
 
         assert_eq!(recovery.next_wait(Duration::from_secs(605)), None);
 
-        recovery.played_to(Duration::from_secs(620));
+        recovery.played_to(Duration::from_secs(620), Begin::Paused);
 
         assert_eq!(recovery.next_wait(Duration::from_secs(620)), Some(WAITS[0]));
-        assert_eq!(recovery.reached, Some(Duration::from_secs(620)));
+        assert!(recovery.reached == Some((Duration::from_secs(620), Begin::Paused)));
     }
 }

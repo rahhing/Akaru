@@ -19,6 +19,21 @@ pub enum SeekTarget {
     Percent(f64),
 }
 
+impl SeekTarget {
+    fn position_in(self, snapshot: &PlayerSnapshot) -> Duration {
+        let seconds = match self {
+            Self::Absolute(position) => return position,
+            Self::Relative(delta) => snapshot.heading_for().as_secs_f64() + delta,
+            Self::Percent(percent) => {
+                snapshot.duration.unwrap_or_default().as_secs_f64() * percent.clamp(0.0, 100.0)
+                    / 100.0
+            }
+        };
+
+        Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or_default()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SeekMode {
     Exact,
@@ -182,6 +197,7 @@ pub(crate) enum LocalUpdate {
         tracks: Option<Box<TrackPlan>>,
     },
     Loudness(Option<f64>),
+    Jump(Duration),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -193,6 +209,13 @@ pub(crate) struct CommandPlan {
 impl CommandPlan {
     fn ops(ops: Vec<MpvOp>) -> Self {
         Self { ops, local: None }
+    }
+
+    fn jump(position: Duration) -> Self {
+        Self {
+            ops: vec![seek_to(position)],
+            local: Some(LocalUpdate::Jump(position)),
+        }
     }
 }
 
@@ -365,11 +388,14 @@ fn compile_alone(
                 SeekMode::Exact => "exact",
                 SeekMode::Keyframe => "keyframes",
             };
-            CommandPlan::ops(vec![MpvOp::command(&[
-                "seek",
-                &seconds_arg(value),
-                &format!("{reference}+{precision}"),
-            ])])
+            CommandPlan {
+                ops: vec![MpvOp::command(&[
+                    "seek",
+                    &seconds_arg(value),
+                    &format!("{reference}+{precision}"),
+                ])],
+                local: Some(LocalUpdate::Jump(target.position_in(snapshot))),
+            }
         }
         PlayerCommand::FrameStep => CommandPlan::ops(vec![MpvOp::command(&["frame-step"])]),
         PlayerCommand::FrameBackStep => {
@@ -522,23 +548,23 @@ fn compile_alone(
         PlayerCommand::SkipMarker => {
             let marker = active_marker(&snapshot.markers, snapshot.position)
                 .ok_or(PlayerError::NoActiveMarker)?;
-            CommandPlan::ops(vec![seek_to(marker.end)])
+            CommandPlan::jump(marker.end)
         }
         PlayerCommand::NextChapter => {
             let next = next_segment_start(&snapshot.segments, snapshot.position)
                 .ok_or(PlayerError::NoNextChapter)?;
-            CommandPlan::ops(vec![seek_to(next)])
+            CommandPlan::jump(next)
         }
-        PlayerCommand::PreviousChapter => CommandPlan::ops(vec![seek_to(previous_segment_start(
+        PlayerCommand::PreviousChapter => CommandPlan::jump(previous_segment_start(
             &snapshot.segments,
             snapshot.position,
-        ))]),
+        )),
         PlayerCommand::SeekChapter(index) => {
             let segment = snapshot
                 .segments
                 .get(*index)
                 .ok_or(PlayerError::ChapterOutOfRange(*index))?;
-            CommandPlan::ops(vec![seek_to(segment.start)])
+            CommandPlan::jump(segment.start)
         }
         PlayerCommand::SetVideoMargins(margins) => CommandPlan::ops(vec![
             MpvOp::set(
@@ -669,6 +695,46 @@ mod tests {
         .unwrap();
 
         assert_eq!(args(&plan), [["seek", "-2.000000", "relative+exact"]]);
+        assert_eq!(plan.local, Some(LocalUpdate::Jump(Duration::from_secs(8))));
+    }
+
+    #[test]
+    fn a_jump_says_where_it_leads() {
+        let mut snapshot = snapshot_at(10);
+        let leads_to = |target, snapshot: &PlayerSnapshot| {
+            let plan = compile(
+                &PlayerCommand::Seek {
+                    target,
+                    mode: SeekMode::Exact,
+                },
+                snapshot,
+            )
+            .unwrap();
+
+            match plan.local {
+                Some(LocalUpdate::Jump(position)) => position.as_secs(),
+                other => panic!("{other:?}"),
+            }
+        };
+
+        assert_eq!(leads_to(SeekTarget::Percent(50.0), &snapshot), 700);
+        assert_eq!(leads_to(SeekTarget::Relative(-30.0), &snapshot), 0);
+        assert_eq!(
+            leads_to(SeekTarget::Absolute(Duration::from_secs(96)), &snapshot),
+            96
+        );
+
+        snapshot.seeking = true;
+        snapshot.expected_position = Duration::from_secs(96);
+
+        assert_eq!(leads_to(SeekTarget::Relative(10.0), &snapshot), 106);
+
+        let chapter = compile(&PlayerCommand::SeekChapter(1), &snapshot).unwrap();
+
+        assert_eq!(
+            chapter.local,
+            Some(LocalUpdate::Jump(Duration::from_secs(30)))
+        );
     }
 
     #[test]

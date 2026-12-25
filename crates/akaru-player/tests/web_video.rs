@@ -10,7 +10,8 @@ use std::{
 };
 
 use akaru_player::{
-    ExternalSubtitle, MediaSource, PlaybackPhase,
+    ExternalSubtitle, MediaSource, PlaybackPhase, PlayerCommand, PlayerSnapshot, SeekMode,
+    SeekTarget,
     contract::{HeadlessHarness, Probe},
 };
 
@@ -67,7 +68,10 @@ fn refuse(client: &mut TcpStream) {
 }
 
 fn send_part(asked: &str, client: &mut TcpStream, most: usize) {
-    let film = silence();
+    send_part_of(&silence(), asked, client, most);
+}
+
+fn send_part_of(film: &[u8], asked: &str, client: &mut TcpStream, most: usize) {
     let first = asked
         .split_once("bytes=")
         .and_then(|(_, range)| range.split('-').next()?.parse().ok())
@@ -150,6 +154,67 @@ fn a_stream_that_expires_while_it_plays_says_so() {
     assert!(!ended.has_ended());
     assert!(ended.position < Duration::from_secs(6));
     assert_eq!(ended.duration, Some(Duration::from_secs(60)));
+}
+
+fn pictures() -> Vec<u8> {
+    let mut film = b"YUV4MPEG2 W16 H16 F10:1 Ip A1:1 C420jpeg\n".to_vec();
+
+    for number in 0..SECONDS * 10 {
+        film.extend(b"FRAME\n");
+        film.resize(film.len() + 16 * 16 * 3 / 2, number.to_le_bytes()[0]);
+    }
+
+    film
+}
+
+fn film_that_ends_in_the_middle(leave: fn(&mut TcpStream)) -> PlayerSnapshot {
+    let gone = Arc::new(AtomicBool::new(false));
+    let away = gone.clone();
+    let film = pictures();
+
+    let address = serve(move |asked, client| {
+        if away.load(Ordering::SeqCst) {
+            leave(client);
+        } else {
+            let most = film.len() / 2;
+
+            send_part_of(&film, asked, client, most);
+
+            while !away.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+    });
+
+    let source = MediaSource::new(format!("{address}/film.y4m"));
+    let probe = Probe::open(&HeadlessHarness, source).unwrap();
+
+    gone.store(true, Ordering::SeqCst);
+    probe
+        .session
+        .send(PlayerCommand::Seek {
+            target: SeekTarget::Absolute(Duration::from_secs(45)),
+            mode: SeekMode::Exact,
+        })
+        .wait(PATIENCE)
+        .unwrap();
+
+    let ended = probe
+        .wait_for("the end of a jump into nothing", |s| {
+            s.phase == PlaybackPhase::Ended
+        })
+        .unwrap();
+
+    PlayerSnapshot::clone(&ended)
+}
+
+#[test]
+fn a_jump_that_finds_nothing_breaks_off_where_it_leads() {
+    let refused = film_that_ends_in_the_middle(refuse);
+
+    assert_eq!(refused.http_error, Some(403));
+    assert!(refused.is_cut_off());
+    assert_eq!(refused.position, Duration::from_secs(45));
 }
 
 #[test]

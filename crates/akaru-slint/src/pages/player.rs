@@ -3285,7 +3285,7 @@ impl PlayerController {
         let loaded = snapshot.playlist_entry_id.is_some()
             && snapshot.playlist_entry_id != self.previous_entry.get();
         let failed = snapshot.phase == PlaybackPhase::Failed && loaded;
-        let broken = failed || (current && snapshot.is_cut_off());
+        let cut_off = current && snapshot.is_cut_off();
 
         let (asked_for, begin) = self.begun.get();
         let start = asked_for.or(part.source.start);
@@ -3297,16 +3297,31 @@ impl PlayerController {
             .and_then(|web| web.renewal(&snapshot, start));
 
         if current && snapshot.phase == PlaybackPhase::Ready {
-            self.recovery.borrow_mut().played_to(snapshot.position);
+            let begin = if snapshot.paused {
+                Begin::Paused
+            } else {
+                Begin::Playing
+            };
+
+            self.recovery
+                .borrow_mut()
+                .played_to(snapshot.position, begin);
+
             if self.failure_shown.replace(false) {
                 self.ctx.failure.clear(&self.ctx);
             }
         }
-        if (broken || renewal.is_some()) && !self.failure_shown.replace(true) {
+
+        if (failed || cut_off || renewal.is_some()) && !self.failure_shown.replace(true) {
             if let Some(renewal) = renewal {
                 self.renew_web_stream(renewal, if failed { begin } else { Begin::Playing });
             } else {
-                self.interrupted(&playback, index, Cause::from_http(snapshot.http_error));
+                self.interrupted(
+                    &playback,
+                    index,
+                    cut_off.then_some(snapshot.position),
+                    Cause::from_http(snapshot.http_error),
+                );
             }
         }
         if self.is_reconnecting() {
