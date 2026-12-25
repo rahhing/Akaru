@@ -17,9 +17,11 @@
              SlintAndroidJavaHelper.updateText(mText, mCursorPosition, mAnchorPosition, composingStart, composingEnd);
          }
  
-@@ -270,6 +273,16 @@
+@@ -269,7 +272,18 @@
+         boolean typeChanged = mInputType != inputType;
          boolean textChanged = !mText.equals(text);
          boolean selectionChanged = mCursorPosition != cursorPosition || mAnchorPosition != anchorPosition;
++        boolean replacesWord = textChanged && BaseInputConnection.getComposingSpanStart(mEditable) != -1;
  
 +        if (mIsWriting && !typeChanged) {
 +            mLateText = () -> setText(text, cursorPosition, anchorPosition, preeditStart, preeditEnd, inputType);
@@ -34,10 +36,22 @@
          mText = text;
          mCursorPosition = cursorPosition;
          mAnchorPosition = anchorPosition;
-@@ -299,6 +312,16 @@
-         }
-     }
- 
+@@ -294,8 +308,24 @@
+                 mInBatch -= 1;
+                 mPending = false;
+             }
++            if (replacesWord) {
++                getContext().getSystemService(InputMethodManager.class).restartInput(this);
++                return;
++            }
+             getContext().getSystemService(InputMethodManager.class)
+-                    .updateSelection(this, cursorPosition, anchorPosition, preeditStart, preeditEnd);
++                    .updateSelection(this, cursorPosition, anchorPosition,
++                            BaseInputConnection.getComposingSpanStart(mEditable),
++                            BaseInputConnection.getComposingSpanEnd(mEditable));
++        }
++    }
++
 +    void textIsWritten() {
 +        Runnable late = mLateText;
 +
@@ -45,13 +59,10 @@
 +        mLateText = null;
 +        if (late != null) {
 +            late.run();
-+        }
-+    }
-+
-     @Override
-     protected void onConfigurationChanged(Configuration newConfig) {
-         super.onConfigurationChanged(newConfig);
-@@ -603,6 +626,10 @@
+         }
+     }
+ 
+@@ -603,6 +633,10 @@
          mActivity.runOnUiThread(mActivity::finish);
      }
  
