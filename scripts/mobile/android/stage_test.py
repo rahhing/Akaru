@@ -288,12 +288,15 @@ class StageTest(FingerTest):
         self.until("the controls", are_shown)
 
     def press_control(self, *names):
-        self.show_controls()
-        name = self.until(
-            f"the control {names[0]}", lambda: next((name for name in names if self.shown(name)), "")
-        )
+        def press():
+            self.show_controls()
+            shown = [thing for name in names for thing in self.shown(name)[-1:]]
+            if shown:
+                self.tap(*self.spot(shown[0]))
 
-        self.press(name)
+            return bool(shown)
+
+        self.until(f"the control {names[0]}", press)
 
     def pause(self):
         self.press_control("Pause")
@@ -317,6 +320,12 @@ class StageTest(FingerTest):
         self.until(
             "the title page", lambda: not self.shown("Seek") and self.shows(" watched")
         )
+        self.rest(0.6)
+
+    def leave_series(self):
+        self.go_back()
+        self.until("the library", lambda: not self.shows(" watched"))
+        self.go_back()
         self.rest(0.6)
 
     @property
