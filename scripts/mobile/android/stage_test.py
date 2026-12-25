@@ -99,7 +99,7 @@ class StageTest(FingerTest):
 
     @property
     def has_wifi(self):
-        networks = self.device.shell("dumpsys connectivity | grep NetworkAgentInfo")
+        networks = self.device.shell("dumpsys connectivity | grep NetworkAgentInfo || true")
 
         return bool(re.search(r"WIFI\S*( |, state: )CONNECTED", networks))
 
