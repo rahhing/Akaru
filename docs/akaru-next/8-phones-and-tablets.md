@@ -108,9 +108,11 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - The keyboard never covers the field that is written in: pages scroll, pop-ups and the chat of
   Akaru Link move above it (`Form.keyboard`). Slint scrolls to the field before a pop-up has shrunk,
   so `form.rs` does it again afterwards (`Form.keyboard-moved`), and keeps the field out from under
-  the navigation when the device is turned while somebody writes. Return puts the keyboard away,
+  the navigation when the device is turned while somebody writes. Return leads to the next field of a
+  sign-in, a server or a catalog and sends at the last one; elsewhere it puts the keyboard away,
   except in that chat, and so does scrolling a page or a pop-up. A library that is searched moves
-  up, so that what it finds shows above the keyboard.
+  up, so that what it finds shows above the keyboard, and the quick search measures its covers by
+  the room above it.
 - The chosen place in a bar rises a little with one springy move. Reduced motion removes it.
 - "Animations" in Settings follows the device until somebody chooses otherwise: Reduce Motion on an
   iPhone or iPad, or animations turned off on Android, make Akaru still. An iPhone or iPad says
@@ -507,7 +509,8 @@ when something in it changes. That is what keeps a phone cool during a film.
   film with 10 would show steps.
 - The screen hears how many pictures the film has each second (`Surface.setFrameRate`), so that a
   screen with 120 pictures can show each one equally long.
-- The blur behind the controls doesn't reach the film; they stay dark glass. Beside the list of
+- The blur behind the controls doesn't reach the film; they stay dark glass. The menus of a phone lie
+  over Akaru's own words and buttons as well, so they are all but solid there (`PlayerStage.sheet`). Beside the list of
   episodes on a tablet the film has square corners, and the interface draws a ring over them.
 - If libmpv refuses the surface, the film is drawn into Slint's own window as on the desktop
   (`GlUnderlayPresenter`), and without OpenGL by the processor.
