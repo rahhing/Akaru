@@ -260,6 +260,9 @@ const NO_WIFI: DownloadState = DownloadState::Waiting {
 const LOW_DATA: DownloadState = DownloadState::Waiting {
     reason: WaitReason::LowData,
 };
+const OFFLINE: DownloadState = DownloadState::Waiting {
+    reason: WaitReason::Offline,
+};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_download_waits_for_wifi_until_mobile_data_is_allowed() {
@@ -451,6 +454,35 @@ async fn a_download_that_is_tried_again_waits_for_wifi_like_any_other() {
 
     assert_eq!(server.tries(), tried);
     assert_eq!(phone.get("film").unwrap().unwrap().state, NO_WIFI);
+
+    phone.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_phone_without_any_network_uses_up_no_tries_and_goes_on_by_itself() {
+    let folder = tempdir().unwrap();
+    let server = SlowServer::start().await;
+    let phone = hasty_engine(folder.path());
+
+    phone.enqueue(server.episode("begun")).unwrap();
+    reaches(&phone, "begun", DownloadState::Running).await;
+    phone.set_traffic(Traffic::CutOff);
+    phone.enqueue(server.episode("chosen later")).unwrap();
+    reaches(&phone, "begun", OFFLINE).await;
+    reaches(&phone, "chosen later", OFFLINE).await;
+
+    let asked = server.requests();
+
+    sleep(Duration::from_millis(300)).await;
+
+    assert_eq!(server.requests(), asked);
+    assert_eq!(phone.get("begun").unwrap().unwrap().state, OFFLINE);
+
+    phone.set_traffic(Traffic::Metered);
+    reaches(&phone, "begun", NO_WIFI).await;
+    phone.set_traffic(Traffic::Free);
+    reaches(&phone, "begun", DownloadState::Completed).await;
+    reaches(&phone, "chosen later", DownloadState::Completed).await;
 
     phone.shutdown().await;
 }

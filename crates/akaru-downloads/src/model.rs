@@ -292,6 +292,7 @@ pub enum Traffic {
     Free,
     Metered,
     LowData,
+    CutOff,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
