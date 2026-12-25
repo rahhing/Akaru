@@ -325,6 +325,14 @@ Some things differ on a real phone from every simulator, and only this keeps the
 - A keyboard of Android may hold back the word that is being written. Slint keeps such a word out of
   `text`, so a search would wait for the space behind it. `mobile/android/typing.rs` takes the place
   of the method Slint's Java class calls with each letter, and writes the whole text into the field.
+- Slint answers every letter with the text of the field. On a slow device such an answer comes after
+  the next letter was typed. It then puts the older text back, the keyboard loses the word it is
+  writing and writes it a second time ("OrbOrbit"). `packaging/android/slint-typing.patch` changes
+  Slint's Java class: while letters are on their way to Akaru it puts its answers aside, and takes
+  the last one when `typedIsWritten` says that the newest letter is in the field. The app brings the
+  changed class along, and Android takes it because the class loader of Slint asks the one of the app
+  first. `AkaruActivity` logs which of the two runs, and `typing_test` looks for that line. Of its
+  twenty words, 15 came out wrong on Android 9 without the patch and none with it.
 - Android 9 to 12 name no folder for temporary files. `AkaruActivity` names one in `TMPDIR` before
   anything of Akaru runs. When the start fails, the activity ends its task as well, or Android would
   start Akaru again and again.
@@ -548,7 +556,17 @@ Xcode 27.3. It builds for a real iPhone and iPad and has not run on one yet, whi
 The Android script puts `libakaru.so` beside libmpv and compiles every Java file under
 `packaging/android/java` into the app. `AkaruActivity` there is the activity Android starts; what the
 Rust code can't ask of Android itself gets a class beside it. The icon and the first picture of the
-app are in `packaging/android/res`. The script takes these variables:
+app are in `packaging/android/res`.
+
+The script also takes the Java class of the Slint version in `Cargo.lock` and applies
+`packaging/android/slint-typing.patch` to a copy of it. When Slint was updated and the patch no longer
+fits, the script stops. Then look at `setText` and `update` in the new
+`java/SlintAndroidJavaHelper.java` of `i-slint-backend-android-activity`. If Slint still lets an older
+answer replace newer letters, make the same change there and write the patch anew with `diff -u`; if
+it doesn't, leave out the patch, `typedIsWritten` and the count in `mobile/typed.rs`. `typing_test` on
+Android 9 shows which of the two it is.
+
+The script takes these variables:
 
 | Variable | What it does |
 |---|---|
@@ -1017,6 +1035,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | Tests | What the finger does |
 |---|---|
 | `places_test` | opens every place, every section of Settings and every style, writes with the keys of the keyboard on the screen, goes back with the key and with a swipe from the edge, turns the device, leaves and returns, also after Android ended Akaru, and looks at Home and the keyboard with a light and a dark system |
+| `typing_test` | writes twenty words with the keys of the keyboard and a pause inside each, deletes a letter in the middle of a word, takes a suggestion of the keyboard, clears Search while a word is being written, and writes a password and a number |
 | `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again |
 | `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one |
 | `flows_test.WatchTest` | plays an episode and sees that its picture moves, pauses, seeks, turns the device, leaves and returns |

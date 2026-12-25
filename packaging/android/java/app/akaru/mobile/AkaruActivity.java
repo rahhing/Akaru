@@ -12,7 +12,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
-import android.text.Editable;
 import android.util.Log;
 import android.util.Rational;
 import android.view.SurfaceHolder;
@@ -21,13 +20,11 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
-import android.view.inputmethod.BaseInputConnection;
-import android.view.inputmethod.EditorInfo;
 import android.window.OnBackInvokedDispatcher;
+import dev.slint.android.SlintAndroidJavaHelper;
 import java.util.Set;
 
 public final class AkaruActivity extends NativeActivity {
-    private static final String SLINT = "dev.slint.android.SlintAndroidJavaHelper";
     private static final String SLINT_INPUT = "dev.slint.android.SlintInputView";
     private static final Set<String> SCHEMES = Set.of("akaru", "akaru-link");
     private static final String AS_A_TAB = "android.support.customtabs.extra.SESSION";
@@ -234,35 +231,31 @@ public final class AkaruActivity extends NativeActivity {
             View view = views.getChildAt(place);
 
             if (view.getClass().getName().equals(SLINT_INPUT)) {
-                slintInput = view;
-                try {
-                    slintIsThere(view.getClass().getClassLoader().loadClass(SLINT));
-                } catch (ClassNotFoundException error) {
-                    Log.w("Akaru", "Slint has changed", error);
-                }
+                meetSlint(view);
             }
         }
     }
 
-    void holdWord(String text, int from, int to, int count) {
+    private void meetSlint(View input) {
+        Class<?> ours = SlintAndroidJavaHelper.class;
+
+        if (input.getClass().getClassLoader() != ours.getClassLoader()) {
+            Log.e("Akaru", "Slint brought its own class for the keyboard");
+            return;
+        }
+
+        slintInput = input;
+        slintIsThere(ours);
+        Log.i("Akaru", "The keyboard writes through Akaru's copy of Slint's class");
+    }
+
+    void typedIsWritten(int count) {
         runOnUiThread(
                 () -> {
                     if (slintInput != null && isNewest(count)) {
-                        holdWordIn(slintInput, text, from, to);
+                        SlintAndroidJavaHelper.textIsWritten(slintInput);
                     }
                 });
-    }
-
-    private static void holdWordIn(View field, String text, int from, int to) {
-        BaseInputConnection typing =
-                (BaseInputConnection) field.onCreateInputConnection(new EditorInfo());
-        Editable written = typing.getEditable();
-        boolean isLost = BaseInputConnection.getComposingSpanStart(written) != from
-                || BaseInputConnection.getComposingSpanEnd(written) != to;
-
-        if (isLost && written.toString().equals(text)) {
-            typing.setComposingRegion(from, to);
-        }
     }
 
     void keepScreenOn(boolean on) {

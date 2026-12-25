@@ -1,11 +1,8 @@
-use std::ops::Range;
-
 pub struct Typed {
     pub count: i32,
     pub text: String,
     pub cursor: i32,
     pub anchor: i32,
-    pub word: Range<i32>,
 }
 
 impl Typed {
@@ -38,14 +35,13 @@ impl Typing {
         }
     }
 
-    pub fn hear(&mut self, text: String, cursor: i32, anchor: i32, word: Range<i32>) {
+    pub fn hear(&mut self, text: String, cursor: i32, anchor: i32) {
         self.count = self.count.wrapping_add(1);
         self.waiting = Some(Typed {
             count: self.count,
             text,
             cursor,
             anchor,
-            word,
         });
     }
 
@@ -65,7 +61,7 @@ mod tests {
     fn hear_word(typing: &mut Typing, word: &str) {
         let end = word.encode_utf16().count() as i32;
 
-        typing.hear(word.to_owned(), end, end, 0..end);
+        typing.hear(word.to_owned(), end, end);
     }
 
     #[test]
@@ -79,13 +75,12 @@ mod tests {
         let newest = typing.take_newest().expect("something was typed");
 
         assert_eq!(newest.text, "Orb");
-        assert_eq!(newest.word, 0..3);
         assert_eq!((newest.cursor, newest.anchor), (3, 3));
         assert!(typing.take_newest().is_none());
     }
 
     #[test]
-    fn a_word_is_given_back_only_until_the_next_letter() {
+    fn what_is_written_is_the_newest_until_the_next_letter() {
         let mut typing = Typing::new();
 
         hear_word(&mut typing, "Orb");
