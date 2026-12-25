@@ -145,6 +145,7 @@ fn reads_with_the_voice_of_a_computer(size: PhysicalSize) {
             .iter()
             .any(|toast| toast.heading.contains("reads on with its own voice"))
     });
+    live.wait(super::MOVEMENT);
     live.take("live", "host-away");
 
     assert_eq!(lines.load(Ordering::Relaxed), heard);
