@@ -20,7 +20,7 @@ use super::{
         overlay_order::{FRONT_TO_BACK, Overlay},
         save,
     },
-    access::{buried_controls, clickables, every_item, label, placed, shown},
+    access::{buried_controls, clickables, every_item, field_label, label, placed, shown},
     session::{in_its_own_process, load, offline_session_of, seed_pictures},
     step,
 };
@@ -30,7 +30,7 @@ use crate::{
     MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation,
     NavigationEdge, NoticeData, NoticeRow, NovelsData, PageKind, PagePlace, PlaybackFailure,
     Poster, ProfilesData, SafeEdges, ScheduleData, SearchChip, SearchData, SearchMode, SelectMenu,
-    SettingsData, ShellLayout, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
+    SettingsData, ShellLayout, SignInData, SignInStep, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
     form,
     navigation::Page,
     pages::search::query_page,
@@ -48,6 +48,10 @@ const FINGER: f32 = 44.0;
 const PHONE: PhysicalSize = PhysicalSize {
     width: 390,
     height: 844,
+};
+const SMALL_PHONE: PhysicalSize = PhysicalSize {
+    width: 360,
+    height: 640,
 };
 const TURNED: PhysicalSize = PhysicalSize {
     width: 844,
@@ -399,6 +403,28 @@ impl Walk {
             item.downcast::<TextInput>()
                 .is_some_and(|input| input.as_pin_ref().has_focus())
         })
+    }
+
+    fn written_field(&self) -> Option<ItemRc> {
+        every_item(&self.ui).into_iter().find(|item| {
+            item.downcast::<TextInput>()
+                .is_some_and(|input| input.as_pin_ref().has_focus())
+        })
+    }
+
+    fn return_leads_to(&self, field: &str) {
+        assert!(self.press(Key::Return));
+
+        let written = self.written_field().unwrap();
+        let whole = placed(&written);
+        let seen = shown(&written);
+
+        assert_eq!(field_label(&written), field);
+        assert!(
+            seen.size.height > whole.size.height - 1.0,
+            "{field}: {whole:?} shows {seen:?}"
+        );
+        assert!(seen.max_y() <= self.size.height as f32 - self.keyboard());
     }
 
     fn words(&self, words: &str) -> Option<LogicalRect> {
@@ -1423,6 +1449,49 @@ fn return_and_scrolling_put_the_keyboard_away() {
 
     assert!(walk.press(Key::Return));
     assert!(walk.writes());
+}
+
+#[test]
+fn return_leads_from_one_field_to_the_next() {
+    if !runs_alone("return_leads_from_one_field_to_the_next") {
+        return;
+    }
+
+    let walk = Walk::new(SMALL_PHONE);
+    let sign_in = walk.ui.global::<SignInData>();
+    let settings = walk.ui.global::<SettingsData>();
+    let sent = Rc::new(Cell::new(0));
+
+    walk.settle();
+    sign_in.on_submit({
+        let sent = sent.clone();
+
+        move || sent.set(sent.get() + 1)
+    });
+    sign_in.set_backend("Jellyfin".into());
+    sign_in.set_step(SignInStep::Server);
+    walk.ui.set_page(PageKind::SignIn);
+    walk.wait(Duration::from_millis(900));
+    walk.show_keyboard(walk.keyboard());
+    walk.return_leads_to("Username");
+    walk.return_leads_to("Password");
+
+    assert_eq!(sent.get(), 0);
+    assert!(walk.press(Key::Return));
+    assert!(!walk.writes());
+    assert_eq!(sent.get(), 1);
+
+    walk.show_keyboard(0.0);
+    walk.open(Page::Settings(SettingsTab::Downloads), PageKind::Settings);
+    settings.set_torrent_client_edit(true);
+    walk.wait(Duration::from_millis(600));
+    walk.write_in("Address");
+    walk.show_keyboard(walk.keyboard());
+    walk.return_leads_to("Username");
+    walk.return_leads_to("Password");
+
+    assert!(walk.press(Key::Return));
+    assert!(!walk.writes());
 }
 
 #[test]

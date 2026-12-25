@@ -377,7 +377,11 @@ export component SeerrSettingsPanel inherits ScrollView {
                         height: SeerrData.identity-label != "" ? self.preferred-height : 0px;
                         label: SeerrData.identity-label;
                         accepted => {
-                            SeerrData.connect(identity.text, secret.text);
+                            if Form.touch {
+                                secret.activate();
+                            } else {
+                                SeerrData.connect(identity.text, secret.text);
+                            }
                         }
                     }
 

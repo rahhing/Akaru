@@ -220,6 +220,8 @@ component InviteCode inherits Image {
 }
 
 component PairForm inherits VerticalLayout {
+    private property <int> asked-for-the-code;
+
     spacing: 13px;
 
     if LinkData.panel == LinkPanel.invite && Form.slim: HorizontalLayout {
@@ -279,9 +281,12 @@ component PairForm inherits VerticalLayout {
             label: "Invite address";
             placeholder: "Paste the invite address";
             text <=> LinkData.join-address;
+            accepted => { if Form.touch { root.asked-for-the-code += 1; } }
         }
         if !LinkData.join-asks-code: Detail { text: "This invite needs no code. Both devices ask you to confirm after this."; }
         if LinkData.join-asks-code: TextField {
+            private property <int> asked: root.asked-for-the-code;
+            changed asked => { self.activate(); }
             interactive: LinkData.open;
             label: "Pairing code";
             placeholder: "8 digits";
