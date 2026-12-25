@@ -13,17 +13,21 @@ use crate::{
 
 const MOBILE_DATA: TableSpec<&str, MobileData> = TableSpec::new("download_mobile_data_v1");
 const MOBILE_DATA_KEY: &str = "engine";
-const AUTOMATIC: TableSpec<&str, AutomaticDownload> = TableSpec::new("download_automatic_v1");
+pub(super) const AUTOMATIC: TableSpec<&str, AutomaticDownload> =
+    TableSpec::new("download_automatic_v1");
 
 #[derive(Debug, Default)]
 pub(super) struct TrafficRules {
-    traffic: Traffic,
+    traffic: Option<Traffic>,
     mobile_data: MobileData,
     automatic: HashSet<String>,
 }
 
 impl TrafficRules {
-    pub(super) fn load(store: &Store) -> Result<Self, DownloadEngineError> {
+    pub(super) fn load(
+        store: &Store,
+        traffic: Option<Traffic>,
+    ) -> Result<Self, DownloadEngineError> {
         let write = store.write()?;
         let jobs = write.open(&JOBS)?;
         let mobile_data = write.open(&MOBILE_DATA)?.get(MOBILE_DATA_KEY)?;
@@ -50,16 +54,24 @@ impl TrafficRules {
         write.commit()?;
 
         Ok(Self {
-            traffic: Traffic::default(),
+            traffic,
             mobile_data: mobile_data.unwrap_or_default(),
             automatic,
         })
     }
 
+    pub(super) fn are_known(&self) -> bool {
+        self.traffic.is_some()
+    }
+
+    pub(super) fn forget_automatic(&mut self, global_key: &str) {
+        self.automatic.remove(global_key);
+    }
+
     pub(super) fn held_back(&self, global_key: &str) -> Option<WaitReason> {
         let automatic = self.automatic.contains(global_key);
 
-        match self.traffic {
+        match self.traffic? {
             Traffic::Free => None,
             Traffic::LowData => automatic.then_some(WaitReason::LowData),
             Traffic::Metered if automatic => Some(WaitReason::NoWifi),
@@ -72,13 +84,13 @@ impl TrafficRules {
 
 impl DownloadEngine {
     pub fn traffic(&self) -> Traffic {
-        self.inner.rules.read().traffic
+        self.inner.rules.read().traffic.unwrap_or_default()
     }
 
     pub fn set_traffic(&self, traffic: Traffic) {
-        let before = std::mem::replace(&mut self.inner.rules.write().traffic, traffic);
+        let before = self.inner.rules.write().traffic.replace(traffic);
 
-        if before != traffic {
+        if before != Some(traffic) {
             self.follow_rules();
         }
     }

@@ -229,6 +229,16 @@ fn open_engine(folder: &Path) -> DownloadEngine {
     .unwrap()
 }
 
+fn open_engine_of_a_phone(folder: &Path) -> DownloadEngine {
+    DownloadEngine::open_until_traffic_is_known(
+        Arc::new(Store::open(folder.join("traffic.redb")).unwrap()),
+        tokio::runtime::Handle::current(),
+        Some(folder.join("downloads")),
+        AddressPolicy::AllowPrivate,
+    )
+    .unwrap()
+}
+
 async fn reaches(engine: &DownloadEngine, key: &str, wanted: DownloadState) {
     let reached = timeout(Duration::from_secs(10), async {
         while engine.get(key).unwrap().unwrap().state != wanted {
@@ -351,6 +361,98 @@ async fn the_answer_and_the_automatic_marks_survive_a_restart() {
 
     reaches(&again, "episode", NO_WIFI).await;
     again.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn nothing_starts_before_a_phone_knows_its_line() {
+    let folder = tempdir().unwrap();
+    let server = SlowServer::start().await;
+    let earlier = open_engine(folder.path());
+
+    earlier.set_traffic(Traffic::Metered);
+    earlier.enqueue(server.episode("film")).unwrap();
+    reaches(&earlier, "film", NO_WIFI).await;
+    earlier.shutdown().await;
+    drop(earlier);
+
+    let phone = open_engine_of_a_phone(folder.path());
+
+    sleep(Duration::from_millis(400)).await;
+
+    assert_eq!(server.requests(), 0);
+
+    phone.set_traffic(Traffic::Free);
+    reaches(&phone, "film", DownloadState::Completed).await;
+
+    assert_eq!(server.requests(), 1);
+
+    phone.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_somebody_downloads_again_by_hand_is_no_longer_automatic() {
+    let folder = tempdir().unwrap();
+    let server = SlowServer::start().await;
+    let engine = open_engine(folder.path());
+
+    engine.set_mobile_data(MobileData::Allowed).unwrap();
+    engine.set_traffic(Traffic::Metered);
+
+    let outcome = engine.enqueue(server.episode("episode")).unwrap();
+
+    engine.mark_new_as_automatic(&outcome).unwrap();
+    reaches(&engine, "episode", NO_WIFI).await;
+
+    engine.cancel("episode").unwrap();
+    engine.enqueue(server.episode("episode")).unwrap();
+
+    assert!(!engine.is_automatic("episode"));
+
+    reaches(&engine, "episode", DownloadState::Completed).await;
+    engine.shutdown().await;
+    drop(engine);
+
+    let again = open_engine(folder.path());
+
+    assert!(!again.is_automatic("episode"));
+
+    again.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_download_that_is_tried_again_waits_for_wifi_like_any_other() {
+    let folder = tempdir().unwrap();
+    let server = Tunnel::start(Line {
+        tries_in_the_dark: usize::MAX,
+        bytes_a_try: KILOBYTE,
+        film: KILOBYTE,
+        resumes: true,
+    })
+    .await;
+    let phone = hasty_engine(folder.path());
+
+    phone.set_coverage(Coverage::Patchy);
+    phone.enqueue(episode_from(server.address, "film")).unwrap();
+
+    timeout(Duration::from_secs(10), async {
+        while server.tries() < 3 {
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    phone.set_traffic(Traffic::Metered);
+    reaches(&phone, "film", NO_WIFI).await;
+
+    let tried = server.tries();
+
+    sleep(Duration::from_millis(200)).await;
+
+    assert_eq!(server.tries(), tried);
+    assert_eq!(phone.get("film").unwrap().unwrap().state, NO_WIFI);
+
+    phone.shutdown().await;
 }
 
 async fn updates_while_running(engine: &DownloadEngine, server: &SlowServer) -> (usize, Duration) {

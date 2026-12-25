@@ -41,7 +41,7 @@ use self::{
     http_transfer::request_headers,
     satra2::reconcile_satra2_records,
     scheduler::{scheduler_loop, transition_offline_to_queued, transition_queued_to_offline},
-    traffic::TrafficRules,
+    traffic::{AUTOMATIC, TrafficRules},
 };
 use crate::{
     error::{DownloadEngineError, DownloadErrorClass},
@@ -49,7 +49,7 @@ use crate::{
         AutomaticDownload, DownloadEvent, DownloadJob, DownloadOwnerRecord, DownloadProgress,
         DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest, HttpSource, LocalCopy,
         MobileData, OfflineProgressOp, Payload, QueueHaltReason, SourceAuth, SyncRuleLink,
-        SyncRuleRecord, WaitReason, WebVideoFile, WebVideoPlan,
+        SyncRuleRecord, Traffic, WaitReason, WebVideoFile, WebVideoPlan,
     },
     storage::{DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag},
     web_video::WebVideoDetails,
@@ -116,6 +116,7 @@ struct EngineInner {
     rules: RwLock<TrafficRules>,
     pace: RwLock<Pace>,
     coverage: RwLock<Coverage>,
+    shares_torrents: AtomicBool,
     queue_halted: RwLock<Option<QueueHalt>>,
     active: Mutex<HashMap<String, Arc<ActiveWorker>>>,
     notify: Notify,
@@ -175,12 +176,46 @@ impl DownloadEngine {
         )
     }
 
+    pub fn open_until_traffic_is_known(
+        store: Arc<Store>,
+        runtime: Handle,
+        default_root: Option<PathBuf>,
+        address_policy: AddressPolicy,
+    ) -> Result<Self, DownloadEngineError> {
+        Self::start(
+            store,
+            runtime,
+            default_root,
+            address_policy,
+            Arc::new(StatvfsProbe),
+            None,
+        )
+    }
+
     pub fn with_probe(
         store: Arc<Store>,
         runtime: Handle,
         default_root: Option<PathBuf>,
         address_policy: AddressPolicy,
         disk_probe: Arc<dyn DiskSpaceProbe>,
+    ) -> Result<Self, DownloadEngineError> {
+        Self::start(
+            store,
+            runtime,
+            default_root,
+            address_policy,
+            disk_probe,
+            Some(Traffic::default()),
+        )
+    }
+
+    fn start(
+        store: Arc<Store>,
+        runtime: Handle,
+        default_root: Option<PathBuf>,
+        address_policy: AddressPolicy,
+        disk_probe: Arc<dyn DiskSpaceProbe>,
+        traffic: Option<Traffic>,
     ) -> Result<Self, DownloadEngineError> {
         let default_root = match default_root {
             Some(path) => path,
@@ -201,7 +236,7 @@ impl DownloadEngine {
         recover_on_startup(&store, meta.offline_mode)?;
         reconcile_satra2_records(&store)?;
 
-        let rules = TrafficRules::load(&store)?;
+        let rules = TrafficRules::load(&store, traffic)?;
         let (events, _) = broadcast::channel(256);
 
         let inner = Arc::new(EngineInner {
@@ -215,6 +250,7 @@ impl DownloadEngine {
             rules: RwLock::new(rules),
             pace: RwLock::default(),
             coverage: RwLock::default(),
+            shares_torrents: AtomicBool::new(true),
             queue_halted: RwLock::new(None),
             active: Mutex::new(HashMap::new()),
             notify: Notify::new(),
@@ -252,6 +288,10 @@ impl DownloadEngine {
 
     pub fn set_coverage(&self, coverage: Coverage) {
         *self.inner.coverage.write() = coverage;
+    }
+
+    pub fn share_torrents(&self, allowed: bool) {
+        self.inner.shares_torrents.store(allowed, Ordering::Relaxed);
     }
 
     pub fn root(&self) -> PathBuf {
@@ -470,7 +510,10 @@ impl DownloadEngine {
         )?;
         drop(owners);
         drop(jobs);
+        write.open(&AUTOMATIC)?.remove(job.global_key.as_str())?;
         write.commit()?;
+
+        self.inner.rules.write().forget_automatic(&job.global_key);
 
         let _ = self
             .inner
