@@ -1048,7 +1048,7 @@ desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run apart.
 | `ReadTests` | installs an extension, goes through the parts of a web novel from it and reads it, saves a chapter of a manga and reads it with the source gone |
 | `StreamTests` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
 | `HearTests` | plays an album with its words and its queue, and a channel of Live TV |
-| `BrowseTests` | turns the seasons of a series, follows the schedule to a title, opens a title of Discover, and opens a pasted web link in Safari |
+| `BrowseTests` | turns the seasons of a series from Jellyfin and from Plex, follows the schedule to a title, opens a title of Discover, and opens a pasted web link in Safari |
 | `FindTests` | finds a film with the filters of the search, and hides spoilers |
 | `AskTests` | asks Seerr for a season |
 | `PairTests` | pairs with a computer over Akaru Link and plays from its library; joins its watch party, answers in the chat, stands where the computer is, and pauses and goes on with it |

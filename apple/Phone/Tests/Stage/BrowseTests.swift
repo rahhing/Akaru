@@ -5,20 +5,25 @@ final class BrowseTests: StageTest {
   private let hero = "Isa Holm"
   private let link = "https://video.example/watch/42"
 
-  func testTheSeasonsAnswer() {
+  func testTheSeasonsAnswer() { turnTheSeasons(of: "Jellyfin") }
+
+  func testTheSeasonsOfPlexAnswer() { turnTheSeasons(of: "Plex") }
+
+  private func turnTheSeasons(of server: String) {
     tellStage("season")
-    begin(withServer: "Jellyfin")
+    begin(withServer: server)
     openSeries()
     press(starting("Season 2"))
     wait(for: "The Tide Returns")
     until("the end of the first season") { !says(Self.episodes[0]) }
     rest(0.8)
-    keep("second season")
-    tell("second season")
+    keep("second season of \(server)")
+    tell("second season of \(server)")
     press(starting("Season 1"))
     wait(for: Self.episodes[0])
-    keep("first season")
-    checkUnderstood(by: "jellyfin", "strangers")
+    rest(0.8)
+    keep("first season of \(server)")
+    checkUnderstood(by: server.lowercased(), "strangers")
   }
 
   func testTheFeedsOpen() {
