@@ -84,6 +84,7 @@ export component PlayerPage inherits Rectangle {
     property <bool> still-blurs: PlayerStage.blur > 0px && !VideoData.pip-active;
     property <bool> held: (PlayerStage.held && root.presence > 0) || tracks.held || rows.held || list.held;
     property <bool> tight: root.width < 900px;
+    property <bool> seen: Motion.seen;
     property <string> skip-words;
     property <string> skip-label: VideoData.skip-label;
     property <[VideoFrostRect]> frost-regions: [
@@ -116,9 +117,11 @@ export component PlayerPage inherits Rectangle {
         VideoData.tight = root.tight;
         VideoData.pointer-on-controls = false;
         PlayerStage.seek-fraction = -1;
+        PlayerTouch.locked = false;
         root.skip-words = VideoData.skip-label;
         root.place();
     }
+    changed seen => { if Form.touch { PlayerTouch.hold-light(root.seen); } }
     changed skip-label => { if root.skip-label != "" { root.skip-words = root.skip-label; } }
     changed tight => { VideoData.tight = root.tight; }
     changed held => {
