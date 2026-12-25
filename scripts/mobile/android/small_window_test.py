@@ -21,6 +21,9 @@ PLAYING = "3"
 A_BLINK = 2.5
 NEAR_THE_END = 0.8
 ALBUM = "Low Orbit"
+CALLER = "5550100"
+SYSTEM_OPENS_IT = 31
+WITHOUT_A_HINT = "0x00040000"
 
 
 class SmallWindow(StageTest):
@@ -53,6 +56,10 @@ class SmallWindow(StageTest):
                 return self.device.frame([left, top, right - left, bottom - top])
 
         return None
+
+    @property
+    def version(self):
+        return int(self.device.shell("getprop ro.build.version.sdk"))
 
     @property
     def on_top(self):
@@ -282,6 +289,35 @@ class FilmTest(SmallWindow):
         self.see_small_film(self.wait_for_small())
         self.assertTrue(self.plays)
 
+    def test_a_device_that_does_not_say_who_left_opens_it_too(self):
+        if self.version >= SYSTEM_OPENS_IT:
+            self.skipTest("this Android opens the small window itself")
+        self.watch()
+        self.device.shell(f"am start -W -f {WITHOUT_A_HINT} -a android.settings.SETTINGS")
+        self.see_small_film(self.wait_for_small())
+        self.assertTrue(self.plays)
+
+    def test_the_device_turns_under_the_small_window(self):
+        self.watch()
+        self.device.shell("am start -W -a android.settings.SETTINGS")
+        self.wait_for_small()
+
+        upright = self.device.screen
+
+        self.turn(ON_ITS_SIDE)
+        self.rest(1.5)
+        self.see_small_film(self.small)
+        self.keep("small on its side")
+        self.come_back()
+        self.wait_for_large()
+        self.screen = self.device.screen
+        self.see_film()
+        self.assertTrue(self.plays)
+        self.turn(UPRIGHT)
+        self.until("the upright screen", lambda: self.device.screen == upright)
+        self.screen = upright
+        self.see_film()
+
     def test_a_forbidden_small_window_leads_to_the_page_that_allows_it(self):
         self.watch()
         self.allow(False)
@@ -336,6 +372,18 @@ class EpisodeTest(SmallWindow):
         self.assertTrue(self.plays)
         self.show_controls()
         self.assertTrue(self.says(EPISODES[1]))
+
+    def test_a_call_pauses_the_small_window_until_it_ends(self):
+        self.addCleanup(self.device.adb, "emu", "gsm", "cancel", CALLER)
+        self.begin("Jellyfin")
+        self.watch()
+        self.leave_for_small()
+        self.device.adb("emu", "gsm", "call", CALLER)
+        self.until("the pause", lambda: not self.plays, 10)
+        self.keep("call")
+        self.device.adb("emu", "gsm", "cancel", CALLER)
+        self.until("the film to go on", lambda: self.plays, 10)
+        self.assertTrue(self.small)
 
     def test_nothing_opens_by_itself_when_it_is_turned_off(self):
         self.begin("Jellyfin")
