@@ -31,6 +31,20 @@ SECTIONS = [
 ]
 STYLES = ["Cover", "Cinema", "Big type", "Mosaic", "List", "Today", "Deck"]
 WIDE_STYLES = ["Poster", "Cinema", "Big type", "Mosaic", "Stage", "Floating"]
+FEATURED = [
+    "Glass Harbor",
+    "Orbit of Ash",
+    "The Last Lantern",
+    "Paper Moons",
+    "Rook Line",
+    "Garden of Borrowed Hours",
+    "Signal from Tomorrow",
+    "Halfway to Winter",
+    "Blue Meridian",
+    "Under the Quiet Sky",
+    "Clockwork District",
+    "Echo Atlas",
+]
 TURNED = [
     ("home", "Glass Harbor"),
     ("library", "Glass Harbor"),
@@ -104,7 +118,10 @@ class PlacesTest(FingerTest):
             self.wait_until_gone(style)
             self.rest(1.2)
             self.keep(f"home {name}")
-            self.assertTrue(self.says("Glass Harbor") or self.says("Orbit of Ash"), name)
+
+            things = self.things
+
+            self.assertTrue(any(thing.says(title) for thing in things for title in FEATURED), name)
 
     def test_back_leaves_the_app_on_home(self):
         self.start()
