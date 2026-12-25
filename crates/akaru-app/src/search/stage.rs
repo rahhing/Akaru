@@ -194,6 +194,7 @@ impl StageHit {
             fill(&mut card.artwork.logo, other.artwork.logo);
             fill(&mut card.score, other.score);
             fill(&mut card.progress, other.progress);
+            fill(&mut card.server_copy, other.server_copy);
             card.watched |= other.watched;
 
             if card.genres.is_empty() {
@@ -871,6 +872,7 @@ impl App {
 
                 if let Some(copy) = knowledge.owned.get(&card.key) {
                     card.playable_sources.clone_from(&copy.playable_sources);
+                    card.server_copy.clone_from(&copy.server_copy);
                     card.progress.clone_from(&copy.progress);
                     card.watched = copy.watched;
                 }
@@ -963,6 +965,7 @@ impl App {
                     watched: false,
                     progress: None,
                     playable_sources: Vec::new(),
+                    server_copy: None,
                     episode: None,
                 };
 
@@ -1278,6 +1281,7 @@ fn music_hit(server: &ServerId, item: Item, rank: u8) -> Option<StageHit> {
             item: item.id,
             version: None,
         }],
+        server_copy: None,
         episode: None,
     };
 

@@ -232,6 +232,7 @@ pub struct Card {
     pub watched: bool,
     pub progress: Option<Progress>,
     pub playable_sources: Vec<Availability>,
+    pub server_copy: Option<TitleKey>,
     pub episode: Option<SeriesEpisode>,
 }
 

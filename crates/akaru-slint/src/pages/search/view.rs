@@ -152,9 +152,10 @@ pub fn card_label(ctx: &Context, card: &Card) -> String {
     }
 }
 
-pub fn start_page(ctx: &Context, key: TitleKey, series: String) -> Page {
+pub fn start_page(ctx: &Context, key: TitleKey, known: Option<TitleKey>, series: String) -> Page {
     let copy = home_entry(ctx, &key)
         .map(|(entry, _)| entry)
+        .or(known)
         .or_else(|| ctx.app.server_copy(&key));
 
     match copy {

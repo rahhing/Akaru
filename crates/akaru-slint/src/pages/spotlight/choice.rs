@@ -5,7 +5,11 @@ use crate::{SpotlightCover, navigation::Page};
 #[derive(Clone)]
 pub enum Act {
     Open(Page),
-    Play(TitleKey, String),
+    Play {
+        title: TitleKey,
+        copy: Option<TitleKey>,
+        name: String,
+    },
     Request(MediaKind, u32),
     Complete(String),
     Repeat(String),
@@ -27,7 +31,7 @@ impl Act {
     pub fn verb(&self) -> &'static str {
         match self {
             Self::Open(_) | Self::Advanced => "Open",
-            Self::Play(..) | Self::PlayLink(_) => "Play",
+            Self::Play { .. } | Self::PlayLink(_) => "Play",
             Self::SaveLink(_) => "Download",
             Self::NextQuality => "Quality",
             Self::Browse(_) => "Open in browser",

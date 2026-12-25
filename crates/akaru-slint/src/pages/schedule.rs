@@ -1250,6 +1250,7 @@ pub(super) fn release_card(
         watched: false,
         progress: None,
         playable_sources: Vec::new(),
+        server_copy: None,
         episode: None,
     }
 }

@@ -435,10 +435,12 @@ impl App {
                 .edit_target(key)
                 .ok_or_else(MetadataEditError::server_only)?;
             let edit = target.edit()?;
+
             let images = edit
                 .artwork_options(&target.item, kind)
                 .await
                 .map_err(MediaError::from)?;
+
             return Ok(images
                 .into_iter()
                 .enumerate()
@@ -459,14 +461,17 @@ impl App {
                 })
                 .collect());
         }
+
         let matches = self.search_metadata(key, provider, query, year).await?;
         let mut results = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
+
         for (index, candidate) in matches.into_iter().enumerate() {
             let mut urls = match kind {
                 MetadataImageKind::Poster => candidate.poster.into_iter().collect::<Vec<_>>(),
                 MetadataImageKind::Backdrop => candidate.backdrop.into_iter().collect(),
             };
+
             if provider == MatchProvider::Lookup(LookupProvider::TvMaze)
                 && index < 3
                 && let Ok(id) = candidate.id.parse()
@@ -825,6 +830,7 @@ mod tests {
             watched: false,
             progress: None,
             playable_sources: Vec::new(),
+            server_copy: None,
             episode: None,
         }
     }

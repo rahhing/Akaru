@@ -693,6 +693,7 @@ impl App {
             card.watched |= from.watched;
             card.progress = from.progress.clone();
             card.playable_sources.clone_from(&from.playable_sources);
+            card.server_copy.clone_from(&from.server_copy);
             card.episode_count = card.episode_count.max(from.episode_count);
             if overview.is_empty()
                 || overview.starts_with("Showing saved list details.")
@@ -1299,6 +1300,7 @@ fn cached_list_card(entry: &akaru_anilist::ListEntry) -> Option<Card> {
         watched: entry.status == akaru_anilist::ListStatus::Completed,
         progress: None,
         playable_sources: Vec::new(),
+        server_copy: None,
         episode: None,
     })
 }
@@ -1422,6 +1424,8 @@ fn collapse_roots(response: &mut SearchResponse, canonical: impl Fn(&TitleKey) -
                                 &mut first.playable_sources,
                                 std::mem::take(&mut card.playable_sources),
                             );
+                            first.server_copy =
+                                first.server_copy.take().or(card.server_copy.take());
                         }
                         continue;
                     }

@@ -12,8 +12,8 @@ use url::Url;
 use crate::{
     App, Availability, BingeCountdown, Candidate, CatalogPlayback, CopyLocation, EpisodeRef,
     LibraryQuery, MediaBrowserKind, MediaDuration, MemorySecretStore, NextAction, PlayOptions,
-    PlaybackCue, QueueItem, ServerId, ServerItemId, SourcePin, StartConfig, TitleKey, TmdbKey,
-    TmdbKind, media_tests::replay::Replay,
+    PlaybackCue, QueueItem, SearchConditions, SearchScope, SearchSlot, ServerId, ServerItemId,
+    SourcePin, StartConfig, TitleKey, TmdbKey, TmdbKind, media_tests::replay::Replay,
 };
 
 const EMBY_SIGN_IN: &str = include_str!("../../../../fixtures/servers/emby/sign-in-events.json");
@@ -196,6 +196,56 @@ async fn tmdb_links_local_and_server_episode_copies_and_pin_controls_playback() 
     assert_eq!(
         app.episode_copies(&episode)[0].location,
         CopyLocation::Local
+    );
+
+    app.shutdown().await;
+    server.finish();
+}
+
+#[tokio::test]
+async fn a_show_is_still_found_after_a_search_that_names_no_ids() {
+    let directory = tempfile::tempdir().unwrap();
+    let title = TitleKey::Tmdb(TmdbKey {
+        kind: TmdbKind::Tv,
+        id: 420,
+    });
+    let known = json!({
+        "Id": "show", "Name": "Northern Signal", "Type": "Series",
+        "ProviderIds": {"Tmdb": "420"}, "ImageTags": {"Primary": "cover"}
+    });
+    let found = json!({
+        "Id": "show", "Name": "Northern Signal", "Type": "Series",
+        "ImageTags": {"Primary": "cover"}
+    });
+
+    let server = server(&[
+        json!({"method":"GET","path":"/emby/Users/viewer/Items/show","response":known}),
+        json!({"method":"GET","path":"/emby/Shows/show/Seasons","response":{"TotalRecordCount":0,"Items":[]}}),
+        json!({"method":"GET","path":"/emby/Items","query":{"ParentId":"show"},"response":{"TotalRecordCount":0,"Items":[]}}),
+        json!({"method":"GET","path":"/emby/Items","query":{"SearchTerm":"Northern"},"response":{"Items":[found]}}),
+    ]);
+    let app = start(directory.path()).await;
+
+    let raw = key(&connect(&app, &server).await, "show");
+    let asked = SearchConditions::in_scope("Northern", &SearchScope::Servers);
+
+    app.server_title(raw.clone()).await.unwrap();
+
+    assert_eq!(app.server_copy(&title), Some(raw.clone()));
+
+    let hits = app.search_slot(SearchSlot::Servers, &asked, 1).await.hits;
+
+    let library = app.search_slot(SearchSlot::Library, &asked, 1).await.hits;
+    let copies = [&hits, &library].map(|hits| {
+        let card = hits[0].card().unwrap();
+
+        (card.key.clone(), card.server_copy.clone())
+    });
+
+    assert_eq!(app.server_copy(&title), Some(raw.clone()));
+    assert_eq!(
+        copies,
+        [(title.clone(), Some(raw.clone())), (title, Some(raw))]
     );
 
     app.shutdown().await;
@@ -430,6 +480,7 @@ async fn keeps_later_server_seasons_when_the_show_has_an_anilist_match() {
                 watched: false,
                 progress: None,
                 playable_sources: Vec::new(),
+                server_copy: None,
                 episode: None,
             },
             overview: String::new(),

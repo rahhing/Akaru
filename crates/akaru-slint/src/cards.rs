@@ -121,13 +121,19 @@ impl Cards {
                     && !path.starts_with("//")
                     && !matches!(card.key, TitleKey::Server { .. }) =>
             {
-                let server = card
-                    .playable_sources
-                    .iter()
-                    .find_map(|source| match source {
-                        Availability::ServerItem { server, .. } => Some(server),
-                        _ => None,
-                    });
+                let copy = card.server_copy.as_ref().and_then(|copy| match copy {
+                    TitleKey::Server { server, .. } => Some(server),
+                    _ => None,
+                });
+                let server = copy.or_else(|| {
+                    card.playable_sources
+                        .iter()
+                        .find_map(|source| match source {
+                            Availability::ServerItem { server, .. } => Some(server),
+                            _ => None,
+                        })
+                });
+
                 self.artwork.server_key(path, kind, server)
             }
             _ => self.artwork.key(&card.key, path, kind),
@@ -605,7 +611,12 @@ fn length_text(duration: MediaDuration) -> String {
 
 #[cfg(test)]
 mod tests {
-    use akaru_app::{ArtworkSet, CustomItemId, ExtensionId, Progress, SeriesEpisode};
+    use std::sync::Arc;
+
+    use akaru_app::{
+        AniListId, App, ArtworkSet, CustomItemId, ExtensionId, Progress, SeriesEpisode, ServerId,
+        ServerItemId,
+    };
 
     use super::*;
 
@@ -683,8 +694,36 @@ mod tests {
                 duration: MediaDuration::from_millis(60_000),
             }),
             playable_sources: Vec::new(),
+            server_copy: None,
             episode: None,
         }
+    }
+
+    #[test]
+    fn a_show_known_by_its_catalog_id_takes_its_cover_from_the_server() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let app = Arc::new(App::synthetic().unwrap());
+
+        let artwork = ArtworkStore::install(runtime.handle().clone(), app).unwrap();
+        let cards = Cards::new(artwork, Frames::open(directory.path().join("frames")));
+        let mut show = titled(TitleKind::Show, 0, None);
+
+        show.key = TitleKey::AniList(AniListId::new(7));
+        show.artwork.poster = Some("/library/metadata/1/thumb/2".to_owned());
+
+        let unknown = cards.cover_url(&show);
+
+        show.server_copy = Some(TitleKey::Server {
+            server: ServerId::new("home"),
+            item: ServerItemId::new("1"),
+        });
+
+        assert_eq!(unknown, "/library/metadata/1/thumb/2");
+        assert!(cards.cover_url(&show).starts_with("server-artwork:"));
     }
 
     #[test]

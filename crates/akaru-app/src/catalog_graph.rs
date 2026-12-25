@@ -186,6 +186,7 @@ impl App {
                 let entry = cards.entry(key).or_insert_with(|| card.clone());
 
                 extend_sources(&mut entry.playable_sources, card.playable_sources);
+                entry.server_copy = entry.server_copy.take().or(card.server_copy);
             }
         }
 
@@ -1442,6 +1443,7 @@ fn local_card(key: &TitleKey, file: &LocalFile, candidate: Option<&Candidate>) -
         watched: false,
         progress: None,
         playable_sources: Vec::new(),
+        server_copy: None,
         episode: None,
     }
 }
@@ -1477,6 +1479,7 @@ fn anime_card(
         watched: false,
         progress: None,
         playable_sources: Vec::new(),
+        server_copy: None,
         episode: None,
     })
 }

@@ -1131,7 +1131,11 @@ impl Spotlight {
 
                     (
                         if resumes { "Resume" } else { "Play" },
-                        Act::Play(card.key.clone(), title),
+                        Act::Play {
+                            title: card.key.clone(),
+                            copy: card.server_copy.clone(),
+                            name: title,
+                        },
                         Some(Act::Open(page)),
                     )
                 } else if card.kind == TitleKind::Manga {
@@ -1243,9 +1247,10 @@ impl Spotlight {
                 self.leave_with(&asked);
                 self.ctx.open(page);
             }
-            Act::Play(key, title) => {
+            Act::Play { title, copy, name } => {
                 self.leave_with(&asked);
-                self.ctx.open(view::start_page(&self.ctx, key, title));
+                self.ctx
+                    .open(view::start_page(&self.ctx, title, copy, name));
             }
             Act::Request(kind, id) => {
                 self.leave_with(&asked);

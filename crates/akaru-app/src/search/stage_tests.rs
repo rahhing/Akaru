@@ -88,6 +88,7 @@ fn hit(query: &str, title: &Title) -> StageHit {
         } else {
             Vec::new()
         },
+        server_copy: None,
         episode: None,
     };
     let rank = rank(

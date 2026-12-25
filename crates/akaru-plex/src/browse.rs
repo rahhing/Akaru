@@ -374,6 +374,7 @@ impl PlexClient {
                 .param("query", term)
                 .param("limit", limit)
                 .param("searchTypes", search_types)
+                .param("includeGuids", 1)
                 .param("X-Plex-Container-Size", limit)
                 .param("includeCollections", u8::from(people))
                 .param("includeExternalMedia", u8::from(people));

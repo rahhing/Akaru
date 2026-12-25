@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
 use akaru_servers::{Item, MediaKind, ServerSession};
+use akaru_types::IdLinks;
 
 use crate::{
     ArtworkSet, Availability, Card, EpisodeCard, EpisodeRef, MediaError, Progress, SeriesEpisode,
-    TitleKey, TitleKind, catalog::apply_server_watch, context::media_time, media::MediaProfile,
+    TitleKey, TitleKind, catalog::apply_server_watch, catalog_graph::merge_links,
+    context::media_time, media::MediaProfile,
 };
 
 impl MediaProfile {
@@ -47,8 +49,24 @@ impl MediaProfile {
         }
     }
 
+    fn keep_links(&self, item: &mut Item) {
+        if names_a_catalog(&item.ids) {
+            return;
+        }
+
+        let items = self.items.read();
+
+        if let Some(known) = items
+            .get(&item.key)
+            .filter(|known| known.kind == item.kind && may_be_one_show(&known.ids, &item.ids))
+        {
+            merge_links(&mut item.ids, &known.ids);
+        }
+    }
+
     pub(crate) fn remember(&self, mut item: Item) -> Card {
         self.enrich_episode_parent(&mut item);
+        self.keep_links(&mut item);
 
         let mut card = item_card(&item);
 
@@ -89,6 +107,22 @@ impl MediaProfile {
         self.remember(item);
 
         card
+    }
+}
+
+fn names_a_catalog(links: &IdLinks) -> bool {
+    links.anilist.is_some()
+        || links.mal.is_some()
+        || links.anidb.is_some()
+        || links.tvdb.is_some()
+        || links.tmdb.is_some()
+        || links.imdb.is_some()
+}
+
+fn may_be_one_show(known: &IdLinks, next: &IdLinks) -> bool {
+    match (&known.plex_show_key, &next.plex_show_key) {
+        (Some(known), Some(next)) => known == next,
+        _ => true,
     }
 }
 
@@ -157,10 +191,28 @@ pub(super) fn item_card(item: &Item) -> Card {
         watched: item.played,
         progress,
         playable_sources: availability(item),
+        server_copy: Some(item.key.clone()),
         episode: (item.kind == MediaKind::Episode).then(|| SeriesEpisode {
             series: item.series_title.clone(),
             season: item.season,
             number: item.episode,
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_show_that_was_matched_anew_does_not_inherit_old_ids() {
+        let links = |key: Option<&str>| IdLinks {
+            plex_show_key: key.map(str::to_owned),
+            ..IdLinks::default()
+        };
+
+        assert!(may_be_one_show(&links(Some("a")), &links(Some("a"))));
+        assert!(may_be_one_show(&links(Some("a")), &links(None)));
+        assert!(!may_be_one_show(&links(Some("a")), &links(Some("b"))));
     }
 }

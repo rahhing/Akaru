@@ -272,6 +272,7 @@ pub(crate) fn anilist_preview(title: crate::catalog::Title, id: AniListId) -> (C
             watched: false,
             progress: None,
             playable_sources: Vec::new(),
+            server_copy: None,
             episode: None,
         },
         title.synopsis,
