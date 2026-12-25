@@ -2,7 +2,7 @@ import io
 import zipfile
 
 from finger_test import ON_ITS_SIDE, UPRIGHT
-from stage_test import StageTest
+from stage_test import EPISODES, StageTest
 
 BOOK = "The Island Beyond the Reef"
 LINES = [
@@ -57,6 +57,12 @@ class BeginTest(StageTest):
 
 
 class WatchTest(StageTest):
+    def wait_for_the_report(self, service):
+        def reports():
+            return self.told(service, "/Sessions/Playing/Stopped")
+
+        return self.until("the report of the end", reports)
+
     def test_an_episode_plays_from_a_server(self):
         self.begin("Jellyfin")
         self.open_series()
@@ -83,12 +89,60 @@ class WatchTest(StageTest):
         self.show_controls()
         self.until("the film that went on in a small window", lambda: self.shown("Pause"))
         self.leave_film()
-
-        def is_reported():
-            return self.told("jellyfin", "/Sessions/Playing/Stopped")
-
-        self.until("the report of the end", is_reported)
+        self.wait_for_the_report("jellyfin")
         self.check_understood("jellyfin", "strangers")
+
+    def test_an_episode_plays_from_emby(self):
+        self.begin("Emby")
+        self.open_series()
+        self.play(0)
+        self.see_film()
+        self.keep("film from emby")
+        self.pause()
+        self.go_on()
+        self.leave_film()
+
+        reports = self.wait_for_the_report("emby")
+
+        self.assertEqual([report["body"]["ItemId"] for report in reports], ["episode-0"])
+        self.check_understood("emby", "strangers")
+
+
+class SpoilerTest(StageTest):
+    def test_spoilers_stay_hidden(self):
+        hidden = "Play Episode 2, spoilers hidden"
+
+        def is_switch(thing):
+            return thing.is_button
+
+        self.begin("Jellyfin")
+        self.go_to("Settings")
+        self.press("Look and feel")
+        self.reach("Hide spoilers", is_switch, across=0.7 if self.is_tablet else 0.5)
+        self.press("Hide spoilers", is_switch)
+        self.until(
+            "the switch", lambda: any(thing.is_chosen for thing in self.shown("Hide spoilers"))
+        )
+        self.open_series(showing=hidden)
+
+        card = self.reach(hidden).frame
+
+        self.rest(0.6)
+        self.keep("hidden spoilers")
+        self.tell("hidden spoilers")
+        self.assertTrue(self.says("Picture hidden"), "the picture is shown")
+        for name in EPISODES:
+            self.assertFalse(self.says(name), f"{name} is told")
+
+        reveal = next(
+            thing for thing in self.shown("Reveal") if card.holds(thing.frame.middle)
+        )
+
+        self.tap(*reveal.frame.middle)
+        self.wait(EPISODES[1])
+        self.rest(0.6)
+        self.keep("one revealed episode")
+        self.assertFalse(self.says(EPISODES[2]), "another episode is told")
 
 
 class SaveTest(StageTest):

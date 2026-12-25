@@ -1087,7 +1087,8 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `typing_test` | writes twenty words with the keys of the keyboard and a pause inside each, deletes a letter in the middle of a word, takes a suggestion of the keyboard, clears Search while a word is being written, and writes a password and a number |
 | `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again |
 | `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one, also after Akaru was ended |
-| `flows_test.WatchTest` | plays an episode and sees that its picture moves, pauses, seeks, turns the device, leaves and returns |
+| `flows_test.WatchTest` | plays an episode from Jellyfin and sees that its picture moves, pauses, seeks, turns the device, leaves and returns; signs in to Emby, plays an episode from there and looks whether Emby hears which one it was |
+| `flows_test.SpoilerTest` | switches "Hide spoilers" on, finds neither names nor pictures of the episodes on the page of a series, and reveals a single one |
 | `player_test` | jumps with two taps, seeks with a drag, hurries with a held finger, pulls the picture down, fills the screen and locks the controls, and plays with each look of the controls |
 | `film_test` | pauses a film, leaves for a moment and for a long time, and finds its picture and place again; turns a paused film and compares the picture; goes on to the next film and to another one |
 | `flows_test.HearTest` | plays an album with its words and its queue, and a channel of Live TV |
