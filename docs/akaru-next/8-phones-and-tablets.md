@@ -686,6 +686,11 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   ends, a notification says "Waiting for Wi-Fi" and has "Stop", and Android is asked for one job
   (`WifiJob`) that begins once there is an unmetered network. Android 12 and later let no
   service begin while Akaru is not on show, but a job may.
+- A server can ask Akaru to come back in an hour. When nothing else is left and the next try is more
+  than a minute away, the service ends at once, so that it doesn't hold the processor for nothing.
+  The notification says "Waiting to try again", and the job begins at that time, on any network if
+  downloads may use mobile data. When a job begins, the downloads look at the clock again: the timer
+  of the next try stands still while the phone sleeps.
 - The job is held open while downloads move, and the notification then says how far they are. Akaru
   takes no lock of its own for it. Android ends a job after about ten minutes and begins it again by
   itself. A job in which nothing moves for half a minute is given back and tried again later. It is

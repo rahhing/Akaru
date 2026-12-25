@@ -226,7 +226,12 @@ bind_java_type! {
         AndroidContext => android.content.Context,
     },
     methods {
-        static fn schedule(context: AndroidContext),
+        static fn schedule(
+            context: AndroidContext,
+            wait: jlong,
+            any_network: jboolean,
+            without_akaru: JString
+        ),
         static fn cancel(context: AndroidContext),
         static fn finish(again: jboolean),
     },
