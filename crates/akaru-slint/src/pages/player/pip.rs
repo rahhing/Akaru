@@ -4,9 +4,9 @@ use std::{rc::Rc, time::Duration};
 use akaru_player::PlayerSnapshot;
 
 mod compact;
-mod transition;
 #[cfg(target_os = "macos")]
 mod macos;
+mod transition;
 
 pub(super) use compact::Compact;
 
@@ -76,7 +76,7 @@ pub(super) use macos::{NativePip, restore_window, supported as native_supported}
 pub(super) enum Pip {
     #[cfg(target_os = "macos")]
     Native(NativePip),
-    Compact(Compact),
+    Compact(std::rc::Rc<Compact>),
 }
 
 impl Pip {

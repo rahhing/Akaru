@@ -2300,8 +2300,13 @@ impl PlayerController {
         match action {
             PlayerAction::TogglePause => self.flash(&ui),
             PlayerAction::ToggleFullscreen if self.pip_compact() => {
-                self.toggle_pip();
-                self.set_fullscreen(&ui, true);
+                self.restore_compact(
+                    &ui,
+                    WindowMode {
+                        fullscreen: true,
+                        ..self.entry_mode
+                    },
+                );
             }
             PlayerAction::ToggleFullscreen => {
                 self.set_fullscreen(&ui, !ui.window().is_fullscreen())
@@ -3219,12 +3224,19 @@ impl PlayerController {
     }
 
     fn enter_compact(&self, ui: &AppWindow, video: (u32, u32)) {
-        match pip::Compact::enter(ui, pip::aspect(video)) {
+        match pip::Compact::enter(ui, pip::aspect(video), self.me.clone()) {
             Some(compact) => {
                 self.pip.replace(Some(pip::Pip::Compact(compact)));
                 self.show_controls();
             }
             None => self.ctx.toast("Picture in picture doesn’t work here."),
+        }
+    }
+
+    fn restore_compact(&self, ui: &AppWindow, mode: WindowMode) {
+        if let Some(pip::Pip::Compact(compact)) = self.pip.take() {
+            compact.exit(ui, Some(mode));
+            self.show_controls();
         }
     }
 
@@ -3239,7 +3251,7 @@ impl PlayerController {
                 native.stop();
                 ui.global::<VideoData>().set_pip_active(false);
             }
-            pip::Pip::Compact(compact) => compact.exit(&ui),
+            pip::Pip::Compact(compact) => compact.exit(&ui, None),
         }
 
         self.show_controls();
@@ -3258,8 +3270,17 @@ impl PlayerController {
                 native.sync(pip::Playback::of(snapshot), pip::video_size(snapshot));
             }
 
-            #[cfg(not(target_os = "macos"))]
-            let _ = active;
+            match active {
+                pip::Pip::Compact(compact) => {
+                    if snapshot.video.is_some()
+                        && let Some(ui) = self.ctx.ui.upgrade()
+                    {
+                        compact.sync(&ui, pip::aspect(pip::video_size(snapshot)));
+                    }
+                }
+                #[cfg(target_os = "macos")]
+                pip::Pip::Native(_) => {}
+            }
 
             let last_part = self.part.get() + 1 >= playback.parts.len();
             let nothing_next = self
@@ -3444,9 +3465,11 @@ impl Controller for PlayerController {
     }
 
     fn leave(&self) {
-        let pip = self.pip.borrow_mut().take();
+        let compact = self.pip_compact();
 
-        if let Some(pip) = pip {
+        if compact && let Some(ui) = self.ctx.ui.upgrade() {
+            self.restore_compact(&ui, self.entry_mode);
+        } else if let Some(pip) = self.pip.take() {
             self.end_pip(pip);
         }
 
@@ -3494,7 +3517,9 @@ impl Controller for PlayerController {
         }
 
         if let Some(ui) = self.ctx.ui.upgrade() {
-            self.entry_mode.restore(&ui);
+            if !compact {
+                self.entry_mode.restore(&ui);
+            }
 
             let video = ui.global::<VideoData>();
 

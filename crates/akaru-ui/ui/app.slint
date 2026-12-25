@@ -298,8 +298,9 @@ export component AppWindow inherits Window {
     property <bool> trailer-sheet: root.page == PageKind.player && VideoData.trailer && !VideoData.fullscreen && !VideoData.compact;
     property <length> trailer-width: min(1120px, root.width * 0.84, (root.height - 132px) * 16 / 9);
     property <length> trailer-height: root.trailer-width * 9 / 16;
-    min-width: VideoData.compact ? 200px : 1024px;
-    min-height: VideoData.compact ? 112px : 640px;
+    always-on-top: VideoData.compact-window;
+    min-width: VideoData.compact-window || VideoData.compact ? 200px : 1024px;
+    min-height: VideoData.compact-window || VideoData.compact ? 112px : 640px;
     background: root.page == PageKind.player ? (VideoData.subsurface ? transparent : Overlay.dark) : Theme.background;
     default-font-family: "Inter";
     default-font-size: Tokens.text-base;

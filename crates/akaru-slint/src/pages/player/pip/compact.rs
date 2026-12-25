@@ -1,14 +1,24 @@
+use std::{
+    cell::Cell,
+    rc::{Rc, Weak},
+    time::Duration,
+};
+
 use slint::{
-    ComponentHandle,
+    ComponentHandle, Timer, TimerMode,
     winit_030::{
         WinitWindowAccessor,
         winit::{
             dpi::{PhysicalPosition, PhysicalSize},
-            window::WindowLevel,
+            window::Window,
         },
     },
 };
 
+use super::{
+    super::{PlayerController, WindowMode},
+    transition::{Action, Phase, near},
+};
 use crate::{AppWindow, VideoData};
 
 const SHARE: f64 = 0.25;
@@ -17,89 +27,250 @@ const MAX_WIDTH: f64 = 640.0;
 const FLOOR: (f64, f64) = (200.0, 112.0);
 const MARGIN_RIGHT: f64 = 24.0;
 const MARGIN_BOTTOM: f64 = 72.0;
+const DEADLINE: Duration = Duration::from_secs(2);
 
-pub(in crate::pages::player) struct Compact {
+#[derive(Clone, Copy)]
+struct Bounds {
     size: PhysicalSize<u32>,
     position: Option<PhysicalPosition<i32>>,
-    maximized: bool,
-    fullscreen: bool,
+}
+
+pub(in crate::pages::player) struct Compact {
+    mode: Cell<WindowMode>,
+    normal: Cell<Option<Bounds>>,
+    phase: Cell<Phase>,
+    aspect: Cell<f64>,
+    last: Cell<PhysicalSize<u32>>,
+    queued: Cell<bool>,
+    deadline: Timer,
+    controller: Weak<PlayerController>,
+}
+
+fn mode(window: &Window) -> WindowMode {
+    WindowMode {
+        fullscreen: window.fullscreen().is_some(),
+        maximized: window.is_maximized(),
+    }
+}
+
+fn resize(ui: &AppWindow, size: PhysicalSize<u32>) {
+    ui.window()
+        .set_size(slint::PhysicalSize::new(size.width, size.height));
 }
 
 impl Compact {
-    pub(in crate::pages::player) fn enter(ui: &AppWindow, aspect: f64) -> Option<Self> {
-        let data = ui.global::<VideoData>();
-        let fullscreen = ui.window().is_fullscreen();
+    pub(in crate::pages::player) fn enter(
+        ui: &AppWindow,
+        aspect: f64,
+        controller: Weak<PlayerController>,
+    ) -> Option<Rc<Self>> {
+        let saved = ui.window().with_winit_window(mode)?;
+        let compact = Rc::new(Self {
+            mode: Cell::new(saved),
+            normal: Cell::default(),
+            phase: Cell::new(Phase::Windowing),
+            aspect: Cell::new(aspect),
+            last: Cell::default(),
+            queued: Cell::default(),
+            deadline: Timer::default(),
+            controller,
+        });
 
-        if fullscreen {
+        let data = ui.global::<VideoData>();
+        let observer = compact.clone();
+        let weak = ui.as_weak();
+
+        data.on_compact_window_changed(move || {
+            if observer.queued.replace(true) {
+                return;
+            }
+
+            let observer = Rc::downgrade(&observer);
+            let weak = weak.clone();
+
+            Timer::single_shot(Duration::ZERO, move || {
+                if let (Some(compact), Some(ui)) = (observer.upgrade(), weak.upgrade()) {
+                    compact.queued.set(false);
+                    compact.advance(&ui, false);
+                }
+            });
+        });
+        compact.arm(ui);
+        if saved.fullscreen {
             ui.window().set_fullscreen(false);
-            data.set_fullscreen(false);
+        } else {
+            compact.advance(ui, false);
         }
 
-        let compact = ui.window().with_winit_window(|window| {
-            let saved = Self {
-                size: window.inner_size(),
-                position: window.outer_position().ok(),
-                maximized: window.is_maximized(),
-                fullscreen,
-            };
-            let scale = window.scale_factor();
-            let monitor = window
-                .current_monitor()
-                .map(|monitor| (monitor.position(), monitor.size()));
-
-            let (size, position) = geometry(monitor, scale, aspect);
-
-            if saved.maximized {
-                window.set_maximized(false);
-            }
-            window.set_min_inner_size(Some(PhysicalSize::new(
-                (FLOOR.0 * scale).round() as u32,
-                (FLOOR.1 * scale).round() as u32,
-            )));
-            window.set_window_level(WindowLevel::AlwaysOnTop);
-
-            let _ = window.request_inner_size(size);
-
-            if let Some(position) = position {
-                window.set_outer_position(position);
-            }
-
-            saved
-        });
-
-        if compact.is_some() {
-            data.set_compact(true);
-            data.set_menu(crate::VideoMenuKind::None);
-        } else if fullscreen {
-            ui.window().set_fullscreen(true);
-            data.set_fullscreen(true);
-        }
-
-        compact
+        Some(compact)
     }
 
-    pub(in crate::pages::player) fn exit(self, ui: &AppWindow) {
+    fn arm(self: &Rc<Self>, ui: &AppWindow) {
+        let compact = Rc::downgrade(self);
+        let weak = ui.as_weak();
+
+        ui.global::<VideoData>().set_window_transition(true);
+        self.deadline
+            .start(TimerMode::SingleShot, DEADLINE, move || {
+                if let (Some(compact), Some(ui)) = (compact.upgrade(), weak.upgrade()) {
+                    compact.advance(&ui, true);
+                }
+            });
+    }
+
+    fn advance(self: &Rc<Self>, ui: &AppWindow, expired: bool) {
+        let Some((current, size)) = ui
+            .window()
+            .with_winit_window(|window| (mode(window), window.inner_size()))
+        else {
+            return;
+        };
         let data = ui.global::<VideoData>();
 
-        data.set_compact(false);
-        ui.window()
-            .set_size(slint::PhysicalSize::new(self.size.width, self.size.height));
-        ui.window().with_winit_window(|window| {
-            window.set_window_level(WindowLevel::Normal);
-
-            if let Some(position) = self.position {
-                window.set_outer_position(position);
+        match self.phase.get().observe(current, size, expired) {
+            Action::Wait => {}
+            Action::Unmaximize => {
+                self.mode.set(WindowMode {
+                    maximized: true,
+                    ..self.mode.get()
+                });
+                ui.window().set_maximized(false);
             }
-            if self.maximized {
-                window.set_maximized(true);
-            }
-        });
+            Action::Shrink => {
+                let Some((target, position)) = ui.window().with_winit_window(|window| {
+                    let monitor = window
+                        .current_monitor()
+                        .map(|monitor| (monitor.position(), monitor.size()));
 
-        if self.fullscreen {
-            ui.window().set_fullscreen(true);
-            data.set_fullscreen(true);
+                    self.normal.set(Some(Bounds {
+                        size,
+                        position: window.outer_position().ok(),
+                    }));
+                    geometry(monitor, window.scale_factor(), self.aspect.get())
+                }) else {
+                    return;
+                };
+
+                self.phase.set(Phase::Shrinking(target));
+                data.set_compact_window(true);
+                resize(ui, target);
+                if let Some(position) = position {
+                    ui.window()
+                        .set_position(slint::PhysicalPosition::new(position.x, position.y));
+                }
+                self.advance(ui, false);
+            }
+            Action::Show => {
+                self.phase.set(Phase::Playing);
+                self.deadline.stop();
+                self.last.set(size);
+                data.set_window_transition(false);
+                data.set_compact(true);
+                if let Some(controller) = self.controller.upgrade() {
+                    controller.show_controls();
+                }
+            }
+            Action::Fit => {
+                if size.width == 0 || size.height == 0 {
+                    return;
+                }
+
+                let target = fit(
+                    size,
+                    self.last.get(),
+                    f64::from(ui.window().scale_factor()),
+                    self.aspect.get(),
+                );
+
+                self.last.set(target);
+                if !near(size, target) {
+                    resize(ui, target);
+                }
+            }
+            Action::Cancel => {
+                if let Some(controller) = self.controller.upgrade() {
+                    controller.pip.take();
+                    controller
+                        .ctx
+                        .toast("Picture in picture doesn’t work here.");
+                }
+                self.exit(ui, None);
+            }
+            Action::RestoreMode => self.restore(ui, current),
         }
     }
+
+    pub(in crate::pages::player) fn sync(&self, ui: &AppWindow, aspect: f64) {
+        if self.aspect.replace(aspect) != aspect && self.phase.get() == Phase::Playing {
+            ui.global::<VideoData>().invoke_compact_window_changed();
+        }
+    }
+
+    pub(in crate::pages::player) fn exit(
+        self: &Rc<Self>,
+        ui: &AppWindow,
+        mode_override: Option<WindowMode>,
+    ) {
+        let data = ui.global::<VideoData>();
+
+        if let Some(mode) = mode_override {
+            self.mode.set(mode);
+        }
+        data.set_compact(false);
+        data.set_compact_window(false);
+        self.arm(ui);
+
+        if let Some(normal) = self.normal.get() {
+            self.phase.set(Phase::Restoring(normal.size));
+            resize(ui, normal.size);
+            if let Some(position) = normal.position {
+                ui.window()
+                    .set_position(slint::PhysicalPosition::new(position.x, position.y));
+            }
+            self.advance(ui, false);
+        } else {
+            self.restore(ui, WindowMode::capture(ui));
+        }
+    }
+
+    fn restore(&self, ui: &AppWindow, current: WindowMode) {
+        let target = self.mode.get();
+
+        if target.maximized
+            && target.fullscreen
+            && !current.maximized
+            && self.phase.get() != Phase::Maximizing
+        {
+            self.phase.set(Phase::Maximizing);
+            ui.window().set_maximized(true);
+            return;
+        }
+
+        self.phase.set(Phase::Done);
+        self.deadline.stop();
+        target.restore(ui);
+        ui.global::<VideoData>().set_window_transition(false);
+        ui.global::<VideoData>().on_compact_window_changed(|| {});
+    }
+}
+
+fn fit(
+    size: PhysicalSize<u32>,
+    last: PhysicalSize<u32>,
+    scale: f64,
+    aspect: f64,
+) -> PhysicalSize<u32> {
+    let aspect = aspect.clamp(0.5, 3.0);
+    let from_height = size.width == last.width && size.height != last.height;
+
+    let width = if from_height {
+        f64::from(size.height) * aspect
+    } else {
+        f64::from(size.width)
+    };
+    let width = width.clamp(FLOOR.0.max(FLOOR.1 * aspect) * scale, MAX_WIDTH * scale);
+
+    PhysicalSize::new(width.round() as u32, (width / aspect).round() as u32)
 }
 
 pub(in crate::pages::player) fn geometry(
