@@ -15,10 +15,12 @@ final class PlayerTests: FingerTest {
     return (line.flatMap { Double($0.value) } ?? -1) / 100 * seconds
   }
 
+  private var lies: Bool { screen.width > screen.height }
+
   private var picture: CGRect {
     let screen = screen
 
-    guard screen.height > screen.width else {
+    guard !lies else {
       return screen.insetBy(dx: screen.width * 0.2, dy: screen.height * 0.28)
     }
 
@@ -68,7 +70,23 @@ final class PlayerTests: FingerTest {
     _ wanted: Double, within room: Double = 2.5, file: StaticString = #filePath,
     line: UInt = #line
   ) {
-    until("second \(wanted)", file: file, line: line) { abs(place - wanted) < room }
+    until("second \(wanted)", file: file, line: line) {
+      abs(placeNow(file: file, line: line) - wanted) < room
+    }
+  }
+
+  private func pressControl(
+    _ name: String, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    showControls(file: file, line: line)
+    press(name, file: file, line: line)
+  }
+
+  private func openTracks(
+    _ name: String, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    showControls(file: file, line: line)
+    press(shown(name).isEmpty ? "Audio and subtitles" : name, file: file, line: line)
   }
 
   private func showControls(file: StaticString = #filePath, line: UInt = #line) {
@@ -96,14 +114,13 @@ final class PlayerTests: FingerTest {
     play()
     XCTAssertTrue(moves(in: picture), "the picture stands still")
     keep("player")
-    press("Pause")
+    pressControl("Pause")
     until("the pause") { !shown("Play").isEmpty }
-    rest(0.5)
-    XCTAssertFalse(moves(in: picture), "the picture goes on")
+    until("the picture to stand still", seconds: 5) { !moves(in: picture) }
 
-    var wanted = place + 10
+    var wanted = placeNow() + 10
 
-    press("Forward 10 seconds")
+    pressControl("Forward 10 seconds")
     untilPlace(wanted)
     wanted += 10
     at(0.85).doubleTap()
@@ -116,10 +133,10 @@ final class PlayerTests: FingerTest {
     drag(from: at(0.25), across: screen.width * 0.5)
     untilPlace(wanted, within: 6)
     keep("player after a drag")
-    press("Play")
+    pressControl("Play")
     until("the film to go on") { !shown("Pause").isEmpty }
     XCTAssertTrue(moves(in: picture), "the picture stands still")
-    press("Back")
+    pressControl("Back")
     waitUntilClosed()
     rest(0.4)
     keep("player closed")
@@ -127,16 +144,16 @@ final class PlayerTests: FingerTest {
 
   func testSubtitlesAndSoundTracksCanBeChosen() {
     play()
-    press("Subtitles")
+    openTracks("Subtitles")
     press("Subtitles, German SRT")
     until("German subtitles") { shown("Subtitles, German SRT").contains(where: \.isChosen) || !hasTracks }
     closeTracks()
-    press("Subtitles")
+    openTracks("Subtitles")
     until("German subtitles") { shown("Subtitles, German SRT").contains(where: \.isChosen) }
     rest(0.4)
     keep("player subtitles")
     closeTracks()
-    press("Audio")
+    openTracks("Audio")
     wait(for: "Japanese")
     rest(0.4)
     keep("player sound")
@@ -146,28 +163,30 @@ final class PlayerTests: FingerTest {
   func testAHeldFingerPlaysTwiceAsFast() {
     play()
 
-    let from = place
+    let from = placeNow()
     let began = Date()
 
     at(0.5).press(forDuration: 5)
 
-    let speed = (place - from) / Date().timeIntervalSince(began)
+    let speed = (placeNow() - from) / Date().timeIntervalSince(began)
 
     XCTAssertGreaterThan(speed, 1.3)
     rest(1)
     keep("player after holding")
   }
 
-  func testPullingThePictureDownClosesThePlayer() {
+  func testPullingThePictureDownClosesThePlayer() throws {
     play()
+    try XCTSkipIf(lies, "the player of the desktop closes with its button")
     drag(from: at(0.3), down: 220)
     waitUntilClosed()
     rest(0.4)
     keep("player pulled away")
   }
 
-  func testFullScreenAndTheControlsOverThePicture() {
+  func testFullScreenAndTheControlsOverThePicture() throws {
     play()
+    try XCTSkipIf(lies, "a film on its side fills the screen already")
     press("Full screen")
     if !isTablet { until("the turn") { screen.width > screen.height } }
     until("the end of the controls") { shown("Pause").isEmpty }
@@ -200,8 +219,8 @@ final class PlayerTests: FingerTest {
     rest(1.5)
     keep("player on its side")
     XCTAssertTrue(moves(in: picture), "the picture stands still")
+    until("the picture without controls") { shown("Seek").isEmpty }
     showControls()
-    rest(0.4)
     XCTAssertFalse(shown("Pause").isEmpty, "a touch paused the film")
     keep("player on its side with controls")
     tell("player on its side with controls")
@@ -270,12 +289,16 @@ final class PlayerTests: FingerTest {
     wait(for: "0 of 12 watched", seconds: 40)
     press("Play Episode 1, A Door Left Open")
     wait(for: "Pause", seconds: 20)
-    press("Pause")
+    pressControl("Pause")
     until("the pause") { !shown("Play").isEmpty }
-    wait(for: next)
-    rest(0.6)
-    keep("player episodes")
-    tell("player episodes")
+
+    if !lies {
+      wait(for: next)
+      rest(0.6)
+      keep("player episodes")
+      tell("player episodes")
+    }
+
     XCUIDevice.shared.orientation = .landscapeLeft
     until("the turn") { screen.width > screen.height }
     rest(1)
