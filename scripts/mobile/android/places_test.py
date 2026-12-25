@@ -1,3 +1,4 @@
+from device import APP
 from finger_test import ON_ITS_SIDE, UPRIGHT, FingerTest
 
 PLACES = [
@@ -153,3 +154,60 @@ class LeavingTest(FingerTest):
         self.wait("0 of 12 watched")
         self.rest(0.8)
         self.keep("back again")
+
+    def test_the_system_ends_the_app_and_it_starts_again(self):
+        self.start("--route", "title")
+        self.wait("0 of 12 watched", 40)
+        self.leave_the_app()
+        self.until("the home screen of the device", lambda: not self.things)
+        self.until("the end of the app", self.is_ended, 40)
+        self.device.shell(f"am start -W -n {APP}/.AkaruActivity")
+        self.until("a first page", lambda: self.is_at("Home") or self.shown("Get started"), 40)
+        self.rest(1)
+        self.keep("after the system ended it")
+
+    def is_ended(self):
+        self.device.shell(f"am kill {APP}")
+
+        return not self.device.shell(f"pidof {APP} || true").strip()
+
+
+class SystemTest(FingerTest):
+    def tearDown(self):
+        self.device.shell("cmd uimode night yes")
+        super().tearDown()
+
+    def test_light_and_dark_of_the_system(self):
+        self.device.shell("cmd uimode night no")
+        self.start()
+        self.wait("Glass Harbor", 40)
+        self.rest(1)
+        self.keep("home with a light system")
+        self.press("Search")
+        self.wait_for_keyboard()
+        self.rest(1)
+        self.keep("search with a light system")
+        self.go_back()
+        self.wait_until_keyboard_leaves()
+        self.device.shell("cmd uimode night yes")
+        self.rest(2)
+        self.keep("dark system")
+        self.assertTrue(self.things, "the app is gone")
+
+    def test_a_swipe_from_the_edge_goes_back(self):
+        self.start("--route", "settings")
+        self.wait("Accounts and sharing", 40)
+        self.rest(0.6)
+        self.press("Playback")
+        self.wait("How the buttons are laid out over the video.")
+        self.rest(0.8)
+
+        middle = self.screen.height * 0.5
+
+        self.device.touch([[0, 1, middle], [220, self.screen.width * 0.6, middle]])
+        self.until(
+            "the page before",
+            lambda: not self.says("How the buttons are laid out over the video."),
+        )
+        self.rest(0.6)
+        self.keep("after the back gesture")

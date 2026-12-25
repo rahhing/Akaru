@@ -2,7 +2,7 @@ import re
 import time
 
 from device import APP
-from stage_test import StageTest
+from stage_test import ALLOW, REFUSE, StageTest
 
 APP_NAME = "Akaru"
 FOLLOWED = "Fixture Anime"
@@ -10,7 +10,6 @@ OFFER = "Get a notification for new episodes?"
 PROMISE = "Akaru tells you when an episode is out"
 REFUSAL = "Allow notifications for Akaru in the settings of this device"
 REASON = "This device doesn’t allow them yet"
-ALLOW, REFUSE = "Allow", "Don’t allow"
 BOOT = "cat /proc/sys/kernel/random/boot_id"
 PLANNING = 25
 MINUTE = 60
@@ -33,28 +32,6 @@ class RemindersTest(StageTest):
 
     def set_clock(self, ahead):
         self.device.shell(f"cmd alarm set-time {int((time.time() + ahead) * 1000)}")
-
-    def frame_in(self, package, name):
-        return next(
-            (
-                thing["frame"]
-                for thing in self.device.ask(do="look")["things"]
-                if package in thing["package"] and name in (thing["name"], thing["value"])
-            ),
-            None,
-        )
-
-    def press_in(self, package, name):
-        x, y, width, height = self.until(name, lambda: self.frame_in(package, name))
-
-        self.device.shell(f"input tap {x + width / 2:.0f} {y + height / 2:.0f}")
-
-    def answer(self, answer):
-        self.until("the question", lambda: self.frame_in("permission", answer))
-        self.rest(0.6)
-        self.keep("question")
-        self.press_in("permission", answer)
-        self.until("the answer", lambda: not self.frame_in("permission", answer))
 
     @property
     def alarms(self):
