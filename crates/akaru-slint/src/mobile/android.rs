@@ -49,6 +49,7 @@ const EITHER_SIDE: i32 = 6;
 const ANIMATION_LENGTH: &str = "animator_duration_scale";
 const BRIGHTNESS: &str = "screen_brightness";
 const BRIGHTEST: i32 = 255;
+const LIGHT_OF_ANOTHER_SCALE: f32 = 0.5;
 const AS_THE_SYSTEM: f32 = -1.0;
 const DRAWN_FOR_NOBODY: &str = "Error swapping buffers";
 const DRAWN_FOR_NOBODY_AT_MOST: u32 = 60;
@@ -356,7 +357,7 @@ pub(super) fn screen_light(_ui: &AppWindow) -> Option<f32> {
         })
         .ok()?;
 
-    Some(light.sqrt())
+    Some(light.map_or(LIGHT_OF_ANOTHER_SCALE, f32::sqrt))
 }
 
 pub(super) fn light_screen(_ui: &AppWindow, light: f32) {
@@ -367,7 +368,7 @@ pub(super) fn give_light_back(_ui: &AppWindow, _usual: f32) {
     ask_for_light(AS_THE_SYSTEM);
 }
 
-fn system_light(app: &AndroidApp) -> Result<f32, jni::errors::Error> {
+fn system_light(app: &AndroidApp) -> Result<Option<f32>, jni::errors::Error> {
     with_activity(app, |env, activity| {
         let settings = system_settings(env, activity)?;
         let name = env.new_string(BRIGHTNESS)?;
@@ -385,7 +386,9 @@ fn system_light(app: &AndroidApp) -> Result<f32, jni::errors::Error> {
             )?
             .i()?;
 
-        Ok(steps.clamp(0, BRIGHTEST) as f32 / BRIGHTEST as f32)
+        Ok((0..=BRIGHTEST)
+            .contains(&steps)
+            .then(|| steps as f32 / BRIGHTEST as f32))
     })
 }
 

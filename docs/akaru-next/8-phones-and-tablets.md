@@ -137,6 +137,10 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 - The controls of the player stay while a finger is on one of them, and go 3.5 seconds after the
   last touch. Pressing the picture never counts as a pointer that moved, or the same tap would show
   and hide them.
+- With the phone on its side the subtitles stand above the bar of the controls while it shows, and
+  lower again when it goes. The page tells which share of its height the bar covers
+  (`VideoData.subtitles-lifted`), and mpv leaves that much free (`sub-pos`). Upright the controls lie
+  below the picture, so the subtitles stay where they are, and so they do on a tablet and a PC.
 - In both readers a tap in the middle shows or hides the controls, and a swipe or a tap at the side
   turns the page.
 - Turning the device keeps what is open, the page of a manga, the paragraph of a book and the titles
@@ -275,9 +279,10 @@ Some things differ on a real phone from every simulator, and only this keeps the
   for 4,096 at its start. It also ends an app that takes too much memory, so a phone keeps at most
   192 MB of pictures, half as much as a desktop.
 - A phone doesn't go on with a torrent that nobody watches. Its engine ends 45 seconds after the
-  last use, and of the episodes it streamed the newest stay, at most 2 GB and for a week
-  (`streaming/engine.rs` in `akaru-app`, `keep_newest` in `akaru-torrent`). A desktop keeps one
-  engine for the whole run and all it streamed.
+  film was closed, and of the episodes it streamed the newest stay, at most 2 GB and for a week
+  (`streaming/engine.rs` in `akaru-app`, `keep_newest` in `akaru-torrent`). The torrent of a paused
+  film that was left rests with the film and loads nothing (`TorrentSession::rest`). A desktop keeps
+  one engine for the whole run and all it streamed.
 - Every packet keeps the radio of a phone awake for about ten seconds more. So a phone loads a
   stream in bursts: it fills the buffer with two and a half minutes, at most 128 MB, and rests until
   a minute is left (`CacheProfile::IN_BURSTS` in `akaru-player`). It also asks for the film in pieces
@@ -365,18 +370,22 @@ What Akaru does with it is asked of `Condition` by name (`spares_power`, `spares
 - **Away**: Akaru Link closes its connection unless a party runs, the watch over the library folders
   rests, looking for new episodes, refreshing AniList and trying to reach a server again wait, and a
   paused film gives back its decoder, its stream and its preview pictures after a minute
-  (`pages/player/away.rs`). A film from a paired computer stays open, and Link with it. On return Link
-  connects again and folders and servers are looked at once. Music, Read Aloud, a party and what
+  (`pages/player/away.rs`). A film from a paired computer stays open, and Link with it. An episode
+  that ends after Akaru was left waits: the next one doesn't begin where nobody sees it. On return
+  Link connects again and folders and servers are looked at once. Music, Read Aloud, a party and what
   downloads go on.
 - **Saving power or too hot**: `Motion.calm` stops movement that only decorates, `Veil` draws a plain
   surface where there was blur, only the next page is loaded ahead, seek pictures are made only when
   asked for, and pauses between refreshes are four times as long.
 - **Metered or low data**: automatic downloads wait for Wi-Fi. A download somebody starts asks once,
-  and the answer is the switch "Download over mobile data" in Settings. A stream takes the largest
+  and the answer is the switch "Download over mobile data" in Settings. It holds for Akaru's own voice
+  too. Nothing downloads before the device has said which line it has
+  (`DownloadEngine::open_until_traffic_is_known`). A stream takes the largest
   version that is not taller than 720 lines when the server has several and nobody chose one
   (`little_data.rs`). It doesn't ask a server to convert a film.
-- **Not on show, saving power or metered**: a torrent uploads at most 16 KB a second. Nothing at all
-  isn't possible, the engine needs a little to stay in touch with others.
+- **Not on show, saving power or metered**: a torrent uploads at most 16 KB a second, no matter
+  whether it is streamed or downloaded. Nothing at all isn't possible, the engine needs a little to
+  stay in touch with others.
 - **Memory short**: `ArtworkStore` keeps 24 MB, the picture cache of the servers is emptied, and a
   manga keeps two pages on each side. What is on show stays, because the interface holds it itself.
 
@@ -516,7 +525,7 @@ voice that can read it, unless somebody picks one for that language too.
 | iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; mpv comes as the Swift package `edde746/mpv-build`, about 1 GB |
 | iPhone and iPad | `scripts/mobile/run-ios-device.sh [ARGUMENTS FOR AKARU]` | the same Mac, a device connected to it, and an Apple developer team to sign the app |
 | libmpv for Android | `scripts/mobile/fetch-libmpv-android.sh FOLDER` | nothing; it downloads version 1.1.0 of `dev.jdtech.mpv:libmpv` from Maven Central and checks it |
-| Android | `packaging/android/build-apk.sh OUTPUT.apk FOLDER/arm64-v8a` | the Android SDK 35 and NDK, whose licence has to be accepted, named by `ANDROID_HOME` and `ANDROID_NDK_HOME`, and a JDK |
+| Android | `packaging/android/build-apk.sh OUTPUT.apk FOLDER/arm64-v8a` | the Android SDK 35 with the platform of Android 16 (`platforms;android-36`) and NDK, whose licence has to be accepted, named by `ANDROID_HOME` and `ANDROID_NDK_HOME`, and a JDK |
 
 Both iPhone scripts build `akaru-slint` as a static library, hand the frameworks it names to Xcode
 and start `apple/Phone/main.m`, which only calls `akaru_start`. `scripts/mobile/ios.sh` holds what
@@ -618,7 +627,9 @@ when something in it changes. That is what keeps a phone cool during a film.
   (`GlUnderlayPresenter`), and without OpenGL by the processor. libmpv says no by setting
   `force-window` back to "no". When the surface comes while a film is still loading, libmpv opens its
   window only with the first picture (`FilmWindow::OpensWithTheFilm`), so the presenter goes on asking
-  until then.
+  until then. Whenever Akaru is left, Slint's window goes, and mpv then puts the picture track away.
+  With the next window the presenter switches the track off and on again
+  (`RenderSource::show_the_picture_again`), because mpv still takes it for chosen.
 - The bars of Android are hidden while a film fills the screen (`Form.bars-changed`,
   `AkaruActivity.showBars`). Slint's own full screen isn't used on phones: there it hides nothing and
   only reports the safe edges as zero.
@@ -704,6 +715,11 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   ends, a notification says "Waiting for Wi-Fi" and has "Stop", and Android is asked for one job
   (`WifiJob`) that begins once there is an unmetered network. Android 12 and later let no
   service begin while Akaru is not on show, but a job may.
+- A server can ask Akaru to come back in an hour. When nothing else is left and the next try is more
+  than a minute away, the service ends at once, so that it doesn't hold the processor for nothing.
+  The notification says "Waiting to try again", and the job begins at that time, on any network if
+  downloads may use mobile data. When a job begins, the downloads look at the clock again: the timer
+  of the next try stands still while the phone sleeps.
 - The job is held open while downloads move, and the notification then says how far they are. Akaru
   takes no lock of its own for it. Android ends a job after about ten minutes and begins it again by
   itself. A job in which nothing moves for half a minute is given back and tried again later. It is
@@ -728,6 +744,14 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
 - Swiping Akaru out of the list of open apps ends it, with its music and downloads. The downloads go
   on at the next start. Both services carry `stopWithTask`; without it Android starts them again on
   their own, with no window and nothing to do.
+- Android 12 and later change the system colours with the wallpaper and begin every open page anew
+  unless it says that it looks after that itself (`assetsPaths` in `configChanges`). Akaru's process
+  ends with its page, so the manifest says it. Only the platform of Android 16 knows the word, which
+  is why the manifest is linked against it. The app still aims at Android 15.
+- The page has no task affinity, so no other app can put a page of its own into Akaru's place in the
+  list of open apps.
+- `res/xml/moving.xml` keeps all files of Akaru out of the backup and out of the move to a new phone:
+  the key that opens the saved sign-ins stays in the old one.
 - While music plays and Akaru is not on show, the player is looked at three times a second and not
   ten times (`UNSEEN_LOOK` in `pages/music/transport.rs`).
 
@@ -831,7 +855,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_ask` | asks Seerr for a season |
 | `touch_pair` | pairs with a computer over Akaru Link and plays from its library |
 | `touch_guard` | opens a profile with its PIN |
-| `touch_rest` | leaves a paused film until it is let go and finds it again at its place, comes back sooner and finds it untouched, answers once whether mobile data may be used, and saves power. The state of the phone in it is made up |
+| `touch_rest` | leaves a paused film until it is let go and finds it again at its place, also when it is left twice, comes back sooner and finds it untouched, leaves at the end of an episode and finds the next one only after coming back, answers once whether mobile data may be used, and saves power. The state of the phone in it is made up |
 | `touch_float` | puts a film into the small window and reads on the page behind it where the film is, upright and turned. The window in it is made up |
 | `touch_links` | opens `akaru://` links over whatever is open, meets a profile with a PIN, and gets an invite filled in and nothing more |
 | `touch_remind` | turns on "New episodes" from the schedule and in Settings, is refused and finds the way to the settings of the device, gets the plan, taps a notification, and feels a held card. The system in it is made up |

@@ -112,7 +112,9 @@ impl PlayerController {
         let paused = snapshot.paused && !self.is_shared_with_others();
         let can_be_reopened = self.playback.borrow().link.is_none();
 
-        if paused && self.ctx.app.device().condition().is_watched() {
+        let has_a_place = snapshot.phase == PlaybackPhase::Ready && !snapshot.position.is_zero();
+
+        if paused && has_a_place && self.ctx.app.device().condition().is_watched() {
             self.away.seen_at.set(Some(snapshot.position));
         }
 
@@ -143,9 +145,19 @@ impl PlayerController {
             return;
         }
 
+        if !self.away.is_parked() && !self.tick_timer.running() {
+            self.start_ticking();
+        }
+
         self.reopen_once_it_can_be_drawn();
         self.restart_hide_timer();
         self.look_closely();
+    }
+
+    pub(super) fn forget_what_was_parked(&self) {
+        if self.away.parked.take().is_some() {
+            self.start_ticking();
+        }
     }
 
     fn reopen_once_it_can_be_drawn(&self) {
@@ -175,12 +187,42 @@ impl PlayerController {
             return false;
         };
 
+        self.torrent_rests(false);
         self.load_part_at(self.part.get(), parked.position, Begin::Paused);
         self.start_ticking();
         true
     }
 
+    fn torrent_rests(&self, rests: bool) {
+        let playback = self.playback.borrow();
+        let torrent = playback
+            .streaming
+            .as_ref()
+            .and_then(|streaming| streaming.torrent.as_ref());
+
+        let Some((torrents, film)) = torrent else {
+            return;
+        };
+
+        let answer = self.ctx.runtime.block_on(async {
+            if rests {
+                torrents.rest(film).await
+            } else {
+                torrents.resume(film).await
+            }
+        });
+
+        if let Err(error) = answer {
+            tracing::warn!(%error, rests, "the torrent of the film didn’t follow");
+        }
+    }
+
     fn park(&self, snapshot: &PlayerSnapshot) {
+        if matches!(snapshot.phase, PlaybackPhase::Ended | PlaybackPhase::Failed) {
+            self.tick_timer.stop();
+            return;
+        }
+
         let playback = self.playback.borrow();
         let is_loaded = snapshot.phase == PlaybackPhase::Ready
             && snapshot.path.as_deref() == Some(&playback.parts[self.part.get()].source.uri);
@@ -203,6 +245,7 @@ impl PlayerController {
         self.ctx.presence.clear();
         self.ctx.power.player(false, false);
         self.send(PlayerCommand::Stop);
+        self.torrent_rests(true);
     }
 
     fn is_shared_with_others(&self) -> bool {

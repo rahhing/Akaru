@@ -45,6 +45,10 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
         return None;
     }
 
+    if !inner.rules.read().are_known() {
+        return None;
+    }
+
     let meta = inner.meta.read().clone();
 
     if meta.offline_mode {
@@ -148,7 +152,9 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
 
         let rules_until_it_runs = inner.rules.read();
         let held_back = rules_until_it_runs.held_back(&job.global_key);
-        let wait_reason = if held_back.is_some() {
+        let is_held_back = held_back.is_some();
+
+        let wait_reason = if is_held_back {
             held_back
         } else if active_total >= meta.settings.global_concurrency {
             Some(WaitReason::GlobalLimit)
@@ -172,7 +178,7 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
         if let Some(reason) = wait_reason {
             let waiting = DownloadState::Waiting { reason };
 
-            if previous_attempts == 0
+            if (is_held_back || previous_attempts == 0)
                 && job.state != waiting
                 && let Ok(Some(updated)) = schedule_transition(&inner.store, &job, waiting, now)
             {

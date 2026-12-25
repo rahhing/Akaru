@@ -335,7 +335,7 @@ impl App {
         let _watching = scope.spawn(options.device.clone().notice_absence());
 
         let device = options.device.clone();
-        let downloads = open_downloads(&scope, downloads_root, address_policy)?;
+        let downloads = open_downloads(&scope, downloads_root, address_policy, &device)?;
         let media = Media::new(
             scope.store(),
             secrets.clone(),
@@ -387,6 +387,7 @@ impl App {
             &scope,
             Some(downloads_root),
             akaru_net::AddressPolicy::AllowPrivate,
+            &Device::default(),
         )?;
         let tracking = Arc::new(tracking::TrackingHub::new(
             scope.store(),
@@ -993,10 +994,15 @@ fn open_downloads(
     scope: &AppScope,
     root: Option<PathBuf>,
     address_policy: akaru_net::AddressPolicy,
+    device: &Device,
 ) -> Result<Arc<DownloadEngine>, StartError> {
+    let open = if device.is_handheld() {
+        DownloadEngine::open_until_traffic_is_known
+    } else {
+        DownloadEngine::open
+    };
     let downloads = Arc::new(
-        DownloadEngine::open(scope.store(), scope.runtime(), root, address_policy)
-            .map_err(download_start_error)?,
+        open(scope.store(), scope.runtime(), root, address_policy).map_err(download_start_error)?,
     );
 
     downloads::spawn_event_bridge(&downloads, scope);

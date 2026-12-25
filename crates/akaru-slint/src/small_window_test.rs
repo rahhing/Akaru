@@ -31,7 +31,7 @@ fn a_film_in_a_small_window_goes_on_while_akaru_is_out_of_sight() {
 
         move |shown| device.show(shown)
     });
-    video.on_toggle_pause({
+    video.on_pause({
         let pauses = pauses.clone();
 
         move || pauses.set(pauses.get() + 1)

@@ -530,8 +530,12 @@ export component PhonePlayerPage inherits Rectangle {
     property <string> episode: VideoData.episode-title;
     property <string> skip-words;
     property <string> skip-label: VideoData.skip-label;
+    property <length> foot: max(12px, Form.safe.bottom);
+    property <length> bar: VideoData.style == PlayerStyle.big-type && VideoData.up-next == "" ? 120px : 54px;
+    property <length> covered: root.controlled ? root.foot + root.bar : 0px;
+    property <float> lifted: root.covered / max(1px, root.height);
     property <length> action-end: root.upright ? root.picture-top + root.picture-height - 12px
-        : root.height - max(12px, Form.safe.bottom) - (!root.controlled ? 12px : VideoData.style == PlayerStyle.big-type && VideoData.up-next == "" ? 132px : 66px);
+        : root.height - root.foot - (root.controlled ? root.bar : 0px) - 12px;
     property <length> right-edge: root.width - (root.upright ? 12px : max(20px, Form.safe.right));
     property <bool> pressed: PlayerStage.pressed;
     property <bool> seen: Motion.seen;
@@ -582,8 +586,10 @@ export component PhonePlayerPage inherits Rectangle {
         root.leave-room(0px);
         root.place();
         root.list();
+        VideoData.subtitles-lifted(root.lifted);
     }
     changed frame => { root.place(); }
+    changed lifted => { VideoData.subtitles-lifted(root.lifted); }
     changed frost-regions => {
         VideoData.frost-regions = root.frost-regions;
         VideoData.frost-changed(root.frost-regions);

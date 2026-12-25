@@ -416,6 +416,76 @@ async fn previews_fill_from_downloaded_pieces_only() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_film_that_rests_loads_nothing_until_somebody_wants_it_again() {
+    let dir = tempdir().unwrap();
+    let (seed, metainfo, hash, address, size) = seeded(dir.path()).await;
+    let stream_dir = dir.path().join("stream");
+
+    fs::create_dir(&stream_dir).unwrap();
+
+    let client = TorrentSession::start(stream_dir, limited_options(false, 96 * 1024))
+        .await
+        .unwrap();
+
+    client
+        .add(
+            AddTorrent::from_local_filename(metainfo.to_str().unwrap()).unwrap(),
+            AddTorrentOptions {
+                initial_peers: Some(vec![address]),
+                ..AddTorrentOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let film = client.prepare(hash, 0, DEADLINE).await.unwrap();
+
+    client.rest(&film).await.unwrap();
+    client.rest(&film).await.unwrap();
+    sleep(Duration::from_millis(500)).await;
+
+    let at_rest = film.downloaded_bytes();
+
+    sleep(Duration::from_secs(2)).await;
+
+    assert!(at_rest < size);
+    assert_eq!(film.downloaded_bytes(), at_rest);
+
+    client.resume(&film).await.unwrap();
+    client.resume(&film).await.unwrap();
+
+    timeout(DEADLINE, async {
+        while film.downloaded_bytes() <= at_rest {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the film didn’t go on");
+
+    client.rest(&film).await.unwrap();
+    client
+        .add_file(
+            AddTorrent::from_local_filename(metainfo.to_str().unwrap()).unwrap(),
+            0,
+        )
+        .await
+        .unwrap();
+
+    let chosen_again = film.downloaded_bytes();
+
+    timeout(DEADLINE, async {
+        while film.downloaded_bytes() <= chosen_again {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("a film that was chosen again kept resting");
+
+    client.stop().await;
+    seed.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_engine_plays_in_the_same_player() {
     let dir = tempdir().unwrap();
     let (seed, metainfo, hash, address, _) = seeded(dir.path()).await;

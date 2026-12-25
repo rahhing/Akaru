@@ -39,6 +39,7 @@ impl App {
     }
 
     fn spare(&self, condition: Condition) {
+        self.downloads.share_torrents(condition.shares_torrents());
         self.downloads.set_traffic(traffic(condition));
         self.downloads.set_pace(if condition.shown {
             ON_SHOW

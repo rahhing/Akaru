@@ -89,15 +89,16 @@ impl Device {
     pub fn watch_in_small_window(&self, open: bool) {
         let mut hidden = self.0.hidden.lock();
 
-        if open {
-            *hidden = None;
-        } else if !self.condition().shown {
+        let was_away = open && hidden.take().is_some_and(Moment::is_long_ago);
+
+        if !open && !self.condition().shown {
             hidden.get_or_insert_with(Moment::now);
         }
 
         self.change(|condition| {
             condition.small_window = open;
             condition.away &= !open;
+            condition.visit += u64::from(was_away);
         });
     }
 
@@ -300,6 +301,29 @@ mod tests {
         sleep(LEAVING).await;
 
         assert!(device.condition().away);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dark_screen_over_the_small_window_ends_with_a_new_visit() {
+        let device = watched_device();
+
+        device.show(false);
+        device.watch_in_small_window(true);
+        sleep(MINUTE).await;
+
+        assert_eq!(device.condition().visit, 0);
+
+        device.watch_in_small_window(false);
+        sleep(MINUTE).await;
+
+        assert!(device.condition().away);
+
+        device.watch_in_small_window(true);
+
+        let back = device.condition();
+
+        assert!(back.is_watched() && !back.away);
+        assert_eq!(back.visit, 1);
     }
 
     #[tokio::test(start_paused = true)]

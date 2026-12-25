@@ -263,10 +263,14 @@ impl Thumbnailer {
         }
     }
 
+    pub fn wake(&self) {
+        let _ = self.inbox.send(Message::Wake);
+    }
+
     pub fn focus(&self, at: Duration) {
         self.storyboard.focus(at);
 
-        let _ = self.inbox.send(Message::Wake);
+        self.wake();
     }
 
     pub fn cached_count(&self) -> usize {

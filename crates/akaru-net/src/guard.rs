@@ -63,17 +63,12 @@ fn is_public_v6(address: Ipv6Addr) -> bool {
 
     let [first, second, third, fourth, fifth, sixth, ..] = address.segments();
 
-    // Preserve IPv6-only networks using the well-known NAT64 prefix, but only
-    // for the same underlying IPv4 destinations allowed by the public policy.
     if [first, second, third, fourth, fifth, sixth] == [0x64, 0xff9b, 0, 0, 0, 0] {
         let [.., a, b, c, d] = address.octets();
 
         return is_public_v4(Ipv4Addr::new(a, b, c, d));
     }
 
-    // IANA global unicast assignments live in 2000::/3. Within it, use a
-    // conservative policy for protocol, transition, and documentation space.
-    // https://www.iana.org/assignments/iana-ipv6-special-registry
     let global_unicast = first & 0xe000 == 0x2000;
     let protocol_assignments = first == 0x2001 && second & 0xfe00 == 0;
     let documentation =

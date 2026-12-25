@@ -90,7 +90,7 @@ impl Router {
 
         let router = self.me.clone();
 
-        Timer::single_shot(Duration::ZERO, move || {
+        after_a_new_profile_cleared_the_notices(move || {
             if let Some(router) = router.upgrade()
                 && let Some(invite) = router.waiting_invite.take()
             {
@@ -114,4 +114,10 @@ impl Router {
             Err(error) => self.ctx.toast(&crate::text::explain(&error)),
         }
     }
+}
+
+fn after_a_new_profile_cleared_the_notices(run: impl FnOnce() + 'static) {
+    Timer::single_shot(Duration::ZERO, move || {
+        Timer::single_shot(Duration::ZERO, run)
+    });
 }

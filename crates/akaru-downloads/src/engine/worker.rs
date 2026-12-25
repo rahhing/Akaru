@@ -1,6 +1,6 @@
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, atomic::Ordering},
 };
 
 use akaru_types::Timestamp;
@@ -310,6 +310,7 @@ async fn execute_torrent(
                 torrent.index,
                 &staging,
                 &target,
+                || inner.shares_torrents.load(Ordering::Relaxed),
                 |current| {
                     let current = current.min(torrent.bytes);
                     let rate = speed.record(current.saturating_sub(last));

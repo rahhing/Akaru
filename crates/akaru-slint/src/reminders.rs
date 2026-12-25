@@ -177,9 +177,11 @@ fn follow_taps(ctx: &Rc<Context>, mut opened: UnboundedReceiver<String>) {
                 return;
             };
 
-            if ctx.app.active_profile().is_some()
-                && let Some(title) = Reminder::title(&link)
-            {
+            if ctx.app.active_profile().is_none() {
+                ctx.toast("Choose a profile first, then tap the notification again.");
+                continue;
+            }
+            if let Some(title) = Reminder::title(&link) {
                 ctx.open(Page::Title(title));
             }
         }

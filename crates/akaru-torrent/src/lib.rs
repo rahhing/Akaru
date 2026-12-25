@@ -77,6 +77,10 @@ pub enum TorrentError {
     Unavailable(#[source] io::Error),
     #[error("could not wait for torrent completion")]
     Completion(#[source] anyhow::Error),
+    #[error("could not let the torrent rest")]
+    Rest(#[source] anyhow::Error),
+    #[error("could not go on with the torrent")]
+    Resume(#[source] anyhow::Error),
     #[error("torrent file length {0} is outside the supported range")]
     Size(u64),
     #[error("timed out waiting for the torrent header and index")]
@@ -162,6 +166,7 @@ pub async fn download_file(
     file: usize,
     staging: &Path,
     target: &Path,
+    shares: impl Fn() -> bool,
     mut progress: impl FnMut(u64),
 ) -> Result<u64, TorrentError> {
     let cancellation = CancellationToken::new();
@@ -180,6 +185,9 @@ pub async fn download_file(
         .map_err(TorrentError::Staging)?;
 
     let session = TorrentSession::start(staging.to_owned(), options).await?;
+
+    session.share(shares());
+
     let hash = time::timeout(
         Duration::from_secs(60),
         session.add_file(AddTorrent::from_url(magnet), file),
@@ -200,7 +208,10 @@ pub async fn download_file(
                 result.map_err(TorrentError::Completion)?;
                 break;
             }
-            _ = tick.tick() => progress(handle.stats().progress_bytes),
+            _ = tick.tick() => {
+                session.share(shares());
+                progress(handle.stats().progress_bytes);
+            }
         }
     }
 
@@ -378,10 +389,39 @@ impl TorrentSession {
                 .map_err(TorrentError::Selection)?;
         }
 
-        response
-            .into_handle()
-            .map(|handle| handle.info_hash())
-            .ok_or(TorrentError::ListOnly)
+        let torrent = response.into_handle().ok_or(TorrentError::ListOnly)?;
+
+        self.wake(&torrent).await?;
+
+        Ok(torrent.info_hash())
+    }
+
+    pub async fn rest(&self, film: &PreparedTorrent) -> Result<(), TorrentError> {
+        let torrent = &film.0.torrent;
+
+        if torrent.is_paused() {
+            return Ok(());
+        }
+
+        self.session
+            .pause(torrent)
+            .await
+            .map_err(TorrentError::Rest)
+    }
+
+    pub async fn resume(&self, film: &PreparedTorrent) -> Result<(), TorrentError> {
+        self.wake(&film.0.torrent).await
+    }
+
+    async fn wake(&self, torrent: &Arc<ManagedTorrent>) -> Result<(), TorrentError> {
+        if !torrent.is_paused() {
+            return Ok(());
+        }
+
+        self.session
+            .unpause(torrent)
+            .await
+            .map_err(TorrentError::Resume)
     }
 
     pub async fn files(&self, source: AddTorrent<'_>) -> Result<Vec<TorrentFile>, TorrentError> {
@@ -442,9 +482,12 @@ impl TorrentSession {
     }
 
     pub fn share(&self, allowed: bool) {
+        let limits = &self.session.ratelimits;
         let fastest = (!allowed).then_some(SLOWEST_UPLOAD);
 
-        self.session.ratelimits.set_upload_bps(fastest);
+        if limits.get_upload_bps() != fastest {
+            limits.set_upload_bps(fastest);
+        }
     }
 
     fn torrent(&self, hash: Id20) -> Result<Arc<ManagedTorrent>, TorrentError> {

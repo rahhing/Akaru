@@ -47,6 +47,7 @@ impl From<SetRenderingNotifierError> for UnderlayError {
 
 const SOFTWARE_RENDERERS: [&str; 3] = ["llvmpipe", "softpipe", "software"];
 const FEMTOVG_TARGETS_ARE_BOTTOM_UP: bool = true;
+const LOSES_ITS_WINDOW: bool = cfg!(target_os = "android");
 const FROST_TEXTURE_UNITS: [u32; 2] = [glow::TEXTURE0, glow::TEXTURE1];
 
 type RedrawRequest = Arc<dyn Fn() + Send + Sync>;
@@ -364,6 +365,7 @@ struct UnderlayState {
     rendered: bool,
     rendered_new_frame: bool,
     first_video_frame: Option<Instant>,
+    lost_the_picture: bool,
     detached: bool,
     hidden: bool,
     renderer_name: Option<String>,
@@ -415,6 +417,13 @@ impl UnderlayState {
                 self.render = Some(render);
                 self.gl = Some(Rc::new(gl));
                 self.renderer_name = Some(renderer);
+
+                if std::mem::take(&mut self.lost_the_picture)
+                    && let Err(error) = self.source.show_the_picture_again()
+                {
+                    eprintln!("akaru-present: the video has lost its picture: {error}");
+                }
+
                 std::mem::take(&mut self.ready_hooks)
             }
             Err(error) => {
@@ -593,7 +602,7 @@ impl UnderlayState {
             self.context = None;
         }
         self.frost = FrostPass::default();
-        self.render = None;
+        self.lost_the_picture |= self.render.take().is_some() && LOSES_ITS_WINDOW;
         self.gl = None;
     }
 }
@@ -656,6 +665,7 @@ impl GlUnderlayPresenter {
             rendered: false,
             rendered_new_frame: false,
             first_video_frame: None,
+            lost_the_picture: false,
             detached: false,
             hidden: false,
             renderer_name: None,
