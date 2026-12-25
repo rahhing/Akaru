@@ -54,6 +54,7 @@
 - Fixed offline mode refusing to play a saved episode of a show matched to TMDB.
 - Kept the place in a book when the window gets wider or narrower. It used to jump some
   paragraphs ahead and remember that place.
+- Kept the end of a long search in sight while it is typed. It used to run out of its field.
 - Wrapped a long message in the readers, which a narrow window cut off at both ends.
 - Kept a sign-in with Plex or Quick Connect waiting when the server misses a question or two.
 - Stopped an empty Home from offering to connect AniList when it is already connected.
