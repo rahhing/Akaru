@@ -55,6 +55,11 @@ class BeginTest(StageTest):
         self.show_places()
         self.wait(self.person)
 
+    def test_the_first_start_goes_on_without_animations(self):
+        self.without_animations()
+        self.begin("Jellyfin")
+        self.keep("first home without animations")
+
 
 class WatchTest(StageTest):
     def wait_for_the_report(self, service):

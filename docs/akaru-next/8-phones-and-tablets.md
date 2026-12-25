@@ -337,6 +337,10 @@ Some things differ on a real phone from every simulator, and only this keeps the
   the classes of the app, so the bridge is made in `AkaruActivity.connectScreenReader`. A new list is
   told when a property it was made from changes. The place of the cursor is no property of Slint's
   window, so it is read from `has-focus` of the field.
+- Slint calls the `changed` handlers before it takes the next event from Android, not after the last
+  one. The height of the keyboard arrives as an event of its own. On a device without animations
+  nothing followed it, so a page kept the place it had above the keyboard until the next touch, which
+  then met the wrong button. `settle_what_changed` in `mobile/android.rs` calls them at once.
 - A swipe that begins at the edge is Android's own "Back", and the lines of the player, of the
   readers and of Music begin there. `EdgeHold` (`phone/edge.slint`) lies over such a line and tells
   its place, and `mobile/android/grip.rs` passes it to Android, which leaves that one strip to the
@@ -1109,7 +1113,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 |---|---|
 | `places_test` | opens every place, every section of Settings and every style, writes with the keys of the keyboard on the screen, goes back with the key and with a swipe from the edge, turns the device, leaves and returns, also after Android ended Akaru, and looks at Home and the keyboard with a light and a dark system |
 | `typing_test` | writes twenty words with the keys of the keyboard and a pause inside each, deletes a letter in the middle of a word, takes a suggestion of the keyboard, clears Search while a word is being written, and writes a password and a number |
-| `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again |
+| `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again; goes through it once more on a device without animations |
 | `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one, also after Akaru was ended |
 | `flows_test.WatchTest` | plays an episode from Jellyfin and sees that its picture moves, pauses, seeks, turns the device, leaves and returns; signs in to Emby, plays an episode from there and looks whether Emby hears which one it was |
 | `flows_test.SpoilerTest` | switches "Hide spoilers" on, finds neither names nor pictures of the episodes on the page of a series, and reveals a single one |

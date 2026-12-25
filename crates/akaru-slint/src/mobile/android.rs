@@ -185,6 +185,10 @@ fn arguments(app: &AndroidApp) -> Result<Vec<String>, jni::errors::Error> {
 
 fn follow(event: &PollEvent<'_>) {
     let seen = match event {
+        PollEvent::Wake => {
+            settle_what_changed();
+            return;
+        }
         PollEvent::Main(MainEvent::Start) => true,
         PollEvent::Main(MainEvent::Stop) => false,
         PollEvent::Main(MainEvent::Resume { .. }) => {
@@ -209,6 +213,10 @@ fn follow(event: &PollEvent<'_>) {
             }
         });
     }
+}
+
+fn settle_what_changed() {
+    slint::platform::update_timers_and_animations();
 }
 
 fn measure_texts_again() {

@@ -10,6 +10,7 @@ UPRIGHT, ON_ITS_SIDE = 0, 1
 PIECE = 24
 STILL = 0.8
 KEYS = {" ": "space"}
+SCALES = "window_animation_scale", "transition_animation_scale", "animator_duration_scale"
 
 
 def place_of(thing):
@@ -49,6 +50,14 @@ class FingerTest(unittest.TestCase):
     def start(self, *more):
         self.device.start(["--silent", *self.arguments, *more])
         self.screen = self.device.screen
+
+    def without_animations(self):
+        for scale in SCALES:
+            before = self.device.shell(f"settings get global {scale}").strip()
+            back = f"delete global {scale}" if before == "null" else f"put global {scale} {before}"
+
+            self.addCleanup(self.device.shell, f"settings {back}")
+            self.device.shell(f"settings put global {scale} 0")
 
     @property
     def version(self):
