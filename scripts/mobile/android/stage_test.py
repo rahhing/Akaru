@@ -226,7 +226,7 @@ class StageTest(FingerTest):
         self.reach("Series", is_tile)
         self.press("Series", is_tile)
         self.rest(1.2)
-        self.press(self.series)
+        self.press(self.series, is_tile)
         self.wait(showing)
         self.rest(1)
 
