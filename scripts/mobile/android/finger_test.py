@@ -284,13 +284,13 @@ class FingerTest(unittest.TestCase):
         self.rest(0.8)
 
     def press_key(self, key):
-        self.device.ask(do="press", key=key)
+        self.device.shell(f"input keyevent {key}")
 
     def go_back(self):
-        self.device.shell(f"input keyevent {BACK}")
+        self.press_key(BACK)
 
     def leave_the_app(self):
-        self.device.shell(f"input keyevent {HOME}")
+        self.press_key(HOME)
 
     def come_back(self):
         self.device.shell(f"am start -W -n {APP}/.AkaruActivity")

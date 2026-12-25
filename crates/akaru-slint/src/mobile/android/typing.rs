@@ -66,14 +66,12 @@ fn update_text<'local>(
     text: JString<'local>,
     cursor: jint,
     anchor: jint,
-    composed_from: jint,
-    composed_to: jint,
+    _composed_from: jint,
+    _composed_to: jint,
 ) -> Result<(), Error> {
     let text = text.try_to_string(env)?;
 
-    TYPING
-        .lock()
-        .hear(text, cursor, anchor, composed_from..composed_to);
+    TYPING.lock().hear(text, cursor, anchor);
 
     if let Some(window) = WINDOW.get() {
         let _closed = window.upgrade_in_event_loop(|ui| write_newest(&ui));
@@ -95,11 +93,9 @@ fn write_newest(ui: &AppWindow) {
         tracing::warn!("The cursor stays where it was: {error}");
     }
 
-    if !typed.word.is_empty() {
-        let _closed = ui
-            .as_weak()
-            .upgrade_in_event_loop(move |_| hold_word(&typed));
-    }
+    let _closed = ui
+        .as_weak()
+        .upgrade_in_event_loop(move |_| tell_written(typed.count));
 }
 
 fn move_cursor(cursor: jint, anchor: jint) -> Result<(), Error> {
@@ -119,15 +115,9 @@ fn move_cursor(cursor: jint, anchor: jint) -> Result<(), Error> {
     })
 }
 
-fn hold_word(typed: &Typed) {
-    let held = with_akaru(|env, activity| {
-        let text = env.new_string(&typed.text)?;
-
-        activity.hold_word(env, &text, typed.word.start, typed.word.end, typed.count)
-    });
-
-    if let Err(error) = held {
-        tracing::warn!("The keyboard lost its word: {error}");
+fn tell_written(count: jint) {
+    if let Err(error) = with_akaru(|env, activity| activity.typed_is_written(env, count)) {
+        tracing::warn!("The keyboard waits for Akaru: {error}");
     }
 }
 

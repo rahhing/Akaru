@@ -60,14 +60,32 @@ cd -- "$root"
 cargo build --locked -p akaru-android --target "$target" --profile "$profile" \
     --features "$features"
 
-manifests="$(cargo metadata --locked --format-version 1 | grep -o '"[^"]*/accesskit_android-[^"/]*/Cargo.toml"')"
-reader="$(sort -u <<< "$manifests" | tr -d '"')"
-reader="${reader%/Cargo.toml}/java"
-test -d "$reader"
+packages="$(cargo metadata --locked --format-version 1)"
+
+java_of() {
+    local manifest
+    manifest="$(grep -o "\"[^\"]*/$1-[^\"/]*/Cargo.toml\"" <<< "$packages" | sort -u | tr -d '"')"
+    local java="${manifest%/Cargo.toml}/java"
+    if [[ ! -d "$java" ]]; then
+        printf 'No Java of %s: %s\n' "$1" "$java" >&2
+        return 1
+    fi
+    printf '%s\n' "$java"
+}
+
+reader="$(java_of accesskit_android)"
+slint="$(java_of i-slint-backend-android-activity)"
 
 work="$(mktemp -d "$(dirname -- "$apk")/.apk.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work/apk/lib/$abi" "$work/classes" "$work/names"
+mkdir -p "$work/apk/lib/$abi" "$work/classes" "$work/names" "$work/slint"
+
+cp -- "$slint/SlintAndroidJavaHelper.java" "$work/slint/"
+if ! patch -F 0 -d "$work/slint" -p1 < packaging/android/slint-typing.patch; then
+    printf 'packaging/android/slint-typing.patch does not fit %s: Slint has changed. See part 8 of docs/akaru-next.\n' \
+        "$slint" >&2
+    exit 1
+fi
 
 "$tools/aapt2" compile --dir packaging/android/res -o "$work/res.zip"
 "$tools/aapt2" link -o "$work/unaligned.apk" -I "$platform" \
@@ -75,7 +93,7 @@ mkdir -p "$work/apk/lib/$abi" "$work/classes" "$work/names"
     --min-sdk-version "$oldest" --target-sdk-version "$newest" \
     --version-code "${AKARU_VERSION_CODE:-1}" --version-name "$version" "$work/res.zip"
 
-mapfile -d '' -t sources < <(find packaging/android/java "$reader" "$work/names" -name '*.java' -print0)
+mapfile -d '' -t sources < <(find packaging/android/java "$reader" "$work/slint" "$work/names" -name '*.java' -print0)
 javac --release 17 -encoding UTF-8 -Xlint:all,-options -classpath "$platform" -d "$work/classes" "${sources[@]}"
 
 mapfile -d '' -t classes < <(find "$work/classes" -name '*.class' -print0)

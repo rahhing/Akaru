@@ -1,6 +1,5 @@
 package app.akaru.finger;
 
-import android.app.Instrumentation;
 import android.app.UiAutomation;
 import android.os.SystemClock;
 import android.view.InputDevice;
@@ -15,11 +14,9 @@ import org.json.JSONException;
 final class Hand {
     private static final long STEP = 8;
 
-    private final Instrumentation instrumentation;
     private final UiAutomation automation;
 
-    Hand(Instrumentation instrumentation, UiAutomation automation) {
-        this.instrumentation = instrumentation;
+    Hand(UiAutomation automation) {
         this.automation = automation;
     }
 
@@ -62,10 +59,6 @@ final class Hand {
                 automation.injectInputEvent(event, true);
             }
         }
-    }
-
-    void press(int key) {
-        instrumentation.sendKeyDownUpSync(key);
     }
 
     void turn(int side) {
