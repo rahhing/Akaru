@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use akaru_servers::{Artwork, Hub, HubKind, Item, MediaKind};
 use akaru_types::{HubId, IdLinks, ServerId, ServerItemId, TitleKey};
+use time::OffsetDateTime;
 
 use super::continue_watching::{
     continue_items, has_catalog_ids, next_items, same_continue_title, superseded,
@@ -36,6 +37,10 @@ fn episode(id: &str, series: &str, progress: u64, last_played: Option<&str>) -> 
         ids: IdLinks::default(),
         artwork: Artwork::default(),
     }
+}
+
+fn now() -> OffsetDateTime {
+    OffsetDateTime::from_unix_timestamp(1_700_000_400).unwrap()
 }
 
 fn hub(kind: HubKind, items: Vec<Item>) -> Hub {
@@ -73,7 +78,7 @@ fn in_progress_on_deck_items_continue_and_the_rest_come_next() {
         ],
     )];
 
-    let continuing = continue_items(&hubs);
+    let continuing = continue_items(&hubs, now());
     let next = next_items(&hubs, &continuing);
 
     let continuing: Vec<_> = continuing.iter().map(|item| item.id.as_str()).collect();
@@ -125,7 +130,7 @@ fn an_explicit_lower_episode_rewatch_beats_a_dated_on_deck_fallback() {
         hub(HubKind::NextUp, vec![old]),
         hub(HubKind::ContinueWatching, vec![current]),
     ];
-    let continuing = continue_items(&hubs);
+    let continuing = continue_items(&hubs, now());
 
     assert_eq!(continuing.len(), 1);
     assert_eq!(continuing[0].episode, Some(9));
@@ -165,10 +170,38 @@ fn a_show_already_continuing_is_not_offered_again_as_next() {
         ),
     ];
 
-    let continuing = continue_items(&hubs);
+    let continuing = continue_items(&hubs, now());
     let next = next_items(&hubs, &continuing);
 
     assert_eq!(continuing.len(), 1);
     assert_eq!(next.len(), 1);
     assert_eq!(next[0].id.as_str(), "b1");
+}
+
+#[test]
+fn a_show_watched_lately_continues_with_its_next_episode() {
+    let hubs = vec![
+        hub(
+            HubKind::ContinueWatching,
+            vec![episode("film", "f", 600, Some("1700000100"))],
+        ),
+        hub(
+            HubKind::NextUp,
+            vec![
+                episode("yesterday", "a", 0, Some("1699913600")),
+                episode("minutes-ago", "b", 0, Some("2023-11-14T22:19:00Z")),
+                episode("last-month", "c", 0, Some("1697400000")),
+                episode("undated", "d", 0, None),
+            ],
+        ),
+    ];
+
+    let continuing = continue_items(&hubs, now());
+    let next = next_items(&hubs, &continuing);
+
+    let continuing: Vec<_> = continuing.iter().map(|item| item.id.as_str()).collect();
+    let next: Vec<_> = next.iter().map(|item| item.id.as_str()).collect();
+
+    assert_eq!(continuing, ["minutes-ago", "film", "yesterday"]);
+    assert_eq!(next, ["last-month", "undated"]);
 }
