@@ -835,6 +835,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again |
 | `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one |
 | `flows_test.WatchTest` | plays an episode and sees that its picture moves, pauses, seeks, turns the device, leaves and returns |
+| `film_test` | pauses a film, leaves for a moment and for a long time, and finds its picture and place again; turns a paused film and compares the picture; goes on to the next film and to another one |
 | `flows_test.HearTest` | plays an album with its words and its queue, and a channel of Live TV |
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
