@@ -18,6 +18,7 @@ DerivedData/
 !.env.example
 
 *.log
+__pycache__/
 
 /extensions/rezero-web-novel/assets/
 /extensions/rezero-web-novel/package/
