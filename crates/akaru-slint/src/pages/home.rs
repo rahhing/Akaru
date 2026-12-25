@@ -1,5 +1,6 @@
 mod airing;
 pub(crate) mod day;
+mod renewal;
 mod smart;
 
 use std::{
@@ -119,6 +120,7 @@ pub struct HomeController {
     airing: airing::State,
     day: day::State,
     smart: smart::State,
+    renewal: renewal::State,
     ctx: Rc<Context>,
     focus: RefCell<PageFocus>,
     continue_row: RowId,
@@ -197,6 +199,7 @@ impl HomeController {
             airing: airing::State::new(ctx, discover),
             day: day::State::new(),
             smart: smart::State::default(),
+            renewal: renewal::State::new(view.rails.clone()),
             ctx: ctx.clone(),
             focus: RefCell::new(PageFocus::with_chrome(
                 ui,
@@ -373,6 +376,7 @@ impl HomeController {
         });
         controller.connect_airing(ui);
         controller.load_libraries();
+        controller.keep_current();
         controller.display_layout(&data);
         controller.backdrop.refresh();
 
@@ -1815,6 +1819,7 @@ impl Controller for HomeController {
     fn leave(&self) {
         self.airing.stop();
         self.day.stop();
+        self.renewal.stop();
         if let Some(task) = self.libraries_task.borrow_mut().take() {
             task.abort();
         }

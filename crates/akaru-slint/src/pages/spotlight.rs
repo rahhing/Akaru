@@ -5,7 +5,8 @@ use std::{
 };
 
 use akaru_app::{
-    SearchArea, SearchConditions, SearchHit, SearchScope, SearchSlot, StageHit, TitleKind, arrange,
+    Card, SearchArea, SearchConditions, SearchHit, SearchScope, SearchSlot, StageHit, TitleKind,
+    arrange,
 };
 use akaru_focus::Key;
 use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
@@ -210,6 +211,8 @@ impl Spotlight {
             .filter(|reach| music || *reach != Reach::Music)
             .collect::<Vec<_>>();
 
+        let away = current != Page::Home;
+
         self.current.replace(current);
         self.covers.borrow_mut().clear();
         self.found.borrow_mut().clear();
@@ -222,6 +225,47 @@ impl Spotlight {
         self.refresh();
         data.set_open(true);
         data.set_refocus(data.get_refocus() + 1);
+
+        if away && !self.ctx.sample.get() {
+            self.renew_covers();
+        }
+    }
+
+    fn renew_covers(self: &Rc<Self>) {
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.ctx.spawn(
+            async move { app.currently_watching().await },
+            move |watching| {
+                if let (Some(this), Ok(watching)) = (weak.upgrade(), watching) {
+                    this.take_covers(&watching);
+                }
+            },
+        );
+    }
+
+    fn take_covers(&self, watching: &[Card]) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<SpotlightData>();
+
+        if !data.get_open() || *self.current.borrow() == Page::Home {
+            return;
+        }
+
+        let episodes = watching
+            .iter()
+            .map(|card| self.ctx.cards.wide(card))
+            .collect::<Vec<_>>();
+
+        ui.global::<HomeData>()
+            .set_continue_watching(ModelRc::new(VecModel::from(episodes)));
+
+        if !self.moved.get() && matches!(parse(&data.get_query()), Input::Empty) {
+            self.welcome(&ui, &data);
+        }
     }
 
     pub fn close(&self) {

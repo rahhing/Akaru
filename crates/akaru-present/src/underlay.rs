@@ -11,7 +11,9 @@ use std::{
     time::Instant,
 };
 
-use akaru_player::{GlRenderContext, GlRenderOptions, GlTarget, PlayerError, RenderSource};
+#[cfg(target_os = "macos")]
+use akaru_player::GlTarget;
+use akaru_player::{GlRenderContext, GlRenderOptions, PlayerError, RenderSource};
 use glow::HasContext;
 use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
 use slint::{ComponentHandle, GraphicsAPI, RenderingState, SetRenderingNotifierError, Window};
@@ -21,7 +23,7 @@ use slint::{Timer, TimerMode};
 #[cfg(target_os = "macos")]
 use crate::capture::FrameCapture;
 use crate::{
-    frost::{FrostFrame, FrostPass, FrostRegion, VideoFrame},
+    frost::{Effects, FrostFrame, FrostPass, FrostRegion, VideoFrame},
     host::{PresentationPath, PresenterStatistics},
     presenter::{FrameHook, ReadyHook, redraw_callback},
 };
@@ -46,7 +48,6 @@ impl From<SetRenderingNotifierError> for UnderlayError {
 }
 
 const SOFTWARE_RENDERERS: [&str; 3] = ["llvmpipe", "softpipe", "software"];
-const FEMTOVG_TARGETS_ARE_BOTTOM_UP: bool = true;
 const LOSES_ITS_WINDOW: bool = cfg!(target_os = "android");
 const FROST_TEXTURE_UNITS: [u32; 2] = [glow::TEXTURE0, glow::TEXTURE1];
 
@@ -455,32 +456,27 @@ impl UnderlayState {
         let started = Instant::now();
         let reworked = self.frost_regions.is_some() || self.video_frame.is_some();
         let saved = unsafe { SavedGlState::capture(gl, reworked) };
-        let target = GlTarget {
-            framebuffer: saved.draw_framebuffer,
-            width: saved.viewport[2],
-            height: saved.viewport[3],
-            flip_y: FEMTOVG_TARGETS_ARE_BOTTOM_UP,
-        };
         let update = render.update();
         let new_frame = update.new_frame
             && render
                 .next_frame()
                 .is_some_and(|frame| !frame.redraw && !frame.repeat);
-        let result = render.render(target);
 
-        if result.is_ok() && reworked {
-            self.frost.draw(
-                gl,
-                FrostFrame {
-                    framebuffer: name(target.framebuffer, glow::NativeFramebuffer),
-                    size: [target.width, target.height],
-                    origin: [0.0, 0.0],
-                    format: glow::RGBA8,
-                },
-                self.video_frame,
-                self.frost_regions.as_deref().unwrap_or_default(),
-            );
-        }
+        let result = self.frost.draw(
+            gl,
+            FrostFrame {
+                framebuffer: name(saved.draw_framebuffer, glow::NativeFramebuffer),
+                size: [saved.viewport[2], saved.viewport[3]],
+                origin: [0.0, 0.0],
+                format: glow::RGBA8,
+            },
+            Effects {
+                placed: self.video_frame,
+                regions: self.frost_regions.as_deref().unwrap_or_default(),
+            },
+            update.new_frame,
+            |target| render.render(target),
+        );
 
         unsafe { saved.restore(gl) };
 
@@ -534,6 +530,8 @@ impl UnderlayState {
         };
         let started = Instant::now();
         let new_frame = render.update().new_frame;
+
+        self.frost.forget_film();
 
         unsafe {
             let saved = SavedGlState::capture(gl, false);

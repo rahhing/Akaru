@@ -1282,13 +1282,16 @@ UI ─────────────────────────�
   the UI reads it on repaint. Discrete events go through an ordered listener. Statistics come from
   one snapshot call, not 34 property reads every 500 ms.
 - **Track choice.** `MediaSource::tracks` carries a `TrackPlan`: the languages and the subtitle mode
-  from the settings, and what the viewer last picked for this title. The session applies it when the
-  file opens and again when tracks are added later, and never after the viewer has picked a track of
-  that kind. `alang` and `sid` are set with the file, so the wrong dub is not heard first.
+  from the settings, and what the viewer last picked for this title. The session applies it in mpv's
+  `on_preloaded` hook, when the tracks are known and nothing plays yet: a track chosen just after the
+  start makes mpv read backwards while it seeks, and a film from a slow server then stands still.
+  Tracks added later are considered again, but never after the viewer has picked a track of that kind. `alang` and `sid` are set with the file, so the wrong dub is not heard first.
   `tracks/choice.rs` holds the rules: a remembered track is found by language, role, title,
   channels and at last its place among the others; without one the first wanted language wins,
   whole subtitles come before signs, commentary comes last, and a file with none of the languages
   keeps its own default. File names and addresses are never stored.
+- While a film opens, the snapshot stands at the position it was asked to start from. mpv names no
+  time before its first frame, and a zero in between would be reported to the server as progress.
 - **Linux media controls** expose the loaded movie, episode, or audio track through MPRIS2.
   Episode metadata includes the series and available season and episode numbers. Audio uses mpv
   tags and available server metadata. Artwork is a local file from the artwork cache or
@@ -1318,6 +1321,15 @@ UI ─────────────────────────�
   `PlayerSession::open(media, config)` is the one-call form. A session that renders through
   `vo=libmpv` must create its render context from `session.render_source()` **before** the first
   `loadfile`, so presenters start the session, attach, and load when ready.
+- **The sound output during a pause** (`output_rest.rs`). A desktop puts an output that plays
+  nothing to sleep after about five seconds, and waking it swallows the first moment of sound: with
+  EasyEffects in between, 110 to 130 ms on PipeWire even with a virtual card that wakes at once, and
+  more with real hardware. The video profile therefore feeds silence while the film is paused
+  (`audio-stream-silence`), so sound is back within 5 ms. After ten minutes the session lets the
+  output go, so a forgotten film does not hold it. Play then reopens it, seeks to the same spot and
+  waits 300 ms before it unpauses, so sound and picture start together. A pause during that wait
+  wins. Only `StartupProfile::render_api` has these limits (`output_rest`); seeking and lip sync
+  measured the same with and without them.
 - **Louder than the source.** Up to 100 % the volume is mpv's own and no filter is in the chain.
   Above that mpv stays at 100 and one labelled filter, `@akaru-loudness`, adds up to 9 dB in even
   steps, followed by a limiter at 0.97 of full scale so peaks do not clip. The gain moves by at most

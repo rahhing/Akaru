@@ -28,7 +28,7 @@ use wayland_client::{
 
 use crate::{
     FrostRegion, PresentationPath, PresenterStatistics, UnderlayError, VideoFrame,
-    presenter::{FrameHook, ReadyHook, VideoRect, redraw_callback},
+    presenter::{FrameHook, ReadyHook, VideoRect},
     subsurface::{egl::EglError, protocol::Surface},
 };
 
@@ -140,8 +140,7 @@ impl Geometry {
 #[derive(Clone)]
 struct Control {
     geometry: Option<Geometry>,
-    frost_regions: Option<Arc<[FrostRegion]>>,
-    video_frame: Option<VideoFrame>,
+    scene: Scene,
     settings: DisplayMatchSettings,
     closed: bool,
 }
@@ -187,8 +186,15 @@ impl Drop for Running {
     }
 }
 
+#[derive(Clone, Default, PartialEq)]
+struct Scene {
+    frost_regions: Option<Arc<[FrostRegion]>>,
+    video_frame: Option<VideoFrame>,
+}
+
 struct UiState {
     running: Running,
+    scene: RefCell<Scene>,
     subsurface: WlSubsurface,
     visible: Cell<bool>,
     ready: Cell<bool>,
@@ -215,8 +221,11 @@ impl UiState {
         {
             let mut control = self.running.shared.control.lock();
 
-            if control.geometry != geometry {
+            let scene = self.scene.borrow();
+
+            if control.geometry != geometry || control.scene != *scene {
                 control.geometry = geometry;
+                control.scene.clone_from(&scene);
 
                 let _ = self.running.wake.try_send(());
             }
@@ -247,7 +256,7 @@ impl UiState {
 pub struct WaylandSubsurfacePresenter {
     state: Rc<UiState>,
     renderer: String,
-    redraw: Arc<dyn Fn() + Send + Sync>,
+    redraw: Box<dyn Fn()>,
     _window: WindowHandle,
 }
 
@@ -263,8 +272,7 @@ impl WaylandSubsurfacePresenter {
         let shared = Arc::new(Shared {
             control: Mutex::new(Control {
                 geometry: None,
-                frost_regions: None,
-                video_frame: None,
+                scene: Scene::default(),
                 settings: DisplayMatchSettings::default(),
                 closed: false,
             }),
@@ -299,6 +307,7 @@ impl WaylandSubsurfacePresenter {
         let renderer = setup.recv().map_err(SubsurfaceError::ThreadExited)??;
         let state = Rc::new(UiState {
             running,
+            scene: RefCell::default(),
             subsurface,
             visible: Cell::new(true),
             ready: Cell::new(false),
@@ -309,6 +318,7 @@ impl WaylandSubsurfacePresenter {
         });
         let weak_state = Rc::downgrade(&state);
         let weak_component = component.as_weak();
+        let redrawn = component.as_weak();
 
         window
             .set_rendering_notifier(move |rendering, _| {
@@ -331,7 +341,11 @@ impl WaylandSubsurfacePresenter {
         Ok(Self {
             state,
             renderer,
-            redraw: redraw_callback(component),
+            redraw: Box::new(move || {
+                if let Some(component) = redrawn.upgrade() {
+                    component.window().request_redraw();
+                }
+            }),
             _window: handle,
         })
     }
@@ -359,22 +373,22 @@ impl WaylandSubsurfacePresenter {
     }
 
     pub(crate) fn set_frost_regions(&self, regions: Option<Arc<[FrostRegion]>>) {
-        let mut control = self.state.running.shared.control.lock();
-
-        if control.frost_regions != regions {
-            control.frost_regions = regions;
-
-            let _ = self.state.running.wake.try_send(());
-        }
+        self.change_scene(|scene| scene.frost_regions = regions);
     }
 
     pub(crate) fn set_video_frame(&self, frame: Option<VideoFrame>) {
-        let mut control = self.state.running.shared.control.lock();
+        self.change_scene(|scene| scene.video_frame = frame);
+    }
 
-        if control.video_frame != frame {
-            control.video_frame = frame;
+    fn change_scene(&self, change: impl FnOnce(&mut Scene)) {
+        let mut scene = self.state.scene.borrow_mut();
 
-            let _ = self.state.running.wake.try_send(());
+        let before = scene.clone();
+
+        change(&mut scene);
+
+        if *scene != before {
+            (self.redraw)();
         }
     }
 

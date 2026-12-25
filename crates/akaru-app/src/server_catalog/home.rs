@@ -1,5 +1,6 @@
 use akaru_servers::{Hub, HubKind, MediaKind};
 use futures_util::{StreamExt, stream};
+use time::OffsetDateTime;
 
 use super::continue_watching::{continue_items, hub_items, next_items};
 use crate::{
@@ -55,8 +56,41 @@ impl MediaProfile {
         rails: Vec<CatalogRail>,
     ) -> Result<(), MediaError> {
         let mixed = server.is_none();
-        let mut hubs = self.home_hubs(media, server).await?;
+        let hubs = self.home_hubs(media, server).await?;
 
+        self.fill_rails(hubs, mixed, &hero, rails);
+
+        Ok(())
+    }
+
+    pub(crate) async fn refresh_home(
+        &self,
+        media: &Media,
+        rails: Vec<CatalogRail>,
+    ) -> Result<(), MediaError> {
+        if media.downloads.is_offline_mode() {
+            return Ok(());
+        }
+
+        let hero = CollectionView::server(self.scope.child(), Vec::new(), self.profile.clone());
+        let (hubs, failure) = self.answered_hubs(media, None).await?;
+
+        if let Some(failure) = failure {
+            return Err(failure);
+        }
+
+        self.fill_rails(hubs, true, &hero, rails);
+
+        Ok(())
+    }
+
+    fn fill_rails(
+        &self,
+        mut hubs: Vec<Hub>,
+        mixed: bool,
+        hero: &CollectionView,
+        rails: Vec<CatalogRail>,
+    ) {
         for hub in &mut hubs {
             if matches!(hub.kind, HubKind::ContinueWatching | HubKind::NextUp) {
                 hub.items.retain(|item| self.can_continue(item));
@@ -64,7 +98,7 @@ impl MediaProfile {
         }
 
         let mut hero_cards = Vec::new();
-        let continuing = continue_items(&hubs);
+        let continuing = continue_items(&hubs, OffsetDateTime::now_utc());
 
         for rail in rails {
             let items = match rail.kind {
@@ -106,8 +140,6 @@ impl MediaProfile {
         }
 
         hero.replace(hero_cards);
-
-        Ok(())
     }
 
     pub(super) async fn home_hubs(
@@ -115,12 +147,22 @@ impl MediaProfile {
         media: &Media,
         server: Option<ServerId>,
     ) -> Result<Vec<Hub>, MediaError> {
+        self.answered_hubs(media, server)
+            .await
+            .map(|(hubs, _)| hubs)
+    }
+
+    async fn answered_hubs(
+        &self,
+        media: &Media,
+        server: Option<ServerId>,
+    ) -> Result<(Vec<Hub>, Option<MediaError>), MediaError> {
         if media.downloads.is_offline_mode() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), None));
         }
         self.restore(media).await?;
         if media.downloads.is_offline_mode() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), None));
         }
 
         let sessions = match server {
@@ -159,12 +201,12 @@ impl MediaProfile {
             }
         }
 
-        if let Some(error) = error.filter(|_| !any_success) {
+        if !any_success && let Some(error) = error {
             return Err(error);
         }
 
         self.drop_superseded(&mut hubs).await;
 
-        Ok(hubs)
+        Ok((hubs, error))
     }
 }

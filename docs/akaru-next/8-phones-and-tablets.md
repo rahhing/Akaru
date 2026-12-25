@@ -94,6 +94,9 @@ The sign of a missing picture stands above the words, and is left out where ther
   Home and "Why won't this play?" offer "Go online" (`Notices.action`, `go_online` in
   `pages/notice.rs`), which turns it off and loads the page again. Home leaves out the rows that need a
   server. The desktop offers "Open Downloads" instead.
+- The sheet "Why won't this play?" has room for two buttons on a slim phone. It leaves out "Try again"
+  while "Go online" is there, because a second try fails the same way, and "Close" beside two others:
+  the cross, a pull and a tap next to the sheet close it as well.
 - A sheet stands at the lower edge of a slim phone, over the bar, and goes with a pull downwards
   (`PulledSheet` in `components/overlay.slint`; `Modal`, `Drawer`, `PagePanel`, the source chooser
   and the notifications are built on it, and the panels of Home and of a title and the choice of a
@@ -463,6 +466,15 @@ device itself is still written every 10 seconds. The bell doesn't look for new e
 connections are probed once a minute instead of every 15 seconds, and one that nobody uses closes
 after five seconds, while the radio is awake anyway.
 
+An open Home asks its servers again as on the desktop (`pages/home/renewal.rs`). On a phone somebody
+looks at it while Akaru is shown. Its timer stops when Akaru is left. Whoever comes back after a
+minute or more has the new rows about five seconds later, and an open Home asks every five minutes,
+or every twenty when the device saves power or is too hot.
+
+A desktop feeds its sound output silence for ten minutes of a pause, so that the first moment of
+sound isn't swallowed (`output_rest`, 2.12). A phone leaves that out, because it would cost power for
+as long as the pause lasts.
+
 A new timer or loop on a phone has to say what ends it: `resting::follow` tells a page when Akaru is
 left and when somebody is back, `Device::pause_between_refreshes` is a pause that lasts until Akaru
 is on show.
@@ -726,6 +738,9 @@ which shape the window gets, where the picture lies in the player, and what the 
 - Closing the window pauses the film and keeps the place. So does a dark screen, and the film stays
   paused then.
 - When a film is over and nothing follows by itself, or it can't be played, the window closes.
+- A film that breaks off is opened again at its place (`pages/player/recovery.rs`). In the small window
+  it plays on, and the window stays open meanwhile (`has_run_out`). If nobody sees Akaru, it comes back
+  paused, and so does a paused film.
 - Android does not say why a small window ended, and makers tell the two signs, "stopped" and "large
   again", in different orders. `Switch` in `small_window/signs.rs` waits for both before it
   decides whether somebody returned or closed the window.

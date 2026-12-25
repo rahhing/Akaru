@@ -7,6 +7,7 @@ use crate::{
     markers::{Marker, active_marker, next_segment_start, previous_segment_start},
     media::{ExternalSubtitle, LoadMode, MediaSource},
     mpv::PropertyValue,
+    profile::KEEP_OUTPUT_AWAKE,
     snapshot::PlayerSnapshot,
     tracks::{TrackChoice, TrackId, TrackKind, TrackPlan, TrackSelection},
 };
@@ -175,6 +176,7 @@ impl MpvOp {
 pub(crate) enum LocalUpdate {
     Markers(Vec<Marker>),
     Loading {
+        start: Duration,
         markers: Vec<Marker>,
         side_files: Vec<ExternalSubtitle>,
         tracks: Option<Box<TrackPlan>>,
@@ -214,13 +216,32 @@ fn track_value(target: TrackTarget) -> PropertyValue {
     }
 }
 
+fn chosen_track(choice: TrackChoice) -> Option<PropertyValue> {
+    match choice {
+        TrackChoice::Keep => None,
+        TrackChoice::Select(id) => Some(track_value(TrackTarget::Track(id))),
+        TrackChoice::Off => Some(track_value(TrackTarget::Off)),
+    }
+}
+
 fn choice_op(kind: TrackKind, choice: TrackChoice) -> Option<MpvOp> {
-    let target = match choice {
-        TrackChoice::Keep => return None,
-        TrackChoice::Select(id) => TrackTarget::Track(id),
-        TrackChoice::Off => TrackTarget::Off,
-    };
-    Some(MpvOp::set(kind.selector_property(), track_value(target)))
+    chosen_track(choice).map(|track| MpvOp::set(kind.selector_property(), track))
+}
+
+pub(crate) fn first_tracks(selection: TrackSelection) -> CommandPlan {
+    let ops = [
+        (TrackKind::Audio, selection.audio),
+        (TrackKind::Subtitle, selection.subtitle),
+    ]
+    .into_iter()
+    .filter_map(|(kind, choice)| {
+        let name = format!("file-local-options/{}", kind.selector_property());
+
+        chosen_track(choice).map(|track| MpvOp::set(&name, track))
+    })
+    .collect();
+
+    CommandPlan::ops(ops)
 }
 
 pub(crate) const SPEED_RANGE: (f64, f64) = (0.25, 4.0);
@@ -319,6 +340,7 @@ fn compile_alone(
                 tolerate_failure: false,
             }],
             local: (*mode == LoadMode::Replace).then(|| LocalUpdate::Loading {
+                start: media.start.unwrap_or_default(),
                 markers: media.markers.clone(),
                 side_files: media.external_subtitles.clone(),
                 tracks: media.tracks.clone(),
@@ -554,6 +576,28 @@ fn compile_alone(
         PlayerCommand::ReloadAudioOutput => CommandPlan::ops(vec![MpvOp::command(&["ao-reload"])]),
     };
     Ok(plan)
+}
+
+pub(crate) fn release_output() -> CommandPlan {
+    CommandPlan::ops(vec![
+        MpvOp::set(KEEP_OUTPUT_AWAKE, PropertyValue::Flag(false)),
+        MpvOp::tolerant(&["ao-reload"]),
+    ])
+}
+
+pub(crate) fn reopen_output() -> CommandPlan {
+    CommandPlan::ops(vec![
+        MpvOp::set(KEEP_OUTPUT_AWAKE, PropertyValue::Flag(true)),
+        MpvOp::tolerant(&["ao-reload"]),
+    ])
+}
+
+pub(crate) fn wake_output() -> CommandPlan {
+    let mut plan = reopen_output();
+
+    plan.ops
+        .push(MpvOp::tolerant(&["seek", "0", "relative+exact"]));
+    plan
 }
 
 pub(crate) const ADD_SUBTITLE: &str = "sub-add";

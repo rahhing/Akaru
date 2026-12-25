@@ -9,9 +9,10 @@ mod step;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    time::Duration,
 };
 
-use akaru_app::{AniListId, AniListKind, TitleKey, link::InviteText};
+use akaru_app::{AniListId, AniListKind, TitleKey, VersionId, link::InviteText};
 use akaru_focus::Target;
 use slint::ComponentHandle;
 
@@ -38,6 +39,8 @@ use crate::{
     roam::Roam,
     shell::Shell,
 };
+
+const LONGEST_SAVE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Video {
@@ -197,8 +200,55 @@ impl Router {
             && self.pending.borrow().is_none()
     }
 
+    fn returns_to_the_film(&self, page: &Page) -> bool {
+        let Page::Player(request) = page else {
+            return false;
+        };
+        let Some((title, version)) = request.server_item() else {
+            return false;
+        };
+
+        self.keeps_the_film(&title, version)
+    }
+
+    fn keeps_the_film(&self, title: &TitleKey, version: Option<&VersionId>) -> bool {
+        let player = self
+            .active
+            .borrow()
+            .clone()
+            .filter(|player| player.is_playing(title, version));
+
+        let Some(player) = player else {
+            return false;
+        };
+
+        self.cancel_navigation();
+        self.ctx.failure.clear(&self.ctx);
+        self.spotlight.close();
+        player.keep_watching();
+
+        true
+    }
+
     pub fn open(&self, page: Page) {
+        if self.returns_to_the_film(&page) {
+            return;
+        }
         if self.shows(&page) {
+            let is_over = self
+                .active
+                .borrow()
+                .as_ref()
+                .is_some_and(|controller| controller.is_over());
+            let has_moved_on = matches!(
+                &page,
+                Page::Player(request)
+                    if matches!(request.server_item(), Some((TitleKey::Server { .. }, _)))
+            );
+
+            if is_over || has_moved_on {
+                self.start(page);
+            }
             return;
         }
 
@@ -277,6 +327,13 @@ impl Router {
     }
 
     fn cancel_navigation(&self) {
+        self.drop_navigation();
+        if let Some(controller) = self.active.borrow().as_ref() {
+            controller.stay();
+        }
+    }
+
+    fn drop_navigation(&self) {
         self.source_destination.borrow_mut().take();
         if let Some(pending) = self.pending.borrow_mut().take() {
             pending.task.abort();
@@ -290,7 +347,7 @@ impl Router {
 
     fn navigate(&self, mut history: RouteHistory, mut saved: Option<Checkpoint>) {
         self.ctx.failure.clear(&self.ctx);
-        self.cancel_navigation();
+        self.drop_navigation();
 
         if matches!(
             history.current(),
@@ -342,8 +399,20 @@ impl Router {
             .then(|| app.tracking().ok())
             .flatten();
 
+        let saved_position = self
+            .active
+            .borrow()
+            .as_ref()
+            .and_then(|controller| controller.hold());
+
         let task = self.ctx.spawn(
-            async move { load(&app, page, clip, first, preview).await },
+            async move {
+                if let Some(saved) = saved_position {
+                    let _ = tokio::time::timeout(LONGEST_SAVE, saved).await;
+                }
+
+                load(&app, page, clip, first, preview).await
+            },
             move |result| {
                 let Some(router) = weak
                     .upgrade()
@@ -358,8 +427,18 @@ impl Router {
                 }
 
                 match result {
+                    Ok((_, Content::Player(prepared)))
+                        if prepared.remote.as_ref().is_some_and(|remote| {
+                            router.keeps_the_film(
+                                remote.key(),
+                                Some(&remote.session().source.version),
+                            )
+                        }) => {}
                     Ok((page, content)) => router.finish_navigation(history, saved, page, content),
                     Err(error) => {
+                        if let Some(controller) = router.active.borrow().as_ref() {
+                            controller.stay();
+                        }
                         router.link.route_failed(&requested_page);
                         if let (Page::Player(request), PageError::Play(problem)) =
                             (&requested_page, &error)
@@ -654,7 +733,7 @@ impl Router {
     }
 
     pub fn leave(&self) {
-        self.cancel_navigation();
+        self.drop_navigation();
         self.spotlight.close();
 
         let controller = self.active.borrow_mut().take();

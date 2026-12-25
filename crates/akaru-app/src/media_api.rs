@@ -4,10 +4,11 @@ use akaru_types::{IdLinks, TvdbId};
 use zeroize::Zeroizing;
 
 use crate::{
-    App, Availability, CachedImage, CatalogKind, CollectionView, HomeView, ImageFit, ImageSize,
-    LibraryId, MediaBrowserKind, MediaError, PlayLink, PlayLinkError, PlayMode, PlayOptions,
-    PlayTarget, PlaybackSession, ServerId, ServerLibrary, ServerLibraryQuery, ServerSummary,
-    ServerTitleView, SignInId, SignInState, TitleKey, TmdbKey, TmdbKind, context::scoped_read,
+    App, Availability, CachedImage, Card, CatalogKind, CatalogRail, CollectionView, HomeView,
+    ImageFit, ImageSize, LibraryId, MediaBrowserKind, MediaError, PlayLink, PlayLinkError,
+    PlayMode, PlayOptions, PlayTarget, PlaybackSession, ServerId, ServerLibrary,
+    ServerLibraryQuery, ServerSummary, ServerTitleView, SignInId, SignInState, TitleKey, TmdbKey,
+    TmdbKind, context::scoped_read,
 };
 
 impl App {
@@ -103,6 +104,18 @@ impl App {
             .await?;
 
         Ok(view)
+    }
+
+    pub async fn refresh_server_home(&self, rails: Vec<CatalogRail>) -> Result<(), MediaError> {
+        self.with_media(|media, owner| async move { owner.refresh_home(&media, rails).await })
+            .await
+    }
+
+    pub async fn currently_watching(&self) -> Result<Vec<Card>, MediaError> {
+        self.with_media(
+            |media, owner| async move { owner.shelf_continue(&media, None, None).await },
+        )
+        .await
     }
 
     pub async fn server_libraries(

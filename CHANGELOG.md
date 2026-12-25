@@ -65,6 +65,26 @@
 - Let a screen reader reach the buttons inside of rows, tiles and chips, such as the ones to
   save a chapter or to add a track to the queue.
 - Showed the first letter of the name in the setup while it is typed.
+- Fixed films that stood still right after they opened when the server needed a moment to
+  send them. The audio and the subtitles are now chosen before a film starts, not after.
+- Showed the next episode of a show in Continue watching when the show was watched in the
+  last two weeks. It used to stay in Next up until the episode was started.
+- Brought Continue watching up to date after every film: Home used to load before the
+  server knew the new position. An open Home and the covers in Spotlight now keep up too.
+- Kept the place in an episode that is closed right after it opens. For a moment the
+  player used to stand at 0:00 and could tell the server so.
+- Stopped marking an episode as watched, and moving on to the next one, when the server
+  broke off in the middle of it.
+- Let a film go on when it is opened again while it plays, instead of loading it anew.
+- Made the player ask again when the server is busy or the connection breaks, from the
+  same place. Only when that fails does it say why, and it offers "Try again".
+- Brought the sound back together with the picture after a pause. The sound output fell
+  asleep after a few seconds and the first moment was lost while it woke up.
+- Made the player move smoothly when the episode list opens or closes. The film is no
+  longer drawn again for every step, and film and controls move in the same step.
+- Fixed picture in picture staying large after full screen or a maximized window.
+  The small player keeps the shape of the video and stays above other windows on
+  Windows, X11 and KDE Plasma Wayland when the desktop allows it.
 - Made the manga reader show two pages side by side when the window is wide enough,
   one page when it is not, and one long strip for webtoons. "Automatic" is the new
   default, and the other modes can still be chosen.

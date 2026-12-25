@@ -37,7 +37,7 @@ export component Panel inherits Rectangle {
     border-width: 1px;
     border-color: Overlay.light.with-alpha(0.13);
     background: PlayerStage.sheet;
-    backdrop-blur: root.presence * PlayerStage.blur;
+    backdrop-blur: PlayerStage.blur > 0px ? root.presence * PlayerStage.blur : 0px;
     drop-shadow-color: Overlay.dark.with-alpha(0.5);
     drop-shadow-offset-y: 14px;
     drop-shadow-blur: 40px;

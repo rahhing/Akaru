@@ -75,6 +75,9 @@ impl Router {
             router.ctx.failure.clear(&router.ctx)
         });
         bind!(weak, failure.on_retry, |router| router.retry_playback());
+        bind!(weak, failure.on_try_again, |router| {
+            router.ctx.failure.try_again(&router.ctx)
+        });
 
         menu.set_quick_enabled(true);
         bind!(weak, menu.on_quick, |router, owner, id, title, x, y| {

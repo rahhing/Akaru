@@ -25,7 +25,10 @@ use akaru_player::{
     markers::{Marker, MarkerKind},
     tracks::{Track, TrackKind, TrackPreferences},
 };
-use tokio::{sync::mpsc, task::JoinHandle};
+use tokio::{
+    sync::{mpsc, oneshot},
+    task::JoinHandle,
+};
 
 use crate::{
     navigation::{PlayRequest, StreamTarget},
@@ -1176,6 +1179,7 @@ impl Remote {
 enum TimelineMessage {
     Report(PlaybackEvent, PlaybackProgress),
     Played(u64),
+    Delivered(oneshot::Sender<()>),
 }
 
 #[derive(Default)]
@@ -1279,7 +1283,7 @@ impl Timeline {
         prepared: &Prepared,
         previous: Option<tokio::task::JoinHandle<()>>,
         activity: Option<(Arc<TrackingProfile>, Option<ActivityCategory>)>,
-        mut rewatch: Option<tokio::sync::oneshot::Sender<()>>,
+        mut rewatch: Option<oneshot::Sender<()>>,
     ) -> Option<(Self, tokio::task::JoinHandle<()>)> {
         if prepared.trailer.is_some() || prepared.web.is_some() {
             return None;
@@ -1353,6 +1357,11 @@ impl Timeline {
                             let _recorded =
                                 profile.record_playback_time(server.as_ref(), audio, anime, millis);
                         }
+                        continue;
+                    }
+                    TimelineMessage::Delivered(done) => {
+                        let _ = done.send(());
+
                         continue;
                     }
                 };
@@ -1456,7 +1465,7 @@ impl Timeline {
             remote.playback.set_loading(self.loading.goes_on(now));
         }
 
-        let position = if snapshot.phase == PlaybackPhase::Ended {
+        let position = if snapshot.has_ended() {
             snapshot
                 .duration
                 .or(part.duration)
@@ -1544,6 +1553,23 @@ impl Timeline {
                 && u128::from(self.latest.position.as_millis()) * 100
                     >= u128::from(duration.as_millis()) * u128::from(percent)
         })
+    }
+
+    pub fn settle(&mut self) -> oneshot::Receiver<()> {
+        let (done, delivered) = oneshot::channel();
+
+        if self.started && !self.ended {
+            if self.reached || self.at_threshold() {
+                self.finish(false);
+            } else {
+                self.flush_clock();
+                self.send_state(true);
+            }
+        }
+
+        let _ = self.send.send(TimelineMessage::Delivered(done));
+
+        delivered
     }
 
     pub fn finish_replacement(&mut self, offered: bool) {
@@ -1683,6 +1709,45 @@ mod timeline_tests {
             finish(None, 82000, Some(true)),
             (PlaybackEvent::Stopped, 82000)
         );
+    }
+
+    #[test]
+    fn leaving_first_saves_the_position_and_only_ends_what_was_finished() {
+        let settled = |position| {
+            let (send, mut receive) = mpsc::unbounded_channel();
+            let mut timeline = Timeline {
+                send,
+                clock: PlaybackClock::default(),
+                latest: PlaybackProgress {
+                    position: MediaDuration::from_millis(position),
+                    duration: Some(MediaDuration::from_millis(100000)),
+                    ..Default::default()
+                },
+                started: true,
+                ended: false,
+                state: None,
+                loading: StreamLoading::default(),
+                joins_loading: false,
+                plex_threshold: None,
+                reached: false,
+            };
+
+            let delivered = timeline.settle();
+
+            let Ok(TimelineMessage::Report(event, progress)) = receive.try_recv() else {
+                panic!()
+            };
+            let Ok(TimelineMessage::Delivered(done)) = receive.try_recv() else {
+                panic!()
+            };
+
+            done.send(()).unwrap();
+            delivered.blocking_recv().unwrap();
+            (event, progress.position.as_millis())
+        };
+
+        assert_eq!(settled(40000), (PlaybackEvent::Paused, 40000));
+        assert_eq!(settled(93000), (PlaybackEvent::Completed, 93000));
     }
 
     #[test]

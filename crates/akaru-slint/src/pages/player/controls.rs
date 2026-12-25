@@ -72,9 +72,22 @@ pub(super) struct Shown {
     pub skip: bool,
     pub up_next: bool,
     pub in_sheet: bool,
+    pub compact: bool,
 }
 
 pub(super) fn keys(style: PlayerStyle, shown: Shown) -> Vec<i32> {
+    if shown.compact {
+        let mut keys = vec![BACK, PLAY, PICTURE_IN_PICTURE];
+
+        if shown.up_next {
+            keys.extend([PLAY_NEXT, CANCEL_NEXT]);
+        } else if shown.skip {
+            keys.push(SKIP_MARKER);
+        }
+
+        return keys;
+    }
+
     let order = match style {
         PlayerStyle::Islands => ISLANDS,
         PlayerStyle::Floating => FLOATING,
@@ -121,6 +134,7 @@ mod tests {
         skip: false,
         up_next: false,
         in_sheet: false,
+        compact: false,
     };
 
     #[test]

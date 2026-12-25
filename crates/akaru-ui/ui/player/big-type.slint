@@ -25,7 +25,7 @@ export component BigTypeControls inherits ControlsLayout {
     Rectangle {
         y: 0px;
         height: 160px;
-        opacity: root.bare;
+        opacity: root.bare * root.presence;
         visible: !root.embedded;
         background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.45) 0%, transparent 100%);
     }
@@ -33,20 +33,24 @@ export component BigTypeControls inherits ControlsLayout {
     Rectangle {
         y: parent.height - self.height;
         height: max(300px, parent.height * 0.46);
-        opacity: root.bare;
+        opacity: root.bare * root.presence;
         background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.88) 0%, Overlay.dark.with-alpha(0.5) 48%, transparent 100%);
     }
 
-    back := BackButton {
+    Rectangle {
         visible: !root.embedded;
+        opacity: root.presence;
         x: root.side - 11px;
         y: 26px - root.lift;
-        glyph: 28px;
+        width: back.width;
+        height: back.height;
+
+        back := BackButton { glyph: 28px; }
     }
 
     if !root.embedded: VerticalLayout {
         visible: root.titled * (1 - root.listed) > 0;
-        opacity: root.titled * (1 - root.listed);
+        opacity: root.titled * (1 - root.listed) * root.presence;
         x: root.side;
         y: root.base-line - root.line - self.height - 10px;
         width: parent.width - 2 * root.side;
@@ -72,6 +76,7 @@ export component BigTypeControls inherits ControlsLayout {
     }
 
     controls := TouchArea {
+        opacity: root.presence;
         x: root.side;
         y: root.base-line - root.line;
         width: parent.width - 2 * root.side;

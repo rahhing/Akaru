@@ -68,6 +68,9 @@ pub(crate) enum MpvEvent {
     Seek,
     PlaybackRestart,
     QueueOverflow,
+    Hook {
+        id: u64,
+    },
     Other,
 }
 
@@ -151,6 +154,9 @@ pub(crate) fn convert_event(event: *mut sys::mpv_event) -> MpvEvent {
         sys::mpv_event_id_MPV_EVENT_SEEK => MpvEvent::Seek,
         sys::mpv_event_id_MPV_EVENT_PLAYBACK_RESTART => MpvEvent::PlaybackRestart,
         sys::mpv_event_id_MPV_EVENT_QUEUE_OVERFLOW => MpvEvent::QueueOverflow,
+        sys::mpv_event_id_MPV_EVENT_HOOK if !event.data.is_null() => MpvEvent::Hook {
+            id: unsafe { &*event.data.cast::<sys::mpv_event_hook>() }.id,
+        },
         _ => MpvEvent::Other,
     }
 }

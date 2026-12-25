@@ -234,6 +234,7 @@ impl Router {
 
             match pressed.routed().intent {
                 Some(Intent::Activate) if offers_another => failure.invoke_retry(),
+                Some(Intent::Activate) if failure.get_can_try_again() => failure.invoke_try_again(),
                 Some(Intent::Back | Intent::Dismiss | Intent::Activate) => failure.invoke_dismiss(),
                 _ => {}
             }

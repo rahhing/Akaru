@@ -12,6 +12,7 @@ use akaru_testkit::{
     contract::{SourceSample, check_source},
 };
 use akaru_types::{ServerId, ServerItemId};
+use serde_json::json;
 use url::Url;
 
 #[tokio::test]
@@ -722,6 +723,46 @@ async fn plex_meets_the_media_server_contract() {
     };
 
     check_source(&client, &sample).await;
+
+    replay.finish();
+}
+
+#[tokio::test]
+async fn the_next_episode_carries_the_date_its_show_was_last_watched() {
+    let episode = |id: &str, show: &str, offset: u32| {
+        json!({
+            "ratingKey":id, "grandparentRatingKey":show, "grandparentTitle":show, "type":"episode",
+            "title":id, "parentIndex":1, "index":10, "viewOffset":offset, "duration":1_440_000
+        })
+    };
+    let steps = json!([
+        {"method":"GET","path":"/identity","response":{"MediaContainer":{"machineIdentifier":"plex-server"}}},
+        {"method":"GET","path":"/hubs","response":{"MediaContainer":{"Hub":[
+            {"hubIdentifier":"home.ondeck","Metadata":[episode("110","11",0),episode("210","21",0),episode("310","31",60_000)]}
+        ]}}},
+        {"method":"GET","path":"/library/metadata/11,21","response":{"MediaContainer":{"Metadata":[
+            {"ratingKey":"11","title":"Eleven","type":"show","lastViewedAt":1_700_000_000}
+        ]}}}
+    ]);
+    let replay = Replay::start(&steps.to_string());
+    let client = PlexClient::connect(
+        ServerHttp::new().unwrap(),
+        ClientIdentity::generate(),
+        ServerId::new("plex-server"),
+        vec![Endpoint::lan_http(replay.base.clone())],
+        Token::new("test-token"),
+    )
+    .await
+    .unwrap();
+
+    let hubs = Hubs::hubs(&client, None, 24).await.unwrap();
+    let dates: Vec<_> = hubs[0]
+        .items
+        .iter()
+        .map(|item| item.last_played.as_deref())
+        .collect();
+
+    assert_eq!(dates, [Some("1700000000"), None, None]);
 
     replay.finish();
 }

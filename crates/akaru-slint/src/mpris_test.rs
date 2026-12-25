@@ -406,6 +406,13 @@ fn mpris_commands_control_a_loaded_player() {
     });
 
     let proxy = runtime.block_on(proxy(&client, &name, PLAYER));
+
+    wait_for(&pump, "the length of the film", || {
+        runtime
+            .block_on(read_metadata(&proxy))
+            .contains_key("mpris:length")
+    });
+
     let (track, jumps) = runtime.block_on(async {
         let metadata = read_metadata(&proxy).await;
         let seeked = proxy.receive_signal("Seeked").await.unwrap();

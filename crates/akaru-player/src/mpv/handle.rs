@@ -161,6 +161,20 @@ impl MpvHandle {
         MpvErrorCode::check(status).map_err(|code| PlayerError::ObserveFailed { name, code })
     }
 
+    pub(crate) fn stop_before_playing(&self) -> Result<(), PlayerError> {
+        let status = unsafe { sys::mpv_hook_add(self.as_ptr(), 0, c"on_preloaded".as_ptr(), 0) };
+
+        MpvErrorCode::check(status).map_err(PlayerError::HookRefused)
+    }
+
+    pub(crate) fn go_on_playing(&self, hook: u64) {
+        if let Err(code) =
+            MpvErrorCode::check(unsafe { sys::mpv_hook_continue(self.as_ptr(), hook) })
+        {
+            tracing::warn!(?code, "mpv did not go on with a file");
+        }
+    }
+
     pub(crate) fn command_async(&self, userdata: u64, args: &[String]) -> Result<(), MpvErrorCode> {
         let owned: Vec<CString> = args
             .iter()

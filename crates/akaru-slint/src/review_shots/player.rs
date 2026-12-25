@@ -238,6 +238,88 @@ fn opened(width: u32, height: u32) -> (Pump, AppWindow, SlintContext) {
     (pump, ui, context)
 }
 
+#[test]
+fn compact_player_clears_all_glass_even_during_a_hint() {
+    let (pump, ui, _context) = opened(1160, 720);
+    let video = ui.global::<VideoData>();
+
+    video.set_toast("Saved".into());
+    frames(&pump, 10);
+
+    assert!(!glass(&ui).is_empty());
+
+    video.set_compact(true);
+    ui.window().set_size(PhysicalSize::new(320, 180));
+    frames(&pump, 2);
+
+    assert!(glass(&ui).is_empty());
+
+    video.set_status("Waiting".into());
+    video.set_up_next("Next".into());
+    frames(&pump, 20);
+
+    assert!(glass(&ui).is_empty());
+
+    video.set_compact(false);
+    frames(&pump, 20);
+
+    assert!(!glass(&ui).is_empty());
+}
+
+#[test]
+fn compact_player_at_320_pixels_keeps_the_buttons_and_line_apart() {
+    let (pump, ui, _context) = opened(1160, 720);
+    let video = ui.global::<VideoData>();
+    let action = Rc::new(Cell::new(""));
+    let report = |name| {
+        let action = action.clone();
+
+        move || action.set(name)
+    };
+
+    video.on_back(report("close"));
+    video.on_toggle_pip(report("restore"));
+    video.on_toggle_pause(report("pause"));
+    video.on_skip_marker(report("skip"));
+    video.on_play_next(report("next"));
+    video.on_cancel_next(report("cancel"));
+
+    let seek = report("seek");
+
+    video.on_seek_to(move |fraction| {
+        if (fraction - 0.5).abs() < 0.01 {
+            seek();
+        }
+    });
+    video.set_skip_label("Skip credits".into());
+    video.set_compact(true);
+    ui.window().set_size(PhysicalSize::new(320, 180));
+    frames(&pump, 20);
+
+    let check = |x, y, expected| {
+        point(&ui, x, y);
+        frames(&pump, 2);
+
+        assert!(video.get_pointer_on_controls(), "{expected}");
+
+        click(&ui, x, y);
+
+        assert_eq!(action.replace(""), expected);
+    };
+
+    check(28.0, 28.0, "close");
+    check(292.0, 28.0, "restore");
+    check(160.0, 90.0, "pause");
+    check(252.0, 90.0, "skip");
+    check(160.0, 160.0, "seek");
+
+    video.set_up_next("Next".into());
+    frames(&pump, 20);
+
+    check(48.0, 90.0, "cancel");
+    check(252.0, 90.0, "next");
+}
+
 fn point(ui: &AppWindow, x: f32, y: f32) {
     ui.window().dispatch_event(WindowEvent::PointerMoved {
         position: LogicalPosition::new(x, y),

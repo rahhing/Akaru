@@ -5,8 +5,12 @@ use akaru_player::PlayerSnapshot;
 
 #[cfg_attr(mobile, path = "pip/unavailable.rs")]
 mod compact;
+#[cfg(target_os = "linux")]
+mod kwin;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(not(mobile))]
+mod transition;
 
 pub(super) use compact::Compact;
 
@@ -76,7 +80,7 @@ pub(super) use macos::{NativePip, restore_window, supported as native_supported}
 pub(super) enum Pip {
     #[cfg(target_os = "macos")]
     Native(NativePip),
-    Compact(Compact),
+    Compact(std::rc::Rc<Compact>),
 }
 
 impl Pip {

@@ -46,6 +46,8 @@ pub enum PlayerError {
     #[cfg(target_os = "android")]
     #[error("ffmpeg refused the Java machine of this device ({0})")]
     JavaMachineRefused(i32),
+    #[error("mpv does not stop before a file plays: {0}")]
+    HookRefused(MpvErrorCode),
     #[error("mpv rejected option {name}: {code}")]
     OptionRejected { name: String, code: MpvErrorCode },
     #[error("mpv rejected stream protocol {scheme}: {code}")]

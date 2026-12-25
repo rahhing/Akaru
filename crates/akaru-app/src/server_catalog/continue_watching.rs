@@ -18,6 +18,7 @@ use crate::{
 };
 
 const HISTORY_TIMEOUT: Duration = Duration::from_secs(4);
+const WATCHING_NOW: time::Duration = time::Duration::days(14);
 
 impl MediaProfile {
     pub(super) async fn drop_superseded(&self, hubs: &mut [Hub]) {
@@ -80,12 +81,14 @@ impl MediaProfile {
         mappings: Option<&Index>,
     ) -> Result<Vec<Card>, MediaError> {
         let mut hubs = self.home_hubs(media, None).await?;
+        let now = OffsetDateTime::now_utc();
 
         for hub in &mut hubs {
-            hub.items.retain(|item| self.in_progress(item));
+            hub.items
+                .retain(|item| is_being_watched(item, now) && self.can_continue(item));
         }
 
-        let items = continue_items(&hubs)
+        let items = continue_items(&hubs, now)
             .into_iter()
             .cloned()
             .collect::<Vec<_>>();
@@ -192,13 +195,17 @@ impl MediaProfile {
         self.ensure_current(&session)?;
         self.drop_superseded(&mut hubs).await;
 
+        let now = OffsetDateTime::now_utc();
+
         for hub in &mut hubs {
             hub.items.retain(|item| {
-                item.library.as_ref().is_none_or(|id| id == &library) && self.in_progress(item)
+                item.library.as_ref().is_none_or(|id| id == &library)
+                    && is_being_watched(item, now)
+                    && self.can_continue(item)
             });
         }
 
-        let cards = continue_items(&hubs)
+        let cards = continue_items(&hubs, now)
             .into_iter()
             .map(|item| self.remember(item.clone()))
             .collect();
@@ -208,10 +215,6 @@ impl MediaProfile {
             cards,
             self.profile.clone(),
         ))
-    }
-
-    fn in_progress(&self, item: &Item) -> bool {
-        !item.progress.is_zero() && self.can_continue(item)
     }
 
     pub(super) fn can_continue(&self, item: &Item) -> bool {
@@ -292,7 +295,16 @@ pub(super) fn has_catalog_ids(ids: &IdLinks) -> bool {
         || ids.imdb.is_some()
 }
 
-pub(super) fn continue_items(hubs: &[Hub]) -> Vec<&Item> {
+fn is_being_watched(item: &Item, now: OffsetDateTime) -> bool {
+    !item.progress.is_zero()
+        || item
+            .last_played
+            .as_deref()
+            .and_then(last_watched)
+            .is_some_and(|watched| watched >= (now - WATCHING_NOW).unix_timestamp_nanos())
+}
+
+pub(super) fn continue_items(hubs: &[Hub], now: OffsetDateTime) -> Vec<&Item> {
     let mut items = hub_items(hubs, HubKind::ContinueWatching);
 
     let mut seen: BTreeSet<_> = items.iter().map(|item| item.key.clone()).collect();
@@ -300,7 +312,7 @@ pub(super) fn continue_items(hubs: &[Hub]) -> Vec<&Item> {
     items.extend(
         hub_items(hubs, HubKind::NextUp)
             .into_iter()
-            .filter(|item| !item.progress.is_zero() && seen.insert(item.key.clone())),
+            .filter(|item| is_being_watched(item, now) && seen.insert(item.key.clone())),
     );
 
     let mut series = BTreeSet::new();
@@ -330,10 +342,9 @@ pub(super) fn next_items<'a>(hubs: &'a [Hub], continuing: &[&Item]) -> Vec<&'a I
     hub_items(hubs, HubKind::NextUp)
         .into_iter()
         .filter(|item| {
-            item.progress.is_zero()
-                && !continuing
-                    .iter()
-                    .any(|other| same_continue_title(item, other))
+            !continuing
+                .iter()
+                .any(|other| same_continue_title(item, other))
         })
         .collect()
 }

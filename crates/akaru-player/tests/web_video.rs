@@ -99,6 +99,7 @@ fn an_expired_stream_is_distinct_from_a_missing_file() {
         .unwrap();
 
     assert!(failed.address_refused);
+    assert_eq!(failed.http_error, Some(403));
 
     let dir = tempfile::tempdir().unwrap();
     let absent = MediaSource::new(dir.path().join("missing.mp4").display().to_string());
@@ -112,6 +113,7 @@ fn an_expired_stream_is_distinct_from_a_missing_file() {
         .unwrap();
 
     assert!(!missing.address_refused);
+    assert_eq!(missing.http_error, None);
 }
 
 #[test]
@@ -144,8 +146,25 @@ fn a_stream_that_expires_while_it_plays_says_so() {
         .unwrap();
 
     assert!(ended.address_refused);
+    assert!(ended.is_cut_off());
+    assert!(!ended.has_ended());
     assert!(ended.position < Duration::from_secs(6));
     assert_eq!(ended.duration, Some(Duration::from_secs(60)));
+}
+
+#[test]
+fn a_film_that_reaches_its_end_was_not_cut_off() {
+    let address = serve(|asked, client| send_part(asked, client, usize::MAX / 2));
+    let source =
+        MediaSource::new(format!("{address}/film.wav")).starting_at(Duration::from_secs(59));
+    let probe = Probe::open(&HeadlessHarness, source).unwrap();
+
+    let ended = probe
+        .wait_for("the end of the film", |s| s.phase == PlaybackPhase::Ended)
+        .unwrap();
+
+    assert!(ended.has_ended());
+    assert!(!ended.is_cut_off());
 }
 
 #[test]
@@ -178,4 +197,5 @@ fn a_refused_subtitle_says_nothing_about_the_video() {
         .unwrap();
 
     assert!(!playing.address_refused);
+    assert_eq!(playing.http_error, None);
 }

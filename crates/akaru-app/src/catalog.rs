@@ -11,7 +11,7 @@ use parking_lot::Mutex;
 use tokio::sync::broadcast::error::RecvError;
 
 pub(crate) use self::anilist_card::anilist_card;
-use crate::{MediaError, Subscription, View, ViewSubscription, ViewUpdate};
+use crate::{MediaError, Subscription, Vector, View, ViewSubscription, ViewUpdate};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
@@ -278,8 +278,22 @@ impl CollectionView {
         let mut values = self.view.state().values.lock();
 
         *self.total.lock() = Some(cards.len());
-        values.clear();
-        values.append(cards.into_iter().collect());
+        values.truncate(cards.len());
+
+        let shown = values.len();
+        let mut cards = cards.into_iter();
+
+        for (index, card) in cards.by_ref().take(shown).enumerate() {
+            if values[index] != card {
+                values.set(index, card);
+            }
+        }
+
+        let added = cards.collect::<Vector<_>>();
+
+        if !added.is_empty() {
+            values.append(added);
+        }
     }
 
     fn load_remote(&self, remote: &RemotePaging) -> bool {

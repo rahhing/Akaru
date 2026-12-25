@@ -132,6 +132,18 @@ pub fn connect(ui: &AppWindow, frames: Rc<Frames>) {
 
                 if let Some(ui) = weak.upgrade() {
                     form::show_seen(&ui, seen);
+
+                    let data = ui.global::<VideoData>();
+
+                    if (matches!(
+                        event,
+                        WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
+                    ) && data.get_compact())
+                        || (matches!(event, WindowEvent::RedrawRequested)
+                            && data.get_window_transition())
+                    {
+                        data.invoke_compact_window_changed();
+                    }
                 }
 
                 match event {

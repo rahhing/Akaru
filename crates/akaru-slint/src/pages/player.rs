@@ -11,7 +11,8 @@ use std::{
 };
 
 use akaru_app::{
-    BingeCountdown, NextAction, PlaybackPreferences, ResolvedNext, automatic_skip,
+    BingeCountdown, NextAction, PlaybackPreferences, ResolvedNext, TitleKey, VersionId,
+    automatic_skip,
     link::{DriftCorrection, LINK_SCHEME, LinkPlayback, PlaybackSample, RemoteCommand},
     settings,
     streaming::TorrentSession,
@@ -37,7 +38,7 @@ use slint::{
     ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer,
     TimerMode, VecModel,
 };
-use tokio::sync::Notify;
+use tokio::sync::{Notify, oneshot};
 
 use super::{Command, Context, Controller};
 use crate::{
@@ -47,6 +48,7 @@ use crate::{
     form,
     keys::Pressed,
     playback::{self, Prepared, Remote, Renewal, StreamItem, Timeline},
+    playback_failure::Cause,
 };
 
 mod away;
@@ -61,6 +63,7 @@ mod mpris;
 mod pip;
 mod presence;
 mod previews;
+mod recovery;
 mod rest;
 mod shelf;
 #[cfg(mobile)]
@@ -272,7 +275,7 @@ impl PlayerHost {
         Some(PlaybackSample {
             position_ms: snapshot.position.as_millis() as u64,
             playing: snapshot.phase == PlaybackPhase::Ready
-                && !snapshot.paused
+                && (!snapshot.paused || controller.holds_for_navigation.get())
                 && !snapshot.buffering,
         })
     }
@@ -821,6 +824,8 @@ pub struct PlayerController {
     selected: Cell<bool>,
     failure_shown: Cell<bool>,
     gave_up: Cell<bool>,
+    recovery: RefCell<recovery::Recovery>,
+    holds_for_navigation: Cell<bool>,
     previous_entry: Cell<Option<i64>>,
     track_memory: RefCell<track_memory::Memory>,
     left: Cell<bool>,
@@ -1080,6 +1085,7 @@ impl PlayerController {
             )?;
         }
 
+        let previous_entry = session.snapshot().playlist_entry_id;
         let timeline = reporting.then(|| Timeline::new(ctx, &playback)).flatten();
         let part = playback.initial_part;
 
@@ -1121,7 +1127,9 @@ impl PlayerController {
             selected: Cell::new(false),
             failure_shown: Cell::new(false),
             gave_up: Cell::new(false),
-            previous_entry: Cell::new(None),
+            recovery: RefCell::default(),
+            holds_for_navigation: Cell::new(false),
+            previous_entry: Cell::new(previous_entry),
             track_memory: RefCell::default(),
             left: Cell::new(false),
             away: away::Away::default(),
@@ -1250,6 +1258,7 @@ impl PlayerController {
             .set(self.session.snapshot().playlist_entry_id);
         self.failure_shown.set(false);
         self.begun.set((position, begin));
+        self.recovery.borrow_mut().loads();
 
         let playback = self.playback.borrow();
         let mut media = playback.parts[index].source.clone();
@@ -1333,7 +1342,7 @@ impl PlayerController {
         };
 
         self.connect_touch(ui);
-        data.on_back(with(|controller| controller.ctx.back()));
+        data.on_back(with(|controller| controller.control(BACK)));
         data.on_toggle_pause(with(|controller| {
             controller.apply(PlayerAction::TogglePause)
         }));
@@ -1733,6 +1742,7 @@ impl PlayerController {
         self.now_playing.borrow_mut().change_track();
         self.forget_what_was_parked();
 
+        self.recovery.replace(recovery::Recovery::default()).stop();
         self.load_part_at(part, None, self.begin_in_sight(begin));
         self.rebuild(self.menu_open());
     }
@@ -1849,8 +1859,7 @@ impl PlayerController {
                     .flatten()
             })
             .unwrap_or_default();
-        let ended =
-            snapshot.phase == PlaybackPhase::Ended && self.part.get() + 1 == playback.parts.len();
+        let ended = snapshot.has_ended() && self.part.get() + 1 == playback.parts.len();
 
         let position = if ended && !duration.is_zero() {
             duration
@@ -2302,6 +2311,7 @@ impl PlayerController {
             },
             skip: !data.get_skip_label().is_empty(),
             up_next: !data.get_up_next().is_empty(),
+            compact: data.get_compact(),
             in_sheet: data.get_trailer() && !data.get_fullscreen() && !data.get_compact(),
         }
     }
@@ -2494,8 +2504,13 @@ impl PlayerController {
         match action {
             PlayerAction::TogglePause => self.flash(&ui),
             PlayerAction::ToggleFullscreen if self.pip_compact() => {
-                self.toggle_pip();
-                self.set_fullscreen(&ui, true);
+                self.restore_compact(
+                    &ui,
+                    WindowMode {
+                        fullscreen: true,
+                        ..self.entry_mode
+                    },
+                );
             }
             PlayerAction::ToggleFullscreen => self.set_fullscreen(&ui, !form::fills_screen(&ui)),
             PlayerAction::Escape if self.pip_compact() => self.toggle_pip(),
@@ -2515,6 +2530,10 @@ impl PlayerController {
                 self.ctx.toast("There is no other episode.");
             }
             PlayerAction::TogglePictureInPicture => self.toggle_pip(),
+            PlayerAction::ToggleEpisodes
+            | PlayerAction::CharacterStrip
+            | PlayerAction::Statistics
+                if self.pip_compact() => {}
             PlayerAction::ToggleEpisodes => self.toggle_episodes(),
             PlayerAction::CharacterStrip => self.toggle_cast(),
             PlayerAction::Statistics => self.toggle_statistics(),
@@ -3081,6 +3100,7 @@ impl PlayerController {
         let data = ui.global::<VideoData>();
 
         match key {
+            BACK if self.pip_compact() => self.ctx.back_or(crate::navigation::Page::Home),
             BACK => self.ctx.back(),
             PLAY => self.apply(PlayerAction::TogglePause),
             PREVIOUS => self.apply(PlayerAction::PreviousEpisode),
@@ -3135,6 +3155,7 @@ impl PlayerController {
             }
         };
         let status = match snapshot.phase {
+            _ if self.is_reconnecting() => "Reconnecting…",
             PlaybackPhase::Idle | PlaybackPhase::Loading => "Loading…",
             PlaybackPhase::Failed => "Couldn’t play this file",
             PlaybackPhase::Ready | PlaybackPhase::Ended if snapshot.buffering => "Buffering…",
@@ -3228,13 +3249,10 @@ impl PlayerController {
                 match result {
                     Ok(prepared) => controller.begin_another(prepared, begin),
                     Err(error) => {
+                        let cause = Cause::classify(&error, controller.ctx.is_offline());
+
                         controller.ctx.toast(&crate::text::explain(&error));
-                        crate::playback_failure::stopped(
-                            &controller.ctx,
-                            &controller.playback.borrow(),
-                            0,
-                            Duration::ZERO,
-                        );
+                        controller.give_up(&controller.playback.borrow(), 0, Duration::ZERO, cause);
                     }
                 }
             });
@@ -3249,6 +3267,11 @@ impl PlayerController {
 
         self.refresh_statistics();
 
+        if self.is_reconnecting() {
+            self.sync();
+            return;
+        }
+
         let snapshot = self.session.snapshot();
         let index = self.part.get();
         let playback = self.playback.borrow();
@@ -3256,10 +3279,11 @@ impl PlayerController {
         let part = &playback.parts[index];
         let current = snapshot.path.as_deref() == Some(&part.source.uri);
 
-        let failed = snapshot.phase == PlaybackPhase::Failed
-            && (current
-                || (snapshot.playlist_entry_id.is_some()
-                    && snapshot.playlist_entry_id != self.previous_entry.get()));
+        let loaded = snapshot.playlist_entry_id.is_some()
+            && snapshot.playlist_entry_id != self.previous_entry.get();
+        let failed = snapshot.phase == PlaybackPhase::Failed && loaded;
+        let broken = failed || (current && snapshot.is_cut_off());
+
         let (asked_for, begin) = self.begun.get();
         let start = asked_for.or(part.source.start);
 
@@ -3269,18 +3293,23 @@ impl PlayerController {
             .filter(|_| current || failed)
             .and_then(|web| web.renewal(&snapshot, start));
 
-        if (failed || renewal.is_some()) && !self.failure_shown.replace(true) {
+        if current && snapshot.phase == PlaybackPhase::Ready {
+            self.recovery.borrow_mut().played_to(snapshot.position);
+            if self.failure_shown.replace(false) {
+                self.ctx.failure.clear(&self.ctx);
+            }
+        }
+        if (broken || renewal.is_some()) && !self.failure_shown.replace(true) {
             if let Some(renewal) = renewal {
                 self.renew_web_stream(renewal, if failed { begin } else { Begin::Playing });
             } else {
-                let reached = if snapshot.position.is_zero() {
-                    asked_for.unwrap_or_default()
-                } else {
-                    snapshot.position
-                };
-
-                crate::playback_failure::stopped(&self.ctx, &playback, index, reached);
+                self.interrupted(&playback, index, Cause::from_http(snapshot.http_error));
             }
+        }
+        if self.is_reconnecting() {
+            drop(playback);
+            self.sync();
+            return;
         }
 
         if self.host.as_ref().is_some_and(|host| host.is_stuck()) && !self.gave_up.replace(true) {
@@ -3329,22 +3358,24 @@ impl PlayerController {
                 timeline.observe(remote, part, &snapshot, seeked);
             }
 
-            if timeline.is_some() && snapshot.phase == PlaybackPhase::Ended {
+            if timeline.is_some() && snapshot.has_ended() {
                 if index + 1 < playback.parts.len() {
                     self.load_part(index + 1);
                 } else if let Some(timeline) = timeline.as_mut() {
                     timeline.finish(true);
                 }
-            } else if matches!(
-                snapshot.phase,
-                PlaybackPhase::Failed | PlaybackPhase::Condemned | PlaybackPhase::Closed
-            ) && let Some(timeline) = timeline.as_mut()
+            } else if (snapshot.is_cut_off()
+                || matches!(
+                    snapshot.phase,
+                    PlaybackPhase::Failed | PlaybackPhase::Condemned | PlaybackPhase::Closed
+                ))
+                && let Some(timeline) = timeline.as_mut()
             {
                 timeline.finish(false);
             }
         }
 
-        if snapshot.phase == PlaybackPhase::Ended && index + 1 == playback.parts.len() {
+        if snapshot.has_ended() && index + 1 == playback.parts.len() {
             self.ctx.presence.clear();
         }
 
@@ -3450,6 +3481,11 @@ impl PlayerController {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
+
+        if ui.global::<VideoData>().get_window_transition() {
+            return;
+        }
+
         let Some(host) = &self.host else {
             self.ctx.toast("Picture in picture doesn’t work here.");
             return;
@@ -3488,12 +3524,22 @@ impl PlayerController {
     }
 
     fn enter_compact(&self, ui: &AppWindow, video: (u32, u32)) {
-        match pip::Compact::enter(ui, pip::aspect(video)) {
+        self.close_episodes();
+        self.close_cast();
+        ui.global::<VideoData>().set_facts_open(false);
+        match pip::Compact::enter(ui, pip::aspect(video), self.me.clone()) {
             Some(compact) => {
                 self.pip.replace(Some(pip::Pip::Compact(compact)));
                 self.show_controls();
             }
             None => self.ctx.toast("Picture in picture doesn’t work here."),
+        }
+    }
+
+    fn restore_compact(&self, ui: &AppWindow, mode: WindowMode) {
+        if let Some(pip::Pip::Compact(compact)) = self.pip.take() {
+            compact.exit(ui, Some(mode));
+            self.show_controls();
         }
     }
 
@@ -3508,7 +3554,7 @@ impl PlayerController {
                 native.stop();
                 ui.global::<VideoData>().set_pip_active(false);
             }
-            pip::Pip::Compact(compact) => compact.exit(&ui),
+            pip::Pip::Compact(compact) => compact.exit(&ui, None),
         }
 
         self.show_controls();
@@ -3527,8 +3573,17 @@ impl PlayerController {
                 native.sync(pip::Playback::of(snapshot), pip::video_size(snapshot));
             }
 
-            #[cfg(not(target_os = "macos"))]
-            let _ = active;
+            match active {
+                pip::Pip::Compact(compact) => {
+                    if snapshot.video.is_some()
+                        && let Some(ui) = self.ctx.ui.upgrade()
+                    {
+                        compact.sync(&ui, pip::aspect(pip::video_size(snapshot)));
+                    }
+                }
+                #[cfg(target_os = "macos")]
+                pip::Pip::Native(_) => {}
+            }
 
             let last_part = self.part.get() + 1 >= playback.parts.len();
             let nothing_next = self
@@ -3621,6 +3676,18 @@ impl Controller for PlayerController {
         self.disturb();
         self.show_controls();
 
+        let action = pressed.chord().and_then(|chord| self.keymap.resolve(chord));
+
+        if self.pip_compact()
+            && matches!(
+                action,
+                Some(PlayerAction::TogglePictureInPicture | PlayerAction::Escape)
+            )
+        {
+            self.toggle_pip();
+            return Some(true);
+        }
+
         if self.tracks_open() && self.change_track_column(ui, pressed) {
             return Some(true);
         }
@@ -3631,9 +3698,7 @@ impl Controller for PlayerController {
             return None;
         }
 
-        let action = pressed
-            .chord()
-            .and_then(|chord| self.keymap.resolve(chord))?;
+        let action = action?;
 
         if matches!(action, PlayerAction::VolumeUp | PlayerAction::VolumeBoostUp) {
             self.nudge_volume(VOLUME_STEP, pressed.repeat);
@@ -3716,10 +3781,72 @@ impl Controller for PlayerController {
         false
     }
 
-    fn leave(&self) {
-        let pip = self.pip.borrow_mut().take();
+    fn is_playing(&self, title: &TitleKey, version: Option<&VersionId>) -> bool {
+        if self.is_over() {
+            return false;
+        }
 
-        if let Some(pip) = pip {
+        self.playback
+            .borrow()
+            .remote
+            .as_ref()
+            .map(Remote::session)
+            .is_some_and(|playing| {
+                playing.key() == title
+                    && version.is_none_or(|version| playing.source.version == *version)
+            })
+    }
+
+    fn is_over(&self) -> bool {
+        let has_failed = self.failure_shown.get() && !self.is_reconnecting();
+        let is_stuck = self.host.as_ref().is_some_and(|host| host.is_stuck());
+
+        has_failed || is_stuck || self.session.snapshot().has_ended()
+    }
+
+    fn keep_watching(&self) {
+        self.send(PlayerCommand::Play);
+    }
+
+    fn hold(&self) -> Option<oneshot::Receiver<()>> {
+        let snapshot = self.session.snapshot();
+
+        if !snapshot.paused && snapshot.phase == PlaybackPhase::Ready {
+            self.holds_for_navigation.set(true);
+            self.send(PlayerCommand::Pause);
+        }
+
+        let mut timeline = self.timeline.borrow_mut();
+
+        let timeline = timeline.as_mut()?;
+        let playback = self.playback.borrow();
+        let index = self.part.get();
+
+        let part = &playback.parts[index];
+
+        timeline.observe(playback.remote.as_ref(), part, &snapshot, false);
+        if index + 1 == playback.parts.len()
+            && snapshot.has_ended()
+            && snapshot.path.as_deref() == Some(&part.source.uri)
+        {
+            timeline.finish(true);
+        }
+
+        Some(timeline.settle())
+    }
+
+    fn stay(&self) {
+        if self.holds_for_navigation.replace(false) {
+            self.send(PlayerCommand::Play);
+        }
+    }
+
+    fn leave(&self) {
+        let compact = self.pip_compact();
+
+        if compact && let Some(ui) = self.ctx.ui.upgrade() {
+            self.restore_compact(&ui, self.entry_mode);
+        } else if let Some(pip) = self.pip.take() {
             self.end_pip(pip);
         }
 
@@ -3746,6 +3873,7 @@ impl Controller for PlayerController {
         if let Some(task) = self.tuning.borrow_mut().take() {
             task.abort();
         }
+        self.recovery.borrow_mut().stop();
 
         let playback = self.playback.borrow();
 
@@ -3757,7 +3885,7 @@ impl Controller for PlayerController {
             timeline.observe(playback.remote.as_ref(), part, &snapshot, false);
             timeline.finish(
                 index + 1 == playback.parts.len()
-                    && snapshot.phase == PlaybackPhase::Ended
+                    && snapshot.has_ended()
                     && snapshot.path.as_deref() == Some(&part.source.uri),
             );
         }
@@ -3775,7 +3903,9 @@ impl Controller for PlayerController {
         }
 
         if let Some(ui) = self.ctx.ui.upgrade() {
-            self.entry_mode.restore(&ui);
+            if !compact {
+                self.entry_mode.restore(&ui);
+            }
 
             let video = ui.global::<VideoData>();
 

@@ -15,7 +15,8 @@ use std::{
 use crate::window::WindowOutput;
 use crate::{
     command::{
-        ADD_SUBTITLE, CommandPlan, LocalUpdate, MpvOp, PlayerCommand, amplify, compile, subtitle_op,
+        ADD_SUBTITLE, CommandPlan, LocalUpdate, MpvOp, PlayerCommand, amplify, compile,
+        first_tracks, release_output, reopen_output, subtitle_op, wake_output,
     },
     completion::{Completer, Completion, completion_pair},
     error::{MpvErrorCode, PlayerError},
@@ -25,6 +26,7 @@ use crate::{
     mpv::{
         EndFileReason, MpvEvent, MpvHandle, NOBODY_WAITS, NodeValue, PropertyValue, ProtocolStream,
     },
+    output_rest::{OutputRest, RestAction},
     policy::{
         AudioOutputTransition, AudioRecoveryState, AudioReloadReason, ErrorEndFileHold,
         HangVerdict, OperationKind, SignsOfLife, hang_verdict, next_hang_deadline,
@@ -102,6 +104,7 @@ impl PlayerSession {
         for property in ObservedProperty::ALL {
             core.observe(property.userdata(), property.name())?;
         }
+        core.stop_before_playing()?;
 
         let snapshot = Arc::new(SnapshotCell::new(PlayerSnapshot::new(id)));
         let shutdown = Arc::new(AtomicBool::new(false));
@@ -284,6 +287,7 @@ enum GroupDone {
     Caller(Completer<()>),
     AudioReload(u64),
     SideFile { entry: i64 },
+    BeforePlaying { hook: u64 },
     Internal,
 }
 
@@ -326,6 +330,8 @@ struct EventLoop {
     audio: AudioRecoveryState,
     plays_aloud: bool,
     signs: SignsOfLife,
+    rest: OutputRest,
+    waiting_to_play: Option<Completer<()>>,
     condemned: bool,
 }
 
@@ -356,6 +362,8 @@ impl EventLoop {
             audio: AudioRecoveryState::new(Instant::now()),
             plays_aloud: config.profile.plays_aloud(),
             signs: SignsOfLife::new(config.profile.may_wait_for_a_decoder(), Instant::now()),
+            rest: OutputRest::new(config.profile.output_rest),
+            waiting_to_play: None,
             condemned: false,
         }
     }
@@ -401,6 +409,7 @@ impl EventLoop {
         hang.into_iter()
             .chain(audio)
             .chain(sign)
+            .chain(self.rest.next_deadline())
             .min()
             .map(|deadline| deadline.saturating_duration_since(now))
     }
@@ -420,6 +429,27 @@ impl EventLoop {
             }
 
             let plan = match command {
+                RequestCommand::Player(PlayerCommand::Play | PlayerCommand::TogglePause)
+                    if self.rest.is_released() =>
+                {
+                    self.waiting_to_play = Some(completer);
+                    self.rest.wake(Instant::now());
+                    self.submit(wake_output(), GroupDone::Internal);
+                    continue;
+                }
+                RequestCommand::Player(PlayerCommand::Play) if self.rest.is_waking() => {
+                    self.answer_waiting_play();
+                    self.waiting_to_play = Some(completer);
+                    continue;
+                }
+                RequestCommand::Player(PlayerCommand::Pause | PlayerCommand::TogglePause)
+                    if self.rest.is_waking() =>
+                {
+                    self.rest.stay_paused(Instant::now());
+                    self.answer_waiting_play();
+                    completer.complete(Ok(()));
+                    continue;
+                }
                 RequestCommand::Player(command) => {
                     if let Some(tracks) = &mut self.tracks {
                         tracks.heed(&command);
@@ -444,6 +474,29 @@ impl EventLoop {
         }
     }
 
+    fn answer_waiting_play(&mut self) {
+        if let Some(completer) = self.waiting_to_play.take() {
+            completer.complete(Ok(()));
+        }
+    }
+
+    fn continue_rest(&mut self, now: Instant) {
+        match self.rest.next_action(now) {
+            Some(RestAction::Release) => self.submit(release_output(), GroupDone::Internal),
+            Some(RestAction::Play) => {
+                let done = self
+                    .waiting_to_play
+                    .take()
+                    .map_or(GroupDone::Internal, GroupDone::Caller);
+
+                if let Ok(plan) = compile(&PlayerCommand::Play, &self.working) {
+                    self.submit(plan, done);
+                }
+            }
+            None => {}
+        }
+    }
+
     fn submit(&mut self, plan: CommandPlan, done: GroupDone) {
         let mut waiting = VecDeque::new();
 
@@ -455,6 +508,7 @@ impl EventLoop {
                     .insert(SnapshotChanges::MARKERS | SnapshotChanges::CHAPTERS);
             }
             Some(LocalUpdate::Loading {
+                start,
                 markers,
                 side_files,
                 tracks,
@@ -465,9 +519,13 @@ impl EventLoop {
                 self.working.markers = Arc::from(markers);
                 self.working.chapters = Arc::from(Vec::new());
                 self.working.rebuild_segments();
+                self.working.opens_at(start);
                 self.set_phase(PlaybackPhase::Loading);
-                self.changes
-                    .insert(SnapshotChanges::MARKERS | SnapshotChanges::CHAPTERS);
+                self.changes.insert(
+                    SnapshotChanges::MARKERS
+                        | SnapshotChanges::CHAPTERS
+                        | SnapshotChanges::POSITION,
+                );
             }
             Some(LocalUpdate::Loudness(percent)) => {
                 self.working.set_amplified(percent);
@@ -585,6 +643,7 @@ impl EventLoop {
                 self.audio.complete_reload(generation);
             }
             GroupDone::SideFile { entry } => self.add_side_file(entry),
+            GroupDone::BeforePlaying { hook } => self.core.go_on_playing(hook),
             GroupDone::Internal => {}
         }
     }
@@ -671,10 +730,14 @@ impl EventLoop {
                 level,
                 text,
             } => {
+                if let Some(status) = http_status(&text) {
+                    self.working.http_error = Some(status);
+                }
                 if ADDRESS_REFUSED.iter().any(|words| text.contains(words)) {
                     self.working.address_refused = true;
                 } else if text.contains(SIDE_FILE_REFUSED) {
                     self.working.address_refused = false;
+                    self.working.http_error = None;
                 } else if text.contains(OUTPUT_REFUSED) {
                     self.working.output_refused = true;
                     self.changes.insert(SnapshotChanges::VIDEO);
@@ -696,8 +759,14 @@ impl EventLoop {
                 userdata, error, ..
             } => self.reply(userdata, error, &NodeValue::None),
             MpvEvent::StartFile { playlist_entry_id } => {
+                if self.rest.is_released() {
+                    self.rest.stay_paused(Instant::now());
+                    self.rest.pause_changed(self.working.paused, Instant::now());
+                    self.submit(reopen_output(), GroupDone::Internal);
+                }
                 self.working.address_refused = false;
                 self.working.output_refused = false;
+                self.working.http_error = None;
                 self.working.playlist_entry_id = Some(playlist_entry_id);
                 self.set_phase(PlaybackPhase::Loading);
                 self.emit(PlayerEvent::FileStarted { playlist_entry_id });
@@ -708,6 +777,9 @@ impl EventLoop {
                 playlist_entry_id,
             } => {
                 self.audio.set_file_loaded(false, Instant::now());
+                if self.working.phase != PlaybackPhase::Loading {
+                    self.working.opening_position = Duration::ZERO;
+                }
 
                 let error = MpvErrorCode::check(error).err();
 
@@ -747,6 +819,7 @@ impl EventLoop {
                     self.add_side_file(entry);
                 }
             }
+            MpvEvent::Hook { id } => self.choose_first_tracks(id),
             MpvEvent::Idle => {}
             MpvEvent::VideoReconfig => self.emit(PlayerEvent::VideoReconfigured),
             MpvEvent::AudioReconfig => self.keep_amplified(),
@@ -801,11 +874,32 @@ impl EventLoop {
                     }
                 }
             }
+            ObservedProperty::Pause => self.rest.pause_changed(self.working.paused, now),
             ObservedProperty::AudioDeviceList => {
                 self.audio.on_device_list_changed(now);
             }
             _ => {}
         }
+    }
+
+    fn choose_first_tracks(&mut self, hook: u64) {
+        if let Ok(value) = self
+            .core
+            .get_property_node(ObservedProperty::TrackList.name())
+        {
+            let changes = fold_property(&mut self.working, ObservedProperty::TrackList, &value);
+
+            self.changes.insert(changes);
+        }
+
+        let plan = self
+            .tracks
+            .as_mut()
+            .and_then(|tracks| tracks.first_selection(&self.working.tracks))
+            .map(first_tracks)
+            .unwrap_or_default();
+
+        self.submit(plan, GroupDone::BeforePlaying { hook });
     }
 
     fn apply_track_plan(&mut self) {
@@ -850,6 +944,8 @@ impl EventLoop {
                 GroupDone::Internal,
             );
         }
+
+        self.continue_rest(now);
 
         if let Some(action) = self.audio.next_reload(now) {
             if action.reason == AudioReloadReason::GiveUp {
@@ -956,6 +1052,13 @@ fn render_output_plan(hdr_peak_nits: Option<u32>) -> CommandPlan {
         ops: ops.into(),
         local: None,
     }
+}
+
+fn http_status(text: &str) -> Option<u16> {
+    let (_, rest) = text.split_once("HTTP error ")?;
+    let status = rest.split_whitespace().next()?.parse().ok()?;
+
+    (400..600).contains(&status).then_some(status)
 }
 
 fn op_failure(is_property: bool, label: String, code: MpvErrorCode) -> PlayerError {

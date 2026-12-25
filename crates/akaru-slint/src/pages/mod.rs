@@ -129,6 +129,26 @@ pub trait Controller {
         false
     }
 
+    fn is_playing(
+        &self,
+        _title: &akaru_app::TitleKey,
+        _version: Option<&akaru_app::VersionId>,
+    ) -> bool {
+        false
+    }
+
+    fn is_over(&self) -> bool {
+        false
+    }
+
+    fn keep_watching(&self) {}
+
+    fn hold(&self) -> Option<tokio::sync::oneshot::Receiver<()>> {
+        None
+    }
+
+    fn stay(&self) {}
+
     fn leave(&self) {}
 
     fn current_page(&self, _ui: &AppWindow) -> Option<Page> {

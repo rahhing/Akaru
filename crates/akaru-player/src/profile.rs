@@ -1,5 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::output_rest::OutputRestLimits;
+
 const MEDIA_CODEC: &str = "mediacodec";
 
 static SILENT: AtomicBool = AtomicBool::new(false);
@@ -101,8 +103,11 @@ pub struct StartupProfile {
     pub log_level: LogLevel,
     pub precise_seeks: bool,
     pub start_paused: bool,
+    pub output_rest: Option<OutputRestLimits>,
     pub extra: Vec<(String, String)>,
 }
+
+pub(crate) const KEEP_OUTPUT_AWAKE: &str = "audio-stream-silence";
 
 pub const COMMON_OPTIONS: &[(&str, &str)] = &[
     ("ytdl", "no"),
@@ -133,6 +138,7 @@ impl StartupProfile {
             log_level: LogLevel::Info,
             precise_seeks: true,
             start_paused: false,
+            output_rest: None,
             extra: Vec::new(),
         }
     }
@@ -147,6 +153,7 @@ impl StartupProfile {
             log_level: LogLevel::Info,
             precise_seeks: true,
             start_paused: false,
+            output_rest: Some(OutputRestLimits::default()),
             extra: vec![("video-timing-offset".into(), "0".into())],
         }
     }
@@ -156,6 +163,7 @@ impl StartupProfile {
             name: "surface-view",
             video_output: VideoOutput::Null,
             hardware_decoding: HardwareDecoding::Named(format!("{MEDIA_CODEC},{MEDIA_CODEC}-copy")),
+            output_rest: None,
             extra: vec![
                 ("profile".into(), "fast".into()),
                 ("dither".into(), "fruit".into()),
@@ -170,6 +178,7 @@ impl StartupProfile {
         Self {
             name: "avfoundation-layer",
             video_output: VideoOutput::Named("avfoundation".into()),
+            output_rest: None,
             extra: [
                 ("avfoundation-presentation", "host"),
                 ("avfoundation-composite-osd", "no"),
@@ -192,6 +201,7 @@ impl StartupProfile {
             log_level: LogLevel::Info,
             precise_seeks: true,
             start_paused: false,
+            output_rest: None,
             extra: vec![
                 ("force-window".into(), "no".into()),
                 ("audio-display".into(), "no".into()),
@@ -211,6 +221,7 @@ impl StartupProfile {
             log_level: LogLevel::Warn,
             precise_seeks: false,
             start_paused: true,
+            output_rest: None,
             extra: vec![
                 ("sid".into(), "no".into()),
                 ("cache".into(), "no".into()),
@@ -314,6 +325,9 @@ impl StartupProfile {
             "pause".into(),
             if self.start_paused { "yes" } else { "no" }.into(),
         ));
+        if self.output_rest.is_some() {
+            options.push((KEEP_OUTPUT_AWAKE.into(), "yes".into()));
+        }
         options.extend(self.extra.iter().cloned());
         options
     }
@@ -440,6 +454,25 @@ mod tests {
         assert_eq!(value(&options, "video-rotate"), Some("no"));
         assert_eq!(value(&options, "hwdec"), Some("auto-safe"));
         assert_eq!(value(&options, "video-timing-offset"), None);
+    }
+
+    #[test]
+    fn only_a_film_on_a_desktop_keeps_the_output_awake() {
+        let video = StartupProfile::render_api().options();
+
+        assert_eq!(value(&video, KEEP_OUTPUT_AWAKE), Some("yes"));
+
+        for profile in [
+            StartupProfile::surface_view(),
+            StartupProfile::avfoundation_layer(),
+            StartupProfile::headless(),
+            StartupProfile::audio_only(),
+            StartupProfile::thumbnail(),
+        ] {
+            let options = profile.options();
+
+            assert_eq!(value(&options, KEEP_OUTPUT_AWAKE), None, "{}", profile.name);
+        }
     }
 
     #[test]

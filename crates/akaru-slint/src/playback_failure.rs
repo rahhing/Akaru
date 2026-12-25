@@ -14,17 +14,18 @@ use slint::ComponentHandle;
 
 use crate::{
     PlaybackFailure, motor,
-    navigation::{PlayRequest, StreamTarget},
+    navigation::{Page, PlayRequest, StreamTarget},
     pages::Context,
     playback::{PlayError, Prepared},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Cause {
+pub enum Cause {
     Offline,
     Missing,
     Permission,
     Network,
+    Busy,
     Version,
     SignIn,
     Changed,
@@ -51,6 +52,10 @@ impl Cause {
                 "Can’t reach the server",
                 "Check your network and that the media server is running.",
             ),
+            Self::Busy => (
+                "The server didn’t send the film",
+                "It may be busy or restarting. Wait a moment, then try again.",
+            ),
             Self::Version => (
                 "This version won’t play",
                 "The server didn’t send anything Akaru can play. Try another version.",
@@ -73,7 +78,16 @@ impl Cause {
             ),
         }
     }
-    fn classify(error: &PlayError, offline: bool) -> Self {
+    pub fn from_http(status: Option<u16>) -> Self {
+        match status {
+            Some(401 | 403) => Self::SignIn,
+            Some(404 | 410) => Self::Missing,
+            Some(408 | 429 | 500..) => Self::Busy,
+            _ => Self::Unknown,
+        }
+    }
+
+    pub fn classify(error: &PlayError, offline: bool) -> Self {
         match error {
             PlayError::LocalFile(e)
             | PlayError::Catalog(CatalogError::OpenFile { error: e, .. }) => match e.kind() {
@@ -89,6 +103,7 @@ impl Cause {
                 MediaError::MissingCredential(_)
                 | MediaError::InvalidCredential(_)
                 | MediaError::Server(ServerError::Status { code: 401 | 403 }) => Self::SignIn,
+                MediaError::Server(ServerError::Status { code: 429 | 500.. }) => Self::Busy,
                 MediaError::Server(ServerError::MissingVersion | ServerError::NoPlayableStream) => {
                     Self::Version
                 }
@@ -104,11 +119,14 @@ impl Cause {
     }
 }
 
+pub type Again = Box<dyn FnOnce()>;
+
 #[derive(Default)]
 pub struct State {
     ticket: Cell<u64>,
     offer: RefCell<Option<CopyRetry>>,
     stream: RefCell<Option<StreamTarget>>,
+    again: RefCell<Option<Again>>,
     task: RefCell<Option<tokio::task::AbortHandle>>,
 }
 
@@ -120,17 +138,27 @@ impl State {
         self.ticket.set(self.ticket.get().wrapping_add(1));
         self.offer.borrow_mut().take();
         self.stream.borrow_mut().take();
+        self.again.borrow_mut().take();
         if let Some(ui) = ctx.ui.upgrade() {
             let sheet = ui.global::<PlaybackFailure>();
 
             sheet.set_visible(false);
             sheet.set_choose_source(false);
             sheet.set_offline(false);
+            sheet.set_can_try_again(false);
             sheet.set_alternative("".into());
         }
     }
     pub fn take_stream(&self) -> Option<StreamTarget> {
         self.stream.borrow_mut().take()
+    }
+    pub fn try_again(&self, ctx: &Context) {
+        let again = self.again.borrow_mut().take();
+
+        self.clear(ctx);
+        if let Some(again) = again {
+            again();
+        }
     }
     pub fn take(&self, ctx: &Context) -> Option<CopyRetry> {
         self.offer
@@ -154,6 +182,8 @@ fn show(ctx: &Rc<Context>, cause: Cause, source: Option<FailedSource>) {
 
     let sheet = ui.global::<PlaybackFailure>();
     let (reason, advice) = cause.text();
+
+    tracing::warn!(?cause, "a title could not be played");
 
     sheet.set_reason(reason.into());
     sheet.set_advice(advice.into());
@@ -231,6 +261,13 @@ fn stream_failure(ctx: &Rc<Context>, target: Option<StreamTarget>) {
     }
 }
 
+fn offer_again(ctx: &Context, again: Again) {
+    if let Some(ui) = ctx.ui.upgrade() {
+        ctx.failure.again.replace(Some(again));
+        ui.global::<PlaybackFailure>().set_can_try_again(true);
+    }
+}
+
 pub fn preparation(ctx: &Rc<Context>, request: &PlayRequest, error: &PlayError) {
     if let PlayRequest::Streaming {
         episode, selection, ..
@@ -277,9 +314,28 @@ pub fn preparation(ctx: &Rc<Context>, request: &PlayRequest, error: &PlayError) 
     };
 
     show(ctx, cause, source);
+
+    let weak = Rc::downgrade(ctx);
+    let request = request.clone();
+
+    offer_again(
+        ctx,
+        Box::new(move || {
+            if let Some(ctx) = weak.upgrade() {
+                ctx.open(Page::Player(request));
+            }
+        }),
+    );
 }
 
-pub fn stopped(ctx: &Rc<Context>, playback: &Prepared, part: usize, position: Duration) {
+pub fn stopped(
+    ctx: &Rc<Context>,
+    playback: &Prepared,
+    part: usize,
+    position: Duration,
+    cause: Cause,
+    again: Again,
+) {
     if let Some(stream) = &playback.streaming {
         stream.item.forget_failed_stream(&ctx.app);
         stream_failure(ctx, Some(stream.item.target.clone()));
@@ -306,7 +362,8 @@ pub fn stopped(ctx: &Rc<Context>, playback: &Prepared, part: usize, position: Du
             )
         });
 
-    show(ctx, Cause::Unknown, source);
+    show(ctx, cause, source);
+    offer_again(ctx, again);
 }
 
 #[cfg(test)]
@@ -329,6 +386,11 @@ mod tests {
         assert_eq!(Cause::classify(&no_copy, true), Cause::Offline);
         assert_eq!(Cause::classify(&no_copy, false), Cause::Unknown);
 
+        assert_eq!(Cause::from_http(Some(503)), Cause::Busy);
+        assert_eq!(Cause::from_http(Some(403)), Cause::SignIn);
+        assert_eq!(Cause::from_http(Some(404)), Cause::Missing);
+        assert_eq!(Cause::from_http(None), Cause::Unknown);
+
         let media = |e| PlayError::Link(PlayLinkError::Media(e));
         for (error, cause) in [
             (
@@ -342,6 +404,10 @@ mod tests {
             (
                 media(MediaError::Server(ServerError::Timeout)),
                 Cause::Network,
+            ),
+            (
+                media(MediaError::Server(ServerError::Status { code: 503 })),
+                Cause::Busy,
             ),
             (
                 media(MediaError::Server(ServerError::MissingVersion)),

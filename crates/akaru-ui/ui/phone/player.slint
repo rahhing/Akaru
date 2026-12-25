@@ -720,7 +720,6 @@ export component PhonePlayerPage inherits Rectangle {
     if next.mounted: UpNextCard {
         slot: 4;
         presence: next.amount;
-        opacity: next.amount;
         x: root.upright ? (root.width - self.width) / 2 : root.right-edge - self.width;
         y: root.upright ? root.height - 68px - max(8px, Form.safe.bottom) - self.height : root.action-end - self.height;
         width: min(root.width - 24px, 400px);

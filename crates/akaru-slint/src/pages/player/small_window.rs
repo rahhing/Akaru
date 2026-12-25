@@ -117,7 +117,7 @@ impl PlayerController {
             window::forget();
         }
 
-        let is_done = presenter.is_none() || self.is_over(snapshot);
+        let is_done = presenter.is_none() || self.has_run_out(snapshot);
 
         if is_done && data.get_small_window() && !self.small_window.closing.replace(true) {
             window::close();
@@ -136,8 +136,13 @@ impl PlayerController {
             .filter(|presenter| !is_music && window::can_show(presenter))
     }
 
-    fn is_over(&self, snapshot: &PlayerSnapshot) -> bool {
+    fn has_run_out(&self, snapshot: &PlayerSnapshot) -> bool {
+        if self.is_reconnecting() {
+            return false;
+        }
+
         match snapshot.phase {
+            _ if snapshot.is_cut_off() => true,
             PlaybackPhase::Ended => {
                 let auto_play_next = self.preferences.get().auto_play_next;
                 let playback = self.playback.borrow();

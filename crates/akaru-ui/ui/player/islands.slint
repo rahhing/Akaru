@@ -18,7 +18,7 @@ export component IslandsControls inherits ControlsLayout {
     Rectangle {
         y: parent.height - self.height;
         height: parent.height * 0.26;
-        opacity: root.bare;
+        opacity: root.bare * root.presence;
         background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.46) 0%, transparent 100%);
     }
 

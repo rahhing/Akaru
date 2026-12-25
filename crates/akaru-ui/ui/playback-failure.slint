@@ -12,7 +12,9 @@ export global PlaybackFailure {
     in-out property <string> alternative;
     in-out property <bool> choose-source;
     in-out property <bool> offline;
+    in-out property <bool> can-try-again;
     callback dismiss();
+    callback try-again();
     callback retry();
 }
 
@@ -20,15 +22,21 @@ export component PlaybackFailureSheet inherits Modal {
     title: "Why won’t this play?";
     property <string> alternative: PlaybackFailure.alternative;
     property <bool> choose-source: PlaybackFailure.choose-source;
+    property <bool> can-try-again: PlaybackFailure.can-try-again;
+    property <bool> retained-again;
+    property <bool> offers-another: root.retained-choice || root.retained-alternative != "";
     property <string> retained-alternative;
     property <bool> retained-choice;
     property <bool> goes-online: Form.touch && PlaybackFailure.offline;
     property <bool> retained-way-online;
+    property <bool> tries-again: root.retained-again && !root.retained-way-online;
+    property <bool> is-full: Form.slim && root.offers-another && (root.tries-again || root.retained-way-online);
     function remember() {
         if root.active {
             root.retained-alternative = root.alternative;
             root.retained-choice = root.choose-source;
             root.retained-way-online = root.goes-online;
+            root.retained-again = root.can-try-again;
         }
     }
     init => { root.remember(); }
@@ -36,6 +44,7 @@ export component PlaybackFailureSheet inherits Modal {
     changed alternative => { root.remember(); }
     changed choose-source => { root.remember(); }
     changed goes-online => { root.remember(); }
+    changed can-try-again => { root.remember(); }
     panel-width: 460px;
     dismiss-outside: true;
     close => { PlaybackFailure.dismiss(); }
@@ -53,13 +62,19 @@ export component PlaybackFailureSheet inherits Modal {
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
-        Button {
+        if !root.is-full: Button {
             interactive: root.active;
             text: "Close";
             intent: ButtonIntent.gray-outline;
             clicked => { PlaybackFailure.dismiss(); }
         }
-        if root.retained-choice || root.retained-alternative != "": Button {
+        if root.tries-again: Button {
+            interactive: root.active;
+            text: "Try again";
+            intent: root.offers-another ? ButtonIntent.gray-outline : ButtonIntent.white;
+            clicked => { PlaybackFailure.try-again(); }
+        }
+        if root.offers-another: Button {
             interactive: root.active;
             text: root.retained-choice ? "Choose source" : "Try that copy";
             intent: ButtonIntent.white;
