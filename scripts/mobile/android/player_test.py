@@ -66,7 +66,12 @@ class PlayerTest(StageTest):
         self.open_the_film()
         if not self.is_laid:
             self.press_control("Full screen")
+            if self.is_tablet:
+                self.until("the whole screen", self.has_the_whole_screen)
+                self.keep("full screen upright")
+                self.turn(ON_ITS_SIDE)
             self.until("the turn", self.is_wide)
+            self.until("the whole screen", self.has_the_whole_screen)
         self.rest(1)
         self.see_film()
         self.show_controls()
@@ -89,6 +94,11 @@ class PlayerTest(StageTest):
             "the title page", lambda: not self.shown("Seek") and self.shows(" watched")
         )
         self.keep("pulled away")
+
+    def has_the_whole_screen(self):
+        window = next(iter(self.things), None)
+
+        return window is not None and window.frame == self.device.screen
 
     def is_wide(self):
         self.screen = self.device.screen
