@@ -16,7 +16,7 @@ export component FloatingControls inherits ControlsLayout {
     Rectangle {
         y: 0px;
         height: 160px;
-        opacity: root.bare;
+        opacity: root.bare * root.presence;
         visible: !root.embedded;
         background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.5) 0%, transparent 100%);
     }
@@ -24,7 +24,7 @@ export component FloatingControls inherits ControlsLayout {
     Rectangle {
         y: parent.height - self.height;
         height: parent.height * 0.3;
-        opacity: root.bare;
+        opacity: root.bare * root.presence;
         background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.55) 0%, transparent 100%);
     }
 
@@ -42,7 +42,7 @@ export component FloatingControls inherits ControlsLayout {
 
     VerticalLayout {
         visible: !root.embedded && root.titled > 0;
-        opacity: root.titled;
+        opacity: root.titled * root.presence;
         x: 90px;
         y: 26px - root.lift;
         width: max(0px, parent.width - 240px);
