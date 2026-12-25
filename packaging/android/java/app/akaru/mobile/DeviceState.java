@@ -11,12 +11,15 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.PowerManager;
+import android.util.Log;
 
 final class DeviceState extends BroadcastReceiver implements ComponentCallbacks2 {
     private static DeviceState following;
 
     private final ConnectivityManager connections;
     private final PowerManager power;
+
+    private boolean hearsOfNetworks;
 
     private DeviceState(Context context) {
         connections = context.getSystemService(ConnectivityManager.class);
@@ -36,7 +39,7 @@ final class DeviceState extends BroadcastReceiver implements ComponentCallbacks2
         following = new DeviceState(app);
         app.registerReceiver(following, changes);
         app.registerComponentCallbacks(following);
-        following.connections.registerDefaultNetworkCallback(following.new Networks());
+        following.followNetworks();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             Warmth.follow(following.power);
@@ -44,6 +47,21 @@ final class DeviceState extends BroadcastReceiver implements ComponentCallbacks2
 
         savesPower(following.power.isPowerSaveMode());
         following.tellNetwork(following.connections.isActiveNetworkMetered());
+    }
+
+    static synchronized void lookAgain() {
+        if (following != null && !following.hearsOfNetworks) {
+            following.tellNetwork(following.connections.isActiveNetworkMetered());
+        }
+    }
+
+    private void followNetworks() {
+        try {
+            connections.registerDefaultNetworkCallback(new Networks());
+            hearsOfNetworks = true;
+        } catch (SecurityException refused) {
+            Log.w("Akaru", "Android does not tell about networks", refused);
+        }
     }
 
     @Override
