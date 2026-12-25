@@ -9,9 +9,23 @@ final class FloatTests: StageTest {
     try await super.setUp()
   }
 
-  private var small: CGRect? {
-    let video = board.descendants(matching: .any)["Video"].firstMatch
+  private var video: XCUIElement { board.descendants(matching: .any)["Video"].firstMatch }
 
+  private func isMoving(_ small: CGRect) -> Bool {
+    let board = board.frame.size
+    let isTurned = small.height > small.width
+
+    guard isTurned else { return moves(in: small, of: board) }
+
+    let whole = CGSize(
+      width: max(board.width, board.height), height: min(board.width, board.height))
+    let frame = CGRect(
+      x: small.minY, y: whole.height - small.maxX, width: small.height, height: small.width)
+
+    return moves(in: frame, of: whole)
+  }
+
+  private var small: CGRect? {
     guard video.exists, let frame = try? video.snapshot().frame, frame.width > 60 else {
       return nil
     }
@@ -40,7 +54,7 @@ final class FloatTests: StageTest {
     let frame = waitForSmall(file: file, line: line)
 
     XCTAssertTrue(
-      moves(in: frame, of: board.frame.size), "the small film stands still", file: file, line: line)
+      isMoving(frame), "the small film at \(frame) stands still", file: file, line: line)
   }
 
   private func offers(_ sign: String) -> Bool {
@@ -54,9 +68,8 @@ final class FloatTests: StageTest {
   ) {
     until("\(sign) of the small window", file: file, line: line) {
       if offers(sign) { return true }
-      if let small {
-        board.coordinate(withNormalizedOffset: .zero)
-          .withOffset(CGVector(dx: small.midX, dy: small.minY + small.height * 0.25)).tap()
+      if small != nil {
+        video.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
         rest(0.5)
       }
       return offers(sign)
