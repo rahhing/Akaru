@@ -253,11 +253,15 @@ class PairTest(StageTest):
         self.rest(1)
         self.keep("link")
 
-        self.open_link(self.tell_stage("invite")["scanned"])
+        invite = self.tell_stage("invite")
+
+        self.open_link(invite["address"])
         self.until("the invite", lambda: self.field("Invite address"), 40)
         self.rest(1)
+        self.write(invite["code"], "Pairing code")
         self.press("Continue")
         self.wait("Confirm device", 30)
+        self.wait_until_keyboard_leaves()
         self.rest(0.8)
         self.keep("link confirm")
         self.press("Confirm device")
@@ -268,7 +272,11 @@ class PairTest(StageTest):
         self.wait("Harbour Lights - 01.mkv", 30)
         self.rest(1)
         self.keep("link library")
-        self.press("Play Harbour Lights - 01.mkv")
+        self.press(
+            "Play Harbour Lights - 01.mkv"
+            if self.shown("Play Harbour Lights - 01.mkv")
+            else "Play"
+        )
         self.wait_for_film(0.02)
         self.rest(0.6)
         self.keep("link film")

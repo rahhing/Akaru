@@ -1079,7 +1079,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `services_test.TrackTest` | changes an entry of AniList in the editor, and lets a watched episode reach AniList, Trakt, Simkl and MDBList |
 | `services_test.NovelTest` | installs an extension for web novels, opens the parts of a novel and reads a chapter |
 | `services_test.AskTest` | connects Seerr and requests a season |
-| `services_test.PairTest` | pairs a computer through Akaru Link and plays a film of its library |
+| `services_test.PairTest` | opens the invite of a computer as a link, writes its code, confirms the device, and plays a film of its library |
 | `services_test.OwnTest` | puts a film and a manga into Akaru's folder, names the film, plays it, and finds the manga at its page after a new start |
 | `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video while the small window is forbidden, and swipes Akaru away |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
