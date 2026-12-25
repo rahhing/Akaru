@@ -158,6 +158,7 @@ impl SavedTitle {
             watched: false,
             progress: None,
             playable_sources: self.copies.iter().map(source).collect(),
+            server_copy: None,
             episode: None,
         };
 

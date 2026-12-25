@@ -107,7 +107,10 @@ and Jellyfin, for linking server anime to AniList, and for library matching.
 
 **As built.** The app facade resolves server items to AniList through their external IDs or the
 `akaru-ids` index, falls back to TMDB when available, and retains server identity for unlinked
-items. `library` combines known server titles with matched local files. `catalog_title` also
+items. A server's search and its Home rows may leave the external IDs out: `MediaProfile::remember`
+then keeps the known ones, or the title would change its identity. A `Card` carries `server_copy`,
+the server entry it came from; its artwork paths and Play use that entry and need no second lookup.
+`library` combines known server titles with matched local files. `catalog_title` also
 looks up linked server items and combines the local and server copies on each episode.
 `episode_copies` ranks device files, LAN servers, then remote servers. `episode_versions`
 expands server copies with available versions. A profile's `SourcePin` gives a device or server

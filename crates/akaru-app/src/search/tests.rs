@@ -30,6 +30,7 @@ fn discovered() -> Card {
         watched: false,
         progress: None,
         playable_sources: Vec::new(),
+        server_copy: None,
         episode: None,
     }
 }

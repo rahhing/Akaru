@@ -464,7 +464,7 @@ impl MetadataUi {
             },
             PLAY => {
                 if let Some(Page::Title(key)) = destination {
-                    self.ctx.open(view::start_page(&self.ctx, key, title));
+                    self.ctx.open(view::start_page(&self.ctx, key, None, title));
                 }
             }
             SOURCES if owner == 6 => ui.global::<TitleData>().invoke_play_from(id),

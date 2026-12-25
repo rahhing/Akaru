@@ -2968,6 +2968,7 @@ mod tests {
                 duration: MediaDuration::from_millis(1),
             }),
             playable_sources: Vec::new(),
+            server_copy: None,
             episode: None,
         }
     }

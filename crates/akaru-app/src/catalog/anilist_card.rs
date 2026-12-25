@@ -50,6 +50,7 @@ pub(crate) fn anilist_card(media: MediaSummary, kind: AniListKind) -> Option<(Ca
         watched: false,
         progress: None,
         playable_sources: Vec::new(),
+        server_copy: None,
         episode: None,
     };
     (id.get() != 0).then_some((card, aliases))

@@ -71,6 +71,9 @@
   last two weeks. It used to stay in Next up until the episode was started.
 - Brought Continue watching up to date after every film: Home used to load before the
   server knew the new position. An open Home and the covers in Spotlight now keep up too.
+- Fixed "this title is no longer available" for shows that are on the server. A search, or an
+  update of Home, could make Akaru forget which show on the server a result belongs to.
+- Fixed missing covers in the search for shows that had never been opened.
 - Kept the place in an episode that is closed right after it opens. For a moment the
   player used to stand at 0:00 and could tell the server so.
 - Stopped marking an episode as watched, and moving on to the next one, when the server

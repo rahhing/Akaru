@@ -1424,8 +1424,14 @@ impl SearchController {
         let page = self.hits.borrow().get(id).and_then(|hit| {
             let card = hit.card()?;
 
-            (hit.owned && hit.credit.is_none() && card.kind != TitleKind::Manga)
-                .then(|| view::start_page(&self.ctx, card.key.clone(), card.title.clone()))
+            (hit.owned && hit.credit.is_none() && card.kind != TitleKind::Manga).then(|| {
+                view::start_page(
+                    &self.ctx,
+                    card.key.clone(),
+                    card.server_copy.clone(),
+                    card.title.clone(),
+                )
+            })
         });
 
         match page {
