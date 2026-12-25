@@ -102,6 +102,7 @@ class SaveTest(StageTest):
         self.open_series()
         self.tap(*self.reach("Download episode").frame.middle)
         self.allow_mobile_data()
+        self.allow_notifications()
         self.go_back()
         self.until("the library", lambda: not self.shows(" watched"))
         self.go_back()
