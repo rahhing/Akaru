@@ -172,7 +172,10 @@ mod tests {
         QueueHaltReason, SourceKind, Timestamp,
     };
 
-    use super::*;
+    use super::{
+        wifi_job::{Order, Situation, WifiJob},
+        *,
+    };
 
     const HOUR: i64 = 60 * 60 * 1000;
 
@@ -352,6 +355,31 @@ mod tests {
             assert!(!transfers.waits_for_wifi());
             assert_eq!(transfers.waiting_title(), None);
         }
+    }
+
+    #[test]
+    fn a_job_carries_a_download_from_the_lost_wifi_to_its_end() {
+        let mut transfers = Transfers::of(vec![job("Episode 1", 1, WITHOUT_WIFI)], false);
+        let mut android = WifiJob::default();
+
+        assert_eq!(android.schedule(), Order::Schedule);
+        assert_eq!(android.look_at(Situation::of(&transfers, false)), None);
+
+        android.began();
+
+        assert!(android.holds_for_nothing(Situation::of(&transfers, false)));
+
+        transfers.hear(&updated(job("Episode 1", 1, DownloadState::Running)));
+
+        assert!(!android.holds_for_nothing(Situation::of(&transfers, false)));
+        assert_eq!(android.look_at(Situation::of(&transfers, false)), None);
+
+        transfers.hear(&updated(job("Episode 1", 1, DownloadState::Completed)));
+
+        assert_eq!(
+            android.look_at(Situation::of(&transfers, false)),
+            Some(Order::Finish { again: false })
+        );
     }
 
     #[test]

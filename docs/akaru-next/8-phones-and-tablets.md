@@ -621,10 +621,20 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
   "Stop" both pause all of them and delete nothing; after "Pause" a notification with "Resume" stays.
   It changes at most once a second, and with the screen off only for another title.
 - A phone that loses its Wi-Fi for a moment keeps the service for a minute. After that the service
-  ends, a notification says "Waiting for Wi-Fi", and the downloads go on when Akaru is opened. If the
-  Wi-Fi is back before Android freezes Akaru, they already go on until then, and the notification
-  still says "Waiting for Wi-Fi". What is said while no service runs has a number of its own
-  (`RESTING`), because Android removes the notification of an ended service a moment later.
+  ends, a notification says "Waiting for Wi-Fi" and has "Stop", and Android is asked for one job
+  (`WifiJob`) that begins once there is an unmetered network. Android 12 and later let no
+  service begin while Akaru is not on show, but a job may.
+- The job is held open while downloads move, and the notification then says how far they are. Akaru
+  takes no lock of its own for it. Android ends a job after about ten minutes and begins it again by
+  itself. A job in which nothing moves for half a minute is given back and tried again later. It is
+  cancelled when nothing waits any more, after "Pause" and "Stop", and when Akaru is open and the
+  service takes over. `transfers/wifi_job.rs` decides all this.
+- If Akaru was ended meanwhile, the job doesn't start it. The notification then says "Wi-Fi is back.
+  Open Akaru to go on" and opens the queue of the downloads (`akaru://downloads`). A phone in deep
+  sleep begins jobs only in the short breaks Android makes in it. After a restart of the phone there
+  is no job, and the downloads go on when Akaru is opened.
+- What is said while no service runs has a number of its own (`RESTING`), because Android removes the
+  notification of an ended service a moment later.
 - Android 15 gives `dataSync` six hours a day. Then the downloads wait, a notification says so, and
   they go on when Akaru is opened. Android 14 also knows data transfer jobs without that limit, but
   a job may only begin while Akaru is on show, starts the app without its window, which Akaru can't
@@ -936,6 +946,7 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video while the small window is forbidden, and swipes Akaru away |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
+| `background_test.WifiTest` | takes the Wi-Fi away for a minute and a half from a locked phone and gives it back: to a resting Akaru, to one that was ended, and after "Stop" |
 | `background_test.RestTest` | leaves Akaru and measures that it does nearly nothing |
 | `reminders_test` | turns on the notifications about new episodes, answers Android with yes and with no, and lets the clock pass the time of an episode while Akaru is away, closed, or the device was restarted; opens the title from the notification, and moves the reminder with a changed schedule |
 | `links_test` | opens `akaru://` links while Akaru runs and while it is closed, turns the device and comes back from the list of apps without a second opening, and looks whether an invite is only filled in |

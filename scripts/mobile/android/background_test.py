@@ -17,6 +17,8 @@ PLAYBACK, DOWNLOADS = "PlaybackService", "DownloadService"
 ALLOWED, REFUSED = "Allow", "Don"
 QUESTIONS, SYSTEM = "permission", "com.android.systemui"
 MOBILE_DATA = "Download over mobile data?"
+WIFI, INTERNET_CHECK = "AndroidWifi", "captive_portal_mode"
+WAITING, WIFI_IS_BACK = "Waiting for Wi-Fi", "Wi-Fi is back. Open Akaru to go on"
 SPEECH = 420
 
 
@@ -252,6 +254,11 @@ class BackgroundTest(StageTest):
             self.press("Use mobile data")
             self.rest(1)
 
+    def wait_for_downloads(self, count):
+        self.until("the finished downloads", lambda: self.finished_downloads() == count, 100)
+        self.until("the end of the service", lambda: not self.holds(DOWNLOADS))
+        self.check_that_nothing_is_held()
+
     def finished_downloads(self):
         words = self.device.shell(
             f"su 0 find /data/data/{APP}/files/downloads -type f -name '*.mkv' 2>/dev/null || true"
@@ -398,11 +405,6 @@ class ReadAloudTest(BackgroundTest):
 
 
 class DownloadTest(BackgroundTest):
-    def wait_for_downloads(self, count):
-        self.until("the finished downloads", lambda: self.finished_downloads() == count, 100)
-        self.until("the end of the service", lambda: not self.holds(DOWNLOADS))
-        self.check_that_nothing_is_held()
-
     def test_downloads_go_on_in_a_sleeping_phone(self):
         self.begin_a_slow_download(ALLOWED)
         self.download(1)
@@ -472,6 +474,92 @@ class DownloadTest(BackgroundTest):
         self.kill_during_a_download()
         self.leave_the_app()
         self.wait_for_downloads(1)
+
+
+class WifiTest(BackgroundTest):
+    def setUp(self):
+        super().setUp()
+        self.device.shell(f"settings put global {INTERNET_CHECK} 0")
+        self.join_the_wifi()
+
+    def tearDown(self):
+        for number in re.findall(r"^(\d+)", self.device.shell("cmd wifi list-networks"), re.MULTILINE):
+            self.device.shell(f"cmd wifi forget-network {number}")
+
+        self.device.shell(f"settings delete global {INTERNET_CHECK}; svc wifi enable")
+        super().tearDown()
+
+    def join_the_wifi(self):
+        def joins():
+            self.device.shell("cmd wifi start-scan || true")
+            self.rest(2)
+            self.device.shell(f"cmd wifi connect-network {WIFI} open || true")
+            self.rest(2)
+            return self.has_wifi
+
+        self.device.shell("svc wifi enable")
+        self.until("the Wi-Fi", joins, 60)
+
+    @property
+    def has_job(self):
+        return bool(re.search(r"JOB \S+/1: ", self.device.shell(f"dumpsys jobscheduler {APP}")))
+
+    def lose_the_wifi_for_long(self):
+        self.begin_a_slow_download(ALLOWED)
+        self.leave_the_app()
+        self.until("the service", lambda: self.holds(DOWNLOADS))
+        self.lock()
+        self.device.shell("svc wifi disable")
+        self.until("the words of the waiting", lambda: self.notice_says(WAITING), 30)
+        self.assertFalse(self.has_job)
+        self.until("the end of the service", lambda: not self.holds(DOWNLOADS), 90)
+        self.until("the end of every lock", lambda: not self.locks)
+        self.until("the job", lambda: self.has_job)
+        self.assertTrue(self.notice_says(WAITING))
+        self.rest(25)
+        self.assertEqual(self.finished_downloads(), 0)
+
+    def test_a_download_goes_on_by_itself_when_the_wifi_is_back(self):
+        self.lose_the_wifi_for_long()
+        self.join_the_wifi()
+        self.until("the progress", lambda: self.notices and not self.notice_says(WAITING), 30)
+        self.assertFalse(self.holds(DOWNLOADS))
+        self.assertEqual(self.locks, [])
+        self.until("the finished download", lambda: self.finished_downloads() == 1, 100)
+        self.until("the end of the job", lambda: not self.has_job)
+        self.check_that_nothing_is_held()
+
+    def test_an_ended_akaru_asks_to_be_opened_when_the_wifi_is_back(self):
+        self.lose_the_wifi_for_long()
+        self.device.shell(f"am kill {APP}")
+        self.until("the ended app", lambda: not self.is_running)
+        self.join_the_wifi()
+        self.until("the question", lambda: self.notice_says(WIFI_IS_BACK), 30)
+        self.assertEqual(self.finished_downloads(), 0)
+        self.wake()
+        self.device.shell("cmd statusbar expand-notifications")
+
+        x, y, width, height = self.until(
+            "the words", lambda: self.place_of_the_notification(WIFI_IS_BACK)
+        )
+
+        self.keep("wifi is back")
+        self.device.shell(f"input tap {x + width / 2:.0f} {y + height / 2:.0f}")
+        self.until("the page Downloads", lambda: self.is_at("Downloads"), 40)
+        self.start()
+        self.wait_for_downloads(1)
+
+    def test_stop_ends_the_waiting_for_the_wifi(self):
+        self.lose_the_wifi_for_long()
+        self.wake()
+        self.press_in_the_notification("Stop", WAITING)
+        self.until("the end of the job", lambda: not self.has_job)
+        self.until("the end of the notification", lambda: not self.notices)
+        self.lock()
+        self.join_the_wifi()
+        self.rest(20)
+        self.assertEqual(self.finished_downloads(), 0)
+        self.check_that_nothing_is_held()
 
 
 class RestTest(BackgroundTest):
