@@ -3,8 +3,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use akaru_app::{DownloadState, DownloadsTab, MobileData, SettingsTab, WaitReason};
-use akaru_stage::Service;
+use akaru_app::{
+    DownloadState, DownloadsTab, MobileData, PlaybackPreferences, SettingsTab, WaitReason,
+};
+use akaru_stage::{Service, words::EPISODES};
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::{
@@ -22,6 +24,7 @@ const GONE_FOR_GOOD: Duration = Duration::from_millis(3600);
 const A_LITTLE_LATER: Duration = Duration::from_secs(20);
 const BETWEEN_TWO_REPORTS: Duration = Duration::from_secs(22);
 const LONG_ENOUGH_TO_LET_GO: Duration = Duration::from_secs(66);
+const LONGER_THAN_THE_COUNTDOWN: Duration = Duration::from_secs(14);
 
 fn decoders() -> usize {
     fs::read_dir("/proc/self/task").map_or(0, |threads| {
@@ -95,6 +98,71 @@ fn lets_go_of_a_paused_film(size: PhysicalSize) {
     live.until("the film to go on", || {
         !video.get_paused() && video.get_progress() > place + 0.03
     });
+}
+
+fn keeps_the_place_of_a_film_left_twice(size: PhysicalSize) {
+    let live = Live::new(size);
+    let video = live.ui.global::<VideoData>();
+    let loads = || video.get_status() == "Loading…";
+
+    let stands_at = |place: f32| !loads() && (video.get_progress() - place).abs() < A_BLINK;
+
+    sign_in(&live, Service::Jellyfin);
+    open_series(&live);
+    play(&live, 0);
+    live.live(Duration::from_secs(2));
+    live.press_named("Pause");
+    live.until("the pause", || video.get_paused());
+
+    let place = video.get_progress();
+
+    leave(&live);
+    live.wait(LONG_ENOUGH_TO_LET_GO);
+    form::show_seen(&live.ui, true);
+    live.until("the film to be opened", || loads() || stands_at(place));
+    leave(&live);
+    live.live(Duration::from_secs(1));
+    live.wait(LONG_ENOUGH_TO_LET_GO);
+    return_to(&live);
+    live.until("the film at its place", || stands_at(place));
+
+    assert!(place > 0.02, "{place}");
+    assert!(video.get_paused());
+}
+
+fn waits_with_the_next_episode(size: PhysicalSize) {
+    let live = Live::new(size);
+    let video = live.ui.global::<VideoData>();
+    let is_episode = |index: usize| video.get_episode_title() == EPISODES[index];
+    let profile = live.app.active_profile().unwrap().id;
+    let preferences = PlaybackPreferences {
+        auto_play_next: true,
+        ..live.app.playback_preferences().unwrap()
+    };
+
+    live.session
+        .runtime
+        .block_on(live.app.set_playback_preferences(profile, preferences))
+        .unwrap();
+    sign_in(&live, Service::Jellyfin);
+    open_series(&live);
+    play(&live, 2);
+    video.invoke_seek_to(0.98);
+    live.until("the end", || {
+        video.get_paused() && video.get_countdown() > 0
+    });
+    leave(&live);
+    live.live(LONGER_THAN_THE_COUNTDOWN);
+
+    assert!(is_episode(2));
+    assert!(video.get_countdown() > 0);
+
+    return_to(&live);
+    live.until("the next episode", || {
+        is_episode(3) && video.get_status() != "Loading…"
+    });
+
+    assert!(video.get_up_next().is_empty());
 }
 
 fn a_short_look_elsewhere_changes_nothing(size: PhysicalSize) {
@@ -277,6 +345,33 @@ fn a_paused_film_is_let_go_and_comes_back_on_a_laid_tablet() {
         "a_paused_film_is_let_go_and_comes_back_on_a_laid_tablet",
     ) {
         lets_go_of_a_paused_film(LAID_TABLET);
+    }
+}
+
+#[test]
+fn a_film_that_is_left_twice_keeps_its_place_on_a_phone() {
+    if runs_alone(
+        ALONE,
+        "a_film_that_is_left_twice_keeps_its_place_on_a_phone",
+    ) {
+        keeps_the_place_of_a_film_left_twice(PHONE);
+    }
+}
+
+#[test]
+fn the_next_episode_waits_for_somebody_on_a_phone() {
+    if runs_alone(ALONE, "the_next_episode_waits_for_somebody_on_a_phone") {
+        waits_with_the_next_episode(PHONE);
+    }
+}
+
+#[test]
+fn the_next_episode_waits_for_somebody_on_a_laid_tablet() {
+    if runs_alone(
+        ALONE,
+        "the_next_episode_waits_for_somebody_on_a_laid_tablet",
+    ) {
+        waits_with_the_next_episode(LAID_TABLET);
     }
 }
 
