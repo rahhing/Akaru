@@ -54,9 +54,9 @@ class FingerTest(unittest.TestCase):
     def without_animations(self):
         for scale in SCALES:
             before = self.device.shell(f"settings get global {scale}").strip()
-            back = f"delete global {scale}" if before == "null" else f"put global {scale} {before}"
+            usual = 1 if before == "null" else before
 
-            self.addCleanup(self.device.shell, f"settings {back}")
+            self.addCleanup(self.device.shell, f"settings put global {scale} {usual}")
             self.device.shell(f"settings put global {scale} 0")
 
     @property
