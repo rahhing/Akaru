@@ -10,14 +10,21 @@ pub use akaru_link::{
     MAX_RANGE, PARTY_TICK, PairInvite, PairQr, PairStatus, PairedDevice, Pairing, PartySnapshot,
     Peer, PlaybackSample, Refusal, RemoteCommand, RemoteRequest, SharedFile, correct_drift,
 };
-use akaru_store::{Record, Store, StoreError, TableSpec};
+use akaru_link::{LinkOptions, OfferedModel, Speaking, SpeechOrder, SpokenPart};
+use akaru_store::{Record, RecordError, Store, StoreError, TableSpec};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
-use tokio::{runtime::Handle, sync::watch};
+use tokio::{
+    runtime::Handle,
+    sync::{mpsc::UnboundedSender, watch},
+};
 
 use crate::{
     App, LibraryRootId, LocalLibraryError, ProfileError, ProfileId, ProfilePreferenceError,
-    SecretId, SecretStore, context::ProfilePreference, local_library::LocalProfile,
+    SecretId, SecretStore, TtsSettings,
+    context::ProfilePreference,
+    local_library::LocalProfile,
+    tts::{self, ReadAloud},
 };
 
 pub const LINK_SCHEME: &str = "akaru-link-media";
@@ -29,9 +36,38 @@ pub struct LinkPreferences {
     pub enabled: bool,
     pub shared_root: Option<LibraryRootId>,
     pub companion_remote: bool,
+    pub host: bool,
 }
 
-impl Record for LinkPreferences {}
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct LinkPreferencesV1 {
+    enabled: bool,
+    shared_root: Option<LibraryRootId>,
+    companion_remote: bool,
+}
+
+impl Record for LinkPreferences {
+    const VERSION: u16 = 2;
+
+    fn upgrade(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
+        if version != 1 {
+            return Err(RecordError::UnsupportedVersion {
+                found: version,
+                current: Self::VERSION,
+            });
+        }
+
+        let old = RecordError::decode::<LinkPreferencesV1>(payload)?;
+
+        Ok(Self {
+            enabled: old.enabled,
+            shared_root: old.shared_root,
+            companion_remote: old.companion_remote,
+            host: false,
+        })
+    }
+}
 
 impl ProfilePreference for LinkPreferences {
     const TABLE: TableSpec<&'static str, Self> = TableSpec::new("link_preferences");
@@ -97,6 +133,7 @@ struct LinkProfile {
     store: Arc<Store>,
     id: ProfileId,
     local: Arc<LocalProfile>,
+    tts: Arc<ReadAloud>,
 }
 
 impl LinkProfile {
@@ -104,6 +141,20 @@ impl LinkProfile {
         Ok(self
             .store
             .load(&LinkPreferences::TABLE, self.id.as_str())?
+            .unwrap_or_default())
+    }
+
+    fn voice_settings(&self) -> Result<TtsSettings, Refusal> {
+        self.preferences()
+            .ok()
+            .filter(|preferences| preferences.enabled && preferences.host)
+            .ok_or(Refusal::HostDisabled)?;
+
+        Ok(self
+            .store
+            .load(&TtsSettings::TABLE, self.id.as_str())
+            .ok()
+            .flatten()
             .unwrap_or_default())
     }
 }
@@ -147,6 +198,24 @@ impl akaru_link::SharedLibrary for LinkProfile {
     }
 }
 
+impl akaru_link::SharedVoices for LinkProfile {
+    fn offer(&self) -> Result<Vec<OfferedModel>, Refusal> {
+        self.voice_settings()?;
+
+        tts::offer()
+    }
+
+    fn speak(&self, order: SpeechOrder, parts: UnboundedSender<SpokenPart>) -> Speaking {
+        let tts = self.tts.clone();
+        let settings = self.voice_settings();
+
+        Box::pin(async move {
+            tts.speak_for_a_device(settings?.advanced, order, parts)
+                .await
+        })
+    }
+}
+
 impl App {
     pub fn link_preferences(&self) -> Result<LinkPreferences, ProfilePreferenceError> {
         self.preference()
@@ -186,6 +255,17 @@ impl App {
         Ok(())
     }
 
+    pub(crate) fn paired_devices(&self) -> Result<Vec<PairedDevice>, ProfilePreferenceError> {
+        let profile = self.active_profile().ok_or(ProfileError::NoActiveProfile)?;
+
+        Ok(self
+            .scope
+            .store()
+            .load(&LINK_DEVICES, profile.id.as_str())?
+            .unwrap_or_default()
+            .0)
+    }
+
     pub fn active_link(&self) -> Option<Arc<Link>> {
         if self.is_offline_mode() {
             return None;
@@ -201,15 +281,24 @@ impl App {
     }
 
     pub async fn start_link(&self) -> Result<Arc<Link>, LinkAppError> {
+        self.start_link_with(link_options()).await
+    }
+
+    pub(crate) async fn start_link_with(
+        &self,
+        options: LinkOptions,
+    ) -> Result<Arc<Link>, LinkAppError> {
         let _switch = self.profile_switch.lock().await;
         let preferences = self.link_preferences()?;
 
         if !preferences.enabled {
             return Err(LinkAppError::Disabled);
         }
+
         if self.is_offline_mode() {
             return Err(LinkAppError::Offline);
         }
+
         if let Some(link) = self.active_link() {
             return Ok(link);
         }
@@ -219,23 +308,17 @@ impl App {
             store: self.scope.store(),
             id: profile.id.clone(),
             local: self.local_profile()?,
+            tts: self.tts.clone(),
         });
-        let name = match std::env::consts::OS {
-            "windows" => "Akaru on Windows",
-            "macos" => "Akaru on Mac",
-            "linux" => "Akaru on Linux",
-            "android" => "Akaru on Android",
-            "ios" => "Akaru on iOS",
-            _ => "Akaru device",
-        };
         let identity = SecretId::new(format!("akaru-link/identity/{}", profile.id.as_str()))
             .map_err(LinkError::from)?;
 
         let link = Arc::new(
             Link::start(
-                link_options(name),
+                options,
                 self.link.secrets.as_ref(),
                 &identity,
+                resources.clone(),
                 resources.clone(),
                 resources,
             )
@@ -296,6 +379,7 @@ impl App {
         if file.size == 0 {
             return Err(LinkAppError::FileUnavailable);
         }
+
         if i64::try_from(file.size).is_err() {
             return Err(LinkAppError::FileTooLarge);
         }
@@ -347,8 +431,16 @@ impl LinkPlayback {
     }
 }
 
-fn link_options(name: &str) -> akaru_link::LinkOptions {
-    let mut options = akaru_link::LinkOptions::new(name.to_owned());
+fn link_options() -> LinkOptions {
+    let name = match std::env::consts::OS {
+        "windows" => "Akaru on Windows",
+        "macos" => "Akaru on Mac",
+        "linux" => "Akaru on Linux",
+        "android" => "Akaru on Android",
+        "ios" => "Akaru on iOS",
+        _ => "Akaru device",
+    };
+    let mut options = LinkOptions::new(name.to_owned());
 
     if akaru_net::is_closed_off() {
         options.relay = akaru_link::RelayMode::Disabled;
@@ -380,6 +472,7 @@ impl Read for LinkReader {
         if destination.is_empty() || self.position >= self.source.file.size {
             return Ok(0);
         }
+
         if *self.cancelled.borrow() {
             return Err(io::ErrorKind::ConnectionAborted.into());
         }
@@ -433,11 +526,33 @@ mod tests {
     use std::{fs, sync::Arc};
 
     use akaru_link::SharedLibrary;
+    use akaru_store::Record;
 
     use crate::{
         App, MemorySecretStore, StartConfig,
-        link::{LinkAppError, LinkPreferences, LinkProfile},
+        link::{LinkAppError, LinkPreferences, LinkPreferencesV1, LinkProfile},
     };
+
+    #[test]
+    fn link_settings_from_before_akaru_host_are_kept_and_hosting_starts_off() {
+        let old = LinkPreferencesV1 {
+            enabled: true,
+            shared_root: None,
+            companion_remote: true,
+        };
+        let preferences =
+            LinkPreferences::upgrade(1, &postcard::to_allocvec(&old).unwrap()).unwrap();
+
+        assert_eq!(
+            preferences,
+            LinkPreferences {
+                enabled: true,
+                companion_remote: true,
+                ..LinkPreferences::default()
+            }
+        );
+        assert!(LinkPreferences::upgrade(3, &[]).is_err());
+    }
 
     #[tokio::test]
     async fn sharing_only_opens_indexed_files_from_the_selected_profile_root() {
@@ -470,6 +585,7 @@ mod tests {
             store: app.scope.store(),
             id: owner.clone(),
             local: app.local_profile().unwrap(),
+            tts: app.tts.clone(),
         };
 
         assert!(matches!(
@@ -484,7 +600,7 @@ mod tests {
         let mut preferences = LinkPreferences {
             enabled: true,
             shared_root: Some(shared.id.clone()),
-            companion_remote: false,
+            ..LinkPreferences::default()
         };
 
         app.set_link_preferences(owner.clone(), preferences.clone())

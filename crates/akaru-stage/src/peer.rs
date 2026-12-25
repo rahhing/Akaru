@@ -75,7 +75,7 @@ impl Computer {
             LinkPreferences {
                 enabled: true,
                 shared_root: Some(root.id),
-                companion_remote: false,
+                ..LinkPreferences::default()
             },
         )
         .await?;
@@ -105,11 +105,13 @@ impl Computer {
         let film = shared.into_iter().next().ok_or(PeerError::NoFilm)?;
 
         self.link.host_party(film).map_err(PeerError::Party)?;
+
         for device in self.link.devices() {
             self.link
                 .invite_to_party(device.id())
                 .map_err(PeerError::Party)?;
         }
+
         self.link.party_chat(GREETING).map_err(PeerError::Party)?;
         self.link.party_sample(PlaybackSample {
             position_ms: begins.as_millis() as u64,
@@ -159,11 +161,13 @@ async fn agree(pairing: Pairing) {
     loop {
         match pairing.status() {
             PairStatus::Waiting => tokio::time::sleep(LOOK_AGAIN).await,
+
             PairStatus::Confirm { .. } => {
                 let _ = pairing.confirm(true);
 
                 return;
             }
+
             _ => return,
         }
     }
