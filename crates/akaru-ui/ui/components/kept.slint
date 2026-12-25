@@ -33,3 +33,14 @@ export component KeptNumber inherits Rectangle {
     init => { root.number = root.exact; }
     changed exact => { root.number = root.exact; }
 }
+
+export component KeptPicture inherits Rectangle {
+    in property <image> exact;
+    out property <image> picture: root.exact;
+
+    width: 0px;
+    height: 0px;
+
+    init => { root.picture = root.exact; }
+    changed exact => { root.picture = root.exact; }
+}

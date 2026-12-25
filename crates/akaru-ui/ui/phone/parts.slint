@@ -221,11 +221,12 @@ export component UprightPicture inherits Rectangle {
     in property <image> banner;
     in property <PictureWords> words: WordsAt.foot(0.4);
     in property <bool> reading;
+    in property <length> corner;
 
     property <bool> missing: root.cover.width == 0 && root.banner.width == 0;
     property <bool> waited;
 
-    clip: true;
+    border-radius: root.corner;
     background: Theme.paper;
 
     changed missing => { root.waited = false; }
@@ -245,6 +246,7 @@ export component UprightPicture inherits Rectangle {
     FillPicture {
         source: root.cover.width > 0 && (root.width < root.height * 1.2 || root.banner.width == 0) ? root.cover : root.banner;
         words: root.words;
+        corner: root.corner;
     }
 }
 

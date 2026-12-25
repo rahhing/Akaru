@@ -55,6 +55,8 @@ mod browse;
 mod carousel;
 #[path = "review_shots/clipped_corners.rs"]
 mod clipped_corners;
+#[path = "review_shots/deck.rs"]
+mod deck;
 #[path = "review_shots/download_rings.rs"]
 mod download_rings;
 #[path = "review_shots/episode_playback.rs"]
