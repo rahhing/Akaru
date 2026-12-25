@@ -438,7 +438,9 @@ desktop looks and works as it did:
   (`FeaturePicture`, `KeptPicture`).
 - **What nobody can see is not drawn.** A backdrop without a picture leaves its shades away. The
   paragraphs of a novel that are more than half a screen from the page are invisible, so Slint skips
-  their parts and only the visible ones look at the scroll.
+  their parts and only the visible ones look at the scroll. Slint draws a kept drawing even where
+  nobody sees it, so a shelf keeps those of the cards in sight only (`near` of a card): otherwise a
+  shelf that comes in would upload its hidden covers too, in the picture that has the most to do.
 
 `--scroll-bench` measures it on any page (part 6, 6.13.9).
 

@@ -282,12 +282,13 @@ export component EpisodeRail inherits Rectangle {
     property <length> card-width: min(root.width, root.default-card-width * root.scale);
     property <length> pitch: root.card-width + EpisodeMetrics.gap;
     property <length> strip-width: max(0px, (root.episodes.length - root.skipped) * root.pitch - EpisodeMetrics.gap);
-    property <int> on-screen: ceil(root.width / root.pitch) + 1;
     property <int> focused-index: FocusState.index-in(root.section-id, root.row-id) - root.skipped;
 
     height: EpisodeMetrics.card-height(root.card-width);
 
-    leftmost := KeptNumber { exact: floor(-strip.content-x / root.pitch); }
+    leftmost := KeptNumber { exact: floor((EpisodeMetrics.gap - strip.bleed - strip.content-x) / root.pitch); }
+
+    rightmost := KeptNumber { exact: ceil((root.width + strip.bleed - strip.content-x) / root.pitch) - 1; }
 
     strip := RailViewport {
         arrows: true;
@@ -306,7 +307,7 @@ export component EpisodeRail inherits Rectangle {
         for episode[index] in root.episodes: EpisodeCard {
             property <int> column: index - root.skipped;
 
-            near: self.column >= leftmost.number - 1 && self.column <= leftmost.number + root.on-screen;
+            near: self.column >= leftmost.number && self.column <= rightmost.number;
             x: self.column * root.pitch;
             visible: index >= root.skipped;
             width: root.card-width;
