@@ -1742,6 +1742,43 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
 
         assert!(app.queued_items().unwrap().is_empty());
 
+        let last = session.router.current();
+
+        wait_for(&pump, "the queued episode to play", || {
+            video.get_status().is_empty() && video.get_can_seek()
+        });
+        session.router.open(last.clone());
+        wait_for(&pump, "the first episode instead of the next one", || {
+            video.get_episode_title() == "Opening Signal" && video.get_can_seek()
+        });
+
+        assert_eq!(session.router.current(), last);
+
+        let second = Page::resume(
+            TitleKey::Server {
+                server: app.servers().unwrap()[0].id.clone(),
+                item: ServerItemId::new("episode-2"),
+            },
+            None,
+        );
+
+        session.router.start(second.clone());
+        wait_for(&pump, "the last episode on its own page", || {
+            session.router.current() == second && video.get_can_seek() && !video.get_paused()
+        });
+        video.invoke_seek_to(0.99);
+        wait_for(&pump, "the end of the last episode", || {
+            video.get_progress() > 0.99 && video.get_paused()
+        });
+        session.router.open(second.clone());
+        wait_for(&pump, "the ended episode from its start", || {
+            video.get_status().is_empty()
+                && !video.get_paused()
+                && (0.001..0.5).contains(&video.get_progress())
+        });
+
+        assert_eq!(session.router.current(), second);
+
         runtime
             .block_on(player.call::<_, _, ()>("Stop", &()))
             .unwrap();

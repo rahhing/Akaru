@@ -233,13 +233,18 @@ impl Router {
             return;
         }
         if self.shows(&page) {
-            let is_broken = self
+            let is_over = self
                 .active
                 .borrow()
                 .as_ref()
-                .is_some_and(|controller| controller.is_broken());
+                .is_some_and(|controller| controller.is_over());
+            let has_moved_on = matches!(
+                &page,
+                Page::Player(request)
+                    if matches!(request.server_item(), Some((TitleKey::Server { .. }, _)))
+            );
 
-            if is_broken {
+            if is_over || has_moved_on {
                 self.start(page);
             }
             return;

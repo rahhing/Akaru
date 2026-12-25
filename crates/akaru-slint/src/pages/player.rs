@@ -224,7 +224,7 @@ impl PlayerHost {
         Some(PlaybackSample {
             position_ms: snapshot.position.as_millis() as u64,
             playing: snapshot.phase == PlaybackPhase::Ready
-                && !snapshot.paused
+                && (!snapshot.paused || controller.holds_for_navigation.get())
                 && !snapshot.buffering,
         })
     }
@@ -3515,7 +3515,7 @@ impl Controller for PlayerController {
     }
 
     fn is_playing(&self, title: &TitleKey, version: Option<&VersionId>) -> bool {
-        if self.is_broken() {
+        if self.is_over() {
             return false;
         }
 
@@ -3530,8 +3530,10 @@ impl Controller for PlayerController {
             })
     }
 
-    fn is_broken(&self) -> bool {
-        self.failure_shown.get() && !self.is_reconnecting()
+    fn is_over(&self) -> bool {
+        let has_failed = self.failure_shown.get() && !self.is_reconnecting();
+
+        has_failed || self.session.snapshot().has_ended()
     }
 
     fn keep_watching(&self) {

@@ -137,7 +137,7 @@ pub trait Controller {
         false
     }
 
-    fn is_broken(&self) -> bool {
+    fn is_over(&self) -> bool {
         false
     }
 
