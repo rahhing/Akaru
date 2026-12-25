@@ -32,6 +32,7 @@ class FingerTest(unittest.TestCase):
 
     def setUp(self):
         self.keyboard = None
+        self.last_tap = None
         self.device.shell("logcat -c")
         self.device.shell(f"pm clear {APP}")
         self.turn(UPRIGHT)
@@ -147,6 +148,16 @@ class FingerTest(unittest.TestCase):
                 self.fail(f"waited for {what}")
             time.sleep(0.1)
 
+    def comes(self, ready, seconds):
+        end = time.monotonic() + seconds
+
+        while time.monotonic() < end:
+            if ready():
+                return True
+            self.rest(0.1)
+
+        return False
+
     def rest(self, seconds):
         time.sleep(seconds)
 
@@ -181,6 +192,7 @@ class FingerTest(unittest.TestCase):
         return self.until(name, self.settled(look), seconds)
 
     def tap(self, x, y):
+        self.last_tap = x, y
         self.device.touch([[0, x, y], [40, x, y]])
 
     def at(self, across, down):
@@ -188,6 +200,15 @@ class FingerTest(unittest.TestCase):
 
     def press(self, name, fits=lambda thing: True):
         self.tap(*self.spot(self.find(name, fits=fits)))
+
+    def press_until(self, name, ready):
+        self.press(name)
+        for _ in range(2):
+            if self.comes(ready, 6) or not self.shown(name):
+                break
+            print(f"nothing happened, pressing {name} again", end=" ", flush=True)
+            self.press(name)
+        self.until(f"what follows {name}", ready)
 
     def hold(self, name, seconds=0.8):
         x, y = self.spot(self.find(name))
@@ -267,7 +288,7 @@ class FingerTest(unittest.TestCase):
         look = self.settled(lambda: self.field(name))
 
         self.tap(*self.spot(self.until(f"the field {name}", look)))
-        if not self.keyboard_comes(3):
+        if not self.comes(lambda: self.has_keyboard, 3):
             self.tap(*self.spot(self.until(f"the field {name}", look)))
             self.wait_for_keyboard()
 
@@ -298,18 +319,12 @@ class FingerTest(unittest.TestCase):
             self.tap(*key.middle)
             self.rest(0.15)
 
-    def keyboard_comes(self, seconds):
-        end = time.monotonic() + seconds
-
-        while time.monotonic() < end:
-            if self.things and self.keyboard:
-                return True
-            self.rest(0.1)
-
-        return False
+    @property
+    def has_keyboard(self):
+        return self.things and self.keyboard
 
     def wait_for_keyboard(self):
-        self.until("the keyboard", lambda: self.things and self.keyboard, 8)
+        self.until("the keyboard", lambda: self.has_keyboard, 8)
 
     def wait_until_keyboard_leaves(self):
         self.until("the end of the keyboard", lambda: self.things and not self.keyboard, 8)
@@ -362,6 +377,9 @@ class FingerTest(unittest.TestCase):
     def tell(self, name):
         lines = []
 
+        if self.last_tap:
+            x, y = self.last_tap
+            lines.append(f"last tap\t{x:.0f},{y:.0f}")
         for thing in self.things:
             if thing.name or thing.value:
                 frame = thing.frame

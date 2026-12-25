@@ -199,7 +199,7 @@ class StageTest(FingerTest):
         self.wait("Continue", 30)
         self.rest(0.6)
         self.keep("plex connected")
-        self.press("Continue")
+        self.press_for("Continue", "Add your media")
 
     def connect(self, brand):
         if brand == "Plex":
@@ -213,32 +213,29 @@ class StageTest(FingerTest):
         self.keep("sign in")
         self.press("Sign in")
         self.wait_until_keyboard_leaves()
-        self.press("Continue")
+        self.press_for("Continue", "Add your media")
+
+    def press_for(self, name, words):
+        self.press_until(name, lambda: self.says(words))
 
     def begin(self, server=None):
         self.start()
         self.wait("Get started", 40)
         self.press("Get started")
         self.write(self.person, "Name")
-        self.press("Continue")
-        self.wait("Pick a style")
+        self.press_for("Continue", "Pick a style")
         self.wait_until_keyboard_leaves()
-        self.press("Continue")
-        self.wait("Connect AniList")
-        self.press("Skip for now")
-        self.wait("Add your media")
+        self.press_for("Continue", "Connect AniList")
+        self.press_for("Skip for now", "Add your media")
 
         if server:
             self.press("Media server")
             self.connect(server)
-            self.wait("Add your media")
-            self.press("Continue")
+            self.press_for("Continue", "Where to start")
         else:
-            self.press("Skip for now")
+            self.press_for("Skip for now", "Where to start")
 
-        self.wait("Where to start")
-        self.press("Go to Home")
-        self.wait_until_gone("Where to start")
+        self.press_until("Go to Home", lambda: not self.says("Where to start"))
         self.rest(1)
 
     @staticmethod
