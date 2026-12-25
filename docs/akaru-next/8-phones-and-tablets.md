@@ -939,10 +939,11 @@ video itself are missing in them. The Simulator shows both.
 ### The made-up services
 
 `crates/akaru-stage` answers for Jellyfin, Emby, Plex, AniList, the numbers that link a series of a
-library to AniList, the list of dubbed episodes, MyAnimeList, Trakt, Simkl, MDBList, the web novels
-of MangaBaka, Real-Debrid, Seerr, a shop with four extensions, a torrent with one seeder, the voices
-of Read Aloud and a computer on Akaru Link. All of them share one address, and the first part of the
-path names the service: `http://127.0.0.1:4700/graphql.anilist.co/`.
+library to AniList, the list of dubbed episodes, the popular films and series of the schedule,
+MyAnimeList, Trakt, Simkl, MDBList, the web novels of MangaBaka, Real-Debrid, Seerr, a shop with four
+extensions, a torrent with one seeder, the voices of Read Aloud and a computer on Akaru Link. All of
+them share one address, and the first part of the path names the service:
+`http://127.0.0.1:4700/graphql.anilist.co/`.
 
 An app built with the feature `stand-in` can be told to send everything there. `akaru-net` then
 turns each outside address into its place on the stage before it connects, and refuses to connect
@@ -1054,7 +1055,7 @@ desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run apart.
 | `ReadTests` | installs an extension, goes through the parts of a web novel from it and reads it, saves a chapter of a manga and reads it with the source gone |
 | `StreamTests` | connects Real-Debrid and plays an episode from a stream site, a torrent and the debrid service |
 | `HearTests` | plays an album with its words and its queue, and a channel of Live TV |
-| `BrowseTests` | turns the seasons of a series from Jellyfin and from Plex, follows the schedule to a title, opens a title of Discover, and opens a pasted web link in Safari |
+| `BrowseTests` | turns the seasons of a series from Jellyfin and from Plex, looks at the popular films and series of the schedule, follows it to a title, opens a title of Discover, and opens a pasted web link in Safari |
 | `FindTests` | finds a film with the filters of the search, and hides spoilers |
 | `AskTests` | asks Seerr for a season |
 | `PairTests` | pairs with a computer over Akaru Link and plays from its library; joins its watch party, answers in the chat, stands where the computer is, and pauses and goes on with it |
@@ -1155,7 +1156,7 @@ doesn't say what its motor did. From Android 12 on the system opens the small wi
 | `small_window_test.EpisodeTest` | lets the next episode play in the small window while the server hears of it, and turns the setting off |
 | `small_window_test.ChannelTest` | leaves a channel and changes to the next one with a button of the small window |
 | `small_window_test.MusicTest` | leaves an album, which opens no small window |
-| `services_test.BrowseTest` | turns the seasons of a series from Jellyfin and from Plex, and goes from a followed title of the schedule to its related titles and characters |
+| `services_test.BrowseTest` | turns the seasons of a series from Jellyfin and from Plex, looks at the popular films and series of the schedule, and goes from a followed title there to its related titles and characters |
 | `services_test.StreamTest` | installs a stream site and a torrent site, connects a debrid service and plays an episode from each |
 | `services_test.PlexTest` | signs in to Plex through the browser, plays an episode and skips its opening |
 | `services_test.TrackTest` | changes an entry of AniList in the editor, and lets a watched episode reach AniList, Trakt, Simkl and MDBList |

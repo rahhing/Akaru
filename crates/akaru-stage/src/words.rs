@@ -61,6 +61,13 @@ pub const NOVEL_LINES: [&str; 6] = [
     "By sunrise the island had a shape, and by noon it had a name.",
 ];
 
+pub const POPULAR_SERIES: [&str; 3] = [
+    "Night Shift at Pier Four",
+    "The Cartographers",
+    "Low Pressure",
+];
+pub const POPULAR_FILMS: [&str; 2] = ["The Salt Road", "Eleven Lighthouses"];
+
 pub const DEBRID_KEY: &str = "made-up-key";
 pub const RELEASE: &str = "Fixture Anime - 01.mkv";
 

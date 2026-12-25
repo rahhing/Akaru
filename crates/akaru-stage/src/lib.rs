@@ -9,6 +9,7 @@ mod numbers;
 #[cfg(feature = "link")]
 mod peer;
 mod plex;
+mod popular;
 mod props;
 mod seerr;
 mod statistics;
@@ -71,6 +72,7 @@ pub enum Service {
     Numbers,
     Pages,
     Plex,
+    Popular,
     Seerr,
     Swarm,
     Trackers,
@@ -78,7 +80,7 @@ pub enum Service {
 }
 
 impl Service {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::AniList,
         Self::Debrid,
         Self::Dubs,
@@ -90,6 +92,7 @@ impl Service {
         Self::Numbers,
         Self::Pages,
         Self::Plex,
+        Self::Popular,
         Self::Seerr,
         Self::Swarm,
         Self::Trackers,
@@ -109,6 +112,7 @@ impl Service {
             Self::Numbers => "numbers",
             Self::Pages => "pages",
             Self::Plex => "plex",
+            Self::Popular => "popular",
             Self::Seerr => "seerr",
             Self::Swarm => "swarm",
             Self::Trackers => "trackers",
@@ -138,6 +142,7 @@ impl Service {
             | "myanimelist.net" => Self::Trackers,
             "raw.githubusercontent.com" if path.starts_with("/RockinChaos/") => Self::Dubs,
             "huggingface.co" | "raw.githubusercontent.com" => Self::Voices,
+            "v3-cinemeta.strem.io" => Self::Popular,
             _ => {
                 let name = host.strip_suffix(".example")?;
 

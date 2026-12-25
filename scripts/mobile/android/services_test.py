@@ -11,6 +11,7 @@ from stage_test import EPISODES, LATER_EPISODE, StageTest
 ANIME = "Fixture Anime"
 RELATED = "Lanterns at Low Tide"
 HERO = "Isa Holm"
+POPULAR = ("Night Shift at Pier Four", "The Salt Road")
 OWN = "Akaru’s folder"
 COLORS = [
     (232, 65, 60), (60, 179, 90), (50, 110, 220), (240, 200, 60),
@@ -223,6 +224,10 @@ class BrowseTest(StageTest):
         self.connect_anilist()
         self.go_to("Schedule")
         self.wait(ANIME)
+        self.tap(*self.spot(self.topmost("Popular")))
+        self.until("the popular titles", self.lists_what_is_popular)
+        self.rest(1)
+        self.keep("schedule of popular titles")
         self.tap(*self.spot(self.topmost("Following")))
         self.until("only followed titles", lambda: not self.says(RELATED))
         self.rest(1)
@@ -238,7 +243,12 @@ class BrowseTest(StageTest):
         self.wait(HERO)
         self.rest(1)
         self.keep("characters")
-        self.check_understood("anilist", "dubs", "strangers")
+        self.check_understood("anilist", "dubs", "popular", "strangers")
+
+    def lists_what_is_popular(self):
+        names = [thing.name for thing in self.things]
+
+        return all(any(title in name for name in names) for title in POPULAR)
 
     def followed(self):
         return next(

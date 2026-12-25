@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use akaru_stage::{
     Service,
-    words::{ANIME, EPISODES, HERO, LATER_EPISODE},
+    words::{ANIME, EPISODES, HERO, LATER_EPISODE, POPULAR_FILMS, POPULAR_SERIES},
 };
 use slint::{ComponentHandle, Model, PhysicalSize};
 
@@ -49,7 +49,8 @@ fn follows_the_feeds(size: PhysicalSize) {
     let spotlight = live.ui.global::<SpotlightData>();
     let shown = |name: &str| live.offered().iter().any(|offer| offer.contains(name));
 
-    live.stage.welcome(&[Service::AniList, Service::Dubs]);
+    live.stage
+        .welcome(&[Service::AniList, Service::Dubs, Service::Popular]);
     live.session
         .shell
         .load_discover(live.session.runtime.handle(), Source::AniList, false);
@@ -66,6 +67,12 @@ fn follows_the_feeds(size: PhysicalSize) {
 
     live.until("the schedule", || live.ui.get_page() == PageKind::Schedule);
     live.rest();
+    live.press_named("Popular");
+    for name in [POPULAR_SERIES[0], POPULAR_FILMS[0]] {
+        live.until(name, || shown(name));
+    }
+    live.rest();
+    live.take("live", "schedule-popular");
     live.press_named("Following");
     live.until("the followed titles", || shown(ANIME[0]));
     live.rest();
@@ -116,6 +123,7 @@ fn follows_the_feeds(size: PhysicalSize) {
 
     live.was_understood_by(Service::AniList);
     live.was_understood_by(Service::Dubs);
+    live.was_understood_by(Service::Popular);
 }
 
 #[test]

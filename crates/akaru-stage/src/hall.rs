@@ -21,7 +21,7 @@ use url::Url;
 
 use crate::{
     Service, anilist, anilist::Lists, debrid, dubs, market, mediabrowser, novels, numbers, plex,
-    props::Props, seerr, swarm::Release, trackers, voices,
+    popular, props::Props, seerr, swarm::Release, trackers, voices,
 };
 
 const LARGEST_BODY: usize = 1024 * 1024;
@@ -473,6 +473,7 @@ impl Hall {
                 market::page(self, asked)
             }
             Service::Plex => plex::answer(self, asked),
+            Service::Popular => popular::answer(self, asked),
             Service::Seerr => seerr::answer(asked),
             Service::Swarm => self
                 .release

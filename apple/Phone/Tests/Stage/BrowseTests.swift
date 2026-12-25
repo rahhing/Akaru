@@ -2,6 +2,8 @@ import XCTest
 
 final class BrowseTests: StageTest {
   private let related = "Lanterns at Low Tide"
+  private let popularSeries = "Night Shift at Pier Four"
+  private let popularFilm = "The Salt Road"
   private let hero = "Isa Holm"
   private let link = "https://video.example/watch/42"
 
@@ -36,6 +38,12 @@ final class BrowseTests: StageTest {
     tell("home with anilist")
     XCTAssertFalse(says("Connect AniList"))
     go(to: "Schedule")
+    press("Popular")
+    wait(for: popularSeries)
+    wait(for: popularFilm)
+    rest(1)
+    keep("schedule of popular titles")
+    tell("schedule of popular titles")
     press("Following")
     wait(for: Self.anime)
     rest(1)
@@ -70,7 +78,7 @@ final class BrowseTests: StageTest {
     wait(for: "Episodes")
     rest(1)
     keep("title from discover")
-    checkUnderstood(by: "anilist", "dubs", "strangers")
+    checkUnderstood(by: "anilist", "dubs", "popular", "strangers")
   }
 
   func testAPastedLinkOpensSafari() {
