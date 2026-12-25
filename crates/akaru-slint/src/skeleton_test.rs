@@ -400,7 +400,11 @@ async fn body_json(request: Request) -> Value {
 }
 
 fn wait_for(pump: &Pump, description: &str, predicate: impl Fn() -> bool) {
-    let deadline = Instant::now() + WAIT;
+    wait_up_to(WAIT, pump, description, predicate);
+}
+
+fn wait_up_to(limit: Duration, pump: &Pump, description: &str, predicate: impl Fn() -> bool) {
+    let deadline = Instant::now() + limit;
 
     while !predicate() {
         assert!(
@@ -1575,9 +1579,15 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     assert_eq!(focus.get_item(), 11);
 
     focus.set_visible(false);
-    wait_for(&pump, "automatic playback of the second episode", || {
-        video.get_episode_title() == "Second Signal" && video.get_progress() > 0.01
-    });
+
+    let countdown = Duration::from_secs(video.get_countdown().try_into().unwrap());
+
+    wait_up_to(
+        countdown + WAIT,
+        &pump,
+        "automatic playback of the second episode",
+        || video.get_episode_title() == "Second Signal" && video.get_progress() > 0.01,
+    );
 
     assert!(video.get_up_next().is_empty());
     assert!(video.get_next_title().is_empty());
