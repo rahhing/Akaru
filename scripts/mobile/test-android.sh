@@ -13,6 +13,8 @@ only_this_mac='(version 1)
 (deny network-outbound (remote udp "*:53"))
 (deny network-outbound (remote udp "*:123"))
 (deny network-outbound (remote udp "*:443"))
+(deny network-outbound (socket-protocol 1))
+(deny network-outbound (socket-protocol 58))
 (allow network-outbound (remote tcp "localhost:*"))'
 
 is_a_mac() {
