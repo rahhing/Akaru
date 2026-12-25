@@ -1,9 +1,13 @@
-use std::{cmp::Reverse, collections::HashMap};
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+};
 
-use super::DeviceVoice;
+use super::{DeviceVoice, TriedVoices};
 use crate::Voice;
 
 const USUAL: &str = "Usual voice";
+const STAND_INS: usize = 2;
 const REGIONS: [(&str, &str); 2] = [("en", "US"), ("zh", "CN")];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -25,6 +29,13 @@ impl Cast {
                 .unwrap_or(languages.len())
         };
 
+        let named_tags = voices
+            .iter()
+            .filter(|voice| !voice.usual)
+            .map(|voice| voice.tag.to_lowercase())
+            .collect::<HashSet<_>>();
+
+        voices.retain(|voice| !voice.usual || !named_tags.contains(&voice.tag.to_lowercase()));
         voices.sort_by_cached_key(|voice| {
             (
                 place(voice),
@@ -34,7 +45,6 @@ impl Cast {
                     voice.language.clone()
                 },
                 Reverse(voice.grade),
-                Reverse(voice.usual),
                 away_from_home(&voice.tag, languages),
                 voice.region.clone(),
                 voice.name.clone(),
@@ -54,7 +64,12 @@ impl Cast {
     }
 }
 
-pub fn choose(voices: &[Voice], wanted: &str, language: Option<&str>) -> Option<usize> {
+pub fn choose(
+    voices: &[Voice],
+    wanted: &str,
+    language: Option<&str>,
+    tried: &TriedVoices,
+) -> Option<usize> {
     let understands = |voice: &Voice| language.is_none_or(|language| speaks(&voice.tag, language));
     let kept = voices.iter().position(|voice| voice.id == wanted);
 
@@ -64,9 +79,24 @@ pub fn choose(voices: &[Voice], wanted: &str, language: Option<&str>) -> Option<
         }
         _ => voices
             .iter()
-            .position(understands)
+            .position(|voice| understands(voice) && !tried.refused(&voice.id))
+            .or_else(|| voices.iter().position(understands))
             .or_else(|| (!voices.is_empty()).then_some(0)),
     }
+}
+
+pub fn stand_ins(voices: &[Voice], chosen: &str, tried: &TriedVoices) -> Vec<String> {
+    let Some(chosen) = voices.iter().find(|voice| voice.id == chosen) else {
+        return Vec::new();
+    };
+
+    voices
+        .iter()
+        .filter(|voice| voice.id != chosen.id && speaks(&voice.tag, &chosen.tag))
+        .filter(|voice| !tried.refused(&voice.id))
+        .take(STAND_INS)
+        .map(|voice| voice.id.clone())
+        .collect()
 }
 
 pub(super) fn speaks(tag: &str, language: &str) -> bool {
