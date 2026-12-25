@@ -51,6 +51,7 @@ start_device() {
         kill -0 "$emulator" 2>/dev/null || { tail "$output/emulator.log" >&2; exit 1; }
         sleep 0.5
     done
+    adb shell settings put secure immersive_mode_confirmations confirmed
 }
 
 open_stage() {

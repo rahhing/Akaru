@@ -60,6 +60,10 @@ class FingerTest(unittest.TestCase):
         return 24 if self.is_laid else 104
 
     @property
+    def top(self):
+        return self.screen.y + 110
+
+    @property
     def things(self):
         things, self.keyboard = self.device.look()
 
@@ -307,7 +311,16 @@ class FingerTest(unittest.TestCase):
     def difference(before, after):
         return sum(abs(one - two) for one, two in zip(before, after)) / len(before)
 
+    def is_in_top_bar(self, thing):
+        return thing.is_button and thing.frame.bottom < self.top
+
     def title(self):
+        if self.is_laid:
+            links = [thing for thing in self.things if self.is_in_top_bar(thing)]
+            chosen = [link for link in links if link.is_chosen]
+
+            return next(iter(chosen or [link for link in links if link.name == "More"]), None)
+
         foot = self.screen.bottom - 130
 
         return next(
@@ -323,9 +336,17 @@ class FingerTest(unittest.TestCase):
         )
 
     def is_at(self, place):
+        if self.is_laid:
+            return any(
+                thing.is_chosen or thing.frame.y > self.top for thing in self.shown(place)
+            )
+
         title = self.title()
 
         return title is not None and title.name == place
+
+    def press_on_the_page(self, name):
+        self.press(name, lambda thing: not self.is_laid or thing.frame.y > self.top)
 
     def show_places(self):
         bar = self.until("the bar", self.title)
@@ -334,7 +355,21 @@ class FingerTest(unittest.TestCase):
         self.until("the places", lambda: self.shown("My lists"))
         self.rest(0.4)
 
+    def go_along_the_top(self, place):
+        self.until("the bar", self.title)
+
+        links = self.shown(place, self.is_in_top_bar)
+
+        if not links:
+            self.press("More", self.is_in_top_bar)
+            links = [self.find(place, fits=lambda thing: thing.is_button)]
+        self.tap(*links[0].frame.middle)
+
     def go_to(self, place):
+        if self.is_laid:
+            self.go_along_the_top(place)
+            return
+
         self.show_places()
         title = self.title()
         foot = title.frame.y if title else self.screen.bottom

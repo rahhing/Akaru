@@ -88,6 +88,11 @@ fn the_list_of_sections_stays_whole_after_requests() {
     });
     live.rest();
     live.press_named("Back");
+    live.until("the section before", || {
+        settings.get_panel() == SettingsPanel::Library
+    });
+    live.rest();
+    live.press_named("Back");
     live.until("the list of sections", || !settings.get_inside());
     live.wait(super::MOVEMENT);
     live.take("live", "sections-after-requests");

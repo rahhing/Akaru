@@ -120,6 +120,12 @@ public final class AkaruActivity extends NativeActivity {
     }
 
     @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        missed = null;
+        super.surfaceDestroyed(holder);
+    }
+
+    @Override
     public void surfaceRedrawNeeded(SurfaceHolder holder) {
         super.surfaceRedrawNeeded(holder);
 
@@ -136,7 +142,7 @@ public final class AkaruActivity extends NativeActivity {
     }
 
     private void catchUp() {
-        if (missed != null) {
+        if (missed != null && missed.getSurface().isValid()) {
             Rect size = missed.getSurfaceFrame();
 
             surfaceChanged(missed, PixelFormat.TRANSLUCENT, size.width(), size.height());

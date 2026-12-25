@@ -16,7 +16,7 @@ PLACES = [
     ("Home", "Continue watching"),
 ]
 SECTIONS = [
-    ("Look and feel", "Cards to swipe through"),
+    ("Look and feel", "Changes how the whole app looks."),
     ("Home", "Choose how Home looks."),
     ("Library and servers", "Akaru watches these folders for new files."),
     ("Media sources", "A debrid service turns torrents into fast streams and downloads."),
@@ -27,6 +27,7 @@ SECTIONS = [
     ("About", "Third-party licenses"),
 ]
 STYLES = ["Cover", "Cinema", "Big type", "Mosaic", "List", "Today", "Deck"]
+WIDE_STYLES = ["Poster", "Cinema", "Big type", "Mosaic", "Stage", "Floating"]
 TURNED = [
     ("home", "Glass Harbor"),
     ("library", "Glass Harbor"),
@@ -53,10 +54,13 @@ class PlacesTest(FingerTest):
         self.wait("Accounts and sharing", 40)
 
         for section, words in SECTIONS:
-            self.press(section)
+            self.press_on_the_page(section)
             self.wait(words)
             self.rest(0.6)
             self.keep(f"settings {section}")
+            if self.is_tablet:
+                continue
+
             self.go_back()
             self.wait_until_gone(words)
             self.wait("Accounts and sharing")
@@ -81,7 +85,7 @@ class PlacesTest(FingerTest):
         self.start()
         self.wait("Glass Harbor", 40)
 
-        for name in STYLES:
+        for name in WIDE_STYLES if self.is_laid else STYLES:
             self.press("Home menu")
             self.press("Change style")
             self.wait(f"{name}, ")
