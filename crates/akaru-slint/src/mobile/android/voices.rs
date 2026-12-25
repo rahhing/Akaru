@@ -11,7 +11,7 @@ use std::{
 use akaru_app::App;
 use akaru_tts::{
     DeviceError, DeviceSpeech, DeviceVoice, DeviceVoices, Hearing, marks_from_android,
-    sound_from_android, voice_from_android,
+    sound_from_android, voice_from_android, voices_once_loaded,
 };
 use jni::{
     Env,
@@ -24,6 +24,7 @@ use parking_lot::Mutex;
 use super::java::{self, JavaError, SpeechEngine};
 
 const START: Duration = Duration::from_secs(10);
+const LOADING: Duration = Duration::from_secs(4);
 const DONE: i32 = 0;
 const STOPPED: i32 = 1;
 const NOT_ACCEPTED: i32 = -1;
@@ -166,6 +167,7 @@ fn texts(env: &mut Env<'_>, texts: &JObjectArray<'_, JString<'_>>) -> Result<Vec
 #[derive(Default)]
 struct Voices {
     engine: Mutex<Option<Engine>>,
+    was_waited_for: AtomicBool,
 }
 
 impl Voices {
@@ -189,7 +191,13 @@ impl Voices {
 
 impl DeviceVoices for Voices {
     fn voices(&self) -> Result<Vec<DeviceVoice>, DeviceError> {
-        self.with_engine(Engine::voices)
+        let patience = if self.was_waited_for.swap(true, Ordering::Relaxed) {
+            Duration::ZERO
+        } else {
+            LOADING
+        };
+
+        self.with_engine(|engine| voices_once_loaded(patience, || engine.voices()))
     }
 
     fn languages(&self) -> Vec<String> {

@@ -175,6 +175,13 @@ pub(super) fn adjacent(book: Arc<Book>, cursor: Cursor, direction: i32) -> Optio
     }
 }
 
+#[cfg(any(mobile, test))]
+pub(super) fn chapter(book: &Book, cursor: Cursor) -> Option<&str> {
+    let section = book.spine.get(cursor.position.spine as usize)?;
+
+    Some(section.title.as_str()).filter(|title| !title.is_empty())
+}
+
 fn word_at(words: &[WordTiming], position: Duration) -> Option<Range<usize>> {
     let next = words.partition_point(|word| word.start <= position);
     let word = words.get(next.checked_sub(1)?)?;
@@ -500,10 +507,36 @@ mod tests {
     use tokio::sync::mpsc;
 
     use super::{
-        Cursor, GLANCE, LONGEST_NAP, Playing, Prepared, Sentences, adjacent, prepare, sentence_at,
-        supply, until_something_changes, word_at,
+        Cursor, GLANCE, LONGEST_NAP, Playing, Prepared, Sentences, adjacent, chapter, prepare,
+        sentence_at, supply, until_something_changes, word_at,
     };
     use crate::pages::read_aloud::supply::Ahead;
+
+    #[test]
+    fn the_chapter_that_is_read_is_named_by_its_own_section() {
+        let mut book = Book::from_html("Test".into(), "<p>One.</p>").unwrap();
+
+        book.spine.push(book.spine[0].clone());
+        book.spine.push(book.spine[0].clone());
+        book.spine[0].title = "The quay".into();
+        book.spine[1].title = "The lamp".into();
+        book.spine[2].title = String::new();
+
+        let named = |spine| {
+            chapter(
+                &book,
+                Cursor {
+                    position: BookPosition { spine, block: 0 },
+                    byte: 0,
+                },
+            )
+        };
+
+        assert_eq!(named(0), Some("The quay"));
+        assert_eq!(named(1), Some("The lamp"));
+        assert_eq!(named(2), None);
+        assert_eq!(named(3), None);
+    }
 
     #[test]
     fn unicode_sentences_keep_byte_anchors_and_cross_sections_in_both_directions() {
