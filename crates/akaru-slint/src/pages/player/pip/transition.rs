@@ -5,6 +5,7 @@ use super::super::WindowMode;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Phase {
     Windowing,
+    Unmaximizing,
     #[cfg(target_os = "linux")]
     Preparing,
     Shrinking(PhysicalSize<u32>),
@@ -33,10 +34,12 @@ impl Phase {
         expired: bool,
     ) -> Action {
         match self {
-            Self::Windowing if !mode.fullscreen && !mode.maximized => Action::Shrink,
+            Self::Windowing | Self::Unmaximizing if !mode.fullscreen && !mode.maximized => {
+                Action::Shrink
+            }
             #[cfg(target_os = "linux")]
             Self::Preparing if expired => Action::Cancel,
-            Self::Windowing if expired => Action::Cancel,
+            Self::Windowing | Self::Unmaximizing if expired => Action::Cancel,
             Self::Windowing if !mode.fullscreen => Action::Unmaximize,
             Self::Shrinking(target)
                 if !mode.fullscreen && !mode.maximized && near(size, target) =>
@@ -90,6 +93,26 @@ mod tests {
         assert_eq!(Phase::Windowing.observe(FULL, LARGE, true), Action::Cancel);
         assert_eq!(
             Phase::Windowing.observe(MAXIMIZED, LARGE, true),
+            Action::Cancel
+        );
+    }
+
+    #[test]
+    fn maximization_revealed_after_fullscreen_is_cleared_once() {
+        assert_eq!(
+            Phase::Windowing.observe(MAXIMIZED, LARGE, false),
+            Action::Unmaximize
+        );
+        assert_eq!(
+            Phase::Unmaximizing.observe(MAXIMIZED, LARGE, false),
+            Action::Wait
+        );
+        assert_eq!(
+            Phase::Unmaximizing.observe(NORMAL, LARGE, false),
+            Action::Shrink
+        );
+        assert_eq!(
+            Phase::Unmaximizing.observe(MAXIMIZED, LARGE, true),
             Action::Cancel
         );
     }

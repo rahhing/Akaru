@@ -141,10 +141,8 @@ pub fn connect(ui: &AppWindow) {
                         event,
                         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
                     ) && data.get_compact())
-                        || (matches!(
-                            event,
-                            WindowEvent::RedrawRequested | WindowEvent::Resized(_)
-                        ) && data.get_window_transition())
+                        || (matches!(event, WindowEvent::RedrawRequested)
+                            && data.get_window_transition())
                     {
                         data.invoke_compact_window_changed();
                     }

@@ -42,8 +42,6 @@ pub(in crate::pages::player) struct Compact {
     phase: Cell<Phase>,
     aspect: Cell<f64>,
     last: Cell<PhysicalSize<u32>>,
-    #[cfg(target_os = "linux")]
-    prepared: Cell<bool>,
     queued: Cell<bool>,
     deadline: Timer,
     controller: Weak<PlayerController>,
@@ -104,8 +102,6 @@ impl Compact {
             phase: Cell::new(Phase::Windowing),
             aspect: Cell::new(aspect),
             last: Cell::default(),
-            #[cfg(target_os = "linux")]
-            prepared: Cell::default(),
             queued: Cell::default(),
             deadline: Timer::default(),
             controller,
@@ -153,74 +149,99 @@ impl Compact {
             });
     }
 
-    fn advance(self: &Rc<Self>, ui: &AppWindow, expired: bool) {
-        let Some((current, size)) = ui
-            .window()
-            .with_winit_window(|window| (mode(window), window.inner_size()))
-        else {
+    fn prepare(self: &Rc<Self>, ui: &AppWindow) {
+        #[cfg(target_os = "linux")]
+        if ui.window().with_winit_window(super::kwin::available) == Some(true)
+            && let Some(controller) = self.controller.upgrade()
+        {
+            let weak = Rc::downgrade(self);
+            let window = ui.as_weak();
+
+            self.phase.set(Phase::Preparing);
+            self.arm(ui);
+            controller.ctx.spawn(super::kwin::prepare(), move |_| {
+                if let (Some(compact), Some(ui)) = (weak.upgrade(), window.upgrade())
+                    && compact.phase.get() == Phase::Preparing
+                {
+                    compact.shrink(&ui);
+                }
+            });
+            return;
+        }
+
+        self.shrink(ui);
+    }
+
+    fn shrink(self: &Rc<Self>, ui: &AppWindow) {
+        let Some((target, position)) = ui.window().with_winit_window(|window| {
+            let monitor = window.current_monitor().map(work_area);
+            let normal = Bounds {
+                size: window.inner_size(),
+                position: window.outer_position().ok(),
+            };
+
+            self.normal.set(Some(normal));
+            window.set_min_inner_size(Some(LogicalSize::new(FLOOR.0, FLOOR.1)));
+            geometry(monitor, window.scale_factor(), self.aspect.get())
+        }) else {
             return;
         };
+
+        self.phase.set(Phase::Shrinking(target));
+        self.arm(ui);
+        ui.global::<VideoData>().set_compact_window(true);
+        resize(ui, target);
+        if let Some(position) = position {
+            ui.window()
+                .set_position(slint::PhysicalPosition::new(position.x, position.y));
+        }
+        self.advance(ui, false);
+    }
+
+    fn constrain(&self, ui: &AppWindow) {
+        let aspect = self.aspect.get().clamp(0.5, 3.0);
+
+        ui.window().with_winit_window(|window| {
+            window.set_max_inner_size(Some(LogicalSize::new(MAX_WIDTH, MAX_WIDTH / aspect)));
+        });
+    }
+
+    fn advance(self: &Rc<Self>, ui: &AppWindow, expired: bool) {
+        let Some(current) = ui.window().with_winit_window(mode) else {
+            return;
+        };
+        let drawn = ui.window().size();
+        let size = PhysicalSize::new(drawn.width, drawn.height);
         let data = ui.global::<VideoData>();
 
         match self.phase.get().observe(current, size, expired) {
             Action::Wait => {}
             Action::Unmaximize => {
+                self.phase.set(Phase::Unmaximizing);
                 self.mode.set(WindowMode {
                     maximized: true,
                     ..self.mode.get()
                 });
                 ui.window().set_maximized(false);
             }
-            Action::Shrink => {
-                #[cfg(target_os = "linux")]
-                if !self.prepared.replace(true)
-                    && ui.window().with_winit_window(super::kwin::available) == Some(true)
-                    && let Some(controller) = self.controller.upgrade()
-                {
-                    let weak = Rc::downgrade(self);
-                    let window = ui.as_weak();
-
-                    self.phase.set(Phase::Preparing);
-                    controller.ctx.spawn(super::kwin::prepare(), move |_| {
-                        if let (Some(compact), Some(ui)) = (weak.upgrade(), window.upgrade())
-                            && compact.phase.get() == Phase::Preparing
-                        {
-                            compact.phase.set(Phase::Windowing);
-                            compact.advance(&ui, false);
-                        }
-                    });
-                    return;
-                }
-
-                let Some((target, position)) = ui.window().with_winit_window(|window| {
-                    let monitor = window.current_monitor().map(work_area);
-
-                    self.normal.set(Some(Bounds {
-                        size,
-                        position: window.outer_position().ok(),
-                    }));
-                    window.set_min_inner_size(Some(LogicalSize::new(FLOOR.0, FLOOR.1)));
-                    geometry(monitor, window.scale_factor(), self.aspect.get())
-                }) else {
-                    return;
-                };
-
-                self.phase.set(Phase::Shrinking(target));
-                self.arm(ui);
-                data.set_compact_window(true);
-                resize(ui, target);
-                if let Some(position) = position {
-                    ui.window()
-                        .set_position(slint::PhysicalPosition::new(position.x, position.y));
-                }
-                self.advance(ui, false);
-            }
+            Action::Shrink => self.prepare(ui),
             Action::Show => {
                 self.phase.set(Phase::Playing);
                 self.deadline.stop();
                 self.last.set(size);
                 data.set_window_transition(false);
                 data.set_compact(true);
+
+                let weak = Rc::downgrade(self);
+                let window = ui.as_weak();
+
+                Timer::single_shot(Duration::ZERO, move || {
+                    if let (Some(compact), Some(ui)) = (weak.upgrade(), window.upgrade())
+                        && compact.phase.get() == Phase::Playing
+                    {
+                        compact.constrain(&ui);
+                    }
+                });
                 if let Some(controller) = self.controller.upgrade() {
                     controller.show_controls();
                 }
@@ -257,6 +278,7 @@ impl Compact {
 
     pub(in crate::pages::player) fn sync(&self, ui: &AppWindow, aspect: f64) {
         if self.aspect.replace(aspect) != aspect && self.phase.get() == Phase::Playing {
+            self.constrain(ui);
             ui.global::<VideoData>().invoke_compact_window_changed();
         }
     }
@@ -272,23 +294,27 @@ impl Compact {
             self.mode.set(mode);
         }
         data.set_compact(false);
+        data.set_pointer_on_controls(false);
         data.set_compact_window(false);
         self.arm(ui);
 
         if let Some(normal) = self.normal.get() {
             self.phase.set(Phase::Restoring(normal.size));
+            ui.window().with_winit_window(|window| {
+                window.set_max_inner_size(None::<LogicalSize<f64>>);
+            });
             resize(ui, normal.size);
             if let Some(position) = normal.position {
                 ui.window()
                     .set_position(slint::PhysicalPosition::new(position.x, position.y));
             }
-            self.advance(ui, false);
+            ui.window().request_redraw();
         } else {
             self.restore(ui, WindowMode::capture(ui));
         }
     }
 
-    fn restore(&self, ui: &AppWindow, current: WindowMode) {
+    fn restore(self: &Rc<Self>, ui: &AppWindow, current: WindowMode) {
         let target = self.mode.get();
 
         if target.maximized
@@ -297,6 +323,7 @@ impl Compact {
             && self.phase.get() != Phase::Maximizing
         {
             self.phase.set(Phase::Maximizing);
+            self.arm(ui);
             ui.window().set_maximized(true);
             return;
         }

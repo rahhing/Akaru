@@ -5,7 +5,8 @@ function unload() {
 function follow(player) {
     const above = player.keepAbove;
     const skipped = player.skipTaskbar;
-    const original = {x: player.x, y: player.y, width: player.width, height: player.height};
+    const x = player.x;
+    const y = player.y;
     const deadline = new QTimer();
     let placed = false;
 
@@ -22,12 +23,12 @@ function follow(player) {
                 width: player.width,
                 height: player.height
             };
-        } else if (placed && (player.width >= 1024 || player.fullScreen || player.maximizeMode !== 0)) {
+        } else if (placed && player.width > MAX_WIDTH) {
             player.frameGeometryChanged.disconnect(changed);
             player.keepAbove = above;
             player.skipTaskbar = skipped;
             if (!player.fullScreen && !player.maximizeMode) {
-                player.frameGeometry = original;
+                player.frameGeometry = {x, y, width: player.width, height: player.height};
             }
             unload();
         }

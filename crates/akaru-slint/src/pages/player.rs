@@ -3196,6 +3196,11 @@ impl PlayerController {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
+
+        if ui.global::<VideoData>().get_window_transition() {
+            return;
+        }
+
         let Some(host) = &self.host else {
             self.ctx.toast("Picture in picture doesn’t work here.");
             return;
@@ -3381,6 +3386,18 @@ impl Controller for PlayerController {
         self.disturb();
         self.show_controls();
 
+        let action = pressed.chord().and_then(|chord| self.keymap.resolve(chord));
+
+        if self.pip_compact()
+            && matches!(
+                action,
+                Some(PlayerAction::TogglePictureInPicture | PlayerAction::Escape)
+            )
+        {
+            self.toggle_pip();
+            return Some(true);
+        }
+
         if self.tracks_open() && self.change_track_column(ui, pressed) {
             return Some(true);
         }
@@ -3391,9 +3408,7 @@ impl Controller for PlayerController {
             return None;
         }
 
-        let action = pressed
-            .chord()
-            .and_then(|chord| self.keymap.resolve(chord))?;
+        let action = action?;
 
         if matches!(action, PlayerAction::VolumeUp | PlayerAction::VolumeBoostUp) {
             self.nudge_volume(VOLUME_STEP, pressed.repeat);
