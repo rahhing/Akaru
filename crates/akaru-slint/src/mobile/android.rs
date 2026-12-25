@@ -18,7 +18,7 @@ use std::{
     path::PathBuf,
     sync::{
         OnceLock,
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread,
     time::Duration,
@@ -69,6 +69,7 @@ unsafe extern "C" {
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 static WINDOW: OnceLock<Weak<AppWindow>> = OnceLock::new();
 static LOST_DRAWINGS: AtomicU32 = AtomicU32::new(0);
+static SOMEBODY_LOOKS: AtomicBool = AtomicBool::new(true);
 
 pub fn launch(app: AndroidApp) -> ! {
     if let Some(folder) = app.internal_data_path() {
@@ -121,7 +122,8 @@ pub fn run(ui: &AppWindow) -> Result<(), PlatformError> {
 
 fn window_was_taken(error: &PlatformError) -> bool {
     error.to_string().contains(DRAWN_FOR_NOBODY)
-        && LOST_DRAWINGS.fetch_add(1, Ordering::Relaxed) < DRAWN_FOR_NOBODY_AT_MOST
+        && (!SOMEBODY_LOOKS.load(Ordering::Relaxed)
+            || LOST_DRAWINGS.fetch_add(1, Ordering::Relaxed) < DRAWN_FOR_NOBODY_AT_MOST)
 }
 
 fn trust_like_android(app: &AndroidApp) -> Result<(), jni::errors::Error> {
@@ -204,6 +206,7 @@ fn follow(event: &PollEvent<'_>) {
         _ => return,
     };
 
+    SOMEBODY_LOOKS.store(seen, Ordering::Relaxed);
     downloads::show_seen(seen);
 
     if let Some(window) = WINDOW.get() {

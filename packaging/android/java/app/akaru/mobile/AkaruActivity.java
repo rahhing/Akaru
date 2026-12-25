@@ -45,6 +45,8 @@ public final class AkaruActivity extends NativeActivity {
 
     private final PictureInPicture smallWindow = new PictureInPicture(this, this::catchUp);
 
+    private SurfaceHolder drawnOn;
+
     private SurfaceHolder missed;
 
     private View slintInput;
@@ -105,6 +107,7 @@ public final class AkaruActivity extends NativeActivity {
     protected void onStop() {
         super.onStop();
         smallWindow.stopped();
+        noticeALostSurface();
     }
 
     @Override
@@ -141,9 +144,26 @@ public final class AkaruActivity extends NativeActivity {
     }
 
     @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        drawnOn = holder;
+        super.surfaceCreated(holder);
+    }
+
+    @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
         missed = null;
-        super.surfaceDestroyed(holder);
+
+        if (drawnOn != null) {
+            drawnOn = null;
+            super.surfaceDestroyed(holder);
+        }
+    }
+
+    private void noticeALostSurface() {
+        if (drawnOn != null && !drawnOn.getSurface().isValid()) {
+            Log.i("Akaru", "Android took the window without a word");
+            surfaceDestroyed(drawnOn);
+        }
     }
 
     @Override

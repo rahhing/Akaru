@@ -321,7 +321,11 @@ Some things differ on a real phone from every simulator, and only this keeps the
 - Android takes the window of an app that is left, also in the middle of a drawing. Slint calls that an
   error and leaves its loop, which would end Akaru. `run` in `mobile/android.rs` enters the loop again
   and waits for the next window. Sixty lost drawings without a new window in between are a real fault
-  and still end it.
+  and still end it, but only while somebody sees Akaru: in the background a download or a voice counts
+  more than a picture.
+- Android 9 now and then takes the window of an app that is left without calling `surfaceDestroyed`.
+  Slint went on drawing for every percent of a download, and the sixty lost drawings ended Akaru.
+  `AkaruActivity.noticeALostSurface` looks for itself when Akaru stops, and tells Slint.
 - With the window of Android Slint throws away its measured texts, and with them the way a width
   hears that its text has changed. A time or the words of a button then kept the width of before and
   were cut off. Whenever there is a new window, `form::measure_texts_again` names a scale that is a
