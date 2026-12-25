@@ -1,5 +1,5 @@
 import { RailState, RailTouch, RailViewport, ShelfHeading } from "components/carousel.slint";
-import { Popout } from "components/overlay.slint";
+import { PulledSheet } from "components/overlay.slint";
 import { PageHeading, SheetTitle } from "pages-frame.slint";
 import { ListView, ScrollBar, ScrollView } from "components/scroll.slint";
 import { FocusRing, Icon } from "components/basics.slint";
@@ -834,14 +834,15 @@ component RecordingForm inherits Rectangle {
     in property <int> kind;
     in property <bool> whole;
     in property <length> parent-height;
-    out property <length> wanted-height: body.preferred-height + 48px;
+    in property <length> foot;
+    out property <length> wanted-height: body.preferred-height + 48px + root.foot;
     property <bool> active: LiveTvData.dialog > 0 && !LiveTvData.dialog-busy;
 
     body := VerticalLayout {
         x: 24px;
         y: 24px;
         width: parent.width - 48px;
-        height: parent.height - 48px;
+        height: parent.height - 48px - root.foot;
         spacing: 16px;
 
         HorizontalLayout {
@@ -864,7 +865,7 @@ component RecordingForm inherits Rectangle {
         }
 
         if LiveTvData.dialog-detail != "": ScrollView {
-            height: min(detail.preferred-height, LiveTvData.options.length > 0 ? 88px : 180px);
+            height: min(detail.preferred-height, LiveTvData.options.length > 0 && !Form.slim ? 88px : 180px);
             content-height: detail.preferred-height;
             content-width: self.width;
             detail := Text {
@@ -1006,14 +1007,19 @@ component RecordingForm inherits Rectangle {
     }
 }
 
-component RecordingSheet inherits Popout {
-    sheet: true;
+component RecordingSheet inherits PulledSheet {
     in property <int> kind;
+    in property <length> gap;
+    in property <length> foot;
     in property <length> parent-width;
     in property <length> parent-height;
     property <bool> short: Form.touch && root.parent-height < 600px;
-    width: min(548px, root.parent-width - 32px);
-    height: min(root.parent-height - 32px, questions.wanted-height);
+
+    pulls: Form.slim && LiveTvData.dialog > 0 && pane.content-y > -1px;
+    own-list: true;
+    let-go => { LiveTvData.close-dialog(); }
+    width: min(548px, root.parent-width - 2 * root.gap);
+    height: min(root.parent-height + root.foot - 2 * root.gap, questions.wanted-height);
 
     TouchArea { enabled: LiveTvData.dialog > 0; }
 
@@ -1031,6 +1037,7 @@ component RecordingSheet inherits Popout {
             kind: root.kind;
             whole: root.short;
             parent-height: root.parent-height;
+            foot: max(0px, root.foot - root.gap);
         }
     }
 
@@ -1049,6 +1056,8 @@ component RecordingSheet inherits Popout {
 export component LiveTvDialog inherits Rectangle {
     property <length> above: Form.touch ? Form.safe.top : 0px;
     property <length> room: root.height - root.above - (Form.touch ? max(Form.keyboard, Form.safe.bottom) : 0px);
+    property <length> gap: Form.slim ? 8px : 16px;
+    property <length> foot: Form.slim ? max(0px, Form.safe.bottom - Form.keyboard) : 0px;
     property <bool> opened: LiveTvData.dialog > 0;
     property <float> presence: root.opened ? 1 : 0;
     property <int> current: LiveTvData.dialog;
@@ -1066,12 +1075,17 @@ export component LiveTvDialog inherits Rectangle {
         }
 
         RecordingSheet {
+            property <length> middle: round((root.room - self.height) / 2 / 1px) * 1px;
+            property <length> thumb: root.room + root.foot - self.height - root.gap;
+
             presence: root.presence;
             kind: root.kind;
+            gap: root.gap;
+            foot: root.foot;
             parent-height: root.room;
             parent-width: root.width;
             x: round((parent.width - self.width) / 2 / 1px) * 1px;
-            y: root.above + round((root.room - self.height) / 2 / 1px) * 1px + (1 - root.presence) * Motion.rise;
+            y: root.above + (Form.slim ? self.thumb : self.middle) + self.rise + self.lowered;
         }
     }
 }
