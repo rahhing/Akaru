@@ -329,6 +329,8 @@ class FilmTest(SmallWindow):
         self.watch()
         self.device.shell("am start -W -a android.settings.SETTINGS")
         self.wait_for_small()
+        self.turn(UPRIGHT)
+        self.rest(1.5)
 
         upright = self.device.screen
 
