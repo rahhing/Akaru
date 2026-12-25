@@ -39,6 +39,14 @@ fn times(animation: &str) -> impl Iterator<Item = (&'static str, String)> {
     })
 }
 
+fn kept_in_a_property<'a>(source: &'a str, value: &str) -> Option<&'a str> {
+    let name = value.strip_prefix("root.")?;
+    let (_, rest) = source.split_once(&format!("property <duration> {name}:"))?;
+    let (kept, _) = rest.split_once(';')?;
+
+    Some(kept.trim())
+}
+
 fn branches(value: &str) -> Option<(&str, &str, &str)> {
     let (condition, rest) = value.split_once('?')?;
     let mut open = 0;
@@ -87,7 +95,9 @@ fn every_animation_takes_its_time_from_the_motion_setting() {
                     .iter()
                     .any(|&(file, kept)| file == name && kept == value);
 
-                if !excused && !stops_with_motion(&value) {
+                let followed = kept_in_a_property(&source, &value).unwrap_or(&value);
+
+                if !excused && !stops_with_motion(followed) {
                     stray.push(format!("{name}: {time}: {value}"));
                 }
             }
@@ -113,4 +123,16 @@ fn a_time_of_its_own_is_found() {
     assert!(!stops_with_motion("200ms"));
     assert!(!stops_with_motion("root.lit ? Motion.base : 90ms"));
     assert!(!stops_with_motion("root.lit ? 90ms : Motion.base"));
+}
+
+#[test]
+fn a_time_kept_in_a_property_is_followed_to_where_it_is_set() {
+    let source = "out property <duration> change: root.lit ? Motion.base : 90ms;";
+
+    assert_eq!(
+        kept_in_a_property(source, "root.change"),
+        Some("root.lit ? Motion.base : 90ms")
+    );
+    assert_eq!(kept_in_a_property(source, "root.travel-time"), None);
+    assert_eq!(kept_in_a_property(source, "Motion.base"), None);
 }
