@@ -4,6 +4,8 @@
 
 - Brought the sound back together with the picture after a pause. The sound output fell
   asleep after a few seconds and the first moment was lost while it woke up.
+- Made the player move smoothly when the episode list opens or closes. The film is no
+  longer drawn again for every step, and film and controls move in the same step.
 - Made the manga reader show two pages side by side when the window is wide enough,
   one page when it is not, and one long strip for webtoons. "Automatic" is the new
   default, and the other modes can still be chosen.

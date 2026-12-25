@@ -834,6 +834,7 @@ impl VideoFrost {
             None => self.copy_film(frame),
         }
 
+        self.check_copy(frame)?;
         self.draw(frame, effects.regions)
     }
 
