@@ -11,10 +11,10 @@ work="$(mktemp -d "$(dirname -- "$apk")/.finger.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/classes"
 
-mapfile -d '' -t sources < <(find . -name '*.java' -print0)
-javac --release 17 -encoding UTF-8 -classpath "$platform" -d "$work/classes" "${sources[@]}"
-mapfile -d '' -t classes < <(find "$work/classes" -name '*.class' -print0)
-"$tools/d8" --debug --lib "$platform" --min-api 28 --output "$work" "${classes[@]}"
+find . -name '*.java' -print0 |
+    xargs -0 javac --release 17 -encoding UTF-8 -classpath "$platform" -d "$work/classes"
+find "$work/classes" -name '*.class' -print0 |
+    xargs -0 "$tools/d8" --debug --lib "$platform" --min-api 28 --output "$work"
 
 "$tools/aapt2" link -o "$work/finger.apk" -I "$platform" --manifest AndroidManifest.xml \
     --min-sdk-version 28 --target-sdk-version 35

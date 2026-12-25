@@ -6,9 +6,26 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 : "${ANDROID_HOME:?ANDROID_HOME has to name the folder of the Android SDK}"
 : "${AKARU_APK:?AKARU_APK has to name an app of build-apk.sh with AKARU_FEATURES=stand-in}"
 
+only_this_mac='(version 1)
+(allow default)
+(deny network-outbound (literal "/private/var/run/mDNSResponder"))
+(deny network-outbound (remote tcp "*:*"))
+(deny network-outbound (remote udp "*:53"))
+(deny network-outbound (remote udp "*:123"))
+(deny network-outbound (remote udp "*:443"))
+(allow network-outbound (remote tcp "localhost:*"))'
+
+is_a_mac() {
+    [[ "$(uname)" == Darwin ]]
+}
+
 if [[ -z "${AKARU_INSIDE:-}" ]]; then
-    exec unshare --user --net --map-current-user --keep-caps \
-        env AKARU_INSIDE=1 "$BASH" "$0" "$@"
+    export AKARU_INSIDE=1
+
+    if is_a_mac; then
+        exec sandbox-exec -p "$only_this_mac" "$BASH" "$0" "$@"
+    fi
+    exec unshare --user --net --map-current-user --keep-caps "$BASH" "$0" "$@"
 fi
 
 port="${AKARU_EMULATOR_PORT:-5600}"
@@ -17,7 +34,7 @@ stage_port="${AKARU_STAGE_PORT:-4700}"
 output="${CARGO_TARGET_DIR:-$PWD/target}/android-tests"
 
 export ANDROID_SERIAL="emulator-$port"
-export ANDROID_ADB_SERVER_PORT=5037
+export ANDROID_ADB_SERVER_PORT="$((port + 10000))"
 export AKARU_PICTURES="${AKARU_PICTURES:-$output/pictures}"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
@@ -26,6 +43,8 @@ mkdir -p -- "$output" "$AKARU_PICTURES"
 unset DISPLAY WAYLAND_DISPLAY
 
 close_off() {
+    is_a_mac && return
+
     ip link set lo up
     ip link add name inside type dummy
     ip address add 192.0.2.1/32 dev inside
@@ -45,7 +64,7 @@ start_device() {
         -no-snapshot -memory 3072 -gpu "${AKARU_GPU:-swiftshader}" \
         > "$output/emulator.log" 2>&1 &
     emulator=$!
-    echo 700 > "/proc/$emulator/oom_score_adj"
+    is_a_mac || echo 700 > "/proc/$emulator/oom_score_adj"
 
     wait_for_a_start_after none
     leave_out_the_lock_screen
@@ -110,7 +129,7 @@ open_stage() {
 
     [[ -z "${AKARU_PROPS:-}" ]] || folders+=(--props "$AKARU_PROPS")
     [[ -z "${AKARU_VOICES:-}" ]] || folders+=(--voices "$AKARU_VOICES")
-    "$AKARU_STAGE_PROGRAM" --listen "$address" "${folders[@]}" > "$output/stage.log" 2>&1 &
+    "$AKARU_STAGE_PROGRAM" --listen "$address" ${folders[@]+"${folders[@]}"} > "$output/stage.log" 2>&1 &
     services=$!
     export AKARU_STAGE="http://$address"
 

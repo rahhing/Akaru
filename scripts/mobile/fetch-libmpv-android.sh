@@ -12,8 +12,19 @@ folder="$(cd -- "$folder" && pwd)"
 work="$(mktemp -d "$folder/.libmpv.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 
+checksum_of() {
+    if command -v sha256sum >/dev/null; then
+        sha256sum "$1"
+    else
+        shasum -a 256 "$1"
+    fi | cut -d ' ' -f 1
+}
+
 curl --fail --location --silent --show-error --output "$work/$archive" "$address"
-printf '%s  %s\n' "$checksum" "$work/$archive" | sha256sum --check --quiet
+if [[ "$(checksum_of "$work/$archive")" != "$checksum" ]]; then
+    printf '%s is not the file it was\n' "$archive" >&2
+    exit 1
+fi
 
 for abi in arm64-v8a x86_64; do
     unzip -q "$work/$archive" "jni/$abi/*" -x '*/libplayer.so' -d "$work"

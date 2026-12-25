@@ -1099,11 +1099,15 @@ scripts/mobile/test-android.sh places_test
 AKARU_STAGE_PROGRAM=target/debug/akaru-stage scripts/mobile/test-android.sh flows_test.WatchTest
 ```
 
-`AKARU_APK` is an app built with `AKARU_FEATURES=stand-in` for the processor of the emulator, and
-`AKARU_EMULATOR` a virtual device made with `avdmanager`. The script starts that device without a
-window and without sound, in a network of its own that has no way out, installs the app and a small
-helper, runs all tests or the named ones, and shuts the device down. It removes an Akaru that is
-already on the virtual device, with its data.
+`AKARU_APK` is an app built with `AKARU_FEATURES=stand-in` for the processor of the emulator
+(`x86_64-linux-android` on most computers, `aarch64-linux-android` on a Mac), and `AKARU_EMULATOR` a
+virtual device made with `avdmanager`. The script starts that device without a window and without
+sound, installs the app and a small helper, runs all tests or the named ones, and shuts the device
+down. It removes an Akaru that is already on the virtual device, with its data.
+
+The device never reaches the internet. On Linux it lives in a network of its own that has no way out
+(`unshare`). A Mac has no such networks, so there `sandbox-exec` forbids the emulator, `adb` and the
+services every connection beyond the Mac and every question for a name.
 
 `background_test` leaves a lock screen behind. When there is one, the script turns it off and starts the
 device a second time. Dismissing it instead works only sometimes: while Android is still starting, the

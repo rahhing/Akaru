@@ -101,12 +101,10 @@ fi
     --min-sdk-version "$oldest" --target-sdk-version "$newest" \
     --version-code "${AKARU_VERSION_CODE:-1}" --version-name "$version" "$work/res.zip"
 
-mapfile -d '' -t sources < <(find packaging/android/java "$reader" "$work/slint" "$work/names" -name '*.java' -print0)
-javac --release 17 -encoding UTF-8 -Xlint:all,-options -classpath "$platform" -d "$work/classes" "${sources[@]}"
-
-mapfile -d '' -t classes < <(find "$work/classes" -name '*.class' -print0)
-"$tools/d8" "$java_build" --lib "$platform" --min-api "$oldest" \
-    --output "$work/apk" "${classes[@]}"
+find packaging/android/java "$reader" "$work/slint" "$work/names" -name '*.java' -print0 |
+    xargs -0 javac --release 17 -encoding UTF-8 -Xlint:all,-options -classpath "$platform" -d "$work/classes"
+find "$work/classes" -name '*.class' -print0 |
+    xargs -0 "$tools/d8" "$java_build" --lib "$platform" --min-api "$oldest" --output "$work/apk"
 
 install -m 644 "$CARGO_TARGET_DIR/$target/${profile/#dev/debug}/libakaru.so" "$libmpv"/*.so "$work/apk/lib/$abi/"
 shared="$clang/../sysroot/usr/lib/$target/libc++_shared.so"
