@@ -50,7 +50,7 @@ public final class AkaruActivity extends NativeActivity {
 
     @Override
     protected void onCreate(Bundle state) {
-        nameTemporaryFolder();
+        nameFolders();
         DeviceState.follow(this);
         super.onCreate(state);
         smallWindow.show(VideoSurface.attach(this));
@@ -177,11 +177,14 @@ public final class AkaruActivity extends NativeActivity {
         smallWindow.close();
     }
 
-    private void nameTemporaryFolder() {
+    private void nameFolders() {
+        String folder = getCacheDir().getPath();
+
         try {
-            Os.setenv("TMPDIR", getCacheDir().getPath(), true);
+            Os.setenv("TMPDIR", folder, true);
+            Os.setenv("FONTCONFIG_FILE", folder + "/fonts.list", true);
         } catch (ErrnoException error) {
-            Log.w("Akaru", "The temporary folder has no name", error);
+            Log.w("Akaru", "The folder for temporary files has no name", error);
         }
     }
 

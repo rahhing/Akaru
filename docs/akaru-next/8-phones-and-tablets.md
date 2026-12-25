@@ -290,8 +290,12 @@ Some things differ on a real phone from every simulator, and only this keeps the
   through `org.rustls.platformverifier.CertificateVerifier`, whose names are given by the crate. Web
   sockets read the same list from the files of the system.
 - Android has no home folder for an app, so the torrent engine is told where to keep its list of
-  peers, and libass finds no fonts there, so subtitles bring Inter along. It knows Latin, Greek and
-  Cyrillic letters; other writing needs the fonts that are inside of the video.
+  peers.
+- Subtitles bring Inter along, which knows Latin, Greek and Cyrillic letters. For every other writing
+  libass asks fontconfig, which reads its list from the file that `AkaruActivity` names in
+  `FONTCONFIG_FILE` before anything of Akaru runs. `with_subtitle_font` writes that file: the fonts of
+  Android without the ones with serifs, and a folder in the cache for what fontconfig has learned
+  about them. Without that folder every film would begin with reading two hundred fonts.
 
 ### Power, mobile data and memory
 
