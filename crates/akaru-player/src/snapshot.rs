@@ -109,6 +109,7 @@ pub struct PlayerSnapshot {
     pub address_refused: bool,
     pub output_refused: bool,
     pub http_error: Option<u16>,
+    pub connection_lost: bool,
     pub playlist_entry_id: Option<i64>,
     pub title: Option<String>,
     pub tags: Arc<MediaTags>,
@@ -162,7 +163,7 @@ impl PlayerSnapshot {
     }
 
     fn breaks_off_at(&self, position: Duration) -> bool {
-        self.http_error.is_some()
+        (self.http_error.is_some() || self.connection_lost)
             && self
                 .duration
                 .is_some_and(|whole| position + END_MARGIN < whole)
@@ -221,6 +222,7 @@ impl PlayerSnapshot {
             address_refused: false,
             output_refused: false,
             http_error: None,
+            connection_lost: false,
             playlist_entry_id: None,
             title: None,
             tags: Arc::default(),
@@ -866,7 +868,7 @@ mod tests {
 
         assert!(snapshot.has_ended());
 
-        snapshot.http_error = Some(503);
+        snapshot.connection_lost = true;
 
         assert!(snapshot.is_cut_off());
     }

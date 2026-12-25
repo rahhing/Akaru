@@ -41,6 +41,13 @@ use crate::{
 };
 
 const ADDRESS_REFUSED: [&str; 3] = ["403 Forbidden", "HTTP error 403", "HTTP error 410"];
+const CONNECTION_LOST: [&str; 5] = [
+    "transfer failed",
+    "Stream ends prematurely",
+    "Connection to tcp://",
+    "Failed to resolve hostname",
+    "Will retry at",
+];
 const SIDE_FILE_REFUSED: &str = "Can not open external file";
 const OUTPUT_REFUSED: &str = "the selected video_out (--vo) device";
 const ENDS_ELSEWHERE: bool = cfg!(target_os = "ios");
@@ -734,11 +741,15 @@ impl EventLoop {
                 if let Some(status) = http_status(&text) {
                     self.working.http_error = Some(status);
                 }
+                if CONNECTION_LOST.iter().any(|words| text.contains(words)) {
+                    self.working.connection_lost = true;
+                }
                 if ADDRESS_REFUSED.iter().any(|words| text.contains(words)) {
                     self.working.address_refused = true;
                 } else if text.contains(SIDE_FILE_REFUSED) {
                     self.working.address_refused = false;
                     self.working.http_error = None;
+                    self.working.connection_lost = false;
                 } else if text.contains(OUTPUT_REFUSED) {
                     self.working.output_refused = true;
                     self.changes.insert(SnapshotChanges::VIDEO);
@@ -768,6 +779,7 @@ impl EventLoop {
                 self.working.address_refused = false;
                 self.working.output_refused = false;
                 self.working.http_error = None;
+                self.working.connection_lost = false;
                 self.working.playlist_entry_id = Some(playlist_entry_id);
                 self.set_phase(PlaybackPhase::Loading);
                 self.emit(PlayerEvent::FileStarted { playlist_entry_id });

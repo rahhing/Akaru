@@ -3320,7 +3320,7 @@ impl PlayerController {
                     &playback,
                     index,
                     cut_off.then_some(snapshot.position),
-                    Cause::from_http(snapshot.http_error),
+                    Cause::of_stream(&snapshot),
                 );
             }
         }

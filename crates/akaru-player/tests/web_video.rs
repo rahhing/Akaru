@@ -218,6 +218,16 @@ fn a_jump_that_finds_nothing_breaks_off_where_it_leads() {
 }
 
 #[test]
+fn a_server_that_never_answers_is_not_the_end_of_a_film() {
+    let silent = film_that_ends_in_the_middle(|_| {});
+
+    assert_eq!(silent.http_error, None);
+    assert!(silent.connection_lost);
+    assert!(silent.is_cut_off());
+    assert_eq!(silent.position, Duration::from_secs(45));
+}
+
+#[test]
 fn a_film_that_reaches_its_end_was_not_cut_off() {
     let address = serve(|asked, client| send_part(asked, client, usize::MAX / 2));
     let source =

@@ -10,6 +10,7 @@ use akaru_app::{
     TitleKey, VersionId,
     streaming::{StreamSelection, StreamingSource},
 };
+use akaru_player::PlayerSnapshot;
 use slint::ComponentHandle;
 
 use crate::{
@@ -78,7 +79,14 @@ impl Cause {
             ),
         }
     }
-    pub fn from_http(status: Option<u16>) -> Self {
+    pub fn of_stream(snapshot: &PlayerSnapshot) -> Self {
+        match snapshot.http_error {
+            None if snapshot.connection_lost => Self::Network,
+            status => Self::from_http(status),
+        }
+    }
+
+    fn from_http(status: Option<u16>) -> Self {
         match status {
             Some(401 | 403) => Self::SignIn,
             Some(404 | 410) => Self::Missing,
@@ -110,7 +118,10 @@ impl Cause {
                 MediaError::Server(ServerError::Offline) => Self::Offline,
                 MediaError::UnknownTitle(TitleKey::Server { .. }) if offline => Self::Offline,
                 MediaError::Server(
-                    ServerError::Connect | ServerError::Timeout | ServerError::NoEndpoint,
+                    ServerError::Connect
+                    | ServerError::Timeout
+                    | ServerError::Transport
+                    | ServerError::NoEndpoint,
                 ) => Self::Network,
                 _ => Self::Unknown,
             },
@@ -403,6 +414,10 @@ mod tests {
             ),
             (
                 media(MediaError::Server(ServerError::Timeout)),
+                Cause::Network,
+            ),
+            (
+                media(MediaError::Server(ServerError::Transport)),
                 Cause::Network,
             ),
             (
