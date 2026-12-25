@@ -387,7 +387,7 @@ export component AppWindow inherits Window {
 
     property <bool> editing: FieldFocus.editing;
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
-    property <length> link-chat-top: root.page == PageKind.player && Form.phone && Form.keyboard == 0px ? max(ShellLayout.top, PlayerTouch.free-top) : ShellLayout.top;
+    property <length> link-chat-top: max(ShellLayout.top, Form.safe.top, root.page == PageKind.player && Form.phone && Form.keyboard == 0px ? PlayerTouch.free-top : 0px);
     property <length> link-chat-most: root.page == PageKind.player && Form.slim ? root.height : 500px;
     out property <bool> chrome: root.framed-page(root.page);
     property <bool> standalone: root.page == PageKind.sign-in || root.page == PageKind.profiles || root.page == PageKind.onboarding;
