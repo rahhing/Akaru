@@ -273,7 +273,7 @@ impl MpvHandle {
         MpvErrorCode::check(status)
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     pub(crate) fn set_property(&self, name: &str, value: &str) -> Result<(), PlayerError> {
         let c_name = c_string(name, "property name")?;
         let c_value = c_string(value, "property value")?;
