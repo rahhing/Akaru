@@ -56,6 +56,7 @@ bind_java_type! {
         fn listen_for_typing(),
         fn keep_screen_on(on: jboolean),
         fn open_sign_in(address: JString) -> jboolean,
+        fn take_link(longest: jint) -> JString,
         fn show_bars(shown: jboolean),
         fn leave(),
         fn small_window_buttons() -> jint,
