@@ -1,15 +1,16 @@
 #[cfg(any(target_os = "ios", test))]
 mod batch;
+#[cfg(any(target_os = "android", test))]
+mod wifi_job;
 
-use std::{
-    cmp::Reverse,
-    collections::{BTreeMap, BTreeSet},
-};
+use std::{cmp::Reverse, collections::BTreeMap};
 
 use akaru_app::{DownloadEvent, DownloadJob, DownloadState, WaitReason};
 
 #[cfg(any(target_os = "ios", test))]
 pub use self::batch::Batch;
+#[cfg(target_os = "android")]
+pub use self::wifi_job::{Order, Situation, WifiJob};
 use crate::{pages::downloads, text};
 
 const WITHOUT_WIFI: DownloadState = DownloadState::Waiting {
@@ -49,7 +50,7 @@ struct Transfer {
 #[derive(Debug, Default)]
 pub struct Transfers {
     unfinished: BTreeMap<String, Transfer>,
-    without_wifi: BTreeSet<String>,
+    without_wifi: BTreeMap<String, String>,
     halted: bool,
 }
 
@@ -85,7 +86,7 @@ impl Transfers {
     pub fn keys(&self) -> Vec<String> {
         self.unfinished
             .keys()
-            .chain(&self.without_wifi)
+            .chain(self.without_wifi.keys())
             .cloned()
             .collect()
     }
@@ -98,6 +99,15 @@ impl Transfers {
     #[cfg(any(target_os = "android", test))]
     pub fn waits_for_wifi(&self) -> bool {
         !self.halted && !self.without_wifi.is_empty()
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    pub fn waiting_title(&self) -> Option<&str> {
+        self.without_wifi
+            .values()
+            .next()
+            .filter(|_| self.waits_for_wifi())
+            .map(String::as_str)
     }
 
     pub fn notice(&self) -> Option<Notice> {
@@ -117,7 +127,8 @@ impl Transfers {
 
     fn follow(&mut self, job: &DownloadJob) {
         if job.state == WITHOUT_WIFI {
-            self.without_wifi.insert(job.global_key.clone());
+            self.without_wifi
+                .insert(job.global_key.clone(), downloads::title(job));
         } else {
             self.without_wifi.remove(&job.global_key);
         }
@@ -332,12 +343,14 @@ mod tests {
             transfers.hear(&updated(job("Episode 1", 1, WITHOUT_WIFI)));
 
             assert!(transfers.waits_for_wifi());
+            assert_eq!(transfers.waiting_title(), Some("Orbit of Ash · Episode 1"));
             assert!(transfers.notice().is_none());
             assert_eq!(transfers.keys(), ["Episode 1"]);
 
             transfers.hear(&updated(job("Episode 1", 1, state)));
 
             assert!(!transfers.waits_for_wifi());
+            assert_eq!(transfers.waiting_title(), None);
         }
     }
 
