@@ -63,6 +63,13 @@ class RemindersTest(StageTest):
     def runs(self):
         return self.device.shell(f"pidof {APP} || true").strip()
 
+    @property
+    def is_stopped(self):
+        activities = self.device.shell("dumpsys activity activities").split("* Hist ")
+        ours = next((words for words in activities if f"packageName={APP} " in words), "")
+
+        return "state=STOPPED" in ours
+
     def follow_a_title(self):
         self.begin()
         self.connect_anilist()
@@ -81,6 +88,7 @@ class RemindersTest(StageTest):
         self.until("the alarm", lambda: self.alarms, PLANNING)
         self.leave_the_app()
         self.rest(1)
+        self.until("the stop", lambda: self.is_stopped)
 
     def let_it_air(self):
         self.assertEqual(self.notices, [])
