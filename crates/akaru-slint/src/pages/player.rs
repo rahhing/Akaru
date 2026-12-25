@@ -210,6 +210,9 @@ impl PlayerHost {
         let profile = crate::mobile::with_subtitle_font(profile);
         let profile = StartupProfile {
             cache: cache(ui, CacheProfile::STREAMING),
+            output_rest: profile
+                .output_rest
+                .filter(|_| !ui.global::<Form>().get_touch()),
             ..profile
         };
 
