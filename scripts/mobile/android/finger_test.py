@@ -7,6 +7,7 @@ from pathlib import Path
 from device import APP, BACK, HOME, Device, Frame
 
 UPRIGHT, ON_ITS_SIDE = 0, 1
+PIECE = 24
 
 
 def place_of(thing):
@@ -219,13 +220,24 @@ class FingerTest(unittest.TestCase):
 
         return field is not None and field.is_focused
 
-    def write(self, text, name):
+    def tap_field(self, name):
         look = self.settled(lambda: self.field(name))
 
         self.tap(*self.spot(self.until(f"the field {name}", look)))
         self.wait_for_keyboard()
+
+    def writes_elsewhere(self, name):
+        self.rest(0.4)
+
+        return not self.is_written_in(name) and any(thing.is_focused for thing in self.things)
+
+    def write(self, text, name):
+        self.tap_field(name)
+        if self.writes_elsewhere(name):
+            self.tap_field(name)
         self.until(f"the cursor in {name}", lambda: self.is_written_in(name))
-        self.device.ask(do="type", text=text)
+        for start in range(0, len(text), PIECE):
+            self.device.ask(do="type", text=text[start : start + PIECE])
 
         def is_written():
             field = self.field(name)
