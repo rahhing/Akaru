@@ -5,7 +5,7 @@ mod model;
 mod storage;
 mod web_video;
 
-pub use engine::{CredentialHeaders, DownloadEngine, Pace, summarize_by_title};
+pub use engine::{Coverage, CredentialHeaders, DownloadEngine, Pace, summarize_by_title};
 pub use error::{DownloadEngineError, DownloadErrorClass, HlsError, IoErrorKind, StorageError};
 pub use hls::{
     HlsMediaPlaylist, HlsVariant, hls_output_extension, is_master_playlist, parse_master_variants,

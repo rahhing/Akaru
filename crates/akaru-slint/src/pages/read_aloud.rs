@@ -18,9 +18,11 @@ use akaru_app::{
     App, Book, BookItem, BookPosition, BookSource, ProfileId, TtsDevice, TtsModelView,
     TtsPronunciations, TtsServiceError, TtsSettings,
 };
-use akaru_tts::{Correction, DeviceError, HardwareProfile, InstallState, ModelId, TtsError};
+use akaru_tts::{
+    Correction, DeviceError, HardwareProfile, InstallState, ModelId, TriedVoices, TtsError, Voice,
+};
 use slint::{
-    ComponentHandle, Model, ModelRc, VecModel,
+    ComponentHandle, Model, ModelRc, TimerMode, VecModel,
     private_unstable_api::re_exports::{LogicalPoint, LogicalRect, TextInput, WindowInner},
 };
 use tokio::{
@@ -41,6 +43,7 @@ use crate::{
 };
 
 const REST_AFTER: Duration = Duration::from_secs(30);
+const SLOW: Duration = Duration::from_millis(900);
 
 struct Playback {
     abort: AbortHandle,
@@ -77,6 +80,7 @@ pub(super) struct State {
     language: RefCell<Option<String>>,
     picked_for: RefCell<Option<String>>,
     every_voice: Cell<bool>,
+    tried: RefCell<Arc<TriedVoices>>,
     listened: Cell<bool>,
     warming: Cell<u64>,
     writing: RefCell<Option<watch::Receiver<Option<bool>>>>,
@@ -87,6 +91,7 @@ pub(super) struct State {
     cursor: Cell<Option<Cursor>>,
     playback: RefCell<Option<Playback>>,
     rest: RefCell<Option<Rest>>,
+    slow: slint::Timer,
     generation: Cell<u64>,
     opening: Cell<u64>,
     chapters: RefCell<Option<ChapterOrder>>,
@@ -122,7 +127,16 @@ impl State {
             &model.voices,
             &settings.voice,
             language.filter(|_| !was_picked),
+            &self.tried.borrow(),
         )
+    }
+
+    fn stand_ins(&self, model: i32, chosen: &Voice) -> Vec<String> {
+        self.models
+            .borrow()
+            .get(model as usize)
+            .map(|model| akaru_tts::stand_ins(&model.voices, &chosen.id, &self.tried.borrow()))
+            .unwrap_or_default()
     }
 
     fn language_of_the_reader(&self, data: &TtsData<'_>) -> Option<String> {
@@ -488,6 +502,18 @@ where
     }));
 }
 
+fn say_when_it_takes_long(ctx: &Rc<Context>) {
+    let weak = Rc::downgrade(ctx);
+
+    ctx.read_aloud
+        .slow
+        .start(TimerMode::SingleShot, SLOW, move || {
+            if let Some(ctx) = weak.upgrade() {
+                ctx.toast("Getting the voice ready…");
+            }
+        });
+}
+
 fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
     let reader = command != "manage";
     let autoplay = command == "continue";
@@ -527,12 +553,16 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
     data.set_picker(false);
     data.set_pronouncing(false);
     state.every_voice.set(false);
+    state.tried.replace(ctx.app.tried_device_voices());
     show_corrections(state, &data);
 
     let generation = state.opening.get().wrapping_add(1);
     let language = state.language_of_the_reader(&data);
 
     state.opening.set(generation);
+    if BUILT_FOR_TOUCH {
+        say_when_it_takes_long(ctx);
+    }
 
     let app = ctx.app.clone();
     let weak = Rc::downgrade(ctx);
@@ -551,6 +581,7 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
             if generation != state.opening.get() {
                 return;
             }
+            state.slow.stop();
 
             let data = ui.global::<TtsData>();
 
@@ -960,6 +991,7 @@ pub(super) fn leave(ctx: &Context) {
     let state = &ctx.read_aloud;
 
     state.opening.set(state.opening.get().wrapping_add(1));
+    state.slow.stop();
     state.cursor.set(None);
     if let Some(ui) = ctx.ui.upgrade() {
         let data = ui.global::<TtsData>();
@@ -1143,9 +1175,22 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
         (None, None) => return,
     };
 
+    let was_chosen_by_akaru = !preview
+        && state.speaks_through_the_device()
+        && voice
+            .as_ref()
+            .is_some_and(|voice| voice.id != settings.voice);
+    let stand_ins = voice
+        .as_ref()
+        .filter(|_| was_chosen_by_akaru)
+        .map(|voice| state.stand_ins(model, voice))
+        .unwrap_or_default();
+
     if let Some(voice) = voice {
         settings.voice = voice.id;
     }
+
+    let mut chosen = was_chosen_by_akaru.then(|| settings.voice.clone());
 
     state.rest.take();
 
@@ -1163,7 +1208,16 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
         if !saved(writing).await {
             return Err(playback::Error::Save);
         }
-        playback::narrate(app, settings, corrections, source, paused, events).await
+        playback::narrate(
+            app,
+            settings,
+            stand_ins.into(),
+            corrections,
+            source,
+            paused,
+            events,
+        )
+        .await
     });
 
     state.playback.replace(Some(Playback {
@@ -1183,6 +1237,11 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
                 lock_screen::follow(&ctx, &ui, mark.cursor);
                 ctx.read_aloud.cursor.set(Some(mark.cursor));
                 mark_word(&ui, mark);
+                if let Some(chosen) = chosen.take()
+                    && ctx.read_aloud.tried.borrow().refused(&chosen)
+                {
+                    render(&ctx.read_aloud, &ui.global::<TtsData>());
+                }
             }
         }
 
@@ -1231,10 +1290,16 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
                     )))) => view::NO_ENGINE,
                     Ok(Err(playback::Error::Service(TtsServiceError::Speech(
                         TtsError::Device(_),
+                    )))) if was_chosen_by_akaru => view::NO_ANSWER,
+                    Ok(Err(playback::Error::Service(TtsServiceError::Speech(
+                        TtsError::Device(_),
                     )))) => "The voice of this device didn’t answer. Try again, or choose another.",
                     _ => "Couldn’t read this text. Try another voice or a smaller model.",
                 };
 
+                if was_chosen_by_akaru {
+                    render(state, &data);
+                }
                 data.set_message(message.into());
                 if !preview {
                     data.set_panel(TtsPanel::Settings);

@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use akaru_player::{PlayerError, PlayerSession, WindowOutput};
+use akaru_player::{FilmWindow, PlayerError, PlayerSession, WindowOutput};
 use jni::{
     EnvUnowned, JValue, JavaVM,
     errors::LogErrorAndDefault,
@@ -43,7 +43,25 @@ pub enum SurfaceViewError {
 #[derive(Default)]
 struct Status {
     drawn_on: bool,
+    opens_with_the_film: bool,
     failure: Option<SurfaceViewError>,
+}
+
+impl Status {
+    fn hear(&mut self, window: Result<FilmWindow, PlayerError>) {
+        if let Err(error) = &window {
+            eprintln!("akaru-present: the view cannot show the video: {error}");
+        }
+
+        self.drawn_on = window.is_ok();
+        self.opens_with_the_film = matches!(window, Ok(FilmWindow::OpensWithTheFilm));
+        self.failure = window.err().map(SurfaceViewError::Refused);
+    }
+
+    fn lose_the_window(&mut self) {
+        self.drawn_on = false;
+        self.opens_with_the_film = false;
+    }
 }
 
 struct Canvas {
@@ -54,22 +72,25 @@ struct Canvas {
 
 impl Canvas {
     fn take(&self, surface: View) {
-        let outcome = self.output.show(surface.as_raw() as i64);
-
-        if let Err(error) = &outcome {
-            eprintln!("akaru-present: the view cannot show the video: {error}");
-        }
+        let window = self.output.show(surface.as_raw() as i64);
 
         *self.surface.lock() = Some(surface);
-
-        {
-            let mut status = self.status.lock();
-
-            status.drawn_on = outcome.is_ok();
-            status.failure = outcome.err().map(SurfaceViewError::Refused);
-        }
+        self.status.lock().hear(window);
 
         let _closing = slint::invoke_from_event_loop(tell_waiting);
+    }
+
+    fn look_for_the_window(&self) {
+        if !self.status.lock().opens_with_the_film {
+            return;
+        }
+
+        let window = self.output.window();
+        let mut status = self.status.lock();
+
+        if status.opens_with_the_film {
+            status.hear(window);
+        }
     }
 
     fn expect_another(&self) {
@@ -89,7 +110,7 @@ impl Canvas {
     }
 
     fn give_back(&self) {
-        self.status.lock().drawn_on = false;
+        self.status.lock().lose_the_window();
 
         if let Err(error) = self.output.release() {
             eprintln!("akaru-present: mpv kept the surface: {error}");
@@ -306,6 +327,7 @@ impl SurfaceViewPresenter {
     }
 
     pub fn failure(&self) -> Option<String> {
+        self.canvas.look_for_the_window();
         self.canvas
             .status
             .lock()

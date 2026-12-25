@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    iter,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -8,7 +9,9 @@ use std::{
 
 use parking_lot::Mutex;
 
-use super::{DeviceError, DeviceSpeech, DeviceVoice, DeviceVoices, SPEC, cast, marks, resample};
+use super::{
+    DeviceError, DeviceSpeech, DeviceVoice, DeviceVoices, SPEC, TriedVoices, cast, marks, resample,
+};
 use crate::{
     Language, ModelId, ModelSpec, SPEECH_RATE, Script, SpeechChunk, SpeechRequest, Synthesizer,
     TtsError, delivery, speech::SILENT_LINE, tempo,
@@ -19,14 +22,22 @@ const SPEEDS: std::ops::RangeInclusive<f32> = 0.5..=2.0;
 
 pub struct Speaker {
     device: Arc<dyn DeviceVoices>,
+    tried: Arc<TriedVoices>,
     tags: Mutex<HashMap<String, String>>,
 }
 
 impl Speaker {
-    pub fn new(device: Arc<dyn DeviceVoices>) -> Result<Self, DeviceError> {
+    pub fn new(
+        device: Arc<dyn DeviceVoices>,
+        tried: Arc<TriedVoices>,
+    ) -> Result<Self, DeviceError> {
         let tags = Mutex::new(tags(device.as_ref())?);
 
-        Ok(Self { device, tags })
+        Ok(Self {
+            device,
+            tried,
+            tags,
+        })
     }
 
     fn tag(&self, voice: &str) -> Result<String, TtsError> {
@@ -42,6 +53,47 @@ impl Speaker {
             model: ModelId::Device,
             voice: voice.to_owned(),
         })
+    }
+
+    fn say(
+        &self,
+        request: &SpeechRequest,
+        voice: &str,
+        cancelled: &AtomicBool,
+    ) -> Result<SpeechChunk, TtsError> {
+        let script = script(request, &self.tag(voice)?);
+
+        if script.is_silent() {
+            return Ok(SpeechChunk::silence(SPEECH_RATE, SILENT_LINE));
+        }
+
+        let speech = self.device.speak(script.text(), voice, cancelled)?;
+
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(TtsError::Cancelled);
+        }
+        if speech.samples.is_empty() {
+            return Ok(SpeechChunk::silence(SPEECH_RATE, SILENT_LINE));
+        }
+        self.tried.spoke(voice);
+
+        Ok(deliver(speech, &request.text, &script, request.speed)?)
+    }
+
+    fn candidates<'a>(&self, request: &'a SpeechRequest) -> Vec<&'a str> {
+        let all = iter::once(&request.voice)
+            .chain(request.stand_ins.iter())
+            .map(String::as_str);
+        let willing = all
+            .clone()
+            .filter(|voice| !self.tried.refused(voice))
+            .collect::<Vec<_>>();
+
+        if willing.is_empty() {
+            all.collect()
+        } else {
+            willing
+        }
     }
 }
 
@@ -125,23 +177,20 @@ impl Synthesizer for Speaker {
             return Err(DeviceError::Speed { speed }.into());
         }
 
-        let script = script(request, &self.tag(&request.voice)?);
+        let mut refusal = DeviceError::NoAnswer;
 
-        if script.is_silent() {
-            return Ok(SpeechChunk::silence(SPEECH_RATE, SILENT_LINE));
+        for voice in self.candidates(request) {
+            match self.say(request, voice, cancelled) {
+                Err(TtsError::Device(error @ DeviceError::Refused { .. }))
+                    if !self.tried.has_spoken(voice) =>
+                {
+                    self.tried.refuse(voice);
+                    refusal = error;
+                }
+                answer => return answer,
+            }
         }
 
-        let speech = self
-            .device
-            .speak(script.text(), &request.voice, cancelled)?;
-
-        if cancelled.load(Ordering::Relaxed) {
-            return Err(TtsError::Cancelled);
-        }
-        if speech.samples.is_empty() {
-            return Ok(SpeechChunk::silence(SPEECH_RATE, SILENT_LINE));
-        }
-
-        Ok(deliver(speech, &request.text, &script, speed)?)
+        Err(refusal.into())
     }
 }

@@ -3,7 +3,7 @@ import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton, PressArea } from "components/buttons.slint";
 import { FocusRing, Icon } from "components/basics.slint";
-import { TextField } from "components/field.slint";
+import { TextField, Writing } from "components/field.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { Modal, Popout, Presence } from "components/overlay.slint";
 import { AkaruLogo } from "components/logo.slint";
@@ -381,6 +381,7 @@ export component ProfileEditor inherits Modal {
         interactive: root.active;
         label: "Name";
         placeholder: "Your name";
+        writing: Writing.names;
         text <=> ProfilesData.editor-name;
         accepted => {
             ProfilesData.finish-editing(ProfilesData.editor-name);

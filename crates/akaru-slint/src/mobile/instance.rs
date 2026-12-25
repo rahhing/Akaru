@@ -3,7 +3,7 @@ use std::{convert::Infallible, path::Path, rc::Rc, time::Duration};
 use akaru_app::{DeepLink, Route};
 use slint::Timer;
 
-use crate::{AppWindow, Session};
+use crate::{AppWindow, Session, links, mobile};
 
 pub type InstanceError = Infallible;
 
@@ -18,6 +18,10 @@ impl Instance {
     }
 
     pub fn listen(&self, session: &Session, _ui: &AppWindow, initial: Option<&DeepLink>) {
+        if let Some(opened) = mobile::links() {
+            links::follow(&session.router, opened);
+        }
+
         let Some(link) = initial.cloned() else {
             return;
         };

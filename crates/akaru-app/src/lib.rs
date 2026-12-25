@@ -631,7 +631,7 @@ impl App {
     pub fn resolve_route(&self, url: &str) -> Result<Route, RouteError> {
         let path = url.split_once('?').map_or(url, |(path, _)| path);
 
-        if path == "/auto-downloader" || path == "akaru://auto-downloader" {
+        if path == "/auto-downloader" {
             let tab = url.split_once('?').and_then(|(_, query)| {
                 url::form_urlencoded::parse(query.as_bytes()).find(|(key, _)| key == "tab")
             });

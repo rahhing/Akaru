@@ -11,16 +11,20 @@ use i_slint_core::{
     items::{Flickable, ItemRc, TextInput},
     lengths::{LogicalPoint, LogicalRect, LogicalSize},
     platform::{InternalEvent, WindowEvent, WindowEventDispatchResult},
+    renderer::RendererSealed,
     window::WindowInner,
 };
-use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, Rgb8Pixel, VecModel, platform::Key};
+use slint::{
+    ComponentHandle, Model, ModelRc, PhysicalSize, Rgb8Pixel, VecModel,
+    platform::{Key, WindowAdapter},
+};
 
 use super::{
     super::{
         overlay_order::{FRONT_TO_BACK, Overlay},
         save,
     },
-    access::{buried_controls, clickables, every_item, label, placed, shown},
+    access::{buried_controls, clickables, every_item, field_label, label, placed, shown},
     session::{in_its_own_process, load, offline_session_of, seed_pictures},
     step,
 };
@@ -30,7 +34,7 @@ use crate::{
     MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation,
     NavigationEdge, NoticeData, NoticeRow, NovelsData, PageKind, PagePlace, PlaybackFailure,
     Poster, ProfilesData, SafeEdges, ScheduleData, SearchChip, SearchData, SearchMode, SelectMenu,
-    SettingsData, ShellLayout, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
+    SettingsData, ShellLayout, SignInData, SignInStep, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
     form,
     navigation::Page,
     pages::search::query_page,
@@ -48,6 +52,10 @@ const FINGER: f32 = 44.0;
 const PHONE: PhysicalSize = PhysicalSize {
     width: 390,
     height: 844,
+};
+const SMALL_PHONE: PhysicalSize = PhysicalSize {
+    width: 360,
+    height: 640,
 };
 const TURNED: PhysicalSize = PhysicalSize {
     width: 844,
@@ -74,6 +82,9 @@ const SLIDE_STEPS: u8 = 10;
 const FLICK_STEPS: u8 = 5;
 const FLICK: f32 = 260.0;
 const PULL_DOWN: f32 = 240.0;
+const PULLS_TO_A_SHELF: usize = 12;
+const FIRST_STEPS: u8 = 3;
+const STEP: f32 = 20.0;
 const PULL: f32 = 40.0;
 const TURN: Duration = Duration::from_millis(800);
 const FAINT: u8 = 12;
@@ -96,6 +107,15 @@ const A_MANGA: AniListId = AniListId::new(700007);
 
 fn runs_alone(test: &str) -> bool {
     in_its_own_process(&format!("{MODULE}::{test}"))
+}
+
+fn lose_the_window(ui: &AppWindow) {
+    WindowInner::from_pub(ui.window())
+        .window_adapter()
+        .renderer()
+        .text_layout_cache()
+        .unwrap()
+        .clear_all();
 }
 
 fn edges(size: PhysicalSize) -> SafeEdges {
@@ -401,6 +421,28 @@ impl Walk {
         })
     }
 
+    fn written_field(&self) -> Option<ItemRc> {
+        every_item(&self.ui).into_iter().find(|item| {
+            item.downcast::<TextInput>()
+                .is_some_and(|input| input.as_pin_ref().has_focus())
+        })
+    }
+
+    fn return_leads_to(&self, field: &str) {
+        assert!(self.press(Key::Return));
+
+        let written = self.written_field().unwrap();
+        let whole = placed(&written);
+        let seen = shown(&written);
+
+        assert_eq!(field_label(&written), field);
+        assert!(
+            seen.size.height > whole.size.height - 1.0,
+            "{field}: {whole:?} shows {seen:?}"
+        );
+        assert!(seen.max_y() <= self.size.height as f32 - self.keyboard());
+    }
+
     fn words(&self, words: &str) -> Option<LogicalRect> {
         every_item(&self.ui)
             .iter()
@@ -583,6 +625,21 @@ impl Walk {
                     })
             })
             .cloned()
+    }
+
+    fn pull_to_a_shelf(&self) -> Option<Card> {
+        let (width, height) = (self.size.width as f32, self.size.height as f32);
+
+        let start = LogicalPoint::new(width * 0.51, height * 0.66);
+
+        for _ in 0..PULLS_TO_A_SHELF {
+            if let Some(card) = self.shelf_card() {
+                return Some(card);
+            }
+            self.drag(start, 0.0, -180.0);
+        }
+
+        self.shelf_card()
     }
 
     fn place_of(&self, name: &str, near: LogicalPoint) -> Option<LogicalPoint> {
@@ -1175,16 +1232,7 @@ fn shelves_follow(size: PhysicalSize) {
         walk.wear(style);
         walk.open(Page::Home, PageKind::Home);
 
-        let start = LogicalPoint::new(size.width as f32 * 0.51, size.height as f32 * 0.66);
-
-        for _ in 0..12 {
-            if walk.shelf_card().is_some() {
-                break;
-            }
-            walk.drag(start, 0.0, -180.0);
-        }
-
-        let Some(card) = walk.shelf_card() else {
+        let Some(card) = walk.pull_to_a_shelf() else {
             bare.push(style.key);
             continue;
         };
@@ -1224,6 +1272,39 @@ fn a_shelf_follows_the_finger_and_leaves_the_page_where_it_is() {
 }
 
 #[test]
+fn a_shelf_moves_with_the_first_steps_of_a_finger() {
+    if !runs_alone("a_shelf_moves_with_the_first_steps_of_a_finger") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+
+    walk.settle();
+
+    let card = walk.pull_to_a_shelf().unwrap();
+    let aside = |x: f32| LogicalPoint::new(card.at.x - x, card.at.y);
+
+    let place = |x: f32| walk.place_of(&card.name, aside(x)).unwrap().x;
+    let before = place(0.0);
+
+    walk.touch(card.at, TouchPhase::Started);
+    for step in 1..=FIRST_STEPS {
+        walk.touch(aside(STEP * f32::from(step)), TouchPhase::Moved);
+    }
+
+    let pulled = STEP * f32::from(FIRST_STEPS);
+    let after = place(pulled);
+
+    assert!(before - after > STEP, "from {before} to {after}");
+
+    walk.touch(aside(pulled), TouchPhase::Ended);
+    walk.wait(Duration::from_millis(400));
+
+    assert!(before - place(pulled) > STEP);
+    assert_eq!(walk.ui.get_page(), PageKind::Home);
+}
+
+#[test]
 fn a_shelf_follows_the_finger_on_a_laid_tablet() {
     if runs_alone("a_shelf_follows_the_finger_on_a_laid_tablet") {
         shelves_follow(LAID_TABLET);
@@ -1249,6 +1330,32 @@ fn leaving_the_app_pauses_the_video_and_coming_back_does_not_start_it() {
     form::show_seen(&ui, true);
 
     assert_eq!(presses.get(), 1);
+}
+
+#[test]
+fn a_time_finds_its_width_after_the_window_was_lost() {
+    if !runs_alone("a_time_finds_its_width_after_the_window_was_lost") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let video = walk.ui.global::<VideoData>();
+    let width = |time: &str| walk.words(time).unwrap().width();
+
+    walk.settle();
+    video.set_can_seek(true);
+    video.set_time_elapsed("9:59".into());
+    walk.ui.set_page(PageKind::Player);
+    walk.wait(Duration::from_millis(900));
+
+    let short = width("9:59");
+
+    lose_the_window(&walk.ui);
+    form::measure_texts_again(&walk.ui);
+    video.set_time_elapsed("1:02:03".into());
+    walk.wait(Duration::from_millis(200));
+
+    assert!(width("1:02:03") > short);
 }
 
 #[test]
@@ -1423,6 +1530,52 @@ fn return_and_scrolling_put_the_keyboard_away() {
 
     assert!(walk.press(Key::Return));
     assert!(walk.writes());
+}
+
+#[test]
+fn return_leads_from_one_field_to_the_next() {
+    if !runs_alone("return_leads_from_one_field_to_the_next") {
+        return;
+    }
+
+    let walk = Walk::new(SMALL_PHONE);
+    let sign_in = walk.ui.global::<SignInData>();
+    let settings = walk.ui.global::<SettingsData>();
+    let sent = Rc::new(Cell::new(0));
+
+    walk.settle();
+    sign_in.on_submit({
+        let sent = sent.clone();
+
+        move || sent.set(sent.get() + 1)
+    });
+    sign_in.set_backend("Jellyfin".into());
+    sign_in.set_step(SignInStep::Server);
+    walk.ui.set_page(PageKind::SignIn);
+    walk.wait(Duration::from_millis(900));
+    walk.show_keyboard(walk.keyboard());
+    walk.return_leads_to("Username");
+    walk.return_leads_to("Password");
+
+    assert_eq!(sent.get(), 0);
+    assert!(walk.press(Key::Return));
+    assert!(!walk.writes());
+    assert_eq!(sent.get(), 1);
+
+    walk.show_keyboard(0.0);
+    walk.open(
+        Page::Settings(SettingsTab::TorrentClient),
+        PageKind::Settings,
+    );
+    settings.set_torrent_client_edit(true);
+    walk.wait(Duration::from_millis(600));
+    walk.write_in("Address");
+    walk.show_keyboard(walk.keyboard());
+    walk.return_leads_to("Username");
+    walk.return_leads_to("Password");
+
+    assert!(walk.press(Key::Return));
+    assert!(!walk.writes());
 }
 
 #[test]

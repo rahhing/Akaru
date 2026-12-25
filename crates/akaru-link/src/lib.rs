@@ -14,7 +14,7 @@ pub use crate::{
         ByteRange, LIBRARY_PAGE_SIZE, LibraryError, LibraryPage, MAX_RANGE, SharedFile,
         SharedLibrary, open_shared_file,
     },
-    pairing::{PairInvite, PairQr, PairStatus, Pairing},
+    pairing::{InviteText, PairInvite, PairQr, PairStatus, Pairing},
     party::{
         ChatMessage, DriftCorrection, PARTY_TICK, PartySnapshot, PlaybackSample, correct_drift,
     },

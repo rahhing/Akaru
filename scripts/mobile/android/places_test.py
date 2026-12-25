@@ -156,13 +156,13 @@ class LeavingTest(FingerTest):
         self.keep("back again")
 
     def test_the_system_ends_the_app_and_it_starts_again(self):
-        self.start("--route", "title")
-        self.wait("0 of 12 watched", 40)
+        self.start()
+        self.wait("Glass Harbor", 40)
         self.leave_the_app()
         self.until("the home screen of the device", lambda: not self.things)
         self.until("the end of the app", self.is_ended, 40)
-        self.device.shell(f"am start -W -n {APP}/.AkaruActivity")
-        self.until("a first page", lambda: self.is_at("Home") or self.shown("Get started"), 40)
+        self.come_back()
+        self.wait("Glass Harbor", 40)
         self.rest(1)
         self.keep("after the system ended it")
 

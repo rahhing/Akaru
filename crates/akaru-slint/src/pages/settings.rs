@@ -1131,6 +1131,7 @@ impl SettingsHub {
             SettingsPanel::Home => home_rows(state),
             SettingsPanel::Player => {
                 let (binge, settings) = playback(state);
+
                 let rows = player_rows(&binge, &settings);
 
                 #[cfg(mobile)]

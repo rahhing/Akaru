@@ -10,7 +10,7 @@ import { Icon } from "components/basics.slint";
 import { GlowText } from "components/glow.slint";
 import { MenuRow } from "components/menu-row.slint";
 import { TextArea } from "components/text-area.slint";
-import { SelectField, TextField } from "components/field.slint";
+import { SelectField, TextField, Writing } from "components/field.slint";
 import { Modal, Popout, Presence } from "components/overlay.slint";
 import { Pane } from "components/pane.slint";
 import { SheetScroll } from "components/sheet-scroll.slint";
@@ -349,6 +349,7 @@ export component MetadataEditorSheet inherits Modal {
                 interactive: root.active;
                 width: (form.width - 12px) / 2;
                 label: "Title";
+                writing: Writing.names;
                 text <=> MetadataData.title;
             }
 
@@ -356,6 +357,7 @@ export component MetadataEditorSheet inherits Modal {
                 interactive: root.active;
                 width: (form.width - 12px) / 2;
                 label: "Sort title";
+                writing: Writing.names;
                 text <=> MetadataData.sort-title;
             }
         }
@@ -363,6 +365,7 @@ export component MetadataEditorSheet inherits Modal {
         if Form.slim: TextField {
             interactive: root.active;
             label: "Original title";
+            writing: Writing.names;
             text <=> MetadataData.original-title;
         }
 
@@ -374,6 +377,7 @@ export component MetadataEditorSheet inherits Modal {
                 preferred-width: 0px;
                 horizontal-stretch: 1;
                 label: "Original title";
+                writing: Writing.names;
                 text <=> MetadataData.original-title;
             }
 
@@ -381,6 +385,7 @@ export component MetadataEditorSheet inherits Modal {
                 interactive: root.active;
                 width: Form.slim ? (form.width - 12px) / 2 : 120px;
                 label: "Year";
+                writing: Writing.digits;
                 placeholder: "YYYY";
                 text <=> MetadataData.year;
             }
@@ -401,6 +406,7 @@ export component MetadataEditorSheet inherits Modal {
                 interactive: root.active;
                 width: (form.width - 12px) / 2;
                 label: "Studio";
+                writing: Writing.names;
                 text <=> MetadataData.studio;
             }
 
@@ -408,6 +414,7 @@ export component MetadataEditorSheet inherits Modal {
                 interactive: root.active;
                 width: (form.width - 12px) / 2;
                 label: "Genres";
+                writing: Writing.names;
                 placeholder: "Separate with commas";
                 text <=> MetadataData.genres;
             }
@@ -713,6 +720,7 @@ export component MatchSheet inherits Modal {
             max-width: Form.slim ? 1000px : 96px;
             text <=> MetadataData.query-year;
             placeholder: "Year";
+            writing: Writing.digits;
             accepted => {
                 MetadataData.search();
             }

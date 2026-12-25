@@ -8,6 +8,7 @@ use tokio::fs;
 
 use super::{
     ActiveWorker, EngineInner, QueueHalt,
+    coverage::Attempt,
     files::{delete_job_files, map_io_error},
     http_transfer::{download_attachments, download_http_with_resume},
     now_timestamp,
@@ -34,10 +35,13 @@ pub(super) async fn run_worker(
     previous_attempts: u32,
 ) {
     let global_key = job.global_key.clone();
+    let had = job.progress.downloaded_bytes;
+    let mut speed_meter = SpeedMeter::new();
+
     let result = tokio::select! {
         biased;
         _ = worker.token.cancelled() => Err(WorkerStop::Cancelled),
-        outcome = execute_payload(&inner, &mut job, &root, &settings) => outcome,
+        outcome = execute_payload(&inner, &mut job, &root, &settings, &mut speed_meter) => outcome,
     };
 
     inner.active.lock().remove(&global_key);
@@ -94,8 +98,17 @@ pub(super) async fn run_worker(
 
                 let _ = inner.events.send(DownloadEvent::QueueHalted(halt));
             } else {
-                let attempts = previous_attempts.saturating_add(1);
-                let next_retry_at = if error.is_permanent() || attempts > settings.max_retries {
+                let attempt = Attempt {
+                    payload: &job.payload,
+                    error: &error,
+                    loaded: speed_meter.loaded(),
+                    gained: job.progress.downloaded_bytes.saturating_sub(had),
+                    earlier: previous_attempts,
+                };
+                let tally = inner.coverage.read().tally(&attempt, settings.max_retries);
+                let attempts = tally.attempts;
+
+                let next_retry_at = if tally.was_the_last {
                     None
                 } else {
                     let shift = attempts.saturating_sub(1).min(10);
@@ -184,8 +197,8 @@ async fn execute_payload(
     job: &mut DownloadJob,
     root: &Path,
     settings: &EngineSettings,
+    speed_meter: &mut SpeedMeter,
 ) -> Result<(), WorkerStop> {
-    let mut speed_meter = SpeedMeter::new();
     let mut pulse = Pulse::new();
 
     match job.payload.clone() {
@@ -193,31 +206,13 @@ async fn execute_payload(
             return super::web_video::execute(inner, job, web, root, settings, &mut pulse).await;
         }
         Payload::HttpFile(http) => {
-            execute_http_file(
-                inner,
-                job,
-                &http,
-                root,
-                settings,
-                &mut speed_meter,
-                &mut pulse,
-            )
-            .await?;
+            execute_http_file(inner, job, &http, root, settings, speed_meter, &mut pulse).await?;
         }
         Payload::HlsVod(hls) => {
-            execute_hls_vod(inner, job, &hls, root, &mut speed_meter, &mut pulse).await?;
+            execute_hls_vod(inner, job, &hls, root, speed_meter, &mut pulse).await?;
         }
         Payload::FileSet(set) => {
-            execute_file_set(
-                inner,
-                job,
-                &set,
-                root,
-                settings,
-                &mut speed_meter,
-                &mut pulse,
-            )
-            .await?;
+            execute_file_set(inner, job, &set, root, settings, speed_meter, &mut pulse).await?;
         }
         Payload::TorrentFile(torrent) => {
             execute_torrent(
@@ -226,7 +221,7 @@ async fn execute_payload(
                 &torrent,
                 root,
                 settings,
-                &mut speed_meter,
+                speed_meter,
                 &mut pulse,
             )
             .await?;

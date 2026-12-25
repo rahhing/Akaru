@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use akaru_core::Profile;
+use akaru_link::InviteText;
 use akaru_types::{
     AniListId, ImdbId, LibraryId, PersonKey, PluginId, PluginPageId, ServerId, ServerItemId,
     TitleKey, TitleKind,
@@ -78,6 +79,15 @@ impl AutoDownloaderTab {
             "queue" => Some(Self::Queue),
             "settings" => Some(Self::Settings),
             _ => None,
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Rules => "rules",
+            Self::Profiles => "profiles",
+            Self::Queue => "queue",
+            Self::Settings => "settings",
         }
     }
 }
@@ -224,6 +234,9 @@ pub enum Route {
     Tune {
         link: LiveLink,
     },
+    Invite {
+        invite: InviteText,
+    },
     ExternalPlayerReturn {
         uri: String,
     },
@@ -235,6 +248,8 @@ impl From<DeepLink> for Route {
             DeepLink::Open { profile } => Self::Open { profile },
             DeepLink::Play(link) => Self::Play { link },
             DeepLink::Live(link) => Self::Tune { link },
+            DeepLink::AutoDownloader { tab } => Self::AutoDownloader { tab },
+            DeepLink::Invite(invite) => Self::Invite { invite },
             DeepLink::ExternalPlayerReturn { uri } => Self::ExternalPlayerReturn { uri },
         }
     }
@@ -245,11 +260,15 @@ pub enum DeepLink {
     Open { profile: Option<String> },
     Play(PlayLink),
     Live(LiveLink),
+    AutoDownloader { tab: AutoDownloaderTab },
+    Invite(InviteText),
     ExternalPlayerReturn { uri: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum RouteError {
+    #[error("this link is too long")]
+    TooLong,
     #[error("this link doesn’t work")]
     InvalidUrl(#[from] url::ParseError),
     #[error("this link leads to a page that doesn’t exist")]
@@ -282,6 +301,8 @@ pub enum RouteError {
     MissingChannel,
     #[error("this link doesn’t work")]
     LiveStart,
+    #[error("this invite doesn’t work. Create a new one")]
+    Invite,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -443,7 +464,13 @@ fn first_unambiguous<'a, T: 'a, const N: usize>(
 }
 
 impl DeepLink {
+    pub const MAX_LENGTH: usize = 8192;
+
     pub fn parse(input: &str) -> Result<Self, RouteError> {
+        if input.len() > Self::MAX_LENGTH {
+            return Err(RouteError::TooLong);
+        }
+
         let input = trim_uri_component(input);
         let url = parse_url(input)?;
 
@@ -481,6 +508,19 @@ impl DeepLink {
                 },
                 profile,
             })),
+            "auto-downloader" => Ok(Self::AutoDownloader {
+                tab: match params.get("tab") {
+                    None => AutoDownloaderTab::default(),
+                    Some(tab) => {
+                        AutoDownloaderTab::parse(tab).ok_or(RouteError::AutoDownloaderTab)?
+                    }
+                },
+            }),
+            "link" => params
+                .get("invite")
+                .and_then(|invite| InviteText::parse(invite).ok())
+                .map(Self::Invite)
+                .ok_or(RouteError::Invite),
             "external-player" => Ok(Self::ExternalPlayerReturn {
                 uri: input.to_owned(),
             }),
@@ -493,7 +533,9 @@ impl DeepLink {
             Self::Open { profile } => profile.as_deref(),
             Self::Play(link) => link.profile.as_deref(),
             Self::Live(link) => link.profile.as_deref(),
-            Self::ExternalPlayerReturn { .. } => None,
+            Self::AutoDownloader { .. } | Self::Invite(_) | Self::ExternalPlayerReturn { .. } => {
+                None
+            }
         }
     }
 
@@ -544,6 +586,12 @@ impl DeepLink {
                 }
 
                 build_uri("live", fields, link.profile.as_deref())
+            }
+            Self::AutoDownloader { tab } => {
+                build_uri("auto-downloader", [("tab", tab.as_str().to_owned())], None)
+            }
+            Self::Invite(invite) => {
+                build_uri("link", [("invite", invite.as_str().to_owned())], None)
             }
             Self::ExternalPlayerReturn { uri } => uri.clone(),
         }

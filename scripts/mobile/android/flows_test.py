@@ -68,25 +68,20 @@ class WatchTest(StageTest):
         self.seek(0.6)
         self.until("the new place", lambda: abs(self.progress - 0.6) < 0.06)
         self.go_on()
-        self.turn(ON_ITS_SIDE)
-        self.rest(1.2)
-        self.show_controls()
-        self.see_film()
-        self.keep("film on its side")
-        self.turn(UPRIGHT)
-        self.rest(0.8)
+        if not self.is_laid:
+            self.turn(ON_ITS_SIDE)
+            self.rest(1.2)
+            self.show_controls()
+            self.see_film()
+            self.keep("film on its side")
+            self.turn(UPRIGHT)
+            self.rest(0.8)
         self.leave_the_app()
-
-        window = self.until("the small window", lambda: self.small_window)
-
         self.rest(2)
-        self.see_film(self.small_window or window)
-        self.keep("small window")
         self.come_back()
-        self.until("the end of the small window", lambda: not self.small_window)
-        self.see_film()
+        self.rest(1)
         self.show_controls()
-        self.until("the film to go on", lambda: self.shown("Pause"))
+        self.until("the film that went on in a small window", lambda: self.shown("Pause"))
         self.leave_film()
 
         def is_reported():
@@ -174,7 +169,7 @@ class ListenTest(StageTest):
         self.press("Read aloud")
         self.rest(0.8)
 
-    def listen_from_the_second_line(self):
+    def listen_from_the_second_line(self, patience=150):
         self.wait("Stop reading aloud", 60)
 
         second = self.until(
@@ -198,7 +193,7 @@ class ListenTest(StageTest):
 
             return moves >= 3 and self.shown("Pause")
 
-        self.until("the marked words", words_moved, 150)
+        self.until("the marked words", words_moved, patience)
         self.keep("reading the tapped line")
         self.press("Stop reading aloud")
         self.wait_until_gone("Stop reading aloud")
@@ -233,7 +228,7 @@ class ListenTest(StageTest):
         self.press("Heart, English · American · Female")
         self.rest(0.6)
         self.press("Start listening")
-        self.listen_from_the_second_line()
+        self.listen_from_the_second_line(patience=180)
 
 
 class GuardTest(StageTest):

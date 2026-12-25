@@ -2,7 +2,7 @@ import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { Icon, Waiting } from "components/basics.slint";
-import { TextField } from "components/field.slint";
+import { TextField, Writing } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { AkaruLogo } from "components/logo.slint";
 import { Form } from "form.slint";
@@ -234,6 +234,7 @@ export component OnboardingPage inherits Rectangle {
                         name-field := TextField {
                             label: "Name";
                             placeholder: Form.slim ? "Your name" : "What should Akaru call you?";
+                            writing: Writing.names;
                             text <=> OnboardingData.name;
                             accepted => {
                                 OnboardingData.next();
@@ -403,6 +404,7 @@ export component OnboardingPage inherits Rectangle {
                         TextField {
                             horizontal-stretch: 1;
                             placeholder: "/home/you/Anime";
+                            writing: Writing.exact;
                             has-icon: true;
                             icon: @image-url("assets/icons/folder.svg");
                             text <=> OnboardingData.folder;

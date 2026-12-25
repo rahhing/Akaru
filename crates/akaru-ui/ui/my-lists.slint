@@ -14,7 +14,7 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { Controls } from "components/controls.slint";
-import { SelectField, TextField } from "components/field.slint";
+import { SelectField, TextField, Writing } from "components/field.slint";
 import { Segmented } from "components/tabs.slint";
 import { FocusState, HoverCard, TitleMenu } from "state.slint";
 import { PosterCard, PosterMetrics } from "components/poster.slint";
@@ -215,9 +215,9 @@ component ListEditor inherits PagePanel {
 
         HorizontalLayout {
             spacing: 12px;
-            TextField { width: (root.width - 64px) / 3; label: Form.slim ? (root.manga ? "Read" : "Watched") : root.manga ? "Chapters read" : "Episodes watched"; text <=> root.draft.progress; }
-            TextField { width: (root.width - 64px) / 3; label: Form.slim ? "Score of 100" : "Score out of 100"; text <=> root.draft.score; }
-            TextField { width: (root.width - 64px) / 3; label: Form.slim ? (root.manga ? "Reread" : "Rewatched") : root.manga ? "Times reread" : "Times rewatched"; text <=> root.draft.repeat; }
+            TextField { width: (root.width - 64px) / 3; label: Form.slim ? (root.manga ? "Read" : "Watched") : root.manga ? "Chapters read" : "Episodes watched"; writing: Writing.digits; text <=> root.draft.progress; }
+            TextField { width: (root.width - 64px) / 3; label: Form.slim ? "Score of 100" : "Score out of 100"; writing: Writing.digits; text <=> root.draft.score; }
+            TextField { width: (root.width - 64px) / 3; label: Form.slim ? (root.manga ? "Reread" : "Rewatched") : root.manga ? "Times reread" : "Times rewatched"; writing: Writing.digits; text <=> root.draft.repeat; }
         }
 
         HorizontalLayout {

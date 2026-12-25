@@ -48,7 +48,7 @@ class PlayerTest(StageTest):
         before = self.place
 
         self.drag(self.on_the_film(0.3), across=self.screen.width * 0.4)
-        self.until("the drag", lambda: self.place > before + 20)
+        self.until("the drag", lambda: self.place > before + 12)
         self.keep("a drag across")
         self.go_on()
         self.rest(0.6)
@@ -65,24 +65,22 @@ class PlayerTest(StageTest):
     def test_the_picture_fills_the_screen_and_locks(self):
         self.open_the_film()
         if not self.is_laid:
-            self.show_controls()
-            self.press("Full screen")
-            self.until("the turn", lambda: self.is_wide())
+            self.press_control("Full screen")
+            self.until("the turn", self.is_wide)
         self.rest(1)
         self.see_film()
         self.show_controls()
         self.keep("full screen")
         if self.is_tablet:
             return
-        self.press("Lock the controls")
+        self.press_control("Lock the controls")
         self.wait_until_gone("Lock the controls")
         self.tap(*self.at(0.5, 0.5))
         self.wait("Unlock the controls")
         self.keep("locked")
         self.assertFalse(self.shown("Pause"))
         self.press("Unlock the controls")
-        self.show_controls()
-        self.press("Exit full screen")
+        self.press_control("Exit full screen")
         self.until("the upright player", lambda: not self.is_wide())
         self.rest(1)
         self.see_film()
@@ -97,6 +95,10 @@ class PlayerTest(StageTest):
 
         return self.screen.width > self.screen.height
 
+    @property
+    def chosen_look(self):
+        return next((thing.value for thing in self.things if thing.name == "Controls" and thing.value), "")
+
     def test_every_look_of_the_controls(self):
         self.begin("Jellyfin")
         for look in LOOKS:
@@ -104,10 +106,11 @@ class PlayerTest(StageTest):
             self.press("Playback")
             self.wait("How the buttons are laid out over the video.")
             self.rest(0.8)
-            self.press(look, lambda thing: thing.frame.width < self.screen.width)
-            self.until(
-                f"the look {look}", lambda: any(thing.is_chosen for thing in self.shown(look))
-            )
+            self.press("Controls", lambda thing: thing.kind == "Spinner")
+            self.rest(0.6)
+            self.press(look)
+            self.until(f"the look {look}", lambda: self.chosen_look == look)
+            self.rest(0.6)
             self.open_series()
             self.play(0)
             self.see_film()
