@@ -2599,7 +2599,29 @@ no jumps.
 - Play and pause flash in the middle, a jump shows its seconds on the side it went to, and short
   messages appear at the top.
 
-**Picture in picture** keeps close, restore, play, skip and a seek line, and can be dragged.
+**Picture in picture** keeps close, restore, play, skip, Up next and the seek line with its times.
+Drag the picture to move it. Resize from any edge or corner. P, Escape and Restore bring the
+video back. The small window uses the same player and video surface, with no glass or hints
+from the full controls. On macOS the system player takes precedence.
+
+On other desktops the window leaves full screen and maximized mode before Akaru saves its
+normal bounds and requests a quarter of the screen width, usually 320 to 640 logical pixels.
+The small controls wait for the real size. On exit the normal size comes back before maximized
+or full-screen mode. Window events drive the change, with a two-second limit on a missing
+reply. The compact size is never a preference.
+
+- On KDE Plasma Wayland, a temporary KWin script places the window near the lower right of the
+  work area, sets Keep Above and hides its taskbar entry. It matches the normal Akaru window
+  by process ID and title. It restores the previous flags and position on return and unloads
+  itself on return, window destruction or a failed entry. The script runs from an anonymous
+  file. There is no installed script or window rule.
+- The script needs access to KWin scripting on the session bus. Flatpak skips it. Without that
+  access, and on other Wayland desktops, the compositor chooses placement and stacking.
+  KWin 6.8 offers no dedicated picture-in-picture protocol. Plasma shell roles do not provide
+  a normal window with Keep Above, and layer shell would require a separate video surface.
+- Windows uses the monitor work area. X11 uses monitor bounds with space for a panel.
+  Both request the normal desktop's always-on-top level. The compositor controls stacking
+  over full-screen apps and the lock screen.
 
 **As built.** The player shows a skip button during an intro, recap, or credits cue. Server
 markers take precedence when an AniSkip cue of the same kind overlaps. Automatic skipping is
