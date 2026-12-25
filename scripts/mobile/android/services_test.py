@@ -271,7 +271,7 @@ class PairTest(StageTest):
         self.wait("Harbour Lights - 01.mkv", 30)
         self.rest(1)
         self.keep("link library")
-        self.press("Play Harbour Lights - 01.mkv")
+        self.press("Play" if self.is_tablet else "Play Harbour Lights - 01.mkv")
         self.wait_for_film(0.02)
         self.rest(0.6)
         self.keep("link film")
