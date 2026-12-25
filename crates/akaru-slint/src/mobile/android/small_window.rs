@@ -127,7 +127,7 @@ pub fn forget() {
     }
 }
 
-pub fn open() {
+pub fn toggle() {
     ask(|env, activity| activity.open_small_window(env));
 }
 

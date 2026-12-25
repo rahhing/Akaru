@@ -74,7 +74,7 @@ fn bare_place(live: &Live) -> LogicalPoint {
     LogicalPoint::new(live.size.width as f32 / 2.0, BARE)
 }
 
-fn show_controls(live: &Live) {
+pub(super) fn show_controls(live: &Live) {
     let shown = || live.ui.global::<VideoData>().get_controls_visible();
 
     if live.lies() && !shown() {

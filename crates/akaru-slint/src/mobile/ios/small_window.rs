@@ -26,7 +26,9 @@ use objc2_core_media::{
     CMTime, CMTimeRange, CMVideoDimensions, kCMTimeNegativeInfinity, kCMTimePositiveInfinity,
 };
 use objc2_foundation::{NSError, NSNotificationCenter, NSObject, NSObjectProtocol};
-use objc2_ui_kit::{UIApplication, UIApplicationDidBecomeActiveNotification};
+use objc2_ui_kit::{
+    UIApplicationDidBecomeActiveNotification, UIApplicationDidEnterBackgroundNotification,
+};
 use slint::{Timer, TimerMode};
 
 use crate::{
@@ -78,12 +80,24 @@ impl Window {
 
         unsafe {
             controller.setDelegate(Some(ProtocolObject::from_ref(&*ear)));
-            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
-                &ear,
-                sel!(akaruIsInFront),
-                Some(UIApplicationDidBecomeActiveNotification),
-                None,
-            );
+
+            for (news, change) in [
+                (
+                    UIApplicationDidEnterBackgroundNotification,
+                    sel!(akaruIsBehind),
+                ),
+                (
+                    UIApplicationDidBecomeActiveNotification,
+                    sel!(akaruIsInFront),
+                ),
+            ] {
+                NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                    &ear,
+                    change,
+                    Some(news),
+                    None,
+                );
+            }
         }
 
         Some(Self {
@@ -136,6 +150,7 @@ struct Stage {
     presenter: RefCell<Weak<DesktopPresenter>>,
     flight: Cell<Flight>,
     opens_by_itself: Cell<bool>,
+    behind: Cell<bool>,
     played: Cell<Option<(Playback, Instant)>>,
     sent: Cell<Option<Span>>,
     sent_paused: Cell<bool>,
@@ -167,12 +182,20 @@ impl Stage {
             self.audience.tell(*news, Interface::StaysBehind);
         }
 
+        self.audience
+            .say_where_the_film_is(flight == Flight::Floating);
         self.settle_the_video();
 
         match then {
             Then::Nothing => {}
-            Then::GoHome => go_home(),
             Then::Stop => self.stop(),
+        }
+    }
+
+    fn bring_back(&self) {
+        if self.flight.get() == Flight::Floating {
+            self.take(Step::WillReturn);
+            self.stop();
         }
     }
 
@@ -311,12 +334,16 @@ define_class!(
     unsafe impl NSObjectProtocol for Ear {}
 
     impl Ear {
+        #[unsafe(method(akaruIsBehind))]
+        fn akaru_is_behind(&self) {
+            STAGE.with(|stage| stage.behind.set(true));
+        }
+
         #[unsafe(method(akaruIsInFront))]
         fn akaru_is_in_front(&self) {
             STAGE.with(|stage| {
-                if stage.flight.get() == Flight::Floating {
-                    stage.take(Step::WillReturn);
-                    stage.stop();
+                if stage.behind.take() {
+                    stage.bring_back();
                 }
             });
         }
@@ -443,14 +470,6 @@ fn play_like_a_film() {
     }
 }
 
-fn go_home() {
-    if let Some(main) = MainThreadMarker::new() {
-        let akaru = UIApplication::sharedApplication(main);
-
-        let _: () = unsafe { msg_send![&akaru, suspend] };
-    }
-}
-
 pub fn connect(ui: &AppWindow, device: &Device) {
     STAGE.with(|stage| stage.audience.seat(ui, device));
 }
@@ -482,11 +501,13 @@ pub fn forget() {
     });
 }
 
-pub fn open() {
+pub fn toggle() {
     STAGE.with(|stage| {
         if stage.flight.get().is_landed() {
             stage.take(Step::Asked);
             stage.start(0);
+        } else {
+            stage.bring_back();
         }
     });
 }

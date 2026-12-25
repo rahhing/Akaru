@@ -147,6 +147,15 @@ impl Audience {
         self.player.replace(player);
     }
 
+    #[cfg(any(target_os = "ios", test))]
+    pub fn say_where_the_film_is(&self, elsewhere: bool) {
+        let window = self.window.borrow().clone();
+
+        if let Some(ui) = window.and_then(|(ui, _)| ui.upgrade()) {
+            ui.global::<VideoData>().set_pip_active(elsewhere);
+        }
+    }
+
     pub fn tell(&self, news: News, interface: Interface) {
         let window = self.window.borrow().clone();
         let player = self.player.borrow().clone();
