@@ -28,12 +28,17 @@ export component FocusRing inherits Rectangle {
     in property <length> radius: Tokens.radius;
     in property <length> spread: 3px;
 
+    property <bool> lit;
+
     border-radius: self.radius + self.spread;
     border-width: 2px;
     border-color: ArtworkAccent.focus;
-    opacity: self.shown ? 1 : 0;
+    opacity: root.lit ? 1 : 0;
 
     animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    init => { root.lit = root.shown; }
+    changed shown => { root.lit = root.shown; }
 }
 
 export component PageTitle inherits HorizontalLayout {

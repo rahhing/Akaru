@@ -130,6 +130,8 @@ pub enum LaunchError {
     ScrollBenchRoute,
     #[error("the finger of the scroll benchmark can't move like that")]
     Finger(#[from] bench::FingerError),
+    #[error("the scroll benchmark can't open that")]
+    Reader(#[from] bench::UnknownReader),
     #[error("the window could not be created")]
     Window(#[from] slint::PlatformError),
     #[error("the event loop is not running")]
@@ -821,6 +823,9 @@ impl Options {
                 "--bench-style" => {
                     plan.style = Some(value(&mut arguments, "--bench-style")?);
                 }
+                "--bench-reader" => {
+                    plan.reader = Some(value(&mut arguments, "--bench-reader")?.parse()?);
+                }
                 "--bench-pictures" => {
                     plan.pictures = Some(PathBuf::from(value(&mut arguments, "--bench-pictures")?));
                 }
@@ -965,14 +970,21 @@ mod tests {
             "120",
             "--bench-style",
             "poster",
+            "--bench-reader",
+            "novel",
         ])?;
         let plan = options.scroll_bench.expect("the bench was asked for");
 
         assert_eq!(plan.steps_a_second, 120);
         assert_eq!(plan.style.as_deref(), Some("poster"));
+        assert_eq!(plan.reader, Some(bench::Reader::Novel));
         assert!(matches!(
             parse(&["--bench-finger", "wave"]),
             Err(LaunchError::Finger(_))
+        ));
+        assert!(matches!(
+            parse(&["--bench-reader", "newspaper"]),
+            Err(LaunchError::Reader(_))
         ));
         assert!(matches!(
             parse(&["--bench-steps", "0"]),

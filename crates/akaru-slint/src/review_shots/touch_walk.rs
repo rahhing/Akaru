@@ -78,6 +78,9 @@ const SLIDE_STEPS: u8 = 10;
 const FLICK_STEPS: u8 = 5;
 const FLICK: f32 = 260.0;
 const PULL_DOWN: f32 = 240.0;
+const PULLS_TO_A_SHELF: usize = 12;
+const FIRST_STEPS: u8 = 3;
+const STEP: f32 = 20.0;
 const PULL: f32 = 40.0;
 const TURN: Duration = Duration::from_millis(800);
 const FAINT: u8 = 12;
@@ -609,6 +612,21 @@ impl Walk {
                     })
             })
             .cloned()
+    }
+
+    fn pull_to_a_shelf(&self) -> Option<Card> {
+        let (width, height) = (self.size.width as f32, self.size.height as f32);
+
+        let start = LogicalPoint::new(width * 0.51, height * 0.66);
+
+        for _ in 0..PULLS_TO_A_SHELF {
+            if let Some(card) = self.shelf_card() {
+                return Some(card);
+            }
+            self.drag(start, 0.0, -180.0);
+        }
+
+        self.shelf_card()
     }
 
     fn place_of(&self, name: &str, near: LogicalPoint) -> Option<LogicalPoint> {
@@ -1201,16 +1219,7 @@ fn shelves_follow(size: PhysicalSize) {
         walk.wear(style);
         walk.open(Page::Home, PageKind::Home);
 
-        let start = LogicalPoint::new(size.width as f32 * 0.51, size.height as f32 * 0.66);
-
-        for _ in 0..12 {
-            if walk.shelf_card().is_some() {
-                break;
-            }
-            walk.drag(start, 0.0, -180.0);
-        }
-
-        let Some(card) = walk.shelf_card() else {
+        let Some(card) = walk.pull_to_a_shelf() else {
             bare.push(style.key);
             continue;
         };
@@ -1247,6 +1256,39 @@ fn a_shelf_follows_the_finger_and_leaves_the_page_where_it_is() {
     if runs_alone("a_shelf_follows_the_finger_and_leaves_the_page_where_it_is") {
         shelves_follow(PHONE);
     }
+}
+
+#[test]
+fn a_shelf_moves_with_the_first_steps_of_a_finger() {
+    if !runs_alone("a_shelf_moves_with_the_first_steps_of_a_finger") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+
+    walk.settle();
+
+    let card = walk.pull_to_a_shelf().unwrap();
+    let aside = |x: f32| LogicalPoint::new(card.at.x - x, card.at.y);
+
+    let place = |x: f32| walk.place_of(&card.name, aside(x)).unwrap().x;
+    let before = place(0.0);
+
+    walk.touch(card.at, TouchPhase::Started);
+    for step in 1..=FIRST_STEPS {
+        walk.touch(aside(STEP * f32::from(step)), TouchPhase::Moved);
+    }
+
+    let pulled = STEP * f32::from(FIRST_STEPS);
+    let after = place(pulled);
+
+    assert!(before - after > STEP, "from {before} to {after}");
+
+    walk.touch(aside(pulled), TouchPhase::Ended);
+    walk.wait(Duration::from_millis(400));
+
+    assert!(before - place(pulled) > STEP);
+    assert_eq!(walk.ui.get_page(), PageKind::Home);
 }
 
 #[test]
