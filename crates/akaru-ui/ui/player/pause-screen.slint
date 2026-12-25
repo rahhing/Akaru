@@ -7,11 +7,14 @@ import { PlayerStage } from "stage.slint";
 export component PauseScreen inherits Rectangle {
     in property <float> presence;
     in property <length> skip-room;
+    in property <length> below;
     in property <length> inset;
     in property <length> middle;
     in property <bool> brief;
     property <length> side: max(root.inset, root.width < 1200px ? 28px : 52px);
-    property <length> card-width: clamp(root.width * 0.177, 210px, 460px);
+    property <length> tallest-card: root.lowest - root.skip-room - root.below - 62px;
+    property <length> card-width: root.brief ? clamp(root.tallest-card * 16 / 9, 120px, max(210px, root.width * 0.177))
+        : clamp(root.width * 0.177, 210px, 460px);
     property <bool> upcoming: VideoData.next-title != "" && VideoData.up-next == "" && !VideoData.live;
     property <length> base: root.brief ? 32px : clamp(min(root.width * 0.054, root.height * 0.096), 44px, 150px);
     property <length> headline: max(22px, VideoData.episode-title.character-count > 34 ? root.base * 0.52

@@ -11,13 +11,9 @@ use i_slint_core::{
     items::{Flickable, ItemRc, TextInput},
     lengths::{LogicalPoint, LogicalRect, LogicalSize},
     platform::{InternalEvent, WindowEvent, WindowEventDispatchResult},
-    renderer::RendererSealed,
     window::WindowInner,
 };
-use slint::{
-    ComponentHandle, Model, ModelRc, PhysicalSize, Rgb8Pixel, VecModel,
-    platform::{Key, WindowAdapter},
-};
+use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, Rgb8Pixel, VecModel, platform::Key};
 
 use super::{
     super::{
@@ -1357,11 +1353,24 @@ fn a_time_finds_its_width_after_the_window_was_lost() {
     let short = width("9:59");
 
     lose_the_window(&walk.ui);
-    form::measure_texts_again(&walk.ui);
     video.set_time_elapsed("1:02:03".into());
     walk.wait(Duration::from_millis(200));
 
-    assert!(width("1:02:03") > short);
+    assert_eq!(width("1:02:03"), short, "Slint repaired it by itself");
+
+    form::measure_texts_again(&walk.ui);
+    walk.wait(Duration::from_millis(200));
+
+    let long = width("1:02:03");
+
+    assert!(long > short);
+
+    lose_the_window(&walk.ui);
+    form::measure_texts_again(&walk.ui);
+    video.set_time_elapsed("9:58".into());
+    walk.wait(Duration::from_millis(200));
+
+    assert!(width("9:58") < long);
 }
 
 #[test]

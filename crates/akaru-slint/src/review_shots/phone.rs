@@ -18,6 +18,10 @@ pub(super) const SIDEWAYS: PhysicalSize = PhysicalSize {
     width: 844,
     height: 390,
 };
+const SMALL_SIDEWAYS: PhysicalSize = PhysicalSize {
+    width: 667,
+    height: 375,
+};
 const LAID_TABLET: PhysicalSize = PhysicalSize {
     width: 1194,
     height: 834,
@@ -231,7 +235,11 @@ mod watching {
     #[ignore = "renders the phone player into AKARU_SHEETS"]
     fn phone_player_sheets() {
         std::thread::scope(|threads| {
-            for (size, held) in [(UPRIGHT, "upright"), (SIDEWAYS, "sideways")] {
+            for (size, held) in [
+                (UPRIGHT, "upright"),
+                (SIDEWAYS, "sideways"),
+                (SMALL_SIDEWAYS, "small-sideways"),
+            ] {
                 threads.spawn(move || draw(size, held));
             }
         });
@@ -279,19 +287,21 @@ mod watching {
         phone.take(&format!("player-{held}-next"));
         video.set_up_next("".into());
 
-        if held == "sideways" {
+        if held != "upright" {
             video.set_episodes_open(true);
-            phone.take("player-sideways-episodes");
+            phone.take(&format!("player-{held}-episodes"));
             video.set_episodes_open(false);
             video.set_paused(true);
             video.set_resting(true);
             video.set_controls_visible(false);
-            phone.take("player-sideways-pause");
+            phone.take(&format!("player-{held}-pause"));
             video.set_controls_visible(true);
-            video.set_skip_label("Skip opening".into());
-            for (style, name) in STYLES {
-                video.set_style(style);
-                phone.take(&format!("player-sideways-pause-skip-{name}"));
+            for (label, said) in [("", "signs"), ("Skip opening", "skip")] {
+                video.set_skip_label(label.into());
+                for (style, name) in STYLES {
+                    video.set_style(style);
+                    phone.take(&format!("player-{held}-pause-{said}-{name}"));
+                }
             }
         }
     }
