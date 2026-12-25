@@ -38,7 +38,7 @@ impl<'a> System<'a> {
             notices
                 .get_toasts()
                 .iter()
-                .any(|notice| notice.heading == sentence || notice.detail == sentence)
+                .any(|notice| notice.heading == sentence)
         });
     }
 }
@@ -69,7 +69,7 @@ fn opens_over_something_else(size: PhysicalSize) {
     });
 
     system.opens("akaru://settings/../../etc/hosts");
-    system.hears("This link leads to a page that doesn’t exist.");
+    system.hears("This link leads to a page that doesn’t exist");
     live.wait(SHORT_MOVEMENT);
     live.take("live", "link-broken");
 
@@ -107,6 +107,7 @@ fn asks_who_is_there(size: PhysicalSize) {
     let settings = live.ui.global::<SettingsData>();
     let active = || live.app.active_profile().unwrap().display_name;
 
+    live.start(Page::Home, PageKind::Home);
     live.session
         .runtime
         .block_on(async {
@@ -119,7 +120,6 @@ fn asks_who_is_there(size: PhysicalSize) {
             Ok::<_, akaru_stage::PeerError>(())
         })
         .unwrap();
-    live.start(Page::Home, PageKind::Home);
 
     let before = active();
     let invite = live
@@ -131,7 +131,7 @@ fn asks_who_is_there(size: PhysicalSize) {
     let scanned = format!("akaru://link?invite={}", invite.scanned);
 
     system.opens(&format!("akaru://open?profile={LOCKED}"));
-    system.hears("Open that profile first, then use the link again.");
+    system.hears("Open that profile first, then use the link again");
     live.rest();
     live.take("live", "link-to-a-locked-profile");
 
@@ -139,7 +139,7 @@ fn asks_who_is_there(size: PhysicalSize) {
     assert_eq!(active(), before);
 
     system.opens(&scanned);
-    system.hears("Finish this first, then the invite opens.");
+    system.hears("Finish this first, then the invite opens");
 
     assert_eq!(live.ui.get_page(), PageKind::Profiles);
     assert!(!link.get_open());
@@ -148,7 +148,7 @@ fn asks_who_is_there(size: PhysicalSize) {
     live.until("the question", || profiles.get_unlocking() >= 0);
     live.wait(MOVEMENT);
     live.write("Four digits", PIN);
-    system.hears("Turn on Akaru Link first, then use the invite again.");
+    system.hears("Turn on Akaru Link first, then use the invite again");
     live.rest();
     live.take("live", "link-invite-while-off");
 
