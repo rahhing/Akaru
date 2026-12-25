@@ -5,7 +5,7 @@ use akaru_app::{
     settings::{ThemePreset, ThemeScheme},
 };
 use akaru_player::StoryboardStore;
-use akaru_tts::{Gpu, HardwareProfile, InstallState, assess, catalog};
+use akaru_tts::{Gpu, HardwareProfile, InstallState, catalog};
 use slint::{
     ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, VecModel,
     platform::{PointerEventButton, WindowEvent},
@@ -22,7 +22,10 @@ use crate::{
     pages::{
         Context,
         book_reader::set_book_appearance,
-        read_aloud::{self, view},
+        read_aloud::{
+            self,
+            view::{self, Shown},
+        },
     },
 };
 
@@ -42,16 +45,10 @@ fn fixture(ui: &AppWindow) {
         .iter()
         .enumerate()
         .map(|(index, spec)| {
-            let (fit, checks) = assess(spec, &hardware);
-
             let mut row = view::model_row(
-                &TtsModelView {
-                    spec,
-                    state: InstallState::Missing,
-                    fit,
-                    checks,
-                },
+                &TtsModelView::downloadable(spec, InstallState::Missing, &hardware),
                 &hardware,
+                Shown::Familiar,
             );
             let voices: Vec<_> = [
                 ("Willow", "English · American · Female"),
@@ -86,7 +83,7 @@ fn fixture(ui: &AppWindow) {
     appearance.interface.theme.preset = ThemePreset::Default;
     crate::appearance::apply(ui, &appearance, &[]);
     data.set_models(ModelRc::new(VecModel::from(rows)));
-    view::preferences(&data, &TtsSettings::default());
+    view::preferences(&data, &TtsSettings::default(), false);
     data.set_reader(true);
     data.set_selected(1);
     data.set_panel(TtsPanel::Models);

@@ -155,7 +155,7 @@ Against the desktop app:
 | Schedule | Not started; the phone tab bar's Schedule slot (6.3.3) is not shown. |
 | My lists, Discover, More drawer | Not started; the phone tab bar shows Home, Libraries, Search and Settings. |
 | Akaru Link | Not started. |
-| Picture in Picture | Not possible with MPVKit's Metal rendering path, which has no `AVSampleBufferDisplayLayer` output. Needs a different render path; no workaround is attempted. |
+| Picture in Picture | Not possible with MPVKit's Metal rendering path, which has no `AVSampleBufferDisplayLayer` output. The app of part 8 uses another build of mpv that has one (`edde746/mpv-build`) and shows films in Apple's small window ([8.5](8-phones-and-tablets.md)). |
 | Storyboard scrub thumbnails | The FFI exposes no seek previews, so the scrubber shows no thumbnails. The core already loads them for the desktop player (`akaru-app` playback, `akaru-plex` previews); milestone 2 should expose them through a view. |
 | Plex server choice after sign-in | Implemented (`select_plex_server`) but unverified without a Plex account. |
 | Title page | No source picker, version or track choice, cast, related titles or list editor yet. |

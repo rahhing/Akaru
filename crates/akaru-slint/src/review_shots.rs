@@ -356,7 +356,9 @@ fn library_shots(shots: &Shots) {
     shots.take("13-library-continue-watching.png");
 
     let data = shots.ui.global::<LibraryData>();
-    let pictured = !shots.ui.global::<crate::Form>().get_pocket();
+    let form = shots.ui.global::<crate::Form>();
+    let pictured = !form.get_pocket();
+    let hovers = !form.get_touch();
 
     assert!(data.get_continue_watching().episodes.row_count() > 0);
     assert!(&data.get_banner() == initial, "initial library backdrop");
@@ -379,9 +381,11 @@ fn library_shots(shots: &Shots) {
     backdrop.invoke_hover(second.into());
     shots.advance(Duration::from_millis(160));
 
+    let pointed = if hovers { &covers[1] } else { initial };
+
     assert!(
-        data.get_banner() == covers[1],
-        "hover switches to the second title"
+        &data.get_banner() == pointed,
+        "hover switches to the second title, except under a finger"
     );
 
     shots.advance(Duration::from_millis(750));
@@ -391,8 +395,8 @@ fn library_shots(shots: &Shots) {
 
     assert_eq!(
         hovered.r > hovered.b.saturating_add(35),
-        pictured,
-        "hover artwork is visible after the fade, except on a phone"
+        hovers,
+        "hover artwork is visible after the fade, except under a finger"
     );
 
     backdrop.invoke_leave();
@@ -1754,7 +1758,7 @@ fn review_settings(shots: &Shots) {
 
     show(
         SettingsPanel::Downloads,
-        crate::pages::settings::download_rows(&Default::default()),
+        crate::pages::settings::download_rows(&Default::default(), None),
     );
     shots.take("48-settings-downloads.png");
 

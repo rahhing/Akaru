@@ -68,16 +68,16 @@ export component PlacesSheet inherits NavigationSheet {
         y: root.split ? signs.y + (signs.height - self.height) / 2 : words.y - self.height - 18px;
         width: root.width - self.x - Form.margin + root.apart;
         height: self.preferred-height;
-        spacing-vertical: 2px;
+        spacing-vertical: root.split ? 2px : 0px;
 
         for item in Navigation.others: Rectangle {
             width: item.hidden ? 0px : word.width + root.apart;
-            height: item.hidden ? 0px : 36px;
+            height: item.hidden ? 0px : root.split ? 36px : Form.target;
 
             word := PlaceWord {
                 x: 0px;
                 item: item;
-                height: 36px;
+                height: root.split ? 36px : Form.target;
                 size: Form.roomy ? 20px : 17px;
                 weight: Tokens.weight-semibold;
                 chosen(key) => { root.chosen(key); }

@@ -29,7 +29,7 @@ use crate::{
     LinkData, LinkFileRow, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow,
     MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation,
     NavigationEdge, NoticeData, NoticeRow, NovelsData, PageKind, PagePlace, PlaybackFailure,
-    Poster, ProfilesData, SafeEdges, ScheduleData, SearchChip, SearchData, SearchMode,
+    Poster, ProfilesData, SafeEdges, ScheduleData, SearchChip, SearchData, SearchMode, SelectMenu,
     SettingsData, ShellLayout, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
     form,
     navigation::Page,
@@ -44,6 +44,7 @@ mod live;
 
 const MODULE: &str = "screenshot::review_shots::idle::touch_walk";
 const FRAME: Duration = Duration::from_millis(16);
+const FINGER: f32 = 44.0;
 const PHONE: PhysicalSize = PhysicalSize {
     width: 390,
     height: 844,
@@ -2378,6 +2379,32 @@ fn a_title_still_starts_after_its_tablet_was_turned() {
 }
 
 #[test]
+fn the_back_key_leaves_a_settings_section_and_then_settings() {
+    if !runs_alone("the_back_key_leaves_a_settings_section_and_then_settings") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let settings = walk.ui.global::<SettingsData>();
+
+    walk.settle();
+
+    for section in ["Accounts and sharing", "Look and feel"] {
+        walk.open(Page::Settings(SettingsTab::App), PageKind::Settings);
+        walk.tap(walk.named(section).unwrap().center());
+
+        assert!(settings.get_inside());
+
+        assert!(walk.press_back());
+        assert_eq!(walk.ui.get_page(), PageKind::Settings);
+        assert!(!settings.get_inside());
+
+        assert!(walk.press_back());
+        assert_eq!(walk.ui.get_page(), PageKind::Home);
+    }
+}
+
+#[test]
 fn one_step_back_leaves_what_was_opened_after_a_settings_section() {
     if !runs_alone("one_step_back_leaves_what_was_opened_after_a_settings_section") {
         return;
@@ -2552,6 +2579,65 @@ fn the_small_menus_of_a_page_stand_at_the_thumb_and_go_with_a_pull() {
 }
 
 #[test]
+fn a_finger_just_beside_a_small_control_presses_it() {
+    if !runs_alone("a_finger_just_beside_a_small_control_presses_it") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let lists = walk.ui.global::<MyListsData>();
+    let select = walk.ui.global::<SelectMenu>();
+    let home = walk.ui.global::<HomeData>();
+
+    let tap_edge = |name: &str| {
+        let area = walk.named(name).unwrap();
+
+        assert!(area.height() >= FINGER, "{name}: {area:?}");
+
+        walk.tap(LogicalPoint::new(area.center().x, area.min_y() + 0.5));
+        walk.wait(Duration::from_millis(600));
+    };
+
+    walk.settle();
+    walk.open(Page::MyLists(Default::default()), PageKind::MyLists);
+    tap_edge("List");
+
+    assert!(select.get_open());
+
+    for option in select.get_options().iter() {
+        let row = walk.named(&option).unwrap();
+
+        assert!(row.height() >= FINGER, "{option}: {row:?}");
+    }
+
+    select.set_open(false);
+    walk.wait(Duration::from_millis(600));
+    tap_edge("Manga");
+
+    assert_eq!(lists.get_tab(), 1);
+
+    lists.set_filters_open(true);
+    walk.wait(Duration::from_millis(600));
+    tap_edge("Done");
+
+    assert!(!lists.get_filters_open());
+
+    lists.set_menu_open(true);
+    walk.wait(Duration::from_millis(600));
+
+    let edit = walk.named("Edit list entry").unwrap();
+
+    assert!(edit.height() >= FINGER, "{edit:?}");
+
+    walk.go_home();
+    home.invoke_open_panel(2);
+    walk.wait(Duration::from_millis(600));
+    tap_edge("Close");
+
+    assert_eq!(home.get_panel(), 0);
+}
+
+#[test]
 fn a_flick_puts_a_notification_away() {
     if !runs_alone("a_flick_puts_a_notification_away") {
         return;
@@ -2692,6 +2778,30 @@ fn the_filters_of_a_search_stay_in_one_row_on_a_phone() {
 
     assert_eq!(first.min_y(), last.min_y());
     assert!(last.max_x() <= PHONE.width as f32, "{last:?}");
+}
+
+#[test]
+fn a_phone_without_a_server_shows_its_statistics_once() {
+    if !runs_alone("a_phone_without_a_server_shows_its_statistics_once") {
+        return;
+    }
+
+    let mut walk = Walk::new(PHONE);
+    let shows = |walk: &Walk, words: &str| walk.words(words).is_some();
+
+    walk.settle();
+    walk.open(Page::Stats, PageKind::Stats);
+    walk.wait(Duration::from_secs(1));
+    walk.take("stats", "once");
+
+    assert!(shows(&walk, "Watched in Akaru"));
+    assert!(shows(&walk, "Show episodes"));
+    assert!(!shows(&walk, "Overview"));
+
+    walk.turn(TABLET);
+    walk.settle();
+
+    assert!(shows(&walk, "Overview"));
 }
 
 #[test]

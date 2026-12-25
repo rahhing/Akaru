@@ -2,6 +2,7 @@ package app.akaru.finger;
 
 import android.app.UiAutomation;
 import android.graphics.Rect;
+import android.os.Build;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -19,11 +20,22 @@ final class Eye {
     }
 
     JSONArray things() throws JSONException {
+        return inWindows(false);
+    }
+
+    JSONArray keys() throws JSONException {
+        return inWindows(true);
+    }
+
+    private JSONArray inWindows(boolean ofKeyboard) throws JSONException {
         JSONArray things = new JSONArray();
         Deque<AccessibilityNodeInfo> open = new ArrayDeque<>();
 
+        forget();
         for (AccessibilityWindowInfo window : automation.getWindows()) {
-            if (window.getType() != AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+            boolean isKeyboard = window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD;
+
+            if (isKeyboard == ofKeyboard) {
                 add(open, window.getRoot());
             }
         }
@@ -38,6 +50,14 @@ final class Eye {
         }
 
         return things;
+    }
+
+    private void forget() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            automation.clearCache();
+        } else {
+            automation.setServiceInfo(automation.getServiceInfo());
+        }
     }
 
     JSONArray keyboard() {
@@ -67,7 +87,7 @@ final class Eye {
 
         return new JSONObject()
                 .put("name", words(node.getContentDescription()))
-                .put("value", words(node.getText()))
+                .put("value", value(node))
                 .put("kind", words(node.getClassName()))
                 .put("package", words(node.getPackageName()))
                 .put("frame", place(frame))
@@ -77,6 +97,12 @@ final class Eye {
                 .put("enabled", node.isEnabled())
                 .put("focused", node.isFocused())
                 .put("chosen", node.isSelected() || node.isChecked());
+    }
+
+    private static String value(AccessibilityNodeInfo node) {
+        AccessibilityNodeInfo.RangeInfo range = node.getRangeInfo();
+
+        return range == null ? words(node.getText()) : String.valueOf(range.getCurrent());
     }
 
     private static String words(CharSequence words) {

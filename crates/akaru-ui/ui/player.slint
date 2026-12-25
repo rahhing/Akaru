@@ -14,6 +14,7 @@ import { PictureTouch, PlayerTouch } from "phone/touch.slint";
 import { Panel, RowsMenu, TracksMenu } from "player/menus.slint";
 import { PillButton } from "player/parts.slint";
 import { PauseScreen } from "player/pause-screen.slint";
+import { SmallWindowNotice } from "player/small-window.slint";
 import { PlayerStage } from "player/stage.slint";
 import { StyledControls } from "player/styles.slint";
 import { UpNextCard } from "player/up-next.slint";
@@ -199,7 +200,7 @@ export component PlayerPage inherits Rectangle {
             border-color: Overlay.dark;
         }
 
-        if VideoData.pip-active: VerticalLayout {
+        if VideoData.pip-active && !Form.touch: VerticalLayout {
             alignment: center;
             spacing: 12px;
 
@@ -242,6 +243,14 @@ export component PlayerPage inherits Rectangle {
             height: root.height;
             presence: root.rest-presence;
             skip-room: root.skip-presence * 56px;
+        }
+
+        if Form.touch: SmallWindowNotice {
+            x: root.frame.x;
+            y: root.frame.y;
+            width: root.frame.width;
+            height: root.frame.height;
+            border-radius: root.frame.corner;
         }
 
         status := StatusHint {

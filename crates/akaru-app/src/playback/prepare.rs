@@ -1,5 +1,5 @@
 use std::{
-    sync::{Arc, Weak},
+    sync::{Arc, Weak, atomic::AtomicBool},
     time::Duration,
 };
 
@@ -364,6 +364,7 @@ impl MediaProfile {
                 subtitle_stream: options.subtitle_stream,
             },
             reporting: Arc::new(Mutex::new(Reporting::new(media.device(), playback.method))),
+            loading: AtomicBool::new(false),
             tracking,
             shader_preferences,
             local_target: None,

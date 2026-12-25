@@ -1,16 +1,25 @@
-use std::{collections::VecDeque, future::Future, ops::Range, pin::pin, sync::Arc, time::Duration};
+use std::{
+    collections::VecDeque,
+    future::Future,
+    iter,
+    ops::Range,
+    pin::pin,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use akaru_app::{
     App, Book, BookBlockKind, BookPosition, SpeechStream, TtsServiceError, TtsSettings,
 };
 use akaru_player::{PlaybackPhase, PlayerCommand};
-use akaru_tts::{Correction, SpeechChunk, SpeechRequest, WordTiming};
-use parking_lot::Mutex;
+use akaru_tts::{Correction, ModelId, SPEECH_RATE, SpeechChunk, SpeechRequest, WordTiming};
 use tokio::{
-    sync::{Notify, mpsc, watch},
+    sync::{mpsc, watch},
     time::sleep,
 };
 use unicode_segmentation::UnicodeSegmentation;
+
+use super::supply::{Ahead, Made, Place, Supply};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Cursor {
@@ -166,6 +175,13 @@ pub(super) fn adjacent(book: Arc<Book>, cursor: Cursor, direction: i32) -> Optio
     }
 }
 
+#[cfg(any(mobile, test))]
+pub(super) fn chapter(book: &Book, cursor: Cursor) -> Option<&str> {
+    let section = book.spine.get(cursor.position.spine as usize)?;
+
+    Some(section.title.as_str()).filter(|title| !title.is_empty())
+}
+
 fn word_at(words: &[WordTiming], position: Duration) -> Option<Range<usize>> {
     let next = words.partition_point(|word| word.start <= position);
     let word = words.get(next.checked_sub(1)?)?;
@@ -190,68 +206,8 @@ pub(super) struct Mark {
     pub word: Option<Range<usize>>,
 }
 
-const PREPARED_CHARACTERS: usize = 240;
-const SPEECH_RATE: u32 = 24_000;
-
-#[derive(Default)]
-struct Waiting {
-    sentences: usize,
-    characters: usize,
-}
-
-struct Ahead {
-    waiting: Mutex<Waiting>,
-    freed: Notify,
-    sentences: usize,
-}
-
-struct Place {
-    ahead: Arc<Ahead>,
-    characters: usize,
-}
-
-impl Ahead {
-    fn new(sentences: usize) -> Arc<Self> {
-        Arc::new(Self {
-            waiting: Mutex::default(),
-            freed: Notify::new(),
-            sentences,
-        })
-    }
-
-    fn try_take(self: &Arc<Self>, characters: usize) -> Option<Place> {
-        let mut waiting = self.waiting.lock();
-
-        if waiting.sentences >= self.sentences && waiting.characters >= PREPARED_CHARACTERS {
-            return None;
-        }
-        waiting.sentences += 1;
-        waiting.characters += characters;
-        Some(Place {
-            ahead: self.clone(),
-            characters,
-        })
-    }
-
-    async fn take(self: &Arc<Self>, characters: usize) -> Place {
-        loop {
-            if let Some(place) = self.try_take(characters) {
-                return place;
-            }
-            self.freed.notified().await;
-        }
-    }
-}
-
-impl Drop for Place {
-    fn drop(&mut self) {
-        let mut waiting = self.ahead.waiting.lock();
-
-        waiting.sentences -= 1;
-        waiting.characters -= self.characters;
-        self.ahead.freed.notify_one();
-    }
-}
+const GLANCE: Duration = Duration::from_millis(25);
+const LONGEST_NAP: Duration = Duration::from_millis(250);
 
 enum Prepared {
     Begin(Sentence, Place),
@@ -264,21 +220,24 @@ async fn prepare<F: Future<Output = Result<SpeechChunk, TtsServiceError>>>(
     sentences: impl Iterator<Item = Sentence>,
     settings: &TtsSettings,
     corrections: Arc<[Correction]>,
+    ahead: Arc<Ahead>,
     queue: mpsc::UnboundedSender<Prepared>,
     synthesize: impl Fn(SpeechRequest, Prefix) -> F,
 ) -> Result<(), Error> {
     let advanced = &settings.advanced;
-    let ahead = Ahead::new(usize::from(advanced.lookahead_sentences.clamp(1, 8)));
     let mut sentences = sentences.peekable();
     let mut early = true;
 
     while let Some(sentence) = sentences.next() {
+        let characters = sentence.text.chars().count();
         let place = tokio::select! {
             _ = queue.closed() => break,
-            place = ahead.take(sentence.text.chars().count()) => place,
+            place = ahead.take(characters) => place,
         };
+        let unhurried = ahead.can_take_its_time(characters, settings.speed);
         let request = SpeechRequest {
             early,
+            unhurried,
             ..sentence.request(settings, &corrections)
         };
         let pause = if sentences.peek().is_none() {
@@ -298,17 +257,28 @@ async fn prepare<F: Future<Output = Result<SpeechChunk, TtsServiceError>>>(
         let prefix: Prefix = Box::new(move |chunk| {
             let _ = updates.send(Prepared::Audio(chunk.clone(), 0));
         });
+        let begun = Instant::now();
         let chunk = tokio::select! {
             _ = queue.closed() => break,
             chunk = synthesize(request, prefix) => chunk?,
         };
 
+        ahead.made(&Made {
+            speech: length(&chunk),
+            pause: Duration::from_millis(pause.into()),
+            work: begun.elapsed(),
+            unhurried,
+        });
         if queue.send(Prepared::Audio(chunk, pause)).is_err() {
             break;
         }
     }
 
     Ok(())
+}
+
+fn length(chunk: &SpeechChunk) -> Duration {
+    Duration::from_secs_f64(chunk.samples.len() as f64 / f64::from(chunk.sample_rate.max(1)))
 }
 
 struct Playing {
@@ -332,7 +302,25 @@ impl Playing {
     }
 }
 
+fn until_something_changes(lines: &VecDeque<Playing>, position: Duration) -> Duration {
+    let Some(line) = lines.front() else {
+        return GLANCE;
+    };
+    let words = line
+        .words
+        .iter()
+        .flat_map(|word| [line.start + word.start, line.start + word.end]);
+
+    words
+        .chain(lines.get(1).map(|next| next.start))
+        .find(|change| *change > position)
+        .map_or(GLANCE, |change| {
+            (change - position).clamp(GLANCE, LONGEST_NAP)
+        })
+}
+
 async fn play(
+    ahead: Arc<Ahead>,
     mut ready: mpsc::UnboundedReceiver<Prepared>,
     mut pause: watch::Receiver<bool>,
     events: mpsc::UnboundedSender<Mark>,
@@ -344,6 +332,7 @@ async fn play(
     let mut paused = false;
     let mut finished = false;
     let mut last = None;
+    let mut nap = GLANCE;
 
     loop {
         tokio::select! {
@@ -398,8 +387,10 @@ async fn play(
                     }
                 }
             },
-            _ = sleep(Duration::from_millis(25)), if audio.is_some() && !paused => {}
+            _ = sleep(nap), if audio.is_some() && !paused => {}
         }
+
+        nap = GLANCE;
 
         let Some(stream) = &audio else { continue };
         let requested = *pause.borrow_and_update();
@@ -444,6 +435,9 @@ async fn play(
             lines.pop_front();
         }
 
+        ahead.heard(snapshot.position);
+        nap = until_something_changes(&lines, snapshot.position);
+
         let line = lines.front_mut().ok_or(Error::Playback)?;
         let mark = line.mark(snapshot.position);
 
@@ -456,46 +450,93 @@ async fn play(
     }
 }
 
+pub(super) enum Source {
+    Book(Arc<Book>, Cursor),
+    Sample(&'static str),
+}
+
+fn supply(settings: &TtsSettings) -> Supply {
+    if settings.model == Some(ModelId::Device) {
+        Supply::Batches
+    } else {
+        Supply::Steady {
+            sentences: usize::from(settings.advanced.lookahead_sentences.clamp(1, 8)),
+        }
+    }
+}
+
 pub(super) async fn narrate(
     app: Arc<App>,
     settings: TtsSettings,
     corrections: Arc<[Correction]>,
-    source: Option<(Arc<Book>, Cursor)>,
+    source: Source,
     pause: watch::Receiver<bool>,
     events: mpsc::UnboundedSender<Mark>,
 ) -> Result<(), Error> {
     let sentences: Box<dyn Iterator<Item = Sentence> + Send> = match source {
-        Some((book, cursor)) => Box::new(Sentences { book, cursor }),
-        None => Box::new(std::iter::once(Sentence {
+        Source::Book(book, cursor) => Box::new(Sentences { book, cursor }),
+        Source::Sample(line) => Box::new(iter::once(Sentence {
             cursor: Cursor::default(),
-            text: "The sea was calm, and the last of the sunlight danced across the water.".into(),
+            text: line.into(),
             paragraph_end: false,
         })),
     };
+    let ahead = Ahead::new(supply(&settings));
     let (queue, ready) = mpsc::unbounded_channel();
 
     let producer = prepare(
         sentences,
         &settings,
         corrections,
+        ahead.clone(),
         queue,
         |request, prefix| app.speak_with_progress(request, prefix),
     );
 
-    tokio::try_join!(producer, play(ready, pause, events))?;
+    tokio::try_join!(producer, play(ahead, ready, pause, events))?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{cell::Cell, sync::Arc, time::Duration};
+    use std::{cell::Cell, collections::VecDeque, sync::Arc, time::Duration};
 
     use akaru_app::{Book, BookPosition, TtsSettings};
     use akaru_tts::{SpeechChunk, WordTiming};
     use parking_lot::Mutex;
     use tokio::sync::mpsc;
 
-    use super::{Cursor, Playing, Prepared, Sentences, adjacent, prepare, sentence_at, word_at};
+    use super::{
+        Cursor, GLANCE, LONGEST_NAP, Playing, Prepared, Sentences, adjacent, chapter, prepare,
+        sentence_at, supply, until_something_changes, word_at,
+    };
+    use crate::pages::read_aloud::supply::Ahead;
+
+    #[test]
+    fn the_chapter_that_is_read_is_named_by_its_own_section() {
+        let mut book = Book::from_html("Test".into(), "<p>One.</p>").unwrap();
+
+        book.spine.push(book.spine[0].clone());
+        book.spine.push(book.spine[0].clone());
+        book.spine[0].title = "The quay".into();
+        book.spine[1].title = "The lamp".into();
+        book.spine[2].title = String::new();
+
+        let named = |spine| {
+            chapter(
+                &book,
+                Cursor {
+                    position: BookPosition { spine, block: 0 },
+                    byte: 0,
+                },
+            )
+        };
+
+        assert_eq!(named(0), Some("The quay"));
+        assert_eq!(named(1), Some("The lamp"));
+        assert_eq!(named(2), None);
+        assert_eq!(named(3), None);
+    }
 
     #[test]
     fn unicode_sentences_keep_byte_anchors_and_cross_sections_in_both_directions() {
@@ -599,6 +640,7 @@ mod tests {
             source,
             &settings,
             Arc::default(),
+            Ahead::new(supply(&settings)),
             sender,
             |_, _| {
                 count.set(count.get() + 1);
@@ -641,10 +683,17 @@ mod tests {
 
         settings.advanced.lookahead_sentences = 1;
 
-        prepare(source, &settings, Arc::default(), sender, |request, _| {
-            early.lock().push(request.early);
-            async { Ok(SpeechChunk::default()) }
-        })
+        prepare(
+            source,
+            &settings,
+            Arc::default(),
+            Ahead::new(supply(&settings)),
+            sender,
+            |request, _| {
+                early.lock().push(request.early);
+                async { Ok(SpeechChunk::default()) }
+            },
+        )
         .await
         .unwrap();
 
@@ -665,6 +714,7 @@ mod tests {
             source,
             &settings,
             Arc::default(),
+            Ahead::new(supply(&settings)),
             sender,
             |_, mut prefix| async move {
                 prefix(&SpeechChunk {
@@ -700,9 +750,14 @@ mod tests {
 
         settings.advanced.lookahead_sentences = 3;
 
-        prepare(source, &settings, Arc::default(), sender, |_, _| async {
-            Ok(SpeechChunk::default())
-        })
+        prepare(
+            source,
+            &settings,
+            Arc::default(),
+            Ahead::new(supply(&settings)),
+            sender,
+            |_, _| async { Ok(SpeechChunk::default()) },
+        )
         .await
         .unwrap();
 
@@ -781,6 +836,42 @@ mod tests {
         assert_eq!(mark.cursor.byte, "Other. ".len());
         assert_eq!(mark.word, Some("Other. ".len().."Other. Café".len()));
         assert_eq!(line.mark(start + Duration::from_millis(200)).word, None);
+    }
+
+    #[test]
+    fn the_highlight_rests_until_the_next_word_begins_or_ends() {
+        let ms = Duration::from_millis;
+        let book = Book::from_html("Test".into(), "<p>One two. Three.</p>").unwrap();
+        let mut sentences = Sentences {
+            book: book.into(),
+            cursor: Cursor::default(),
+        };
+
+        let mut line = |start, words| Playing {
+            sentence: sentences.next().unwrap(),
+            start,
+            words,
+            accepted: 0,
+            slot: None,
+        };
+        let word = |text, start, end| WordTiming {
+            text,
+            start: ms(start),
+            end: ms(end),
+        };
+
+        let lines = VecDeque::from([
+            line(ms(1000), vec![word(0..3, 0, 200), word(4..7, 210, 900)]),
+            line(ms(2000), Vec::new()),
+        ]);
+        let nap = |at| until_something_changes(&lines, ms(at));
+
+        assert_eq!(nap(1050), ms(150));
+        assert_eq!(nap(1199), GLANCE);
+        assert_eq!(nap(1300), LONGEST_NAP);
+        assert_eq!(nap(1950), ms(50));
+        assert_eq!(nap(2100), GLANCE);
+        assert_eq!(until_something_changes(&VecDeque::new(), ms(5)), GLANCE);
     }
 
     #[test]

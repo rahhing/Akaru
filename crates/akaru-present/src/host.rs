@@ -24,7 +24,14 @@ impl PresentationPath {
     }
 
     pub fn lies_below_window(self) -> bool {
-        matches!(self, Self::WaylandSubsurface | Self::AndroidSurfaceView)
+        matches!(
+            self,
+            Self::AvFoundationLayer | Self::WaylandSubsurface | Self::AndroidSurfaceView
+        )
+    }
+
+    pub fn tells_of_frames(self) -> bool {
+        !matches!(self, Self::AvFoundationLayer | Self::AndroidSurfaceView)
     }
 
     pub fn rounds_corners(self) -> bool {
@@ -203,10 +210,20 @@ mod tests {
 
     #[test]
     fn only_surfaces_of_their_own_are_seen_through_the_window() {
+        assert!(PresentationPath::AvFoundationLayer.lies_below_window());
         assert!(PresentationPath::WaylandSubsurface.lies_below_window());
         assert!(PresentationPath::AndroidSurfaceView.lies_below_window());
         assert!(!PresentationPath::OpenGlUnderlay.lies_below_window());
         assert!(!PresentationPath::Software.lies_below_window());
+    }
+
+    #[test]
+    fn only_what_a_phone_shows_by_itself_tells_of_no_frames() {
+        assert!(!PresentationPath::AvFoundationLayer.tells_of_frames());
+        assert!(!PresentationPath::AndroidSurfaceView.tells_of_frames());
+        assert!(PresentationPath::WaylandSubsurface.tells_of_frames());
+        assert!(PresentationPath::OpenGlUnderlay.tells_of_frames());
+        assert!(PresentationPath::Software.tells_of_frames());
     }
 
     #[test]

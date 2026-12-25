@@ -285,11 +285,7 @@ async fn a_calm_pace_tells_less_and_the_newest_number_is_still_there() {
     assert!(often >= 8, "{often} updates in {usual_time:?}");
     assert!(seldom <= 5, "{seldom} updates in {calm_time:?}");
     assert_eq!(
-        calm.get("film")
-            .unwrap()
-            .unwrap()
-            .progress
-            .downloaded_bytes,
+        calm.get("film").unwrap().unwrap().progress.downloaded_bytes,
         (PIECE * PIECES) as u64
     );
 

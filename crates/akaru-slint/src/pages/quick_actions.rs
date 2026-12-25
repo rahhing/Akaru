@@ -1,12 +1,11 @@
-//! Profile-local actions never mutate provider lists or persist transient row indices.
 use std::rc::Rc;
 
 use akaru_app::{CardPreferences, MediaAction, SavedCardKey, TitleKey};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use super::{MetadataUi, Page, item};
+use super::{super::title::mark_label, MetadataUi, Page, item};
 use crate::{
-    AppWindow, MenuIcon, MetadataData, TitleMenu, TitleMenuItem, form,
+    AppWindow, MenuIcon, MetadataData, TitleData, TitleMenu, TitleMenuItem, form,
     pages::{Command, search::view},
 };
 
@@ -19,6 +18,8 @@ const MORE: i32 = 105;
 const LIST: i32 = 106;
 const NEXT: i32 = 107;
 const PREVIOUS: i32 = 108;
+const WATCHED: i32 = 109;
+const UNWATCHED: i32 = 110;
 const SAVED: i32 = 200;
 const PAGE_SIZE: usize = 6;
 
@@ -313,6 +314,14 @@ impl MetadataUi {
             }
         } else if owner == 6 {
             rows.push(item(SOURCES, "Play from…", MenuIcon::Sources, false));
+            if let Some(watched) = self.episode_mark(&ui, id) {
+                rows.push(item(
+                    if watched { UNWATCHED } else { WATCHED },
+                    mark_label(!watched),
+                    MenuIcon::Done,
+                    false,
+                ));
+            }
         }
         if let Some(key) = destination.as_ref().and_then(stable) {
             if state.writable {
@@ -387,6 +396,23 @@ impl MetadataUi {
         Self::show_actions(&ui, title, at, rows);
     }
 
+    fn episode_mark(&self, ui: &AppWindow, id: i32) -> Option<bool> {
+        if !form::is_touched(&self.ctx.ui) || self.ctx.is_offline() {
+            return None;
+        }
+
+        let key = self.ctx.cards.key(id)?;
+        let kept = self.ctx.app.server_item_watched(&key)?;
+
+        Some(
+            ui.global::<TitleData>()
+                .get_episodes()
+                .iter()
+                .find(|row| row.key == id)
+                .map_or(kept, |row| row.watched),
+        )
+    }
+
     fn show_actions(ui: &AppWindow, title: &str, at: (f32, f32), rows: Vec<TitleMenuItem>) {
         let data = ui.global::<MetadataData>();
 
@@ -441,7 +467,10 @@ impl MetadataUi {
                     self.ctx.open(view::start_page(&self.ctx, key, title));
                 }
             }
-            SOURCES if owner == 6 => ui.global::<crate::TitleData>().invoke_play_from(id),
+            SOURCES if owner == 6 => ui.global::<TitleData>().invoke_play_from(id),
+            WATCHED | UNWATCHED => ui
+                .global::<TitleData>()
+                .invoke_mark_episode(id, choice == WATCHED),
             SOURCES => {
                 if let Some(page) = destination {
                     self.ctx.command(Command::Sources(page));

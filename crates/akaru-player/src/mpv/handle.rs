@@ -1,9 +1,10 @@
 use std::{
     collections::HashMap,
     ffi::{CString, c_char, c_int, c_void},
-    io,
+    io, mem,
     ptr::{self, NonNull},
     sync::Once,
+    thread,
     time::Duration,
 };
 
@@ -17,7 +18,7 @@ use crate::{
         stream::{self, ProtocolStream, StreamRegistration},
         sys,
     },
-    profile::{LUA_OPTIONS, StartupProfile},
+    profile::{NOT_IN_EVERY_MPV, StartupProfile},
 };
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -108,7 +109,7 @@ impl MpvHandle {
                 Err(PlayerError::OptionRejected {
                     code: MpvErrorCode::OPTION_NOT_FOUND,
                     ..
-                }) if LUA_OPTIONS.contains(&name.as_str()) => {}
+                }) if NOT_IN_EVERY_MPV.contains(&name.as_str()) => {}
                 result => result?,
             }
         }
@@ -272,7 +273,7 @@ impl MpvHandle {
         MpvErrorCode::check(status)
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     pub(crate) fn set_property(&self, name: &str, value: &str) -> Result<(), PlayerError> {
         let c_name = c_string(name, "property name")?;
         let c_value = c_string(value, "property value")?;
@@ -325,6 +326,28 @@ impl MpvHandle {
 
 impl Drop for MpvHandle {
     fn drop(&mut self) {
-        unsafe { sys::mpv_terminate_destroy(self.as_ptr()) };
+        let ending = Ending {
+            raw: self.raw,
+            _streams: mem::take(self.streams.get_mut()),
+        };
+
+        if cfg!(target_os = "ios") {
+            thread::spawn(move || drop(ending));
+        } else {
+            drop(ending);
+        }
+    }
+}
+
+struct Ending {
+    raw: NonNull<sys::mpv_handle>,
+    _streams: HashMap<String, Box<StreamRegistration>>,
+}
+
+unsafe impl Send for Ending {}
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        unsafe { sys::mpv_terminate_destroy(self.raw.as_ptr()) };
     }
 }

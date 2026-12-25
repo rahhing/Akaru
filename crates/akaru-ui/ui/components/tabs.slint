@@ -126,6 +126,8 @@ export component Segmented inherits Rectangle {
                 }
             }
             touch := TouchArea {
+                y: -Form.reach(trigger.height);
+                height: trigger.height + 2 * Form.reach(trigger.height);
                 enabled: root.interactive && root.enabled;
                 mouse-cursor: pointer;
                 clicked => {
@@ -247,6 +249,8 @@ component Chip inherits Rectangle {
     }
 
     touch := TouchArea {
+        y: -Form.reach(root.height);
+        height: root.height + 2 * Form.reach(root.height);
         mouse-cursor: pointer;
         clicked => {
             root.clicked();

@@ -61,6 +61,7 @@ pub struct Book {
     pub author: String,
     pub toc: Vec<BookTocEntry>,
     pub spine: Vec<BookSpine>,
+    pub(super) declared_language: Option<String>,
     pub(crate) images: HashMap<String, Vec<u8>>,
 }
 
@@ -173,6 +174,7 @@ impl Book {
         let mut book = Self {
             title: metadata_value("title"),
             author: metadata_value("creator"),
+            declared_language: Some(metadata_value("language")).filter(|tag| !tag.is_empty()),
             toc: Vec::new(),
             spine: content,
             images,
@@ -258,6 +260,7 @@ impl Book {
             author: String::new(),
             toc,
             spine,
+            declared_language: None,
             images: HashMap::new(),
         })
     }
@@ -477,6 +480,7 @@ fn collect_blocks(selection: &Selection, blocks: &mut Vec<BookBlock>, depth: usi
     // Each recursive call handles exactly one node. Inspect its borrowed tag
     // once instead of compiling several CSS selectors per block and text node.
     let tag = selection.tag_name();
+
     if matches!(
         tag,
         Some("head" | "style" | "script" | "svg" | "iframe" | "object" | "noscript" | "template")
@@ -547,6 +551,7 @@ enum InlineFormat {
 
 fn inline_markup(selection: &Selection, depth: usize, format: InlineFormat) -> String {
     let tag = selection.tag_name();
+
     if depth >= 96
         || matches!(
             tag,
@@ -634,6 +639,7 @@ mod tests {
         let book = Book::from_html("Example".into(),
             "<article>Lead <h2>Title</h2><p>One <b>bold</b><br>two <i>quiet</i><img alt='map' src='https://example.org/a.png'></p><script>hidden</script><li>Tail</li></article>").unwrap();
         let blocks = &book.spine[0].blocks;
+
         assert_eq!(blocks.len(), 5);
         assert_eq!(blocks[0].text, "Lead");
         assert_eq!(blocks[1].kind, BookBlockKind::Heading);

@@ -70,6 +70,7 @@ public final class Finger extends Instrumentation {
 
             switch (wish.getString("do")) {
                 case "look" -> reply.put("things", eye.things()).put("keyboard", eye.keyboard());
+                case "keys" -> reply.put("keys", eye.keys());
                 case "touch" -> hand.touch(wish.getJSONArray("fingers"));
                 case "type" -> hand.type(wish.getString("text"));
                 case "press" -> hand.press(wish.getInt("key"));

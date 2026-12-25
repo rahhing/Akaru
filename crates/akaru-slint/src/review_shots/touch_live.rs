@@ -38,6 +38,8 @@ mod browse;
 mod extend;
 #[path = "touch_find.rs"]
 mod find;
+#[path = "touch_float.rs"]
+mod float;
 #[path = "touch_guard.rs"]
 mod guard;
 #[path = "touch_hear.rs"]
@@ -46,6 +48,10 @@ mod hear;
 mod listen;
 #[path = "touch_manga.rs"]
 mod manga;
+#[path = "touch_mark.rs"]
+mod mark;
+#[path = "touch_online.rs"]
+mod online;
 #[path = "touch_own.rs"]
 mod own;
 #[path = "touch_pair.rs"]
@@ -58,6 +64,8 @@ mod remind;
 mod rest;
 #[path = "touch_save.rs"]
 mod save;
+#[path = "touch_speak.rs"]
+mod speak;
 #[path = "touch_stream.rs"]
 mod stream;
 #[path = "touch_track.rs"]

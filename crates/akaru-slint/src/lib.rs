@@ -49,8 +49,11 @@ mod router;
 mod screenshot;
 mod shell;
 mod shortcuts;
+#[cfg(any(mobile, test))]
+mod small_window;
 mod smart_backdrop;
 mod stream;
+mod stream_loading;
 mod styles;
 mod text;
 #[cfg(any(mobile, test))]
@@ -504,6 +507,8 @@ fn bind_session(
     };
 
     resting::connect(ui, &session);
+    #[cfg(mobile)]
+    mobile::small_window::connect(ui, session.app.device());
 
     Ok(session)
 }
@@ -605,6 +610,8 @@ fn run_window(
 
     #[cfg(mobile)]
     mobile::keep_downloads_going(&session.app, session.runtime.handle());
+    #[cfg(mobile)]
+    mobile::offer_voices(&session.app);
 
     connect_window_controls(&ui);
     window_chrome::connect(&ui, frames.clone());

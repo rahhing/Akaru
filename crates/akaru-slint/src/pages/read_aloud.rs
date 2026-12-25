@@ -1,6 +1,8 @@
 #[cfg(mobile)]
 mod lock_screen;
 mod playback;
+mod sample;
+mod supply;
 pub(crate) mod view;
 
 use std::{
@@ -9,13 +11,14 @@ use std::{
     ops::ControlFlow,
     rc::Rc,
     sync::Arc,
+    time::Duration,
 };
 
 use akaru_app::{
     App, Book, BookItem, BookPosition, BookSource, ProfileId, TtsDevice, TtsModelView,
     TtsPronunciations, TtsServiceError, TtsSettings,
 };
-use akaru_tts::{Correction, HardwareProfile, InstallState, ModelId, TtsError};
+use akaru_tts::{Correction, DeviceError, HardwareProfile, InstallState, ModelId, TtsError};
 use slint::{
     ComponentHandle, Model, ModelRc, VecModel,
     private_unstable_api::re_exports::{LogicalPoint, LogicalRect, TextInput, WindowInner},
@@ -23,13 +26,21 @@ use slint::{
 use tokio::{
     sync::{mpsc, watch},
     task::AbortHandle,
+    time::sleep,
 };
 
-use self::playback::{Cursor, Mark};
+use self::{
+    playback::{Cursor, Mark, Source},
+    view::Shown,
+};
 use crate::{
-    AppWindow, BookReaderData, TtsCorrection, TtsData, TtsPanel, form::MACHINE, pages::Context,
+    AppWindow, BookReaderData, TtsCorrection, TtsData, TtsPanel,
+    form::{BUILT_FOR_TOUCH, MACHINE},
+    pages::Context,
     presence::ReadingContext,
 };
+
+const REST_AFTER: Duration = Duration::from_secs(30);
 
 struct Playback {
     abort: AbortHandle,
@@ -39,6 +50,14 @@ struct Playback {
 impl Drop for Playback {
     fn drop(&mut self) {
         self.abort.abort();
+    }
+}
+
+struct Rest(AbortHandle);
+
+impl Drop for Rest {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -55,6 +74,9 @@ pub(super) struct State {
     settings: RefCell<TtsSettings>,
     pronunciations: RefCell<TtsPronunciations>,
     novel: RefCell<Option<String>>,
+    language: RefCell<Option<String>>,
+    picked_for: RefCell<Option<String>>,
+    every_voice: Cell<bool>,
     listened: Cell<bool>,
     warming: Cell<u64>,
     writing: RefCell<Option<watch::Receiver<Option<bool>>>>,
@@ -64,12 +86,70 @@ pub(super) struct State {
     failed: Cell<Option<ModelId>>,
     cursor: Cell<Option<Cursor>>,
     playback: RefCell<Option<Playback>>,
+    rest: RefCell<Option<Rest>>,
     generation: Cell<u64>,
     opening: Cell<u64>,
     chapters: RefCell<Option<ChapterOrder>>,
     pending_chapter: RefCell<Option<String>>,
     #[cfg(mobile)]
+    spoken: RefCell<Option<Arc<Book>>>,
+    #[cfg(mobile)]
     lock_screen: RefCell<Option<crate::media_controls::Service>>,
+}
+
+impl State {
+    fn active(&self) -> Option<usize> {
+        let wanted = self.settings.borrow().model;
+
+        self.models.borrow().iter().position(|model| {
+            Some(model.spec.id) == wanted && model.state == InstallState::Installed
+        })
+    }
+
+    fn voice_of(&self, model: &TtsModelView, language: Option<&str>) -> Option<usize> {
+        let settings = self.settings.borrow();
+
+        if !model.is_of_device() {
+            return model
+                .voices
+                .iter()
+                .position(|voice| voice.id == settings.voice);
+        }
+
+        let was_picked = language.is_some() && self.picked_for.borrow().as_deref() == language;
+
+        akaru_tts::choose(
+            &model.voices,
+            &settings.voice,
+            language.filter(|_| !was_picked),
+        )
+    }
+
+    fn language_of_the_reader(&self, data: &TtsData<'_>) -> Option<String> {
+        self.language.borrow().clone().filter(|_| data.get_reader())
+    }
+
+    fn speaks_through_the_device(&self) -> bool {
+        self.settings.borrow().model == Some(ModelId::Device)
+    }
+
+    fn take_the_voices_of_the_device(&self) -> bool {
+        let are_ready = self
+            .models
+            .borrow()
+            .iter()
+            .any(|model| model.is_of_device() && model.state == InstallState::Installed);
+
+        if self.active().is_some() || !are_ready {
+            return false;
+        }
+
+        let mut settings = self.settings.borrow_mut();
+
+        settings.model = Some(ModelId::Device);
+        settings.voice.clear();
+        true
+    }
 }
 
 struct ChapterOrder {
@@ -238,9 +318,11 @@ pub(super) fn open_novel(ctx: &Rc<Context>, ui: &AppWindow, novel: &str) {
     let state = &ctx.read_aloud;
     let profile = ctx.app.active_profile().map(|profile| profile.id);
 
+    let is_light_work = !BUILT_FOR_TOUCH || state.speaks_through_the_device();
+
     state.novel.replace(Some(novel.to_owned()));
     show_corrections(state, &ui.global::<TtsData>());
-    if state.listened.get() && *state.owner.borrow() == profile {
+    if state.listened.get() && *state.owner.borrow() == profile && is_light_work {
         warm(ctx, ui);
     }
 }
@@ -252,6 +334,7 @@ fn warm(ctx: &Rc<Context>, ui: &AppWindow) {
     let app = ctx.app.clone();
     let weak = Rc::downgrade(ctx);
 
+    state.rest.take();
     state.warming.set(turn);
     ui.global::<TtsData>().set_loading(true);
     ctx.spawn(
@@ -270,7 +353,13 @@ fn warm(ctx: &Rc<Context>, ui: &AppWindow) {
             let data = ui.global::<TtsData>();
 
             data.set_loading(false);
-            data.set_runtime(runtime.map_or("", |runtime| view::runtime(&runtime)).into());
+            data.set_runtime(
+                runtime
+                    .ok()
+                    .filter(|_| !ctx.read_aloud.speaks_through_the_device())
+                    .map_or("", |runtime| view::runtime(&runtime))
+                    .into(),
+            );
         },
     );
 }
@@ -279,13 +368,27 @@ fn render(state: &State, data: &TtsData<'_>) {
     let models = state.models.borrow();
     let downloads = state.downloads.borrow();
     let recommended = view::recommended(&models);
+    let on_a_phone = models.iter().any(TtsModelView::is_of_device);
+    let language = state.language_of_the_reader(data);
 
     let rows = models
         .iter()
         .enumerate()
         .map(|(index, model)| {
-            let mut row = view::model_row(model, &state.hardware.borrow());
+            let shown = if state.every_voice.get()
+                || state
+                    .voice_of(model, language.as_deref())
+                    .is_some_and(|voice| voice >= model.familiar)
+            {
+                Shown::Every
+            } else {
+                Shown::Familiar
+            };
+            let mut row = view::model_row(model, &state.hardware.borrow(), shown);
 
+            if on_a_phone && !model.is_of_device() {
+                view::warn_of_the_battery(&mut row, model);
+            }
             if index == recommended {
                 row.fit = slint::format!("Recommended for this {MACHINE}");
             }
@@ -310,24 +413,28 @@ fn render(state: &State, data: &TtsData<'_>) {
 fn sync_preferences(state: &State, data: &TtsData<'_>) {
     let models = state.models.borrow();
     let settings = state.settings.borrow();
+    let active = state.active();
+    let language = state.language_of_the_reader(data);
 
-    view::preferences(data, &settings);
-
-    let active = models
-        .iter()
-        .position(|m| Some(m.spec.id) == settings.model && m.state == InstallState::Installed);
     let voice = active.and_then(|index| {
-        models[index]
-            .spec
-            .voices
-            .iter()
-            .enumerate()
-            .find(|(_, v)| v.id == settings.voice)
+        let model = &models[index];
+        let voice = state.voice_of(model, language.as_deref())?;
+
+        Some((voice, &model.voices[voice]))
     });
 
+    view::preferences(
+        data,
+        &settings,
+        models.iter().any(TtsModelView::is_of_device),
+    );
     data.set_active(active.map_or(-1, |index| index as i32));
     data.set_voice(voice.map_or(-1, |(index, _)| index as i32));
-    data.set_voice_name(voice.map_or("Choose voice", |(_, voice)| voice.name).into());
+    data.set_voice_name(
+        voice
+            .map_or("Choose voice", |(_, voice)| &voice.name)
+            .into(),
+    );
 }
 
 async fn saved(pending: Option<watch::Receiver<Option<bool>>>) -> bool {
@@ -419,9 +526,11 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
     data.set_deleting(-1);
     data.set_picker(false);
     data.set_pronouncing(false);
+    state.every_voice.set(false);
     show_corrections(state, &data);
 
     let generation = state.opening.get().wrapping_add(1);
+    let language = state.language_of_the_reader(&data);
 
     state.opening.set(generation);
 
@@ -431,7 +540,7 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
     ctx.spawn(
         async move {
             let hardware = app.tts_hardware().await;
-            let models = app.tts_models(&hardware);
+            let models = app.tts_models(&hardware, language).await;
             (hardware, models)
         },
         move |(hardware, models)| {
@@ -447,7 +556,13 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
 
             state.hardware.replace(hardware);
             state.models.replace(models);
+
+            let is_the_first_time = state.take_the_voices_of_the_device();
+
             render(state, &data);
+            if is_the_first_time {
+                save(&ctx, &ui);
+            }
             data.set_selected(match data.get_active() {
                 active if active >= 0 => active,
                 _ => view::recommended(&state.models.borrow()) as i32,
@@ -463,9 +578,14 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
                 ui.global::<BookReaderData>()
                     .invoke_action("narrate".into());
             } else {
+                let is_worth_the_power = state.speaks_through_the_device()
+                    || !ctx.app.device().condition().spares_power();
+
                 state.listened.set(true);
                 data.set_controls(true);
-                warm(&ctx, &ui);
+                if is_worth_the_power {
+                    warm(&ctx, &ui);
+                }
             }
         },
     );
@@ -485,7 +605,7 @@ fn choose_voice(ctx: &Rc<Context>, ui: &AppWindow, model: i32, index: i32) {
     let Some(view) = models.get(model as usize) else {
         return;
     };
-    let Some(voice) = view.spec.voices.get(index as usize) else {
+    let Some(voice) = view.voices.get(index as usize) else {
         return;
     };
 
@@ -496,7 +616,7 @@ fn choose_voice(ctx: &Rc<Context>, ui: &AppWindow, model: i32, index: i32) {
     let mut settings = state.settings.borrow_mut();
 
     settings.model = Some(view.spec.id);
-    settings.voice = voice.id.to_owned();
+    settings.voice = voice.id.clone();
     drop(settings);
     save(ctx, ui);
     state.listened.set(true);
@@ -575,6 +695,13 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                     data.set_selected(index.max(0));
                     data.set_panel(TtsPanel::Models);
                 }
+                _ if index == data.get_active()
+                    && data.get_voice() >= 0
+                    && state.speaks_through_the_device() =>
+                {
+                    data.set_selected(index);
+                    data.set_panel(TtsPanel::Voices);
+                }
                 _ => choose_voice(
                     ctx,
                     ui,
@@ -592,11 +719,18 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
 
             stop(state, &data);
             if command == "voice" {
+                state
+                    .picked_for
+                    .replace(state.language_of_the_reader(&data));
                 choose_voice(ctx, ui, data.get_selected(), index);
             } else if !stop_preview {
                 data.set_preview(index);
                 run(ctx, ui, None);
             }
+        }
+        "every-voice" => {
+            state.every_voice.set(true);
+            render(state, &data);
         }
         "download" | "cancel" | "delete" => manage_model(ctx, ui, command, index),
         "play" => {
@@ -630,7 +764,7 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 &mut state.settings.borrow_mut(),
                 command,
                 index,
-                state.hardware.borrow().threads,
+                view::threads_to_give(&state.hardware.borrow()),
             );
             save(ctx, ui);
             if matches!(command, "device" | "threads") && data.get_active() >= 0 {
@@ -655,6 +789,8 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
     let weak = Rc::downgrade(ctx);
     let opening = state.opening.get();
 
+    let language = state.language_of_the_reader(&data);
+
     if command == "cancel" {
         if let Some(download) = state.downloads.borrow_mut().get_mut(&id) {
             download.cancelling = true;
@@ -675,7 +811,8 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
             async move {
                 let result = app.delete_tts_model(id);
                 let hardware = app.tts_hardware().await;
-                (result, app.tts_models(&hardware), hardware)
+                let models = app.tts_models(&hardware, language).await;
+                (result, models, hardware)
             },
             move |(result, models, hardware)| {
                 let Some(ctx) = weak.upgrade() else { return };
@@ -693,6 +830,7 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 } else if state.settings.borrow().model == Some(id) {
                     state.settings.borrow_mut().model = None;
                     state.settings.borrow_mut().voice.clear();
+                    state.take_the_voices_of_the_device();
                     state.cursor.set(None);
                     data.set_queued(false);
                     stop(state, &data);
@@ -755,7 +893,8 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                 })
                 .await;
             let hardware = app.tts_hardware().await;
-            (result, app.tts_models(&hardware), hardware)
+            let models = app.tts_models(&hardware, language).await;
+            (result, models, hardware)
         },
         move |(result, models, hardware)| {
             let Some(ctx) = weak.upgrade() else { return };
@@ -831,7 +970,23 @@ pub(super) fn leave(ctx: &Context) {
         data.set_controls(false);
         data.set_reader(false);
         state.novel.take();
+        #[cfg(mobile)]
+        state.spoken.take();
+        if BUILT_FOR_TOUCH {
+            rest_soon(ctx);
+        }
     }
+}
+
+fn rest_soon(ctx: &Context) {
+    let app = ctx.app.clone();
+    let task = ctx.runtime.spawn(async move {
+        sleep(REST_AFTER).await;
+
+        let _engine_is_free = app.rest_tts().await;
+    });
+
+    ctx.read_aloud.rest.replace(Some(Rest(task.abort_handle())));
 }
 
 fn byte_at(ui: &AppWindow, x: f32, y: f32) -> Option<usize> {
@@ -859,6 +1014,9 @@ fn byte_at(ui: &AppWindow, x: f32, y: f32) -> Option<usize> {
 
 pub(crate) fn bind_book(ctx: &Rc<Context>, ui: &AppWindow, book: &Arc<Book>) {
     let weak = Rc::downgrade(ctx);
+
+    ctx.read_aloud.language.replace(Some(book.language()));
+
     let book = Arc::downgrade(book);
 
     ui.global::<TtsData>().on_read_from(move |block, x, y| {
@@ -940,8 +1098,16 @@ fn play_from(ctx: &Rc<Context>, ui: &AppWindow, book: Arc<Book>, cursor: Cursor)
     let data = ui.global::<TtsData>();
 
     data.set_queued(false);
+
+    #[cfg(mobile)]
+    let shown = state.lock_screen.take();
+
     stop(state, &data);
+    #[cfg(mobile)]
+    state.lock_screen.replace(shown);
     state.cursor.set(Some(cursor));
+    #[cfg(mobile)]
+    state.spoken.replace(Some(book.clone()));
     data.set_controls(true);
     data.set_playing(true);
     data.set_preparing(true);
@@ -957,17 +1123,31 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
     let mut settings = state.settings.borrow().clone();
     let preview = source.is_none();
 
-    if preview {
-        let models = state.models.borrow();
-        let Some(voice) = models
-            .get(data.get_selected() as usize)
-            .and_then(|model| model.spec.voices.get(data.get_preview() as usize))
-        else {
-            return;
-        };
+    let (model, voice) = if preview {
+        (data.get_selected(), data.get_preview())
+    } else {
+        (data.get_active(), data.get_voice())
+    };
+    let voice = state
+        .models
+        .borrow()
+        .get(model as usize)
+        .and_then(|model| model.voices.get(voice as usize))
+        .cloned();
+    let source = match (source, &voice) {
+        (Some((book, cursor)), _) => Source::Book(book, cursor),
+        (None, Some(voice)) if state.speaks_through_the_device() => {
+            Source::Sample(sample::line_for(&voice.tag))
+        }
+        (None, Some(_)) => Source::Sample(sample::ENGLISH),
+        (None, None) => return,
+    };
 
-        settings.voice = voice.id.to_owned();
+    if let Some(voice) = voice {
+        settings.voice = voice.id;
     }
+
+    state.rest.take();
 
     let generation = state.generation.get();
     let weak = Rc::downgrade(ctx);
@@ -999,6 +1179,8 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
                 return;
             }
             if !preview && let Some(ui) = ctx.ui.upgrade() {
+                #[cfg(mobile)]
+                lock_screen::follow(&ctx, &ui, mark.cursor);
                 ctx.read_aloud.cursor.set(Some(mark.cursor));
                 mark_word(&ui, mark);
             }
@@ -1041,6 +1223,15 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
                     Ok(Err(playback::Error::Service(TtsServiceError::Speech(
                         TtsError::NotInstalled(_),
                     )))) => "Download this model first.",
+                    Ok(Err(playback::Error::Service(TtsServiceError::Speech(
+                        TtsError::UnknownVoice { .. },
+                    )))) => "This voice is no longer on this device. Choose another voice.",
+                    Ok(Err(playback::Error::Service(TtsServiceError::Speech(
+                        TtsError::Device(DeviceError::NoEngine),
+                    )))) => view::NO_ENGINE,
+                    Ok(Err(playback::Error::Service(TtsServiceError::Speech(
+                        TtsError::Device(_),
+                    )))) => "The voice of this device didn’t answer. Try again, or choose another.",
                     _ => "Couldn’t read this text. Try another voice or a smaller model.",
                 };
 

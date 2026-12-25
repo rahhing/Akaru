@@ -130,20 +130,48 @@ impl PlayerController {
         self.hide_timer.stop();
     }
 
-    fn come_back(&self) {
+    pub(super) fn come_back(&self) {
         self.away.left.set(false);
 
         if self.left.get() {
             return;
         }
 
-        if let Some(parked) = self.away.parked.take() {
-            self.load_part_at(self.part.get(), parked.position, Begin::Paused);
-            self.start_ticking();
-        }
-
+        self.reopen_once_it_can_be_drawn();
         self.restart_hide_timer();
         self.look_closely();
+    }
+
+    fn reopen_once_it_can_be_drawn(&self) {
+        if !self.away.is_parked() {
+            return;
+        }
+
+        let me = self.me.clone();
+        let reopen = move || {
+            if let Some(player) = me.upgrade() {
+                player.reopen();
+            }
+        };
+
+        match self.host.as_ref().and_then(|host| host.presenter()) {
+            Some(presenter) => presenter.when_ready(reopen),
+            None => reopen(),
+        }
+    }
+
+    pub(super) fn reopen(&self) -> bool {
+        if self.left.get() {
+            return false;
+        }
+
+        let Some(parked) = self.away.parked.take() else {
+            return false;
+        };
+
+        self.load_part_at(self.part.get(), parked.position, Begin::Paused);
+        self.start_ticking();
+        true
     }
 
     fn park(&self, snapshot: &PlayerSnapshot) {

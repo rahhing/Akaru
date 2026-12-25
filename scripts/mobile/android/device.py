@@ -5,6 +5,7 @@ import struct
 import subprocess
 import time
 import zlib
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -129,17 +130,23 @@ class Device:
 
         while time.monotonic() < end:
             try:
-                door = socket.create_connection(("127.0.0.1", port), timeout=30)
-                self.door = door.makefile("rw", encoding="utf-8")
+                with socket.create_connection(("127.0.0.1", port), timeout=30) as door:
+                    self.door = door.makefile("rw", encoding="utf-8")
                 self.ask(do="look")
                 return
             except (OSError, ValueError):
+                self.leave_door()
                 time.sleep(0.2)
         raise RuntimeError("the test driver did not start")
 
-    def close(self):
+    def leave_door(self):
         if self.door:
-            self.door.close()
+            with suppress(OSError):
+                self.door.close()
+            self.door = None
+
+    def close(self):
+        self.leave_door()
         if self.driver:
             self.driver.terminate()
 
@@ -177,6 +184,13 @@ class Device:
         keyboard = seen.get("keyboard")
 
         return things, keyboard and self.frame(keyboard)
+
+    def keys(self):
+        return {
+            (key["name"] or key["value"]).lower(): self.frame(key["frame"])
+            for key in self.ask(do="keys")["keys"]
+            if key["name"] or key["value"]
+        }
 
     def touch(self, *fingers):
         self.ask(
