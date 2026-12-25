@@ -1297,7 +1297,9 @@ fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
                     _ => "Couldn’t read this text. Try another voice or a smaller model.",
                 };
 
-                render(state, &data);
+                if was_chosen_by_akaru {
+                    render(state, &data);
+                }
                 data.set_message(message.into());
                 if !preview {
                     data.set_panel(TtsPanel::Settings);
