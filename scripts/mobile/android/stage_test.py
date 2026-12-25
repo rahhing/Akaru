@@ -65,12 +65,10 @@ class StageTest(FingerTest):
 
             self.assertEqual(unknown, [], f"{service} did not understand this")
 
-    def starting(self, words):
+    def clearest(self, words, fits):
         def look():
             found = [
-                thing
-                for thing in self.things
-                if thing.name.startswith(words) and not thing.frame.is_empty
+                thing for thing in self.things if fits(thing.name) and not thing.frame.is_empty
             ]
             clear = [
                 thing
@@ -81,6 +79,12 @@ class StageTest(FingerTest):
             return (clear or found or [None])[-1]
 
         return self.until(f"something like {words}", look).name
+
+    def starting(self, words):
+        return self.clearest(words, lambda name: name.startswith(words))
+
+    def containing(self, words):
+        return self.clearest(words, lambda name: words in name)
 
     def topmost(self, name):
         def look():
@@ -364,15 +368,6 @@ class StageTest(FingerTest):
         self.until("the library", lambda: not self.shows(" watched"))
         self.go_back()
         self.rest(0.6)
-
-    @property
-    def page(self):
-        return Frame(
-            self.screen.width * 0.2,
-            self.screen.height * 0.25,
-            self.screen.width * 0.6,
-            self.screen.height * 0.5,
-        )
 
     def share(self, name, content):
         place = f"{SHARED}/{name}"

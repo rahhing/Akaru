@@ -1141,6 +1141,11 @@ doesn't say what its motor did. From Android 12 on the system opens the small wi
 | Tests | What the finger does |
 |---|---|
 | `places_test` | opens every place, every section of Settings and every style, writes with the keys of the keyboard on the screen, goes back with the key and with a swipe from the edge, turns the device, leaves and returns, also after Android ended Akaru, and looks at Home and the keyboard with a light and a dark system |
+| `pages_test.TitleTest` | looks at the episodes and details of a title, keeps it in My lists, marks it as watched, and holds a card until its menu shows |
+| `pages_test.PageTest` | searches a library, opens every tab of Downloads, every panel of Home and the notifications, and chooses a light theme |
+| `pages_test.SearchTest` | finds a film with a filter of the search, and opens a pasted web link in the browser |
+| `pages_test.VisitTest` | opens every place with a server, AniList and three extensions connected, looks at the schedule and Discover and opens a title from there, and pulls Home down to refresh it |
+| `pages_test.EpisodesTest` | pauses until the pause screen shows, and goes on to another episode from the list in the player |
 | `typing_test` | writes twenty words with the keys of the keyboard and a pause inside each, deletes a letter in the middle of a word, takes a suggestion of the keyboard, clears Search while a word is being written, and writes a password and a number |
 | `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again; goes through it once more on a device without animations |
 | `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one, also after Akaru was ended |
