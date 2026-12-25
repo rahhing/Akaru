@@ -339,13 +339,22 @@ class ReadAloudTest(BackgroundTest):
         self.wait("Reader settings")
         self.rest(1)
         self.press("Read aloud")
+        self.until(
+            "the device or a choice",
+            lambda: self.says("Stop reading aloud") or self.says("Choose a model"),
+        )
         self.rest(0.8)
-        self.press("Download")
-        self.until("the voice", lambda: self.says("Choose a voice"), 120)
-        self.press("Heart, English · American · Female")
-        self.rest(0.6)
-        self.press("Start listening")
-        self.wait("Stop reading aloud", 60)
+        if self.says("Choose a model"):
+            self.press("Kokoro 82M")
+            self.rest(0.5)
+            self.press("Download")
+            self.until("the voice", lambda: self.says("Choose a voice"), 120)
+            self.press("Heart, English · American · Female")
+            self.rest(0.6)
+            self.press("Start listening")
+            self.wait("Stop reading aloud", 60)
+        elif self.says("Play"):
+            self.press("Play")
         self.wait_for_sound(PLAYING, seconds=60)
 
     def test_a_novel_goes_on_with_its_next_chapter_behind_the_lock(self):
