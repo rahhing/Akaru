@@ -448,6 +448,23 @@ impl Walk {
         taken.contains(&true)
     }
 
+    fn go_to_the_beginning(&self) -> bool {
+        if !cfg!(target_os = "macos") {
+            return self.press(Key::Home);
+        }
+
+        let window = self.ui.window();
+        let text = slint::SharedString::from(Key::Control);
+
+        window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+
+        let taken = self.press(Key::LeftArrow);
+
+        window.dispatch_event(WindowEvent::KeyReleased { text });
+
+        taken
+    }
+
     fn press_back(&self) -> bool {
         let taken = self.press(Key::Back);
 
@@ -521,7 +538,7 @@ impl Walk {
 
         self.take("long-search", place);
 
-        assert!(self.press(Key::Home));
+        assert!(self.go_to_the_beginning());
 
         let beginning = placed(&self.written_field().unwrap());
 
