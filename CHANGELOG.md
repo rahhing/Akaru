@@ -77,7 +77,7 @@
 - Kept the place in an episode that is closed right after it opens. For a moment the
   player used to stand at 0:00 and could tell the server so.
 - Stopped marking an episode as watched, and moving on to the next one, when the server
-  broke off in the middle of it.
+  broke off in the middle of it, gave no answer at all, or was gone when you jumped ahead.
 - Let a film go on when it is opened again while it plays, instead of loading it anew.
 - Made the player ask again when the server is busy or the connection breaks, from the
   same place. Only when that fails does it say why, and it offers "Try again".

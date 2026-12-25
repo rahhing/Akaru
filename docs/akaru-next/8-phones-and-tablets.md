@@ -989,7 +989,8 @@ The second line starts them by itself.
 use a folder made elsewhere. `--voices FOLDER` offers the files that
 `scripts/mobile/fetch-voices.sh FOLDER` downloads. While it runs, `GET /stage/heard/SERVICE` lists
 what a service was asked, and `POST /stage/again` starts from the beginning; `close/SERVICE`,
-`open/SERVICE`, `slow/on`, `slow/off`, `season` and `invite` change what happens. After
+`open/SERVICE`, `slow/on`, `slow/off`, `season` and `invite` change what happens. `dead/on` lets
+every service hang up without an answer, until `dead/off`. After
 `busy/SECONDS` a film's file is refused with that `Retry-After`, until `busy/0`. With the feature
 `link`, `party/begin` lets the made-up computer host a watch party for every device paired with it,
 `party/hold` pauses its film, `party/go-on` plays it again, and `GET /stage/party` tells who is

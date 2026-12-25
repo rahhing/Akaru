@@ -538,7 +538,7 @@ impl EventLoop {
                 self.working.set_amplified(percent);
                 self.changes.insert(SnapshotChanges::VOLUME);
             }
-            Some(LocalUpdate::Jump(position)) => self.working.expected_position = position,
+            Some(LocalUpdate::Jump(position)) => self.working.heads_for(position),
             None => {}
         }
 
@@ -791,7 +791,7 @@ impl EventLoop {
             } => {
                 self.audio.set_file_loaded(false, Instant::now());
                 if self.working.phase != PlaybackPhase::Loading {
-                    self.working.expected_position = Duration::ZERO;
+                    self.working.heads_for(Duration::ZERO);
                 }
 
                 let error = MpvErrorCode::check(error).err();

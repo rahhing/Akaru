@@ -1295,6 +1295,12 @@ UI ─────────────────────────�
   keeps its own default. File names and addresses are never stored.
 - While a film opens, the snapshot stands at the position it was asked to start from. mpv names no
   time before its first frame, and a zero in between would be reported to the server as progress.
+- **A film whose server is gone** has not ended (`PlayerSnapshot::is_cut_off`). mpv reaches the end of
+  what it has loaded and calls that the end of the file. After a jump into a part it can't load it
+  even names the length of the film as its place. So the snapshot remembers where a jump leads
+  (`expected_position`) and stands there, until the film has played on for two seconds. The loss is
+  known from mpv's log: an HTTP status, or the words of curl and FFmpeg for a line that gives no
+  answer (`connection_lost`).
 - **Linux media controls** expose the loaded movie, episode, or audio track through MPRIS2.
   Episode metadata includes the series and available season and episode numbers. Audio uses mpv
   tags and available server metadata. Artwork is a local file from the artwork cache or

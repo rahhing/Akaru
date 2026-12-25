@@ -116,6 +116,7 @@ pub struct PlayerSnapshot {
     pub path: Option<String>,
     pub position: Duration,
     pub(crate) expected_position: Duration,
+    played_on: Duration,
     pub duration: Option<Duration>,
     pub buffered_until: Option<Duration>,
     pub paused: bool,
@@ -152,6 +153,8 @@ pub struct MediaTags {
 }
 
 const END_MARGIN: Duration = Duration::from_secs(5);
+const LONGEST_STEP: Duration = Duration::from_secs(1);
+const UNTIL_A_JUMP_IS_OVER: Duration = Duration::from_secs(2);
 
 impl PlayerSnapshot {
     pub fn is_cut_off(&self) -> bool {
@@ -170,8 +173,13 @@ impl PlayerSnapshot {
     }
 
     pub(crate) fn opens_at(&mut self, start: Duration) {
-        self.expected_position = start;
+        self.heads_for(start);
         self.position = start;
+    }
+
+    pub(crate) fn heads_for(&mut self, position: Duration) {
+        self.expected_position = position;
+        self.played_on = Duration::ZERO;
     }
 
     pub(crate) fn heading_for(&self) -> Duration {
@@ -202,6 +210,19 @@ impl PlayerSnapshot {
         SnapshotChanges::POSITION
     }
 
+    fn moves_to(&mut self, position: Duration) {
+        self.played_on = match position.checked_sub(self.position) {
+            Some(step) if step < LONGEST_STEP => self.played_on + step,
+            _ => Duration::ZERO,
+        };
+
+        if self.played_on >= UNTIL_A_JUMP_IS_OVER {
+            self.expected_position = position;
+        }
+
+        self.stand_at(position);
+    }
+
     fn stand_at(&mut self, position: Duration) {
         self.position = position;
 
@@ -229,6 +250,7 @@ impl PlayerSnapshot {
             path: None,
             position: Duration::ZERO,
             expected_position: Duration::ZERO,
+            played_on: Duration::ZERO,
             duration: None,
             buffered_until: None,
             paused: false,
@@ -511,7 +533,7 @@ pub(crate) fn fold_property(
             SnapshotChanges::PAUSE
         }
         ObservedProperty::TimePos => {
-            snapshot.stand_at(value.media_time().unwrap_or(snapshot.expected_position));
+            snapshot.moves_to(value.media_time().unwrap_or(snapshot.expected_position));
             SnapshotChanges::POSITION
         }
         ObservedProperty::Duration => {
@@ -712,6 +734,8 @@ impl SnapshotCell {
 
 #[cfg(test)]
 mod tests {
+    use std::ops::RangeInclusive;
+
     use parking_lot::Mutex;
 
     use super::*;
@@ -856,6 +880,49 @@ mod tests {
             assert_eq!(snapshot.position, Duration::from_secs(120));
             assert!(snapshot.has_ended());
         }
+    }
+
+    fn plays(snapshot: &mut PlayerSnapshot, tenths: RangeInclusive<u32>) {
+        snapshot.phase = PlaybackPhase::Ready;
+
+        for tenth in tenths {
+            let position = NodeValue::Double(f64::from(tenth) / 10.0);
+
+            fold_property(snapshot, ObservedProperty::TimePos, &position);
+            snapshot.settle();
+        }
+    }
+
+    #[test]
+    fn a_film_that_plays_on_after_a_jump_ends_at_its_end() {
+        let mut snapshot = film_that_lost_its_server(40, 50);
+
+        plays(&mut snapshot, 501..=1200);
+        snapshot.phase = PlaybackPhase::Ended;
+        snapshot.settle();
+
+        assert_eq!(snapshot.position, Duration::from_secs(120));
+        assert!(snapshot.has_ended());
+    }
+
+    #[test]
+    fn a_film_keeps_the_place_it_was_sent_to_until_the_jump_begins() {
+        let mut snapshot = film_that_lost_its_server(20, 20);
+
+        plays(&mut snapshot, 201..=300);
+        snapshot.heads_for(Duration::from_secs(96));
+        plays(&mut snapshot, 301..=305);
+
+        fold_property(
+            &mut snapshot,
+            ObservedProperty::TimePos,
+            &NodeValue::Double(120.0),
+        );
+        snapshot.phase = PlaybackPhase::Ended;
+        snapshot.settle();
+
+        assert_eq!(snapshot.position, Duration::from_secs(96));
+        assert!(snapshot.is_cut_off());
     }
 
     #[test]
