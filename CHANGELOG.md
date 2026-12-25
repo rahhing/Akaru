@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Showed the next episode of a show in Continue watching when the show was watched in the
+  last two weeks. It used to stay in Next up until the episode was started.
+- Brought Continue watching up to date after every film: Home used to load before the
+  server knew the new position. An open Home and the covers in Spotlight now keep up too.
+- Stopped marking an episode as watched, and moving on to the next one, when the server
+  broke off in the middle of it.
+- Let a film go on when it is opened again while it plays, instead of loading it anew.
+- Made the player ask again when the server is busy or the connection breaks, from the
+  same place. Only when that fails does it say why, and it offers "Try again".
 - Brought the sound back together with the picture after a pause. The sound output fell
   asleep after a few seconds and the first moment was lost while it woke up.
 - Made the player move smoothly when the episode list opens or closes. The film is no

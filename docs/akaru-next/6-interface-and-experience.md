@@ -1459,8 +1459,13 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
 
 **As built: content.** Today starts with Continue watching, Next up, Recently added, and Airing next.
 Customize stores the order and visibility of those rows per profile. Continue watching uses
-the connected servers' resume items, newest activity first. Next Up uses the servers' next
-episodes and excludes titles already in Continue watching. Airing next shows the nearest
+the connected servers' resume items and the next episode of every show that was watched in the
+last 14 days, newest activity first. Next Up keeps the servers' other next episodes. Plex gives
+an unstarted episode no date, so the date its show was last watched stands in for it. Leaving
+the player hands the position to the server before the next page loads, for at most two seconds.
+An open Home asks the servers again every five minutes while its window has the focus, and when
+the focus comes back after a minute or more; only cards that differ are replaced. Spotlight asks
+for its own covers when it opens over another page. Airing next shows the nearest
 upcoming episode per series, in local time. It prefers tracked Schedule releases and uses
 Discover's public AniList schedule when there are no eligible matches, except in Dub Only
 mode. Selecting a poster opens the title. Offline Home can show saved upcoming releases;
@@ -3316,6 +3321,14 @@ Actions run through `App::perform` and update the page in place. Season selectio
 corresponding episode view, and each episode retains its server item key. Play resolves that
 item or the movie through the media facade. Continue watching uses the same path and resumes
 from the server bookmark. Offline titles open the clip supplied with `--clip` or `--play`.
+
+Opening the item that already plays leaves the film as it is and closes whatever lay over it.
+The local relay asks a server again after 0.25, 0.75 and 2 seconds when it is busy (429, 500,
+502, 503 or 504) or cannot be reached. When that is not enough, or a film breaks off before
+its end, the player prepares the same version again at the position it had reached, at once
+and once more after three seconds, and says "Reconnecting…". Only then does the failure dialog
+name the cause; "Try again" takes the same way. A film that broke off never counts as watched
+and never starts the next episode.
 
 
 ### 6.13.6 Player
