@@ -219,6 +219,11 @@ class FingerTest(unittest.TestCase):
             None,
         )
 
+    def holds_letters(self, name, letters):
+        field = self.field(name)
+
+        return field is not None and field.value.lower() == letters
+
     def is_written_in(self, name):
         field = self.field(name)
 
@@ -228,7 +233,9 @@ class FingerTest(unittest.TestCase):
         look = self.settled(lambda: self.field(name))
 
         self.tap(*self.spot(self.until(f"the field {name}", look)))
-        self.wait_for_keyboard()
+        if not self.keyboard_comes(3):
+            self.tap(*self.spot(self.until(f"the field {name}", look)))
+            self.wait_for_keyboard()
 
     def writes_elsewhere(self, name):
         self.rest(0.4)
@@ -257,11 +264,22 @@ class FingerTest(unittest.TestCase):
             self.tap(*key.middle)
             self.rest(0.15)
 
+    def keyboard_comes(self, seconds):
+        end = time.monotonic() + seconds
+
+        while time.monotonic() < end:
+            if self.things and self.keyboard:
+                return True
+            self.rest(0.1)
+
+        return False
+
     def wait_for_keyboard(self):
         self.until("the keyboard", lambda: self.things and self.keyboard, 8)
 
     def wait_until_keyboard_leaves(self):
         self.until("the end of the keyboard", lambda: self.things and not self.keyboard, 8)
+        self.rest(0.8)
 
     def press_key(self, key):
         self.device.ask(do="press", key=key)
