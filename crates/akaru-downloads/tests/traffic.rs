@@ -10,9 +10,10 @@ use std::{
 };
 
 use akaru_downloads::{
-    DownloadEngine, DownloadEvent, DownloadItemMetadata, DownloadMediaKind, DownloadState,
-    EnqueueOutcome, EnqueueRequest, HttpFilePayload, HttpSource, MobileData, Pace, Payload,
-    SourceAuth, SourceKind, Traffic, WaitReason,
+    Coverage, DownloadEngine, DownloadErrorClass, DownloadEvent, DownloadItemMetadata,
+    DownloadMediaKind, DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest,
+    HttpFilePayload, HttpSource, MobileData, Pace, Payload, SourceAuth, SourceKind, Traffic,
+    WaitReason,
 };
 use akaru_net::AddressPolicy;
 use akaru_store::Store;
@@ -21,13 +22,15 @@ use axum::{Router, body::Body, routing::get};
 use futures_util::stream;
 use tempfile::tempdir;
 use tokio::{
-    net::TcpListener,
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
     time::{Instant, sleep, timeout},
 };
 
 const PIECE: usize = 16 * 1024;
 const PIECES: usize = 60;
 const BETWEEN_PIECES: Duration = Duration::from_millis(20);
+const KILOBYTE: usize = 1024;
 
 struct SlowServer {
     address: SocketAddr,
@@ -69,41 +72,151 @@ impl SlowServer {
     }
 
     fn episode(&self, name: &str) -> EnqueueRequest {
-        EnqueueRequest {
-            profile_id: ProfileId::new("p1"),
-            global_key: name.to_owned(),
-            canonical_title: None,
-            canonical_episode: None,
-            source: SourceKind::Direct,
-            metadata: DownloadItemMetadata {
-                title: name.to_owned(),
-                series_title: None,
-                media_kind: DownloadMediaKind::Movie,
-                season: None,
-                episode: None,
-                chapter: None,
-                year: None,
-                duration_ms: None,
-                server_id: None,
-                server_item_id: None,
-                library_id: None,
-                library_title: None,
-                media_source_id: None,
-                quality_label: None,
-            },
-            payload: Payload::HttpFile(HttpFilePayload::single(
-                HttpSource {
-                    auth: SourceAuth::Anonymous,
-                    url: format!("http://{}/{name}", self.address),
-                    headers: Vec::new(),
-                    expected_bytes: None,
-                    checksum: None,
-                },
-                format!("{name}.mkv"),
-            )),
-            attachments: Vec::new(),
-        }
+        episode_from(self.address, name)
     }
+}
+
+fn episode_from(address: SocketAddr, name: &str) -> EnqueueRequest {
+    EnqueueRequest {
+        profile_id: ProfileId::new("p1"),
+        global_key: name.to_owned(),
+        canonical_title: None,
+        canonical_episode: None,
+        source: SourceKind::Direct,
+        metadata: DownloadItemMetadata {
+            title: name.to_owned(),
+            series_title: None,
+            media_kind: DownloadMediaKind::Movie,
+            season: None,
+            episode: None,
+            chapter: None,
+            year: None,
+            duration_ms: None,
+            server_id: None,
+            server_item_id: None,
+            library_id: None,
+            library_title: None,
+            media_source_id: None,
+            quality_label: None,
+        },
+        payload: Payload::HttpFile(HttpFilePayload::single(
+            HttpSource {
+                auth: SourceAuth::Anonymous,
+                url: format!("http://{address}/{name}"),
+                headers: Vec::new(),
+                expected_bytes: None,
+                checksum: None,
+            },
+            format!("{name}.mkv"),
+        )),
+        attachments: Vec::new(),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Line {
+    tries_in_the_dark: usize,
+    bytes_a_try: usize,
+    film: usize,
+    resumes: bool,
+}
+
+struct Tunnel {
+    address: SocketAddr,
+    tries: Arc<AtomicUsize>,
+}
+
+impl Tunnel {
+    async fn start(line: Line) -> Self {
+        let tries = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&tries);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+
+        tokio::spawn(async move {
+            loop {
+                let (caller, _) = listener.accept().await.unwrap();
+
+                if counted.fetch_add(1, Ordering::SeqCst) >= line.tries_in_the_dark {
+                    hand_out(caller, line).await;
+                }
+            }
+        });
+
+        Self { address, tries }
+    }
+
+    fn tries(&self) -> usize {
+        self.tries.load(Ordering::SeqCst)
+    }
+}
+
+async fn hand_out(mut caller: TcpStream, line: Line) {
+    let mut asked = Vec::new();
+
+    while !asked.ends_with(b"\r\n\r\n") {
+        asked.push(caller.read_u8().await.unwrap());
+    }
+
+    let asked = String::from_utf8(asked).unwrap().to_lowercase();
+    let begin = asked
+        .lines()
+        .filter(|_| line.resumes)
+        .find_map(|header| header.strip_prefix("range: bytes=")?.strip_suffix('-'))
+        .map_or(0, |begin| begin.parse().unwrap());
+
+    let whole = line.film;
+    let left = whole - begin;
+    let last = whole - 1;
+    let answer = if begin == 0 {
+        format!("HTTP/1.1 200 OK\r\nContent-Length: {left}\r\nConnection: close\r\n\r\n")
+    } else {
+        format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Length: {left}\r\nContent-Range: bytes \
+             {begin}-{last}/{whole}\r\nConnection: close\r\n\r\n"
+        )
+    };
+
+    caller.write_all(answer.as_bytes()).await.unwrap();
+    caller
+        .write_all(&vec![7_u8; left.min(line.bytes_a_try)])
+        .await
+        .unwrap();
+    caller.shutdown().await.unwrap();
+}
+
+fn hasty_engine(folder: &Path) -> DownloadEngine {
+    let engine = open_engine(folder);
+
+    engine
+        .update_settings(EngineSettings {
+            max_retries: 1,
+            base_retry_delay_ms: 1,
+            max_retry_delay_ms: 5,
+            ..EngineSettings::default()
+        })
+        .unwrap();
+
+    engine
+}
+
+async fn gives_up(engine: &DownloadEngine, key: &str) -> DownloadErrorClass {
+    timeout(Duration::from_secs(10), async {
+        loop {
+            if let DownloadState::Failed {
+                error,
+                next_retry_at: None,
+                ..
+            } = engine.get(key).unwrap().unwrap().state
+            {
+                return error;
+            }
+
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap()
 }
 
 fn open_engine(folder: &Path) -> DownloadEngine {
@@ -291,4 +404,90 @@ async fn a_calm_pace_tells_less_and_the_newest_number_is_still_there() {
 
     usual.shutdown().await;
     calm.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_phone_waits_until_the_tunnel_ends_and_a_desktop_does_not() {
+    let through_a_tunnel = Line {
+        tries_in_the_dark: 8,
+        bytes_a_try: KILOBYTE,
+        film: KILOBYTE,
+        resumes: true,
+    };
+    let desktop_folder = tempdir().unwrap();
+    let phone_folder = tempdir().unwrap();
+    let for_the_desktop = Tunnel::start(through_a_tunnel).await;
+    let for_the_phone = Tunnel::start(through_a_tunnel).await;
+    let desktop = hasty_engine(desktop_folder.path());
+    let phone = hasty_engine(phone_folder.path());
+
+    phone.set_coverage(Coverage::Patchy);
+    desktop
+        .enqueue(episode_from(for_the_desktop.address, "film"))
+        .unwrap();
+    phone
+        .enqueue(episode_from(for_the_phone.address, "film"))
+        .unwrap();
+
+    assert!(gives_up(&desktop, "film").await.is_out_of_reach());
+    assert_eq!(for_the_desktop.tries(), 2);
+
+    reaches(&phone, "film", DownloadState::Completed).await;
+
+    assert_eq!(for_the_phone.tries(), 9);
+
+    desktop.shutdown().await;
+    phone.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_phone_that_loses_its_line_again_and_again_still_gets_the_whole_film() {
+    let folder = tempdir().unwrap();
+    let server = Tunnel::start(Line {
+        tries_in_the_dark: 0,
+        bytes_a_try: KILOBYTE,
+        film: 40 * KILOBYTE,
+        resumes: true,
+    })
+    .await;
+    let phone = hasty_engine(folder.path());
+
+    phone.set_coverage(Coverage::Patchy);
+    phone.enqueue(episode_from(server.address, "film")).unwrap();
+
+    reaches(&phone, "film", DownloadState::Completed).await;
+
+    assert_eq!(server.tries(), 40);
+    assert_eq!(
+        phone
+            .get("film")
+            .unwrap()
+            .unwrap()
+            .progress
+            .downloaded_bytes,
+        40 * KILOBYTE as u64
+    );
+
+    phone.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_film_that_begins_anew_each_time_is_not_loaded_again_and_again() {
+    let folder = tempdir().unwrap();
+    let server = Tunnel::start(Line {
+        tries_in_the_dark: 0,
+        bytes_a_try: 3 * 1024 * KILOBYTE,
+        film: 5 * 1024 * KILOBYTE,
+        resumes: false,
+    })
+    .await;
+    let phone = hasty_engine(folder.path());
+
+    phone.set_coverage(Coverage::Patchy);
+    phone.enqueue(episode_from(server.address, "film")).unwrap();
+
+    assert!(gives_up(&phone, "film").await.is_out_of_reach());
+    assert_eq!(server.tries(), 2);
+
+    phone.shutdown().await;
 }
