@@ -13,7 +13,8 @@ export component PauseScreen inherits Rectangle {
     in property <bool> brief;
     property <length> side: max(root.inset, root.width < 1200px ? 28px : 52px);
     property <length> tallest-card: root.lowest - root.skip-room - root.below - 62px;
-    property <length> card-width: root.brief ? clamp(root.tallest-card * 16 / 9, 120px, max(210px, root.width * 0.177))
+    property <length> beside: root.middle > 0px ? (root.width - root.middle) / 2 - root.side : root.width;
+    property <length> card-width: root.brief ? clamp(min(root.tallest-card * 16 / 9, root.beside), 120px, max(210px, root.width * 0.177))
         : clamp(root.width * 0.177, 210px, 460px);
     property <bool> upcoming: VideoData.next-title != "" && VideoData.up-next == "" && !VideoData.live;
     property <length> base: root.brief ? 32px : clamp(min(root.width * 0.054, root.height * 0.096), 44px, 150px);
@@ -26,7 +27,7 @@ export component PauseScreen inherits Rectangle {
     function facts() -> string {
         let series = root.brief ? "" : VideoData.series-title;
         let left = VideoData.remaining == "" ? "" : (series == "" ? "" : "  ·  ") + VideoData.remaining;
-        let end = VideoData.ends-at == "" ? "" : (series + left == "" ? "" : "  ·  ") + "ends at " + VideoData.ends-at;
+        let end = VideoData.ends-at == "" || (root.brief && root.beside < 210px) ? "" : (series + left == "" ? "" : "  ·  ") + "ends at " + VideoData.ends-at;
         return series + left + end;
     }
 
@@ -43,8 +44,7 @@ export component PauseScreen inherits Rectangle {
         property <length> centred: root.height * 0.41 - self.height / 2;
         x: root.side;
         y: clamp(self.centred, min(84px, PlayerStage.ceiling), max(84px, root.lowest - self.height - 12px)) + root.rise;
-        width: min(900px, root.width - 2 * root.side - (root.upcoming ? root.card-width + 32px : 0px),
-            root.middle > 0px ? (root.width - root.middle) / 2 - root.side : 900px);
+        width: min(900px, root.width - 2 * root.side - (root.upcoming ? root.card-width + 32px : 0px), root.beside);
         height: self.preferred-height;
         spacing: 0px;
 
