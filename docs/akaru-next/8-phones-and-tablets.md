@@ -386,28 +386,35 @@ voice that can read it, unless somebody picks one for that language too.
 | | Script | Needs |
 |---|---|---|
 | iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; mpv comes as the Swift package `edde746/mpv-build`, about 1 GB |
+| iPhone and iPad | `scripts/mobile/run-ios-device.sh [ARGUMENTS FOR AKARU]` | the same Mac, a device connected to it, and an Apple developer team to sign the app |
 | libmpv for Android | `scripts/mobile/fetch-libmpv-android.sh FOLDER` | nothing; it downloads version 1.1.0 of `dev.jdtech.mpv:libmpv` from Maven Central and checks it |
 | Android | `packaging/android/build-apk.sh OUTPUT.apk FOLDER/arm64-v8a` | the Android SDK 35 and NDK, whose licence has to be accepted, named by `ANDROID_HOME` and `ANDROID_NDK_HOME`, and a JDK |
 
-The iPhone script builds `akaru-slint` as a static library, hands the frameworks it names to Xcode
-and starts `apple/Phone/main.m`, which only calls `akaru_start`. It takes a Simulator that is
-running, or the first iPhone it finds, and these variables:
+Both iPhone scripts build `akaru-slint` as a static library, hand the frameworks it names to Xcode
+and start `apple/Phone/main.m`, which only calls `akaru_start`. `scripts/mobile/ios.sh` holds what
+they share. The first one takes a Simulator that is running, or the first iPhone it finds. These
+variables change what they do:
 
 | Variable | What it does |
 |---|---|
-| `AKARU_DEVICE=ipad` | takes an iPad |
+| `AKARU_DEVICE=ipad` | takes an iPad in the Simulator; for a real device it is the name or number `xcrun devicectl list devices` shows |
 | `AKARU_SIMULATOR=UDID` | takes this Simulator |
 | `AKARU_PROFILE=dev` | builds without optimising, which is quicker |
 | `AKARU_STAGE=1` | builds Akaru so that it can use the made-up services of 8.6, starts them, sends Akaru there, and stops them at the end |
 | `AKARU_STAGE_PORT=4710` | another port for those services than 4700 |
 | `AKARU_PROPS=FOLDER`, `AKARU_VOICES=FOLDER` | where those services find their film, their music and the voices |
-| `AKARU_INSTALL_ONLY=1` | installs the app and does not start it |
+| `AKARU_INSTALL_ONLY=1` | installs the app in the Simulator and does not start it |
+| `AKARU_TEAM=ID` | signs the app with this team, installs it on the connected iPhone or iPad and starts it there |
+| `AKARU_BUNDLE=NAME` | gives the app another bundle name than `app.akaru.mobile`, which belongs to one team only |
 
 Without `--silent` a video plays through the speakers of the Mac. An argument Akaru does not know
 ends it at once.
 
+Without `AKARU_TEAM` the script for a real device only builds the app and leaves it unsigned, which
+proves that it compiles and links for one.
+
 The app has run on an iPhone 18 Pro and an iPad Pro 11-inch (M5) with iOS 27.2 in the Simulator of
-Xcode 27.3. It has not run on a real iPhone or iPad yet, which also needs it signed.
+Xcode 27.3. It builds for a real iPhone and iPad and has not run on one yet, which needs it signed.
 
 The Android script puts `libakaru.so` beside libmpv and compiles every Java file under
 `packaging/android/java` into the app. `AkaruActivity` there is the activity Android starts; what the

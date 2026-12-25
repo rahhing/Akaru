@@ -171,6 +171,7 @@ impl StartupProfile {
             extra: [
                 ("avfoundation-presentation", "host"),
                 ("avfoundation-composite-osd", "no"),
+                ("sub-use-margins", "no"),
                 ("video-rotate", "no"),
             ]
             .map(|(name, value)| (name.into(), value.into()))
@@ -404,6 +405,7 @@ mod tests {
         assert_eq!(value(&options, "vo"), Some("avfoundation"));
         assert_eq!(value(&options, "avfoundation-presentation"), Some("host"));
         assert_eq!(value(&options, "avfoundation-composite-osd"), Some("no"));
+        assert_eq!(value(&options, "sub-use-margins"), Some("no"));
         assert_eq!(value(&options, "video-rotate"), Some("no"));
         assert_eq!(value(&options, "hwdec"), Some("auto-safe"));
         assert_eq!(value(&options, "video-timing-offset"), None);
