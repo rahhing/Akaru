@@ -102,6 +102,12 @@ final class WindowTests: FingerTest {
     }
   }
 
+  func testTheSmallestWindowKeepsClearOfItsButtons() {
+    walk(through: "smallest window", of: CGSize(width: 200, height: 300)) { size in
+      size.width < 400 && (size.width..<500).contains(size.height)
+    }
+  }
+
   func testAFlatWindowKeepsClearOfItsButtons() {
     walk(through: "flat window", of: CGSize(width: 780, height: 440)) { size in
       size.width > size.height && size.height < 500
