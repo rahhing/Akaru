@@ -294,7 +294,11 @@ public final class AkaruActivity extends NativeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        setIntent(intent);
+
+        if (!smallWindow.asksToGrow(intent)) {
+            setIntent(intent);
+            smallWindow.openedAgain();
+        }
     }
 
     void leave() {
