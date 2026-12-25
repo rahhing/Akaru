@@ -25,13 +25,14 @@ use super::{
     step,
 };
 use crate::{
-    AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, Form, HomeData, HomeRail,
-    LibraryData, LinkData, LinkFileRow, ListRow, ListSection, MangaImage, MangaReaderData, MenuRow,
-    MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, NavState, Navigation,
-    NavigationEdge, NoticeData, NoticeRow, NovelsData, PageKind, PagePlace, PlaybackFailure,
-    PlayerStyle, Poster, ProfilesData, SafeEdges, ScheduleData, SearchChip, SearchData, SearchMode,
-    SelectMenu, SettingsData, ShellLayout, SignInData, SignInStep, SpotlightCover, SpotlightData,
-    Styles, TitleData, TitleMenu, VideoData, appearance, form,
+    AppWindow, BackdropSpotlightData, DownloadsData, ExtensionsData, FocusState, Form, HomeData,
+    HomeRail, LibraryData, LinkData, LinkFileRow, ListRow, ListSection, MangaImage,
+    MangaReaderData, MenuRow, MetadataData, MusicCardData, MusicData, MusicMode, MyListsData,
+    NavState, Navigation, NavigationEdge, NoticeData, NoticeRow, NovelsData, PageKind, PagePlace,
+    PlaybackFailure, PlayerStyle, Poster, ProfilesData, RewatchData, SafeEdges, ScheduleData,
+    SearchChip, SearchData, SearchMode, SelectMenu, SettingsData, ShellLayout, SignInData,
+    SignInStep, SpotlightCover, SpotlightData, Styles, TitleData, TitleMenu, VideoData, appearance,
+    form,
     navigation::Page,
     pages::search::query_page,
     screenshot::Pump,
@@ -401,7 +402,15 @@ impl Walk {
     }
 
     fn press_back(&self) -> bool {
-        self.press(Key::Back)
+        let taken = self.press(Key::Back);
+
+        assert!(!self.shows_the_ring(), "Back counted as a keyboard");
+
+        taken
+    }
+
+    fn shows_the_ring(&self) -> bool {
+        self.ui.global::<FocusState>().get_visible()
     }
 
     fn write_in(&self, field: &str) {
@@ -2135,6 +2144,30 @@ fn the_back_gesture_works_on_a_laid_tablet() {
     if runs_alone("the_back_gesture_works_on_a_laid_tablet") {
         back_closes_and_leaves(LAID_TABLET);
     }
+}
+
+#[test]
+fn arrows_show_the_choice_of_a_question() {
+    if !runs_alone("arrows_show_the_choice_of_a_question") {
+        return;
+    }
+
+    let walk = Walk::new(PHONE);
+    let question = FRONT_TO_BACK
+        .iter()
+        .find(|overlay| overlay.name == "rewatch")
+        .unwrap();
+
+    walk.settle();
+    (question.open)(&walk.ui);
+    walk.wait(TURN);
+
+    assert!(!walk.shows_the_ring());
+
+    walk.press(Key::RightArrow);
+
+    assert!(walk.shows_the_ring());
+    assert!(walk.ui.global::<RewatchData>().get_record_selected());
 }
 
 fn ways_back_missing(walk: &Walk, look: &str) -> Vec<String> {

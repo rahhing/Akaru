@@ -7,7 +7,7 @@ use slint::{
         EventResult, WinitWindowAccessor,
         winit::{
             dpi::{PhysicalPosition, PhysicalSize},
-            event::{ElementState, MouseButton, WindowEvent},
+            event::{ElementState, MouseButton, TouchPhase, WindowEvent},
             window::{CursorIcon, ResizeDirection, Window},
         },
     },
@@ -118,10 +118,7 @@ pub fn connect(ui: &AppWindow, frames: Rc<Frames>) {
             return EventResult::PreventDefault;
         }
 
-        if let WindowEvent::MouseInput {
-            state: ElementState::Pressed,
-            ..
-        } = event
+        if begins_to_point(event)
             && let Some(ui) = weak.upgrade()
         {
             ui.global::<FocusState>().set_visible(false);
@@ -190,6 +187,14 @@ pub fn connect(ui: &AppWindow, frames: Rc<Frames>) {
             })
             .unwrap_or(EventResult::Propagate)
     });
+}
+
+fn begins_to_point(event: &WindowEvent) -> bool {
+    match event {
+        WindowEvent::MouseInput { state, .. } => *state == ElementState::Pressed,
+        WindowEvent::Touch(touch) => touch.phase == TouchPhase::Started,
+        _ => false,
+    }
 }
 
 pub fn history_button(ui: &AppWindow, button: MouseButton, state: ElementState) -> bool {

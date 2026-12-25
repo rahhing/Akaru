@@ -160,7 +160,7 @@ pub fn route(event: KeyEvent, context: RouteContext) -> Routed {
         },
         Key::GoBack | Key::GameB => Routed {
             intent: Some(Intent::Back),
-            reveals_focus: true,
+            reveals_focus: !from_keyboard,
         },
         Key::BrowserBack => Routed {
             intent: Some(Intent::Back),
@@ -235,6 +235,7 @@ mod tests {
             Key::Enter,
             Key::NumpadEnter,
             Key::Escape,
+            Key::GoBack,
             Key::BrowserBack,
             Key::Space,
             Key::Other,

@@ -112,6 +112,10 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   it, and a style without the mark has it in front of its first word or tile; a finger pulled in from
   the left edge does the same (`phone/edge.slint`). It closes what is open first, then goes a page
   back, and on Home it leaves the app.
+- The ring that shows where a keyboard is comes with an arrow key or Tab, never with Back
+  (`akaru-focus/src/input.rs`): the back gesture of Android arrives as a key. The mouse puts the ring
+  away, and so does a finger on an iPhone or iPad (`window_chrome.rs`). On Android nothing tells Akaru
+  about the finger there, so the ring stays after a keyboard was used, until Akaru is started anew.
 - Two fingers enlarge a manga page up to four times, one finger then moves it, and the next page
   begins at its normal size.
 - The keyboard never covers the field that is written in: pages scroll, pop-ups and the chat of

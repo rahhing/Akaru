@@ -44,8 +44,8 @@ pub struct PageFocus {
     roams: bool,
 }
 
-pub fn show_after_a_touch(ui: &AppWindow) {
-    if ui.global::<Form>().get_touch() {
+pub fn show_after_a_touch(ui: &AppWindow, pressed: &Pressed) {
+    if ui.global::<Form>().get_touch() && pressed.routed().reveals_focus {
         ui.global::<FocusState>().set_visible(true);
     }
 }

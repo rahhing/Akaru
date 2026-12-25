@@ -114,7 +114,7 @@ pub(crate) fn key(ui: &AppWindow, pressed: &Pressed) -> bool {
         return false;
     }
     if !pressed.repeat {
-        focus::show_after_a_touch(ui);
+        focus::show_after_a_touch(ui, pressed);
 
         match pressed.routed().intent {
             Some(Intent::Move(Direction::Left)) => question.set_agree_selected(false),
