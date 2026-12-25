@@ -633,6 +633,9 @@ when something in it changes. That is what keeps a phone cool during a film.
 - The bars of Android are hidden while a film fills the screen (`Form.bars-changed`,
   `AkaruActivity.showBars`). Slint's own full screen isn't used on phones: there it hides nothing and
   only reports the safe edges as zero.
+- A film that fills the screen turns a phone on its side (`lie_sideways`). A tablet with Android 12L or
+  newer stays the way it is held: when an app asks for a turn, those systems leave the screen as it is
+  and shrink the app into the middle, where nothing beside it answers a finger.
 
 ### A film in the small window of the system
 
