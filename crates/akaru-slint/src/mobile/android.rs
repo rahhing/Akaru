@@ -121,9 +121,11 @@ pub fn run(ui: &AppWindow) -> Result<(), PlatformError> {
 }
 
 fn window_was_taken(error: &PlatformError) -> bool {
-    error.to_string().contains(DRAWN_FOR_NOBODY)
-        && (!SOMEBODY_LOOKS.load(Ordering::Relaxed)
-            || LOST_DRAWINGS.fetch_add(1, Ordering::Relaxed) < DRAWN_FOR_NOBODY_AT_MOST)
+    let nobody_looks = !SOMEBODY_LOOKS.load(Ordering::Relaxed);
+
+    nobody_looks
+        || error.to_string().contains(DRAWN_FOR_NOBODY)
+            && LOST_DRAWINGS.fetch_add(1, Ordering::Relaxed) < DRAWN_FOR_NOBODY_AT_MOST
 }
 
 fn trust_like_android(app: &AndroidApp) -> Result<(), jni::errors::Error> {

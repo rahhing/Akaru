@@ -84,6 +84,13 @@ class BackgroundTest(StageTest):
     def is_running(self):
         return bool(self.device.shell(f"pidof {APP} || true").strip())
 
+    @property
+    def last_words(self):
+        ended = self.device.shell(f"dumpsys activity exit-info {APP} | head -30")
+        said = self.device.shell("logcat -d -v brief RustStdoutStderr:V '*:S' | tail -30")
+
+        return f"{ended}\n{said}"
+
     def key(self, name):
         keys = "cmd media_session" if self.version >= KEYS_GO_TO_THE_SESSION else "media"
 
@@ -688,7 +695,8 @@ class RestTest(BackgroundTest):
             said = self.device.shell(f"logcat -b main -d -v brief -T '{left}'")
 
             self.assertNotIn(DRAWN_FOR_NOBODY, said)
-            self.assertTrue(self.is_running)
+            if not self.is_running:
+                self.fail(f"Akaru is gone:\n{self.last_words}")
             self.come_back()
             self.rest(0.8)
 
