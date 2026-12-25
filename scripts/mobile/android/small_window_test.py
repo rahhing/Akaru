@@ -20,7 +20,7 @@ SWITCH_APPS = 187
 PLAYING = "3"
 SILENCE, SOUND = ["--silent"], []
 A_BLINK = 2.5
-NEAR_THE_END = 0.8
+NEAR_THE_END = 0.7
 ALBUM = "Low Orbit"
 CHANNELS = ["Island One", "Tide TV"]
 CALLER = "5550100"
@@ -136,6 +136,15 @@ class SmallWindow(StageTest):
             if thing["package"] == SYSTEM and thing["name"]
         }
 
+    def wait_until_small_rests(self):
+        def rests():
+            frame = self.small_window
+            self.rest(0.5)
+
+            return frame and frame == self.small_window
+
+        self.until("the small window at rest", rests)
+
     def press_small(self, *names):
         def shown():
             buttons = self.buttons()
@@ -152,6 +161,7 @@ class SmallWindow(StageTest):
 
             return shown()
 
+        self.wait_until_small_rests()
         self.tap(*self.until(f"the system's button {names[0]}", opened).middle)
 
     def wait_for_menu_to_leave(self):
