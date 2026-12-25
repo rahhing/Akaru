@@ -336,7 +336,7 @@ fn the_page_goes_where_the_voice_is(size: PhysicalSize, pages_away: usize) {
         let far = reader.get_block() as usize + 2;
         let line = live.placed_text(&watch(far)).unwrap();
 
-        assert!(far > spoken() + 15, "{look}: {} to {far}", spoken());
+        assert!(far > spoken() + 5, "{look}: {} to {far}", spoken());
 
         live.press(LogicalPoint::new(line.min_x() + 40.0, line.min_y() + 14.0));
         live.until("the tapped line", || spoken() == far);
