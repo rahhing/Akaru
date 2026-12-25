@@ -1,7 +1,7 @@
 import re
 import time
 
-from device import APP
+from device import APP, WAKE
 from stage_test import ALLOW, REFUSE, StageTest
 
 APP_NAME = "Akaru"
@@ -145,6 +145,7 @@ class RemindersTest(StageTest):
         self.until("the restart", is_up, 90)
         self.device.open()
         self.device.adb("reverse", port, port)
+        self.device.shell(f"input keyevent {WAKE}; wm dismiss-keyguard")
 
     def test_a_changed_schedule_moves_the_reminder(self):
         self.set_clock(-PAST_A_KEPT_SCHEDULE)
