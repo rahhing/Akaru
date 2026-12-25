@@ -250,7 +250,7 @@ impl Stage {
 
         self.settle_the_video();
 
-        if self.flight.get().is_up() && self.is_outdated(window, playback) {
+        if self.is_outdated(window, playback) {
             window.ask_again();
         }
     }
