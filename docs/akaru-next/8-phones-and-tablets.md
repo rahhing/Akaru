@@ -508,7 +508,7 @@ voice that can read it, unless somebody picks one for that language too.
 | iPhone and iPad Simulator | `scripts/mobile/run-ios-sim.sh [ARGUMENTS FOR AKARU]` | a Mac with Xcode and XcodeGen; mpv comes as the Swift package `edde746/mpv-build`, about 1 GB |
 | iPhone and iPad | `scripts/mobile/run-ios-device.sh [ARGUMENTS FOR AKARU]` | the same Mac, a device connected to it, and an Apple developer team to sign the app |
 | libmpv for Android | `scripts/mobile/fetch-libmpv-android.sh FOLDER` | nothing; it downloads version 1.1.0 of `dev.jdtech.mpv:libmpv` from Maven Central and checks it |
-| Android | `packaging/android/build-apk.sh OUTPUT.apk FOLDER/arm64-v8a` | the Android SDK 35 and NDK, whose licence has to be accepted, named by `ANDROID_HOME` and `ANDROID_NDK_HOME`, and a JDK |
+| Android | `packaging/android/build-apk.sh OUTPUT.apk FOLDER/arm64-v8a` | the Android SDK 35 with the platform of Android 16 (`platforms;android-36`) and NDK, whose licence has to be accepted, named by `ANDROID_HOME` and `ANDROID_NDK_HOME`, and a JDK |
 
 Both iPhone scripts build `akaru-slint` as a static library, hand the frameworks it names to Xcode
 and start `apple/Phone/main.m`, which only calls `akaru_start`. `scripts/mobile/ios.sh` holds what
@@ -715,6 +715,14 @@ has two. The Java classes only hold what Android wants from a class; Rust decide
 - Swiping Akaru out of the list of open apps ends it, with its music and downloads. The downloads go
   on at the next start. Both services carry `stopWithTask`; without it Android starts them again on
   their own, with no window and nothing to do.
+- Android 12 and later change the system colours with the wallpaper and begin every open page anew
+  unless it says that it looks after that itself (`assetsPaths` in `configChanges`). Akaru's process
+  ends with its page, so the manifest says it. Only the platform of Android 16 knows the word, which
+  is why the manifest is linked against it. The app still aims at Android 15.
+- The page has no task affinity, so no other app can put a page of its own into Akaru's place in the
+  list of open apps.
+- `res/xml/moving.xml` keeps all files of Akaru out of the backup and out of the move to a new phone:
+  the key that opens the saved sign-ins stays in the old one.
 - While music plays and Akaru is not on show, the player is looked at three times a second and not
   ten times (`UNSEEN_LOOK` in `pages/music/transport.rs`).
 
