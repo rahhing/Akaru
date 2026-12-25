@@ -146,7 +146,8 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
         let host = primary_host(&job.payload);
         let source_limit = job.source.per_source_limit(&meta.settings);
 
-        let held_back = inner.rules.read().held_back(&job.global_key);
+        let rules_until_it_runs = inner.rules.read();
+        let held_back = rules_until_it_runs.held_back(&job.global_key);
         let wait_reason = if held_back.is_some() {
             held_back
         } else if active_total >= meta.settings.global_concurrency {
@@ -239,6 +240,8 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
                 .active
                 .lock()
                 .insert(job.global_key.clone(), Arc::clone(&worker));
+            drop(rules_until_it_runs);
+
             active_total += 1;
             *by_source.entry(source_key).or_insert(0) += 1;
             *by_host.entry(host).or_insert(0) += 1;
