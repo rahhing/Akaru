@@ -246,44 +246,56 @@ export component QueryField inherits Rectangle {
         overflow: elide;
     }
 
-    input := TextInput {
-        function text-length() -> int {
-            return self.text.character-count;
-        }
-
+    Rectangle {
         x: 0px;
         width: parent.width - root.trailing;
         height: parent.height;
-        text <=> root.query;
-        color: Theme.ink;
-        font-size: root.size;
-        font-weight: root.weight;
-        letter-spacing: root.spacing;
-        vertical-alignment: center;
-        single-line: true;
-        input-method-hints: Keyboard.hints(Writing.words);
-        accessible-label: root.placeholder;
-        selection-background-color: Theme.brand-700;
-        selection-foreground-color: Theme.ink;
-        edited => { root.edited(); }
-        accepted => {
-            root.submitted();
-            if Form.touch && self.has-focus {
-                self.clear-focus();
-                FieldFocus.editing = false;
+        clip: true;
+
+        input := TextInput {
+            property <length> scrolled;
+
+            function text-length() -> int {
+                return self.text.character-count;
             }
-        }
-        key-pressed(event) => {
-            if root.steered(event.text, event.modifiers.control || event.modifiers.meta, event.modifiers.shift) {
-                return accept;
+
+            x: clamp(self.scrolled, parent.width - self.width, 0px);
+            width: max(parent.width, self.preferred-width + self.text-cursor-width);
+            height: parent.height;
+            text <=> root.query;
+            color: Theme.ink;
+            font-size: root.size;
+            font-weight: root.weight;
+            letter-spacing: root.spacing;
+            vertical-alignment: center;
+            single-line: true;
+            input-method-hints: Keyboard.hints(Writing.words);
+            accessible-label: root.placeholder;
+            selection-background-color: Theme.brand-700;
+            selection-foreground-color: Theme.ink;
+            cursor-position-changed(cursor) => {
+                self.scrolled = clamp(self.scrolled, -cursor.x, parent.width - self.text-cursor-width - cursor.x);
             }
-            if event.text == Key.RightArrow && !event.modifiers.shift && root.complete() {
-                return accept;
+            edited => { root.edited(); }
+            accepted => {
+                root.submitted();
+                if Form.touch && self.has-focus {
+                    self.clear-focus();
+                    FieldFocus.editing = false;
+                }
             }
-            return reject;
-        }
-        changed has-focus => {
-            if self.has-focus { FieldFocus.editing = true; }
+            key-pressed(event) => {
+                if root.steered(event.text, event.modifiers.control || event.modifiers.meta, event.modifiers.shift) {
+                    return accept;
+                }
+                if event.text == Key.RightArrow && !event.modifiers.shift && root.complete() {
+                    return accept;
+                }
+                return reject;
+            }
+            changed has-focus => {
+                if self.has-focus { FieldFocus.editing = true; }
+            }
         }
     }
 }

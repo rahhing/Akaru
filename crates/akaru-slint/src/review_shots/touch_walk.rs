@@ -454,6 +454,36 @@ impl Walk {
         assert!(seen.max_y() <= self.size.height as f32 - self.keyboard());
     }
 
+    fn follows_a_long_search(&self, place: &str) {
+        let room = shown(&self.written_field().unwrap());
+
+        assert!(self.press("The Lanterns That Keep the Whole Harbour Awake All Night"));
+
+        let written = self.written_field().unwrap();
+        let end = placed(&written);
+
+        assert!(
+            end.size.width > room.size.width,
+            "{place}: {end:?} in {room:?}"
+        );
+        assert!(
+            (end.max_x() - room.max_x()).abs() < 1.0,
+            "{place}: {end:?} in {room:?}"
+        );
+        assert!((shown(&written).size.width - room.size.width).abs() < 1.0);
+
+        self.take("long-search", place);
+
+        assert!(self.press(Key::Home));
+
+        let beginning = placed(&self.written_field().unwrap());
+
+        assert!(
+            (beginning.min_x() - room.min_x()).abs() < 1.0,
+            "{place}: {beginning:?} in {room:?}"
+        );
+    }
+
     fn words(&self, words: &str) -> Option<LogicalRect> {
         every_item(&self.ui)
             .iter()
@@ -1627,6 +1657,34 @@ fn a_small_phone_shows_the_names_of_what_it_found_above_the_keyboard() {
     let keys = walk.size.height as f32 - walk.keyboard();
 
     assert!(name.max_y() < keys, "{name:?} under {keys}");
+}
+
+#[test]
+fn a_long_search_shows_the_letters_written_last() {
+    if !runs_alone("a_long_search_shows_the_letters_written_last") {
+        return;
+    }
+
+    let walk = Walk::new(SMALL_PHONE);
+    let spotlight = walk.ui.global::<SpotlightData>();
+
+    walk.settle();
+    spotlight.set_open(true);
+    walk.wait(Duration::from_millis(500));
+
+    walk.follows_a_long_search("spotlight");
+
+    spotlight.set_open(false);
+    walk.open(
+        Page::Search {
+            conditions: Box::default(),
+            advanced: false,
+        },
+        PageKind::Search,
+    );
+    walk.write_in("Search by title");
+
+    walk.follows_a_long_search("page");
 }
 
 #[test]
