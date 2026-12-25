@@ -53,6 +53,22 @@ start_device() {
     done
     adb shell settings put secure immersive_mode_confirmations confirmed
     adb shell "locksettings set-disabled true; wm dismiss-keyguard"
+    renew_the_voices
+}
+
+renew_the_voices() {
+    local engine=com.google.android.tts
+
+    adb shell "pm path $engine" >/dev/null || return 0
+    adb shell "pm clear $engine; am start -W -a com.android.settings.TTS_SETTINGS" >/dev/null
+
+    for _ in {1..40}; do
+        adb shell "pidof $engine" >/dev/null && break
+        sleep 0.5
+    done
+
+    sleep 5
+    adb shell "sync; input keyevent HOME"
 }
 
 open_stage() {
