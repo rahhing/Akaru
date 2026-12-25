@@ -436,7 +436,9 @@ desktop looks and works as it did:
   row does (`KeptNumber`), so nothing is shaped or uploaded twice. The cards of the Deck, Poster and
   Cinema do the same: a turn moves three cards on, and only the new one gets a new cover
   (`FeaturePicture`, `KeptPicture`).
-- **What nobody can see is not drawn.** A backdrop without a picture leaves its shades away.
+- **What nobody can see is not drawn.** A backdrop without a picture leaves its shades away. The
+  paragraphs of a novel that are more than half a screen from the page are invisible, so Slint skips
+  their parts and only the visible ones look at the scroll.
 
 `--scroll-bench` measures it on any page (part 6, 6.13.9).
 
