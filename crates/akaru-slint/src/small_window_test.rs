@@ -77,3 +77,24 @@ fn a_film_in_a_small_window_goes_on_while_akaru_is_out_of_sight() {
         [News::Opened, back, News::Opened, News::Closed]
     );
 }
+
+#[test]
+fn the_page_behind_hears_where_the_film_is() {
+    let (_pump, ui) = software_window();
+
+    let audience = Audience::default();
+    let video = ui.global::<VideoData>();
+
+    audience.say_where_the_film_is(true);
+
+    assert!(!video.get_pip_active());
+
+    audience.seat(&ui, &Device::handheld());
+    audience.say_where_the_film_is(true);
+
+    assert!(video.get_pip_active());
+
+    audience.say_where_the_film_is(false);
+
+    assert!(!video.get_pip_active());
+}
