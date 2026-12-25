@@ -304,9 +304,11 @@ impl Hall {
     #[cfg(feature = "link")]
     async fn show_invite(&self) -> Answer {
         match self.invite().await {
-            Some(Ok(invite)) => {
-                Answer::Json(json!({"address": invite.address, "code": invite.code}))
-            }
+            Some(Ok(invite)) => Answer::Json(json!({
+                "address": invite.address,
+                "code": invite.code,
+                "scanned": invite.scanned,
+            })),
             _ => Answer::Absent,
         }
     }

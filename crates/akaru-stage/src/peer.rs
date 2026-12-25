@@ -29,6 +29,7 @@ pub enum PeerError {
 pub struct Invite {
     pub address: String,
     pub code: String,
+    pub scanned: String,
 }
 
 pub(crate) struct Computer {
@@ -78,6 +79,7 @@ impl Computer {
         Ok(Invite {
             address: invite.address,
             code: invite.code.to_string(),
+            scanned: invite.qr_payload.to_string(),
         })
     }
 }
