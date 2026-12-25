@@ -137,10 +137,11 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   columns on its side, so it holds a `GridPlace` (`components/grid.slint`), which remembers the first
   title in sight whenever a finger scrolls and asks the page to go back to it when the form changes.
   A new page with titles in columns gets one too. It does nothing on the desktop.
-- Leaving the app pauses the video, unless it goes on in the small window of the system. It stays
-  paused when the app comes back. After a minute away
-  the film is let go, and it is opened again at its place when somebody returns. Music and Read Aloud
-  go on, with their buttons on the lock screen, on headphones and in a car.
+- A film that plays goes on in the small window of the system when somebody leaves the app (8.5).
+  Without one, because the device has none, because it is turned off or because the film is paused,
+  the video pauses and stays paused when the app comes back. After a minute away the film is let go,
+  and it is opened again at its place when somebody returns. Music and Read Aloud go on, with their
+  buttons on the lock screen, on headphones and in a car.
 - A call pauses what plays, and it goes on afterwards. Pulling out headphones pauses it for good, and
   so does another player. During a short sound Android makes music quieter, while Read Aloud waits,
   so that no word is lost (`native_media/interruptions.rs`, `media_controls/attention.rs`).
@@ -172,7 +173,6 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
 | The switch to OpenGL for video | it concerns desktop graphics drivers |
 | Opening Akaru through an `akaru://` link | neither system hands the link to Akaru yet |
 | Larger text from the settings of the device | the interface has one text size everywhere, also on the desktop. The readers have their own |
-| Picture in picture of the system | the picture is drawn by Akaru itself, not by a video layer of the system |
 | The button for the full screen on a tablet on its side | Akaru fills the screen already |
 | Saving a picture of the video | the device takes pictures of its screen itself, and Akaru doesn't write into its photos |
 | Qwen3-TTS in Read Aloud | it needs a good graphics card, or a third of a second of work of eight desktop threads for every second of speech |
@@ -223,7 +223,8 @@ the interface (`crates/akaru-present/src/avfoundation.rs`):
 - Glass over a film is a blurred view of the system behind the interface. A page tells where its glass
   lies through `VideoData.frost-changed`, as on Linux.
 - iOS does not let an app decode a film while it is not on show, so mpv gives its picture up when Akaru
-  is left and takes it up again on return. A paused film gets its picture back too.
+  is left and takes it up again on return. A paused film gets its picture back too. Only a film in
+  the small window of the system keeps its picture (8.5).
 - mpv changes its layers on the main thread, so nothing there may wait for mpv. A session of the
   player therefore ends on a thread of its own.
 - A trailer still goes through the processor (`software.rs`), because on a tablet on its side it plays
@@ -509,6 +510,52 @@ when something in it changes. That is what keeps a phone cool during a film.
 - The bars of Android are hidden while a film fills the screen (`Form.bars-changed`,
   `AkaruActivity.showBars`). Slint's own full screen isn't used on phones: there it hides nothing and
   only reports the safe edges as zero.
+
+### A film in the small window of the system
+
+A film, an episode or a channel goes on in the picture in picture of Android or Apple, by a button in
+the player or by itself when somebody leaves Akaru while it plays. "Small window when you leave
+Akaru" in Settings turns the second off. A device without small windows shows neither the button nor
+the setting. A paused film opens none, and neither do music, Read Aloud and films the processor
+draws.
+
+| | Android | iPhone and iPad |
+|---|---|---|
+| Code | `PictureInPicture.java`, `PictureButton.java`, `mobile/android/small_window.rs` | `mobile/ios/small_window.rs` |
+| What is small | the whole activity; the interface hides and only the film is left | the layer of the film; Akaru stays behind it or in front |
+| Opens by itself | Android 12 and later: the system, told beforehand (`setAutoEnterEnabled`). Android 9 to 11: Akaru, when it is left (`onUserLeaveHint`, and `onPause` for makers that leave the first out) | the system (`canStartPictureInPictureAutomaticallyFromInline`) |
+| Buttons | ten seconds back, play, ten seconds forward, and the next episode where there is room; channels instead of seconds on live TV | the ones of Apple |
+| After the button in the player | Akaru is the small window | Akaru stays on show and says where the film is, with "Watch here" |
+
+What both share stands in `small_window.rs` and is tested without a device: which buttons there are,
+which shape the window gets, where the picture lies in the player, and what the player hears
+(`News`). `pages/player/small_window.rs` is the player's side.
+
+- While the window is open nobody has left Akaru (`Condition::small_window`), so nothing pauses the
+  film or lets it go. The interface behind it rests.
+- Closing the window pauses the film and keeps the place. So does a dark screen, and the film stays
+  paused then.
+- When a film is over and nothing follows by itself, or it can't be played, the window closes.
+- Android does not say why a small window ended, and makers tell the two signs, "stopped" and "large
+  again", in different orders. `Switch` in `small_window/signs.rs` waits for both before it
+  decides whether somebody returned or closed the window.
+- Android lets a window be at most 2.39 times as wide as high, or as high as wide. A film beyond that
+  keeps black edges.
+- The interface is drawn twice whenever the small window changes its size, although nobody sees it.
+  Android scales everything in a window by the last picture of the window itself, and would show the
+  film too small otherwise.
+- The surface of the window may be gone when Android says that the small window ended. Handing it on
+  then ends the app, so `AkaruActivity.catchUp` asks first.
+- Somebody can forbid small windows for one app, and some makers do it for every new app. The button
+  then opens the page of the system where it is allowed, or the page of the app if a maker left the
+  first one out.
+- On Apple's systems `Flight` in `small_window/flight.rs` holds the steps, because "bring the film
+  back" is also said when Akaru closes the window itself. The film is told to go on without the
+  window (`DesktopPresenter::stay_on`) before Akaru is left, and mpv writes the subtitles into the
+  picture while it is small.
+- Apple's bar shows the place from the clock of the layer. Akaru tells it again after a pause, a jump,
+  and when both are more than a quarter of a second apart.
+- An iPhone in the Simulator has no small windows, an iPad there has.
 
 ### After Akaru is left on Android
 
@@ -810,7 +857,7 @@ already on the virtual device, with its data.
 | Variable | What it does |
 |---|---|
 | `AKARU_STAGE_PROGRAM=FILE` | the program of the made-up services of 8.6, which all tests but `places_test` need; without it those are skipped |
-| `AKARU_PROPS=FOLDER`, `AKARU_VOICES=FOLDER`, `AKARU_STAGE_PORT=4710` | as in 8.5 |
+| `AKARU_PROPS=FOLDER`, `AKARU_VOICES=FOLDER`, `AKARU_STAGE_PORT=4710` | as in 8.6; without the films in the first, `small_window_test.FilmTest` is skipped |
 | `AKARU_EMULATOR_PORT=5610` | another port than 5600, for a second device at the same time |
 | `AKARU_GPU=host` | draws with the graphics chip of the computer; the default needs none |
 | `AKARU_PICTURES=FOLDER` | where the pictures go, instead of `target/android-tests/pictures` |
@@ -827,11 +874,14 @@ it, and on a busy computer it may keep old ones, so the helper makes it forget t
 | `places_test` | opens every place, every section of Settings and every style, writes with the keys of the keyboard on the screen, goes back with the key, turns the device, leaves and returns |
 | `flows_test.BeginTest` | goes through the first start with Jellyfin, ends the app and finds the profile again |
 | `flows_test.GuardTest` | locks a profile with a PIN, is refused with a wrong one and opens it with the right one |
-| `flows_test.WatchTest` | plays an episode and sees that its picture moves, pauses, seeks, turns the device, leaves and returns |
+| `flows_test.WatchTest` | plays an episode and sees that its picture moves, pauses, seeks, turns the device, leaves and returns while the film goes on in the small window |
 | `flows_test.HearTest` | plays an album with its words and its queue, and a channel of Live TV |
 | `flows_test.SaveTest` | saves an episode and plays it with the server gone |
 | `flows_test.ReadTest` | connects AniList with a token, installs an extension and reads a chapter of a manga |
 | `flows_test.ListenTest` | puts a book into Akaru's folder and lets the device read it from a tapped line, and then a voice that is fetched first |
+| `small_window_test.FilmTest` | leaves a film with Home, the app switcher, another app and the button, upright and on its side; presses the buttons of the small window and its cross, darkens the screen, leaves a paused film, and forbids small windows |
+| `small_window_test.EpisodeTest` | lets the next episode play in the small window while the server hears of it, and turns the setting off |
+| `small_window_test.MusicTest` | leaves an album, which opens no small window |
 | `background_test.MusicTest` | plays an album behind the lock screen with the buttons of headphones, through a call and with headphones pulled out; leaves a video while the small window is forbidden, and swipes Akaru away |
 | `background_test.ReadAloudTest` | lets a book and the next chapter of a novel be read behind the lock screen |
 | `background_test.DownloadTest` | leaves downloads to a sleeping phone, without permission for notifications, pauses them there, and ends Akaru in between |
