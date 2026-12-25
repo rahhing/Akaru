@@ -19,6 +19,8 @@ final class HearTests: StageTest {
     press("Play")
     wait(for: "Open now playing")
     until("the song") { state()?.title == songs[0] }
+    XCTAssertEqual(state()?.songs, true)
+    XCTAssertEqual(state()?.jumps, false, "the lock screen jumps instead of changing the song")
     press("Open now playing")
     wait(for: "Close now playing")
     rest(1)

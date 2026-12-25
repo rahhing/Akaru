@@ -31,7 +31,10 @@ static void take_headphones_out(void) {
 
 static void describe(void) {
     NSDictionary *playing = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
+    MPRemoteCommandCenter *buttons = MPRemoteCommandCenter.sharedCommandCenter;
     NSString *home = @(getenv("HOME"));
+    BOOL songs = buttons.previousTrackCommand.enabled || buttons.nextTrackCommand.enabled;
+    BOOL jumps = buttons.skipBackwardCommand.enabled && buttons.skipForwardCommand.enabled;
     struct rlimit files = {0};
 
     getrlimit(RLIMIT_NOFILE, &files);
@@ -42,7 +45,9 @@ static void describe(void) {
         @"title" : playing[MPMediaItemPropertyTitle] ?: @"",
         @"artist" : playing[MPMediaItemPropertyArtist] ?: @"",
         @"rate" : playing[MPNowPlayingInfoPropertyPlaybackRate] ?: @0,
-        @"playback" : @(MPNowPlayingInfoCenter.defaultCenter.playbackState)
+        @"playback" : @(MPNowPlayingInfoCenter.defaultCenter.playbackState),
+        @"songs" : @(songs),
+        @"jumps" : @(jumps)
     };
 
     [[NSJSONSerialization dataWithJSONObject:state options:0 error:nil]

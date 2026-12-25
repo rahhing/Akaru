@@ -149,7 +149,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   Without one, because the device has none, because it is turned off or because the film is paused,
   the video pauses and stays paused when the app comes back. After a minute away the film is let go,
   and it is opened again at its place when somebody returns. Music and Read Aloud go on, with their
-  buttons on the lock screen, on headphones and in a car.
+  buttons on the lock screen, on headphones and in a car. Apple shows either ten seconds or the song
+  before and after there, and prefers the ten seconds, so music does not offer them.
 - A call pauses what plays, and it goes on afterwards. Pulling out headphones pauses it for good, and
   so does another player. During a short sound Android makes music quieter, while Read Aloud waits,
   so that no word is lost (`native_media/interruptions.rs`, `media_controls/attention.rs`).
@@ -652,7 +653,9 @@ which shape the window gets, where the picture lies in the player, and what the 
   picture while it is small.
 - Apple's bar shows the place from the clock of the layer. Akaru tells it again after a pause, a jump,
   and when both are more than a quarter of a second apart. It does so while the film is large too:
-  the window opens by itself only when Apple has heard that the film plays.
+  the window opens by itself only when Apple has heard that the film plays. A film that fills the
+  screen opens it even without `canStartPictureInPictureAutomaticallyFromInline`, so with the
+  setting off Akaru says that the film rests until the button is pressed.
 - Apple ignores `stopPictureInPicture` while Akaru is in the background. A film that ends there is
   closed by letting its controller go and making a new one. Taking the source away from the
   controller closes the window as well, but then Apple's sign stays over the film.
@@ -927,6 +930,7 @@ desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run apart.
 |---|---|
 | `BeginTests` | goes through the first start with a name, a style and Jellyfin, to Home |
 | `WatchTests` | plays an episode from Jellyfin or Emby, skips the opening, changes subtitles, sound and speed, and goes on to the next one; puts on every look of the player with the device turned; leaves the app and comes back; gets a call and loses its headphones |
+| `FloatTests` | leaves the app on an iPad while a film plays, presses every sign of Apple's small window, comes back, closes it, opens it over Akaru, and lets the last episode end in it |
 | `PlexTests` | signs in to Plex on its page inside of Akaru and plays an episode |
 | `SaveTests` | saves an episode, plays it with the server gone, and once more after the app's folder has moved |
 | `ListenTests` | lets the device read a book from a tapped line, and then a voice that is fetched first |

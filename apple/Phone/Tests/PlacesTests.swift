@@ -52,6 +52,9 @@ final class PlacesTests: FingerTest {
       rest(0.6)
       keep("settings \(section)")
 
+      if section == "Playback" {
+        XCTAssertEqual(says("Small window when you leave Akaru"), hasSmallWindow)
+      }
       if !isTablet {
         press("Back")
         waitUntilGone(words)

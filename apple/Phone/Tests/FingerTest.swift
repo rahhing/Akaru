@@ -1,3 +1,4 @@
+import AVKit
 import XCTest
 
 struct Thing {
@@ -54,6 +55,8 @@ class FingerTest: XCTestCase {
   var screen: CGRect { app.frame }
 
   var isTablet: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+  var hasSmallWindow: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
 
   var bar: CGFloat { isLaid ? 24 : 104 }
 

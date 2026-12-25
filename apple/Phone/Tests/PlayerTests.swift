@@ -236,6 +236,33 @@ final class PlayerTests: FingerTest {
     keep("player after turning back")
   }
 
+  func testTheControlsAreLockedAndUnlocked() throws {
+    try XCTSkipIf(isTablet, "the lock belongs to a phone on its side")
+    play()
+    XCUIDevice.shared.orientation = .landscapeLeft
+    until("the turn") { screen.width > screen.height }
+    rest(1.5)
+    showControls()
+
+    let before = placeNow()
+    let began = Date()
+
+    press("Lock the controls")
+    until("the end of the controls") { shown("Seek").isEmpty }
+    rest(4)
+    keep("player with locked controls")
+    XCTAssertTrue(says("The controls are locked"))
+    at(0.85).doubleTap()
+    wait(for: "Unlock the controls")
+    keep("player offers to unlock")
+    XCTAssertTrue(shown("Seek").isEmpty, "a touch shows the locked controls")
+    press("Unlock the controls")
+    waitUntilGone("The controls are locked")
+    XCTAssertLessThan(
+      placeNow() - before, Date().timeIntervalSince(began) + 3, "a locked film jumped")
+    XCTAssertTrue(moves(in: picture), "the picture stands still")
+  }
+
   func testTheListOfEpisodes() {
     let next = "Episode 2, The First Signal"
 
@@ -262,7 +289,8 @@ final class PlayerTests: FingerTest {
     waitUntilGone(next)
   }
 
-  func testLeavingTheAppPausesTheFilm() {
+  func testLeavingTheAppPausesTheFilm() throws {
+    try XCTSkipIf(hasSmallWindow, "the film goes on in a small window")
     play()
     XCUIDevice.shared.press(.home)
     _ = app.wait(for: .runningBackground, timeout: 10)
