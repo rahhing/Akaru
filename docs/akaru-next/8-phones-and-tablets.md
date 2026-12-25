@@ -505,7 +505,10 @@ when something in it changes. That is what keeps a phone cool during a film.
 - The blur behind the controls doesn't reach the film; they stay dark glass. Beside the list of
   episodes on a tablet the film has square corners, and the interface draws a ring over them.
 - If libmpv refuses the surface, the film is drawn into Slint's own window as on the desktop
-  (`GlUnderlayPresenter`), and without OpenGL by the processor.
+  (`GlUnderlayPresenter`), and without OpenGL by the processor. libmpv says no by setting
+  `force-window` back to "no". When the surface comes while a film is still loading, libmpv opens its
+  window only with the first picture (`FilmWindow::OpensWithTheFilm`), so the presenter goes on asking
+  until then.
 - The bars of Android are hidden while a film fills the screen (`Form.bars-changed`,
   `AkaruActivity.showBars`). Slint's own full screen isn't used on phones: there it hides nothing and
   only reports the safe edges as zero.
