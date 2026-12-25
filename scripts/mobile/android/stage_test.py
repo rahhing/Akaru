@@ -154,9 +154,7 @@ class StageTest(FingerTest):
     def connect_plex(self):
         self.press("Plex")
         self.until("the page of Plex in the browser", lambda: not self.things, 20)
-        self.rest(2)
         self.keep("plex in the browser")
-        self.come_back()
         self.wait("Continue", 30)
         self.rest(0.6)
         self.keep("plex connected")
@@ -258,30 +256,15 @@ class StageTest(FingerTest):
 
         return Frame(width * 0.2, middle - film / 2, width * 0.6, film)
 
-    def see_film(self, place=None):
-        place = place or self.film_place
-
+    def see_film(self):
         def is_lit():
-            before = self.look(place)
+            before = self.look(self.film_place)
             self.rest(0.5)
-            after = self.look(place)
+            after = self.look(self.film_place)
 
             return max(after) > 60 and self.difference(before, after) > 0.3
 
         self.until("a moving picture", is_lit, 20)
-
-    @property
-    def small_window(self):
-        windows = re.split(r"(?=RootTask id|Stack id)", self.device.shell("am stack list"))
-        window = next((words for words in windows if "=pinned" in words and APP in words), "")
-        edges = re.search(r"bounds=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", window)
-
-        if not edges:
-            return None
-
-        left, top, right, bottom = (int(edge) / self.device.density for edge in edges.groups())
-
-        return Frame(left, top, right - left, bottom - top)
 
     def wait_for_next(self, episode):
         def plays():
