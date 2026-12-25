@@ -71,12 +71,9 @@ component Heading inherits Text {
 }
 
 component TextButton inherits Button {
-    in property <string> label: root.text;
-
     size: SettingsLayout.control;
     padding-x: 14px;
     rounded: true;
-    accessible-label: root.label;
 }
 
 export component SettingsSidebar inherits Rectangle {
