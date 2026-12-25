@@ -1,14 +1,17 @@
-use std::{fs::File, io::Write, path::Path, time::Duration};
+use std::{fmt::Display, fs::File, io::Write, path::Path, time::Duration};
 
 use akaru_app::TtsSettings;
 use akaru_tts::{
     ModelId, ModelSpec, ModelStore, SpeechChunk, SpeechRequest, Synthesizer, TtsError, WordTiming,
 };
-use i_slint_core::lengths::LogicalPoint;
+use i_slint_core::{
+    items::TextInput,
+    lengths::{LogicalPoint, LogicalRect, LogicalSize},
+};
 use slint::{ComponentHandle, Model, PhysicalSize};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-use super::{LAID_TABLET, Live, PHONE, TABLET, TURNED, runs_alone};
+use super::{LAID_TABLET, Live, PHONE, TABLET, TURNED, every_item, placed, runs_alone};
 use crate::{BookReaderData, PageKind, TtsData, navigation::Page};
 
 const ALONE: &str = "listen";
@@ -16,6 +19,8 @@ pub(super) const BOOK: &str = "The Island Beyond the Reef";
 const RATE: u32 = 24_000;
 const LETTER: Duration = Duration::from_millis(45);
 const TURNED_PAGE: Duration = Duration::from_millis(700);
+const WATCHES: usize = 120;
+const SKIPS: usize = 14;
 pub(super) const LINES: [&str; 8] = [
     "In the last hour before dawn the wind returned. It came in little breaths at first, just \
      enough to stir the canvas.",
@@ -78,13 +83,31 @@ fn put_voice_in_place(data: &Path) {
     std::fs::write(folder.join(".verified"), spec.revision).unwrap();
 }
 
+fn give_a_voice(live: &Live) {
+    put_voice_in_place(&akaru_app::data_directory().unwrap());
+    live.app.speak_silently_with(Box::new(QuietVoice)).unwrap();
+    live.session.runtime.block_on(async {
+        let profile = live.app.tracking().unwrap().profile_id().clone();
+
+        live.app
+            .set_tts_settings(
+                profile,
+                TtsSettings {
+                    model: Some(ModelId::Kokoro82m),
+                    ..TtsSettings::default()
+                },
+            )
+            .await
+            .unwrap();
+    });
+}
+
 pub(super) fn write_book(path: &Path, times: usize) {
-    let lines: String = LINES
-        .iter()
-        .cycle()
-        .take(LINES.len() * times)
-        .map(|line| format!("<p>{line}</p>"))
-        .collect();
+    write_lines(path, LINES.iter().cycle().take(LINES.len() * times));
+}
+
+fn write_lines(path: &Path, lines: impl Iterator<Item = impl Display>) {
+    let lines: String = lines.map(|line| format!("<p>{line}</p>")).collect();
     let options = SimpleFileOptions::default();
     let mut archive = ZipWriter::new(File::create(path).unwrap());
 
@@ -117,24 +140,11 @@ fn reads_from_the_tapped_line(size: PhysicalSize) {
 
     std::fs::create_dir_all(&shelf).unwrap();
     write_book(&shelf.join(format!("{BOOK}.epub")), 1);
-    put_voice_in_place(&akaru_app::data_directory().unwrap());
-    live.app.speak_silently_with(Box::new(QuietVoice)).unwrap();
-    live.session.runtime.block_on(async {
-        live.app.add_library_root(shelf).await.unwrap();
-
-        let profile = live.app.tracking().unwrap().profile_id().clone();
-
-        live.app
-            .set_tts_settings(
-                profile,
-                TtsSettings {
-                    model: Some(ModelId::Kokoro82m),
-                    ..TtsSettings::default()
-                },
-            )
-            .await
-            .unwrap();
-    });
+    give_a_voice(&live);
+    live.session
+        .runtime
+        .block_on(live.app.add_library_root(shelf))
+        .unwrap();
 
     live.start(Page::Books, PageKind::Books);
     live.take("live", "books");
@@ -205,6 +215,158 @@ fn read_aloud_starts_at_the_tapped_line_on_a_laid_tablet() {
         "read_aloud_starts_at_the_tapped_line_on_a_laid_tablet",
     ) {
         reads_from_the_tapped_line(LAID_TABLET);
+    }
+}
+
+fn watch(number: usize) -> String {
+    format!("Watch {number}: {}", LINES[number % LINES.len()])
+}
+
+fn rows_with_ink(live: &Live, number: usize) -> usize {
+    let line = watch(number);
+    let window = LogicalRect::from_size(LogicalSize::new(
+        live.size.width as f32,
+        live.size.height as f32,
+    ));
+
+    let Some(seen) = every_item(&live.ui)
+        .iter()
+        .find(|item| {
+            item.is_visible()
+                && item
+                    .downcast::<TextInput>()
+                    .is_some_and(|input| input.as_pin_ref().text() == line)
+        })
+        .and_then(|item| placed(item).intersection(&window))
+    else {
+        return 0;
+    };
+    let pixels = live.pump.pixels.borrow();
+    let columns = seen.min_x() as usize..seen.max_x() as usize;
+
+    (seen.min_y() as usize..seen.max_y() as usize)
+        .filter(|row| {
+            pixels[row * live.pump.width..][columns.clone()]
+                .iter()
+                .any(|pixel| pixel.r > 120)
+        })
+        .count()
+}
+
+fn the_page_goes_where_the_voice_is(size: PhysicalSize, pages_away: usize) {
+    let live = Live::new(size);
+    let speech = live.ui.global::<TtsData>();
+    let reader = live.ui.global::<BookReaderData>();
+    let shelf = live.folder.path().join("Books");
+
+    std::fs::create_dir_all(&shelf).unwrap();
+    write_lines(
+        &shelf.join(format!("{BOOK}.epub")),
+        (1..=WATCHES).map(watch),
+    );
+    give_a_voice(&live);
+    live.session
+        .runtime
+        .block_on(live.app.add_library_root(shelf))
+        .unwrap();
+
+    let spoken = || speech.get_paragraph().max(0) as usize;
+    let shown = |number| rows_with_ink(&live, number) > 8;
+    let quiet = || {
+        if speech.get_playing() {
+            live.press_named("Pause");
+        }
+        live.until("the pause", || !speech.get_playing());
+        live.wait(TURNED_PAGE);
+    };
+    let leaf_far_away = |direction: &str| {
+        let left = spoken();
+
+        for _ in 0..pages_away {
+            reader.invoke_action(direction.into());
+            live.wait(TURNED_PAGE / 4);
+        }
+        live.wait(TURNED_PAGE);
+
+        assert_eq!(rows_with_ink(&live, left), 0, "line {left} is far away");
+    };
+
+    live.start(Page::Books, PageKind::Books);
+    live.open_named(BOOK);
+    live.until("the reader", || {
+        live.ui.get_page() == PageKind::BookReader && reader.get_blocks().row_count() > WATCHES
+    });
+    live.rest();
+    live.press_named("Read aloud");
+    live.press_named("Heart, English · American · Female");
+    live.press_named("Start listening");
+    live.until("the voice", || speech.get_controls());
+
+    for look in ["paged", "scroll"] {
+        reader.invoke_action(format!("mode:{look}").into());
+        live.until("the look", || reader.get_scroll() == (look == "scroll"));
+        live.rest();
+
+        let first = spoken();
+
+        for _ in 0..SKIPS {
+            speech.invoke_command("skip".into(), 1);
+            live.wait(TURNED_PAGE / 4);
+        }
+        quiet();
+
+        let skipped = spoken();
+
+        assert!(skipped > first + 6, "{look}: {first} to {skipped}");
+        assert!(shown(skipped), "{look}: line {skipped} after the skips");
+
+        leaf_far_away("next");
+        live.press_named("Next sentence");
+        live.until("the page to come back", || shown(spoken()));
+        quiet();
+
+        assert!(
+            shown(spoken()),
+            "{look}: line {} after coming back",
+            spoken()
+        );
+
+        leaf_far_away("next");
+
+        let far = reader.get_block() as usize + 2;
+        let line = live.placed_text(&watch(far)).unwrap();
+
+        assert!(far > spoken() + 15, "{look}: {} to {far}", spoken());
+
+        live.press(LogicalPoint::new(line.min_x() + 40.0, line.min_y() + 14.0));
+        live.until("the tapped line", || spoken() == far);
+        if !speech.get_playing() {
+            live.press_named("Play");
+        }
+        live.until("the voice to move on", || spoken() == far + 2);
+        live.take("live", &format!("far-line-{look}"));
+
+        assert!(shown(far + 2), "{look}: line {} after the tap", far + 2);
+
+        quiet();
+        leaf_far_away("previous");
+        live.press_named("Previous sentence");
+        live.until("the page to go down again", || shown(spoken()));
+        quiet();
+    }
+}
+
+#[test]
+fn the_page_goes_where_the_voice_is_on_a_phone() {
+    if runs_alone(ALONE, "the_page_goes_where_the_voice_is_on_a_phone") {
+        the_page_goes_where_the_voice_is(PHONE, 5);
+    }
+}
+
+#[test]
+fn the_page_goes_where_the_voice_is_on_a_laid_tablet() {
+    if runs_alone(ALONE, "the_page_goes_where_the_voice_is_on_a_laid_tablet") {
+        the_page_goes_where_the_voice_is(LAID_TABLET, 2);
     }
 }
 
