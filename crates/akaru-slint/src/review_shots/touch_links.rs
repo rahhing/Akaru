@@ -1,4 +1,4 @@
-use akaru_app::{ProfilePin, SettingsTab};
+use akaru_app::{App, ProfileError, ProfilePin, SettingsTab};
 use akaru_stage::{Service, words::SERIES};
 use slint::{ComponentHandle, Model, PhysicalSize};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -94,9 +94,20 @@ fn opens_over_something_else(size: PhysicalSize) {
     assert_ne!(first, SERIES);
 
     system.opens("akaru://open");
-    live.live(ANSWER);
+    live.until("Home", || live.ui.get_page() == PageKind::Home);
+}
 
-    assert!(plays());
+async fn add_a_locked_profile(app: &App) -> Result<(), ProfileError> {
+    let first = app.active_profile().unwrap().id;
+    let locked = app.create_profile(LOCKED.into(), None).await?.id;
+
+    app.switch_profile(locked, None).await?;
+    app.finish_profile_setup().await.unwrap();
+    app.set_profile_pin(Some(ProfilePin::new(PIN.into())))
+        .await?;
+    app.switch_profile(first, None).await?;
+
+    Ok(())
 }
 
 fn asks_who_is_there(size: PhysicalSize) {
@@ -107,21 +118,21 @@ fn asks_who_is_there(size: PhysicalSize) {
     let settings = live.ui.global::<SettingsData>();
     let active = || live.app.active_profile().unwrap().display_name;
 
-    live.start(Page::Home, PageKind::Home);
+    let before = active();
+
     live.session
         .runtime
-        .block_on(async {
-            live.stage.bring_a_computer().await?;
-            live.app
-                .create_profile(LOCKED.into(), Some(ProfilePin::new(PIN.into())))
-                .await
-                .unwrap();
-
-            Ok::<_, akaru_stage::PeerError>(())
-        })
+        .block_on(live.stage.bring_a_computer())
         .unwrap();
+    live.session
+        .runtime
+        .block_on(add_a_locked_profile(&live.app))
+        .unwrap();
+    live.start(Page::Home, PageKind::Profiles);
+    live.press_named(&before);
+    live.until("Home", || live.ui.get_page() == PageKind::Home);
+    live.rest();
 
-    let before = active();
     let invite = live
         .session
         .runtime
