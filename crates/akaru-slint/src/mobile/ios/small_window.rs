@@ -183,8 +183,10 @@ impl Stage {
             self.audience.tell(*news, Interface::StaysBehind);
         }
 
-        self.audience
-            .say_where_the_film_is(flight == Flight::Floating);
+        self.audience.say_where_the_film_is(matches!(
+            flight,
+            Flight::Starting { asked: true } | Flight::Floating
+        ));
         self.settle_the_video();
 
         match then {
