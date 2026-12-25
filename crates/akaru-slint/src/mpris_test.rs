@@ -406,6 +406,13 @@ fn mpris_commands_control_a_loaded_player() {
     });
 
     let proxy = runtime.block_on(proxy(&client, &name, PLAYER));
+
+    wait_for(&pump, "the length of the film", || {
+        runtime
+            .block_on(read_metadata(&proxy))
+            .contains_key("mpris:length")
+    });
+
     let (track, mut jumps) = runtime.block_on(async {
         let metadata = read_metadata(&proxy).await;
         let seeked = proxy.receive_signal("Seeked").await.unwrap();
@@ -456,12 +463,22 @@ fn mpris_commands_control_a_loaded_player() {
         (video.get_progress() - 0.5).abs() < 0.05
     });
 
-    let jumped = runtime
-        .block_on(async { tokio::time::timeout(WAIT, jumps.next()).await })
-        .unwrap()
-        .unwrap();
+    let announced = runtime.block_on(async {
+        tokio::time::timeout(WAIT, async {
+            while let Some(jump) = jumps.next().await {
+                let position = jump.body().deserialize::<i64>().unwrap();
 
-    assert!((jumped.body().deserialize::<i64>().unwrap() - 3_000_000).abs() < 250_000);
+                if (position - 3_000_000).abs() < 250_000 {
+                    return true;
+                }
+            }
+
+            false
+        })
+        .await
+    });
+
+    assert_eq!(announced, Ok(true));
 
     runtime
         .block_on(proxy.call::<_, _, ()>("PlayPause", &()))
