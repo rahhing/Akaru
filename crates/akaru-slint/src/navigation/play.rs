@@ -1,7 +1,8 @@
 use std::{path::PathBuf, sync::Arc};
 
 use akaru_app::{
-    AniListId, Availability, EpisodeCard, PlayLink, TitleKey,
+    AniListId, Availability, EpisodeCard, PlayLink, PlayTarget, ServerId, ServerItemId, TitleKey,
+    VersionId,
     streaming::{StreamSelection, StreamingSource},
 };
 
@@ -43,6 +44,33 @@ pub struct StreamTarget {
     pub title: AniListId,
     pub episode: akaru_app::EpisodeRef,
     pub source: StreamingSource,
+}
+
+impl PlayRequest {
+    pub fn server_item(&self) -> Option<(TitleKey, Option<&VersionId>)> {
+        let key = |server: &ServerId, item: &ServerItemId| TitleKey::Server {
+            server: server.clone(),
+            item: item.clone(),
+        };
+
+        match self {
+            Self::Title { key, .. } => Some((key.clone(), None)),
+            Self::Link(link) => match &link.target {
+                PlayTarget::Item { server, item } => Some((key(server, item), None)),
+                PlayTarget::Catalog(_) => None,
+            },
+            Self::Catalog {
+                chosen:
+                    Some(Availability::ServerItem {
+                        server,
+                        item,
+                        version,
+                    }),
+                ..
+            } => Some((key(server, item), version.as_ref())),
+            _ => None,
+        }
+    }
 }
 
 impl StreamTarget {

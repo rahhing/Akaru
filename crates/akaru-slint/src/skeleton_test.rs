@@ -4,7 +4,7 @@ use std::{
     process::Command,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -57,6 +57,8 @@ struct Fixture {
     trailer_playback_info: Arc<AtomicBool>,
     retry_requested: Arc<AtomicBool>,
     reports: Reports,
+    asked: Arc<Mutex<Vec<String>>>,
+    refusals: Arc<AtomicUsize>,
 }
 
 fn films() -> Vec<Value> {
@@ -213,6 +215,8 @@ async fn handle_fixture(State(fixture): State<Fixture>, request: Request) -> Res
 
     assert_eq!(token, Some(TOKEN), "authentication missing at {path}");
 
+    fixture.asked.lock().push(path.clone());
+
     if path.starts_with("/Sessions/Playing") {
         let body = body_json(request).await;
 
@@ -319,7 +323,9 @@ async fn handle_fixture(State(fixture): State<Fixture>, request: Request) -> Res
                 fixture.retry_requested.store(true, Ordering::SeqCst);
             }
 
-            assert!(body["StartTimeTicks"].as_u64().is_some_and(|ticks| ticks >= 20_000_000));
+            let start = body["StartTimeTicks"].as_u64();
+
+            assert!(start.is_some_and(|ticks| ticks >= 20_000_000), "started at {start:?}");
             json_response(fixture.playback.clone())
         }
         "/Videos/movie/master.m3u8" => (
@@ -339,6 +345,15 @@ async fn handle_fixture(State(fixture): State<Fixture>, request: Request) -> Res
             assert!(request.uri().query().is_none());
 
             fixture.media_requested.store(true, Ordering::Relaxed);
+
+            let refused = fixture
+                .refusals
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
+                .is_ok();
+
+            if refused {
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
             clip_response(fixture.clip, &request)
         }
         _ => panic!("unexpected fixture request {path}"),
@@ -947,6 +962,8 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         trailer_playback_info: Arc::new(AtomicBool::new(false)),
         retry_requested: Arc::new(AtomicBool::new(false)),
         reports: Arc::new(Mutex::new(Vec::new())),
+        asked: Arc::default(),
+        refusals: Arc::default(),
     };
 
     let (address, app, server, secrets) = runtime.block_on(async {
@@ -1081,10 +1098,33 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
 
     video.invoke_open_menu(crate::VideoMenuKind::None);
 
+    let playing = session.router.current();
+    let failure = ui.global::<crate::PlaybackFailure>();
+    let has_stopped = || {
+        fixture
+            .reports
+            .lock()
+            .iter()
+            .any(|(path, _)| path == "/Sessions/Playing/Stopped")
+    };
+
+    session.router.open(Page::resume(
+        TitleKey::Server {
+            server: app.servers().unwrap()[0].id.clone(),
+            item: ServerItemId::new("movie"),
+        },
+        None,
+    ));
+    pump.run_for(Duration::from_secs(2));
+
+    assert_eq!(session.router.current(), playing);
+    assert!(!failure.get_visible());
+    assert!(!video.get_paused());
+    assert!(!has_stopped());
+
+    fixture.asked.lock().clear();
     video.invoke_back();
-    wait_for(&pump, "the stop from Continue Watching", || {
-        fixture.reports.lock().len() >= 2
-    });
+    wait_for(&pump, "the stop from Continue Watching", has_stopped);
     wait_for(&pump, "Home after playback", || {
         session.router.current() == Page::Home
     });
@@ -1092,9 +1132,57 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
 
     let resume_reports = std::mem::take(&mut *fixture.reports.lock());
 
+    let asked = std::mem::take(&mut *fixture.asked.lock());
+    let asked_at = |wanted: &str| asked.iter().position(|path| path == wanted).unwrap();
+
     assert_eq!(resume_reports[0].0, "/Sessions/Playing");
-    assert_eq!(resume_reports[1].0, "/Sessions/Playing/Stopped");
+    assert_eq!(
+        resume_reports.last().unwrap().0,
+        "/Sessions/Playing/Stopped"
+    );
     assert!(resume_reports[0].1["PositionTicks"].as_u64().unwrap() >= 18_000_000);
+    assert!(asked_at("/Sessions/Playing/Progress") < asked_at("/UserItems/Resume"));
+
+    let plays = || video.get_status().is_empty() && video.get_progress() > 0.0;
+
+    fixture.refusals.store(5, Ordering::SeqCst);
+    home.invoke_open_episode(resume.id);
+    wait_for(&pump, "a film whose server was busy at first", || {
+        assert!(!failure.get_visible());
+        matches!(session.router.current(), Page::Player(_)) && plays()
+    });
+
+    assert_eq!(fixture.refusals.load(Ordering::SeqCst), 0);
+
+    video.invoke_back();
+    wait_for(&pump, "Home after the busy server", || {
+        session.router.current() == Page::Home
+    });
+
+    fixture.refusals.store(usize::MAX, Ordering::SeqCst);
+    home.invoke_open_episode(resume.id);
+    wait_for(&pump, "the note that the film is fetched again", || {
+        video.get_status() == "Reconnecting…"
+    });
+    wait_for(&pump, "the reason for a server that stays busy", || {
+        failure.get_visible()
+    });
+
+    assert_eq!(failure.get_reason(), "The server didn’t send the film");
+    assert!(failure.get_can_try_again());
+
+    fixture.refusals.store(0, Ordering::SeqCst);
+    failure.invoke_try_again();
+    wait_for(&pump, "the film after trying again", || {
+        !failure.get_visible() && plays()
+    });
+
+    video.invoke_back();
+    wait_for(&pump, "Home after trying again", || {
+        session.router.current() == Page::Home
+    });
+    session.runtime.block_on(session.router.flush_reports());
+    fixture.reports.lock().clear();
 
     session.router.open(Page::Libraries);
 
@@ -1397,6 +1485,9 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     video.invoke_back();
     wait_for(&pump, "the stopped timeline report", || {
         fixture.reports.lock().len() >= 7
+    });
+    wait_for(&pump, "the title page after the film", || {
+        session.router.current() == original
     });
 
     let reports = fixture.reports.lock();

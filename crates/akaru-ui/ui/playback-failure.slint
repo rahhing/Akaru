@@ -9,7 +9,9 @@ export global PlaybackFailure {
     in-out property <string> advice;
     in-out property <string> alternative;
     in-out property <bool> choose-source;
+    in-out property <bool> can-try-again;
     callback dismiss();
+    callback try-again();
     callback retry();
 }
 
@@ -17,18 +19,23 @@ export component PlaybackFailureSheet inherits Modal {
     title: "Why won’t this play?";
     property <string> alternative: PlaybackFailure.alternative;
     property <bool> choose-source: PlaybackFailure.choose-source;
+    property <bool> can-try-again: PlaybackFailure.can-try-again;
+    property <bool> retained-again;
+    property <bool> offers-another: root.retained-choice || root.retained-alternative != "";
     property <string> retained-alternative;
     property <bool> retained-choice;
     function remember() {
         if root.active {
             root.retained-alternative = root.alternative;
             root.retained-choice = root.choose-source;
+            root.retained-again = root.can-try-again;
         }
     }
     init => { root.remember(); }
     changed active => { root.remember(); }
     changed alternative => { root.remember(); }
     changed choose-source => { root.remember(); }
+    changed can-try-again => { root.remember(); }
     panel-width: 460px;
     dismiss-outside: true;
     close => { PlaybackFailure.dismiss(); }
@@ -52,7 +59,13 @@ export component PlaybackFailureSheet inherits Modal {
             intent: ButtonIntent.gray-outline;
             clicked => { PlaybackFailure.dismiss(); }
         }
-        if root.retained-choice || root.retained-alternative != "": Button {
+        if root.retained-again: Button {
+            interactive: root.active;
+            text: "Try again";
+            intent: root.offers-another ? ButtonIntent.gray-outline : ButtonIntent.white;
+            clicked => { PlaybackFailure.try-again(); }
+        }
+        if root.offers-another: Button {
             interactive: root.active;
             text: root.retained-choice ? "Choose source" : "Try that copy";
             intent: ButtonIntent.white;

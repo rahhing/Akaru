@@ -11,7 +11,8 @@ use std::{
 };
 
 use akaru_app::{
-    BingeCountdown, NextAction, PlaybackPreferences, ResolvedNext, automatic_skip,
+    BingeCountdown, NextAction, PlaybackPreferences, ResolvedNext, TitleKey, VersionId,
+    automatic_skip,
     link::{DriftCorrection, LINK_SCHEME, LinkPlayback, PlaybackSample, RemoteCommand},
     settings,
     streaming::TorrentSession,
@@ -36,6 +37,7 @@ use slint::{
     ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer,
     TimerMode, VecModel,
 };
+use tokio::sync::oneshot;
 
 use super::{Command, Context, Controller};
 use crate::{
@@ -44,6 +46,7 @@ use crate::{
     focus::{self, PageFocus},
     keys::Pressed,
     playback::{self, Prepared, Remote, Renewal, StreamItem, Timeline},
+    playback_failure::Cause,
 };
 
 mod capture;
@@ -57,6 +60,7 @@ mod mpris;
 mod pip;
 mod presence;
 mod previews;
+mod recovery;
 mod rest;
 mod shelf;
 mod sound_and_text;
@@ -690,6 +694,8 @@ pub struct PlayerController {
     seeks: Arc<AtomicU8>,
     selected: Cell<bool>,
     failure_shown: Cell<bool>,
+    recovery: RefCell<recovery::Recovery>,
+    holds_for_navigation: Cell<bool>,
     previous_entry: Cell<Option<i64>>,
     track_memory: RefCell<track_memory::Memory>,
     left: Cell<bool>,
@@ -933,6 +939,7 @@ impl PlayerController {
             )?;
         }
 
+        let previous_entry = session.snapshot().playlist_entry_id;
         let timeline = reporting.then(|| Timeline::new(ctx, &playback)).flatten();
         let part = playback.initial_part;
 
@@ -972,7 +979,9 @@ impl PlayerController {
             seeks,
             selected: Cell::new(false),
             failure_shown: Cell::new(false),
-            previous_entry: Cell::new(None),
+            recovery: RefCell::default(),
+            holds_for_navigation: Cell::new(false),
+            previous_entry: Cell::new(previous_entry),
             track_memory: RefCell::default(),
             left: Cell::new(false),
             keymap: PlayerKeymap::with_bindings(crate::shortcuts::player_bindings(
@@ -1092,6 +1101,7 @@ impl PlayerController {
         self.previous_entry
             .set(self.session.snapshot().playlist_entry_id);
         self.failure_shown.set(false);
+        self.recovery.borrow_mut().loads();
 
         let playback = self.playback.borrow();
         let mut media = playback.parts[index].source.clone();
@@ -1559,6 +1569,7 @@ impl PlayerController {
         self.binge.replace(Binge::default()).invalidate();
         self.now_playing.borrow_mut().change_track();
 
+        self.recovery.replace(recovery::Recovery::default()).stop();
         self.load_part(part);
         self.rebuild(self.menu_open());
     }
@@ -1675,8 +1686,7 @@ impl PlayerController {
                     .flatten()
             })
             .unwrap_or_default();
-        let ended =
-            snapshot.phase == PlaybackPhase::Ended && self.part.get() + 1 == playback.parts.len();
+        let ended = snapshot.has_ended() && self.part.get() + 1 == playback.parts.len();
 
         let position = if ended && !duration.is_zero() {
             duration
@@ -2905,6 +2915,7 @@ impl PlayerController {
             }
         };
         let status = match snapshot.phase {
+            _ if self.is_reconnecting() => "Reconnecting…",
             PlaybackPhase::Idle | PlaybackPhase::Loading => "Loading…",
             PlaybackPhase::Failed => "Couldn’t play this file",
             PlaybackPhase::Ready | PlaybackPhase::Ended if snapshot.buffering => "Buffering…",
@@ -2996,13 +3007,10 @@ impl PlayerController {
                 match result {
                     Ok(prepared) => controller.replace_playback(prepared),
                     Err(error) => {
+                        let cause = Cause::classify(&error, controller.ctx.is_offline());
+
                         controller.ctx.toast(&crate::text::explain(&error));
-                        crate::playback_failure::stopped(
-                            &controller.ctx,
-                            &controller.playback.borrow(),
-                            0,
-                            Duration::ZERO,
-                        );
+                        controller.give_up(&controller.playback.borrow(), 0, Duration::ZERO, cause);
                     }
                 }
             });
@@ -3017,6 +3025,11 @@ impl PlayerController {
 
         self.refresh_statistics();
 
+        if self.is_reconnecting() {
+            self.sync();
+            return;
+        }
+
         let snapshot = self.session.snapshot();
         let index = self.part.get();
         let playback = self.playback.borrow();
@@ -3024,22 +3037,33 @@ impl PlayerController {
         let part = &playback.parts[index];
         let current = snapshot.path.as_deref() == Some(&part.source.uri);
 
-        let failed = snapshot.phase == PlaybackPhase::Failed
-            && (current
-                || (snapshot.playlist_entry_id.is_some()
-                    && snapshot.playlist_entry_id != self.previous_entry.get()));
+        let loaded = snapshot.playlist_entry_id.is_some()
+            && snapshot.playlist_entry_id != self.previous_entry.get();
+        let failed = snapshot.phase == PlaybackPhase::Failed && loaded;
+        let broken = failed || (current && snapshot.is_cut_off());
         let renewal = playback
             .web
             .as_ref()
             .filter(|_| current || failed)
             .and_then(|web| web.renewal(&snapshot, part.source.start));
 
-        if (failed || renewal.is_some()) && !self.failure_shown.replace(true) {
+        if current && snapshot.phase == PlaybackPhase::Ready {
+            self.recovery.borrow_mut().played_to(snapshot.position);
+            if self.failure_shown.replace(false) {
+                self.ctx.failure.clear(&self.ctx);
+            }
+        }
+        if (broken || renewal.is_some()) && !self.failure_shown.replace(true) {
             if let Some(renewal) = renewal {
                 self.renew_web_stream(renewal);
             } else {
-                crate::playback_failure::stopped(&self.ctx, &playback, index, snapshot.position);
+                self.interrupted(&playback, index, Cause::from_http(snapshot.http_error));
             }
+        }
+        if self.is_reconnecting() {
+            drop(playback);
+            self.sync();
+            return;
         }
 
         self.ctx.power.player(
@@ -3081,22 +3105,24 @@ impl PlayerController {
                 timeline.observe(remote, part, &snapshot, seeked);
             }
 
-            if timeline.is_some() && snapshot.phase == PlaybackPhase::Ended {
+            if timeline.is_some() && snapshot.has_ended() {
                 if index + 1 < playback.parts.len() {
                     self.load_part(index + 1);
                 } else if let Some(timeline) = timeline.as_mut() {
                     timeline.finish(true);
                 }
-            } else if matches!(
-                snapshot.phase,
-                PlaybackPhase::Failed | PlaybackPhase::Condemned | PlaybackPhase::Closed
-            ) && let Some(timeline) = timeline.as_mut()
+            } else if (snapshot.is_cut_off()
+                || matches!(
+                    snapshot.phase,
+                    PlaybackPhase::Failed | PlaybackPhase::Condemned | PlaybackPhase::Closed
+                ))
+                && let Some(timeline) = timeline.as_mut()
             {
                 timeline.finish(false);
             }
         }
 
-        if snapshot.phase == PlaybackPhase::Ended && index + 1 == playback.parts.len() {
+        if snapshot.has_ended() && index + 1 == playback.parts.len() {
             self.ctx.presence.clear();
         }
 
@@ -3488,6 +3514,63 @@ impl Controller for PlayerController {
         false
     }
 
+    fn is_playing(&self, title: &TitleKey, version: Option<&VersionId>) -> bool {
+        if self.is_broken() {
+            return false;
+        }
+
+        self.playback
+            .borrow()
+            .remote
+            .as_ref()
+            .map(Remote::session)
+            .is_some_and(|playing| {
+                playing.key() == title
+                    && version.is_none_or(|version| playing.source.version == *version)
+            })
+    }
+
+    fn is_broken(&self) -> bool {
+        self.failure_shown.get() && !self.is_reconnecting()
+    }
+
+    fn keep_watching(&self) {
+        self.send(PlayerCommand::Play);
+    }
+
+    fn hold(&self) -> Option<oneshot::Receiver<()>> {
+        let snapshot = self.session.snapshot();
+
+        if !snapshot.paused && snapshot.phase == PlaybackPhase::Ready {
+            self.holds_for_navigation.set(true);
+            self.send(PlayerCommand::Pause);
+        }
+
+        let mut timeline = self.timeline.borrow_mut();
+
+        let timeline = timeline.as_mut()?;
+        let playback = self.playback.borrow();
+        let index = self.part.get();
+
+        let part = &playback.parts[index];
+
+        timeline.observe(playback.remote.as_ref(), part, &snapshot, false);
+        if index + 1 == playback.parts.len()
+            && snapshot.has_ended()
+            && snapshot.path.as_deref() == Some(&part.source.uri)
+        {
+            timeline.finish(true);
+        }
+
+        Some(timeline.settle())
+    }
+
+    fn stay(&self) {
+        if self.holds_for_navigation.replace(false) {
+            self.send(PlayerCommand::Play);
+        }
+    }
+
     fn leave(&self) {
         let compact = self.pip_compact();
 
@@ -3512,6 +3595,7 @@ impl Controller for PlayerController {
         if let Some(task) = self.tuning.borrow_mut().take() {
             task.abort();
         }
+        self.recovery.borrow_mut().stop();
 
         let playback = self.playback.borrow();
 
@@ -3523,7 +3607,7 @@ impl Controller for PlayerController {
             timeline.observe(playback.remote.as_ref(), part, &snapshot, false);
             timeline.finish(
                 index + 1 == playback.parts.len()
-                    && snapshot.phase == PlaybackPhase::Ended
+                    && snapshot.has_ended()
                     && snapshot.path.as_deref() == Some(&part.source.uri),
             );
         }
