@@ -11,6 +11,16 @@ final class WritingTests: FingerTest {
     rest(0.6)
   }
 
+  private func closeEditor() {
+    if isLaid {
+      drag(from: at(0.6, 0.2), down: -60)
+      waitUntilKeyboardLeaves()
+      rest(0.6)
+    }
+    press("Done")
+    waitUntilKeyboardLeaves()
+  }
+
   func testTheKeysOfTheDeviceWriteInAField() {
     start()
     wait(for: "Glass Harbor", seconds: 40)
@@ -76,8 +86,7 @@ final class WritingTests: FingerTest {
 
     XCTAssertLessThanOrEqual(digits.frame.maxY, keyboard.minY)
     XCTAssertGreaterThanOrEqual(digits.frame.minY, screen.minY + 20)
-    press("Done")
-    waitUntilKeyboardLeaves()
+    closeEditor()
   }
 
   func testAProfileGetsANewName() {
@@ -87,8 +96,7 @@ final class WritingTests: FingerTest {
     app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "Finger")
     until("the new name") { field("Name")?.value == "Finger" }
     keep("profile renamed")
-    press("Done")
-    waitUntilKeyboardLeaves()
+    closeEditor()
     showPlaces()
     wait(for: "Finger")
     keep("places with the new name")

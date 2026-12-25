@@ -125,6 +125,8 @@ final class TitleTests: FingerTest {
     XCTAssertEqual(after.y, before.frame.minY, accuracy: 1)
   }
 
+  private var foot: CGFloat { keyboard?.minY ?? screen.maxY }
+
   func testAnEntryOfMyListsIsChanged() {
     start("--route", "my-lists")
     wait(for: "Watching", seconds: 40)
@@ -148,7 +150,7 @@ final class TitleTests: FingerTest {
 
     XCTAssertLessThanOrEqual(date.frame.maxY, keyboard.minY)
     XCTAssertGreaterThanOrEqual(date.frame.minY, screen.minY + 20)
-    for _ in 0..<4 where shown("Save changes").allSatisfy({ $0.frame.maxY > keyboard.minY }) {
+    for _ in 0..<4 where shown("Save changes").allSatisfy({ $0.frame.maxY > foot }) {
       drag(from: at(0.5, 0.4), down: -120)
       rest(0.4)
     }
