@@ -18,6 +18,7 @@ SWITCH = "Small window when you leave Akaru"
 NEXT_BY_ITSELF = "Play the next episode automatically"
 SWITCH_APPS = 187
 PLAYING = "3"
+SILENCE, SOUND = ["--silent"], []
 A_BLINK = 2.5
 NEAR_THE_END = 0.8
 ALBUM = "Low Orbit"
@@ -168,8 +169,8 @@ class FilmTest(SmallWindow):
         cls.device.shell(f"rm -f {FILM}")
         super().tearDownClass()
 
-    def watch(self):
-        self.device.start(["--silent", "--offline", "--play", FILM])
+    def watch(self, sound=SILENCE):
+        self.device.start([*sound, "--offline", "--play", FILM])
         self.screen = self.device.screen
         self.wait_for_film()
         self.see_film()
@@ -289,6 +290,17 @@ class FilmTest(SmallWindow):
         self.see_small_film(self.wait_for_small())
         self.assertTrue(self.plays)
 
+    def test_a_call_pauses_the_small_window_until_it_ends(self):
+        self.addCleanup(self.device.adb, "emu", "gsm", "cancel", CALLER)
+        self.watch(SOUND)
+        self.leave_for_small()
+        self.device.adb("emu", "gsm", "call", CALLER)
+        self.until("the pause", lambda: not self.plays, 10)
+        self.keep("call")
+        self.device.adb("emu", "gsm", "cancel", CALLER)
+        self.until("the film to go on", lambda: self.plays, 10)
+        self.assertTrue(self.small)
+
     def test_a_device_that_does_not_say_who_left_opens_it_too(self):
         if self.version >= SYSTEM_OPENS_IT:
             self.skipTest("this Android opens the small window itself")
@@ -372,18 +384,6 @@ class EpisodeTest(SmallWindow):
         self.assertTrue(self.plays)
         self.show_controls()
         self.assertTrue(self.says(EPISODES[1]))
-
-    def test_a_call_pauses_the_small_window_until_it_ends(self):
-        self.addCleanup(self.device.adb, "emu", "gsm", "cancel", CALLER)
-        self.begin("Jellyfin")
-        self.watch()
-        self.leave_for_small()
-        self.device.adb("emu", "gsm", "call", CALLER)
-        self.until("the pause", lambda: not self.plays, 10)
-        self.keep("call")
-        self.device.adb("emu", "gsm", "cancel", CALLER)
-        self.until("the film to go on", lambda: self.plays, 10)
-        self.assertTrue(self.small)
 
     def test_nothing_opens_by_itself_when_it_is_turned_off(self):
         self.begin("Jellyfin")
