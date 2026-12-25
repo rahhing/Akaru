@@ -31,6 +31,7 @@ public final class AkaruActivity extends NativeActivity {
     private static final Set<String> SCHEMES = Set.of("akaru", "akaru-link");
     private static final String AS_A_TAB = "android.support.customtabs.extra.SESSION";
     private static final float WITHOUT_A_SHADOW = -1000;
+    private static final long LONGEST_WAIT_FOR_A_PICTURE = 3000;
 
     @SuppressWarnings("deprecation")
     private static final int WITHOUT_BARS = View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -48,6 +49,10 @@ public final class AkaruActivity extends NativeActivity {
     private SurfaceHolder drawnOn;
 
     private SurfaceHolder missed;
+
+    private Runnable waitingForAPicture;
+
+    private int picturesToDraw;
 
     private View slintInput;
 
@@ -152,6 +157,7 @@ public final class AkaruActivity extends NativeActivity {
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
         missed = null;
+        endTheWait();
 
         if (drawnOn != null) {
             drawnOn = null;
@@ -163,6 +169,43 @@ public final class AkaruActivity extends NativeActivity {
         if (drawnOn != null && !drawnOn.getSurface().isValid()) {
             Log.i("Akaru", "Android took the window without a word");
             surfaceDestroyed(drawnOn);
+        }
+    }
+
+    @Override
+    public void surfaceRedrawNeededAsync(SurfaceHolder holder, Runnable drawn) {
+        endTheWait();
+        waitingForAPicture = drawn;
+        picturesToDraw = smallWindow.changesSize() ? 2 : 1;
+        getWindow().getDecorView().postDelayed(() -> endTheWaitOf(drawn), LONGEST_WAIT_FOR_A_PICTURE);
+        surfaceRedrawNeeded(holder);
+    }
+
+    void pictureIsDrawn() {
+        runOnUiThread(this::countThePicture);
+    }
+
+    private void countThePicture() {
+        picturesToDraw--;
+
+        if (picturesToDraw <= 0) {
+            endTheWait();
+        }
+    }
+
+    private void endTheWaitOf(Runnable drawn) {
+        if (waitingForAPicture == drawn) {
+            endTheWait();
+        }
+    }
+
+    private void endTheWait() {
+        Runnable drawn = waitingForAPicture;
+
+        waitingForAPicture = null;
+
+        if (drawn != null) {
+            drawn.run();
         }
     }
 

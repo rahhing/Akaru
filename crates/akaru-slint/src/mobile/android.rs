@@ -205,6 +205,10 @@ fn follow(event: &PollEvent<'_>) {
             measure_texts_again();
             return;
         }
+        PollEvent::Main(MainEvent::RedrawNeeded { .. }) => {
+            show_what_is_drawn();
+            return;
+        }
         _ => return,
     };
 
@@ -222,6 +226,12 @@ fn follow(event: &PollEvent<'_>) {
 
 fn settle_what_changed() {
     slint::platform::update_timers_and_animations();
+}
+
+fn show_what_is_drawn() {
+    if let Err(error) = java::with_akaru(|env, activity| activity.picture_is_drawn(env)) {
+        eprintln!("akaru-slint: Android waits longer for the first picture: {error}");
+    }
 }
 
 fn measure_texts_again() {

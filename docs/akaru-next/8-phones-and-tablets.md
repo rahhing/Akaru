@@ -329,7 +329,11 @@ Some things differ on a real phone from every simulator, and only this keeps the
   error and leaves its loop, which would end Akaru. `run` in `mobile/android.rs` enters the loop again
   and waits for the next window. Sixty lost drawings without a new window in between are a real fault
   and still end it, but only while somebody sees Akaru: in the background a download or a voice counts
-  more than a picture.
+  more than a picture, and nothing that goes wrong with the window ends Akaru there.
+- Android shows its own last picture of an app, or the sign of a starting one, until the app says that
+  it has drawn. `android-activity` says so before anything is drawn, and the screen stayed black until
+  Slint was done. `AkaruActivity.surfaceRedrawNeededAsync` keeps the answer back until `follow` in
+  `mobile/android.rs` has seen the drawing, for three seconds at most.
 - Android 9 now and then takes the window of an app that is left without calling `surfaceDestroyed`.
   Slint went on drawing for every percent of a download, and the sixty lost drawings ended Akaru.
   `AkaruActivity.noticeALostSurface` looks for itself when Akaru stops, and tells Slint.
