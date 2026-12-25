@@ -107,6 +107,7 @@ pub struct PlayerSnapshot {
     pub changes: SnapshotChanges,
     pub phase: PlaybackPhase,
     pub address_refused: bool,
+    pub http_error: Option<u16>,
     pub playlist_entry_id: Option<i64>,
     pub title: Option<String>,
     pub tags: Arc<MediaTags>,
@@ -147,7 +148,21 @@ pub struct MediaTags {
     pub album: Option<String>,
 }
 
+const END_MARGIN: Duration = Duration::from_secs(5);
+
 impl PlayerSnapshot {
+    pub fn is_cut_off(&self) -> bool {
+        self.phase == PlaybackPhase::Ended
+            && self.http_error.is_some()
+            && self
+                .duration
+                .is_some_and(|whole| self.position + END_MARGIN < whole)
+    }
+
+    pub fn has_ended(&self) -> bool {
+        self.phase == PlaybackPhase::Ended && !self.is_cut_off()
+    }
+
     pub(crate) fn new(session: SessionId) -> Self {
         Self {
             session,
@@ -155,6 +170,7 @@ impl PlayerSnapshot {
             changes: SnapshotChanges::empty(),
             phase: PlaybackPhase::Idle,
             address_refused: false,
+            http_error: None,
             playlist_entry_id: None,
             title: None,
             tags: Arc::default(),

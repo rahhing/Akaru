@@ -631,10 +631,14 @@ impl EventLoop {
                 level,
                 text,
             } => {
+                if let Some(status) = http_status(&text) {
+                    self.working.http_error = Some(status);
+                }
                 if ADDRESS_REFUSED.iter().any(|words| text.contains(words)) {
                     self.working.address_refused = true;
                 } else if text.contains(SIDE_FILE_REFUSED) {
                     self.working.address_refused = false;
+                    self.working.http_error = None;
                 }
                 self.emit(PlayerEvent::Log {
                     severity: LogSeverity::from_mpv(&level),
@@ -659,6 +663,7 @@ impl EventLoop {
                     self.submit(reopen_output(), GroupDone::Internal);
                 }
                 self.working.address_refused = false;
+                self.working.http_error = None;
                 self.working.playlist_entry_id = Some(playlist_entry_id);
                 self.set_phase(PlaybackPhase::Loading);
                 self.emit(PlayerEvent::FileStarted { playlist_entry_id });
@@ -904,6 +909,13 @@ fn render_output_plan(hdr_peak_nits: Option<u32>) -> CommandPlan {
         ops: ops.into(),
         local: None,
     }
+}
+
+fn http_status(text: &str) -> Option<u16> {
+    let (_, rest) = text.split_once("HTTP error ")?;
+    let status = rest.split_whitespace().next()?.parse().ok()?;
+
+    (400..600).contains(&status).then_some(status)
 }
 
 fn op_failure(is_property: bool, label: String, code: MpvErrorCode) -> PlayerError {
