@@ -114,10 +114,18 @@ export component PulledSheet inherits Popout {
 export component StatusPopout inherits Rectangle {
     in property <string> text;
     property <string> held;
+    property <string> words: root.text != "" ? root.text : root.held;
 
-    height: 34px;
+    height: max(34px, whole.preferred-height + 14px);
     init => { root.held = root.text; }
     changed text => { if root.text != "" { root.held = root.text; } }
+
+    whole := Text {
+        visible: false;
+        width: root.width - 28px;
+        text: root.words;
+        wrap: word-wrap;
+    }
 
     state := Presence { open: root.text != ""; }
     if state.mounted: Popout {
@@ -128,11 +136,12 @@ export component StatusPopout inherits Rectangle {
         accessible-label: root.held;
 
         Text {
-            text: root.text != "" ? root.text : root.held;
+            width: root.width - 28px;
+            text: root.words;
             color: Theme.ink;
             horizontal-alignment: center;
             vertical-alignment: center;
-            overflow: elide;
+            wrap: word-wrap;
         }
     }
 }

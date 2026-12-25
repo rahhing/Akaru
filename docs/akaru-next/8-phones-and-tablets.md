@@ -149,7 +149,8 @@ every place, the button bar of a title, and the thumb signs. They hold no style 
   Without one, because the device has none, because it is turned off or because the film is paused,
   the video pauses and stays paused when the app comes back. After a minute away the film is let go,
   and it is opened again at its place when somebody returns. Music and Read Aloud go on, with their
-  buttons on the lock screen, on headphones and in a car.
+  buttons on the lock screen, on headphones and in a car. Apple shows either ten seconds or the song
+  before and after there, and prefers the ten seconds, so music does not offer them.
 - A call pauses what plays, and it goes on afterwards. Pulling out headphones pauses it for good, and
   so does another player. During a short sound Android makes music quieter, while Read Aloud waits,
   so that no word is lost (`native_media/interruptions.rs`, `media_controls/attention.rs`).
@@ -438,7 +439,9 @@ desktop looks and works as it did:
   (`FeaturePicture`, `KeptPicture`).
 - **What nobody can see is not drawn.** A backdrop without a picture leaves its shades away. The
   paragraphs of a novel that are more than half a screen from the page are invisible, so Slint skips
-  their parts and only the visible ones look at the scroll.
+  their parts and only the visible ones look at the scroll. Slint draws a kept drawing even where
+  nobody sees it, so a shelf keeps those of the cards in sight only (`near` of a card): otherwise a
+  shelf that comes in would upload its hidden covers too, in the picture that has the most to do.
 
 `--scroll-bench` measures it on any page (part 6, 6.13.9).
 
@@ -472,6 +475,10 @@ voice that can read it, unless somebody picks one for that language too.
   reads it, three voices in all, and only then does the sheet say that none answers. A voice that
   refused is passed over until Akaru is started again (`TriedVoices`), and nothing of it is stored. A
   voice somebody picked is never replaced, and neither is one that has already read a line.
+- Android reports an engine's error for `synthesizeToFile` only if the engine calls `done()` after
+  it. `SpeechEngine` therefore queues a silence of a millisecond behind each line: when the silence
+  starts and the line has not ended, the voice refused. A voice that says nothing at all within the
+  time below counts as one that refused, too.
 - An engine that has just been started lists only the voices on its servers at first, and takes its
   time for the first line. Akaru waits up to six seconds for a voice it can use and up to 25 seconds
   for that line, and says "Getting the voice ready…" when opening takes longer than most of a
@@ -633,6 +640,10 @@ which shape the window gets, where the picture lies in the player, and what the 
   film too small otherwise.
 - The surface of the window may be gone when Android says that the small window ended. Handing it on
   then ends the app, so `AkaruActivity.catchUp` asks first.
+- Android 9 and 10 give a small window a shadow, make its surface larger by 27 pixels on every side for
+  it, and never take that back. Slint fills the whole surface, so everything stayed 5 percent too large
+  afterwards. `AkaruActivity` lays its root view far below its place (`setTranslationZ`): then there is
+  no shadow and no edge.
 - Somebody can forbid small windows for one app, and some makers do it for every new app. The button
   then opens the page of the system where it is allowed, or the page of the app if a maker left the
   first one out.
@@ -642,7 +653,9 @@ which shape the window gets, where the picture lies in the player, and what the 
   picture while it is small.
 - Apple's bar shows the place from the clock of the layer. Akaru tells it again after a pause, a jump,
   and when both are more than a quarter of a second apart. It does so while the film is large too:
-  the window opens by itself only when Apple has heard that the film plays.
+  the window opens by itself only when Apple has heard that the film plays. A film that fills the
+  screen opens it even without `canStartPictureInPictureAutomaticallyFromInline`, so with the
+  setting off Akaru says that the film rests until the button is pressed.
 - Apple ignores `stopPictureInPicture` while Akaru is in the background. A film that ends there is
   closed by letting its controller go and making a new one. Taking the source away from the
   controller closes the window as well, but then Apple's sign stays over the film.
@@ -917,6 +930,7 @@ desktop. `AKARU_PICTURES=FOLDER` keeps the pictures of such a run apart.
 |---|---|
 | `BeginTests` | goes through the first start with a name, a style and Jellyfin, to Home |
 | `WatchTests` | plays an episode from Jellyfin or Emby, skips the opening, changes subtitles, sound and speed, and goes on to the next one; puts on every look of the player with the device turned; leaves the app and comes back; gets a call and loses its headphones |
+| `FloatTests` | leaves the app on an iPad while a film plays, presses every sign of Apple's small window, comes back, closes it, opens it over Akaru, and lets the last episode end in it |
 | `PlexTests` | signs in to Plex on its page inside of Akaru and plays an episode |
 | `SaveTests` | saves an episode, plays it with the server gone, and once more after the app's folder has moved |
 | `ListenTests` | lets the device read a book from a tapped line, and then a voice that is fetched first |

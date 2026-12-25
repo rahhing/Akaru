@@ -48,6 +48,19 @@ class SmallWindow(StageTest):
         self.device.shell(f"appops set {APP} {PERMISSION} {'allow' if allowed else 'ignore'}")
 
     @property
+    def small_window(self):
+        stacks = re.split(r"^(?=(?:RootTask|Stack) id=)", self.device.shell("am stack list"), flags=re.M)
+
+        for stack in stacks:
+            bounds = re.match(r"\w+ id=\d+ bounds=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", stack)
+            if bounds and "mWindowingMode=pinned" in stack and APP in stack:
+                left, top, right, bottom = map(int, bounds.groups())
+
+                return self.device.frame([left, top, right - left, bottom - top])
+
+        return None
+
+    @property
     def version(self):
         return int(self.device.shell("getprop ro.build.version.sdk"))
 
@@ -320,6 +333,8 @@ class FilmTest(SmallWindow):
         self.see_film()
 
     def test_a_phone_unfolds_and_folds_under_the_small_window(self):
+        if self.version < SYSTEM_OPENS_IT:
+            self.skipTest("this Android shrinks a larger screen into the middle of its own")
         self.addCleanup(self.device.shell, "wm size reset")
         self.watch()
 

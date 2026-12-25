@@ -28,9 +28,9 @@ struct Look {
 }
 
 extension FingerTest {
-  func look(at frame: CGRect) -> Look {
+  func look(at frame: CGRect, of whole: CGSize? = nil) -> Look {
     let picture = XCUIScreen.main.screenshot().image
-    let whole = screen.size
+    let whole = whole ?? screen.size
     let width = Look.width
     let height = Look.height
     var greys = [UInt8](repeating: 0, count: width * height)
@@ -54,12 +54,14 @@ extension FingerTest {
     return Look(greys: greys)
   }
 
-  func moves(in frame: CGRect, after seconds: TimeInterval = 1) -> Bool {
-    let before = look(at: frame)
+  func moves(
+    in frame: CGRect, of whole: CGSize? = nil, after seconds: TimeInterval = 1
+  ) -> Bool {
+    let before = look(at: frame, of: whole)
 
     rest(seconds)
 
-    let after = look(at: frame)
+    let after = look(at: frame, of: whole)
 
     return !before.isEmpty && !after.isEmpty && after.changedPlaces(from: before) > 2
   }

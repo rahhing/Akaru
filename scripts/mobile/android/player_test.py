@@ -97,7 +97,21 @@ class PlayerTest(StageTest):
 
     @property
     def chosen_look(self):
-        return next((thing.value for thing in self.things if thing.name == "Controls" and thing.value), "")
+        things = self.things
+        written = (thing.value for thing in things if thing.name == "Controls" and thing.value)
+        lit = (thing.name for thing in things if thing.name in LOOKS and thing.is_chosen)
+
+        return next(written, "") or next(lit, "")
+
+    def choose_look(self, look):
+        def is_menu(thing):
+            return thing.kind == "Spinner"
+
+        if self.shown("Controls", is_menu):
+            self.press("Controls", is_menu)
+            self.rest(0.6)
+        self.press(look)
+        self.until(f"the look {look}", lambda: self.chosen_look == look)
 
     def test_every_look_of_the_controls(self):
         self.begin("Jellyfin")
@@ -106,10 +120,7 @@ class PlayerTest(StageTest):
             self.press("Playback")
             self.wait("How the buttons are laid out over the video.")
             self.rest(0.8)
-            self.press("Controls", lambda thing: thing.kind == "Spinner")
-            self.rest(0.6)
-            self.press(look)
-            self.until(f"the look {look}", lambda: self.chosen_look == look)
+            self.choose_look(look)
             self.rest(0.6)
             self.open_series()
             self.play(0)
@@ -117,3 +128,4 @@ class PlayerTest(StageTest):
             self.show_controls()
             self.keep(f"controls {look}")
             self.leave_film()
+            self.leave_series()

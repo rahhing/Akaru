@@ -92,15 +92,21 @@ class WatchTest(StageTest):
 
 
 class SaveTest(StageTest):
+    def open_saved(self):
+        card = self.find("Delete saved copy")
+
+        if self.shown("Open"):
+            self.press("Open")
+        else:
+            self.tap(self.screen.width * 0.4, card.frame.middle[1])
+
     def test_a_saved_episode_plays_without_the_server(self):
         self.begin("Jellyfin")
         self.open_series()
         self.tap(*self.reach("Download episode").frame.middle)
         self.allow_mobile_data()
         self.allow_notifications()
-        self.go_back()
-        self.until("the library", lambda: not self.shows(" watched"))
-        self.go_back()
+        self.leave_series()
         self.go_to("Downloads")
         self.press("Saved")
         self.until("the saved episode", lambda: self.says("Delete saved copy"), 60)
@@ -111,9 +117,7 @@ class SaveTest(StageTest):
         self.tell_stage("close/jellyfin")
         self.tell_stage("forget")
 
-        card = self.find("Delete saved copy")
-
-        self.tap(self.screen.width * 0.4, card.frame.middle[1])
+        self.open_saved()
         self.until("the title page", lambda: self.shows(" watched"))
         self.rest(1)
         self.play(0)

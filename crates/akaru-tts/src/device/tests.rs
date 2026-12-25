@@ -523,6 +523,7 @@ fn the_reader_s_corrections_reach_the_device_and_only_english_becomes_words() {
 struct Moody {
     asked: Mutex<Vec<String>>,
     refusing: Mutex<Vec<&'static str>>,
+    silent: Vec<&'static str>,
 }
 
 impl Moody {
@@ -530,6 +531,7 @@ impl Moody {
         Self {
             asked: Mutex::default(),
             refusing: Mutex::new(voices.to_vec()),
+            silent: Vec::new(),
         }
     }
 
@@ -563,6 +565,9 @@ impl DeviceVoices for Moody {
 
         if self.refusing.lock().contains(&voice) {
             return Err(DeviceError::Refused { code: -4 });
+        }
+        if self.silent.contains(&voice) {
+            return Err(DeviceError::NoAnswer);
         }
 
         Ok(DeviceSpeech {
@@ -614,6 +619,24 @@ fn the_next_best_voice_reads_when_the_one_akaru_chose_refuses() {
 
     assert_eq!(cast.voices[next].id, "c");
     assert_eq!(stand_ins(&cast.voices, "c", &tried), ["d"]);
+}
+
+#[test]
+fn a_voice_that_stays_silent_is_passed_over_like_one_that_refuses() {
+    let device = Arc::new(Moody {
+        silent: vec!["b"],
+        ..Moody::that_refuse(&["a"])
+    });
+    let tried = Arc::new(TriedVoices::default());
+
+    let speaker = Speaker::new(device.clone(), tried.clone()).unwrap();
+    let others = ["b".to_owned(), "c".to_owned()];
+
+    let answer = read(&speaker, "a", &others);
+
+    assert!(answer.is_ok());
+    assert_eq!(device.asked(), ["a", "b", "c"]);
+    assert!(tried.refused("b"));
 }
 
 #[test]

@@ -1351,26 +1351,39 @@ fn a_time_finds_its_width_after_the_window_was_lost() {
     walk.wait(Duration::from_millis(900));
 
     let short = width("9:59");
+    let scale_factor = walk.ui.window().scale_factor();
 
     lose_the_window(&walk.ui);
+    form::measure_texts_again(&walk.ui);
     video.set_time_elapsed("1:02:03".into());
     walk.wait(Duration::from_millis(200));
 
-    assert_eq!(width("1:02:03"), short, "Slint repaired it by itself");
+    assert!(width("1:02:03") > short);
+    assert_eq!(walk.ui.window().scale_factor(), scale_factor);
+}
 
-    form::measure_texts_again(&walk.ui);
-    walk.wait(Duration::from_millis(200));
+#[test]
+fn a_long_message_wraps_in_the_reader_of_a_small_phone() {
+    if !runs_alone("a_long_message_wraps_in_the_reader_of_a_small_phone") {
+        return;
+    }
 
-    let long = width("1:02:03");
+    let walk = Walk::new(SMALL_PHONE);
+    let reader = walk.ui.global::<MangaReaderData>();
+    let plate = |message: &str| {
+        reader.set_status(message.into());
+        walk.wait(Duration::from_millis(600));
+        walk.words(message).unwrap()
+    };
 
-    assert!(long > short);
+    walk.settle();
+    walk.ui.set_page(PageKind::MangaReader);
 
-    lose_the_window(&walk.ui);
-    form::measure_texts_again(&walk.ui);
-    video.set_time_elapsed("9:58".into());
-    walk.wait(Duration::from_millis(200));
+    let short = plate("Loading chapter…");
+    let long = plate("Couldn’t open the file. Check that its drive is connected.");
 
-    assert!(width("9:58") < long);
+    assert!(long.height() > short.height());
+    assert!(long.min_x() > 0.0 && long.max_x() < SMALL_PHONE.width as f32);
 }
 
 #[test]

@@ -25,6 +25,21 @@ extension StageTest {
     rest(1)
   }
 
+  func choose(
+    _ setting: String, on: Bool, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    go(to: "Settings", file: file, line: line)
+    press("Playback", file: file, line: line)
+    reach(setting, file: file, line: line)
+    press(setting, file: file, line: line)
+    until("the setting", file: file, line: line) {
+      shown(setting).contains { $0.isChosen == on }
+    }
+    rest(0.4)
+    keep(setting)
+    if !isTablet { press("Back", file: file, line: line) }
+  }
+
   func name(of episode: Int) -> String { "Episode \(episode + 1), \(Self.episodes[episode])" }
 
   func play(_ episode: Int, file: StaticString = #filePath, line: UInt = #line) {
