@@ -1,18 +1,85 @@
-use std::time::{Duration, Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use akaru_player::{
-    MediaSource, PlaybackPhase, PlayerSession, SessionConfig, StartupProfile, SwFormat,
+    MediaSource, PlaybackPhase, PlayerCommand, PlayerSession, SessionConfig, StartupProfile,
+    SwFormat, SwRenderContext,
+    contract::generate_clips,
     profile::{AudioOutput, HardwareDecoding},
 };
 
-#[test]
-fn frames_render_into_padded_caller_memory_in_both_byte_orders() {
+fn silent_session() -> PlayerSession {
     let mut profile = StartupProfile::render_api();
 
     profile.audio_output = AudioOutput::Null;
     profile.hardware_decoding = HardwareDecoding::Off;
 
-    let session = PlayerSession::start(SessionConfig::new(profile)).unwrap();
+    PlayerSession::start(SessionConfig::new(profile)).unwrap()
+}
+
+fn wait_until(what: &str, mut holds: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+
+    while !holds() {
+        assert!(Instant::now() < deadline, "waited in vain: {what}");
+
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn draws_a_picture(render: &SwRenderContext) -> bool {
+    let (width, height, stride) = (64u32, 48u32, 64 * 4);
+
+    let mut words = vec![0u32; stride / 4 * height as usize];
+
+    let pixels =
+        unsafe { std::slice::from_raw_parts_mut(words.as_mut_ptr().cast::<u8>(), words.len() * 4) };
+
+    render.update();
+
+    render
+        .render_into(width, height, SwFormat::Rgb0, stride, pixels)
+        .is_ok()
+        && pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|[red, green, blue, _]| red.max(green).max(blue) > &100)
+}
+
+#[test]
+fn a_paused_film_gets_its_picture_back_with_the_next_render_context() {
+    let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("akaru-player-clips");
+    let clips = generate_clips(&directory).expect("ffmpeg generates the contract clips");
+
+    let session = silent_session();
+    let source = session.render_source();
+    let before = source.create_sw().unwrap();
+
+    drop(session.load(MediaSource::new(clips.chaptered.display().to_string())));
+
+    wait_until("the first picture", || draws_a_picture(&before));
+
+    drop(session.send(PlayerCommand::Pause));
+
+    wait_until("a paused film", || session.snapshot().paused);
+
+    drop(before);
+
+    let after = source.create_sw().unwrap();
+
+    source.show_the_picture_again().unwrap();
+
+    wait_until("the picture after the absence", || draws_a_picture(&after));
+
+    assert!(session.snapshot().paused);
+}
+
+#[test]
+fn frames_render_into_padded_caller_memory_in_both_byte_orders() {
+    let session = silent_session();
     let render = session.render_source().create_sw().unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
 

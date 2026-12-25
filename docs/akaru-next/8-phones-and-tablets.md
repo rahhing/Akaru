@@ -597,7 +597,9 @@ when something in it changes. That is what keeps a phone cool during a film.
   (`GlUnderlayPresenter`), and without OpenGL by the processor. libmpv says no by setting
   `force-window` back to "no". When the surface comes while a film is still loading, libmpv opens its
   window only with the first picture (`FilmWindow::OpensWithTheFilm`), so the presenter goes on asking
-  until then.
+  until then. Whenever Akaru is left, Slint's window goes, and mpv then puts the picture track away.
+  With the next window the presenter switches the track off and on again
+  (`RenderSource::show_the_picture_again`), because mpv still takes it for chosen.
 - The bars of Android are hidden while a film fills the screen (`Form.bars-changed`,
   `AkaruActivity.showBars`). Slint's own full screen isn't used on phones: there it hides nothing and
   only reports the safe edges as zero.
