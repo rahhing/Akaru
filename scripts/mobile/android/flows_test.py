@@ -234,11 +234,13 @@ class ReadTest(StageTest):
 
     def test_a_saved_chapter_is_read_without_its_source(self):
         self.open_the_chapters()
+        self.grant_notifications()
         self.tell_stage("slow/on")
 
         x, y = self.spot(self.topmost("Download"))
 
         self.tap(x, y)
+        self.allow_mobile_data()
         self.until("the ring", lambda: self.saving_ring)
         self.keep("manga ring")
         self.until("the saved chapter", lambda: not self.saving_ring and self.says("aved"), 40)
