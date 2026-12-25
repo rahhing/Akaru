@@ -953,7 +953,7 @@ with a finger, once at 390x844, once at 834x1194 and once at 1194x834:
 | `touch_browse` | turns the seasons of a series of Jellyfin and of Plex, follows the schedule to a title with its related titles and characters, opens a title of Discover, and pastes a web link into Spotlight |
 | `touch_find` | finds a film as the best match and among everything in the library, opens the filters, and hides spoilers |
 | `touch_ask` | asks Seerr for a season |
-| `touch_pair` | pairs with a computer over Akaru Link, plays from its library, joins its watch party and answers in the chat, and pauses and plays what runs there |
+| `touch_pair` | pairs with a computer over Akaru Link, plays from its library, joins its watch party and answers in the chat, and sends it Pause and Play |
 | `touch_host` | chooses the voice of a paired computer, reads a book with it, and reads on with a voice of the device when the computer is gone |
 | `touch_guard` | opens a profile with its PIN |
 | `touch_rest` | leaves a paused film until it is let go and finds it again at its place, also when it is left twice, comes back sooner and finds it untouched, leaves at the end of an episode and finds the next one only after coming back, answers once whether mobile data may be used, and saves power. The state of the phone in it is made up |
