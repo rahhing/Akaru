@@ -441,6 +441,7 @@ fn marked(ui: &AppWindow, wanted: &[&Clickable]) -> BTreeSet<String> {
 
     everywhere(ui, -1);
     state.set_visible(false);
+    slint::platform::update_timers_and_animations();
 
     let resting = looks(ui);
 
@@ -459,7 +460,9 @@ fn marked(ui: &AppWindow, wanted: &[&Clickable]) -> BTreeSet<String> {
         }
 
         place(ui, value);
+        found.extend(lit(&resting, looks(ui), wanted));
 
+        slint::platform::update_timers_and_animations();
         found.extend(lit(&resting, looks(ui), wanted));
     }
 
