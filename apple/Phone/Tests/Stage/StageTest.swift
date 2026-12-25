@@ -197,7 +197,14 @@ class StageTest: FingerTest {
     start()
     wait(for: "Get started", seconds: 40, file: file, line: line)
     press("Get started", file: file, line: line)
-    write(Self.name, in: "Name", file: file, line: line)
+    introduce(Self.name, withServer: brand, file: file, line: line)
+  }
+
+  func introduce(
+    _ name: String, withServer brand: String? = nil, file: StaticString = #filePath,
+    line: UInt = #line
+  ) {
+    write(name, in: "Name", file: file, line: line)
     press("Continue", file: file, line: line)
     wait(for: "Pick a style", file: file, line: line)
     waitUntilKeyboardLeaves(file: file, line: line)
@@ -222,6 +229,13 @@ class StageTest: FingerTest {
   }
 }
 
+struct Planned: Decodable {
+  let title: String
+  let text: String
+  let wait: Double
+  let rings: Bool
+}
+
 struct State: Decodable {
   let files: Int
   let awake: Bool
@@ -231,6 +245,7 @@ struct State: Decodable {
   let playback: Int
   let songs: Bool
   let jumps: Bool
+  let reminders: [Planned]
 }
 
 extension StageTest {
