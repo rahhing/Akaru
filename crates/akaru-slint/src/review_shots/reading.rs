@@ -1206,6 +1206,67 @@ fn following_the_voice_and_scrolling_glide_without_moving_the_saved_position_twi
     assert!(!ui.window().has_active_animations());
 }
 
+#[test]
+fn a_far_line_is_drawn_in_the_first_picture_after_a_jump() {
+    use crate::{BookParagraphData, BookReaderData, TtsData};
+
+    const LINES: i32 = 200;
+
+    let (pump, ui, _context) = super::review_window(1024, 640);
+    let data = ui.global::<BookReaderData>();
+    let speech = ui.global::<TtsData>();
+
+    crate::pages::book_reader::set_book_appearance(&data, Default::default());
+    data.set_chrome(false);
+    data.set_blocks(ModelRc::new(VecModel::from(
+        (0..LINES)
+            .map(|index| BookParagraphData {
+                text: "H".repeat(1 + index as usize % 40).into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_page(PageKind::BookReader);
+    ui.global::<crate::ShellLayout>().set_reduced_motion(true);
+
+    let lines = || lines_of_ink(&pump.pixels.borrow(), pump.width, 0..640).len();
+    let drawn_at_once = |what: &str| {
+        pump.step();
+
+        let first = lines();
+
+        for _ in 0..4 {
+            pump.step();
+        }
+
+        assert!(first > 5, "{first} lines after {what}");
+        assert_eq!(first, lines(), "after {what}");
+    };
+
+    for scroll in [true, false] {
+        data.set_scroll(scroll);
+        for _ in 0..4 {
+            pump.step();
+        }
+
+        for block in [LINES / 2, 0, LINES - 30, 3] {
+            data.set_block(block);
+            data.set_jump_serial(data.get_jump_serial() + 1);
+            drawn_at_once(&format!("a jump to {block}"));
+        }
+
+        speech.set_follow(true);
+        speech.set_section(data.get_section());
+        for paragraph in [LINES / 2, 0, LINES - 30, 3] {
+            speech.set_paragraph(paragraph);
+            speech.set_start(0);
+            speech.set_end(1);
+            drawn_at_once(&format!("the voice went to {paragraph}"));
+        }
+        speech.set_paragraph(-1);
+    }
+}
+
 struct Ink {
     height: usize,
     width: usize,
