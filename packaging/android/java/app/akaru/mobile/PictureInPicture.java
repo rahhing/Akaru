@@ -39,11 +39,13 @@ final class PictureInPicture implements View.OnLayoutChangeListener {
     private static final Rational USUAL = new Rational(16, 9);
     private static final String ITS_PAGE = "android.settings.PICTURE_IN_PICTURE_SETTINGS";
     private static final long GROWN_AT_LAST = 600;
+    private static final long GROWS_BY_ITSELF = 400;
 
     private final Activity activity;
     private final Runnable catchUp;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable grown = this::grown;
+    private final Runnable grow = this::grow;
 
     private VideoSurface surface;
     private PictureInPictureParams film;
@@ -155,6 +157,23 @@ final class PictureInPicture implements View.OnLayoutChangeListener {
 
     void shrinks() {
         heard(SHRINKING);
+    }
+
+    void openedAgain() {
+        if (small) {
+            main.postDelayed(grow, GROWS_BY_ITSELF);
+        }
+    }
+
+    boolean asksToGrow(Intent intent) {
+        return (intent.getFlags() & Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) != 0;
+    }
+
+    private void grow() {
+        if (small) {
+            activity.startActivity(new Intent(activity, activity.getClass())
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        }
     }
 
     void changed(boolean small) {

@@ -1,8 +1,10 @@
 use akaru_app::{
-    CatalogKind, CatalogPlayTarget, DeepLink, ImdbId, LiveChannel, LiveLink, LiveStartPosition,
-    PlayLink, PlayMode, PlayTarget, Profile, ProfileId, ServerId, ServerItemId, Timestamp,
-    link_profile_ref, resolve_link_profile,
+    AutoDownloaderTab, CatalogKind, CatalogPlayTarget, DeepLink, ImdbId, LiveChannel, LiveLink,
+    LiveStartPosition, PlayLink, PlayMode, PlayTarget, Profile, ProfileId, RouteError, ServerId,
+    ServerItemId, Timestamp, link::InviteText, link_profile_ref, resolve_link_profile,
 };
+
+const INVITE: &str = "akaru-link:1:eyJpZCI6WzEsMSwxLDEsMSwxLDEsMSwxLDEsMSwxLDEsMSwxLDFdLCJhZGRyZXNzIjp7ImlkIjoiZWE0YTZjNjNlMjljNTIwYWJlZjU1MDdiMTMyZWM1Zjk5NTQ3NzZhZWJlYmU3YjkyNDIxZWVhNjkxNDQ2ZDIyYyIsImFkZHJzIjpbXX0sInFyIjpbMiwyLDIsMiwyLDIsMiwyLDIsMiwyLDIsMiwyLDIsMl19";
 
 fn item(server: &str, id: &str) -> PlayTarget {
     PlayTarget::Item {
@@ -144,6 +146,39 @@ fn parses_open_and_keeps_external_player_callback_whole() {
 }
 
 #[test]
+fn parses_the_auto_downloader_and_an_invite() {
+    let invite = InviteText::parse(INVITE).unwrap();
+
+    assert_eq!(
+        DeepLink::parse("akaru://auto-downloader"),
+        Ok(DeepLink::AutoDownloader {
+            tab: AutoDownloaderTab::Rules
+        })
+    );
+    assert_eq!(
+        DeepLink::parse("akaru://auto-downloader?tab=queue"),
+        Ok(DeepLink::AutoDownloader {
+            tab: AutoDownloaderTab::Queue
+        })
+    );
+    assert_eq!(
+        DeepLink::parse(&format!("akaru://link?invite={INVITE}")),
+        Ok(DeepLink::Invite(invite.clone()))
+    );
+
+    let link = DeepLink::Invite(invite);
+
+    assert_eq!(DeepLink::parse(&link.to_uri()), Ok(link));
+}
+
+#[test]
+fn refuses_a_link_that_is_too_long() {
+    let link = format!("akaru://open?profile={}", "a".repeat(DeepLink::MAX_LENGTH));
+
+    assert_eq!(DeepLink::parse(&link), Err(RouteError::TooLong));
+}
+
+#[test]
 fn rejects_incomplete_and_malformed_links() {
     for invalid in [
         "https://example.com/play?server=a&id=1",
@@ -165,6 +200,11 @@ fn rejects_incomplete_and_malformed_links() {
         "akaru://live?channel=",
         "akaru://live?channel=4&start=sideways",
         "akaru://play?server=a&id=%E0%A4%A",
+        "akaru://auto-downloader?tab=unknown",
+        "akaru://link",
+        "akaru://link?invite=",
+        "akaru://link?invite=12345678",
+        "akaru://link?invite=akaru-link:1:e30",
     ] {
         assert!(DeepLink::parse(invalid).is_err(), "{invalid}");
     }
@@ -180,6 +220,7 @@ fn round_trips_links_and_preserves_query_precedence() {
         "akaru://play?type=show&plex=5d9c086c46115600200aa2fe&mode=shuffle",
         "akaru://live?channel=KNTV+%26+co&server=abc&start=live",
         "akaru://open?profile=~%2A",
+        "akaru://auto-downloader?tab=settings",
     ] {
         let link = DeepLink::parse(uri).unwrap();
 

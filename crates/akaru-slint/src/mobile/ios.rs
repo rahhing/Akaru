@@ -1,5 +1,6 @@
 mod device_state;
 mod downloads;
+mod links;
 mod motor;
 mod reminders;
 pub mod small_window;
@@ -44,6 +45,7 @@ use slint::{
 pub use self::{
     device_state::device,
     downloads::{downloads_carried, keep_downloads_going, show_seen},
+    links::links,
     motor::tap,
     reminders::reminders,
     voices::offer as offer_voices,
@@ -305,6 +307,7 @@ pub fn shared_folder() -> Option<PathBuf> {
 }
 
 pub fn select_backend() -> Result<(), PlatformError> {
+    links::listen();
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("skia".into())

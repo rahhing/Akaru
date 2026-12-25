@@ -25,6 +25,7 @@ import android.window.OnBackInvokedDispatcher;
 public final class AkaruActivity extends NativeActivity {
     private static final String SLINT = "dev.slint.android.SlintAndroidJavaHelper";
     private static final String SLINT_INPUT = "dev.slint.android.SlintInputView";
+    private static final String SCHEME = "akaru";
     private static final String AS_A_TAB = "android.support.customtabs.extra.SESSION";
 
     @SuppressWarnings("deprecation")
@@ -50,6 +51,10 @@ public final class AkaruActivity extends NativeActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        if (state != null || isFromTheListOfApps()) {
+            forgetLink();
+        }
+
         nameFolders();
         DeviceState.follow(this);
         super.onCreate(state);
@@ -297,7 +302,32 @@ public final class AkaruActivity extends NativeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        setIntent(intent);
+
+        if (!smallWindow.asksToGrow(intent)) {
+            setIntent(intent);
+            smallWindow.openedAgain();
+        }
+    }
+
+    String takeLink(int longest) {
+        Uri link = getIntent().getData();
+
+        if (link == null || !SCHEME.equalsIgnoreCase(link.getScheme())) {
+            return null;
+        }
+
+        String text = link.toString();
+
+        forgetLink();
+        return text.substring(0, Math.min(text.length(), longest));
+    }
+
+    private boolean isFromTheListOfApps() {
+        return (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+    }
+
+    private void forgetLink() {
+        setIntent(new Intent(getIntent()).setData(null));
     }
 
     void leave() {

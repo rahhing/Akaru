@@ -5,6 +5,7 @@ import { PillButton } from "parts.slint";
 
 export component SmallWindowNotice inherits Rectangle {
     in property <length> gap: 18px;
+    in property <bool> quiet;
     property <bool> open: VideoData.pip-active;
     property <float> presence: root.open ? 1 : 0;
 
@@ -13,7 +14,7 @@ export component SmallWindowNotice inherits Rectangle {
     opacity: root.presence;
     background: Overlay.dark;
 
-    VerticalLayout {
+    if !root.quiet: VerticalLayout {
         alignment: center;
         padding-left: 24px;
         padding-right: 24px;

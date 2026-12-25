@@ -8,7 +8,8 @@ from device import APP, Frame
 from finger_test import FingerTest
 
 EPISODES = ["Opening Signal", "Second Signal", "The Long Pier", "Low Water"]
-TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
+ASKS_ABOUT_NOTIFICATIONS = 33
+ALLOW, REFUSE = "Allow", "Don’t allow"
 SHARED = f"/sdcard/Android/data/{APP}/files"
 TOKEN = "stand-in.eyJleHAiOjQxMDI0NDQ4MDB9.signature"
 
@@ -111,6 +112,32 @@ class StageTest(FingerTest):
         self.press("Use mobile data")
         self.wait_until_gone("Use mobile data")
 
+    def frame_in(self, package, name):
+        return next(
+            (
+                thing["frame"]
+                for thing in self.device.ask(do="look")["things"]
+                if package in thing["package"] and name in (thing["name"], thing["value"])
+            ),
+            None,
+        )
+
+    def press_in(self, package, name):
+        x, y, width, height = self.until(name, lambda: self.frame_in(package, name))
+
+        self.device.shell(f"input tap {x + width / 2:.0f} {y + height / 2:.0f}")
+
+    def answer(self, answer):
+        self.until("the question", lambda: self.frame_in("permission", answer))
+        self.rest(0.6)
+        self.keep("question")
+        self.press_in("permission", answer)
+        self.until("the answer", lambda: not self.frame_in("permission", answer))
+
+    def allow_notifications(self):
+        if int(self.device.shell("getprop ro.build.version.sdk")) >= ASKS_ABOUT_NOTIFICATIONS:
+            self.answer(ALLOW)
+
     def connect_anilist(self):
         self.go_to("Settings")
         self.press("Accounts and sharing")
@@ -127,9 +154,7 @@ class StageTest(FingerTest):
     def connect_plex(self):
         self.press("Plex")
         self.until("the page of Plex in the browser", lambda: not self.things, 20)
-        self.rest(2)
         self.keep("plex in the browser")
-        self.come_back()
         self.wait("Continue", 30)
         self.rest(0.6)
         self.keep("plex connected")
@@ -174,19 +199,6 @@ class StageTest(FingerTest):
         self.press("Go to Home")
         self.wait_until_gone("Where to start")
         self.rest(1)
-
-    def connect_anilist(self):
-        self.go_to("Settings")
-        self.press("Accounts and sharing")
-        self.press("Profiles and accounts, Manage")
-        self.wait("Media servers")
-        self.rest(0.8)
-        self.press("Paste a token instead")
-        self.write(TOKEN, "Token")
-        self.press("Sign in")
-        self.wait("Sign out")
-        self.wait_until_keyboard_leaves()
-        self.rest(0.6)
 
     @staticmethod
     def name_of(episode):

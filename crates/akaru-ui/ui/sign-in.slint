@@ -173,18 +173,18 @@ export component SignInPage inherits Rectangle {
                     text <=> root.server-url;
                     focused: root.focused(0);
                     claimed => { root.field-claimed(0); }
-                    accepted => { root.submit(); }
+                    accepted => { if Form.touch { name-field.activate(); } else { root.submit(); } }
                 }
 
-                TextField {
+                name-field := TextField {
                     label: "Username";
                     text <=> root.username;
                     focused: root.focused(1);
                     claimed => { root.field-claimed(1); }
-                    accepted => { root.submit(); }
+                    accepted => { if Form.touch { secret-field.activate(); } else { root.submit(); } }
                 }
 
-                TextField {
+                secret-field := TextField {
                     label: "Password";
                     password: true;
                     text <=> root.password;

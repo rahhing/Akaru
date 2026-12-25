@@ -213,7 +213,7 @@ export component ChoiceRow inherits PressPane {
     in property <bool> done;
 
     name: root.title;
-    height: 76px;
+    height: Form.slim ? max(76px, words.preferred-height + 28px) : 76px;
 
     HorizontalLayout {
         padding-left: root.inset;
@@ -226,7 +226,7 @@ export component ChoiceRow inherits PressPane {
             brand: root.brand;
         }
 
-        VerticalLayout {
+        words := VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 3px;

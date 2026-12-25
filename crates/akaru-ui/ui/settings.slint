@@ -1099,14 +1099,16 @@ component ClientSheet inherits Modal {
     TextField {
         label: "Address";
         text <=> SettingsData.torrent-client-url;
+        accepted => { if Form.touch { client-user.activate(); } }
     }
 
-    TextField {
+    client-user := TextField {
         label: "Username";
         text <=> SettingsData.torrent-client-user;
+        accepted => { if Form.touch { client-password.activate(); } }
     }
 
-    TextField {
+    client-password := TextField {
         label: "Password";
         placeholder: "Leave blank to keep the current password";
         password: true;

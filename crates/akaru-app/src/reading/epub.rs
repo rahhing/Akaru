@@ -477,8 +477,6 @@ fn collect_blocks(selection: &Selection, blocks: &mut Vec<BookBlock>, depth: usi
 
     let start = blocks.len();
 
-    // Each recursive call handles exactly one node. Inspect its borrowed tag
-    // once instead of compiling several CSS selectors per block and text node.
     let tag = selection.tag_name();
 
     if matches!(

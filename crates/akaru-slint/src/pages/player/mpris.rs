@@ -602,7 +602,11 @@ fn previous_request(playback: &Prepared) -> Option<Previous> {
         .map(Previous::Request)
 }
 
-pub(super) fn length(playback: &Prepared, index: usize, snapshot: &PlayerSnapshot) -> Option<Duration> {
+pub(super) fn length(
+    playback: &Prepared,
+    index: usize,
+    snapshot: &PlayerSnapshot,
+) -> Option<Duration> {
     playback
         .remote
         .as_ref()
