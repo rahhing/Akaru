@@ -77,6 +77,10 @@ class FingerTest(unittest.TestCase):
         return things
 
     @property
+    def places(self):
+        return [(thing.name, place_of(thing)) for thing in self.things]
+
+    @property
     def foot(self):
         return self.keyboard.y if self.keyboard else self.screen.bottom - self.bar
 
@@ -203,10 +207,16 @@ class FingerTest(unittest.TestCase):
                 None,
             )
 
-        for _ in range(20):
+        way = -1
+
+        for _ in range(24):
             if look():
                 return self.until(name, self.settled(look))
-            self.drag(self.at(across, 0.65), down=-self.screen.height * 0.3)
+
+            before = self.places
+            self.drag(self.at(across, 0.5 - way * 0.15), down=way * self.screen.height * 0.3)
+            if self.places == before:
+                way = -way
         self.keep(f"no {name}")
         self.tell(f"no {name}")
         self.fail(f"found no {name}")
