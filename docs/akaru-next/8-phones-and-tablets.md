@@ -957,7 +957,10 @@ use a folder made elsewhere. `--voices FOLDER` offers the files that
 `scripts/mobile/fetch-voices.sh FOLDER` downloads. While it runs, `GET /stage/heard/SERVICE` lists
 what a service was asked, and `POST /stage/again` starts from the beginning; `close/SERVICE`,
 `open/SERVICE`, `slow/on`, `slow/off`, `season` and `invite` change what happens. After
-`busy/SECONDS` a film's file is refused with that `Retry-After`, until `busy/0`.
+`busy/SECONDS` a film's file is refused with that `Retry-After`, until `busy/0`. With the feature
+`link`, `party/begin` lets the made-up computer host a watch party for every device paired with it,
+`party/hold` pauses its film, `party/go-on` plays it again, and `GET /stage/party` tells who is
+there, where the film stands and what was written.
 
 A phone build with the feature takes `--stage http://127.0.0.1:4700` and, because no page connects
 the smaller trackers yet, `--every-tracker`, which signs in to all four. A desktop build never takes
