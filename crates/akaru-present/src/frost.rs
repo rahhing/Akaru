@@ -1057,4 +1057,243 @@ mod tests {
         assert!(Sample::new(region(0.0), WINDOW).is_none());
         assert_eq!(Sample::new(region(1.4), WINDOW).unwrap().strength, 1.0);
     }
+
+    #[cfg(target_os = "linux")]
+    mod drawing {
+        use std::{cell::RefCell, convert::Infallible, ffi::c_void, num::NonZeroU32, rc::Rc};
+
+        use akaru_player::GlTarget;
+        use glow::HasContext;
+        use khronos_egl as egl;
+
+        use super::super::{Effects, FrostFrame, FrostPass, FrostRegion, Target, VideoFrame};
+
+        const PLATFORM_SURFACELESS: egl::Enum = 0x31dd;
+        const SIZE: [i32; 2] = [640, 360];
+        const FILM: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
+        const FILM_PIXEL: [u8; 4] = [0, 255, 0, 255];
+
+        struct Stage {
+            gl: Rc<glow::Context>,
+            window: Target,
+            frost: FrostPass,
+            drawn: RefCell<Vec<GlTarget>>,
+            api: egl::DynamicInstance<egl::EGL1_5>,
+            display: egl::Display,
+            context: egl::Context,
+        }
+
+        impl Stage {
+            fn open() -> Option<Self> {
+                let api = unsafe { egl::DynamicInstance::<egl::EGL1_5>::load_required() }.ok()?;
+                let display = unsafe {
+                    api.get_platform_display(
+                        PLATFORM_SURFACELESS,
+                        egl::DEFAULT_DISPLAY,
+                        &[egl::ATTRIB_NONE],
+                    )
+                }
+                .ok()?;
+
+                api.initialize(display).ok()?;
+                api.bind_api(egl::OPENGL_API).ok()?;
+
+                let config = api
+                    .choose_first_config(
+                        display,
+                        &[egl::RENDERABLE_TYPE, egl::OPENGL_BIT, egl::NONE],
+                    )
+                    .ok()??;
+                let context = api
+                    .create_context(
+                        display,
+                        config,
+                        None,
+                        &[
+                            egl::CONTEXT_MAJOR_VERSION,
+                            3,
+                            egl::CONTEXT_MINOR_VERSION,
+                            3,
+                            egl::NONE,
+                        ],
+                    )
+                    .ok()?;
+
+                api.make_current(display, None, None, Some(context)).ok()?;
+
+                let gl = Rc::new(unsafe {
+                    glow::Context::from_loader_function(|name| {
+                        api.get_proc_address(name)
+                            .map_or(std::ptr::null(), |function| function as *const c_void)
+                    })
+                });
+                let mut window = Target::new(&gl).ok()?;
+
+                window.reserve(SIZE, glow::RGBA8).ok()?;
+
+                Some(Self {
+                    gl,
+                    window,
+                    frost: FrostPass::default(),
+                    drawn: RefCell::default(),
+                    api,
+                    display,
+                    context,
+                })
+            }
+
+            fn draw(&mut self, size: [i32; 2], effects: Effects<'_>, film_changed: bool) {
+                let frame = FrostFrame {
+                    framebuffer: Some(self.window.framebuffer),
+                    size,
+                    origin: [0.0; 2],
+                    format: glow::RGBA8,
+                };
+                let (gl, drawn) = (&self.gl, &self.drawn);
+
+                let done = self.frost.draw(gl, frame, effects, film_changed, |target| {
+                    drawn.borrow_mut().push(target);
+                    unsafe {
+                        gl.bind_framebuffer(
+                            glow::FRAMEBUFFER,
+                            NonZeroU32::new(target.framebuffer as u32).map(glow::NativeFramebuffer),
+                        );
+                        gl.clear_color(FILM[0], FILM[1], FILM[2], FILM[3]);
+                        gl.clear(glow::COLOR_BUFFER_BIT);
+                    }
+                    Ok::<_, Infallible>(())
+                });
+
+                assert!(done.is_ok());
+                assert!(!self.frost.failed());
+            }
+
+            fn pixel(&self, x: i32, y: i32) -> [u8; 4] {
+                let mut pixel = [0; 4];
+
+                unsafe {
+                    self.gl
+                        .bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.window.framebuffer));
+                    self.gl.read_pixels(
+                        x,
+                        y,
+                        1,
+                        1,
+                        glow::RGBA,
+                        glow::UNSIGNED_BYTE,
+                        glow::PixelPackData::Slice(Some(&mut pixel)),
+                    );
+                }
+
+                pixel
+            }
+
+            fn films(&self) -> usize {
+                self.drawn.borrow().len()
+            }
+        }
+
+        impl Drop for Stage {
+            fn drop(&mut self) {
+                self.frost = FrostPass::default();
+
+                let _ = self.api.destroy_context(self.display, self.context);
+            }
+        }
+
+        fn moved(shrink: f32) -> Effects<'static> {
+            Effects {
+                placed: Some(VideoFrame {
+                    x: 60.0 * shrink,
+                    y: 40.0 * shrink,
+                    width: 640.0 - 240.0 * shrink,
+                    height: 360.0 - 135.0 * shrink,
+                    radius: 18.0 * shrink,
+                }),
+                regions: &[],
+            }
+        }
+
+        #[test]
+        fn moving_the_film_draws_it_once() {
+            let Some(mut stage) = Stage::open() else {
+                return;
+            };
+
+            for step in 0..12 {
+                stage.draw(SIZE, moved(step as f32 / 11.0), false);
+            }
+
+            assert_eq!(stage.films(), 1);
+            assert_eq!(stage.pixel(200, 200), FILM_PIXEL);
+            assert!(stage.pixel(620, 20)[1] < 120);
+        }
+
+        #[test]
+        fn a_new_picture_or_a_new_size_draws_the_film_again() {
+            let Some(mut stage) = Stage::open() else {
+                return;
+            };
+
+            stage.draw(SIZE, moved(0.5), false);
+            stage.draw(SIZE, moved(0.6), true);
+
+            assert_eq!(stage.films(), 2);
+
+            stage.draw([320, 180], moved(0.6), false);
+            stage.draw([320, 180], moved(0.7), false);
+
+            assert_eq!(stage.films(), 3);
+
+            let last = *stage.drawn.borrow().last().unwrap();
+
+            assert_eq!((last.width, last.height), (320, 180));
+        }
+
+        #[test]
+        fn a_film_without_effects_goes_straight_to_the_window() {
+            let Some(mut stage) = Stage::open() else {
+                return;
+            };
+            let window = stage.window.framebuffer.0.get() as i32;
+
+            stage.draw(SIZE, moved(0.5), false);
+            stage.draw(SIZE, Effects::default(), false);
+
+            assert_eq!(stage.drawn.borrow()[1].framebuffer, window);
+            assert_eq!(stage.pixel(620, 20), FILM_PIXEL);
+
+            stage.draw(SIZE, moved(0.5), false);
+
+            assert_eq!(stage.films(), 3);
+            assert_ne!(stage.drawn.borrow()[2].framebuffer, window);
+        }
+
+        #[test]
+        fn a_glass_panel_over_a_resting_film_keeps_the_film_around_it() {
+            let Some(mut stage) = Stage::open() else {
+                return;
+            };
+            let regions = [FrostRegion {
+                x: 400.0,
+                y: 40.0,
+                width: 200.0,
+                height: 200.0,
+                radius: 20.0,
+                scale: 1.0,
+                strength: 1.0,
+            }];
+            let effects = Effects {
+                placed: None,
+                regions: &regions,
+            };
+
+            stage.draw(SIZE, effects, false);
+            stage.draw(SIZE, effects, false);
+
+            assert_eq!(stage.films(), 1);
+            assert_eq!(stage.pixel(20, 20), FILM_PIXEL);
+            assert!(stage.pixel(500, 220)[1] > 200);
+        }
+    }
 }
