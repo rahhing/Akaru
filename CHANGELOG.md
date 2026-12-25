@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed films that stood still right after they opened when the server needed a moment to
+  send them. The audio and the subtitles are now chosen before a film starts, not after.
 - Showed the next episode of a show in Continue watching when the show was watched in the
   last two weeks. It used to stay in Next up until the episode was started.
 - Brought Continue watching up to date after every film: Home used to load before the

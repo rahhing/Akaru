@@ -7,6 +7,7 @@ pub(crate) struct LoadedTracks {
     audio_decided: bool,
     subtitle_decided: bool,
     considered: Vec<Track>,
+    first: TrackSelection,
 }
 
 impl LoadedTracks {
@@ -17,6 +18,7 @@ impl LoadedTracks {
             audio_decided: false,
             subtitle_decided: side_files.iter().any(|subtitle| subtitle.shown),
             considered: Vec::new(),
+            first: TrackSelection::KEEP,
         }
     }
 
@@ -41,6 +43,20 @@ impl LoadedTracks {
         }
     }
 
+    pub(crate) fn first_selection(&mut self, tracks: &[Track]) -> Option<TrackSelection> {
+        let wanted = select_tracks(tracks, &self.plan);
+        let unless = |decided: bool, choice| {
+            if decided { TrackChoice::Keep } else { choice }
+        };
+
+        self.first = TrackSelection {
+            audio: unless(self.audio_decided, wanted.audio),
+            subtitle: unless(self.subtitle_decided, wanted.subtitle),
+        };
+
+        (self.first != TrackSelection::KEEP).then_some(self.first)
+    }
+
     pub(crate) fn selection(&mut self, tracks: &[Track]) -> Option<TrackSelection> {
         let settled = self.audio_decided && self.subtitle_decided;
 
@@ -51,7 +67,7 @@ impl LoadedTracks {
         self.considered = tracks.to_vec();
 
         let wanted = select_tracks(tracks, &self.plan);
-        let changed = |choice, kind, decided: bool| {
+        let changed = |choice, kind, first, decided: bool| {
             let selected = tracks
                 .iter()
                 .find(|track| track.kind == kind && track.is_selected)
@@ -62,7 +78,7 @@ impl LoadedTracks {
                 TrackChoice::Select(id) => selected == Some(id),
             };
 
-            if decided || already {
+            if decided || already || choice == first {
                 TrackChoice::Keep
             } else {
                 choice
@@ -70,8 +86,18 @@ impl LoadedTracks {
         };
 
         let selection = TrackSelection {
-            audio: changed(wanted.audio, TrackKind::Audio, self.audio_decided),
-            subtitle: changed(wanted.subtitle, TrackKind::Subtitle, self.subtitle_decided),
+            audio: changed(
+                wanted.audio,
+                TrackKind::Audio,
+                self.first.audio,
+                self.audio_decided,
+            ),
+            subtitle: changed(
+                wanted.subtitle,
+                TrackKind::Subtitle,
+                self.first.subtitle,
+                self.subtitle_decided,
+            ),
         };
 
         (selection != TrackSelection::KEEP).then_some(selection)
@@ -154,6 +180,29 @@ mod tests {
             Some(TrackSelection {
                 audio: TrackChoice::Select(TrackId(2)),
                 subtitle: TrackChoice::Keep,
+            })
+        );
+        assert_eq!(loaded.selection(&tracks), None);
+    }
+
+    #[test]
+    fn what_was_chosen_before_the_start_is_not_chosen_again() {
+        let mut loaded = LoadedTracks::new(english(), &[]);
+        let mut tracks = episode();
+
+        for track in &mut tracks {
+            track.is_selected = false;
+        }
+
+        let first = loaded.first_selection(&tracks);
+
+        loaded.file_opened();
+
+        assert_eq!(
+            first,
+            Some(TrackSelection {
+                audio: TrackChoice::Select(TrackId(2)),
+                subtitle: TrackChoice::Select(TrackId(1)),
             })
         );
         assert_eq!(loaded.selection(&tracks), None);

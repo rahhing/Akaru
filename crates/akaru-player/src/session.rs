@@ -14,7 +14,7 @@ use std::{
 use crate::{
     command::{
         ADD_SUBTITLE, CommandPlan, LocalUpdate, MpvOp, PlayerCommand, amplify, compile,
-        release_output, reopen_output, subtitle_op, wake_output,
+        first_tracks, release_output, reopen_output, subtitle_op, wake_output,
     },
     completion::{Completer, Completion, completion_pair},
     error::{MpvErrorCode, PlayerError},
@@ -93,6 +93,7 @@ impl PlayerSession {
         for property in ObservedProperty::ALL {
             core.observe(property.userdata(), property.name())?;
         }
+        core.stop_before_playing()?;
 
         let snapshot = Arc::new(SnapshotCell::new(PlayerSnapshot::new(id)));
         let shutdown = Arc::new(AtomicBool::new(false));
@@ -220,6 +221,7 @@ enum GroupDone {
     Caller(Completer<()>),
     AudioReload(u64),
     SideFile { entry: i64 },
+    BeforePlaying { hook: u64 },
     Internal,
 }
 
@@ -549,6 +551,7 @@ impl EventLoop {
                 self.audio.complete_reload(generation);
             }
             GroupDone::SideFile { entry } => self.add_side_file(entry),
+            GroupDone::BeforePlaying { hook } => self.core.go_on_playing(hook),
             GroupDone::Internal => {}
         }
     }
@@ -713,6 +716,7 @@ impl EventLoop {
                     self.add_side_file(entry);
                 }
             }
+            MpvEvent::Hook { id } => self.choose_first_tracks(id),
             MpvEvent::Idle => {}
             MpvEvent::VideoReconfig => self.emit(PlayerEvent::VideoReconfigured),
             MpvEvent::AudioReconfig => self.keep_amplified(),
@@ -771,6 +775,26 @@ impl EventLoop {
             }
             _ => {}
         }
+    }
+
+    fn choose_first_tracks(&mut self, hook: u64) {
+        if let Ok(value) = self
+            .core
+            .get_property_node(ObservedProperty::TrackList.name())
+        {
+            let changes = fold_property(&mut self.working, ObservedProperty::TrackList, &value);
+
+            self.changes.insert(changes);
+        }
+
+        let plan = self
+            .tracks
+            .as_mut()
+            .and_then(|tracks| tracks.first_selection(&self.working.tracks))
+            .map(first_tracks)
+            .unwrap_or_default();
+
+        self.submit(plan, GroupDone::BeforePlaying { hook });
     }
 
     fn apply_track_plan(&mut self) {

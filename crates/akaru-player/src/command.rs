@@ -214,13 +214,32 @@ fn track_value(target: TrackTarget) -> PropertyValue {
     }
 }
 
+fn chosen_track(choice: TrackChoice) -> Option<PropertyValue> {
+    match choice {
+        TrackChoice::Keep => None,
+        TrackChoice::Select(id) => Some(track_value(TrackTarget::Track(id))),
+        TrackChoice::Off => Some(track_value(TrackTarget::Off)),
+    }
+}
+
 fn choice_op(kind: TrackKind, choice: TrackChoice) -> Option<MpvOp> {
-    let target = match choice {
-        TrackChoice::Keep => return None,
-        TrackChoice::Select(id) => TrackTarget::Track(id),
-        TrackChoice::Off => TrackTarget::Off,
-    };
-    Some(MpvOp::set(kind.selector_property(), track_value(target)))
+    chosen_track(choice).map(|track| MpvOp::set(kind.selector_property(), track))
+}
+
+pub(crate) fn first_tracks(selection: TrackSelection) -> CommandPlan {
+    let ops = [
+        (TrackKind::Audio, selection.audio),
+        (TrackKind::Subtitle, selection.subtitle),
+    ]
+    .into_iter()
+    .filter_map(|(kind, choice)| {
+        let name = format!("file-local-options/{}", kind.selector_property());
+
+        chosen_track(choice).map(|track| MpvOp::set(&name, track))
+    })
+    .collect();
+
+    CommandPlan::ops(ops)
 }
 
 pub(crate) const SPEED_RANGE: (f64, f64) = (0.25, 4.0);

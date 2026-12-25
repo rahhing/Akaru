@@ -42,6 +42,8 @@ pub enum PlayerError {
     CreateFailed,
     #[error("the player couldn’t start. Restart Akaru")]
     InitializeFailed(MpvErrorCode),
+    #[error("mpv does not stop before a file plays: {0}")]
+    HookRefused(MpvErrorCode),
     #[error("mpv rejected option {name}: {code}")]
     OptionRejected { name: String, code: MpvErrorCode },
     #[error("mpv rejected stream protocol {scheme}: {code}")]
