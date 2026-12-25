@@ -6,6 +6,8 @@ LONGER_THAN_THE_DECODER_STAYS = 100
 ANDROIDS_PICTURE_OF_THE_APP_IS_GONE = 3
 LIT = 60
 ALIKE = 4
+NOT_THERE_YET = 0.8
+QUESTION = "Why won’t this play?"
 
 
 class FilmTest(StageTest):
@@ -81,3 +83,35 @@ class FilmTest(StageTest):
         self.play(2)
         self.see_film()
         self.keep("another episode")
+
+    def test_a_film_that_breaks_off_goes_on_where_it_was(self):
+        self.break_off("close/jellyfin", "open/jellyfin", "The server didn’t send the film")
+
+    def test_a_film_goes_on_after_its_server_was_out_of_reach(self):
+        self.break_off("dead/on", "dead/off", "Can’t reach the server")
+
+    def break_off(self, leaving, returning, reason):
+        self.leave_film()
+        self.tell_stage("slow/on")
+        self.play(1)
+        self.tell_stage(leaving)
+        self.seek(NOT_THERE_YET)
+        self.wait("Reconnecting…", 60)
+        self.keep(f"reconnecting {reason}")
+        self.wait(QUESTION, 40)
+        self.rest(0.7)
+        self.keep(f"broken off {reason}")
+        self.assertTrue(self.says(reason))
+        self.tell_stage("slow/off")
+        self.tell_stage(returning)
+        self.press("Try again")
+        self.wait_until_gone(QUESTION)
+
+        def is_there():
+            self.show_controls()
+
+            return abs(self.progress - NOT_THERE_YET) < 0.06
+
+        self.until("the film at its place", is_there, 30)
+        self.see_film()
+        self.keep(f"after trying again {reason}")

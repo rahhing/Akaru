@@ -246,6 +246,49 @@ final class WatchTests: StageTest {
     XCTAssertEqual(state()?.title, "")
   }
 
+  func testAFilmThatBreaksOffGoesOnWhereItWas() {
+    breakOff(by: "close/jellyfin", until: "open/jellyfin", saying: "The server didn’t send the film")
+  }
+
+  func testAFilmGoesOnAfterItsServerWasOutOfReach() {
+    breakOff(by: "dead/on", until: "dead/off", saying: "Can’t reach the server")
+  }
+
+  private func breakOff(by leaving: String, until returning: String, saying reason: String) {
+    let place = 0.8
+    let question = "Why won’t this play?"
+
+    begin(withServer: "Jellyfin")
+    openSeries()
+    tellStage("slow/on")
+    play(0)
+    tellStage(leaving)
+    seek(to: place)
+    wait(for: "Reconnecting…", seconds: 60)
+    keep("film reconnecting")
+    wait(for: question, seconds: 40)
+    rest(0.7)
+    keep("film broken off")
+    tell("film broken off")
+    XCTAssertTrue(says(reason))
+    tellStage("slow/off")
+    tellStage(returning)
+    press("Try again")
+    waitUntilGone(question)
+    until("the film at its place", seconds: 30) {
+      showControls()
+      return abs(progress - place) < 0.06
+    }
+    keep("film after trying again")
+
+    let from = progress
+
+    rest(3)
+    showControls()
+    XCTAssertGreaterThan(progress, from, "the film stands still")
+    leaveFilm()
+  }
+
   func testLeavingTheAppPausesTheFilm() {
     begin(withServer: "Jellyfin")
     if hasSmallWindow { choose("Small window when you leave Akaru", on: false) }
