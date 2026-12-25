@@ -1310,10 +1310,15 @@ UI ─────────────────────────�
   `PlayerSession::open(media, config)` is the one-call form. A session that renders through
   `vo=libmpv` must create its render context from `session.render_source()` **before** the first
   `loadfile`, so presenters start the session, attach, and load when ready.
-- The video playback profile keeps the mpv audio stream open during a pause and feeds
-  silence through it. PipeWire and similar outputs therefore remain ready, so sound and
-  picture resume together after a long pause. Thumbnail, audio-only and null-output
-  profiles do not enable this behavior.
+- **The sound output during a pause** (`output_rest.rs`). A desktop puts an output that plays
+  nothing to sleep after about five seconds, and waking it swallows the first moment of sound: with
+  EasyEffects in between, 110 to 130 ms on PipeWire even with a virtual card that wakes at once, and
+  more with real hardware. The video profile therefore feeds silence while the film is paused
+  (`audio-stream-silence`), so sound is back within 5 ms. After ten minutes the session lets the
+  output go, so a forgotten film does not hold it. Play then reopens it, seeks to the same spot and
+  waits 300 ms before it unpauses, so sound and picture start together. A pause during that wait
+  wins. Only `StartupProfile::render_api` has these limits (`output_rest`); seeking and lip sync
+  measured the same with and without them.
 - **Louder than the source.** Up to 100 % the volume is mpv's own and no filter is in the chain.
   Above that mpv stays at 100 and one labelled filter, `@akaru-loudness`, adds up to 9 dB in even
   steps, followed by a limiter at 0.97 of full scale so peaks do not clip. The gain moves by at most

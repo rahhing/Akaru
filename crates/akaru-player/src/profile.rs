@@ -1,3 +1,5 @@
+use crate::output_rest::OutputRestLimits;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VideoOutput {
     Disabled,
@@ -76,8 +78,11 @@ pub struct StartupProfile {
     pub log_level: LogLevel,
     pub precise_seeks: bool,
     pub start_paused: bool,
+    pub output_rest: Option<OutputRestLimits>,
     pub extra: Vec<(String, String)>,
 }
+
+pub(crate) const KEEP_OUTPUT_AWAKE: &str = "audio-stream-silence";
 
 pub const COMMON_OPTIONS: &[(&str, &str)] = &[
     ("ytdl", "no"),
@@ -104,6 +109,7 @@ impl StartupProfile {
             log_level: LogLevel::Info,
             precise_seeks: true,
             start_paused: false,
+            output_rest: None,
             extra: Vec::new(),
         }
     }
@@ -118,10 +124,8 @@ impl StartupProfile {
             log_level: LogLevel::Info,
             precise_seeks: true,
             start_paused: false,
-            extra: vec![
-                ("video-timing-offset".into(), "0".into()),
-                ("audio-stream-silence".into(), "yes".into()),
-            ],
+            output_rest: Some(OutputRestLimits::default()),
+            extra: vec![("video-timing-offset".into(), "0".into())],
         }
     }
 
@@ -135,6 +139,7 @@ impl StartupProfile {
             log_level: LogLevel::Info,
             precise_seeks: true,
             start_paused: false,
+            output_rest: None,
             extra: vec![
                 ("force-window".into(), "no".into()),
                 ("audio-display".into(), "no".into()),
@@ -154,6 +159,7 @@ impl StartupProfile {
             log_level: LogLevel::Warn,
             precise_seeks: false,
             start_paused: true,
+            output_rest: None,
             extra: vec![
                 ("sid".into(), "no".into()),
                 ("cache".into(), "no".into()),
@@ -220,6 +226,9 @@ impl StartupProfile {
             "pause".into(),
             if self.start_paused { "yes" } else { "no" }.into(),
         ));
+        if self.output_rest.is_some() {
+            options.push((KEEP_OUTPUT_AWAKE.into(), "yes".into()));
+        }
         options.extend(self.extra.iter().cloned());
         options
     }
@@ -278,11 +287,20 @@ mod tests {
     }
 
     #[test]
-    fn playback_profiles_keep_audio_open_while_paused() {
-        let profile = StartupProfile::render_api();
-        let options = profile.options();
+    fn only_video_playback_keeps_the_output_awake() {
+        let video = StartupProfile::render_api().options();
 
-        assert_eq!(value(&options, "audio-stream-silence"), Some("yes"));
+        assert_eq!(value(&video, KEEP_OUTPUT_AWAKE), Some("yes"));
+
+        for profile in [
+            StartupProfile::headless(),
+            StartupProfile::audio_only(),
+            StartupProfile::thumbnail(),
+        ] {
+            let options = profile.options();
+
+            assert_eq!(value(&options, KEEP_OUTPUT_AWAKE), None, "{}", profile.name);
+        }
     }
 
     #[test]

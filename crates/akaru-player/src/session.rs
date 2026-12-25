@@ -13,7 +13,8 @@ use std::{
 
 use crate::{
     command::{
-        ADD_SUBTITLE, CommandPlan, LocalUpdate, MpvOp, PlayerCommand, amplify, compile, subtitle_op,
+        ADD_SUBTITLE, CommandPlan, LocalUpdate, MpvOp, PlayerCommand, amplify, compile,
+        release_output, reopen_output, subtitle_op, wake_output,
     },
     completion::{Completer, Completion, completion_pair},
     error::{MpvErrorCode, PlayerError},
@@ -21,6 +22,7 @@ use crate::{
     loudness::FULL_VOLUME,
     media::{ExternalSubtitle, LoadMode, MediaSource},
     mpv::{EndFileReason, MpvEvent, MpvHandle, NodeValue, PropertyValue, ProtocolStream},
+    output_rest::{OutputRest, RestAction},
     policy::{
         AudioOutputTransition, AudioRecoveryState, AudioReloadReason, ErrorEndFileHold,
         HangVerdict, OperationKind, hang_verdict, next_hang_deadline,
@@ -258,6 +260,8 @@ struct EventLoop {
     next_group: u64,
     hold: ErrorEndFileHold<PlayerEvent>,
     audio: AudioRecoveryState,
+    rest: OutputRest,
+    waiting_to_play: Option<Completer<()>>,
     condemned: bool,
 }
 
@@ -286,6 +290,8 @@ impl EventLoop {
             next_group: 1,
             hold: ErrorEndFileHold::default(),
             audio: AudioRecoveryState::new(Instant::now()),
+            rest: OutputRest::new(config.profile.output_rest),
+            waiting_to_play: None,
             condemned: false,
         }
     }
@@ -328,6 +334,7 @@ impl EventLoop {
         let audio = self.audio.next_deadline();
         hang.into_iter()
             .chain(audio)
+            .chain(self.rest.next_deadline())
             .min()
             .map(|deadline| deadline.saturating_duration_since(now))
     }
@@ -340,6 +347,27 @@ impl EventLoop {
             }
 
             let plan = match command {
+                RequestCommand::Player(PlayerCommand::Play | PlayerCommand::TogglePause)
+                    if self.rest.is_released() =>
+                {
+                    self.waiting_to_play = Some(completer);
+                    self.rest.wake(Instant::now());
+                    self.submit(wake_output(), GroupDone::Internal);
+                    continue;
+                }
+                RequestCommand::Player(PlayerCommand::Play) if self.rest.is_waking() => {
+                    self.answer_waiting_play();
+                    self.waiting_to_play = Some(completer);
+                    continue;
+                }
+                RequestCommand::Player(PlayerCommand::Pause | PlayerCommand::TogglePause)
+                    if self.rest.is_waking() =>
+                {
+                    self.rest.stay_paused(Instant::now());
+                    self.answer_waiting_play();
+                    completer.complete(Ok(()));
+                    continue;
+                }
                 RequestCommand::Player(command) => {
                     if let Some(tracks) = &mut self.tracks {
                         tracks.heed(&command);
@@ -354,6 +382,29 @@ impl EventLoop {
                 Ok(plan) => self.submit(plan, GroupDone::Caller(completer)),
                 Err(error) => completer.complete(Err(error)),
             }
+        }
+    }
+
+    fn answer_waiting_play(&mut self) {
+        if let Some(completer) = self.waiting_to_play.take() {
+            completer.complete(Ok(()));
+        }
+    }
+
+    fn continue_rest(&mut self, now: Instant) {
+        match self.rest.next_action(now) {
+            Some(RestAction::Release) => self.submit(release_output(), GroupDone::Internal),
+            Some(RestAction::Play) => {
+                let done = self
+                    .waiting_to_play
+                    .take()
+                    .map_or(GroupDone::Internal, GroupDone::Caller);
+
+                if let Ok(plan) = compile(&PlayerCommand::Play, &self.working) {
+                    self.submit(plan, done);
+                }
+            }
+            None => {}
         }
     }
 
@@ -602,6 +653,11 @@ impl EventLoop {
                 userdata, error, ..
             } => self.reply(userdata, error, &NodeValue::None),
             MpvEvent::StartFile { playlist_entry_id } => {
+                if self.rest.is_released() {
+                    self.rest.stay_paused(Instant::now());
+                    self.rest.pause_changed(self.working.paused, Instant::now());
+                    self.submit(reopen_output(), GroupDone::Internal);
+                }
                 self.working.address_refused = false;
                 self.working.playlist_entry_id = Some(playlist_entry_id);
                 self.set_phase(PlaybackPhase::Loading);
@@ -704,6 +760,7 @@ impl EventLoop {
                     }
                 }
             }
+            ObservedProperty::Pause => self.rest.pause_changed(self.working.paused, now),
             ObservedProperty::AudioDeviceList => {
                 self.audio.on_device_list_changed(now);
             }
@@ -739,6 +796,8 @@ impl EventLoop {
             self.condemn(waited);
             return;
         }
+
+        self.continue_rest(now);
 
         if let Some(action) = self.audio.next_reload(now) {
             if action.reason == AudioReloadReason::GiveUp {
